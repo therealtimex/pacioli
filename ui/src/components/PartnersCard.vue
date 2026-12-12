@@ -444,12 +444,13 @@ async function recordAlloc() {
       await focus('partners-alloc-same');
       return;
     }
+    // Verifier v1 S4-1: no id back, no "Log entry ." sentence.
+    const id = r?.actionId ?? out.actionId ?? '';
     await said(
       'alloc',
-      t('partners.alloc.saved', {
-        what,
-        id: r?.actionId ?? out.actionId ?? '',
-      })
+      id
+        ? t('partners.alloc.saved', { what, id })
+        : t('partners.alloc.savedNoId', { what })
     );
   } catch (err) {
     const en = serverSentence(err);

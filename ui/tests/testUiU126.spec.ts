@@ -870,15 +870,43 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
   t.end();
 });
 
+test('task u126 4c2 (verifier v1 S4-1): a save with no id back says only what was recorded', async (t) => {
+  asOwner('en', { country: 'United States', organizationType: 'partnership' });
+  const c = await card(PARTNERS([]), true, [], () => ({
+    changed: true,
+    actionId: null,
+    partnershipAllocationRequest: { changed: true, actionId: null },
+  }));
+  try {
+    await settle(4);
+    await click(c.one('partners-alloc-open'));
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Kept (synthetic)');
+    const form = c.one('partners-alloc-form')!;
+    await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
+    await settle(3);
+    const year = String(allocationYears(appToday(), '2026-01-01').find((y) => y === 2026) ?? 2026);
+    t.equal(
+      flat(c.one('partners-notice')),
+      translate('en', 'partners.alloc.savedNoId', {
+        what: translate('en', 'partners.alloc.year.interim', { year }),
+      }),
+      'no empty id'
+    );
+  } finally {
+    c.unmount();
+  }
+  t.end();
+});
+
 test('task u126 4d: the allocation words: en, vi and pl each their own, every placeholder kept, no plural-category key', (t) => {
   const keys = [
     'title', 'what', 'year.interim', 'year.proration', 'others', 'none',
     'open', 'taxYear', 'method', 'interim', 'proration', 'selectedOn',
     'selectedOnHelp', 'whyProration', 'whyInterim', 'whyHelpProration',
     'whyHelpInterim', 'yearSpan', 'save', 'cancel', 'dateMissing',
-    'dateLate', 'dateEarly', 'whyMissing', 'saved', 'same',
+    'dateLate', 'dateEarly', 'whyMissing', 'saved', 'savedNoId', 'same',
   ].map((k) => `partners.alloc.${k}`);
-  t.equal(keys.length, 26, 'the section’s 26 words');
+  t.equal(keys.length, 27, 'the section’s 27 words');
   const en: Record<string, string> = Object.fromEntries(
     keys.map((k) => [k, translate('en', k)])
   );

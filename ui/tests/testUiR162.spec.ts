@@ -1030,8 +1030,8 @@ test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('partners.'));
   // ui r165: 8 more (core r123's change lines and the capital rule); task
-  // u126: 26 more (the allocation method, partners.alloc.*).
-  t.equal(keys.length, 85, '85 words');
+  // u126: 27 more (the allocation method, partners.alloc.*).
+  t.equal(keys.length, 86, '86 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
