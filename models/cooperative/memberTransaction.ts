@@ -8,9 +8,11 @@
  * - On a draft of a company that is a cooperative on the invoice's date,
  *   an empty mark is set: internal when the party is an official member
  *   that day, external otherwise. It is set again when a later edit
- *   changes the draft's party or date without sending the mark; a posted
- *   invoice's mark is never recomputed, and it is stored with the invoice
- *   (so the approval signs it).
+ *   changes the draft's party or date without sending the mark, if the
+ *   mark is the one computed for the old party and date (an official
+ *   member's "With others" stays). A posted invoice's mark is never
+ *   recomputed. It is stored on the invoice but isn't part of the approved
+ *   content (postingContent), so it isn't hashed by the approval.
  * - `internal` for a party who isn't an official member that day is refused
  *   (Art. 4.1: official members only). An official member's invoice may be
  *   marked external (business outside a written agreement).
@@ -67,12 +69,18 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
   if (!date || !party) return;
   if ((await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE) return;
 
-  const status = memberStatusOn(await memberRows(doc.fyo), party, date);
-  const official = !!status && 'kind' in status && status.kind === 'official';
+  const rows = await memberRows(doc.fyo);
+  const isOfficial = (p: string, d: string) => {
+    const st = memberStatusOn(rows, p, d);
+    return !!st && 'kind' in st && st.kind === 'official';
+  };
+  const status = memberStatusOn(rows, party, date);
+  const official = isOfficial(party, date);
   let mark = String(doc.get(MEMBER_TRANSACTION) ?? '');
-  // A saved draft whose party or date changed while its mark didn't: the
-  // mark was set for the old party and date, so it follows the new ones
-  // (verifier-2 r186 S3-1). A mark sent with the change is the owner's.
+  // A saved draft whose party or date changed while its mark didn't, and
+  // whose mark is what Pacioli computes for the old party and date: it
+  // follows the new ones (verifier-2 r186 S3-1). A mark sent with the
+  // change, or an official member's "With others", is the owner's.
   if (mark && doc.inserted) {
     const stored = (
       (await doc.fyo.db.getAllRaw(doc.schemaName, {
@@ -84,8 +92,12 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
       stored &&
       String(stored[MEMBER_TRANSACTION] ?? '') === mark &&
       (String(stored.party ?? '') !== party || day(stored.date) !== date)
-    )
-      mark = '';
+    ) {
+      // Only a mark Pacioli would have set for the stored party and date
+      // follows the change; the owner's own choice stays (task c113 v1 S2).
+      const was = isOfficial(String(stored.party ?? ''), day(stored.date));
+      if (mark === (was ? 'internal' : 'external')) mark = '';
+    }
   }
   if (!mark) {
     await doc.set(MEMBER_TRANSACTION, official ? 'internal' : 'external');

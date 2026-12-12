@@ -1179,6 +1179,17 @@ test('C2: a foreign-currency invoice counts in the company’s currency; a cance
   await d.set('memberTransaction', 'external');
   await d.sync();
   t.equal(d.memberTransaction, 'external', 'a mark sent with the change stays');
+  // The owner's external for official A stays through a date change inside
+  // A's membership, and through a change to official member D (verdict v1).
+  await d.set('date', parseCalendarDate('2026-06-11'));
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'owner’s external: date change');
+  await toParty(D);
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'owner’s external: to D');
+  await toParty(A);
+  await d.set('date', parseCalendarDate('2026-06-10'));
+  await d.sync();
   // A new date with the mark unchanged: set again for that day (A left).
   await member(c2, 'leave', A, '2026-06-30');
   await d.set('memberTransaction', 'internal');
