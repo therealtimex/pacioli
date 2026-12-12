@@ -369,7 +369,7 @@ async function accountShown(fyo: Fyo, account: string): Promise<string> {
 }
 
 /** The account numbers from `account` up to its root. */
-async function numbersUp(fyo: Fyo, account: string): Promise<string[]> {
+export async function numbersUp(fyo: Fyo, account: string): Promise<string[]> {
   const out: string[] = [];
   let at: string | null = account;
   for (let i = 0; at && i < 50; i++) {

@@ -119,6 +119,13 @@ export async function applyMemberTransaction(doc: Doc): Promise<void> {
   }
 }
 
+/** A calendar day `n` days from `d` (YYYY-MM-DD), in UTC arithmetic. */
+function shiftDay(d: string, n: number): string {
+  const t = new Date(`${d}T00:00:00.000Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+
 /** "1,000,000": whole đồng, as the cooperative's words write amounts. */
 const dong = (v: number) =>
   Math.round(v)
@@ -166,7 +173,14 @@ export async function memberBusiness(
         'cancelled',
         ...(marked ? [MEMBER_TRANSACTION] : []),
       ],
-      filters: { submitted: true, cancelled: false },
+      // task m113 (c113 follow-up 2): the period is filtered in the query.
+      // A day's margin each side, since a till sale's date is an instant
+      // whose calendar day is local; the exact day is checked below.
+      filters: {
+        submitted: true,
+        cancelled: false,
+        date: ['>=', shiftDay(from, -1), '<', shiftDay(to, 2)],
+      },
     })) as Record<string, unknown>[];
     let internal = 0;
     let external = 0;

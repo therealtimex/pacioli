@@ -32,6 +32,14 @@
       "description": "Pacioli (#104 P3a): on a homeowners' association's books, the unit this invoice bills; its party must be the unit owner on the invoice date."
     },
     {
+      "fieldname": "lateFeeFor",
+      "label": "Late Fee For",
+      "fieldtype": "Link",
+      "target": "SalesInvoice",
+      "readOnly": true,
+      "description": "Pacioli (#104 P4): on a homeowners' association's books, the overdue assessment invoice this late fee is charged on (draft_late_fees). An assessment is charged one late fee."
+    },
+    {
       "fieldname": "coupons",
       "label": "Coupons",
       "fieldtype": "Table",

@@ -199,6 +199,11 @@ function invoiceContent(doc: Doc): PostingContent {
     // exactly as before; setting, changing or clearing it after approval
     // makes the approval stale.
     ...(doc.propertyUnit ? { propertyUnit: str(doc.propertyUnit) } : {}),
+    // Pacioli (#104 P4, task d104): the assessment a late fee is charged
+    // on, only when set, as propertyUnit: every other invoice (and every
+    // approval stored before) hashes exactly as before; setting, changing
+    // or clearing it after approval makes the approval stale.
+    ...(doc.lateFeeFor ? { lateFeeFor: str(doc.lateFeeFor) } : {}),
     // Pacioli (#113 C2, task c113 item 3; shape 7): a Vietnamese
     // cooperative's mark, with a member or with others, only when set, as
     // gstExport: an unmarked invoice (and every approval stored before)
