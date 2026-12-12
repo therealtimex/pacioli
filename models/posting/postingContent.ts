@@ -189,6 +189,12 @@ function invoiceContent(doc: Doc): PostingContent {
     // shaped field is dropped from the comparison when an older snapshot
     // lacks it, which would hide that change.
     ...(doc.gstExport ? { gstExport: str(doc.gstExport) } : {}),
+    // Pacioli (#104 P3a, core-verify r106 S2-1): a homeowners'
+    // association's unit, billed to its owner, only when set, as gstExport:
+    // an invoice with no unit (and an approval stored before P3a) hashes
+    // exactly as before; setting, changing or clearing it after approval
+    // makes the approval stale.
+    ...(doc.propertyUnit ? { propertyUnit: str(doc.propertyUnit) } : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),

@@ -124,6 +124,9 @@ import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
 import CostCenter from './app/CostCenter.json';
 import Fund from './app/Fund.json';
+import HoaSettings from './app/hoa/HoaSettings.json';
+import PropertyUnit from './app/hoa/PropertyUnit.json';
+import PropertyUnitOwner from './app/hoa/PropertyUnitOwner.json';
 import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
@@ -297,6 +300,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AllocationSchedule as Schema,
   CostCenter as Schema,
   Fund as Schema,
+  HoaSettings as Schema,
+  PropertyUnit as Schema,
+  PropertyUnitOwner as Schema,
   DonorRestriction as Schema,
   Project as Schema,
   ContributionBenefit as Schema,
