@@ -166,6 +166,22 @@ const REMARK = 'GST on a bank charge (synthetic)';
 const issuesOf = (r: Any, code: string) =>
   (r.issues as Any[]).filter((i) => i.code === code);
 
+/**
+ * As a company file saved before SG4b (b9c1540c), which now refuses an
+ * invoice-level discount before tax and a discount after tax in Singapore:
+ * the country is set aside while `fn` saves, as an older file holds it.
+ */
+async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
+  const settings = fyo.singles.SystemSettings!;
+  const was = settings.countryCode;
+  settings.countryCode = 'zz';
+  try {
+    return await fn();
+  } finally {
+    settings.countryCode = was;
+  }
+}
+
 test('setup: a Singapore company on its own chart, GST-registered, with a customer, a supplier, an item and an owner’s own 0% template', async (t) => {
   const options = await resolveSetupWizardOptions(fyo, {
     country: 'Singapore',
@@ -680,12 +696,15 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
     enableDiscounting: true,
     discountAccount: 'Other Income',
   });
+  // Both discounted invoices as saved before SG4b refused them.
   const before = (
-    await invoice('sales', '2026-10-05', [[1000, 'SR']], {
-      setDiscountAmount: true,
-      discountAmount: fyo.pesa(100),
-      discountAfterTax: false,
-    })
+    await savedBeforeSg4b(() =>
+      invoice('sales', '2026-10-05', [[1000, 'SR']], {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(100),
+        discountAfterTax: false,
+      })
+    )
   ).name!;
   const line = (
     await invoice('sales', '2026-10-12', [
@@ -693,11 +712,13 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
     ])
   ).name!;
   const after = (
-    await invoice('purchase', '2026-10-19', [[200, 'TX']], {
-      setDiscountAmount: true,
-      discountAmount: fyo.pesa(20),
-      discountAfterTax: true,
-    })
+    await savedBeforeSg4b(() =>
+      invoice('purchase', '2026-10-19', [[200, 'TX']], {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(20),
+        discountAfterTax: true,
+      })
+    )
   ).name!;
   const r = await f5({ period: '2026-10' });
   const v = values(r);
@@ -734,6 +755,29 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
   t.equal(
     discounts[1]?.message,
     `Purchase ${after} (2026-10-19, ${SUPPLIER}) has a discount of 20.00, given after tax. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so Boxes 5 and 7 include the undiscounted amount. The accountant should adjust them. Pacioli doesn't adjust the boxes.`
+  );
+  t.end();
+});
+
+test('2026-12, issue 122’s control: SGD 1,000 on SR less a 10% line discount is Box 1 900 and Box 6 81.00, with no discount issue', async (t) => {
+  // The review case of issue 122 (fictional): the only transaction of the
+  // period. Its other row, the invoice-level discount, SG4b now refuses.
+  const sale = (
+    await invoice('sales', '2026-12-15', [
+      [1000, 'SR', 1, { itemDiscountPercent: 10 }],
+    ])
+  ).name!;
+  const r = await f5({ period: '2026-12' });
+  const v = values(r);
+  t.deepEqual(
+    [v[1], v[4], v[6], v[8]],
+    ['900', '900', '81.00', '81.00'],
+    'Box 1 900 and Box 4 900; Box 6 81.00, Box 8 81.00 payable'
+  );
+  t.equal(r.box8Direction, 'payable');
+  t.notOk(
+    issuesOf(r, 'INVOICE_DISCOUNT_GST').some((i: Any) => i.name === sale),
+    'a line discount before tax is no issue'
   );
   t.end();
 });
