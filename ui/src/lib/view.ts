@@ -241,6 +241,11 @@ export interface Batch {
     closingStale?: ClosingStale;
     /** #86 S3-5: the same, as facts worded per language (driftWords). */
     pricingDriftFacts?: DriftFact[];
+    /**
+     * task g113 (d113 FU 3): with status `distribution out of date`, a
+     * cooperative's income distribution posting would refuse, as facts.
+     */
+    distributionStale?: Approval['distributionStale'];
   }[];
   items?: BatchItem[];
   lapsed?: Lapse | null;

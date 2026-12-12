@@ -123,7 +123,7 @@ import {
   DistributionStaleness,
 } from 'models/cooperative/distribution';
 
-type DistributionStaleView = DistributionStaleness & {
+export type DistributionStaleView = DistributionStaleness & {
   fiscalYear: string;
   replacedBy?: { entry: string; approvalId: string | null };
 };
@@ -139,17 +139,17 @@ async function distributionReplacement(
   stale: string,
   fiscalYear: string
 ): Promise<DistributionStaleView['replacedBy'] | null> {
+  // task g113 (d113 FU 10): the newest draft first, by creation, not by
+  // name as text (JV-9999 would sort after JV-10000).
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-    fields: ['name'],
+    fields: ['name', 'created'],
     filters: {
       referenceNumber: distributionReference(fiscalYear),
       cancelled: false,
       submitted: false,
     },
-    orderBy: 'name',
-    order: 'desc',
-  })) as { name: string }[];
-  for (const { name } of rows) {
+  })) as { name: string; created: unknown }[];
+  for (const { name } of newestFirst(rows)) {
     if (name === stale) continue;
     const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
     if (await distributionStaleness(doc, fiscalYear)) continue;
@@ -163,6 +163,80 @@ async function distributionReplacement(
     return { entry: name, approvalId: open?.id ?? null };
   }
   return null;
+}
+
+/**
+ * task g113 (d113 FU 10): drafts newest first by creation; at the same
+ * millisecond, the longer name (a later number) first, then by name.
+ */
+export function newestFirst<T extends { name: string; created: unknown }>(
+  rows: readonly T[]
+): T[] {
+  return [...rows].sort(
+    (a, b) =>
+      createdMs(b.created) - createdMs(a.created) ||
+      b.name.length - a.name.length ||
+      b.name.localeCompare(a.name)
+  );
+}
+
+/** A stored `created` (Date, ISO text or ms) in ms; 0 when unknown. */
+function createdMs(v: unknown): number {
+  const ms = v instanceof Date ? v.getTime() : new Date(String(v ?? '')).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * task d113/g113: a distribution draft posting would refuse
+ * (DISTRIBUTION_STALE), with the year's newer draft that matches the books
+ * when it went stale because they changed; null for any other entry.
+ */
+export async function distributionStaleView(
+  fyo: Fyo,
+  doc: Doc
+): Promise<DistributionStaleView | null> {
+  const stale = await distributionStaleAtPosting(doc);
+  if (stale?.kind !== 'changed') return stale;
+  const replacedBy = await distributionReplacement(
+    fyo,
+    String(doc.name),
+    stale.fiscalYear
+  );
+  return replacedBy ? { ...stale, replacedBy } : stale;
+}
+
+/**
+ * task g113 (d113 FU 4, lead's decision): the decision's refusal for an
+ * income distribution posting would refuse (DISTRIBUTION_STALE), as a
+ * year-end close out of date: the same code, and a way out naming the
+ * redraft (or the newer draft that already matches the books).
+ */
+export function distributionStaleAtDecision(
+  approval: { name: string; id: string },
+  stale: DistributionStaleView
+): AgentToolError {
+  const entry = approval.name;
+  const why =
+    stale.kind === 'changed'
+      ? `the members' shares have changed since this draft: ${stale.why}.`
+      : stale.kind === 'refused'
+      ? stale.why
+      : `${stale.why}.`;
+  const r = stale.replacedBy;
+  const wayOut =
+    stale.kind !== 'changed'
+      ? `the agent discards ${entry}.`
+      : r
+      ? `the agent discards ${entry}; draft ${r.entry} already matches the books and takes its place${
+          r.approvalId ? ` (approval ${r.approvalId})` : ''
+        }.`
+      : `the agent discards ${entry} and drafts it again.`;
+  return new AgentToolError(
+    'APPROVAL_STALE',
+    `Income distribution ${entry} can't be posted: ${why} Nothing was ` +
+      `approved. Once ${approval.id} is rejected, ${wayOut}`,
+    { field: 'id', approvalId: approval.id, distributionStale: stale }
+  );
 }
 import { restrictionReleaseFacts } from './restrictionRelease';
 import { fundTransferFacts } from 'models/fund/reserve';
@@ -1217,7 +1291,7 @@ export async function describeApproval(
   let closingStale: ClosingStale | null = null;
   // task d113 (issue 113 C7): a cooperative's income distribution draft
   // posting would refuse (DISTRIBUTION_STALE); same reach as closingStale.
-  // Shown only: the decision is unchanged.
+  // task g113: its approve is refused at the decision too.
   let distributionStale: DistributionStaleView | null = null;
   // core2 r169 (#90 P5): what a release does, for its card (the page only).
   let restrictionRelease: RestrictionReleaseFacts | null = null;
@@ -1273,15 +1347,7 @@ export async function describeApproval(
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
       closingStale = await closeUnitStaleness(fyo, doc, a.status);
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
-      distributionStale = await distributionStaleAtPosting(doc);
-    if (distributionStale?.kind === 'changed') {
-      const replacedBy = await distributionReplacement(
-        fyo,
-        String(doc.name),
-        distributionStale.fiscalYear
-      );
-      if (replacedBy) distributionStale = { ...distributionStale, replacedBy };
-    }
+      distributionStale = await distributionStaleView(fyo, doc);
     if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)
@@ -2211,6 +2277,10 @@ export async function decideApproval(
   ) {
     const stale = await closeUnitStaleness(fyo, doc, approval.status);
     if (stale) throw closingStaleAtDecision(approval, stale);
+    // task g113 (d113 FU 4, lead's decision): nor a cooperative's income
+    // distribution posting would refuse (DISTRIBUTION_STALE), as the close.
+    const dist = await distributionStaleView(fyo, doc);
+    if (dist) throw distributionStaleAtDecision(approval, dist);
   }
   // core2 r183: nor an older Vietnamese draft on the other side's VAT
   // template (a request made before r183): its submit is refused.

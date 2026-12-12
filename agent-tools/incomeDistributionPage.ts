@@ -7,7 +7,8 @@
  *   or null when the year refuses (`refusal`: its code, words and, for a
  *   loss, the loss), e.g. DISTRIBUTION_LOSS.
  * - `entries`: the year's distribution entries (reference "Income
- *   distribution {year}", not cancelled), each with its open approval and
+ *   distribution {year}", not cancelled), each with its latest approval
+ *   and its status (task g113: a rejected one too), and
  *   `stale`: why posting would refuse a draft (DISTRIBUTION_STALE), or for
  *   a posted one what has changed in the books since (kind `changed`
  *   only). As facts, to word in the page's language.
@@ -80,14 +81,16 @@ async function entriesOf(
     if (posted && stale?.kind !== 'changed') stale = null;
     let approval: DistributionEntry['approval'] = null;
     if (!posted) {
-      const open = (
+      // task g113 (d113 FU 6): the latest asked for (newest first), a
+      // rejected one too; a superseded one has a newer request above it.
+      const latest = (
         await listApprovalRecords(fyo, {
           schemaName: ModelNameEnum.JournalEntry,
           name,
           action: 'submit',
         })
-      ).find((a) => a.status === 'pending' || a.status === 'approved');
-      if (open) approval = { id: open.id, status: open.status };
+      ).find((a) => a.status !== 'superseded');
+      if (latest) approval = { id: latest.id, status: latest.status };
     }
     out.push({
       name,
