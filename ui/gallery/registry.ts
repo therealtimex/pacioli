@@ -16,12 +16,17 @@ export const ENTRIES: GalleryEntry[] = Object.values(files)
     (a, b) => a.group.localeCompare(b.group) || a.title.localeCompare(b.title)
   );
 
-/** What the address holds: the page, the scenario, the theme, the width. */
+/**
+ * What the address holds: the page, the scenario, the theme, the width,
+ * and (G3 S10a) whether one state is shown at a time with the strip of its
+ * states (`strip=1`; a Screen always is).
+ */
 export interface Choice {
   page: string;
   scenario: string;
   theme: GalleryTheme;
   width: number;
+  strip: boolean;
 }
 
 /** `all` shows every state of the page at once. */
@@ -44,22 +49,27 @@ export function readChoice(query: string, entries = ENTRIES): Choice {
       ? (theme as GalleryTheme)
       : 'light',
     width: (WIDTHS as readonly number[]).includes(width) ? width : 1280,
+    strip: q.get('strip') === '1',
   };
 }
 
+/** The address of a choice; `strip=1` only when asked for. */
 export function writeChoice(c: Choice): string {
-  return new URLSearchParams({
+  const q = new URLSearchParams({
     page: c.page,
     scenario: c.scenario,
     theme: c.theme,
     width: String(c.width),
-  }).toString();
+  });
+  if (c.strip) q.set('strip', '1');
+  return q.toString();
 }
 
 /** For the headless pass: every page and scenario, as data. */
 export function manifest(entries = ENTRIES) {
   return entries.map((e) => ({
     id: e.id,
+    group: e.group,
     source: e.source,
     /** In the repository (#77 G2: a pattern's file is under ui/src). */
     path: sourcePath(e),

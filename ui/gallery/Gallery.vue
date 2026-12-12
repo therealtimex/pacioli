@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
  * The Pacioli design gallery's review bar (#77): the page (a component),
- * the scenario (one state, or all), the theme and the width. The chosen
- * page draws in an iframe at that width, so the app's media queries apply
- * as in a window that wide. The address keeps the choice, so a review can
- * link straight to it. No server, no token: sample data only.
+ * the scenario (one state, or all), the theme and the width; G3 S10a: the
+ * layout (every state stacked, or one at a time under the strip of its
+ * states; a Screen is always one at a time). The chosen page draws in an
+ * iframe at that width, so the app's media queries apply as in a window
+ * that wide. The address keeps the choice, so a review can link straight
+ * to it. No server, no token: sample data only.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue';
 import Label from '../src/components/ui/Label.vue';
@@ -29,6 +31,7 @@ const sourceUrl = (path: string) => `${REPO}/blob/master/${path}`;
 const choice = reactive<Choice>(readChoice(window.location.hash));
 const entry = computed(() => ENTRIES.find((e) => e.id === choice.page));
 const groups = computed(() => [...new Set(ENTRIES.map((e) => e.group))]);
+const screen = computed(() => entry.value?.group === 'Screens');
 const frameSrc = computed(
   () => `./index.html?frame=1&${writeChoice({ ...choice })}`
 );
@@ -114,6 +117,18 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
             <option v-for="s in entry?.states ?? []" :key="s.id" :value="s.id">
               {{ s.label }}
             </option>
+          </Select>
+        </div>
+        <div v-if="!screen" class="space-y-1">
+          <Label for="g-layout">Layout</Label>
+          <Select
+            id="g-layout"
+            :model-value="choice.strip ? 'strip' : 'stack'"
+            data-test="g-layout"
+            @update:model-value="(v: string) => (choice.strip = v === 'strip')"
+          >
+            <option value="stack">Every state, stacked</option>
+            <option value="strip">One state, with the strip of states</option>
           </Select>
         </div>
         <div class="space-y-1">

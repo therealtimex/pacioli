@@ -751,14 +751,81 @@ function entryProblems(
   return out;
 }
 
-/** A prototype page's import that isn't in the closed set, if any. */
-function outsideClosedSet(imports: string[], withEntry: Set<string>): string[] {
+/**
+ * G3 S10a: a Screen's import (ui/gallery/screens/X.vue) that isn't in its
+ * set, if any. A Screen is made of real parts: Vue and its router, real
+ * components that have a gallery entry, lib helpers, sample data, and a
+ * proposed component through its own file (one with an entry). Never an
+ * app page, a component without an entry, or a proposed component's
+ * insides. (What calls the server is refused apart: networkChain.)
+ */
+function outsideClosedSet(
+  imports: string[],
+  withEntry: Set<string>,
+  proposed: Set<string> = new Set()
+): string[] {
   return imports.filter((i) => {
     if (i === 'vue' || i === 'vue-router') return false;
-    if (/^\.\.\/(sample|demo|types)\b/.test(i)) return false;
-    const c = /\/src\/components\/(.+\.vue)$/.exec(i)?.[1];
+    if (/^\.\.\/(sample\/[\w-]+|demo|types)$/.test(i)) return false;
+    if (/^\.\.\/\.\.\/src\/lib\/[\w-]+$/.test(i)) return false;
+    const p = /^\.\.\/proposed\/([\w-]+\.vue)$/.exec(i)?.[1];
+    if (p) return !proposed.has(p);
+    const c = /^\.\.\/\.\.\/src\/components\/(.+\.vue)$/.exec(i)?.[1];
     return !(c && withEntry.has(c));
   });
+}
+
+/**
+ * G3 S10a: a proposed component's import (ui/gallery/proposed/X.vue)
+ * outside its set: Vue and the base components (ui/src/components/ui, and
+ * their types), nothing else, so it is made of base parts and tokens.
+ */
+const outsideProposedSet = (imports: string[]) =>
+  imports.filter(
+    (i) =>
+      i !== 'vue' &&
+      !/^\.\.\/\.\.\/src\/components\/ui\/[\w-]+(\.vue)?$/.test(i)
+  );
+
+/**
+ * A call to the server, in source: a fetch or other request, or an
+ * Authorization header (check.cjs refuses the same in the build, and an
+ * /api/ address too, which a path pattern in source may name harmlessly).
+ */
+const NETWORK =
+  /\bfetch\s*\(|\bBearer\s|\bnew\s+(?:XMLHttpRequest|WebSocket|EventSource)\b|\bsendBeacon\s*\(/;
+/** A file's text without its comments (a comment may name /api/…). */
+const uncommented = (text: string) =>
+  text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+/** The file an import names (a .vue, or a module without its .ts). */
+function resolveImport(from: string, spec: string): string | null {
+  const base = path.resolve(path.dirname(from), spec);
+  for (const f of [base, `${base}.ts`, path.join(base, 'index.ts')])
+    if (fs.existsSync(f) && fs.statSync(f).isFile()) return f;
+  return null;
+}
+/**
+ * G3 S10a: a server call within two steps of `file`: the file itself, a
+ * module it imports, or one that module imports (the API client and what
+ * wraps it, lib/useApi), as the chain of files; else null. Deeper links
+ * are other modules' own (the shell's menu reaches lib/api through
+ * lib/nav, for functions the build leaves out); check.cjs on the build
+ * (testGallery) refuses whatever reaches the bundle.
+ */
+function networkChain(file: string, steps = 2): string[] | null {
+  const text = uncommented(fs.readFileSync(file, 'utf8'));
+  if (NETWORK.test(text)) return [file];
+  if (steps === 0) return null;
+  for (const m of text.matchAll(
+    /^import\s+(?!type\b)[^;]*?from\s+'(\.[^']+)'/gm
+  )) {
+    const next = resolveImport(file, m[1]);
+    const chain = next && networkChain(next, steps - 1);
+    if (chain) return [file, ...chain];
+  }
+  return null;
 }
 
 test('design #77: every component has a gallery entry with its states; a new one without fails with what to add', (t) => {
@@ -802,10 +869,17 @@ test('design #77: every component has a gallery entry with its states; a new one
   t.deepEqual(
     entryFiles.filter(
       (e) =>
-        !e.startsWith('patterns/') && !vue.includes(e.replace(/\.ts$/, '.vue'))
+        !e.startsWith('patterns/') &&
+        // G3 S10a: a Screen's or a proposed component's entry is named
+        // after its file in ui/gallery/screens/ or ui/gallery/proposed/.
+        !(
+          /^(screens|proposed)\//.test(e) &&
+          fs.existsSync(path.join(gallery, e.replace(/\.ts$/, '.vue')))
+        ) &&
+        !vue.includes(e.replace(/\.ts$/, '.vue'))
     ),
     [],
-    'each entry file is named after its component (patterns/ aside)'
+    'each entry file is named after its component (patterns/ aside; screens/ and proposed/ after their file in ui/gallery)'
   );
   const problems = withEntry.flatMap((rel) =>
     entryProblems(rel, fs.readFileSync(entryOf(rel), 'utf8'))
@@ -915,9 +989,15 @@ test('design #77 G2: the gallery’s routes are the app’s, by path and name (u
   t.end();
 });
 
-test('design #77: prototype pages use only gallery components and sample data (a closed set); sample data is pure data; the gallery stores nothing', (t) => {
+test('design #77, G3 S10a: Screens and proposed components keep to their sets and never call the server; sample data is pure data; the gallery stores nothing', (t) => {
+  const rel = (f: string) =>
+    path.relative(path.dirname(ui), f).split(path.sep).join('/');
+  const importsOf = (f: string) =>
+    [...fs.readFileSync(f, 'utf8').matchAll(/from\s+'([^']+)'/g)].map(
+      (m) => m[1]
+    );
   const withEntry = new Set(
-    files(entriesDir)
+    files(path.join(entriesDir))
       .filter((f) => f.endsWith('.ts'))
       .map((f) =>
         path
@@ -927,39 +1007,155 @@ test('design #77: prototype pages use only gallery components and sample data (a
           .replace(/\.ts$/, '.vue')
       )
   );
-  const pagesDir = path.join(gallery, 'pages');
-  const pages = fs.existsSync(pagesDir) ? files(pagesDir) : [];
-  const outside = pages.flatMap((f) =>
-    outsideClosedSet(
-      [...fs.readFileSync(f, 'utf8').matchAll(/from\s+'([^']+)'/g)].map(
-        (m) => m[1]
-      ),
-      withEntry
-    ).map((i) => `${path.relative(ui, f)}: ${i}`)
+  const dirFiles = (d: string) =>
+    fs.existsSync(path.join(gallery, d)) ? files(path.join(gallery, d)) : [];
+  const screens = dirFiles('screens');
+  const proposed = dirFiles('proposed');
+  // The proposed components with an entry, by file name.
+  const proposedOk = new Set(
+    proposed
+      .filter((f) => withEntry.has(`proposed/${path.basename(f)}`))
+      .map((f) => path.basename(f))
   );
+
+  // Where each lives: one .vue per Screen or proposed component, each with
+  // its entry (entries/screens/X.ts, entries/proposed/X.ts) in its group,
+  // naming its file and drawing it; a group's entries only there.
+  const placed: string[] = [];
+  for (const [dir, group, list] of [
+    ['screens', 'Screens', screens],
+    ['proposed', 'Proposed', proposed],
+  ] as const) {
+    for (const f of list) {
+      const name = path.basename(f);
+      if (path.dirname(f) !== path.join(gallery, dir) || !name.endsWith('.vue'))
+        placed.push(`${rel(f)}: only ${dir}/<Name>.vue files live here`);
+      else if (!withEntry.has(`${dir}/${name}`))
+        placed.push(
+          `${rel(f)}: no entry; add ui/gallery/entries/${dir}/${name.replace(
+            /\.vue$/,
+            '.ts'
+          )}`
+        );
+    }
+    for (const f of dirFiles(`entries/${dir}`)) {
+      const text = fs.readFileSync(f, 'utf8');
+      const name = path.basename(f).replace(/\.ts$/, '.vue');
+      const facts = entryFacts(text);
+      if (!new RegExp(`\\bgroup:\\s*'${group}'`).test(text))
+        placed.push(`${rel(f)}: group should be '${group}'`);
+      if (facts.source !== `${dir}/${name}`)
+        placed.push(`${rel(f)}: source should be '${dir}/${name}'`);
+      if (!facts.imports.includes(`../../${dir}/${name}`))
+        placed.push(`${rel(f)}: doesn't import ui/gallery/${dir}/${name}`);
+      for (const k of STATE_KINDS)
+        if (!facts.kinds.has(k) && !facts.notApplicable.has(k))
+          placed.push(
+            `${rel(
+              f
+            )}: no '${k}' state; add one (kind: '${k}') or say why in notApplicable.${k}`
+          );
+    }
+  }
+  for (const f of files(entriesDir).filter((x) => x.endsWith('.ts'))) {
+    const g = /\bgroup:\s*'(Screens|Proposed)'/.exec(
+      fs.readFileSync(f, 'utf8')
+    )?.[1];
+    const want = g === 'Screens' ? 'screens' : 'proposed';
+    if (g && path.dirname(f) !== path.join(entriesDir, want))
+      placed.push(`${rel(f)}: a ${g} entry lives in entries/${want}/`);
+  }
+  // A proposed component never ships: nothing in ui/src imports the
+  // gallery (when it is built for real, it moves to ui/src/components).
+  for (const f of files(src))
+    if (importsOf(f).some((i) => /(^|\/)gallery\//.test(i)))
+      placed.push(`${rel(f)}: imports from ui/gallery`);
+  t.deepEqual(
+    placed,
+    [],
+    `${screens.length} Screens (ui/gallery/screens/) and ${proposed.length} proposed components (ui/gallery/proposed/): each with its entry in its group; nothing in ui/src imports the gallery`
+  );
+
+  // What each may import.
+  const outside = [
+    ...screens.flatMap((f) =>
+      outsideClosedSet(importsOf(f), withEntry, proposedOk).map(
+        (i) => `${rel(f)}: ${i}`
+      )
+    ),
+    ...proposed.flatMap((f) =>
+      outsideProposedSet(importsOf(f)).map((i) => `${rel(f)}: ${i}`)
+    ),
+  ];
   t.deepEqual(
     outside,
     [],
-    `${pages.length} prototype pages (ui/gallery/pages/): imports only from gallery components and sample data`
+    'a Screen imports real components with an entry, lib helpers, sample data and proposed components (their own file only); a proposed component imports Vue and base components only'
   );
+  const network = [
+    ...screens,
+    ...proposed,
+    ...dirFiles('entries/screens'),
+    ...dirFiles('entries/proposed'),
+    path.join(gallery, 'screenShell.ts'),
+  ].flatMap((f) => {
+    const chain = networkChain(f);
+    return chain ? [chain.map(rel).join(' → ')] : [];
+  });
+  t.deepEqual(
+    network,
+    [],
+    'no Screen, proposed component, their entries or the Screen shell calls the server, or imports what does or wraps it (the API client, lib/useApi)'
+  );
+
+  // The checks catch what they are for.
   t.deepEqual(
     outsideClosedSet(
       [
         'vue',
         '../../src/components/ui/Button.vue',
-        '../sample/inbox',
-        '../../src/pages/Approvals.vue',
-        '../../src/lib/useApi',
+        '../sample/decided',
+        '../../src/lib/format',
+        '../proposed/NeedsYou.vue',
+        '../../src/pages/ApprovalList.vue',
         '../../src/components/DecidePanel.vue',
+        '../proposed/icons',
+        '../proposed/Other.vue',
       ],
-      new Set(['ui/Button.vue'])
+      new Set(['ui/Button.vue']),
+      new Set(['NeedsYou.vue'])
     ),
     [
-      '../../src/pages/Approvals.vue',
-      '../../src/lib/useApi',
+      '../../src/pages/ApprovalList.vue',
       '../../src/components/DecidePanel.vue',
+      '../proposed/icons',
+      '../proposed/Other.vue',
     ],
-    'the closed set refuses an app page, the API client and a component without an entry'
+    'a Screen’s set refuses an app page, a component without an entry, a proposed component’s insides and one without an entry'
+  );
+  t.deepEqual(
+    outsideProposedSet([
+      'vue',
+      '../../src/components/ui/Card.vue',
+      '../../src/components/ui/types',
+      '../../src/components/StatusBadge.vue',
+      '../../src/lib/session',
+      './Other.vue',
+    ]),
+    [
+      '../../src/components/StatusBadge.vue',
+      '../../src/lib/session',
+      './Other.vue',
+    ],
+    'a proposed component’s set refuses an app component, a lib helper and another proposed component'
+  );
+  t.deepEqual(
+    [
+      networkChain(path.join(src, 'lib/useApi.ts'))?.map(rel),
+      networkChain(path.join(src, 'lib/paging.ts')),
+    ],
+    [['ui/src/lib/useApi.ts', 'ui/src/lib/api.ts'], null],
+    'the network check follows imports to the API client, and passes a helper that calls nothing'
   );
 
   // Sample data: only `import type` from outside sample/ (erased), so a

@@ -105,7 +105,7 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 
 - **Build it and open it:** `yarn gallery:build` writes static files to `ui/gallery/dist` (not committed). Then `yarn gallery:preview` serves them to this computer only (127.0.0.1, port 7468, or `--port <n>`; `--port 0` takes a free one) and prints the address to open. Opening `index.html` as a file gives a blank page: the browser refuses its script from `file://`. The preview is a small server on Node's `http` (`ui/gallery/preview.mjs`), read-only, serving the build's own files and nothing else. The assets are relative, so the same files also work under any path: `--base /pacioli/` serves them where GitHub Pages does. `yarn gallery:typecheck` checks the gallery with the UI's types.
 - **Published:** on GitHub Pages, at `https://therealtimex.github.io/pacioli/`. The workflow `.github/workflows/gallery-pages.yml` runs on a push to master that touches the UI: it builds the gallery, checks the built folder (`node ui/gallery/check.cjs ui/gallery/dist`) and publishes that folder only. The check refuses a fetch or other network call, an `/api/` address, an Authorization header, a token-shaped string, a local path, a local address, and any host but GitHub (the repository's links) and `www.w3.org` (SVG's namespace). It needs no secret.
-- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. At 1024 the frame also draws the sidebar, as a 256 px band, and puts the page in a 768 px `content` container, so the `@container content` rules (the ledger's cards) apply as in the app. At the other widths the sidebar is hidden and the container is the whole frame. The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`. The bar takes its own height and the frame the rest of the window, so the page doesn't scroll as well as the frame (with under 16rem left, the frame stays 16rem and the page scrolls).
+- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. At 1024 the frame also draws the sidebar, as a 256 px band, and puts the page in a 768 px `content` container, so the `@container content` rules (the ledger's cards) apply as in the app. At the other widths the sidebar is hidden and the container is the whole frame. **Layout** shows every state stacked, each with its label, or one state with the strip of its states above it (`strip=1` in the address); a Screen is always shown one at a time (Prototyping in the design gallery, below). The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`. The bar takes its own height and the frame the rest of the window, so the page doesn't scroll as well as the frame (with under 16rem left, the frame stays 16rem and the page scrolls).
 - **Focus states:** one page can focus one element only, so under All states a focus state looks like its default. Each one links "Show this state alone", which opens the review bar on it with its focus ring, as a modal dialog's link does.
 - **No server, no token:** the gallery calls no API, stores nothing and holds no token. The sample company is Larkspur Coffee Roasters (sample), USD, in `ui/gallery/sample/`: synthetic only, and pure data (only `import type`).
 - **The sample data is a contract:** it is typed with the view API's own types (`agent-tools/viewTypes.ts`, types only, and the UI's `lib/views.ts`), so a change of shape fails `yarn gallery:typecheck`. `testApprovalUi` also compares its keys with the suite's server.
@@ -118,10 +118,35 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 - **A base component** (`components/ui/`) shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why it can't. "Long" is the longest a real page puts there: a sentence that wraps, and one unbroken word that must not push the page sideways at 390 px.
 - **A state with `focus`** names the element that has focus when it starts. A modal dialog is shown `alone`.
 - **An error state** says what went wrong in the person's words, never a code (the headless pass checks it).
-- **Prototype pages** (`ui/gallery/pages/`, from G5) use only components that have an entry, and sample data: a closed set.
+- **Prototypes** (Screens and proposed components) have their own rules: Prototyping in the design gallery, below.
 - **The checks:**
-  - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); the closed set; sample data is pure data; no storage or fetch in the gallery.
+  - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); where Screens and proposed components live and what they may import; sample data is pure data; no storage or fetch in the gallery.
   - `ui/tests/testGallery.spec.ts`: the build passes `check.cjs` (the workflow's own check); the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll (of the page, of any box inside it, or of a dialog's text past the window), no console error, and focus where the scenario says. `yarn gallery:preview` serves that pass, and once more under `/pacioli/` as Pages does.
+
+## Prototyping in the design gallery
+
+Pacioli's prototypes are made in the design gallery, from the app's own components. No prototype files come from anywhere else. There are two kinds:
+
+- **A Screen** (`ui/gallery/screens/<Name>.vue`, group Screens) is a whole page made of real components, in the app's real shell. Make one to show a page before it changes: its list, its filters on a phone, its empty, loading and failed states. Or make one to show how parts that exist fit together.
+- **A proposed component** (`ui/gallery/proposed/<Name>.vue`, group Proposed) is one the app doesn't have yet. Make one only when a Screen needs a part that no real component gives.
+
+**The rules:**
+
+- **Real parts first.** A Screen uses the app's components that have a gallery entry, `lib/` helpers and sample data. It uses a proposed component only through that component's own file. It never uses an app page.
+- **Base parts and tokens only.** A proposed component imports Vue and the base components (`ui/src/components/ui`) and nothing else, and styles with the tokens above.
+- **Synthetic data.** Sample data lives in `ui/gallery/sample/`: made up, each name marked "(sample)", typed with the app's own view types where it can be. A state signs in with a sample sign-in (`ui/gallery/as.ts`). The default is the US sample company (USD). `SIGNED_IN.vnOwner` is the Vietnamese one (VND), and `companyView` sets any other.
+- **No network.** A Screen reads sample data and never calls the server. `testDesign` refuses a Screen, a proposed component or their entries that import the API client or what wraps it. `check.cjs` refuses any fetch, `/api/` address or Authorization header that reaches the build.
+- **Nothing pretends to ship.** Nothing in `ui/src` imports the gallery. When a proposed component is built for real, it moves to `ui/src/components/` and its gallery entry moves with it, to the entry for its new path. The Screens that used it then use the real one.
+
+**How to make one:**
+
+1. Write the Screen: the page's `<main>` with its parts, and a prop for the states it shows.
+2. Write its entry, `ui/gallery/entries/screens/<Name>.ts`: group Screens, `source: 'screens/<Name>.vue'`, and its states. Each state draws the Screen with `inShell` (`ui/gallery/screenShell.ts`): the app's shell, a sample sign-in and the page's own address. Like every entry, it shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why not.
+3. A proposed component gets `ui/gallery/entries/proposed/<Name>.ts` (group Proposed, `source: 'proposed/<Name>.vue'`) with the same states as a base component.
+
+**How it shows:** a Screen is shown one state at a time, edge to edge, under a strip that links each of its states. Its shell has the app's real sidebar from 1024 px, so the gallery's sidebar band is left out.
+
+**Build and check:** `yarn gallery:build`, then `node ui/gallery/check.cjs ui/gallery/dist`, as the Pages workflow does. Look at it with `yarn gallery:preview`. `testDesign` checks where each prototype lives and what it imports. `testGallery` draws every state at every width, in light and dark.
 
 ## Dark and light
 
