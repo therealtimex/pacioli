@@ -26,7 +26,6 @@
 import fs from 'fs';
 import http from 'http';
 import Module from 'module';
-import type net from 'net';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
@@ -135,73 +134,62 @@ function reportVanished(t: test.Test, when: string, file: string) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Requests to this computer: a connection each                        */
+/* Servers made in a test run: keep-alive outlasts a blocked loop      */
 /* ------------------------------------------------------------------ */
 
 /**
- * imac-fetch-reset: the suite's clients (the global fetch, and http.request
- * through Node's global agent) and its servers (server/app.ts startServer)
- * share this one process. Node 24's server closes a keep-alive socket left
- * idle for keepAliveTimeout (5 s) plus keepAliveTimeoutBuffer (1 s). The
- * client stops reusing an idle socket sooner, but by a timer too. While a
- * long synchronous step blocks the event loop (opening a company, a page
- * compiling, a GC near the heap ceiling), neither timer runs: the next
- * request goes out on the idle socket, then the server's timer closes it
- * under the request ("fetch failed", ECONNRESET). Seen on the macOS runner
- * in testApprovalUi, testHealthBootWindow and testWorkspaceBinding;
- * testCompanies.spec.ts resends its reads for the same race. So a request
- * to this computer asks for a connection of its own ("connection: close",
- * unless the caller set its own), and the global agent keeps no socket to
- * this computer: no socket is left idle to reuse, and nothing is sent twice.
- * Requests elsewhere are left as they are.
+ * imac-fetch-reset: the suite's clients (the global fetch, http.request)
+ * and its servers (server/app.ts startServer) share this one process.
+ * Node 24's server closes a keep-alive connection left idle for
+ * keepAliveTimeout (5 s) plus keepAliveTimeoutBuffer (1 s). The client stops
+ * reusing an idle one sooner, but by a timer too. While a long synchronous
+ * step blocks the event loop (opening a company, a page compiling, a GC near
+ * the heap ceiling), neither timer runs: the next request goes out on the
+ * idle connection, then the server's timer closes it under the request
+ * ("fetch failed", ECONNRESET). Seen on the macOS runner in testApprovalUi,
+ * testHealthBootWindow and testWorkspaceBinding; testCompanies and
+ * testSources resend for the same race.
+ *
+ * So a server made in a test run keeps an idle connection for 10 minutes,
+ * longer than any step blocks; the clients pool as before. Its close()
+ * ends what it holds, so a closed server never holds the run open: idle
+ * connections at once, one still answering soon after its answer is out
+ * (keepAliveTimeout 1 ms, plus the 1 s buffer), and one that goes idle
+ * later with the 10-minute timer it already had (its answer went out
+ * before close(), the rest of its upload after) by a check every 50 ms
+ * until the server has closed. Not
+ * "connection: close" on the clients: a server that answers before it has
+ * read a large body (a 413) then closes the connection under the upload,
+ * and the client meets the reset instead of the answer.
  */
-const LOOPBACK_HOSTS = new Set(['localhost', '::1', '[::1]']);
-export const isLoopback = (host: string | undefined): boolean =>
-  !!host &&
-  (LOOPBACK_HOSTS.has(host) ||
-    /^127\./.test(host) ||
-    /^::ffff:127\./.test(host));
+export const TEST_KEEP_ALIVE_MS = 10 * 60_000;
 
-const urlOf = (input: string | URL | Request) =>
-  typeof input === 'string'
-    ? input
-    : input instanceof URL
-    ? input.href
-    : input.url;
-
-/** `base` with "connection: close" on requests to this computer. */
-export const ownConnections =
-  (base: typeof fetch): typeof fetch =>
-  (input, init) => {
-    let host = '';
-    try {
-      host = new URL(urlOf(input)).hostname;
-    } catch {
-      // not a URL: the base fetch reports it
+export const keepAliveInTests = (server: http.Server): http.Server => {
+  server.keepAliveTimeout = TEST_KEEP_ALIVE_MS;
+  const close = server.close;
+  server.close = function (this: http.Server, ...args: unknown[]) {
+    // 1, not 0: 0 turns the timeout off, and the connection stays.
+    this.keepAliveTimeout = 1;
+    const listening = this.listening;
+    const closed = close.apply(this, args as never);
+    // Node 19+ does this in close() too; the repo's @types/node (17) has no type.
+    const idle = () =>
+      (this as { closeIdleConnections?: () => void }).closeIdleConnections?.();
+    idle();
+    if (listening) {
+      const every = setInterval(idle, 50);
+      every.unref();
+      this.once('close', () => clearInterval(every));
     }
-    if (!isLoopback(host)) return base(input, init);
-    const headers = new Headers(
-      init?.headers ?? (input instanceof Request ? input.headers : undefined)
-    );
-    if (!headers.has('connection')) headers.set('connection', 'close');
-    return base(input, { ...init, headers });
-  };
-
-type KeepingAgent = http.Agent & {
-  keepSocketAlive(socket: net.Socket): boolean;
-};
-/** `agent`, keeping no socket to this computer once its request is done. */
-export const noLoopbackKeepAlive = (agent: http.Agent): http.Agent => {
-  const a = agent as KeepingAgent;
-  const keep = a.keepSocketAlive;
-  a.keepSocketAlive = function (this: KeepingAgent, socket: net.Socket) {
-    return isLoopback(socket.remoteAddress) ? false : keep.call(this, socket);
-  };
-  return agent;
+    return closed;
+  } as typeof server.close;
+  return server;
 };
 
-globalThis.fetch = ownConnections(globalThis.fetch);
-noLoopbackKeepAlive(http.globalAgent);
+const createServer = http.createServer;
+http.createServer = function (this: unknown, ...args: unknown[]) {
+  return keepAliveInTests(createServer.apply(this, args as never));
+} as typeof http.createServer;
 
 /* ------------------------------------------------------------------ */
 /* env, umask, cwd                                                     */
