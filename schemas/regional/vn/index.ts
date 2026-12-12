@@ -1,5 +1,6 @@
 import { SchemaStub } from '../../types';
 import AccountingSettings from './AccountingSettings.json';
+import FixedAsset from './FixedAsset.json';
 import Invoice from './Invoice.json';
 import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
@@ -11,10 +12,12 @@ import SalesInvoice from './SalesInvoice.json';
  * #114 round 2: a sales invoice's e-invoice snapshot, signed by its approval
  * (models/einvoice/einvoiceBlock.ts).
  * #111 P2: a party's related-party relationship (Decree 132 Art. 5.2).
+ * #113 C3: a cooperative's indivisible assets and where they came from.
  */
 export default [
   Invoice,
   AccountingSettings,
   SalesInvoice,
   Party,
+  FixedAsset,
 ] as SchemaStub[];
