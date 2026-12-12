@@ -82,6 +82,7 @@ import {
   createDraftDepreciationTool,
   createFixedAssetTool,
   getFixedAssetRegisterTool,
+  getIndivisibleBookTool,
 } from './tools/fixedAssets';
 import {
   createAllocationScheduleTool,
@@ -539,6 +540,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setStatementClassificationTool,
     createFixedAssetTool,
     getFixedAssetRegisterTool,
+    getIndivisibleBookTool,
     createDraftDepreciationTool,
     createDraftAssetDisposalTool,
     createAllocationScheduleTool,

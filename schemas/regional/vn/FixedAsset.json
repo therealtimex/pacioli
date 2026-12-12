@@ -1,0 +1,29 @@
+{
+  "name": "FixedAsset",
+  "fields": [
+    {
+      "fieldname": "indivisible",
+      "label": "Indivisible",
+      "fieldtype": "Check",
+      "default": false,
+      "description": "Never divided among members while the cooperative operates"
+    },
+    {
+      "fieldname": "fundingSource",
+      "label": "Came from",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "state-land",
+          "label": "Land the State allocated free of land-use fees"
+        },
+        { "value": "indivisible-fund", "label": "Bought or built with the indivisible fund" },
+        { "value": "state-support", "label": "State support" },
+        { "value": "gift", "label": "A gift" },
+        { "value": "community-works", "label": "Works handed over to the cooperative" },
+        { "value": "charter", "label": "Made indivisible by the charter" }
+      ],
+      "description": "Where an indivisible asset came from (Law on Cooperatives 2023, Art. 88)."
+    }
+  ]
+}
