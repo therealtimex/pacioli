@@ -218,6 +218,51 @@ test('bank CSV: a currency prefix never hides the sign', (t) => {
   t.end();
 });
 
+test('bank CSV: validate thousands groups before removing them', (t) => {
+  for (const decimalSeparator of ['.', ','] as const) {
+    const d = decimalSeparator;
+    const g = d === '.' ? ',' : '.';
+    const read = (values: string[]) =>
+      parseBankCsv(
+        ['d;a', ...values.map((value) => '2026-01-10;' + value)].join('\n'),
+        { date: 'd', amount: 'a', decimalSeparator, delimiter: ';' }
+      );
+    for (const value of [
+      '42' + g + '50',
+      '1' + g + '23' + g + '456',
+      '1234' + g + '567',
+      '1' + d + '23' + g + '456',
+      '4' + g + g + '200',
+      '12 34',
+      "12'34",
+      '1' + d + '0 50',
+      '1' + d + "2'345",
+    ]) {
+      t.throws(
+        () => read(['1', value]),
+        (e: Error) =>
+          e.message.includes('row 3:') &&
+          e.message.includes('decimal separator "' + d + '"') &&
+          e.message.includes(value),
+        'reject ' + value + ' with decimal ' + d
+      );
+    }
+    t.deepEqual(
+      read([
+        '1234567' + d + '00',
+        '1' + g + '234' + g + '567' + d + '00',
+        'USD −1\u202f234' + d + '50',
+        "(1'234" + d + '00)',
+        '+ 12 345',
+        '42' + d + '500',
+      ]).map((line) => line.amount),
+      ['1234567.00', '1234567.00', '-1234.50', '-1234.00', '12345', '42.500'],
+      'plain, grouped, signed and three-place decimals with ' + d
+    );
+  }
+  t.end();
+});
+
 test('import: lines created once; identical lines kept; re-import creates nothing', async (t) => {
   const csv = [
     'Date,Amount,Description,Ref',

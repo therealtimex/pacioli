@@ -98,7 +98,7 @@ export interface BankCsvMapping {
   description?: CsvColumn;
   reference?: CsvColumn;
   dateFormat?: DateFormat;
-  /** '.' (default) or ','. Thousands separators (space, ', ', '.') are dropped. */
+  /** '.' (default) or ','. Thousands groups must have three digits. */
   decimalSeparator?: '.' | ',';
   delimiter?: string;
   /** Default true. */
@@ -280,7 +280,7 @@ function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
   // A bank may put the sign before or after its currency prefix. Keep
   // signs out of the prefix so that USD -42 cannot become a deposit.
   const currency = /^[\p{L}\p{Sc}]+/u;
-  let v = value.replace(/\s/g, '').replace(/−/g, '-').replace(currency, '');
+  let v = value.trim().replace(/−/g, '-').replace(currency, '').trimStart();
   let negative = false;
   // Consume only one sign convention. Any extra sign fails the numeric
   // check below instead of cancelling a withdrawal's minus.
@@ -295,13 +295,25 @@ function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
     negative = v.startsWith('-');
     v = v.slice(1);
   }
-  v = v.replace(currency, '');
+  v = v.trim().replace(currency, '').trimStart();
 
-  if (decimalSeparator === ',') {
-    v = v.replace(/[.']/g, '').replace(',', '.');
-  } else {
-    v = v.replace(/[,']/g, '');
+  // Stripping thousands separators first would turn 42,50 into 4250
+  // under a dot-decimal mapping. Grouping is only valid before the decimal.
+  const thousands = decimalSeparator === ',' ? /[.'\s]/ : /[,'\s]/;
+  const [whole, fraction, extra] = v.split(decimalSeparator);
+  const groups = whole.split(thousands);
+  if (
+    extra !== undefined ||
+    (fraction !== undefined && thousands.test(fraction)) ||
+    (groups.length > 1 &&
+      (!/^\d{1,3}$/.test(groups[0]) ||
+        groups.slice(1).some((group) => !/^\d{3}$/.test(group))))
+  ) {
+    throw new Error(
+      `amount "${value}" is not a number with decimal separator "${decimalSeparator}". Check the amount or change the decimal separator. Hãy kiểm tra số tiền hoặc đổi dấu thập phân đang dùng ("${decimalSeparator}").`
+    );
   }
+  v = groups.join('') + (fraction === undefined ? '' : '.' + fraction);
 
   if (!/^\d+(\.\d+)?$/.test(v)) {
     throw new Error(`amount "${value}" is not a number`);
