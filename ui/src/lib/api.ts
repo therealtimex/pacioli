@@ -1090,6 +1090,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         partnerShares?: PartnerSharesWrite;
         /** issue 100 (ui r162): withdraw the latest partners' change. */
         withdrawPartnerShares?: { change: string };
+        /**
+         * task u126 (issue 123, p123 follow-up 1): how Form 1065 splits a
+         * year whose shares change (agent-tools/partnershipAllocation.ts).
+         */
+        partnershipAllocation?: PartnershipAllocationWrite;
         /** task k113 (issue 113 C7): a cooperative's charter and members. */
         cooperativeCharter?: CoopCharterWrite;
         withdrawCooperativeCharter?: { change: string };
@@ -1149,6 +1154,15 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
           left: { party: string; lastDay: string }[];
+        };
+        /** task u126: what the allocation method write did. */
+        partnershipAllocationRequest?: {
+          taxYear: string;
+          method: AllocationMethod;
+          selectedOn: string | null;
+          changed: boolean;
+          actionId: string | null;
+          words: string;
         };
         withdrawPartnerSharesRequest?: {
           change: string;
@@ -1444,7 +1458,33 @@ export interface PartnersSettings {
     }[];
     left?: { party: string; lastDay: string }[];
   }[];
+  /**
+   * task u126 (issue 123): each year with a Form 1065 allocation method
+   * recorded, latest year first; any other year uses an interim closing.
+   * Absent from an older server.
+   */
+  allocation?: AllocationInForce[];
   notes: { accounts: string; guaranteedPayments: string; split: string };
+}
+
+/** task u126 (issue 123): how Form 1065 splits a year whose shares change. */
+export type AllocationMethod = 'interim-closing' | 'proration';
+export interface AllocationInForce {
+  taxYear: string;
+  method: AllocationMethod;
+  recorded: boolean;
+  selectedOn: string | null;
+  why: string | null;
+  recordedBy: string | null;
+  actionId: string | null;
+  /** The server's English sentence (the agent's). */
+  words: string;
+}
+export interface PartnershipAllocationWrite {
+  taxYear: string;
+  method: AllocationMethod;
+  selectedOn?: string | null;
+  why: string;
 }
 
 /**

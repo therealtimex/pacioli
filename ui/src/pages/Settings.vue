@@ -580,6 +580,16 @@ onMounted(async () => {
   if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
   if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
   if (route?.query.focus === 'partners') await focusPartners();
+  // task u126: the Form 1065 page's link to the allocation method.
+  if (route?.query.focus === 'partners-allocation') {
+    await nextTick();
+    document
+      .querySelector<HTMLElement>('[data-test=partners-alloc]')
+      ?.scrollIntoView?.({ block: 'start' });
+    if (!(await focusAfter('#partners-alloc-year')))
+      await focusAfter('#partners-allocation');
+  }
+  if (route?.query.focus === 'gst-number') await focusGstNumber();
   if (route?.query.focus === 'coop-charter') await focusCoopCharter();
   // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
   if (route?.query.focus === 'late-fee') {
@@ -655,6 +665,18 @@ async function focusPartners() {
     .querySelector<HTMLElement>('[data-test=partners-card]')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#partners-open-record');
+}
+/**
+ * issue 120 SG7: the GST F5 return's "Add the GST registration number"
+ * link: the UEN and GST card in view, focus on its GST number field (the
+ * owner's form).
+ */
+async function focusGstNumber() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=sg-ids-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#sg-ids-gst');
 }
 /**
  * task k113 (Product/UX Q1): links to the cooperative's charter: the card
@@ -1867,9 +1889,16 @@ function zoneChange(a: ApproverAction): string {
       data-test="partners-card"
     >
       <h2 class="font-semibold text-lg">{{ t('partners.title') }}</h2>
+      <!-- task u126 (Product/UX u126 Q1): ?focus=partners-allocation&year=
+           opens the allocation method's form on that year. -->
       <PartnersCard
         :partners="partners"
         :owner="isOwnerSignIn()"
+        :open-alloc-year="
+          route?.query.focus === 'partners-allocation'
+            ? String(route.query.year ?? '')
+            : undefined
+        "
         @saved="load"
       />
     </Card>

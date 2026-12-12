@@ -75,6 +75,20 @@ const view = useLoad<Answer>(async () => {
 const f = computed(() =>
   view.data.value && 'f' in view.data.value ? view.data.value.f : null
 );
+/**
+ * task u126 (Product/UX u126 B-S3-3): a year whose shares changed: how it
+ * is split, and (the owner) where to change it.
+ */
+const allocLine = computed(() => {
+  const a = f.value?.allocation;
+  if (!f.value || !a || a.status === 'one-part') return '';
+  return a.method === 'proration'
+    ? t('f1065.alloc.proration', {
+        year: f.value.taxYear,
+        date: day(a.selectedOn ?? ''),
+      })
+    : t('f1065.alloc.interim', { year: f.value.taxYear });
+});
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
     ? view.data.value.refused
@@ -203,6 +217,21 @@ watch(
       >
     </Alert>
 
+    <p v-if="allocLine" class="text-sm" data-test="form-1065-allocation">
+      {{ allocLine
+      }}<template v-if="isOwnerSignIn()"
+        >{{ ' '
+        }}<RouterLink
+          :to="{
+            name: 'settings',
+            query: { focus: 'partners-allocation', year: f?.taxYear },
+          }"
+          class="link"
+          data-test="form-1065-allocation-change"
+          >{{ t('f1065.alloc.change') }}</RouterLink
+        ></template
+      >
+    </p>
     <Form1065Sheet v-if="f" :f="f" />
   </main>
 </template>
