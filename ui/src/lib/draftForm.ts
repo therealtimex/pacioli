@@ -16,6 +16,7 @@
  * request's stored content, never a sum made here.
  */
 import { dimensionRefusalKey } from './dimensions';
+import { sgGstRefusalWords } from './sgGst';
 import { toUnits, unitsToString } from './money';
 
 export interface JournalLineForm {
@@ -263,10 +264,12 @@ export function serverIssues(
   const d = (details ?? {}) as { field?: unknown; reason?: unknown };
   if (!issues.length && typeof d.field === 'string' && d.field) {
     const key = dimensionRefusalKey(d.reason);
+    // issue 120 SG4: a Singapore GST code refused on its line, in words.
+    const sg = key ? null : sgGstRefusalWords(details);
     return [
       {
         field: map(d.field),
-        ...(key ? { key } : {}),
+        ...(key ? { key } : sg ? { key: sg.key, params: sg.params } : {}),
         message: String(message ?? ''),
       },
     ];

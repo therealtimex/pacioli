@@ -1,0 +1,108 @@
+/**
+ * Pacioli (#120 SG4): a Singapore company's invoice lines and its GST codes
+ * (regional/sg.ts).
+ *
+ * - Each document takes its own side's codes: a sale SR, ZR, ES33, ESN33 or
+ *   OS; a purchase TX, ZP, EP, OP or NR. A code from the other side would
+ *   post to the other GST account (a sale on TX to GST-Input) and land in
+ *   the wrong F5 box.
+ * - SR and TX charge GST: a company with no GST registration number (SG5's
+ *   Accounting Settings field) can't use them.
+ *
+ * The invoice refuses both on save (Invoice.validate), so every path that
+ * saves a draft is covered: the agent tools, the page and the imports. The
+ * refusal names the line's tax field. The words are Product/UX's
+ * (pacioli-sg words-120, "SG4: the GST codes").
+ *
+ * Only the ten codes are read; any other template name is left alone, as
+ * is every invoice of a company in another country.
+ */
+import type { Fyo } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
+import { ModelNameEnum } from 'models/types';
+import {
+  isSingaporeCompany,
+  SG_CHARGING_CODES,
+  sgGstCodesFor,
+  sgGstCodeSide,
+  SgGstCode,
+  SgGstSide,
+} from 'regional/sg';
+import type { Invoice } from './Invoice';
+
+export type SgGstRefusalCode = 'SG_GST_CODE_OTHER_SIDE' | 'SG_GST_NOT_REGISTERED';
+
+/** A Singapore GST refusal, on the line's tax field (`items[0].tax`). */
+export class SgGstError extends ValidationError {
+  code: SgGstRefusalCode;
+  field: string;
+  /** The line's code, for the page's own words. */
+  tax: SgGstCode;
+  constructor(
+    code: SgGstRefusalCode,
+    field: string,
+    tax: SgGstCode,
+    message: string
+  ) {
+    super(message);
+    this.code = code;
+    this.field = field;
+    this.tax = tax;
+    this.name = 'SgGstError';
+  }
+}
+
+const listed = (codes: readonly string[]) =>
+  `${codes.slice(0, -1).join(', ')} or ${codes[codes.length - 1]}`;
+
+const sideWord = (side: SgGstSide) =>
+  side === 'sales' ? 'sales' : 'purchases';
+
+/** The first refusal for a Singapore company's invoice, or null. */
+export async function sgGstRefusal(doc: Invoice): Promise<SgGstError | null> {
+  if (!isSingaporeCompany(doc.fyo)) return null;
+  const own: SgGstSide = doc.isSales ? 'sales' : 'purchase';
+  const lines = (doc.items ?? []).map((item, i) => {
+    const tax = typeof item.tax === 'string' ? item.tax : '';
+    return { i, tax, side: sgGstCodeSide(tax) };
+  });
+
+  for (const { i, tax, side } of lines) {
+    if (!side || side === own) continue;
+    return new SgGstError(
+      'SG_GST_CODE_OTHER_SIDE',
+      `items[${i}].tax`,
+      tax as SgGstCode,
+      `${tax} is a code for ${sideWord(side)}. On ${
+        own === 'sales' ? 'a sale' : 'a purchase'
+      }, use ${listed(sgGstCodesFor(own))}. Nothing was saved.`
+    );
+  }
+
+  if (await registered(doc.fyo)) return null;
+  for (const { i, tax } of lines) {
+    if (!SG_CHARGING_CODES.includes(tax as SgGstCode)) continue;
+    return new SgGstError(
+      'SG_GST_NOT_REGISTERED',
+      `items[${i}].tax`,
+      tax as SgGstCode,
+      `${tax} charges GST, and this company has no GST registration number ` +
+        `in Settings. Leave the line without a GST code, or add the number ` +
+        `in Settings if the company is registered. Nothing was saved.`
+    );
+  }
+  return null;
+}
+
+/**
+ * SG5's field: a GST registration number is stored. Read from the database,
+ * as SG5 reads it (agent-tools/sgIdentifiers.ts), not the cached single.
+ */
+async function registered(fyo: Fyo): Promise<boolean> {
+  const rows = (await fyo.db.getSingleValues({
+    fieldname: 'gstRegistrationNumber',
+    parent: ModelNameEnum.AccountingSettings,
+  })) as { value: unknown }[];
+  const n = rows[0]?.value;
+  return typeof n === 'string' && n.trim() !== '';
+}
