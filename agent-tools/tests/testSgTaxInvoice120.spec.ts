@@ -1369,8 +1369,8 @@ test('a sale that redeems loyalty points: their row between Total including GST 
   const draft = await printed(name);
   t.deepEqual(
     draft.m.sgTaxInvoice.loyalty,
-    { points: 50, amount: '45.87' },
-    'a draft: the points and what they post (#122: 50.00 less its 4.13 of GST)'
+    { points: 50, amount: '50.00' },
+    'a draft: the points and their value'
   );
   const doc = (await fyo.doc.getDoc(
     ModelNameEnum.SalesInvoice,
@@ -1395,11 +1395,11 @@ test('a sale that redeems loyalty points: their row between Total including GST 
   );
   t.deepEqual(
     labels.slice(0, 5).map((x) => after(texts, x)),
-    ['200.00', '13.87', '213.87', '45.87', '168.00'],
-    '#122: GST 9% of 154.13 = 13.87; 213.87 − 45.87 of points = 168.00'
+    ['200.00', '18.00', '218.00', '50.00', '168.00'],
+    '200.00 + 18.00 = 218.00; − 50.00 of points = 168.00 (points stay payment in Singapore, lead L-1 amended)'
   );
   const sg = m.sgTaxInvoice;
-  t.deepEqual(sg.loyalty, { points: 50, amount: '45.87' });
+  t.deepEqual(sg.loyalty, { points: 50, amount: '50.00' });
   t.equal(
     fyo
       .pesa(sg.totals.includingGst)
@@ -1433,7 +1433,7 @@ test('a sale that redeems loyalty points: their row between Total including GST 
   ])
     t.equal(
       after((await printed(name, { language })).texts, word),
-      '45.87',
+      '50.00',
       `${language}: "${word}"`
     );
 

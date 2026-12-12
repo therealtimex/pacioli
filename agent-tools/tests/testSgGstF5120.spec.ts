@@ -32,8 +32,8 @@
  * 2026-11, on its own: a journal entry taking 100.75 off Sales Income
  * (Box 13 −100, the cents dropped toward zero).
  * 2026-09, on its own: loyalty points. An SR 1000 sale earns them; an SR
- * 200 sale posted before #122 redeems 50, worth 50.00 (INVOICE_LOYALTY_GST;
- * the boxes as charged); one posted since redeems 40, off its GST base.
+ * 200 sale redeems 50, worth 50.00 (INVOICE_LOYALTY_GST; the boxes as
+ * charged: points stay payment in Singapore, lead's L-1 amended).
  * 2027-02: #122's row 1, an invoice discount of 100 on 1,000: Box 1 900,
  * Box 6 81.00, no issue.
  * 2026-08 is claimable (Box 8 −15.00), 2024-01 nil.
@@ -922,7 +922,7 @@ test('2026-11: a negative amount drops its cents toward zero', async (t) => {
   t.end();
 });
 
-test('2026-09: points redeemed since #122 come off Box 1 and 6; a sale that redeemed them before is an issue', async (t) => {
+test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’t adjusted', async (t) => {
   const program = 'Sample Points (synthetic)';
   await write('create_loyalty_program', {
     name: program,
@@ -935,38 +935,27 @@ test('2026-09: points redeemed since #122 come off Box 1 and 6; a sale that rede
   });
   await write('set_customer_loyalty_program', { party: CUSTOMER, program });
   const earned = (await invoice('sales', '2026-09-03', [[1000, 'SR']])).name!;
-  const redeem = async (date: string, points: number) => {
-    const name = (
-      await write('create_draft_sales_invoice', {
-        party: CUSTOMER,
-        date,
-        items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
-        redeemLoyaltyPoints: points,
-      })
-    ).name as string;
-    const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, name);
-    await doc.submit();
-    return doc;
-  };
-  const old = await postedBefore122(() => redeem('2026-09-10', 50));
-  const redeemed = old.name!;
+  const redeemed = (
+    await write('create_draft_sales_invoice', {
+      party: CUSTOMER,
+      date: '2026-09-10',
+      items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
+      redeemLoyaltyPoints: 50,
+    })
+  ).name as string;
+  const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, redeemed);
+  await doc.submit();
   t.deepEqual(
-    [old.redeemLoyaltyPoints, old.loyaltyPoints],
+    [doc.redeemLoyaltyPoints, doc.loyaltyPoints],
     [true, 50],
-    'a sale posted before #122 redeems 50 points'
-  );
-  const fresh = await redeem('2026-09-20', 40);
-  t.equal(
-    (fresh.grandTotal as { float: number }).float.toFixed(2),
-    '178.00',
-    'one posted since redeems 40: the customer pays 218.00 − 40.00'
+    'the second sale redeems 50 points'
   );
   const r = await f5({ period: '2026-09' });
   const v = values(r);
   t.deepEqual(
-    [v[1], exacts(r)[1], v[6], v[8]],
-    ['1363', '1363.30', '122.70', '122.70'],
-    'Box 1: 1000 + 200 (before #122, on the full line) + 163.30 (200 less the 36.70 of the 40.00 points before GST); Box 6: 90 + 18 + 14.70'
+    [v[1], v[6], v[8]],
+    ['1200', '108.00', '108.00'],
+    'Box 1 and Box 6 as charged, on the full lines'
   );
   const loyalty = issuesOf(r, 'INVOICE_LOYALTY_GST');
   t.deepEqual(
@@ -979,22 +968,12 @@ test('2026-09: points redeemed since #122 come off Box 1 and 6; a sale that rede
       i.value,
       i.boxes,
     ]),
-    [
-      [
-        'SalesInvoice',
-        redeemed,
-        '2026-09-10',
-        CUSTOMER,
-        50,
-        '50.00',
-        [1, 4, 6, 8],
-      ],
-    ],
-    'only the sale posted before #122 named; the earning sale and the one posted since not'
+    [['SalesInvoice', redeemed, '2026-09-10', CUSTOMER, 50, '50.00', [1, 4, 6, 8]]],
+    'the redeeming sale named, with its points and their value as posted; the earning sale not'
   );
   t.notOk(
-    loyalty.some((i: Any) => i.name === earned || i.name === fresh.name),
-    'earning points is no issue, nor points redeemed since #122'
+    loyalty.some((i: Any) => i.name === earned),
+    'earning points is no issue'
   );
   t.equal(
     loyalty[0]?.message,

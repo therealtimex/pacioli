@@ -62,13 +62,15 @@
  * Discounts: IRAS counts a supply at its discounted price ("at net
  * discounted price if discount is given"; Boxes 1 and 6 deduct "Discounts
  * and rebates"). Since #122 the core takes every discount, before or after
- * tax, and redeemed points (lead L-1) off the lines' GST base, so the boxes
- * are at the discounted price. An invoice posted before #122 (read back
- * from its stored rows, Invoice.storedTaxBaseWay) had GST on the
- * undiscounted amount: it is named in `issues` (INVOICE_DISCOUNT_GST:
- * document, date, party, the discount; INVOICE_LOYALTY_GST: the points and
- * their value as posted), for the accountant to adjust. The boxes aren't
- * adjusted.
+ * tax, off the lines' GST base, so the boxes are at the discounted price.
+ * An invoice posted before #122 (read back from its stored rows,
+ * Invoice.storedTaxBaseWay) had GST on the undiscounted amount: it is named
+ * in `issues` (INVOICE_DISCOUNT_GST: document, date, party, the discount),
+ * for the accountant to adjust. Redeemed points stay a way of paying in
+ * Singapore until plan-120 Q10 is answered (lead's L-1, amended): GST is on
+ * the full lines, so every sale redeeming points is named
+ * (INVOICE_LOYALTY_GST: the points and their value as posted). The boxes
+ * aren't adjusted.
  *
  * The tie: Box 6 is checked against the GST on SR lines, and Box 7 against
  * the GST on TX lines, as the invoices computed it. Every document whose
@@ -553,7 +555,9 @@ async function invoiceParts(
   // points off too: only an invoice posted before that (its stored rows
   // say so, Invoice.storedTaxBaseWay) has GST on more than the discounted
   // price, and is named as an issue.
-  const oldWay = (await invoice.loadTaxBase()).way === 'old';
+  const taxBase = await invoice.loadTaxBase();
+  const oldWay = taxBase.way === 'old';
+  const pointsPaid = taxBase.lines.every((l) => l.loyaltyExTax.isZero());
   const afterTax = Boolean(invoice.discountAfterTax);
   const outside = !oldWay
     ? fyo.pesa(0)
@@ -570,7 +574,10 @@ async function invoiceParts(
     parts: list,
     discount:
       off === ZERO ? null : { amount: invoice.isReturn ? -off : off, afterTax },
-    loyalty: oldWay ? await loyaltyOf(fyo, schemaName, invoice) : null,
+    // Points that took nothing off the lines' bases (posted before #122,
+    // or a Singapore sale since: they stay payment until plan-120 Q10)
+    // still have GST on them, and are named (INVOICE_LOYALTY_GST).
+    loyalty: pointsPaid ? await loyaltyOf(fyo, schemaName, invoice) : null,
   };
 }
 

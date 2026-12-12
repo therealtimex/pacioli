@@ -894,7 +894,7 @@ test('2026-10: an invoice-level discount saved before SG4b: rows at what was pos
   t.end();
 });
 
-test('2026-09: a sale that redeems loyalty points is listed less their value before GST, as the F5 counts it (#122)', async (t) => {
+test('2026-09: a sale that redeems loyalty points is listed at its full lines, as the F5 counts it', async (t) => {
   const member = 'Sample Member Pte. Ltd. (synthetic)';
   const program = 'Sample Points (synthetic)';
   await write('create_party', { name: member, role: 'Customer' });
@@ -925,9 +925,9 @@ test('2026-09: a sale that redeems loyalty points is listed less their value bef
     rows.map((row) => [row[1], row[4], row[5]]),
     [
       [earned, '1000.00', '90.00'],
-      [redeemed, '154.13', '13.87'],
+      [redeemed, '200.00', '18.00'],
     ],
-    'the redeeming sale at 200 less the 50 points’ 45.87 before GST, its GST on 154.13'
+    'the redeeming sale at 200 with its GST on 200'
   );
   const [party, gst] = await postedOf(ModelNameEnum.SalesInvoice, redeemed);
   const points = (
@@ -943,8 +943,8 @@ test('2026-09: a sale that redeems loyalty points is listed less their value bef
   ).reduce((a, x) => a + cents(String(x.debit ?? 0)), 0);
   t.deepEqual(
     [party, gst, asMoney(points), asMoney(cents(party) + points)],
-    ['154.13', '13.87', '45.87', '200.00'],
-    'the ledger: the receivable less GST is 154.13, the row; the points post 45.87, and the line is their sum'
+    ['150.00', '18.00', '50.00', '200.00'],
+    'the ledger: the receivable less GST is 150, the points 50; the row is their sum'
   );
   const ret = await f5({ period: '2026-09' });
   t.equal(

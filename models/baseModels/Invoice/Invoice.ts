@@ -97,6 +97,7 @@ import {
   taxRowKey,
 } from './vietnamInvoice';
 import { sgGstRefusal } from './singaporeInvoice';
+import { isSingaporeCompany } from 'regional/sg';
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { AppliedCouponCodes } from '../AppliedCouponCodes/AppliedCouponCodes';
@@ -1033,12 +1034,14 @@ export abstract class Invoice extends Transactional {
     // lineTaxBase applies them with the return's sign.
     const sign = this.isReturn ? -1n : 1n;
     const invoiceDiscount = units(this.getInvoiceDiscountAmount().abs());
-    // Lead (L-1 amended, 12-12): in Vietnam redeemed points stay a way of
-    // paying, VAT on the full price (agent r190, #109), until the
-    // accountant answers H-122-3; an invoice discount still reduces the base.
-    const loyalty = isVietnamCompany(this.fyo)
-      ? 0n
-      : units(await this.redeemedLoyaltyValue());
+    // Lead (L-1 amended twice, 12-12): in Vietnam and Singapore redeemed
+    // points stay a way of paying, tax on the full price (VN: agent r190,
+    // until the accountant answers H-122-3; SG: the sg lane, until plan-120
+    // Q10 is answered, SG7's F5 naming such sales). An invoice discount
+    // still reduces the base there.
+    const pointsPaid =
+      isVietnamCompany(this.fyo) || isSingaporeCompany(this.fyo);
+    const loyalty = pointsPaid ? 0n : units(await this.redeemedLoyaltyValue());
     const lines = [];
     let anyLineAfterTax = false;
     for (const item of items) {

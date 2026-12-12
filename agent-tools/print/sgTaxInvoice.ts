@@ -42,9 +42,9 @@
  * GST bases (Invoice.lineTaxBase), less their shares. A discount after tax
  * carries its own GST, so it is shown before GST at what it posted, less
  * that GST (getCarvedTotalDiscount): the total including GST is then the
- * amount payable. Points redeemed keep their row after the total including
- * GST, at what they posted (their value less their GST), and their GST is
- * off their lines' bases.
+ * amount payable. Points redeemed stay a way of paying in Singapore until
+ * plan-120 Q10 is answered (lead's L-1, amended): GST is on the full lines,
+ * and their row, after the total including GST, is their value as posted.
  *
  * A document saved before #122 (Invoice.taxBaseWay 'old': an invoice-level
  * discount before tax saved before SG4b, or a discount after tax) had its

@@ -10,8 +10,10 @@
  *   and with the refusal off it charged GST 90.
  * - The same by a percent, and after tax (10% of 1,090 = 109 off what the
  *   customer pays: GST 81, the discount row 100, grand total 981).
- * - Redeemed points (50.00 off a 1,090.00 sale): GST on what's left, the
- *   loyalty row posts the rest, and the customer pays 1,040.00 as before.
+ * - Redeemed points (109 off a 1,090.00 sale): Singapore keeps GST 90 on
+ *   the full lines (lead's L-1 amended, plan-120 Q10); in another country
+ *   GST 81 on what's left, the loyalty row posts the rest (100), and the
+ *   customer pays 981.00 either way.
  * - The shares: three lines of 100.00 less 10.00 → 3.34 / 3.33 / 3.33
  *   (largest remainder, the earlier line on a tie); an exempt line (ES33)
  *   takes its share too.
@@ -263,36 +265,67 @@ test('a 10% discount after tax: the customer pays 981 as before, GST 81, the dis
   t.end();
 });
 
-test('redeemed points: GST on what is left, the customer pays the same', async (t) => {
+test('redeemed points: Singapore keeps GST on the full lines (lead L-1 amended, plan-120 Q10); elsewhere GST on what is left, the customer pays the same', async (t) => {
   // Earn: a sale of 1,000 earns 1,000 points (factor 1).
   const earn = draft([{ rate: 1000 }], { party: MEMBER });
   await earn.set('party', MEMBER);
   await posted(earn);
 
-  const redeem = draft([{ rate: 1000 }], { party: MEMBER });
-  await redeem.set('party', MEMBER);
-  await redeem.set('redeemLoyaltyPoints', true);
-  await redeem.set('loyaltyPoints', 109);
-  await posted(redeem);
-  t.equal(tax(redeem), '81.00', '1,090 − 109 = 981 carries GST 81');
+  const sale = async () => {
+    const redeem = draft([{ rate: 1000 }], { party: MEMBER });
+    await redeem.set('party', MEMBER);
+    await redeem.set('redeemLoyaltyPoints', true);
+    await redeem.set('loyaltyPoints', 109);
+    return await posted(redeem);
+  };
+
+  // Singapore: the points stay a way of paying until Q10 is answered.
+  const sg = await sale();
+  t.equal(tax(sg), '90.00', 'Singapore: GST 90 on the full 1,000');
+  const sgRows = await ledger(sg.name!);
+  t.deepEqual(
+    sgRows,
+    {
+      [debtors(sg)]: '981.00',
+      [EXPENSE]: '109.00',
+      'GST-Output': '-90.00',
+      'Sales Income': '-1000.00',
+    },
+    'Singapore: the loyalty row posts the whole 109; the customer pays 981'
+  );
+  balances(t, sgRows, 'points, Singapore');
+  await ties(t, sg, 109, 'points, Singapore');
+
+  // Any other country (the country set aside, as in an older file):
+  // the points' GST comes off the base.
+  const settings = fyo.singles.SystemSettings!;
+  const was = settings.countryCode;
+  settings.countryCode = 'zz';
+  let other: Invoice;
+  try {
+    other = await sale();
+  } finally {
+    settings.countryCode = was;
+  }
+  t.equal(tax(other), '81.00', 'elsewhere: 1,090 − 109 = 981 carries GST 81');
   t.equal(
-    redeem.grandTotal!.float.toFixed(2),
+    other.grandTotal!.float.toFixed(2),
     '981.00',
     'the customer pays 981, as before #122'
   );
-  const rows = await ledger(redeem.name!);
+  const rows = await ledger(other.name!);
   t.deepEqual(
     rows,
     {
-      [debtors(redeem)]: '981.00',
+      [debtors(other)]: '981.00',
       [EXPENSE]: '100.00',
       'GST-Output': '-81.00',
       'Sales Income': '-1000.00',
     },
-    'the loyalty row posts 109 less the 9 of GST it carries'
+    'elsewhere: the loyalty row posts 109 less the 9 of GST it carries'
   );
   balances(t, rows, 'points');
-  await ties(t, redeem, 100, 'points');
+  await ties(t, other, 100, 'points');
   t.end();
 });
 
