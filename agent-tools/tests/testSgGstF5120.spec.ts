@@ -11,16 +11,19 @@
  * - a credit note against the SR 1000 sale, one returned: SR −100 (GST −9),
  *   dated in June.
  * Purchases: TX 600 (GST 54); ZP 300; EP 40, OP 30 and NR 20 on one invoice.
- * Left out: an SR 400 sale submitted then cancelled; an SR 800 sale dated
- * 2026-07-01.
- * Journal entries: Dr the bank 12.34 / Cr GST-Output 12.34 (in Box 6, named
- * in the tie); Dr GST-Output 50 / Cr the bank 50 (a payment to IRAS: a
- * settlement, left out of Box 6 and listed).
+ * Left out of the boxes: an SR 400 sale submitted then cancelled; an SR 800
+ * sale dated 2026-07-01; a draft sale of SR 777 and a line of 5 with no GST
+ * code (the line listed, as a draft's).
+ * Journal entries: Dr the bank 12.34 / Cr GST-Output 12.34, with a remark
+ * (in Box 6, named in the tie, labelled by its number and remark);
+ * Dr GST-Output 50 / Cr the bank 50 (a payment to IRAS: a settlement, left
+ * out of Box 6 and listed).
  *
  * Expected, whole dollars with the cents dropped (IRAS: "omit the cents"):
  * Box 1 983 (983.33), 2 500, 3 300 (300.50), 4 1783 (983 + 500 + 300),
  * 5 900, 6 100.84 (the SR GST 88.50 and the 12.34 entry), 7 54.00,
- * 8 46.84, 13 1883 (1883.83).
+ * 8 46.84 (payable), 13 1883 (1883.83). All 21 rows, 9 to 12 and 14 to 21
+ * not from the books.
  *
  * 2026-10, on its own: discounts. An SR 1000 sale with an invoice-level
  * discount of 100 before tax, and a TX 200 purchase with a discount of 20
@@ -28,7 +31,10 @@
  * discount before tax (its base is 450: no issue).
  * 2026-11, on its own: a journal entry taking 100.75 off Sales Income
  * (Box 13 −100, the cents dropped toward zero).
+ * 2026-08 is claimable (Box 8 −15.00), 2024-01 nil.
  *
+ * Also: `registered` false with a blank GST number (the boxes the same);
+ * `ended` against the company's today (given, through gstF5ReturnOf).
  * The view gst-f5 answers the same as the tool.
  *
  * All names, numbers and figures are made up (shared rule 9).
@@ -46,7 +52,7 @@ import { getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError, httpStatusFor } from '../errors';
 import { invokeAgentTool } from '../invoke';
-import { GST_F5_PREVIEW_NOTE } from '../tools/sgGstF5';
+import { GST_F5_PREVIEW_NOTE, gstF5ReturnOf } from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -98,7 +104,8 @@ async function invoice(
   kind: 'sales' | 'purchase',
   date: string,
   lines: Line[],
-  fields: Record<string, unknown> = {}
+  fields: Record<string, unknown> = {},
+  draft = false
 ): Promise<Invoice> {
   const sales = kind === 'sales';
   const doc = fyo.doc.getNewDoc(
@@ -119,14 +126,19 @@ async function invoice(
     await doc.set(field, value as never);
   await doc.runFormulas();
   await doc.sync();
-  await doc.submit();
+  if (!draft) await doc.submit();
   return doc;
 }
 
-async function journal(date: string, rows: [string, number, number][]) {
+async function journal(
+  date: string,
+  rows: [string, number, number][],
+  userRemark?: string
+) {
   const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
     date: parseCalendarDate(date),
+    ...(userRemark ? { userRemark } : {}),
     accounts: rows.map(([account, debit, credit]) => ({
       account,
       debit: fyo.pesa(debit),
@@ -138,13 +150,16 @@ async function journal(date: string, rows: [string, number, number][]) {
   return doc.name as string;
 }
 
-/** The boxes as { box: value } and { box: exact }. */
+/** The boxes from the books as { box: toEnter } and { box: exact }. */
 const values = (r: Any): Record<number, string> =>
-  Object.fromEntries(r.boxes.map((b: Any) => [b.box, b.value]));
+  Object.fromEntries(
+    r.boxes.filter((b: Any) => b.fromBooks).map((b: Any) => [b.box, b.toEnter])
+  );
 const exacts = (r: Any): Record<number, string> =>
   Object.fromEntries(
-    r.boxes.filter((b: Any) => 'exact' in b).map((b: Any) => [b.box, b.exact])
+    r.boxes.filter((b: Any) => b.fromBooks).map((b: Any) => [b.box, b.exact])
   );
+const REMARK = 'GST on a bank charge (synthetic)';
 const issuesOf = (r: Any, code: string) =>
   (r.issues as Any[]).filter((i) => i.code === code);
 
@@ -216,10 +231,14 @@ test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two jo
   const cancelled = await invoice('sales', '2026-05-15', [[400, 'SR']]);
   await cancelled.cancel();
   names.cancelled = cancelled.name!;
-  names.stray = await journal('2026-05-29', [
-    [BANK, 12.34, 0],
-    ['GST-Output', 0, 12.34],
-  ]);
+  names.stray = await journal(
+    '2026-05-29',
+    [
+      [BANK, 12.34, 0],
+      ['GST-Output', 0, 12.34],
+    ],
+    REMARK
+  );
   // June: the credit note, one of the ten returned.
   const note = (await big.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate('2026-06-15'));
@@ -233,6 +252,19 @@ test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two jo
     '-109.00',
     'the credit note: −100 and −9 GST'
   );
+  // A draft: never in the boxes; its line without a code is listed.
+  names.draft = (
+    await invoice(
+      'sales',
+      '2026-06-05',
+      [
+        [777, 'SR'],
+        [5, ''],
+      ],
+      {},
+      true
+    )
+  ).name!;
   // July
   await invoice('sales', '2026-07-01', [[800, 'SR']]);
   t.equal(
@@ -244,23 +276,36 @@ test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two jo
     true,
     'the SR 400 sale is cancelled'
   );
+  t.equal(
+    await fyo.getValue(ModelNameEnum.SalesInvoice, names.draft, 'submitted'),
+    false,
+    'the SR 777 sale is a draft'
+  );
   t.end();
 });
 
 test('2026-Q2: each box in whole dollars, the cents dropped and the exact amount beside, Boxes 6 to 8 to the cent', async (t) => {
   const r = await f5({ period: '2026-Q2' });
   t.deepEqual(
-    [r.preview, r.note, r.form, r.period, r.fromDate, r.toDate, r.currency],
+    [
+      r.preview,
+      r.note,
+      r.form,
+      r.period,
+      r.currency,
+      r.registered,
+      r.box8Direction,
+    ],
     [
       GST_F5_PREVIEW_NOTE,
       GST_F5_PREVIEW_NOTE,
       'GST F5',
-      '2026-Q2',
-      '2026-04-01',
-      '2026-06-30',
+      { fromDate: '2026-04-01', toDate: '2026-06-30', ended: true },
       'SGD',
+      true,
+      'payable',
     ],
-    'the preview sentence, the form and the quarter'
+    'the preview sentence, the form, the quarter (ended), registered, Box 8 payable'
   );
   t.equal(
     GST_F5_PREVIEW_NOTE,
@@ -279,7 +324,7 @@ test('2026-Q2: each box in whole dollars, the cents dropped and the exact amount
       8: '46.84',
       13: '1883',
     },
-    'the boxes: 300.50 is 300 and 1883.83 is 1883 (not rounded); Box 4 is 983 + 500 + 300'
+    'the figures to enter: 300.50 is 300 and 1883.83 is 1883 (not rounded); Box 4 is 983 + 500 + 300; the draft’s SR 777 in none'
   );
   t.deepEqual(
     exacts(r),
@@ -289,25 +334,70 @@ test('2026-Q2: each box in whole dollars, the cents dropped and the exact amount
       3: '300.50',
       4: '1783.83',
       5: '900.00',
+      6: '100.84',
+      7: '54.00',
+      8: '46.84',
       13: '1883.83',
     },
-    'the exact cents beside the whole-dollar boxes'
+    'the books’ amounts to the cent'
   );
   t.deepEqual(
-    r.boxes.map((b: Any) => b.box),
-    [1, 2, 3, 4, 5, 6, 7, 8, 13],
-    'in box order'
+    r.boxes.map((b: Any) => [b.box, b.fromBooks]),
+    [
+      [1, true],
+      [2, true],
+      [3, true],
+      [4, true],
+      [5, true],
+      [6, true],
+      [7, true],
+      [8, true],
+      [9, false],
+      [10, false],
+      [11, false],
+      [12, false],
+      [13, true],
+      [14, false],
+      [15, false],
+      [16, false],
+      [17, false],
+      [18, false],
+      [19, false],
+      [20, false],
+      [21, false],
+    ],
+    'all 21 rows in IRAS’s order; 9 to 12 and 14 to 21 not from the books'
+  );
+  const notFromBooks = r.boxes.filter((b: Any) => !b.fromBooks);
+  t.ok(
+    notFromBooks.every(
+      (b: Any) => b.toEnter === null && b.exact === null && b.label && b.source
+    ),
+    'those with no figure and no amount, each with its label and why'
+  );
+  t.ok(
+    r.boxes.every((b: Any) =>
+      ['box', 'label', 'toEnter', 'exact', 'fromBooks', 'source'].every(
+        (f) => f in b
+      )
+    ),
+    'every row has the contract’s fields'
+  );
+  t.deepEqual(
+    r.boxes
+      .filter((b: Any) => [4, 18].includes(b.box))
+      .map((b: Any) => b.label),
+    [
+      'Total value of boxes (1) + (2) + (3)',
+      'Import GST Deferment Scheme (IGDS)',
+    ],
+    'Box 4’s label, as the page has it; an IGDS box’s plain label'
   );
   const b13 = r.boxes.find((b: Any) => b.box === 13);
   t.deepEqual(
     [b13.preview, b13.closingEntriesLeftOut],
     [true, []],
     'Box 13 is marked preview'
-  );
-  t.equal(
-    r.boxes.find((b: Any) => b.box === 4).label,
-    'Total value of boxes (1) + (2) + (3)',
-    'Box 4’s label, as the page has it'
   );
   t.ok(
     String(r.source.read).startsWith(
@@ -370,37 +460,36 @@ test('2026-Q2: the settlement is left out of Box 6 and listed; the other entry s
     'Dr GST-Output 50 / Cr the bank: a payment to IRAS'
   );
   t.deepEqual(
-    [
-      r.tie.ties,
-      r.tie.output.ledger,
-      r.tie.output.fromLines,
-      r.tie.output.difference,
-    ],
-    [false, '100.84', '88.50', '12.34'],
-    'Box 6 against the SR lines’ GST'
-  );
-  t.deepEqual(
-    r.tie.output.entries,
+    r.tie,
     [
       {
-        schemaName: 'JournalEntry',
-        name: names.stray,
-        onAccount: '12.34',
-        fromLines: '0.00',
+        account: 'GST-Output',
+        box: 6,
+        code: 'SR',
+        books: '100.84',
+        fromLines: '88.50',
         difference: '12.34',
+        differences: [
+          {
+            schemaName: 'JournalEntry',
+            name: names.stray,
+            date: '2026-05-29',
+            amount: '12.34',
+            label: `${names.stray} (${REMARK})`,
+          },
+        ],
+      },
+      {
+        account: 'GST-Input',
+        box: 7,
+        code: 'TX',
+        books: '54.00',
+        fromLines: '54.00',
+        difference: '0.00',
+        differences: [],
       },
     ],
-    'the 12.34 entry named, and only it'
-  );
-  t.deepEqual(
-    [
-      r.tie.input.ledger,
-      r.tie.input.fromLines,
-      r.tie.input.difference,
-      r.tie.input.entries,
-    ],
-    ['54.00', '54.00', '0.00', []],
-    'Box 7 ties to the TX lines'
+    'per account: Box 6 against the SR lines’ GST, the 12.34 entry named with its date and label, and only it; Box 7 ties to the TX lines'
   );
   const [differs] = issuesOf(r, 'GST_LEDGER_DIFFERS');
   t.deepEqual(
@@ -415,36 +504,87 @@ test('2026-Q2: the settlement is left out of Box 6 and listed; the other entry s
   t.end();
 });
 
-test('2026-Q2: the line issues, and the boxes the books don’t tell', async (t) => {
+test('2026-Q2: the lines without an IRAS code, posted and draft, each with its way out', async (t) => {
   const r = await f5({ period: '2026-Q2' });
+  t.deepEqual(
+    r.uncodedLines,
+    [
+      {
+        schemaName: 'SalesInvoice',
+        name: names.mixed,
+        date: '2026-05-18',
+        party: CUSTOMER,
+        line: 2,
+        item: ITEM,
+        tax: null,
+        amount: '20.00',
+        status: 'posted',
+      },
+      {
+        schemaName: 'SalesInvoice',
+        name: names.own,
+        date: '2026-05-25',
+        party: CUSTOMER,
+        line: 1,
+        item: ITEM,
+        tax: OWN_ZERO,
+        amount: '10.00',
+        status: 'posted',
+      },
+      {
+        schemaName: 'SalesInvoice',
+        name: names.draft,
+        date: '2026-06-05',
+        party: CUSTOMER,
+        line: 2,
+        item: ITEM,
+        tax: null,
+        amount: '5.00',
+        status: 'draft',
+      },
+    ],
+    'the posted line of 20 with no code, the posted line on the owner’s own template, and the draft’s line of 5; the draft’s SR line is coded, so not listed'
+  );
   const none = issuesOf(r, 'LINE_WITHOUT_GST_CODE');
   t.deepEqual(
-    none.map((i: Any) => [
-      i.schemaName,
-      i.name,
-      i.date,
-      i.line,
-      i.tax,
-      i.amount,
-    ]),
-    [['SalesInvoice', names.mixed, '2026-05-18', 2, null, '20.00']],
-    'the line of 20 with no GST code'
+    none.map((i: Any) => [i.name, i.date, i.line, i.tax, i.amount, i.status]),
+    [
+      [names.mixed, '2026-05-18', 2, null, '20.00', 'posted'],
+      [names.draft, '2026-06-05', 2, null, '5.00', 'draft'],
+    ],
+    'LINE_WITHOUT_GST_CODE for each, with its status'
   );
   t.equal(
     none[0]?.message,
-    `Sale ${names.mixed}, line 2 (20.00) has no GST code. It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue): give the line its code (for example OS for a sale outside the scope of GST).`
+    `Sale ${names.mixed}, line 2 (20.00) has no GST code. It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue). A posted invoice can't be edited: the agent can correct it with a credit note and a new invoice that gives the line its code (for example OS for a sale outside the scope of GST), for the owner to approve.`,
+    'posted: a credit note and a new invoice, for the owner to approve'
+  );
+  t.equal(
+    none[1]?.message,
+    `Draft sale ${names.draft}, line 2 (5.00) has no GST code. A draft isn't in the return until it is posted: give the line its code (for example OS for a sale outside the scope of GST) before posting it.`,
+    'draft: give the line its code'
   );
   const other = issuesOf(r, 'LINE_NOT_SG_GST_CODE');
   t.deepEqual(
-    other.map((i: Any) => [i.schemaName, i.name, i.line, i.tax, i.amount]),
-    [['SalesInvoice', names.own, 1, OWN_ZERO, '10.00']],
+    other.map((i: Any) => [
+      i.schemaName,
+      i.name,
+      i.line,
+      i.tax,
+      i.amount,
+      i.status,
+    ]),
+    [['SalesInvoice', names.own, 1, OWN_ZERO, '10.00', 'posted']],
     'the line on the owner’s own 0% template'
   );
   t.ok(
     String(other[0]?.message).includes(
       "which isn't one of the IRAS codes for sales (SR, ZR, ES33, ESN33, OS)"
-    ),
-    'its message names the codes'
+    ) &&
+      String(other[0]?.message).includes(
+        'a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve'
+      ),
+    'its message names the codes, and the way out'
   );
   t.deepEqual(
     issuesOf(r, 'BOX_13_NEGATIVE'),
@@ -457,14 +597,11 @@ test('2026-Q2: the line issues, and the boxes the books don’t tell', async (t)
     'both accounts are on the chart'
   );
   t.deepEqual(
-    r.notFilled.map((n: Any) => n.box),
-    [9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21],
-    'Boxes 9 to 12 and 14 to 21 are not filled'
+    issuesOf(r, 'INVOICE_DISCOUNT_GST'),
+    [],
+    'no discount in the quarter'
   );
-  t.ok(
-    r.notFilled.every((n: Any) => n.label && n.why),
-    'each with its label and why'
-  );
+  t.notOk('notFilled' in r, 'the 21 rows replace notFilled');
   t.end();
 });
 
@@ -507,13 +644,16 @@ test('2026-08: an offset and a refund are settlements too; entries against anyth
     ['-10.00', '5.00', '-15.00', '4'],
     'the entry with an income row stays in Box 6, the one against an expense in Box 7'
   );
+  t.equal(r.box8Direction, 'claimable', 'Box 8 below 0: claimable');
   t.deepEqual(
+    r.tie.map((a: Any) =>
+      a.differences.map((e: Any) => [e.name, e.date, e.amount, e.label])
+    ),
     [
-      r.tie.output.entries.map((e: Any) => [e.name, e.difference]),
-      r.tie.input.entries.map((e: Any) => [e.name, e.difference]),
+      [[partly, '2026-08-28', '-10.00', partly]],
+      [[claimed, '2026-08-25', '5.00', claimed]],
     ],
-    [[[partly, '-10.00']], [[claimed, '5.00']]],
-    'each named in the tie'
+    'each named in the tie; with no remark, the label is the number'
   );
 
   // The month's income closed to retained earnings on its last day: a
@@ -525,7 +665,7 @@ test('2026-08: an offset and a refund are settlements too; entries against anyth
   const closed = await f5({ period: '2026-08' });
   const b13 = closed.boxes.find((b: Any) => b.box === 13);
   t.deepEqual(
-    [b13.value, b13.exact, b13.closingEntriesLeftOut],
+    [b13.toEnter, b13.exact, b13.closingEntriesLeftOut],
     ['4', '4.00', [close]],
     'Box 13 leaves the closing entry out, and names it'
   );
@@ -617,8 +757,58 @@ test('2026-11: a negative amount drops its cents toward zero', async (t) => {
 test('fromDate and toDate answer the same as the quarter', async (t) => {
   const quarter = await f5({ period: '2026-Q2' });
   const dates = await f5({ fromDate: '2026-04-01', toDate: '2026-06-30' });
-  t.equal(dates.period, null, 'no period named');
-  t.deepEqual({ ...dates, period: '2026-Q2' }, quarter, 'otherwise the same');
+  t.deepEqual(dates, quarter, 'the same answer');
+  t.end();
+});
+
+test('registered: false when the GST registration number is blank once trimmed; the boxes are computed all the same', async (t) => {
+  const registered = await f5({ period: '2026-Q2' });
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  try {
+    await settings.setAndSync({ gstRegistrationNumber: '   ' } as DocValueMap);
+    const blank = await f5({ period: '2026-Q2' });
+    t.equal(blank.registered, false, 'a number of spaces is none');
+    t.deepEqual(
+      blank.boxes,
+      registered.boxes,
+      'the same 21 rows, figures and all'
+    );
+    t.equal(blank.box8Direction, 'payable');
+  } finally {
+    await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  }
+  t.equal(
+    (await f5({ period: '2026-Q2' })).registered,
+    true,
+    'the number back: registered'
+  );
+  t.end();
+});
+
+test('ended: the period’s last day is before the company’s today', async (t) => {
+  const ctx = { fyo, store: undefined } as Any;
+  const on = async (today: string) =>
+    (await gstF5ReturnOf(ctx, { period: '2026-Q2' }, { today })).period;
+  t.deepEqual(
+    await on('2026-06-30'),
+    { fromDate: '2026-04-01', toDate: '2026-06-30', ended: false },
+    'on its last day: not ended'
+  );
+  t.deepEqual(
+    await on('2026-07-01'),
+    { fromDate: '2026-04-01', toDate: '2026-06-30', ended: true },
+    'the day after: ended'
+  );
+  t.equal((await on('2026-05-15')).ended, false, 'in progress: not ended');
+  const tool = await f5({ period: '2026-Q2' });
+  const given = await gstF5ReturnOf(
+    ctx,
+    { period: '2026-Q2' },
+    {
+      today: '2026-07-01',
+    }
+  );
+  t.deepEqual(given, tool, 'the tool is gstF5ReturnOf on the company’s today');
   t.end();
 });
 
@@ -664,7 +854,12 @@ test('refused: a period before 2024, in the owner’s words', async (t) => {
     ['GST_F5_PERIOD_BEFORE_2024', 'fromDate'],
     'a span starting in 2023, on fromDate'
   );
-  t.ok(await f5({ period: '2024-01' }), '2024-01 answers');
+  const first = await f5({ period: '2024-01' });
+  t.deepEqual(
+    [first.period.fromDate, values(first)[8], first.box8Direction],
+    ['2024-01-01', '0.00', 'nil'],
+    '2024-01 answers; Box 8 is 0: nil'
+  );
   t.end();
 });
 
@@ -798,6 +993,7 @@ test('a Singapore company on the standard chart: zeros, and an issue naming each
     });
     await setupInstance(':memory:', options, other);
     const r = await f5({ period: '2026-Q2' }, other);
+    t.equal(r.registered, false, 'no GST registration number');
     t.deepEqual(
       values(r),
       {

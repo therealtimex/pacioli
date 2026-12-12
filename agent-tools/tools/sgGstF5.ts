@@ -14,7 +14,9 @@
  *   price if discount is given)", and Boxes 1 and 6 deduct "Discounts and
  *   rebates".
  * The labels of Boxes 1 to 8 and 13 match the page. Those of Boxes 9 to 12
- * and 14 to 17 came only from the summary: to confirm.
+ * and 14 to 17 came only from the summary: to confirm. The IGDS boxes' (18
+ * to 21) labels weren't read: each is Pacioli's plain "Import GST Deferment
+ * Scheme (IGDS)", to confirm.
  *
  * Figures are in the company's currency. They come from submitted,
  * not-cancelled sales and purchase invoices posted in the period, by each
@@ -79,14 +81,33 @@
  * refused: that box is 0, with an issue naming the account
  * (GST_ACCOUNT_MISSING).
  *
- * Lines with no GST code, or with a template that isn't this side's IRAS
- * code, are listed in `issues` and left out of Boxes 1 to 5. Boxes 9 to 12
- * and 14 to 21 are in `notFilled`, because the books don't tell them.
- * Caller-stated answers for them are a later follow-up.
+ * The answer is the page's data contract (Product/UX, PRODUCTUX-sg7-sketch,
+ * "The data contract"): the page computes no figure.
+ * - `period`: fromDate, toDate, and `ended` (toDate is before the
+ *   company's today, models/companyTimeZone).
+ * - `registered`: a GST registration number is stored, once trimmed, as
+ *   SG4's invoice check reads it. The boxes are computed either way: the
+ *   page decides what to show.
+ * - `boxes`: all 21 rows in IRAS's order, each {box, label, toEnter, exact,
+ *   fromBooks, source}. Boxes 9 to 12 and 14 to 21 aren't from the books
+ *   (toEnter and exact null, the reason in source). Caller-stated answers
+ *   for them are a later follow-up.
+ * - `box8Direction`: payable, claimable or nil.
+ * - `tie`: per account, its books, its SR (TX) lines' GST, and each other
+ *   document that differs, with a short label.
+ * - `uncodedLines`: each line with no GST code, or with a template that
+ *   isn't this side's IRAS code, with its status. A posted invoice's are
+ *   left out of Boxes 1 to 5. A draft dated in the period is listed too
+ *   ("draft") but never counts in the boxes. Each is also an issue
+ *   (LINE_WITHOUT_GST_CODE, LINE_NOT_SG_GST_CODE) with a way out: a draft
+ *   can take its code; a posted invoice can't be edited, so the agent
+ *   corrects it with a credit note and a new invoice, for the owner to
+ *   approve.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { companyToday } from 'models/companyTimeZone';
 import { calendarDateString } from 'models/posting/postingContent';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
@@ -110,8 +131,9 @@ import {
   ZERO,
 } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
+import { sgIdentifiers } from '../sgIdentifiers';
 import { InferShape, s } from '../spec';
-import { ReadTool } from '../types';
+import { ReadTool, ToolContext } from '../types';
 import { vatPeriod } from './taxPeriod';
 
 export const GST_F5_PREVIEW_NOTE =
@@ -122,7 +144,7 @@ export const GST_F5_FROM = '2024-01-01';
 
 export const GST_F5_SOURCE = {
   form: 'GST F5, IRAS "Completing GST returns (F5/F8)", updated 9 Dec 2026',
-  read: 'Read on IRAS\'s "Completing GST returns (F5/F8)" page itself (the verifier, SG7 second round): the whole-dollar rule ("For all other boxes, omit the cents and report whole-dollar amounts"), Box 4\'s label, Box 5 (TX and ZP), the discount rule, and the labels of Boxes 1 to 8 and 13. The labels of Boxes 9 to 12 and 14 to 17 are from an earlier summary of the page, to confirm.',
+  read: 'Read on IRAS\'s "Completing GST returns (F5/F8)" page itself (the verifier, SG7 second round): the whole-dollar rule ("For all other boxes, omit the cents and report whole-dollar amounts"), Box 4\'s label, Box 5 (TX and ZP), the discount rule, and the labels of Boxes 1 to 8 and 13. The labels of Boxes 9 to 12 and 14 to 17 are from an earlier summary of the page, to confirm. Those of Boxes 18 to 21 (IGDS) weren\'t read: "Import GST Deferment Scheme (IGDS)" is Pacioli\'s plain label, to confirm.',
   codes:
     'IRAS tax codes with effect from 1 Jan 2024 and their F5 boxes: Guide on Recommended Digital Products/Features for ASR+, 4th ed., 30 Jan 2026, Appendices 1 and 2 (plan-120 S3, SG4).',
 };
@@ -130,7 +152,8 @@ export const GST_F5_SOURCE = {
 /**
  * The boxes' labels, IRAS's "Completing GST returns (F5/F8)": Boxes 1 to 8
  * and 13 as the page has them; 9 to 12 and 14 to 17 from a summary of it,
- * to confirm.
+ * to confirm. The IGDS boxes' (18 to 21) labels weren't read: "Import GST
+ * Deferment Scheme (IGDS)" is Pacioli's plain label for each, to confirm.
  */
 export const GST_F5_LABELS: Record<number, string> = {
   1: 'Total value of standard-rated supplies',
@@ -150,10 +173,10 @@ export const GST_F5_LABELS: Record<number, string> = {
   15: 'Did you operate an electronic marketplace to supply remote services subject to GST on behalf of third-party suppliers?',
   16: 'Are you a redeliverer or electronic marketplace operator supplying imported Low-Value Goods on behalf of third-party suppliers?',
   17: 'Did you supply imported Low-Value Goods that is subject to GST?',
-  18: 'Import GST Deferment Scheme (IGDS) section (box label not read)',
-  19: 'Import GST Deferment Scheme (IGDS) section (box label not read)',
-  20: 'Import GST Deferment Scheme (IGDS) section (box label not read)',
-  21: 'Import GST Deferment Scheme (IGDS) section (box label not read)',
+  18: 'Import GST Deferment Scheme (IGDS)',
+  19: 'Import GST Deferment Scheme (IGDS)',
+  20: 'Import GST Deferment Scheme (IGDS)',
+  21: 'Import GST Deferment Scheme (IGDS)',
 };
 
 /** Each code's box, as plan-120 maps S3's codes; null: not reported. */
@@ -170,7 +193,8 @@ export const GST_F5_CODE_BOX: Record<string, number | null> = {
   NR: null,
 };
 
-const NOT_FILLED_WHY: [number[], string][] = [
+/** Why the books don't tell each box Pacioli doesn't fill (its row's source). */
+const NOT_FROM_BOOKS_WHY: [number[], string][] = [
   [
     [9],
     'Imports under the MES, A3PL or another approved scheme: the books don’t mark them.',
@@ -200,6 +224,9 @@ const NOT_FILLED_WHY: [number[], string][] = [
     'The Import GST Deferment Scheme (IGDS): no code for it is made.',
   ],
 ];
+const NOT_FROM_BOOKS: Record<number, string> = Object.fromEntries(
+  NOT_FROM_BOOKS_WHY.flatMap(([ids, why]) => ids.map((box) => [box, why]))
+);
 
 const money = (u: Units) => formatUnits(roundHalfAwayFromZero(u, 2), 2);
 /**
@@ -278,15 +305,27 @@ interface Part {
   gst: Units;
 }
 
+/** Whether a line's invoice is posted (in the boxes) or a draft (never). */
+export type GstF5LineStatus = 'draft' | 'posted';
+
+interface InvoiceRecord {
+  name: string;
+  date: string;
+  party?: string | null;
+  exchangeRate?: number | null;
+}
+
 interface LineIssue {
   code: 'LINE_WITHOUT_GST_CODE' | 'LINE_NOT_SG_GST_CODE';
   schemaName: string;
   name: string;
   date: string;
+  party: string | null;
   line: number;
   item: string | null;
   tax: string | null;
   amount: string;
+  status: GstF5LineStatus;
   message: string;
 }
 
@@ -305,28 +344,31 @@ interface InvoiceParts {
   discount: { amount: Units; afterTax: boolean } | null;
 }
 
+interface ScannedLine {
+  /** 1-based. */
+  line: number;
+  item: string | null;
+  template: string;
+  /** The template is one of this side's IRAS codes. */
+  own: boolean;
+  base: Units;
+  gst: Units;
+}
+
 /**
- * One invoice's parts by code: the base its GST was computed on and that
- * GST on `account`, in company currency, rounded to the cent, the residue
- * against what it posted on `account` on its largest part.
+ * Each line of an invoice, in company currency: the base its GST was
+ * computed on (excluding GST, a line discount before tax taken off) and
+ * that GST on `account`.
  */
-async function invoiceParts(
-  fyo: Fyo,
-  schemaName: string,
-  record: {
-    name: string;
-    date: string;
-    party?: string | null;
-    exchangeRate?: number | null;
-  },
+async function scanLines(
+  invoice: Invoice,
   side: SgGstSide,
   account: string,
-  issues: LineIssue[]
-): Promise<InvoiceParts> {
-  const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
-  const rate = record.exchangeRate || 1;
+  rate: number
+): Promise<ScannedLine[]> {
+  const fyo = invoice.fyo;
   const taxItems = await invoice.getTaxItems();
-  const parts = new Map<string, Part>();
+  const out: ScannedLine[] = [];
   let next = 0;
   for (const [i, item] of ((invoice.items ?? []) as Doc[]).entries()) {
     const template = (item.tax as string | undefined) || '';
@@ -343,50 +385,108 @@ async function invoiceParts(
           gst = gst.add(taxItem.taxAmount);
       }
     } else {
-      base = item.amount as Money;
+      base = (item.amount as Money | undefined) ?? fyo.pesa(0);
       if (invoice.isReturn && base.isPositive()) base = base.neg();
     }
-    const own = Boolean(template) && sgGstCodeSide(template) === side;
-    const key = own ? template : template ? `other:${template}` : 'none';
-    if (!own) {
-      const amount = money(fromMoney(base.mul(rate)));
-      const where = `${side === 'sales' ? 'Sale' : 'Purchase'} ${
-        record.name
-      }, line ${i + 1}`;
-      const leftOut =
-        side === 'sales'
-          ? 'It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue)'
-          : 'It is left out of Box 5';
-      issues.push({
-        code: template ? 'LINE_NOT_SG_GST_CODE' : 'LINE_WITHOUT_GST_CODE',
-        schemaName,
-        name: record.name,
-        date: record.date,
-        line: i + 1,
-        item: (item.item as string | undefined) ?? null,
-        tax: template || null,
-        amount,
-        message: template
-          ? `${where} (${amount}) is on the tax template "${template}", which isn't one of the IRAS codes for ${
-              side === 'sales' ? 'sales' : 'purchases'
-            } (${(side === 'sales' ? SG_SUPPLY_CODES : SG_PURCHASE_CODES).join(
-              ', '
-            )}). ${leftOut}: give the line its code, or ask the accountant which box it belongs in.`
-          : `${where} (${amount}) has no GST code. ${leftOut}: give the line its code (${
-              side === 'sales'
-                ? 'for example OS for a sale outside the scope of GST'
-                : 'for example NR for a purchase from a supplier not registered for GST'
-            }).`,
-      });
-    }
+    out.push({
+      line: i + 1,
+      item: (item.item as string | undefined) ?? null,
+      template,
+      own: Boolean(template) && sgGstCodeSide(template) === side,
+      base: fromMoney(base.mul(rate)),
+      gst: fromMoney(gst.mul(rate)),
+    });
+  }
+  return out;
+}
+
+/**
+ * A line without this side's IRAS code, in words with a way out: a draft
+ * can take its code; a posted invoice can't be edited, so a credit note
+ * and a new invoice correct it.
+ */
+function lineIssue(
+  side: SgGstSide,
+  schemaName: string,
+  record: InvoiceRecord,
+  line: ScannedLine,
+  status: GstF5LineStatus
+): LineIssue {
+  const sales = side === 'sales';
+  const amount = money(line.base);
+  const doc = sales ? 'sale' : 'purchase';
+  const where = `${
+    status === 'draft' ? `Draft ${doc}` : sales ? 'Sale' : 'Purchase'
+  } ${record.name}, line ${line.line} (${amount})`;
+  const what = line.template
+    ? `is on the tax template "${
+        line.template
+      }", which isn't one of the IRAS codes for ${
+        sales ? 'sales' : 'purchases'
+      } (${(sales ? SG_SUPPLY_CODES : SG_PURCHASE_CODES).join(', ')})`
+    : 'has no GST code';
+  const itsCode = line.template
+    ? 'its IRAS code (the accountant says which)'
+    : `its code (${
+        sales
+          ? 'for example OS for a sale outside the scope of GST'
+          : 'for example NR for a purchase from a supplier not registered for GST'
+      })`;
+  const wayOut =
+    status === 'draft'
+      ? `A draft isn't in the return until it is posted: give the line ${itsCode} before posting it.`
+      : `${
+          sales
+            ? 'It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue)'
+            : 'It is left out of Box 5'
+        }. A posted invoice can't be edited: the agent can correct it with a credit note and a new invoice that gives the line ${itsCode}, for the owner to approve.`;
+  return {
+    code: line.template ? 'LINE_NOT_SG_GST_CODE' : 'LINE_WITHOUT_GST_CODE',
+    schemaName,
+    name: record.name,
+    date: record.date,
+    party: record.party ?? null,
+    line: line.line,
+    item: line.item,
+    tax: line.template || null,
+    amount,
+    status,
+    message: `${where} ${what}. ${wayOut}`,
+  };
+}
+
+/**
+ * A posted invoice's parts by code: the base its GST was computed on and
+ * that GST on `account`, in company currency, rounded to the cent, the
+ * residue against what it posted on `account` on its largest part.
+ */
+async function invoiceParts(
+  fyo: Fyo,
+  schemaName: string,
+  record: InvoiceRecord,
+  side: SgGstSide,
+  account: string,
+  issues: LineIssue[]
+): Promise<InvoiceParts> {
+  const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+  const rate = record.exchangeRate || 1;
+  const parts = new Map<string, Part>();
+  for (const line of await scanLines(invoice, side, account, rate)) {
+    if (!line.own)
+      issues.push(lineIssue(side, schemaName, record, line, 'posted'));
+    const key = line.own
+      ? line.template
+      : line.template
+      ? `other:${line.template}`
+      : 'none';
     const part = parts.get(key) ?? {
       key,
-      code: own ? template : null,
+      code: line.own ? line.template : null,
       base: ZERO,
       gst: ZERO,
     };
-    part.base += fromMoney(base.mul(rate));
-    part.gst += fromMoney(gst.mul(rate));
+    part.base += line.base;
+    part.gst += line.gst;
     parts.set(key, part);
   }
 
@@ -439,6 +539,60 @@ async function invoiceParts(
   };
 }
 
+/**
+ * A draft's lines without this side's IRAS code, listed with status
+ * "draft". A draft never counts in the boxes.
+ */
+async function draftLines(
+  fyo: Fyo,
+  schemaName: string,
+  record: InvoiceRecord,
+  side: SgGstSide,
+  account: string,
+  issues: LineIssue[]
+): Promise<void> {
+  const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+  const rate = record.exchangeRate || 1;
+  for (const line of await scanLines(invoice, side, account, rate))
+    if (!line.own)
+      issues.push(lineIssue(side, schemaName, record, line, 'draft'));
+}
+
+const byDateThenName = (
+  a: { date: string; name: string },
+  b: { date: string; name: string }
+) =>
+  a.date === b.date ? (a.name < b.name ? -1 : 1) : a.date < b.date ? -1 : 1;
+
+/** The side's invoices dated in the period, by `filters`. */
+async function recordsOf(
+  fyo: Fyo,
+  schemaName: string,
+  filters: Record<string, boolean>,
+  fromDate: string,
+  toDate: string
+): Promise<InvoiceRecord[]> {
+  return (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date', 'party', 'exchangeRate'],
+      filters,
+    })) as {
+      name: string;
+      date: unknown;
+      party?: string | null;
+      exchangeRate?: number | null;
+    }[]
+  )
+    .map((r) => ({ ...r, date: calendarDateString(r.date) ?? '' }))
+    .filter((r) => r.date >= fromDate && r.date <= toDate)
+    .sort(byDateThenName);
+}
+
+/**
+ * The side's posted invoices (submitted, not cancelled) in the period, by
+ * part. Drafts dated in the period are read only for their lines without
+ * a code: they never count in the boxes.
+ */
 async function invoicesOf(
   fyo: Fyo,
   side: SgGstSide,
@@ -452,25 +606,13 @@ async function invoicesOf(
       : ModelNameEnum.PurchaseInvoice;
   const account =
     side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT;
-  const records = (
-    (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'date', 'party', 'exchangeRate'],
-      filters: { submitted: true, cancelled: false },
-    })) as {
-      name: string;
-      date: unknown;
-      party?: string | null;
-      exchangeRate?: number | null;
-    }[]
-  )
-    .map((r) => ({ ...r, date: calendarDateString(r.date) ?? '' }))
-    .filter((r) => r.date >= fromDate && r.date <= toDate)
-    .sort((a, b) =>
-      a.date === b.date ? (a.name < b.name ? -1 : 1) : a.date < b.date ? -1 : 1
-    );
   const out: InvoiceParts[] = [];
-  for (const r of records)
+  const posted = { submitted: true, cancelled: false };
+  for (const r of await recordsOf(fyo, schemaName, posted, fromDate, toDate))
     out.push(await invoiceParts(fyo, schemaName, r, side, account, issues));
+  const drafts = { submitted: false, cancelled: false };
+  for (const r of await recordsOf(fyo, schemaName, drafts, fromDate, toDate))
+    await draftLines(fyo, schemaName, r, side, account, issues);
   return out;
 }
 
@@ -602,61 +744,105 @@ async function findSettlements(
   return { settlements, settled };
 }
 
+/** A document on a GST account other than its SR (TX) lines' GST. */
+interface TieDifference {
+  schemaName: string;
+  name: string;
+  date: string;
+  /** Its movement on the account less its SR (TX) lines' GST. */
+  amount: string;
+  /** A short name: the number, with the entry's remark or party. */
+  label: string;
+}
+
+/**
+ * A short name for an entry, for the page: its number, with a journal
+ * entry's remark (its first line) or the party, when there is one.
+ */
+async function entryLabel(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  party: string | null | undefined
+): Promise<string> {
+  const has = (field: string) =>
+    !!fyo.schemaMap[schemaName]?.fields.some((f) => f.fieldname === field);
+  let extra = party ?? '';
+  for (const field of ['userRemark', 'party'])
+    if (!extra && has(field))
+      extra = String((await fyo.getValue(schemaName, name, field)) ?? '');
+  extra = extra.split('\n')[0].trim();
+  if (extra.length > 80) extra = `${extra.slice(0, 79)}…`;
+  return extra ? `${name} (${extra})` : name;
+}
+
 /** One GST account's movement against its SR (TX) GST, by document. */
-function tie(
+async function tie(
+  fyo: Fyo,
   account: string,
+  box: 6 | 7,
   rows: LedgerRow[],
   sign: 1n | -1n,
   invoices: InvoiceParts[],
   code: 'SR' | 'TX'
 ) {
   const declared = new Map<string, Units>();
+  const known = new Map<string, InvoiceParts>();
   let fromLines = ZERO;
   for (const inv of invoices) {
     const gst = inv.parts
       .filter((p) => p.code === code)
       .reduce((a, p) => a + p.gst, ZERO);
     fromLines += gst;
-    declared.set(`${inv.schemaName}\u0000${inv.name}`, gst);
+    const key = docKey({
+      referenceType: inv.schemaName,
+      referenceName: inv.name,
+    });
+    declared.set(key, gst);
+    known.set(key, inv);
   }
   const byDoc = new Map<string, Units>();
-  let ledger = ZERO;
+  const dates = new Map<string, string>();
+  let books = ZERO;
   for (const r of rows) {
     const m = sign * (u(r.debit) - u(r.credit));
-    ledger += m;
+    books += m;
     const key = docKey(r);
     byDoc.set(key, (byDoc.get(key) ?? ZERO) + m);
+    if (!dates.has(key)) dates.set(key, calendarDateString(r.date) ?? '');
   }
   for (const key of declared.keys()) if (!byDoc.has(key)) byDoc.set(key, ZERO);
-  const entries: {
-    schemaName: string;
-    name: string;
-    onAccount: string;
-    fromLines: string;
-    difference: string;
-  }[] = [];
+  const differences: TieDifference[] = [];
   for (const [key, m] of byDoc) {
     const d = declared.get(key) ?? ZERO;
     if (m === d) continue;
     const [schemaName, name] = key.split('\u0000');
-    entries.push({
+    const inv = known.get(key);
+    differences.push({
       schemaName,
       name,
-      onAccount: money(m),
-      fromLines: money(d),
-      difference: money(m - d),
+      date: dates.get(key) || inv?.date || '',
+      amount: money(m - d),
+      label: await entryLabel(fyo, schemaName, name, inv?.party),
     });
   }
-  entries.sort((a, b) =>
-    `${a.schemaName} ${a.name}` < `${b.schemaName} ${b.name}` ? -1 : 1
+  differences.sort((a, b) =>
+    a.date !== b.date
+      ? a.date < b.date
+        ? -1
+        : 1
+      : `${a.schemaName} ${a.name}` < `${b.schemaName} ${b.name}`
+      ? -1
+      : 1
   );
   return {
     account,
+    box,
     code,
-    ledger: money(ledger),
+    books: money(books),
     fromLines: money(fromLines),
-    difference: money(ledger - fromLines),
-    entries,
+    difference: money(books - fromLines),
+    differences,
   };
 }
 
@@ -684,289 +870,352 @@ function boxWords(boxes: number[]): string {
   }`;
 }
 
+/** One of the 21 rows, in IRAS's order. */
+export interface GstF5Box {
+  box: number;
+  label: string;
+  /** The figure to type: whole dollars (1–5, 13) or cents (6–8); null when not from the books. */
+  toEnter: string | null;
+  /** The books' amount to the cent; null when not from the books. */
+  exact: string | null;
+  fromBooks: boolean;
+  /** Where the figure comes from, or why the books don't tell it. */
+  source: string;
+  [more: string]: unknown;
+}
+
+/** Box 8's direction: payable to IRAS (above 0), claimable (below) or nil. */
+export type GstF5Box8Direction = 'payable' | 'claimable' | 'nil';
+
+/**
+ * The F5 for `args`. `opts.today` stands in for the company's today
+ * (tests); the tool reads the company's own.
+ */
+export async function gstF5ReturnOf(
+  ctx: ToolContext,
+  args: GstF5Args,
+  opts: { today?: string } = {}
+) {
+  const { fyo } = ctx;
+  if (!isSingaporeCompany(fyo)) {
+    const country = (await fyo.getValue('AccountingSettings', 'country')) as
+      | string
+      | undefined;
+    throw refuse(
+      'GST_F5_NOT_SINGAPORE',
+      `The GST F5 return is Singapore's, and this company isn't set up as a Singapore company${
+        country && country !== 'Singapore' ? ` (its country is ${country})` : ''
+      }, so Pacioli doesn't prepare one for it. Nothing was read. Open a Singapore company's books to see its GST F5.`,
+      'period'
+    );
+  }
+  const p = periodOf(args);
+  if (p.fromDate < GST_F5_FROM)
+    throw refuse(
+      'GST_F5_PERIOD_BEFORE_2024',
+      `The period starts on ${p.fromDate}, before 1 January 2024, when GST went to 9%. Pacioli has read IRAS's rules only from 2024, so it doesn't prepare an F5 for an earlier period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024.`,
+      p.field
+    );
+  const { fromDate, toDate } = p;
+  const today = opts.today ?? (await companyToday(fyo));
+  const currency = (fyo.singles.SystemSettings?.currency as string) || '';
+  // As SG4's invoice check reads it: a number is stored, once trimmed.
+  const registered = Boolean((await sgIdentifiers(fyo))?.gstRegistrationNumber);
+
+  const lineIssues: LineIssue[] = [];
+  const sales = await invoicesOf(fyo, 'sales', fromDate, toDate, lineIssues);
+  const purchases = await invoicesOf(
+    fyo,
+    'purchase',
+    fromDate,
+    toDate,
+    lineIssues
+  );
+  lineIssues.sort((a, b) =>
+    a.date !== b.date
+      ? a.date < b.date
+        ? -1
+        : 1
+      : a.schemaName !== b.schemaName
+      ? a.schemaName < b.schemaName
+        ? -1
+        : 1
+      : a.name !== b.name
+      ? a.name < b.name
+        ? -1
+        : 1
+      : a.line - b.line
+  );
+
+  const byCode = (invoices: InvoiceParts[], codes: readonly string[]) =>
+    codes.map((code) => {
+      let base = ZERO;
+      let gst = ZERO;
+      let count = 0;
+      for (const inv of invoices)
+        for (const part of inv.parts)
+          if (part.code === code) {
+            base += part.base;
+            gst += part.gst;
+            count += 1;
+          }
+      return { code, box: GST_F5_CODE_BOX[code], invoices: count, base, gst };
+    });
+  const salesCodes = byCode(sales, SG_SUPPLY_CODES);
+  const purchaseCodes = byCode(purchases, SG_PURCHASE_CODES);
+  const baseOf = (list: { code: string; base: Units }[], codes: string[]) =>
+    list
+      .filter((c) => codes.includes(c.code))
+      .reduce((a, c) => a + c.base, ZERO);
+
+  const e1 = baseOf(salesCodes, ['SR']);
+  const e2 = baseOf(salesCodes, ['ZR']);
+  const e3 = baseOf(salesCodes, ['ES33', 'ESN33']);
+  const e5 = baseOf(purchaseCodes, ['TX', 'ZP']);
+  const v1 = dropCents(e1);
+  const v2 = dropCents(e2);
+  const v3 = dropCents(e3);
+  const v4 = v1 + v2 + v3;
+  const v5 = dropCents(e5);
+
+  // Boxes 6 and 7: the GST accounts, entries that only settle GST apart.
+  const gstRows = await periodRows(
+    fyo,
+    [SG_GST_OUTPUT_ACCOUNT, SG_GST_INPUT_ACCOUNT],
+    fromDate,
+    toDate
+  );
+  const { settlements, settled } = await findSettlements(fyo, gstRows);
+  const kept = gstRows.filter((r) => !settled.has(docKey(r)));
+  const outputTie = await tie(
+    fyo,
+    SG_GST_OUTPUT_ACCOUNT,
+    6,
+    kept.filter((r) => r.account === SG_GST_OUTPUT_ACCOUNT),
+    -1n,
+    sales,
+    'SR'
+  );
+  const inputTie = await tie(
+    fyo,
+    SG_GST_INPUT_ACCOUNT,
+    7,
+    kept.filter((r) => r.account === SG_GST_INPUT_ACCOUNT),
+    1n,
+    purchases,
+    'TX'
+  );
+  const v6 = u(outputTie.books);
+  const v7 = u(inputTie.books);
+  const v8 = v6 - v7;
+
+  // Box 13: the income accounts' movement, closing entries left out.
+  const income = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { rootType: 'Income', isGroup: false } as never,
+    })) as { name: string }[]
+  ).map((a) => a.name);
+  const closing = await closingEntryNamesForStatements(fyo);
+  let e13 = ZERO;
+  const closingLeftOut = new Set<string>();
+  for (const r of await periodRows(fyo, income, fromDate, toDate)) {
+    if (r.referenceType === 'JournalEntry' && closing.has(r.referenceName)) {
+      closingLeftOut.add(r.referenceName);
+      continue;
+    }
+    e13 += u(r.credit) - u(r.debit);
+  }
+  const v13 = dropCents(e13);
+
+  const dollars = (
+    box: number,
+    entered: Units,
+    exact: Units,
+    source: string,
+    more: Record<string, unknown> = {}
+  ): GstF5Box => ({
+    box,
+    label: GST_F5_LABELS[box],
+    toEnter: whole(entered),
+    exact: money(exact),
+    fromBooks: true,
+    source,
+    ...more,
+  });
+  const cents = (box: number, value: Units, source: string): GstF5Box => ({
+    box,
+    label: GST_F5_LABELS[box],
+    toEnter: money(value),
+    exact: money(value),
+    fromBooks: true,
+    source,
+  });
+  const filled: Record<number, GstF5Box> = {
+    1: dollars(1, v1, e1, 'SR lines: the base excluding GST'),
+    2: dollars(2, v2, e2, 'ZR lines'),
+    3: dollars(3, v3, e3, 'ES33 and ESN33 lines'),
+    4: dollars(4, v4, e1 + e2 + e3, 'Boxes 1 + 2 + 3 as entered'),
+    5: dollars(5, v5, e5, 'TX and ZP lines: the base excluding GST'),
+    6: cents(
+      6,
+      v6,
+      `${SG_GST_OUTPUT_ACCOUNT}: the period's movement, credit − debit, settlements left out`
+    ),
+    7: cents(
+      7,
+      v7,
+      `${SG_GST_INPUT_ACCOUNT}: the period's movement, debit − credit, settlements left out`
+    ),
+    8: cents(8, v8, 'Box 6 − Box 7'),
+    13: dollars(
+      13,
+      v13,
+      e13,
+      'Income accounts: the period’s movement, credit − debit, closing entries left out',
+      {
+        preview: true,
+        caveat:
+          'Every income account, as the books have it. IRAS asks for the main revenue, without non-operating income such as gains on disposals and grants: the accountant takes those out.',
+        closingEntriesLeftOut: [...closingLeftOut].sort(),
+      }
+    ),
+  };
+  const boxes: GstF5Box[] = Array.from({ length: 21 }, (_, i) => {
+    const box = i + 1;
+    return (
+      filled[box] ?? {
+        box,
+        label: GST_F5_LABELS[box],
+        toEnter: null,
+        exact: null,
+        fromBooks: false,
+        source: NOT_FROM_BOOKS[box],
+      }
+    );
+  });
+  const box8Direction: GstF5Box8Direction =
+    v8 > ZERO ? 'payable' : v8 < ZERO ? 'claimable' : 'nil';
+
+  const issues: Record<string, unknown>[] = lineIssues.map((x) => ({ ...x }));
+  for (const [account, box, what] of [
+    [SG_GST_OUTPUT_ACCOUNT, 6, 'output tax, the GST on sales'],
+    [SG_GST_INPUT_ACCOUNT, 7, 'input tax, the GST on purchases'],
+  ] as const) {
+    if (await fyo.db.exists(ModelNameEnum.Account, account)) continue;
+    issues.push({
+      code: 'GST_ACCOUNT_MISSING',
+      account,
+      box,
+      message: `This company's chart has no ${account} account, where Pacioli reads Box ${box} (${what}) from, so Box ${box} is 0. Singapore's chart has it. If the company posts that GST to another account, ask the accountant for Box ${box}.`,
+    });
+  }
+  for (const inv of [...sales, ...purchases]) {
+    if (!inv.discount) continue;
+    const sale = inv.schemaName === ModelNameEnum.SalesInvoice;
+    const affected = discountBoxes(inv);
+    const amount = money(inv.discount.amount);
+    issues.push({
+      code: 'INVOICE_DISCOUNT_GST',
+      schemaName: inv.schemaName,
+      name: inv.name,
+      date: inv.date,
+      party: inv.party,
+      discount: amount,
+      afterTax: inv.discount.afterTax,
+      boxes: affected,
+      message: `${sale ? 'Sale' : 'Purchase'} ${inv.name} (${inv.date}${
+        inv.party ? `, ${inv.party}` : ''
+      }) has ${
+        inv.discount.afterTax
+          ? `a discount of ${amount}, given after tax`
+          : `an invoice-level discount of ${amount}`
+      }. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so ${
+        affected.length
+          ? `${boxWords(affected)} ${
+              affected.length > 1 ? 'include' : 'includes'
+            } the undiscounted amount. The accountant should adjust ${
+              affected.length > 1 ? 'them' : 'it'
+            }`
+          : 'its lines would be at the undiscounted amount; none of them is in Boxes 1 to 7, so no box changes'
+      }. Pacioli doesn't adjust the boxes.`,
+    });
+  }
+  const differences = [...outputTie.differences, ...inputTie.differences];
+  if (u(outputTie.difference) !== ZERO || u(inputTie.difference) !== ZERO)
+    issues.push({
+      code: 'GST_LEDGER_DIFFERS',
+      entries: differences.map((e) => ({
+        schemaName: e.schemaName,
+        name: e.name,
+      })),
+      message: `The GST accounts don't match the invoices' GST: ${SG_GST_OUTPUT_ACCOUNT} moved ${
+        outputTie.books
+      } against the SR lines' ${outputTie.fromLines}, ${SG_GST_INPUT_ACCOUNT} ${
+        inputTie.books
+      } against the TX lines' ${
+        inputTie.fromLines
+      }. Boxes 6 and 7 are the accounts' movements, so they include ${differences
+        .map((e) => `${e.schemaName} ${e.name} (${e.amount})`)
+        .join(
+          ', '
+        )}. Entries that only pay, refund or offset GST are already left out (settlements). If one of these isn't GST of this period, the accountant takes it out of Box 6 or 7.`,
+    });
+  if (v13 < ZERO)
+    issues.push({
+      code: 'BOX_13_NEGATIVE',
+      value: whole(v13),
+      exact: money(e13),
+      message: `Box 13 (revenue) is ${whole(
+        v13
+      )} for this period: the income accounts went down more than up, for example because credit notes exceed sales. IRAS doesn't accept a negative revenue figure, so the accountant must look at it and say what to enter.`,
+    });
+
+  const codeRows = (list: typeof salesCodes) =>
+    list.map((c) => ({
+      code: c.code,
+      box: c.box,
+      invoices: c.invoices,
+      base: money(c.base),
+      gst: money(c.gst),
+    }));
+
+  return {
+    preview: GST_F5_PREVIEW_NOTE,
+    form: 'GST F5',
+    source: GST_F5_SOURCE,
+    period: { fromDate, toDate, ended: toDate < today },
+    currency,
+    registered,
+    boxes,
+    box8Direction,
+    byCode: {
+      sales: codeRows(salesCodes),
+      purchases: codeRows(purchaseCodes),
+    },
+    settlements,
+    tie: [outputTie, inputTie],
+    uncodedLines: lineIssues.map((x) => ({
+      schemaName: x.schemaName,
+      name: x.name,
+      date: x.date,
+      party: x.party,
+      line: x.line,
+      item: x.item,
+      tax: x.tax,
+      amount: x.amount,
+      status: x.status,
+    })),
+    issues,
+    note: GST_F5_PREVIEW_NOTE,
+  };
+}
+
 export const getGstF5ReturnTool: ReadTool = {
   name: 'get_gst_f5_return',
   kind: 'read',
   description:
-    'Singapore (#120 SG7, preview): the GST F5 return for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate (GST quarters that follow the financial year end), read-only, in the company’s currency, from submitted, not-cancelled sales and purchase invoices posted in the period (credit notes negative) by each line’s IRAS code, and the ledger. `boxes`: 1 SR, 2 ZR, 3 ES33 + ESN33, 4 = 1 + 2 + 3, 5 TX + ZP (each a line’s base excluding GST), 6 GST-Output’s movement (credit − debit), 7 GST-Input’s (debit − credit), 8 = 6 − 7, 13 the income accounts’ movement, closing entries left out (preview). Boxes 6 to 8 to the cent; 1 to 5 and 13 in whole dollars, the cents dropped (IRAS: "omit the cents"; 300.50 is 300), with `exact` to the cent beside; Box 4 the sum of 1 to 3 as entered. `settlements`: entries that only settle GST (GST-Output debited and GST-Input credited, against each other or a bank or cash account: the offset, a payment to IRAS, a refund from it), left out of Boxes 6 and 7 (document, date, kind, amount). `byCode`: each code’s base and GST, OS, EP, OP and NR (not reported) included. `tie`: Box 6 against the SR lines’ GST and Box 7 against the TX lines’, each other document that differs named (e.g. a journal entry crediting GST-Output). `notFilled`: boxes 9 to 12 and 14 to 21, with their labels (the books don’t tell them; caller-stated answers are a later follow-up). `issues`: LINE_WITHOUT_GST_CODE and LINE_NOT_SG_GST_CODE (document, line, amount; left out of Boxes 1 to 5), INVOICE_DISCOUNT_GST (an invoice with an invoice-level discount, or a discount after tax: IRAS counts a supply at its discounted price, but the GST was computed before the discount, so its boxes include the undiscounted amount; document, date, party, discount, boxes; the boxes aren’t adjusted), GST_LEDGER_DIFFERS, BOX_13_NEGATIVE (IRAS doesn’t accept negative revenue) and GST_ACCOUNT_MISSING (a chart without GST-Output or GST-Input: that box is 0). Labels and rules from IRAS’s "Completing GST returns (F5/F8)" page; the labels of Boxes 9 to 12 and 14 to 17 from a summary of it, to confirm. `note`: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (GST_F5_NOT_SINGAPORE); a period starting before 2024-01-01 (GST_F5_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
+    'Singapore (#120 SG7, preview): the GST F5 return for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate (GST quarters that follow the financial year end), read-only, in the company’s currency, from submitted, not-cancelled sales and purchase invoices posted in the period (credit notes negative) by each line’s IRAS code, and the ledger. Every figure a page shows is in the answer. `period`: {fromDate, toDate, ended} (ended: toDate is before the company’s today). `registered`: a GST registration number is set (the boxes are computed either way). `boxes`: all 21 rows in IRAS’s order, each {box, label, toEnter, exact, fromBooks, source}. From the books: 1 SR, 2 ZR, 3 ES33 + ESN33, 4 = 1 + 2 + 3, 5 TX + ZP (each a line’s base excluding GST), 6 GST-Output’s movement (credit − debit), 7 GST-Input’s (debit − credit), 8 = 6 − 7, 13 the income accounts’ movement, closing entries left out (preview; its row adds caveat and closingEntriesLeftOut). `toEnter` is the figure to type: Boxes 1 to 5 and 13 in whole dollars, the cents dropped (IRAS: "omit the cents"; 300.50 is 300), Box 4 the sum of 1 to 3 as entered; 6 to 8 to the cent. `exact` is the books’ amount to the cent. Boxes 9 to 12 and 14 to 21: fromBooks false, toEnter and exact null, `source` saying why (caller-stated answers are a later follow-up). `box8Direction`: payable (Box 8 above 0), claimable (below) or nil. `settlements`: entries that only settle GST (GST-Output debited and GST-Input credited, against each other or a bank or cash account: the offset, a payment to IRAS, a refund from it), left out of Boxes 6 and 7 (document, date, kind, amount). `byCode`: each code’s base and GST, OS, EP, OP and NR (not reported) included. `tie`: per account, GST-Output (Box 6) against the SR lines’ GST and GST-Input (Box 7) against the TX lines’, {account, box, code, books, fromLines, difference, differences: [{schemaName, name, date, amount, label}]}, each other document that differs named (e.g. a journal entry crediting GST-Output; label: its number with its remark or party). `uncodedLines`: each line with no GST code or another template, {schemaName, name, date, party, line, item, tax, amount, status}: "posted" (left out of Boxes 1 to 5) or "draft" (a draft dated in the period; drafts never count in the boxes). `issues`: LINE_WITHOUT_GST_CODE and LINE_NOT_SG_GST_CODE (each uncoded line, with its status and a way out: a draft takes its code; a posted invoice can’t be edited, so the agent corrects it with a credit note and a new invoice, for the owner to approve), INVOICE_DISCOUNT_GST (an invoice with an invoice-level discount, or a discount after tax: IRAS counts a supply at its discounted price, but the GST was computed before the discount, so its boxes include the undiscounted amount; document, date, party, discount, boxes; the boxes aren’t adjusted), GST_LEDGER_DIFFERS, BOX_13_NEGATIVE (IRAS doesn’t accept negative revenue) and GST_ACCOUNT_MISSING (a chart without GST-Output or GST-Input: that box is 0). Labels and rules from IRAS’s "Completing GST returns (F5/F8)" page; the labels of Boxes 9 to 12 and 14 to 17 from a summary of it, and those of 18 to 21 Pacioli’s own, to confirm. `note`: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (GST_F5_NOT_SINGAPORE); a period starting before 2024-01-01 (GST_F5_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
   input: gstF5Input,
-  async run(ctx, args: GstF5Args) {
-    const { fyo } = ctx;
-    if (!isSingaporeCompany(fyo)) {
-      const country = (await fyo.getValue('AccountingSettings', 'country')) as
-        | string
-        | undefined;
-      throw refuse(
-        'GST_F5_NOT_SINGAPORE',
-        `The GST F5 return is Singapore's, and this company isn't set up as a Singapore company${
-          country && country !== 'Singapore'
-            ? ` (its country is ${country})`
-            : ''
-        }, so Pacioli doesn't prepare one for it. Nothing was read. Open a Singapore company's books to see its GST F5.`,
-        'period'
-      );
-    }
-    const p = periodOf(args);
-    if (p.fromDate < GST_F5_FROM)
-      throw refuse(
-        'GST_F5_PERIOD_BEFORE_2024',
-        `The period starts on ${p.fromDate}, before 1 January 2024, when GST went to 9%. Pacioli has read IRAS's rules only from 2024, so it doesn't prepare an F5 for an earlier period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024.`,
-        p.field
-      );
-    const { fromDate, toDate } = p;
-    const currency = (fyo.singles.SystemSettings?.currency as string) || '';
-
-    const lineIssues: LineIssue[] = [];
-    const sales = await invoicesOf(fyo, 'sales', fromDate, toDate, lineIssues);
-    const purchases = await invoicesOf(
-      fyo,
-      'purchase',
-      fromDate,
-      toDate,
-      lineIssues
-    );
-
-    const byCode = (invoices: InvoiceParts[], codes: readonly string[]) =>
-      codes.map((code) => {
-        let base = ZERO;
-        let gst = ZERO;
-        let count = 0;
-        for (const inv of invoices)
-          for (const part of inv.parts)
-            if (part.code === code) {
-              base += part.base;
-              gst += part.gst;
-              count += 1;
-            }
-        return { code, box: GST_F5_CODE_BOX[code], invoices: count, base, gst };
-      });
-    const salesCodes = byCode(sales, SG_SUPPLY_CODES);
-    const purchaseCodes = byCode(purchases, SG_PURCHASE_CODES);
-    const baseOf = (list: { code: string; base: Units }[], codes: string[]) =>
-      list
-        .filter((c) => codes.includes(c.code))
-        .reduce((a, c) => a + c.base, ZERO);
-
-    const e1 = baseOf(salesCodes, ['SR']);
-    const e2 = baseOf(salesCodes, ['ZR']);
-    const e3 = baseOf(salesCodes, ['ES33', 'ESN33']);
-    const e5 = baseOf(purchaseCodes, ['TX', 'ZP']);
-    const v1 = dropCents(e1);
-    const v2 = dropCents(e2);
-    const v3 = dropCents(e3);
-    const v4 = v1 + v2 + v3;
-    const v5 = dropCents(e5);
-
-    // Boxes 6 and 7: the GST accounts, entries that only settle GST apart.
-    const gstRows = await periodRows(
-      fyo,
-      [SG_GST_OUTPUT_ACCOUNT, SG_GST_INPUT_ACCOUNT],
-      fromDate,
-      toDate
-    );
-    const { settlements, settled } = await findSettlements(fyo, gstRows);
-    const kept = gstRows.filter((r) => !settled.has(docKey(r)));
-    const outputTie = tie(
-      SG_GST_OUTPUT_ACCOUNT,
-      kept.filter((r) => r.account === SG_GST_OUTPUT_ACCOUNT),
-      -1n,
-      sales,
-      'SR'
-    );
-    const inputTie = tie(
-      SG_GST_INPUT_ACCOUNT,
-      kept.filter((r) => r.account === SG_GST_INPUT_ACCOUNT),
-      1n,
-      purchases,
-      'TX'
-    );
-    const v6 = u(outputTie.ledger);
-    const v7 = u(inputTie.ledger);
-    const v8 = v6 - v7;
-
-    // Box 13: the income accounts' movement, closing entries left out.
-    const income = (
-      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-        fields: ['name'],
-        filters: { rootType: 'Income', isGroup: false } as never,
-      })) as { name: string }[]
-    ).map((a) => a.name);
-    const closing = await closingEntryNamesForStatements(fyo);
-    let e13 = ZERO;
-    const closingLeftOut = new Set<string>();
-    for (const r of await periodRows(fyo, income, fromDate, toDate)) {
-      if (r.referenceType === 'JournalEntry' && closing.has(r.referenceName)) {
-        closingLeftOut.add(r.referenceName);
-        continue;
-      }
-      e13 += u(r.credit) - u(r.debit);
-    }
-    const v13 = dropCents(e13);
-
-    const dollars = (
-      box: number,
-      value: Units,
-      exact: Units,
-      source: string,
-      extra: Record<string, unknown> = {}
-    ) => ({
-      box,
-      label: GST_F5_LABELS[box],
-      value: whole(value),
-      exact: money(exact),
-      source,
-      ...extra,
-    });
-    const cents = (
-      box: number,
-      value: Units,
-      source: string,
-      extra: Record<string, unknown> = {}
-    ) => ({
-      box,
-      label: GST_F5_LABELS[box],
-      value: money(value),
-      source,
-      ...extra,
-    });
-    const boxes = [
-      dollars(1, v1, e1, 'SR lines: the base excluding GST'),
-      dollars(2, v2, e2, 'ZR lines'),
-      dollars(3, v3, e3, 'ES33 and ESN33 lines'),
-      dollars(4, v4, e1 + e2 + e3, 'Boxes 1 + 2 + 3 as entered', {
-        formula: '(1) + (2) + (3)',
-      }),
-      dollars(5, v5, e5, 'TX and ZP lines: the base excluding GST'),
-      cents(
-        6,
-        v6,
-        `${SG_GST_OUTPUT_ACCOUNT}: the period's movement, credit − debit, settlements left out`
-      ),
-      cents(
-        7,
-        v7,
-        `${SG_GST_INPUT_ACCOUNT}: the period's movement, debit − credit, settlements left out`
-      ),
-      cents(8, v8, 'Box 6 − Box 7', { formula: '(6) − (7)' }),
-      dollars(
-        13,
-        v13,
-        e13,
-        'Income accounts: the period’s movement, credit − debit, closing entries left out',
-        {
-          preview: true,
-          caveat:
-            'Every income account, as the books have it. IRAS asks for the main revenue, without non-operating income such as gains on disposals and grants: the accountant takes those out.',
-          closingEntriesLeftOut: [...closingLeftOut].sort(),
-        }
-      ),
-    ];
-
-    const notFilled = NOT_FILLED_WHY.flatMap(([ids, why]) =>
-      ids.map((box) => ({ box, label: GST_F5_LABELS[box], why }))
-    );
-
-    const issues: Record<string, unknown>[] = lineIssues.map((x) => ({ ...x }));
-    for (const [account, box, what] of [
-      [SG_GST_OUTPUT_ACCOUNT, 6, 'output tax, the GST on sales'],
-      [SG_GST_INPUT_ACCOUNT, 7, 'input tax, the GST on purchases'],
-    ] as const) {
-      if (await fyo.db.exists(ModelNameEnum.Account, account)) continue;
-      issues.push({
-        code: 'GST_ACCOUNT_MISSING',
-        account,
-        box,
-        message: `This company's chart has no ${account} account, where Pacioli reads Box ${box} (${what}) from, so Box ${box} is 0. Singapore's chart has it. If the company posts that GST to another account, ask the accountant for Box ${box}.`,
-      });
-    }
-    for (const inv of [...sales, ...purchases]) {
-      if (!inv.discount) continue;
-      const sale = inv.schemaName === ModelNameEnum.SalesInvoice;
-      const affected = discountBoxes(inv);
-      const amount = money(inv.discount.amount);
-      issues.push({
-        code: 'INVOICE_DISCOUNT_GST',
-        schemaName: inv.schemaName,
-        name: inv.name,
-        date: inv.date,
-        party: inv.party,
-        discount: amount,
-        afterTax: inv.discount.afterTax,
-        boxes: affected,
-        message: `${sale ? 'Sale' : 'Purchase'} ${inv.name} (${inv.date}${
-          inv.party ? `, ${inv.party}` : ''
-        }) has ${
-          inv.discount.afterTax
-            ? `a discount of ${amount}, given after tax`
-            : `an invoice-level discount of ${amount}`
-        }. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so ${
-          affected.length
-            ? `${boxWords(affected)} ${
-                affected.length > 1 ? 'include' : 'includes'
-              } the undiscounted amount. The accountant should adjust ${
-                affected.length > 1 ? 'them' : 'it'
-              }`
-            : 'its lines would be at the undiscounted amount; none of them is in Boxes 1 to 7, so no box changes'
-        }. Pacioli doesn't adjust the boxes.`,
-      });
-    }
-    const ties =
-      u(outputTie.difference) === ZERO && u(inputTie.difference) === ZERO;
-    if (!ties) {
-      const all = [...outputTie.entries, ...inputTie.entries];
-      issues.push({
-        code: 'GST_LEDGER_DIFFERS',
-        entries: all.map((e) => ({ schemaName: e.schemaName, name: e.name })),
-        message: `The GST accounts don't match the invoices' GST: ${SG_GST_OUTPUT_ACCOUNT} moved ${
-          outputTie.ledger
-        } against the SR lines' ${
-          outputTie.fromLines
-        }, ${SG_GST_INPUT_ACCOUNT} ${inputTie.ledger} against the TX lines' ${
-          inputTie.fromLines
-        }. Boxes 6 and 7 are the accounts' movements, so they include ${all
-          .map((e) => `${e.schemaName} ${e.name} (${e.difference})`)
-          .join(
-            ', '
-          )}. Entries that only pay, refund or offset GST are already left out (settlements). If one of these isn't GST of this period, the accountant takes it out of Box 6 or 7.`,
-      });
-    }
-    if (v13 < ZERO)
-      issues.push({
-        code: 'BOX_13_NEGATIVE',
-        value: whole(v13),
-        exact: money(e13),
-        message: `Box 13 (revenue) is ${whole(
-          v13
-        )} for this period: the income accounts went down more than up, for example because credit notes exceed sales. IRAS doesn't accept a negative revenue figure, so the accountant must look at it and say what to enter.`,
-      });
-
-    const codeRows = (list: typeof salesCodes) =>
-      list.map((c) => ({
-        code: c.code,
-        box: c.box,
-        invoices: c.invoices,
-        base: money(c.base),
-        gst: money(c.gst),
-      }));
-
-    return {
-      preview: GST_F5_PREVIEW_NOTE,
-      form: 'GST F5',
-      source: GST_F5_SOURCE,
-      period: args.period ?? null,
-      fromDate,
-      toDate,
-      currency,
-      boxes,
-      byCode: {
-        sales: codeRows(salesCodes),
-        purchases: codeRows(purchaseCodes),
-      },
-      settlements,
-      tie: { ties, output: outputTie, input: inputTie },
-      notFilled,
-      issues,
-      note: GST_F5_PREVIEW_NOTE,
-    };
-  },
+  run: (ctx, args: GstF5Args) => gstF5ReturnOf(ctx, args),
 };
