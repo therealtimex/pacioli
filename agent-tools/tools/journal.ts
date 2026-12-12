@@ -7,8 +7,6 @@
  * here. Posts nothing: request_approval (or request_batch_approval), then
  * submit_document.
  */
-import { assertNoIndivisibleAccountToMember } from 'models/cooperative/indivisibleBook';
-import { IndivisibleError } from 'models/cooperative/indivisible';
 import { checkLineDimension, dimensionInputs } from '../lineDimensions';
 import {
   Units,
@@ -17,12 +15,7 @@ import {
   parseUnits,
   roundHalfAwayFromZero,
 } from '../decimal';
-import {
-  AgentToolError,
-  FieldIssue,
-  fieldError,
-  validationError,
-} from '../errors';
+import { FieldIssue, fieldError, validationError } from '../errors';
 import {
   JOURNAL_ENTRY,
   loadDoc,
@@ -431,27 +424,6 @@ export const createDraftJournalEntryTool: WriteTool = {
         'remittanceNoticeDate',
         'give it with profitRemittanceYear, the year whose profit is remitted'
       );
-    // Task c113 item 4: an indivisible asset's account credited in an entry
-    // naming a member goes through the disposal draft instead.
-    try {
-      await assertNoIndivisibleAccountToMember(
-        fyo,
-        args.date,
-        lines.map((l) => ({
-          account: l.account,
-          party: l.party,
-          credit: l.amount < ZERO,
-        }))
-      );
-    } catch (e) {
-      if (e instanceof IndivisibleError)
-        throw new AgentToolError('BUSINESS_RULE_VIOLATION', e.message, {
-          coreError: e.name,
-          coreCode: e.code,
-          ...(e.more ?? {}),
-        });
-      throw e;
-    }
     const name = await createDraftJournalEntry(fyo, {
       date: args.date,
       entryType: args.entryType,

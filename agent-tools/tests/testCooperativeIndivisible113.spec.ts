@@ -367,6 +367,51 @@ test('C3: a cooperative’s indivisible fund and assets never go to a member; th
     'item 4: before the assets were in service: allowed'
   );
 
+  // Task c113 item 5: the check is in createDraftJournalEntry, so
+  // import_journal is covered: the member's voucher is refused and listed,
+  // the non-member's imports.
+  for (const [p, taxId] of [
+    [A, '0100000113'],
+    [B, '0100000114'],
+  ]) {
+    const party = await fyo.doc.getDoc(ModelNameEnum.Party, p);
+    await party.setAndSync('taxId', taxId);
+  }
+  const nkc = [
+    '2026-04-16,TS04-001,2026-04-16,0100000113,Giao tài sản (synthetic),v,1,1,131,2111,120000000,',
+    '2026-04-16,TS04-001,2026-04-16,0100000113,Giao tài sản (synthetic),v,1,2,2111,131,,120000000',
+    '2026-04-17,TS04-002,2026-04-17,0100000114,Bán cho khách (synthetic),v,1,3,131,2111,120000000,',
+    '2026-04-17,TS04-002,2026-04-17,0100000114,Bán cho khách (synthetic),v,1,4,2111,131,,120000000',
+  ].join('\n');
+  const imported = await h.write('import_journal', {
+    layout: 'nkc',
+    content: nkc,
+  });
+  t.deepEqual(
+    [
+      imported.created,
+      imported.refused.map((r: Any) => [r.voucherNo, r.reason, r.rows]),
+    ],
+    [1, [['TS04-001', 'INDIVISIBLE_ACCOUNT_TO_MEMBER', [1, 2]]]],
+    'item 5: the member’s voucher refused and listed; the other imported'
+  );
+  t.ok(
+    String(imported.refused[0].message).startsWith(
+      `Row 2 credits ${acc('2111')}, which holds indivisible assets (TS-1`
+    ),
+    imported.refused[0].message
+  );
+  const dry = await h.write('import_journal', {
+    layout: 'nkc',
+    content: nkc.split('\n').slice(0, 2).join('\n'),
+    dryRun: true,
+  });
+  t.deepEqual(
+    dry.refused.map((r: Any) => r.reason),
+    ['INDIVISIBLE_ACCOUNT_TO_MEMBER'],
+    'item 5: a dry run lists it too'
+  );
+
   // The book on 2026-03-31.
   const book = await h.read('get_indivisible_book', { asOf: '2026-03-31' });
   t.deepEqual(
