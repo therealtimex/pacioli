@@ -347,7 +347,12 @@ export interface Approval {
    * that posting would refuse (DISTRIBUTION_STALE), as facts; shown only,
    * as a year-end close out of date (lib/incomeDistribution).
    */
-  distributionStale?: DistributionStale & { fiscalYear: string };
+  /** replacedBy (Product/UX d113-2 S3-1): the year's newer draft that
+   * matches the books now, and its open approval. */
+  distributionStale?: DistributionStale & {
+    fiscalYear: string;
+    replacedBy?: { entry: string; approvalId: string | null };
+  };
   /**
    * core2 r183: an older Vietnamese draft on the other side's VAT template
    * (lib/vatSide.ts): approving is refused; the status stays as it was.

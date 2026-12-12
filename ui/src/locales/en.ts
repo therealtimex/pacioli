@@ -6537,6 +6537,7 @@ export default language({
       'The funds’ {funds} and the members’ {members} make {total}, the year’s income after tax.',
     'dist.showAll':
       'Show all {count} members',
+    'dist.showFirst': 'Show the first {count} only',
     'dist.kindLeft':
       'Left',
     'dist.approval.stale':
@@ -6549,6 +6550,9 @@ export default language({
       'Reject it; the agent drafts it again.',
     'dist.approval.wayOutDiscard':
       'Reject it; the agent discards it.',
+    'dist.approval.wayOutReplaced':
+      'Reject it; draft {entry} already matches the books and takes its place.',
+    'dist.approval.replacedLink': 'Approval {id}',
     'dist.approval.title':
       'This distribution is out of date.',
     'dist.approval.link':

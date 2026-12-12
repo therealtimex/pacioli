@@ -6740,6 +6740,7 @@ export default language({
       'Fundusze {funds} i członkowie {members} dają razem {total}, dochód roku po opodatkowaniu.',
     'dist.showAll':
       'Pokaż wszystkich członków ({count})',
+    'dist.showFirst': 'Pokaż tylko pierwszych {count}',
     'dist.kindLeft':
       'Wystąpił',
     'dist.approval.stale':
@@ -6752,6 +6753,9 @@ export default language({
       'Odrzuć go; agent przygotuje go ponownie.',
     'dist.approval.wayOutDiscard':
       'Odrzuć go; agent go usunie.',
+    'dist.approval.wayOutReplaced':
+      'Odrzuć go; szkic {entry} jest już zgodny z księgami i go zastępuje.',
+    'dist.approval.replacedLink': 'Zatwierdzenie {id}',
     'dist.approval.title':
       'Ten podział jest nieaktualny.',
     'dist.approval.link':

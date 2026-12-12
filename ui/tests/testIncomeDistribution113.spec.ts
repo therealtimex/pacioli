@@ -1,6 +1,7 @@
 import path from 'path';
 import test from 'tape';
-import { mountPage, textOf } from './sfc';
+import { defineComponent, h } from 'vue';
+import { mountPage, mountSfc, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 import { translate } from '../src/lib/i18n';
@@ -296,6 +297,24 @@ test('3. refusals and stale facts in each language; an unknown one is the server
       `${lang}: the approval’s stale line`
     );
     t.equal(a.wayOut, translate(lang, 'dist.approval.wayOutAgain'));
+    t.equal(a.replacedBy, null);
+    // Product/UX d113-2 S3-1: a newer draft already matches: named.
+    const rb = approvalStaleWords(
+      {
+        ...moved,
+        fiscalYear: '2026',
+        replacedBy: { entry: 'JV-1027', approvalId: 'APR-0054' },
+      },
+      tt,
+      money,
+      day
+    );
+    t.equal(
+      rb.wayOut,
+      translate(lang, 'dist.approval.wayOutReplaced', { entry: 'JV-1027' }),
+      `${lang}: the way out names the redraft`
+    );
+    t.deepEqual(rb.replacedBy, { entry: 'JV-1027', approvalId: 'APR-0054' });
     const r = approvalStaleWords(
       {
         kind: 'refused',
@@ -333,6 +352,7 @@ test('4. sums and fractions, exact', (t) => {
 /* ---- the page, mounted (API mocked, synthetic data) ---- */
 
 const pages = path.resolve(__dirname, '../src/pages');
+const components = path.resolve(__dirname, '../src/components');
 const TOKEN = 'synthetic-owner-key-d113';
 let shared: typeof import('../src/lib/session') | null = null;
 let before: GlobalsBefore | null = null;
@@ -536,7 +556,7 @@ test('5a. READY: the entry first, the figures, every sum; the year from the addr
       .map((r) => textOf(r).replace(/\s+/g, ' '));
     t.ok(kinds[2].includes('Left'), 'a member who left says so');
     t.ok(
-      kinds[0].includes('8,000,000 use · 20%') &&
+      kinds[0].includes('8,000,000 use · 20.00%') &&
         kinds[0].includes('4.17% of capital-days'),
       `each amount with its basis: ${kinds[0]}`
     );
@@ -626,6 +646,11 @@ test('5c. a loss takes the figures’ place; no charter links to Settings for th
         `${lang}: ${text}`
       );
       t.equal(page.byTest('dist-heading').length, 0, 'no figures');
+      t.equal(
+        page.byTest('dist-entries').length,
+        0,
+        'Product/UX d113-2 S3-2: no "not drafted yet" beside a refusal'
+      );
     } finally {
       page.unmount();
     }
@@ -676,9 +701,28 @@ test('5d. 25 members: the first 20, the shown rows’ foot, then Show all; the f
   try {
     t.equal(page.byTest('dist-member').length, DIST_MEMBERS_SHOWN);
     t.ok(page.text('dist-rows-total').includes('60,000,000'), 'rows shown');
+    // Product/UX d113-2 S3-4: the cards add up too.
+    t.ok(
+      page.text('dist-members-cards-shown').includes('60,000,000'),
+      'a "Members shown" card'
+    );
+    t.equal(page.byTest('dist-cards-by-capital-parts').length, 1);
+    // S3-5: a toggle that stays, with aria-expanded, naming both lists.
+    const toggle = () => page.byTest('dist-members-all')[0];
+    t.equal(toggle().props['aria-expanded'], false);
+    t.equal(
+      toggle().props['aria-controls'],
+      'dist-members-table dist-members-cards'
+    );
     await page.click('dist-members-all');
     t.equal(page.byTest('dist-member').length, 25);
     t.equal(page.byTest('dist-rows-total').length, 0, 'all shown');
+    t.equal(page.byTest('dist-members-cards-shown').length, 0);
+    t.equal(toggle()?.props['aria-expanded'], true, 'the toggle stays');
+    t.equal(page.text('dist-members-all'), 'Show the first 20 only');
+    await page.click('dist-members-all');
+    t.equal(page.byTest('dist-member').length, DIST_MEMBERS_SHOWN, 'back');
+    await page.click('dist-members-all');
     t.equal(page.byTest('dist-members-filter').length, 1, 'a filter from 21');
     const left = page.text('dist-left');
     t.ok(
@@ -724,6 +768,65 @@ test('6. the approval page: a stale distribution is out of date, Approve held ba
       'block.distributionStale'
     )
   );
+  t.end();
+});
+
+test('6b. the stale approval names the redraft for the owner; a viewer reads the fact only (Product/UX d113-2 S3-1)', (t) => {
+  const a = {
+    id: 'APR-0052',
+    status: 'pending',
+    effectiveStatus: 'stale',
+    current: true,
+    action: 'submit',
+    posting: [],
+    postsDifferently: null,
+    snapshotValid: true,
+    distributionStale: {
+      ...moved,
+      fiscalYear: '2026',
+      replacedBy: { entry: 'JV-1027', approvalId: 'APR-0054' },
+    },
+  } as unknown as Approval;
+  for (const owner of [true, false]) {
+    signIn('en', owner);
+    const c = mountSfc(
+      path.join(components, 'SignedPosting.vue'),
+      { approval: a, currency: 'VND' },
+      {
+        'vue-router': {
+          RouterLink: defineComponent({
+            props: { to: { type: Object, required: true } },
+            setup:
+              (_p, { slots, attrs }) =>
+              () =>
+                h('a', attrs, slots.default?.()),
+          }),
+        },
+      }
+    );
+    try {
+      const text = textOf(c.byTest('distribution-stale')!);
+      const way = translate('en', 'dist.approval.wayOutReplaced', {
+        entry: 'JV-1027',
+      });
+      t.equal(
+        text.includes(way),
+        owner,
+        `${owner ? 'owner' : 'viewer'}: ${text}`
+      );
+      t.equal(
+        !!c.byTest('distribution-replaced-link'),
+        owner,
+        owner ? 'the redraft’s approval linked' : 'no link'
+      );
+      t.notOk(
+        text.includes(translate('en', 'dist.approval.wayOutAgain')),
+        'never "drafts it again" beside a redraft'
+      );
+    } finally {
+      c.unmount();
+    }
+  }
   t.end();
 });
 

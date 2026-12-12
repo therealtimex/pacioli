@@ -423,7 +423,12 @@ export interface ApprovalView {
    * fiscal year, kind, the refusal's English clause and `fact`, to word in
    * vi or pl. The list and the page; absent otherwise. Shown only.
    */
-  distributionStale?: DistributionStale & { fiscalYear: string };
+  /** replacedBy (Product/UX d113-2 S3-1): the year's newer draft that
+   * matches the books now, and its open approval. */
+  distributionStale?: DistributionStale & {
+    fiscalYear: string;
+    replacedBy?: { entry: string; approvalId: string | null };
+  };
   /**
    * core2 r169 (#90 P5; Product/UX words-core2-r169 W1): on a release's
    * page, what it does, read live: the restriction, the amount and date,

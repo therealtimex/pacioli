@@ -17,6 +17,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { amt, day, num } from '../lib/format';
+import { formatAmount } from '../lib/money';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import {
@@ -84,6 +85,10 @@ const currency = computed(
 );
 const money = (v: string) => amt(v, currency.value);
 const pct = (h: number) => `${num(h / 100)}%`;
+// Product/UX d113-2 S4: a column's percents with two decimals throughout,
+// so it reads evenly (2.30%, 6.90%).
+const colPct = (h: number) =>
+  `${formatAmount((h / 100).toFixed(2), 2, session.lang)}%`;
 
 const lines = computed(() =>
   page.value ? entryLines(page.value, t, money, day, owner.value) : []
@@ -161,10 +166,10 @@ type Member = IncomeDistributionPageView extends {
 const useBasis = (m: Member) =>
   t('dist.useBasis', {
     use: money(m.use),
-    percent: pct(fractionHundredths(m.useFraction)),
+    percent: colPct(fractionHundredths(m.useFraction)),
   });
 const capBasis = (m: Member) =>
-  t('dist.capBasis', { percent: pct(fractionHundredths(m.capitalFraction)) });
+  t('dist.capBasis', { percent: colPct(fractionHundredths(m.capitalFraction)) });
 </script>
 
 <template>
@@ -210,7 +215,13 @@ const capBasis = (m: Member) =>
       }}</Alert>
 
       <!-- Product/UX Q2 and S2-1: first, every entry of the year. -->
-      <Card class="p-4 space-y-2" data-test="dist-entries">
+      <!-- Product/UX d113-2 S3-2: a refused year with no entry: the refusal
+           says what applies, so no "not drafted yet". -->
+      <Card
+        v-if="lines.length || !page.refusal"
+        class="p-4 space-y-2"
+        data-test="dist-entries"
+      >
         <h2 class="font-semibold">{{ t('dist.entries') }}</h2>
         <p v-if="!lines.length" data-test="dist-entry-none">
           {{ t('dist.entry.none') }}
@@ -577,7 +588,11 @@ const capBasis = (m: Member) =>
             </table>
           </div>
           <!-- Below 640 px: label and value rows (Product/UX S4-3). -->
-          <ul class="sm:hidden space-y-3" data-test="dist-members-cards">
+          <ul
+            id="dist-members-cards"
+            class="sm:hidden space-y-3"
+            data-test="dist-members-cards"
+          >
             <li
               v-for="m in shown"
               :key="m.party"
@@ -610,6 +625,23 @@ const capBasis = (m: Member) =>
               </dl>
             </li>
             <li
+              v-if="membersAll && partial"
+              class="border-t border-border pt-2 space-y-1"
+              data-test="dist-members-cards-shown"
+            >
+              <p class="font-medium">{{ t('dist.rowsTotal') }}</p>
+              <dl class="grid grid-cols-2 gap-x-3 text-sm">
+                <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
+                <dd class="text-right tnum">{{ money(shownSum.byUse) }}</dd>
+                <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
+                <dd class="text-right tnum">
+                  {{ money(shownSum.byCapital) }}
+                </dd>
+                <dt class="font-medium">{{ t('dist.col.total') }}</dt>
+                <dd class="text-right tnum">{{ money(shownSum.total) }}</dd>
+              </dl>
+            </li>
+            <li
               v-if="membersAll"
               class="border-t border-border pt-2 space-y-1"
               data-test="dist-members-cards-total"
@@ -627,22 +659,35 @@ const capBasis = (m: Member) =>
                   {{ money(membersAll.total) }}
                 </dd>
               </dl>
+              <p
+                class="text-xs text-text-muted"
+                data-test="dist-cards-by-capital-parts"
+              >
+                {{
+                  t('dist.byCapitalParts', {
+                    members: money(d.fromMembersByCapital),
+                    others: money(d.fromOthersByCapital),
+                  })
+                }}
+              </p>
             </li>
           </ul>
+          <!-- Product/UX d113-2 S3-5: a toggle that stays, so focus stays on
+               it (as the Members page's change list). -->
           <button
-            v-if="
-              !allMembers &&
-              !filterText.trim() &&
-              filtered.length > DIST_MEMBERS_SHOWN
-            "
+            v-if="!filterText.trim() && filtered.length > DIST_MEMBERS_SHOWN"
             type="button"
             class="link text-sm"
-            aria-controls="dist-members-table"
-            :aria-expanded="false"
+            aria-controls="dist-members-table dist-members-cards"
+            :aria-expanded="allMembers"
             data-test="dist-members-all"
-            @click="allMembers = true"
+            @click="allMembers = !allMembers"
           >
-            {{ t('dist.showAll', { count: num(d.members.length) }) }}
+            {{
+              allMembers
+                ? t('dist.showFirst', { count: num(DIST_MEMBERS_SHOWN) })
+                : t('dist.showAll', { count: num(d.members.length) })
+            }}
           </button>
           <p class="text-sm text-text-muted">{{ t('dist.capitalDays') }}</p>
           <p

@@ -117,11 +117,53 @@ import {
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
 import {
+  distributionReference,
   distributionStaleAtPosting,
+  distributionStaleness,
   DistributionStaleness,
 } from 'models/cooperative/distribution';
 
-type DistributionStaleView = DistributionStaleness & { fiscalYear: string };
+type DistributionStaleView = DistributionStaleness & {
+  fiscalYear: string;
+  replacedBy?: { entry: string; approvalId: string | null };
+};
+
+/**
+ * task d113 (Product/UX d113-2 S3-1): a distribution draft out of date
+ * because the books changed: the year's newer draft that matches them now,
+ * and its open approval, so the way out names it instead of asking for a
+ * third draft. Null when there is none.
+ */
+async function distributionReplacement(
+  fyo: Fyo,
+  stale: string,
+  fiscalYear: string
+): Promise<DistributionStaleView['replacedBy'] | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: {
+      referenceNumber: distributionReference(fiscalYear),
+      cancelled: false,
+      submitted: false,
+    },
+    orderBy: 'name',
+    order: 'desc',
+  })) as { name: string }[];
+  for (const { name } of rows) {
+    if (name === stale) continue;
+    const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
+    if (await distributionStaleness(doc, fiscalYear)) continue;
+    const open = (
+      await listApprovalRecords(fyo, {
+        schemaName: ModelNameEnum.JournalEntry,
+        name,
+        action: 'submit',
+      })
+    ).find((a) => a.status === 'pending' || a.status === 'approved');
+    return { entry: name, approvalId: open?.id ?? null };
+  }
+  return null;
+}
 import { restrictionReleaseFacts } from './restrictionRelease';
 import { fundTransferFacts } from 'models/fund/reserve';
 import type { FundTransfer } from 'models/fund/reserve';
@@ -1232,6 +1274,14 @@ export async function describeApproval(
       closingStale = await closeUnitStaleness(fyo, doc, a.status);
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
       distributionStale = await distributionStaleAtPosting(doc);
+    if (distributionStale?.kind === 'changed') {
+      const replacedBy = await distributionReplacement(
+        fyo,
+        String(doc.name),
+        distributionStale.fiscalYear
+      );
+      if (replacedBy) distributionStale = { ...distributionStale, replacedBy };
+    }
     if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)

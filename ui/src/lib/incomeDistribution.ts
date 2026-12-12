@@ -250,11 +250,19 @@ export function entryLines(
  * as a year-end close out of date): the fact and the way out.
  */
 export function approvalStaleWords(
-  stale: DistributionStale & { fiscalYear: string },
+  stale: DistributionStale & {
+    fiscalYear: string;
+    replacedBy?: { entry: string; approvalId: string | null };
+  },
   t: Translate,
   money: Money,
   day: (v: string) => string
-): { text: string; en: boolean; wayOut: string } {
+): {
+  text: string;
+  en: boolean;
+  wayOut: string;
+  replacedBy: { entry: string; approvalId: string | null } | null;
+} {
   const fact = stale.fact;
   if (fact.what === 'posted')
     return {
@@ -264,6 +272,7 @@ export function approvalStaleWords(
       }),
       en: false,
       wayOut: t('dist.approval.wayOutDiscard'),
+      replacedBy: null,
     };
   if (fact.what === 'refused') {
     const r = refusedWords(
@@ -278,6 +287,7 @@ export function approvalStaleWords(
       text: t('dist.approval.staleRefused', { reason: r.text }),
       en: r.en,
       wayOut: t('dist.approval.wayOutDiscard'),
+      replacedBy: null,
     };
   }
   return {
@@ -285,7 +295,12 @@ export function approvalStaleWords(
       fact: staleFactWords(fact, t, money),
     }),
     en: false,
-    wayOut: t('dist.approval.wayOutAgain'),
+    // Product/UX d113-2 S3-1: a newer draft already matches: name it, so
+    // nobody asks the agent for a third.
+    wayOut: stale.replacedBy
+      ? t('dist.approval.wayOutReplaced', { entry: stale.replacedBy.entry })
+      : t('dist.approval.wayOutAgain'),
+    replacedBy: stale.replacedBy ?? null,
   };
 }
 

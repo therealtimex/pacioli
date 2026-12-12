@@ -833,16 +833,52 @@ test('task d113: the page’s read: the figures, the draft, stale with its fact,
   t.equal(refused.details?.reason, 'DISTRIBUTION_STALE');
   t.ok(refused.message.includes(stale.why), refused.message);
 
-  // Redrafted: the old one discarded, the new one current, then posted.
-  await h.write('discard_draft', {
-    schemaName: 'JournalEntry',
-    name: draft.name,
-  });
+  // Product/UX d113-2 S3-1: no redraft yet: the way out is to draft again.
+  const a3 = await h.read('get_approval', { id: req.approval.id });
+  t.equal(a3.distributionStale?.replacedBy, undefined, 'no newer draft yet');
+
+  // Redrafted while the old one is still there: the old approval names the
+  // new draft and its approval, so nobody asks for a third.
   const again = await h.write('draft_income_distribution', {
     fiscalYear: '2026',
     date: '2027-01-16',
   });
-  await h.post('JournalEntry', again.name);
+  const req2 = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: again.name,
+  });
+  const a4 = await h.read('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    a4.distributionStale?.replacedBy,
+    { entry: again.name, approvalId: req2.approval.id },
+    'the stale approval names the redraft and its approval'
+  );
+  t.equal(
+    (await h.read('get_approval', { id: req2.approval.id })).distributionStale,
+    undefined,
+    'the redraft itself: current'
+  );
+
+  // The old one discarded, the new one posted.
+  await h.write('discard_draft', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  await decideApproval(
+    fyo,
+    req2.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  await h.write('submit_document', {
+    schemaName: 'JournalEntry',
+    name: again.name,
+  });
   const p3 = await page(fyo, { year: '2026' });
   t.deepEqual(
     p3.entries.map((e: Any) => [e.name, e.status, e.approval, e.stale]),

@@ -214,8 +214,25 @@ const diffAccount = computed(() =>
     <strong>{{ t('dist.approval.title') }}</strong>
     {{ ' '
     }}<span :lang="distStale.en ? 'en' : undefined">{{ distStale.text }}</span>
-    <template v-if="approval.status === 'pending'"
+    <!-- Product/UX d113-2 S3-1: a viewer can't reject: the facts only. -->
+    <template v-if="approval.status === 'pending' && session.role !== 'viewer'"
       >{{ ' ' }}{{ distStale.wayOut }}</template
+    ><template
+      v-if="distStale.replacedBy?.approvalId && session.role !== 'viewer'"
+      >{{ ' '
+      }}<RouterLink
+        class="link"
+        :to="{
+          name: 'detail',
+          params: { id: distStale.replacedBy.approvalId },
+        }"
+        data-test="distribution-replaced-link"
+        >{{
+          t('dist.approval.replacedLink', {
+            id: distStale.replacedBy.approvalId,
+          })
+        }}</RouterLink
+      ></template
     >
   </Alert>
   <Card

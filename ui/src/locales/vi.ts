@@ -6449,6 +6449,7 @@ export default language({
       'Các quỹ {funds} và các thành viên {members} cộng lại là {total}, thu nhập sau thuế của năm.',
     'dist.showAll':
       'Hiện tất cả {count} thành viên',
+    'dist.showFirst': 'Chỉ hiện {count} thành viên đầu',
     'dist.kindLeft':
       'Đã ra khỏi HTX',
     'dist.approval.stale':
@@ -6461,6 +6462,9 @@ export default language({
       'Hãy từ chối; trợ lý sẽ lập lại bản nháp.',
     'dist.approval.wayOutDiscard':
       'Hãy từ chối; trợ lý sẽ hủy bản nháp.',
+    'dist.approval.wayOutReplaced':
+      'Hãy từ chối; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
+    'dist.approval.replacedLink': 'Yêu cầu duyệt {id}',
     'dist.approval.title':
       'Bản phân phối này đã lỗi thời.',
     'dist.approval.link':
