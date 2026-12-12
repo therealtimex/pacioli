@@ -265,6 +265,7 @@ test('ui r188 3: the block: the prompt; over (a base of 0 said first); within; a
       over: null,
       baseNotPositive: false,
       exchangeEntries: 0,
+      exchangeEntryNames: [],
     },
     'no account ticked: the prompt, no rows'
   );
@@ -630,7 +631,8 @@ for (const lang of LANGS) {
             ? fillIn(
                 m['citReturn.cap.exchangeLeftOut.few'] ??
                   m['citReturn.cap.exchangeLeftOut.other'],
-                { count: '2' }
+                // Task pw1: each entry named (and linked: testUiPw1 2).
+                { count: '2', list: 'JV-0012, JV-0031' }
               )
             : '',
           `${name}: the left-out note only when something was left out`

@@ -195,6 +195,11 @@ interface A4Labels {
   netTotal: string;
   grandTotal: string;
   outstanding: string;
+  /**
+   * Task pw1: a foreign-currency invoice's outstanding, in the company
+   * currency, labelled with it.
+   */
+  outstandingIn: string;
   method: string;
   reference: string;
   cleared: string;
@@ -289,6 +294,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     netTotal: 'Net total',
     grandTotal: 'Grand total ({currency})',
     outstanding: 'Outstanding',
+    outstandingIn: 'Outstanding ({currency})',
     method: 'Method',
     reference: 'Reference',
     cleared: 'Cleared',
@@ -376,6 +382,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     netTotal: 'Cộng tiền hàng',
     grandTotal: 'Tổng cộng ({currency})',
     outstanding: 'Còn lại',
+    outstandingIn: 'Còn lại ({currency})',
     method: 'Hình thức',
     reference: 'Tham chiếu',
     cleared: 'Ngày đối chiếu',
@@ -463,6 +470,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     netTotal: 'Razem netto',
     grandTotal: 'Razem brutto ({currency})',
     outstanding: 'Pozostało do zapłaty',
+    outstandingIn: 'Pozostało do zapłaty ({currency})',
     method: 'Metoda',
     reference: 'Odniesienie',
     cleared: 'Data rozliczenia',
@@ -1169,12 +1177,44 @@ function draw(
     // SG6: with the SGD block, Outstanding (the stored outstandingAmount,
     // in the company's SGD) comes last, after the block, labelled in SGD.
     const outstandingLast = Boolean(sg?.sgd) && !simplified;
-    if (m.totals.outstanding !== null && !simplified && !outstandingLast)
+    // Task pw1: every other country's foreign-currency invoice: its
+    // outstanding is in the company currency, so it is set apart from the
+    // totals above (in the invoice's currency) and labelled with its own.
+    const outstandingApart =
+      !sg && m.totals.outstanding !== null && m.totals.outstandingCurrency
+        ? m.totals.outstandingCurrency
+        : null;
+    if (
+      m.totals.outstanding !== null &&
+      !simplified &&
+      !outstandingLast &&
+      !outstandingApart
+    )
       rows.push([t.outstanding, money(m.totals.outstanding), false]);
     for (const [label, value, strong] of rows) {
       l.need(14);
       l.text(label, cols.rate, { right: true, bold: strong });
       l.text(value, cols.amount, { right: true, bold: strong });
+      l.y -= 13;
+    }
+    if (outstandingApart && m.totals.outstanding !== null) {
+      l.y -= 10;
+      l.need(14);
+      l.text(
+        fillIn(t.outstandingIn, { currency: outstandingApart }),
+        cols.rate,
+        {
+          right: true,
+        }
+      );
+      l.text(
+        formatAmount(
+          m.totals.outstanding,
+          amountStyle(m.numberStyle.locale, outstandingApart)
+        ),
+        cols.amount,
+        { right: true }
+      );
       l.y -= 13;
     }
     // SG6, simplified (IRAS 5.1.4): under the total including GST.

@@ -12,6 +12,7 @@
 import { csvCell } from './vatReturn';
 import { wholeDong } from './pitReturn';
 import { toUnits } from './money';
+import type { CitExemption } from './citQuarters';
 
 /** The first year Circular 89/2026's 03/TNDN finalises (the view's floor). */
 export const CIT_RETURN_FIRST_YEAR = 2026;
@@ -77,6 +78,8 @@ export interface CitReturn {
   };
   issues: CitReturnIssue[];
   note: string;
+  /** get_cit_quarters' Decree 141/2026 check (null before 2026). */
+  exemption?: CitExemption | null;
   /**
    * ui r188 (issue 111 P3, core2 r184): a company with a related party
    * gets the interest cap, a block beside the form (no form figure moves).
@@ -339,6 +342,8 @@ export interface InterestCapView {
    * (Pacioli's own), or 0.
    */
   exchangeEntries: number;
+  /** Task pw1: those entries (journal entries), by name, to link. */
+  exchangeEntryNames: string[];
 }
 export function interestCapView(cap: CitReturnInterestCap): InterestCapView {
   const known = (id: string): id is typeof INTEREST_CAP_ROWS[number] =>
@@ -374,7 +379,20 @@ export function interestCapView(cap: CitReturnInterestCap): InterestCapView {
     exchangeEntries: cap.rows
       ? cap.exchangeDifferences?.entries.length ?? 0
       : 0,
+    exchangeEntryNames: cap.rows ? cap.exchangeDifferences?.entries ?? [] : [],
   };
+}
+
+/** Task pw1: where a sentence's list goes, so the page can link each name. */
+export const LIST_MARK = '\u0001list\u0001';
+/**
+ * Task pw1 (fx111 Product/UX S4-1): the left-out note around its list of
+ * entries, as [before, after]; null when the words hold no list (an older
+ * locale), so the page says them as they are.
+ */
+export function aroundList(words: string): [string, string] | null {
+  const parts = words.split(LIST_MARK);
+  return parts.length === 2 ? [parts[0], parts[1]] : null;
 }
 
 /** An appendix's code ("03-2", "03-3", …) from the view's form name. */
