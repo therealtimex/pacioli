@@ -24,6 +24,7 @@
  * and the comment names the file to tidy.
  */
 import fs from 'fs';
+import http from 'http';
 import Module from 'module';
 import os from 'os';
 import path from 'path';
@@ -131,6 +132,64 @@ function reportVanished(t: test.Test, when: string, file: string) {
     )} (something outside this run removed it); made again`
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Servers made in a test run: keep-alive outlasts a blocked loop      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * imac-fetch-reset: the suite's clients (the global fetch, http.request)
+ * and its servers (server/app.ts startServer) share this one process.
+ * Node 24's server closes a keep-alive connection left idle for
+ * keepAliveTimeout (5 s) plus keepAliveTimeoutBuffer (1 s). The client stops
+ * reusing an idle one sooner, but by a timer too. While a long synchronous
+ * step blocks the event loop (opening a company, a page compiling, a GC near
+ * the heap ceiling), neither timer runs: the next request goes out on the
+ * idle connection, then the server's timer closes it under the request
+ * ("fetch failed", ECONNRESET). Seen on the macOS runner in testApprovalUi,
+ * testHealthBootWindow and testWorkspaceBinding; testCompanies and
+ * testSources resend for the same race.
+ *
+ * So a server made in a test run keeps an idle connection for 10 minutes,
+ * longer than any step blocks; the clients pool as before. Its close()
+ * ends what it holds, so a closed server never holds the run open: idle
+ * connections at once, one still answering soon after its answer is out
+ * (keepAliveTimeout 1 ms, plus the 1 s buffer), and one that goes idle
+ * later with the 10-minute timer it already had (its answer went out
+ * before close(), the rest of its upload after) by a check every 50 ms
+ * until the server has closed. Not
+ * "connection: close" on the clients: a server that answers before it has
+ * read a large body (a 413) then closes the connection under the upload,
+ * and the client meets the reset instead of the answer.
+ */
+export const TEST_KEEP_ALIVE_MS = 10 * 60_000;
+
+export const keepAliveInTests = (server: http.Server): http.Server => {
+  server.keepAliveTimeout = TEST_KEEP_ALIVE_MS;
+  const close = server.close;
+  server.close = function (this: http.Server, ...args: unknown[]) {
+    // 1, not 0: 0 turns the timeout off, and the connection stays.
+    this.keepAliveTimeout = 1;
+    const listening = this.listening;
+    const closed = close.apply(this, args as never);
+    // Node 19+ does this in close() too; the repo's @types/node (17) has no type.
+    const idle = () =>
+      (this as { closeIdleConnections?: () => void }).closeIdleConnections?.();
+    idle();
+    if (listening) {
+      const every = setInterval(idle, 50);
+      every.unref();
+      this.once('close', () => clearInterval(every));
+    }
+    return closed;
+  } as typeof server.close;
+  return server;
+};
+
+const createServer = http.createServer;
+http.createServer = function (this: unknown, ...args: unknown[]) {
+  return keepAliveInTests(createServer.apply(this, args as never));
+} as typeof http.createServer;
 
 /* ------------------------------------------------------------------ */
 /* env, umask, cwd                                                     */
