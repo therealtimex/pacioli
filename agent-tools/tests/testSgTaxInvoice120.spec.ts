@@ -277,7 +277,7 @@ test('a one-kind SR invoice: the title, GST Reg. No., the UEN, the columns, 9% S
   );
   t.equal(
     r.warnings[1].text,
-    `${CUSTOMER}'s address isn't recorded, and IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact, then print again.`
+    `The customer's address (${CUSTOMER}) isn't recorded, and IRAS asks a tax invoice to show it. Add it with set_party_contact, then print again.`
   );
   t.notOk(
     texts.some((x) => /address|IRAS|SG_/.test(x)),
@@ -527,6 +527,41 @@ test('a posted USD invoice: the SGD block at the stored rate, its GST the GST ac
     ],
     'the three totals in SGD: excluding GST is including less GST (134.58, as the lines posted), not 100.02 converted at once (134.59)'
   );
+  const outstanding = moneyToString(doc.outstandingAmount);
+  t.equal(outstanding, '146.69', 'the stored outstandingAmount, in SGD');
+  t.deepEqual(
+    texts.slice(head + 7, head + 9),
+    ['Outstanding (SGD)', outstanding],
+    'Outstanding last, after the SGD block, labelled in SGD'
+  );
+  t.notOk(
+    texts.includes('Outstanding'),
+    'no unlabelled Outstanding under the USD total'
+  );
+  t.deepEqual(
+    order(texts, [
+      'Total including GST (USD)',
+      'In SGD at 1 USD = 1.3456 SGD',
+      'Total including GST (SGD)',
+      'Outstanding (SGD)',
+    ]),
+    [
+      'Total including GST (USD)',
+      'In SGD at 1 USD = 1.3456 SGD',
+      'Total including GST (SGD)',
+      'Outstanding (SGD)',
+    ],
+    'the USD total, the SGD block, then Outstanding (SGD)'
+  );
+  for (const [language, word] of [
+    ['vi', 'Còn lại (SGD)'],
+    ['pl', 'Pozostało do zapłaty (SGD)'],
+  ])
+    t.equal(
+      after((await printed(doc.name!, { language })).texts, word),
+      outstanding,
+      `${language}: "${word}"`
+    );
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['debit', 'credit'],
     filters: {
@@ -569,10 +604,15 @@ test('a posted USD invoice: the SGD block at the stored rate, its GST the GST ac
     ['converted', '134.58', '12.11', '146.69'],
     'a draft: converted as the posting rounds, row by row'
   );
-  t.equal(
-    (await printed(names.sr)).m.sgTaxInvoice.sgd,
-    null,
-    'an SGD invoice: no SGD block'
+  const sr = await printed(names.sr);
+  t.equal(sr.m.sgTaxInvoice.sgd, null, 'an SGD invoice: no SGD block');
+  t.deepEqual(
+    sr.texts.slice(
+      sr.texts.indexOf('Total including GST (SGD)'),
+      sr.texts.indexOf('Total including GST (SGD)') + 4
+    ),
+    ['Total including GST (SGD)', '981.00', 'Outstanding', '981.00'],
+    'and Outstanding where it was, unlabelled'
   );
   t.end();
 });
@@ -644,9 +684,9 @@ const COMPANY_FIXED =
 const COMPANY_LIVE =
   "The company's address isn't recorded, and IRAS asks a tax invoice to show it. Add it with set_company_contact, then print again.";
 const partyFixed = (party: string) =>
-  `${party}'s address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.`;
+  `The customer's address (${party}) isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show it. Add it with set_party_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.`;
 const partyLive = (party: string) =>
-  `${party}'s address isn't recorded, and IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact, then print again.`;
+  `The customer's address (${party}) isn't recorded, and IRAS asks a tax invoice to show it. Add it with set_party_contact, then print again.`;
 
 test('the addresses: each lack with its party, `fixed` as the print decides (#50), nothing on paper; with both set, no address lacks', async (t) => {
   // Posted with neither address: neither snapshot is set, which reads as an

@@ -228,6 +228,8 @@ interface SgLabels {
   loyalty: string;
   sgdBlock: string;
   sgdGst: string;
+  /** Outstanding after the SGD block: the stored amount, in SGD. */
+  outstandingIn: string;
   credits: string;
 }
 
@@ -316,6 +318,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       loyalty: 'Loyalty points redeemed',
       sgdBlock: 'In SGD at 1 {currency} = {rate} SGD',
       sgdGst: 'GST',
+      outstandingIn: 'Outstanding ({currency})',
       credits: 'Credits {invoice}, issued {date}',
     },
   },
@@ -402,6 +405,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       loyalty: 'Điểm thưởng đã dùng',
       sgdBlock: 'Quy đổi sang SGD theo tỷ giá 1 {currency} = {rate} SGD',
       sgdGst: 'GST',
+      outstandingIn: 'Còn lại ({currency})',
       credits: 'Điều chỉnh giảm cho {invoice}, lập ngày {date}',
     },
   },
@@ -488,6 +492,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       loyalty: 'Wykorzystane punkty lojalnościowe',
       sgdBlock: 'W SGD po kursie 1 {currency} = {rate} SGD',
       sgdGst: 'GST',
+      outstandingIn: 'Pozostało do zapłaty ({currency})',
       credits: 'Koryguje {invoice} z dnia {date}',
     },
   },
@@ -842,7 +847,8 @@ function partyBlock(
  * discount after tax, the loyalty points redeemed and the amount payable.
  * A simplified one: the total including GST (and a discount after tax or
  * points, with the amount payable).
- * "Outstanding" follows, as for every print.
+ * "Outstanding" follows, as for every print; on a foreign-currency
+ * invoice it comes after the SGD block instead, as "Outstanding (SGD)".
  */
 function sgTotals(
   m: PrintModel,
@@ -1160,7 +1166,10 @@ function draw(
         true,
       ]);
     }
-    if (m.totals.outstanding !== null && !simplified)
+    // SG6: with the SGD block, Outstanding (the stored outstandingAmount,
+    // in the company's SGD) comes last, after the block, labelled in SGD.
+    const outstandingLast = Boolean(sg?.sgd) && !simplified;
+    if (m.totals.outstanding !== null && !simplified && !outstandingLast)
       rows.push([t.outstanding, money(m.totals.outstanding), false]);
     for (const [label, value, strong] of rows) {
       l.need(14);
@@ -1195,6 +1204,15 @@ function draw(
       ]) {
         l.text(label, cols.rate, { right: true });
         l.text(sgd(value), cols.amount, { right: true });
+        l.y -= 13;
+      }
+      if (outstandingLast && m.totals.outstanding !== null) {
+        l.y -= 4;
+        l.need(14);
+        l.text(fillIn(s.outstandingIn, { currency: 'SGD' }), cols.rate, {
+          right: true,
+        });
+        l.text(sgd(m.totals.outstanding), cols.amount, { right: true });
         l.y -= 13;
       }
     }

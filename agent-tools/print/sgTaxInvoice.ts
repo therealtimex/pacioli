@@ -233,12 +233,12 @@ function uncodedText(lines: number[], draft: boolean): string {
 const NO_COMPANY_ADDRESS =
   "The company's address isn't recorded, and IRAS asks a tax invoice to show it. Add it with set_company_contact, then print again.";
 const noPartyAddress = (party: string) =>
-  `${party}'s address isn't recorded, and IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact, then print again.`;
+  `The customer's address (${party}) isn't recorded, and IRAS asks a tax invoice to show it. Add it with set_party_contact, then print again.`;
 /** A posted invoice that keeps the addresses it was posted with (#50). */
 const NO_COMPANY_ADDRESS_FIXED =
   "The company's address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show it. Add it with set_company_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.";
 const noPartyAddressFixed = (party: string) =>
-  `${party}'s address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show the customer's address. Add it with set_party_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.`;
+  `The customer's address (${party}) isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show it. Add it with set_party_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.`;
 const NO_REASON =
   "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it.";
 const GST_BEFORE_DISCOUNT =
