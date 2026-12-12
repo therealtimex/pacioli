@@ -142,12 +142,12 @@ test('bank CSV: a mapped header must identify exactly one column', (t) => {
   const mapping = { date: 'date', amount: ' AmOuNt ' };
   t.throws(
     () => parseBankCsv(csv, mapping),
-    /"AmOuNt".*columns 2, 3, 5.*index/i,
+    /"AmOuNt".*column 2 \(index 1\), column 3 \(index 2\), column 5 \(index 4\).*cột 3 \(chỉ số 2\)/i,
     'all matching column numbers are listed before a sign can be guessed'
   );
   t.throws(
     () => parseBankCsv(csv, { ...mapping, amount: 2, description: 'Text' }),
-    /"Text".*columns 4, 6/i,
+    /"Text".*column 4 \(index 3\), column 6 \(index 5\)/i,
     'a duplicated description can also change line identity'
   );
   t.throws(
@@ -157,7 +157,7 @@ test('bank CSV: a mapped header must identify exactly one column', (t) => {
         moneyIn: 'in',
         moneyOut: 'out',
       }),
-    /"d".*columns 1, 2/i,
+    /"d".*column 1 \(index 0\), column 2 \(index 1\)/i,
     'ambiguous dates are refused on split layouts'
   );
   t.equal(

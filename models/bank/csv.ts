@@ -175,9 +175,14 @@ export function parseBankCsv(
     }
 
     if (matches.length > 1) {
-      const positions = matches.map((i) => i + 1).join(', ');
+      const positions = matches
+        .map((i) => `column ${i + 1} (index ${i})`)
+        .join(', ');
+      const positionsVi = matches
+        .map((i) => `cột ${i + 1} (chỉ số ${i})`)
+        .join(', ');
       throw new ValidationError(
-        `CSV mapping: "${column.trim()}" matches columns ${positions}. Rename the duplicate headers or choose a column by index (first column = 0). Các cột ${positions} có cùng tiêu đề. Hãy đổi tên các cột trùng nhau hoặc chọn theo chỉ số (cột đầu tiên là 0).`
+        `CSV mapping: "${column.trim()}" matches ${positions}. Rename the duplicate headers or use the index of the intended column. Tiêu đề trùng ở ${positionsVi}. Hãy đổi tên các cột trùng nhau hoặc dùng chỉ số của cột cần chọn.`
       );
     }
 
