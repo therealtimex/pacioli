@@ -954,6 +954,7 @@ export default language({
     'pager.range': '{first}–{last} trên {total}',
     'pager.shown': 'Hiển thị {first}–{last}',
     'state.loaded': 'Đã tải xong',
+    'state.failed': 'Không tải được. Không có gì bị thay đổi.',
     'nav.bank': 'Ngân hàng',
     'nav.vat': 'Bảng kê VAT',
     'nav.activity': 'Hoạt động của agent',
