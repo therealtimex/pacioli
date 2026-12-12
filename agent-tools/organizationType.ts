@@ -767,7 +767,8 @@ export async function organizationTypeRequestWords(
     }`;
   else if (r.changed)
     words = `Changed to ${label(r.value)} from ${r.effectiveFrom ?? 'today'}.`;
-  else words = `Nothing changed: the type was already ${label(r.value)}.`;
+  // Sweep 12-12 (verifier-2 r182 S4-1; Product/UX #6): the sentence name.
+  else words = `Nothing changed: the type was already ${say(r.value)}.`;
   return {
     value: r.value,
     changed: r.changed,

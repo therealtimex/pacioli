@@ -31,6 +31,7 @@ import {
   valuationRows,
 } from 'models/foundation/valuations';
 import { formatOwnerAmount, toCents } from 'regional/forms/us990';
+import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, fieldError } from './errors';
 import { recordApproverAction } from './selfApproval';
 import { typeWords } from './shareholding';
@@ -123,6 +124,26 @@ export async function setInvestmentValuation(
       `A value is recorded for a month's last day${
         end ? `: ${end}, not ${input.asOf}` : ''
       }. ${NOTHING}`
+    );
+  }
+  // Sweep 12-12 (verifier-2 r185 S4-2; Product/UX words-sweep-1212 #2):
+  // not before the fiscal year the books were set up in.
+  const booksFrom = toCalendarDate(
+    (await fyo.getValue('AccountingSettings', 'fiscalYearStart')) as
+      | Date
+      | string
+      | undefined
+  );
+  if (booksFrom && input.asOf < booksFrom) {
+    const firstEnd = (() => {
+      const d = new Date(`${booksFrom.slice(0, 7)}-01T00:00:00Z`);
+      d.setUTCMonth(d.getUTCMonth() + 1);
+      d.setUTCDate(0);
+      return d.toISOString().slice(0, 10);
+    })();
+    throw fieldError(
+      'investmentValuation.asOf',
+      `${input.asOf} is before this company's books start (the fiscal year from ${booksFrom}), so no value is needed for it. Record values from ${firstEnd} on. ${NOTHING}`
     );
   }
   const today = await companyToday(fyo);

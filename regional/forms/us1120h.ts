@@ -232,6 +232,8 @@ export interface Form1120HPreview {
         label: string;
         amount: string;
         accounts: { account: string; amount: string }[];
+        /** Sweep 12-12 (verifier-2 r187 S4-1): why line 19 is 0.00. */
+        note?: string;
       }[]
     | null;
   taxableIncome: string | null;
@@ -313,6 +315,14 @@ export function dueDateMoved(due: string): string {
 }
 
 /* ----------------------------------------------------------- engine */
+
+/** Sweep 12-12: line 19 when line 17 is under the specific deduction. */
+// Product/UX words-sweep-1212 #1: the figure named.
+export function line19FloorNote(below: bigint) {
+  return `Line 19 is 0.00, not ${formatOwnerAmount(
+    below
+  )}: taxable income is what's left after the deductions, if anything, and an association can't carry a loss to another year.`;
+}
 
 export function form1120HPreview(input: Form1120HInput): Form1120HPreview {
   const row = form1120HYear(input.fromDate);
@@ -566,7 +576,11 @@ export function form1120HPreview(input: Form1120HInput): Form1120HPreview {
       });
     }
     const l17 = l8 - l16;
-    const l19 = l17 - row.specificDeduction;
+    // Sweep 12-12 (verifier-2 r187 S4-1): taxable income is "the excess,
+    // if any" (Instructions for Form 1120-H (2025), Definitions), with no
+    // net operating loss deduction, so line 19 is never below 0.
+    const l19raw = l17 - row.specificDeduction;
+    const l19 = l19raw < 0n ? 0n : l19raw;
     // Line 20: 30% of line 19, half a cent up; 0 when line 19 is 0 or less.
     const l20 =
       l19 > 0n ? (l19 * row.rateBasisPoints * 2n + 10000n) / 20000n : 0n;
@@ -595,6 +609,7 @@ export function form1120HPreview(input: Form1120HInput): Form1120HPreview {
         label: 'Taxable income. Subtract line 18 from line 17',
         amount: fromCents(l19),
         accounts: [],
+        ...(l19raw < 0n ? { note: line19FloorNote(l19raw) } : {}),
       },
       {
         line: '20',

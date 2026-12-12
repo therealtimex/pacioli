@@ -109,6 +109,7 @@ test('the words: the due date and its rule, the headline, the check, the fair va
         expensesToPlace: 0n,
       }),
       fairValueWords('2025-12-31', 0n, false),
+      fairValueWords('2025-12-31', c(5000), false),
       notOnPartIWords(
         '4950 - Unrealized gains and losses on investments',
         c(5000)
@@ -131,11 +132,12 @@ test('the words: the due date and its rule, the headline, the check, the fair va
       "Part XIV lists each grant paid in the year and each one approved but not paid. Pacioli doesn't record each grant on its own yet, so your preparer lists them. In total: paid 64,000.00 (5500 less the change in 2500); approved and not paid at the year's end, 6,000.00 (2500 - Grants payable).",
       'This return was due 2026-05-15 (the 15th day of the 5th month after the year ends, or the next business day), or 6 months later if your preparer asked for more time with Form 8868. The tax was due by 2026-05-15 either way.',
       dueWords('2026-05-15'),
-      'Form 990-PF for 2025, a preview: excise tax 834.00; was to be distributed by 2026-12-31: 17,666.00.',
+      'Form 990-PF for 2025, a preview: excise tax 834.00; 17,666.00 was to be distributed by 2026-12-31.',
       'Part I matches the books: revenue 66,000.00 (60,000.00 on Part I, 1,000.00 for your preparer to place, and 5,000.00 of unrealized gains, which Part I leaves out) and expenses 83,234.00, as the trial balance has them for 2025.',
       'Part I matches the books: revenue 55,000.00 (60,000.00 on Part I and −5,000.00 of unrealized gains and losses, which Part I leaves out) and expenses 9,000.00 (8,000.00 on Part I and 1,000.00 for your preparer to place), as the trial balance has them for 2025.',
       'Part I matches the books: revenue 60,000.00 and expenses 9,000.00, as the trial balance has them for 2025.',
       'No investments at 2025-12-31.',
+      'No investments in the books at 2025-12-31, but a value of 5,000.00 is recorded for it. Ask your agent to record the investments.',
       '4950 - Unrealized gains and losses on investments, 5,000.00: Part I leaves out unrealized gains and losses.',
       "Expenses not yet paid at the year's end (column (d) counts cash paid)",
       "Earlier years' expenses paid this year (column (d) counts cash paid)",
@@ -508,7 +510,7 @@ test('the summary on a foundation’s 2025 books', async (t) => {
         "Pacioli's Form 990-PF figures start with 2025, so there's no Form 990-PF summary for 2024. Choose 2025 or later.",
       ],
       [
-        'Form 990-PF for 2025, a preview: excise tax 834.00; was to be distributed by 2026-12-31: 27,676.26.',
+        'Form 990-PF for 2025, a preview: excise tax 834.00; 27,676.26 was to be distributed by 2026-12-31.',
         dueWords('2026-05-15', '2027-01-10'),
       ],
     ],
