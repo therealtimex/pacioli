@@ -9,8 +9,10 @@
  * One item can't be split between centres on one document; the form says
  * so at the item, and nothing here offers a split.
  */
+import { computed } from 'vue';
 import { t } from '../lib/session';
 import FieldError from './ui/FieldError.vue';
+import HelpText from './ui/HelpText.vue';
 import Label from './ui/Label.vue';
 import Select from './ui/Select.vue';
 
@@ -24,7 +26,37 @@ const props = defineProps<{
   options: { costCenters: string[]; projects: string[] };
   /** The words for an issue at a field, '' for none. */
   issue: (field: string) => string;
+  /**
+   * ui r184 (issue 104 P6; Product/UX words-104 P2): show the project field
+   * even with none to choose: an association's reserve spending must name
+   * its component, and the refusal says "Choose it in Component".
+   */
+  alwaysProject?: boolean;
 }>();
+const showProject = computed(
+  () => props.options.projects.length > 0 || !!props.alwaysProject
+);
+/**
+ * Product/UX words-r184 Q1/Q2: under an association's Component, when
+ * it's needed; with none yet, who adds them (the page can't).
+ */
+const projectHelp = computed(() =>
+  props.alwaysProject
+    ? [
+        t('draft.dims.componentHelp'),
+        ...(props.options.projects.length
+          ? []
+          : [t('draft.dims.componentsNoneYet')]),
+      ]
+    : []
+);
+const projectDescribedBy = computed(
+  () =>
+    [
+      ...projectHelp.value.map((_, i) => `${props.idBase}-pj-help-${i}`),
+      ...(props.issue(f('project')) ? [`${props.idBase}-pj-error`] : []),
+    ].join(' ') || undefined
+);
 const emit = defineEmits<{
   (e: 'update:costCenter', v: string): void;
   (e: 'update:project', v: string): void;
@@ -34,7 +66,7 @@ const f = (name: 'costCenter' | 'project') => `${props.prefix}.${name}`;
 
 <template>
   <div
-    v-if="options.costCenters.length || options.projects.length"
+    v-if="options.costCenters.length || showProject"
     class="draft-line-pick"
     data-test="line-pick"
   >
@@ -61,17 +93,14 @@ const f = (name: 'costCenter' | 'project') => `${props.prefix}.${name}`;
         issue(f('costCenter'))
       }}</FieldError>
     </div>
-    <div
-      v-if="options.projects.length"
-      class="space-y-1"
-      :data-field="f('project')"
-    >
+    <div v-if="showProject" class="space-y-1" :data-field="f('project')">
       <Label :for="`${idBase}-pj`">{{ t('draft.col.project') }}</Label>
       <Select
         :id="`${idBase}-pj`"
         class="w-full"
         :model-value="project ?? ''"
         :aria-invalid="Boolean(issue(f('project')))"
+        :aria-describedby="projectDescribedBy"
         data-test="line-pick-project"
         @update:model-value="emit('update:project', $event)"
       >
@@ -80,9 +109,19 @@ const f = (name: 'costCenter' | 'project') => `${props.prefix}.${name}`;
           {{ p }}
         </option>
       </Select>
-      <FieldError v-if="issue(f('project'))" :field="f('project')">{{
-        issue(f('project'))
-      }}</FieldError>
+      <HelpText
+        v-for="(line, i) in projectHelp"
+        :id="`${idBase}-pj-help-${i}`"
+        :key="i"
+        data-test="line-pick-project-help"
+        >{{ line }}</HelpText
+      >
+      <FieldError
+        v-if="issue(f('project'))"
+        :id="`${idBase}-pj-error`"
+        :field="f('project')"
+        >{{ issue(f('project')) }}</FieldError
+      >
     </div>
   </div>
 </template>

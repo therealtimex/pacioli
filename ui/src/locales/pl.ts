@@ -4912,6 +4912,8 @@ export default language({
     'draft.dims.costCenterDefault':
       'Domyślne (z pozycji lub konta, jeśli jest)',
     'draft.dims.projectNone': 'Brak',
+    'draft.dims.componentHelp': 'Wymagany, gdy wiersz wydaje środki z funduszu rezerwowego.',
+    'draft.dims.componentsNoneYet': 'Brak elementów. Poproś agenta o dodanie elementów funduszu rezerwowego, np. „Wymiana dachu”.',
     'draft.issue.itemTwice':
       'Ta pozycja jest już w wierszu {n}, z tym samym centrum kosztów i projektem: połącz wiersze albo nadaj temu wierszowi inne centrum kosztów lub projekt.',
     'dims.refused.group':
@@ -4922,8 +4924,7 @@ export default language({
     'dims.refused.balanceSheet':
       'Centrum kosztów lub projekt można podać tylko w wierszu przychodu lub kosztu; konto tego wiersza nie jest żadnym z nich.',
     // issue 104 P2 (core2 r178): COMPONENT_REQUIRED, at the line's Component.
-    'dims.refused.componentRequired':
-      'Ten wiersz wydaje środki z funduszu rezerwowego, więc musi wskazać swój element, np. „Wymiana dachu”. Wybierz go w polu Element lub utwórz nowy.',
+    'dims.refused.componentRequired': 'Ten wiersz wydaje środki z funduszu rezerwowego, więc musi wskazać swój element, np. „Wymiana dachu”. Wybierz go w polu Element albo poproś agenta o dodanie nowego.',
     'dims.refused.inUse':
       'To centrum kosztów lub projekt jest w użyciu, więc nie można go tak zmienić.',
     'dims.refused.unknown': 'Nie ma takiego centrum kosztów.',
@@ -4945,6 +4946,13 @@ export default language({
       'Kolumna dla każdego projektu występującego w tych datach, potem Nieprzypisane (wiersze bez projektu), potem suma.',
     'report.costCenter': 'Centrum kosztów',
     'report.project': 'Projekt',
+    'hoa.draft.col.project': 'Element',
+    'hoa.draft.dims.projectNone': 'Brak',
+    'hoa.dims.project': 'Element: {name}',
+    'hoa.report.project': 'Element',
+    'hoa.ledger.filter.project': 'element {name}',
+    'fundTransfer.title': 'Przeniesienie między funduszami',
+    'fundTransfer.moves': 'Przenosi {amount} z funduszu „{from}” do funduszu „{to}”. Nic nie jest wydawane.',
     'report.dimAll': 'Wszystkie',
     'report.dimNone': 'Bez przypisania',
     'report.groupBy': 'Sumuj według',
