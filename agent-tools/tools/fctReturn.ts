@@ -584,9 +584,13 @@ export const getFctReturnTool: ReadTool = {
           (u(r.foreignDebit) !== ZERO || u(r.foreignCredit) !== ZERO)
       );
       if (!shared && settledBy.length && foreignPayable) {
+        // One account for both (the settings allow it): its net debit, once
+        // (verifier v1 S3-1).
         const fx =
-          sum((r) => r.account === fxLoss, 'debit') -
-          sum((r) => r.account === fxGain, 'credit');
+          fxLoss && fxLoss === fxGain
+            ? sum((r) => r.account === fxLoss, 'debit')
+            : sum((r) => r.account === fxLoss, 'debit') -
+              sum((r) => r.account === fxGain, 'credit');
         settledBy[0].settled += fx;
       }
       const totalSettled = settledBy.reduce((a, x) => a + x.settled, ZERO);

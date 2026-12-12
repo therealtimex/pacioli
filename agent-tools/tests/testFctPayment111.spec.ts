@@ -623,6 +623,23 @@ test('get_fct_return 2026-08 with no contractors named: the stored defaults; it 
     r.issues.some((i: Any) => i.code === 'LEDGER_DIFFERS'),
     'no LEDGER_DIFFERS'
   );
+
+  // Verifier v1 S3-1: one account for exchange gains and losses.
+  const settings = await fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync('exchangeGainAccount', acc('635-05'));
+  t.equal(
+    fyo.singles.AccountingSettings?.exchangeGainAccount,
+    acc('635-05'),
+    'the settings record holds one account for both'
+  );
+  const one = await read('get_fct_return', { period: '2026-08' });
+  const delta = one.contractors.find((c: Any) => c.party === DELTA);
+  t.deepEqual(
+    [delta.columns['7'], delta.ledger.ties],
+    ['25400000.00', true],
+    'one exchange account: the loss added back once, not twice'
+  );
+  await settings.setAndSync('exchangeGainAccount', acc('515-05'));
 });
 
 test('get_fct_return: a value in the call wins over the stored one', async (t) => {
