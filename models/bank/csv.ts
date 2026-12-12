@@ -173,8 +173,9 @@ export function parseBankCsv(
       return column;
     }
 
-    const i = header.indexOf(column.trim().toLowerCase());
-    if (i === -1) {
+    const key = column.trim().toLowerCase();
+    const matches = header.flatMap((h, i) => (h === key ? [i] : []));
+    if (!matches.length) {
       throw new ValidationError(
         `CSV mapping: no column "${column}" for ${name} (columns: ${header.join(
           ', '
@@ -182,7 +183,19 @@ export function parseBankCsv(
       );
     }
 
-    return i;
+    if (matches.length > 1) {
+      const positions = matches
+        .map((i) => `column ${i + 1} (index ${i})`)
+        .join(', ');
+      const positionsVi = matches
+        .map((i) => `cột ${i + 1} (chỉ số ${i})`)
+        .join(', ');
+      throw new ValidationError(
+        `CSV mapping: "${column.trim()}" matches ${positions}. Rename the duplicate headers or use the index of the intended column. Tiêu đề trùng ở ${positionsVi}. Hãy đổi tên các cột trùng nhau hoặc dùng chỉ số của cột cần chọn.`
+      );
+    }
+
+    return matches[0];
   };
 
   const columns = {
