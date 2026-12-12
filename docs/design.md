@@ -78,6 +78,14 @@ A message that asks something of the owner has one of three levels. `Notice` pic
 
 Each takes one action (the `action` slot): a link or a button. A result the owner didn't ask about ("Posted 3 of 3") is still an `Alert` in the `ok` or `info` tone.
 
+## Icons
+
+Icons are Phosphor Icons 2.1.1, regular weight, the set RealTimeX uses (MIT License; the notice is in `NOTICE`). An icon always sits beside a word and is hidden from screen readers: one per menu section, plus a few for states and actions.
+
+- `Icon` takes Phosphor's name (`name="house"`). The older names `spinner` (circle-notch), `agent` (robot) and `calendar` (calendar-blank) still work.
+- No icon package is installed. `ui/src/components/ui/icons/phosphor.ts` holds the path data of the icons Pacioli uses, with Phosphor's MIT notice.
+- To add an icon, add its Phosphor name to `NAMES` in `ui/scripts/icons.mjs` and run `node ui/scripts/icons.mjs <dir>`, where `<dir>` is `@phosphor-icons/core` 2.1.1 unpacked (`npm pack @phosphor-icons/core@2.1.1`). It's run by hand, never in CI; the tests check that every name in use is there.
+
 ## Roles
 
 RealTimeX's design has no role colours. Pacioli adds two, built from RealTimeX's values (see Gaps), and keeps them apart from the state colours. Role says who acts; state says what happened.
@@ -108,7 +116,7 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 | `Tabs`                                                 | One choice of what a region shows: approvals by status, bank lines by status, trial balance format, VAT sales or purchases | A tablist: only the chosen tab is in the Tab order, and Left/Right, Home and End move and choose. The region is the `tabpanel`.                                                                                                                                                                                                                                           |
 | `EmptyState`                                           | Nothing to show                                                                                                            | Compact by default. The `action` slot puts the thing to do under it (G3).                                                                                                                                                                                                                                                                                                 |
 | `Skeleton`                                             | Loading                                                                                                                    | Grey blocks plus one "Loading…" status for screen readers. The pulse stops under `prefers-reduced-motion`.                                                                                                                                                                                                                                                                |
-| `Icon`                                                 | Beside a word, never alone                                                                                                 | Pacioli's own line glyphs, hidden from screen readers.                                                                                                                                                                                                                                                                                                                    |
+| `Icon`                                                 | Beside a word, never alone                                                                                                 | A Phosphor icon, regular weight (Icons, below), 1rem unless sized; hidden from screen readers. `spinner` turns.                                                                                                                                                                                                                                                           |
 
 ## Gallery
 
@@ -273,5 +281,4 @@ Run it for each page and each state that applies:
 - **FieldError colour.** RealTimeX's FieldError uses `text-destructive`, which in dark mode is the destructive _surface_ colour, close to invisible as text. Pacioli uses `status-danger-fg`.
 - **Link colour.** RealTimeX's link button uses `#36bffa` in light mode too (about 2:1 on white). Pacioli uses a darker accent, `#075f86`, for links and the Human role in light (see Contrast).
 - **Tabs.** RealTimeX's Tabs keep production `gray-*` classes. Pacioli takes their resolved values (pill variant) as tokens, and makes the chosen tab bold as well as filled.
-- **Icons.** RealTimeX uses Phosphor icons. Bundling them would add a dependency, so Pacioli draws a few simple glyphs of its own for now.
 - **Toast, Switch.** Not used yet.
