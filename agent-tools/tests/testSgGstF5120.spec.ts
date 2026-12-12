@@ -31,6 +31,9 @@
  * discount before tax (its base is 450: no issue).
  * 2026-11, on its own: a journal entry taking 100.75 off Sales Income
  * (Box 13 −100, the cents dropped toward zero).
+ * 2026-09, on its own: loyalty points. An SR 1000 sale earns them; an SR
+ * 200 sale redeems 50, worth 50.00 (INVOICE_LOYALTY_GST; the boxes as
+ * charged).
  * 2026-08 is claimable (Box 8 −15.00), 2024-01 nil.
  *
  * Also: `registered` false with a blank GST number (the boxes the same);
@@ -750,6 +753,71 @@ test('2026-11: a negative amount drops its cents toward zero', async (t) => {
     issuesOf(r, 'BOX_13_NEGATIVE')[0]?.value,
     '-100',
     'and BOX_13_NEGATIVE says the same'
+  );
+  t.end();
+});
+
+test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’t adjusted', async (t) => {
+  const program = 'Sample Points (synthetic)';
+  await write('create_loyalty_program', {
+    name: program,
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 1,
+    expiryDays: 365,
+    expenseAccount: 'General Expenses',
+  });
+  await write('set_customer_loyalty_program', { party: CUSTOMER, program });
+  const earned = (await invoice('sales', '2026-09-03', [[1000, 'SR']])).name!;
+  const redeemed = (
+    await write('create_draft_sales_invoice', {
+      party: CUSTOMER,
+      date: '2026-09-10',
+      items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
+      redeemLoyaltyPoints: 50,
+    })
+  ).name as string;
+  const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, redeemed);
+  await doc.submit();
+  t.deepEqual(
+    [doc.redeemLoyaltyPoints, doc.loyaltyPoints],
+    [true, 50],
+    'the second sale redeems 50 points'
+  );
+  const r = await f5({ period: '2026-09' });
+  const v = values(r);
+  t.deepEqual(
+    [v[1], v[6], v[8]],
+    ['1200', '108.00', '108.00'],
+    'Box 1 and Box 6 as charged, on the full lines'
+  );
+  const loyalty = issuesOf(r, 'INVOICE_LOYALTY_GST');
+  t.deepEqual(
+    loyalty.map((i: Any) => [
+      i.schemaName,
+      i.name,
+      i.date,
+      i.party,
+      i.points,
+      i.value,
+      i.boxes,
+    ]),
+    [['SalesInvoice', redeemed, '2026-09-10', CUSTOMER, 50, '50.00', [1, 6]]],
+    'the redeeming sale named, with its points and their value as posted; the earning sale not'
+  );
+  t.notOk(
+    loyalty.some((i: Any) => i.name === earned),
+    'earning points is no issue'
+  );
+  t.equal(
+    loyalty[0]?.message,
+    `Sale ${redeemed} (2026-09-10, ${CUSTOMER}) redeems 50 loyalty points (worth 50.00). GST here was charged on the full lines. If the business's own points, redeemed on its own supplies, count as a discount, IRAS would want GST on the price after the points; Pacioli hasn't confirmed that reading. The accountant confirms it, and adjusts Boxes 1 and 6 if so. Pacioli doesn't adjust the boxes.`
+  );
+  t.deepEqual(
+    issuesOf(r, 'INVOICE_DISCOUNT_GST'),
+    [],
+    'points aren’t a discount here'
   );
   t.end();
 });
