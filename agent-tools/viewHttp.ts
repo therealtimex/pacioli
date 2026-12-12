@@ -143,6 +143,7 @@ import {
   recordReadBy,
   type ReaderWho,
 } from './approverHttp';
+import { noGrantsWords } from './tools/grants';
 import {
   assertSessionVisible,
   cashierReturnSource,
@@ -427,6 +428,8 @@ export const VIEW_ROUTES = [
   'form-990pf-distribution',
   // #105-6: a private foundation's Form 990-PF summary (preview).
   'form-990pf-summary',
+  // #105-2c (plan-105 §2): a private foundation's grants, the list or one.
+  'grants',
   // #104 P5: a homeowners' association's Form 1120-H preview.
   'form-1120h-preview',
   // #99: the Schedule C summary (preview).
@@ -948,7 +951,8 @@ export async function handleViewRequest(
       query,
       request.params ?? {},
       cred,
-      bodyView ? request.body : undefined
+      bodyView ? request.body : undefined,
+      who
     );
     return { status: 200, payload: { success: true, ...payload } };
   } catch (err) {
@@ -1371,6 +1375,12 @@ const form990pfSummaryQuery = s.object({
   }),
   format: s.optional(s.enum(['json', 'csv'] as const, 'json (default) or csv')),
 });
+const grantsQuery = s.object({
+  fiscalYear: s.optional(
+    s.string({ pattern: /^\d{4}$/, patternHint: 'a year, e.g. 2026' })
+  ),
+  name: s.optional(s.string({ min: 1 })),
+});
 const investmentValuesQuery = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
@@ -1565,7 +1575,9 @@ const ROUTES: Record<
     /** #65 P2: who asks (a till view may be a cashier's). */
     cred: TillCredential,
     /** r183: a BODY_VIEWS view's JSON body. */
-    body?: unknown
+    body?: unknown,
+    /** #105-2c: the reader (#95), when the view's words differ for a viewer. */
+    who?: ReaderWho | null
   ) => Promise<Payload>
 > = {
   async accounts(fyo, query) {
@@ -2925,6 +2937,24 @@ const ROUTES: Record<
         ...(q.format ? { format: q.format } : {}),
       }),
     };
+  },
+
+  // #105-2c (plan-105 §2, Product/UX words-105-2c): the grants, or one
+  // grant by `name`. A viewer's "none yet" has no "comes to you to
+  // approve" (S4-6).
+  async grants(fyo, query, _params, _cred, _body, who) {
+    const q = parse<InferShape<typeof grantsQuery.shape>>(grantsQuery, query);
+    if (q.name)
+      return {
+        grant: (await invokeAgentTool(fyo, 'get_grant', { name: q.name }))
+          .result as Payload,
+      };
+    const grants = await read(fyo, 'get_grants', {
+      ...(q.fiscalYear ? { fiscalYear: q.fiscalYear } : {}),
+    });
+    if (who?.kind === 'viewer' && !(grants.grants as unknown[]).length)
+      grants.headline = noGrantsWords(true);
+    return { grants };
   },
 
   async 'investment-values'(fyo, query) {

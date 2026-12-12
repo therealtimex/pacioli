@@ -528,6 +528,18 @@ The preview follows the choice in force for its year, shows it beside the accoun
 - **Status: preview, needs local review** (a US preparer, through the Human).
 
 
+## A foundation's grants, read (#105-2c)
+
+`get_grants {fiscalYear?}`, `get_grant {name}` and `GET /api/view/grants?fiscalYear` or `?name` (`agent-tools/tools/grants.ts`), read from the Grant record (105-2a, `models/foundation/grants.ts`). Nothing is written.
+
+- **The list:** a headline ("2 grants: 33,000.00 approved, 18,000.00 paid, 15,000.00 left to pay; …"), the totals, and each grant with its relationship and status in the form's order, its purpose and its history line.
+  - The totals count grants whose commitment entry is posted, and posted payments and reductions only.
+  - What waits for approval is shown, not counted.
+  - With a fiscal year, the list adds Part XIV lines 3a and 3b.
+- **One grant:** each entry, with its state (posted, waiting for approval, or cancelled and not counted), and Part XIV for each fiscal year it's in.
+- **Readers (#95):** the owner, an approver and a viewer. A viewer's "none yet" has no "comes to you to approve", and each read is recorded.
+- **Refused:** a name that isn't a grant (NOT_FOUND), and the list for a company that has never been a private foundation (NOT_A_FOUNDATION).
+
 ## Form 990-PF summary (#105-6, preview)
 
 `get_form_990pf_summary {fiscalYear, format?}` and `GET /api/view/form-990pf-summary?fiscalYear` (`regional/forms/us990pfSummary.ts`, `agent-tools/tools/us990pfSummary.ts`). Lines from the Instructions for Form 990-PF (2025), Parts I and II (www.irs.gov/instructions/i990pf, checked 2026-12-12).
