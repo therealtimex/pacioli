@@ -14,6 +14,10 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { handleViewRequest } from '../viewHttp';
+import { UI_DRAFT_TOOLS, uiDraftInput } from 'server/routes/uiDrafts';
+import { VIEWER_VIEWS } from '../approverHttp';
+import { check, coverage, shapeOfExport } from './typeShape';
 import { approvalsPostingGate } from '../postingGate';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -239,6 +243,7 @@ test('draft_fund_transfer: operating to reserve, four lines, no interfund rows; 
     from: 'Operating fund',
     to: 'Reserve fund',
     amount: '20,000.00',
+    amountValue: '20000.00',
     sentence:
       'Moves 20,000.00 from the operating fund to the reserve fund. Nothing is spent.',
   });
@@ -391,6 +396,84 @@ test('list_reserve_components: per component, in the period and to date', async 
   t.equal(out.noComponent, undefined);
   t.deepEqual(out.total, { spentInPeriod: '500.00', spentToDate: '2300.00' });
   t.deepEqual(out.accounts, [acc('7000')]);
+});
+
+test("core2 r182 (#104 P6): the view route, the owner's draft, the card's decimal", async (t) => {
+  const out = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'reserve-components',
+      query: { from: '2026-04-01', to: '2026-06-30' },
+      params: {},
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: { reserveComponents: unknown } };
+  t.equal(out.status, 200);
+  const v = JSON.parse(JSON.stringify(out.payload)) as {
+    reserveComponents: unknown;
+  };
+  const errs: string[] = [];
+  check(
+    v.reserveComponents,
+    shapeOfExport('agent-tools/viewTypes.ts', 'ReserveComponentsAnswer'),
+    'ReserveComponentsAnswer',
+    errs,
+    coverage()
+  );
+  t.deepEqual(
+    errs,
+    [],
+    'GET /api/view/reserve-components matches its view type'
+  );
+  t.deepEqual(
+    v.reserveComponents,
+    await read('list_reserve_components', {
+      fromDate: '2026-04-01',
+      toDate: '2026-06-30',
+    }),
+    "the tool's answer"
+  );
+  t.ok(VIEWER_VIEWS.has('reserve-components'), 'a viewer sign-in reads it');
+
+  t.equal(UI_DRAFT_TOOLS['fund-transfer'], 'draft_fund_transfer');
+  const { input } = uiDraftInput({
+    from: 'operating',
+    to: 'reserve',
+    toAccount: '1051',
+    amount: '750.00',
+    date: '2026-07-01',
+    memo: 'July reserve contribution (synthetic)',
+    draftedBy: 'Dana Example',
+    idempotencyKey: 'ui-fund-transfer-0001',
+  });
+  const drafted = (
+    await invokeAgentTool(fyo, UI_DRAFT_TOOLS['fund-transfer'], input)
+  ).result as { name: string; status?: string; transfer: unknown };
+  t.deepEqual(
+    drafted.transfer,
+    { from: 'Operating fund', to: 'Reserve fund', amount: '750.00' },
+    "drafted from the page's body, for the owner to send"
+  );
+  const je = await fyo.doc.getDoc('JournalEntry', drafted.name);
+  t.equal(
+    je.get('userRemark'),
+    'Transfer from operating fund to reserve fund: July reserve contribution (synthetic)',
+    "the remark takes the page's memo, not the route's reason"
+  );
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: drafted.name,
+    action: 'submit',
+  });
+  const card = await read('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    [
+      (card.approval?.fundTransfer ?? card.fundTransfer)?.amount,
+      (card.approval?.fundTransfer ?? card.fundTransfer)?.amountValue,
+    ],
+    ['750.00', '750.00']
+  );
 });
 
 test('teardown: the approver token', (t) => {

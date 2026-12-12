@@ -108,7 +108,13 @@ const CASH_TYPES = ['Bank', 'Cash'];
 export interface FundTransfer {
   from: string;
   to: string;
+  /** As the approval card writes it, en-US: "20,000.00". */
   amount: string;
+  /**
+   * core2 r182 (ui-dev, #104 P6): the same amount as a decimal string,
+   * "20000.00", for a page to format in its own language.
+   */
+  amountValue: string;
   sentence: string;
 }
 
@@ -157,6 +163,7 @@ export function fundTransferOf(
     from,
     to,
     amount: words,
+    amountValue: amount.toFixed(2),
     sentence: `Moves ${words} from ${theFund(from)} to ${theFund(
       to
     )}. Nothing is spent.`,

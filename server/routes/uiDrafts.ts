@@ -7,6 +7,8 @@
  *   POST /api/ui/drafts/journal-entry     create_draft_journal_entry
  *   POST /api/ui/drafts/sales-invoice     create_draft_sales_invoice
  *   POST /api/ui/drafts/purchase-invoice  create_draft_purchase_invoice
+ *   POST /api/ui/drafts/restriction-release  create_draft_restriction_release
+ *   POST /api/ui/drafts/fund-transfer     draft_fund_transfer (#104 P6)
  *
  * Body: the tool's own input, plus `draftedBy` (the signed-in name) and
  * `idempotencyKey` (one per Save; a retry replays instead of drafting twice).
@@ -45,6 +47,9 @@ export const UI_DRAFT_TOOLS = {
   'purchase-invoice': 'create_draft_purchase_invoice',
   // #90: a release from a donor restriction (a journal entry on 4800).
   'restriction-release': 'create_draft_restriction_release',
+  // core2 r182 (#104 P6, ui-dev): the owner moves money between an
+  // association's funds (draft_fund_transfer: a 4-line journal entry).
+  'fund-transfer': 'draft_fund_transfer',
 } as const;
 export type UiDraftKind = keyof typeof UI_DRAFT_TOOLS;
 
