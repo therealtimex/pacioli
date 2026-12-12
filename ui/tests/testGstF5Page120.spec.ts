@@ -854,11 +854,10 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
   );
   t.equal(
     flat(of(issues[0], 'gst-f5-issue-words')),
-    `${fill(en()['gstF5.issue.discount'], { amount: '50.00' })} ${fill(
-      en()['gstF5.issue.boxes'],
-      { boxes: '1 and 6' }
-    )}`,
-    'an invoice-level discount, the boxes it touches'
+    `${fill(en()['gstF5.issue.discount'], { amount: '50.00' })} ${
+      en()['gstF5.issue.discountWhy']
+    } ${fill(en()['gstF5.issue.boxes'], { boxes: '1, 4, 6, and 8' })}`,
+    'an invoice-level discount, why it matters, the boxes it touches'
   );
   t.ok(
     parts(of(issues[0], 'gst-f5-issue-doc')).startsWith(
@@ -889,12 +888,12 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
     {
       INVOICE_DISCOUNT_GST: `${fill(en()['gstF5.issue.discountAfterTax'], {
         amount: '20.00',
-      })} ${en()['gstF5.issue.noBox']}`,
+      })} ${en()['gstF5.issue.noBox']}`, // no box: no "adjust them" (S4-2)
       INVOICE_LOYALTY_GST: `${fill(en()['gstF5.issue.loyalty'], {
         points: '200 loyalty points',
         value: '20.00',
       })} ${en()['gstF5.issue.loyaltyWhy']} ${fill(en()['gstF5.issue.boxes'], {
-        boxes: '1 and 6',
+        boxes: '1, 4, 6, and 8',
       })}`,
       BOX_13_NEGATIVE: fill(en()['gstF5.issue.box13Negative'], {
         value: '−100',
@@ -936,10 +935,47 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
     t.ok(
       loyalty.includes(
         fill(words(lang)['gstF5.issue.boxes'], {
-          boxes: lang === 'vi' ? '1 và 6' : '1 i 6',
+          boxes: lang === 'vi' ? '1, 4, 6 và 8' : '1, 4, 6 i 8',
         })
       ) && loyalty.includes(words(lang)['gstF5.issue.loyaltyWhy']),
       `${lang}: the loyalty issue in ${lang}, its boxes listed the ${lang} way`
+    );
+    l.unmount();
+  }
+
+  // S4-2 (the SG7 verifier): an issue that touches no box never asks to
+  // adjust the boxes, in any language.
+  const noBox = {
+    ...GST_F5_ISSUES,
+    issues: GST_F5_ISSUES.issues.map((i) =>
+      i.code === 'INVOICE_LOYALTY_GST' || i.code === 'INVOICE_DISCOUNT_GST'
+        ? { ...i, boxes: [] }
+        : i
+    ),
+  };
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const l = await sheet(noBox, lang);
+    const w = words(lang);
+    const said = (code: string) =>
+      flat(
+        of(
+          allNodes(l.one('gst-f5-issues')!).find(
+            (n) => n.props['data-code'] === code
+          )!,
+          'gst-f5-issue-words'
+        )
+      );
+    const loyalty = said('INVOICE_LOYALTY_GST');
+    const discount = said('INVOICE_DISCOUNT_GST');
+    t.deepEqual(
+      [
+        loyalty.endsWith(w['gstF5.issue.noBox']),
+        loyalty.includes(w['gstF5.issue.loyaltyWhy']),
+        discount.endsWith(w['gstF5.issue.noBox']),
+        discount.includes(w['gstF5.issue.discountWhy']),
+      ],
+      [true, false, true, false],
+      `${lang}: no box: “no box changes”, without the why that asks to adjust them`
     );
     l.unmount();
   }

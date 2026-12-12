@@ -253,7 +253,7 @@ const gstF5Input = s.object({
     s.string({
       max: 7,
       description:
-        'A month "YYYY-MM" or a calendar quarter "YYYY-Qn" (e.g. 2026-04 or 2026-Q2). Or give fromDate and toDate instead, for GST quarters that follow the financial year end (a 31 March year end files February to April). From 2024-01.',
+        'A month "YYYY-MM" or a calendar quarter "YYYY-Qn" (e.g. 2026-04 or 2026-Q2). Or give fromDate and toDate instead, for GST quarters that follow the financial year end (with a 31 March year end: April to June, July to September, October to December and January to March). From 2024-01.',
     })
   ),
   fromDate: s.optional(
@@ -923,7 +923,9 @@ async function tie(
 
 /**
  * The boxes an invoice's undiscounted lines are in: each code's box, and
- * Box 6 (7) for SR (TX), whose GST was computed before the discount.
+ * Box 6 (7) for SR (TX), whose GST was computed before the discount. With
+ * them the boxes made from them: Box 4 (1 + 2 + 3) and Box 8 (6 − 7), which
+ * move too (the SG7 verifier's S4-5).
  */
 function discountBoxes(inv: InvoiceParts): number[] {
   const boxes = new Set<number>();
@@ -934,6 +936,8 @@ function discountBoxes(inv: InvoiceParts): number[] {
     if (p.code === 'SR') boxes.add(6);
     if (p.code === 'TX') boxes.add(7);
   }
+  if (boxes.has(1) || boxes.has(2) || boxes.has(3)) boxes.add(4);
+  if (boxes.has(6) || boxes.has(7)) boxes.add(8);
   return [...boxes].sort((a, b) => a - b);
 }
 

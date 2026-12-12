@@ -739,10 +739,10 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
       i.boxes,
     ]),
     [
-      ['SalesInvoice', before, '2026-10-05', CUSTOMER, '100.00', false, [1, 6]],
-      ['PurchaseInvoice', after, '2026-10-19', SUPPLIER, '20.00', true, [5, 7]],
+      ['SalesInvoice', before, '2026-10-05', CUSTOMER, '100.00', false, [1, 4, 6, 8]],
+      ['PurchaseInvoice', after, '2026-10-19', SUPPLIER, '20.00', true, [5, 7, 8]],
     ],
-    'the invoice-level discount and the discount after tax named; the line discount before tax not'
+    'the invoice-level discount and the discount after tax named, with the boxes made from theirs (4 with 1, 8 with 6 or 7); the line discount before tax not'
   );
   t.notOk(
     discounts.some((i: Any) => i.name === line),
@@ -750,11 +750,11 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
   );
   t.equal(
     discounts[0]?.message,
-    `Sale ${before} (2026-10-05, ${CUSTOMER}) has an invoice-level discount of 100.00. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so Boxes 1 and 6 include the undiscounted amount. The accountant should adjust them. Pacioli doesn't adjust the boxes.`
+    `Sale ${before} (2026-10-05, ${CUSTOMER}) has an invoice-level discount of 100.00. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so Boxes 1, 4, 6 and 8 include the undiscounted amount. The accountant should adjust them. Pacioli doesn't adjust the boxes.`
   );
   t.equal(
     discounts[1]?.message,
-    `Purchase ${after} (2026-10-19, ${SUPPLIER}) has a discount of 20.00, given after tax. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so Boxes 5 and 7 include the undiscounted amount. The accountant should adjust them. Pacioli doesn't adjust the boxes.`
+    `Purchase ${after} (2026-10-19, ${SUPPLIER}) has a discount of 20.00, given after tax. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so Boxes 5, 7 and 8 include the undiscounted amount. The accountant should adjust them. Pacioli doesn't adjust the boxes.`
   );
   t.end();
 });
@@ -903,7 +903,7 @@ test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’
       i.value,
       i.boxes,
     ]),
-    [['SalesInvoice', redeemed, '2026-09-10', CUSTOMER, 50, '50.00', [1, 6]]],
+    [['SalesInvoice', redeemed, '2026-09-10', CUSTOMER, 50, '50.00', [1, 4, 6, 8]]],
     'the redeeming sale named, with its points and their value as posted; the earning sale not'
   );
   t.notOk(
@@ -912,7 +912,7 @@ test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’
   );
   t.equal(
     loyalty[0]?.message,
-    `Sale ${redeemed} (2026-09-10, ${CUSTOMER}) redeems 50 loyalty points (worth 50.00). GST here was charged on the full lines. If the business's own points, redeemed on its own supplies, count as a discount, IRAS would want GST on the price after the points; Pacioli hasn't confirmed that reading. The accountant confirms it, and adjusts Boxes 1 and 6 if so. Pacioli doesn't adjust the boxes.`
+    `Sale ${redeemed} (2026-09-10, ${CUSTOMER}) redeems 50 loyalty points (worth 50.00). GST here was charged on the full lines. If the business's own points, redeemed on its own supplies, count as a discount, IRAS would want GST on the price after the points; Pacioli hasn't confirmed that reading. The accountant confirms it, and adjusts Boxes 1, 4, 6 and 8 if so. Pacioli doesn't adjust the boxes.`
   );
   t.deepEqual(
     issuesOf(r, 'INVOICE_DISCOUNT_GST'),

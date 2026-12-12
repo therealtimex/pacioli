@@ -179,7 +179,7 @@ export const GST_F5_QUARTER: GstF5Return = {
       party: 'Tan Bakery (sample)',
       discount: '50.00',
       afterTax: false,
-      boxes: [1, 6],
+      boxes: [1, 4, 6, 8],
     },
     {
       code: 'GST_LEDGER_DIFFERS',
@@ -276,7 +276,7 @@ export const GST_F5_ISSUES: GstF5Return = {
       party: 'Tan Bakery (sample)',
       points: 200,
       value: '20.00',
-      boxes: [1, 6],
+      boxes: [1, 4, 6, 8],
     },
     {
       code: 'BOX_13_NEGATIVE',

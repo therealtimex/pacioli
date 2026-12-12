@@ -99,12 +99,16 @@ function docOf(i: GstF5Issue) {
       }
     : null;
 }
-/** The boxes an invoice's issue touches, or that none does. */
-function boxesWords(i: GstF5Issue) {
+/**
+ * Why an invoice's issue matters and the boxes it touches; or, when it
+ * touches none, only that no box changes (the why would ask to adjust
+ * boxes that don't change: the SG7 verifier's S4-2).
+ */
+function whyAndBoxes(i: GstF5Issue, why: string): string[] {
   const boxes = Array.isArray(i.boxes) ? i.boxes : [];
   return boxes.length
-    ? t('gstF5.issue.boxes', { boxes: boxList(boxes) })
-    : t('gstF5.issue.noBox');
+    ? [t(why), t('gstF5.issue.boxes', { boxes: boxList(boxes) })]
+    : [t('gstF5.issue.noBox')];
 }
 /** An issue in the page's words (the view's, if new to the page). */
 function issueWords(i: GstF5Issue): string {
@@ -115,7 +119,7 @@ function issueWords(i: GstF5Issue): string {
         i.afterTax
           ? t('gstF5.issue.discountAfterTax', { amount: money(s(i.discount)) })
           : t('gstF5.issue.discount', { amount: money(s(i.discount)) }),
-        boxesWords(i),
+        ...whyAndBoxes(i, 'gstF5.issue.discountWhy'),
       ].join(' ');
     case 'INVOICE_LOYALTY_GST': {
       const points = tn('gstF5.issue.points', Number(i.points) || 0);
@@ -123,8 +127,7 @@ function issueWords(i: GstF5Issue): string {
         i.value === null || i.value === undefined
           ? t('gstF5.issue.loyaltyNoValue', { points })
           : t('gstF5.issue.loyalty', { points, value: money(s(i.value)) }),
-        t('gstF5.issue.loyaltyWhy'),
-        boxesWords(i),
+        ...whyAndBoxes(i, 'gstF5.issue.loyaltyWhy'),
       ].join(' ');
     }
     case 'GST_LEDGER_DIFFERS':
