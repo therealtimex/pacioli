@@ -8,6 +8,7 @@
  * (a running balance that does not add up is shown as a warning).
  */
 import { toUnits, unitsToString } from './money';
+import type { CoopRegister } from './cooperative';
 
 export interface CompanyView {
   companyName: string;
@@ -733,6 +734,17 @@ export interface MemberBusinessSide {
   unmarked: string;
   total: string;
 }
+/**
+ * task k113 (Product/UX S2-1): GET /api/view/coop-members?asOf, a
+ * cooperative's members register (agent-tools/viewTypes.ts
+ * CoopMembersAnswer).
+ */
+export type CoopMembersView = CoopRegister & {
+  asOf: string;
+  currency: string;
+  accounts: { membersCapital: string | null; payableToMembers: string | null };
+  notes: { preview: string; noMembers: string | null };
+};
 export interface MemberBusinessView {
   from: string;
   to: string;

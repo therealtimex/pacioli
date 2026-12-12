@@ -5,16 +5,20 @@
  * the checks the server made at the request (agent-tools/coopChecks.ts),
  * each put into the page's words from its figures. Display only: they stop
  * nothing and aren't part of what is signed. A check this page doesn't know
- * shows the server's English words as they are.
+ * shows the server's English words as they are. Product/UX Q6: Above
+ * first, then Check this and Not checked, Within last; more than three
+ * within lines are folded behind a disclosure.
  */
+import { computed, ref } from 'vue';
 import { t } from '../lib/session';
 import { amt, day, num } from '../lib/format';
 import Badge from './ui/Badge.vue';
 import {
   COOP_ARTICLES,
+  arrangeCoopChecks,
+  coopBadge,
   coopCheckName,
   coopCheckWords,
-  coopStatusOf,
   percentShown,
   type CoopCheck,
   type CoopCheckName,
@@ -32,10 +36,19 @@ const shown = () => ({
   whole: (n: number) => `${num(n)}%`,
 });
 const VARIANT = {
+  above: 'danger',
   listed: 'warning',
-  clear: 'success',
   notChecked: 'info',
+  within: 'success',
+  clear: 'success',
 } as const;
+const arranged = computed(() => arrangeCoopChecks(props.checks));
+const open = ref(false);
+const list = computed(() =>
+  open.value
+    ? [...arranged.value.shown, ...arranged.value.folded]
+    : arranged.value.shown
+);
 const articles = (c: CoopCheck) =>
   COOP_ARTICLES[c.check as CoopCheckName] ?? null;
 /** The page's words, or null: the server's own words then. */
@@ -58,7 +71,7 @@ const words = (c: CoopCheck) => coopCheckWords(c, t, shown());
     </div>
     <ul class="space-y-3">
       <li
-        v-for="(c, i) in props.checks"
+        v-for="(c, i) in list"
         :key="`${c.check}-${i}`"
         class="space-y-1 min-w-0"
         data-test="coop-check"
@@ -68,11 +81,12 @@ const words = (c: CoopCheck) => coopCheckWords(c, t, shown());
         <p class="flex flex-wrap items-center gap-2">
           <span class="font-medium break-words">{{ coopCheckName(c, t) }}</span>
           <Badge
-            v-if="coopStatusOf(c)"
+            v-if="coopBadge(c)"
             size="compact"
-            :variant="VARIANT[coopStatusOf(c)!]"
+            :variant="VARIANT[coopBadge(c)!]"
             data-test="coop-check-status"
-            >{{ t(`coop.check.status.${coopStatusOf(c)}`) }}</Badge
+            :data-badge="coopBadge(c)"
+            >{{ t(`coop.check.status.${coopBadge(c)}`) }}</Badge
           >
         </p>
         <p v-if="words(c)" class="break-words" data-test="coop-check-words">
@@ -90,5 +104,15 @@ const words = (c: CoopCheck) => coopCheckWords(c, t, shown());
         </p>
       </li>
     </ul>
+    <button
+      v-if="arranged.folded.length"
+      type="button"
+      class="link text-sm"
+      :aria-expanded="open"
+      data-test="coop-checks-fold"
+      @click="open = !open"
+    >
+      {{ t('coop.check.withinFold', { count: arranged.folded.length }) }}
+    </button>
   </section>
 </template>

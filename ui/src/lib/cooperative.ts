@@ -175,24 +175,58 @@ export const latestCharterDay = (c: CooperativeSettings | null) =>
 
 /* ------------------------------------------------------------ the members */
 
+/**
+ * The members register as GET /api/view/coop-members answers it
+ * (get_members) and the settings carry it: members, who left, capital
+ * contributed and the changes, latest first.
+ */
+export type CoopRegister = CooperativeSettings['members'];
+
 /** A member's latest change's day, from the changes (latest first). */
 export function latestMemberDay(
-  c: CooperativeSettings | null,
+  r: CoopRegister | null,
   party: string
 ): string | null {
-  return (
-    c?.members.changes.find((x) => x.party === party)?.effectiveFrom ?? null
-  );
+  return r?.changes.find((x) => x.party === party)?.effectiveFrom ?? null;
 }
 
-/** Every name on the card, for the party field's suggestions. */
-export function memberNames(c: CooperativeSettings | null): string[] {
+/** Every name in the register, for the party field's suggestions. */
+export function memberNames(r: CoopRegister | null): string[] {
   return [
     ...new Set([
-      ...(c?.members.members ?? []).map((m) => m.party),
-      ...(c?.members.left ?? []).map((m) => m.party),
+      ...(r?.members ?? []).map((m) => m.party),
+      ...(r?.left ?? []).map((m) => m.party),
     ]),
   ];
+}
+
+/** One change to the register: admit, change a member's kind, leave. */
+export type MemberAction = 'admit' | 'change' | 'leave';
+
+/** Product/UX S2-1: the name filter shows from this many members on. */
+export const MEMBERS_FILTER_FROM = 21;
+/** Product/UX S2-1: the changes shown before "Show all". */
+export const CHANGES_SHOWN = 12;
+
+/** A name without its marks, for finding ("Nguyễn" by "nguyen"). */
+export const plainName = (v: string) =>
+  v
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+
+/** The members whose name has `text` (marks and case aside). */
+export function filterMembers<M extends { party: string }>(
+  list: readonly M[],
+  text: string
+): M[] {
+  const want = plainName(text);
+  return want
+    ? list.filter((m) => plainName(m.party).includes(want))
+    : [...list];
 }
 
 /** A change's line in the page's words. */
@@ -244,6 +278,54 @@ export const coopStatusOf = (c: CoopCheck): CoopStatus | null =>
   (COOP_STATUSES as readonly string[]).includes(c.status)
     ? (c.status as CoopStatus)
     : null;
+
+/** Art. 74's caps: listed means above, clear means within. */
+const CAPS: readonly string[] = ['memberCap', 'associatesCap', 'foreignCap'];
+/**
+ * Product/UX Q6: a check's badge. A cap above is "Above" (danger), another
+ * listed check "Check this"; a cap within is "Within", another clear
+ * "Clear"; null for a status the page doesn't know.
+ */
+export type CoopBadge = 'above' | 'listed' | 'notChecked' | 'within' | 'clear';
+export function coopBadge(c: CoopCheck): CoopBadge | null {
+  const s = coopStatusOf(c);
+  if (!s) return null;
+  if (s === 'notChecked') return s;
+  const cap = CAPS.includes(c.check);
+  return s === 'listed' ? (cap ? 'above' : 'listed') : cap ? 'within' : 'clear';
+}
+const RANK: Record<CoopBadge, number> = {
+  above: 0,
+  listed: 1,
+  notChecked: 1,
+  within: 2,
+  clear: 2,
+};
+/** Product/UX Q6: folded once there are more than this many within lines. */
+export const WITHIN_FOLD_OVER = 3;
+/**
+ * Product/UX Q6: Above first, then what the approver checks by hand (Check
+ * this, Not checked, and any check the page doesn't know), Within and Clear
+ * last, each kept in the server's order; the within lines folded when
+ * there are more than three.
+ */
+export function arrangeCoopChecks(checks: readonly CoopCheck[]): {
+  shown: CoopCheck[];
+  folded: CoopCheck[];
+} {
+  const rank = (c: CoopCheck) => {
+    const b = coopBadge(c);
+    return b ? RANK[b] : 1;
+  };
+  const sorted = checks
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map((x) => x.c);
+  const within = sorted.filter((c) => rank(c) === 2);
+  return within.length > WITHIN_FOLD_OVER
+    ? { shown: sorted.filter((c) => rank(c) !== 2), folded: within }
+    : { shown: sorted, folded: [] };
+}
 
 /** The articles a check cites, for its rule line; null for none. */
 export const COOP_ARTICLES: Record<CoopCheckName, string | null> = {
@@ -381,20 +463,8 @@ export function coopCheckWords(c: CoopCheck, t: T, sh: Shown): string | null {
 /** A ratio in hundredths of a percent (2200) as "22.00" for formatting. */
 export const ratioNumber = (h: number) => h / 100;
 
-/**
- * Product/UX's call (Q5, pux-ask-1): a second ratio on purchases, when the
- * charter measures use by purchases from members; null otherwise or with
- * no purchases. Hundredths of a percent, half up.
- */
-export function costRatio(
-  costs: { internal: string; total: string },
-  useMeasure: string | null | undefined
-): number | null {
-  if (useMeasure !== 'purchases') return null;
-  const total = Number(costs.total);
-  if (!(total > 0)) return null;
-  return Math.round((Number(costs.internal) / total) * 10000);
-}
+/** Product/UX S3: the unmarked invoices shown before "Show all". */
+export const UNMARKED_SHOWN = 20;
 
 /** The invoice's mark's locale key; null when none. */
 export const memberTransactionKey = (v: string) =>

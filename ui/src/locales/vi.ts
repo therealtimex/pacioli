@@ -6040,8 +6040,6 @@ export default language({
       'Bán ra (doanh thu)',
     'mb.costs':
       'Mua vào (chi phí)',
-    'mb.costRatio':
-      'Trong mua vào, {percent} là mua từ thành viên.',
     'mb.unmarkedTitle':
       'Được tính là giao dịch với bên ngoài vì chưa được đánh dấu',
     'mb.unmarkedWhy':
@@ -6093,11 +6091,11 @@ export default language({
     'coop.preview':
       'Pacioli ghi sổ thành viên, vốn góp của thành viên, giao dịch với thành viên và phân phối thu nhập trong năm của hợp tác xã. Các báo cáo riêng theo Thông tư 71/2024 sẽ có sau. Cho đến khi một kế toán Việt Nam xem xét, mọi số liệu chỉ là bản xem trước.',
     'coop.charter.title':
-      'Quy định của Điều lệ (bản xem trước)',
+      'Quy định của Điều lệ',
     'coop.charter.what':
       'Mỗi thay đổi có hiệu lực từ ngày ghi và được lưu cùng người quyết định.',
     'coop.charter.none':
-      'Chưa ghi quy định nào. Hãy ghi quy định của Điều lệ để Pacioli kiểm tra các quỹ và việc phân phối thu nhập.',
+      'Chưa ghi Điều lệ. Hãy ghi quy định của Điều lệ để Pacioli kiểm tra các quỹ và việc phân phối thu nhập.',
     'coop.charter.inForce':
       'Hiệu lực từ {date}: {kind}',
     'coop.kind.cooperative':
@@ -6191,7 +6189,7 @@ export default language({
     'coop.keep':
       'Giữ lại',
     'coop.members.title':
-      'Thành viên (bản xem trước)',
+      'Thành viên',
     'coop.members.what':
       'Kết nạp thành viên là quyết định của hợp tác xã: chỉ bạn ghi việc này tại đây, cùng người quyết định và lý do. Vốn góp lấy từ các bút toán đã ghi sổ trên tài khoản vốn góp của thành viên.',
     'coop.members.none':
@@ -6211,7 +6209,7 @@ export default language({
     'coop.members.total':
       'Tổng vốn đã góp ngày {date}: {amount}',
     'coop.members.left':
-      'Đã ra khỏi hợp tác xã',
+      'Thành viên đã ra khỏi hợp tác xã',
     'coop.members.leftLine':
       '{party}: đã ra khỏi hợp tác xã ngày {date}',
     'coop.members.leftHolds':
@@ -6267,6 +6265,44 @@ export default language({
     'coop.members.account':
       'Vốn góp của thành viên ghi trên tài khoản {account}.',
     'setup.coopNote':
-      'Bản xem trước. Pacioli ghi sổ hợp tác xã trên hệ thống tài khoản của Thông tư 133, theo các quy định của Luật Hợp tác xã 2023 đã đọc đến nay: điều lệ, thành viên và vốn góp, giao dịch với thành viên, và tài sản không chia. Hệ thống tài khoản và báo cáo riêng theo Thông tư 71/2024 chưa có trong Pacioli. Sau khi thiết lập, hãy ghi điều lệ và thành viên trong Cài đặt.',
+      'Bản xem trước. Pacioli ghi sổ hợp tác xã trên hệ thống tài khoản của Thông tư 133, theo các quy định của Luật Hợp tác xã 2023 đã đọc đến nay: điều lệ, thành viên và vốn góp, giao dịch với thành viên, và tài sản không chia. Hệ thống tài khoản và báo cáo riêng theo Thông tư 71/2024 chưa có trong Pacioli. Sau khi thiết lập, hãy ghi Điều lệ trong Cài đặt và kết nạp thành viên ở Danh mục, Thành viên.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.card.title':
+      'Hợp tác xã (bản xem trước)',
+    'coop.card.members':
+      'Thành viên: {count} · vốn đã góp: {amount}',
+    'coop.card.noMembers':
+      'Chưa có thành viên: kết nạp thành viên ở trang Thành viên.',
+    'nav.coopMembers':
+      'Thành viên',
+    'coop.members.viewerWhat':
+      'Danh sách thành viên do chủ sở hữu ghi nhận. Vốn góp lấy từ các bút toán đã ghi sổ trên tài khoản vốn góp của thành viên.',
+    'coop.members.filter':
+      'Tìm thành viên',
+    'coop.members.noMatch':
+      'Không có thành viên nào có tên chứa “{text}”.',
+    'coop.members.totalOn':
+      'Vốn đã góp đến ngày {date}',
+    'coop.members.showAll':
+      'Hiện tất cả thay đổi ({count})',
+    'coop.members.showLatest':
+      'Chỉ hiện {count} thay đổi gần nhất',
+    'coop.members.charterLink':
+      'Điều lệ trong Cài đặt',
+    'coop.check.status.above':
+      'Vượt mức',
+    'coop.check.status.within':
+      'Trong giới hạn',
+    'coop.check.withinFold':
+      'Trong giới hạn: {count}',
+    'mb.unmarkedShowAll':
+      'Hiện tất cả ({count})',
+    'mb.unmarkedAct':
+      'Hóa đơn đã ghi sổ không thể gắn dấu, nên các hóa đơn này vẫn được tính là giao dịch với bên ngoài. Nếu hóa đơn nào thực ra là với thành viên, hãy nhờ agent điều chỉnh bằng hóa đơn điều chỉnh giảm và một hóa đơn mới, hóa đơn mới sẽ được gắn dấu.',
+    'assets.book.jump':
+      'Tài sản không chia và quỹ',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.notCoop':
+      'Công ty này không phải là hợp tác xã nên không có sổ thành viên.',
   },
 });

@@ -11,12 +11,18 @@
  *   the rules in force (POST /api/approvals/settings `cooperativeCharter`,
  *   C1 judges the Law's floors), with a reason, recorded.
  * With `owner` false the card shows no forms.
+ *
+ * Product/UX PRODUCTUX-1: the one cooperative card in Settings (Q1), with
+ * the members on their own page (S2-1): a line with the count and capital
+ * contributed links there. Remove puts focus on the next fund's name, or
+ * on Add when none follows (Q3).
  */
 import { computed, nextTick, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
-import { day, num, today as todayIso } from '../lib/format';
+import { amt, day, num, today as todayIso } from '../lib/format';
 import { serverSentence } from '../lib/partners';
 import type { CooperativeSettings, CoopCharterView } from '../lib/api';
 import {
@@ -50,6 +56,9 @@ const emit = defineEmits<{ (e: 'saved'): void }>();
 const inForce = computed(() => props.cooperative.charter.inForce);
 const changes = computed(() => props.cooperative.charter.changes);
 const pct = (p: string | null) => percentShown(p, num);
+const memberCount = computed(
+  () => props.cooperative.members.members.length
+);
 
 const kindWords = (r: CoopCharterView) => t(`coop.kind.${r.kind}`);
 const basisWords = (r: CoopCharterView) =>
@@ -101,8 +110,8 @@ async function addFund() {
 async function removeFund(i: number) {
   form.value.funds = form.value.funds.filter((_, j) => j !== i);
   await focus(
-    form.value.funds.length
-      ? `coop-fund-name-${Math.min(i, form.value.funds.length - 1)}`
+    i < form.value.funds.length
+      ? `coop-fund-name-${i}`
       : 'coop-charter-add-fund'
   );
 }
@@ -202,6 +211,25 @@ async function withdraw() {
 
 <template>
   <section class="space-y-5" data-test="coop-charter">
+    <!-- Product/UX S2-1: the members are on their own page. -->
+    <p class="text-sm" data-test="coop-charter-members">
+      <RouterLink
+        to="/members"
+        class="link tnum"
+        data-test="coop-charter-members-link"
+        >{{
+          memberCount
+            ? t('coop.card.members', {
+                count: num(memberCount),
+                amount: amt(cooperative.members.capitalContributed ?? '0'),
+              })
+            : t('coop.card.noMembers')
+        }}</RouterLink
+      >
+    </p>
+    <h3 id="coop-charter-heading" class="font-semibold" tabindex="-1">
+      {{ t('coop.charter.title') }}
+    </h3>
     <p class="text-sm text-text-muted">{{ t('coop.charter.what') }}</p>
 
     <!-- The rules in force today. -->
@@ -408,16 +436,14 @@ async function withdraw() {
       </ul>
     </section>
 
-    <p
+    <Alert
       v-if="notice"
       id="coop-charter-notice"
-      class="font-medium"
-      role="status"
+      tone="ok"
       tabindex="-1"
       data-test="coop-charter-notice"
+      >{{ notice }}</Alert
     >
-      {{ notice }}
-    </p>
 
     <!-- Record the rules (the owner), behind its button. -->
     <section
@@ -439,10 +465,11 @@ async function withdraw() {
         v-if="open"
         class="space-y-3"
         novalidate
+        aria-labelledby="coop-charter-form-title"
         data-test="coop-charter-form"
         @submit.prevent="record"
       >
-        <h3 class="font-semibold">
+        <h3 id="coop-charter-form-title" class="font-semibold">
           {{ t(inForce ? 'coop.charter.recordChange' : 'coop.charter.record') }}
         </h3>
         <div class="grid gap-3 sm:grid-cols-2">

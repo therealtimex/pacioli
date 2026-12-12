@@ -52,6 +52,12 @@ function apply() {
  * company).
  */
 const book = ref<IndivisibleBookView | null>(null);
+/** Product/UX Q7: the link at the top takes focus to the book's heading. */
+function toBook() {
+  const h = document.getElementById('indivisible-book-title');
+  h?.scrollIntoView?.({ block: 'start' });
+  h?.focus();
+}
 const reg = useLoad(async () => {
   const out = await api.view<{
     fixedAssets: FixedAssetRegister;
@@ -79,6 +85,16 @@ watch(asOf, () => void reg.load());
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold">{{ t('assets.title') }}</h1>
       <p class="text-text-muted">{{ t('assets.intro') }}</p>
+      <!-- task k113 (Product/UX Q7): the book is below the register. -->
+      <p v-if="book">
+        <a
+          href="#indivisible-book"
+          class="link"
+          data-test="indivisible-book-jump"
+          @click.prevent="toBook"
+          >{{ t('assets.book.jump') }} <span aria-hidden="true">↓</span></a
+        >
+      </p>
     </div>
     <form
       class="flex flex-wrap items-end gap-3"
@@ -333,8 +349,17 @@ watch(asOf, () => void reg.load());
 
       <!-- task k113 (issue 113 C7, Product/UX c113 Q1): a cooperative's
            book of indivisible assets and its fund, as a table. -->
-      <section v-if="book" class="space-y-2" data-test="indivisible-book">
-        <h2 class="text-lg font-semibold">
+      <section
+        v-if="book"
+        id="indivisible-book"
+        class="space-y-2"
+        data-test="indivisible-book"
+      >
+        <h2
+          id="indivisible-book-title"
+          class="text-lg font-semibold"
+          tabindex="-1"
+        >
           {{ t('assets.book.title', { date: day(book.asOf) }) }}
         </h2>
         <p v-if="!book.groups.length" data-test="indivisible-book-none">

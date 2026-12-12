@@ -58,6 +58,8 @@
  *   GET /api/view/member-business?from&to       get_member_business (task k113,
  *                                                issue 113 C7): a cooperative's
  *                                                business with members
+ *   GET /api/view/coop-members?asOf             get_members (task k113): a
+ *                                                cooperative's members register
  *   GET /api/view/property-units?date&includeDisabled
  *                                                list_property_units (core r138)
  *   GET /api/view/unit-ledger?unit               get_unit_ledger (core r138)
@@ -517,8 +519,10 @@ export const VIEW_ROUTES = [
   'funds',
   'property-units',
   'unit-ledger',
-  // task k113 (issue 113 C7): a cooperative's business with members.
+  // task k113 (issue 113 C7): a cooperative's business with members and
+  // its members register.
   'member-business',
+  'coop-members',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -1170,6 +1174,9 @@ const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
 });
 const memberBusinessQuery = s.object({ from: s.date(), to: s.date() });
+const coopMembersQuery = s.object({
+  asOf: s.optional(s.date('As at, YYYY-MM-DD; default the company’s today.')),
+});
 const ceQuery = s.object({
   ...periodQuery,
   compare: s.optional(s.enum(PL_COMPARE)),
@@ -3197,6 +3204,19 @@ const ROUTES: Record<
         fromDate: q.from,
         toDate: q.to,
       }),
+    };
+  },
+
+  // task k113 (issue 113 C7, Product/UX S2-1): a cooperative's members
+  // register, each member's capital and share (V.CoopMembersViewAnswer).
+  // Not /api/view/members: a cooperative's, as get_members is.
+  async 'coop-members'(fyo, query) {
+    const q = parse<InferShape<typeof coopMembersQuery.shape>>(
+      coopMembersQuery,
+      query
+    );
+    return {
+      coopMembers: await read(fyo, 'get_members', defined({ asOf: q.asOf })),
     };
   },
 

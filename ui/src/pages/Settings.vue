@@ -66,7 +66,6 @@ import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import SCorpCard from '../components/SCorpCard.vue';
 import PartnersCard from '../components/PartnersCard.vue';
 import CoopCharterCard from '../components/CoopCharterCard.vue';
-import CoopMembersCard from '../components/CoopMembersCard.vue';
 import CardClearingCard from '../components/CardClearingCard.vue';
 import AssociationCard from '../components/AssociationCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
@@ -581,6 +580,7 @@ onMounted(async () => {
   if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
   if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
   if (route?.query.focus === 'partners') await focusPartners();
+  if (route?.query.focus === 'coop-charter') await focusCoopCharter();
   if (route?.query.focus === 'association') {
     await nextTick();
     document
@@ -646,6 +646,19 @@ async function focusPartners() {
     .querySelector<HTMLElement>('[data-test=partners-card]')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#partners-open-record');
+}
+/**
+ * task k113 (Product/UX Q1): links to the cooperative's charter: the card
+ * in view, focus on Record (the owner) or on the charter's heading.
+ */
+async function focusCoopCharter() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=coop-charter-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter(
+    isOwnerSignIn() ? '#coop-charter-open' : '#coop-charter-heading'
+  );
 }
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {
@@ -1852,30 +1865,18 @@ function zoneChange(a: ApproverAction): string {
       />
     </Card>
 
-    <!-- task k113 (issue 113 C7): a cooperative's charter and members;
-         the owner's to record. -->
+    <!-- task k113 (issue 113 C7; Product/UX Q1): a cooperative's one card,
+         its charter; the members are on their own page (S2-1). -->
     <Card
       v-if="current !== null && cooperative"
       class="p-4 sm:p-6 space-y-4"
       data-test="coop-charter-card"
     >
-      <h2 class="font-semibold text-lg">{{ t('coop.charter.title') }}</h2>
+      <h2 class="font-semibold text-lg">{{ t('coop.card.title') }}</h2>
       <Alert tone="warn" data-test="coop-preview">{{
         t('coop.preview')
       }}</Alert>
       <CoopCharterCard
-        :cooperative="cooperative"
-        :owner="isOwnerSignIn()"
-        @saved="load"
-      />
-    </Card>
-    <Card
-      v-if="current !== null && cooperative"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="coop-members-card"
-    >
-      <h2 class="font-semibold text-lg">{{ t('coop.members.title') }}</h2>
-      <CoopMembersCard
         :cooperative="cooperative"
         :owner="isOwnerSignIn()"
         @saved="load"

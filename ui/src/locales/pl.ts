@@ -6331,8 +6331,6 @@ export default language({
       'Sprzedaż (przychody)',
     'mb.costs':
       'Zakupy (koszty)',
-    'mb.costRatio':
-      'Z zakupów {percent} pochodziło od członków.',
     'mb.unmarkedTitle':
       'Liczone jako transakcje z innymi, bo nie mają oznaczenia',
     'mb.unmarkedWhy':
@@ -6384,11 +6382,11 @@ export default language({
     'coop.preview':
       'Pacioli prowadzi członków spółdzielni, ich kapitał, transakcje z członkami i roczny podział dochodu. Własne sprawozdania według okólnika 71/2024 pojawią się później. Dopóki nie przejrzy ich wietnamski księgowy, każda liczba jest wersją zapoznawczą.',
     'coop.charter.title':
-      'Zasady statutu (wersja zapoznawcza)',
+      'Zasady statutu',
     'coop.charter.what':
       'Każda zmiana obowiązuje od swojej daty i jest zapisywana z informacją, kto o niej zdecydował.',
     'coop.charter.none':
-      'Nie zapisano jeszcze zasad. Zapisz zasady statutu, aby Pacioli mógł sprawdzać fundusze i podział dochodu.',
+      'Statut nie jest jeszcze zapisany. Zapisz jego zasady, aby Pacioli mógł sprawdzać fundusze i podział dochodu.',
     'coop.charter.inForce':
       'Obowiązuje od {date}: {kind}',
     'coop.kind.cooperative':
@@ -6482,7 +6480,7 @@ export default language({
     'coop.keep':
       'Zostaw',
     'coop.members.title':
-      'Członkowie (wersja zapoznawcza)',
+      'Członkowie',
     'coop.members.what':
       'Przyjęcie członka to decyzja spółdzielni: zapisujesz ją tylko Ty, tutaj, z informacją, kto zdecydował i dlaczego. Kapitał pochodzi z zaksięgowanych zapisów na koncie kapitału członków.',
     'coop.members.none':
@@ -6502,7 +6500,7 @@ export default language({
     'coop.members.total':
       'Kapitał wniesiony na dzień {date}: {amount}',
     'coop.members.left':
-      'Byli członkowie',
+      'Członkowie, którzy odeszli',
     'coop.members.leftLine':
       '{party}: członkostwo ustało {date}',
     'coop.members.leftHolds':
@@ -6558,6 +6556,44 @@ export default language({
     'coop.members.account':
       'Kapitał członków jest na koncie {account}.',
     'setup.coopNote':
-      'Wersja zapoznawcza. Pacioli prowadzi księgi spółdzielni na kontach okólnika 133, według przeczytanych dotąd zasad wietnamskiej ustawy o spółdzielniach z 2023 r.: statut, członkowie i ich kapitał, transakcje z członkami oraz majątek niepodzielny. Własnych kont i sprawozdań według okólnika 71/2024 nie ma jeszcze w Pacioli. Po konfiguracji zapisz statut i członków w Ustawieniach.',
+      'Wersja zapoznawcza. Pacioli prowadzi księgi spółdzielni na kontach okólnika 133, według przeczytanych dotąd zasad wietnamskiej ustawy o spółdzielniach z 2023 r.: statut, członkowie i ich kapitał, transakcje z członkami oraz majątek niepodzielny. Własnych kont i sprawozdań według okólnika 71/2024 nie ma jeszcze w Pacioli. Po konfiguracji zapisz statut w Ustawieniach, a członków przyjmij w Listach, na stronie Członkowie.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.card.title':
+      'Spółdzielnia (wersja zapoznawcza)',
+    'coop.card.members':
+      'Członkowie: {count} · wniesiony kapitał: {amount}',
+    'coop.card.noMembers':
+      'Brak członków: przyjmij ich na stronie Członkowie.',
+    'nav.coopMembers':
+      'Członkowie',
+    'coop.members.viewerWhat':
+      'Członkowie tak, jak zapisał ich właściciel. Kapitał pochodzi z zaksięgowanych zapisów na koncie kapitału członków.',
+    'coop.members.filter':
+      'Znajdź członka',
+    'coop.members.noMatch':
+      'Żaden członek nie ma w nazwie „{text}”.',
+    'coop.members.totalOn':
+      'Kapitał wniesiony na {date}',
+    'coop.members.showAll':
+      'Pokaż wszystkie zmiany ({count})',
+    'coop.members.showLatest':
+      'Pokaż tylko ostatnie ({count})',
+    'coop.members.charterLink':
+      'Statut w Ustawieniach',
+    'coop.check.status.above':
+      'Powyżej limitu',
+    'coop.check.status.within':
+      'W limicie',
+    'coop.check.withinFold':
+      'W limicie: {count}',
+    'mb.unmarkedShowAll':
+      'Pokaż wszystkie ({count})',
+    'mb.unmarkedAct':
+      'Zaksięgowana faktura nie może dostać oznaczenia, więc te faktury liczą się jako transakcje z innymi. Jeśli któraś była z członkiem, poproś agenta o korektę: fakturę korygującą i nową fakturę, która dostanie oznaczenie.',
+    'assets.book.jump':
+      'Majątek niepodzielny i fundusz',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.notCoop':
+      'Ta firma nie jest spółdzielnią, więc nie prowadzi rejestru członków.',
   },
 });

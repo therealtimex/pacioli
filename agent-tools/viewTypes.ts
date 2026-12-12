@@ -1952,6 +1952,49 @@ export interface MemberBusinessAnswer extends MemberBusiness {
   currency: string;
   note: string;
 }
+/**
+ * task k113 (issue 113 C7): GET /api/view/coop-members?asOf: coopMembers,
+ * as get_members answers (a cooperative's members register).
+ */
+export interface CoopMemberView {
+  party: string;
+  kind: 'official' | 'associate-capital' | 'associate';
+  kindLabel: string;
+  since: string;
+  holdsCapital: boolean;
+  capitalNote: string | null;
+  words: string;
+  capital: string;
+  capitalPercent: string;
+}
+export interface CoopLeftMemberView {
+  party: string;
+  lastDay: string;
+  words: string;
+  capital: string;
+  capitalPercent: string;
+}
+export interface CoopMemberChangeView {
+  change: string;
+  party: string;
+  kind: string;
+  effectiveFrom: string;
+  decidedBy: string;
+  withdrawable: boolean;
+}
+export interface CoopMembersAnswer {
+  asOf: string;
+  currency: string;
+  members: CoopMemberView[];
+  left: CoopLeftMemberView[];
+  capitalContributed: string;
+  changes: CoopMemberChangeView[];
+  accounts: { membersCapital: string | null; payableToMembers: string | null };
+  notes: { preview: string; noMembers: string | null };
+}
+export interface CoopMembersViewAnswer {
+  coopMembers: CoopMembersAnswer;
+}
 /** GET /api/view/property-units?date&includeDisabled: propertyUnits. */
 export interface PropertyUnitView {
   name: string;

@@ -25,6 +25,29 @@ export default defineEntry({
         h(CoopChecks, { checks: CHECKS_CONTRIBUTION, currency: 'VND' }),
     },
     {
+      id: 'fold',
+      kind: 'other',
+      label: 'A return in a large cooperative: four members within, folded',
+      render: () =>
+        h(CoopChecks, {
+          checks: [
+            ...['An', 'Bình', 'Cường', 'Dung'].map((n) => ({
+              check: 'memberCap',
+              status: 'clear',
+              words: 'The tool’s words.',
+              details: {
+                party: `Thành viên ${n}`,
+                named: 1,
+                percent: '20%',
+                limitPercent: 30,
+              },
+            })),
+            ...CHECKS_RETURN.slice(1),
+          ],
+          currency: 'VND',
+        }),
+    },
+    {
       id: 'return',
       kind: 'other',
       label: 'A return: the member still owes and is owed',

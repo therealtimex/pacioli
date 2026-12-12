@@ -91,12 +91,6 @@ export function formsOffered(): boolean {
 const REPORTS: Link[] = [
   // issue 112: a household business's own page, first among its reports.
   { to: '/household', key: 'nav.household', household: true },
-  // task k113 (issue 113 C7): a cooperative's business with members.
-  {
-    to: '/member-business',
-    key: 'nav.memberBusiness',
-    cooperative: true,
-  },
   { to: '/tb', key: 'nav.trialBalance' },
   { to: '/pl', key: 'nav.profitAndLoss' },
   { to: '/bs', key: 'nav.balanceSheet' },
@@ -179,6 +173,14 @@ const LISTS: Link[] = [
   { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
   // ui r186 (issue 104 P6): an association's units and their owners.
   { to: '/units', key: 'nav.units', association: true },
+  // task k113 (issue 113 C7; Product/UX Q4): a cooperative's members and
+  // its business with members, together under Lists.
+  { to: '/members', key: 'nav.coopMembers', cooperative: true },
+  {
+    to: '/member-business',
+    key: 'nav.memberBusiness',
+    cooperative: true,
+  },
   // r34 (#22): the CSV mappings and what was imported with them.
   { to: '/csv-imports', key: 'nav.csvImports' },
 ];
@@ -435,6 +437,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   restrictions: 'restrictions.title',
   units: 'propUnits.title',
   'unit-ledger': 'propUnits.title',
+  'coop-members': 'coop.members.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -524,6 +527,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   restrictions: '72',
   units: '72',
   'unit-ledger': '72',
+  'coop-members': '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',

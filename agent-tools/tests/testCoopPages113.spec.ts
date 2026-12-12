@@ -3,6 +3,7 @@
  * read from the server.
  * - The settings view's members carry capital and share (m113 FU 1).
  * - GET /api/view/member-business answers get_member_business.
+ * - GET /api/view/coop-members answers get_members (Product/UX S2-1).
  * - GET /api/view/fixed-assets carries the book of indivisible assets for a
  *   cooperative, and nothing new for another company.
  * - An approval request stores a cooperative's checks with it (display only):
@@ -207,6 +208,34 @@ test('settings: each member’s capital and share; the left member’s too', asy
     'nothing held before the entries: 0%, never a division by zero'
   );
   t.equal(before.members.capitalContributed, '0.00');
+});
+
+test('GET /api/view/coop-members: get_members on the day (Product/UX S2-1); refused for another type', async (t) => {
+  const { fyo } = await coop();
+  const h = harness(fyo);
+  const r = await h.view('coop-members', { asOf: '2026-02-01' });
+  t.equal(r.status, 200, JSON.stringify(r.payload).slice(0, 300));
+  t.deepEqual(
+    r.payload.coopMembers,
+    await h.read('get_members', { asOf: '2026-02-01' }),
+    'as get_members answers'
+  );
+  t.ok(
+    r.payload.coopMembers.members.some(
+      (m: Any) => m.party === A && m.kind === 'official'
+    ),
+    'the members on the day'
+  );
+  const today = await h.view('coop-members', {});
+  t.equal(today.status, 200, 'no day: the company’s today');
+  t.equal((await h.view('coop-members', { asOf: 'soon' })).status, 400);
+  const other = await company('tt133');
+  const o = await harness(other.fyo).view('coop-members', {});
+  t.notEqual(o.status, 200);
+  t.ok(
+    JSON.stringify(o.payload).includes('NOT_A_COOPERATIVE'),
+    JSON.stringify(o.payload).slice(0, 300)
+  );
 });
 
 test('GET /api/view/member-business: the tool’s answer; refused for another type', async (t) => {

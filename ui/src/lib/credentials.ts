@@ -135,6 +135,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   // ledger read as the other lists do; the forms are the owner's.
   'units',
   'unit-ledger',
+  // task k113 (Product/UX S2-1): a cooperative's members, facts only.
+  'coop-members',
 ]);
 export const viewerMayOpen = (name: string | null | undefined) =>
   !!name && VIEWER_PAGES.has(name);

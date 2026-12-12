@@ -37,6 +37,7 @@ import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
 import MemberBusiness from './pages/MemberBusiness.vue';
+import CoopMembers from './pages/CoopMembers.vue';
 import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
 import Form1120 from './pages/Form1120.vue';
@@ -193,6 +194,8 @@ export const router = createRouter({
     // ui r186 (issue 104 P6): an association's units, and a unit's ledger.
     { path: '/units', name: 'units', component: Units },
     { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },
+    // task k113 (Product/UX S2-1): a cooperative's members register.
+    { path: '/members', name: 'coop-members', component: CoopMembers },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // r20: #37 and #38.

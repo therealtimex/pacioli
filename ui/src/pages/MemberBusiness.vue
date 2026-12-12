@@ -3,26 +3,33 @@
  * task k113 (issue 113 C7 part 1, plan §3): a Vietnamese cooperative's
  * business with members against business with others for a period, from
  * posted sales and purchase invoices by their mark (C2), one read of `GET
- * /api/view/member-business?from&to` (get_member_business). The internal
- * ratio on revenue against the charter's lowest share, listed and never
- * refused; purchases both ways, with a second ratio when the charter
- * measures use by purchases from members (Product/UX's call, Q5). Read-only;
- * a viewer reads it too.
+ * /api/view/member-business?from&to` (get_member_business). Read-only; a
+ * viewer reads it too. The period is in the address, the financial year by
+ * default.
+ *
+ * Product/UX PRODUCTUX-1: one ratio, the server's (Q5: the server compares
+ * revenue against the charter's lowest; a purchasing cooperative's costs
+ * side is a core follow-up), and "nothing to measure" with no revenue. The
+ * table is turned to fit a phone: rows with members, with others, of which
+ * not marked, total; columns revenue and costs. The unmarked invoices, each
+ * linked, the first 20 then "Show all", with who acts and what's possible.
  */
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { amt, num } from '../lib/format';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
-import { costRatio, ratioNumber } from '../lib/cooperative';
-import type { MemberBusinessView } from '../lib/views';
+import { UNMARKED_SHOWN, ratioNumber } from '../lib/cooperative';
+import type { MemberBusinessSide, MemberBusinessView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 
 const period = usePeriod();
+/** Product/UX S3: the first 20 unmarked invoices, then all. */
+const allUnmarked = ref(false);
 const view = useLoad<MemberBusinessView>(
   async () =>
     (
@@ -35,7 +42,10 @@ const view = useLoad<MemberBusinessView>(
 );
 watch(
   () => [period.value.from, period.value.to],
-  () => void view.load(),
+  () => {
+    allUnmarked.value = false;
+    void view.load();
+  },
   { immediate: true }
 );
 
@@ -45,32 +55,22 @@ const currency = computed(
 );
 const money = (v: string) => amt(v, currency.value);
 const pct = (h: number) => `${num(ratioNumber(h))}%`;
-/**
- * The charter's use measure, for the purchases ratio: only the owner's
- * settings carry it, so a viewer sees no second ratio.
- */
-const charterMeasure = useLoad<string | null>(async () => {
-  if (session.role !== 'approver') return null;
-  try {
-    const s = await api.approvalSettings(token());
-    return s.settings.cooperative?.charter.inForce?.useMeasure ?? null;
-  } catch {
-    return null;
-  }
+type Row = {
+  key: keyof MemberBusinessSide;
+  label: string;
+  indent?: boolean;
+  total?: boolean;
+};
+const ROWS: Row[] = [
+  { key: 'internal', label: 'mb.col.internal' },
+  { key: 'external', label: 'mb.col.external' },
+  { key: 'unmarked', label: 'mb.col.unmarked', indent: true },
+  { key: 'total', label: 'mb.col.total', total: true },
+];
+const unmarked = computed(() => {
+  const all = mb.value?.unmarkedInvoices ?? [];
+  return allUnmarked.value ? all : all.slice(0, UNMARKED_SHOWN);
 });
-void charterMeasure.load();
-const useMeasure = computed(() => charterMeasure.data.value ?? null);
-const purchasesRatio = computed(() =>
-  mb.value ? costRatio(mb.value.costs, useMeasure.value) : null
-);
-const rows = computed(() =>
-  mb.value
-    ? [
-        { key: 'revenue', label: t('mb.revenue'), side: mb.value.revenue },
-        { key: 'costs', label: t('mb.costs'), side: mb.value.costs },
-      ]
-    : []
-);
 </script>
 
 <template>
@@ -113,80 +113,47 @@ const rows = computed(() =>
         <Alert v-if="mb.below" tone="warn" data-test="member-business-below">{{
           t('mb.below', { min: pct(mb.minInternalRatio ?? 0) })
         }}</Alert>
-        <p
-          v-if="purchasesRatio !== null"
-          class="tnum"
-          data-test="member-business-cost-ratio"
-        >
-          {{ t('mb.costRatio', { percent: pct(purchasesRatio) }) }}
-        </p>
       </Card>
 
-      <!-- A table from 640 px; labelled cards below it. -->
-      <div class="hidden sm:block overflow-x-auto">
+      <!-- Product/UX S3: turned, two money columns fit 390 px. -->
+      <div class="overflow-x-auto">
         <table class="w-full text-sm" data-test="member-business-table">
           <thead>
             <tr class="text-left">
               <th scope="col" class="py-1 pr-3">{{ t('mb.col.side') }}</th>
               <th scope="col" class="py-1 pr-3 text-right">
-                {{ t('mb.col.internal') }}
+                {{ t('mb.revenue') }}
               </th>
-              <th scope="col" class="py-1 pr-3 text-right">
-                {{ t('mb.col.external') }}
-              </th>
-              <th scope="col" class="py-1 pr-3 text-right">
-                {{ t('mb.col.unmarked') }}
-              </th>
-              <th scope="col" class="py-1 text-right">
-                {{ t('mb.col.total') }}
-              </th>
+              <th scope="col" class="py-1 text-right">{{ t('mb.costs') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr
-              v-for="r in rows"
+              v-for="r in ROWS"
               :key="r.key"
               class="border-t border-border"
+              :class="r.total ? 'font-medium' : ''"
               :data-row="r.key"
             >
-              <th scope="row" class="py-1 pr-3 text-left font-medium">
-                {{ r.label }}
+              <th
+                scope="row"
+                class="py-1 pr-3 text-left"
+                :class="[
+                  r.indent ? 'pl-4 font-normal text-text-muted' : '',
+                  r.total ? 'font-medium' : r.indent ? '' : 'font-normal',
+                ]"
+              >
+                {{ t(r.label) }}
               </th>
               <td class="py-1 pr-3 text-right tnum">
-                {{ money(r.side.internal) }}
+                {{ money(mb.revenue[r.key]) }}
               </td>
-              <td class="py-1 pr-3 text-right tnum">
-                {{ money(r.side.external) }}
-              </td>
-              <td class="py-1 pr-3 text-right tnum">
-                {{ money(r.side.unmarked) }}
-              </td>
-              <td class="py-1 text-right tnum font-medium">
-                {{ money(r.side.total) }}
+              <td class="py-1 text-right tnum">
+                {{ money(mb.costs[r.key]) }}
               </td>
             </tr>
           </tbody>
         </table>
-      </div>
-      <div class="sm:hidden space-y-3" data-test="member-business-cards">
-        <Card
-          v-for="r in rows"
-          :key="r.key"
-          class="p-3 space-y-1"
-          :data-row="r.key"
-        >
-          <h2 class="font-semibold">{{ r.label }}</h2>
-          <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-sm tnum">
-            <dt class="text-text-muted">{{ t('mb.col.internal') }}</dt>
-            <dd class="text-right">{{ money(r.side.internal) }}</dd>
-            <dt class="text-text-muted">{{ t('mb.col.external') }}</dt>
-            <dd class="text-right">{{ money(r.side.external) }}</dd>
-            <dt class="text-text-muted">{{ t('mb.col.unmarked') }}</dt>
-            <dd class="text-right">{{ money(r.side.unmarked) }}</dd>
-            <dt class="text-text-muted">{{ t('mb.col.total') }}</dt>
-            <dd class="text-right font-medium">{{ money(r.side.total) }}</dd>
-          </dl>
-        </Card>
       </div>
 
       <section
@@ -196,11 +163,14 @@ const rows = computed(() =>
       >
         <h2 class="font-semibold">{{ t('mb.unmarkedTitle') }}</h2>
         <p class="text-sm text-text-muted">{{ t('mb.unmarkedWhy') }}</p>
-        <ul class="flex flex-wrap gap-x-3 gap-y-1">
-          <li
-            v-for="u in mb.unmarkedInvoices"
-            :key="`${u.schemaName}/${u.name}`"
-          >
+        <p class="text-sm" data-test="member-business-unmarked-act">
+          {{ t('mb.unmarkedAct') }}
+        </p>
+        <ul
+          id="member-business-unmarked-list"
+          class="flex flex-wrap gap-x-3 gap-y-1"
+        >
+          <li v-for="u in unmarked" :key="`${u.schemaName}/${u.name}`">
             <router-link
               class="link"
               :to="{ name: 'document', params: u }"
@@ -209,6 +179,19 @@ const rows = computed(() =>
             >
           </li>
         </ul>
+        <button
+          v-if="!allUnmarked && mb.unmarkedInvoices.length > UNMARKED_SHOWN"
+          type="button"
+          class="link text-sm"
+          aria-controls="member-business-unmarked-list"
+          :aria-expanded="false"
+          data-test="member-business-unmarked-all"
+          @click="allUnmarked = true"
+        >
+          {{
+            t('mb.unmarkedShowAll', { count: num(mb.unmarkedInvoices.length) })
+          }}
+        </button>
       </section>
     </template>
   </main>

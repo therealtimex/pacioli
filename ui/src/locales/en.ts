@@ -6128,8 +6128,6 @@ export default language({
       'Sales (revenue)',
     'mb.costs':
       'Purchases (costs)',
-    'mb.costRatio':
-      'Of purchases, {percent} were from members.',
     'mb.unmarkedTitle':
       'Counted as business with others because they carry no mark',
     'mb.unmarkedWhy':
@@ -6181,11 +6179,11 @@ export default language({
     'coop.preview':
       'Pacioli keeps a cooperative’s members, their capital, business with members and the year’s income distribution. Circular 71/2024’s own statements come later. Until a Vietnamese accountant has reviewed it, every figure is a preview.',
     'coop.charter.title':
-      'The charter’s rules (preview)',
+      'The charter’s rules',
     'coop.charter.what':
       'Each change takes effect from its date and is recorded with who decided it.',
     'coop.charter.none':
-      'No rules recorded yet. Record the charter’s rules so that Pacioli can check the funds and the income distribution.',
+      'No charter recorded yet. Record its rules so that Pacioli can check the funds and the income distribution.',
     'coop.charter.inForce':
       'In force since {date}: {kind}',
     'coop.kind.cooperative':
@@ -6279,7 +6277,7 @@ export default language({
     'coop.keep':
       'Keep it',
     'coop.members.title':
-      'Members (preview)',
+      'Members',
     'coop.members.what':
       'Admitting a member is the cooperative’s decision: only you record it here, with who decided and why. Capital comes from posted entries on the members’ capital account.',
     'coop.members.none':
@@ -6299,7 +6297,7 @@ export default language({
     'coop.members.total':
       'Capital contributed on {date}: {amount}',
     'coop.members.left':
-      'Left',
+      'Members who left',
     'coop.members.leftLine':
       '{party}: left on {date}',
     'coop.members.leftHolds':
@@ -6355,6 +6353,44 @@ export default language({
     'coop.members.account':
       'Members’ capital is on {account}.',
     'setup.coopNote':
-      'A preview. Pacioli keeps a cooperative’s books on Circular 133’s accounts, with the rules of the Law on Cooperatives 2023 read so far: the charter, members and their capital, business with members, and indivisible assets. Circular 71/2024’s own accounts and statements aren’t in Pacioli yet. After setup, record the charter and the members in Settings.',
+      'A preview. Pacioli keeps a cooperative’s books on Circular 133’s accounts, with the rules of the Law on Cooperatives 2023 read so far: the charter, members and their capital, business with members, and indivisible assets. Circular 71/2024’s own accounts and statements aren’t in Pacioli yet. After setup, record the charter in Settings and admit the members under Lists, Members.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.card.title':
+      'Cooperative (preview)',
+    'coop.card.members':
+      'Members: {count} · capital contributed: {amount}',
+    'coop.card.noMembers':
+      'No members yet: admit them on the Members page.',
+    'nav.coopMembers':
+      'Members',
+    'coop.members.viewerWhat':
+      'The members as the owner recorded them. Capital comes from posted entries on the members’ capital account.',
+    'coop.members.filter':
+      'Find a member',
+    'coop.members.noMatch':
+      'No member’s name has “{text}”.',
+    'coop.members.totalOn':
+      'Capital contributed on {date}',
+    'coop.members.showAll':
+      'Show all changes ({count})',
+    'coop.members.showLatest':
+      'Show the latest {count} only',
+    'coop.members.charterLink':
+      'Charter in Settings',
+    'coop.check.status.above':
+      'Above',
+    'coop.check.status.within':
+      'Within',
+    'coop.check.withinFold':
+      'Within the limits: {count}',
+    'mb.unmarkedShowAll':
+      'Show all ({count})',
+    'mb.unmarkedAct':
+      'A posted invoice can’t take the mark, so these stay counted with others. If one of them was with a member, ask the agent to correct it with a credit note and a new invoice, which takes the mark.',
+    'assets.book.jump':
+      'Indivisible assets and fund',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.notCoop':
+      'This company isn’t a cooperative, so it keeps no members register.',
   },
 });
