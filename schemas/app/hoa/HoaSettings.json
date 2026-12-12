@@ -19,6 +19,37 @@
           "label": "Residential real estate management association"
         }
       ]
+    },
+    {
+      "fieldname": "lateFeeGraceDays",
+      "label": "Late fee: days after the due date",
+      "fieldtype": "Int",
+      "description": "Pacioli (#104 P4): an assessment unpaid this many days after its due date is charged a late fee (draft_late_fees). Set by the owner."
+    },
+    {
+      "fieldname": "lateFeeAmount",
+      "label": "Late fee: amount",
+      "fieldtype": "Currency",
+      "description": "Pacioli (#104 P4): a flat late fee. With a percent too, the larger of the two."
+    },
+    {
+      "fieldname": "lateFeePercent",
+      "label": "Late fee: percent of the overdue assessment",
+      "fieldtype": "Float",
+      "description": "Pacioli (#104 P4): a late fee as a percent of what is overdue on the assessment. With an amount too, the larger of the two."
+    },
+    {
+      "fieldname": "lateFeeMinimumOverdue",
+      "label": "Late fee: only when at least this is overdue",
+      "fieldtype": "Currency",
+      "description": "Pacioli (#104 P4): no late fee on an assessment with less than this overdue."
+    },
+    {
+      "fieldname": "lateFeeItem",
+      "label": "Late fee: item",
+      "fieldtype": "Link",
+      "target": "Item",
+      "description": "Pacioli (#104 P4): the item a late fee bills; it posts to 4200 Late fees and fines or an account under it."
     }
   ]
 }
