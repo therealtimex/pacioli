@@ -20,7 +20,11 @@ import { approvalsPostingGate } from '../postingGate';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const APPROVER_TOKEN = 'test-approver-token-x125-discount-01';
-const HUMAN = { approverId: 'human-1', approverKind: 'human' as const, reason: 'checked' };
+const HUMAN = {
+  approverId: 'human-1',
+  approverKind: 'human' as const,
+  reason: 'checked',
+};
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 let seq = 0;
 const read = async (tool: string, input: Record<string, unknown> = {}) =>
@@ -34,7 +38,12 @@ const write = (tool: string, input: Record<string, unknown>) =>
   });
 async function post(schemaName: string, name: string) {
   const req = await write('request_approval', { schemaName, name });
-  await decideApproval(fyo, req.approval.id, { decision: 'approve', ...HUMAN }, APPROVER_TOKEN);
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    { decision: 'approve', ...HUMAN },
+    APPROVER_TOKEN
+  );
   return write('submit_document', { schemaName, name });
 }
 async function ledger(name: string): Promise<Record<string, number>> {
@@ -44,7 +53,8 @@ async function ledger(name: string): Promise<Record<string, number>> {
   })) as Any[];
   const out: Record<string, number> = {};
   for (const r of rows) {
-    out[r.account] = (out[r.account] ?? 0) + fyo.pesa(r.debit).sub(fyo.pesa(r.credit)).float;
+    out[r.account] =
+      (out[r.account] ?? 0) + fyo.pesa(r.debit).sub(fyo.pesa(r.credit)).float;
   }
   return out;
 }
@@ -67,7 +77,10 @@ test('setup: a US company, a customer, a service, discounting on', async (t) => 
     expenseAccount: 'Cost of Goods Sold',
     tax: null,
   });
-  await write('update_accounting_settings', { enableDiscounting: true, discountAccount: 'Discounts' });
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Discounts',
+  });
   t.pass('ready');
 });
 
@@ -78,7 +91,14 @@ test('#125: a credit note made after discounting is switched off credits what wa
     party: 'DR Customer',
     account: 'Debtors',
     date: parseCalendarDate('2026-03-10'),
-    items: [{ item: 'DR Service', quantity: 1, rate: fyo.pesa(1000), itemDiscountPercent: 10 }],
+    items: [
+      {
+        item: 'DR Service',
+        quantity: 1,
+        rate: fyo.pesa(1000),
+        itemDiscountPercent: 10,
+      },
+    ],
   });
   await draft.runFormulas();
   await draft.sync();
