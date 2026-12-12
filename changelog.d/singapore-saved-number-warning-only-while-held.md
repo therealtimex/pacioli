@@ -1,0 +1,2 @@
+### Fixed
+- **Singapore: a saved number's warning shows only while its field still holds that number** ([#120](https://github.com/therealtimex/pacioli/issues/120), the sweep after SG5, round 2; Product/UX S3). Typed over, say with dashes to blank a bad UEN, the field no longer shows the old "Saved, but this doesn't look like a UEN" under its own new message: only the field's own check speaks, and the warning comes back if the saved number is typed again.
