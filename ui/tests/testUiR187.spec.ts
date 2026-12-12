@@ -393,12 +393,52 @@ test('ui r187 4: the approval’s page: the words, Approve off, no “Approving 
             `${lang}: Reject offered`
           );
         }
+        if (status === 'approved') {
+          // Product/UX r187 S3: the decision line agrees with the alert.
+          const line = page.text('decision-status');
+          t.ok(
+            line.endsWith(` · ${tt('vatSide.cantPost')}`),
+            `${lang}: “it can’t post as it stands” (${line})`
+          );
+          t.notOk(
+            line.includes(tt('after.agentNext')),
+            `${lang}: not “your agent posts it next”`
+          );
+        }
         t.equal(decided.length, 0, `${lang}, ${status}: nothing sent`);
       } finally {
         page.unmount();
       }
     }
   }
+  t.end();
+});
+
+test('ui r187 5: the decision line: an approved request that can’t post says so; one that can, as before', async (t) => {
+  const { postingWords } = await import('../src/lib/review');
+  const tt = T('en');
+  const r = {
+    batch: false,
+    posted: 0,
+    documents: 1,
+    effectiveStatus: 'approved',
+  };
+  t.equal(postingWords(tt, r), tt('after.agentNext'), 'posts next');
+  t.equal(
+    postingWords(tt, { ...r, cantPost: true }),
+    tt('vatSide.cantPost'),
+    'can’t post as it stands'
+  );
+  t.equal(
+    postingWords(tt, { ...r, cantPost: true, posted: 1 }),
+    tt('after.postedOne'),
+    'posted after all: Posted'
+  );
+  t.equal(
+    postingWords(tt, { ...r, cantPost: true, effectiveStatus: 'stale' }),
+    '',
+    'stale: nothing, as before'
+  );
   t.end();
 });
 

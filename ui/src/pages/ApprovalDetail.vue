@@ -780,6 +780,7 @@ usePageTitle(() =>
             :documents="1"
             :effective-status="approval.effectiveStatus"
             :drafted-by="approval.draftedBy"
+            :cant-post="!!approval.vatWrongSide"
             :replayed="replayed"
             :next="next"
           />

@@ -867,6 +867,7 @@ export default language({
     'vatSide.purchaseNoVat': 'Line {line}’s tax is {tax}, the sales template. A purchase invoice takes {takes}.',
     'vatSide.wayOut': 'Reject it, and your agent drafts it again with {takes}.',
     'vatSide.wayOutApproved': 'It was approved before Pacioli checked the template’s side, so it can’t post. Ask your agent to change line {line} to {takes} and ask you again; this approval then shows “Changed since request”.',
+    'vatSide.cantPost': 'It can’t post as it stands (said above).',
 
     // Read-only views (WP5)
     'nav.home': 'Home',

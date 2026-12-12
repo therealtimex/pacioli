@@ -847,6 +847,7 @@ export default language({
     'vatSide.purchaseNoVat': 'Thuế của dòng {line} là {tax}, mẫu dùng cho bán ra. Hóa đơn mua vào dùng {takes}.',
     'vatSide.wayOut': 'Hãy từ chối, và agent của bạn sẽ lập lại với {takes}.',
     'vatSide.wayOutApproved': 'Yêu cầu này được duyệt trước khi Pacioli kiểm tra chiều của mẫu thuế, nên không thể ghi sổ. Hãy nhờ agent của bạn đổi dòng {line} sang {takes} rồi gửi lại yêu cầu duyệt; khi đó yêu cầu này sẽ hiện “Đã thay đổi sau yêu cầu”.',
+    'vatSide.cantPost': 'Không thể ghi sổ như hiện tại (xem phía trên).',
 
     // Read-only views (WP5)
     'nav.home': 'Tổng quan',

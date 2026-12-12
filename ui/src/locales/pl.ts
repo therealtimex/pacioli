@@ -915,6 +915,7 @@ export default language({
     'vatSide.purchaseNoVat': 'Podatek w wierszu {line} to {tax}, szablon sprzedażowy. Faktura zakupu wymaga {takes}.',
     'vatSide.wayOut': 'Odrzuć ją, a agent przygotuje ją ponownie z {takes}.',
     'vatSide.wayOutApproved': 'Zatwierdzono ją, zanim Pacioli sprawdzał stronę szablonu VAT, więc nie można jej zaksięgować. Poproś agenta o zmianę wiersza {line} na {takes} i ponowną prośbę o zatwierdzenie; to zatwierdzenie będzie wtedy oznaczone „Zmienione od wniosku”.',
+    'vatSide.cantPost': 'W tej postaci nie można jej zaksięgować (opisane powyżej).',
 
     // Read-only views (WP5)
     'nav.home': 'Start',
