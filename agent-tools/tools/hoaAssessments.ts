@@ -27,7 +27,6 @@ import {
   periodWork,
   PeriodWork,
   planPeriod,
-  SkipCode,
 } from 'models/hoa/assessmentPlan';
 import { scaled, SplitBasis, unscaled } from 'models/hoa/split';
 import { activeUnitsOn, isoDay } from 'models/hoa/units';
@@ -257,7 +256,7 @@ export function resultLine(
   const units = skipped.filter((x) => x.unit !== null);
   if (!units.length) return `${head}.`;
   const list = units
-    .map((x) => `${x.unit}: ${SKIP_SHORT[x.code] ?? x.code}`)
+    .map((x) => `${x.unit ?? ''}: ${SKIP_SHORT[x.code] ?? x.code}`)
     .join('; ');
   return `${head}; ${units.length} skipped (${list}).`;
 }
@@ -374,10 +373,7 @@ async function numbersUp(fyo: Fyo, account: string): Promise<string[]> {
   const out: string[] = [];
   let at: string | null = account;
   for (let i = 0; at && i < 50; i++) {
-    const row = (await loadRaw(fyo, 'Account', at)) as Record<
-      string,
-      unknown
-    > | null;
+    const row = await loadRaw(fyo, 'Account', at);
     if (!row) break;
     const n = str(row.accountNumber);
     if (n) out.push(n);
@@ -538,7 +534,7 @@ export async function draftAssessmentPeriod(
         decimals: DECIMALS,
         pesa: (v: string) => fyo.pesa(v),
       });
-      for (const x of plan.skips) skip(x.unit, x.code as SkipCode, x.message);
+      for (const x of plan.skips) skip(x.unit, x.code, x.message);
       for (const d of plan.drafts) {
         let name: string;
         try {
