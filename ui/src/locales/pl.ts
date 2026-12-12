@@ -6458,6 +6458,10 @@ export default language({
       '{percent} przychodów to transakcje z członkami',
     'mb.noRevenue':
       'Brak przychodów w tym okresie, więc nie ma jeszcze udziału transakcji z członkami.',
+    'mb.ratioCosts':
+      '{percent} kosztów to transakcje z członkami',
+    'mb.noCosts':
+      'Brak kosztów w tym okresie, więc nie ma jeszcze udziału transakcji z członkami.',
     'mb.min':
       'Najniższy według statutu: {percent}.',
     'mb.noMin':
@@ -6527,7 +6531,7 @@ export default language({
     'coop.source.charter':
       'Niepodzielny z mocy statutu',
     'coop.preview':
-      'Pacioli prowadzi członków spółdzielni, ich kapitał, transakcje z członkami oraz majątek niepodzielny. Własne sprawozdania według okólnika 71/2024 pojawią się później. Dopóki nie przejrzy ich wietnamski księgowy, każda liczba jest wersją zapoznawczą.',
+      'Pacioli prowadzi członków spółdzielni, ich kapitał, transakcje z członkami, majątek niepodzielny oraz roczny podział dochodu. Własne sprawozdania według okólnika 71/2024 pojawią się później. Dopóki nie przejrzy ich wietnamski księgowy, każda liczba jest wersją zapoznawczą.',
     'coop.charter.title':
       'Zasady statutu',
     'coop.charter.what':
@@ -6737,6 +6741,160 @@ export default language({
       'Pokaż wszystkie ({count})',
     'mb.unmarkedAct':
       'Zaksięgowana faktura nie może dostać oznaczenia, więc te faktury liczą się jako transakcje z innymi. Jeśli któraś była z członkiem, poproś agenta o korektę: fakturę korygującą i nową fakturę, która dostanie oznaczenie.',
+    'nav.incomeDistribution':
+      'Podział dochodu',
+    'dist.title':
+      'Podział dochodu',
+    'dist.preview':
+      'Wersja zapoznawcza do czasu przejrzenia przez wietnamskiego księgowego.',
+    'dist.year':
+      'Rok obrotowy',
+    'dist.yearOption':
+      '{year} ({from} – {to})',
+    'dist.inProgress':
+      'Rok {year} jeszcze się nie skończył, więc te liczby mogą się jeszcze zmienić.',
+    'dist.entries':
+      'Zapis podziału za rok',
+    'dist.entry.none':
+      'Jeszcze nie przygotowany. Agent przygotowuje go jako jeden zapis księgowy, który zostanie zaksięgowany dopiero po zatwierdzeniu.',
+    'dist.entry.current':
+      'Szkic {entry} z dnia {date} zgadza się z poniższymi liczbami.',
+    'dist.entry.posted':
+      'Zaksięgowano jako {entry} z dnia {date}.',
+    'dist.entry.postedMoved':
+      'Zaksięgowano jako {entry} z dnia {date}. Od tego czasu księgi się zmieniły: {fact}. Zaksięgowany zapis pozostaje bez zmian.',
+    'dist.entry.stale':
+      'Szkic {entry} z dnia {date} nie zgadza się już z księgami: {fact}. Jego zaksięgowanie zostałoby odrzucone.',
+    'dist.entry.stalePosted':
+      'Szkicu {entry} nie można zaksięgować: podział za rok {year} jest już zaksięgowany ({entries}).',
+    'dist.entry.staleRefused':
+      'Szkicu {entry} nie można zaksięgować: {reason}',
+    'dist.entry.approval':
+      'Zatwierdzenie {id}',
+    'dist.entry.noApproval':
+      'Jeszcze nie poproszono o zatwierdzenie.',
+    'dist.wayOut.RejectAgain':
+      'Odrzuć jego zatwierdzenie; agent przygotuje go ponownie.',
+    'dist.wayOut.RejectReplaced':
+      'Odrzuć jego zatwierdzenie; jego miejsce zajmuje zapis powyżej.',
+    'dist.wayOut.RejectOnly':
+      'Odrzuć jego zatwierdzenie; agent go usunie.',
+    'dist.wayOut.DiscardAgain':
+      'Agent usunie go i przygotuje ponownie.',
+    'dist.wayOut.DiscardReplaced':
+      'Agent go usunie; jego miejsce zajmuje zapis powyżej.',
+    'dist.wayOut.DiscardOnly':
+      'Agent go usunie.',
+    'dist.fact.income':
+      'dochód roku po opodatkowaniu wynosi teraz {now}, a nie {was}',
+    'dist.fact.share':
+      '{name}: udział wynosi teraz {now}, a nie {was}',
+    'dist.fact.rows':
+      'zawiera wiersze spoza podziału ({accounts})',
+    'dist.refusal.loss':
+      'Rok {year} kończy się stratą {amount}, więc nie ma czego dzielić. Strata przechodzi na kolejny rok (Ustawa o spółdzielniach 2023, art. 89).',
+    'dist.refusal.nothing':
+      'Rok {year} kończy się bez dochodu po opodatkowaniu, więc nie ma czego dzielić.',
+    'dist.refusal.noCharter':
+      'Do {date}, ostatniego dnia roku {year}, nie zapisano statutu, więc fundusze i udziały nie są znane.',
+    'dist.refusal.noBasis':
+      'W roku {year} żaden członek nie korzystał z usług spółdzielni na fakturach oznaczonych Z członkami ani nie miał kapitału, więc nie ma komu dzielić.',
+    'dist.refusal.charterLink':
+      'Zapisz zasady statutu w Ustawieniach',
+    'dist.heading':
+      'Dochód po opodatkowaniu za rok {year}: {amount}',
+    'dist.split':
+      'Od członków {members} · od innych {others}',
+    'dist.basis':
+      'Dochód od członków: sprzedaż oznaczona Z członkami, {revenue}, minus koszty oznaczone Z członkami, {costs}, i część kosztów nieoznaczonych ({other}) według proporcji przychodów roku.',
+    'dist.funds':
+      'Fundusze',
+    'dist.col.fund':
+      'Fundusz',
+    'dist.col.fromMembers':
+      'Od członków',
+    'dist.col.fromOthers':
+      'Od innych',
+    'dist.col.amount':
+      'Kwota',
+    'dist.indivisible':
+      'Niepodzielny',
+    'dist.fundsTotal':
+      'Fundusze razem',
+    'dist.leftMembers':
+      'Dochód od członków po funduszach: {total} minus {funds} daje {left}.',
+    'dist.membersSplit':
+      '{useShare} dzieli się według korzystania ({byUse}), a {capShare} według kapitału ({byCapital}). Wkład pracy nie jest liczony.',
+    'dist.leftOthers':
+      'Dochód od innych po funduszach: {total} minus {funds} daje {left}.',
+    'dist.othersByUse':
+      'Dzieli się według korzystania, zgodnie ze statutem.',
+    'dist.othersByCapital':
+      'Dzieli się według kapitału, zgodnie ze statutem.',
+    'dist.fb.MEMBERS_NO_INCOME':
+      'Transakcje z członkami nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od innych.',
+    'dist.fb.OTHERS_NO_INCOME':
+      'Transakcje z innymi nie przyniosły w tym roku dochodu po uwzględnieniu ich części kosztów, więc cały dochód po opodatkowaniu pochodzi od członków.',
+    'dist.fb.NO_MEMBER_SALES':
+      'W tym roku żadna sprzedaż nie jest oznaczona Z członkami, więc cały dochód liczy się jako od innych (art. 85).',
+    'dist.fb.NO_USE':
+      'W tym roku nie zapisano korzystania żadnego członka, więc całość dzieli się według kapitału ({byCapital}).',
+    'dist.fb.NO_CAPITAL':
+      'W tym roku żaden członek nie miał kapitału, więc całość dzieli się według korzystania ({byUse}).',
+    'dist.fb.OTHERS_BY_USE':
+      'Statut dzieli go według kapitału, ale w tym roku żaden członek nie miał kapitału, więc dzieli się według korzystania.',
+    'dist.fb.OTHERS_BY_CAPITAL':
+      'Statut dzieli go według korzystania, ale w tym roku nie zapisano korzystania żadnego członka, więc dzieli się według kapitału.',
+    'dist.fb.UNNAMED_CAPITAL':
+      'Konto kapitału członków ma {amount} w wierszach bez członka; nie wchodzi to do niczyich dni-kapitału.',
+    'dist.members':
+      'Udziały członków',
+    'dist.col.member':
+      'Członek',
+    'dist.col.byUse':
+      'Według korzystania',
+    'dist.col.byCapital':
+      'Według kapitału',
+    'dist.col.total':
+      'Razem',
+    'dist.useBasis':
+      'korzystanie {use} · {percent}',
+    'dist.capBasis':
+      '{percent} dni-kapitału',
+    'dist.capitalDays':
+      'Dni-kapitału to posiadany kapitał × liczba dni posiadania.',
+    'dist.rowsTotal':
+      'Pokazani członkowie',
+    'dist.allMembers':
+      'Wszyscy członkowie',
+    'dist.byCapitalParts':
+      '{members} z dochodu od członków, {others} od innych',
+    'dist.footer':
+      'Fundusze {funds} i członkowie {members} dają razem {total}, dochód roku po opodatkowaniu.',
+    'dist.showAll':
+      'Pokaż wszystkich członków ({count})',
+    'dist.showFirst': 'Pokaż tylko pierwszych {count}',
+    'dist.kindLeft':
+      'Wystąpił',
+    'dist.approval.stale':
+      'Ten podział dochodu nie zgadza się już z księgami: {fact}. Jego zaksięgowanie zostałoby odrzucone, więc nie można go zatwierdzić.',
+    'dist.approval.stalePosted':
+      'Podział za rok {year} jest już zaksięgowany ({entries}), więc tego szkicu nie można zaksięgować ani zatwierdzić.',
+    'dist.approval.staleRefused':
+      'Tego szkicu nie można zaksięgować, więc nie można go zatwierdzić: {reason}',
+    'dist.approval.wayOutAgain':
+      'Odrzuć go; agent przygotuje go ponownie.',
+    'dist.approval.wayOutDiscard':
+      'Odrzuć go; agent go usunie.',
+    'dist.approval.wayOutReplaced':
+      'Odrzuć go; szkic {entry} jest już zgodny z księgami i go zastępuje.',
+    'dist.approval.replacedLink': 'Zatwierdzenie {id}',
+    'dist.approval.title':
+      'Ten podział jest nieaktualny.',
+    'dist.approval.link':
+      'Zobacz podział dochodu za rok {year}',
+    'block.distributionStale':
+      'podział dochodu jest nieaktualny',
     'assets.book.jump':
       'Majątek niepodzielny i fundusz',
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.

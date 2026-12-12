@@ -418,6 +418,18 @@ export interface ApprovalView {
    */
   closingStale?: ClosingStaleView;
   /**
+   * task d113 (issue 113 C7): a pending or approved cooperative's income
+   * distribution draft posting would refuse (DISTRIBUTION_STALE): its
+   * fiscal year, kind, the refusal's English clause and `fact`, to word in
+   * vi or pl. The list and the page; absent otherwise. Shown only.
+   */
+  /** replacedBy (Product/UX d113-2 S3-1): the year's newer draft that
+   * matches the books now, and its open approval. */
+  distributionStale?: DistributionStale & {
+    fiscalYear: string;
+    replacedBy?: { entry: string; approvalId: string | null };
+  };
+  /**
    * core2 r169 (#90 P5; Product/UX words-core2-r169 W1): on a release's
    * page, what it does, read live: the restriction, the amount and date,
    * what's left on that date now (posted entries) and after it, and the
@@ -1949,6 +1961,8 @@ export interface MemberBusiness {
   to: string;
   revenue: MemberBusinessSide;
   costs: MemberBusinessSide;
+  /** task d113: costs when the charter measures use by purchases. */
+  ratioSide: 'revenue' | 'costs';
   internalRatio: number | null;
   minInternalRatio: number | null;
   below: boolean;
@@ -1958,6 +1972,104 @@ export interface MemberBusiness {
 export interface MemberBusinessAnswer extends MemberBusiness {
   currency: string;
   note: string;
+}
+/**
+ * task d113 (issue 113 C7 part 2): GET /api/view/income-distribution?year:
+ * incomeDistribution (agent-tools/incomeDistributionPage.ts), a
+ * cooperative's year's income distribution, as get_income_distribution
+ * answers it, or the year's refusal; and the year's entries.
+ */
+export type DistributionStaleFact =
+  | { what: 'posted'; entries: string[] }
+  | { what: 'refused'; code: string; loss?: string; date?: string }
+  | { what: 'income'; now: string; was: string }
+  | { what: 'fund' | 'member'; name: string; now: string; was: string }
+  | { what: 'rows'; accounts: string[] };
+export interface DistributionStale {
+  kind: 'posted' | 'refused' | 'changed';
+  /** The posting refusal's English clause. */
+  why: string;
+  fact: DistributionStaleFact;
+}
+export interface DistributionEntryView {
+  name: string;
+  date: string;
+  status: 'draft' | 'posted';
+  approval: { id: string; status: string } | null;
+  stale: DistributionStale | null;
+}
+/** A fraction, exact: numerator over denominator. */
+export interface DistributionFraction {
+  numerator: string;
+  denominator: string;
+}
+export interface IncomeDistributionView {
+  fiscalYear: string;
+  fromDate: string;
+  toDate: string;
+  preview: boolean;
+  incomeAfterTax: string;
+  fromMembers: string;
+  fromOthers: string;
+  basis: {
+    revenue: string;
+    revenueWithMembers: string;
+    costsWithMembers: string;
+    costsWithOthers: string;
+    costsSplitByRevenue: string;
+  };
+  funds: {
+    name: string;
+    account: string;
+    indivisible: boolean;
+    fromMembers: string;
+    fromOthers: string;
+    amount: string;
+  }[];
+  fromMembersLeft: string;
+  fromOthersLeft: string;
+  fromMembersByUse: string;
+  fromMembersByCapital: string;
+  fromOthersByUse: string;
+  fromOthersByCapital: string;
+  /** The charter's share of members' income paid out by use, hundredths. */
+  useShare: number;
+  externalBasis: string;
+  useMeasure: string;
+  totalUse: string;
+  totalCapitalDays: string;
+  members: {
+    party: string;
+    memberKind: string;
+    use: string;
+    capitalDays: string;
+    useFraction: DistributionFraction;
+    capitalFraction: DistributionFraction;
+    byUse: string;
+    byCapital: string;
+    total: string;
+    words: string;
+  }[];
+  words: string[];
+  notes: string[];
+  fallbacks: { code: string; amount?: string }[];
+}
+export interface IncomeDistributionPageView {
+  fiscalYear: string;
+  fromDate: string;
+  toDate: string;
+  /** The company's fiscal years, latest first, each with its dates. */
+  years: { year: string; fromDate: string; toDate: string }[];
+  /** task d113 (Product/UX Q4): the year hasn't ended on the company's today. */
+  inProgress: boolean;
+  currency: string;
+  note: string;
+  distribution: IncomeDistributionView | null;
+  refusal: { code: string; message: string; loss?: string } | null;
+  entries: DistributionEntryView[];
+}
+export interface IncomeDistributionAnswer {
+  incomeDistribution: IncomeDistributionPageView;
 }
 /**
  * task k113 (issue 113 C7): GET /api/view/coop-members?asOf: coopMembers,

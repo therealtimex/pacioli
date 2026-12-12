@@ -34,6 +34,9 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
+import { handleViewRequest } from '../viewHttp';
+import { companyToday } from 'models/companyTimeZone';
+import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -628,6 +631,12 @@ test('C4: no marked invoices: all from others, by the charter’s basis (use)', 
   t.equal(d.fromOthersByCapital, '5950000', 'no use: by capital, listed');
   t.ok(d.notes.some((n: string) => n.includes('no member has any this year')));
   t.equal((d.members as Any[]).find((m) => m.party === A).total, '5950000');
+  // task d113 (Product/UX S3-5): the same, as codes for the page.
+  t.deepEqual(
+    d.fallbacks,
+    [{ code: 'NO_MEMBER_SALES' }, { code: 'OTHERS_BY_CAPITAL' }],
+    'fallbacks as codes'
+  );
   t.end();
 });
 
@@ -684,6 +693,259 @@ test('C4: not a cooperative', async (t) => {
     false
   );
   t.equal(r.details?.reason, 'NOT_A_COOPERATIVE', r.message);
+  t.end();
+});
+
+/** task d113: GET /api/view/income-distribution, as the page reads it. */
+async function page(fyo: Fyo, query: Record<string, string> = {}) {
+  const r = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'income-distribution' as Any,
+      params: {},
+      query,
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
+  return r.payload.incomeDistribution;
+}
+
+test('task d113: the page’s read: the figures, the draft, stale with its fact, then posted', async (t) => {
+  const { fyo, h, acc } = await example();
+  const p0 = await page(fyo, { year: '2026' });
+  const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
+  t.deepEqual(p0.distribution, d, 'the figures, as the tool answers them');
+  t.deepEqual(d.fallbacks, [], 'the worked example: no fallback');
+  t.deepEqual(
+    [p0.fiscalYear, p0.fromDate, p0.toDate, p0.refusal, p0.entries],
+    ['2026', '2026-01-01', '2026-12-31', null, []],
+    'not drafted yet'
+  );
+  t.equal(p0.currency, 'VND');
+  t.deepEqual(
+    p0.years.find((y: Any) => y.year === '2026'),
+    { year: '2026', fromDate: '2026-01-01', toDate: '2026-12-31' },
+    'each year with its dates'
+  );
+  t.equal(
+    p0.inProgress,
+    (await companyToday(fyo)) <= '2026-12-31',
+    'in progress until the company’s today passes its end'
+  );
+
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const req = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  const p1 = await page(fyo, { year: '2026' });
+  t.deepEqual(
+    p1.entries,
+    [
+      {
+        name: draft.name,
+        date: '2027-01-15',
+        status: 'draft',
+        approval: { id: req.approval.id, status: 'pending' },
+        stale: null,
+      },
+    ],
+    'the draft, current, waiting for approval'
+  );
+  const a1 = await h.read('get_approval', { id: req.approval.id });
+  t.equal(a1.distributionStale, undefined, 'a current draft: no stale line');
+  t.notEqual(a1.effectiveStatus, 'stale');
+
+  // B puts in more capital in the year: the members' shares move.
+  await h.je('2026-10-01', [
+    { account: acc('1121'), debit: '20000000' },
+    { account: acc('4111-01'), credit: '20000000', party: B },
+  ]);
+  const p2 = await page(fyo, { year: '2026' });
+  const stale = p2.entries[0].stale;
+  t.equal(stale?.kind, 'changed');
+  t.deepEqual(
+    [stale?.fact.what, stale?.fact.name],
+    ['member', A],
+    'the first member whose share moved'
+  );
+  t.ok(
+    /^\d+$/.test(stale?.fact.now) && /^\d+$/.test(stale?.fact.was),
+    `amounts as decimal strings: ${stale?.fact.now} / ${stale?.fact.was}`
+  );
+  t.notEqual(stale?.fact.now, stale?.fact.was);
+  t.ok(stale?.why.startsWith(`${A}'s share is now `), stale?.why);
+
+  // The Approvals page says so before posting (list and detail).
+  const a2 = await h.read('get_approval', { id: req.approval.id });
+  t.equal(a2.effectiveStatus, 'stale', 'the detail: stale');
+  t.deepEqual(
+    a2.distributionStale,
+    { ...stale, fiscalYear: '2026' },
+    'the detail: the same facts as the page'
+  );
+  const listed = (
+    (
+      await handleApprovalsRequest(
+        {
+          method: 'GET',
+          query: {},
+          body: undefined,
+          headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+        } as Any,
+        { getFyo: () => fyo }
+      )
+    ).payload as Any
+  ).approvals.find((x: Any) => x.id === req.approval.id);
+  t.deepEqual(
+    [listed?.effectiveStatus, listed?.distributionStale?.fact],
+    ['stale', stale.fact],
+    'the Approvals list: stale too, with its fact'
+  );
+  t.equal(
+    shownStatusOf(listed),
+    'out-of-date',
+    'its badge: out of date, not changed since request'
+  );
+
+  // The decision is unchanged (shown only): approving still records, and
+  // posting refuses DISTRIBUTION_STALE with the same why.
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const refused = await h.refused('submit_document', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  t.equal(refused.details?.reason, 'DISTRIBUTION_STALE');
+  t.ok(refused.message.includes(stale.why), refused.message);
+
+  // Product/UX d113-2 S3-1: no redraft yet: the way out is to draft again.
+  const a3 = await h.read('get_approval', { id: req.approval.id });
+  t.equal(a3.distributionStale?.replacedBy, undefined, 'no newer draft yet');
+
+  // Redrafted while the old one is still there: the old approval names the
+  // new draft and its approval, so nobody asks for a third.
+  const again = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-16',
+  });
+  const req2 = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: again.name,
+  });
+  const a4 = await h.read('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    a4.distributionStale?.replacedBy,
+    { entry: again.name, approvalId: req2.approval.id },
+    'the stale approval names the redraft and its approval'
+  );
+  t.equal(
+    (await h.read('get_approval', { id: req2.approval.id })).distributionStale,
+    undefined,
+    'the redraft itself: current'
+  );
+
+  // The old one discarded, the new one posted.
+  await h.write('discard_draft', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  await decideApproval(
+    fyo,
+    req2.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  await h.write('submit_document', {
+    schemaName: 'JournalEntry',
+    name: again.name,
+  });
+  const p3 = await page(fyo, { year: '2026' });
+  t.deepEqual(
+    p3.entries.map((e: Any) => [e.name, e.status, e.approval, e.stale]),
+    [[again.name, 'posted', null, null]],
+    'posted; the discarded draft is gone'
+  );
+
+  // The books move after posting: the posted entry says what changed.
+  await h.je('2026-11-01', [
+    { account: acc('1121'), debit: '10000000' },
+    { account: acc('4111-01'), credit: '10000000', party: A },
+  ]);
+  const p4 = await page(fyo, { year: '2026' });
+  t.equal(p4.entries[0].stale?.kind, 'changed', 'posted, books moved');
+  t.equal(p4.entries[0].stale?.fact.what, 'member');
+  t.end();
+});
+
+test('task d113: the page’s read: a loss, as a refusal with its loss; a draft from before it stale as refused', async (t) => {
+  const fyo = await company();
+  const h = harness(fyo, 'pgloss');
+  await charter(fyo);
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  const acc = await codes(fyo);
+  await invoice(fyo, h, 'sales', A, '2026-03-10', 1000000);
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  await h.je('2026-12-20', [
+    { account: acc('6422'), debit: '3500000' },
+    { account: acc('1121'), credit: '3500000' },
+  ]);
+  const p = await page(fyo, { year: '2026' });
+  t.equal(p.distribution, null);
+  t.deepEqual(
+    [p.refusal?.code, p.refusal?.loss],
+    ['DISTRIBUTION_LOSS', '2500000'],
+    'LOSS with its amount'
+  );
+  t.ok(!/Nothing was drafted/.test(p.refusal.message), p.refusal.message);
+  t.deepEqual(
+    p.entries[0].stale?.fact,
+    { what: 'refused', code: 'DISTRIBUTION_LOSS', loss: '2500000' },
+    'the draft: stale, the year now refuses'
+  );
+  t.equal(p.entries[0].name, draft.name);
+
+  // No charter yet in another company: NO_CHARTER; the default year.
+  const bare = await company();
+  const q = await page(bare);
+  t.equal(q.refusal?.code, 'DISTRIBUTION_NO_CHARTER');
+  t.ok(/^\d{4}$/.test(q.fiscalYear), `default year ${q.fiscalYear}`);
+  t.equal(q.years[0].year >= q.fiscalYear, true, 'latest first');
+
+  // A year that isn't a year: refused as a field.
+  const bad = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'income-distribution' as Any,
+      params: {},
+      query: { year: '26' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as Any;
+  t.equal(bad.status, 400, 'year=26 refused');
   t.end();
 });
 

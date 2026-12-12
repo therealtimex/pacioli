@@ -31,6 +31,7 @@ export const APP_ROUTES: readonly (readonly [string, string])[] = [
   ['/cit-quarters', 'cit-quarters'],
   ['/household', 'household'],
   ['/member-business', 'member-business'],
+  ['/income-distribution', 'income-distribution'],
   ['/cit-return', 'cit-return'],
   ['/payroll-taxes', 'payroll-taxes'],
   ['/einvoices', 'einvoices'],

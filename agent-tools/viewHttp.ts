@@ -184,6 +184,7 @@ import {
   serializeJournalEntry,
 } from './helpers';
 import { invoiceSettlements } from './invoiceSettlements';
+import { incomeDistributionPage } from './incomeDistributionPage';
 import { AGENT_TOOL_CALL } from './store';
 import {
   numberSeriesHistory,
@@ -537,6 +538,8 @@ export const VIEW_ROUTES = [
   // its members register.
   'member-business',
   'coop-members',
+  // task d113 (issue 113 C7 part 2): its year's income distribution.
+  'income-distribution',
   // task u104 (#104 P6): its assessment schedules and delinquent units.
   'assessment-schedules',
   'delinquent-units',
@@ -1191,6 +1194,16 @@ const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
 });
 const memberBusinessQuery = s.object({ from: s.date(), to: s.date() });
+const incomeDistributionQuery = s.object({
+  year: s.optional(
+    s.string({
+      pattern: /^\d{4}$/,
+      patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+      description:
+        'The fiscal year, by the calendar year it begins in; default the latest that has ended.',
+    })
+  ),
+});
 const coopMembersQuery = s.object({
   asOf: s.optional(s.date('As at, YYYY-MM-DD; default the company’s today.')),
 });
@@ -3243,6 +3256,19 @@ const ROUTES: Record<
         fromDate: q.from,
         toDate: q.to,
       }),
+    };
+  },
+
+  // task d113 (issue 113 C7 part 2): a cooperative's income distribution
+  // for a fiscal year, its entries and whether each is still right
+  // (V.IncomeDistributionAnswer). Read only: drafting is the agent's.
+  async 'income-distribution'(fyo, query) {
+    const q = parse<InferShape<typeof incomeDistributionQuery.shape>>(
+      incomeDistributionQuery,
+      query
+    );
+    return {
+      incomeDistribution: await incomeDistributionPage(fyo, q.year),
     };
   },
 

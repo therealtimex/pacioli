@@ -1,0 +1,317 @@
+/**
+ * task d113 (issue 113 C7 part 2; plan team/task/d113/plan.md, Product/UX
+ * PRODUCTUX-1): a cooperative's income distribution, as the Income
+ * distribution page and the approval page word it. Pure: the words come
+ * through `t`, money through `money`.
+ *
+ * - The year's entries, in Product/UX S2-1's order: posted, the current
+ *   draft, then each stale draft, each with its own fact and way out.
+ * - A stale draft's fact (DISTRIBUTION_STALE's, as facts), and the year's
+ *   refusals, in the page's language (Product/UX S3-3); any other refusal
+ *   is the server's English, marked.
+ */
+import type {
+  DistributionEntryView,
+  DistributionStale,
+  DistributionStaleFact,
+  IncomeDistributionPageView,
+  IncomeDistributionView,
+} from '../../../agent-tools/viewTypes';
+
+export type {
+  DistributionEntryView,
+  DistributionStale,
+  DistributionStaleFact,
+  IncomeDistributionPageView,
+  IncomeDistributionView,
+};
+
+type Translate = (
+  key: string,
+  params?: Record<string, string | number>
+) => string;
+type Money = (v: string) => string;
+
+/** Product/UX S3-2: the members shown before "Show all". */
+export const DIST_MEMBERS_SHOWN = 20;
+
+const REFERENCE = /^Income distribution (\d{4})$/;
+/** The fiscal year a distribution entry's reference names, or null. */
+export const distributionYearOfReference = (v: unknown): string | null =>
+  REFERENCE.exec(String(v ?? '').trim())?.[1] ?? null;
+
+/** numerator/denominator in hundredths of a percent, half up (2050 = 20.5%). */
+export function fractionHundredths(f: {
+  numerator: string;
+  denominator: string;
+}): number {
+  const n = BigInt(f.numerator || '0');
+  const d = BigInt(f.denominator || '0');
+  if (d <= 0n || n <= 0n) return 0;
+  return Number((n * 20000n + d) / (2n * d));
+}
+
+/** Decimal strings added exactly (the company's currency, any scale). */
+export function addAmounts(values: readonly string[]): string {
+  let scale = 0;
+  for (const v of values) {
+    const dot = v.indexOf('.');
+    if (dot >= 0) scale = Math.max(scale, v.length - dot - 1);
+  }
+  let sum = 0n;
+  for (const v of values) {
+    const [i, f = ''] = v.replace(/^-/, '').split('.');
+    const u = BigInt(`${i || '0'}${f.padEnd(scale, '0')}`);
+    sum += v.startsWith('-') ? -u : u;
+  }
+  if (!scale) return sum.toString();
+  const neg = sum < 0n;
+  const s = (neg ? -sum : sum).toString().padStart(scale + 1, '0');
+  return `${neg ? '-' : ''}${s.slice(0, -scale)}.${s.slice(-scale)}`;
+}
+
+/** The refusals this page words itself (Product/UX S3-3). */
+const REFUSAL_KEYS: Record<string, string> = {
+  DISTRIBUTION_LOSS: 'dist.refusal.loss',
+  DISTRIBUTION_NOTHING: 'dist.refusal.nothing',
+  DISTRIBUTION_NO_CHARTER: 'dist.refusal.noCharter',
+  DISTRIBUTION_NO_BASIS: 'dist.refusal.noBasis',
+};
+
+/**
+ * A year's refusal in the page's language; `en` when it is the server's
+ * English (a code this page doesn't word, such as NOT_A_COOPERATIVE).
+ */
+export function refusalWords(
+  r: { code: string; message: string; loss?: string },
+  year: { fiscalYear: string; toDate: string },
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): { text: string; en: boolean } {
+  const key = REFUSAL_KEYS[r.code];
+  if (!key) return { text: r.message, en: true };
+  return {
+    text: t(key, {
+      year: year.fiscalYear,
+      amount: money(r.loss ?? '0'),
+      date: day(year.toDate),
+    }),
+    en: false,
+  };
+}
+
+/** A stale draft's fact: what no longer matches, in the page's language. */
+export function staleFactWords(
+  fact: DistributionStaleFact,
+  t: Translate,
+  money: Money
+): string {
+  switch (fact.what) {
+    case 'income':
+      return t('dist.fact.income', {
+        now: money(fact.now),
+        was: money(fact.was),
+      });
+    case 'fund':
+    case 'member':
+      return t('dist.fact.share', {
+        name: fact.name,
+        now: money(fact.now),
+        was: money(fact.was),
+      });
+    case 'rows':
+      return t('dist.fact.rows', { accounts: fact.accounts.join(', ') });
+    default:
+      return '';
+  }
+}
+
+/** Why a draft can't post when the year itself refuses now. */
+function refusedWords(
+  fact: Extract<DistributionStaleFact, { what: 'refused' }>,
+  year: { fiscalYear: string; toDate: string },
+  t: Translate,
+  money: Money,
+  day: (v: string) => string,
+  why: string
+) {
+  return refusalWords(
+    { code: fact.code, message: why, loss: fact.loss },
+    { fiscalYear: year.fiscalYear, toDate: fact.date ?? year.toDate },
+    t,
+    money,
+    day
+  );
+}
+
+export type EntryLine = {
+  entry: DistributionEntryView;
+  /** neutral: not stale; warn: stale (Product/UX Q2). */
+  tone: 'neutral' | 'warn';
+  /** The line, in the page's language. */
+  text: string;
+  /** The server's English inside `text` (a refusal this page doesn't word). */
+  en: boolean;
+  /** The way out for the owner, or null (a viewer: facts only, S3-1). */
+  wayOut: string | null;
+};
+
+/**
+ * Product/UX S2-1: one line per entry, posted first, then the current
+ * draft, then each stale draft. After a redraft (a current draft or a
+ * posted entry above), a stale draft's way out no longer says the agent
+ * drafts again.
+ */
+export function entryLines(
+  page: Pick<IncomeDistributionPageView, 'entries' | 'fiscalYear' | 'toDate'>,
+  t: Translate,
+  money: Money,
+  day: (v: string) => string,
+  owner: boolean
+): EntryLine[] {
+  const rank = (e: DistributionEntryView) =>
+    e.status === 'posted' ? 0 : e.stale ? 2 : 1;
+  const ordered = [...page.entries].sort(
+    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)
+  );
+  const replaced = ordered.some((e) => rank(e) < 2);
+  return ordered.map((e): EntryLine => {
+    const p = { entry: e.name, date: day(e.date), year: page.fiscalYear };
+    if (e.status === 'posted') {
+      if (!e.stale)
+        return {
+          entry: e,
+          tone: 'neutral',
+          text: t('dist.entry.posted', p),
+          en: false,
+          wayOut: null,
+        };
+      return {
+        entry: e,
+        tone: 'neutral',
+        text: t('dist.entry.postedMoved', {
+          ...p,
+          fact: staleFactWords(e.stale.fact, t, money),
+        }),
+        en: false,
+        wayOut: null,
+      };
+    }
+    if (!e.stale)
+      return {
+        entry: e,
+        tone: 'neutral',
+        text: t('dist.entry.current', p),
+        en: false,
+        wayOut: null,
+      };
+    const fact = e.stale.fact;
+    const out = (key: string) => (owner ? t(key) : null);
+    const ask = e.approval ? 'Reject' : 'Discard';
+    if (fact.what === 'posted')
+      return {
+        entry: e,
+        tone: 'warn',
+        text: t('dist.entry.stalePosted', {
+          ...p,
+          entries: fact.entries.join(', '),
+        }),
+        en: false,
+        wayOut: out(`dist.wayOut.${ask}Only`),
+      };
+    if (fact.what === 'refused') {
+      const r = refusedWords(fact, page, t, money, day, e.stale.why);
+      return {
+        entry: e,
+        tone: 'warn',
+        text: t('dist.entry.staleRefused', { ...p, reason: r.text }),
+        en: r.en,
+        wayOut: out(`dist.wayOut.${ask}Only`),
+      };
+    }
+    return {
+      entry: e,
+      tone: 'warn',
+      text: t('dist.entry.stale', {
+        ...p,
+        fact: staleFactWords(fact, t, money),
+      }),
+      en: false,
+      wayOut: out(
+        replaced ? `dist.wayOut.${ask}Replaced` : `dist.wayOut.${ask}Again`
+      ),
+    };
+  });
+}
+
+/**
+ * The approval page's stale line for a distribution draft (Product/UX Q2:
+ * as a year-end close out of date): the fact and the way out.
+ */
+export function approvalStaleWords(
+  stale: DistributionStale & {
+    fiscalYear: string;
+    replacedBy?: { entry: string; approvalId: string | null };
+  },
+  t: Translate,
+  money: Money,
+  day: (v: string) => string
+): {
+  text: string;
+  en: boolean;
+  wayOut: string;
+  replacedBy: { entry: string; approvalId: string | null } | null;
+} {
+  const fact = stale.fact;
+  if (fact.what === 'posted')
+    return {
+      text: t('dist.approval.stalePosted', {
+        year: stale.fiscalYear,
+        entries: fact.entries.join(', '),
+      }),
+      en: false,
+      wayOut: t('dist.approval.wayOutDiscard'),
+      replacedBy: null,
+    };
+  if (fact.what === 'refused') {
+    const r = refusedWords(
+      fact,
+      { fiscalYear: stale.fiscalYear, toDate: fact.date ?? '' },
+      t,
+      money,
+      day,
+      stale.why
+    );
+    return {
+      text: t('dist.approval.staleRefused', { reason: r.text }),
+      en: r.en,
+      wayOut: t('dist.approval.wayOutDiscard'),
+      replacedBy: null,
+    };
+  }
+  return {
+    text: t('dist.approval.stale', {
+      fact: staleFactWords(fact, t, money),
+    }),
+    en: false,
+    // Product/UX d113-2 S3-1: a newer draft already matches: name it, so
+    // nobody asks the agent for a third.
+    wayOut: stale.replacedBy
+      ? t('dist.approval.wayOutReplaced', { entry: stale.replacedBy.entry })
+      : t('dist.approval.wayOutAgain'),
+    replacedBy: stale.replacedBy ?? null,
+  };
+}
+
+/** Product/UX S3-5: a fallback's words, by where it sits on the page. */
+export const FALLBACK_PLACE: Record<string, 'split' | 'members' | 'others'> = {
+  MEMBERS_NO_INCOME: 'split',
+  OTHERS_NO_INCOME: 'split',
+  NO_MEMBER_SALES: 'split',
+  NO_USE: 'members',
+  NO_CAPITAL: 'members',
+  UNNAMED_CAPITAL: 'members',
+  OTHERS_BY_USE: 'others',
+  OTHERS_BY_CAPITAL: 'others',
+};

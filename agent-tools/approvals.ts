@@ -116,6 +116,54 @@ import {
   vnCloseDrafts,
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
+import {
+  distributionReference,
+  distributionStaleAtPosting,
+  distributionStaleness,
+  DistributionStaleness,
+} from 'models/cooperative/distribution';
+
+type DistributionStaleView = DistributionStaleness & {
+  fiscalYear: string;
+  replacedBy?: { entry: string; approvalId: string | null };
+};
+
+/**
+ * task d113 (Product/UX d113-2 S3-1): a distribution draft out of date
+ * because the books changed: the year's newer draft that matches them now,
+ * and its open approval, so the way out names it instead of asking for a
+ * third draft. Null when there is none.
+ */
+async function distributionReplacement(
+  fyo: Fyo,
+  stale: string,
+  fiscalYear: string
+): Promise<DistributionStaleView['replacedBy'] | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: {
+      referenceNumber: distributionReference(fiscalYear),
+      cancelled: false,
+      submitted: false,
+    },
+    orderBy: 'name',
+    order: 'desc',
+  })) as { name: string }[];
+  for (const { name } of rows) {
+    if (name === stale) continue;
+    const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
+    if (await distributionStaleness(doc, fiscalYear)) continue;
+    const open = (
+      await listApprovalRecords(fyo, {
+        schemaName: ModelNameEnum.JournalEntry,
+        name,
+        action: 'submit',
+      })
+    ).find((a) => a.status === 'pending' || a.status === 'approved');
+    return { entry: name, approvalId: open?.id ?? null };
+  }
+  return null;
+}
 import { restrictionReleaseFacts } from './restrictionRelease';
 import { fundTransferFacts } from 'models/fund/reserve';
 import type { FundTransfer } from 'models/fund/reserve';
@@ -1167,6 +1215,10 @@ export async function describeApproval(
   // core r125 (#118): a year-end close posting would refuse as stale
   // (r124's per-account check, or the partnership's split); same reach.
   let closingStale: ClosingStale | null = null;
+  // task d113 (issue 113 C7): a cooperative's income distribution draft
+  // posting would refuse (DISTRIBUTION_STALE); same reach as closingStale.
+  // Shown only: the decision is unchanged.
+  let distributionStale: DistributionStaleView | null = null;
   // core2 r169 (#90 P5): what a release does, for its card (the page only).
   let restrictionRelease: RestrictionReleaseFacts | null = null;
   // #104 P2 (core-dev-2): a transfer between an association's funds, for
@@ -1220,6 +1272,16 @@ export async function describeApproval(
       drift = await pricingDriftFacts(fyo, doc);
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
       closingStale = await closeUnitStaleness(fyo, doc, a.status);
+    if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
+      distributionStale = await distributionStaleAtPosting(doc);
+    if (distributionStale?.kind === 'changed') {
+      const replacedBy = await distributionReplacement(
+        fyo,
+        String(doc.name),
+        distributionStale.fiscalYear
+      );
+      if (replacedBy) distributionStale = { ...distributionStale, replacedBy };
+    }
     if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)
@@ -1250,7 +1312,11 @@ export async function describeApproval(
     effectiveStatus = 'unused';
   } else if (
     (a.status === 'approved' || a.status === 'pending') &&
-    (!current || postsDifferently || drift.length || closingStale)
+    (!current ||
+      postsDifferently ||
+      drift.length ||
+      closingStale ||
+      distributionStale)
   ) {
     effectiveStatus = 'stale';
   } else if (a.status === 'approved' && uncheckable(signatureCheck)) {
@@ -1325,6 +1391,8 @@ export async function describeApproval(
       : {}),
     // core r125 (#118): why posting would refuse this close; only then.
     ...(closingStale ? { closingStale } : {}),
+    // task d113: why posting would refuse this distribution; only then.
+    ...(distributionStale ? { distributionStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),

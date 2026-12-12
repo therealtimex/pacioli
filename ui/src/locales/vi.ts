@@ -6161,6 +6161,10 @@ export default language({
       '{percent} doanh thu là giao dịch với thành viên',
     'mb.noRevenue':
       'Kỳ này chưa có doanh thu, nên chưa có tỷ lệ giao dịch với thành viên.',
+    'mb.ratioCosts':
+      '{percent} chi phí là giao dịch với thành viên',
+    'mb.noCosts':
+      'Kỳ này chưa có chi phí, nên chưa có tỷ lệ giao dịch với thành viên.',
     'mb.min':
       'Mức tối thiểu theo điều lệ: {percent}.',
     'mb.noMin':
@@ -6230,7 +6234,7 @@ export default language({
     'coop.source.charter':
       'Do điều lệ quy định',
     'coop.preview':
-      'Pacioli ghi sổ thành viên, vốn góp của thành viên, giao dịch với thành viên và tài sản không chia của hợp tác xã. Các báo cáo riêng theo Thông tư 71/2024 sẽ có sau. Cho đến khi một kế toán Việt Nam xem xét, mọi số liệu chỉ là bản xem trước.',
+      'Pacioli ghi sổ thành viên, vốn góp của thành viên, giao dịch với thành viên, tài sản không chia và phân phối thu nhập hằng năm của hợp tác xã. Các báo cáo riêng theo Thông tư 71/2024 sẽ có sau. Cho đến khi một kế toán Việt Nam xem xét, mọi số liệu chỉ là bản xem trước.',
     'coop.charter.title':
       'Quy định của Điều lệ',
     'coop.charter.what':
@@ -6440,6 +6444,160 @@ export default language({
       'Hiện tất cả ({count})',
     'mb.unmarkedAct':
       'Hóa đơn đã ghi sổ không thể gắn dấu, nên các hóa đơn này vẫn được tính là giao dịch với bên ngoài. Nếu hóa đơn nào thực ra là với thành viên, hãy nhờ agent điều chỉnh bằng hóa đơn điều chỉnh giảm và một hóa đơn mới, hóa đơn mới sẽ được gắn dấu.',
+    'nav.incomeDistribution':
+      'Phân phối thu nhập',
+    'dist.title':
+      'Phân phối thu nhập',
+    'dist.preview':
+      'Bản xem trước cho đến khi kế toán Việt Nam xem xét.',
+    'dist.year':
+      'Năm tài chính',
+    'dist.yearOption':
+      '{year} ({from} – {to})',
+    'dist.inProgress':
+      'Năm {year} chưa kết thúc, nên các số liệu này còn có thể thay đổi.',
+    'dist.entries':
+      'Bút toán phân phối của năm',
+    'dist.entry.none':
+      'Chưa lập nháp. Trợ lý lập một bút toán nhật ký, và bút toán chỉ được ghi sổ sau khi được duyệt.',
+    'dist.entry.current':
+      'Bản nháp {entry}, ngày {date}, khớp với các số liệu dưới đây.',
+    'dist.entry.posted':
+      'Đã ghi sổ: {entry}, ngày {date}.',
+    'dist.entry.postedMoved':
+      'Đã ghi sổ: {entry}, ngày {date}. Sổ sách đã thay đổi từ đó: {fact}. Bút toán đã ghi sổ vẫn giữ nguyên.',
+    'dist.entry.stale':
+      'Bản nháp {entry}, ngày {date}, không còn khớp với sổ sách: {fact}. Nếu ghi sổ sẽ bị từ chối.',
+    'dist.entry.stalePosted':
+      'Bản nháp {entry} không thể ghi sổ: phân phối năm {year} đã được ghi sổ ({entries}).',
+    'dist.entry.staleRefused':
+      'Bản nháp {entry} không thể ghi sổ: {reason}',
+    'dist.entry.approval':
+      'Yêu cầu duyệt {id}',
+    'dist.entry.noApproval':
+      'Chưa gửi yêu cầu duyệt.',
+    'dist.wayOut.RejectAgain':
+      'Hãy từ chối yêu cầu duyệt; trợ lý sẽ lập lại bản nháp.',
+    'dist.wayOut.RejectReplaced':
+      'Hãy từ chối yêu cầu duyệt; bản ở trên thay thế nó.',
+    'dist.wayOut.RejectOnly':
+      'Hãy từ chối yêu cầu duyệt; trợ lý sẽ hủy bản nháp.',
+    'dist.wayOut.DiscardAgain':
+      'Trợ lý hủy bản nháp này và lập lại.',
+    'dist.wayOut.DiscardReplaced':
+      'Trợ lý hủy bản nháp này; bản ở trên thay thế nó.',
+    'dist.wayOut.DiscardOnly':
+      'Trợ lý hủy bản nháp này.',
+    'dist.fact.income':
+      'thu nhập sau thuế của năm nay là {now}, không phải {was}',
+    'dist.fact.share':
+      'phần của {name} nay là {now}, không phải {was}',
+    'dist.fact.rows':
+      'bút toán có dòng không thuộc phân phối ({accounts})',
+    'dist.refusal.loss':
+      'Năm {year} lỗ {amount}, nên không có gì để phân phối. Khoản lỗ được chuyển sang năm sau (Luật Hợp tác xã 2023, Điều 89).',
+    'dist.refusal.nothing':
+      'Năm {year} không có thu nhập sau thuế, nên không có gì để phân phối.',
+    'dist.refusal.noCharter':
+      'Đến ngày {date}, ngày cuối của năm {year}, chưa ghi nhận điều lệ nào, nên chưa biết các quỹ và tỷ lệ phân phối.',
+    'dist.refusal.noBasis':
+      'Trong năm {year}, không thành viên nào sử dụng dịch vụ của hợp tác xã qua hóa đơn đánh dấu Với thành viên hoặc có vốn góp, nên không có ai để phân phối.',
+    'dist.refusal.charterLink':
+      'Ghi nhận quy định điều lệ trong Cài đặt',
+    'dist.heading':
+      'Thu nhập sau thuế năm {year}: {amount}',
+    'dist.split':
+      'Từ thành viên {members} · từ bên ngoài {others}',
+    'dist.basis':
+      'Thu nhập từ thành viên: doanh thu đánh dấu Với thành viên {revenue}, trừ chi phí đánh dấu Với thành viên {costs} và phần chi phí chưa đánh dấu ({other}) theo tỷ lệ doanh thu của năm.',
+    'dist.funds':
+      'Các quỹ',
+    'dist.col.fund':
+      'Quỹ',
+    'dist.col.fromMembers':
+      'Từ thành viên',
+    'dist.col.fromOthers':
+      'Từ bên ngoài',
+    'dist.col.amount':
+      'Số tiền',
+    'dist.indivisible':
+      'Không chia',
+    'dist.fundsTotal':
+      'Tổng các quỹ',
+    'dist.leftMembers':
+      'Thu nhập từ thành viên còn lại sau các quỹ: {total} trừ {funds} còn {left}.',
+    'dist.membersSplit':
+      '{useShare} được chia theo mức sử dụng dịch vụ ({byUse}) và {capShare} theo vốn góp ({byCapital}). Công sức đóng góp chưa được tính.',
+    'dist.leftOthers':
+      'Thu nhập từ bên ngoài còn lại sau các quỹ: {total} trừ {funds} còn {left}.',
+    'dist.othersByUse':
+      'Phần này chia theo mức sử dụng dịch vụ, theo điều lệ.',
+    'dist.othersByCapital':
+      'Phần này chia theo vốn góp, theo điều lệ.',
+    'dist.fb.MEMBERS_NO_INCOME':
+      'Giao dịch với thành viên không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ bên ngoài.',
+    'dist.fb.OTHERS_NO_INCOME':
+      'Giao dịch với bên ngoài không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ thành viên.',
+    'dist.fb.NO_MEMBER_SALES':
+      'Năm nay không có doanh thu nào đánh dấu Với thành viên, nên toàn bộ thu nhập được tính là từ bên ngoài (Điều 85).',
+    'dist.fb.NO_USE':
+      'Năm nay không ghi nhận mức sử dụng dịch vụ của thành viên nào, nên toàn bộ được chia theo vốn góp ({byCapital}).',
+    'dist.fb.NO_CAPITAL':
+      'Năm nay không thành viên nào có vốn góp, nên toàn bộ được chia theo mức sử dụng dịch vụ ({byUse}).',
+    'dist.fb.OTHERS_BY_USE':
+      'Điều lệ chia phần này theo vốn góp, nhưng năm nay không thành viên nào có vốn góp, nên được chia theo mức sử dụng dịch vụ.',
+    'dist.fb.OTHERS_BY_CAPITAL':
+      'Điều lệ chia phần này theo mức sử dụng dịch vụ, nhưng năm nay không ghi nhận mức sử dụng của thành viên nào, nên được chia theo vốn góp.',
+    'dist.fb.UNNAMED_CAPITAL':
+      'Tài khoản vốn góp của thành viên có {amount} trên các dòng không ghi tên thành viên; số này không được tính vào ngày-vốn của ai.',
+    'dist.members':
+      'Phần của các thành viên',
+    'dist.col.member':
+      'Thành viên',
+    'dist.col.byUse':
+      'Theo sử dụng',
+    'dist.col.byCapital':
+      'Theo vốn góp',
+    'dist.col.total':
+      'Tổng',
+    'dist.useBasis':
+      'sử dụng {use} · {percent}',
+    'dist.capBasis':
+      '{percent} ngày-vốn',
+    'dist.capitalDays':
+      'Ngày-vốn là vốn góp nắm giữ × số ngày nắm giữ.',
+    'dist.rowsTotal':
+      'Các thành viên đang hiện',
+    'dist.allMembers':
+      'Tất cả thành viên',
+    'dist.byCapitalParts':
+      '{members} từ thu nhập từ thành viên, {others} từ bên ngoài',
+    'dist.footer':
+      'Các quỹ {funds} và các thành viên {members} cộng lại là {total}, thu nhập sau thuế của năm.',
+    'dist.showAll':
+      'Hiện tất cả {count} thành viên',
+    'dist.showFirst': 'Chỉ hiện {count} thành viên đầu',
+    'dist.kindLeft':
+      'Đã ra khỏi HTX',
+    'dist.approval.stale':
+      'Bản phân phối thu nhập này không còn khớp với sổ sách: {fact}. Nếu ghi sổ sẽ bị từ chối, nên không thể duyệt.',
+    'dist.approval.stalePosted':
+      'Phân phối năm {year} đã được ghi sổ ({entries}), nên bản nháp này không thể ghi sổ thêm và không thể duyệt.',
+    'dist.approval.staleRefused':
+      'Bản nháp này không thể ghi sổ, nên không thể duyệt: {reason}',
+    'dist.approval.wayOutAgain':
+      'Hãy từ chối; trợ lý sẽ lập lại bản nháp.',
+    'dist.approval.wayOutDiscard':
+      'Hãy từ chối; trợ lý sẽ hủy bản nháp.',
+    'dist.approval.wayOutReplaced':
+      'Hãy từ chối; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
+    'dist.approval.replacedLink': 'Yêu cầu duyệt {id}',
+    'dist.approval.title':
+      'Bản phân phối này đã lỗi thời.',
+    'dist.approval.link':
+      'Xem phân phối thu nhập năm {year}',
+    'block.distributionStale':
+      'bản phân phối thu nhập đã lỗi thời',
     'assets.book.jump':
       'Tài sản không chia và quỹ',
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.
