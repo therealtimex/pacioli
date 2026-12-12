@@ -177,9 +177,10 @@
 # testSgIdentifiers120 and testSgIdentifiersUi120 (#120 SG5, Singapore's UEN and GST registration number); 452
 # with testDistribution105 (#105 105-5, a private foundation's minimum distribution, tools r189);
 # 453 with testForm990pfSummary105 (#105 105-6, the Form 990-PF summary, tools r190).
+# 454 with testGrant105 (#105 105-2a, the Grant record, core r143).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=453
+MIN_SPEC_FILES=454
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

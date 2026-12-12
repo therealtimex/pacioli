@@ -1,0 +1,38 @@
+{
+  "name": "GrantEntry",
+  "label": "Grant entry",
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "commitment",
+          "label": "Commitment"
+        },
+        {
+          "value": "payment",
+          "label": "Payment"
+        },
+        {
+          "value": "reduction",
+          "label": "Reduction"
+        }
+      ]
+    },
+    {
+      "fieldname": "journalEntry",
+      "label": "Journal entry",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "required": true
+    }
+  ],
+  "tableFields": [
+    "kind",
+    "journalEntry"
+  ]
+}

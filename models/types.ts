@@ -26,6 +26,9 @@ export enum ModelNameEnum {
   CooperativeFund = 'CooperativeFund',
   CooperativeMember = 'CooperativeMember',
   CooperativeSettings = 'CooperativeSettings',
+  // #105 105-2a: a private foundation's grants.
+  Grant = 'Grant',
+  GrantEntry = 'GrantEntry',
   DonorRestriction = 'DonorRestriction',
   Currency = 'Currency',
   GetStarted = 'GetStarted',
