@@ -24,7 +24,7 @@ import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 export class SalesInvoice extends Invoice {
   items?: SalesInvoiceItem[];
 
-  async getPosting() {
+  async buildPosting() {
     const exchangeRate = this.exchangeRate ?? 1;
     const posting: LedgerPosting = new LedgerPosting(this, this.fyo);
     // Pacioli (Spike 03 / WP1.1): a return's amounts are negative; it posts

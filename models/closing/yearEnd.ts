@@ -64,11 +64,14 @@ import {
 import {
   netAssetClass,
   reportingPack,
+  US_HOA,
+  US_HOA_ACCOUNTS,
   US_NONPROFIT,
   US_NONPROFIT_ACCOUNTS,
 } from 'models/statements/packWords';
 import type { Money } from 'pesa';
 import { getPeriodLock } from 'models/closing/periodLock';
+import { accountFunds, listFunds, OPERATING } from 'models/fund/funds';
 import { calendarDateString } from 'models/posting/postingContent';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import {
@@ -237,6 +240,8 @@ export interface ClosingPack {
   retained: string | null;
   /** #90: the US nonprofit pack. */
   usNonprofit?: boolean;
+  /** #104 P0: the homeowners' association pack (the result goes to 3100). */
+  usHoa?: boolean;
   /** #90: where restricted income closes (3200), per restriction. */
   withDonorRestrictions?: string | null;
 }
@@ -271,6 +276,18 @@ export async function closingPack(
       usNonprofit: true,
       withDonorRestrictions:
         withTarget && !withTarget.isGroup ? withTarget.name : null,
+    };
+  }
+
+  // #104 P0: the homeowners' association pack closes the year into the
+  // operating fund balance (3100); P1 closes each fund into its own.
+  if ((await reportingPack(fyo)) === US_HOA) {
+    const target = byCode(US_HOA_ACCOUNTS.operatingFundBalance);
+    return {
+      kind: 'generic',
+      summary: null,
+      retained: target && !target.isGroup ? target.name : null,
+      usHoa: true,
     };
   }
 
@@ -515,6 +532,14 @@ export async function planYearEndClosing(
     throw new ClosingError(
       'CLOSING_RETAINED_EARNINGS_REQUIRED',
       `This chart has no account ${US_NONPROFIT_ACCOUNTS.withoutDonorRestrictions} (net assets without donor restrictions), where the year's result goes: add it, or name the account it goes to (retainedEarningsAccount).`,
+      { field: 'retainedEarningsAccount', candidates: [] }
+    );
+  }
+  if (!retained && pack.usHoa) {
+    // #104 P0: the pack's own account, by its number, as the nonprofit's.
+    throw new ClosingError(
+      'CLOSING_RETAINED_EARNINGS_REQUIRED',
+      `This chart has no account ${US_HOA_ACCOUNTS.operatingFundBalance} (operating fund balance), where the year's result goes: add it, or name the account it goes to (retainedEarningsAccount).`,
       { field: 'retainedEarningsAccount', candidates: [] }
     );
   }
@@ -799,6 +824,49 @@ export async function planYearEndClosing(
           credit: money(l.credit),
         })),
       ],
+    });
+  } else if (pack.usHoa && (await listFunds(fyo)).length) {
+    // #104 P1: each fund's income and expense close into its own fund
+    // balance (the operating fund's into the retained account, 3100; the
+    // reserve's into 3200), so the close balances within each fund and
+    // each fund's balance stays its own. One entry.
+    const funds = await listFunds(fyo);
+    const operating = funds.find((f) => f.kind === OPERATING)!;
+    const fundOf = await accountFunds(fyo, operating.name);
+    const target = (fund: string) =>
+      fund === operating.name
+        ? retained
+        : funds.find((f) => f.name === fund)?.balanceAccount ?? null;
+    const byFund = new Map<string, ClosingLine[]>();
+    for (const [account, net] of open) {
+      const fund = fundOf.get(account) ?? operating.name;
+      byFund.set(fund, [...(byFund.get(fund) ?? []), closeLine(account, net)]);
+    }
+    const lines: ClosingLine[] = [];
+    const targets: string[] = [];
+    for (const f of funds) {
+      const own = byFund.get(f.name);
+      if (!own?.length) continue;
+      const to = target(f.name);
+      if (!to)
+        throw new ClosingError(
+          'CLOSING_RETAINED_EARNINGS_REQUIRED',
+          `The ${f.name} has no fund balance account, where its year's result goes: set one on the fund. Nothing was drafted.`,
+          { field: 'toDate', candidates: [] }
+        );
+      const counter = counterLine(to, own);
+      lines.push(
+        ...own,
+        ...(counter.debit.isZero() && counter.credit.isZero() ? [] : [counter])
+      );
+      targets.push(to);
+    }
+    planned.push({
+      purpose: 'all',
+      remark: `Closing the income and expense accounts for ${fromDate}..${toDate} to each fund's balance: ${targets.join(
+        ', '
+      )}`,
+      lines,
     });
   } else {
     const lines = open.map(([account, net]) => closeLine(account, net));

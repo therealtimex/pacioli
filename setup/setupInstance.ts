@@ -32,6 +32,8 @@ import { getDefaultLocations, getDefaultUOMs } from 'utils/defaults';
 import { getCountryCodeFromCountry, getCountryInfo } from 'utils/misc';
 import { CountryInfo } from 'utils/types';
 import { COAPack, CreateCOA, getAccountName } from './createCOA';
+import { seedHoaFunds } from 'models/fund/funds';
+import { US_HOA } from 'models/statements/packWords';
 import {
   ORGANIZATION_TYPE_FIELD,
   PRIVATE_FOUNDATION,
@@ -248,6 +250,8 @@ export async function createAccountRecords(
       pack.reportingPack
     );
   }
+  // #104 P1: a homeowners' association's chart comes with its two funds.
+  if (pack.reportingPack === US_HOA) await seedHoaFunds(fyo);
   if (pack.createBankAccount === false) {
     await createDiscountAccount(fyo);
     await setDefaultAccounts(fyo, pack);

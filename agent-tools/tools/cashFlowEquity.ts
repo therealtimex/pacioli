@@ -263,8 +263,8 @@ export interface CashFlowBasis {
 interface CashFlowHead {
   /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
   title?: string;
-  /** #89: a pack company only: "us-nonprofit". */
-  reportingPack?: 'us-nonprofit';
+  /** #89: a pack company only: "us-nonprofit", or (#104) "us-hoa". */
+  reportingPack?: 'us-nonprofit' | 'us-hoa';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -353,8 +353,8 @@ export interface ChangesInEquityBasis {
 interface ChangesInEquityHead {
   /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
   title?: string;
-  /** #89: a pack company only: "us-nonprofit". */
-  reportingPack?: 'us-nonprofit';
+  /** #89: a pack company only: "us-nonprofit", or (#104) "us-hoa". */
+  reportingPack?: 'us-nonprofit' | 'us-hoa';
   fromDate: string;
   toDate: string;
   currency: string;

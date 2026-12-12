@@ -32,7 +32,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import { reportingPack, US_NONPROFIT } from './packWords';
+import { reportingPack, US_HOA, US_NONPROFIT } from './packWords';
 
 export const CASH_FLOW_SECTIONS = [
   'cash',
@@ -403,6 +403,20 @@ const US_NONPROFIT_EQUITY_BY_NUMBER: Record<string, EquityClass> = {
   '32': eq('otherEquity', 'other'),
 };
 
+/**
+ * #104 P0: the US homeowners' association chart (fixtures/verified/
+ * us-hoa.json), numbered as the nonprofit chart is, plus 14xx reserve
+ * investments (investing). Its equity reads by the nonprofit's rules: the
+ * operating fund balance (31xx) takes the year's result (the retained
+ * earnings column); the reserve fund balance (32xx) is other equity, and
+ * the transfers between funds (39xx), with no rule, are other equity as
+ * the equity root's. P1 reads them by fund.
+ */
+const US_HOA_CASH_FLOW_BY_NUMBER: Record<string, CashFlowClass> = {
+  ...US_NONPROFIT_CASH_FLOW_BY_NUMBER,
+  '14': cf('investing', 'investments'),
+};
+
 /** The line an equity account's movements take in the cash flow statement. */
 export const EQUITY_CASH_FLOW_LINE: Record<EquityMovement, string> = {
   contributions: 'ownerContributions',
@@ -480,7 +494,7 @@ function byLongestPrefix<T>(
   return null;
 }
 
-export type ChartRules = 'TT133' | 'Standard' | 'US-Nonprofit';
+export type ChartRules = 'TT133' | 'Standard' | 'US-Nonprofit' | 'US-HOA';
 
 export interface Classification {
   accounts: Map<string, AccountClassification>;
@@ -511,14 +525,17 @@ export async function loadClassification(fyo: Fyo): Promise<Classification> {
   const byName = new Map(accounts.map((a) => [a.name, a]));
   const tt133 = isTT133(accounts);
   // #89: the pack stored at setup, not a guess from the accounts.
+  const pack = await reportingPack(fyo);
   const chart: ChartRules =
-    (await reportingPack(fyo)) === US_NONPROFIT
+    pack === US_NONPROFIT
       ? 'US-Nonprofit'
+      : pack === US_HOA
+      ? 'US-HOA'
       : tt133
       ? 'TT133'
       : 'Standard';
   const equityRule = (n: AccountInfo) =>
-    chart === 'US-Nonprofit'
+    chart === 'US-Nonprofit' || chart === 'US-HOA'
       ? byLongestPrefix(US_NONPROFIT_EQUITY_BY_NUMBER, n.accountNumber)
       : chart === 'TT133'
       ? byLongestPrefix(EQUITY_BY_NUMBER, n.accountNumber)
@@ -526,6 +543,8 @@ export async function loadClassification(fyo: Fyo): Promise<Classification> {
   const cashFlowRule = (n: AccountInfo) =>
     chart === 'US-Nonprofit'
       ? byLongestPrefix(US_NONPROFIT_CASH_FLOW_BY_NUMBER, n.accountNumber)
+      : chart === 'US-HOA'
+      ? byLongestPrefix(US_HOA_CASH_FLOW_BY_NUMBER, n.accountNumber)
       : chart === 'TT133'
       ? byLongestPrefix(CASH_FLOW_BY_NUMBER, n.accountNumber)
       : CASH_FLOW_BY_NAME[n.name];
