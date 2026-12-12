@@ -157,7 +157,8 @@
 # testRefusalCodes222 (codes for the sales-invoice line refusals, agent r222); 431 with
 # testVnNotVnd175 (#111 P0, returns refuse books not in VND, core2 r175); 432 with
 # testFoundation105 (#105-1, the private-foundation type, tools r181); 433 with
-# testVnTranslate176 (#111 P1, B01/B02-DN in VND from USD books, core2 r176b).
+# testVnTranslate176 (#111 P1, B01/B02-DN in VND from USD books, core2 r176b); 434 with
+# testExcise105 (#105-4, a private foundation's excise tax, tools r183).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
 MIN_SPEC_FILES=434

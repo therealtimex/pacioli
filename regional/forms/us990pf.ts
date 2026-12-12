@@ -295,7 +295,7 @@ export function excisePreview(input: ExciseInput): ExcisePreview {
           )}.`
       : `${paidIn} Of that, ${money(
           settled
-        )} settled what 2600 owed at the start of the year, ${prior}'s tax; estimated tax paid for ${year}: ${money(
+        )} settled ${prior}'s tax, which 2600 - Excise tax payable held at the start of the year; estimated tax paid for ${year}: ${money(
           estimated
         )}. ${
           estimated > tax
