@@ -3465,6 +3465,9 @@ export default language({
     'ce.movementKind.distributions': 'Wypłaty',
     'ce.movementKind.others': 'Pozostałe',
     'forms.title': 'Formularze ustawowe',
+    'forms.none.title': 'Brak formularzy ustawowych dla tej firmy',
+    'forms.none.what':
+      'Pacioli ma formularze ustawowe dla firm w Wietnamie i Indiach oraz wiersze Form 990 dla amerykańskiej organizacji non-profit. Zestawienie obrotów i sald, Rachunek zysków i strat oraz Bilans znajdziesz w Raportach.',
     'forms.choose': 'Formularz',
     'forms.notApplies': 'nie dla tej firmy',
     // core2 r135 (issue 110): the interim statements.
@@ -3568,6 +3571,9 @@ export default language({
     'forms.coverage.oneSided': 'Konta ujęte tylko po jednej stronie: {count}',
     'forms.coverage.leftOut': 'Kwoty pominięte w formularzu: {count}',
     'tax.title': 'Szablony podatków',
+    'tax.none.title': 'Nie ma jeszcze szablonów podatków',
+    'tax.none.what':
+      'Szablon podatku wskazuje konto i stawkę podatku, aby pozycje faktur mogły go naliczać. Aby dodać szablon, poproś swojego agenta: podaj podatek, jego stawkę i konto, na które trafia.',
     'tax.intro':
       'Szablony podatków podawane w pozycjach faktur: konto i stawka każdego wiersza, gdzie szablon jest używany, i jego zmiany. Tutaj tylko do odczytu.',
     'tax.total': 'Razem {rate}',

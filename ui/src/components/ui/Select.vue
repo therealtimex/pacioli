@@ -38,4 +38,8 @@ const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>();
   outline: none;
   box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
 }
+/* Task u126 (Product/UX SG4 S4-2): marked invalid as Input is. */
+.ui-select[aria-invalid='true'] {
+  border-color: var(--color-status-danger-border);
+}
 </style>

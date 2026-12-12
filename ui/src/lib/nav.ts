@@ -85,8 +85,15 @@ export interface Group extends Link {
 /**
  * ui r149: whether Statutory forms has a form for this company: not for a
  * household business, unless an earlier type had DNN forms.
+ * Task u126 (issue 126): only a country with forms of its own (regional/
+ * forms: Vietnam, India; the United States' Form 990 lines for a company on
+ * the nonprofit pack). A country not known yet: offered, as before.
  */
 export function formsOffered(): boolean {
+  const country = session.companyView?.country;
+  if (country && !isVietnam(country) && !isIndia(country)) {
+    return isUs(country) && keepsRestrictions(session.companyView);
+  }
   if (!isHousehold(session.companyView)) return true;
   return typesFor(session.company?.id)?.dnnForms === true;
 }

@@ -3358,6 +3358,9 @@ export default language({
     'ce.movementKind.distributions': 'Distributions',
     'ce.movementKind.others': 'Other',
     'forms.title': 'Statutory forms',
+    'forms.none.title': 'No statutory forms for this company',
+    'forms.none.what':
+      'Pacioli has statutory forms for companies in Vietnam and India, and Form 990 lines for a US nonprofit. Your Trial balance, Profit & loss and Balance sheet are under Reports.',
     'forms.choose': 'Form',
     'forms.notApplies': 'not for this company',
     // core2 r135 (issue 110): the interim statements.
@@ -3461,6 +3464,9 @@ export default language({
     'forms.coverage.oneSided': 'Accounts taken on one side only: {count}',
     'forms.coverage.leftOut': 'Figures left out of the form: {count}',
     'tax.title': 'Tax templates',
+    'tax.none.title': 'No tax templates yet',
+    'tax.none.what':
+      'A tax template names a tax’s account and rate, so invoice lines can charge it. To add one, ask your agent: say the tax, its rate and the account it goes to.',
     'tax.intro':
       "The tax templates invoice lines name: each row's account and rate, where a template is used, and its changes. Read-only here.",
     'tax.total': 'Total {rate}',

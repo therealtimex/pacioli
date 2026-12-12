@@ -259,6 +259,16 @@ async function save() {
   }
 }
 
+/**
+ * Task u126 (Product/UX SG4 S4-1): a line's tax changed: its tax refusal is
+ * cleared (it was red until the next Save, even after "No tax").
+ */
+function setTax(i: number, value: string) {
+  form.value.items[i].tax = value;
+  const field = `items[${i}].tax`;
+  if (issueAt(field)) issues.value = issues.value.filter((x) => x.field !== field);
+}
+
 function startAnother() {
   form.value = newInvoiceForm(today);
   issues.value = [];
@@ -431,14 +441,18 @@ function startAnother() {
                 >{{ issueText(issueAt(`items[${i}].rate`)) }}</FieldError
               >
             </div>
-            <div class="space-y-1" :data-field="`items[${i}].tax`">
+            <div
+              class="space-y-1 draft-line-tax"
+              :data-field="`items[${i}].tax`"
+            >
               <Label :for="`inv-tax-${i}`">{{ t('draft.col.tax') }}</Label>
               <Select
                 :id="`inv-tax-${i}`"
-                v-model="l.tax"
+                :model-value="l.tax"
                 class="w-full"
                 :aria-invalid="Boolean(issueAt(`items[${i}].tax`))"
                 data-test="inv-tax"
+                @update:model-value="setTax(i, $event)"
               >
                 <option value="">{{ t('draft.noTax') }}</option>
                 <option v-for="x in taxes" :key="x" :value="x">{{
@@ -449,17 +463,6 @@ function startAnother() {
                 v-if="issueAt(`items[${i}].tax`)"
                 :field="`items[${i}].tax`"
                 >{{ issueText(issueAt(`items[${i}].tax`)) }}</FieldError
-              >
-            </div>
-            <div class="draft-line-remove">
-              <Button
-                v-if="form.items.length > 1"
-                variant="ghost"
-                size="sm"
-                :aria-label="t('draft.removeLine', { n: i + 1 })"
-                data-test="inv-remove"
-                @click="removeLine(i)"
-                >×</Button
               >
             </div>
             <div
@@ -475,6 +478,19 @@ function startAnother() {
                 maxlength="2000"
                 data-test="inv-desc"
               />
+            </div>
+            <!-- Task u126 (Product/UX SG4 S3-1): × after Description, so Tab
+                 goes item, quantity, price, tax, description, ×. -->
+            <div class="draft-line-remove">
+              <Button
+                v-if="form.items.length > 1"
+                variant="ghost"
+                size="sm"
+                :aria-label="t('draft.removeLine', { n: i + 1 })"
+                data-test="inv-remove"
+                @click="removeLine(i)"
+                >×</Button
+              >
             </div>
             <LineDimensionPicker
               v-model:cost-center="l.costCenter"
@@ -495,7 +511,7 @@ function startAnother() {
             />
             <div
               v-if="lineIssues(i).length"
-              class="draft-line-issues"
+              class="draft-line-issues draft-line-span"
               :data-field="`items[${i}]`"
               tabindex="-1"
               data-test="inv-line-issues"
@@ -556,15 +572,30 @@ function startAnother() {
 </template>
 
 <style>
-/* An invoice line: item, quantity, rate, tax and remove in a row from
-   640 px, the description under them; stacked below 640 px. */
+/* An invoice line, stacked below 640 px. From 640 px (task u126, Product/UX
+   SG4 S3-1): item, quantity, price and × in a row; tax beside the
+   description under them; pickers and issues the whole width. Two classes,
+   so these columns beat the journal entry's .draft-line (which comes later
+   in the built CSS and gave Tax 99 px). */
 @media (min-width: 640px) {
-  .draft-line-invoice {
+  .draft-line.draft-line-invoice {
     grid-template-columns:
-      minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 2fr)
+      minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.5fr)
       auto;
   }
-  .draft-line-invoice .draft-line-wide {
+  .draft-line-invoice > .draft-line-tax {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .draft-line-invoice > .draft-line-wide {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .draft-line-invoice > .draft-line-remove {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .draft-line-invoice > .draft-line-span {
     grid-column: 1 / -1;
   }
 }

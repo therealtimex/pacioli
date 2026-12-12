@@ -3321,6 +3321,9 @@ export default language({
     'ce.movementKind.distributions': 'Phân phối',
     'ce.movementKind.others': 'Khác',
     'forms.title': 'Mẫu báo cáo theo quy định',
+    'forms.none.title': 'Không có mẫu báo cáo theo quy định cho công ty này',
+    'forms.none.what':
+      'Pacioli có mẫu báo cáo theo quy định cho công ty ở Việt Nam và Ấn Độ, và các dòng Form 990 cho tổ chức phi lợi nhuận ở Mỹ. Cân đối phát sinh, Kết quả kinh doanh và Bảng cân đối của bạn nằm trong mục Báo cáo.',
     'forms.choose': 'Mẫu báo cáo',
     'forms.notApplies': 'không áp dụng cho công ty này',
     // core2 r135 (issue 110): the interim statements.
@@ -3424,6 +3427,9 @@ export default language({
     'forms.coverage.oneSided': 'Tài khoản chỉ được lấy một phía: {count}',
     'forms.coverage.leftOut': 'Số liệu không được đưa vào mẫu: {count}',
     'tax.title': 'Mẫu thuế',
+    'tax.none.title': 'Chưa có mẫu thuế nào',
+    'tax.none.what':
+      'Mẫu thuế ghi tài khoản và thuế suất của một loại thuế, để dòng hóa đơn tính được thuế đó. Để thêm, hãy nhờ trợ lý của bạn: cho biết loại thuế, thuế suất và tài khoản ghi nhận.',
     'tax.intro':
       'Các mẫu thuế dùng trên dòng hóa đơn: tài khoản và thuế suất từng dòng, nơi sử dụng và lịch sử thay đổi. Ở đây chỉ để xem.',
     'tax.total': 'Tổng {rate}',
