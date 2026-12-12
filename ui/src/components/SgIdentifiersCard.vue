@@ -27,8 +27,13 @@ const props = defineProps<{
   settings: SgIdentifiers;
   /** The owner's sign-in: the form; anyone else reads. */
   owner: boolean;
+  /**
+   * After a save, the page reads the settings again; true when that read
+   * worked. The card waits for it, so a new warning is focused only once it
+   * shows, and never later (verifier S3 on the sweep).
+   */
+  reload?: () => Promise<boolean>;
 }>();
-const emit = defineEmits<{ (e: 'saved'): void }>();
 
 type Field = 'uen' | 'gstRegistrationNumber';
 const FIELDS: Field[] = ['uen', 'gstRegistrationNumber'];
@@ -60,23 +65,9 @@ fill(props.settings);
 // the core stored (uppercased, without dashes).
 watch(
   () => props.settings,
-  (s) => {
-    fill(s);
-    const pending = focusOnRead;
-    focusOnRead = null;
-    if (pending && activeNow() === pending.from) void focus(pending.id);
-  }
+  (s) => fill(s)
 );
 
-/**
- * A new warning shows once the page has read the settings again (after
- * `saved`): focus goes to it then, but only while focus is where the save
- * left it. If that read failed and the owner moved on, a later read (another
- * card's save) doesn't pull focus back here (verifier SG5 S4).
- */
-let focusOnRead: { id: string; from: unknown } | null = null;
-const activeNow = (): unknown =>
-  typeof document === 'undefined' ? null : document.activeElement;
 const reason = ref('');
 const tried = ref(false);
 const sending = ref(false);
@@ -102,8 +93,6 @@ async function save() {
   tried.value = true;
   error.value = '';
   notice.value = '';
-  // A focus still pending from an earlier save whose read failed is dropped.
-  focusOnRead = null;
   if (!reason.value.trim()) return focus('sg-ids-reason');
   sending.value = true;
   // What was stored before this save: a warning is new only at a field
@@ -131,16 +120,18 @@ async function save() {
     const fresh = (req?.warnings ?? []).find(
       (w) => req?.changed && req[w.field] !== before[w.field]
     );
+    // The page reads the settings again, and the card waits for it: the new
+    // warning shows only then. If that read fails, the warning can't show,
+    // so "Saved." says the save happened (the page says the read failed).
+    const read = props.reload ? await props.reload() : false;
     // Product/UX S4 (as-built words): "Saved." names its record.
     notice.value = !req?.changed
       ? t('sgIds.unchanged')
-      : fresh
+      : fresh && read
       ? ''
       : t('sgIds.saved', { id: req.actionId ?? '' });
-    if (fresh)
-      focusOnRead = { id: `${ID[fresh.field]}-warning`, from: activeNow() };
-    emit('saved');
     if (notice.value) await focus('sg-ids-notice');
+    else if (fresh) await focus(`${ID[fresh.field]}-warning`);
   } catch (err) {
     error.value = handleError(err);
     await focus('sg-ids-error');

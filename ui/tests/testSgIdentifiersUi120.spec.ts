@@ -443,29 +443,33 @@ test('#120 SG5 3b: a refusal is said in words, focused, and nothing else changes
   t.end();
 });
 
-test('#120 SG5 3c: a focus pending from a save whose read failed is dropped: a later read once the owner moved on, and the next save (verifier SG5 S4)', async (t) => {
+test('#120 SG5 3c: the card waits for the page’s read: if it fails, “Saved.” says so and nothing is focused later, even by another card’s read (verifier S3 on the sweep)', async (t) => {
   signIn('en');
   const T = tr('en');
   const s = server({ ids: EMPTY });
   const page = await settingsPage(s.mocks);
   const f = recordFocus();
   f.at.page = page;
-  const g = globalThis as Any;
   const warned = () => f.calls.filter((c) => c === '#sg-ids-uen-warning').length;
   try {
     // A save whose warning is new; the page's read after it fails.
-    g.document.activeElement = 'sg-ids-save';
     fill(page.one('sg-ids-uen'), '1234');
     fill(page.one('sg-ids-reason'), 'Synthetic: a short UEN');
     s.ctl.failReads = 1;
     await submit(page, 'sg-ids-form');
     t.deepEqual(
-      [s.sent.length, page.byTest('sg-ids-warning').length, warned()],
-      [1, 0, 0],
-      'saved; the read failed: no warning shown, focus not moved'
+      [
+        s.sent.length,
+        page.byTest('sg-ids-warning').length,
+        flat(page.one('sg-ids-notice')),
+        f.calls.at(-1),
+        warned(),
+      ],
+      [1, 0, T('sgIds.saved').replace('{id}', 'APA-0120'), '#sg-ids-notice', 0],
+      'saved; the read failed: no warning to show, so “Saved.” has the focus'
     );
-    // The owner moves on: another card's save reads the settings again.
-    g.document.activeElement = 'threshold-amount';
+    // Another card's save reads the settings again: the warning shows, and
+    // focus stays where that save put it.
     fill(page.one('threshold-amount'), '500');
     fill(page.one('threshold-reason'), 'Synthetic: a threshold');
     await page.click('threshold-set');
@@ -474,28 +478,9 @@ test('#120 SG5 3c: a focus pending from a save whose read failed is dropped: a l
     t.deepEqual(
       [s.sent.at(-1)?.purchaseOrderApprovalAbove, page.byTest('sg-ids-warning').length, warned()],
       ['500', 1, 0],
-      'the threshold saved and the page read again: the warning shows, focus stays where the owner is'
-    );
-    // Again: a save whose read fails, then the next save of this card, as it
-    // was (nothing changed): its notice has the focus, not the old warning.
-    g.document.activeElement = 'sg-ids-save';
-    fill(page.one('sg-ids-uen'), '201888888A');
-    fill(page.one('sg-ids-reason'), 'Synthetic: the right UEN');
-    await submit(page, 'sg-ids-form');
-    fill(page.one('sg-ids-uen'), '1234');
-    fill(page.one('sg-ids-reason'), 'Synthetic: a short UEN again');
-    s.ctl.failReads = 1;
-    await submit(page, 'sg-ids-form');
-    const before = warned();
-    fill(page.one('sg-ids-reason'), 'Synthetic: as it was');
-    await submit(page, 'sg-ids-form');
-    t.deepEqual(
-      [flat(page.one('sg-ids-notice')), f.calls.at(-1), warned() - before],
-      [T('sgIds.unchanged'), '#sg-ids-notice', 0],
-      'the next save: “Nothing changed”, focused; the old pending focus dropped'
+      'the threshold saved and the page read again: the warning shows, never focused'
     );
   } finally {
-    delete g.document.activeElement;
     f.restore();
     page.unmount();
   }

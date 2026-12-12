@@ -549,6 +549,14 @@ async function load() {
     loading.value = false;
   }
 }
+/**
+ * issue 120 SG5: the read a card waits for after its save, and whether it
+ * worked (the page's error says when it didn't).
+ */
+async function reloadSettings(): Promise<boolean> {
+  await load();
+  return !error.value;
+}
 onMounted(async () => {
   await load();
   if (route?.query.focus === 'zone') await focusZone();
@@ -1843,7 +1851,7 @@ function zoneChange(a: ApproverAction): string {
       <SgIdentifiersCard
         :settings="sgIds"
         :owner="isOwnerSignIn()"
-        @saved="load"
+        :reload="reloadSettings"
       />
     </Card>
 
