@@ -1272,6 +1272,9 @@ const citReturnQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
   rate: s.optional(s.string({ max: 6 })),
   nonDeductibleAccounts: s.optional(s.string({ max: 1000 })),
+  // #111 P3 (core2 r184): the interest cap's accounts, comma-separated.
+  interestAccounts: s.optional(s.string({ max: 1000 })),
+  interestIncomeAccounts: s.optional(s.string({ max: 1000 })),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1.'),
   citAccount: s.optional(s.string({ max: 40 })),
   fctPayments: fctPaymentsParam,
@@ -2671,10 +2674,14 @@ const ROUTES: Record<
     );
     if (!/^\d{4}$/.test(q.year))
       throw validationError([{ field: 'year', message: 'must be YYYY' }]);
-    const accounts = q.nonDeductibleAccounts
-      ?.split(',')
-      .map((a) => a.trim())
-      .filter(Boolean);
+    const codes = (v?: string) => {
+      const list = v
+        ?.split(',')
+        .map((a) => a.trim())
+        .filter(Boolean);
+      return list?.length ? list : undefined;
+    };
+    const accounts = codes(q.nonDeductibleAccounts);
     return {
       citReturn: await read(
         fyo,
@@ -2682,7 +2689,9 @@ const ROUTES: Record<
         defined({
           ...q,
           year: Number(q.year),
-          nonDeductibleAccounts: accounts?.length ? accounts : undefined,
+          nonDeductibleAccounts: accounts,
+          interestAccounts: codes(q.interestAccounts),
+          interestIncomeAccounts: codes(q.interestIncomeAccounts),
           fctPayments: listParam(q.fctPayments),
         })
       ),
