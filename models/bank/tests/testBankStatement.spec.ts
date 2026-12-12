@@ -136,6 +136,52 @@ test('setup', async (t) => {
   t.ok(bank && expense, `bank ${bank}, expense ${expense}`);
 });
 
+test('bank CSV: a mapped header must identify exactly one column', (t) => {
+  const csv =
+    'Date,Amount, amount ,Text,AMOUNT, text\n2026-01-10,100,-100,A,10,B';
+  const mapping = { date: 'date', amount: ' AmOuNt ' };
+  t.throws(
+    () => parseBankCsv(csv, mapping),
+    /"AmOuNt".*columns 2, 3, 5.*index/i,
+    'all matching column numbers are listed before a sign can be guessed'
+  );
+  t.throws(
+    () => parseBankCsv(csv, { ...mapping, amount: 2, description: 'Text' }),
+    /"Text".*columns 4, 6/i,
+    'a duplicated description can also change line identity'
+  );
+  t.throws(
+    () =>
+      parseBankCsv('D,d,in,out\n2026-01-10,2026-01-11,1,', {
+        date: 'd',
+        moneyIn: 'in',
+        moneyOut: 'out',
+      }),
+    /"d".*columns 1, 2/i,
+    'ambiguous dates are refused on split layouts'
+  );
+  t.equal(
+    parseBankCsv(csv, { ...mapping, amount: 2 })[0].amount,
+    '-100',
+    'an explicit zero-based index chooses the intended amount'
+  );
+  const [line] = parseBankCsv('D,A,note,NOTE\n2026-01-10,10,A,B', {
+    date: 'D',
+    amount: 'A',
+  });
+  t.equal(line.amount, '10', 'unused duplicate headers stay valid');
+  t.equal(
+    parseBankCsv('2026-01-10,10,10', {
+      date: 0,
+      amount: 1,
+      hasHeader: false,
+    })[0].amount,
+    '10',
+    'headerless input uses indexes'
+  );
+  t.end();
+});
+
 test('csv: quotes, CRLF, BOM, delimiters, formats', (t) => {
   t.deepEqual(
     parseCsv('﻿a,"b, ""c""",d\r\n1,2,3\n'),

@@ -164,8 +164,9 @@ export function parseBankCsv(
       return column;
     }
 
-    const i = header.indexOf(column.trim().toLowerCase());
-    if (i === -1) {
+    const key = column.trim().toLowerCase();
+    const matches = header.flatMap((h, i) => (h === key ? [i] : []));
+    if (!matches.length) {
       throw new ValidationError(
         `CSV mapping: no column "${column}" for ${name} (columns: ${header.join(
           ', '
@@ -173,7 +174,14 @@ export function parseBankCsv(
       );
     }
 
-    return i;
+    if (matches.length > 1) {
+      const positions = matches.map((i) => i + 1).join(', ');
+      throw new ValidationError(
+        `CSV mapping: "${column.trim()}" matches columns ${positions}. Rename the duplicate headers or choose a column by index (first column = 0). Các cột ${positions} có cùng tiêu đề. Hãy đổi tên các cột trùng nhau hoặc chọn theo chỉ số (cột đầu tiên là 0).`
+      );
+    }
+
+    return matches[0];
   };
 
   const columns = {
