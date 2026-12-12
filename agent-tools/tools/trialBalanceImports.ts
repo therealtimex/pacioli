@@ -137,7 +137,6 @@ async function loadTrialBalance(
 
 const fileReport = (tb: LoadedTb) => ({
   rows: tb.parsed.rows.length,
-  badRows: tb.parsed.badRows,
   rollupProblems: tb.hierarchy.rollupProblems,
 });
 

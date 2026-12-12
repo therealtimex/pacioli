@@ -610,8 +610,11 @@ test('ui r162 2: the card only with `partners`; today, who left, the changes in 
         `${lang}: Withdraw on the latest only`
       );
       const notes = page.one('partners-notes')!;
+      // Task u126 (Product/UX u126 B-S3-4): shares changed, so the
+      // allocation section says the split; its bullet goes.
       t.ok(
-        flat(notes).includes(NOTES.split) &&
+        flat(notes).includes(NOTES.accounts) &&
+          !flat(notes).includes(NOTES.split) &&
           (notes.children ?? []).some(
             (x: TestNode) => x.tag === 'ul' && x.props.lang === 'en'
           ),
@@ -1026,8 +1029,9 @@ test('ui r162 6: withdraw the latest change, with a reason; the notice', async (
 test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no plural-category names', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('partners.'));
-  // ui r165: 8 more (core r123's change lines and the capital rule).
-  t.equal(keys.length, 59, '59 words');
+  // ui r165: 8 more (core r123's change lines and the capital rule); task
+  // u126: 27 more (the allocation method, partners.alloc.*).
+  t.equal(keys.length, 86, '86 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1269,6 +1273,43 @@ test('ui r162 8b: a difference the server gives signed is said unsigned, by its 
     );
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('task p123 (issue 123): a K-1 box the server leaves to the preparer shows the badge, not an amount', async (t) => {
+  for (const lang of ['en', 'vi'] as const) {
+    const m = words(lang);
+    const [first, ...rest] = FORM_1065_HARBOR.k1;
+    const page = await page1065(
+      () => ({
+        form1065: {
+          ...FORM_1065_HARBOR,
+          k1: [
+            {
+              ...first,
+              boxes: first.boxes.map((b) =>
+                b.box === '1' ? { ...b, amount: null } : b
+              ),
+            },
+            ...rest,
+          ],
+        },
+      }),
+      lang
+    );
+    try {
+      const box = allNodes(page.one('form-1065-k1')!).find(
+        (n) => n.props['data-box'] === '1'
+      );
+      t.ok(
+        flat(box).endsWith(m['scheduleC.listed']),
+        `${lang}: box 1 says ${m['scheduleC.listed']}`
+      );
+      t.notOk(/\d,\d{3}\.\d{2}|0\.00/.test(flat(box)), `${lang}: no amount`);
+    } finally {
+      page.unmount();
+    }
   }
   t.end();
 });
@@ -1519,7 +1560,8 @@ test('ui r162 12: the Form 1065 words in en, vi and pl, with the same placeholde
     ...Object.keys(en).filter((k) => k.startsWith('f1065.')),
     'nav.form1065',
   ];
-  t.equal(keys.length, 88, '88 words (77, and r162b’s 11)');
+  // Task u126: 3 more (the year's split, f1065.alloc.*).
+  t.equal(keys.length, 91, '91 words (77, r162b’s 11, task u126’s 3)');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);

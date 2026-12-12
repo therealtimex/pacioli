@@ -17,6 +17,7 @@ import type { StockLine } from './stock';
 import type { CloseApproval, OtherEntry, VnCloseFacts } from './vnClose';
 import type { DistributionCheck } from './distributionChecks';
 import type { VatWrongSideMark } from './vatSide';
+import type { DistributionStale } from '../../../agent-tools/viewTypes';
 import type {
   DocumentFacts,
   Overview,
@@ -240,6 +241,11 @@ export interface Batch {
     closingStale?: ClosingStale;
     /** #86 S3-5: the same, as facts worded per language (driftWords). */
     pricingDriftFacts?: DriftFact[];
+    /**
+     * task g113 (d113 FU 3): with status `distribution out of date`, a
+     * cooperative's income distribution posting would refuse, as facts.
+     */
+    distributionStale?: Approval['distributionStale'];
   }[];
   items?: BatchItem[];
   lapsed?: Lapse | null;
@@ -341,6 +347,17 @@ export interface Approval {
    * the code and the server's English clause ("since it was drafted, …").
    */
   closingStale?: ClosingStale;
+  /**
+   * task d113 (issue 113 C7): a cooperative's income distribution draft
+   * that posting would refuse (DISTRIBUTION_STALE), as facts; shown only,
+   * as a year-end close out of date (lib/incomeDistribution).
+   */
+  /** replacedBy (Product/UX d113-2 S3-1): the year's newer draft that
+   * matches the books now, and its open approval. */
+  distributionStale?: DistributionStale & {
+    fiscalYear: string;
+    replacedBy?: { entry: string; approvalId: string | null };
+  };
   /**
    * core2 r183: an older Vietnamese draft on the other side's VAT template
    * (lib/vatSide.ts): approving is refused; the status stays as it was.
@@ -552,6 +569,7 @@ export function signedPostingState(
     | 'current'
     | 'pricingDrift'
     | 'closingStale'
+    | 'distributionStale'
   >
 ):
   | 'none'
@@ -559,6 +577,7 @@ export function signedPostingState(
   | 'differs'
   | 'pricing'
   | 'closing'
+  | 'distribution'
   | 'same'
   | 'signed' {
   // A cancel reverses what posted; #53's confirm posts nothing.
@@ -569,6 +588,8 @@ export function signedPostingState(
   if (a.pricingDrift?.length) return 'pricing';
   // core r125 (issue 118): nor for a year-end close gone out of date.
   if (a.closingStale) return 'closing';
+  // task d113: nor for an income distribution gone out of date.
+  if (a.distributionStale) return 'distribution';
   // The server compares only a current, unposted draft's posting.
   return a.postingChecked &&
     !a.posted &&
@@ -787,13 +808,15 @@ export const approvalOutOfDate = (
     Approval,
     | 'effectiveStatus'
     | 'closingStale'
+    | 'distributionStale'
     | 'current'
     | 'postsDifferently'
     | 'pricingDrift'
   >
 ) =>
   a.effectiveStatus === 'stale' &&
-  !!a.closingStale &&
+  // task d113: an income distribution out of date is out of date too.
+  (!!a.closingStale || !!a.distributionStale) &&
   a.current !== false &&
   !a.postsDifferently &&
   !a.pricingDrift?.length;
@@ -836,6 +859,10 @@ export function approvalApproveBlockers(a: Approval): string[] {
     out.push('block.pricingDrift');
   // core r125 (issue 118): approving is refused while the close is out of date.
   if (a.status === 'pending' && a.closingStale) out.push('block.closingStale');
+  // task d113: nor while an income distribution draft is out of date (the
+  // page holds Approve back; posting refuses it anyway).
+  if (a.status === 'pending' && a.distributionStale)
+    out.push('block.distributionStale');
   // core2 r183: approving is refused while a line is on the other side.
   if (a.status === 'pending' && a.vatWrongSide) out.push('block.vatWrongSide');
   if (a.status === 'pending' && a.postsToDisabled?.length)
@@ -1266,6 +1293,10 @@ export function documentView(
     field('field.party', c.party);
     field('field.currency', c.currency);
     field('field.exchangeRate', c.exchangeRate);
+    // task k113 (issue 113 C7, c113 FU 12): a cooperative's invoice, with a
+    // member or with others (in the posting content only when set, so what
+    // is approved).
+    field('field.memberTransaction', c.memberTransaction);
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     // #52 (India): an export, and (the document view only, not signed
     // content) its shipping bill: number|date|port, or none recorded yet.

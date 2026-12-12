@@ -51,7 +51,7 @@ import {
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import { resolveAccountRef } from '../imports/accounts';
-import { ledgerDateToISO } from '../money';
+import { storedCalendarDate } from 'utils/dates';
 import { shareholderPayrollCodes } from '../sCorpFigures';
 import { S_CORP, sCorpFromOnOrAfter, typeWords } from '../shareholding';
 import { InferShape, s, writeFields } from '../spec';
@@ -435,7 +435,9 @@ export async function distributionChecksOfEntry(
         l.party
     );
     if (lines.length !== 1) return null;
-    const date = ledgerDateToISO(doc.date) ?? '';
+    // task w1212 (k113 follow-up 6): the entry's calendar day as stored or
+    // held (fyo: local midnight), never via toISOString.
+    const date = storedCalendarDate(doc.date as Date | string | null) ?? '';
     if (!date || (await organizationTypeOn(fyo, date)) !== S_CORP) return null;
     const l = lines[0];
     const debit = u((l.debit as { float?: number } | null)?.float ?? l.debit);

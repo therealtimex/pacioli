@@ -57,6 +57,7 @@ import {
   type SElectionFrom,
   type SCorpStatedFigures,
   type PartnersSettings,
+  type CooperativeSettings,
   type ShareholdingSettings,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
@@ -64,6 +65,7 @@ import { isOwnerSignIn, session, t } from '../lib/session';
 import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
 import SCorpCard from '../components/SCorpCard.vue';
 import PartnersCard from '../components/PartnersCard.vue';
+import CoopCharterCard from '../components/CoopCharterCard.vue';
 import CardClearingCard from '../components/CardClearingCard.vue';
 import AssociationCard from '../components/AssociationCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
@@ -201,6 +203,11 @@ const sCorpFigures = ref<SCorpStatedFigures | null>(null);
  * sends them (a partnership today, or one with partner rows): no card.
  */
 const partners = ref<PartnersSettings | null>(null);
+/**
+ * task k113 (issue 113 C7): a cooperative's charter and members; null
+ * unless the server sends them (a cooperative, or one with rows): no cards.
+ */
+const cooperative = ref<CooperativeSettings | null>(null);
 /**
  * ui r158 (issue 114, agent r205): a Vietnamese company's e-invoice template
  * and series; null outside Vietnam (no card).
@@ -541,6 +548,7 @@ async function load() {
     shareholding.value = s.settings.shareholding ?? null;
     sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
     partners.value = s.settings.partners ?? null;
+    cooperative.value = s.settings.cooperative ?? null;
     einvoice.value = s.settings.einvoice ?? null;
     association.value = s.settings.association ?? null;
     sgIds.value = s.settings.sgIdentifiers ?? null;
@@ -572,6 +580,26 @@ onMounted(async () => {
   if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
   if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
   if (route?.query.focus === 'partners') await focusPartners();
+  // task u126: the Form 1065 page's link to the allocation method.
+  if (route?.query.focus === 'partners-allocation') {
+    await nextTick();
+    document
+      .querySelector<HTMLElement>('[data-test=partners-alloc]')
+      ?.scrollIntoView?.({ block: 'start' });
+    if (!(await focusAfter('#partners-alloc-year')))
+      await focusAfter('#partners-allocation');
+  }
+  if (route?.query.focus === 'gst-number') await focusGstNumber();
+  if (route?.query.focus === 'coop-charter') await focusCoopCharter();
+  // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
+  if (route?.query.focus === 'late-fee') {
+    await nextTick();
+    document
+      .querySelector<HTMLElement>('[data-test=late-fee]')
+      ?.scrollIntoView?.({ block: 'start' });
+    if (!(await focusAfter('#late-fee-grace')))
+      await focusAfter('#late-fee-rule');
+  }
   if (route?.query.focus === 'association') {
     await nextTick();
     document
@@ -637,6 +665,31 @@ async function focusPartners() {
     .querySelector<HTMLElement>('[data-test=partners-card]')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#partners-open-record');
+}
+/**
+ * issue 120 SG7: the GST F5 return's "Add the GST registration number"
+ * link: the UEN and GST card in view, focus on its GST number field (the
+ * owner's form).
+ */
+async function focusGstNumber() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=sg-ids-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#sg-ids-gst');
+}
+/**
+ * task k113 (Product/UX Q1): links to the cooperative's charter: the card
+ * in view, focus on Record (the owner) or on the charter's heading.
+ */
+async function focusCoopCharter() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=coop-charter-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter(
+    isOwnerSignIn() ? '#coop-charter-open' : '#coop-charter-heading'
+  );
 }
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {
@@ -1836,8 +1889,33 @@ function zoneChange(a: ApproverAction): string {
       data-test="partners-card"
     >
       <h2 class="font-semibold text-lg">{{ t('partners.title') }}</h2>
+      <!-- task u126 (Product/UX u126 Q1): ?focus=partners-allocation&year=
+           opens the allocation method's form on that year. -->
       <PartnersCard
         :partners="partners"
+        :owner="isOwnerSignIn()"
+        :open-alloc-year="
+          route?.query.focus === 'partners-allocation'
+            ? String(route.query.year ?? '')
+            : undefined
+        "
+        @saved="load"
+      />
+    </Card>
+
+    <!-- task k113 (issue 113 C7; Product/UX Q1): a cooperative's one card,
+         its charter; the members are on their own page (S2-1). -->
+    <Card
+      v-if="current !== null && cooperative"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="coop-charter-card"
+    >
+      <h2 class="font-semibold text-lg">{{ t('coop.card.title') }}</h2>
+      <Alert tone="warn" data-test="coop-preview">{{
+        t('coop.preview')
+      }}</Alert>
+      <CoopCharterCard
+        :cooperative="cooperative"
         :owner="isOwnerSignIn()"
         @saved="load"
       />

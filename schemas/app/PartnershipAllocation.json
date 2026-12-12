@@ -1,0 +1,59 @@
+{
+  "name": "PartnershipAllocation",
+  "label": "Partnership Allocation Method",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "taxYear",
+      "label": "Tax Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "method",
+      "label": "Method",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "interim-closing", "label": "Interim closing of the books" },
+        { "value": "proration", "label": "Proration by days" }
+      ]
+    },
+    {
+      "fieldname": "selectedOn",
+      "label": "Selected in Writing On",
+      "fieldtype": "Date",
+      "readOnly": true
+    },
+    {
+      "fieldname": "why",
+      "label": "Why",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["taxYear", "method", "selectedOn", "why"]
+}

@@ -166,7 +166,10 @@ test('vcb layout: merged amount heading above debit and credit', (t) => {
       ],
       () => 0
     );
-    if ('error' in out) return t.fail(out.error);
+    if ('error' in out) {
+      t.fail(out.error);
+      return t.end();
+    }
     t.deepEqual(
       out.content.split('\n').slice(1),
       ['2026-09-01,,1234567.00,,A', '2026-09-02,400.00,,,B'],
@@ -188,7 +191,10 @@ test('vcb layout: merged amount heading above debit and credit', (t) => {
     ],
     () => 0
   );
-  if ('error' in narrow) return t.fail(narrow.error);
+  if ('error' in narrow) {
+    t.fail(narrow.error);
+    return t.end();
+  }
   t.equal(narrow.content.split('\n')[1], '2026-09-01,,42,,', 'credit first');
 
   const signed = normalizeStatement(
@@ -199,14 +205,20 @@ test('vcb layout: merged amount heading above debit and credit', (t) => {
     ],
     () => 0
   );
-  if ('error' in signed) return t.fail(signed.error);
+  if ('error' in signed) {
+    t.fail(signed.error);
+    return t.end();
+  }
   t.equal(signed.lines, 1, 'debit and credit in a transaction are data');
   t.end();
 });
 
 test('vcb layout: header, title block and footer', (t) => {
   const vnd = normalizeStatement('vcb', parseCsv(VND), () => 0);
-  if ('error' in vnd) return t.fail(vnd.error);
+  if ('error' in vnd) {
+    t.fail(vnd.error);
+    return t.end();
+  }
   t.deepEqual(
     [vnd.headerRow, vnd.columns, vnd.lines],
     [
@@ -236,7 +248,10 @@ test('vcb layout: header, title block and footer', (t) => {
   );
 
   const eur = normalizeStatement('vcb', parseCsv(EUR), () => 2);
-  if ('error' in eur) return t.fail(eur.error);
+  if ('error' in eur) {
+    t.fail(eur.error);
+    return t.end();
+  }
   t.deepEqual(
     [eur.columns.amount, eur.currency, eur.lines],
     [2, 'EUR', 2],
@@ -259,7 +274,10 @@ test('vcb layout: header, title block and footer', (t) => {
 
 test('vcb layout: the VCB DigiBiz export (document number in the date cell)', async (t) => {
   const out = normalizeStatement('vcb', parseCsv(DIGIBIZ), () => 0);
-  if ('error' in out) return t.fail(out.error);
+  if ('error' in out) {
+    t.fail(out.error);
+    return t.end();
+  }
   t.deepEqual(
     [out.columns, out.lines],
     [{ date: 1, balance: 5, debit: 3, credit: 4, description: 6 }, 3],

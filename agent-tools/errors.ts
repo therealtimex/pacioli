@@ -6,6 +6,7 @@
  * naming the offending input path, e.g. `items[2].rate`.
  */
 import { IndivisibleError } from 'models/cooperative/indivisible';
+import { DistributionError } from 'models/cooperative/distribution';
 import { MemberTransactionError } from 'models/cooperative/memberTransaction';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import {
@@ -360,6 +361,17 @@ export function toAgentToolError(err: unknown): AgentToolError {
       ...core,
       ...(err.more ?? {}),
     });
+  }
+
+  // #113 C4 (task i113): a cooperative's income distribution refused.
+  if (err instanceof DistributionError) {
+    return new AgentToolError(
+      err.code === 'DISTRIBUTION_YEAR'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION',
+      message,
+      { ...core, ...(err.more ?? {}), reason: err.code }
+    );
   }
 
   // #113 C5 (task m113): a cooperative's invoice marked "with a member"

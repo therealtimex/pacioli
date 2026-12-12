@@ -48,7 +48,8 @@ import {
   PartnershipSplit,
   SplitPartner,
 } from 'models/closing/partnershipClose';
-import { largestRemainder, q, Q } from 'models/ownership/dayShares';
+import { addDays, largestRemainder, q, Q } from 'models/ownership/dayShares';
+import { openingEntriesOf } from 'reports/statements/ledger';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
 import {
@@ -72,7 +73,13 @@ import { formatOwnerAmount } from 'regional/forms/us990';
 import { deductibleMeals } from 'regional/forms/usScheduleC';
 import { AgentToolError, fieldError } from '../errors';
 import { fiscalYearOf } from '../forms/fiscalYear';
+import { FiguredPart, partsOf, splitParts } from '../forms/interimClosing';
 import { bookTaxItems, PlacedPLRow, placedPLRows } from '../forms/usBookTax';
+import {
+  allocationFor,
+  ALLOCATION_PLACE,
+  methodWords,
+} from '../partnershipAllocation';
 import {
   corpChart,
   equityMovements,
@@ -242,6 +249,43 @@ function k1Note(
       }, as item L uses.`;
 }
 
+/**
+ * #123: opening entries dated `from`..`to` with rows on income or expense:
+ * results carried in without the days they were earned.
+ */
+async function openingPLEntries(
+  fyo: Fyo,
+  plAccounts: string[],
+  from: string,
+  to: string
+): Promise<{ entry: string; date: string }[]> {
+  const opening = [...(await openingEntriesOf(fyo))];
+  if (!opening.length || !plAccounts.length) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['referenceName', 'date', 'account', 'debit', 'credit'],
+    filters: {
+      reverted: false,
+      referenceName: ['in', opening],
+      date: ['>=', from, '<', addDays(to, 1)],
+    } as never,
+  })) as Record<string, unknown>[];
+  const pl = new Set(plAccounts);
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (!pl.has(String(r.account))) continue;
+    const dr =
+      toCents(fyo.pesa(String(r.debit ?? 0) || '0').round(2)) -
+      toCents(fyo.pesa(String(r.credit ?? 0) || '0').round(2));
+    if (dr === 0n) continue;
+    out.set(String(r.referenceName), String(r.date).slice(0, 10));
+  }
+  return [...out]
+    .map(([entry, date]) => ({ entry, date }))
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.entry.localeCompare(b.entry)
+    );
+}
+
 async function rowsOn(
   fyo: Fyo,
   accounts: string[],
@@ -320,42 +364,20 @@ export interface K1065Box {
   box: string;
   kLine: string;
   label: string;
-  amount: string;
+  /** #123: null when the year's allocation is unresolved (the preparer's). */
+  amount: string | null;
 }
 
-export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
-  const fyo = ctx.fyo;
-  const table = tableOf(args.taxYear);
-  const fy = await taxYearSpan(fyo, table.year);
-  const fromDate = fy.start;
-  const toDate = fy.end;
-  await assertPartnershipThroughout(fyo, fromDate, toDate);
-  const chart = await corpChart(fyo, [L_FIELD]);
-  const currency = String(
-    (await fyo.getValue('AccountingSettings', 'currency')) ?? 'USD'
-  );
-  const closing = await closingEntryNamesForStatements(fyo);
-  const lKey = (name: string) =>
-    placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key;
-
-  /* ---- the guaranteed-payment accounts (P1's group) ---- */
-  const gpKind = (name: string): 'services' | 'capital' | 'other' | null => {
-    const up = [name, ...parentsOf(chart, name)];
-    if (!up.includes(GUARANTEED_PAYMENTS) || name === GUARANTEED_PAYMENTS)
-      return null;
-    if (up.includes(GUARANTEED_CAPITAL)) return 'capital';
-    if (up.includes(GUARANTEED_SERVICES)) return 'services';
-    return 'other';
-  };
-
-  /* ---- page 1 and Schedule K from the year's P&L ---- */
-  const allRows = await placedPLRows(
-    fyo,
-    chart,
-    { fromDate, toDate },
-    PAGE1_FIELD,
-    () => undefined
-  );
+/**
+ * #123 (task p123): page 1 and Schedule K from P&L rows, for the year and
+ * for each part of it under an interim closing (one rule, so the parts
+ * are figured as the year is).
+ */
+function linesOf(
+  table: Form1065Year,
+  allRows: PlacedPLRow[],
+  gpKind: (name: string) => 'services' | 'capital' | 'other' | null
+) {
   const gpRows = allRows.filter((r) => gpKind(r.account) !== null);
   const rows: PlacedPLRow[] = allRows.filter((r) => gpKind(r.account) === null);
   const sums = new Map<string, bigint>();
@@ -468,6 +490,70 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
     else if (l.kind === 'nondeductible')
       k[l.line] = ks('18c') + (mealsTotal - mealsDeductible);
   }
+  return {
+    rows,
+    sums,
+    accountsOf,
+    outside,
+    unmapped,
+    netIncome,
+    mealsTotal,
+    gpOther,
+    mealsPercent,
+    mealsDeductible,
+    p1,
+    k,
+  };
+}
+
+export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
+  const fyo = ctx.fyo;
+  const table = tableOf(args.taxYear);
+  const fy = await taxYearSpan(fyo, table.year);
+  const fromDate = fy.start;
+  const toDate = fy.end;
+  await assertPartnershipThroughout(fyo, fromDate, toDate);
+  const chart = await corpChart(fyo, [L_FIELD]);
+  const currency = String(
+    (await fyo.getValue('AccountingSettings', 'currency')) ?? 'USD'
+  );
+  const closing = await closingEntryNamesForStatements(fyo);
+  const lKey = (name: string) =>
+    placeLAccount(chart, name, L_FIELD, lKeyOfLine)?.key;
+
+  /* ---- the guaranteed-payment accounts (P1's group) ---- */
+  const gpKind = (name: string): 'services' | 'capital' | 'other' | null => {
+    const up = [name, ...parentsOf(chart, name)];
+    if (!up.includes(GUARANTEED_PAYMENTS) || name === GUARANTEED_PAYMENTS)
+      return null;
+    if (up.includes(GUARANTEED_CAPITAL)) return 'capital';
+    if (up.includes(GUARANTEED_SERVICES)) return 'services';
+    return 'other';
+  };
+
+  /* ---- page 1 and Schedule K from the year's P&L ---- */
+  const allRows = await placedPLRows(
+    fyo,
+    chart,
+    { fromDate, toDate },
+    PAGE1_FIELD,
+    () => undefined
+  );
+  const {
+    rows,
+    sums,
+    accountsOf,
+    outside,
+    unmapped,
+    netIncome,
+    mealsTotal,
+    gpOther,
+    mealsPercent,
+    mealsDeductible,
+    p1,
+    k,
+  } = linesOf(table, allRows, gpKind);
+  const ks = (l: string) => sums.get(`K${l}`) ?? 0n;
 
   /* ---- the partners' accounts: cash or property (Product/UX S2-1) ---- */
   const moves = await equityMovements(
@@ -660,6 +746,58 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
   const shared = (total: bigint) =>
     parts.length ? largestRemainder(total, parts) : new Map<string, bigint>();
 
+  /* ---- #123: a year whose shares change, by the year's method ---- */
+  const changes = partnerChanges(await partnerShareHistory(fyo));
+  const method = await allocationFor(fyo, args.taxYear);
+  const yearParts = partsOf(changes, box1.fromDate, toDate);
+  const varying = yearParts.length > 1;
+  const sharedLines = table.scheduleK.filter(
+    (l) => l.k1 && (l.kind === 'keys' || l.kind === 'nondeductible')
+  );
+  let interim: ReturnType<typeof splitParts> = null;
+  let lumps: { entry: string; date: string }[] = [];
+  if (varying && method.method === 'interim-closing') {
+    // An opening entry carries results earned before its day, undated: one
+    // dated on or after the first change may hold more than one part's.
+    // Before it, every day it covers is in the first part.
+    lumps = await openingPLEntries(
+      fyo,
+      plAccounts,
+      yearParts[1].fromDate,
+      toDate
+    );
+    if (!lumps.length) {
+      const figured: FiguredPart[] = [];
+      for (const part of yearParts) {
+        const f = linesOf(
+          table,
+          await placedPLRows(
+            fyo,
+            chart,
+            { fromDate: part.fromDate, toDate: part.toDate },
+            PAGE1_FIELD,
+            () => undefined
+          ),
+          gpKind
+        );
+        figured.push({
+          ...part,
+          line23: f.p1['23'],
+          lines: Object.fromEntries(
+            sharedLines.map((l) => [l.line, f.k[l.line] ?? 0n])
+          ),
+        });
+      }
+      interim = splitParts(figured, {
+        '23': p1['23'],
+        ...Object.fromEntries(
+          sharedLines.map((l) => [l.line, k[l.line] ?? 0n])
+        ),
+      });
+    }
+  }
+  const unresolved = varying && method.method === 'interim-closing' && !interim;
+
   /* ---- guaranteed payments by partner ---- */
   const gpAccounts = [...chart.values()]
     .filter((a) => !a.isGroup && gpKind(a.name) !== null)
@@ -696,7 +834,6 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
   }
 
   /* ---- the partners ---- */
-  const changes = partnerChanges(await partnerShareHistory(fyo));
   const recorded = new Set(
     changes.flatMap((c) => c.partners.map((p) => p.party))
   );
@@ -716,10 +853,22 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
       (l.kind === 'keys' || l.kind === 'nondeductible') &&
       (k[l.line] ?? 0n) !== 0n
   );
-  const sharedBy = new Map(shareLines.map((l) => [l.line, shared(k[l.line])]));
+  const sharedBy = new Map(
+    shareLines.map((l) => [
+      l.line,
+      interim
+        ? interim.by[l.line] ?? new Map<string, bigint>()
+        : shared(k[l.line]),
+    ])
+  );
+  // #123: box 1 and the shared boxes are the preparer's when unresolved.
+  const isShared = (line: string) =>
+    line === '1' || sharedLines.some((l) => l.line === line);
   const boxAmount = (party: string, line: string): bigint => {
     if (line === '1')
-      return box1.partners.find((p) => p.party === party)?.amount ?? 0n;
+      return interim
+        ? interim.by['23'].get(party) ?? 0n
+        : box1.partners.find((p) => p.party === party)?.amount ?? 0n;
     if (line === '4a') return gpBy.get(party)?.services ?? 0n;
     if (line === '4b') return gpBy.get(party)?.capital ?? 0n;
     if (line === '4c')
@@ -765,14 +914,37 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
           box: l.k1!,
           kLine: l.line,
           label: l.label,
-          amount: fromCents(boxAmount(party, l.line)),
+          amount:
+            unresolved && isShared(l.line)
+              ? null
+              : fromCents(boxAmount(party, l.line)),
         }))
-        .filter((b) => b.box === '1' || toCents(b.amount) !== 0n);
+        .filter(
+          (b) =>
+            b.box === '1' ||
+            (b.amount === null
+              ? (k[b.kLine] ?? 0n) !== 0n
+              : toCents(b.amount) !== 0n)
+        );
       const b1 = boxAmount(party, '1');
       const gpS = boxAmount(party, '4a');
       const gpT = boxAmount(party, '4c');
       const se =
-        type === 'general'
+        unresolved && type === 'general'
+          ? {
+              amount: null,
+              note: "Box 1 and box 4c, before the exclusions in the Form 1065 instructions (Line 14a, General partners): box 1 is the preparer's this year (see the allocation).",
+            }
+          : unresolved && type === 'llc-member'
+          ? {
+              amount: null,
+              asGeneral: null,
+              asLimited: fromCents(gpS),
+              note: `The preparer decides whether this member is treated as a general or a limited partner (section 1402(a)(13)): as a limited partner ${fmt(
+                gpS
+              )}; as a general partner, box 1 is the preparer's this year (see the allocation).`,
+            }
+          : type === 'general'
           ? {
               amount: fromCents(b1 + gpT),
               note: `Box 1 and box 4c, before the exclusions in the Form 1065 instructions (Line 14a, General partners), which are the preparer's.`,
@@ -811,9 +983,11 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
       const held = heldShares(party);
       const atStart = held[0] ?? null;
       const atEnd = held[held.length - 1] ?? null;
+      const bookShare = books.partners.find((p) => p.party === party);
+      // #123: box 1 by the year's method; unresolved, the books' words only.
       const note = k1Note(
-        books.partners.find((p) => p.party === party),
-        box1.partners.find((p) => p.party === party)?.amount ?? 0n,
+        bookShare,
+        unresolved ? bookShare?.amount ?? 0n : boxAmount(party, '1'),
         books.basis
       );
       return {
@@ -895,6 +1069,7 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
   /* ---- Schedule K out, with 14a ---- */
   const anyLlc = k1Out.some((c) => c.partnerType === 'llc-member');
   const anyUnknown = k1Out.some((c) => c.partnerType === null);
+  const anyGeneral = k1Out.some((c) => c.partnerType === 'general');
   k['14a'] = k1Out.reduce(
     (t, c) =>
       t + (c.selfEmployment.amount ? toCents(c.selfEmployment.amount) : 0n),
@@ -903,7 +1078,10 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
   const scheduleK: LineOut[] = table.scheduleK.map((l) => {
     const known =
       l.kind !== 'listed' &&
-      !(l.kind === 'selfEmployment' && (anyLlc || anyUnknown));
+      !(
+        l.kind === 'selfEmployment' &&
+        (anyLlc || anyUnknown || (unresolved && anyGeneral))
+      );
     return {
       line: l.line,
       label: l.label,
@@ -927,6 +1105,8 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
           ? `Includes the meals not deductible: ${fmt(
               mealsTotal - mealsDeductible
             )}.`
+          : l.kind === 'selfEmployment' && unresolved && anyGeneral
+          ? "The preparer's this year: a general partner's self-employment earnings start from box 1, which isn't split (see the allocation)."
           : l.kind === 'selfEmployment'
           ? anyLlc || anyUnknown
             ? "The preparer's: an LLC member's (or someone not recorded as a partner) self-employment earnings depend on how the preparer treats them. Each K-1 shows the figures."
@@ -1281,6 +1461,114 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
   const b4 = assets.end < toCents(limitOf1065(table, 'assets').amount);
   const m3 = assets.end >= toCents(limitOf1065(table, 'scheduleM3').amount);
 
+  /* ---- #123: the year's method, in words ---- */
+  const pctOf = (h: number) =>
+    h % 100 === 0 ? `${h / 100}%` : `${(h / 100).toFixed(2)}%`;
+  const lumpWords = listed(
+    lumps.map(
+      (l, i) =>
+        `${
+          i ? '' : lumps.length === 1 ? 'opening entry ' : 'opening entries '
+        }${l.entry} on ${l.date}`
+    )
+  );
+  const firstCut = varying ? yearParts[1].fromDate : '';
+  // task w1212 (p123 follow-up 4): why the year can't be split. An opening
+  // entry carrying results; with none, a part of the year with income or
+  // expense while no partner held a share (splitParts' null).
+  const unsplitWhy = lumps.length
+    ? `${lumpWords} carr${
+        lumps.length === 1 ? 'ies' : 'y'
+      } income or expense without the days it was earned`
+    : 'part of the year has income or expense while no partner held a share in it';
+  const preparerTail =
+    "For the preparer: whether the partners may reallocate items under §1.706-4(b), and whether the safe harbor for a partnership whose capital isn't a material income-producing factor applies. Either can change these figures.";
+  const recordProration = `If the partners agreed in writing to prorate by days, the owner records it, with its date, in ${ALLOCATION_PLACE}.`;
+  const allocationNote = !varying
+    ? null
+    : method.method === 'proration'
+    ? `Shares changed in ${
+        table.year
+      }. Box 1 and the other shared items are prorated by days, as the partners selected in writing on ${
+        method.selectedOn ?? ''
+      } (recorded by ${method.recordedBy ?? ''}: '${
+        method.why ?? ''
+      }'). ${box1.partners.map((p) => p.words).join(' ')} ${preparerTail}`
+    : unresolved
+    ? `Shares changed in ${
+        table.year
+      }, and the preview can't split the year by an interim closing of the books: ${unsplitWhy}, so ${
+        lumps.length
+          ? "what each part of the year earned isn't known"
+          : "that part's share can't be given to anyone"
+      }. Box 1 and the other shared items are left to the preparer. To fix it, ${
+        lumps.length
+          ? "post the year's income and expense by date in place of the opening entry"
+          : 'record the shares the partners held then'
+      }, or, if the partners agreed in writing to prorate by days, record that in ${ALLOCATION_PLACE}. ${preparerTail}`
+    : `Shares changed in ${
+        table.year
+      }. Box 1 and the other shared items follow an interim closing of the books, ${
+        method.recorded
+          ? `as recorded for the year by ${method.recordedBy ?? ''}: '${
+              method.why ?? ''
+            }'`
+          : 'the default under 26 CFR §1.706-4 when no proration is recorded for the year'
+      }. The year is split at each change (a change recorded from ${firstCut} counts as made at the end of ${addDays(
+        firstCut,
+        -1
+      )}), and each part's results go by the shares in that part: ${interim!.parts
+        .map(
+          (p) =>
+            `${p.fromDate} to ${p.toDate}, line 23 ${fmt(p.line23)} (${
+              p.basis === 'loss' ? 'by loss shares: ' : ''
+            }${p.shares
+              .map((x) => `${x.party} ${pctOf(x.share)}`)
+              .join(', ')})${
+              p.adjustments['23']
+                ? `, with ${fmt(
+                    p.adjustments['23']
+                  )} from rounding the year's meals once`
+                : ''
+            }`
+        )
+        .join('; ')}. ${preparerTail} ${recordProration}`;
+  const allocation = {
+    method: method.method,
+    methodWords: methodWords(method.method, method.selectedOn),
+    recorded: method.recorded,
+    selectedOn: method.selectedOn,
+    why: method.why,
+    recordedBy: method.recordedBy,
+    actionId: method.actionId,
+    status: !varying
+      ? ('one-part' as const)
+      : method.method === 'proration'
+      ? ('prorated' as const)
+      : unresolved
+      ? ('unresolved' as const)
+      : ('split' as const),
+    parts: (interim?.parts ?? []).map((p) => ({
+      fromDate: p.fromDate,
+      toDate: p.toDate,
+      basis: p.basis,
+      line23: fromCents(p.line23),
+      shares: p.shares.map((x) => ({
+        party: x.party,
+        percent: (x.share / 100).toFixed(2),
+      })),
+      box1: [...p.amounts['23']]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([party, a]) => ({ party, amount: fromCents(a) })),
+      roundingAdjustment: p.adjustments['23']
+        ? fromCents(p.adjustments['23'])
+        : null,
+    })),
+    openingEntries: lumps,
+    recordAt: ALLOCATION_PLACE,
+    note: allocationNote,
+  };
+
   /* ---- the checks (listed, never refused) ---- */
   const checks: {
     check: string;
@@ -1292,7 +1580,14 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
     (t, c) => t + toCents(c.boxes.find((b) => b.box === '1')?.amount ?? '0'),
     0n
   );
-  if (box1Sum !== p1['23'])
+  if (unresolved)
+    checks.push({
+      check: 'allocation-unresolved',
+      partner: null,
+      amount: fromCents(p1['23']),
+      note: `Box 1 and the other shared items aren't split among the partners this year: ${unsplitWhy}. See the shares that changed in the year.`,
+    });
+  else if (box1Sum !== p1['23'])
     checks.push({
       check: 'box1-total',
       partner: null,
@@ -1417,7 +1712,15 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
       item: 'special-allocations',
       line: 'K-1',
       amount: null,
-      note: "Every shared item is split by the profit share (the loss share for a loss), by days. Special allocations in the partnership agreement are the preparer's.",
+      note: `Every shared item is split by the profit share (the loss share for a loss)${
+        !varying
+          ? ''
+          : method.method === 'proration'
+          ? ', by days (proration, as recorded for the year)'
+          : unresolved
+          ? ": this year, the preparer's (see the shares that changed)"
+          : ', part by part (an interim closing of the books)'
+      }. Special allocations in the partnership agreement are the preparer's.`,
     },
     {
       item: 'liabilities-and-built-in-gain',
@@ -1438,23 +1741,12 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
       note: `A calendar-year partnership files by March 15 (${table.cites.dueDate}).`,
     },
   ];
-  if (
-    box1.partners.some(
-      (p) =>
-        p.stretches.filter((st) => st.share > 0).length > 1 ||
-        (p.stretches.some((st) => st.share === 0) &&
-          p.stretches.some((st) => st.share > 0))
-    )
-  )
+  if (varying)
     forThePreparer.push({
       item: 'varying-interests',
       line: 'K-1',
       amount: null,
-      note: `Shares changed in the year. ${box1.partners
-        .map((p) => p.words)
-        .join(
-          ' '
-        )} The method for a change in the year is the preparer's: Pacioli splits by days.`,
+      note: allocationNote!,
     });
   if (
     k1Out.some(
@@ -1568,6 +1860,8 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
       checkedOn: table.checkedOn,
     },
     page1,
+    // #123: how box 1 and the shared items are split this year.
+    allocation,
     meals: {
       line: '21',
       total: fromCents(mealsTotal),
@@ -1589,13 +1883,21 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
                   const l = table.scheduleK.find((x) => x.line === b.kLine);
                   return (
                     u +
-                    (l?.inAnalysis
+                    (l?.inAnalysis && b.amount !== null
                       ? BigInt(l.inAnalysis) * toCents(b.amount)
                       : 0n)
                   );
                 }, 0n),
               0n
             );
+        // #123: by partner, so the preparer's while the allocation is.
+        if (unresolved)
+          return {
+            generalPartners: null,
+            limitedPartners: null,
+            llcMembers: null,
+            note: "By the kind of partner: the preparer's this year, as box 1 is (see the allocation).",
+          };
         return {
           generalPartners: fromCents(sumOf('general')),
           limitedPartners: fromCents(sumOf('limited')),

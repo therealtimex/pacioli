@@ -864,6 +864,80 @@ test('70b item 6: ledger lines once ("What posts to the ledger"); a till batch "
   t.end();
 });
 
+test('task w1212 (p111 FU 10): the Remark spans the details; an empty party or side is left out of a ledger card', async (t) => {
+  const { api } = fakeApi({
+    approval: () =>
+      single({
+        snapshot: {
+          schemaName: 'JournalEntry',
+          name: 'JV-3001',
+          date: '2026-06-04',
+          userRemark: 'Rent for June (sample), a long remark',
+          accounts: [
+            { account: 'Rent', debit: '900.00', credit: '0.00' },
+            { account: 'Cash', debit: '0.00', credit: '900.00' },
+          ],
+        },
+        posting: [
+          { account: 'Rent', party: null, debit: '900.00', credit: '0.00' },
+          {
+            account: 'Creditors',
+            party: 'Landlord (sample)',
+            debit: '0.00',
+            credit: '900.00',
+          },
+        ],
+      }),
+  });
+  const m = await mount('ApprovalDetail.vue', 'APR-0301', api);
+  const classes = (n: TestNode | undefined) =>
+    String(n?.props.class ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+  try {
+    await until(() => m.byTest('signed-posting-line').length === 2);
+    const remark = m
+      .byTest('doc-field')
+      .find((n) => n.props['data-field'] === 'field.remark');
+    const date = m
+      .byTest('doc-field')
+      .find((n) => n.props['data-field'] !== 'field.remark');
+    t.deepEqual(
+      [
+        classes(remark).includes('sm:col-span-2'),
+        classes(date).includes('sm:col-span-2'),
+      ],
+      [true, false],
+      'the Remark spans both columns; other fields keep one'
+    );
+    const cells = m.byTest('signed-posting-line').map((r) =>
+      r.children
+        .filter((c) => c.tag === 'td')
+        .slice(1)
+        .map((c) => [textOf(c).trim() !== '', classes(c).includes('cell-none')])
+    );
+    t.deepEqual(
+      cells,
+      [
+        [
+          [false, true],
+          [true, false],
+          [false, true],
+        ],
+        [
+          [true, false],
+          [false, true],
+          [true, false],
+        ],
+      ],
+      'an empty party, debit or credit cell is left out of a card; a filled one stays'
+    );
+  } finally {
+    m.unmount();
+  }
+  t.end();
+});
+
 test('70b: the new words in en, vi and pl', (t) => {
   const keys = [
     'review.verification',

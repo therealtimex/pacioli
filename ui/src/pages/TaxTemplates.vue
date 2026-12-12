@@ -22,6 +22,7 @@ import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 
 const all = useLoad(
@@ -80,6 +81,15 @@ const docRoute = (u: { schemaName: string; name: string }) =>
       :label="t('app.loading')"
       :lines="4"
     />
+    <!-- Task u126 (issue 127): none yet (a US company starts with none):
+         said, with the way to get one. -->
+    <EmptyState
+      v-if="all.data.value && !all.data.value.length"
+      data-test="tax-none"
+    >
+      {{ t('tax.none.title') }}
+      <template #description>{{ t('tax.none.what') }}</template>
+    </EmptyState>
     <Card
       v-for="tpl in all.data.value ?? []"
       :key="tpl.name"

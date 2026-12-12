@@ -12,7 +12,15 @@
 import { ApiError } from './api';
 import { toUnits, unitsToString } from './money';
 import type { CompanyView } from './views';
+import { pack } from '../locales';
+import { formatDay } from './i18n';
 import type {
+  AssessmentRunView,
+  AssessmentScheduleView,
+  AssessmentSchedulesAnswer,
+  DelinquentUnit,
+  DelinquentUnitsAnswer,
+  LateFeeRuleView,
   FundBalanceSheetAnswer,
   FundProfitAndLossAnswer,
   FundStatementLine,
@@ -24,6 +32,12 @@ import type {
 } from '../../../agent-tools/viewTypes';
 
 export type {
+  AssessmentRunView,
+  AssessmentScheduleView,
+  AssessmentSchedulesAnswer,
+  DelinquentUnit,
+  DelinquentUnitsAnswer,
+  LateFeeRuleView,
   FundBalanceSheetAnswer,
   FundProfitAndLossAnswer,
   FundStatementLine,
@@ -525,3 +539,269 @@ export function tieWords(
     diff: money(unitsToString(diff < 0n ? -diff : diff)),
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* task u104 (issue 104 P6): assessments, delinquency, the late fee    */
+/* ------------------------------------------------------------------ */
+
+type TN = (
+  key: string,
+  count: number,
+  params?: Record<string, string | number>
+) => string;
+
+/** "2026-04-01" → "April 2026", the language's way (UTC: a calendar month). */
+export function periodName(period: string, lang: string): string {
+  const [y, m] = period.split('-').map(Number);
+  if (!y || !m) return period;
+  try {
+    return new Intl.DateTimeFormat(pack(lang).locale, {
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(Date.UTC(y, m - 1, 1));
+  } catch {
+    return period.slice(0, 7);
+  }
+}
+
+/** A due period's work left, as `periodWork` (models/hoa/assessmentPlan). */
+export interface DueWork {
+  /** Nothing drafted yet: no run, or the whole period skipped last. */
+  notDrafted: string[];
+  /** Drafted, with these units skipped (their latest run), per unit. */
+  skipped: { unit: string; code: string; periods: string[] }[];
+}
+
+/**
+ * Splits `dueAsOf` the way `periodWork` does (Product/UX PRODUCTUX-2
+ * S2-1): a period drafted with a unit skipped isn't "not drafted"; asking
+ * the agent again skips the unit again until the cause is fixed.
+ */
+export function dueWork(s: AssessmentScheduleView): DueWork {
+  const runs = s.runs ?? [];
+  const notDrafted: string[] = [];
+  const skipped: DueWork['skipped'] = [];
+  for (const period of s.dueAsOf) {
+    const rows = runs.filter((r) => r.period === period);
+    const latest = rows[rows.length - 1];
+    if (!latest || (latest.unit === null && latest.outcome === 'skipped')) {
+      notDrafted.push(period);
+      continue;
+    }
+    const last = new Map<string, AssessmentRunView>();
+    for (const r of rows) if (r.unit !== null) last.set(r.unit, r);
+    const units = [...last.values()].filter((r) => r.outcome === 'skipped');
+    if (!units.length) {
+      notDrafted.push(period);
+      continue;
+    }
+    for (const r of units) {
+      const code = r.code ?? '';
+      const at = skipped.find((x) => x.unit === r.unit && x.code === code);
+      if (at) at.periods.push(period);
+      else skipped.push({ unit: r.unit!, code, periods: [period] });
+    }
+  }
+  skipped.sort((a, b) => (a.unit < b.unit ? -1 : a.unit > b.unit ? 1 : 0));
+  return { notDrafted, skipped };
+}
+
+/**
+ * Past its end, with nothing left to draft (skipped units may remain).
+ * `nextDue` is the first period with work left, a skipped unit's too.
+ */
+export const scheduleEnded = (s: AssessmentScheduleView, asOf: string) =>
+  !!s.endDate &&
+  s.endDate < asOf &&
+  !dueWork(s).notDrafted.length &&
+  (!s.nextDue || s.dueAsOf.includes(s.nextDue));
+
+/** The next period to bill, when none is due (not a retry's period). */
+export const nextPeriod = (s: AssessmentScheduleView): string | null =>
+  s.nextDue && !s.dueAsOf.includes(s.nextDue) ? s.nextDue : null;
+
+/** A schedule's terms, each as [label key, value] (Product/UX: a dl). */
+export function scheduleTerms(
+  s: AssessmentScheduleView,
+  t: T,
+  tn: TN,
+  money: (v: string) => string,
+  lang = 'en'
+): [string, string][] {
+  const amount =
+    s.basis === 'equal'
+      ? t(`assess.basis.equal.${s.frequency}`, {
+          amount: money(s.perUnit ?? '0'),
+        })
+      : t(`assess.basis.share.${s.frequency}`, {
+          amount: money(s.periodTotal ?? '0'),
+        });
+  const day = s.dayOfMonth ?? Number(s.startDate.slice(8, 10));
+  return [
+    ['assess.term.amount', amount],
+    [
+      'assess.term.billed',
+      day === -1 ? t('assess.billed.last') : t('assess.billed.day', { day }),
+    ],
+    [
+      'assess.term.due',
+      s.dueDays === 0
+        ? t('assess.dueSameDay')
+        : tn('assess.dueDays', s.dueDays),
+    ],
+    [
+      'assess.term.runs',
+      s.endDate
+        ? t('assess.runs.fromUntil', {
+            from: formatDay(lang, s.startDate),
+            until: formatDay(lang, s.endDate),
+          })
+        : t('assess.runs.from', { from: formatDay(lang, s.startDate) }),
+    ],
+    ['assess.term.item', s.item],
+  ];
+}
+
+export interface PeriodSummary {
+  period: string;
+  posted: number;
+  waiting: number;
+  discarded: number;
+  cancelled: number;
+  /** Units whose latest run in the period is a skip. */
+  skipped: { unit: string; code: string }[];
+  /** The whole period skipped (nothing drafted), by this code. */
+  whole: string | null;
+}
+
+/**
+ * A schedule's runs by period, newest first. A unit's latest run counts (a
+ * skip drafted later is no longer skipped); a whole-period skip only while
+ * nothing in the period was drafted.
+ */
+export function periodSummaries(runs: AssessmentRunView[]): PeriodSummary[] {
+  const by = new Map<string, AssessmentRunView[]>();
+  for (const r of runs) by.set(r.period, [...(by.get(r.period) ?? []), r]);
+  const out: PeriodSummary[] = [];
+  for (const [period, list] of by) {
+    const last = new Map<string, AssessmentRunView>();
+    let whole: string | null = null;
+    for (const r of list)
+      if (r.unit === null)
+        whole = r.outcome === 'skipped' ? r.code ?? '' : null;
+      else last.set(r.unit, r);
+    const drafted = [...last.values()].filter((r) => r.outcome === 'drafted');
+    const count = (st: AssessmentRunView['status']) =>
+      drafted.filter((r) => r.status === st).length;
+    out.push({
+      period,
+      posted: count('posted'),
+      waiting: count('draft'),
+      discarded: count('discarded'),
+      cancelled: count('cancelled'),
+      skipped: [...last.values()]
+        .filter((r) => r.outcome === 'skipped')
+        .map((r) => ({ unit: r.unit!, code: r.code ?? '' })),
+      whole: drafted.length ? null : whole,
+    });
+  }
+  return out.sort((a, b) =>
+    a.period < b.period ? 1 : a.period > b.period ? -1 : 0
+  );
+}
+
+/** Skip codes the page words; another is shown as its code. */
+const SKIP_WORDS = new Set([
+  'UNIT_NO_OWNER',
+  'NO_ACTIVE_UNITS',
+  'SHARE_MISSING',
+  'SHARES_DONT_ADD_UP',
+  'PERIOD_LOCKED',
+]);
+export const skipWhy = (code: string, t: T) =>
+  SKIP_WORDS.has(code) ? t(`assess.skip.code.${code}`) : code;
+
+/**
+ * The late-fee rule in words (W8), the language's way. task w1212 (u104
+ * follow-up): the percent too, with `num` ("1,5" in vi and pl).
+ */
+export function lateFeeWords(
+  r: Omit<LateFeeRuleView, 'words'>,
+  t: T,
+  tn: TN,
+  money: (v: string) => string,
+  num: (v: string) => string = (v) => v
+): string {
+  const grace = r.graceDays
+    ? tn('lateFee.grace', r.graceDays)
+    : t('lateFee.graceNone');
+  const min = r.minimumOverdue
+    ? t('lateFee.min', { minimum: money(r.minimumOverdue) })
+    : '';
+  const params = {
+    amount: r.amount ? money(r.amount) : '',
+    percent: r.percent ? num(r.percent) : '',
+    grace,
+    min,
+  };
+  if (r.amount && r.percent) return t('lateFee.rule.both', params);
+  if (r.amount) return t('lateFee.rule.amount', params);
+  return t('lateFee.rule.percent', params);
+}
+
+/**
+ * h104 S4-2: per withdrawn owner change, the posted invoices (not credit
+ * notes) for the unit dated on or after it, billing that party, not
+ * credited in full, and on a day the party isn't the unit's owner anyway
+ * (withdrawUnitOwner's own test, from the ledger's lines).
+ */
+export function withdrawnStillBilled(
+  lines: UnitLedgerViewLine[],
+  history: { party: string; fromDate: string; withdrawn: boolean }[]
+): { party: string; invoices: string[] }[] {
+  const owners = history
+    .filter((o) => !o.withdrawn)
+    .sort((a, b) => (a.fromDate < b.fromDate ? -1 : 1));
+  const ownerOn = (date: string) =>
+    owners.filter((o) => o.fromDate <= date).pop()?.party ?? null;
+  const credited = new Map<string, bigint>();
+  for (const l of lines)
+    if (l.returnAgainst)
+      credited.set(
+        l.returnAgainst,
+        (credited.get(l.returnAgainst) ?? 0n) + (toUnits(l.billed) ?? 0n)
+      );
+  const out: { party: string; invoices: string[] }[] = [];
+  for (const w of history.filter((o) => o.withdrawn)) {
+    const invoices = lines
+      .filter(
+        (l) =>
+          !l.returnAgainst &&
+          l.unitOwner === w.party &&
+          l.date >= w.fromDate &&
+          ownerOn(l.date) !== w.party &&
+          (toUnits(l.billed) ?? 0n) + (credited.get(l.invoice) ?? 0n) > 0n
+      )
+      .map((l) => l.invoice);
+    const seen = out.find((x) => x.party === w.party);
+    if (seen) seen.invoices = [...new Set([...seen.invoices, ...invoices])];
+    else if (invoices.length) out.push({ party: w.party, invoices });
+  }
+  return out.filter((x) => x.invoices.length);
+}
+
+/** A sentence's parts around one {placeholder}, for a link in its place. */
+export function splitAround(
+  sentence: string,
+  marker: string
+): [string, string] {
+  const i = sentence.indexOf(marker);
+  return i < 0
+    ? [sentence, '']
+    : [sentence.slice(0, i), sentence.slice(i + marker.length)];
+}
+
+/** Whether a unit's late fees are none (shown as "—"). */
+export const noFees = (u: DelinquentUnit) =>
+  (toUnits(u.lateFeesCharged) ?? 0n) === 0n;

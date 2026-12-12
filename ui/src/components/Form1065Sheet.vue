@@ -752,7 +752,10 @@ function onPlace(place: string, amount: string) {
               t('f1120s.k1Box', { box: b.box })
             }}</span>
             · <span lang="en">{{ b.label }}</span> ·
-            <span class="tabular-nums">{{ money(b.amount) }}</span>
+            <Badge v-if="b.amount === null" variant="warning" size="compact">{{
+              t('scheduleC.listed')
+            }}</Badge>
+            <span v-else class="tabular-nums">{{ money(b.amount) }}</span>
           </li>
         </ul>
         <p class="text-sm" data-test="box-14a">

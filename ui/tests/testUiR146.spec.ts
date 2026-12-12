@@ -520,9 +520,10 @@ test('ui r146 1e: the forms offered: a TT133 company never sees B01-DN, B02-DN o
         other.some((id) => offered.includes(id)),
         `${t99 ? 'tt99' : 'tt133'}: the other circular’s never`
       );
-      t.ok(
+      // Task u126 (issue 126): another country's forms aren't listed.
+      t.notOk(
         offered.includes('IN-SCHEDULE-III-BS'),
-        'another country’s form: as before (listed, not for this company)'
+        'another country’s form: not listed (task u126)'
       );
       t.equal(
         calls.find((c) => c[0] === 'statutory-form')?.[1].form,
@@ -589,8 +590,9 @@ for (const lang of LANGS) {
   });
 }
 
-test('ui r146 1f2: another country’s company: a Vietnamese form in the address is as before (read, not refused as another type’s)', async (t) => {
+test('ui r146 1f2, task u126 (issue 126): another country’s company: no Vietnamese form listed or read, even named in the address; a plain empty state', async (t) => {
   asOwner('en', { country: 'United States', type: 'c-corp' });
+  const m = words('en');
   const calls: Any[] = [];
   const list = {
     statutoryForms: {
@@ -601,31 +603,36 @@ test('ui r146 1f2: another country’s company: a Vietnamese form in the address
       })),
     },
   };
-  const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
-    route: `/forms?form=VN-B01a-DNN&to=${YEAR}-12-31`,
-    mocks: apiMocks({
-      view: async (_tk: string, name: string, q: Any) => {
-        calls.push([name, q]);
-        return name === 'statutory-forms' ? list : formRead(q.form, 'position');
-      },
-    }),
-  });
-  try {
-    await settle(8);
-    t.notOk(page.one('forms-other-type'), 'not another type’s: no refusal');
-    t.equal(
-      calls.find((c) => c[0] === 'statutory-form')?.[1].form,
-      'VN-B01a-DNN',
-      'read, as before'
-    );
-    t.ok(
-      options(page.root, 'form-choice').some(
-        (o) => o.value === 'VN-B01-DN' && o.disabled
-      ),
-      'Vietnam’s forms listed, not for this company'
-    );
-  } finally {
-    page.unmount();
+  for (const route of ['/forms', `/forms?form=VN-B01a-DNN&to=${YEAR}-12-31`]) {
+    calls.length = 0;
+    const page = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route,
+      mocks: apiMocks({
+        view: async (_tk: string, name: string, q: Any) => {
+          calls.push([name, q]);
+          return name === 'statutory-forms'
+            ? list
+            : formRead(q.form, 'position');
+        },
+      }),
+    });
+    try {
+      await settle(8);
+      t.notOk(page.one('forms-other-type'), `${route}: no refusal`);
+      t.deepEqual(
+        calls.map((c) => c[0]),
+        ['statutory-forms'],
+        `${route}: the list only, no form read`
+      );
+      t.notOk(page.one('form-choice'), `${route}: no form choice`);
+      t.equal(
+        flat(page.one('forms-none')),
+        `${m['forms.none.title']} ${m['forms.none.what']}`,
+        `${route}: the empty state, in words`
+      );
+    } finally {
+      page.unmount();
+    }
   }
   t.end();
 });

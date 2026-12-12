@@ -2726,6 +2726,9 @@ export abstract class Invoice extends Transactional {
       !(this.attachment || !(this.isSubmitted || this.isCancelled)),
     backReference: () => !this.backReference,
     quote: () => !this.quote,
+    // task u104 (#104 P6, d104's S4): only draft_late_fees sets it, on an
+    // association's books; empty (every other company), it isn't shown.
+    lateFeeFor: () => !this.get('lateFeeFor'),
     loyaltyProgram: () => !this.loyaltyProgram,
     availableLoyaltyPoints: () => !this.loyaltyProgram || this.isReturn,
     loyaltyPoints: () => !this.redeemLoyaltyPoints || this.isReturn,

@@ -380,6 +380,11 @@ export interface LateFeeRule {
   item: string;
 }
 
+/** The rule with its words (W8). */
+export interface LateFeeRuleView extends LateFeeRule {
+  words: string;
+}
+
 /** W8's note, always shown under the rule. */
 export const LATE_FEE_NOTE =
   "This is your association's own rule. Your governing documents and your state's law may limit late fees; check them before you set it.";
@@ -434,7 +439,10 @@ export function lateFeeRuleWords(r: LateFeeRule): string {
   return `Late fee: ${fee}, charged once per assessment ${grace}${min}`;
 }
 
-export function lateFeeRuleView(r: LateFeeRule | null) {
+export function lateFeeRuleView(r: LateFeeRule | null): {
+  lateFeeRule: LateFeeRuleView | null;
+  lateFeeNote: string;
+} {
   return {
     lateFeeRule: r ? { ...r, words: lateFeeRuleWords(r) } : null,
     lateFeeNote: LATE_FEE_NOTE,
@@ -674,6 +682,23 @@ export function delinquentWords(u: {
     .join(' · ');
 }
 
+/** task u104 (#104 P6): list_delinquent_units' answer, GET /api/view/delinquent-units. */
+export interface DelinquentUnitsAnswer {
+  title: string;
+  asOf: string;
+  count: number;
+  units: DelinquentUnit[];
+  totals: {
+    buckets: Record<typeof BUCKETS[number], string>;
+    onAccount: string;
+    overdue: string;
+    total: string;
+  };
+  allUnitsTotal: string;
+  lateFeeRule: LateFeeRuleView | null;
+  lateFeeNote: string;
+}
+
 const delinquentInput = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
 });
@@ -682,7 +707,7 @@ export const listDelinquentUnitsTool: ReadTool = {
   name: 'list_delinquent_units',
   kind: 'read',
   description:
-    "#104 P4: \"Delinquent units\" as at asOf: each unit with something 1 day or more past due, by #45's buckets (notDue, 1-30, 31-60, 61-90, over90; days past each invoice's due date, outstanding as at asOf from the ledger), plus onAccount (a credit note's rest) and the unit's total; its unit owners with something outstanding (after a sale, both), unitOwnerNow, the oldest overdue invoice's date, the last payment for the unit and the late fees charged (posted). Over 90 days first, then 61-90, 31-60, 1-30, largest first. `words` per row (W7). `totals` adds the listed units; `allUnitsTotal` every unit's total, which with invoices naming no unit and unapplied receipts ties to the receivable account (get_unit_ledger `tie`). `lateFeeRule` is the association's rule (null until the owner sets it). Read-only.",
+    "#104 P4: \"Delinquent units\" as at asOf: each unit with something 1 day or more past due, by #45's buckets (notDue, 1-30, 31-60, 61-90, over90; days past each invoice's due date, outstanding as at asOf from the ledger), plus onAccount (a credit note's rest) and the unit's total; its unit owners with something outstanding (after a sale, both), unitOwnerNow, the oldest overdue invoice's date, the last payment for the unit and the late fees charged (`lateFeesCharged`: posted fees, net of credit notes on them). Over 90 days first, then 61-90, 31-60, 1-30, largest first. `words` per row (W7). `totals` adds the listed units; `allUnitsTotal` every unit's total, which with invoices naming no unit and unapplied receipts ties to the receivable account (get_unit_ledger `tie`). `lateFeeRule` is the association's rule (null until the owner sets it). Read-only.",
   input: delinquentInput,
   async run(ctx, input: InferShape<typeof delinquentInput.shape>) {
     const { fyo } = ctx;
@@ -716,7 +741,7 @@ export const listDelinquentUnitsTool: ReadTool = {
     }
     const sum = (f: (u: UnitAgeing) => bigint, of: UnitAgeing[]) =>
       fromCents(of.reduce((a, u) => a + f(u), 0n));
-    return {
+    const answer: DelinquentUnitsAnswer = {
       title: 'Delinquent units',
       asOf: input.asOf,
       count: units.length,
@@ -724,7 +749,7 @@ export const listDelinquentUnitsTool: ReadTool = {
       totals: {
         buckets: Object.fromEntries(
           BUCKETS.map((b) => [b, sum((u) => u.buckets[b], listed)])
-        ),
+        ) as Record<typeof BUCKETS[number], string>,
         onAccount: sum((u) => u.onAccount, listed),
         overdue: sum((u) => u.overdue, listed),
         total: sum((u) => u.total, listed),
@@ -732,6 +757,7 @@ export const listDelinquentUnitsTool: ReadTool = {
       allUnitsTotal: sum((u) => u.total, aged),
       ...lateFeeRuleView(await lateFeeRule(fyo)),
     };
+    return answer;
   },
 };
 

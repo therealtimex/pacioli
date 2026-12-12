@@ -325,7 +325,7 @@ async function afterLeavingLine(
   if (lines.some((l) => amount(l.credit).isPositive()))
     throw new JournalPartyError(
       'JOURNAL_PARTY_NOT_ALLOWED',
-      `${label}: ${party} left the cooperative on ${left}, so no new members' capital can be recorded for them on ${day}. After leaving, their capital can only be returned, up to what they held on ${left}. If they have rejoined, record that on the Members card from ${day} or earlier first. Nothing was saved.`,
+      `${label}: ${party} left the cooperative on ${left}, so no new members' capital can be recorded for them on ${day}. After leaving, their capital can only be returned: what they held on ${left}, less what has been returned since. If they have rejoined, record that on the Members card from ${day} or earlier first. Nothing was saved.`,
       'MEMBER_CAPITAL_PARTY'
     );
   const out = lines.reduce((a, l) => a.add(amount(l.debit)), fyo.pesa(0));
@@ -346,7 +346,9 @@ async function afterLeavingLine(
       )}. Lower it to ${money(room)} or less.`
     : `${party} left the cooperative on ${left} and has no members' capital left to return: ${
         held.isPositive()
-          ? `all ${money(held)} they held then has been returned`
+          ? `all ${money(
+              held
+            )} they held then has been returned. If a return was recorded twice, cancel one first`
           : 'they held none then'
       }.`;
   throw new JournalPartyError(

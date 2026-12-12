@@ -68,6 +68,40 @@ export interface RegisterAsset {
     remainingLifeMonths: number;
   } | null;
   accounts: { asset: string; accumulated: string; expense: string };
+  /** task k113 (issue 113 C3/C7): a cooperative's indivisible asset. */
+  indivisible?: true;
+  /** Where it came from (Art. 88), or null when not filled in. */
+  fundingSource?: string | null;
+}
+
+/**
+ * task k113 (issue 113 C7, c113 FU 10): GET /api/view/fixed-assets's
+ * `indivisibleBook` (get_indivisible_book), for a cooperative only.
+ */
+export interface IndivisibleBookView {
+  asOf: string;
+  groups: {
+    fundingSource: string | null;
+    assets: string[];
+    cost: string;
+    bookValue: string;
+  }[];
+  total: { count: number; cost: string; bookValue: string };
+  funds: { fund: string; account: string; balance: string }[];
+  words: string[];
+}
+
+/** A "Came from" value's locale key ("state-land" → coop.source.stateLand). */
+export function sourceKey(v: string | null | undefined): string | null {
+  const k: Record<string, string> = {
+    'state-land': 'coop.source.stateLand',
+    'indivisible-fund': 'coop.source.indivisibleFund',
+    'state-support': 'coop.source.stateSupport',
+    gift: 'coop.source.gift',
+    'community-works': 'coop.source.communityWorks',
+    charter: 'coop.source.charter',
+  };
+  return v ? k[v] ?? null : null;
 }
 
 export interface LedgerTieRow {

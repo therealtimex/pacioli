@@ -106,6 +106,10 @@ import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
 import {
+  draftIncomeDistributionTool,
+  getIncomeDistributionTool,
+} from './tools/incomeDistribution';
+import {
   draftGuaranteedPaymentTool,
   draftPartnerContributionTool,
   draftPartnerDistributionTool,
@@ -208,6 +212,7 @@ import {
   getVatInvoiceListTool,
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
+import { getGstF5ReturnTool } from './tools/sgGstF5';
 import { createDraftOpeningFromTt200Tool } from './tools/tt200Opening';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getPitFinalisationTool } from './tools/pitFinalisation';
@@ -583,6 +588,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getHouseholdTaxStatusTool,
     getVatInvoiceListTool,
     getVatReturnTool,
+    // #120 SG7: Singapore's GST F5 return, read-only (preview).
+    getGstF5ReturnTool,
     getPitReturnTool,
     getPitFinalisationTool,
     getFctReturnTool,
@@ -621,6 +628,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     draftMemberCapitalTool,
     // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
     draftShareholderDistributionTool,
+    // #113 C4 (task i113): a cooperative's income distribution (preview).
+    getIncomeDistributionTool,
+    draftIncomeDistributionTool,
     draftPartnerContributionTool,
     draftPartnerDistributionTool,
     draftGuaranteedPaymentTool,
