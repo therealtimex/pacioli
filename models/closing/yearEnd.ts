@@ -91,6 +91,8 @@ import {
 import { PARTNERS_CAPITAL } from 'models/partnership/accounts';
 import type { PartnerType } from 'models/partnership/partners';
 import { formatOwnerAmount, fromCents } from 'regional/forms/us990';
+import { remarkLanguage } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const CLOSING_ENTRY_TYPE = 'Closing Entry';
 
@@ -870,9 +872,14 @@ export async function planYearEndClosing(
     });
   } else {
     const lines = open.map(([account, net]) => closeLine(account, net));
+    const language = remarkLanguage(fyo);
     planned.push({
       purpose: 'all',
-      remark: `Closing the income and expense accounts for ${fromDate}..${toDate} to ${retained}`,
+      remark:
+        language === 'en'
+          ? `Closing the income and expense accounts for ${fromDate}..${toDate} to ${retained}`
+          : // Task lr1: vi or pl.
+            REMARK_WORDS.yearEndClose[language](fromDate, toDate, retained),
       lines: [...lines, counterLine(retained, lines)],
     });
   }

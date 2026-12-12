@@ -65,6 +65,7 @@ import { isMicroBook, microBook, MicroBookScope } from './microSpans';
 import { taxDue, vatBook } from './vat';
 import { costsBook } from './costs';
 import { stockBook } from './stock';
+import { PRINT_LANGUAGES } from 'utils/printLanguage';
 
 export type BookRowKind =
   // #116 (116-2): S2d-DNSN's money in and out; S3b-DNSN's fixed rows.
@@ -1080,7 +1081,11 @@ function ownRemark(
   asset: { name: string; assetName: string }
 ): string {
   const words = (remark ?? '').trim();
-  return words && words !== disposalRemark(asset) ? words : '';
+  // Task lr1: Pacioli's remark in any of its languages is not the company's.
+  return words &&
+    !PRINT_LANGUAGES.some((l) => words === disposalRemark(asset, l))
+    ? words
+    : '';
 }
 
 /**

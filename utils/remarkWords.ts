@@ -484,6 +484,14 @@ export const REMARK_WORDS = {
     },
   },
 
+  /** B7 the year-end close to retained earnings (the VN close is vi already). */
+  yearEndClose: {
+    vi: (from: string, to: string, retained: string) =>
+      `Kết chuyển các tài khoản doanh thu và chi phí ${from}..${to} sang ${retained}`,
+    pl: (from: string, to: string, retained: string) =>
+      `Zamknięcie kont przychodów i kosztów za ${from}..${to} na ${retained}`,
+  } as Words<(from: string, to: string, retained: string) => string>,
+
   /** B6 a bank line with no description. */
   bankLine: {
     vi: (name: string) => `Dòng sao kê ${name}`,
