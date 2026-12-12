@@ -42,6 +42,7 @@ import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
+import DateField from '../components/ui/DateField.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
@@ -357,11 +358,12 @@ function startAnother() {
           </div>
           <div class="space-y-2" data-field="date">
             <Label for="inv-date">{{ t('draft.date') }}</Label>
-            <Input
+            <!-- task w1212 (the bookkeeper's v0.4.16/17 checks): our date field,
+                 in the page's words; the browser's own date control read
+                 "Month / Day / Year / Show date picker" in its language. -->
+            <DateField
               id="inv-date"
               v-model="form.date"
-              type="date"
-              class="tnum"
               :aria-invalid="Boolean(issueAt('date'))"
               data-test="inv-date"
             />

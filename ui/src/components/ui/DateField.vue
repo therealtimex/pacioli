@@ -11,7 +11,7 @@ export default { inheritAttrs: false };
  * wants. The calendar button opens the browser's own picker, whose value
  * is ISO in every locale. Attributes (data-test …) go on the text field.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useAttrs, watch } from 'vue';
 import { t } from '../../lib/session';
 import { isIsoDate } from '../../lib/format';
 import FieldError from './FieldError.vue';
@@ -31,6 +31,11 @@ const props = withDefaults(
   { size: 'default', disabled: false, error: null, optional: false }
 );
 const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>();
+const attrs = useAttrs();
+/** task w1212: a form's own aria-invalid (a server issue) is kept. */
+const invalidFromForm = computed(() =>
+  [true, 'true'].includes(attrs['aria-invalid'] as boolean | string)
+);
 
 const text = ref(props.modelValue);
 const touched = ref(false);
@@ -81,7 +86,7 @@ function pick() {
       :placeholder="t('date.placeholder')"
       :value="text"
       :disabled="disabled"
-      :aria-invalid="shownError ? 'true' : undefined"
+      :aria-invalid="shownError || invalidFromForm ? 'true' : undefined"
       :aria-describedby="shownError ? `${id}-error` : undefined"
       @input="set(($event.target as HTMLInputElement).value.trim())"
       @blur="touched = true"
