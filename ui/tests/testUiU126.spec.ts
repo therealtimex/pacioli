@@ -707,6 +707,12 @@ function card(
     }
   );
 }
+/** Today as the card reads it (lib/format's today: a pinned clock too). */
+const appToday = () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fmt = require('../src/lib/format') as typeof import('../src/lib/format');
+  return fmt.today();
+};
 /** A date as the card writes it (the session's language). */
 const dayOf = (_lang: Lang, iso: string) => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -790,7 +796,7 @@ test('task u126 4c: the owner records a method: checked here first, then sent wi
     t.deepEqual(
       years,
       allocationYears(
-        new Date().toISOString().slice(0, 10),
+        appToday(),
         '2026-01-01'
       ).map(String),
       'the years: this one back to 2025'
@@ -964,6 +970,49 @@ test('task u126 4f (Product/UX u126 B-S2-1, Q3): the form opens on the year with
       flat(c.where('for', 'partners-alloc-why')[0]),
       translate('en', 'partners.alloc.whyInterim'),
       'an interim closing: the note asks why'
+    );
+  } finally {
+    c.unmount();
+  }
+  t.end();
+});
+
+test('task u126 4f2 (Product/UX u126 Q3): the default year is the latest with a change (the partners’ first record isn’t one); a reopened form starts with no note', async (t) => {
+  asOwner('en', { country: 'United States', organizationType: 'partnership' });
+  const yearOf = (c: Any) => String(c.one('partners-alloc-taxyear')?.props.value);
+  const first = (d: string): PartnersSettings['changes'][number] => ({
+    change: 'APA-0003',
+    effectiveFrom: d,
+    words: 'synthetic',
+    withdrawable: false,
+  });
+  // A change in 2025 only: 2025, not this year.
+  let c = await card(
+    PARTNERS([], [{ ...first('2025-07-01'), change: 'APA-0004' }, first('2025-01-01')]),
+    true,
+    []
+  );
+  try {
+    await settle(4);
+    await click(c.one('partners-alloc-open'));
+    t.equal(yearOf(c), '2025', 'a change in 2025: 2025');
+    await setValue(c.one('partners-alloc-why') ?? undefined, 'Typed, then cancelled (synthetic)');
+    await click(c.one('partners-alloc-cancel'));
+    await click(c.one('partners-alloc-open'));
+    t.equal(String(c.one('partners-alloc-why')?.props.value ?? ''), '', 'reopened: no note');
+  } finally {
+    c.unmount();
+  }
+  // Only the first record (in 2025), a year recorded: no year has a
+  // change, so the latest year.
+  c = await card(PARTNERS([RECORDED![1]], [first('2025-01-01')]), true, []);
+  try {
+    await settle(4);
+    await click(c.one('partners-alloc-open'));
+    t.equal(
+      yearOf(c),
+      String(allocationYears(appToday(), '2026-01-01')[0]),
+      'the first record isn’t a change: the latest year'
     );
   } finally {
     c.unmount();
