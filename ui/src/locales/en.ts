@@ -6048,13 +6048,13 @@ export default language({
     'foundation.dist.met':
       "{year}'s minimum distribution is met: nothing more to distribute by {date}.",
     'foundation.dist.reason':
-      '5% of the average value of investments and cash not used for charitable work: {mir}; less the excise tax, {tax}; less what was distributed in {year}, {distributed}.',
+      '5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year}, {distributed}.',
     'foundation.dist.reasonOwn':
-      "5% of the average value of investments and cash not used for charitable work: {mir}; less the excise tax, {tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount).",
+      "5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount).",
     'foundation.dist.reasonCarried':
-      '5% of the average value of investments and cash not used for charitable work: {mir}; less the excise tax, {tax}; less what was distributed in {year}, {distributed}; less extra distributions carried from earlier years, {carried}.',
+      '5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year}, {distributed}; less extra distributions carried from earlier years, {carried}.',
     'foundation.dist.reasonOwnCarried':
-      "5% of the average value of investments and cash not used for charitable work: {mir}; less the excise tax, {tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount); less extra distributions carried from earlier years, {carried}.",
+      "5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount); less extra distributions carried from earlier years, {carried}.",
     'foundation.dist.shortYear':
       '{year} is a short year ({days} days), so the 5% is taken for {days} of {ofYear} days: {amount}.',
     'foundation.dist.yearInProgress':
@@ -6102,7 +6102,7 @@ export default language({
     'foundation.figures.amount': 'Amount',
     'foundation.figures.source': 'Where it comes from',
     'foundation.figures.sourceExample':
-      "Preparer's worksheet for the 2025 return",
+      "Preparer's worksheet for the {year} return",
     'foundation.figures.confirm': 'Record this figure',
     'foundation.figures.recorded': '{amount} · {by}',
     'foundation.figures.saved': 'Recorded for {year}: {label}, {amount}.',
@@ -6133,8 +6133,9 @@ export default language({
       'The owner records the values, from the custodian statements.',
     'foundation.values.needOne':
       'Enter a value and where it comes from for at least one account.',
-    'foundation.values.needSource': "Say where {account}'s value comes from.",
-    'foundation.values.needValue': "Enter {account}'s value.",
+    'foundation.values.needSource':
+      'Say where the value for {account} comes from.',
+    'foundation.values.needValue': 'Enter the value for {account}.',
     'foundation.values.notAmount':
       "{value} isn't an amount, for example 412000.00.",
     'foundation.values.belowZero': "A value can't be below 0.00.",
@@ -6149,7 +6150,7 @@ export default language({
     'foundation.grants.awaiting':
       "Approved by the board {date} · {amount} · not counted yet: its commitment entry isn't posted",
     'foundation.grants.rejected':
-      "Approved by the board {date} · {amount} · its commitment entry was rejected, so it isn't counted. Ask your agent to discard it, which removes the grant, and to draft the grant again if the board's decision stands",
+      "Approved by the board {date} · {amount} · its commitment entry was rejected, so it isn't counted. Ask your agent to discard it, which removes the grant, and to draft the grant again if the board's decision stands.",
     'foundation.grants.rejectedViewer':
       "Approved by the board {date} · {amount} · its commitment entry was rejected, so it isn't counted.",
     'foundation.grants.history': 'History',
@@ -6201,6 +6202,18 @@ export default language({
       "; {count} more is waiting for its commitment entry to be approved, so it isn't counted yet.",
     'foundation.grants.awaitingMore.other':
       "; {count} more are waiting for their commitment entries to be approved, so they aren't counted yet.",
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.one':
+      "; {count} more isn't counted: its commitment entry was rejected",
+    'foundation.grants.rejectedMore.other':
+      "; {count} more aren't counted: their commitment entries were rejected",
+    'foundation.grants.onlyRejected.one':
+      "{count} grant isn't counted: its commitment entry was rejected.",
+    'foundation.grants.onlyRejected.other':
+      "{count} grants aren't counted: their commitment entries were rejected.",
+    'foundation.entry.state.rejected': 'rejected',
+    'foundation.figures.change': 'Change this figure',
+    'foundation.dist.taxClause': '; less the excise tax, {tax}',
     'foundation.grants.onlyAwaiting.one':
       "{count} grant is waiting for its commitment entry to be approved, so it isn't counted yet.",
     'foundation.grants.onlyAwaiting.other':

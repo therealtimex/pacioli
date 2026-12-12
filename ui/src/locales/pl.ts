@@ -6251,17 +6251,17 @@ export default language({
     'foundation.dist.met':
       'Minimalna dystrybucja za {year} jest spełniona: do {date} nie trzeba już nic rozdysponować.',
     'foundation.dist.reason':
-      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}; minus podatek od dochodu netto z inwestycji, {tax}; minus kwota rozdysponowana w {year}, {distributed}.',
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year}, {distributed}.',
     'foundation.dist.reasonOwn':
-      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}; minus podatek od dochodu netto z inwestycji, {tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}).',
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}).',
     'foundation.dist.reasonCarried':
-      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}; minus podatek od dochodu netto z inwestycji, {tax}; minus kwota rozdysponowana w {year}, {distributed}; minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year}, {distributed}; minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
     'foundation.dist.reasonOwnCarried':
-      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}; minus podatek od dochodu netto z inwestycji, {tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}); minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}); minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
     'foundation.dist.shortYear':
       'Rok {year} jest krótszy ({days} dni), więc 5% liczy się za {days} z {ofYear} dni: {amount}.',
     'foundation.dist.yearInProgress':
-      'Rok {year} jeszcze trwa: te kwoty opierają się na wartościach na koniec miesięcy do {month} i na tym, co dotąd rozdysponowano.',
+      'Rok {year} jeszcze trwa: te kwoty opierają się na wartościach na koniec miesięcy do {date} i na tym, co dotąd rozdysponowano.',
     'foundation.dist.cantYet':
       'Minimalnej dystrybucji nie da się jeszcze obliczyć: {clauses}.',
     'foundation.dist.clause.noMonth':
@@ -6310,7 +6310,7 @@ export default language({
     'foundation.figures.amount': 'Kwota',
     'foundation.figures.source': 'Skąd pochodzi',
     'foundation.figures.sourceExample':
-      'Zestawienie doradcy do zeznania za 2025',
+      'Zestawienie doradcy do zeznania za {year}',
     'foundation.figures.confirm': 'Wpisz tę kwotę',
     'foundation.figures.recorded': '{amount} · {by}',
     'foundation.figures.saved': 'Wpisano za {year}: {label}, {amount}.',
@@ -6356,7 +6356,7 @@ export default language({
     'foundation.grants.awaiting':
       'Zatwierdzony przez zarząd {date} · {amount} · jeszcze nie liczony: zapis zobowiązania nie jest zaksięgowany',
     'foundation.grants.rejected':
-      'Zatwierdzony przez zarząd {date} · {amount} · zapis zobowiązania odrzucono, więc nie jest liczony. Poproś agenta o usunięcie tego szkicu (to usuwa grant) i o ponowne przygotowanie grantu, jeśli decyzja zarządu nadal obowiązuje',
+      'Zatwierdzony przez zarząd {date} · {amount} · zapis zobowiązania odrzucono, więc nie jest liczony. Poproś agenta o usunięcie tego szkicu (to usuwa grant) i o ponowne przygotowanie grantu, jeśli decyzja zarządu nadal obowiązuje.',
     'foundation.grants.rejectedViewer':
       'Zatwierdzony przez zarząd {date} · {amount} · zapis zobowiązania odrzucono, więc nie jest liczony.',
     'foundation.grants.history': 'Historia',
@@ -6446,5 +6446,25 @@ export default language({
       '{count} grantów czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
     'foundation.grants.onlyAwaiting.other':
       '{count} grantu czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.one':
+      '; jeszcze {count} grant nie jest liczony, bo zapis zobowiązania odrzucono',
+    'foundation.grants.rejectedMore.few':
+      '; jeszcze {count} granty nie są liczone, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.rejectedMore.many':
+      '; jeszcze {count} grantów nie jest liczonych, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.rejectedMore.other':
+      '; jeszcze {count} grantu nie jest liczone, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.onlyRejected.one':
+      '{count} grant nie jest liczony, bo zapis zobowiązania odrzucono.',
+    'foundation.grants.onlyRejected.few':
+      '{count} granty nie są liczone, bo zapisy zobowiązań odrzucono.',
+    'foundation.grants.onlyRejected.many':
+      '{count} grantów nie jest liczonych, bo zapisy zobowiązań odrzucono.',
+    'foundation.grants.onlyRejected.other':
+      '{count} grantu nie jest liczone, bo zapisy zobowiązań odrzucono.',
+    'foundation.entry.state.rejected': 'odrzucone',
+    'foundation.figures.change': 'Zmień tę kwotę',
+    'foundation.dist.taxClause': '; minus podatek od dochodu netto z inwestycji, {tax}',
   },
 });

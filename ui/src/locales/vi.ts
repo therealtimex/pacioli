@@ -5961,13 +5961,13 @@ export default language({
     'foundation.dist.met':
       'Mức phân phối tối thiểu của {year} đã đạt: không cần phân phối thêm cho hạn {date}.',
     'foundation.dist.reason':
-      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year}, {distributed}.',
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year}, {distributed}.',
     'foundation.dist.reasonOwn':
-      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}).',
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}).',
     'foundation.dist.reasonCarried':
-      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year}, {distributed}; trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year}, {distributed}; trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
     'foundation.dist.reasonOwnCarried':
-      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}); trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}); trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
     'foundation.dist.shortYear':
       'Năm {year} là năm ngắn ({days} ngày), nên 5% được tính cho {days} trên {ofYear} ngày: {amount}.',
     'foundation.dist.yearInProgress':
@@ -6016,7 +6016,7 @@ export default language({
     'foundation.figures.amount': 'Số tiền',
     'foundation.figures.source': 'Nguồn',
     'foundation.figures.sourceExample':
-      'Bảng tính của người lập hồ sơ thuế cho tờ khai 2025',
+      'Bảng tính của người lập hồ sơ thuế cho tờ khai {year}',
     'foundation.figures.confirm': 'Ghi số liệu này',
     'foundation.figures.recorded': '{amount} · {by}',
     'foundation.figures.saved': 'Đã ghi cho năm {year}: {label}, {amount}.',
@@ -6063,7 +6063,7 @@ export default language({
     'foundation.grants.awaiting':
       'Hội đồng duyệt {date} · {amount} · chưa được tính: bút toán cam kết chưa được ghi sổ',
     'foundation.grants.rejected':
-      'Hội đồng duyệt {date} · {amount} · bút toán cam kết đã bị từ chối nên không được tính. Hãy nhờ agent của bạn hủy bản nháp (việc này xóa khoản tài trợ), và lập lại khoản tài trợ nếu quyết định của hội đồng vẫn giữ nguyên',
+      'Hội đồng duyệt {date} · {amount} · bút toán cam kết đã bị từ chối nên không được tính. Hãy nhờ agent của bạn hủy bản nháp (việc này xóa khoản tài trợ), và lập lại khoản tài trợ nếu quyết định của hội đồng vẫn giữ nguyên.',
     'foundation.grants.rejectedViewer':
       'Hội đồng duyệt {date} · {amount} · bút toán cam kết đã bị từ chối nên không được tính.',
     'foundation.grants.history': 'Lịch sử',
@@ -6100,6 +6100,14 @@ export default language({
       '{count} khoản tài trợ đã cấp: {approved} đã duyệt, {paid} đã chi, {reduced} đã giảm, còn phải chi {left}.',
     'foundation.grants.awaitingMore.other':
       '; thêm {count} khoản đang chờ duyệt bút toán cam kết nên chưa được tính.',
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.other':
+      '; thêm {count} khoản không được tính vì bút toán cam kết đã bị từ chối',
+    'foundation.grants.onlyRejected.other':
+      '{count} khoản tài trợ đã cấp không được tính vì bút toán cam kết đã bị từ chối.',
+    'foundation.entry.state.rejected': 'đã bị từ chối',
+    'foundation.figures.change': 'Sửa số liệu này',
+    'foundation.dist.taxClause': '; trừ thuế trên thu nhập đầu tư ròng, {tax}',
     'foundation.grants.onlyAwaiting.other':
       '{count} khoản tài trợ đang chờ duyệt bút toán cam kết nên chưa được tính.',
   },

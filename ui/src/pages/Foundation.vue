@@ -253,6 +253,7 @@ async function onCancel() {
       :grants-error="grantsError"
       :owner="owner"
       :viewer="viewer"
+      :grants-only="!!notThisYear"
       :me="session.name"
       :recording="recording"
       :open="open"

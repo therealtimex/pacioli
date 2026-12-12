@@ -105,6 +105,13 @@ const issue = ref<{
 const error = ref<{ kind: FigureKind; words: string } | null>(null);
 const sending = ref<FigureKind | null>(null);
 const notice = ref('');
+/**
+ * PRODUCTUX-3 S3-4: a recorded figure shows its line and "Change this
+ * figure"; the form opens only on that button (a figure not yet recorded
+ * keeps its form open).
+ */
+const editing = ref<FigureKind[]>([]);
+const formOpen = (k: FigureKind) => !statedOf(k) || editing.value.includes(k);
 
 const id = (k: FigureKind, f: string) => `foundation-figure-${k}-${f}`;
 const at = (k: FigureKind, f: string) =>
@@ -115,6 +122,35 @@ async function focus(elementId: string) {
   if (typeof document !== 'undefined')
     document.getElementById(elementId)?.focus();
 }
+
+/** The form, prefilled with what's recorded. */
+function fill(k: FigureKind) {
+  const s = statedOf(k);
+  form[k].amount = s?.amount ?? '';
+  form[k].source = s?.source ?? '';
+  for (const y of excessYears.value)
+    form[k].excess[y] = s?.excess.find((e) => e.year === y)?.amount ?? '';
+}
+async function change(k: FigureKind) {
+  fill(k);
+  issue.value = null;
+  error.value = null;
+  notice.value = '';
+  editing.value = [...editing.value, k];
+  await focus(id(k, 'amount'));
+}
+async function cancel(k: FigureKind) {
+  if (!statedOf(k)) return;
+  editing.value = editing.value.filter((x) => x !== k);
+  if (issue.value?.kind === k) issue.value = null;
+  if (error.value?.kind === k) error.value = null;
+  await focus(id(k, 'change'));
+}
+/** The source's example: the carry-in is from last year's return. */
+const sourceExample = (k: FigureKind) =>
+  t('foundation.figures.sourceExample', {
+    year: k === 'opening' ? last.value : year.value,
+  });
 
 async function record(k: FigureKind) {
   issue.value = null;
@@ -169,6 +205,7 @@ async function record(k: FigureKind) {
           : labelOf(k),
       amount: formatAmt(amount),
     });
+    editing.value = editing.value.filter((x) => x !== k);
     emit('saved');
     await focus('foundation-figures-notice');
   } catch (err) {
@@ -248,12 +285,23 @@ async function record(k: FigureKind) {
             {{ formatAmt(e.amount) }}
           </li>
         </ul>
+        <Button
+          v-if="owner && !formOpen(k)"
+          :id="id(k, 'change')"
+          variant="outline"
+          size="sm"
+          class="w-full sm:w-auto"
+          :data-test="`foundation-figure-change-${k}`"
+          @click="change(k)"
+          >{{ t('foundation.figures.change') }}</Button
+        >
         <form
-          v-if="owner"
+          v-if="owner && formOpen(k)"
           class="space-y-2"
           novalidate
           :data-test="`foundation-figure-form-${k}`"
           @submit.prevent="record(k)"
+          @keydown.esc.prevent="cancel(k)"
         >
           <div class="grid gap-2 sm:grid-cols-2">
             <div class="space-y-1">
@@ -279,7 +327,7 @@ async function record(k: FigureKind) {
               <Input
                 :id="id(k, 'source')"
                 v-model="form[k].source"
-                :placeholder="t('foundation.figures.sourceExample')"
+                :placeholder="sourceExample(k)"
                 autocomplete="off"
                 :aria-invalid="at(k, 'source') || undefined"
                 :aria-describedby="at(k, 'source') ? issueId(k) : undefined"
@@ -323,14 +371,26 @@ async function record(k: FigureKind) {
             data-test="foundation-figure-error"
             >{{ error.words }}</Alert
           >
-          <Button
-            type="submit"
-            variant="outline"
-            class="w-full sm:w-auto"
-            :loading="sending === k"
-            :data-test="`foundation-figure-save-${k}`"
-            >{{ t('foundation.figures.confirm') }}</Button
-          >
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="submit"
+              variant="outline"
+              class="w-full sm:w-auto"
+              :loading="sending === k"
+              :data-test="`foundation-figure-save-${k}`"
+              >{{ t('foundation.figures.confirm') }}</Button
+            >
+            <Button
+              v-if="statedOf(k)"
+              type="button"
+              variant="outline"
+              class="w-full sm:w-auto"
+              :disabled="sending === k"
+              :data-test="`foundation-figure-cancel-${k}`"
+              @click="cancel(k)"
+              >{{ t('foundation.values.cancel') }}</Button
+            >
+          </div>
         </form>
       </li>
     </ul>

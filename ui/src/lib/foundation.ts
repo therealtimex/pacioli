@@ -12,6 +12,7 @@
  * the gallery pass `t`, `tn`, the amount format and the language.
  */
 import { listNames } from './companies';
+import { formatDay } from './i18n';
 import type { TypesInForce } from './typeHistory';
 
 export const PRIVATE_FOUNDATION = 'private-foundation';
@@ -329,7 +330,10 @@ export function distributionWords(d: DistributionView, w: Words) {
       : 'foundation.dist.reason',
     {
       mir: amt(d.partIX.line6 ?? '0'),
-      tax: amt(d.partX.line2c),
+      // PRODUCTUX-3 S4-1: the excise tax clause only when there is one.
+      tax: isPositive(d.partX.line2c)
+        ? t('foundation.dist.taxClause', { tax: amt(d.partX.line2c) })
+        : '',
       year,
       last,
       distributed: amt(d.partXII.line4d ?? '0'),
@@ -353,6 +357,8 @@ export function distributionWords(d: DistributionView, w: Words) {
       t('foundation.dist.yearInProgress', {
         year,
         month: monthOf(lastMonth.asOf, w.lang),
+        // pl reads the month's end date (PRODUCTUX-3 S3-1: the genitive).
+        date: lastMonth.asOf,
       })
     );
   return { headline, reason, notes };
@@ -435,13 +441,28 @@ export function recordedWords(
       });
 }
 
-/** The grants' headline, as get_grants words it (PRODUCTUX-2 S3-a). */
+const noStop = (s: string) => s.replace(/[.。]\s*$/, '');
+
+/**
+ * The grants' headline (PRODUCTUX-2 S3-a). PRODUCTUX-3 S2-1: a rejected
+ * commitment isn't waiting: the view's `totals.awaiting` counts it, so the
+ * page counts from the rows, and the rejected ones get their own clause,
+ * last, with one full stop for the sentence.
+ */
 export function grantsHeadline(g: GrantsView, w: Words): string {
   const { tn, amt } = w;
   const n = g.totals.counted;
-  const waiting = g.totals.awaiting;
-  if (!n && !waiting) return '';
-  if (!n) return tn('foundation.grants.onlyAwaiting', waiting);
+  const waiting = g.grants.filter((r) => r.awaiting && !r.rejected).length;
+  const rejected = g.grants.filter((r) => r.awaiting && r.rejected).length;
+  if (!n && !waiting && !rejected) return '';
+  const rejectedMore = rejected
+    ? tn('foundation.grants.rejectedMore', rejected)
+    : '';
+  if (!n) {
+    if (!waiting) return tn('foundation.grants.onlyRejected', rejected);
+    const only = tn('foundation.grants.onlyAwaiting', waiting);
+    return rejected ? `${noStop(only)}${rejectedMore}.` : only;
+  }
   const head = tn(
     isPositive(g.totals.reduced)
       ? 'foundation.grants.headlineReduced'
@@ -454,12 +475,12 @@ export function grantsHeadline(g: GrantsView, w: Words): string {
       left: amt(g.totals.left),
     }
   );
-  return waiting
-    ? `${head.replace(/[.。]\s*$/, '')}${tn(
-        'foundation.grants.awaitingMore',
-        waiting
-      )}`
-    : head;
+  if (!waiting && !rejected) return head;
+  const parts = [noStop(head)];
+  if (waiting)
+    parts.push(noStop(tn('foundation.grants.awaitingMore', waiting)));
+  if (rejected) parts.push(rejectedMore);
+  return `${parts.join('')}.`;
 }
 
 /** A grant's history line (B1, 105-2a G4), in the page's language. */
@@ -493,15 +514,27 @@ export function grantLine(
   ].join(' · ');
 }
 
-/** One entry: "Commitment JV-1004, 2026-03-10, 30,000.00, posted". */
-export function entryWords(e: GrantDetail['entries'][number], w: Words) {
+/**
+ * One entry: "Commitment JV-1004, 2026-03-10, 30,000.00, posted", the date
+ * the language's way (PRODUCTUX-3 S3-2). A rejected grant's commitment
+ * still waits in the view; here it says "rejected" (PRODUCTUX-3 S2-1).
+ */
+export function entryWords(
+  e: GrantDetail['entries'][number],
+  w: Words,
+  opts: { rejected?: boolean } = {}
+) {
   const { t, amt } = w;
   const kind = t(`foundation.entry.kind.${e.kind}`);
+  const state =
+    opts.rejected && e.kind === 'commitment' && e.state === 'waiting'
+      ? 'rejected'
+      : e.state;
   return [
     e.entry ? `${kind} ${e.entry}` : kind,
-    e.date,
+    formatDay(w.lang, e.date),
     ...(e.amount ? [amt(e.amount)] : []),
-    t(`foundation.entry.state.${e.state}`),
+    t(`foundation.entry.state.${state}`),
   ].join(', ');
 }
 
@@ -561,9 +594,16 @@ export function valuesFormIssue(
         words: t('foundation.values.needSource', { account: r.account }),
       };
   }
-  return any
-    ? null
-    : { index: 0, field: 'value', words: t('foundation.values.needOne') };
+  if (any) return null;
+  // PRODUCTUX-3 S4-3: one field asks for that account's value.
+  return {
+    index: 0,
+    field: 'value',
+    words:
+      rows.length === 1
+        ? t('foundation.values.needValue', { account: rows[0].account })
+        : t('foundation.values.needOne'),
+  };
 }
 
 /**

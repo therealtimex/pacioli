@@ -403,7 +403,10 @@ test('issue 105-7 5: a month’s values: the missing account only, checks, one a
     await submit(page, 'foundation-values-form-2026-03-31');
     t.equal(
       page.text('foundation-values-issue'),
-      m['foundation.values.needOne']
+      fill(m['foundation.values.needValue'], {
+        account: '1410 - Investments at cost',
+      }),
+      'one field, empty: that account’s value (PRODUCTUX-3 S4-3)'
     );
     const value = () => byId(page, 'foundation-2026-03-31-0-value');
     const source = () => byId(page, 'foundation-2026-03-31-0-source');
@@ -654,6 +657,232 @@ test('issue 105-7 9: the menu and the years follow the type history', async (t) 
     );
   } finally {
     page.unmount();
+    th.clearTypeHistory();
+  }
+  t.end();
+});
+
+test('issue 105-7 10: PRODUCTUX-3: a rejected commitment is not waiting; its own clause, in en, vi and pl', async (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const f =
+    require('../src/lib/foundation') as typeof import('../src/lib/foundation');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const i18n = require('../src/lib/i18n') as typeof import('../src/lib/i18n');
+  const w = (lang: Lang) => ({
+    t: (k: string, p?: Record<string, string | number>) =>
+      i18n.translate(lang, k, p),
+    tn: (k: string, n: number, p?: Record<string, string | number>) =>
+      i18n.translateCount(lang, k, n, p),
+    amt: (v: string) => v,
+    lang,
+  });
+  const rows = FOUNDATION_GRANTS.grants;
+  const waitingRow = { ...rows[2], grant: 'GR-0004', rejected: false };
+  const counted = (grants: typeof rows) => ({ ...FOUNDATION_GRANTS, grants });
+  t.equal(
+    f.grantsHeadline(FOUNDATION_GRANTS, w('en')),
+    "2 grants: 45000.00 approved, 20000.00 paid, 25000.00 left to pay; 1 more isn't counted: its commitment entry was rejected.",
+    'en: the view counts it as awaiting; the page says rejected'
+  );
+  t.equal(
+    f.grantsHeadline(FOUNDATION_GRANTS, w('vi')),
+    '2 khoản tài trợ đã cấp: 45000.00 đã duyệt, 20000.00 đã chi, còn phải chi 25000.00; thêm 1 khoản không được tính vì bút toán cam kết đã bị từ chối.',
+    'vi'
+  );
+  t.equal(
+    f.grantsHeadline(FOUNDATION_GRANTS, w('pl')),
+    '2 granty: zatwierdzono 45000.00, wypłacono 20000.00, do wypłaty zostało 25000.00; jeszcze 1 grant nie jest liczony, bo zapis zobowiązania odrzucono.',
+    'pl'
+  );
+  t.equal(
+    f.grantsHeadline(counted([...rows, waitingRow]), w('en')),
+    "2 grants: 45000.00 approved, 20000.00 paid, 25000.00 left to pay; 1 more is waiting for its commitment entry to be approved, so it isn't counted yet; 1 more isn't counted: its commitment entry was rejected.",
+    'waiting, then rejected, one full stop'
+  );
+  t.equal(
+    f.grantsHeadline(counted([waitingRow]), w('en')),
+    "2 grants: 45000.00 approved, 20000.00 paid, 25000.00 left to pay; 1 more is waiting for its commitment entry to be approved, so it isn't counted yet.",
+    'waiting only: as before'
+  );
+  const none = { ...FOUNDATION_GRANTS.totals, counted: 0 };
+  t.equal(
+    f.grantsHeadline({ totals: none, grants: [rows[2]] }, w('en')),
+    "1 grant isn't counted: its commitment entry was rejected.",
+    'only rejected, 1'
+  );
+  t.equal(
+    f.grantsHeadline(
+      { totals: none, grants: [rows[2], { ...rows[2], grant: 'x' }] },
+      w('pl')
+    ),
+    '2 granty nie są liczone, bo zapisy zobowiązań odrzucono.',
+    'only rejected, pl few'
+  );
+  t.equal(
+    f.grantsHeadline({ totals: none, grants: [rows[2], waitingRow] }, w('en')),
+    "1 grant is waiting for its commitment entry to be approved, so it isn't counted yet; 1 more isn't counted: its commitment entry was rejected.",
+    'only waiting and rejected'
+  );
+  const commitment = {
+    kind: 'commitment' as const,
+    entry: 'JV-1006',
+    date: '2026-05-20',
+    amount: '8000.00',
+    state: 'waiting' as const,
+  };
+  t.equal(
+    f.entryWords(commitment, w('en'), { rejected: true }),
+    'Commitment JV-1006, 2026-05-20, 8000.00, rejected',
+    'History: a rejected commitment says rejected'
+  );
+  t.equal(
+    f.entryWords(commitment, w('en')),
+    'Commitment JV-1006, 2026-05-20, 8000.00, waiting for approval',
+    'a waiting one still waits'
+  );
+  t.equal(
+    f.entryWords(commitment, w('pl'), { rejected: true }),
+    'Zobowiązanie JV-1006, 20.05.2026, 8000.00, odrzucone',
+    'pl: History dates the Polish way (S3-2)'
+  );
+  t.ok(
+    f
+      .distributionWords(FOUNDATION_DISTRIBUTION, w('pl'))
+      .notes.some((n) => n.includes('na koniec miesięcy do 28.02.2026')),
+    'pl: the year in progress, to the month end date (S3-1)'
+  );
+  const noTax = f.distributionWords(
+    { ...FOUNDATION_DISTRIBUTION, partX: { line2c: '0.00' } },
+    w('en')
+  ).reason!;
+  t.ok(
+    !noTax.includes('excise') &&
+      noTax.startsWith(
+        '5% of the average value of investments and cash not used for charitable work: 20500.00; less what was distributed'
+      ),
+    'no excise tax: no clause (S4-1)'
+  );
+  t.ok(
+    f
+      .distributionWords(FOUNDATION_DISTRIBUTION, w('en'))
+      .reason!.includes('; less the excise tax, 310.00;'),
+    'an excise tax: its clause'
+  );
+  t.equal(
+    f.valuesFormIssue(
+      [{ account: '1410 - Investments at cost', fairValue: '', source: '' }],
+      w('en').t
+    )?.words,
+    'Enter the value for 1410 - Investments at cost.',
+    'one field, empty: that account’s value (S4-3, S4-4)'
+  );
+  t.end();
+});
+
+test('issue 105-7 11: PRODUCTUX-3: the page: History rejected, Change this figure, a year that isn’t a foundation year', async (t) => {
+  signIn();
+  const page = await mountPage(PAGE, {
+    route: '/foundation?year=2026',
+    mocks: mocks(),
+  });
+  try {
+    t.ok(
+      page
+        .text('foundation-grants-headline')
+        .endsWith("1 more isn't counted: its commitment entry was rejected."),
+      'the page’s headline: rejected, not waiting'
+    );
+    t.notOk(
+      page.text('foundation-grants-headline').includes('waiting'),
+      'no waiting clause for a rejected commitment'
+    );
+    t.ok(
+      page
+        .text('foundation-grant-GR-0003')
+        .includes("if the board's decision stands."),
+      'the owner’s rejected line ends with a full stop (S4-2)'
+    );
+    const button = page.one('foundation-history-GR-0001')!;
+    t.equal(
+      button.props['aria-controls'],
+      'foundation-grant-entries-0',
+      'History points at its list (S4-6)'
+    );
+    t.ok(
+      page.where('id', 'foundation-grant-entries-0')[0],
+      'the list is there'
+    );
+    // S3-4: the recorded carry-in: its line and "Change this figure".
+    t.notOk(
+      page.one('foundation-figure-form-opening'),
+      'a recorded figure: no open form'
+    );
+    t.equal(
+      page.text('foundation-figure-change-opening'),
+      'Change this figure'
+    );
+    t.ok(
+      page.one('foundation-figure-form-otherAssets'),
+      'a figure not yet recorded keeps its form'
+    );
+    await page.click('foundation-figure-change-opening');
+    t.ok(page.one('foundation-figure-form-opening'), 'Change opens the form');
+    t.equal(
+      byId(page, 'foundation-figure-opening-amount')?.props.value,
+      '9000.00',
+      'prefilled with the recorded figure'
+    );
+    t.equal(
+      byId(page, 'foundation-figure-opening-source')?.props.placeholder,
+      "Preparer's worksheet for the 2025 return",
+      'the carry-in’s example names last year’s return (S4-5)'
+    );
+    t.equal(
+      byId(page, 'foundation-figure-otherAssets-source')?.props.placeholder,
+      "Preparer's worksheet for the 2026 return",
+      'line 1c’s example names this year’s return (S4-5)'
+    );
+    await page.click('foundation-figure-cancel-opening');
+    t.notOk(page.one('foundation-figure-form-opening'), 'Cancel closes it');
+    t.ok(page.one('foundation-figure-change-opening'), 'the button is back');
+  } finally {
+    page.unmount();
+  }
+  th.typeHistory.companyId = 'sample-pf';
+  th.typeHistory.types = {
+    booksStart: '2025-01-01',
+    today: '2026-12-01',
+    dnnForms: false,
+    dnnBooks: false,
+    types: [
+      {
+        organizationType: 'nonprofit',
+        from: '2025-01-01',
+        to: '2025-12-31',
+        dnnForms: false,
+        dnnBooks: false,
+      },
+      {
+        organizationType: 'private-foundation',
+        from: '2026-01-01',
+        to: null,
+        dnnForms: false,
+        dnnBooks: false,
+      },
+    ],
+  } as never;
+  const other = await mountPage(PAGE, {
+    route: '/foundation?year=2025',
+    mocks: mocks(),
+  });
+  try {
+    t.ok(other.one('foundation-not-this-year'), 'the line');
+    t.notOk(other.one('foundation-distribution'), 'no tracker (S3-3)');
+    t.notOk(other.one('foundation-figures'), 'no figures card');
+    t.notOk(other.one('foundation-values'), 'no month values');
+    t.ok(other.one('foundation-grants'), 'Grants, which lists grants to date');
+  } finally {
+    other.unmount();
     th.clearTypeHistory();
   }
   t.end();

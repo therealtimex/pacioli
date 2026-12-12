@@ -47,6 +47,11 @@ const props = defineProps<{
   owner?: boolean;
   /** A viewer's sign-in: the viewer's words for a rejected commitment. */
   viewer?: boolean;
+  /**
+   * A year the company wasn't a foundation in (PRODUCTUX-3 S3-3): Grants
+   * only, which lists grants to date.
+   */
+  grantsOnly?: boolean;
   /** The signed-in name, for "Recorded by you". */
   me?: string | null;
   /** The month whose form is open (its asOf). */
@@ -80,12 +85,18 @@ const isOpen = (g: string) => (props.open ?? []).includes(g);
 const needsOrHas = (m: ValuesView['months'][number]) =>
   m.accounts.some((a) => a.held || a.fairValue !== null);
 const detail = (g: string) => props.details?.[g];
+/** The history list's id, for the button's aria-controls (PRODUCTUX-3 S4-6). */
+const entriesId = (i: number) => `foundation-grant-entries-${i}`;
 </script>
 
 <template>
   <div class="space-y-4" data-test="foundation-sheet">
     <!-- The minimum distribution (105-5, B4) -->
-    <Card class="p-4 sm:p-6 space-y-3" data-test="foundation-distribution">
+    <Card
+      v-if="!grantsOnly"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="foundation-distribution"
+    >
       <h2 class="text-lg font-semibold">
         {{ t('foundation.dist.title') }}
       </h2>
@@ -125,10 +136,14 @@ const detail = (g: string) => props.details?.[g];
     </Card>
 
     <!-- The preparer's figures (PRODUCTUX-2 S2-1) -->
-    <slot name="figures" />
+    <slot v-if="!grantsOnly" name="figures" />
 
     <!-- The month-end investment values (105-3a, B2) -->
-    <Card class="p-4 sm:p-6 space-y-3" data-test="foundation-values">
+    <Card
+      v-if="!grantsOnly"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="foundation-values"
+    >
       <h2 class="text-lg font-semibold">{{ t('foundation.values.title') }}</h2>
       <p class="text-sm text-[var(--color-text-muted)]">
         {{ t('foundation.values.lead') }}
@@ -210,7 +225,7 @@ const detail = (g: string) => props.details?.[g];
         </p>
         <ul class="divide-y divide-[var(--color-border)]">
           <li
-            v-for="g in grants.grants"
+            v-for="(g, gi) in grants.grants"
             :key="g.grant"
             class="py-3 space-y-1"
             :data-test="`foundation-grant-${g.grant}`"
@@ -225,6 +240,7 @@ const detail = (g: string) => props.details?.[g];
               size="sm"
               class="px-0"
               :aria-expanded="isOpen(g.grant)"
+              :aria-controls="entriesId(gi)"
               :aria-label="
                 isOpen(g.grant)
                   ? t('foundation.grants.hideHistoryOf', { grantee: g.grantee })
@@ -238,29 +254,33 @@ const detail = (g: string) => props.details?.[g];
                   : t('foundation.grants.history')
               }}</Button
             >
-            <template v-if="isOpen(g.grant)">
-              <Alert v-if="typeof detail(g.grant) === 'string'" tone="error">{{
-                detail(g.grant)
-              }}</Alert>
-              <ul
-                v-else-if="detail(g.grant)"
-                class="
-                  text-sm
-                  space-y-0.5
-                  pl-3
-                  border-l
-                  border-[var(--color-border)]
-                "
-                data-test="foundation-grant-entries"
-              >
-                <li
-                  v-for="(e, i) in (detail(g.grant) as GrantDetail).entries"
-                  :key="`${e.entry ?? 'none'}-${i}`"
+            <div :id="entriesId(gi)">
+              <template v-if="isOpen(g.grant)">
+                <Alert
+                  v-if="typeof detail(g.grant) === 'string'"
+                  tone="error"
+                  >{{ detail(g.grant) }}</Alert
                 >
-                  {{ entryWords(e, w) }}
-                </li>
-              </ul>
-            </template>
+                <ul
+                  v-else-if="detail(g.grant)"
+                  class="
+                    text-sm
+                    space-y-0.5
+                    pl-3
+                    border-l
+                    border-[var(--color-border)]
+                  "
+                  data-test="foundation-grant-entries"
+                >
+                  <li
+                    v-for="(e, i) in (detail(g.grant) as GrantDetail).entries"
+                    :key="`${e.entry ?? 'none'}-${i}`"
+                  >
+                    {{ entryWords(e, w, { rejected: !!g.rejected }) }}
+                  </li>
+                </ul>
+              </template>
+            </div>
           </li>
         </ul>
       </template>
