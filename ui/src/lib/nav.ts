@@ -12,6 +12,7 @@ import { isUs } from './donors';
 import { isIndia } from './gst';
 import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
+import { isAssociation } from './association';
 import { isVietnam } from './vatReturn';
 import { isHousehold } from './household';
 import { typesFor } from './typeHistory';
@@ -44,6 +45,8 @@ export interface Link {
   us?: boolean;
   /** #90: shown only for a company on the US nonprofit pack. */
   pack?: boolean;
+  /** ui r186 (issue 104 P6): only for a homeowners' or condo association. */
+  association?: boolean;
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
   /**
@@ -165,6 +168,8 @@ const LISTS: Link[] = [
   { to: '/dimensions', key: 'nav.dimensions' },
   // r30 (#45): what is overdue, by party (a party's statement from there).
   { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
+  // ui r186 (issue 104 P6): an association's units and their owners.
+  { to: '/units', key: 'nav.units', association: true },
   // r34 (#22): the CSV mappings and what was imported with them.
   { to: '/csv-imports', key: 'nav.csvImports' },
 ];
@@ -339,6 +344,7 @@ export function useNav() {
         (!l.sCorporation || isSCorporation(session.companyView)) &&
         (!l.partnership || isPartnership(session.companyView)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
+        (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
         (!l.notHousehold || !isHousehold(session.companyView)) &&
@@ -416,6 +422,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   overdue: 'overdue.title',
   donors: 'donors.title',
   restrictions: 'restrictions.title',
+  units: 'propUnits.title',
+  'unit-ledger': 'propUnits.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -503,6 +511,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   overdue: '72',
   donors: '72',
   restrictions: '72',
+  units: '72',
+  'unit-ledger': '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',

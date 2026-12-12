@@ -174,7 +174,7 @@
 # with testCooperative113 (#113 C1, a Vietnamese cooperative, core r139).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=447
+MIN_SPEC_FILES=448
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

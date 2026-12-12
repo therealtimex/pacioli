@@ -23,6 +23,7 @@ import type {
   EInvoiceSettingsRequest,
 } from './einvoiceSettings';
 import type { DonorLetterOut } from './donors';
+import type { PropertyUnitView } from './association';
 import { dispositionName, sourceState } from './sources';
 import type {
   ClaimedToken,
@@ -1097,6 +1098,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * template and series, the owner's any time; null clears one.
          */
         einvoice?: { template?: string | null; series?: string | null };
+        /**
+         * ui r186 (core r138, issue 104 P6): a homeowners' or condo
+         * association's kind (Form 1120-H Item A), the owner's.
+         */
+        associationKind?: AssociationKind;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1106,6 +1112,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         settings: ApprovalSettings;
         changed: boolean;
         actionId: string | null;
+        /** ui r186 (core r138): what an association-kind write did. */
+        associationKindRequest?: AssociationSettings & {
+          changed: boolean;
+          actionId: string | null;
+        };
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;
         /** issue 101 (ui r156): what an S corporation write did. */
@@ -1229,6 +1240,36 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         changed?: boolean;
         auditRecord: string | null;
       }>(token, 'POST', 'api/approvals/donor-restrictions', body),
+
+    /**
+     * ui r186 (core r138, issue 104 P6): add an association's unit, or
+     * record a change of its owner from a date; owner only; audited,
+     * posts nothing.
+     */
+    propertyUnit: (
+      token: string,
+      body: (
+        | {
+            action: 'create';
+            name: string;
+            share?: string;
+            area?: string;
+            residential?: boolean;
+            unitOwner?: { party: string; fromDate: string };
+          }
+        | { action: 'owner'; unit: string; party: string; fromDate: string }
+      ) & {
+        approverId: string;
+        approverKind: ApproverKind;
+        reason: string;
+      }
+    ) =>
+      call<{
+        success: boolean;
+        unit?: PropertyUnitView;
+        changed?: boolean;
+        auditRecord?: string | null;
+      }>(token, 'POST', 'api/approvals/property-units', body),
 
     /** #91: a donor's letter for a year; recorded as produced (posts nothing). */
     donorLetter: (
@@ -1377,7 +1418,17 @@ export interface PartnersSettings {
   notes: { accounts: string; guaranteedPayments: string; split: string };
 }
 
+/** ui r186 (core r138, issue 104 P6): an association's kind. */
+export type AssociationKind = 'condominium' | 'residential';
+export interface AssociationSettings {
+  /** Form 1120-H Item A; null until the owner chooses. */
+  associationKind: AssociationKind | null;
+  associationKindLabel: string | null;
+}
+
 export interface ApprovalSettings {
+  /** ui r186 (core r138): only for a homeowners' or condo association. */
+  association?: AssociationSettings;
   requireSecondApprover: boolean;
   /**
    * #53: a purchase order whose total in the company currency is above this

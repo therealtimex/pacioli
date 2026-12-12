@@ -59,6 +59,8 @@ import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
 import Donors from './pages/Donors.vue';
 import DonorRestrictions from './pages/DonorRestrictions.vue';
+import Units from './pages/Units.vue';
+import UnitLedger from './pages/UnitLedger.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import Orders from './pages/Orders.vue';
@@ -181,6 +183,9 @@ export const router = createRouter({
       name: 'restrictions',
       component: DonorRestrictions,
     },
+    // ui r186 (issue 104 P6): an association's units, and a unit's ledger.
+    { path: '/units', name: 'units', component: Units },
+    { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // r20: #37 and #38.

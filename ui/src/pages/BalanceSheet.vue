@@ -14,6 +14,11 @@
  *
  * #90: a pack company's net assets, without and with donor restrictions,
  * as two rows under the total (`equity.netAssets`, and the comparison's).
+ *
+ * ui r186 (issue 104 P6, core r138): an association's balance sheet by
+ * fund (`groupBy=fund`, Columns "By fund"): one column per fund
+ * (components/FundStatement.vue); when a fund doesn't balance, which one
+ * (Product/UX words-r186 S18). No comparison by fund.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -25,7 +30,14 @@ import {
   type BalanceRow,
   type BalanceSheet,
 } from '../lib/statements';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
+import {
+  fundPositionRows,
+  isAssociation,
+  isByFund,
+  notBalancedWords,
+} from '../lib/association';
+import type { FundBalanceSheetAnswer } from '../lib/association';
 import { amt, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -35,6 +47,7 @@ import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import CsvButton from '../components/CsvButton.vue';
 import StatementBar from '../components/StatementBar.vue';
+import FundStatement from '../components/FundStatement.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -47,10 +60,23 @@ const compare = computed(() =>
   (COMPARE as readonly string[]).includes(q('compare')) ? q('compare') : 'none'
 );
 
+/** ui r186: by fund, for an association only. */
+const byFundOffered = computed(() => isAssociation(session.companyView));
+const columns = computed(() =>
+  byFundOffered.value && q('groupBy') === 'fund' ? 'fund' : 'none'
+);
+
 // #72 R1: every change applies at once.
 function setBar(key: string, v: string) {
   const query: Record<string, unknown> = { ...route.query };
   if (key === 'date') query.date = v;
+  else if (key === 'columns') {
+    query.groupBy = v === 'fund' ? 'fund' : undefined;
+    if (v === 'fund') {
+      query.compare = undefined;
+      query.compareDate = undefined;
+    }
+  }
   else if (key === 'compare') {
     query.compare = v === 'none' ? undefined : v;
     if (v !== 'date') query.compareDate = undefined;
@@ -59,7 +85,7 @@ function setBar(key: string, v: string) {
 }
 /** #72 R2: where a balance goes: its ledger, or for the profit the P&L. */
 function figureLink(r: BalanceRow, comparative: boolean) {
-  const b = bs.data.value;
+  const b = bsData.value;
   // #90: net assets by class is a split of the total, with no ledger behind it.
   if (!b || r.kind === 'netAssets') return null;
   if (r.kind === 'profit')
@@ -71,23 +97,58 @@ function figureLink(r: BalanceRow, comparative: boolean) {
   );
 }
 
-const params = (format?: string) => ({
+const params = (format?: string) =>
+  columns.value === 'fund'
+    ? { date: asAt.value, groupBy: 'fund' }
+    : {
   date: asAt.value,
   periodStart: q('periodStart') || undefined,
   compare: compare.value === 'none' || compare.value === 'date' ? undefined : compare.value,
   compareDate: compare.value === 'date' ? q('compareDate') || undefined : undefined,
   format,
-});
+};
 const bs = useLoad(
-  async () => (await api.view<{ balanceSheet: BalanceSheet }>(token(), 'balance-sheet', params())).balanceSheet
+  async () =>
+    (
+      await api.view<{ balanceSheet: BalanceSheet | FundBalanceSheetAnswer }>(
+        token(),
+        'balance-sheet',
+        params()
+      )
+    ).balanceSheet
 );
-const rows = computed(() => (bs.data.value ? bsRows(bs.data.value) : []));
-const hasCompare = computed(() => Boolean(bs.data.value?.comparative));
+/** ui r186: the balance sheet by fund, or null. */
+const byFund = computed(() =>
+  isByFund(bs.data.value) ? (bs.data.value as FundBalanceSheetAnswer) : null
+);
+const fundRows = computed(() =>
+  byFund.value ? fundPositionRows(byFund.value, t, session.lang) : []
+);
+const fundOff = computed(() =>
+  byFund.value ? notBalancedWords(byFund.value, t, (v) => amt(v), session.lang) : ''
+);
+/** The balance sheet as before (not by fund). */
+const bsData = computed(() =>
+  bs.data.value && !isByFund(bs.data.value)
+    ? (bs.data.value as BalanceSheet)
+    : null
+);
+const rows = computed(() => (bsData.value ? bsRows(bsData.value) : []));
+const hasCompare = computed(() => Boolean(bsData.value?.comparative));
 async function csv() {
   return (await api.view<{ balanceSheet: BalanceSheet }>(token(), 'balance-sheet', params('csv'))).balanceSheet.csv;
 }
 onMounted(bs.load);
-watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDate], () => void bs.load());
+watch(
+  [
+    asAt,
+    compare,
+    columns,
+    () => route.query.periodStart,
+    () => route.query.compareDate,
+  ],
+  () => void bs.load()
+);
 </script>
 
 <template>
@@ -99,13 +160,16 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
     <StatementBar
       id-base="bs"
       :date="asAt"
-      :compare="compare"
-      :compare-options="COMPARE"
+      :compare="columns === 'fund' ? 'none' : compare"
+      :compare-options="columns === 'fund' ? [] : COMPARE"
       compare-words="bs.compare"
       :compare-date="q('compareDate')"
+      :columns="byFundOffered ? columns : undefined"
+      :column-options="byFundOffered ? ['none', 'fund'] : []"
       @set="setBar"
     >
       <CsvButton
+        v-if="columns !== 'fund'"
         :fetch-csv="csv"
         :file-name="
           csvFileName(
@@ -126,13 +190,28 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
       :label="t('app.loading')"
       :lines="4"
     />
-    <template v-if="bs.data.value">
+    <!-- ui r186 (issue 104 P6): an association's balance sheet by fund. -->
+    <template v-if="byFund">
+      <h2 class="text-lg font-semibold" data-test="fund-statement-title">
+        {{ t('fundStmt.bsTitle') }}
+      </h2>
+      <Alert v-if="fundOff" tone="error" data-test="fund-not-balanced">{{
+        fundOff
+      }}</Alert>
+      <FundStatement
+        id-base="bs-fund"
+        :title="t('fundStmt.bsTitle')"
+        :columns="byFund.columns"
+        :rows="fundRows"
+      />
+    </template>
+    <template v-else-if="bsData">
       <!-- Whether it balances: plain, as an unbalanced batch is. -->
-      <Alert v-if="bs.data.value.balanced" tone="ok" data-test="bs-balanced">
+      <Alert v-if="bsData.balanced" tone="ok" data-test="bs-balanced">
         {{
           t('bs.balanced', {
-            assets: amt(bs.data.value.totalAsset),
-            both: amt(bs.data.value.totalLiabilityAndEquity),
+            assets: amt(bsData.totalAsset),
+            both: amt(bsData.totalLiabilityAndEquity),
           })
         }}
       </Alert>
@@ -141,33 +220,33 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
           >⚠
           {{
             t('bs.unbalanced', {
-              assets: amt(bs.data.value.totalAsset),
-              both: amt(bs.data.value.totalLiabilityAndEquity),
+              assets: amt(bsData.totalAsset),
+              both: amt(bsData.totalLiabilityAndEquity),
             })
           }}</strong
         >
       </Alert>
       <Alert
-        v-if="bs.data.value.comparative && !bs.data.value.comparative.balanced"
+        v-if="bsData.comparative && !bsData.comparative.balanced"
         tone="error"
         data-test="bs-compare-unbalanced"
       >
         <strong
           >⚠
           {{
-            t('bs.compareUnbalanced', { date: bs.data.value.comparative.date })
+            t('bs.compareUnbalanced', { date: bsData.comparative.date })
           }}</strong
         >
       </Alert>
       <p class="text-sm text-text-muted" data-test="bs-dates">
         {{
           t('bs.asAt', {
-            date: bs.data.value.date,
-            start: bs.data.value.periodStart,
+            date: bsData.date,
+            start: bsData.periodStart,
           })
         }}
-        <template v-if="bs.data.value.comparative">
-          · {{ t('bs.compareAsAt', { date: bs.data.value.comparative.date }) }}
+        <template v-if="bsData.comparative">
+          · {{ t('bs.compareAsAt', { date: bsData.comparative.date }) }}
         </template>
       </p>
       <Card
@@ -187,7 +266,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
             <tr role="row">
               <th role="columnheader">{{ t('pl.account') }}</th>
               <th class="num" role="columnheader">
-                {{ t('bs.balance', { date: bs.data.value.date }) }}
+                {{ t('bs.balance', { date: bsData.date }) }}
               </th>
               <th
                 v-if="hasCompare"
@@ -196,7 +275,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
               >
                 {{
                   t('bs.balance', {
-                    date: bs.data.value.comparative?.date ?? '',
+                    date: bsData.comparative?.date ?? '',
                   })
                 }}
               </th>
@@ -229,7 +308,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
                 class="num"
                 :class="{ 'cell-none': r.kind === 'section' }"
                 role="cell"
-                :data-label="t('bs.balance', { date: bs.data.value.date })"
+                :data-label="t('bs.balance', { date: bsData.date })"
               >
                 <router-link
                   v-if="r.kind !== 'section' && figureLink(r, false)"
@@ -243,7 +322,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
                       {
                         amount: amt(r.balance),
                         account: r.account ?? '',
-                        column: t('bs.balance', { date: bs.data.value.date }),
+                        column: t('bs.balance', { date: bsData.date }),
                       }
                     )
                   "
@@ -263,7 +342,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
                 role="cell"
                 :data-label="
                   t('bs.balance', {
-                    date: bs.data.value.comparative?.date ?? '',
+                    date: bsData.comparative?.date ?? '',
                   })
                 "
               >
@@ -284,7 +363,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
                         amount: amt(r.comparative),
                         account: r.account ?? '',
                         column: t('bs.balance', {
-                          date: bs.data.value.comparative?.date ?? '',
+                          date: bsData.comparative?.date ?? '',
                         }),
                       }
                     )

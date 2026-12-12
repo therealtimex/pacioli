@@ -1,0 +1,680 @@
+<script setup lang="ts">
+/**
+ * ui r186 (issue 104 P6, core r138; Product/UX words-r186 and r186b): a
+ * homeowners' or condo association's units, each with its share, area,
+ * whether it counts toward the homes test (by the kind of association),
+ * and its owner on the day (GET /api/view/property-units). Each unit opens
+ * its ledger (UnitLedger.vue).
+ *
+ * The owner adds a unit, or records a change of a unit's owner from a
+ * date (POST /api/approvals/property-units): owner only, with a reason,
+ * audited; it posts nothing. A refusal is said at its field and what was
+ * typed stays. A change can't be withdrawn yet (core's F1 brings it): a
+ * line under Save says so.
+ */
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ApiError } from '../lib/api';
+import {
+  areaOk,
+  homeColumnKey,
+  shareOk,
+  sharesTotalOff,
+  showsArea,
+  unitRefusal,
+  type PropertyUnitsAnswer,
+} from '../lib/association';
+import { ownerAct } from '../lib/companies';
+import { focusAfter } from '../lib/focusHeading';
+import { isIsoDate } from '../lib/format';
+import { isOwnerSignIn, session, t } from '../lib/session';
+import { api, handleError, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Button from '../components/ui/Button.vue';
+import Card from '../components/ui/Card.vue';
+import DateField from '../components/ui/DateField.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import HelpText from '../components/ui/HelpText.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Textarea from '../components/ui/Textarea.vue';
+
+usePageTitle(() => t('propUnits.title'));
+const route = useRoute();
+const router = useRouter();
+
+const showDisabled = computed(() => route.query.disabled === '1');
+function setShowDisabled(on: boolean) {
+  void router.replace({
+    query: { ...route.query, disabled: on ? '1' : undefined },
+  });
+}
+
+/** Refused as not an association: said in words, not as an error. */
+const notAssociation = ref(false);
+const list = useLoad<PropertyUnitsAnswer | null>(async () => {
+  notAssociation.value = false;
+  try {
+    return (
+      await api.view<{ propertyUnits: PropertyUnitsAnswer }>(
+        token(),
+        'property-units',
+        { includeDisabled: showDisabled.value ? 'true' : undefined }
+      )
+    ).propertyUnits;
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.details as { reason?: unknown } | null)?.reason ===
+        'NOT_AN_ASSOCIATION'
+    ) {
+      notAssociation.value = true;
+      return null;
+    }
+    throw err;
+  }
+});
+onMounted(list.load);
+watch(showDisabled, () => void list.load({ keep: true }));
+
+const data = computed(() => list.data.value ?? null);
+const kind = computed(() => data.value?.associationKind ?? null);
+const units = computed(() => data.value?.units ?? []);
+const sharesOff = computed(() =>
+  data.value ? sharesTotalOff(data.value) : null
+);
+const owner = computed(() => isOwnerSignIn());
+
+/* ---------------- The owner's forms ---------------- */
+
+/** "Used as a home" / "Zoned residential", in a sentence (en lower-cased). */
+const homeWords = computed(() => t(homeColumnKey(kind.value)));
+
+type Field = 'name' | 'share' | 'area' | 'party' | 'from' | 'unit' | 'reason';
+
+const add = ref({
+  name: '',
+  share: '',
+  area: '',
+  residential: true,
+  party: '',
+  from: '',
+  reason: '',
+});
+const addErrors = ref<Partial<Record<Field, string>>>({});
+const addRefused = ref('');
+const addDone = ref('');
+const adding = ref(false);
+
+function checkAdd(): Partial<Record<Field, string>> {
+  const a = add.value;
+  const e: Partial<Record<Field, string>> = {};
+  if (!a.name.trim()) e.name = t('propUnits.add.nameMissing');
+  if (!shareOk(a.share)) e.share = t('propUnits.refused.share');
+  if (showsArea(kind.value) && !areaOk(a.area))
+    e.area = t('propUnits.add.areaBad');
+  if (a.party.trim() && !isIsoDate(a.from))
+    e.from = t('propUnits.add.fromMissing');
+  if (!a.party.trim() && a.from) e.party = t('propUnits.add.partyMissing');
+  if (!a.reason.trim()) e.reason = t('decide.needReason');
+  return e;
+}
+
+async function saveAdd() {
+  addRefused.value = '';
+  addDone.value = '';
+  addErrors.value = checkAdd();
+  const first = Object.keys(addErrors.value)[0];
+  if (first) return focusAfter(`#unit-add-${first}`);
+  const a = add.value;
+  const name = a.name.trim();
+  adding.value = true;
+  try {
+    await api.propertyUnit(token(), {
+      action: 'create',
+      name,
+      ...(a.share.trim() ? { share: a.share.trim() } : {}),
+      ...(showsArea(kind.value) && a.area.trim()
+        ? { area: a.area.trim() }
+        : {}),
+      residential: a.residential,
+      ...(a.party.trim()
+        ? { unitOwner: { party: a.party.trim(), fromDate: a.from } }
+        : {}),
+      ...ownerAct(session.name, a.reason),
+    });
+    addDone.value = t('propUnits.add.done', { unit: name });
+    add.value = {
+      name: '',
+      share: '',
+      area: '',
+      residential: true,
+      party: '',
+      from: '',
+      reason: '',
+    };
+    await list.load({ keep: true });
+    await focusAfter('[data-test="unit-add-done"]');
+  } catch (err) {
+    const r = unitRefusal(
+      err,
+      'add',
+      { unit: name, party: a.party.trim() },
+      t,
+      units.value
+    );
+    if (r?.field) {
+      addErrors.value = { [r.field]: r.words };
+      await focusAfter(`#unit-add-${r.field}`);
+    } else {
+      addRefused.value = r?.words ?? handleError(err);
+      await focusAfter('[data-test="unit-add-refused"]');
+    }
+  } finally {
+    adding.value = false;
+  }
+}
+
+const change = ref({ unit: '', party: '', from: '', reason: '' });
+const changeErrors = ref<Partial<Record<Field, string>>>({});
+const changeRefused = ref('');
+const changeDone = ref('');
+const changing = ref(false);
+
+function checkChange(): Partial<Record<Field, string>> {
+  const c = change.value;
+  const e: Partial<Record<Field, string>> = {};
+  if (!c.unit) e.unit = t('propUnits.owner.unitMissing');
+  if (!c.party.trim()) e.party = t('propUnits.add.partyMissing');
+  if (!isIsoDate(c.from)) e.from = t('propUnits.add.fromMissing');
+  if (!c.reason.trim()) e.reason = t('decide.needReason');
+  return e;
+}
+
+async function saveChange() {
+  changeRefused.value = '';
+  changeDone.value = '';
+  changeErrors.value = checkChange();
+  const first = Object.keys(changeErrors.value)[0];
+  if (first) return focusAfter(`#unit-owner-${first}`);
+  const c = change.value;
+  const party = c.party.trim();
+  changing.value = true;
+  try {
+    await api.propertyUnit(token(), {
+      action: 'owner',
+      unit: c.unit,
+      party,
+      fromDate: c.from,
+      ...ownerAct(session.name, c.reason),
+    });
+    changeDone.value = t('propUnits.owner.done', {
+      unit: c.unit,
+      date: c.from,
+      party,
+    });
+    change.value = { unit: '', party: '', from: '', reason: '' };
+    await list.load({ keep: true });
+    await focusAfter('[data-test="unit-owner-done"]');
+  } catch (err) {
+    const r = unitRefusal(
+      err,
+      'owner',
+      { unit: c.unit, party, date: c.from },
+      t,
+      units.value
+    );
+    if (r?.field) {
+      changeErrors.value = { [r.field]: r.words };
+      await focusAfter(`#unit-owner-${r.field}`);
+    } else {
+      changeRefused.value = r?.words ?? handleError(err);
+      await focusAfter('[data-test="unit-owner-refused"]');
+    }
+  } finally {
+    changing.value = false;
+  }
+}
+
+/** A field's describedby: its help, and its error when there is one. */
+const described = (
+  base: string,
+  errors: Partial<Record<Field, string>>,
+  f: Field,
+  help = true
+) =>
+  [help ? `${base}-${f}-help` : '', errors[f] ? `${base}-${f}-error` : '']
+    .filter(Boolean)
+    .join(' ') || undefined;
+</script>
+
+<template>
+  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="units">
+    <h1 class="text-2xl font-semibold">{{ t('propUnits.title') }}</h1>
+    <Alert
+      v-if="notAssociation"
+      tone="info"
+      data-test="units-not-association"
+      >{{ t('propUnits.refused.notAssociation') }}</Alert
+    >
+    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
+    <Skeleton
+      v-if="list.loading.value && !list.data.value && !notAssociation"
+      :label="t('app.loading')"
+      :lines="4"
+    />
+
+    <template v-if="data">
+      <p v-if="!kind" class="text-sm" data-test="units-no-kind">
+        {{ t('propUnits.noKind') }}
+        <router-link
+          v-if="owner"
+          :to="{ name: 'settings', query: { focus: 'association' } }"
+          class="link"
+          data-test="units-settings-link"
+          >{{ t('propUnits.toSettings') }}</router-link
+        >
+      </p>
+      <p
+        v-if="sharesOff"
+        class="text-sm text-text-muted"
+        data-test="units-shares-total"
+      >
+        {{ t('propUnits.sharesTotal', { total: sharesOff }) }}
+      </p>
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          :checked="showDisabled"
+          data-test="units-show-disabled"
+          @change="
+            setShowDisabled(($event.target as HTMLInputElement).checked)
+          "
+        />
+        {{ t('propUnits.showDisabled') }}
+      </label>
+      <p v-if="!units.length" data-test="units-none">
+        {{ t('propUnits.none') }}
+      </p>
+      <Card v-else as="div" class="overflow-x-auto" data-test="units-frame">
+        <table class="tbl tbl-cards" data-test="units-table">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('propUnits.col.unit') }}</th>
+              <th scope="col" class="num">{{ t('propUnits.col.share') }}</th>
+              <th v-if="showsArea(kind)" scope="col" class="num">
+                {{ t('propUnits.col.area') }}
+              </th>
+              <th scope="col">{{ t(homeColumnKey(kind)) }}</th>
+              <th scope="col">
+                {{ t('propUnits.col.unitOwner', { date: data.date }) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="u in units"
+              :key="u.name"
+              :data-disabled="u.disabled ? 'true' : undefined"
+              data-test="unit-row"
+            >
+              <th
+                scope="row"
+                class="th-row"
+                :data-label="t('propUnits.col.unit')"
+              >
+                <router-link
+                  :to="{ name: 'unit-ledger', params: { unit: u.name } }"
+                  class="link"
+                  data-test="unit-open"
+                  >{{ u.name }}</router-link
+                >
+                <template v-if="u.disabled">{{ ' ' }}</template>
+                <Badge
+                  v-if="u.disabled"
+                  size="compact"
+                  variant="outline"
+                  data-test="unit-disabled"
+                  >{{ t('propUnits.disabled') }}</Badge
+                >
+              </th>
+              <td class="num" :data-label="t('propUnits.col.share')">
+                {{ u.share === null ? '—' : `${u.share}%` }}
+              </td>
+              <td
+                v-if="showsArea(kind)"
+                class="num"
+                :data-label="t('propUnits.col.area')"
+              >
+                {{ u.area ?? '—' }}
+              </td>
+              <td :data-label="t(homeColumnKey(kind))" data-test="unit-home">
+                {{ u.residential ? t('propUnits.yes') : t('propUnits.no') }}
+              </td>
+              <td
+                :data-label="t('propUnits.col.unitOwner', { date: data.date })"
+                data-test="unit-owner"
+              >
+                {{ u.unitOwner ?? '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+
+      <!-- The owner's two forms. -->
+      <template v-if="owner">
+        <Card as="section" class="p-4 sm:p-6 space-y-3" data-test="unit-add">
+          <h2 class="text-lg font-semibold">{{ t('propUnits.add.title') }}</h2>
+          <Alert
+            v-if="addDone"
+            tone="ok"
+            tabindex="-1"
+            data-test="unit-add-done"
+            >{{ addDone }}</Alert
+          >
+          <Alert
+            v-if="addRefused"
+            tone="error"
+            tabindex="-1"
+            data-test="unit-add-refused"
+            >{{ addRefused }}</Alert
+          >
+          <form
+            class="space-y-3"
+            novalidate
+            data-test="unit-add-submit"
+            @submit.prevent="saveAdd"
+          >
+            <fieldset :disabled="adding" class="space-y-3">
+              <div class="space-y-1 max-w-md">
+                <Label for="unit-add-name">{{ t('propUnits.add.name') }}</Label>
+                <Input
+                  id="unit-add-name"
+                  v-model="add.name"
+                  autocomplete="off"
+                  :aria-invalid="!!addErrors.name || undefined"
+                  :aria-describedby="described('unit-add', addErrors, 'name')"
+                  data-test="unit-add-name"
+                />
+                <HelpText id="unit-add-name-help">{{
+                  t('propUnits.add.nameHelp')
+                }}</HelpText>
+                <FieldError
+                  v-if="addErrors.name"
+                  id="unit-add-name-error"
+                  field="name"
+                  >{{ addErrors.name }}</FieldError
+                >
+              </div>
+              <div class="space-y-1 max-w-xs">
+                <Label for="unit-add-share">{{
+                  t('propUnits.add.share')
+                }}</Label>
+                <Input
+                  id="unit-add-share"
+                  v-model="add.share"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  :aria-invalid="!!addErrors.share || undefined"
+                  :aria-describedby="described('unit-add', addErrors, 'share')"
+                  data-test="unit-add-share"
+                />
+                <HelpText id="unit-add-share-help">{{
+                  t('propUnits.add.shareHelp')
+                }}</HelpText>
+                <FieldError
+                  v-if="addErrors.share"
+                  id="unit-add-share-error"
+                  field="share"
+                  >{{ addErrors.share }}</FieldError
+                >
+              </div>
+              <div v-if="showsArea(kind)" class="space-y-1 max-w-xs">
+                <Label for="unit-add-area">{{ t('propUnits.add.area') }}</Label>
+                <Input
+                  id="unit-add-area"
+                  v-model="add.area"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  :aria-invalid="!!addErrors.area || undefined"
+                  :aria-describedby="
+                    described('unit-add', addErrors, 'area', false)
+                  "
+                  data-test="unit-add-area"
+                />
+                <FieldError
+                  v-if="addErrors.area"
+                  id="unit-add-area-error"
+                  field="area"
+                  >{{ addErrors.area }}</FieldError
+                >
+              </div>
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  v-model="add.residential"
+                  type="checkbox"
+                  data-test="unit-add-home"
+                />
+                {{ homeWords }}
+              </label>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <Label for="unit-add-party">{{
+                    t('propUnits.add.owner')
+                  }}</Label>
+                  <Input
+                    id="unit-add-party"
+                    v-model="add.party"
+                    autocomplete="off"
+                    :aria-invalid="!!addErrors.party || undefined"
+                    :aria-describedby="
+                      described('unit-add', addErrors, 'party', false)
+                    "
+                    data-test="unit-add-party"
+                  />
+                  <FieldError
+                    v-if="addErrors.party"
+                    id="unit-add-party-error"
+                    field="party"
+                    >{{ addErrors.party }}</FieldError
+                  >
+                </div>
+                <div class="space-y-1">
+                  <Label for="unit-add-from">{{
+                    t('propUnits.add.ownerFrom')
+                  }}</Label>
+                  <DateField
+                    id="unit-add-from"
+                    v-model="add.from"
+                    optional
+                    :error="addErrors.from ?? null"
+                    data-test="unit-add-from"
+                  />
+                </div>
+              </div>
+              <div class="space-y-1">
+                <Label for="unit-add-reason">{{ t('settings.reason') }}</Label>
+                <Textarea
+                  id="unit-add-reason"
+                  v-model="add.reason"
+                  rows="2"
+                  maxlength="2000"
+                  :aria-invalid="!!addErrors.reason || undefined"
+                  :aria-describedby="described('unit-add', addErrors, 'reason')"
+                  data-test="unit-add-reason"
+                />
+                <FieldError
+                  v-if="addErrors.reason"
+                  id="unit-add-reason-error"
+                  field="reason"
+                  >{{ addErrors.reason }}</FieldError
+                >
+                <HelpText id="unit-add-reason-help"
+                  >{{ t('propUnits.reasonExample') }}
+                  {{
+                    t('settings.reasonHelp', { name: session.name })
+                  }}</HelpText
+                >
+              </div>
+              <Button
+                type="submit"
+                :disabled="adding"
+                data-test="unit-add-save"
+                >{{ t('propUnits.add.save') }}</Button
+              >
+            </fieldset>
+          </form>
+        </Card>
+
+        <Card
+          v-if="units.length"
+          as="section"
+          class="p-4 sm:p-6 space-y-3"
+          data-test="unit-owner-form"
+        >
+          <h2 class="text-lg font-semibold">
+            {{ t('propUnits.owner.title') }}
+          </h2>
+          <Alert
+            v-if="changeDone"
+            tone="ok"
+            tabindex="-1"
+            data-test="unit-owner-done"
+            >{{ changeDone }}</Alert
+          >
+          <Alert
+            v-if="changeRefused"
+            tone="error"
+            tabindex="-1"
+            data-test="unit-owner-refused"
+            >{{ changeRefused }}</Alert
+          >
+          <form
+            class="space-y-3"
+            novalidate
+            data-test="unit-owner-submit"
+            @submit.prevent="saveChange"
+          >
+            <fieldset :disabled="changing" class="space-y-3">
+              <div class="space-y-1 max-w-md">
+                <Label for="unit-owner-unit">{{
+                  t('propUnits.owner.unit')
+                }}</Label>
+                <Select
+                  id="unit-owner-unit"
+                  v-model="change.unit"
+                  :aria-invalid="!!changeErrors.unit || undefined"
+                  :aria-describedby="
+                    described('unit-owner', changeErrors, 'unit', false)
+                  "
+                  data-test="unit-owner-unit"
+                >
+                  <option value="" disabled>
+                    {{ t('propUnits.owner.choose') }}
+                  </option>
+                  <option
+                    v-for="u in units.filter((x) => !x.disabled)"
+                    :key="u.name"
+                    :value="u.name"
+                  >
+                    {{ u.name }}
+                  </option>
+                </Select>
+                <FieldError
+                  v-if="changeErrors.unit"
+                  id="unit-owner-unit-error"
+                  field="unit"
+                  >{{ changeErrors.unit }}</FieldError
+                >
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <Label for="unit-owner-party">{{
+                    t('propUnits.owner.party')
+                  }}</Label>
+                  <Input
+                    id="unit-owner-party"
+                    v-model="change.party"
+                    autocomplete="off"
+                    :aria-invalid="!!changeErrors.party || undefined"
+                    :aria-describedby="
+                      described('unit-owner', changeErrors, 'party', false)
+                    "
+                    data-test="unit-owner-party"
+                  />
+                  <FieldError
+                    v-if="changeErrors.party"
+                    id="unit-owner-party-error"
+                    field="party"
+                    >{{ changeErrors.party }}</FieldError
+                  >
+                </div>
+                <div class="space-y-1">
+                  <Label for="unit-owner-from">{{
+                    t('propUnits.owner.from')
+                  }}</Label>
+                  <DateField
+                    id="unit-owner-from"
+                    v-model="change.from"
+                    :error="changeErrors.from ?? null"
+                    data-test="unit-owner-from"
+                  />
+                </div>
+              </div>
+              <div class="space-y-1">
+                <Label for="unit-owner-reason">{{
+                  t('settings.reason')
+                }}</Label>
+                <Textarea
+                  id="unit-owner-reason"
+                  v-model="change.reason"
+                  rows="2"
+                  maxlength="2000"
+                  :aria-invalid="!!changeErrors.reason || undefined"
+                  :aria-describedby="
+                    described('unit-owner', changeErrors, 'reason')
+                  "
+                  data-test="unit-owner-reason"
+                />
+                <FieldError
+                  v-if="changeErrors.reason"
+                  id="unit-owner-reason-error"
+                  field="reason"
+                  >{{ changeErrors.reason }}</FieldError
+                >
+                <HelpText id="unit-owner-reason-help"
+                  >{{ t('propUnits.reasonExample') }}
+                  {{
+                    t('settings.reasonHelp', { name: session.name })
+                  }}</HelpText
+                >
+              </div>
+              <Button
+                type="submit"
+                :disabled="changing"
+                aria-describedby="unit-owner-no-withdraw"
+                data-test="unit-owner-save"
+                >{{ t('propUnits.owner.save') }}</Button
+              >
+              <!-- Product/UX r186b: until core's F1 (withdraw the latest
+                   change) ships; then this line goes. -->
+              <p
+                id="unit-owner-no-withdraw"
+                class="text-sm text-text-muted"
+                data-test="unit-owner-no-withdraw"
+              >
+                {{ t('propUnits.owner.noWithdraw') }}
+              </p>
+            </fieldset>
+          </form>
+        </Card>
+      </template>
+    </template>
+  </main>
+</template>
