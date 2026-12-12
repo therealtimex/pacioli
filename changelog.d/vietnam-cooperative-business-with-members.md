@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: a cooperative keeps business with members apart** ([#113](https://github.com/therealtimex/pacioli/issues/113) C2, core2 r186; Product/UX W4). A cooperative's sales and purchase invoices are marked "With a member (internal)" or "With others (external)" from the party's membership on the invoice date. Only an official member's invoice can be internal, and an official member's may be marked external. While the invoice is a draft, the mark follows a changed party or date unless the change sets it too. Once posted, the mark is kept. A read gives the period's revenue and costs both ways, in the company's currency, and the share of business with members against the charter's lowest. Invoices from before the mark count as business with others.

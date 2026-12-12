@@ -1,2 +1,0 @@
-### Fixed
-- **Singapore: the UEN and GST registration number card leaves focus where the owner is** ([#120](https://github.com/therealtimex/pacioli/issues/120), the sweep after SG5; verifier S4). After a save, the card waits for the settings to be read again before it focuses a new warning. If that read fails, it says "Saved." instead, and no later read, such as another card's save, moves focus to the warning. Also, the settings offer the two numbers by the company's country code rather than by the field's name, which another country's schema could share (core-dev S4-1).

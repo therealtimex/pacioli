@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: foreign contractor tax drafted with the payment, a preview** (Refs #111). A supplier can be marked as a foreign contractor with its VAT group, CIT line, whether the contract price includes the taxes, treaty relief and the account for tax this company bears. Paying it then drafts one voucher holding both the payment and the tax withheld (grossed up when the price excludes the taxes, in VND at the payment's rate), so neither posts without the other. When a default is missing the payment is drafted alone and the answer says why. The monthly 01/NTNN return reads the stored defaults, and a value given in the request still wins.
