@@ -423,6 +423,8 @@ export const VIEW_ROUTES = [
   'form-990pf-excise-tax',
   // #105-3a: a private foundation's month-end investment values.
   'investment-values',
+  // #105-5: a private foundation's minimum distribution (preview).
+  'form-990pf-distribution',
   // #104 P5: a homeowners' association's Form 1120-H preview.
   'form-1120h-preview',
   // #99: the Schedule C summary (preview).
@@ -1349,6 +1351,12 @@ const form990pfExciseQuery = s.object({
   }),
 });
 const form1120hQuery = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+});
+const form990pfDistributionQuery = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
     patternHint: 'a year, e.g. 2026',
@@ -2880,6 +2888,18 @@ const ROUTES: Record<
     );
     return {
       form1120h: await read(fyo, 'get_form_1120h_preview', {
+        fiscalYear: q.fiscalYear,
+      }),
+    };
+  },
+
+  async 'form-990pf-distribution'(fyo, query) {
+    const q = parse<InferShape<typeof form990pfDistributionQuery.shape>>(
+      form990pfDistributionQuery,
+      query
+    );
+    return {
+      distribution: await read(fyo, 'get_form_990pf_distribution', {
         fiscalYear: q.fiscalYear,
       }),
     };
