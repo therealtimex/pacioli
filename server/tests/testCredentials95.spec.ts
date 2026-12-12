@@ -401,6 +401,8 @@ const VIEWER_ALLOWED = new Set([
     'investment-values',
     // #105-5 (tools): a private foundation's minimum distribution, as the 990's.
     'form-990pf-distribution',
+    // #105-6 (tools): a private foundation's Form 990-PF summary, as the 990's.
+    'form-990pf-summary',
     // #104 P5 (tools): a homeowners' association's Form 1120-H preview.
     'form-1120h-preview',
     'schedule-c-summary',

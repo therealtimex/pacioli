@@ -257,6 +257,8 @@ export interface Form990Summary {
   privateFoundation: boolean;
   /** #105-1 (Product/UX words-105 A4): above the Form 990 lines. */
   formLinesNote: string | null;
+  /** #105-6: where a foundation's year has its Form 990-PF summary (the page's link). */
+  form990pfSummary: { route: string; fiscalYear: string } | null;
   /** #105-1 (Product/UX words-105 A5): what isn't covered, said once. */
   notCovered: string | null;
   /** #105-1: where the 990-PF answer comes from. */
@@ -757,6 +759,9 @@ export async function form990Summary(
     mayInstead: decision.mayInstead,
     privateFoundation,
     formLinesNote: privateFoundation ? FORM_990PF_RETURN.formLinesNote : null,
+    form990pfSummary: privateFoundation
+      ? { route: '/api/view/form-990pf-summary', fiscalYear: String(year) }
+      : null,
     notCovered: privateFoundation ? FOUNDATION_NOT_COVERED : null,
     assumes: privateFoundation ? FORM_990PF_RETURN.assumes : FORM_990_ASSUMES,
     ...(privateFoundation

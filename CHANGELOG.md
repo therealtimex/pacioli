@@ -5,6 +5,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **United States: the Form 990-PF summary, a preview** ([#105](https://github.com/therealtimex/pacioli/issues/105), tools 105-6; plan-105 §6; Product/UX words-105-6 and 105-6b). `get_form_990pf_summary` (and its view and CSV, which viewers read) puts a private foundation's year on one page:
+  - **Part I** by account: column (a) from the books, column (b) from the excise tax, column (d) on the cash basis from the minimum distribution. Unrealized gains (4950) are left off. An account Pacioli doesn't place is listed for the preparer, and a check against the trial balance says whether Part I matches the books. Column (c) is left empty, with when it's needed.
+  - **Part II** at book value at the year's start and end, with the fair value for cash and for the recorded year-end investment value.
+  - **The rest:** the excise tax (Parts IV–V), the minimum distribution (IX–XII), Part XIV's grants in total until each grant is recorded, the due date with the weekend rule and Form 8868, and the parts left to the preparer.
+  - **Form 990 summary:** for a foundation, it now points here (`form990pfSummary`).
 - **United States: a private foundation's minimum distribution, a preview** ([#105](https://github.com/therealtimex/pacioli/issues/105), tools 105-5; plan-105 §5; Product/UX B4, Q1, Q2 and words-105-5). `get_form_990pf_distribution` (and its view, which viewers read) works out Form 990-PF Parts IX–XII from the books:
   - Part IX: the average of the month-end investment values (105-3a; a month without a value is named, never taken as 0), the average monthly cash, 1.5% held for charitable work, and 5% of the rest, for a short year by its days ÷ 365.
   - Part X: less the year's excise tax (105-4).

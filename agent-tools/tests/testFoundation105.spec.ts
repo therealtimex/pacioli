@@ -386,7 +386,7 @@ test('the Form 990 summary: 990-PF for a foundation’s year, with the note; a p
       [],
       null,
       true,
-      "These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead; Pacioli doesn't prepare its summary yet.",
+      'These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead: see the Form 990-PF summary.',
       FOUNDATION_NOT_COVERED,
       [
         'a private foundation that is not an operating foundation, not an exempt operating foundation, and not a charitable trust treated as a foundation',
@@ -462,7 +462,11 @@ test('105-1b: a held change still makes the accounts; taking it back says they s
         otherDay.payload.organizationTypeRequest?.changed,
         otherDay.payload.organizationTypeRequest?.words,
       ],
-      [sameType.status, sameType.payload.details?.reason, sameType.payload.error],
+      [
+        sameType.status,
+        sameType.payload.details?.reason,
+        sameType.payload.error,
+      ],
       [back.payload.organizationTypeRequest?.words, afterBack],
     ],
     [
@@ -487,9 +491,7 @@ test('105-1b: a held change still makes the accounts; taking it back says they s
 
   // A closed 2500 on a nonprofit: refused, ended as the clash is.
   const closed = await company('nonprofit');
-  const liab = (await accounts(closed)).find(
-    (a) => a.accountNumber === '2010'
-  );
+  const liab = (await accounts(closed)).find((a) => a.accountNumber === '2010');
   await closed.doc
     .getNewDoc(ModelNameEnum.Account, {
       name: '2500 - Grants payable',
