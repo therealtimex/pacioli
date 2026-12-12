@@ -1,0 +1,653 @@
+/**
+ * Pacioli (Singapore, SG8 of plan-120, preview): `get_sg_gst_listings`,
+ * IRAS's GST sales and purchase listings as CSV, for the F5's own period.
+ * Read-only: Pacioli never sends anything to IRAS.
+ *
+ * IRAS, Record Keeping Guide for GST-registered businesses (12th ed., 30 Jan
+ * 2026): 4.6 asks that records can be produced "upon request by IRAS" as
+ * delimited text such as CSV, and names no fields; 5.11.1 and 5.12.1 set the
+ * listings' columns. The lead agreed the design (pacioli-sg sg8-questions):
+ *
+ * - Two CSVs, IRAS's columns verbatim and in its order, then four extras:
+ *   GST code, Currency, the amount excluding GST in the invoice's currency
+ *   (a foreign-currency invoice only) and Credits (the invoice a credit or
+ *   debit note returns). UTF-8 with a BOM, CRLF, RFC 4180 quoting as SG7's
+ *   CSV (ui/src/lib/gstF5.ts csvCell), amounts with two decimals and a dot.
+ * - One row per posted line: submitted, not-cancelled sales and purchase
+ *   invoices dated in the period, credit and debit notes included on their
+ *   own date and number, negative. Drafts and cancelled ones drop out, as
+ *   from the F5 (sgGstF5.ts invoicesOf, reused).
+ * - IRAS's amount columns are in the company's currency (SGD), as the F5
+ *   reads them: each line's base excluding GST and its GST on the side's GST
+ *   account (sgGstF5.ts scanLines on asPosted, reused).
+ * - GST code: the line's IRAS code as SG4 makes them (regional/sg.ts). A
+ *   line with no code, or on another template, is listed with an empty code
+ *   and named in a warning, as the F5 names it.
+ * - Destination of goods: on a ZR sales line, the country of the customer's
+ *   address as the invoice was posted with it (its snapshot, #50), or the
+ *   customer's address now for an invoice posted before snapshots. It is
+ *   assumed, not recorded per shipment. Blank on other lines; blank with a
+ *   warning when the address has no country.
+ * - Supplier's GST registration number: Party.taxId as it stands. A warning
+ *   names the suppliers with TX purchases and none; the file never does.
+ * - Import permits aren't recorded: the purchase listing holds invoices only.
+ * - No general ledger CSV: get_general_ledger gives it.
+ *
+ * How each document's rows add up to it exactly (the split):
+ * 1. The F5's parts: invoiceParts groups the lines by code, rounds each
+ *    code's base and GST to the cent and puts the GST's residue against
+ *    what the invoice posted on the GST account on its largest part. Each
+ *    part's base and GST are apportioned over its own lines in proportion
+ *    to their unrounded amounts, the cent left over on the part's largest
+ *    line (the same rule). So a code's rows add up to the F5's figure for
+ *    it, and the GST column to what the invoice posted on the GST account.
+ *    Lines with no IRAS code aren't in a box: their own amounts, rounded.
+ * 2. The document: what it posted excluding GST is the party account's
+ *    movement less every tax row it posted, plus loyalty points redeemed
+ *    (a payment, not a lower price). What still differs from the rows' sum
+ *    (a conversion's per-row rounding, an invoice-level discount or one
+ *    after tax, which the core takes off after computing GST) is
+ *    apportioned over all its lines in proportion to their amounts, the cent
+ *    left over on the largest line, as invoiceParts places a residue.
+ *    Such a document's rows then differ from the F5's boxes, which keep the
+ *    amount the GST was computed on: a discount is named in a warning (and
+ *    in the F5's INVOICE_DISCOUNT_GST); a conversion differs by cents.
+ * 3. The foreign amount: each line's base in the invoice's currency, the
+ *    same discount off, apportioned to the invoice's own total excluding
+ *    GST, at its currency's decimals.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
+import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import {
+  isSingaporeCompany,
+  SG_GST_INPUT_ACCOUNT,
+  SG_GST_OUTPUT_ACCOUNT,
+  SgGstSide,
+} from 'regional/sg';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import {
+  abs,
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+  Units,
+  ZERO,
+} from '../decimal';
+import { AgentToolError } from '../errors';
+import { sgIdentifiers } from '../sgIdentifiers';
+import { ReadTool, ToolContext } from '../types';
+import {
+  asPosted,
+  GST_F5_FROM,
+  GST_F5_PREVIEW_NOTE,
+  GST_F5_SOURCE,
+  gstF5Input,
+  GstF5Args,
+  InvoiceParts,
+  invoicesOf,
+  LineIssue,
+  periodOf,
+  scanLines,
+} from './sgGstF5';
+
+/** IRAS 5.11.1's columns, verbatim and in its order, then the extras. */
+export const SG_SALES_LISTING_COLUMNS = [
+  'Invoice date',
+  'Invoice number',
+  'Name of customer',
+  'Description',
+  'Invoice amount excluding GST ($)',
+  'GST ($), if applicable',
+  'Destination of goods (for exports)',
+  'GST code',
+  'Currency',
+  'Amount excluding GST in currency',
+  'Credits',
+] as const;
+
+/** IRAS 5.12.1's columns, verbatim and in its order, then the extras. */
+export const SG_PURCHASE_LISTING_COLUMNS = [
+  'Invoice date / Import permit date',
+  'Invoice number / Import permit number',
+  'Name of supplier',
+  "Supplier's GST registration number",
+  'Description',
+  'Invoice amount excluding GST ($) / Import CIF value ($)',
+  'GST ($)',
+  'GST code',
+  'Currency',
+  'Amount excluding GST in currency',
+  'Credits',
+] as const;
+
+export const SG_LISTINGS_NOTE = `${GST_F5_PREVIEW_NOTE} The destination of goods is assumed from the customer's address, not recorded per shipment: check it for exports shipped elsewhere. Import permits aren't recorded, so the purchase listing holds invoices only.`;
+
+export const SG_LISTINGS_SOURCE = {
+  guide:
+    'IRAS, Record Keeping Guide for GST-registered businesses, 12th ed., 30 Jan 2026: 5.11.1 (the sales listing) and 5.12.1 (the purchase listing) set the columns; 4.6 asks for data listings as delimited text, such as CSV, upon request by IRAS.',
+  codes: GST_F5_SOURCE.codes,
+};
+
+const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
+const fromMoney = (m: Money | undefined | null) =>
+  m ? parseUnits(m.toString()) ?? ZERO : ZERO;
+const fixed = (x: Units, decimals = 2) =>
+  formatUnits(roundHalfAwayFromZero(x, decimals), decimals);
+
+/** A CSV cell, quoted when it must be (RFC 4180), as SG7's CSV. */
+function csvCell(v: string): string {
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/** UTF-8 with a BOM, CRLF after every row, the header first. */
+function csvOf(header: readonly string[], rows: string[][]): string {
+  const lines = [header, ...rows].map((r) =>
+    r.map((c) => csvCell(c)).join(',')
+  );
+  return `﻿${lines.join('\r\n')}\r\n`;
+}
+
+function refuse(reason: string, message: string, field: string) {
+  return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+    field,
+    reason,
+    preview: GST_F5_PREVIEW_NOTE,
+  });
+}
+
+/** The index of the largest weight by size (the first of equals). */
+function largestIndex(weights: Units[]): number {
+  let best = 0;
+  for (let i = 1; i < weights.length; i++)
+    if (abs(weights[i]) > abs(weights[best])) best = i;
+  return best;
+}
+
+/**
+ * `target` (already rounded to `decimals`) over `weights` in proportion,
+ * each share rounded, the residue on the largest weight; all of it there
+ * when the weights add up to nothing. The shares add up to `target`.
+ */
+function apportion(target: Units, weights: Units[], decimals = 2): Units[] {
+  if (!weights.length) return [];
+  const total = weights.reduce((a, w) => a + w, ZERO);
+  const out =
+    total === ZERO
+      ? weights.map(() => ZERO)
+      : weights.map((w) =>
+          roundHalfAwayFromZero((target * w) / total, decimals)
+        );
+  const residue = out.reduce((a, x) => a - x, target);
+  if (residue !== ZERO) out[largestIndex(weights)] += residue;
+  return out;
+}
+
+interface Row {
+  date: string;
+  name: string;
+  line: number;
+  party: string;
+  description: string;
+  code: string;
+  base: Units;
+  gst: Units;
+  currency: string;
+  /** In the invoice's currency; null for one in the company's. */
+  foreign: string | null;
+  credits: string;
+  /** Sales: the customer's country, on a ZR line. */
+  destination: string;
+}
+
+interface DocumentRows {
+  schemaName: string;
+  name: string;
+  party: string;
+  rows: Row[];
+  /** What it posted, in the company's currency. */
+  posted: { base: Units; gst: Units };
+  /** Its discount the GST was computed before, if any. */
+  discount: InvoiceParts['discount'];
+  /** Sales: a ZR line whose customer's address has no country. */
+  noDestination: boolean;
+  /** Purchases: it has a TX line. */
+  tx: boolean;
+}
+
+/** What `invoice` posted, excluding GST and its GST (see the header, 2). */
+async function postedFigures(
+  fyo: Fyo,
+  invoice: Invoice,
+  side: SgGstSide,
+  gstAccount: string,
+  loyalty: Units
+): Promise<{ base: Units; gst: Units }> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'debit', 'credit'],
+    filters: {
+      referenceType: invoice.schemaName,
+      referenceName: invoice.name as string,
+      reverted: false,
+    },
+  })) as { account: string; debit: unknown; credit: unknown }[];
+  const taxAccounts = new Set(
+    ((invoice.taxes ?? []) as Doc[]).map((t) => t.account as string)
+  );
+  taxAccounts.add(gstAccount);
+  // Sales: the receivable is debited, tax credited; purchases the reverse.
+  const sign = side === 'sales' ? 1n : -1n;
+  let party = ZERO;
+  let taxes = ZERO;
+  let gst = ZERO;
+  for (const r of rows) {
+    const dr = u(r.debit) - u(r.credit);
+    if (r.account === invoice.account) party += sign * dr;
+    if (taxAccounts.has(r.account)) taxes -= sign * dr;
+    if (r.account === gstAccount) gst -= sign * dr;
+  }
+  return { base: party - taxes + loyalty, gst };
+}
+
+/**
+ * The country of the customer's address as `invoice` was posted with it
+ * (its snapshot), or the customer's address now when it was posted before
+ * snapshots (neither set), as the invoice's views read it. Empty if none.
+ */
+async function customerCountry(fyo: Fyo, invoice: Invoice): Promise<string> {
+  if (invoice.partyAddressSnapshot || invoice.companyAddressSnapshot)
+    return (
+      parseAddressSnapshot(invoice.partyAddressSnapshot)?.country ?? ''
+    ).trim();
+  const address = invoice.party
+    ? ((await fyo.getValue(ModelNameEnum.Party, invoice.party, 'address')) as
+        | string
+        | undefined)
+    : undefined;
+  if (!address) return '';
+  const country = await fyo.getValue(ModelNameEnum.Address, address, 'country');
+  return String(country ?? '').trim();
+}
+
+/** One posted invoice's rows (see the header for the split). */
+async function documentRows(
+  fyo: Fyo,
+  side: SgGstSide,
+  parts: InvoiceParts,
+  companyCurrency: string
+): Promise<DocumentRows> {
+  const gstAccount =
+    side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT;
+  const invoice = asPosted(
+    (await fyo.doc.getDoc(parts.schemaName, parts.name)) as Invoice
+  );
+  const rate = (invoice.exchangeRate as number) || 1;
+  const currency = (invoice.currency as string) || companyCurrency;
+  const foreign = Boolean(currency) && currency !== companyCurrency;
+  const items = (invoice.items ?? []) as Doc[];
+  const lines = await scanLines(invoice, side, gstAccount, rate);
+  const inCurrency = foreign
+    ? await scanLines(invoice, side, gstAccount, 1)
+    : lines;
+
+  // A line with no template: scanLines reads its amount; a line discount
+  // before tax comes off it as getTaxItems takes it off a taxed line's.
+  const untaxedOff = (i: number): Money | null => {
+    const item = items[i];
+    if (item.tax || invoice.discountAfterTax) return null;
+    const off = invoice.getDiscountAmount(item as InvoiceItem).abs();
+    if (off.isZero()) return null;
+    return invoice.isReturn ? off.neg() : off;
+  };
+  const weight = lines.map((l, i) => {
+    const off = untaxedOff(i);
+    return off ? l.base - fromMoney(off.mul(rate)) : l.base;
+  });
+  const fxWeight = inCurrency.map((l, i) => {
+    const off = untaxedOff(i);
+    return off ? l.base - fromMoney(off) : l.base;
+  });
+
+  // 1. The F5's parts over their lines.
+  const keyOf = (i: number) => {
+    const l = lines[i];
+    return l.own ? l.template : l.template ? `other:${l.template}` : 'none';
+  };
+  const base: Units[] = lines.map(() => ZERO);
+  const gst: Units[] = lines.map(() => ZERO);
+  const byKey = new Map<string, number[]>();
+  lines.forEach((_, i) =>
+    byKey.set(keyOf(i), [...(byKey.get(keyOf(i)) ?? []), i])
+  );
+  for (const [key, idx] of byKey) {
+    const part = parts.parts.find((p) => p.key === key);
+    const ownBase = idx.map((i) => weight[i]);
+    const baseTarget = part?.code
+      ? part.base
+      : roundHalfAwayFromZero(
+          ownBase.reduce((a, w) => a + w, ZERO),
+          2
+        );
+    const gstTarget =
+      part?.gst ??
+      roundHalfAwayFromZero(
+        idx.reduce((a, i) => a + lines[i].gst, ZERO),
+        2
+      );
+    const bases = apportion(baseTarget, ownBase);
+    const gstWeights = idx.map((i) => lines[i].gst);
+    const gsts = apportion(
+      gstTarget,
+      gstWeights.some((g) => g !== ZERO) ? gstWeights : ownBase
+    );
+    idx.forEach((i, j) => {
+      base[i] = bases[j];
+      gst[i] = gsts[j];
+    });
+  }
+
+  // 2. The document as posted.
+  const posted = await postedFigures(
+    fyo,
+    invoice,
+    side,
+    gstAccount,
+    parts.loyalty?.value ?? ZERO
+  );
+  const baseLeft = base.reduce((a, b) => a - b, posted.base);
+  if (baseLeft !== ZERO)
+    apportion(baseLeft, [...base]).forEach((x, i) => (base[i] += x));
+  const gstLeft = gst.reduce((a, g) => a - g, posted.gst);
+  if (gstLeft !== ZERO && gst.length)
+    gst[largestIndex(gst.some((g) => g !== ZERO) ? gst : base)] += gstLeft;
+
+  // 3. The foreign amount, to the invoice's own total excluding GST.
+  let fx: Units[] | null = null;
+  if (foreign) {
+    const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+    const outside = invoice.discountAfterTax
+      ? invoice.getTotalDiscount()
+      : invoice.getInvoiceDiscountAmount();
+    const off = abs(fromMoney(outside));
+    const total = fxWeight.reduce((a, w) => a + w, ZERO);
+    const target = roundHalfAwayFromZero(
+      total - (invoice.isReturn ? -off : off),
+      decimals
+    );
+    fx = apportion(target, fxWeight, decimals);
+  }
+
+  const country =
+    side === 'sales' && lines.some((l) => l.own && l.template === 'ZR')
+      ? await customerCountry(fyo, invoice)
+      : '';
+  const credits = (invoice.returnAgainst as string | undefined) ?? '';
+  const partyName = (invoice.party as string | undefined) ?? '';
+  const rows: Row[] = lines.map((l, i) => {
+    const item = items[i];
+    const description =
+      String(item.description ?? '').trim() || String(item.item ?? '');
+    const code = l.own ? l.template : '';
+    return {
+      date: parts.date,
+      name: parts.name,
+      line: l.line,
+      party: partyName,
+      description,
+      code,
+      base: base[i],
+      gst: gst[i],
+      currency,
+      foreign: fx
+        ? fixed(fx[i], getCurrencyMinorUnit(currency)?.decimals ?? 2)
+        : null,
+      credits,
+      destination: code === 'ZR' ? country : '',
+    };
+  });
+  return {
+    schemaName: parts.schemaName,
+    name: parts.name,
+    party: partyName,
+    rows,
+    posted,
+    discount: parts.discount,
+    noDestination: rows.some((r) => r.code === 'ZR') && !country,
+    tx: rows.some((r) => r.code === 'TX'),
+  };
+}
+
+/** ["a"] → "a"; ["a", "b", "c"] → "a, b and c". */
+function listed(xs: string[]): string {
+  if (xs.length <= 1) return xs.join('');
+  return `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+}
+
+const uniq = (xs: string[]) => [...new Set(xs)];
+
+export interface SgListingsWarning {
+  code: string;
+  text: string;
+  documents: string[];
+  parties?: string[];
+}
+
+/** The warnings, in words with a way out (see the description). */
+function warningsOf(
+  lineIssues: LineIssue[],
+  sales: DocumentRows[],
+  purchases: DocumentRows[],
+  taxIds: Map<string, string>
+): SgListingsWarning[] {
+  const out: SgListingsWarning[] = [];
+  const posted = lineIssues.filter((x) => x.status === 'posted');
+  const doc = (x: LineIssue) =>
+    `${x.schemaName === ModelNameEnum.SalesInvoice ? 'sale' : 'purchase'} ${
+      x.name
+    }`;
+
+  const uncoded = posted.filter((x) => x.code === 'LINE_WITHOUT_GST_CODE');
+  if (uncoded.length) {
+    const many = uncoded.length > 1;
+    const what = listed(uncoded.map((x) => `line ${x.line} of ${doc(x)}`));
+    out.push({
+      code: 'SG_LISTINGS_LINE_WITHOUT_GST_CODE',
+      text: `${what[0].toUpperCase()}${what.slice(1)} ${
+        many ? 'have' : 'has'
+      } no GST code, so ${
+        many ? 'their' : 'its'
+      } GST code is empty in the listing, and the F5 leaves ${
+        many ? 'them' : 'it'
+      } out of Boxes 1 to 5. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its code, for the owner to approve.`,
+      documents: uniq(uncoded.map((x) => x.name)),
+    });
+  }
+
+  const other = posted.filter((x) => x.code === 'LINE_NOT_SG_GST_CODE');
+  if (other.length) {
+    const many = other.length > 1;
+    const what = listed(
+      other.map((x) => `line ${x.line} of ${doc(x)} ("${x.tax ?? ''}")`)
+    );
+    out.push({
+      code: 'SG_LISTINGS_LINE_NOT_SG_GST_CODE',
+      text: `${what[0].toUpperCase()}${what.slice(1)} ${
+        many ? 'are' : 'is'
+      } on a tax template that isn't one of IRAS's codes for ${
+        many ? 'their' : 'its'
+      } side, so ${
+        many ? 'their' : 'its'
+      } GST code is empty in the listing, and the F5 leaves ${
+        many ? 'them' : 'it'
+      } out of Boxes 1 to 5. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`,
+      documents: uniq(other.map((x) => x.name)),
+    });
+  }
+
+  const nowhere = sales.filter((d) => d.noDestination);
+  if (nowhere.length) {
+    const many = nowhere.length > 1;
+    out.push({
+      code: 'SG_LISTINGS_NO_DESTINATION',
+      text: `The destination of goods is blank on the zero-rated lines of ${listed(
+        nowhere.map((d) => `${d.name} (${d.party})`)
+      )}, because the customer's address on ${
+        many ? 'these invoices' : 'this invoice'
+      } has no country. Pacioli takes the destination from the customer's address; it doesn't record where each shipment went. Fill it in from the shipping documents, and for later invoices add the customer's address with its country (set_party_contact).`,
+      documents: nowhere.map((d) => d.name),
+      parties: uniq(nowhere.map((d) => d.party)),
+    });
+  }
+
+  const noNumber = purchases.filter((d) => d.tx && !taxIds.get(d.party));
+  if (noNumber.length) {
+    const parties = uniq(noNumber.map((d) => d.party));
+    const many = parties.length > 1;
+    out.push({
+      code: 'SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER',
+      text: `${listed(parties)} ${
+        many ? 'have' : 'has'
+      } standard-rated (TX) purchases in this period but no GST registration number in ${
+        many ? 'their' : 'its'
+      } Tax ID, so the listing leaves the supplier's GST registration number blank on ${listed(
+        noNumber.map((d) => d.name)
+      )}. Copy the number from the supplier's tax invoice into the supplier's Tax ID, then ask for the listings again. If a supplier isn't GST-registered, its purchases shouldn't be on TX: the accountant says which code.`,
+      documents: noNumber.map((d) => d.name),
+      parties,
+    });
+  }
+
+  const discounted = [...sales, ...purchases].filter((d) => d.discount);
+  if (discounted.length) {
+    const many = discounted.length > 1;
+    out.push({
+      code: 'SG_LISTINGS_INVOICE_DISCOUNT',
+      text: `${listed(discounted.map((d) => d.name))} ${
+        many ? 'have' : 'has'
+      } an invoice-level discount or a discount after tax. ${
+        many ? 'Their' : 'Its'
+      } rows are at the discounted amount, the discount spread over the lines in proportion to their amounts, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names ${
+        many ? 'these invoices' : 'this invoice'
+      } too, for the accountant to adjust its boxes.`,
+      documents: discounted.map((d) => d.name),
+    });
+  }
+  return out;
+}
+
+/** The listings for `args` (the F5's own period). */
+export async function sgGstListingsOf(ctx: ToolContext, args: GstF5Args) {
+  const { fyo } = ctx;
+  if (!isSingaporeCompany(fyo)) {
+    const country = (await fyo.getValue('AccountingSettings', 'country')) as
+      | string
+      | undefined;
+    throw refuse(
+      'SG_LISTINGS_NOT_SINGAPORE',
+      `IRAS's GST sales and purchase listings are Singapore's, and this company isn't set up as a Singapore company${
+        country && country !== 'Singapore' ? ` (its country is ${country})` : ''
+      }, so Pacioli doesn't prepare them for it. Nothing was read. Open a Singapore company's books to get its listings.`,
+      'period'
+    );
+  }
+  // As SG4's invoice check reads it: a number is stored, once trimmed.
+  if (!(await sgIdentifiers(fyo))?.gstRegistrationNumber)
+    throw refuse(
+      'SG_LISTINGS_NO_GST_NUMBER',
+      "This company has no GST registration number in Settings, and IRAS asks GST-registered businesses for these listings, so Pacioli doesn't prepare them. Nothing was read. If the company is registered, add its GST registration number in Settings, then ask again.",
+      'period'
+    );
+  const p = periodOf(args);
+  if (p.fromDate < GST_F5_FROM)
+    throw refuse(
+      'SG_LISTINGS_PERIOD_BEFORE_2024',
+      `The period starts on ${p.fromDate}, before 1 January 2024, when GST went to 9%. Pacioli has read IRAS's rules only from 2024, so it doesn't prepare the listings for an earlier period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024.`,
+      p.field
+    );
+  const { fromDate, toDate } = p;
+  const companyCurrency =
+    (fyo.singles.SystemSettings?.currency as string) || '';
+
+  const lineIssues: LineIssue[] = [];
+  const read = async (side: SgGstSide) => {
+    const out: DocumentRows[] = [];
+    for (const parts of await invoicesOf(
+      fyo,
+      side,
+      fromDate,
+      toDate,
+      lineIssues
+    ))
+      out.push(await documentRows(fyo, side, parts, companyCurrency));
+    return out;
+  };
+  const sales = await read('sales');
+  const purchases = await read('purchase');
+
+  const taxIds = new Map<string, string>();
+  for (const party of uniq(purchases.map((d) => d.party)))
+    taxIds.set(
+      party,
+      String(
+        (await fyo.getValue(ModelNameEnum.Party, party, 'taxId')) ?? ''
+      ).trim()
+    );
+
+  const amount = (r: Row) => fixed(r.base);
+  const listing = (
+    docs: DocumentRows[],
+    header: readonly string[],
+    cells: (r: Row) => string[]
+  ) => {
+    const rows = docs.flatMap((d) => d.rows);
+    return {
+      csv: csvOf(header, rows.map(cells)),
+      rows: rows.length,
+      totals: {
+        amountExcludingGst: fixed(rows.reduce((a, r) => a + r.base, ZERO)),
+        gst: fixed(rows.reduce((a, r) => a + r.gst, ZERO)),
+      },
+    };
+  };
+  const extras = (r: Row) => [r.code, r.currency, r.foreign ?? '', r.credits];
+
+  return {
+    period: { fromDate, toDate },
+    sales: listing(sales, SG_SALES_LISTING_COLUMNS, (r) => [
+      r.date,
+      r.name,
+      r.party,
+      r.description,
+      amount(r),
+      fixed(r.gst),
+      r.destination,
+      ...extras(r),
+    ]),
+    purchases: listing(purchases, SG_PURCHASE_LISTING_COLUMNS, (r) => [
+      r.date,
+      r.name,
+      r.party,
+      taxIds.get(r.party) ?? '',
+      r.description,
+      amount(r),
+      fixed(r.gst),
+      ...extras(r),
+    ]),
+    warnings: warningsOf(lineIssues, sales, purchases, taxIds),
+    note: SG_LISTINGS_NOTE,
+    source: SG_LISTINGS_SOURCE,
+  };
+}
+
+export const getSgGstListingsTool: ReadTool = {
+  name: 'get_sg_gst_listings',
+  kind: 'read',
+  description:
+    'Singapore (preview): IRAS’s GST sales listing and purchase listing as two CSVs, for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate, as get_gst_f5_return takes them, read-only. IRAS’s Record Keeping Guide (12th ed., 30 Jan 2026) asks that records can be produced upon request as delimited text (4.6) and sets the listings’ columns (5.11.1, 5.12.1). Sales columns, IRAS’s verbatim and in its order: Invoice date | Invoice number | Name of customer | Description | Invoice amount excluding GST ($) | GST ($), if applicable | Destination of goods (for exports). Purchase columns: Invoice date / Import permit date | Invoice number / Import permit number | Name of supplier | Supplier’s GST registration number | Description | Invoice amount excluding GST ($) / Import CIF value ($) | GST ($). Then four extras on both: GST code (the line’s IRAS code, SR, ZR, ES33, ESN33, OS on sales, TX, ZP, EP, OP, NR on purchases; empty for a line with none or another template) | Currency | Amount excluding GST in currency (a foreign-currency invoice only) | Credits (the invoice a credit or debit note returns). One row per line of each submitted, not-cancelled sales and purchase invoice dated in the period, credit and debit notes on their own date and number with negative amounts; drafts and cancelled ones are left out, as from the F5. IRAS’s amount columns are in the company’s currency (SGD) as posted, as the F5 reads them; each document’s rows add up exactly to what it posted excluding GST and its GST, a document-level difference (a conversion’s rounding, an invoice-level discount or one after tax) spread over its lines in proportion; Description is the line’s description, or else the item’s name. Assumed, not recorded: the destination of goods is the country of the customer’s address (as the invoice was posted with it), on ZR lines only, not recorded per shipment, so the owner checks it for exports shipped elsewhere; the supplier’s GST registration number is the party’s Tax ID as it stands; import permits aren’t recorded, so the purchase listing holds invoices only. The general ledger IRAS also lists is get_general_ledger (no CSV here). CSVs: UTF-8 with a BOM, CRLF, RFC 4180 quoting, dates YYYY-MM-DD, amounts with two decimals and a dot, no thousands separator. Answer: period {fromDate, toDate}; sales and purchases, each {csv, rows (the row count), totals {amountExcludingGst, gst}}; warnings [{code, text, documents, parties?}]: SG_LISTINGS_LINE_WITHOUT_GST_CODE, SG_LISTINGS_LINE_NOT_SG_GST_CODE (the lines with an empty code, which the F5 leaves out of Boxes 1 to 5), SG_LISTINGS_NO_DESTINATION (a ZR line whose customer’s address has no country), SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER (suppliers with TX purchases and no Tax ID; the file never says so), SG_LISTINGS_INVOICE_DISCOUNT (rows at the discounted amount, where the F5’s boxes keep the undiscounted one); note: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." with the assumptions above; source. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (SG_LISTINGS_NOT_SINGAPORE), one with no GST registration number (SG_LISTINGS_NO_GST_NUMBER: add it in Settings), a period starting before 2024-01-01 (SG_LISTINGS_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
+  input: gstF5Input,
+  run: (ctx, args: GstF5Args) => sgGstListingsOf(ctx, args),
+};
