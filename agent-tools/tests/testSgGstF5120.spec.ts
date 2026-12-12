@@ -404,13 +404,16 @@ test('2026-Q2: each box in whole dollars, the cents dropped and the exact amount
   );
   t.deepEqual(
     r.boxes
-      .filter((b: Any) => [4, 18].includes(b.box))
+      .filter((b: Any) => [4, 18, 19, 20, 21].includes(b.box))
       .map((b: Any) => b.label),
     [
       'Total value of boxes (1) + (2) + (3)',
-      'Import GST Deferment Scheme (IGDS)',
+      'Net GST per box 8 above',
+      'Deferred import GST payable',
+      'Total tax to be paid to or claimed from IRAS',
+      'Total value of goods imported under this scheme',
     ],
-    'Box 4’s label, as the page has it; an IGDS box’s plain label'
+    'Box 4’s label, as the page has it; each IGDS box its own label (Product/UX S3-1)'
   );
   const b13 = r.boxes.find((b: Any) => b.box === 13);
   t.deepEqual(

@@ -931,7 +931,8 @@ So that a contractor's tax ties, **put its payable on the entry**:
 - **The codes and their boxes:** IRAS, Guide on Recommended Digital Products/Features for ASR+, 4th ed., 30 Jan 2026, Appendices 1 and 2 (S3), the codes "with effect from 1 Jan 2024", as SG4 made them (`regional/sg.ts`).
 - **The rate:** "Since 1 Jan 2024, the GST rate is 9%" (GST: General Guide for Businesses, 17th ed., 30 Jan 2026, S2).
 - **Monthly or quarterly**, due "1 month after the end of your accounting period" (S4, S5); quarters may follow the financial year end (Changing GST accounting periods, S6).
-- **Not read:** the IGDS boxes' (18 to 21) labels: "Import GST Deferment Scheme (IGDS)" is Pacioli's plain label for each, to confirm; the F8 (the final return).
+- **The IGDS boxes (18 to 21),** for businesses approved under IGDS only: 19 "Deferred import GST payable" and 21 "Total value of goods imported under this scheme", as IRAS's e-Tax guide "GST: Import GST Deferment Scheme" (11th ed., 30 Jan 2026, Appendix D) names them. 18 ("Net GST per box 8 above") and 20 ("Total tax to be paid to or claimed from IRAS") weren't read anywhere: they are the section's earlier boxes' labels (14 to 17 before IRAS renumbered them in 2023), to confirm.
+- **Not read:** the F8 (the final return).
 
 ### The boxes
 
