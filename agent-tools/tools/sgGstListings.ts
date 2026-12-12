@@ -44,14 +44,17 @@
  *    Lines with no IRAS code aren't in a box: their own amounts, rounded.
  * 2. The document: what it posted excluding GST is the party account's
  *    movement less every tax row it posted, plus loyalty points redeemed
- *    (a payment, not a lower price). What still differs from the rows' sum
- *    (a conversion's per-row rounding, an invoice-level discount or one
- *    after tax, which the core takes off after computing GST) is
- *    apportioned over all its lines in proportion to their amounts, the cent
- *    left over on the largest line, as invoiceParts places a residue.
- *    Such a document's rows then differ from the F5's boxes, which keep the
- *    amount the GST was computed on: a discount is named in a warning (and
- *    in the F5's INVOICE_DISCOUNT_GST); a conversion differs by cents.
+ *    (a payment, not a lower price). When the rows of step 1 don't add up
+ *    to it (a conversion's per-row rounding, an invoice-level discount or
+ *    one after tax, which the core takes off after computing GST), that
+ *    amount is apportioned over all its lines instead, in proportion to
+ *    their unrounded amounts, the cent left over on the largest line, as
+ *    invoiceParts places a residue. Such a document's rows then differ
+ *    from the F5's boxes, which keep the amount the GST was computed on: a
+ *    discount is named in a warning (and in the F5's INVOICE_DISCOUNT_GST);
+ *    a conversion differs by cents. The GST column always adds up to what
+ *    the invoice posted on the GST account (step 1; a leftover, if any, on
+ *    its largest GST line).
  * 3. The foreign amount: each line's base in the invoice's currency, the
  *    same discount off, apportioned to the invoice's own total excluding
  *    GST, at its currency's decimals.
@@ -358,9 +361,8 @@ async function documentRows(
     gstAccount,
     parts.loyalty?.value ?? ZERO
   );
-  const baseLeft = base.reduce((a, b) => a - b, posted.base);
-  if (baseLeft !== ZERO)
-    apportion(baseLeft, [...base]).forEach((x, i) => (base[i] += x));
+  if (base.reduce((a, b) => a + b, ZERO) !== posted.base)
+    apportion(posted.base, weight).forEach((x, i) => (base[i] = x));
   const gstLeft = gst.reduce((a, g) => a - g, posted.gst);
   if (gstLeft !== ZERO && gst.length)
     gst[largestIndex(gst.some((g) => g !== ZERO) ? gst : base)] += gstLeft;
