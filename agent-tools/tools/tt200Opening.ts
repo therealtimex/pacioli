@@ -41,6 +41,8 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { createDraftJournalEntry, DraftLine } from './imports';
 import { liveOpeningWords, otherOpening } from './trialBalanceImports';
+import { remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const TT200_OPENING_SOURCE = 'opening-tt200';
 /** Circular 99/2025 Art. 31(1): financial years from 1 January 2026. */
@@ -573,8 +575,13 @@ export const createDraftOpeningFromTt200Tool: WriteTool = {
           entryType: 'Opening Entry',
           referenceNumber: null,
           referenceDate: null,
-          userRemark:
-            'Opening balances moved from Circular 200/2014 to Circular 99/2025 (Art. 29, 30(3))',
+          // Task lr1: the remark in the company's language; en1: and its
+          // English copy.
+          ...remarkPair(fyo, (language) =>
+            language === 'en'
+              ? 'Opening balances moved from Circular 200/2014 to Circular 99/2025 (Art. 29, 30(3))'
+              : REMARK_WORDS.tt200Opening[language]
+          ),
           lines: jeLines,
         });
         await writeImportRecord(fyo, {
