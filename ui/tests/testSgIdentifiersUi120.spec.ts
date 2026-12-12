@@ -5,7 +5,12 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { sgIdentifierInput, sgWarningWords } from '../src/lib/sgIdentifiers';
+import {
+  sgIdentifierBlank,
+  sgIdentifierInput,
+  sgLogWords,
+  sgWarningWords,
+} from '../src/lib/sgIdentifiers';
 import type { SgIdentifiers } from '../src/lib/sgIdentifiers';
 import { allNodes, mountedNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -151,6 +156,7 @@ function server(
   o: {
     ids?: SgIdentifiers | undefined | null;
     refuse?: { status: number; code: string; details: Any } | null;
+    actions?: Any[];
   } = {}
 ) {
   const sent: Any[] = [];
@@ -179,7 +185,7 @@ function server(
       }
       return { settings: settingsNow() };
     },
-    approverActions: async () => ({ actions: [] }),
+    approverActions: async () => ({ actions: o.actions ?? [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
       if (o.refuse) {
@@ -487,6 +493,145 @@ test('#120 SG5 3c: the card waits for the page’s read: if it fails, “Saved.�
   t.end();
 });
 
+test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear, at its field, focused; nothing sent (Product/UX on the sweep)', async (t) => {
+  t.deepEqual(
+    ['---', '   ', ' - ', '', '201888888A', ' M2-1234567-K '].map(sgIdentifierBlank),
+    [true, true, true, false, false, false],
+    'only dashes or spaces: blank; empty (it clears) and a number: not'
+  );
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server();
+    const page = await settingsPage(s.mocks);
+    const f = recordFocus();
+    f.at.page = page;
+    const errors = () =>
+      page.byTest('field-error').map((n: TestNode) => [n.props.id, flat(n)]);
+    try {
+      fill(page.one('sg-ids-uen'), '   ');
+      fill(page.one('sg-ids-gst'), '---');
+      fill(page.one('sg-ids-reason'), 'Synthetic: dashes');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [
+          s.sent.length,
+          errors(),
+          f.calls.at(-1),
+          page.one('sg-ids-uen')?.props['aria-invalid'],
+          page.one('sg-ids-gst')?.props['aria-describedby'],
+        ],
+        [
+          0,
+          [
+            ['sg-ids-uen-blank', T('sgIds.blankUen')],
+            ['sg-ids-gst-blank', T('sgIds.blankGst')],
+          ],
+          '#sg-ids-uen',
+          true,
+          'sg-ids-gst-help sg-ids-gst-blank',
+        ],
+        `${lang}: nothing sent; each field says what to type or how to clear, the first focused, described by its words`
+      );
+      fill(page.one('sg-ids-uen'), '201888888A');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [s.sent.length, errors().map((e: string[]) => e[0]), f.calls.at(-1)],
+        [0, ['sg-ids-gst-blank'], '#sg-ids-gst'],
+        `${lang}: the UEN typed: the GST field is next`
+      );
+      fill(page.one('sg-ids-gst'), '');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [s.sent.at(-1)?.sgIdentifiers, errors()],
+        [{ uen: '201888888A', gstRegistrationNumber: null }, []],
+        `${lang}: an empty field clears, as before`
+      );
+    } finally {
+      f.restore();
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('#120 SG5 7: the Settings log names only what changed (Product/UX on the sweep)', async (t) => {
+  // The session's t, with its {params}.
+  const T = (k: string, p: Record<string, string> = {}) =>
+    Object.entries(p).reduce(
+      (w, [a, b]) => w.split(`{${a}}`).join(b),
+      words('en')[k]
+    );
+  const action = (before: Any, after: Any) => ({
+    id: 'APA-0120',
+    action: 'set_sg_identifiers',
+    approverId: 'Sample Owner',
+    approverKind: 'human',
+    reason: 'Synthetic',
+    detail: { before, after },
+    at: '2026-12-11T10:00:00.000Z',
+  });
+  t.deepEqual(
+    [
+      sgLogWords(
+        action(
+          { uen: '201888888A', gstRegistrationNumber: 'M21234567K' },
+          { uen: '201888888A', gstRegistrationNumber: 'M21234567X' }
+        ).detail,
+        T as Any
+      ),
+      sgLogWords(
+        action(
+          { uen: '201888888A', gstRegistrationNumber: null },
+          { uen: '201999999B', gstRegistrationNumber: 'M21234567K' }
+        ).detail,
+        T as Any
+      ),
+      sgLogWords(
+        action(
+          { uen: '201888888A', gstRegistrationNumber: null },
+          { uen: '201888888A', gstRegistrationNumber: null }
+        ).detail,
+        T as Any
+      ),
+    ],
+    [
+      'GST registration number: M21234567K → M21234567X',
+      'UEN: 201888888A → 201999999B; GST registration number: Not set → M21234567K',
+      'UEN and GST registration number: no change',
+    ],
+    'one changed; both, an empty one “Not set”; none'
+  );
+  for (const lang of LANGS) {
+    const L = tr(lang);
+    signIn(lang);
+    const s = server({
+      actions: [
+        action(
+          { uen: '201888888A', gstRegistrationNumber: null },
+          { uen: '201888888A', gstRegistrationNumber: 'M21234567K' }
+        ),
+      ],
+    });
+    const page = await settingsPage(s.mocks);
+    try {
+      t.ok(
+        flat(page.one('actions-table')).includes(
+          `${L('sgIds.gst')}: ${L('sgIds.notSet')} → M21234567K`
+        ),
+        `${lang}: the log row in words, not set_sg_identifiers`
+      );
+      t.notOk(
+        flat(page.one('actions-table')).includes('set_sg_identifiers'),
+        `${lang}: no raw action name`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t) => {
   signIn('en', 'viewer');
   const s = server();
@@ -526,11 +671,15 @@ test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t
 test('#120 SG5 5: every new word in en, vi and pl; “UEN” is the same in each', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('sgIds.'));
-  t.equal(keys.length, 11, 'eleven words');
+  t.equal(keys.length, 15, 'fifteen words');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
     t.deepEqual(
-      keys.filter((k) => !m[k] || (k !== 'sgIds.uen' && m[k] === en[k])),
+      keys.filter(
+        (k) =>
+          !m[k] ||
+          (!['sgIds.uen', 'sgIds.log.change'].includes(k) && m[k] === en[k])
+      ),
       [],
       `${lang}: every key, translated`
     );

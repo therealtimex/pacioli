@@ -67,6 +67,7 @@ import CardClearingCard from '../components/CardClearingCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import SgIdentifiersCard from '../components/SgIdentifiersCard.vue';
+import { sgLogWords } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { groupWordsIn } from '../lib/accountingBooks';
 import { amt, today, whenBare, zoned } from '../lib/format';
@@ -1927,6 +1928,8 @@ function zoneChange(a: ApproverAction): string {
                   ? typeChange(a)
                   : a.action === 'set_micro_tax_group'
                   ? groupChange(a)
+                  : a.action === 'set_sg_identifiers'
+                  ? sgLogWords(a.detail, t)
                   : actionWords(a)
               }}
             </td>

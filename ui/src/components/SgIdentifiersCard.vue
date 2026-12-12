@@ -12,7 +12,11 @@ import { nextTick, ref, watch } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
-import { sgIdentifierInput, sgWarningWords } from '../lib/sgIdentifiers';
+import {
+  sgIdentifierBlank,
+  sgIdentifierInput,
+  sgWarningWords,
+} from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
@@ -49,6 +53,11 @@ const ID: Record<Field, string> = {
   uen: 'sg-ids-uen',
   gstRegistrationNumber: 'sg-ids-gst',
 };
+/** A field of only dashes or spaces: what to type, or how to clear it. */
+const BLANK: Record<Field, string> = {
+  uen: 'sgIds.blankUen',
+  gstRegistrationNumber: 'sgIds.blankGst',
+};
 
 const typed = ref<Record<Field, string>>({
   uen: '',
@@ -79,8 +88,15 @@ function warningAt(field: Field): string | null {
   const w = props.settings.warnings.find((x) => x.field === field);
   return w ? sgWarningWords(w, t) : null;
 }
+/** After a try: a field of only dashes or spaces (Product/UX, the sweep). */
+const blankAt = (field: Field) =>
+  tried.value && sgIdentifierBlank(typed.value[field]);
 const describedBy = (field: Field) =>
-  [`${ID[field]}-help`, warningAt(field) ? `${ID[field]}-warning` : null]
+  [
+    `${ID[field]}-help`,
+    blankAt(field) ? `${ID[field]}-blank` : null,
+    warningAt(field) ? `${ID[field]}-warning` : null,
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -93,6 +109,10 @@ async function save() {
   tried.value = true;
   error.value = '';
   notice.value = '';
+  // A field of only dashes or spaces first, in the form's order: nothing
+  // is sent, and focus goes to the field (its words say what to do).
+  const blank = FIELDS.find((f) => sgIdentifierBlank(typed.value[f]));
+  if (blank) return focus(ID[blank]);
   if (!reason.value.trim()) return focus('sg-ids-reason');
   sending.value = true;
   // What was stored before this save: a warning is new only at a field
@@ -174,9 +194,13 @@ async function save() {
           maxlength="20"
           autocomplete="off"
           :aria-describedby="describedBy(f)"
+          :aria-invalid="blankAt(f)"
           :data-test="ID[f]"
         />
         <HelpText :id="`${ID[f]}-help`">{{ t(HELP[f]) }}</HelpText>
+        <FieldError v-if="blankAt(f)" :id="`${ID[f]}-blank`" :field="ID[f]">{{
+          t(BLANK[f])
+        }}</FieldError>
         <Alert
           v-if="warningAt(f)"
           :id="`${ID[f]}-warning`"

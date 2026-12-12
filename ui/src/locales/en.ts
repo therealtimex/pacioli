@@ -1380,6 +1380,14 @@ export default language({
     'sgIds.saved': 'Saved. Recorded as {id}.',
     'sgIds.unchanged': 'Nothing changed: these are the numbers already saved.',
     'sgIds.notSet': 'Not set',
+    // issue 120, the sweep after SG5 (Product/UX): a field of only dashes or
+    // spaces, and the Settings log row.
+    'sgIds.blankUen':
+      'Type the UEN, such as 201888888A, or leave the field empty to clear it.',
+    'sgIds.blankGst':
+      'Type the GST registration number, such as M21234567K, or leave the field empty to clear it.',
+    'sgIds.log.change': '{what}: {before} → {after}',
+    'sgIds.log.noChange': 'UEN and GST registration number: no change',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
     'einv.counts': 'E-invoices by state',
