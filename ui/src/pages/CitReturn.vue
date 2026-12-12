@@ -147,10 +147,23 @@ function toggleAccount(code: string, on: boolean, list: AccountList) {
  * (an agent's wrong link) can't be unticked; this drops them and shows the
  * return again.
  */
-function leaveOut(list: AccountList, codes: string[]) {
+async function leaveOut(list: AccountList, codes: string[]) {
   form.value[list] = form.value[list].filter((c) => !codes.includes(c));
   problems.value = { ...problems.value, [list]: undefined };
-  void show();
+  await show();
+  await nextTick();
+  // Product/UX v111 S3: the pressed button is gone; keep the owner where
+  // they were (a field Show refused already has focus): the next "Leave
+  // out", else the cleaned list's first checkbox.
+  const at = document.activeElement;
+  if (at && at !== document.body) return;
+  const box = list === 'nonDeductibleAccounts' ? 'accounts' : list;
+  (
+    document.querySelector<HTMLElement>('[data-test=cit-return-leave-out]') ??
+    document.querySelector<HTMLElement>(
+      `[data-test=cit-return-${box}] input[type=checkbox]`
+    )
+  )?.focus();
 }
 
 /**
@@ -472,7 +485,7 @@ onBeforeUnmount(donePrinting);
             variant="outline"
             size="sm"
             data-test="cit-return-leave-out"
-            @click="leaveOut('nonDeductibleAccounts', otherCodes)"
+            @click="void leaveOut('nonDeductibleAccounts', otherCodes)"
             >{{
               t('citReturn.leaveOut', { list: otherCodes.join(', ') })
             }}</Button
@@ -572,7 +585,7 @@ onBeforeUnmount(donePrinting);
               variant="outline"
               size="sm"
               data-test="cit-return-leave-out"
-              @click="leaveOut(l.field, l.other)"
+              @click="void leaveOut(l.field, l.other)"
               >{{
                 t('citReturn.leaveOut', { list: l.other.join(', ') })
               }}</Button

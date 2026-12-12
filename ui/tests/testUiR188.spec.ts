@@ -835,5 +835,98 @@ for (const lang of LANGS)
     t.end();
   });
 
+for (const lang of LANGS)
+  test(`ui r188 4g (${lang}): after "Leave out", focus goes to the next one, else the cleaned list's first checkbox (Product/UX v111 S3)`, async (t) => {
+    asOwner(lang);
+    const s = await import('../gallery/sample/citReturn');
+    // No DOM in Node: the stub document says which element is asked for
+    // and records the focus.
+    const doc = (globalThis as Any).document;
+    const was = { q: doc.querySelector, a: doc.activeElement };
+    const focused: string[] = [];
+    let another = false;
+    let active: unknown = undefined;
+    doc.querySelector = (sel: string) => {
+      if (sel === '[data-test=cit-return-leave-out]' && !another) return null;
+      return {
+        focus: () => {
+          focused.push(sel);
+        },
+      };
+    };
+    Object.defineProperty(doc, 'activeElement', {
+      configurable: true,
+      get: () => active,
+    });
+    const at = async (route: string, list: string) => {
+      const calls: Any[] = [];
+      const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+        route,
+        mocks: pageMocks(
+          calls,
+          () => ({
+            ...s.CIT_RETURN_PAYABLE,
+            interestCap: s.INTEREST_CAP_PROMPT,
+          }),
+          LEAF_EXPENSES,
+          LEAF_INCOME
+        ),
+      });
+      try {
+        await settle(10);
+        focused.length = 0;
+        const b = page
+          .byTest('cit-return-leave-out')
+          .find((n) => flat(n).includes(list))!;
+        for (const h of [b.props.onClick].flat())
+          if (typeof h === 'function') (h as (e: unknown) => void)({});
+        await settle(10);
+        return [...focused];
+      } finally {
+        page.unmount();
+      }
+    };
+    try {
+      t.deepEqual(
+        await at(
+          '/cit-return?year=2026&interestAccounts=635,6422&interestIncomeAccounts=515',
+          '6422'
+        ),
+        ['[data-test=cit-return-interestAccounts] input[type=checkbox]'],
+        '635’s list: its first checkbox'
+      );
+      t.deepEqual(
+        await at('/cit-return?year=2026&nonDeductibleAccounts=811,999', '999'),
+        ['[data-test=cit-return-accounts] input[type=checkbox]'],
+        'B4’s list: its first checkbox'
+      );
+      another = true;
+      t.deepEqual(
+        await at(
+          '/cit-return?year=2026&interestAccounts=6422&interestIncomeAccounts=5113',
+          '6422'
+        ),
+        ['[data-test=cit-return-leave-out]'],
+        'another “Leave out” still there: that one'
+      );
+      another = false;
+      active = { tagName: 'INPUT' };
+      t.deepEqual(
+        await at('/cit-return?year=2026&nonDeductibleAccounts=811,999', '999'),
+        [],
+        'focus already on a field (Show refused one): left there'
+      );
+    } finally {
+      doc.querySelector = was.q;
+      Object.defineProperty(doc, 'activeElement', {
+        configurable: true,
+        writable: true,
+        value: was.a,
+      });
+      if (was.a === undefined) delete doc.activeElement;
+    }
+    t.end();
+  });
+
 test('cleanup: signed out; the globals this spec added taken back', (t) =>
   takeBack(t, before, shared));
