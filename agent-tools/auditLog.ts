@@ -57,6 +57,8 @@ export type ConfigAuditKind =
   // #104 P3a: a homeowners' association's units and settings.
   | 'PropertyUnitAdded'
   | 'UnitOwnerRecorded'
+  // core r140 (#104 follow-up): the owner withdraws a unit's latest owner.
+  | 'UnitOwnerWithdrawn'
   | 'HoaSettingsChanged';
 
 export interface ConfigAudit {

@@ -1924,6 +1924,8 @@ export interface PropertyUnitView {
   disabled: boolean;
   unitOwners: { party: string; fromDate: string }[];
   unitOwner: string | null;
+  /** core r140 (#104 follow-up): withdrawn owner changes, kept and marked. */
+  withdrawnUnitOwners: { party: string; fromDate: string }[];
 }
 export interface PropertyUnitsAnswer {
   date: string;

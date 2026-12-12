@@ -220,6 +220,7 @@ const UNITS = (
         { party: 'Sample Owner B', fromDate: '2026-07-01' },
       ],
       unitOwner: 'Sample Owner B',
+      withdrawnUnitOwners: [],
     },
     {
       name: 'Unit 102',
@@ -228,6 +229,7 @@ const UNITS = (
       residential: false,
       disabled: true,
       unitOwners: [],
+      withdrawnUnitOwners: [],
       unitOwner: null,
     },
   ],

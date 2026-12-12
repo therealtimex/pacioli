@@ -7,7 +7,7 @@ import { isoDay } from './units';
  * Pacioli (#104 P3a): a homeowners' association's unit (or lot). Product/UX
  * words-104 W5 and words-p3a. Only on the association's books; a share is
  * a percent between 0 and 100 with at most 4 decimals; no two unit owners
- * from the same date.
+ * from the same date (OWNERS_OUT_OF_ORDER, worded by Product/UX r186b).
  */
 export class PropertyUnit extends Doc {
   share?: number | null;
@@ -36,6 +36,8 @@ export class PropertyUnit extends Doc {
     }
     const byDate = new Map<string, string[]>();
     for (const row of this.owners ?? []) {
+      // core r140: a withdrawn change no longer holds its date.
+      if (row.withdrawn) continue;
       const d = isoDay(row.fromDate);
       byDate.set(d, [...(byDate.get(d) ?? []), String(row.party ?? '')]);
     }
@@ -43,11 +45,11 @@ export class PropertyUnit extends Doc {
       if (parties.length > 1)
         throw new HoaError(
           'OWNERS_OUT_OF_ORDER',
-          `${
-            this.name as string
-          } has two unit owners from ${date} (${parties.join(
-            ' and '
-          )}). Give each a different date. Nothing was saved.`,
+          // core r140 (#104 follow-up; Product/UX words-r186b): the owner
+          // already recorded from that date is named first.
+          `${this.name as string}'s owner from ${date} is already ${
+            parties[0]
+          }. Pick another date. Nothing was saved.`,
           'owners'
         );
   }

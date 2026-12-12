@@ -44,13 +44,25 @@ export function shareString(v: unknown): string | null {
   return Number.isFinite(n) ? n.toFixed(4) : null;
 }
 
-/** Every unit's owner rows, oldest first. */
-async function ownerRows(fyo: Fyo): Promise<Map<string, UnitOwnerRow[]>> {
+/**
+ * Every unit's owner rows, oldest first. core r140 (#104 follow-up): a
+ * withdrawn row stays in the history and is left out here, unless asked.
+ */
+async function ownerRows(
+  fyo: Fyo,
+  withdrawn = false
+): Promise<Map<string, UnitOwnerRow[]>> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.PropertyUnitOwner, {
-    fields: ['parent', 'party', 'fromDate'],
-  })) as { parent: string; party: string; fromDate: unknown }[];
+    fields: ['parent', 'party', 'fromDate', 'withdrawn'],
+  })) as {
+    parent: string;
+    party: string;
+    fromDate: unknown;
+    withdrawn: unknown;
+  }[];
   const out = new Map<string, UnitOwnerRow[]>();
   for (const r of rows) {
+    if (Boolean(r.withdrawn) !== withdrawn) continue;
     const list = out.get(r.parent) ?? [];
     list.push({ party: r.party, fromDate: isoDay(r.fromDate) });
     out.set(r.parent, list);
@@ -80,6 +92,14 @@ export async function unitOwners(
   unit: string
 ): Promise<UnitOwnerRow[]> {
   return (await ownerRows(fyo)).get(unit) ?? [];
+}
+
+/** core r140: a unit's withdrawn owner rows, oldest first. */
+export async function withdrawnUnitOwners(
+  fyo: Fyo,
+  unit: string
+): Promise<UnitOwnerRow[]> {
+  return (await ownerRows(fyo, true)).get(unit) ?? [];
 }
 
 export async function activeUnitsOn(

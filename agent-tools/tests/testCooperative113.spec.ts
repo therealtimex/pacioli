@@ -29,12 +29,15 @@ import {
 } from 'models/organizationType';
 import { loadClassification } from 'models/statements/classification';
 import {
+  charterChanges,
+  charterOn,
   COOPERATIVE_PREVIEW_NOTE,
   NO_MEMBERS_NOTE,
 } from 'models/cooperative/cooperative';
 import { handleApprovalsRequest } from '../approverHttp';
 import { toAgentToolError } from '../errors';
 import {
+  cooperativeView,
   recordCooperativeMember,
   setCooperativeCharter,
   withdrawCooperativeCharter,
@@ -439,7 +442,7 @@ test('NOT_A_COOPERATIVE: another Vietnamese type, and a US company, in words wit
   const u = await refusal(charter(us, '2026-01-01'));
   t.equal(
     u?.message,
-    "HTX Mẫu c-corp (synthetic) isn't set up as a cooperative, so it has no charter or members. A cooperative's books are kept for a company in Vietnam: to keep them, set up a new company in Vietnam with Cooperative as its type.",
+    "HTX Mẫu c-corp (synthetic) isn't set up as a cooperative, so it has no charter or members. Pacioli keeps a cooperative's books only for a company in Vietnam: to keep them, set up a new company in Vietnam with Cooperative as its type.",
     'the US: how to start one'
   );
   t.end();
@@ -485,7 +488,7 @@ test('members: admitted, kinds changed, leaving recorded, the latest withdrawn; 
       'admitted twice',
       member(co, 'admit', A, '2026-03-01', 'official'),
       'MEMBER_ALREADY',
-      'Thành viên A (synthetic) is already a member (official member from 2026-01-01). To change their kind, use Change kind. Nothing was saved.',
+      'Thành viên A (synthetic) is already a member: official member since 2026-01-01. To change their kind, use Change kind. Nothing was saved.',
     ],
     [
       'a change not later',
@@ -674,6 +677,176 @@ test('a members’ capital row names a member who holds capital that day (Produc
     await refusal(capitalIn(co, '2026-03-15', a4111)),
     null,
     '4111 itself keeps the usual rule (no party needed)'
+  );
+  t.end();
+});
+
+test("core r141 (r111 S3-1): the register never changes under posted members' capital rows", async (t) => {
+  // Posted so far: A 2026-01-15; B 2026-03-15 and 2026-06-30 (B left on
+  // 2026-06-30). A is official since 2026-01-01, C since 2026-04-01.
+  const aRow = (
+    (await co.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['referenceName'],
+      filters: { party: A, account: (await byCode(co, '4111-01')).name },
+    })) as { referenceName: string }[]
+  )[0].referenceName;
+  const leave = await refusal(member(co, 'leave', A, '2026-01-10'));
+  t.deepEqual(
+    [leave?.reason, leave?.message],
+    [
+      'MEMBER_CHANGE_UNDER_CAPITAL',
+      `Posted members' capital rows name ${A} on 2026-01-15 (${aRow}). Recording 2026-01-10 as their last day would leave them naming someone who didn't hold capital on their dates. Give a date on or after 2026-01-15, or, if those entries were wrong, ask your agent to reverse them first. Nothing was saved.`,
+    ],
+    'a last day before a posted row (words-c1f G1)'
+  );
+  const toAssociate = await refusal(
+    member(co, 'change', A, '2026-01-15', 'associate')
+  );
+  t.ok(
+    /^Posted members' capital rows name .*\. Changing their kind to associate member without capital from 2026-01-15 would leave them .*\. Give a date after 2026-01-15, or, if those entries were wrong, ask your agent to reverse them first\. Nothing was saved\.$/.test(
+      toAssociate?.message ?? ''
+    ),
+    `a change of kind on a posted row's day: ${toAssociate?.message}`
+  );
+  const cIn = await capitalIn(
+    co,
+    '2026-04-15',
+    (
+      await byCode(co, '4111-01')
+    ).name,
+    C
+  );
+  const cAdmit = (
+    (await settings(co, 'GET')).payload.settings.cooperative.members
+      .changes as Any[]
+  ).find((c) => c.party === C).change;
+  const wd = await refusal(
+    withdrawCooperativeMember(co, { change: cAdmit, ...owner })
+  );
+  t.deepEqual(
+    [wd?.reason, wd?.message],
+    [
+      'MEMBER_CHANGE_UNDER_CAPITAL',
+      `Posted members' capital rows name ${C} on 2026-04-15 (${cIn.name}). Withdrawing their change from 2026-04-01 would leave them naming someone who didn't hold capital on their dates. If that change was wrong, ask your agent to reverse those entries first; then withdraw it, record the right change, and have the entries drafted again. Nothing was saved.`,
+    ],
+    'withdrawing an admission the rows depend on'
+  );
+  await cIn.cancel();
+  const after = await withdrawCooperativeMember(co, {
+    change: cAdmit,
+    ...owner,
+  });
+  t.ok(
+    after.changed,
+    'once the entry is reversed (cancelled), the withdrawal goes ahead'
+  );
+  const ok = await member(co, 'change', A, '2026-01-16', 'associate-capital');
+  t.ok(ok.changed, 'a kind that holds capital is never refused');
+  // words-c1f Q1: changing to associate without capital while holding some
+  // is not refused (the Law's question), but says so, and so does the card.
+  const toAssoc = await member(co, 'change', A, '2026-01-17', 'associate');
+  t.equal(
+    toAssoc.words,
+    `Recorded. ${A}: associate member without capital since 2026-01-17. ${A} holds 1000000.00 of members' capital on 2026-01-17. Whether it must be returned first is a question for your accountant.`,
+    "Change kind's confirmation names the capital still held"
+  );
+  const card = (await cooperativeView(co, '2026-01-18')).members.members;
+  t.deepEqual(
+    card.map((m) => [m.party, m.capitalNote]),
+    [
+      [
+        A,
+        `${A} still holds 1000000.00 of members' capital, though an associate member without capital since 2026-01-17.`,
+      ],
+    ],
+    'the card says so while the balance is not 0 (members with capital, or none held, get null)'
+  );
+  const leaveOk = await member(co, 'leave', A, '2026-01-20');
+  t.ok(leaveOk.changed, 'a last day on or after the rows is fine');
+  // Q1's edges on D: an associate without capital who later pays capital
+  // in, then has it all paid back.
+  await member(co, 'admit', D, '2026-02-01', 'associate');
+  await member(co, 'change', D, '2026-03-01', 'official');
+  const cap = (await byCode(co, '4111-01')).name;
+  await capitalIn(co, '2026-03-05', cap, D);
+  const noteOf = async (day: string) =>
+    (await cooperativeView(co, day)).members.members.find((m) => m.party === D)
+      ?.capitalNote;
+  t.deepEqual(
+    [await noteOf('2026-02-15'), await noteOf('2026-03-07')],
+    [null, null],
+    'no note before the capital was paid in, nor while D holds capital as an official member'
+  );
+  const out = co.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2026-03-06'),
+    accounts: [
+      { account: cap, debit: co.pesa(1000000), party: D },
+      { account: await bankOf(co), credit: co.pesa(1000000) },
+    ],
+  } as DocValueMap);
+  await out.sync();
+  await out.submit();
+  const dAssoc = await member(co, 'change', D, '2026-03-10', 'associate');
+  t.deepEqual(
+    [dAssoc.words, await noteOf('2026-03-12')],
+    [
+      `Recorded. ${D}: associate member without capital since 2026-03-10.`,
+      null,
+    ],
+    'capital paid back in full (the debit counts): no note on the change, none on the card'
+  );
+  t.end();
+});
+
+test('core r141 (r111 S4-1): the Law’s floors at their edges; a charter is in force on its own day', async (t) => {
+  const fyo = await company('cooperative');
+  const at = (date: string, over: Any) => refusal(charter(fyo, date, over));
+  t.deepEqual(
+    [
+      await at('2026-01-01', { useSharePercent: '51' }),
+      (await at('2026-01-02', { useSharePercent: '50.99' }))?.reason,
+    ],
+    [null, 'CHARTER_USE_SHARE_LOW'],
+    '51% by use is accepted; 50.99% is not'
+  );
+  t.deepEqual(
+    [
+      await at('2026-01-03', {
+        funds: [{ ...FUNDS[0], fromOthersPercent: '5' }],
+      }),
+      await at('2026-01-04', {
+        kind: 'union',
+        funds: [{ ...FUNDS[0], fromOthersPercent: '10' }],
+      }),
+      (
+        await at('2026-01-05', {
+          kind: 'union',
+          funds: [{ ...FUNDS[0], fromOthersPercent: '9.99' }],
+        })
+      )?.reason,
+    ],
+    [null, null, 'CHARTER_INDIVISIBLE_LOW'],
+    'indivisible at 5% (a cooperative) and 10% (a union) is accepted; 9.99% for a union is not'
+  );
+  t.equal(
+    await at('2026-01-06', {
+      funds: [
+        { ...FUNDS[0], fromMembersPercent: '60', fromOthersPercent: '60' },
+        { ...FUNDS[1], fromMembersPercent: '40', fromOthersPercent: '40' },
+      ],
+    }),
+    null,
+    'funds taking exactly 100% are accepted'
+  );
+  const changes = await charterChanges(fyo);
+  t.deepEqual(
+    [
+      charterOn(changes, '2026-01-06')?.effectiveFrom,
+      charterOn(changes, '2026-01-05')?.effectiveFrom,
+    ],
+    ['2026-01-06', '2026-01-04'],
+    'a charter is in force on its own day'
   );
   t.end();
 });
