@@ -201,6 +201,15 @@ export const importJournalTool: WriteTool = {
     const { fyo } = ctx;
     const grid = parseCsv(input.content, input.delimiter ?? ',');
     const parsed = parseNkc(grid);
+    if (parsed.unassignedRows.length) {
+      const problems = parsed.unassignedRows
+        .map((r) => `row ${r.row}: ${r.message}`)
+        .join(', ');
+      throw fieldError(
+        'content',
+        `Nothing was drafted. These rows could not be matched to one voucher. Correct the voucher dates and import again. Chưa tạo bản nháp nào vì không xác định được chứng từ cho các dòng sau. Hãy sửa ngày ghi sổ rồi nhập lại. ${problems}`
+      );
+    }
     const decimals = companyDecimals(fyo);
     const index = await loadAccountIndex(fyo);
     const foreignAccounts = await loadForeignAccounts(fyo);
@@ -267,7 +276,7 @@ export const importJournalTool: WriteTool = {
           voucherDate: v.voucherDate,
           voucherNo: v.voucherNo,
           description: v.description,
-          rows: v.rows.map((r) => r.row),
+          rows: v.refusal?.rows ?? v.rows.map((r) => r.row),
           reason,
           message,
           amount: formatUnits(debit),
