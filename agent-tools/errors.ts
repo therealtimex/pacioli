@@ -5,6 +5,7 @@
  * `message` and, where it applies, `details.field` (or `details.issues[]`)
  * naming the offending input path, e.g. `items[2].rate`.
  */
+import { IndivisibleError } from 'models/cooperative/indivisible';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import {
   BaseError,
@@ -23,6 +24,7 @@ import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
+import { RemittanceError } from 'models/regionalModels/vn/profitRemittance';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
@@ -344,6 +346,28 @@ export function toAgentToolError(err: unknown): AgentToolError {
     const code: AgentToolErrorCode =
       err.code === 'PERIOD_LOCKED' ? 'PERIOD_LOCKED' : 'VALIDATION_ERROR';
     return new AgentToolError(code, message, { ...core, periodCode: err.code });
+  }
+
+  // Task c113 items 4-5: an indivisible asset's account credited in an
+  // entry naming a member (createDraftJournalEntry), with its row, assets,
+  // words and next step.
+  if (
+    err instanceof IndivisibleError &&
+    err.code === 'INDIVISIBLE_ACCOUNT_TO_MEMBER'
+  ) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      ...(err.more ?? {}),
+    });
+  }
+
+  // #111 P5 (core2 r185): a profit remittance held until its year allows it.
+  if (err instanceof RemittanceError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      ...(err.more ?? {}),
+      reason: err.code,
+    });
   }
 
   if (err instanceof ClosingError) {

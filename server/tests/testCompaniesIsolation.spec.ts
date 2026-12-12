@@ -359,9 +359,9 @@ const UNREACHED_TOOLS = [
   'print_accounting_book (book)',
   // #109 part 2: the PIT return takes the quarter's payroll runs.
   'get_pit_return (runs)',
-  // #109 part 4: the year's runs; the named contractors.
+  // #109 part 4: the year's runs. (#111 P4: get_fct_return's contractors
+  // are optional now, so it is swept.)
   'get_pit_finalisation (runs)',
-  'get_fct_return (contractors)',
   'suggest_matches (line)',
   'get_bank_reconciliation (statement)',
   'calculate_vn_payroll (employees)',

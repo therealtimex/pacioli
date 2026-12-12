@@ -1,0 +1,56 @@
+{
+  "name": "AnnualFiling",
+  "label": "Annual Filing",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "year",
+      "label": "Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "filing",
+      "label": "Filing",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "citFinalization", "label": "CIT finalization" },
+        { "value": "auditedStatements", "label": "Audited financial statements" }
+      ],
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "filedOn",
+      "label": "Filed On",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["year", "filing", "filedOn", "approverId"]
+}

@@ -173,6 +173,7 @@
           "label": "Recurring Template Changed"
         },
         { "value": "Party1099Changed", "label": "Party 1099 Changed" },
+        { "value": "PartyFctChanged", "label": "Party Foreign Contractor Tax Changed" },
         { "value": "AccountContributionChanged", "label": "Account Contribution Changed" },
         { "value": "AccountInvestmentShareChanged", "label": "Account Investment Share Changed" },
         { "value": "AccountScheduleCLineChanged", "label": "Account Schedule C Line Changed" },
@@ -192,7 +193,8 @@
         { "value": "PropertyUnitAdded", "label": "Unit Added" },
         { "value": "UnitOwnerRecorded", "label": "Unit Owner Recorded" },
         { "value": "UnitOwnerWithdrawn", "label": "Unit Owner Withdrawn" },
-        { "value": "HoaSettingsChanged", "label": "Association Settings Changed" }
+        { "value": "HoaSettingsChanged", "label": "Association Settings Changed" },
+        { "value": "AssessmentScheduleCreated", "label": "Assessment Schedule Created" }
       ]
     },
     {

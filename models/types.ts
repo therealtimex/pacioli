@@ -20,6 +20,8 @@ export enum ModelNameEnum {
   CostCenter = 'CostCenter',
   Fund = 'Fund',
   HoaSettings = 'HoaSettings',
+  AssessmentSchedule = 'AssessmentSchedule',
+  AssessmentRun = 'AssessmentRun',
   PropertyUnit = 'PropertyUnit',
   PropertyUnitOwner = 'PropertyUnitOwner',
   CooperativeCharter = 'CooperativeCharter',

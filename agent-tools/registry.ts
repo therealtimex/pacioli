@@ -52,6 +52,7 @@ import {
   updateItem,
 } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
+import { setPartyForeignContractor } from './tools/fctParty';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
@@ -82,6 +83,7 @@ import {
   createDraftDepreciationTool,
   createFixedAssetTool,
   getFixedAssetRegisterTool,
+  getIndivisibleBookTool,
 } from './tools/fixedAssets';
 import {
   createAllocationScheduleTool,
@@ -123,6 +125,7 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import { getInvestmentValues } from './tools/investmentValues';
+import { draftFairValueAdjustmentTool } from './tools/fairValueAdjustment';
 import { getGrant, getGrants } from './tools/grants';
 import { getForm990pfDistribution } from './tools/us990pfDistribution';
 import { getForm990pfSummary } from './tools/us990pfSummary';
@@ -235,6 +238,12 @@ import {
   recordUnitOwnerTool,
   updateHoaSettingsTool,
 } from './tools/hoaUnits';
+import {
+  createAssessmentScheduleTool,
+  draftDueAssessmentsTool,
+  listAssessmentSchedulesTool,
+  redraftAssessmentPeriodTool,
+} from './tools/hoaAssessments';
 import {
   createCostCenterTool,
   createProjectTool,
@@ -360,6 +369,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     setPartyGst,
+    // #111 P4: a Vietnamese party's foreign contractor tax defaults.
+    setPartyForeignContractor,
     setShippingBill,
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).
@@ -415,6 +426,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     recordUnitOwnerTool,
     getUnitLedgerTool,
     updateHoaSettingsTool,
+    // #104 P3b: the assessment schedule.
+    createAssessmentScheduleTool,
+    listAssessmentSchedulesTool,
+    draftDueAssessmentsTool,
+    redraftAssessmentPeriodTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
@@ -527,6 +543,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setStatementClassificationTool,
     createFixedAssetTool,
     getFixedAssetRegisterTool,
+    getIndivisibleBookTool,
     createDraftDepreciationTool,
     createDraftAssetDisposalTool,
     createAllocationScheduleTool,
@@ -593,6 +610,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     draftGrantTool,
     draftGrantPaymentTool,
     draftGrantReductionTool,
+    // #105 105-3b: a private foundation's fair value adjustment, drafted.
+    draftFairValueAdjustmentTool,
     // #102 part 1: the Form 1120 summary (preview).
     getForm1120Summary,
     // #101 part 2: the Form 1120-S summary and K-1s (preview).

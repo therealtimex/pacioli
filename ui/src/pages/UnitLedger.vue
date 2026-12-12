@@ -9,13 +9,20 @@
  * every unit, not this one), the units' outstanding against the
  * receivable account, worded from the figures (lib/association tieWords),
  * never from the server's sentence.
+ *
+ * ui r189 (core r140; Product/UX words-r186f H): above the lines, the
+ * unit's owners in date order (from GET /api/view/property-units), a
+ * withdrawn change kept, muted and marked. A unit that isn't in the books
+ * gets the page's plain title (Product/UX r186 S4-5).
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError } from '../lib/api';
 import {
+  ownerHistory,
   ownerWords,
   tieWords,
+  type PropertyUnitsAnswer,
   type UnitLedgerAnswer,
 } from '../lib/association';
 import { amt, day } from '../lib/format';
@@ -28,11 +35,15 @@ import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 
 const route = useRoute();
-const unit = computed(() => String(route.params.unit ?? ''));
-usePageTitle(() => t('unitLedger.title', { unit: unit.value }));
-
 /** A unit that doesn't exist: said in words, not as an error. */
 const missing = ref(false);
+const unit = computed(() => String(route.params.unit ?? ''));
+usePageTitle(() =>
+  missing.value
+    ? t('unitLedger.titlePlain')
+    : t('unitLedger.title', { unit: unit.value })
+);
+
 const ledger = useLoad<UnitLedgerAnswer | null>(async () => {
   missing.value = false;
   try {
@@ -53,6 +64,24 @@ onMounted(ledger.load);
 watch(unit, () => void ledger.load());
 
 const data = computed(() => ledger.data.value ?? null);
+
+/** The unit's owners, a withdrawn change kept (null until read). */
+const owners = useLoad<ReturnType<typeof ownerHistory> | null>(async () => {
+  try {
+    const out = await api.view<{ propertyUnits: PropertyUnitsAnswer }>(
+      token(),
+      'property-units',
+      { includeDisabled: 'true' }
+    );
+    const u = out.propertyUnits.units.find((x) => x.name === unit.value);
+    return u ? ownerHistory(u) : null;
+  } catch {
+    // The ledger says what's wrong; the owners are only beside it.
+    return null;
+  }
+});
+onMounted(owners.load);
+watch(unit, () => void owners.load());
 const money = (v: string) => amt(v);
 </script>
 
@@ -65,7 +94,9 @@ const money = (v: string) => amt(v);
       >{{ t('unitLedger.back') }}</router-link
     >
     <h1 class="text-2xl font-semibold">
-      {{ t('unitLedger.title', { unit }) }}
+      {{
+        missing ? t('unitLedger.titlePlain') : t('unitLedger.title', { unit })
+      }}
     </h1>
     <Alert v-if="missing" tone="info" data-test="unit-ledger-missing">{{
       t('propUnits.refused.noUnit', { unit })
@@ -79,6 +110,39 @@ const money = (v: string) => amt(v);
       :lines="4"
     />
     <template v-if="data">
+      <section
+        v-if="owners.data.value"
+        class="space-y-1"
+        data-test="unit-ledger-owners"
+      >
+        <h2 class="text-lg font-semibold">{{ t('unitLedger.owners') }}</h2>
+        <ul v-if="owners.data.value.length" class="space-y-0.5 text-sm">
+          <li
+            v-for="o in owners.data.value"
+            :key="`${o.fromDate} ${o.party} ${o.withdrawn}`"
+            :class="o.withdrawn ? 'text-text-muted' : ''"
+            :data-withdrawn="o.withdrawn ? 'true' : undefined"
+            data-test="unit-ledger-owner-row"
+          >
+            {{
+              o.withdrawn
+                ? t('unitLedger.ownerWithdrawn', {
+                    name: o.party,
+                    date: o.fromDate,
+                  })
+                : t('propUnits.ownerFrom', { name: o.party, date: o.fromDate })
+            }}
+          </li>
+        </ul>
+        <!-- Product/UX PRODUCTUX-1 S4-3: also when every change was withdrawn. -->
+        <p
+          v-if="owners.data.value.every((o) => o.withdrawn)"
+          class="text-sm text-text-muted"
+          data-test="unit-ledger-owners-none"
+        >
+          {{ t('unitLedger.ownersNone') }}
+        </p>
+      </section>
       <p v-if="!data.lines.length" data-test="unit-ledger-none">
         {{ t('unitLedger.none') }}
       </p>

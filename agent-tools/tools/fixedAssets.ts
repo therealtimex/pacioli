@@ -16,6 +16,10 @@ import {
   isMonthEnd,
 } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
+import { COOPERATIVE } from 'models/cooperative/cooperative';
+import { FUNDING_SOURCES, INDIVISIBLE } from 'models/cooperative/indivisible';
+import { organizationTypeOn } from 'models/organizationType';
+import { indivisibleBook } from 'models/cooperative/indivisibleBook';
 import { AgentToolError, fieldError } from '../errors';
 import { loadDoc, loadRaw, serializeJournalEntry } from '../helpers';
 import { accountRows, resolveAccount } from '../ledgerAccounts';
@@ -102,6 +106,17 @@ const createInput = s.object({
     description:
       'Its depreciation expense account (TT133 e.g. 6422; Standard: "Depreciation").',
   }),
+  indivisible: s.optional(
+    s.boolean(
+      "#113 (Vietnam, a cooperative): the asset is indivisible, never divided among members while the cooperative operates (Law on Cooperatives 2023, Art. 87). Refused for a company that isn't a cooperative on the in-service date."
+    )
+  ),
+  fundingSource: s.optional(
+    s.enum(
+      FUNDING_SOURCES,
+      'With indivisible: where it came from (Art. 88): state-land (State land allocated without a levy), indivisible-fund, state-support, gift, community-works (handed over), charter.'
+    )
+  ),
   firstMonthRule: s.optional(
     s.enum(
       ['Daily', 'Next Month'] as const,
@@ -157,6 +172,28 @@ export const createFixedAssetTool: WriteTool = {
       throw new AgentToolError('CONFLICT', `Fixed asset "${code}" exists`, {
         field: 'code',
       });
+    }
+    if (input.fundingSource && !input.indivisible) {
+      throw fieldError(
+        'fundingSource',
+        'is for an indivisible asset: send indivisible: true with it'
+      );
+    }
+    if (input.indivisible) {
+      if (!fyo.getField(FIXED_ASSET, INDIVISIBLE)) {
+        throw fieldError(
+          'indivisible',
+          "is for a Vietnamese cooperative's asset; this company keeps no indivisible assets"
+        );
+      }
+      if (
+        (await organizationTypeOn(fyo, input.inServiceDate)) !== COOPERATIVE
+      ) {
+        throw fieldError(
+          'indivisible',
+          `is for a cooperative's asset; the company isn't a cooperative on ${input.inServiceDate}`
+        );
+      }
     }
     const residual = fyo.pesa(input.residualValue ?? '0');
     const cost = fyo.pesa(input.cost);
@@ -255,6 +292,12 @@ export const createFixedAssetTool: WriteTool = {
         assetAccount,
         accumulatedDepreciationAccount: accumulated,
         depreciationExpenseAccount: expense,
+        ...(input.indivisible
+          ? {
+              indivisible: true,
+              fundingSource: input.fundingSource ?? null,
+            }
+          : {}),
         ...(openingGiven
           ? {
               openingDate: input.openingDate,
@@ -298,6 +341,9 @@ function registerLine(
         }
       : null,
     accounts: l.accounts,
+    ...(l.indivisible
+      ? { indivisible: true, fundingSource: l.indivisible.fundingSource }
+      : {}),
   };
 }
 
@@ -340,6 +386,37 @@ export const getFixedAssetRegisterTool: ReadTool = {
   input: registerInput,
   async run(ctx, args: InferShape<typeof registerInput.shape>) {
     return registerView(ctx.fyo, args.asOf);
+  },
+};
+
+export const getIndivisibleBookTool: ReadTool = {
+  name: 'get_indivisible_book',
+  kind: 'read',
+  description:
+    "#113 (Vietnam, a cooperative; a preview): the book of indivisible assets and the indivisible fund as at a date (Law on Cooperatives 2023, Art. 87): the indivisible assets not disposed, grouped by where they came from (fundingSource; those not filled in last), each group's assets, cost and book value; the total; each indivisible fund's balance; and `words`, to repeat to the owner as they are.",
+  input: registerInput,
+  async run(ctx, args: InferShape<typeof registerInput.shape>) {
+    const b = await indivisibleBook(ctx.fyo, args.asOf);
+    return {
+      asOf: b.asOf,
+      groups: b.groups.map((g) => ({
+        fundingSource: g.source,
+        assets: g.assets,
+        cost: moneyToString(g.cost),
+        bookValue: moneyToString(g.bookValue),
+      })),
+      total: {
+        count: b.total.count,
+        cost: moneyToString(b.total.cost),
+        bookValue: moneyToString(b.total.bookValue),
+      },
+      funds: b.funds.map((f) => ({
+        fund: f.fund,
+        account: f.account,
+        balance: moneyToString(f.balance),
+      })),
+      words: b.words,
+    };
   },
 };
 
@@ -464,7 +541,7 @@ export const createDraftAssetDisposalTool: WriteTool = {
   name: 'create_draft_asset_disposal',
   kind: 'write',
   description:
-    "Draft the disposal of a fixed asset (#37): one journal entry dated the disposal date with the depreciation still due to that date (by its schedule), then the asset's removal: its accumulated depreciation debited, its cost credited, the proceeds debited to proceedsAccount, and the gain credited to gainAccount or the loss debited to lossAccount (gain = proceeds − net book value). Refused (BUSINESS_RULE_VIOLATION, details.assetCode) while depreciation for it is in a draft not posted (DEPRECIATION_DRAFT_PENDING), when depreciation dated after the disposal is posted (DEPRECIATION_AFTER_DISPOSAL), or when it is disposed already (ASSET_DISPOSED). Posts nothing: approve it, then submit_document.",
+    "Draft the disposal of a fixed asset (#37): one journal entry dated the disposal date with the depreciation still due to that date (by its schedule), then the asset's removal: its accumulated depreciation debited, its cost credited, the proceeds debited to proceedsAccount, and the gain credited to gainAccount or the loss debited to lossAccount (gain = proceeds − net book value). Refused (BUSINESS_RULE_VIOLATION, details.assetCode) while depreciation for it is in a draft not posted (DEPRECIATION_DRAFT_PENDING), when depreciation dated after the disposal is posted (DEPRECIATION_AFTER_DISPOSAL), or when it is disposed already (ASSET_DISPOSED). Posts nothing: approve it, then submit_document. #113: an indivisible asset of a cooperative lists checks (the General Meeting's approval, and the proceeds to the indivisible fund) to show with the draft.",
   input: disposalInput,
   async run(ctx, args: InferShape<typeof disposalInput.shape>, call) {
     const { fyo } = ctx;
@@ -534,6 +611,7 @@ export const createDraftAssetDisposalTool: WriteTool = {
         netBookValue: moneyToString(out.netBookValue),
         proceeds: moneyToString(out.proceeds),
         gain: moneyToString(out.gain),
+        ...(out.checks.length ? { checks: out.checks } : {}),
         drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
       },
       reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },

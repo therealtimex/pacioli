@@ -252,6 +252,151 @@ export function shareOk(v: string): boolean {
 export const areaOk = (v: string) =>
   !v.trim() || /^\d+(\.\d+)?$/.test(v.trim());
 
+/**
+ * Product/UX r186 S4-3: an area as typed ("850", "850.5"), not as stored
+ * ("850.00"); square feet, said in the heading.
+ */
+export function areaShown(v: string | null): string {
+  if (v === null || v === '') return '—';
+  return /^\d+\.\d+$/.test(v) ? v.replace(/\.?0+$/, '') : v;
+}
+
+/**
+ * ui r189 (core r140, words-r186f W3): what "Withdraw the latest change"
+ * will withdraw: the unit's latest owner change (the latest From date),
+ * who owns it from that date after (the latest earlier change, or none),
+ * and the posted invoices the ledger shows billing that owner from that
+ * date, not credited in full (they stay as they are). null for a unit
+ * with no owner change (W4).
+ */
+export interface WithdrawPreview {
+  unit: string;
+  party: string;
+  date: string;
+  previous: string | null;
+  billed: string[];
+}
+export function withdrawPreview(
+  u: PropertyUnitView,
+  lines: {
+    invoice: string;
+    date: string;
+    unitOwner: string;
+    returnAgainst: string | null;
+    billed: string;
+  }[] = []
+): WithdrawPreview | null {
+  const owners = [...u.unitOwners].sort((a, b) =>
+    a.fromDate.localeCompare(b.fromDate)
+  );
+  const last = owners[owners.length - 1];
+  if (!last) return null;
+  const earlier = owners.filter((o) => o.fromDate < last.fromDate);
+  const credited = new Map<string, bigint>();
+  for (const l of lines)
+    if (l.returnAgainst)
+      credited.set(
+        l.returnAgainst,
+        (credited.get(l.returnAgainst) ?? 0n) + (toUnits(l.billed) ?? 0n)
+      );
+  const billed = lines
+    .filter(
+      (l) =>
+        !l.returnAgainst &&
+        l.unitOwner === last.party &&
+        l.date >= last.fromDate &&
+        (toUnits(l.billed) ?? 0n) + (credited.get(l.invoice) ?? 0n) > 0n
+    )
+    .map((l) => l.invoice);
+  return {
+    unit: u.name,
+    party: last.party,
+    date: last.fromDate,
+    previous: earlier.length ? earlier[earlier.length - 1].party : null,
+    billed,
+  };
+}
+
+/** W3: what the withdraw will do, before the owner presses it. */
+export function withdrawPreviewWords(p: WithdrawPreview, t: T): string {
+  const v = { unit: p.unit, date: p.date, party: p.party };
+  return [
+    t(
+      p.previous
+        ? 'propUnits.withdraw.willPrevious'
+        : 'propUnits.withdraw.willNone',
+      { ...v, previous: p.previous ?? '' }
+    ),
+    p.billed.length
+      ? t(
+          // Product/UX PRODUCTUX-1 S4-1: one invoice has its own words.
+          p.billed.length === 1
+            ? 'propUnits.withdraw.willBilledOne'
+            : 'propUnits.withdraw.willBilled',
+          { ...v, list: p.billed.join(', ') }
+        )
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * W6, W7: the withdraw done, from the answer's fields (never its English
+ * `words`): who it was, who owns it from that date now, and the posted
+ * invoices still billing them, with the way out.
+ */
+export function withdrawDoneWords(
+  a: {
+    unit?: PropertyUnitView | null;
+    withdrawn: { party: string; fromDate: string };
+    billedInvoices: string[];
+  },
+  unitName: string,
+  t: T
+): string {
+  const { party, fromDate: date } = a.withdrawn;
+  const previous = a.unit?.unitOwner ?? null;
+  const v = { unit: unitName, date, party, previous: previous ?? '' };
+  const n = a.billedInvoices.length;
+  const billedKey =
+    n === 0
+      ? ''
+      : `propUnits.withdraw.billed${n === 1 ? 'Single' : 'Several'}${
+          previous ? 'Previous' : ''
+        }`;
+  return [
+    t(
+      previous
+        ? 'propUnits.withdraw.donePrevious'
+        : 'propUnits.withdraw.doneNone',
+      v
+    ),
+    billedKey
+      ? t(billedKey, { ...v, n, list: a.billedInvoices.join(', ') })
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * The unit's owners for its ledger page (words-r186f H): every change in
+ * date order, a withdrawn one kept and marked.
+ */
+export function ownerHistory(
+  u: PropertyUnitView
+): { party: string; fromDate: string; withdrawn: boolean }[] {
+  return [
+    ...u.unitOwners.map((o) => ({ ...o, withdrawn: false })),
+    ...(u.withdrawnUnitOwners ?? []).map((o) => ({ ...o, withdrawn: true })),
+  ].sort(
+    (a, b) =>
+      a.fromDate.localeCompare(b.fromDate) ||
+      Number(b.withdrawn) - Number(a.withdrawn)
+  );
+}
+
 /** Which owner a unit has from a day (its `unitOwners`), if any. */
 export const ownerFrom = (u: PropertyUnitView | undefined, date: string) =>
   u?.unitOwners.find((o) => o.fromDate === date)?.party ?? null;
@@ -269,7 +414,7 @@ export interface UnitRefusal {
  */
 export function unitRefusal(
   err: unknown,
-  form: 'add' | 'owner',
+  form: 'add' | 'owner' | 'withdraw',
   asked: { unit: string; party?: string; date?: string },
   t: T,
   units: PropertyUnitView[]
@@ -282,6 +427,12 @@ export function unitRefusal(
     return { field: null, words: t('propUnits.refused.notAssociation') };
   if (reason === 'SHARE_OUT_OF_RANGE')
     return { field: 'share', words: t('propUnits.refused.share') };
+  // ui r189 (W8): a page left open, the change already withdrawn.
+  if (reason === 'UNIT_OWNER_NONE')
+    return {
+      field: 'unit',
+      words: t('propUnits.withdraw.refusedNone', { unit: asked.unit }),
+    };
   if (reason === 'OWNERS_OUT_OF_ORDER') {
     const a = ownerFrom(
       units.find((u) => u.name === asked.unit),

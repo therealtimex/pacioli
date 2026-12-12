@@ -665,6 +665,8 @@ test('ui r144 2a: the 03/TNDN question: the year from 2026, a rate as the view t
       rate: '',
       nonDeductibleAccounts: [],
       priorYearInQ1: '',
+      interestAccounts: [],
+      interestIncomeAccounts: [],
       ...i,
     });
   t.deepEqual(q({}), { query: { year: '2026' } }, 'the year alone');
@@ -724,6 +726,8 @@ test('ui r144 2a: the 03/TNDN question: the year from 2026, a rate as the view t
       rate: '15',
       nonDeductibleAccounts: ['811-01', '6428'],
       priorYearInQ1: '',
+      interestAccounts: [],
+      interestIncomeAccounts: [],
     },
     'the address back into the form'
   );

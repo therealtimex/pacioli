@@ -1,4 +1,5 @@
 import { assertNoPostedAllocations } from 'models/allocations/allocations';
+import { applyMemberTransaction } from 'models/cooperative/memberTransaction';
 import {
   INPUT_VAT_ACCOUNT,
   OUTPUT_VAT_ACCOUNT,
@@ -343,6 +344,8 @@ export abstract class Invoice extends Transactional {
     // desktop app (Spike 07).
 
     await this.validateVietnamTaxes();
+    // #113 C2 (core2 r186): a cooperative's business with members, marked.
+    await applyMemberTransaction(this);
     // Pacioli (#5): the caller's rate, credit notes at the invoice's rate.
     await validateForeignInvoice(this);
 
