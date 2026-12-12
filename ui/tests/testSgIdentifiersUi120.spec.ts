@@ -634,6 +634,53 @@ test('#120 SG5 7: the Settings log names only what changed (Product/UX on the sw
   t.end();
 });
 
+test('#120 SG5 8: a saved value’s warning shows only while the field holds that value; then the field’s own check speaks (Product/UX S3 on sweep-1)', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server({
+      ids: { uen: '12345', gstRegistrationNumber: null, warnings: [UEN_WARNING] },
+    });
+    const page = await settingsPage(s.mocks);
+    const shown = () => [
+      page.byTest('sg-ids-warning').length,
+      page.one('sg-ids-uen')?.props['aria-describedby'],
+    ];
+    try {
+      t.deepEqual(
+        shown(),
+        [1, 'sg-ids-uen-help sg-ids-uen-warning'],
+        `${lang}: the saved value, with its warning`
+      );
+      fill(page.one('sg-ids-uen'), '---');
+      fill(page.one('sg-ids-reason'), 'Synthetic: blanking the bad number');
+      await submit(page, 'sg-ids-form');
+      t.deepEqual(
+        [
+          ...shown(),
+          page.byTest('field-error').map((n: TestNode) => flat(n)),
+          s.sent.length,
+        ],
+        [0, 'sg-ids-uen-help sg-ids-uen-blank', [T('sgIds.blankUen')], 0],
+        `${lang}: dashes typed over it: only the field’s own words, nothing sent`
+      );
+      fill(page.one('sg-ids-uen'), '201888888A');
+      await settle(2);
+      t.deepEqual(shown(), [0, 'sg-ids-uen-help'], `${lang}: a valid number typed: no old warning`);
+      fill(page.one('sg-ids-uen'), '12345');
+      await settle(2);
+      t.deepEqual(
+        shown(),
+        [1, 'sg-ids-uen-help sg-ids-uen-warning'],
+        `${lang}: the saved value typed back: its warning again`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t) => {
   signIn('en', 'viewer');
   const s = server();

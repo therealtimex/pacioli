@@ -83,8 +83,14 @@ const sending = ref(false);
 const error = ref('');
 const notice = ref('');
 
-/** A stored value's warning at its field, in the session's words. */
+/**
+ * A stored value's warning at its field, in the session's words, while the
+ * field still holds that value. Once the owner types something else, the
+ * warning is about a value no longer shown, and the field's own check, if
+ * any, speaks (Product/UX S3 on sweep-1).
+ */
 function warningAt(field: Field): string | null {
+  if (typed.value[field] !== (props.settings[field] ?? '')) return null;
   const w = props.settings.warnings.find((x) => x.field === field);
   return w ? sgWarningWords(w, t) : null;
 }
