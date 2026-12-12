@@ -1,0 +1,40 @@
+{
+  "name": "CooperativeFund",
+  "label": "Fund",
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "fundName",
+      "label": "Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "internalShare",
+      "label": "Share of income from members",
+      "fieldtype": "Int",
+      "description": "Pacioli (#113 C1): in hundredths of a percent (5% is 500)."
+    },
+    {
+      "fieldname": "externalShare",
+      "label": "Share of income from others",
+      "fieldtype": "Int",
+      "description": "Pacioli (#113 C1): in hundredths of a percent (10% is 1000)."
+    },
+    {
+      "fieldname": "indivisible",
+      "label": "Indivisible",
+      "fieldtype": "Check",
+      "default": false,
+      "description": "Never divided among members."
+    },
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "Pacioli (#113 C1): the fund's account, made on first use under 418 (an account name, not a link)."
+    }
+  ],
+  "tableFields": ["fundName", "internalShare", "externalShare", "indivisible"]
+}

@@ -86,6 +86,8 @@ const WITH_PACK: Record<string, string> = {
   micro: VN_CHART,
   // #112 (task 112): the household keeps TT133's chart underneath, hidden.
   household: VN_CHART,
+  // #113 C1 (core r139): the cooperative, a preview on TT133's chart.
+  cooperative: VN_CHART,
   // #104 P0; before nonprofit, which the pack check below takes as the last.
   hoa: US_HOA_CHART,
   nonprofit: US_NONPROFIT_CHART,
@@ -93,9 +95,8 @@ const WITH_PACK: Record<string, string> = {
   'private-foundation': US_NONPROFIT_CHART,
 };
 /** The types without one, and the issue that brings it. */
-const PACK_ISSUE: Record<string, number> = {
-  cooperative: 113,
-};
+// #113 C1 (core r139): the cooperative was the last; none waits now.
+const PACK_ISSUE: Record<string, number> = {};
 
 const FIXTURES = path.join(__dirname, '..', '..', 'tests', 'fixtures');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-orgtype-'));
@@ -326,6 +327,11 @@ test('1a. setup: each type with a pack gets its chart, stored on the company', a
 });
 
 test('1b. setup: a type without a pack yet is refused, naming its issue', async (t) => {
+  t.deepEqual(
+    Object.keys(PACK_ISSUE),
+    [],
+    'no type waits on a pack (#113 C1 lifted the cooperative)'
+  );
   for (const [type, issue] of Object.entries(PACK_ISSUE)) {
     const country = VN_TYPES.includes(type) ? 'Vietnam' : 'United States';
     const message = await refusedAtSetup({ country, organizationType: type });
@@ -788,24 +794,17 @@ test('3e. refused while anything uses the accounts (a draft, an item), with what
   t.deepEqual(await chartState(fyo), before, 'the chart untouched');
 });
 
-test('3f. Vietnam: tt133, tt99 (#110), micro (#116) and household (#112) have a pack; the others are refused with their issue', async (t) => {
+test('3f. Vietnam: tt133, tt99 (#110), micro (#116), household (#112) and the cooperative (#113 C1, a preview) have a pack', async (t) => {
   const fyo = await company({ country: 'Vietnam' });
   t.equal(
     (await change(fyo, 'tt133')).payload.changed,
     false,
     'tt133 again: changed false'
   );
-  for (const [type, issue] of [
-    ['cooperative', 113],
-  ] as [string, number][]) {
-    const out = await change(fyo, type);
-    t.equal(out.status, 400, `${type}: 400`);
-    t.ok(
-      String(out.payload.error).includes(`#${issue}`),
-      `${type}: names #${issue}`
-    );
-  }
-  t.equal(await stored(fyo), 'tt133', 'still tt133');
+  // #113 C1 (core r139): into the cooperative, on the same chart.
+  const out = await change(fyo, 'cooperative');
+  t.equal(out.status, 200, `cooperative: 200 (${JSON.stringify(out.payload.error ?? '')})`);
+  t.equal(await stored(fyo), 'cooperative', 'now a cooperative');
 });
 
 // core-verify r58 S2-1: a Vietnamese company on the Standard chart (type

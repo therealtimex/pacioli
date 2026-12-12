@@ -125,6 +125,20 @@ import {
   withdrawPartnerShares,
 } from './partners';
 import { PARTNER_TYPES } from 'models/partnership/partners';
+// #113 C1 (core r139): a cooperative's charter and members, the owner's only.
+import {
+  cooperativeSettings,
+  recordCooperativeMember,
+  setCooperativeCharter,
+  withdrawCooperativeCharter,
+  withdrawCooperativeMember,
+} from './cooperative';
+import {
+  COOP_KINDS,
+  EXTERNAL_BASES,
+  MEMBER_KINDS,
+  USE_MEASURES,
+} from 'models/cooperative/cooperative';
 import {
   AGENT_APPROVAL,
   APPROVAL_ACTIONS,
@@ -795,6 +809,102 @@ const settingsSpec = s.object({
         max: 40,
         description:
           'The change to withdraw (its approver action id, from GET partners.changes). Only the latest can be withdrawn. The rows stay in the history, marked withdrawn.',
+      }),
+    })
+  ),
+  // #113 C1 (core r139): a cooperative's charter's rules from a day, a whole
+  // set each time (agent-tools/cooperative.ts); the owner's only.
+  cooperativeCharter: s.optional(
+    s.object({
+      date: s.date(
+        'The day these rules take effect from. The company must be a cooperative that day; one change per day.'
+      ),
+      kind: s.enum(COOP_KINDS, 'cooperative or union (of cooperatives).'),
+      funds: s.optional(
+        s.array(
+          s.object({
+            name: s.string({ max: 120, description: "The fund's name." }),
+            fromMembersPercent: s.money({
+              description:
+                'Its share of income from members, a percentage from 0 to 100 with at most two decimals, as a string ("5", "12.5").',
+            }),
+            fromOthersPercent: s.money({
+              description:
+                'Its share of income from others, a percentage as above.',
+            }),
+            indivisible: s.optional(
+              s.boolean('Never divided among members.')
+            ),
+          }),
+          { max: 20 }
+        )
+      ),
+      useSharePercent: s.money({
+        description:
+          "Of income from members left after the funds, the share paid out by each member's use of the cooperative's products and services; at least 51.",
+      }),
+      externalBasis: s.enum(
+        EXTERNAL_BASES,
+        'How income from others is paid out: by capital or by use.'
+      ),
+      useMeasure: s.enum(
+        USE_MEASURES,
+        'Use is measured by sales to members or purchases from members.'
+      ),
+      useMeasureItemGroup: s.optional(
+        s.nullable(
+          s.string({ max: 140, description: 'Only this item group.' })
+        )
+      ),
+      useMeasureAccount: s.optional(
+        s.nullable(s.string({ max: 140, description: 'Only this account.' }))
+      ),
+      minInternalPercent: s.optional(
+        s.nullable(
+          s.money({
+            description:
+              "The charter's lowest share of the year's business that must be with members, a percentage.",
+          })
+        )
+      ),
+    })
+  ),
+  // #113 C1: withdraw the charter's latest change (by day), recorded.
+  withdrawCooperativeCharter: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description:
+          'The change to withdraw (its approver action id, from GET cooperative.charter.changes). Only the latest can be withdrawn.',
+      }),
+    })
+  ),
+  // #113 C1: one change of one member (admit, change kind, record leaving).
+  cooperativeMember: s.optional(
+    s.object({
+      action: s.enum(
+        ['admit', 'change', 'leave'] as const,
+        'admit, change (their kind) or leave (record leaving; the day is their last as a member).'
+      ),
+      party: s.string({ max: 140, description: 'The member (a party).' }),
+      kind: s.optional(
+        s.enum(
+          MEMBER_KINDS,
+          'For admit and change: official, associate-capital or associate (without capital).'
+        )
+      ),
+      date: s.date(
+        "The day it takes effect; later than the member's latest change."
+      ),
+    })
+  ),
+  // #113 C1: withdraw a member's latest change, recorded.
+  withdrawCooperativeMember: s.optional(
+    s.object({
+      change: s.string({
+        max: 40,
+        description:
+          "The change to withdraw (its approver action id, from GET cooperative.members.changes). Only a member's latest can be withdrawn.",
       }),
     })
   ),
@@ -1861,6 +1971,7 @@ async function handleDrafting(
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
           ...(await partnerSettings(fyo, await companyToday(fyo))),
+          ...(await cooperativeSettings(fyo, await companyToday(fyo))),
           ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
           // #114 (agent r205): null outside Vietnam.
           einvoice: await einvoiceSettings(fyo),
@@ -1901,6 +2012,10 @@ async function handleDrafting(
     input.withdrawShareholding === undefined &&
     input.partnerShares === undefined &&
     input.withdrawPartnerShares === undefined &&
+    input.cooperativeCharter === undefined &&
+    input.withdrawCooperativeCharter === undefined &&
+    input.cooperativeMember === undefined &&
+    input.withdrawCooperativeMember === undefined &&
     input.sCorpOpeningAAA === undefined &&
     input.shareholderPayrollCode === undefined &&
     input.einvoice === undefined &&
@@ -1909,7 +2024,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation or associationKind',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation or associationKind',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2018,6 +2133,36 @@ async function handleDrafting(
             ...input.withdrawPartnerShares,
             ...who,
           });
+    // #113 C1: after the type (the same request may make the company a
+    // cooperative first); the charter, then a member, then withdrawals.
+    const charter =
+      input.cooperativeCharter === undefined
+        ? null
+        : await setCooperativeCharter(fyo, {
+            ...input.cooperativeCharter,
+            ...who,
+          });
+    const member =
+      input.cooperativeMember === undefined
+        ? null
+        : await recordCooperativeMember(fyo, {
+            ...input.cooperativeMember,
+            ...who,
+          });
+    const charterWithdrawn =
+      input.withdrawCooperativeCharter === undefined
+        ? null
+        : await withdrawCooperativeCharter(fyo, {
+            ...input.withdrawCooperativeCharter,
+            ...who,
+          });
+    const memberWithdrawn =
+      input.withdrawCooperativeMember === undefined
+        ? null
+        : await withdrawCooperativeMember(fyo, {
+            ...input.withdrawCooperativeMember,
+            ...who,
+          });
     // #101 part 2: after the type and shareholding (same request may make
     // the company an S corporation first).
     const openingAAA =
@@ -2061,6 +2206,7 @@ async function handleDrafting(
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
         ...(await partnerSettings(fyo, await companyToday(fyo))),
+        ...(await cooperativeSettings(fyo, await companyToday(fyo))),
         ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
         // #114 (agent r205): null outside Vietnam.
         einvoice: await einvoiceSettings(fyo),
@@ -2085,6 +2231,15 @@ async function handleDrafting(
       ...(partnersWithdrawn
         ? { withdrawPartnerSharesRequest: partnersWithdrawn }
         : {}),
+      // #113 C1: what the cooperative's requests did, in words.
+      ...(charter ? { cooperativeCharterRequest: charter } : {}),
+      ...(member ? { cooperativeMemberRequest: member } : {}),
+      ...(charterWithdrawn
+        ? { withdrawCooperativeCharterRequest: charterWithdrawn }
+        : {}),
+      ...(memberWithdrawn
+        ? { withdrawCooperativeMemberRequest: memberWithdrawn }
+        : {}),
       // #105-3a: what the investment value request did, in words.
       ...(valuation ? { investmentValuationRequest: valuation } : {}),
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
@@ -2104,6 +2259,10 @@ async function handleDrafting(
           withdrawn?.changed ||
           partnerShares?.changed ||
           partnersWithdrawn?.changed ||
+          charter?.changed ||
+          member?.changed ||
+          charterWithdrawn?.changed ||
+          memberWithdrawn?.changed ||
           openingAAA?.changed ||
           payrollCode?.changed ||
           einvoice?.changed ||
@@ -2123,6 +2282,10 @@ async function handleDrafting(
         withdrawn?.actionId ??
         partnerShares?.actionId ??
         partnersWithdrawn?.actionId ??
+        charter?.actionId ??
+        member?.actionId ??
+        charterWithdrawn?.actionId ??
+        memberWithdrawn?.actionId ??
         openingAAA?.actionId ??
         payrollCode?.actionId ??
         // agent r208 (verifier r154 S4-1): an einvoice-only POST too.
@@ -2142,6 +2305,10 @@ async function handleDrafting(
         withdrawn?.actionId,
         partnerShares?.actionId,
         partnersWithdrawn?.actionId,
+        charter?.actionId,
+        member?.actionId,
+        charterWithdrawn?.actionId,
+        memberWithdrawn?.actionId,
         openingAAA?.actionId,
         payrollCode?.actionId,
         einvoice?.actionId,
