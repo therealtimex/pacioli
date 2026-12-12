@@ -6,6 +6,7 @@
  * naming the offending input path, e.g. `items[2].rate`.
  */
 import { IndivisibleError } from 'models/cooperative/indivisible';
+import { DistributionError } from 'models/cooperative/distribution';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import {
   BaseError,
@@ -358,6 +359,17 @@ export function toAgentToolError(err: unknown): AgentToolError {
       ...core,
       ...(err.more ?? {}),
     });
+  }
+
+  // #113 C4 (task i113): a cooperative's income distribution refused.
+  if (err instanceof DistributionError) {
+    return new AgentToolError(
+      err.code === 'DISTRIBUTION_YEAR'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION',
+      message,
+      { ...core, ...(err.more ?? {}), reason: err.code }
+    );
   }
 
   // #111 P5 (core2 r185): a profit remittance held until its year allows it.

@@ -1,0 +1,223 @@
+/**
+ * #113 C4 (task i113; plan team/task/i113/plan.md, words W6): a Vietnamese
+ * cooperative's year's income distribution, a preview.
+ *
+ * - `get_income_distribution {fiscalYear}`: the figures and W6's words
+ *   (models/cooperative/distribution.ts). Read only.
+ * - `draft_income_distribution {fiscalYear, date?}`: ONE draft journal
+ *   entry, Dr 4211 / Cr each fund / Cr payable to members, one row per
+ *   member naming them, its reference "Income distribution {year}". Posts
+ *   only through approval; at posting it must still be the distribution
+ *   as it is then (DISTRIBUTION_STALE).
+ */
+import type { Fyo } from 'fyo';
+import { companyToday } from 'models/companyTimeZone';
+import {
+  CooperativeAccountError,
+  ensureMemberAccounts,
+} from 'models/cooperative/accounts';
+import {
+  distributionLines,
+  distributionReference,
+  incomeDistribution,
+  IncomeDistribution,
+  postedDistributions,
+  unitsToString,
+} from 'models/cooperative/distribution';
+import { withDbTransaction } from 'models/dbTransaction';
+import { fiscalYearOf } from 'models/fiscalYear';
+import { ModelNameEnum } from 'models/types';
+import { AgentToolError } from '../errors';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { createDraftJournalEntryTool } from './journal';
+
+const fiscalYearField = s.string({
+  pattern: /^\d{4}$/,
+  patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+  description:
+    'The fiscal year to distribute, by the calendar year it begins in.',
+});
+
+const pct = (f: { n: bigint; d: bigint }) => ({
+  numerator: String(f.n),
+  denominator: String(f.d),
+});
+
+/** The distribution as the tools answer it (amounts as decimal strings). */
+export function distributionView(d: IncomeDistribution) {
+  const u = (v: bigint) => unitsToString(v, d.decimals);
+  return {
+    fiscalYear: d.fiscalYear,
+    fromDate: d.fromDate,
+    toDate: d.toDate,
+    preview: true,
+    incomeAfterTax: u(d.incomeAfterTax),
+    fromMembers: u(d.internal),
+    fromOthers: u(d.external),
+    basis: {
+      revenue: u(d.basis.revenue),
+      revenueWithMembers: u(d.basis.internalRevenue),
+      costsWithMembers: u(d.basis.internalCosts),
+      costsWithOthers: u(d.basis.externalCosts),
+      costsSplitByRevenue: u(d.basis.otherCosts),
+    },
+    funds: d.funds.map((f) => ({
+      name: f.name,
+      account: f.account,
+      indivisible: f.indivisible,
+      fromMembers: u(f.fromMembers),
+      fromOthers: u(f.fromOthers),
+      amount: u(f.amount),
+    })),
+    fromMembersLeft: u(d.internalRemainder),
+    fromOthersLeft: u(d.externalRemainder),
+    fromMembersByUse: u(d.internalByUse),
+    fromMembersByCapital: u(d.internalByCapital),
+    fromOthersByUse: u(d.externalByUse),
+    fromOthersByCapital: u(d.externalByCapital),
+    externalBasis: d.charter.externalBasis,
+    useMeasure: d.charter.useMeasure,
+    totalUse: u(d.totalUse),
+    totalCapitalDays: String(d.totalCapitalDays),
+    members: d.members.map((m) => ({
+      party: m.party,
+      memberKind: m.memberKind,
+      use: u(m.use),
+      capitalDays: String(m.capitalDays),
+      useFraction: pct(m.useFraction),
+      capitalFraction: pct(m.capitalFraction),
+      byUse: u(m.byUse),
+      byCapital: u(m.byCapital),
+      total: u(m.total),
+      words: m.words,
+    })),
+    words: d.words,
+    notes: d.notes,
+  };
+}
+
+const readInput = s.object({ fiscalYear: fiscalYearField });
+
+export const getIncomeDistributionTool: ReadTool = {
+  name: 'get_income_distribution',
+  kind: 'read',
+  description:
+    "Vietnamese cooperatives (#113 C4, preview): the fiscal year's income after tax and how the charter distributes it. Income after tax (the year's income − expense, closing entries left out) splits into fromMembers and fromOthers: income of sales invoices marked With members is the members'; costs of purchase invoices marked go to their side; other costs split by the year's revenue ratio; unmarked income is from others (Art. 85). Each charter fund takes its share of each side, indivisible funds first. Of the members' rest, the charter's use share goes by each member's use (internal invoices of the charter's measure, optionally an item group or account) and the rest by capital-days (capital held × days held on the members' capital account); the others' rest by the charter's basis. Every amount is exact by largest remainder; the funds and members add up to incomeAfterTax. members[]: party, memberKind, use, capitalDays, useFraction and capitalFraction (exact), byUse, byCapital, total, words. `words` are W6's; `notes` list what the preview assumes. Refused (BUSINESS_RULE_VIOLATION, details.reason): NOT_A_COOPERATIVE, DISTRIBUTION_NO_CHARTER, DISTRIBUTION_LOSS (a loss is carried, Art. 89), DISTRIBUTION_NOTHING, DISTRIBUTION_NO_BASIS. Read only; draft_income_distribution drafts it.",
+  input: readInput,
+  async run(ctx, input: InferShape<typeof readInput.shape>) {
+    return distributionView(
+      await incomeDistribution(ctx.fyo, input.fiscalYear)
+    );
+  },
+};
+
+const draftInput = s.object({
+  ...writeFields,
+  fiscalYear: fiscalYearField,
+  date: s.optional(
+    s.date(
+      "The entry's day, after the fiscal year's end (default: the company's today)."
+    )
+  ),
+});
+type DraftInput = InferShape<typeof draftInput.shape>;
+
+const refuse = (code: string, message: string, more = {}) =>
+  new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+    reason: code,
+    ...more,
+  });
+
+async function yearStartPosted(fyo: Fyo, day: string): Promise<boolean> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date'],
+    filters: { entryType: 'Closing Entry', submitted: true, cancelled: false },
+  })) as Record<string, unknown>[];
+  return rows.some((r) => String(r.date).slice(0, 10) === day);
+}
+
+export const draftIncomeDistributionTool: WriteTool = {
+  name: 'draft_income_distribution',
+  kind: 'write',
+  description:
+    "Vietnamese cooperatives (#113 C4, preview): DRAFT the fiscal year's income distribution (get_income_distribution's figures) as ONE journal entry dated `date` (after the year's end; default the company's today): Dr 4211 the income after tax / Cr each charter fund its amount / Cr payable to members (3388-01, made on first use) one row per member naming them. Its reference is \"Income distribution {fiscalYear}\"; userRemark carries W6's heading and footer. Refused: get_income_distribution's refusals; DISTRIBUTION_DATE (on or before the year's end); DISTRIBUTION_POSTED (that year's distribution is already posted); DISTRIBUTION_CHART (no 4211 leaf). At posting the core recomputes it and refuses DISTRIBUTION_STALE (\"The members' shares have changed since this draft: …\") when the books, the charter or the members changed. Answers the draft, `distribution` (as get_income_distribution) and `notes` (e.g. the year start not posted yet). Posts nothing: request_approval, then submit_document.",
+  input: draftInput,
+  async run(ctx, args: DraftInput, call) {
+    const { fyo } = ctx;
+    const date = args.date ?? (await companyToday(fyo));
+    const d = await incomeDistribution(fyo, args.fiscalYear);
+    if (date <= d.toDate)
+      throw refuse(
+        'DISTRIBUTION_DATE',
+        `The distribution of ${d.yearWords} is decided after the year ends, so it is dated after ${d.toDate}; ${date} isn't. Nothing was drafted.`,
+        { field: 'date', date, yearEnd: d.toDate }
+      );
+    const posted = await postedDistributions(fyo, args.fiscalYear);
+    if (posted.length)
+      throw refuse(
+        'DISTRIBUTION_POSTED',
+        `${d.yearWords}'s distribution is already posted (${posted.join(
+          ', '
+        )}). Nothing was drafted.`,
+        { field: 'fiscalYear', posted }
+      );
+    if (!d.accounts.retained)
+      throw refuse(
+        'DISTRIBUTION_CHART',
+        "A cooperative's distribution debits TT133's 4211, and this company has no account 4211. Nothing was drafted.",
+        { field: 'fiscalYear' }
+      );
+
+    const notes = [...d.notes];
+    const nextStart = (await fiscalYearOf(fyo, date)).start;
+    if (nextStart > d.toDate && !(await yearStartPosted(fyo, nextStart)))
+      notes.push(
+        `The year start for ${nextStart} (4212 to 4211) isn't posted yet: this entry debits 4211, which holds the year's income after tax once it is.`
+      );
+
+    const out = await withDbTransaction(fyo, async () => {
+      let payable: string;
+      try {
+        payable = (await ensureMemberAccounts(fyo)).payable.name;
+      } catch (e) {
+        if (!(e instanceof CooperativeAccountError)) throw e;
+        throw refuse(e.code, e.message, { field: 'fiscalYear' });
+      }
+      const lines = distributionLines(d, {
+        retained: d.accounts.retained!,
+        payable,
+      }).map((l) => ({
+        account: l.account,
+        ...(l.debit ? { debit: unitsToString(l.debit, d.decimals) } : {}),
+        ...(l.credit ? { credit: unitsToString(l.credit, d.decimals) } : {}),
+        ...(l.party ? { party: l.party } : {}),
+      }));
+      const drafted = await createDraftJournalEntryTool.run(
+        ctx,
+        {
+          idempotencyKey: args.idempotencyKey,
+          agentId: args.agentId,
+          reason: args.reason,
+          date,
+          entryType: 'Journal Entry',
+          referenceNumber: distributionReference(args.fiscalYear),
+          userRemark: `${d.words[0]} ${d.words[d.words.length - 1]}`,
+          lines,
+        },
+        call
+      );
+      return { drafted, payable };
+    });
+
+    return {
+      ...out.drafted,
+      result: {
+        ...(out.drafted.result as Record<string, unknown>),
+        distribution: distributionView(d),
+        payableToMembers: out.payable,
+        notes,
+      },
+    };
+  },
+};
