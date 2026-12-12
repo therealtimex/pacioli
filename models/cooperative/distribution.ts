@@ -880,39 +880,62 @@ export async function assertDistributionPostable(doc: Doc): Promise<void> {
   const fyo = doc.fyo;
   const date = day(doc.date);
   if (!date || (await organizationTypeOn(fyo, date)) !== COOPERATIVE) return;
-  const why = await distributionStaleness(doc, fiscalYear);
-  if (why)
-    throw new DistributionError(
-      'DISTRIBUTION_STALE',
-      `The members' shares have changed since this draft: ${why}. Draft it again.`,
-      { why, fiscalYear }
-    );
+  const stale = await distributionStaleness(doc, fiscalYear);
+  if (!stale) return;
+  const { kind, why } = stale;
+  // Only a recomputed-differently draft can be fixed by drafting again;
+  // a posted year or a year that now refuses can't be drafted at all.
+  const message =
+    kind === 'posted'
+      ? `${why}, so this draft can't post as well. Discard it.`
+      : kind === 'refused'
+      ? `This draft can't post: ${why} Discard it.`
+      : `The members' shares have changed since this draft: ${why}. Draft it again.`;
+  throw new DistributionError('DISTRIBUTION_STALE', message, {
+    why,
+    kind,
+    fiscalYear,
+  });
 }
+
+export type DistributionStaleness = {
+  /** posted: the year's distribution is already posted; refused: the
+   * year now refuses a distribution; changed: it recomputes differently. */
+  kind: 'posted' | 'refused' | 'changed';
+  why: string;
+};
 
 /** Why the entry isn't the distribution as it is now, or null. */
 export async function distributionStaleness(
   doc: Doc,
   fiscalYear: string
-): Promise<string | null> {
+): Promise<DistributionStaleness | null> {
   const fyo = doc.fyo;
   const dec = unitDecimals(fyo);
   const fmt = (u: bigint) =>
     fyo.format(fyo.pesa(unitsToString(u < 0n ? -u : u, dec)), 'Currency');
   const posted = await postedDistributions(fyo, fiscalYear, String(doc.name));
   if (posted.length)
-    return `${fiscalYear}'s distribution is already posted (${posted.join(
-      ', '
-    )})`;
+    return {
+      kind: 'posted',
+      why: `${fiscalYear}'s distribution is already posted (${posted.join(
+        ', '
+      )})`,
+    };
   let now: IncomeDistribution;
   try {
     now = await incomeDistribution(fyo, fiscalYear);
   } catch (e) {
     if (!(e instanceof DistributionError)) throw e;
-    return e.message
-      .replace(/ Nothing was drafted\.$/, '')
-      .replace(/\.$/, '')
-      .replace(/^./, (c) => c.toLowerCase());
+    return {
+      kind: 'refused',
+      why: e.message.replace(/ Nothing was drafted\.$/, ''),
+    };
   }
+  const changed = (why: string): DistributionStaleness => ({
+    kind: 'changed',
+    why,
+  });
   const retained = now.accounts.retained;
   const payable = await payableToMembersAccountOf(fyo);
   const fundAccounts = new Map(now.funds.map((f) => [f.account, f]));
@@ -932,13 +955,17 @@ export async function distributionStaleness(
     } else other.push(account);
   }
   if (debit !== now.incomeAfterTax)
-    return `the year's income after tax is now ${fmt(
-      now.incomeAfterTax
-    )}, not ${fmt(debit)}`;
+    return changed(
+      `the year's income after tax is now ${fmt(now.incomeAfterTax)}, not ${fmt(
+        debit
+      )}`
+    );
   for (const f of now.funds) {
     const got = fundGot.get(f.account) ?? 0n;
     if (got !== f.amount)
-      return `${f.name}'s share is now ${fmt(f.amount)}, not ${fmt(got)}`;
+      return changed(
+        `${f.name}'s share is now ${fmt(f.amount)}, not ${fmt(got)}`
+      );
   }
   const parties = new Set([
     ...memberGot.keys(),
@@ -948,11 +975,13 @@ export async function distributionStaleness(
     const want = now.members.find((m) => m.party === p)?.total ?? 0n;
     const got = memberGot.get(p) ?? 0n;
     if (want !== got)
-      return `${p}'s share is now ${fmt(want)}, not ${fmt(got)}`;
+      return changed(`${p}'s share is now ${fmt(want)}, not ${fmt(got)}`);
   }
   if (other.length)
-    return `the entry has rows that aren't the distribution's (${[
-      ...new Set(other),
-    ].join(', ')})`;
+    return changed(
+      `the entry has rows that aren't the distribution's (${[
+        ...new Set(other),
+      ].join(', ')})`
+    );
   return null;
 }

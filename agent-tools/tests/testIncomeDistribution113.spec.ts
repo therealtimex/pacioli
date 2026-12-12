@@ -479,8 +479,28 @@ test('C4: two drafts of one year: the second is refused at posting', async (t) =
   t.equal(r.details?.reason, 'DISTRIBUTION_STALE');
   t.equal(
     r.message,
-    `The members' shares have changed since this draft: 2026's distribution is already posted (${one.name}). Draft it again.`
+    `2026's distribution is already posted (${one.name}), so this draft can't post as well. Discard it.`
   );
+  t.equal(r.details?.kind, 'posted');
+  t.end();
+});
+
+test('C4: funds never share an account (C1 refuses a name twice)', async (t) => {
+  // Each fund's account is made from its name (ensureFundAccount), so the
+  // stale check's per-account fund amounts rely on this refusal.
+  const fyo = await company();
+  const SAME = 'Quỹ chung (synthetic)';
+  try {
+    await charter(fyo, {
+      funds: [
+        { name: SAME, fromMembersPercent: '5', fromOthersPercent: '5' },
+        { name: SAME, fromMembersPercent: '10', fromOthersPercent: '10' },
+      ],
+    });
+    t.fail('the charter took one fund name twice');
+  } catch (e) {
+    t.ok(/is named twice/.test((e as Error).message), (e as Error).message);
+  }
   t.end();
 });
 
@@ -491,6 +511,11 @@ test('C4: a loss distributes nothing (DISTRIBUTION_LOSS)', async (t) => {
   await member(fyo, 'admit', A, '2026-01-01', 'official');
   const acc = await codes(fyo);
   await invoice(fyo, h, 'sales', A, '2026-03-10', 1000000);
+  // Drafted while the year still had income; the costs come in after.
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
   await h.je('2026-12-20', [
     { account: acc('6422'), debit: '3500000' },
     { account: acc('1121'), credit: '3500000' },
@@ -508,6 +533,19 @@ test('C4: a loss distributes nothing (DISTRIBUTION_LOSS)', async (t) => {
     r.message
   );
   t.ok(!r.message.includes('đồng'), 'no literal đồng');
+
+  // The draft from before the costs can't post, and doesn't say to draft again.
+  await h.approve('JournalEntry', draft.name);
+  const stale = await h.refused('submit_document', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  t.equal(stale.details?.reason, 'DISTRIBUTION_STALE');
+  t.equal(stale.details?.kind, 'refused');
+  t.equal(
+    stale.message,
+    "This draft can't post: 2026 ends in a loss of ₫ 2.500.000,00, so there is nothing to distribute. The loss is carried forward (Art. 89). Discard it."
+  );
   t.end();
 });
 
