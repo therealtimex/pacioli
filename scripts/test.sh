@@ -166,10 +166,12 @@
 # testHoaReserve178 (#104 P2, the reserve's components and fund transfers, core2 r178); 440 with
 # testValues105 (#105-3a, a private foundation's month-end investment values, tools r186); 441 with
 # testImportCycle137 (the tool layer's helpers → approvals → printModel import cycle, core r137); 442 with
-# testUiR183 (a Vietnamese invoice's tax list offers only its side's VAT templates, ui r183).
+# testUiR183 (a Vietnamese invoice's tax list offers only its side's VAT templates, ui r183); 443 with
+# testAssessmentSplit (#104 P3b, the assessment split over an HOA's units, agent); 444 with
+# testAssessmentPlan (#104 P3b, drafting due assessments: skips retried, never twice, agent).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=442
+MIN_SPEC_FILES=444
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
