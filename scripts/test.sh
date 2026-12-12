@@ -181,7 +181,7 @@
 # testUiR186 (ui r186, #104 P6's pages) and testUiR187 (ui r187, vatWrongSide).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=456
+MIN_SPEC_FILES=457
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
