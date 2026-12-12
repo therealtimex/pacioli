@@ -35,6 +35,19 @@
  * as the F5 counts it (GST charged on the full line; whether the points
  * count as a discount is the accountant's to confirm, as the F5 says).
  *
+ * SG8b (the verifier's S3s):
+ * - apportion, the split, on a fixed table and on generated cases (a fixed
+ *   seed): the shares add up exactly, none a unit or more from its exact
+ *   share, none against its sign, mixed-sign and all-zero weights included.
+ * - 2026-08 alone: one sale of ten SR lines at 0.06 (GST 0.0054 each, 0.05
+ *   posted): a cent on each of the first five rows, none below zero.
+ * - 2026-11 alone: a TX purchase of 2 at 150 and a debit note returning
+ *   one: -150.00 and GST -13.50 on its own date and number, Credits naming
+ *   the purchase; TX = Box 5 (150.00), the purchase GST = Box 7 (13.50).
+ * - 2026-12 alone: a JPY invoice of three ZR lines of ¥3333 at 0.0091: the
+ *   yen amounts in whole yen (3333, not 3333.00), the SGD rows (30.33 each)
+ *   adding up to its posting.
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -47,9 +60,11 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { formatUnits, parseUnits } from '../decimal';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { GST_F5_PREVIEW_NOTE, gstF5ReturnOf } from '../tools/sgGstF5';
+import { apportion } from '../tools/sgGstListings';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -736,7 +751,7 @@ test('2026-Q2: the warnings, in words, each naming its documents', async (t) => 
   t.deepEqual(other.documents, [names.p4]);
   t.equal(
     other.text,
-    `Line 1 of purchase ${names.p4} ("BL") is on a tax template that isn't one of IRAS's codes for its side, so its GST code is empty in the listing, and the F5 leaves it out of Boxes 1 to 5. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`
+    `Line 1 of purchase ${names.p4} ("BL") is on a tax template that isn't one of IRAS's codes for its side, so its GST code is empty in the listing, and the F5 leaves it out of Boxes 1 to 5. Any GST its template posts to GST-Input still counts in Box 7. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`
   );
   const nowhere = w('SG_LISTINGS_NO_DESTINATION');
   t.deepEqual(
@@ -926,6 +941,315 @@ test('2026-09: a sale that redeems loyalty points is listed at its full lines, a
     ret.boxes.find((b: Any) => b.box === 1).exact,
     sumOf(rows, 4),
     'Box 1 is the SR rows (1200.00)'
+  );
+  t.end();
+});
+
+test('apportion: largest remainder, adding up exactly, no share a unit from its exact share or against its sign (fixed table)', (t) => {
+  const split = (target: string, weights: string[], decimals = 2) =>
+    apportion(
+      parseUnits(target)!,
+      weights.map((w) => parseUnits(w)!),
+      decimals
+    ).map((x) => formatUnits(x, decimals));
+  const ten = (w: string) => Array.from({ length: 10 }, () => w);
+  t.deepEqual(
+    split('0.05', ten('0.0054')),
+    [...Array(5).fill('0.01'), ...Array(5).fill('0.00')],
+    'the verifier’s ten lines: each exact share 0.005, the five leftover cents to the earlier lines, none negative'
+  );
+  t.deepEqual(
+    split('-0.05', ten('-0.0054')),
+    [...Array(5).fill('-0.01'), ...Array(5).fill('0.00')],
+    'the same on a credit note, every share 0 or negative'
+  );
+  t.deepEqual(
+    split('0.02', ['1', '3']),
+    ['0.00', '0.02'],
+    'equal remainders (0.005 and 0.015): the leftover cent to the larger weight'
+  );
+  t.deepEqual(
+    split('0.01', ['1', '1']),
+    ['0.01', '0.00'],
+    'equal remainders and weights: to the earlier line'
+  );
+  t.deepEqual(
+    split('90', ['100', '-10']),
+    ['100.00', '-10.00'],
+    'mixed signs: each its exact share, the shares still adding up'
+  );
+  t.deepEqual(
+    split('0.02', ['2', '2', '-1']),
+    ['0.01', '0.01', '0.00'],
+    'mixed signs with remainders: 0.0133, 0.0133 and -0.0067 truncated, nothing left over'
+  );
+  t.deepEqual(
+    split('0.10', ['0', '0', '0']),
+    ['0.04', '0.03', '0.03'],
+    'all-zero weights: no proportion, so equal shares, the leftover cent to the earlier line'
+  );
+  t.deepEqual(
+    split('0.01', ['5', '-5']),
+    ['0.01', '0.00'],
+    'weights adding up to nothing: split by size'
+  );
+  t.deepEqual(
+    split('10000', ['1', '1', '1'], 0),
+    ['3334', '3333', '3333'],
+    'in whole units (JPY): the leftover yen to the earlier line'
+  );
+  t.deepEqual(split('1.00', []), [], 'no weights, no shares');
+  t.deepEqual(
+    split('0.005', ['1', '1']),
+    ['0.01', '0.00'],
+    'a target with a fraction of a cent (an invoice posted before rounding): rounded half away from zero first, so the cent isn’t dropped'
+  );
+  t.deepEqual(
+    split('-0.005', ['1', '1']),
+    ['-0.01', '0.00'],
+    'the same on a credit note'
+  );
+  t.deepEqual(
+    split('100.004', ['1', '1', '1']),
+    ['33.34', '33.33', '33.33'],
+    'a fraction under half a cent rounds down: the shares add up to 100.00'
+  );
+  t.end();
+});
+
+test('apportion: generated cases (a fixed seed), same-sign, mixed-sign and all-zero weights', (t) => {
+  let seed = 120;
+  const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+  const int = (n: number) => next() % n;
+  const signed = (n: number) => (int(2) ? 1n : -1n) * BigInt(int(n));
+  const failures = {
+    sum: [] as string[],
+    exact: [] as string[],
+    sign: [] as string[],
+  };
+  let cases = 0;
+  for (const kind of ['same', 'mixed', 'zero'] as const)
+    for (let c = 0; c < 400; c++) {
+      const decimals = int(4) === 0 ? 0 : 2;
+      const step = 10n ** BigInt(12 - decimals);
+      const units = signed(int(2) ? 100 : 1_000_000);
+      const target = units * step;
+      const n = 1 + int(8);
+      // Weights at four decimals, small (under 1) or large.
+      const weights = Array.from({ length: n }, () => {
+        if (kind === 'zero') return 0n;
+        const w = signed(int(2) ? 10_000 : 100_000_000) * 10n ** 8n;
+        if (kind === 'mixed') return w;
+        const size = w < 0n ? -w : w;
+        return units < 0n ? -size : size;
+      });
+      const shares = apportion(target, weights, decimals);
+      cases++;
+      const label = `${kind} #${c}: ${formatUnits(target)} over ${weights
+        .map((w) => formatUnits(w))
+        .join(', ')} → ${shares.map((x) => formatUnits(x)).join(', ')}`;
+      if (shares.reduce((a, x) => a + x, 0n) !== target)
+        failures.sum.push(label);
+      // The weights the split uses: by size when they add up to nothing,
+      // equal when all are zero.
+      let ws = weights;
+      if (ws.reduce((a, w) => a + w, 0n) === 0n)
+        ws = ws.map((w) => (w < 0n ? -w : w));
+      if (ws.reduce((a, w) => a + w, 0n) === 0n) ws = ws.map(() => 1n);
+      const total = ws.reduce((a, w) => a + w, 0n);
+      shares.forEach((x, i) => {
+        // |share − exact| < 1 unit, exact = units × w / total minor units.
+        const diff = (x / step) * total - units * ws[i];
+        const size = total < 0n ? -total : total;
+        if ((diff < 0n ? -diff : diff) >= size) failures.exact.push(label);
+        // A share never has the opposite sign of its exact share.
+        const exactSign = units * ws[i] * (total < 0n ? -1n : 1n);
+        if ((x > 0n && exactSign < 0n) || (x < 0n && exactSign > 0n))
+          failures.sign.push(label);
+        if (
+          kind === 'same' &&
+          ((units >= 0n && x < 0n) || (units <= 0n && x > 0n))
+        )
+          failures.sign.push(`${label} (against the target’s sign)`);
+      });
+    }
+  t.equal(cases, 1200, 'every case ran');
+  t.deepEqual(failures.sum, [], 'the shares add up exactly to the target');
+  t.deepEqual(
+    failures.exact,
+    [],
+    'each share is less than a unit from its exact share'
+  );
+  t.deepEqual(
+    failures.sign,
+    [],
+    'no share against its exact share’s sign; with same-sign weights, none against the target’s'
+  );
+  t.end();
+});
+
+test('2026-08: one sale of ten SR lines at 0.06, every row’s GST and base 0 or more, adding up to its posting (verifier S3-1)', async (t) => {
+  const sale = (
+    await invoice(
+      'sales',
+      CUSTOMER,
+      '2026-08-03',
+      Array.from({ length: 10 }, (): Line => [0.06, 'SR'])
+    )
+  ).name!;
+  const r = await listings({ period: '2026-08' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[5], row[7]]),
+    Array.from({ length: 10 }, (_, i) => [
+      sale,
+      '0.06',
+      i < 5 ? '0.01' : '0.00',
+      'SR',
+    ]),
+    'each line’s GST 0.0054, posted 0.05 in all: a cent on each of the first five lines (the largest remainders, ties to the earlier line)'
+  );
+  t.notOk(
+    rows.some((row) => cents(row[4]) < 0 || cents(row[5]) < 0),
+    'no base or GST cell below zero'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the rows add up to the ledger'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    ['0.60', '0.05'],
+    'the sale posted 0.60 and GST 0.05'
+  );
+  const ret = await f5({ period: '2026-08' });
+  t.deepEqual(
+    [1, 6].map((b) => ret.boxes.find((x: Any) => x.box === b).exact),
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    'SR = Box 1 and SR GST = Box 6'
+  );
+  t.end();
+});
+
+test('2026-11: a debit note, negative on its own date and number, Credits naming the purchase; Boxes 5 and 7 still tie', async (t) => {
+  const bought = await invoice('purchase', SUPPLIER, '2026-11-03', [
+    [150, 'TX', 2],
+  ]);
+  const note = (await bought.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2026-11-20'));
+  await (note.items as Doc[])[0].set('quantity', -1);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  t.equal(
+    note.returnAgainst,
+    bought.name,
+    'the debit note is a purchase invoice returning the purchase'
+  );
+  const r = await listings({ period: '2026-11' });
+  const rows = body(r.purchases.csv, PURCHASE_HEADER);
+  const row = (
+    date: string,
+    name: string,
+    amount: string,
+    gst: string,
+    credits: string
+  ) => [
+    date,
+    name,
+    SUPPLIER,
+    SUPPLIER_GST_NO,
+    ITEM,
+    amount,
+    gst,
+    'TX',
+    'SGD',
+    '',
+    credits,
+  ];
+  t.deepEqual(
+    rows,
+    [
+      row('2026-11-03', bought.name!, '300.00', '27.00', ''),
+      row('2026-11-20', note.name!, '-150.00', '-13.50', bought.name!),
+    ],
+    'the purchase, then the debit note negative on its own date and number, Credits naming the purchase'
+  );
+  t.deepEqual(
+    [
+      sumOf(rows, 5, (x) => x[1] === note.name),
+      sumOf(rows, 6, (x) => x[1] === note.name),
+    ],
+    await postedOf(ModelNameEnum.PurchaseInvoice, note.name!),
+    'the debit note’s rows add up to its posting (-150.00, -13.50)'
+  );
+  t.deepEqual(
+    [r.purchases.rows, r.purchases.totals],
+    [2, { amountExcludingGst: '150.00', gst: '13.50' }],
+    'the purchase totals net of the debit note'
+  );
+  const ret = await f5({ period: '2026-11' });
+  t.deepEqual(
+    [5, 7].map((b) => ret.boxes.find((x: Any) => x.box === b).exact),
+    [sumOf(rows, 5), sumOf(rows, 6)],
+    'TX = Box 5 and the purchase GST = Box 7 (150.00, 13.50)'
+  );
+  t.deepEqual(r.warnings, [], 'no warning: the supplier has its Tax ID');
+  t.end();
+});
+
+test('2026-12: a JPY invoice, its amounts in yen with no decimals, its SGD rows adding up to its posting (verifier S3-2)', async (t) => {
+  const yen = 'Sample Tokyo KK (synthetic)';
+  await write('create_party', { name: yen, role: 'Customer', currency: 'JPY' });
+  await write('set_party_contact', {
+    party: yen,
+    address: {
+      addressLine1: '1 Sample Street',
+      city: 'Sample City',
+      postalCode: '000-0000',
+      country: 'Japan',
+    },
+  });
+  const sale = (
+    await invoice(
+      'sales',
+      yen,
+      '2026-12-07',
+      [
+        [3333, 'ZR'],
+        [3333, 'ZR'],
+        [3333, 'ZR'],
+      ],
+      { exchangeRate: 0.0091 }
+    )
+  ).name!;
+  const r = await listings({ period: '2026-12' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  const inCurrency = SALES_COL['Amount excluding GST in currency'];
+  t.deepEqual(
+    rows.map((row) => [row[1], row[5], row[6], row[8], row[inCurrency]]),
+    Array.from({ length: 3 }, () => [sale, '0.00', 'Japan', 'JPY', '3333']),
+    'each line ¥3333, in whole yen (JPY has no minor unit), not 3333.00'
+  );
+  t.ok(
+    rows.every((row) => /^-?\d+$/.test(row[inCurrency])),
+    'no decimal point in any yen amount'
+  );
+  t.equal(
+    rows.reduce((a, row) => a + Number(row[inCurrency]), 0),
+    9999,
+    'the yen add up to the invoice’s ¥9999'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the SGD rows add up to the ledger'
+  );
+  t.deepEqual(
+    rows.map((row) => row[4]),
+    ['30.33', '30.33', '30.33'],
+    'each line in SGD, 3333 × 0.0091 = 30.3303'
   );
   t.end();
 });

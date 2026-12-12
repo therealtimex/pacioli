@@ -38,28 +38,30 @@
  *    code's base and GST to the cent and puts the GST's residue against
  *    what the invoice posted on the GST account on its largest part. Each
  *    part's base and GST are apportioned over its own lines in proportion
- *    to their unrounded amounts, the cent left over on the part's largest
- *    line (the same rule). So a code's rows add up to the F5's figure for
- *    it, and the GST column to what the invoice posted on the GST account.
- *    Lines with no IRAS code aren't in a box: their own amounts, rounded.
+ *    to their unrounded amounts, by largest remainder (`apportion`: each
+ *    line's exact share truncated to the cent, the cents left over to the
+ *    largest remainders, so no row goes against its line's sign). So a
+ *    code's rows add up to the F5's figure for it, and the GST column to
+ *    what the invoice posted on the GST account. Lines with no IRAS code
+ *    aren't in a box: their own amounts, rounded.
  * 2. The document: what it posted excluding GST is the party account's
  *    movement less every tax row it posted, plus loyalty points redeemed:
  *    the line the GST was charged on, as the F5 counts it (whether the
  *    points count as a discount is the accountant's to confirm; the F5
- *    names such a sale). When the rows of step 1 don't add up
- *    to it (a conversion's per-row rounding, an invoice-level discount or
- *    one after tax, which the core takes off after computing GST), that
- *    amount is apportioned over all its lines instead, in proportion to
- *    their unrounded amounts, the cent left over on the largest line, as
- *    invoiceParts places a residue. Such a document's rows then differ
- *    from the F5's boxes, which keep the amount the GST was computed on: a
- *    discount is named in a warning (and in the F5's INVOICE_DISCOUNT_GST);
- *    a conversion differs by cents. The GST column always adds up to what
- *    the invoice posted on the GST account (step 1; a leftover, if any, on
- *    its largest GST line).
+ *    names such a sale). When the rows of step 1 don't add up to it (a
+ *    conversion's per-row rounding, an invoice-level discount or one after
+ *    tax, which the core takes off after computing GST), that amount is
+ *    apportioned over all its lines instead, in proportion to their
+ *    unrounded amounts, by the same largest remainder. Such a document's
+ *    rows then differ from the F5's boxes, which keep the amount the GST
+ *    was computed on: a discount is named in a warning (and in the F5's
+ *    INVOICE_DISCOUNT_GST); a conversion differs by cents. The GST column
+ *    always adds up to what the invoice posted on the GST account (step 1;
+ *    were it ever to differ, the posted GST would be apportioned over the
+ *    lines' GST by the same rule).
  * 3. The foreign amount: each line's base in the invoice's currency, the
  *    same discount off, apportioned to the invoice's own total excluding
- *    GST, at its currency's decimals.
+ *    GST, at its currency's decimals, by the same rule in its minor unit.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -80,6 +82,7 @@ import {
   formatUnits,
   parseUnits,
   roundHalfAwayFromZero,
+  SCALE,
   Units,
   ZERO,
 } from '../decimal';
@@ -154,7 +157,7 @@ function csvOf(header: readonly string[], rows: string[][]): string {
   const lines = [header, ...rows].map((r) =>
     r.map((c) => csvCell(c)).join(',')
   );
-  return `﻿${lines.join('\r\n')}\r\n`;
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
 function refuse(reason: string, message: string, field: string) {
@@ -165,31 +168,65 @@ function refuse(reason: string, message: string, field: string) {
   });
 }
 
-/** The index of the largest weight by size (the first of equals). */
-function largestIndex(weights: Units[]): number {
-  let best = 0;
-  for (let i = 1; i < weights.length; i++)
-    if (abs(weights[i]) > abs(weights[best])) best = i;
-  return best;
-}
-
 /**
- * `target` (already rounded to `decimals`) over `weights` in proportion,
- * each share rounded, the residue on the largest weight; all of it there
- * when the weights add up to nothing. The shares add up to `target`.
+ * `target`, first rounded half away from zero to `decimals` (a ledger
+ * amount can carry a fraction of a cent: an invoice posted before Pacioli
+ * rounded its postings), over `weights` in proportion, by largest remainder in minor units (verifier
+ * S3-1). Each share is its exact share, target × weight / total, truncated
+ * toward zero to the minor unit; the units left over go one at a time to
+ * the largest fractional remainders (toward the leftover's sign), ties to
+ * the larger weight by size, then the earlier line. When the weights add
+ * up to nothing there is no proportion: they are split by size, and
+ * equally when every weight is zero.
+ *
+ * What it guarantees:
+ * - the shares add up exactly to `target` so rounded;
+ * - each share is its exact share rounded down or up to a minor unit, so
+ *   none is a whole unit or more from it;
+ * - so no share has the opposite sign of its exact share: when `target`
+ *   and every weight share a sign, no share has the opposite one.
+ *
+ * Weights of mixed sign (a negative line on an invoice): the shares still
+ * add up exactly, and each is still within a unit of its exact share, with
+ * that share's sign. That sign is the weight's own when `target` has the
+ * sign of the weights' total; an exact share may then be larger than
+ * `target` itself (a line of 100 and one of -10 split 90 as 100 and -10).
  */
-function apportion(target: Units, weights: Units[], decimals = 2): Units[] {
+export function apportion(
+  target: Units,
+  weights: Units[],
+  decimals = 2
+): Units[] {
   if (!weights.length) return [];
-  const total = weights.reduce((a, w) => a + w, ZERO);
-  const out =
-    total === ZERO
-      ? weights.map(() => ZERO)
-      : weights.map((w) =>
-          roundHalfAwayFromZero((target * w) / total, decimals)
-        );
-  const residue = out.reduce((a, x) => a - x, target);
-  if (residue !== ZERO) out[largestIndex(weights)] += residue;
-  return out;
+  const step = 10n ** BigInt(SCALE - decimals);
+  const sum = (ws: Units[]) => ws.reduce((a, w) => a + w, ZERO);
+  let ws = weights;
+  if (sum(ws) === ZERO) ws = ws.map((w) => abs(w));
+  if (sum(ws) === ZERO) ws = ws.map(() => 1n);
+  let total = sum(ws);
+  // Rounded first, so a fraction of a cent isn't dropped (verifier S3-1 on
+  // SG8b): the rows then add up to the posted amount to the cent.
+  const units = roundHalfAwayFromZero(target, decimals) / step;
+  // Exact share i = units × ws[i] / total minor units; total made positive
+  // so a remainder carries its share's sign.
+  const sign = total < ZERO ? -1n : 1n;
+  total *= sign;
+  const nums = ws.map((w) => units * w * sign);
+  const out = nums.map((n) => n / total);
+  const rest = nums.map((n) => n % total);
+  let left = out.reduce((a, x) => a - x, units);
+  const by = left > ZERO ? 1n : -1n;
+  const order = ws
+    .map((_, i) => i)
+    .sort((a, b) => {
+      const r = by * (rest[b] - rest[a]);
+      if (r !== ZERO) return r > ZERO ? 1 : -1;
+      const w = abs(ws[b]) - abs(ws[a]);
+      if (w !== ZERO) return w > ZERO ? 1 : -1;
+      return a - b;
+    });
+  for (let j = 0; left !== ZERO; j++, left -= by) out[order[j]] += by;
+  return out.map((x) => x * step);
 }
 
 interface Row {
@@ -365,9 +402,19 @@ async function documentRows(
   );
   if (base.reduce((a, b) => a + b, ZERO) !== posted.base)
     apportion(posted.base, weight).forEach((x, i) => (base[i] = x));
-  const gstLeft = gst.reduce((a, g) => a - g, posted.gst);
-  if (gstLeft !== ZERO && gst.length)
-    gst[largestIndex(gst.some((g) => g !== ZERO) ? gst : base)] += gstLeft;
+  // Step 1's GST targets are the F5's parts, which add up to what the
+  // invoice posted on the GST account (invoiceParts places its residue
+  // against it), so on a ledger kept to the cent this doesn't happen. It
+  // does for an invoice posted with a fraction of a cent (before Pacioli
+  // rounded its postings): the posted GST, rounded to the cent, is split
+  // over the lines' GST by the same rule, never left on one line.
+  if (gst.reduce((a, g) => a + g, ZERO) !== posted.gst) {
+    const lineGst = lines.map((l) => l.gst);
+    apportion(
+      posted.gst,
+      lineGst.some((g) => g !== ZERO) ? lineGst : weight
+    ).forEach((x, i) => (gst[i] = x));
+  }
 
   // 3. The foreign amount, to the invoice's own total excluding GST.
   let fx: Units[] | null = null;
@@ -477,6 +524,22 @@ function warningsOf(
     const what = listed(
       other.map((x) => `line ${x.line} of ${doc(x)} ("${x.tax ?? ''}")`)
     );
+    // Boxes 6 and 7 are GST-Output's and GST-Input's movements (sgGstF5.ts),
+    // so such a line's GST still counts there: one sentence per side named.
+    const stillCounts = (
+      [
+        [ModelNameEnum.SalesInvoice, SG_GST_OUTPUT_ACCOUNT, 6],
+        [ModelNameEnum.PurchaseInvoice, SG_GST_INPUT_ACCOUNT, 7],
+      ] as const
+    )
+      .map(([schemaName, account, box]) => {
+        const n = other.filter((x) => x.schemaName === schemaName).length;
+        if (!n) return '';
+        return ` Any GST ${
+          n > 1 ? 'their templates post' : 'its template posts'
+        } to ${account} still counts in Box ${box}.`;
+      })
+      .join('');
     out.push({
       code: 'SG_LISTINGS_LINE_NOT_SG_GST_CODE',
       text: `${what[0].toUpperCase()}${what.slice(1)} ${
@@ -487,7 +550,7 @@ function warningsOf(
         many ? 'their' : 'its'
       } GST code is empty in the listing, and the F5 leaves ${
         many ? 'them' : 'it'
-      } out of Boxes 1 to 5. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`,
+      } out of Boxes 1 to 5.${stillCounts} A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`,
       documents: uniq(other.map((x) => x.name)),
     });
   }
