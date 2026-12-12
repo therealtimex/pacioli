@@ -24,7 +24,7 @@ import { ledgerDateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { createDraftJournalEntryTool } from './journal';
-import { remarkLanguage } from 'utils/remarks';
+import { remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 const CASH_TYPES = ['Bank', 'Cash'];
@@ -198,8 +198,8 @@ export const draftFundTransferTool: WriteTool = {
     const toCash = await cashOf(fyo, funds, to, args.toAccount, 'toAccount');
     const fromTransfer = transferAccountOf(funds, from);
     const toTransfer = transferAccountOf(funds, to);
-    const language = remarkLanguage(fyo);
-    const remark =
+    // Task en1: with its English copy when the company's language isn't en.
+    const remark = remarkPair(fyo, (language) =>
       language === 'en'
         ? `Transfer from ${from.name.toLowerCase()} to ${to.name.toLowerCase()}: ${
             args.memo ?? args.reason
@@ -208,7 +208,8 @@ export const draftFundTransferTool: WriteTool = {
             from.name,
             to.name,
             args.memo ?? args.reason
-          );
+          )
+    );
     const out = await createDraftJournalEntryTool.run(
       ctx,
       {
@@ -217,7 +218,7 @@ export const draftFundTransferTool: WriteTool = {
         reason: args.reason,
         date: args.date,
         referenceNumber: args.referenceNumber,
-        userRemark: remark,
+        ...remark,
         lines: [
           { account: fromTransfer, debit: args.amount },
           { account: fromCash, credit: args.amount },

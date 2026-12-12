@@ -61,7 +61,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
-import { remarkLanguage } from 'utils/remarks';
+import { remarkPair } from 'utils/remarks';
 import { REMARK_WORDS } from 'utils/remarkWords';
 
 const u = (v: unknown): Units => parseUnits(String(v ?? '0') || '0') ?? ZERO;
@@ -481,8 +481,8 @@ async function draft(
         ? GUARANTEED_CAPITAL
         : GUARANTEED_SERVICES;
     const money = formatUnits(amount, d);
-    const language = remarkLanguage(fyo);
-    const remark =
+    // Task en1: with its English copy when the company's language isn't en.
+    const remark = remarkPair(fyo, (language) =>
       language !== 'en'
         ? REMARK_WORDS.partner[language](
             which === 'contribution' || which === 'distribution'
@@ -495,7 +495,8 @@ async function draft(
         ? `Partner contribution from ${party}`
         : which === 'distribution'
         ? `Partner distribution to ${party}`
-        : `Guaranteed payment (${args.kind}) to ${party}`;
+        : `Guaranteed payment (${args.kind}) to ${party}`
+    );
     const drafted = await createDraftJournalEntryTool.run(
       ctx,
       {
@@ -504,7 +505,8 @@ async function draft(
         reason: args.reason,
         date,
         entryType: 'Bank Entry',
-        userRemark: args.userRemark ?? remark,
+        // The agent's own remark is passed through.
+        ...(args.userRemark != null ? { userRemark: args.userRemark } : remark),
         lines:
           which === 'contribution'
             ? [

@@ -125,6 +125,15 @@
       "section": "References"
     },
     {
+      "fieldname": "remarkEn",
+      "label": "Remark (English)",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true,
+      "section": "References",
+      "description": "Pacioli's English copy of the remark it wrote, set only when the company's remark language isn't English (task en1). Shown on English pages; userRemark stays the record. Cleared when userRemark is edited."
+    },
+    {
       "fieldname": "sourceFiles",
       "label": "Source Files",
       "fieldtype": "Table",
