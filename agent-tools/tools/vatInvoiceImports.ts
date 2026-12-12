@@ -1450,11 +1450,24 @@ function checkedVatList(content: string, delimiter = ','): VatInvoice[] {
   const badRows = issues.filter((r) => !r.conflict);
   const messages: string[] = [];
   if (conflicts.length) {
+    // task w1212 (ci1 follow-up, item 19b): each invoice's sentence once,
+    // after all its rows; English before Vietnamese, sentence by sentence.
+    const byInvoice = new Map<string, number[]>();
+    for (const { row, message } of conflicts)
+      byInvoice.set(message, [...(byInvoice.get(message) ?? []), row]);
     messages.push(
-      conflicts.map(({ row, message }) => `row ${row}: ${message}`).join('; '),
-      'Correct the conflicting values and import the list again. Hãy sửa các giá trị không thống nhất rồi nhập lại bảng kê. Không có dữ liệu nào được lưu.'
+      [...byInvoice]
+        .map(
+          ([message, rows]) =>
+            `${rows.length === 1 ? 'row' : 'rows'} ${rows.join(
+              ', '
+            )}: ${message}`
+        )
+        .join('; '),
+      badRows.length
+        ? 'Correct the conflicting values and import the list again. Hãy sửa các giá trị không thống nhất rồi nhập lại bảng kê.'
+        : 'Correct the conflicting values and import the list again. Nothing was saved. Hãy sửa các giá trị không thống nhất rồi nhập lại bảng kê. Không có dữ liệu nào được lưu.'
     );
-    if (!badRows.length) messages.push('Nothing was saved.');
   }
   if (badRows.length) {
     if (badRows[0].row === 0) throw fieldError('content', badRows[0].message);

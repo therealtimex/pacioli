@@ -104,17 +104,34 @@ test('VAT rows: conflicting currency and status refuse the file before filtering
           t.ok(message.includes('Nothing was saved.'));
           t.notOk(message.includes('Correct the series'));
           const currencyRows = reversed ? [4, 5, 7] : [3, 5, 6];
-          for (const row of [3, 4, 5, 6, 7]) {
-            const detail =
-              message.split('row ' + String(row) + ': ')[1]?.split(';')[0] ??
-              '';
-            t.ok(
-              currencyRows.includes(row)
-                ? /TST\/7.*currency/i.test(detail)
-                : /TST\/8.*status/i.test(detail),
-              detail
-            );
-          }
+          const statusRows = [3, 4, 5, 6, 7].filter(
+            (r) => !currencyRows.includes(r)
+          );
+          // task w1212 (ci1 item 19b): each invoice's sentence once, after
+          // its rows; the English ending before the Vietnamese.
+          t.ok(
+            message.includes(
+              `rows ${currencyRows.join(
+                ', '
+              )}: invoice TST/7 has conflicting currency.`
+            ) &&
+              message.includes(
+                `rows ${statusRows.join(
+                  ', '
+                )}: invoice TST/8 has conflicting status.`
+              ),
+            'each invoice named once, with its rows'
+          );
+          t.equal(
+            message.match(/has conflicting/g)?.length,
+            2,
+            'one sentence per invoice, not per row'
+          );
+          t.ok(
+            message.indexOf('Nothing was saved.') <
+              message.indexOf('Không có dữ liệu nào được lưu.'),
+            'en before vi'
+          );
         }
       }
     }
@@ -156,7 +173,7 @@ test('VAT conflicts beyond the first ten rows are still actionable', async (t) =
     } catch (error) {
       const message = (error as Error).message;
       t.ok(
-        /row 13: .*TST\/15.*currency/.test(message),
+        /rows [\d, ]*\b13: .*TST\/15.*currency/.test(message),
         'last conflict included'
       );
       t.ok(message.includes('loại tiền'));
