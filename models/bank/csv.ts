@@ -222,7 +222,7 @@ export function parseBankCsv(
   // A dash is a placeholder only in split columns. Validate both cells
   // before checking for zero, so a malformed value cannot hide a side.
   const splitAmount = (value: string) =>
-    !value || value === '-'
+    !value || value.replace(DASHES, '-') === '-'
       ? '0'
       : parseAmount(value, mapping.decimalSeparator);
 
@@ -314,11 +314,20 @@ function parseDate(value: string, format: DateFormat): string {
   return iso;
 }
 
+/**
+ * Minus signs a spreadsheet or a bank writes instead of the hyphen-minus:
+ * the figure, en and em dashes (U+2012–2014), the minus sign (U+2212) and
+ * the fullwidth hyphen-minus (U+FF0D). Each reads as "-" (task w1212, ci1's
+ * item 7 S4: "–42" in money out was refused, and before item 7 read as a
+ * deposit).
+ */
+const DASHES = /[\u2012-\u2014\u2212\uFF0D]/g;
+
 function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
   // A bank may put the sign before or after its currency prefix. Keep
   // signs out of the prefix so that USD -42 cannot become a deposit.
   const currency = /^[\p{L}\p{Sc}]+/u;
-  let v = value.trim().replace(/−/g, '-').replace(currency, '').trimStart();
+  let v = value.trim().replace(DASHES, '-').replace(currency, '').trimStart();
   let negative = false;
   // Consume only one sign convention. Any extra sign fails the numeric
   // check below instead of cancelling a withdrawal's minus.
