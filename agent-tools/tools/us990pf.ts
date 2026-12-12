@@ -10,8 +10,9 @@
  * - capital gains: 4941; 4950 (unrealized) never counts;
  * - investment expenses: 6500 in full; each other account under 6000 at
  *   its share (0 unless set, listed); 6600 never;
- * - payments: debits to 2600 in the year; what 2600 owed at the start
- *   (last year's tax) is settled first (Product/UX words-105-4 S3).
+ * - payments: debits to 2600 in the year in entries that credit bank or
+ *   cash (105-4b); what 2600 owed at the start (last year's tax) is
+ *   settled first (Product/UX words-105-4 S3).
  * The engine is regional/forms/us990pf.ts. A preview, never a filing.
  */
 import type { Fyo } from 'fyo';
@@ -22,6 +23,7 @@ import {
   PRIVATE_FOUNDATION,
 } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
 import { fromCents, toCents } from 'regional/forms/us990';
 import {
   Amount,
@@ -56,6 +58,7 @@ interface ChartRow {
   parentAccount: string | null;
   rootType: string;
   isGroup: boolean;
+  accountType: string | null;
   share: number;
 }
 
@@ -67,6 +70,7 @@ async function chartRows(fyo: Fyo): Promise<ChartRow[]> {
       'parentAccount',
       'rootType',
       'isGroup',
+      'accountType',
       INVESTMENT_SHARE_FIELD,
     ],
   })) as Record<string, unknown>[];
@@ -76,6 +80,7 @@ async function chartRows(fyo: Fyo): Promise<ChartRow[]> {
     parentAccount: (r.parentAccount as string) || null,
     rootType: String(r.rootType),
     isGroup: !!r.isGroup,
+    accountType: (r.accountType as string) || null,
     share: Number(r[INVESTMENT_SHARE_FIELD] ?? 0) || 0,
   }));
 }
@@ -91,6 +96,77 @@ function chain(rows: ChartRow[], name: string): ChartRow[] {
       : undefined;
   }
   return out;
+}
+
+/** The account's number, or its nearest numbered group's. */
+function numberOf(rows: ChartRow[], name: string): string | null {
+  return chain(rows, name).find((r) => r.accountNumber)?.accountNumber ?? null;
+}
+
+/**
+ * 105-4b (verifier-2 r183 S3-1): the year's payments of the excise tax:
+ * debits to 2600 in a voucher that credits a bank or cash account. Other
+ * debits to 2600 (an accrual corrected down) aren't payments, and are
+ * returned apart.
+ */
+async function paymentsOn2600(
+  fyo: Fyo,
+  rows: ChartRow[],
+  range: { fromDate: string; toDate: string },
+  cents: (v: unknown) => bigint
+): Promise<{ paid: bigint; other: bigint }> {
+  const payable = new Set(
+    rows.filter((r) => under(rows, r.name, PAYABLE)).map((r) => r.name)
+  );
+  const cash = new Set(
+    rows
+      .filter((r) =>
+        chain(rows, r.name).some(
+          (x) => x.accountType === 'Bank' || x.accountType === 'Cash'
+        )
+      )
+      .map((r) => r.name)
+  );
+  const day = (d: unknown) =>
+    d instanceof Date
+      ? storedCalendarDate(d) ?? ''
+      : String(d ?? '').slice(0, 10);
+  const ledger = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'account',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+      'date',
+    ],
+    filters: { reverted: false },
+  })) as Record<string, unknown>[];
+  const inYear = ledger.filter((l) => {
+    const d = day(l.date);
+    return d >= range.fromDate && d <= range.toDate;
+  });
+  const voucher = (l: Record<string, unknown>) =>
+    `${String(l.referenceType)}\u0000${String(l.referenceName)}`;
+  const paying = new Set(
+    inYear
+      .filter(
+        (l) =>
+          cash.has(String(l.account)) &&
+          cents(fyo.pesa(l.credit as number)) > 0n
+      )
+      .map(voucher)
+  );
+  let paid = 0n;
+  let other = 0n;
+  for (const l of inYear) {
+    if (!payable.has(String(l.account))) continue;
+    const debit = cents(fyo.pesa(l.debit as number));
+    if (debit <= 0n) continue;
+    if (paying.has(voucher(l))) paid += debit;
+    else other += debit;
+  }
+  return { paid, other };
 }
 
 /** The account is the one numbered `code`, or under it. */
@@ -161,7 +237,10 @@ export async function exciseTaxOf(
   ctx: ToolContext,
   fiscalYear: string
 ): Promise<
-  ExcisePreview & { unmapped: { account: string; amount: string }[] }
+  ExcisePreview & {
+    unmapped: { account: string; amount: string }[];
+    otherDebitsOn2600: string;
+  }
 > {
   const { fyo } = ctx;
   const range = await fiscalYearRange(fyo, Number(fiscalYear));
@@ -187,13 +266,13 @@ export async function exciseTaxOf(
   const fees: Amount[] = [];
   const shared: SharedExpense[] = [];
   const unmapped: { account: string; amount: string }[] = [];
-  let paidInYear = 0n;
+  const payments = await paymentsOn2600(fyo, rows, range, cents);
+  const paidInYear = payments.paid;
   let owedAtStart = 0n;
   for (const r of tb.accounts) {
     const debit = cents(r.debit);
     const credit = cents(r.credit);
     if (under(rows, r.account, PAYABLE)) {
-      paidInYear += debit;
       owedAtStart += cents(r.openingCredit) - cents(r.openingDebit);
       continue;
     }
@@ -203,8 +282,10 @@ export async function exciseTaxOf(
         income.push({ account: r.account, amount });
       else if (GAINS.some((c) => under(rows, r.account, c)))
         gains.push({ account: r.account, amount });
+      // 105-4b (verifier-2 r183 S3-2): any 49xx by number, in the 4900
+      // group or not.
       else if (
-        under(rows, r.account, '4900') &&
+        /^49/.test(numberOf(rows, r.account) ?? '') &&
         !['4920', '4930', '4950'].some((c) => under(rows, r.account, c)) &&
         amount !== 0n
       )
@@ -239,6 +320,9 @@ export async function exciseTaxOf(
       owedAtStart,
     }),
     unmapped,
+    // 105-4b: debits to 2600 that aren't payments (no bank or cash
+    // credited in the same entry), not counted as paid.
+    otherDebitsOn2600: fromCents(payments.other),
   };
 }
 
@@ -246,7 +330,7 @@ export const getForm990pfExciseTax: ReadTool = {
   name: 'get_form_990pf_excise_tax',
   kind: 'read',
   description:
-    "#105 (US private foundations, preview): the excise tax on net investment income for a fiscal year (Form 990-PF Part I column (b), Part IV, Part V). Only for a year the company is a private foundation on its first and last days (BUSINESS_RULE_VIOLATION, details.reason EXCISE_NOT_A_FOUNDATION_YEAR, or EXCISE_PART_YEAR for a year that is one only in part). From the trial balance for the year, closing entries left out: `investmentIncome` (4910 and 4911, dividends and interest), `capitalGain` (4941; a net loss counts as 0, isn't carried, `lossNote`), `investmentExpenses` (6500 in full; each other account under 6000 at the part counted as an investment expense, set by set_account_investment_share, 0 unless set and listed, `noShareNote`; 6600 never), `netInvestmentIncome` (never below 0), `tax` at the dated `rate` (1.39% for tax years beginning after 2019-12-20; an earlier year is refused as a RangeError, VALIDATION_ERROR), payments: `paidInYear` (debits to 2600), `owedAtStart` (2600's opening credit, last year's tax), `settledPrior` (settled first), `estimatedPaid`, `leftToPay`, and `leftIsFloor` (true when 2600 owed nothing at the start, so a payment of last year's tax can't be told apart: \"at least\"). `unmapped`: other 49xx income accounts with a movement, not counted. Words: `headline`, `lines`, `paymentNote`, `unrealizedNote`, `notCovered`. Estimated tax is required when the tax is 500.00 or more; any underpayment penalty is figured on Form 2220 by the preparer. Amounts are decimal strings in dollars. Preview: review with a US preparer; never a filing.",
+    "#105 (US private foundations, preview): the excise tax on net investment income for a fiscal year (Form 990-PF Part I column (b), Part IV, Part V). Only for a year the company is a private foundation on its first and last days (BUSINESS_RULE_VIOLATION, details.reason EXCISE_NOT_A_FOUNDATION_YEAR, or EXCISE_PART_YEAR for a year that is one only in part). From the trial balance for the year, closing entries left out: `investmentIncome` (4910 and 4911, dividends and interest), `capitalGain` (4941; a net loss counts as 0, isn't carried, `lossNote`), `investmentExpenses` (6500 in full; each other account under 6000 at the part counted as an investment expense, set by set_account_investment_share, 0 unless set and listed, `noShareNote`; 6600 never), `netInvestmentIncome` (never below 0), `tax` at the dated `rate` (1.39% for tax years beginning after 2019-12-20; an earlier year is refused as a RangeError, VALIDATION_ERROR), payments: `paidInYear` (debits to 2600 in entries that credit a bank or cash account; other debits to 2600, such as an accrual corrected down, are `otherDebitsOn2600`, not paid), `owedAtStart` (2600's opening credit, last year's tax), `settledPrior` (settled first), `estimatedPaid`, `leftToPay`, and `leftIsFloor` (true when 2600 owed nothing at the start, so a payment of last year's tax can't be told apart: \"at least\"). `unmapped`: other income accounts numbered 49xx (in the 4900 group or not) with a movement, not counted. Words: `headline`, `lines`, `paymentNote`, `unrealizedNote`, `notCovered`. Estimated tax is required when the tax is 500.00 or more; any underpayment penalty is figured on Form 2220 by the preparer. Amounts are decimal strings in dollars. Preview: review with a US preparer; never a filing.",
   input: exciseInput,
   async run(ctx, input: InferShape<typeof exciseInput.shape>) {
     try {
