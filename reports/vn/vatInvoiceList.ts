@@ -12,8 +12,10 @@
  * templates' account, 33311; purchases: debit − credit on the `-IN` one,
  * 1331) and `net` is its movement on the party account less `vat`. So the
  * totals equal the ledger exactly, except that loyalty points redeemed on
- * a sale are a way of paying (agent r190): their value as posted is added
- * back, so the sale's net is its full amount. On such a sale the list's net
+ * a sale posted before #122 are a way of paying (agent r190): their value
+ * as posted is added back, so the sale's net is its full amount. Since
+ * #122 the points come off the VAT base (lead L-1), and such a sale's net
+ * is AR − VAT like any other. On such a sale the list's net
  * is AR − VAT plus the points' value, which is why it no longer reconciles
  * to 131 alone.
  *
@@ -225,8 +227,13 @@ export async function getVatInvoiceList(
     // their value off the party's debit, so the value is added back: the
     // sale's net is its full amount, never less the points. (A discount
     // after tax is still spread over the rates: core-verify r1 §5.1.)
+    // #122 (lead L-1): a sale posted since takes the points off its VAT
+    // base, so its net is AR − VAT, the base its VAT was charged on; only a
+    // sale posted the old way (VAT on its full lines) adds them back. The
+    // posted discount below reads the invoice's tax base too.
+    const state = await invoice.loadTaxBase();
     const pointsAccount =
-      sales && invoice.redeemLoyaltyPoints
+      sales && invoice.redeemLoyaltyPoints && state.way === 'old'
         ? await loyaltyAccountAsPosted(fyo, invoice)
         : null;
     let pointsDebit = zero();
@@ -340,7 +347,8 @@ async function categoryParts(
   const parts = new Map<string, Part>();
   const taxItems = await invoice.getTaxItems();
   let next = 0;
-  for (const item of (invoice.items ?? []) as Doc[]) {
+  const state = invoice.taxBaseState;
+  for (const [index, item] of ((invoice.items ?? []) as Doc[]).entries()) {
     const template = item.tax as string | undefined;
     const category = template
       ? parseVatTemplateName(template)?.category ?? template
@@ -360,10 +368,12 @@ async function categoryParts(
         tax = tax.add(taxItem.taxAmount);
       }
     } else {
-      base = item.amount as Money;
-      if (invoice.isReturn && base.isPositive()) {
-        base = base.neg();
-      }
+      // #122: its base less its share of the invoice's discounts, as a
+      // taxed line's (getTaxItems).
+      base = invoice.lineTaxBase(
+        item as Parameters<Invoice['lineTaxBase']>[0],
+        state.lines[index]
+      );
     }
 
     const part = parts.get(category) ?? {

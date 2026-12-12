@@ -21,9 +21,7 @@
  *   `foreignExchangeRate`); then it is bounded by that instead (applyForeignBasis).
  * - Invoice-level discount before tax (decision 2; #122, lead L-4): spread
  *   into the lines' VAT base and netted into the lines' amounts (taxBase.ts,
- *   Invoice.getPostedLineAmounts). Only a credit note for part of such an
- *   invoice is still refused (`VN_INVOICE_DISCOUNT_BEFORE_TAX`), until
- *   #125's return change is in.
+ *   Invoice.getPostedLineAmounts), a credit note's too; no longer refused.
  * - Line discounts (decision 4): for a Vietnam company a line's discount
  *   before tax reduces the amount posted to the line's account (revenue or
  *   cost); there is no discount row for it. Only a discount after tax still

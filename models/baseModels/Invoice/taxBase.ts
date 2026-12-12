@@ -28,7 +28,10 @@ import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
 
 /** `amount` in whole units of `decimals` places, rounded half away. */
-export function moneyUnits(amount: Money | undefined, decimals: number): bigint {
+export function moneyUnits(
+  amount: Money | undefined,
+  decimals: number
+): bigint {
   if (!amount) return 0n;
   const text = roundHalfAwayFromZero(amount, decimals).round(decimals);
   return BigInt(text.replace('.', ''));
@@ -98,7 +101,10 @@ export function largestRemainderSplit(
   const abs = total * sign;
   const sum = weights.reduce((a, b) => a + b, 0n);
   if (sum <= 0n) {
-    const top = weights.reduce((best, x, i) => (x > weights[best] ? i : best), 0);
+    const top = weights.reduce(
+      (best, x, i) => (x > weights[best] ? i : best),
+      0
+    );
     return weights.map((_, i) => (i === top ? total : 0n));
   }
 

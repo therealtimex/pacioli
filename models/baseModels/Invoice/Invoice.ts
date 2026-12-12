@@ -96,7 +96,7 @@ import {
   statedTaxAmounts,
   taxRowKey,
 } from './vietnamInvoice';
-import { sgDiscountRefusal, sgGstRefusal } from './singaporeInvoice';
+import { sgGstRefusal } from './singaporeInvoice';
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { AppliedCouponCodes } from '../AppliedCouponCodes/AppliedCouponCodes';
@@ -262,15 +262,20 @@ export abstract class Invoice extends Transactional {
     }
 
     const saved = this._postedDiscounting;
+    const savedBase = this._taxBase;
     let on: Money;
     let off: Money;
     try {
+      // #122: each with its own tax base (the carve depends on discounting).
       this._postedDiscounting = true;
+      await this.loadTaxBase();
       on = await this.getGrandTotal();
       this._postedDiscounting = false;
+      await this.loadTaxBase();
       off = await this.getGrandTotal();
     } finally {
       this._postedDiscounting = saved;
+      this._taxBase = savedBase;
     }
 
     if (on.eq(off)) {
@@ -597,9 +602,8 @@ export abstract class Invoice extends Transactional {
   }
 
   /**
-   * Pacioli (Spike 04 r2, lead decisions 2, 3): stated VAT out of bounds, and
-   * (Vietnam) a part credit note of an invoice with an invoice-level
-   * discount before tax (#122), are refused. Not checked
+   * Pacioli (Spike 04 r2, lead decision 3): stated VAT out of bounds is
+   * refused (#122 lifted decision 2's discount refusal). Not checked
    * on an invoice already submitted (its amounts are kept as posted).
    */
   async validateVietnamTaxes() {
@@ -630,31 +634,12 @@ export abstract class Invoice extends Transactional {
     // (singaporeInvoice.ts). Read-only: it refuses, and changes nothing.
     const sgGst = await sgGstRefusal(this);
     if (sgGst) throw sgGst;
-    // #120 SG4b (lead, 12-12): a Singapore company's discount that would
-    // leave GST on more than the discounted price (singaporeInvoice.ts).
-    // Read-only, as above.
-    const sgDiscount = await sgDiscountRefusal(this);
-    if (sgDiscount) throw sgDiscount;
+    // #120 SG4b's discount refusals were lifted by #122: every discount
+    // comes off the lines' GST base now (taxBase.ts).
 
-    // #122 (lead L-4): an invoice's invoice-level discount is spread into
-    // its lines' VAT base (taxBase.ts), so only a credit note for part of
-    // such an invoice is still refused, until #125's return change is in.
-    if (
-      isVietnamCompany(this.fyo) &&
-      this.enableDiscounting &&
-      !this.discountAfterTax &&
-      this.isReturn &&
-      this.hasInvoiceLevelDiscount() &&
-      !(await this.getReturnCompletion())
-    ) {
-      throw new InvoiceTaxError(
-        'VN_INVOICE_DISCOUNT_BEFORE_TAX',
-        `${this.name ?? this.schemaName}: a credit note for part of an ` +
-          `invoice with an invoice-level discount isn't supported yet for a ` +
-          `Vietnam company. Return all of the invoice, then issue a new one ` +
-          `for what the customer keeps. Nothing was saved.`
-      );
-    }
+    // #122 (lead L-4): an invoice-level discount before tax is spread into
+    // the lines' VAT base (taxBase.ts), a credit note's too (after #125), so
+    // VN_INVOICE_DISCOUNT_BEFORE_TAX is no longer raised.
   }
 
   /**
@@ -1044,6 +1029,9 @@ export abstract class Invoice extends Transactional {
     const money = (u: bigint) => unitsMoney(this.fyo, u, dec);
 
     const afterTax = !!this.discountAfterTax;
+    // A return's amounts are negative: the spread works on magnitudes, and
+    // lineTaxBase applies them with the return's sign.
+    const sign = this.isReturn ? -1n : 1n;
     const invoiceDiscount = units(this.getInvoiceDiscountAmount().abs());
     const loyalty = units(await this.redeemedLoyaltyValue());
     const lines = [];
@@ -1052,7 +1040,7 @@ export abstract class Invoice extends Transactional {
       const own = units(this.getDiscountAmount(item).abs());
       anyLineAfterTax ||= afterTax && own !== 0n;
       lines.push({
-        amount: units(item.amount) - (afterTax ? 0n : own),
+        amount: sign * units(item.amount) - (afterTax ? 0n : own),
         afterTaxDiscount: afterTax ? own : 0n,
         rate: await this.lineTaxRate(item),
       });
@@ -1121,8 +1109,9 @@ export abstract class Invoice extends Transactional {
   /**
    * #122: which way this invoice's tax base is worked out.
    *
-   * - A draft (and one being submitted): `spread`. A return stays on the
-   *   `old` way until #125's return change is in (task b122 plan, Order).
+   * - A draft (and one being submitted): `spread`, a credit note too
+   *   (after #125: it follows its invoice's discounting). One that
+   *   completes an invoice with a discount after tax: `old` (taxBaseWay).
    * - A stored invoice keeps the way it was posted (lead's condition: the
    *   stored rows win, and no report shows a base its ledger doesn't
    *   carry). Both ways are worked out: if only one gives the stored tax
@@ -1132,9 +1121,19 @@ export abstract class Invoice extends Transactional {
    *   is more by the tax carved out.
    */
   async taxBaseWay(): Promise<TaxBaseState['way']> {
-    if (this.isReturn) return 'old';
-    if (!this.keepsStoredAmounts) return 'spread';
-    return await this.storedTaxBaseWay();
+    if (this.keepsStoredAmounts) return await this.storedTaxBaseWay();
+    // A credit note that completes its invoice takes the invoice's tax rows
+    // as posted (getReturnCompletion); after tax, its discount is already
+    // what the invoice posted, net of the tax it carved, so nothing more
+    // comes off. Before tax, its discount is spread as the invoice's was.
+    if (
+      this.isReturn &&
+      this.discountAfterTax &&
+      (await this.getReturnCompletion())
+    ) {
+      return 'old';
+    }
+    return 'spread';
   }
 
   async storedTaxBaseWay(): Promise<TaxBaseState['way']> {
@@ -1172,14 +1171,17 @@ export abstract class Invoice extends Transactional {
     if (spreadMatch !== oldMatch) return spreadMatch ? 'spread' : 'old';
 
     // Both or neither: the stored totals tell.
+    // Magnitudes, so a credit note reads the same way.
     const net = (this.netTotal ?? this.fyo.pesa(0)).abs();
     let taxSum = this.fyo.pesa(0);
     for (const amount of stored.values()) taxSum = taxSum.add(amount);
     const oldGrand = net
-      .add(taxSum)
-      .sub(this.getTotalDiscount())
+      .add(taxSum.abs())
+      .sub(this.getTotalDiscount().abs())
       .sub(await this.redeemedLoyaltyValue());
-    return oldGrand.eq(this.grandTotal ?? this.fyo.pesa(0)) ? 'old' : 'spread';
+    return oldGrand.eq((this.grandTotal ?? this.fyo.pesa(0)).abs())
+      ? 'old'
+      : 'spread';
   }
 
   /** Each line's tax base under `state` (as getTaxItems computes it). */
@@ -1216,10 +1218,10 @@ export abstract class Invoice extends Transactional {
     }
 
     if (reduction) {
-      amount = amount
-        .sub(reduction.beforeTaxShare)
-        .sub(reduction.afterTaxExTax)
-        .sub(reduction.loyaltyExTax);
+      const off = reduction.beforeTaxShare
+        .add(reduction.afterTaxExTax)
+        .add(reduction.loyaltyExTax);
+      amount = this.isReturn ? amount.add(off) : amount.sub(off);
     }
     return amount;
   }

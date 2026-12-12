@@ -21,8 +21,9 @@
  *   reads 81 on 900; one with no discount reads the same either way (both
  *   match); one whose rows match neither way is told by its stored totals.
  *   Cancelling the old one reverses what it posted.
- * - A credit note for part of such an invoice is still refused, until
- *   #125's return change is in.
+ * - Credit notes (after #125): one line of two back takes GST on its share
+ *   (500 − 50 → 40.50); the rest completes the invoice, and the three net
+ *   to 0 on every account.
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -78,9 +79,7 @@ async function ledger(name: string): Promise<Record<string, string>> {
   })) as Row[];
   const out: Record<string, number> = {};
   for (const r of rows) {
-    const net = fyo
-      .pesa(r.debit as string)
-      .sub(r.credit as string).float;
+    const net = fyo.pesa(r.debit as string).sub(r.credit as string).float;
     out[r.account as string] = (out[r.account as string] ?? 0) + net;
   }
   return Object.fromEntries(
@@ -104,8 +103,15 @@ const tax = (doc: Invoice) =>
 async function ties(t: Test, doc: Invoice, loyaltyPosted: number, msg: string) {
   const rows = await ledger(doc.name!);
   const discount = Number(rows[discountAccount()] ?? 0);
-  const grand = doc.netTotal!.float + Number(tax(doc)) - discount - loyaltyPosted;
-  t.equal(grand.toFixed(2), doc.grandTotal!.float.toFixed(2), `${msg}: net + tax − discount${loyaltyPosted ? ' − points' : ''} = grand total`);
+  const grand =
+    doc.netTotal!.float + Number(tax(doc)) - discount - loyaltyPosted;
+  t.equal(
+    grand.toFixed(2),
+    doc.grandTotal!.float.toFixed(2),
+    `${msg}: net + tax − discount${
+      loyaltyPosted ? ' − points' : ''
+    } = grand total`
+  );
 }
 
 const discountAccount = () =>
@@ -173,7 +179,10 @@ test('setup: a Singapore company with a GST number, discounting on, a points pro
 
 test('#122 row 1: an invoice discount of 100 on 1,000 → GST 81, grand 981 (fail-before: refused, then GST 90)', async (t) => {
   const doc = await posted(
-    draft([{ rate: 1000 }], { setDiscountAmount: true, discountAmount: fyo.pesa(100) })
+    draft([{ rate: 1000 }], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(100),
+    })
   );
   t.equal(tax(doc), '81.00', 'GST 9% of 900');
   t.equal(doc.grandTotal!.float.toFixed(2), '981.00', 'grand total 981');
@@ -226,7 +235,11 @@ test('a 10% discount after tax: the customer pays 981 as before, GST 81, the dis
     draft([{ rate: 1000 }], { discountAfterTax: true, discountPercent: 10 })
   );
   t.equal(tax(doc), '81.00', 'GST on 1,090 − 109 = 981, 9/109 of it');
-  t.equal(doc.grandTotal!.float.toFixed(2), '981.00', 'grand total 981 (as before #122)');
+  t.equal(
+    doc.grandTotal!.float.toFixed(2),
+    '981.00',
+    'grand total 981 (as before #122)'
+  );
   const rows = await ledger(doc.name!);
   t.deepEqual(
     rows,
@@ -262,7 +275,11 @@ test('redeemed points: GST on what is left, the customer pays the same', async (
   await redeem.set('loyaltyPoints', 109);
   await posted(redeem);
   t.equal(tax(redeem), '81.00', '1,090 − 109 = 981 carries GST 81');
-  t.equal(redeem.grandTotal!.float.toFixed(2), '981.00', 'the customer pays 981, as before #122');
+  t.equal(
+    redeem.grandTotal!.float.toFixed(2),
+    '981.00',
+    'the customer pays 981, as before #122'
+  );
   const rows = await ledger(redeem.name!);
   t.deepEqual(
     rows,
@@ -285,8 +302,14 @@ test('largest remainder: 3 × 100.00 less 10.00 → 3.34 / 3.33 / 3.33; an exemp
     discountAmount: fyo.pesa(10),
   });
   await doc.runFormulas();
-  const bases = (await doc.getTaxItems()).map((i) => i.fullAmount.float.toFixed(2));
-  t.deepEqual(bases, ['96.66', '96.67', '96.67'], 'the first line takes the odd cent');
+  const bases = (await doc.getTaxItems()).map((i) =>
+    i.fullAmount.float.toFixed(2)
+  );
+  t.deepEqual(
+    bases,
+    ['96.66', '96.67', '96.67'],
+    'the first line takes the odd cent'
+  );
   t.equal(tax(doc), '26.10', 'GST 9% of 290.00 (rows rounded once)');
 
   const mixed = draft([{ rate: 600 }, { rate: 400, tax: 'ES33' }], {
@@ -318,7 +341,10 @@ test('stored invoices keep the base they were posted with', async (t) => {
   await posted(old);
   t.equal(tax(old), '90.00', 'the old way charged GST 90');
   const spread = await posted(
-    draft([{ rate: 1000 }], { setDiscountAmount: true, discountAmount: fyo.pesa(100) })
+    draft([{ rate: 1000 }], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(100),
+    })
   );
   const plain = await posted(draft([{ rate: 1000 }]));
 
@@ -330,25 +356,49 @@ test('stored invoices keep the base they were posted with', async (t) => {
     (await doc.getTaxItems()).map((i) => i.fullAmount.float.toFixed(2)).join();
 
   const o = await fresh(old.name!);
-  t.equal(await o.storedTaxBaseWay(), 'old', 'old: only the old way gives its rows');
-  t.equal(await base(o), '1000.00', 'old: read back on 1,000, as its ledger carries GST 90');
+  t.equal(
+    await o.storedTaxBaseWay(),
+    'old',
+    'old: only the old way gives its rows'
+  );
+  t.equal(
+    await base(o),
+    '1000.00',
+    'old: read back on 1,000, as its ledger carries GST 90'
+  );
   t.equal(tax(o), '90.00', 'old: its stored GST row is unchanged');
 
   const s = await fresh(spread.name!);
-  t.equal(await s.storedTaxBaseWay(), 'spread', 'spread: only the spread way gives its rows');
+  t.equal(
+    await s.storedTaxBaseWay(),
+    'spread',
+    'spread: only the spread way gives its rows'
+  );
   t.equal(await base(s), '900.00', 'spread: read back on 900');
 
   const p = await fresh(plain.name!);
-  t.equal(await base(p), '1000.00', 'no discount: both ways match, the same base');
+  t.equal(
+    await base(p),
+    '1000.00',
+    'no discount: both ways match, the same base'
+  );
 
   // Neither: rows that match no way (as a stated VAT amount can); the
   // stored totals tell.
   const neither = await fresh(old.name!);
   (neither.taxes![0] as { amount: unknown }).amount = fyo.pesa(89.5);
   (neither as { grandTotal: unknown }).grandTotal = fyo.pesa(989.5);
-  t.equal(await neither.storedTaxBaseWay(), 'old', 'neither, totals tie the old way: old');
+  t.equal(
+    await neither.storedTaxBaseWay(),
+    'old',
+    'neither, totals tie the old way: old'
+  );
   (neither as { grandTotal: unknown }).grandTotal = fyo.pesa(990.5);
-  t.equal(await neither.storedTaxBaseWay(), 'spread', "neither, totals don't: spread");
+  t.equal(
+    await neither.storedTaxBaseWay(),
+    'spread',
+    "neither, totals don't: spread"
+  );
 
   // Cancelling the old one reverses what it posted.
   const c = await fresh(old.name!);
@@ -357,29 +407,52 @@ test('stored invoices keep the base they were posted with', async (t) => {
   t.end();
 });
 
-test('a credit note for part of such an invoice is still refused, until #125', async (t) => {
+test('credit notes of a discounted invoice: GST on their share, and the invoice nets to 0', async (t) => {
   const inv = await posted(
     draft([{ rate: 500 }, { rate: 500 }], {
       setDiscountAmount: true,
       discountAmount: fyo.pesa(100),
     })
   );
-  const note = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
-    party: CUSTOMER,
-    date: parseCalendarDate('2026-09-20'),
-    returnAgainst: inv.name,
-    items: [{ item: ITEM, rate: fyo.pesa(500), quantity: -1, tax: 'SR' }],
-  } as DocValueMap) as Invoice;
-  try {
-    await note.runFormulas();
-    await note.sync();
-    t.fail('saved');
-  } catch (error) {
-    t.equal(
-      (error as { code?: string }).code,
-      'SG_INVOICE_DISCOUNT_BEFORE_TAX',
-      'refused, in the credit-note words'
-    );
+  t.equal(tax(inv), '81.00', 'the invoice: GST on 900');
+
+  const stored = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    inv.name!
+  )) as Invoice;
+  const part = (await stored.getReturnDoc())!;
+  part.items = [part.items![0]];
+  await part.runFormulas();
+  await part.sync();
+  await part.submit();
+  t.equal(tax(part), '-40.50', 'one line back: GST on 500 less its 50 share');
+  const partRows = await ledger(part.name!);
+  balances(t, partRows, 'part');
+  t.equal(
+    partRows['GST-Output'],
+    '40.50',
+    'the part credit note takes back 40.50 of GST'
+  );
+
+  const rest = (await stored.getReturnDoc())!;
+  await rest.runFormulas();
+  await rest.sync();
+  await rest.submit();
+  t.equal(tax(rest), '-40.50', 'the rest completes it: the other 40.50');
+
+  const all = [inv.name!, part.name!, rest.name!];
+  const sums: Record<string, number> = {};
+  for (const name of all) {
+    for (const [k, v] of Object.entries(await ledger(name))) {
+      sums[k] = (sums[k] ?? 0) + Number(v);
+    }
   }
+  t.deepEqual(
+    Object.fromEntries(
+      Object.entries(sums).map(([k, v]) => [k, Math.abs(v).toFixed(2)])
+    ),
+    Object.fromEntries(Object.keys(sums).map((k) => [k, '0.00'])),
+    'invoice and both credit notes net to 0 on every account'
+  );
   t.end();
 });

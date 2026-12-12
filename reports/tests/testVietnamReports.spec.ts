@@ -468,9 +468,10 @@ test('VAT list, purchases: totals = 1331 movement; cancelled left out', async (t
 });
 
 test('VAT list: an invoice-level discount is spread over the rates by base', async (t) => {
-  // core-verify r1 §5.1. Before tax it is now refused for Vietnam (r2,
-  // decision 2); after tax it still comes off the total, and the list
-  // spreads it over the rates by base (1 : 3).
+  // core-verify r1 §5.1. Before tax (#122) it is spread into each line's
+  // VAT base; after tax it comes off the total and its tax-exclusive part
+  // off the VAT base. Either way the list's net is the base each rate's VAT
+  // was charged on, spread 1 : 3.
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await settings.setAndSync({
     enableDiscounting: true,
@@ -480,18 +481,24 @@ test('VAT list: an invoice-level discount is spread over the rates by base', asy
     { item: 'Dịch vụ tư vấn', rate: 1000000, quantity: 1, tax: 'VAT-10-OUT' },
     { item: 'Phần mềm', rate: 3000000, quantity: 1, tax: 'VAT-8-OUT' },
   ];
-  try {
-    await invoice('sales', '2026-04-10', 'Khách hàng A', lines, {
-      discountPercent: 10,
-    });
-    t.fail('a discount before tax was accepted');
-  } catch (error) {
-    t.equal(
-      (error as { code?: string }).code,
-      'VN_INVOICE_DISCOUNT_BEFORE_TAX',
-      'before tax: refused'
-    );
-  }
+  const before = await invoice('sales', '2026-04-10', 'Khách hàng A', lines, {
+    discountPercent: 10,
+  });
+  const beforeList = await getVatInvoiceList(fyo, {
+    fromDate: '2026-04-01',
+    toDate: '2026-04-30',
+    kind: 'sales',
+  });
+  t.deepEqual(
+    beforeList.rows
+      .filter((r) => r.invoice === before.name)
+      .map((r) => [r.rate, r.net, r.vat]),
+    [
+      ['10', '900000', '90000'],
+      ['8', '2700000', '216000'],
+    ],
+    'before tax (#122): VAT on 900,000 and 2,700,000, listed so'
+  );
 
   const inv = await invoice('sales', '2026-04-10', 'Khách hàng A', lines, {
     discountPercent: 10,
@@ -506,10 +513,10 @@ test('VAT list: an invoice-level discount is spread over the rates by base', asy
   t.deepEqual(
     mine.map((r) => [r.rate, r.vat]),
     [
-      ['10', '100000'],
-      ['8', '240000'],
+      ['10', '90000'],
+      ['8', '216000'],
     ],
-    'after tax: VAT as posted, 100,000 and 240,000'
+    'after tax (#122): 10% off 1,100,000 and 3,240,000 holds 100,000 and 300,000 before VAT: VAT 90,000 and 216,000'
   );
   const [net10, net8] = mine.map((r) => fyo.pesa(r.net));
   t.ok(
