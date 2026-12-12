@@ -71,6 +71,13 @@ export function getCOAList(): COAEntry[] {
       pack: 'us-nonprofit',
       optional: true,
     },
+    // #104 P0: the homeowners' or condo association's chart (funds).
+    {
+      countryCode: 'us',
+      name: 'United States - Homeowners or condo association (funds)',
+      pack: 'us-hoa',
+      optional: true,
+    },
     /*  
     { countryCode: 'th', name: 'Thailand - Chart of Accounts' },
     { countryCode: 'us', name: 'United States - Chart of Accounts' },

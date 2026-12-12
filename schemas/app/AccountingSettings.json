@@ -270,7 +270,7 @@
       "fieldtype": "Data",
       "readOnly": true,
       "hidden": true,
-      "description": "#107/#98: the organization's type, set at setup and changed only by an approver (POST /api/approvals/settings). Vietnam: tt133, tt99, micro, household, cooperative; the United States: sole-proprietor, partnership, s-corp, c-corp, nonprofit; other countries: empty. It decides the chart."
+      "description": "#107/#98: the organization's type, set at setup and changed only by an approver (POST /api/approvals/settings). Vietnam: tt133, tt99, micro, household, cooperative; the United States: sole-proprietor, partnership, s-corp, c-corp, nonprofit, hoa (issue 104); other countries: empty. It decides the chart."
     },
     {
       "fieldname": "setupComplete",

@@ -499,7 +499,7 @@ export class Payment extends Transactional {
     return taxArr;
   }
 
-  async getPosting() {
+  async buildPosting() {
     /**
      * account        : From Account
      * paymentAccount : To Account

@@ -50,6 +50,8 @@ const PACK_MISMATCHES: Record<string, number> = {
   'vn-tt99': 0,
   // #89: the US nonprofit chart (its own file, by pack id).
   'us-nonprofit': 0,
+  // #104 P0: the homeowners' association chart, typed as it ships.
+  'us-hoa': 0,
 };
 let seq = 0;
 const who = { agentId: 'roots-agent', reason: 'account type roots' };

@@ -62,6 +62,7 @@ import { TillSession } from './inventory/Point of Sale/TillSession';
 import { RecurringTemplate } from './baseModels/RecurringTemplate/RecurringTemplate';
 import { Budget } from './baseModels/Budget/Budget';
 import { CostCenter } from './baseModels/CostCenter/CostCenter';
+import { Fund } from './fund/Fund';
 import { DonorRestriction } from './baseModels/DonorRestriction/DonorRestriction';
 import { Project } from './baseModels/Project/Project';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
@@ -138,6 +139,7 @@ export const models = {
   RecurringTemplate,
   Budget,
   CostCenter,
+  Fund,
   DonorRestriction,
   Project,
   POSClosingShift,

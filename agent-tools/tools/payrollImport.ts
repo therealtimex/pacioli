@@ -611,7 +611,9 @@ async function usPreset(
   const a = made.accounts;
   const given =
     input.payrollTaxExpenseAccount ??
-    (a.chart === 'standard' ? a.taxExpense[0] : undefined);
+    // #104 P0: a chart with one payroll tax expense (Standard, the
+    // homeowners' association's) takes it; the nonprofit's has three.
+    (a.taxExpense.length === 1 ? a.taxExpense[0] : undefined);
   if (!given)
     throw fieldError(
       'payrollTaxExpenseAccount',

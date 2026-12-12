@@ -19,6 +19,7 @@ import {
 import { QueryFilter } from 'utils/db/types';
 import { AccountRootType, AccountRootTypeEnum, AccountType } from './types';
 import { assertDefaultCostCenter } from '../CostCenter/dimensions';
+import { accountFunds, listFunds, OPERATING } from 'models/fund/funds';
 
 export class Account extends Doc {
   rootType?: AccountRootType;
@@ -68,6 +69,7 @@ export class Account extends Doc {
     await assertDefaultCostCenter(this);
     await this.validateAccountNumber();
     await this.validateCurrencyChange();
+    await this.validateFundChange();
     // Pacioli (#48): a label never names another account, ignoring case,
     // and (verifier-2 r45) a new account's name is never another's label.
     const problem =
@@ -130,6 +132,57 @@ export class Account extends Doc {
         t`The currency of ${this.name} cannot change: it has ledger entries.`
       );
     }
+  }
+
+  /**
+   * Pacioli (#104 P1, FUND_CHANGE_REFUSED): on a homeowners' association's
+   * chart, an account's fund (its own, or its group's when it has none)
+   * can't change once it, or an account under it, has posted rows: those
+   * rows stay in the fund they balanced in. A move to another group is a
+   * change too when the group is another fund's.
+   */
+  async validateFundChange() {
+    if (this.notInserted || !this.name) return;
+    const funds = await listFunds(this.fyo);
+    const operating = funds.find((f) => f.kind === OPERATING);
+    if (!operating) return;
+    const before = await accountFunds(this.fyo, operating.name);
+    const own = (this.fund as string) || null;
+    const parent = (this.parentAccount as string) || null;
+    const after =
+      own ?? (parent ? before.get(parent) : undefined) ?? operating.name;
+    const was = before.get(this.name) ?? operating.name;
+    if (after === was) return;
+    const tree = (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'parentAccount'],
+    })) as { name: string; parentAccount: string | null }[];
+    const under = new Set<string>([this.name]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const r of tree)
+        if (
+          r.parentAccount &&
+          under.has(r.parentAccount) &&
+          !under.has(r.name)
+        ) {
+          under.add(r.name);
+          grew = true;
+        }
+    }
+    const [row] = (await this.fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['account'],
+        filters: { account: ['in', [...under]] },
+        limit: 1,
+      }
+    )) as { account: string }[];
+    if (row)
+      throw new ValidationError(
+        t`${this.name} can't move from the ${was} to the ${after}: ${
+          row.account === this.name ? 'it has' : `${row.account}, under it, has`
+        } posted rows, which stay in the ${was}. Add a new account in the ${after} instead.`
+      );
   }
 
   /** Pacioli (Spike 04): an account number (code) is unique when set. */

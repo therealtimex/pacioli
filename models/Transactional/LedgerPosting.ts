@@ -286,6 +286,30 @@ export class LedgerPosting {
     return map[key];
   }
 
+  /**
+   * #104 P1 (models/fund/funds.ts balanceFunds): a row that balances a
+   * posting within each fund. Its own row, never merged with a line on the
+   * same account; no party (core-dev-2's M2: else it would count in the
+   * document's party's balance) and no dimension.
+   */
+  addFundRow(account: string, type: TransactionType, amount: Money) {
+    const row = this.fyo.doc.getNewDoc(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        account,
+        party: '',
+        date: this.timezoneDateTimeAdjuster(this.refDoc.date as string | Date),
+        referenceType: this.refDoc.schemaName,
+        referenceName: this.refDoc.name!,
+        reverted: this.reverted,
+        debit: type === 'debit' ? amount : this.fyo.pesa(0),
+        credit: type === 'credit' ? amount : this.fyo.pesa(0),
+      },
+      false
+    ) as AccountingLedgerEntry;
+    this.entries.push(row);
+  }
+
   _rootTypes = new Map<string, string>();
 
   /**

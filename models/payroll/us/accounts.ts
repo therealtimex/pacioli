@@ -22,7 +22,13 @@
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
-import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
+import {
+  reportingPack,
+  ReportingPack,
+  US_HOA,
+  US_NONPROFIT,
+  usNumberedPack,
+} from 'models/statements/packWords';
 
 /**
  * core r102 (the lead's decision on agent r185 round 2, 2026-12-10): the US
@@ -56,7 +62,7 @@ export class PayrollAccountsError extends Error {
 }
 
 export interface UsPayrollAccounts {
-  chart: 'standard' | 'us-nonprofit';
+  chart: 'standard' | 'us-nonprofit' | 'us-hoa';
   /** The net-pay payable (it exists in both charts). */
   payable: string;
   fitWithheld: string;
@@ -69,7 +75,10 @@ export interface UsPayrollAccounts {
   suta: Record<string, string>;
   stateWithheld: Record<string, string>;
   localWithheld: Record<string, string>;
-  /** Standard: one; nonprofit: program, administrative, fundraising. */
+  /**
+   * Standard and the homeowners' association (#104): one; nonprofit:
+   * program, administrative, fundraising.
+   */
   taxExpense: string[];
 }
 
@@ -115,7 +124,8 @@ async function accountRows(fyo: Fyo): Promise<Row[]> {
  * Makes the US payroll accounts the company lacks, for `states` (two
  * capital letters, e.g. CA) and `localities` (a code such as NYC), and
  * returns them by role. Refused for a company that isn't in the US, or
- * whose chart is neither the Standard chart nor the US nonprofit chart.
+ * whose chart is none of the Standard chart, the US nonprofit chart and
+ * the homeowners' association chart (#104).
  */
 export async function ensureUsPayrollAccounts(
   fyo: Fyo,
@@ -141,12 +151,12 @@ export async function ensureUsPayrollAccounts(
       "US payroll accounts are for a company in the United States; this company isn't. Nothing was made."
     );
 
-  const nonprofit = (await reportingPack(fyo)) === US_NONPROFIT;
+  const pack = await reportingPack(fyo);
   return withDbTransaction(fyo, async () => {
     const rows = await accountRows(fyo);
     const byName = new Map(rows.map((r) => [r.name, r]));
-    return nonprofit
-      ? ensureNonprofit(fyo, rows, byName, states, localities)
+    return usNumberedPack(pack)
+      ? ensureNumbered(fyo, rows, byName, states, localities, pack)
       : ensureStandard(fyo, byName, states, localities);
   });
 }
@@ -279,20 +289,31 @@ async function ensureStandard(
   return { ...out, accounts };
 }
 
-async function ensureNonprofit(
+/**
+ * The payroll accounts of a chart numbered as the US nonprofit chart is
+ * (22xx liabilities). The nonprofit's: no FUTA (a 501(c)(3)), and payroll
+ * taxes by function (5110, 6110, 7110). #104 P0, the homeowners'
+ * association's: FUTA on 2290 (an association owes it), and one payroll
+ * tax expense, 6110 under its operating expenses (6000).
+ */
+async function ensureNumbered(
   fyo: Fyo,
   rows: Row[],
   byName: Map<string, Row>,
   states: string[],
-  localities: string[]
+  localities: string[],
+  pack: ReportingPack
 ): Promise<EnsureResult> {
+  const hoa = pack === US_HOA;
   const num = (n: string) => rows.find((r) => r.accountNumber === n);
   const payable = num('2200');
-  const groups = ['5000', '6000', '7000'].map(num);
+  const groups = (hoa ? ['6000'] : ['5000', '6000', '7000']).map(num);
   if (!payable?.parentAccount || groups.some((g) => !g || !g.isGroup))
     throw new PayrollAccountsError(
       'CHART_UNKNOWN',
-      'The US nonprofit chart here lacks 2200 (payroll liabilities) or a function group (5000, 6000, 7000). Nothing was made.'
+      hoa
+        ? "The US homeowners' association chart here lacks 2200 (payroll liabilities) or 6000 (operating expenses). Nothing was made."
+        : 'The US nonprofit chart here lacks 2200 (payroll liabilities) or a function group (5000, 6000, 7000). Nothing was made.'
     );
   const liabilities = payable.parentAccount;
   const out = { created: [] as string[], clashes: [] as PayrollAccountClash[] };
@@ -346,14 +367,14 @@ async function ensureNonprofit(
     })) ?? n(number, label);
 
   const accounts: UsPayrollAccounts = {
-    chart: 'us-nonprofit',
+    chart: hoa ? 'us-hoa' : 'us-nonprofit',
     payable: payable.name,
     fitWithheld: await leaf('2210', 'Federal income tax withheld'),
     ssEmployee: await leaf('2220', 'Social Security payable - employee'),
     ssEmployer: await leaf('2230', 'Social Security payable - employer'),
     medicareEmployee: await leaf('2240', 'Medicare payable - employee'),
     medicareEmployer: await leaf('2250', 'Medicare payable - employer'),
-    futa: null,
+    futa: hoa ? await leaf('2290', 'FUTA payable') : null,
     suta: await perPlace('2260', 'State unemployment payable', states),
     stateWithheld: await perPlace('2270', 'State income tax withheld', states),
     localWithheld: await perPlace(
@@ -361,18 +382,24 @@ async function ensureNonprofit(
       'Local income tax withheld',
       localities
     ),
-    taxExpense: [
-      await expense('5110', 'Program payroll taxes', groups[0]!.name),
-      await expense('6110', 'Administrative payroll taxes', groups[1]!.name),
-      await expense('7110', 'Fundraising payroll taxes', groups[2]!.name),
-    ],
+    taxExpense: hoa
+      ? [await expense('6110', 'Payroll taxes', groups[0]!.name)]
+      : [
+          await expense('5110', 'Program payroll taxes', groups[0]!.name),
+          await expense(
+            '6110',
+            'Administrative payroll taxes',
+            groups[1]!.name
+          ),
+          await expense('7110', 'Fundraising payroll taxes', groups[2]!.name),
+        ],
   };
   return { ...out, accounts };
 }
 
 /** The payroll accounts a company has, by role; read only (nothing made). */
 export interface FoundPayrollAccounts {
-  chart: 'standard' | 'us-nonprofit';
+  chart: 'standard' | 'us-nonprofit' | 'us-hoa';
   fitWithheld: string | null;
   ssEmployee: string | null;
   ssEmployer: string | null;
@@ -412,20 +439,22 @@ export async function usPayrollAccountsOf(
     }
     return res;
   };
-  if ((await reportingPack(fyo)) === US_NONPROFIT) {
+  const pack = await reportingPack(fyo);
+  if (usNumberedPack(pack)) {
     const num = (n: string) => rows.find((r) => r.accountNumber === n);
     const group = (n: string) => {
       const g = num(n);
       return g?.isGroup ? g.name : undefined;
     };
     return {
-      chart: 'us-nonprofit',
+      chart: pack === US_HOA ? 'us-hoa' : 'us-nonprofit',
       fitWithheld: leafOk(num('2210')),
       ssEmployee: leafOk(num('2220')),
       ssEmployer: leafOk(num('2230')),
       medicareEmployee: leafOk(num('2240')),
       medicareEmployer: leafOk(num('2250')),
-      futa: null,
+      // #104 P0: an association owes FUTA; a 501(c)(3) doesn't.
+      futa: pack === US_HOA ? leafOk(num('2290')) : null,
       suta: childrenOf(group('2260'), 'State unemployment payable'),
       stateWithheld: childrenOf(group('2270'), 'State income tax withheld'),
       localWithheld: childrenOf(group('2280'), 'Local income tax withheld'),

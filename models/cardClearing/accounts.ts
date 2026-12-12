@@ -53,6 +53,7 @@ export type CardClearingChart =
   | 'vn-tt99'
   | 'vn-tt133'
   | 'us-nonprofit'
+  | 'us-hoa'
   | 'standard';
 
 export type CardClearingCode =
@@ -154,7 +155,9 @@ async function plan(fyo: Fyo, rows: Row[]): Promise<ChartPlan> {
       // Q-74-1: 6421 (selling); 635 is the other.
       fees: { use: '6421' },
     };
-  if (country === 'us' && type === 'nonprofit') {
+  // #104 P0: the homeowners' association chart is numbered as the
+  // nonprofit's here (1000 cash, 6200 Professional fees).
+  if (country === 'us' && (type === 'nonprofit' || type === 'hoa')) {
     const professional = rows.find((r) => r.accountNumber === '6200');
     const parent = professional?.parentAccount
       ? rows.find((r) => r.name === professional.parentAccount)
@@ -162,10 +165,12 @@ async function plan(fyo: Fyo, rows: Row[]): Promise<ChartPlan> {
     if (!parent?.accountNumber && !parent?.name)
       throw new CardClearingError(
         'CHART_UNKNOWN',
-        "Card clearing needs the US nonprofit chart's 6200 Professional fees to place 6210 Merchant fees beside it, and this company has no 6200. Nothing was made."
+        `Card clearing needs the US ${
+          type === 'hoa' ? "homeowners' association" : 'nonprofit'
+        } chart's 6200 Professional fees to place 6210 Merchant fees beside it, and this company has no 6200. Nothing was made.`
       );
     return {
-      chart: 'us-nonprofit',
+      chart: type === 'hoa' ? 'us-hoa' : 'us-nonprofit',
       clearing: { code: '1030', label: 'Card clearing', parent: '1000' },
       fees: {
         code: '6210',

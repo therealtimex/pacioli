@@ -56,6 +56,8 @@ process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
 
 const VN_CHART = 'Vietnam - Hệ thống tài khoản TT133';
 const US_NONPROFIT_CHART = 'United States - Nonprofit (net assets)';
+// #104 P0: the homeowners' or condo association's own chart.
+const US_HOA_CHART = 'United States - Homeowners or condo association (funds)';
 const STANDARD = 'Standard Chart of Accounts';
 
 const VN_TYPES = ['tt133', 'tt99', 'micro', 'household', 'cooperative'];
@@ -64,6 +66,7 @@ const US_TYPES = [
   'partnership',
   's-corp',
   'c-corp',
+  'hoa',
   'nonprofit',
   // #105-1: the private foundation, on the nonprofit chart, shared.
   'private-foundation',
@@ -83,6 +86,8 @@ const WITH_PACK: Record<string, string> = {
   micro: VN_CHART,
   // #112 (task 112): the household keeps TT133's chart underneath, hidden.
   household: VN_CHART,
+  // #104 P0; before nonprofit, which the pack check below takes as the last.
+  hoa: US_HOA_CHART,
   nonprofit: US_NONPROFIT_CHART,
   // #105-1: the private foundation shares the nonprofit chart.
   'private-foundation': US_NONPROFIT_CHART,
