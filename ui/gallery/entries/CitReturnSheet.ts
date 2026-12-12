@@ -7,6 +7,10 @@ import {
   CIT_RETURN_LOSS,
   CIT_RETURN_PAYABLE,
   CIT_RETURN_STATED,
+  INTEREST_CAP_BASE_ZERO,
+  INTEREST_CAP_OVER,
+  INTEREST_CAP_PROMPT,
+  INTEREST_CAP_WITHIN,
 } from '../sample/citReturn';
 
 const sheet = (ret: CitReturn) => h(CitReturnSheet, { ret });
@@ -29,7 +33,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'CitReturnSheet.vue',
   about:
-    'Vietnam’s annual corporate income tax return 03/TNDN, a preview (issue 109): what is left to pay, the indicators the books fill with their Vietnamese labels, the non-deductible accounts in [B4] and the payments in [G2], the 80% paid during the year, the lines and appendices the books don’t fill, and what to look at.',
+    'Vietnam’s annual corporate income tax return 03/TNDN, a preview (issue 109): what is left to pay, the indicators the books fill with their Vietnamese labels, the non-deductible accounts in [B4] and the payments in [G2], the interest cap for a company with related parties (issue 111), the 80% paid during the year, the lines and appendices the books don’t fill, and what to look at.',
   states: [
     {
       id: 'default',
@@ -62,6 +66,35 @@ export default defineEntry({
       kind: 'long',
       label: 'A long, unbroken payment name and a large profit (they wrap)',
       render: () => sheet(LONG),
+    },
+    {
+      id: 'cap-prompt',
+      kind: 'other',
+      label:
+        'Related parties: the interest cap waits for loan-interest accounts',
+      render: () =>
+        sheet({ ...CIT_RETURN_PAYABLE, interestCap: INTEREST_CAP_PROMPT }),
+    },
+    {
+      id: 'cap-over',
+      kind: 'other',
+      label: 'The interest cap: 17.1m over, carried forward',
+      render: () =>
+        sheet({ ...CIT_RETURN_PAYABLE, interestCap: INTEREST_CAP_OVER }),
+    },
+    {
+      id: 'cap-base-zero',
+      kind: 'other',
+      label: 'The interest cap: a loss year, base below 0, no income ticked',
+      render: () =>
+        sheet({ ...CIT_RETURN_LOSS, interestCap: INTEREST_CAP_BASE_ZERO }),
+    },
+    {
+      id: 'cap-within',
+      kind: 'other',
+      label: 'The interest cap: within it',
+      render: () =>
+        sheet({ ...CIT_RETURN_PAYABLE, interestCap: INTEREST_CAP_WITHIN }),
     },
   ],
   notApplicable: {
