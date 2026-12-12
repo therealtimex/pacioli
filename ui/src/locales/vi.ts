@@ -2729,7 +2729,6 @@ export default language({
     'citReturn.cap.over': 'Theo quy định, {over} vượt mức trần không được trừ trong năm nay và được chuyển sang các kỳ sau, liên tục không quá 5 năm. Tờ khai ở trên vẫn đang trừ khoản này: ghi vào chỉ tiêu nào trên 03/TNDN là do kế toán của bạn quyết định.',
     'citReturn.cap.baseZero': 'Cơ sở bằng 0 hoặc âm nên mức trần bằng 0. Hãy hỏi kế toán của bạn về cách áp dụng khoản 3 Điều 16.',
     'citReturn.cap.within': 'Chi phí lãi vay thuần năm nay nằm trong mức trần.',
-    'citReturn.cap.exchangeLeftOut.one': 'Chênh lệch tỷ giá do Pacioli ghi sổ khi thanh toán và đánh giá lại ({count} bút toán) được loại ra vì không phải lãi vay. Riêng chênh lệch tỷ giá của khoản vay bằng ngoại tệ có thể được tính là lãi vay: hãy hỏi kế toán của bạn.',
     'citReturn.cap.exchangeLeftOut.other': 'Chênh lệch tỷ giá do Pacioli ghi sổ khi thanh toán và đánh giá lại ({count} bút toán) được loại ra vì không phải lãi vay. Riêng chênh lệch tỷ giá của khoản vay bằng ngoại tệ có thể được tính là lãi vay: hãy hỏi kế toán của bạn.',
     'citReturn.refused.formNotVerified': 'Năm {year} trước năm 2026: quyết toán năm đó dùng mẫu cũ mà Pacioli chưa đối chiếu, nên ở đây không có 03/TNDN cho năm đó.',
     'citReturn.chooseYear': 'Chọn một năm từ {first}',
