@@ -674,7 +674,7 @@ export const updateTaxTemplateTool: WriteTool = {
       throw fieldError(
         'template',
         sgPackTemplate(fyo, name, before.details)
-          ? `${name} is one of the Singapore GST codes, as setup makes it. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can't be changed. To use another rate or account, make a new template with another name. Nothing was changed.`
+          ? `${name} is one of the Singapore GST codes, kept as setup makes it: ${before.details[0].account} at ${before.details[0].rate}%. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can't be changed. To use another rate or account, make a new template with another name. Nothing was changed.`
           : `"${name}" is a Vietnam VAT template: its rate and side are read from its name, so it is not changed; make a new template with another name`,
         'VALIDATION_ERROR',
         { taxCode: 'RESERVED_NAME' }

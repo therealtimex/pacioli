@@ -379,7 +379,7 @@ test('the pack\'s ten templates are kept: no new template takes one\'s name, and
   );
   t.equal(
     changed.message,
-    'template: SR is one of the Singapore GST codes, as setup makes it. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can\'t be changed. To use another rate or account, make a new template with another name. Nothing was changed.'
+    'template: SR is one of the Singapore GST codes, kept as setup makes it: GST-Output at 9%. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can\'t be changed. To use another rate or account, make a new template with another name. Nothing was changed.'
   );
   t.ok(
     await write('create_tax_template', {
@@ -441,6 +441,25 @@ test('a Singapore file without the pack\'s templates may make the codes itself (
       [changed.changed, changed.reserved],
       [true, true],
       'changed like any template, to the pack\'s shape, and kept from then on'
+    );
+
+    // Not the pack's shape either (verifier S4-7): a second row, or a
+    // payment account. The owner's own, and changed like any template.
+    const zr = await call('create_tax_template', {
+      name: 'ZR',
+      details: [
+        { account: 'GST-Output', rate: '0' },
+        { account: 'GST-Input', rate: '0' },
+      ],
+    });
+    const os = await call('create_tax_template', {
+      name: 'OS',
+      details: [{ account: 'GST-Output', rate: '0', paymentAccount: 'GST-Input' }],
+    });
+    t.deepEqual(
+      [zr.reserved, os.reserved],
+      [false, false],
+      'a second row, or a payment account: the owner\'s own'
     );
   } catch (err) {
     t.fail(`setup or a call failed: ${String(err)}`);
