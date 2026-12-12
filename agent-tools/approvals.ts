@@ -110,6 +110,8 @@ import {
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
 import { restrictionReleaseFacts } from './restrictionRelease';
+import { fundTransferFacts } from 'models/fund/reserve';
+import type { FundTransfer } from 'models/fund/reserve';
 import type { RestrictionReleaseFacts } from './restrictionRelease';
 
 export const AGENT_APPROVAL = 'AgentApproval';
@@ -1160,6 +1162,9 @@ export async function describeApproval(
   let closingStale: ClosingStale | null = null;
   // core2 r169 (#90 P5): what a release does, for its card (the page only).
   let restrictionRelease: RestrictionReleaseFacts | null = null;
+  // #104 P2 (core-dev-2): a transfer between an association's funds, for
+  // its card (Product/UX words-104 W4).
+  let fundTransfer: FundTransfer | null = null;
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
   const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
@@ -1201,6 +1206,8 @@ export async function describeApproval(
       closingStale = await closeUnitStaleness(fyo, doc, a.status);
     if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
+    if (a.schemaName === ModelNameEnum.JournalEntry)
+      fundTransfer = await fundTransferFacts(fyo, doc);
   }
 
   const token = approverToken();
@@ -1296,6 +1303,7 @@ export async function describeApproval(
     // core r125 (#118): why posting would refuse this close; only then.
     ...(closingStale ? { closingStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
+    ...(fundTransfer ? { fundTransfer } : {}),
     unused,
     // #114 round 2 (D): only for an invoice issued as an e-invoice (signed
     // or now), so every other approval reads as before. `signed` is the

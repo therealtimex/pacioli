@@ -4667,6 +4667,9 @@ export default language({
     'dims.refused.projectDisabled': 'Dự án này đã bị tắt.',
     'dims.refused.balanceSheet':
       'Trung tâm chi phí hoặc dự án chỉ dùng cho dòng doanh thu hoặc chi phí; tài khoản của dòng này không phải.',
+    // issue 104 P2 (core2 r178): COMPONENT_REQUIRED, at the line's Component.
+    'dims.refused.componentRequired':
+      'Dòng này chi từ quỹ dự phòng, nên phải chọn hạng mục, ví dụ “Thay mái”. Hãy chọn ở ô Hạng mục, hoặc tạo hạng mục mới.',
     'dims.refused.inUse':
       'Trung tâm chi phí hoặc dự án này đang được dùng, nên không thể thay đổi theo cách đó.',
     'dims.refused.unknown': 'Không có trung tâm chi phí này.',

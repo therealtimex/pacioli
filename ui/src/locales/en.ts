@@ -4737,6 +4737,9 @@ export default language({
     'dims.refused.projectDisabled': 'That project is disabled.',
     'dims.refused.balanceSheet':
       'A cost centre or project goes only on an income or expense line; this line’s account is neither.',
+    // issue 104 P2 (core2 r178): COMPONENT_REQUIRED, at the line's Component.
+    'dims.refused.componentRequired':
+      'This line spends from the reserve fund, so it must name its component, such as “Roof replacement”. Choose it in Component, or create one.',
     'dims.refused.inUse':
       'That cost centre or project is in use, so it can’t be changed that way.',
     'dims.refused.unknown': 'There is no such cost centre.',

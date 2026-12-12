@@ -31,6 +31,11 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import {
+  componentRequiredSentence,
+  fundContext,
+  spendsWithoutComponent,
+} from 'models/fund/reserve';
 
 /**
  * A refused cost centre or project. A line's refusal (#42, lead r75) also
@@ -291,6 +296,32 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
     doc.schemaName === ModelNameEnum.JournalEntry ? 'accounts' : 'items';
   const rows = ((doc as unknown as Record<string, unknown>)[table] ??
     []) as Doc[];
+  // #104 P2 (core-dev-2): on the homeowners' association pack, spending
+  // from the reserve names its component (a project): COMPONENT_REQUIRED.
+  // The year-end close moves each account's balance, not a spending, so
+  // it names none.
+  if (
+    (doc.schemaName === ModelNameEnum.JournalEntry ||
+      doc.schemaName === ModelNameEnum.PurchaseInvoice) &&
+    doc.entryType !== 'Closing Entry' &&
+    rows.length &&
+    (await isDraftOrSubmitting(doc))
+  ) {
+    const ctx = await fundContext(fyo);
+    const miss = ctx
+      ? spendsWithoutComponent(
+          ctx,
+          rows.map((r) => ({ account: r.account, project: r.project }))
+        )
+      : null;
+    if (miss) {
+      throw new DimensionError(
+        'COMPONENT_REQUIRED',
+        componentRequiredSentence(miss.line, miss.account, miss.fund),
+        { table, line: miss.line, field: 'project' }
+      );
+    }
+  }
   if (!rows.some((r) => r.costCenter || r.project)) {
     return;
   }

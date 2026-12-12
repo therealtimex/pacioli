@@ -1,4 +1,8 @@
 import {
+  draftFundTransferTool,
+  listReserveComponentsTool,
+} from './tools/funds';
+import {
   cancelDocument,
   createDraftPurchaseInvoice,
   createDraftSalesInvoice,
@@ -383,6 +387,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDonorRestrictionTool,
     updateDonorRestrictionTool,
     createDraftRestrictionReleaseTool,
+    // #104 P2: an association's reserve.
+    draftFundTransferTool,
+    listReserveComponentsTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
