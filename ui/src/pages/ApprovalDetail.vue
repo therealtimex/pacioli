@@ -717,7 +717,6 @@ usePageTitle(() =>
 
         <!-- r36: what it posts, as signed; checked against the draft now. -->
         <div class="space-y-4" data-test="review-posts">
-          <SignedPosting :approval="approval" />
           <p v-if="distributionYear" data-test="distribution-link">
             <router-link
               class="link"
@@ -730,6 +729,7 @@ usePageTitle(() =>
               }}</router-link
             >
           </p>
+          <SignedPosting :approval="approval" />
           <!-- issue 101 part 3 (Product/UX r203b S3-2): a shareholder
                distribution's checks, under the ledger rows. -->
           <DistributionChecks

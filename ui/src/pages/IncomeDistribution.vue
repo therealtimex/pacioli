@@ -551,22 +551,26 @@ const capBasis = (m: Member) =>
                   </td>
                   <td class="py-1 pr-3 text-right tnum">
                     {{ money(membersAll.byCapital) }}
-                    <span
-                      class="block text-xs font-normal text-text-muted"
-                      data-test="dist-by-capital-parts"
-                      >{{
-                        t('dist.byCapitalParts', {
-                          members: money(d.fromMembersByCapital),
-                          others: money(d.fromOthersByCapital),
-                        })
-                      }}</span
-                    >
                   </td>
                   <td
                     class="py-1 text-right tnum"
                     data-test="dist-members-total"
                   >
                     {{ money(membersAll.total) }}
+                  </td>
+                </tr>
+                <tr>
+                  <td
+                    colspan="4"
+                    class="pb-1 text-right text-xs text-text-muted"
+                    data-test="dist-by-capital-parts"
+                  >
+                    {{
+                      t('dist.byCapitalParts', {
+                        members: money(d.fromMembersByCapital),
+                        others: money(d.fromOthersByCapital),
+                      })
+                    }}
                   </td>
                 </tr>
               </tfoot>
