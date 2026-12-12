@@ -19,6 +19,8 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { TAX_RETURN_PREVIEW_NOTE } from '../tools/pitReturn';
 import { g2SchemaName } from '../tools/citReturn';
+import { interestCapBlock } from '../tools/interestCap';
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -494,6 +496,158 @@ test('get_cit_return: a fiscal year not starting 1 January is refused', async (t
   t.equal(e?.details?.reason, 'CIT_RETURN_CALENDAR_YEAR_ONLY', e?.message);
   await s.setAndSync({ fiscalYearStart: before } as never);
   t.ok(await run('get_cit_return', { year: 2026 }), 'restored: answered');
+});
+
+test('core2 r184 (#111 P3): the related-party interest cap, a block beside the form', async (t) => {
+  const plain = await run('get_cit_return', { year: 2026 });
+  t.equal(plain.interestCap, undefined, 'no related party: no block');
+  const formBefore = ind(plain);
+
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Công ty mẹ (mẫu)',
+      role: 'Both',
+      relatedParty: 'a',
+    })
+    .sync();
+  const ask = await run('get_cit_return', { year: 2026 });
+  t.deepEqual(
+    [ask.interestCap?.title, ask.interestCap?.prompt, ask.interestCap?.rows],
+    [
+      'Interest cap (Decree 255/2026, Art. 16(3))',
+      'Tick the accounts that hold loan interest above to see the cap.',
+      undefined,
+    ],
+    'a related party, no interest accounts named: the prompt'
+  );
+
+  // The year's loan interest, deposit interest and depreciation; 515-05
+  // (exchange gains, the fixture's) stays out of the netting.
+  await createSubAccount(fyo, {
+    parent: '635',
+    code: '635-07',
+    name: 'Lãi vay (thử nghiệm)',
+  });
+  await createSubAccount(fyo, {
+    parent: '515',
+    code: '515-07',
+    name: 'Lãi tiền gửi (thử nghiệm)',
+  });
+  t.equal(
+    await post([
+      await pair('2026-08-31', '635-07', BANK, '300000000'),
+      await pair('2026-09-30', BANK, '515-07', '20000000'),
+      await pair('2026-10-31', BANK, '515-05', '40000000'),
+      await pair('2026-12-31', '64227', '2141', '50000000'),
+    ]),
+    4
+  );
+  const out = await run('get_cit_return', {
+    year: 2026,
+    interestAccounts: ['635-07'],
+  });
+  const rows = Object.fromEntries(
+    (out.interestCap.rows as Any[]).map((r: Any) => [r.id, r.value])
+  );
+  t.deepEqual(
+    [
+      rows.interestExpense,
+      rows.interestIncome,
+      rows.netInterest,
+      rows.depreciation,
+    ],
+    ['300000000.00', '0.00', '300000000.00', '50000000.00'],
+    'no income netted until interestIncomeAccounts is named'
+  );
+  const netted = await run('get_cit_return', {
+    year: 2026,
+    interestAccounts: ['635-07'],
+    interestIncomeAccounts: ['515-07'],
+  });
+  const r2 = Object.fromEntries(
+    (netted.interestCap.rows as Any[]).map((r: Any) => [r.id, r.value])
+  );
+  // Whole đồng, written with .00.
+  const n = (v: string) => BigInt(v.replace(/\.00$/, ''));
+  t.equal(r2.netInterest, '280000000.00', '300m less the 20m deposit interest');
+  t.equal(
+    n(r2.base),
+    n(r2.profit) + n(r2.netInterest) + n(r2.depreciation),
+    'the base: profit + net interest + depreciation'
+  );
+  t.equal(n(r2.cap), (n(r2.base) * 3n) / 10n, 'the cap: 30% of the base');
+  const over =
+    n(r2.netInterest) > n(r2.cap) ? n(r2.netInterest) - n(r2.cap) : 0n;
+  t.equal(n(r2.over), over);
+  t.equal(netted.interestCap.over, r2.over);
+  t.deepEqual(
+    netted.interestCap.rows.find((r: Any) => r.id === 'interestIncome')
+      .accounts,
+    ['515-07'],
+    'the row names the accounts it read (not 515-05, the exchange gains)'
+  );
+  t.deepEqual(
+    [r2.base, r2.cap, r2.over],
+    ['440000000.00', '132000000.00', '148000000.00'],
+    'net 280m against a cap of 30% of 440m'
+  );
+  t.equal(
+    netted.interestCap.note,
+    "By law, the 148000000.00 over the cap isn't deductible this year; it can be carried forward for up to 5 years. The form above still deducts it: where it goes on 03/TNDN is for your accountant."
+  );
+  const within = await interestCapBlock(fyo, {
+    tb: [{ accountNumber: '635-07', debit: '100000000', credit: '0' }],
+    profit: 2000000000n * 10n ** 12n,
+    interestAccounts: ['635-07'],
+  });
+  t.deepEqual(
+    [within!.over, within!.note],
+    ['0.00', "This year's net interest expense is within the cap."]
+  );
+  t.equal(netted.interestCap.formUnchanged, true);
+  const formAfter = ind(netted);
+  t.equal(
+    formAfter.B4,
+    formBefore.B4,
+    'no figure on the form moves (B4 as before)'
+  );
+
+  const wrong = await refusal('get_cit_return', {
+    year: 2026,
+    interestAccounts: ['64227'],
+  });
+  t.deepEqual(
+    [wrong?.code, wrong?.details?.field],
+    ['VALIDATION_ERROR', 'interestAccounts[0]'],
+    String(wrong?.message)
+  );
+  t.ok(
+    /isn't under 635.*Name the 635 sub-accounts that hold loan interest\./.test(
+      String(wrong?.message)
+    )
+  );
+
+  // A loss year's base: 0 or below gives a cap of 0 (the lead's call).
+  const loss = await interestCapBlock(fyo, {
+    tb: [
+      { accountNumber: '635', debit: '100000000', credit: '0' },
+      { accountNumber: '2141', debit: '0', credit: '10000000' },
+    ],
+    profit: -500000000n * 10n ** 12n,
+    interestAccounts: ['635'],
+  });
+  const lr = Object.fromEntries(loss!.rows!.map((r) => [r.id, r.value]));
+  t.deepEqual(
+    [lr.base, lr.cap, lr.over],
+    ['-390000000.00', '0.00', '100000000.00'],
+    'base −500m + 100m + 10m: cap 0, all 100m over'
+  );
+  t.ok(
+    loss!.note!.startsWith(
+      'The base is 0 or below, so the cap is 0. Ask your accountant how Art. 16(3) applies.'
+    ),
+    loss!.note
+  );
 });
 
 test('cleanup', async () => {

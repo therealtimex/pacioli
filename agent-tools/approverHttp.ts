@@ -431,13 +431,13 @@ async function handleDonorWrite(
   if (request.action) {
     throw new AgentToolError(
       'NOT_FOUND',
-      `/api/approvals/${request.id}/${request.action} does not exist; POST /api/approvals/${request.id}`
+      `/api/approvals/${String(request.id)}/${request.action} does not exist; POST /api/approvals/${String(request.id)}`
     );
   }
   if (request.method !== 'POST') {
     throw new AgentToolError(
       'METHOD_NOT_ALLOWED',
-      `Use POST /api/approvals/${request.id}`
+      `Use POST /api/approvals/${String(request.id)}`
     );
   }
   if (request.id === CONTRIBUTION_VALUE_ID) {

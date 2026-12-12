@@ -53,6 +53,7 @@ import { storedOrganizationType } from 'models/organizationType';
 import { assertFormForCompany, readStatutoryForm } from './forms';
 import { getTrialBalance } from './trialBalance';
 import { taxMoney as money } from './taxLedger';
+import { hasRelatedParty, interestCapBlock } from './interestCap';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -199,6 +200,21 @@ const citReturn = s.object({
         'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. A code takes its sub-accounts; an account under two codes (811 and 8111) counts once. The chart marks none by itself. 821 (the CIT expense) or a code taking it in is refused: [A1] is the profit before tax, so 821 never reduced it.',
     })
   ),
+  // #111 P3 (core2 r184): the related-party interest cap's accounts.
+  interestAccounts: s.optional(
+    s.array(s.string({ max: 40 }), {
+      max: 50,
+      description:
+        'The 635 sub-accounts that hold loan interest, for the interest cap (#111 P3; Decree 255/2026 Art. 16(3)). A code takes its sub-accounts. A code not under 635 is refused.',
+    })
+  ),
+  interestIncomeAccounts: s.optional(
+    s.array(s.string({ max: 40 }), {
+      max: 50,
+      description:
+        'The 515 sub-accounts that hold interest on deposits and loans, netted against interestAccounts. None named: nothing is netted (515 also holds exchange gains and dividends). A code not under 515 is refused.',
+    })
+  ),
   priorYearInQ1: s.optional(
     s.string({
       max: 40,
@@ -252,7 +268,7 @@ export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
   description:
-    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. Vietnamese VND companies only; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
+    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. #111 P3 (core2 r184): a company with a related party (#111 P2) also gets `interestCap`, the interest cap of Decree 255/2026 Art. 16(3) as a preview block: from `interestAccounts` (635) and `interestIncomeAccounts` (515), B02 line 30 and the year’s 214 credits, the base, the cap (30%; 0 when the base is 0 or below), `over` and a note; until interestAccounts is given, a `prompt`. No figure on the form moves: where the excess goes is the accountant’s. Vietnamese VND companies only; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
   input: citReturn,
   async run(ctx, args: CitReturnArgs) {
     const { fyo } = ctx;
@@ -395,6 +411,31 @@ export const getCitReturnTool: ReadTool = {
       }
     }
 
+    // #111 P3 (core2 r184): the interest cap, a block beside the form; no
+    // figure on the form moves (H-111-2).
+    const interestCap = !(await hasRelatedParty(fyo))
+      ? null
+      : await interestCapBlock(fyo, {
+          tb: (
+            (await getTrialBalance.run(ctx, {
+              bookStartOpening: false,
+              fromDate: from,
+              toDate: to,
+              excludeClosingEntries: true,
+              closingAccounts: ['911'],
+            })) as {
+              accounts: {
+                accountNumber?: unknown;
+                debit?: unknown;
+                credit?: unknown;
+              }[];
+            }
+          ).accounts,
+          profit: line('30'),
+          interestAccounts: args.interestAccounts,
+          interestIncomeAccounts: args.interestIncomeAccounts,
+        });
+
     const b1 = b4;
     const b8 = ZERO;
     const b13 = a1 + b1 - b8;
@@ -492,6 +533,7 @@ export const getCitReturnTool: ReadTool = {
 
     const books = { basis: 'books' };
     return {
+      ...(interestCap ? { interestCap } : {}),
       preview: TAX_RETURN_PREVIEW_NOTE,
       form: '03/TNDN',
       year: y,
