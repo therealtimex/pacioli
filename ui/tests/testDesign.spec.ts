@@ -638,6 +638,8 @@ const PENDING: Record<string, string> = {
   'CardClearingCard.vue': 'issue 74 ui r157 (saves through useApi)',
   // issue 114 (ui r158): the e-invoice template and series, the same way.
   'EInvoiceSettingsCard.vue': 'issue 114 ui r158 (saves through useApi)',
+  // #120 SG5: Singapore's UEN and GST registration number, the same way.
+  'SgIdentifiersCard.vue': '#120 SG5 (saves through useApi)',
 };
 
 /**

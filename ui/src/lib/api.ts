@@ -22,6 +22,7 @@ import type {
   EInvoiceSettings,
   EInvoiceSettingsRequest,
 } from './einvoiceSettings';
+import type { SgIdentifiers, SgIdentifiersRequest } from './sgIdentifiers';
 import type { DonorLetterOut } from './donors';
 import { dispositionName, sourceState } from './sources';
 import type {
@@ -1097,6 +1098,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * template and series, the owner's any time; null clears one.
          */
         einvoice?: { template?: string | null; series?: string | null };
+        /**
+         * issue 120 SG5: a Singapore company's UEN and GST registration number,
+         * the owner's; null clears one.
+         */
+        sgIdentifiers?: {
+          uen?: string | null;
+          gstRegistrationNumber?: string | null;
+        };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1137,6 +1146,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         };
         /** issue 114 (ui r158): what the e-invoice write did. */
         einvoiceRequest?: EInvoiceSettingsRequest;
+        /** issue 120 SG5: what the UEN and GST number write did. */
+        sgIdentifiersRequest?: SgIdentifiersRequest;
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */
@@ -1452,6 +1463,12 @@ export interface ApprovalSettings {
    * outside Vietnam (absent from an older server).
    */
   einvoice?: EInvoiceSettings | null;
+  /**
+   * issue 120 SG5: a Singapore company's UEN and GST registration number, with
+   * a warning for a stored value that doesn't look like one; absent for any
+   * other company.
+   */
+  sgIdentifiers?: SgIdentifiers;
   /** ui r160 (core r116): asked with a proposed pair; nothing is saved. */
   einvoicePreview?: EInvoicePreview | null;
   /**

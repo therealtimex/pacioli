@@ -1335,6 +1335,22 @@ export default language({
     'einvSettings.preview.noSeries': 'Chưa có ký hiệu: hóa đơn không mang ký hiệu cho đến khi có.',
     'einvSettings.preview.noTemplate': 'Chưa có mẫu số: hóa đơn không mang ký hiệu cho đến khi có.',
     'einvSettings.preview.nothingYet': 'Chưa có gì được lưu.',
+    // issue 120 SG5: a Singapore company's UEN and GST registration number.
+    'sgIds.title': 'UEN và số đăng ký GST (Singapore)',
+    'sgIds.uen': 'UEN',
+    'sgIds.uenHelp':
+      'Mã số định danh đơn vị (Unique Entity Number) của công ty, do ACRA cấp.',
+    'sgIds.gst': 'Số đăng ký GST',
+    'sgIds.gstHelp':
+      'Thường trùng với UEN. Để trống nếu công ty không đăng ký GST.',
+    'sgIds.warn.SG_UEN_SHAPE':
+      'Đã lưu, nhưng giá trị này không giống một UEN: UEN gồm 9 hoặc 10 chữ cái và chữ số, kết thúc bằng một chữ cái, chẳng hạn 201888888A. Hãy đối chiếu với hồ sơ ACRA BizFile của công ty.',
+    'sgIds.warn.SG_GST_NUMBER_SHAPE':
+      'Đã lưu, nhưng giá trị này không giống một số đăng ký GST: số này thường là UEN của công ty, hoặc một số như M21234567K. Hãy đối chiếu với thư đăng ký GST của công ty.',
+    'sgIds.save': 'Lưu',
+    'sgIds.saved': 'Đã lưu. Đã ghi nhận: {id}.',
+    'sgIds.unchanged': 'Không có gì thay đổi: đây là các số đã lưu.',
+    'sgIds.notSet': 'Chưa nhập',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
     'einv.counts': 'Hóa đơn điện tử theo trạng thái',

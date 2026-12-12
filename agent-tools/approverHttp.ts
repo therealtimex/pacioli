@@ -56,6 +56,9 @@
  *                                         ownerApproverName? (#95),
  *                                         agentDraftsFor? (#95 P2; owner
  *                                         only, as every settings change),
+ *                                         sgIdentifiers? (#120 SG5:
+ *                                         Singapore's UEN and GST
+ *                                         registration number),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -84,6 +87,7 @@ import {
   einvoiceSettings,
   setEInvoiceSymbol,
 } from './einvoiceSettings';
+import { setSgIdentifiers, sgIdentifierSettings } from './sgIdentifiers';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import {
@@ -988,6 +992,19 @@ const settingsSpec = s.object({
       ['condominium', 'residential'] as const,
       'Settings, Association: "condominium" (Condominium management association) or "residential" (Residential real estate management association).'
     )
+  ),
+  // #120 SG5: a Singapore company's UEN and GST registration number, the
+  // owner's to set. A value that doesn't look like one is saved with a
+  // warning (plan Q7 (a)).
+  sgIdentifiers: s.optional(
+    s.object({
+      uen: s.optional(
+        s.nullable(s.string({ max: 20 }), "The company's UEN, such as 201888888A. null clears it.")
+      ),
+      gstRegistrationNumber: s.optional(
+        s.nullable(s.string({ max: 20 }), 'The GST registration number, often the UEN, or such as M21234567K (dashes are dropped). null clears it.')
+      ),
+    })
   ),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
@@ -2014,6 +2031,8 @@ async function handleDrafting(
           einvoice: await einvoiceSettings(fyo),
           // core r138 (#104 P6): only for an association.
           ...(await associationSettings(fyo)),
+          // #120 SG5: only for a Singapore company.
+          ...(await sgIdentifierSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -2058,11 +2077,12 @@ async function handleDrafting(
     input.einvoice === undefined &&
     input.investmentValuation === undefined &&
     input.associationKind === undefined &&
-    input.form1120hCount === undefined
+    input.form1120hCount === undefined &&
+    input.sgIdentifiers === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind or form1120hCount',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, form1120hCount or sgIdentifiers',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2241,6 +2261,11 @@ async function handleDrafting(
             ...input.form1120hCount,
             ...who,
           });
+    // #120 SG5: the owner's UEN and GST registration number (Singapore).
+    const sgIds =
+      input.sgIdentifiers === undefined
+        ? null
+        : await setSgIdentifiers(fyo, input.sgIdentifiers, who);
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -2259,6 +2284,8 @@ async function handleDrafting(
         einvoice: await einvoiceSettings(fyo),
         // core r138 (#104 P6): only for an association.
         ...(await associationSettings(fyo)),
+        // #120 SG5: only for a Singapore company.
+        ...(await sgIdentifierSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -2295,6 +2322,7 @@ async function handleDrafting(
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
       ...(kind ? { associationKindRequest: kind } : {}),
+      ...(sgIds ? { sgIdentifiersRequest: sgIds } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -2318,7 +2346,8 @@ async function handleDrafting(
           kind?.changed ||
           // #104 P5b, and 105-3a's value (a value-only POST said false).
           valuation?.changed ||
-          count?.changed
+          count?.changed ||
+          sgIds?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2345,6 +2374,7 @@ async function handleDrafting(
         kind?.actionId ??
         valuation?.actionId ??
         count?.actionId ??
+        sgIds?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2369,6 +2399,7 @@ async function handleDrafting(
         kind?.actionId,
         valuation?.actionId,
         count?.actionId,
+        sgIds?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
