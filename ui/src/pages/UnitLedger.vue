@@ -116,14 +116,7 @@ const money = (v: string) => amt(v);
         data-test="unit-ledger-owners"
       >
         <h2 class="text-lg font-semibold">{{ t('unitLedger.owners') }}</h2>
-        <p
-          v-if="!owners.data.value.length"
-          class="text-sm text-text-muted"
-          data-test="unit-ledger-owners-none"
-        >
-          {{ t('unitLedger.ownersNone') }}
-        </p>
-        <ul v-else class="space-y-0.5 text-sm">
+        <ul v-if="owners.data.value.length" class="space-y-0.5 text-sm">
           <li
             v-for="o in owners.data.value"
             :key="`${o.fromDate} ${o.party} ${o.withdrawn}`"
@@ -141,6 +134,14 @@ const money = (v: string) => amt(v);
             }}
           </li>
         </ul>
+        <!-- Product/UX PRODUCTUX-1 S4-3: also when every change was withdrawn. -->
+        <p
+          v-if="owners.data.value.every((o) => o.withdrawn)"
+          class="text-sm text-text-muted"
+          data-test="unit-ledger-owners-none"
+        >
+          {{ t('unitLedger.ownersNone') }}
+        </p>
       </section>
       <p v-if="!data.lines.length" data-test="unit-ledger-none">
         {{ t('unitLedger.none') }}

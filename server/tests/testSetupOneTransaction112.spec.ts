@@ -429,6 +429,20 @@ const GATE_R185: Record<string, string> = {
   india: '70f606466b970beb',
 };
 
+/**
+ * task h104 (#104 P3b) adds the AssessmentSchedule and AssessmentRun
+ * tables, empty at setup: every gate above holds with them left out
+ * (checked below), and these are the digests with them.
+ */
+const P3B_TABLES = ['AssessmentSchedule', 'AssessmentRun'];
+const GATE_P3B: Record<string, string> = {
+  'us-standard': '6d2b265406a7e11d',
+  'us-nonprofit': '242a4d906fca1624',
+  'vn-tt133': '3e573c9515624e3c',
+  'vn-tt99': '24109905ee5a2c0c',
+  india: 'b91fb7b7b235259f',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
@@ -441,6 +455,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   const rC1: Record<string, string> = {};
   const r105_5: Record<string, string> = {};
   const r105_2a: Record<string, string> = {};
+  const rR185: Record<string, string> = {};
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
@@ -453,15 +468,20 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
     got[id] = await digest(fyo);
-    r105_2a[id] = await digest(fyo, NEW_TABLES_R185, NEW_COLUMNS_R185);
+    rR185[id] = await digest(fyo, P3B_TABLES);
+    r105_2a[id] = await digest(
+      fyo,
+      [...NEW_TABLES_R185, ...P3B_TABLES],
+      NEW_COLUMNS_R185
+    );
     rC1[id] = await digest(
       fyo,
-      [...NEW_TABLES_105_5, ...GRANT_TABLES, ...NEW_TABLES_R185],
+      [...NEW_TABLES_105_5, ...GRANT_TABLES, ...NEW_TABLES_R185, ...P3B_TABLES],
       NEW_COLUMNS_R185
     );
     r105_5[id] = await digest(
       fyo,
-      [...GRANT_TABLES, ...NEW_TABLES_R185],
+      [...GRANT_TABLES, ...NEW_TABLES_R185, ...P3B_TABLES],
       NEW_COLUMNS_R185
     );
     r105_3a[id] = await digest(
@@ -474,12 +494,19 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_5,
         ...GRANT_TABLES,
         ...NEW_TABLES_R185,
+        ...P3B_TABLES,
       ],
       NEW_COLUMNS_R185
     );
     rP5b[id] = await digest(
       fyo,
-      [...C1_TABLES, ...NEW_TABLES_105_5, ...GRANT_TABLES, ...NEW_TABLES_R185],
+      [
+        ...C1_TABLES,
+        ...NEW_TABLES_105_5,
+        ...GRANT_TABLES,
+        ...NEW_TABLES_R185,
+        ...P3B_TABLES,
+      ],
       NEW_COLUMNS_R185
     );
     r134[id] = await digest(
@@ -491,6 +518,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_5,
         ...GRANT_TABLES,
         ...NEW_TABLES_R185,
+        ...P3B_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -504,6 +532,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_5,
         ...GRANT_TABLES,
         ...NEW_TABLES_R185,
+        ...P3B_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -518,6 +547,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_5,
         ...GRANT_TABLES,
         ...NEW_TABLES_R185,
+        ...P3B_TABLES,
       ],
       [...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -533,6 +563,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_5,
         ...GRANT_TABLES,
         ...NEW_TABLES_R185,
+        ...P3B_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -547,6 +578,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...NEW_TABLES_105_5,
         ...GRANT_TABLES,
         ...NEW_TABLES_R185,
+        ...P3B_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -595,7 +627,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   t.deepEqual(
     funded,
     [],
-    'no fund, no account fund, no unit, no investment value, no Form 1120-H choice, no cooperative row, no Form 990-PF figure and no grant on these five (r133, r134, 105-3a, P5b, r139, 105-5, 105-2a)'
+    'no fund, no account fund, no unit, no investment value, no Form 1120-H choice, no cooperative row, no Form 990-PF figure and no grant or assessment schedule on these five (r133, r134, 105-3a, P5b, r139, 105-5, 105-2a, r185, P3b)'
   );
   t.deepEqual(
     r133,
@@ -634,7 +666,12 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       r105_2a
     )})`
   );
-  t.deepEqual(got, GATE_R185, `as recorded (${JSON.stringify(got)})`);
+  t.deepEqual(
+    rR185,
+    GATE_R185,
+    `as recorded at r185, P3b's tables left out (${JSON.stringify(rR185)})`
+  );
+  t.deepEqual(got, GATE_P3B, `as recorded (${JSON.stringify(got)})`);
   t.end();
 });
 

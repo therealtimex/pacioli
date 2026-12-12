@@ -238,6 +238,12 @@ import {
   updateHoaSettingsTool,
 } from './tools/hoaUnits';
 import {
+  createAssessmentScheduleTool,
+  draftDueAssessmentsTool,
+  listAssessmentSchedulesTool,
+  redraftAssessmentPeriodTool,
+} from './tools/hoaAssessments';
+import {
   createCostCenterTool,
   createProjectTool,
   listDimensionsTool,
@@ -417,6 +423,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     recordUnitOwnerTool,
     getUnitLedgerTool,
     updateHoaSettingsTool,
+    // #104 P3b: the assessment schedule.
+    createAssessmentScheduleTool,
+    listAssessmentSchedulesTool,
+    draftDueAssessmentsTool,
+    redraftAssessmentPeriodTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
