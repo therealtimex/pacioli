@@ -277,6 +277,8 @@ import type * as Ce from 'reports/statements/changesInEquity';
 import type * as Dr from './tools/restrictions';
 import type * as Fu from './tools/funds';
 import type * as Hu from './tools/hoaUnits';
+import type * as Ha from './tools/hoaAssessments';
+import type * as Hd from './tools/hoaDelinquency';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 
 /**
@@ -370,6 +372,13 @@ export type StatementTypesPinned = [
   Is<Same<V.UnitLedgerViewLine, Hu.UnitLedgerViewLine>>,
   Is<Same<V.UnitLedgerTieView, Hu.UnitLedgerTieView>>,
   Is<Same<V.UnitLedgerAnswer, Hu.UnitLedgerAnswer>>,
+  // task u104 (#104 P6): the assessment schedules and delinquent units.
+  Is<Same<V.AssessmentRunView, Ha.AssessmentRunView>>,
+  Is<Same<V.AssessmentScheduleView, Ha.AssessmentScheduleView>>,
+  Is<Same<V.AssessmentSchedulesAnswer, Ha.AssessmentSchedulesAnswer>>,
+  Is<Same<V.DelinquentUnit, Hd.DelinquentUnit>>,
+  Is<Same<V.LateFeeRuleView, Hd.LateFeeRuleView>>,
+  Is<Same<V.DelinquentUnitsAnswer, Hd.DelinquentUnitsAnswer>>,
   Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
   Is<Same<V.EquityComponent, Cl.EquityComponent>>,
   Is<Same<V.EquityMovement, Cl.EquityMovement>>,
@@ -513,6 +522,9 @@ export const VIEW_ROUTES = [
   'funds',
   'property-units',
   'unit-ledger',
+  // task u104 (#104 P6): its assessment schedules and delinquent units.
+  'assessment-schedules',
+  'delinquent-units',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -1186,6 +1198,9 @@ const propertyUnitsQuery = s.object({
 });
 const unitLedgerQuery = s.object({
   unit: s.string({ max: 140 }),
+});
+const hoaAsOfQuery = s.object({
+  asOf: s.optional(s.date('As at this date. Default today.')),
 });
 const glQuery = s.object({
   ...periodQuery,
@@ -3188,6 +3203,36 @@ const ROUTES: Record<
       query
     );
     return { unitLedger: await read(fyo, 'get_unit_ledger', { unit: q.unit }) };
+  },
+
+  // task u104 (#104 P6): its assessment schedules, with their runs
+  // (V.AssessmentSchedulesViewAnswer). Read only: drafting is the agent's.
+  async 'assessment-schedules'(fyo, query) {
+    const q = parse<InferShape<typeof hoaAsOfQuery.shape>>(
+      hoaAsOfQuery,
+      query
+    );
+    return {
+      assessmentSchedules: await read(
+        fyo,
+        'list_assessment_schedules',
+        defined({ asOf: q.asOf })
+      ),
+    };
+  },
+
+  // task u104 (#104 P6, d104's follow-up): its delinquent units
+  // (V.DelinquentUnitsViewAnswer).
+  async 'delinquent-units'(fyo, query) {
+    const q = parse<InferShape<typeof hoaAsOfQuery.shape>>(
+      hoaAsOfQuery,
+      query
+    );
+    return {
+      delinquentUnits: await read(fyo, 'list_delinquent_units', {
+        asOf: q.asOf ?? today(),
+      }),
+    };
   },
 
   async 'gstr-1'(fyo, query) {

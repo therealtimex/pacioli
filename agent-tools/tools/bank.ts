@@ -219,7 +219,7 @@ const mappingSpec = s.object(
     decimalSeparator: s.optional(
       s.enum(
         ['.', ','] as const,
-        'Default ".". Thousands separators (space, apostrophe, the other separator) are ignored.'
+        'Default ".". Use a space, apostrophe or the other separator only for groups of three digits before the decimal point.'
       )
     ),
     delimiter: s.optional(

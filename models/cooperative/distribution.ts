@@ -1,0 +1,987 @@
+/**
+ * Pacioli (#113 C4, task i113; plan team/task/i113/plan.md, plan-113 row C4;
+ * words W6 in team/agent-dev/words-113.md with Product/UX's S4s): a
+ * cooperative's year's income distribution (Law on Cooperatives 2023,
+ * Art. 84, 85.1, 86, 89.1). A preview until a Vietnamese accountant has
+ * answered Q-113-C2, C4, C5 and C9.
+ *
+ * - **Income after tax:** the fiscal year's income − expense, closing
+ *   entries left out. A loss (or nothing) is refused: nothing is
+ *   distributed, and a loss is carried (Art. 89).
+ * - **Internal and external** (Q-113-C4's default): income rows of sales
+ *   invoices marked internal; expense rows of purchase invoices marked
+ *   internal or external go to their side; every other cost is split by
+ *   the year's revenue ratio. Unmarked income is external (Art. 85.1).
+ * - **The funds:** each takes its share of each side; indivisible funds
+ *   first (Art. 86's lead-in). Never reads a fund's balance (C3).
+ * - **3a:** the internal remainder by use (the charter's share, official
+ *   members' internal invoices) and the rest by capital. **3b:** the
+ *   external remainder by the charter's basis.
+ * - **Capital** is capital-days (capital held × days held) on the members'
+ *   capital account over the year (Q-113-C2). Labour contribution isn't
+ *   counted (Q-113-C5).
+ * - **Exact:** every split is by largest remainder in the currency's
+ *   smallest unit (models/ownership/dayShares.ts), so the funds and the
+ *   members' amounts add up to the income after tax exactly.
+ * - **The entry:** Dr 4211 / Cr each fund / Cr payable to members, one row
+ *   per member naming them; its reference "Income distribution {year}".
+ *   At posting (assertDistributionPostable, DISTRIBUTION_STALE) its rows
+ *   must still be the distribution as it is then.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import {
+  charterChanges,
+  charterOn,
+  CharterChange,
+  COOPERATIVE,
+  LEFT,
+  memberRows,
+  MemberRow,
+  memberStatusOn,
+  membersCapitalAccountOf,
+  percentWords,
+  WHOLE,
+} from 'models/cooperative/cooperative';
+import { MEMBER_TRANSACTION } from 'models/cooperative/memberTransaction';
+import { fiscalYearOf } from 'models/fiscalYear';
+import { organizationTypeOn } from 'models/organizationType';
+import {
+  addDays,
+  daysBetween,
+  largestRemainder,
+  q,
+  Q,
+} from 'models/ownership/dayShares';
+import { calendarDateString } from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+import { getCurrencyMinorUnit } from 'utils/currency';
+
+export const DISTRIBUTION_REFERENCE = 'Income distribution';
+const REFERENCE_RE = /^Income distribution (\d{4})$/;
+export const distributionReference = (fiscalYear: string) =>
+  `${DISTRIBUTION_REFERENCE} ${fiscalYear}`;
+export const RETAINED_LEAF = '4211';
+
+export const DISTRIBUTION_PREVIEW_NOTE =
+  "A preview until a Vietnamese accountant has reviewed it: costs that aren't marked are split by the year's revenue ratio, capital is counted by days held, and labour contribution isn't counted (Law on Cooperatives 2023, Art. 86).";
+export const CAPITAL_DAYS_WORDS = 'Capital-days are capital held × days held.';
+
+export class DistributionError extends ValidationError {
+  code: string;
+  constructor(
+    code: string,
+    message: string,
+    more: Record<string, unknown> = {}
+  ) {
+    super(message);
+    this.name = 'DistributionError';
+    this.code = code;
+    this.more = { code, ...more };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Units                                                                */
+/* ------------------------------------------------------------------ */
+
+const day = (v: unknown) => (v ? calendarDateString(v) ?? '' : '');
+
+function currencyOf(fyo: Fyo): string {
+  return (fyo.singles.SystemSettings?.currency as string) || '';
+}
+
+/** The company currency's decimals (VND: 0). */
+export function unitDecimals(fyo: Fyo): number {
+  return getCurrencyMinorUnit(currencyOf(fyo))?.decimals ?? 2;
+}
+
+/** A ledger amount in the currency's smallest unit, half away from zero. */
+function unitsOf(fyo: Fyo, v: unknown, dec: number): bigint {
+  const m = fyo.pesa(String(v ?? 0) || '0');
+  return BigInt(m.mul(10 ** dec).round(0));
+}
+
+/** Units as a decimal string ("100000000", "12.50"). */
+export function unitsToString(u: bigint, dec: number): string {
+  if (!dec) return u.toString();
+  const neg = u < 0n;
+  const s = (neg ? -u : u).toString().padStart(dec + 1, '0');
+  return `${neg ? '-' : ''}${s.slice(0, -dec)}.${s.slice(-dec)}`;
+}
+
+/** n/d as a percentage, half up to 4 places: "66.6667%". */
+export function fractionPercent(f: Q): string {
+  if (f.d <= 0n || f.n <= 0n) return '0%';
+  const v = (f.n * 2_000_000n + f.d) / (2n * f.d);
+  const s = v.toString().padStart(5, '0');
+  const out = `${s.slice(0, -4)}.${s.slice(-4)}`
+    .replace(/0+$/, '')
+    .replace(/\.$/, '');
+  return `${out}%`;
+}
+
+const grouped = (n: bigint) =>
+  n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/* ------------------------------------------------------------------ */
+/* The shape                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface DistributionFund {
+  name: string;
+  account: string;
+  indivisible: boolean;
+  /** Hundredths of a percent. */
+  internalShare: number;
+  externalShare: number;
+  fromMembers: bigint;
+  fromOthers: bigint;
+  amount: bigint;
+}
+
+export interface DistributionMember {
+  party: string;
+  /** Their kind on the year's last day, or `left`. */
+  memberKind: string;
+  use: bigint;
+  capitalDays: bigint;
+  useFraction: Q;
+  capitalFraction: Q;
+  /** Internal by use, plus external by use when that is the basis. */
+  byUse: bigint;
+  /** Internal by capital, plus external by capital when that is the basis. */
+  byCapital: bigint;
+  total: bigint;
+  words: string;
+}
+
+export interface IncomeDistribution {
+  fiscalYear: string;
+  fromDate: string;
+  toDate: string;
+  yearWords: string;
+  decimals: number;
+  charter: CharterChange;
+  incomeAfterTax: bigint;
+  basis: {
+    revenue: bigint;
+    internalRevenue: bigint;
+    internalCosts: bigint;
+    externalCosts: bigint;
+    otherCosts: bigint;
+  };
+  internal: bigint;
+  external: bigint;
+  funds: DistributionFund[];
+  internalRemainder: bigint;
+  externalRemainder: bigint;
+  /** Of the internal remainder. */
+  internalByUse: bigint;
+  internalByCapital: bigint;
+  externalByUse: bigint;
+  externalByCapital: bigint;
+  totalUse: bigint;
+  totalCapitalDays: bigint;
+  members: DistributionMember[];
+  notes: string[];
+  words: string[];
+  accounts: { retained: string | null; capital: string | null };
+}
+
+/* ------------------------------------------------------------------ */
+/* Reads                                                                */
+/* ------------------------------------------------------------------ */
+
+/** The fiscal year that starts in `fiscalYear` (YYYY). */
+export async function distributionYear(
+  fyo: Fyo,
+  fiscalYear: string
+): Promise<{ fromDate: string; toDate: string }> {
+  if (!/^\d{4}$/.test(fiscalYear))
+    throw new DistributionError(
+      'DISTRIBUTION_YEAR',
+      `"${fiscalYear}" isn't a year: give the calendar year the fiscal year begins in, such as 2026. Nothing was drafted.`,
+      { field: 'fiscalYear' }
+    );
+  // The fiscal year holding the stated start's month-day in that year.
+  const probe = await fiscalYearOf(fyo, `${fiscalYear}-12-31`);
+  let fy = probe;
+  if (!fy.start.startsWith(fiscalYear)) {
+    const earlier = await fiscalYearOf(fyo, addDays(fy.start, -1));
+    if (earlier.start.startsWith(fiscalYear)) fy = earlier;
+  }
+  return { fromDate: fy.start, toDate: fy.end };
+}
+
+const yearWordsOf = (fiscalYear: string, from: string, to: string) =>
+  from === `${fiscalYear}-01-01` && to === `${fiscalYear}-12-31`
+    ? fiscalYear
+    : `fiscal year ${fiscalYear}`;
+
+async function closingEntryNames(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: { entryType: 'Closing Entry' },
+  })) as { name: string }[];
+  return new Set(rows.map((r) => String(r.name)));
+}
+
+async function invoiceMarks(
+  fyo: Fyo,
+  schemaName: string
+): Promise<Map<string, string>> {
+  if (!fyo.getField(schemaName, MEMBER_TRANSACTION)) return new Map();
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', MEMBER_TRANSACTION],
+    filters: { submitted: true, cancelled: false },
+  })) as Record<string, unknown>[];
+  return new Map(
+    rows.map((r) => [String(r.name), String(r[MEMBER_TRANSACTION] ?? '')])
+  );
+}
+
+/** The year's income after tax and its internal/external basis, in units. */
+async function yearFigures(fyo: Fyo, from: string, to: string, dec: number) {
+  const roots = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name', 'rootType'],
+      })) as Record<string, unknown>[]
+    ).map((r) => [String(r.name), String(r.rootType)])
+  );
+  const closing = await closingEntryNames(fyo);
+  const sales = await invoiceMarks(fyo, ModelNameEnum.SalesInvoice);
+  const purchases = await invoiceMarks(fyo, ModelNameEnum.PurchaseInvoice);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { reverted: false } as never,
+  })) as Record<string, unknown>[];
+  let revenue = 0n;
+  let costs = 0n;
+  let internalRevenue = 0n;
+  let internalCosts = 0n;
+  let externalCosts = 0n;
+  for (const r of rows) {
+    const d = String(r.date).slice(0, 10);
+    if (d < from || d > to) continue;
+    const root = roots.get(String(r.account));
+    if (root !== 'Income' && root !== 'Expense') continue;
+    const type = String(r.referenceType ?? '');
+    const ref = String(r.referenceName ?? '');
+    if (type === ModelNameEnum.JournalEntry && closing.has(ref)) continue;
+    const net = unitsOf(fyo, r.debit, dec) - unitsOf(fyo, r.credit, dec);
+    if (root === 'Income') {
+      revenue -= net;
+      if (type === ModelNameEnum.SalesInvoice && sales.get(ref) === 'internal')
+        internalRevenue -= net;
+    } else {
+      costs += net;
+      if (type === ModelNameEnum.PurchaseInvoice) {
+        const mark = purchases.get(ref);
+        if (mark === 'internal') internalCosts += net;
+        else if (mark === 'external') externalCosts += net;
+      }
+    }
+  }
+  return {
+    incomeAfterTax: revenue - costs,
+    revenue,
+    internalRevenue,
+    internalCosts,
+    externalCosts,
+    otherCosts: costs - internalCosts - externalCosts,
+  };
+}
+
+/** Per member, the year's use by the charter's measure, in units. */
+async function useByMember(
+  fyo: Fyo,
+  charter: CharterChange,
+  from: string,
+  to: string,
+  dec: number
+): Promise<Map<string, bigint>> {
+  const schemaName =
+    charter.useMeasure === 'purchases'
+      ? ModelNameEnum.PurchaseInvoice
+      : ModelNameEnum.SalesInvoice;
+  const out = new Map<string, bigint>();
+  if (!fyo.getField(schemaName, MEMBER_TRANSACTION)) return out;
+  const invoices = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'party', 'date', 'netTotal', 'exchangeRate'],
+    filters: {
+      submitted: true,
+      cancelled: false,
+      [MEMBER_TRANSACTION]: 'internal',
+    },
+  })) as Record<string, unknown>[];
+  const inYear = invoices.filter((r) => {
+    const d = day(r.date);
+    return d >= from && d <= to;
+  });
+  if (!inYear.length) return out;
+  const limited = !!(charter.useMeasureItemGroup || charter.useMeasureAccount);
+  let groups = new Map<string, string>();
+  if (charter.useMeasureItemGroup)
+    groups = new Map(
+      (
+        (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+          fields: ['name', 'itemGroup'],
+        })) as Record<string, unknown>[]
+      ).map((r) => [String(r.name), String(r.itemGroup ?? '')])
+    );
+  for (const inv of inYear) {
+    const rate = fyo.pesa(String(inv.exchangeRate ?? 1) || '1');
+    let value = 0n;
+    if (!limited)
+      value = unitsOf(fyo, fyo.pesa(String(inv.netTotal ?? 0)).mul(rate), dec);
+    else {
+      const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+        fields: ['item', 'account', 'amount'],
+        filters: { parent: String(inv.name) },
+      })) as Record<string, unknown>[];
+      for (const l of lines) {
+        if (
+          charter.useMeasureItemGroup &&
+          groups.get(String(l.item ?? '')) !== charter.useMeasureItemGroup
+        )
+          continue;
+        if (
+          charter.useMeasureAccount &&
+          String(l.account ?? '') !== charter.useMeasureAccount
+        )
+          continue;
+        value += unitsOf(fyo, fyo.pesa(String(l.amount ?? 0)).mul(rate), dec);
+      }
+    }
+    const party = String(inv.party ?? '');
+    out.set(party, (out.get(party) ?? 0n) + value);
+  }
+  for (const [k, v] of out) if (v <= 0n) out.delete(k);
+  return out;
+}
+
+/**
+ * Per member, capital-days over from..to on the members' capital account:
+ * each day's balance (credit − debit, that day's rows counted; never below
+ * zero), summed. `unnamed`: rows naming no member, not counted.
+ */
+export async function capitalDaysByMember(
+  fyo: Fyo,
+  account: string | null,
+  from: string,
+  to: string,
+  dec: number
+): Promise<{ by: Map<string, bigint>; unnamed: bigint }> {
+  const by = new Map<string, bigint>();
+  if (!account) return { by, unnamed: 0n };
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['party', 'date', 'debit', 'credit'],
+    filters: { account, reverted: false } as never,
+  })) as Record<string, unknown>[];
+  const opening = new Map<string, bigint>();
+  const changes = new Map<string, Map<string, bigint>>();
+  let unnamed = 0n;
+  for (const r of rows) {
+    const d = String(r.date).slice(0, 10);
+    if (d > to) continue;
+    const net = unitsOf(fyo, r.credit, dec) - unitsOf(fyo, r.debit, dec);
+    const party = String(r.party ?? '');
+    if (!party) {
+      unnamed += net;
+      continue;
+    }
+    if (d < from) opening.set(party, (opening.get(party) ?? 0n) + net);
+    else {
+      const m = changes.get(party) ?? new Map<string, bigint>();
+      m.set(d, (m.get(d) ?? 0n) + net);
+      changes.set(party, m);
+    }
+  }
+  const parties = new Set([...opening.keys(), ...changes.keys()]);
+  for (const party of parties) {
+    let balance = opening.get(party) ?? 0n;
+    const days = [
+      ...(changes.get(party) ?? new Map<string, bigint>()).entries(),
+    ].sort(([a], [b]) => (a < b ? -1 : 1));
+    let cursor = from;
+    let total = 0n;
+    for (const [d, net] of days) {
+      if (d > cursor) {
+        const n = BigInt(daysBetween(cursor, addDays(d, -1)));
+        total += (balance > 0n ? balance : 0n) * n;
+      }
+      balance += net;
+      cursor = d;
+    }
+    const n = BigInt(daysBetween(cursor, to));
+    total += (balance > 0n ? balance : 0n) * n;
+    if (total > 0n) by.set(party, total);
+  }
+  return { by, unnamed };
+}
+
+async function retainedAccount(fyo: Fyo): Promise<string | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountNumber', 'isGroup'],
+    filters: { accountNumber: RETAINED_LEAF },
+  })) as Record<string, unknown>[];
+  return (rows.find((r) => !r.isGroup)?.name as string) ?? null;
+}
+
+export async function payableToMembersAccountOf(
+  fyo: Fyo
+): Promise<string | null> {
+  if (!fyo.schemaMap[ModelNameEnum.CooperativeSettings]) return null;
+  const v = await fyo.getValue(
+    ModelNameEnum.CooperativeSettings,
+    ModelNameEnum.CooperativeSettings,
+    'payableToMembersAccount'
+  );
+  return (v as string) || null;
+}
+
+/** Largest remainder over named shares in hundredths (the rest to `rest`). */
+function byShares(
+  total: bigint,
+  shares: [string, number][],
+  rest: string
+): Map<string, bigint> {
+  const used = shares.reduce((s, [, v]) => s + v, 0);
+  const parts = [
+    ...shares.map(([k, v]) => ({ party: k, f: q(BigInt(v), BigInt(WHOLE)) })),
+    { party: rest, f: q(BigInt(WHOLE - used), BigInt(WHOLE)) },
+  ].filter((p) => p.f.n > 0n);
+  if (!parts.length) return new Map([[rest, total]]);
+  return largestRemainder(total, parts);
+}
+
+function byWeights(total: bigint, weights: Map<string, bigint>) {
+  const sum = [...weights.values()].reduce((s, v) => s + v, 0n);
+  if (!total || sum <= 0n) return new Map<string, bigint>();
+  return largestRemainder(
+    total,
+    [...weights].map(([party, w]) => ({ party, f: q(w, sum) }))
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* The distribution                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The fiscal year's distribution (a preview). Refuses (DistributionError):
+ * DISTRIBUTION_YEAR, NOT_A_COOPERATIVE, DISTRIBUTION_NO_CHARTER,
+ * DISTRIBUTION_LOSS, DISTRIBUTION_NOTHING, DISTRIBUTION_NO_BASIS.
+ */
+export async function incomeDistribution(
+  fyo: Fyo,
+  fiscalYear: string
+): Promise<IncomeDistribution> {
+  const { fromDate, toDate } = await distributionYear(fyo, fiscalYear);
+  const yearWords = yearWordsOf(fiscalYear, fromDate, toDate);
+  const dec = unitDecimals(fyo);
+  const fmt = (u: bigint) =>
+    fyo.format(fyo.pesa(unitsToString(u < 0n ? -u : u, dec)), 'Currency');
+
+  if ((await organizationTypeOn(fyo, toDate)) !== COOPERATIVE)
+    throw new DistributionError(
+      'NOT_A_COOPERATIVE',
+      `On ${toDate}, the last day of ${yearWords}, this company isn't a cooperative, so there is no cooperative income to distribute. Nothing was drafted.`,
+      { field: 'fiscalYear', date: toDate }
+    );
+  const charter = charterOn(await charterChanges(fyo), toDate);
+  if (!charter)
+    throw new DistributionError(
+      'DISTRIBUTION_NO_CHARTER',
+      `No charter is recorded by ${toDate}, the last day of ${yearWords}, so its funds and shares aren't known. The owner records the charter in Settings first. Nothing was drafted.`,
+      { field: 'fiscalYear', date: toDate }
+    );
+
+  const y = await yearFigures(fyo, fromDate, toDate, dec);
+  const P = y.incomeAfterTax;
+  if (P < 0n)
+    throw new DistributionError(
+      'DISTRIBUTION_LOSS',
+      `${yearWords} ends in a loss of ${fmt(
+        P
+      )}, so there is nothing to distribute. The loss is carried forward (Art. 89).`,
+      { field: 'fiscalYear', loss: unitsToString(-P, dec) }
+    );
+  if (P === 0n)
+    throw new DistributionError(
+      'DISTRIBUTION_NOTHING',
+      `${yearWords} ends with no income after tax, so there is nothing to distribute. Nothing was drafted.`,
+      { field: 'fiscalYear' }
+    );
+
+  const notes: string[] = [];
+  // Internal = Ri − Ci − U·Ri/R, exact over R.
+  const R = y.revenue;
+  const num =
+    R > 0n
+      ? (y.internalRevenue - y.internalCosts) * R -
+        y.otherCosts * y.internalRevenue
+      : y.internalRevenue - y.internalCosts;
+  const den = R > 0n ? R : 1n;
+  let split: Map<string, bigint>;
+  if (num <= 0n) {
+    split = new Map([
+      ['internal', 0n],
+      ['external', P],
+    ]);
+    if (num < 0n)
+      notes.push(
+        'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.'
+      );
+  } else if (num >= P * den) {
+    split = new Map([
+      ['internal', P],
+      ['external', 0n],
+    ]);
+    if (num > P * den)
+      notes.push(
+        'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.'
+      );
+  } else
+    split = largestRemainder(P, [
+      { party: 'internal', f: q(num, den * P) },
+      { party: 'external', f: q(den * P - num, den * P) },
+    ]);
+  const internal = split.get('internal') ?? 0n;
+  const external = split.get('external') ?? 0n;
+  if (!y.internalRevenue)
+    notes.push(
+      'No sales are marked as business with members this year, so all income counts as income from others (Art. 85).'
+    );
+
+  // The funds, indivisible first.
+  const ordered = charter.funds
+    .map((f, i) => ({ f, i }))
+    .sort(
+      (a, b) => Number(b.f.indivisible) - Number(a.f.indivisible) || a.i - b.i
+    );
+  const key = (i: number) => `f${String(i).padStart(3, '0')}`;
+  const fromIn = byShares(
+    internal,
+    ordered.map(({ f }, i) => [key(i), f.internalShare]),
+    'rest'
+  );
+  const fromOut = byShares(
+    external,
+    ordered.map(({ f }, i) => [key(i), f.externalShare]),
+    'rest'
+  );
+  const funds: DistributionFund[] = ordered.map(({ f }, i) => {
+    const a = fromIn.get(key(i)) ?? 0n;
+    const b = fromOut.get(key(i)) ?? 0n;
+    return {
+      name: f.name,
+      account: f.account,
+      indivisible: f.indivisible,
+      internalShare: f.internalShare,
+      externalShare: f.externalShare,
+      fromMembers: a,
+      fromOthers: b,
+      amount: a + b,
+    };
+  });
+  const internalRemainder = fromIn.get('rest') ?? 0n;
+  const externalRemainder = fromOut.get('rest') ?? 0n;
+
+  // The measures.
+  const rows = await memberRows(fyo);
+  const use = await useByMember(fyo, charter, fromDate, toDate, dec);
+  const capital = await capitalDaysByMember(
+    fyo,
+    await membersCapitalAccountOf(fyo),
+    fromDate,
+    toDate,
+    dec
+  );
+  const totalUse = [...use.values()].reduce((s, v) => s + v, 0n);
+  const totalCapitalDays = [...capital.by.values()].reduce((s, v) => s + v, 0n);
+  if (capital.unnamed)
+    notes.push(
+      `The members' capital account has ${fmt(
+        capital.unnamed
+      )} on rows naming no member; it isn't counted in anyone's capital-days.`
+    );
+  if (
+    !totalUse &&
+    !totalCapitalDays &&
+    (internalRemainder || externalRemainder)
+  )
+    throw new DistributionError(
+      'DISTRIBUTION_NO_BASIS',
+      `No member used the cooperative's services through invoices marked With members or held capital in ${yearWords}, so there is no one to distribute to. Nothing was drafted.`,
+      { field: 'fiscalYear' }
+    );
+
+  // 3a and 3b.
+  let internalByUse = 0n;
+  let internalByCapital = 0n;
+  if (internalRemainder) {
+    if (!totalUse) {
+      internalByCapital = internalRemainder;
+      notes.push(
+        "No member's use is recorded this year, so the use share goes by capital."
+      );
+    } else if (!totalCapitalDays) {
+      internalByUse = internalRemainder;
+      notes.push(
+        'No member held capital this year, so the capital share goes by use.'
+      );
+    } else {
+      const s = byShares(
+        internalRemainder,
+        [['use', charter.useShare]],
+        'capital'
+      );
+      internalByUse = s.get('use') ?? 0n;
+      internalByCapital = s.get('capital') ?? 0n;
+    }
+  }
+  let externalByUse = 0n;
+  let externalByCapital = 0n;
+  if (externalRemainder) {
+    const byUse =
+      (charter.externalBasis === 'use' && totalUse > 0n) || !totalCapitalDays;
+    if (byUse) externalByUse = externalRemainder;
+    else externalByCapital = externalRemainder;
+    if (byUse !== (charter.externalBasis === 'use'))
+      notes.push(
+        `Income from others goes ${
+          charter.externalBasis === 'use' ? 'by use' : 'by capital'
+        } under the charter, and no member has any this year, so it goes ${
+          byUse ? 'by use' : 'by capital'
+        }.`
+      );
+  }
+  const useParts = byWeights(internalByUse + externalByUse, use);
+  const capParts = byWeights(internalByCapital + externalByCapital, capital.by);
+
+  // Every member of a day in the year, and anyone with use or capital.
+  const parties = new Set<string>();
+  for (const r of rows) {
+    if (r.effectiveFrom > toDate) continue;
+    const st = memberStatusOn(rows, r.party, fromDate);
+    const inYear =
+      (st && 'kind' in st) ||
+      (r.memberKind !== LEFT && r.effectiveFrom >= fromDate);
+    if (inYear) parties.add(r.party);
+  }
+  for (const p of [...use.keys(), ...capital.by.keys()]) parties.add(p);
+
+  const members = [...parties]
+    .sort((a, b) => a.localeCompare(b))
+    .map((party): DistributionMember => {
+      const u = use.get(party) ?? 0n;
+      const c = capital.by.get(party) ?? 0n;
+      const byUse = useParts.get(party) ?? 0n;
+      const byCapital = capParts.get(party) ?? 0n;
+      const useFraction = totalUse ? q(u, totalUse) : { n: 0n, d: 1n };
+      const capitalFraction = totalCapitalDays
+        ? q(c, totalCapitalDays)
+        : { n: 0n, d: 1n };
+      return {
+        party,
+        memberKind: kindOn(rows, party, toDate),
+        use: u,
+        capitalDays: c,
+        useFraction,
+        capitalFraction,
+        byUse,
+        byCapital,
+        total: byUse + byCapital,
+        words: `${party}: by use ${fmt(byUse)} (${fmt(u)} of ${fmt(
+          totalUse
+        )}, ${fractionPercent(useFraction)}); by capital ${fmt(
+          byCapital
+        )} (${grouped(c)} of ${grouped(
+          totalCapitalDays
+        )} capital-days, ${fractionPercent(capitalFraction)}); total ${fmt(
+          byUse + byCapital
+        )}.`,
+      };
+    });
+
+  const sum =
+    funds.reduce((s, f) => s + f.amount, 0n) +
+    members.reduce((s, m) => s + m.total, 0n);
+  if (sum !== P)
+    throw new Error(
+      `incomeDistribution: the parts add up to ${sum}, not ${P} (a bug).`
+    );
+
+  const words = [
+    `Distributing ${yearWords}'s income after tax: ${fmt(P)} (preview).`,
+    `From members ${fmt(internal)}, from others ${fmt(external)}.`,
+    ...(funds.length
+      ? [
+          `Funds: ${funds
+            .map(
+              (f) =>
+                `${f.name}${
+                  f.indivisible ? ' (indivisible)' : ''
+                } ${percentWords(
+                  f.internalShare
+                )} of income from members and ${percentWords(
+                  f.externalShare
+                )} of income from others, ${fmt(f.amount)}`
+            )
+            .join('; ')}.`,
+        ]
+      : []),
+    `Income from members left after the funds, ${fmt(
+      internalRemainder
+    )}: by use ${percentWords(charter.useShare)}, by capital ${percentWords(
+      WHOLE - charter.useShare
+    )}.`,
+    `Income from others left after the funds, ${fmt(
+      externalRemainder
+    )}, goes by ${charter.externalBasis === 'use' ? 'use' : 'capital'}.`,
+    CAPITAL_DAYS_WORDS,
+    ...members.map((m) => m.words),
+    `The funds and members' shares add up to ${fmt(
+      P
+    )}, the year's income after tax.`,
+  ];
+  notes.unshift(DISTRIBUTION_PREVIEW_NOTE);
+
+  return {
+    fiscalYear,
+    fromDate,
+    toDate,
+    yearWords,
+    decimals: dec,
+    charter,
+    incomeAfterTax: P,
+    basis: {
+      revenue: y.revenue,
+      internalRevenue: y.internalRevenue,
+      internalCosts: y.internalCosts,
+      externalCosts: y.externalCosts,
+      otherCosts: y.otherCosts,
+    },
+    internal,
+    external,
+    funds,
+    internalRemainder,
+    externalRemainder,
+    internalByUse,
+    internalByCapital,
+    externalByUse,
+    externalByCapital,
+    totalUse,
+    totalCapitalDays,
+    members,
+    notes,
+    words,
+    accounts: {
+      retained: await retainedAccount(fyo),
+      capital: await membersCapitalAccountOf(fyo),
+    },
+  };
+}
+
+function kindOn(rows: MemberRow[], party: string, d: string): string {
+  const st = memberStatusOn(rows, party, d);
+  if (st && 'kind' in st) return st.kind;
+  if (st && 'left' in st) return LEFT;
+  return '';
+}
+
+/* ------------------------------------------------------------------ */
+/* The entry                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface DistributionLine {
+  account: string;
+  party: string | null;
+  debit: bigint;
+  credit: bigint;
+}
+
+/** Dr 4211 / Cr each fund / Cr payable to members per member (no zeros). */
+export function distributionLines(
+  d: IncomeDistribution,
+  accounts: { retained: string; payable: string }
+): DistributionLine[] {
+  const out: DistributionLine[] = [
+    {
+      account: accounts.retained,
+      party: null,
+      debit: d.incomeAfterTax,
+      credit: 0n,
+    },
+  ];
+  for (const f of d.funds)
+    if (f.amount)
+      out.push({
+        account: f.account,
+        party: null,
+        debit: 0n,
+        credit: f.amount,
+      });
+  for (const m of d.members)
+    if (m.total)
+      out.push({
+        account: accounts.payable,
+        party: m.party,
+        debit: 0n,
+        credit: m.total,
+      });
+  return out;
+}
+
+/** The fiscal year an entry's reference names, or null. */
+export function distributionYearOf(doc: Doc): string | null {
+  const m = REFERENCE_RE.exec(String(doc.referenceNumber ?? '').trim());
+  return m ? m[1] : null;
+}
+
+/** Posted distributions of `fiscalYear` other than `except`. */
+export async function postedDistributions(
+  fyo: Fyo,
+  fiscalYear: string,
+  except?: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: {
+      referenceNumber: distributionReference(fiscalYear),
+      submitted: true,
+      cancelled: false,
+    },
+  })) as { name: string }[];
+  return rows.map((r) => String(r.name)).filter((n) => n !== except);
+}
+
+/**
+ * JournalEntry.beforeSubmit (before the posting gate): an entry whose
+ * reference is "Income distribution {year}", of a company that is a
+ * cooperative on its date, posts only while its rows are that year's
+ * distribution as it is now (DISTRIBUTION_STALE, W6).
+ */
+export async function assertDistributionPostable(doc: Doc): Promise<void> {
+  if (doc.schemaName !== ModelNameEnum.JournalEntry) return;
+  const fiscalYear = distributionYearOf(doc);
+  if (!fiscalYear) return;
+  const fyo = doc.fyo;
+  const date = day(doc.date);
+  if (!date || (await organizationTypeOn(fyo, date)) !== COOPERATIVE) return;
+  const stale = await distributionStaleness(doc, fiscalYear);
+  if (!stale) return;
+  const { kind, why } = stale;
+  // Only a recomputed-differently draft can be fixed by drafting again;
+  // a posted year or a year that now refuses can't be drafted at all.
+  const message =
+    kind === 'posted'
+      ? `${why}, so this draft can't post as well. Discard it.`
+      : kind === 'refused'
+      ? `This draft can't post: ${why} Discard it.`
+      : `The members' shares have changed since this draft: ${why}. Draft it again.`;
+  throw new DistributionError('DISTRIBUTION_STALE', message, {
+    why,
+    kind,
+    fiscalYear,
+  });
+}
+
+export type DistributionStaleness = {
+  /** posted: the year's distribution is already posted; refused: the
+   * year now refuses a distribution; changed: it recomputes differently. */
+  kind: 'posted' | 'refused' | 'changed';
+  why: string;
+};
+
+/** Why the entry isn't the distribution as it is now, or null. */
+export async function distributionStaleness(
+  doc: Doc,
+  fiscalYear: string
+): Promise<DistributionStaleness | null> {
+  const fyo = doc.fyo;
+  const dec = unitDecimals(fyo);
+  const fmt = (u: bigint) =>
+    fyo.format(fyo.pesa(unitsToString(u < 0n ? -u : u, dec)), 'Currency');
+  const posted = await postedDistributions(fyo, fiscalYear, String(doc.name));
+  if (posted.length)
+    return {
+      kind: 'posted',
+      why: `${fiscalYear}'s distribution is already posted (${posted.join(
+        ', '
+      )})`,
+    };
+  let now: IncomeDistribution;
+  try {
+    now = await incomeDistribution(fyo, fiscalYear);
+  } catch (e) {
+    if (!(e instanceof DistributionError)) throw e;
+    return {
+      kind: 'refused',
+      why: e.message.replace(/ Nothing was drafted\.$/, ''),
+    };
+  }
+  const changed = (why: string): DistributionStaleness => ({
+    kind: 'changed',
+    why,
+  });
+  const retained = now.accounts.retained;
+  const payable = await payableToMembersAccountOf(fyo);
+  const fundAccounts = new Map(now.funds.map((f) => [f.account, f]));
+  let debit = 0n;
+  const fundGot = new Map<string, bigint>();
+  const memberGot = new Map<string, bigint>();
+  const other: string[] = [];
+  for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
+    const account = String(row.account ?? '');
+    const net = unitsOf(fyo, row.credit, dec) - unitsOf(fyo, row.debit, dec);
+    if (account === retained && !row.party) debit -= net;
+    else if (fundAccounts.has(account) && !row.party)
+      fundGot.set(account, (fundGot.get(account) ?? 0n) + net);
+    else if (account === payable && row.party) {
+      const p = String(row.party);
+      memberGot.set(p, (memberGot.get(p) ?? 0n) + net);
+    } else other.push(account);
+  }
+  if (debit !== now.incomeAfterTax)
+    return changed(
+      `the year's income after tax is now ${fmt(now.incomeAfterTax)}, not ${fmt(
+        debit
+      )}`
+    );
+  for (const f of now.funds) {
+    const got = fundGot.get(f.account) ?? 0n;
+    if (got !== f.amount)
+      return changed(
+        `${f.name}'s share is now ${fmt(f.amount)}, not ${fmt(got)}`
+      );
+  }
+  const parties = new Set([
+    ...memberGot.keys(),
+    ...now.members.map((m) => m.party),
+  ]);
+  for (const p of [...parties].sort((a, b) => a.localeCompare(b))) {
+    const want = now.members.find((m) => m.party === p)?.total ?? 0n;
+    const got = memberGot.get(p) ?? 0n;
+    if (want !== got)
+      return changed(`${p}'s share is now ${fmt(want)}, not ${fmt(got)}`);
+  }
+  if (other.length)
+    return changed(
+      `the entry has rows that aren't the distribution's (${[
+        ...new Set(other),
+      ].join(', ')})`
+    );
+  return null;
+}

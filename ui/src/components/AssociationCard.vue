@@ -13,6 +13,7 @@ import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import LateFeeRule from './LateFeeRule.vue';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -96,6 +97,7 @@ async function save() {
     <form
       class="space-y-3"
       novalidate
+      :aria-label="t('settings.association.kind')"
       data-test="association-submit"
       @submit.prevent="save"
     >
@@ -159,5 +161,11 @@ async function save() {
         >
       </fieldset>
     </form>
+    <!-- task u104 (issue 104 P6): the late-fee rule, its own form. -->
+    <LateFeeRule
+      :association="association"
+      class="border-t border-border pt-4"
+      @saved="emit('saved')"
+    />
   </div>
 </template>

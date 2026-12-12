@@ -24,7 +24,7 @@ import type {
 } from './einvoiceSettings';
 import type { SgIdentifiers, SgIdentifiersRequest } from './sgIdentifiers';
 import type { DonorLetterOut } from './donors';
-import type { PropertyUnitView } from './association';
+import type { LateFeeRuleView, PropertyUnitView } from './association';
 import { dispositionName, sourceState } from './sources';
 import type {
   ClaimedToken,
@@ -1104,6 +1104,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * association's kind (Form 1120-H Item A), the owner's.
          */
         associationKind?: AssociationKind;
+        /** task u104 (issue 104 P4): the late-fee rule; null clears it. */
+        lateFeeRule?: LateFeeRuleInput | null;
         /**
          * issue 120 SG5: a Singapore company's UEN and GST registration number,
          * the owner's; null clears one.
@@ -1126,6 +1128,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
         };
+        /** task u104: what a late-fee rule write did. */
+        lateFeeRuleRequest?: { changed: boolean; actionId: string | null };
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;
         /** issue 101 (ui r156): what an S corporation write did. */
@@ -1439,6 +1443,20 @@ export interface AssociationSettings {
   /** Form 1120-H Item A; null until the owner chooses. */
   associationKind: AssociationKind | null;
   associationKindLabel: string | null;
+  /** issue 104 P4: the late-fee rule (null until the owner sets it). */
+  lateFeeRule?: LateFeeRuleView | null;
+  /** W8's note, always shown under the rule. */
+  lateFeeNote?: string;
+  /** task u104: the items a fee may bill (they post to 4200). */
+  lateFeeItems?: string[];
+}
+/** task u104 (issue 104 P4's rule, as the owner sends it). */
+export interface LateFeeRuleInput {
+  graceDays: number;
+  amount: string | null;
+  percent: string | null;
+  minimumOverdue: string | null;
+  item: string;
 }
 
 export interface ApprovalSettings {

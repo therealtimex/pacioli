@@ -11,6 +11,7 @@ import { AgentToolError } from './errors';
 import { recordApproverAction } from './selfApproval';
 import { associationKindOf, KIND_LABELS } from './tools/hoaUnits';
 import { lateFeeRule, lateFeeRuleView } from './tools/hoaDelinquency';
+import { numbersUp } from './tools/hoaAssessments';
 import { reportingPack, US_HOA } from 'models/statements/packWords';
 
 const SETTINGS = 'HoaSettings';
@@ -25,6 +26,12 @@ export interface AssociationSettings {
   lateFeeRule?: ReturnType<typeof lateFeeRuleView>['lateFeeRule'];
   /** W8's note, always shown under the rule. */
   lateFeeNote?: string;
+  /**
+   * task u104 (#104 P6): the items a late fee may bill (their income
+   * account is 4200 Late fees and fines or under it), for Settings'
+   * select. setLateFeeRule refuses any other (LATE_FEE_ITEM_NOT_4200).
+   */
+  lateFeeItems?: string[];
 }
 
 export interface AssociationKindResult extends AssociationSettings {
@@ -47,8 +54,25 @@ export async function associationSettings(
     association: {
       ...settingsOf(await associationKindOf(fyo)),
       ...lateFeeRuleView(await lateFeeRule(fyo)),
+      lateFeeItems: await lateFeeItems(fyo),
     },
   };
+}
+
+/** Sales items whose income account is 4200 or under it, by name. */
+async function lateFeeItems(fyo: Fyo): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw('Item', {
+    fields: ['name', 'incomeAccount', 'for'],
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; incomeAccount?: string | null; for?: string }[];
+  const out: string[] = [];
+  for (const r of rows) {
+    if (r.for === 'Purchases' || !r.incomeAccount) continue;
+    if ((await numbersUp(fyo, r.incomeAccount)).includes('4200'))
+      out.push(r.name);
+  }
+  return out;
 }
 
 /** POST settings `associationKind`: the owner's. */

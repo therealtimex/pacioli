@@ -3,6 +3,7 @@ import {
   assertNoPostedAllocations,
 } from 'models/allocations/allocations';
 import { assertRemittancePostable } from 'models/regionalModels/vn/profitRemittance';
+import { assertDistributionPostable } from 'models/cooperative/distribution';
 import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import {
@@ -182,6 +183,9 @@ export class JournalEntry extends Transactional {
     // held until its year allows it (one paid already posts, with a
     // warning on its approval).
     await assertRemittancePostable(this);
+    // #113 C4 (task i113): a cooperative's income distribution posts only
+    // while its rows are the year's distribution as it is then.
+    await assertDistributionPostable(this);
   }
 
   async afterSubmit() {

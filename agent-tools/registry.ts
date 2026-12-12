@@ -106,6 +106,10 @@ import { createDraftOpeningFromTt132Tool } from './tools/microOpening';
 import { draftCardPayoutTool, getCardClearingTool } from './tools/cardClearing';
 import { draftShareholderDistributionTool } from './tools/shareholderDistribution';
 import {
+  draftIncomeDistributionTool,
+  getIncomeDistributionTool,
+} from './tools/incomeDistribution';
+import {
   draftGuaranteedPaymentTool,
   draftPartnerContributionTool,
   draftPartnerDistributionTool,
@@ -624,6 +628,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     draftMemberCapitalTool,
     // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
     draftShareholderDistributionTool,
+    // #113 C4 (task i113): a cooperative's income distribution (preview).
+    getIncomeDistributionTool,
+    draftIncomeDistributionTool,
     draftPartnerContributionTool,
     draftPartnerDistributionTool,
     draftGuaranteedPaymentTool,
