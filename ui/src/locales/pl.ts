@@ -3638,6 +3638,34 @@ export default language({
     'print.failed': 'Nie wydrukowano: {message}',
     'print.bad':
       'Nie wydrukowano: otrzymany plik nie jest kompletnym PDF. Spróbuj ponownie.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.companyAddress':
+      'Adresu firmy. Agent może go dodać; potem wydrukuj ponownie.',
+    'print.sgLacks.partyAddress':
+      'Adresu klienta {party}. Agent może go dodać; potem wydrukuj ponownie.',
+    'print.sgLacks.uncodedPosted.one':
+      'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.few':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.many':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.other':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedDraft.one':
+      'Kodu GST w wierszu {lines}: nadaj go przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.few':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.many':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.other':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.reason':
+      'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',

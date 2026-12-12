@@ -3525,6 +3525,26 @@ export default language({
     'print.failed': 'Not printed: {message}',
     'print.bad':
       'Not printed: the file received is not a whole PDF. Try again.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Before you send it, this tax invoice lacks what IRAS asks one to show:',
+    'print.sgLacks.companyAddress':
+      'The company’s address. The agent can add it; then print again.',
+    'print.sgLacks.partyAddress':
+      '{party}’s address. The agent can add it; then print again.',
+    'print.sgLacks.uncodedPosted.one':
+      'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.uncodedPosted.other':
+      'A GST code on lines {lines}, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.uncodedDraft.one':
+      'A GST code on line {lines}: give it one before the invoice is posted.',
+    'print.sgLacks.uncodedDraft.other':
+      'A GST code on lines {lines}: give each one before the invoice is posted.',
+    'print.sgLacks.reason':
+      'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',

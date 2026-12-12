@@ -1,0 +1,471 @@
+/**
+ * issue 120 SG6 Part B (Product/UX S2-1): the document page says, under
+ * Print's done line, what a Singapore tax invoice still lacks, before it is
+ * handed over; never on the paper. The print view's answer is faked here
+ * (`print.warnings`, the shared contract with Part A), on synthetic
+ * documents only:
+ * 1. en: a posted invoice lacking all five: the lead, the five in the
+ *    answer's order, each in the page's words ("lines 2 and 3", the party's
+ *    name), the done line still above them;
+ * 2. a draft with one uncoded line: its own way out, one line's words;
+ * 3. vi and pl: the lead and two items each; pl's lines 2 and 3 read `.few`;
+ * 4. an unknown code skipped; no `warnings` and `warnings: []` show no list;
+ *    a new print clears it, as it clears the done line, a failed one too;
+ * 5. the answer's English `text` (the agent's) is never shown.
+ * The expected words are written out here, from the brief's table, not read
+ * from the locale files: a changed word fails this spec.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import type { Lang } from '../src/lib/i18n';
+import type { SgTaxInvoiceLack, SgTaxInvoiceLackCode } from '../src/lib/print';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const DOC_PAGE = path.resolve(__dirname, '../src/pages/DocumentPage.vue');
+const OWNER_TOKEN = 'synthetic-sg6-owner-key';
+const PARTY = 'Sample Customer Pte. Ltd. (synthetic)';
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+/** Signed in to a Singapore company: the owner, a named approver or a viewer. */
+function signedIn(
+  who: 'owner' | 'approver' | 'viewer' = 'owner',
+  lang: Lang = 'en'
+) {
+  const s = ses();
+  s.signIn(
+    who === 'owner' ? OWNER_TOKEN : `synthetic-sg6-${who}-key`,
+    who === 'owner' ? 'Sample Owner' : 'Sample Person',
+    who === 'viewer' ? 'viewer' : 'approver',
+    null,
+    who === 'owner' ? 'owner' : 'APC-0006'
+  );
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample-sg',
+      name: 'Sample SG (sample)',
+      currency: 'SGD',
+      timeZone: 'Asia/Singapore',
+    },
+    companyView: {
+      companyName: 'Sample SG',
+      currency: 'SGD',
+      currencyDecimals: 2,
+      country: 'Singapore',
+    },
+  });
+}
+
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+
+/** A synthetic PDF, as the print view sends it. */
+const PDF = Buffer.from('%PDF-1.4\n% synthetic, issue 120 SG6\n');
+/** The print view's answer; `warnings` left out when undefined. */
+function printed(name: string, warnings?: unknown, draft = false) {
+  return {
+    print: {
+      fileName: `${name}.pdf`,
+      contentType: 'application/pdf',
+      bytes: PDF.length,
+      pages: 1,
+      sha256: 'synthetic',
+      watermark: draft ? 'DRAFT' : null,
+      pdfBase64: PDF.toString('base64'),
+      ...(warnings === undefined ? {} : { warnings }),
+    },
+  };
+}
+/** The agent's English for each code: the page must never show it. */
+const TEXT: Record<SgTaxInvoiceLackCode, string> = {
+  SG_TAX_INVOICE_NO_COMPANY_ADDRESS:
+    'The company has no address, which a Singapore tax invoice must show. Add it with set_company_contact, then print again.',
+  SG_TAX_INVOICE_NO_PARTY_ADDRESS:
+    'The customer has no address, which a Singapore tax invoice must show. Add it with set_party_contact, then print again.',
+  SG_TAX_INVOICE_UNCODED_LINES:
+    'Some lines have no GST code, so their GST prints as a dash. Correct them with a credit note and a new invoice.',
+  SG_CREDIT_NOTE_NO_REASON:
+    'This credit note does not record its reason. State it on the credit note before sending it.',
+  SG_TAX_INVOICE_GST_BEFORE_DISCOUNT:
+    'The GST on this invoice was worked out before its discount. Ask an accountant how to correct it.',
+};
+function lack(
+  code: SgTaxInvoiceLackCode,
+  extra: Partial<SgTaxInvoiceLack> = {}
+): SgTaxInvoiceLack {
+  return {
+    code,
+    text: TEXT[code],
+    lines: [],
+    party: null,
+    draft: false,
+    ...extra,
+  };
+}
+const ALL_FIVE: SgTaxInvoiceLack[] = [
+  lack('SG_TAX_INVOICE_NO_COMPANY_ADDRESS'),
+  lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY }),
+  lack('SG_TAX_INVOICE_UNCODED_LINES', { lines: [2, 3] }),
+  lack('SG_CREDIT_NOTE_NO_REASON'),
+  lack('SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'),
+];
+/** A code this page doesn't know (a newer server's). */
+const UNKNOWN = {
+  code: 'SG_TAX_INVOICE_SOMETHING_NEWER',
+  text: 'A newer lack, in the agent’s English only.',
+  lines: [],
+  party: null,
+  draft: false,
+};
+
+/** The words, from the brief's table (en, vi, pl). */
+const EN = {
+  lead: 'Before you send it, this tax invoice lacks what IRAS asks one to show:',
+  company: 'The company’s address. The agent can add it; then print again.',
+  party: `${PARTY}’s address. The agent can add it; then print again.`,
+  postedTwoThree:
+    'A GST code on lines 2 and 3, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+  draftTwo: 'A GST code on line 2: give it one before the invoice is posted.',
+  reason:
+    'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+  discount:
+    'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
+};
+const VI = {
+  lead: 'Trước khi gửi: Tax Invoice này còn thiếu những mục IRAS yêu cầu:',
+  company:
+    'Địa chỉ của công ty. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+  postedTwoThree:
+    'Mã GST ở dòng 2 và 3, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+};
+const PL = {
+  lead: 'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
+  party: `Adresu klienta ${PARTY}. Agent może go dodać; potem wydrukuj ponownie.`,
+  postedTwoThree:
+    'Kodu GST w wierszach 2 i 3, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+};
+
+/** What the print view answers next: a value, an error, or a promise. */
+let answer: () => unknown = () => printed('SINV-SG-0001');
+let saved: string[] = [];
+function mocks(name: string, status: string) {
+  const api = {
+    view: async (_token: string, route: string) => {
+      if (route.startsWith('print/')) {
+        const out = await answer();
+        if (out instanceof Error) throw out;
+        return out;
+      }
+      return {
+        document: {
+          schemaName: 'SalesInvoice',
+          name,
+          status,
+          party: PARTY,
+          items: [],
+        },
+        approvals: [],
+        batches: [],
+      };
+    },
+  };
+  return {
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': {
+      api,
+      token: () => OWNER_TOKEN,
+      handleError: (e: unknown) =>
+        e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+    },
+    'lib/download': {
+      downloadBytes: (_b: Uint8Array, fileName: string) =>
+        void saved.push(fileName),
+      downloadText() {},
+    },
+  };
+}
+/** The invoice's page, mounted: posted ('Unpaid') or a draft. */
+async function invoicePage(name: string, status = 'Unpaid') {
+  saved = [];
+  return mountPage(DOC_PAGE, {
+    route: `/doc/SalesInvoice/${name}`,
+    props: { schemaName: 'SalesInvoice', name },
+    mocks: mocks(name, status),
+  });
+}
+type Page = Awaited<ReturnType<typeof invoicePage>>;
+/** The list as the page shows it: its tone, lead and items, in order. */
+function listOf(page: Page) {
+  const box = page.one('print-lacks');
+  if (!box) return null;
+  const ul = allNodes(box).find((n) => n.tag === 'ul');
+  return {
+    tone: box.props['data-tone'],
+    lead: flat(allNodes(box).find((n) => n.tag === 'p')),
+    items: page.byTest('print-lack').map(flat),
+    allLi:
+      !!ul &&
+      page.byTest('print-lack').every((n) => n.tag === 'li') &&
+      ul.children.filter((c) => c.kind === 'element').length ===
+        page.byTest('print-lack').length,
+  };
+}
+/** No agent English anywhere on the page. */
+const englishShown = (page: Page) => {
+  const all = flat(page.root);
+  return [...Object.values(TEXT), UNKNOWN.text].filter((x) => all.includes(x));
+};
+
+test('issue 120 SG6 1: en, a posted invoice lacking all five: the lead, the five in order in the page’s words, under the done line', async (t) => {
+  signedIn('owner', 'en');
+  answer = () => printed('SINV-SG-0001', ALL_FIVE);
+  const page = await invoicePage('SINV-SG-0001');
+  try {
+    t.equal(
+      page.one('print-lacks'),
+      null,
+      'before printing: no list (it comes with the print)'
+    );
+    await page.click('print-send');
+    t.deepEqual(
+      listOf(page),
+      {
+        tone: 'warn',
+        lead: EN.lead,
+        items: [
+          EN.company,
+          EN.party,
+          EN.postedTwoThree,
+          EN.reason,
+          EN.discount,
+        ],
+        allLi: true,
+      },
+      'a warning: the lead, then one item per lack in the answer’s order; lines 2 and 3 listed as the page lists; the party by name'
+    );
+    t.deepEqual(
+      [
+        page.text('print-done'),
+        page.before('print-done', 'print-lacks'),
+        saved,
+      ],
+      [
+        'Saved SINV-SG-0001.pdf (1 page). Nothing is kept on the server.',
+        true,
+        ['SINV-SG-0001.pdf'],
+      ],
+      'still printed and saved: the done line, with the list under it'
+    );
+    t.deepEqual(englishShown(page), [], 'none of the agent’s English shown');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG6 2: a draft with one uncoded line: give it a code before posting; one line’s words', async (t) => {
+  signedIn('owner', 'en');
+  answer = () =>
+    printed(
+      'SINV-SG-0002',
+      [lack('SG_TAX_INVOICE_UNCODED_LINES', { lines: [2], draft: true })],
+      true
+    );
+  const page = await invoicePage('SINV-SG-0002', 'Draft');
+  try {
+    await page.click('print-send');
+    t.deepEqual(
+      [page.text('print-done'), listOf(page)?.lead, listOf(page)?.items],
+      [
+        'Saved SINV-SG-0002.pdf (1 page), marked DRAFT: it is not posted.',
+        EN.lead,
+        [EN.draftTwo],
+      ],
+      'the draft’s done line, then its one uncoded line (uncodedDraft.one): no credit note offered'
+    );
+    t.deepEqual(englishShown(page), [], 'none of the agent’s English shown');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG6 3: vi and pl: the lead and two items each; pl’s lines 2 and 3 read the .few form', async (t) => {
+  const cases: [Lang, 'owner' | 'approver', SgTaxInvoiceLack[], string[]][] = [
+    [
+      'vi',
+      'owner',
+      [
+        lack('SG_TAX_INVOICE_NO_COMPANY_ADDRESS'),
+        lack('SG_TAX_INVOICE_UNCODED_LINES', { lines: [2, 3] }),
+      ],
+      [VI.lead, VI.company, VI.postedTwoThree],
+    ],
+    [
+      'pl',
+      'approver',
+      [
+        lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY }),
+        lack('SG_TAX_INVOICE_UNCODED_LINES', { lines: [2, 3] }),
+      ],
+      [PL.lead, PL.party, PL.postedTwoThree],
+    ],
+  ];
+  t.equal(
+    new Intl.PluralRules('pl-PL').select(2),
+    'few',
+    'Polish counts 2 lines with its .few form'
+  );
+  for (const [lang, who, warnings, [lead, ...items]] of cases) {
+    signedIn(who, lang);
+    answer = () => printed('SINV-SG-0003', warnings);
+    const page = await invoicePage('SINV-SG-0003');
+    try {
+      await page.click('print-send');
+      t.deepEqual(
+        [listOf(page)?.lead, listOf(page)?.items, englishShown(page)],
+        [lead, items, []],
+        `${lang} (${
+          who === 'owner' ? 'the owner' : 'a named approver'
+        }): the lead and both items in ${lang}, lines 2 and 3 as ${lang} lists them; no English`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signedIn('viewer', 'en');
+  const viewer = await invoicePage('SINV-SG-0003');
+  try {
+    t.deepEqual(
+      [viewer.one('print-send'), viewer.one('print-lacks')],
+      [null, null],
+      'a viewer: no Print, so no list (a viewer can’t print)'
+    );
+  } finally {
+    viewer.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG6 4: an unknown code skipped; no warnings, or none, no list; a new print clears it', async (t) => {
+  signedIn('owner', 'en');
+  const page = await invoicePage('SINV-SG-0004');
+  try {
+    answer = () =>
+      printed('SINV-SG-0004', [
+        UNKNOWN,
+        lack('SG_TAX_INVOICE_NO_COMPANY_ADDRESS'),
+      ]);
+    await page.click('print-send');
+    t.deepEqual(
+      listOf(page)?.items,
+      [EN.company],
+      'an unknown code is skipped; the known one is said'
+    );
+    answer = () => printed('SINV-SG-0004', [UNKNOWN]);
+    await page.click('print-send');
+    t.deepEqual(
+      [page.one('print-lacks'), englishShown(page)],
+      [null, []],
+      'only an unknown code: no list at all, and not its English'
+    );
+
+    // A new print clears the list as it clears the done line: while it is
+    // on its way, neither shows.
+    answer = () => printed('SINV-SG-0004', ALL_FIVE);
+    await page.click('print-send');
+    t.equal(listOf(page)?.items.length, 5, 'printed with all five: the list');
+    let release: (v: unknown) => void = () => undefined;
+    answer = () =>
+      new Promise((r) => {
+        release = r;
+      });
+    const send = page.one('print-send')!.props.onClick as (
+      e: unknown
+    ) => unknown;
+    const running = send({});
+    await settle();
+    t.deepEqual(
+      [page.one('print-done'), page.one('print-lacks')],
+      [null, null],
+      'a new print on its way: the done line and the list are both gone'
+    );
+    release(printed('SINV-SG-0004', []));
+    await running;
+    await settle();
+    t.deepEqual(
+      [page.text('print-done') !== '', page.one('print-lacks')],
+      [true, null],
+      'its answer has warnings: []: done, and no list'
+    );
+
+    answer = () => printed('SINV-SG-0004', ALL_FIVE);
+    await page.click('print-send');
+    answer = () => printed('SINV-SG-0004');
+    await page.click('print-send');
+    t.deepEqual(
+      [page.text('print-done') !== '', page.one('print-lacks')],
+      [true, null],
+      'an answer with no warnings (an older server’s): done, and no list'
+    );
+
+    answer = () => printed('SINV-SG-0004', ALL_FIVE);
+    await page.click('print-send');
+    answer = () => new ApiError(500, 'INTERNAL', 'synthetic failure');
+    await page.click('print-send');
+    t.deepEqual(
+      [
+        page.one('print-done'),
+        page.one('print-lacks'),
+        page.text('print-error'),
+      ],
+      [null, null, 'Not printed: INTERNAL: synthetic failure'],
+      'a print that fails after one with a list: the error only, no list'
+    );
+    t.deepEqual(englishShown(page), [], 'none of the agent’s English shown');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG6: teardown', (t) => {
+  answer = () => printed('SINV-SG-0001');
+  saved = [];
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
+
+test('cleanup: signed out; the globals this spec added taken back', (t) =>
+  takeBack(t, before, shared));

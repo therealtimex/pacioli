@@ -2,7 +2,9 @@
  * #6 printing: `GET /api/view/print/:schemaName/:name` (approver token)
  * gives the PDF as base64 with its fileName, bytes, pages and sha256. The
  * page saves it; nothing is stored. A draft prints watermarked DRAFT. No
- * Vue, no DOM (tested in ui/tests/testApprovalUi.spec.ts).
+ * Vue, no DOM (tested in ui/tests/testApprovalUi.spec.ts). issue 120 SG6:
+ * a Singapore tax invoice's answer also says what it still lacks
+ * (`warnings`; ui/tests/testSgTaxInvoicePage120.spec.ts).
  */
 import type { ApiError } from './api';
 import { isOrderSchema } from './orders';
@@ -15,6 +17,51 @@ export interface PrintResult {
   sha256: string;
   watermark: string | null;
   pdfBase64: string;
+  /**
+   * issue 120 SG6: what a Singapore tax invoice still lacks; [] for every
+   * other print. Optional: an older server's answer has none.
+   */
+  warnings?: SgTaxInvoiceLack[];
+}
+
+/**
+ * issue 120 SG6: the codes of what a Singapore tax invoice lacks, in the
+ * order the server lists them (agent-tools/print/sgTaxInvoice.ts; the UI
+ * keeps its own copy and never imports agent-tools code).
+ */
+export const SG_TAX_INVOICE_LACKS = [
+  'SG_TAX_INVOICE_NO_COMPANY_ADDRESS',
+  'SG_TAX_INVOICE_NO_PARTY_ADDRESS',
+  'SG_TAX_INVOICE_UNCODED_LINES',
+  'SG_CREDIT_NOTE_NO_REASON',
+  'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT',
+] as const;
+export type SgTaxInvoiceLackCode = typeof SG_TAX_INVOICE_LACKS[number];
+
+/** issue 120 SG6: one thing a Singapore tax invoice lacks. */
+export interface SgTaxInvoiceLack {
+  code: SgTaxInvoiceLackCode;
+  /** English, for the agent: the page never shows it (it words the code). */
+  text: string;
+  /** SG_TAX_INVOICE_UNCODED_LINES: the lines' numbers, 1-based, in order. */
+  lines: number[];
+  /** SG_TAX_INVOICE_NO_PARTY_ADDRESS: the party's name; null otherwise. */
+  party: string | null;
+  /** SG_TAX_INVOICE_UNCODED_LINES: a draft (the way out differs). */
+  draft: boolean;
+}
+
+/**
+ * issue 120 SG6: the lacks the page words, in the answer's order: a code
+ * the page doesn't know (a newer server's) is left out; no list, none.
+ */
+export function sgLacksOf(
+  p: Pick<PrintResult, 'warnings'>
+): SgTaxInvoiceLack[] {
+  const known: readonly string[] = SG_TAX_INVOICE_LACKS;
+  return (Array.isArray(p.warnings) ? p.warnings : []).filter(
+    (w) => !!w && known.includes(w.code)
+  );
 }
 
 export const PRINTABLE = [
