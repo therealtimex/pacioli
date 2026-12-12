@@ -412,11 +412,13 @@ export function monthWords(m: ValuesMonth, w: Words): string {
         month,
         total: amt(m.total ?? '0'),
       });
+  // vi months are lowercase ("tháng 3 năm 2026"); a line starts with a capital.
+  const line = head.charAt(0).toLocaleUpperCase(w.lang) + head.slice(1);
   return m.noBalance.length
-    ? `${head} ${tn('foundation.values.noBalance', m.noBalance.length, {
+    ? `${line} ${tn('foundation.values.noBalance', m.noBalance.length, {
         accounts: list(m.noBalance, w.lang),
       })}`
-    : head;
+    : line;
 }
 
 /** "Recorded by you, from '…'" (B2), or by its approver. */
