@@ -112,6 +112,7 @@ import {
   withdrawShareholding,
 } from './shareholding';
 import { setInvestmentValuation } from './investmentValuation';
+import { COUNTS_AS, setForm1120HCount } from './form1120hCounts';
 import {
   sCorpFiguresSettings,
   setOpeningAAA,
@@ -744,6 +745,42 @@ const settingsSpec = s.object({
         max: 200,
         description:
           'Where the value comes from, e.g. "Custodian A statement, January 2026". Required.',
+      }),
+    })
+  ),
+  // #104 P5b (tools): how an account counts on an association's Form
+  // 1120-H from a fiscal year on (agent-tools/form1120hCounts.ts); the
+  // owner's only.
+  form1120hCount: s.optional(
+    s.object({
+      account: s.string({
+        max: 200,
+        description:
+          'An income or expense account (by name or number), not a group.',
+      }),
+      fromYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'the calendar year the fiscal year begins in, e.g. 2026',
+        description:
+          'The first fiscal year the choice is for (until a later one for the account).',
+      }),
+      countsAs: s.enum(
+        COUNTS_AS,
+        "Income: exempt (exempt function income) or other (other income, on `line` 1–7, default 7). Expense: property or notProperty (for the association's property or not), with `line` 9–15 if it's directly connected to the taxable income. default: back to Pacioli's default by number."
+      ),
+      line: s.optional(
+        s.string({
+          min: 0,
+          max: 2,
+          description:
+            'The form line: 1–7 for other income; 9–15 for a directly connected expense; none otherwise.',
+        })
+      ),
+      why: s.string({
+        min: 0,
+        max: 200,
+        description:
+          "Why, for example your preparer's letter of a date. Required.",
       }),
     })
   ),
@@ -1905,11 +1942,12 @@ async function handleDrafting(
     input.shareholderPayrollCode === undefined &&
     input.einvoice === undefined &&
     input.investmentValuation === undefined &&
-    input.associationKind === undefined
+    input.associationKind === undefined &&
+    input.form1120hCount === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation or associationKind',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind or form1120hCount',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2049,6 +2087,15 @@ async function handleDrafting(
       input.associationKind === undefined
         ? null
         : await setAssociationKind(fyo, input.associationKind, who);
+    // #104 P5b: after the type and the kind (an association in the year;
+    // verifier-2 r188: one POST may set the kind and record a choice).
+    const count =
+      input.form1120hCount === undefined
+        ? null
+        : await setForm1120HCount(fyo, {
+            ...input.form1120hCount,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -2087,6 +2134,8 @@ async function handleDrafting(
         : {}),
       // #105-3a: what the investment value request did, in words.
       ...(valuation ? { investmentValuationRequest: valuation } : {}),
+      // #104 P5b: what the Form 1120-H choice did, in words.
+      ...(count ? { form1120hCountRequest: count } : {}),
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
@@ -2107,7 +2156,10 @@ async function handleDrafting(
           openingAAA?.changed ||
           payrollCode?.changed ||
           einvoice?.changed ||
-          kind?.changed
+          kind?.changed ||
+          // #104 P5b, and 105-3a's value (a value-only POST said false).
+          valuation?.changed ||
+          count?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2128,6 +2180,8 @@ async function handleDrafting(
         // agent r208 (verifier r154 S4-1): an einvoice-only POST too.
         einvoice?.actionId ??
         kind?.actionId ??
+        valuation?.actionId ??
+        count?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2146,6 +2200,8 @@ async function handleDrafting(
         payrollCode?.actionId,
         einvoice?.actionId,
         kind?.actionId,
+        valuation?.actionId,
+        count?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
