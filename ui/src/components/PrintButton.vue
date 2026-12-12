@@ -11,7 +11,7 @@
  * invoice keeps the addresses it was posted with (issue 50): an address it
  * lacks then (`fixed`) is corrected by a credit note and a new invoice,
  * not by printing again. A credit note's list says "this credit note"
- * (its model's `returnAgainst`).
+ * (its model's `returnAgainst`), and so does its fixed address.
  */
 import { ref } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -41,20 +41,27 @@ const lacks = ref<string[]>([]);
 /** issue 120 SG6: the list leads with "this credit note" for a credit note. */
 const lacksCredit = ref(false);
 
-/** issue 120 SG6: one lack in the reader's words, by its code. */
-function lackWords(w: SgTaxInvoiceLack): string {
-  // An address the posted invoice keeps (missing: not fixed).
+/**
+ * issue 120 SG6: one lack in the reader's words, by its code; `credit`: the
+ * print is a credit note.
+ */
+function lackWords(w: SgTaxInvoiceLack, credit: boolean): string {
+  // An address the posted document keeps (missing: not fixed).
   const fixed = w.fixed === true;
   switch (w.code) {
     case 'SG_TAX_INVOICE_NO_COMPANY_ADDRESS':
-      return fixed
-        ? t('print.sgLacks.companyAddressFixed')
-        : t('print.sgLacks.companyAddress');
+      return !fixed
+        ? t('print.sgLacks.companyAddress')
+        : credit
+        ? t('print.sgLacks.companyAddressFixedCredit')
+        : t('print.sgLacks.companyAddressFixed');
     case 'SG_TAX_INVOICE_NO_PARTY_ADDRESS': {
       const party = String(w.party ?? '');
-      return fixed
-        ? t('print.sgLacks.partyAddressFixed', { party })
-        : t('print.sgLacks.partyAddress', { party });
+      return !fixed
+        ? t('print.sgLacks.partyAddress', { party })
+        : credit
+        ? t('print.sgLacks.partyAddressFixedCredit', { party })
+        : t('print.sgLacks.partyAddressFixed', { party });
     }
     case 'SG_TAX_INVOICE_UNCODED_LINES': {
       const nums = (Array.isArray(w.lines) ? w.lines : []).map(String);
@@ -96,8 +103,9 @@ async function print() {
     done.value = tn(p.watermark ? 'print.savedDraft' : 'print.saved', p.pages, {
       file: p.fileName,
     });
-    lacks.value = sgLacksOf(p).map(lackWords);
-    lacksCredit.value = isCreditNotePrint(p);
+    const credit = isCreditNotePrint(p);
+    lacks.value = sgLacksOf(p).map((w) => lackWords(w, credit));
+    lacksCredit.value = credit;
   } catch (err) {
     const font = err instanceof ApiError ? fontMissing(err) : null;
     error.value = font

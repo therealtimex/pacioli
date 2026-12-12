@@ -17,7 +17,9 @@
  *    `fixed: false`, or no `fixed` (an earlier answer), keeps "print again";
  * 7. a credit note's list leads with "this credit note" (its model's
  *    `returnAgainst`); an invoice's, and an answer with no model, with
- *    "this tax invoice". The customer is named in brackets.
+ *    "this tax invoice". The customer is named in brackets;
+ * 8. a posted credit note's fixed address: its own words (the accountant
+ *    corrects it), not the invoice's.
  * The expected words are written out here, from the brief's table, not read
  * from the locale files: a changed word fails this spec.
  */
@@ -165,6 +167,9 @@ const UNKNOWN = {
 
 /** The words, from the brief's table (en, vi, pl). */
 const EN = {
+  companyFixedCredit:
+    'The company’s address. This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
+  partyFixedCredit: `The customer’s address (${PARTY}). This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.`,
   lead: 'Before you send it, this tax invoice lacks what IRAS asks one to show:',
   leadCredit:
     'Before you send it, this credit note lacks what IRAS asks one to show:',
@@ -182,6 +187,9 @@ const EN = {
     'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
 };
 const VI = {
+  companyFixedCredit:
+    'Địa chỉ của công ty. Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+  partyFixedCredit: `Địa chỉ của khách hàng (${PARTY}). Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.`,
   lead: 'Trước khi gửi: Tax Invoice này còn thiếu những mục IRAS yêu cầu:',
   leadCredit:
     'Trước khi gửi: hóa đơn điều chỉnh giảm này còn thiếu những mục IRAS yêu cầu:',
@@ -197,6 +205,9 @@ const VI = {
     'Mã GST ở dòng 2 và 3, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
 };
 const PL = {
+  companyFixedCredit:
+    'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+  partyFixedCredit: `Adresu klienta (${PARTY}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.`,
   lead: 'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
   leadCredit:
     'Zanim ją wyślesz: tej fakturze korygującej brakuje tego, czego wymaga IRAS:',
@@ -608,6 +619,35 @@ test('issue 120 SG6 7: a credit note’s list leads with “this credit note”;
     );
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG6 8: a posted credit note’s fixed addresses: the credit note’s own words, not the invoice’s', async (t) => {
+  const CREDIT = { returnAgainst: 'SINV-SG-0001' };
+  const fixedBoth = [
+    lack('SG_TAX_INVOICE_NO_COMPANY_ADDRESS', { fixed: true }),
+    lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY, fixed: true }),
+  ];
+  const cases: [Lang, string[]][] = [
+    ['en', [EN.leadCredit, EN.companyFixedCredit, EN.partyFixedCredit]],
+    ['pl', [PL.leadCredit, PL.companyFixedCredit, PL.partyFixedCredit]],
+    ['vi', [VI.leadCredit, VI.companyFixedCredit, VI.partyFixedCredit]],
+  ];
+  for (const [lang, [lead, ...items]] of cases) {
+    signedIn('owner', lang);
+    answer = () => printed('SINV-SG-0008', fixedBoth, false, CREDIT);
+    const page = await invoicePage('SINV-SG-0008');
+    try {
+      await page.click('print-send');
+      t.deepEqual(
+        [listOf(page)?.lead, listOf(page)?.items, englishShown(page)],
+        [lead, items, []],
+        `${lang}, a posted credit note, both addresses fixed: “this credit note”, ask the accountant; no English`
+      );
+    } finally {
+      page.unmount();
+    }
   }
   t.end();
 });
