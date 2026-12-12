@@ -316,6 +316,15 @@ test('pw1 2: the left-out note names each entry, linked to its page', async (t) 
         ]),
         `${lang}: each name opens its entry`
       );
+      // Product/UX PRODUCTUX-1 S3-1: a name never breaks at its hyphen.
+      t.ok(
+        links.every((l) =>
+          String(l.props.class ?? '')
+            .split(/\s+/)
+            .includes('whitespace-nowrap')
+        ),
+        `${lang}: each name stays on one line`
+      );
     } finally {
       c.unmount();
     }

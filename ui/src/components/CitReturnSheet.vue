@@ -408,7 +408,7 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
             ><RouterLink
               v-if="entryLink(name)"
               :to="entryLink(name)!"
-              class="link"
+              class="link whitespace-nowrap"
               data-test="cit-return-cap-exchange-entry"
               >{{ name }}</RouterLink
             ><template v-else>{{ name }}</template></template
