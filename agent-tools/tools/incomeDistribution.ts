@@ -31,6 +31,9 @@ import { AgentToolError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { createDraftJournalEntryTool } from './journal';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { remarkAmount, remarkLanguage } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const fiscalYearField = s.string({
   pattern: /^\d{4}$/,
@@ -183,6 +186,8 @@ export const draftIncomeDistributionTool: WriteTool = {
         `The year start for ${nextStart} (4212 to 4211) isn't posted yet: this entry debits 4211, which holds the year's income after tax once it is.`
       );
 
+    // Task lr1: the remark in the company's language.
+    const language = remarkLanguage(fyo);
     const out = await withDbTransaction(fyo, async () => {
       let payable: string;
       try {
@@ -209,7 +214,17 @@ export const draftIncomeDistributionTool: WriteTool = {
           date,
           entryType: 'Journal Entry',
           referenceNumber: distributionReference(args.fiscalYear),
-          userRemark: `${d.words[0]} ${d.words[d.words.length - 1]}`,
+          userRemark:
+            language === 'en'
+              ? `${d.words[0]} ${d.words[d.words.length - 1]}`
+              : REMARK_WORDS.incomeDistribution[language](
+                  d.fiscalYear,
+                  remarkAmount(
+                    language,
+                    unitsToString(d.incomeAfterTax, d.decimals),
+                    companyCurrency(fyo)
+                  )
+                ),
           lines,
         },
         call

@@ -64,6 +64,12 @@ import {
   rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import {
+  remarkAmount,
+  remarkLanguage,
+  remarkNumber,
+} from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
 import { AGENT_TOOL_CALL, CallHandle } from '../store';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
@@ -341,7 +347,13 @@ export const createDraftPayment: WriteTool = {
         entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
         referenceNumber: args.referenceId ?? null,
         referenceDate: args.clearanceDate ?? null,
-        userRemark: fctRemark(fct, args.invoice),
+        userRemark: fctRemark(
+          fct,
+          args.invoice,
+          null,
+          null,
+          remarkLanguage(fyo)
+        ),
         lines: [
           {
             account: invoice.account as string,
@@ -644,6 +656,8 @@ async function foreignSettlement(
     party: invoice.party as string,
     against: { schemaName: args.invoiceType, name: args.invoice },
   };
+  // Task lr1: the remark in the company's language.
+  const language = remarkLanguage(fyo);
   const settledWords = `${currency} ${args.amount} at ${String(args.exchangeRate)} (${args.paymentMethod})`;
   const name = await createDraftJournalEntry(fyo, {
     date: args.date,
@@ -651,12 +665,26 @@ async function foreignSettlement(
     referenceNumber: args.referenceId ?? null,
     referenceDate: args.clearanceDate ?? null,
     userRemark: fct?.drafted
-      ? fctRemark(fct, args.invoice, {
-          currency,
-          amount: args.amount,
-          rate: String(args.exchangeRate),
-        })
-      : `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${settledWords}`,
+      ? fctRemark(
+          fct,
+          args.invoice,
+          {
+            currency,
+            amount: args.amount,
+            rate: String(args.exchangeRate),
+          },
+          null,
+          language
+        )
+      : language === 'en'
+      ? `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${settledWords}`
+      : REMARK_WORDS.foreignSettle[language](
+          pay,
+          args.invoice,
+          remarkAmount(language, args.amount, currency, true),
+          remarkNumber(language, String(args.exchangeRate)),
+          args.paymentMethod
+        ),
     lines: fct?.drafted
       ? [partyLine, ...fctLines(fct, args.cashAccount)]
       : pay
@@ -675,7 +703,8 @@ async function foreignSettlement(
         fct,
         args.invoice,
         { currency, amount: args.amount, rate: String(args.exchangeRate) },
-        exchange
+        exchange,
+        language
       )
     );
     doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');

@@ -32,6 +32,13 @@ import {
 } from 'models/regionalModels/vn/fctParty';
 import { formatUnits, Units, ZERO } from '../decimal';
 import {
+  LocalRemarkLanguage,
+  remarkAmount,
+  RemarkLanguage,
+  remarkNumber,
+} from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
+import {
   FCT_CIT_RATES,
   FCT_VAT_RATES,
   grossUp,
@@ -290,8 +297,11 @@ export function fctRemark(
   plan: FctDrafted,
   invoice: string,
   foreign?: { currency: string; amount: string; rate: string } | null,
-  exchange?: FctExchange | null
+  exchange?: FctExchange | null,
+  language: RemarkLanguage = 'en'
 ): string {
+  if (language !== 'en')
+    return fctRemarkIn(language, plan, invoice, foreign, exchange);
   const head = `Payment of ${invoice} to ${plan.party}:`;
   const fx = foreign
     ? `${foreign.currency} ${grouped(foreign.amount)} at ${grouped(
@@ -332,6 +342,63 @@ export function fctRemark(
     );
   }
   return `${sentences.join('. ')} (a preview).`;
+}
+
+/**
+ * Task lr1: the same remark in vi or pl (Product/UX p111 R2 vi, S3-1, S4-1),
+ * amounts in the language's format: vi "2.000,00 USD theo tỷ giá 25.400".
+ */
+function fctRemarkIn(
+  language: LocalRemarkLanguage,
+  plan: FctDrafted,
+  invoice: string,
+  foreign?: { currency: string; amount: string; rate: string } | null,
+  exchange?: FctExchange | null
+): string {
+  const w = REMARK_WORDS.fct[language];
+  const vnd = (x: Units) => remarkAmount(language, formatUnits(x, 0), 'VND');
+  const head = w.head(invoice, plan.party);
+  const fx = foreign
+    ? w.fx(
+        remarkAmount(language, foreign.amount, foreign.currency, true),
+        remarkNumber(language, foreign.rate)
+      )
+    : '';
+  const sentences: string[] = [];
+  if (plan.defaults.priceIncludesTax)
+    sentences.push(
+      `${head} ${fx}${w.withheld(
+        vnd(plan.base),
+        vnd(plan.vat),
+        vnd(plan.cit),
+        vnd(plan.paid)
+      )}`
+    );
+  else sentences.push(`${head} ${fx}${w.inFull(vnd(plan.paid))}`);
+  if (exchange)
+    sentences.push(
+      w.exchange(
+        remarkNumber(language, exchange.from),
+        vnd(exchange.book),
+        vnd(exchange.amount),
+        exchange.gain,
+        exchange.account
+      )
+    );
+  if (!plan.defaults.priceIncludesTax) {
+    const parts = [
+      ...(plan.vat > ZERO ? [w.vat(vnd(plan.vat))] : []),
+      ...(plan.cit > ZERO ? [w.cit(vnd(plan.cit))] : []),
+    ];
+    sentences.push(
+      w.borne(
+        String(plan.defaults.borneTaxAccount),
+        parts,
+        parts.length > 1 ? vnd(plan.tax) : null
+      )
+    );
+  }
+  return `${sentences.join('. ')}${w.preview}`;
 }
 
 /** The exchange difference the core put on a foreign voucher. */

@@ -33,6 +33,8 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
+import { remarkLanguage } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const JOURNAL_ENTRY = 'JournalEntry';
 const BANK_LINE = 'BankStatementLine';
@@ -654,6 +656,8 @@ export const draftCardPayoutTool: WriteTool = {
     ];
     // agent r201 (verifier r144 S4-1): the draft and the line's status in
     // one transaction: neither without the other.
+    // Task lr1: the remark in the company's language.
+    const language = remarkLanguage(fyo);
     const out = await withDbTransaction(fyo, async () => {
       const drafted = await createDraftJournalEntryTool.run(
         ctx,
@@ -663,7 +667,11 @@ export const draftCardPayoutTool: WriteTool = {
           reason: args.reason,
           date,
           entryType: 'Bank Entry',
-          userRemark: args.userRemark ?? `Card payout from ${clearing}`,
+          userRemark:
+            args.userRemark ??
+            (language === 'en'
+              ? `Card payout from ${clearing}`
+              : REMARK_WORDS.cardPayout[language](clearing)),
           lines,
         },
         call

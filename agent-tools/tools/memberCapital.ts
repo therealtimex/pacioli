@@ -27,6 +27,14 @@ import {
   percentWords,
 } from 'models/cooperative/cooperative';
 import { ModelNameEnum } from 'models/types';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import {
+  remarkAmount,
+  remarkDate,
+  remarkLanguage,
+  remarkPercent,
+} from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 import { capitalHeld, requireCooperativeOn } from '../cooperative';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
@@ -169,6 +177,8 @@ export async function capChecks(
   const pctOf = (part: Units) =>
     percentWords(shareHundredths(part, total, over(part) ? 'up' : 'down'));
   const checks: CapCheck[] = [];
+  // Task lr1: the remark's lines in the company's language.
+  const language = remarkLanguage(fyo);
   const remarkLines: string[] = [];
   const parties = [
     ...change.keys(),
@@ -183,7 +193,17 @@ export async function capChecks(
     const line = `${party} would hold ${pct} of the capital contributed, above the ${limit}% one member may hold in a ${
       coopKind === 'union' ? 'union of cooperatives' : 'cooperative'
     } (Law on Cooperatives 2023, Art. 74).`;
-    if (above) remarkLines.push(line);
+    if (above)
+      remarkLines.push(
+        language === 'en'
+          ? line
+          : REMARK_WORDS.memberCap[language](
+              party,
+              remarkPercent(language, pct),
+              limit,
+              coopKind === 'union'
+            )
+      );
     checks.push({
       check: 'memberCap',
       status: above ? 'listed' : 'clear',
@@ -216,7 +236,15 @@ export async function capChecks(
     const apct = pctOf(associates);
     const aAbove = over(associates);
     const line = `Associate members with capital would hold ${apct} together, above the ${limit}% they may hold together (Art. 74).`;
-    if (aAbove) remarkLines.push(line);
+    if (aAbove)
+      remarkLines.push(
+        language === 'en'
+          ? line
+          : REMARK_WORDS.associatesCap[language](
+              remarkPercent(language, apct),
+              limit
+            )
+      );
     checks.push({
       check: 'associatesCap',
       status: aAbove ? 'listed' : 'clear',
@@ -239,7 +267,10 @@ export async function capChecks(
     source: 'Law on Cooperatives 2023, Art. 74.3',
     details: { limitPercent: FOREIGN_CAP_PERCENT },
   });
-  if (remarkLines.length) remarkLines.push(CAP_REMARK_ENDING);
+  if (remarkLines.length)
+    remarkLines.push(
+      language === 'en' ? CAP_REMARK_ENDING : REMARK_WORDS.capEnding[language]
+    );
   return { checks, remarkLines };
 }
 
@@ -432,26 +463,56 @@ export const draftMemberCapitalTool: WriteTool = {
       kind === 'returned' ? await openWithMember(fyo, party, date) : null;
     // Product/UX S2-1, S2-2, S3-3: what the approver must weigh is in the
     // remark, the agent's own remark or the summary line first.
-    const remark = [
-      `${args.userRemark?.trim() || summary}.`,
-      ...(kind === 'returned'
+    const language = remarkLanguage(fyo);
+    const remark = (
+      language === 'en'
         ? [
-            `Approve it only once they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90).${
-              open!.receivable > ZERO
-                ? ` On ${dateWords(fyo, date)} they still owe it ${money(
-                    fyo,
-                    open!.receivable
-                  )} in unpaid invoices and other open items.`
-                : ''
-            }`,
+            `${args.userRemark?.trim() || summary}.`,
+            ...(kind === 'returned'
+              ? [
+                  `Approve it only once they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90).${
+                    open!.receivable > ZERO
+                      ? ` On ${dateWords(fyo, date)} they still owe it ${money(
+                          fyo,
+                          open!.receivable
+                        )} in unpaid invoices and other open items.`
+                      : ''
+                  }`,
+                ]
+              : kind === 'transferred'
+              ? [
+                  'Approve it only if the charter allows members to transfer capital to each other.',
+                ]
+              : []),
+            ...caps.remarkLines,
           ]
-        : kind === 'transferred'
-        ? [
-            'Approve it only if the charter allows members to transfer capital to each other.',
+        : [
+            // Task lr1: vi or pl, amounts and dates in its format.
+            `${
+              args.userRemark?.trim() ||
+              REMARK_WORDS.memberCapitalSummary[language](kind, party, toParty)
+            }.`,
+            ...(kind === 'returned'
+              ? [
+                  REMARK_WORDS.memberCapitalArt90[language](
+                    open!.receivable > ZERO
+                      ? {
+                          date: remarkDate(language, date),
+                          amount: remarkAmount(
+                            language,
+                            formatUnits(open!.receivable, 2),
+                            companyCurrency(fyo)
+                          ),
+                        }
+                      : null
+                  ),
+                ]
+              : kind === 'transferred'
+              ? [REMARK_WORDS.memberCapitalTransfer[language]]
+              : []),
+            ...caps.remarkLines,
           ]
-        : []),
-      ...caps.remarkLines,
-    ].join(' ');
+    ).join(' ');
     const lines =
       kind === 'contributed'
         ? [
