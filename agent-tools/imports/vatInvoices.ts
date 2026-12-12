@@ -218,11 +218,22 @@ export function parseVatList(grid: string[][]): VatListResult {
     const r = grid[i] ?? [];
     const number = cell(r, 'number');
     const series = cell(r, 'series');
-    // Invoice rows have a series and a number; section, total and
-    // signature rows do not.
-    if (!number || !series || !/^\d+$/.test(number)) continue;
     const row = i + 1;
+    const dateText = cell(r, 'date');
+    const date = parseSourceDate(dateText);
     const problems: string[] = [];
+    if (!series) problems.push('the series is empty');
+    if (!number) problems.push('the number is empty');
+    else if (!/^\d+$/.test(number))
+      problems.push(`number "${number}" is not an invoice number`);
+    if (problems.length) {
+      // Totals can carry amounts and signatures can carry dates. An
+      // invoice line with both must not disappear from a multi-rate list.
+      if (date && (cell(r, 'net') || cell(r, 'vat'))) {
+        badRows.push({ row, message: problems.join(', ') });
+      }
+      continue;
+    }
     const amount = (key: string) => {
       const text = cell(r, key);
       if (!text) return ZERO;
@@ -232,8 +243,6 @@ export function parseVatList(grid: string[][]): VatListResult {
     };
     const net = amount('net');
     const vat = amount('vat');
-    const dateText = cell(r, 'date');
-    const date = parseSourceDate(dateText);
     if (!date) problems.push(`date "${dateText}" is not a date`);
     const form = cell(r, 'form');
     const fullSeries =
