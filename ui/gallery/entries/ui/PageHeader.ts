@@ -96,7 +96,7 @@ export default defineEntry({
               h(Badge, { variant: 'danger' }, () => '34 days overdue'),
             actions: () => [
               h(Button, { variant: 'outline' }, () => 'Print'),
-              h(Button, { variant: 'outline' }, () => 'Record a payment'),
+              h(Button, null, () => 'Record a payment'),
             ],
           }
         ),
@@ -109,10 +109,7 @@ export default defineEntry({
         h(
           PageHeader,
           {
-            back: {
-              to: '/approvals',
-              label: 'Tất cả yêu cầu',
-            },
+            back: { to: '/pl', label: 'Báo cáo kết quả kinh doanh' },
             title:
               'Báo cáo kết quả hoạt động kinh doanh theo từng tháng của Công ty TNHH Thương mại và Dịch vụ Mẫu Thuế (sample)',
             intro:
