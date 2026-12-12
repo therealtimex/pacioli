@@ -398,6 +398,8 @@ export const VIEW_ROUTES = [
   'form-990-summary',
   // #105-4: a private foundation's excise tax (preview).
   'form-990pf-excise-tax',
+  // #105-3a: a private foundation's month-end investment values.
+  'investment-values',
   // #99: the Schedule C summary (preview).
   'schedule-c-summary',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary (preview),
@@ -1294,6 +1296,12 @@ const form940Query = s.object({
 });
 const w2TotalsQuery = s.object({ year: payrollYear });
 const form990pfExciseQuery = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+});
+const investmentValuesQuery = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
     patternHint: 'a year, e.g. 2026',
@@ -2774,6 +2782,18 @@ const ROUTES: Record<
     );
     return {
       exciseTax: await read(fyo, 'get_form_990pf_excise_tax', {
+        fiscalYear: q.fiscalYear,
+      }),
+    };
+  },
+
+  async 'investment-values'(fyo, query) {
+    const q = parse<InferShape<typeof investmentValuesQuery.shape>>(
+      investmentValuesQuery,
+      query
+    );
+    return {
+      investmentValues: await read(fyo, 'get_investment_values', {
         fiscalYear: q.fiscalYear,
       }),
     };

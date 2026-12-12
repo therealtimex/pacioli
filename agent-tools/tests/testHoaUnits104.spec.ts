@@ -553,6 +553,18 @@ test('the unit is in the approved content (core-verify r106 S2-1)', async (t) =>
     [false, false, true],
     'an invoice with no unit has no propertyUnit key: it hashes as before P3a'
   );
+  // core-verify r107 S4-1: so propertyUnit can never become a shaped field
+  // unnoticed (a shaped field is dropped when the snapshot lacks it).
+  await (
+    await fyo.doc.getDoc('SalesInvoice', none.name)
+  ).setAndSync('propertyUnit', 'Unit 101');
+  t.equal(
+    await stale(() =>
+      decideApproval(fyo, reqN.approval.id, approve, APPROVER_TOKEN)
+    ),
+    'APPROVAL_STALE',
+    'a unit set after a no-unit request reads stale'
+  );
 });
 
 test('a company on another chart has no units', async (t) => {
@@ -579,6 +591,15 @@ test('a company on another chart has no units', async (t) => {
     (e) => (e as AgentToolError).details?.reason
   );
   t.equal(tool, 'NOT_AN_ASSOCIATION', 'list_property_units refuses it too');
+  const byFund = await invokeAgentTool(other, 'get_profit_and_loss', {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+    groupBy: 'fund',
+  }).then(
+    () => null,
+    (e) => (e as AgentToolError).details?.field
+  );
+  t.equal(byFund, 'groupBy', 'no statement by fund (#104 P1b)');
   await other.close();
 });
 

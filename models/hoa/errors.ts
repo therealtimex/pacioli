@@ -9,7 +9,10 @@ export type HoaErrorCode =
   | 'SHARE_OUT_OF_RANGE'
   | 'OWNERS_OUT_OF_ORDER'
   | 'UNIT_NO_OWNER'
-  | 'UNIT_OWNER_MISMATCH';
+  | 'UNIT_OWNER_MISMATCH'
+  // #104 P1b: lines on the interfund accounts.
+  | 'INTERFUND_ACCOUNT_MANAGED'
+  | 'INTERFUND_OPENING_UNEQUAL';
 
 export class HoaError extends ValidationError {
   code: HoaErrorCode;
