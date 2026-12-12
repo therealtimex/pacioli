@@ -19,7 +19,6 @@ import {
   entryWords,
   grantLine,
   grantsHeadline,
-  monthOf,
   monthWords,
   recordedWords,
   warningWords,
@@ -157,7 +156,6 @@ const detail = (g: string) => props.details?.[g];
             "
           >
             <div class="min-w-0 space-y-1">
-              <p class="font-medium">{{ monthOf(m.asOf, session.lang) }}</p>
               <p class="text-sm" data-test="foundation-month-words">
                 {{ monthWords(m, w) }}
               </p>
