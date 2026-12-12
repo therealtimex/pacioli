@@ -20,7 +20,11 @@ import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
-import { shareHundredths } from '../tools/memberCapital';
+import {
+  CAP_REMARK_ENDING,
+  shareHundredths,
+  TRANSFER_NOTE,
+} from '../tools/memberCapital';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -262,7 +266,11 @@ test('draft_member_capital: contributed, with the caps listed and nothing posted
     bankAccount: bank,
   });
   t.equal(d.submitted, false, 'a draft');
-  t.equal(d.userRemark, `Capital contributed by ${A}`);
+  t.equal(
+    d.userRemark,
+    `Capital contributed by ${A}. ${A} would hold 100% of the capital contributed, above the 30% one member may hold in a cooperative (Law on Cooperatives 2023, Art. 74). ${CAP_REMARK_ENDING}`,
+    'the remark carries the cap above (Product/UX S2-1)'
+  );
   const acc = d.memberCapital.account;
   t.deepEqual(
     d.accounts.map((l: Any) => [l.account, l.debit, l.credit, l.party ?? null]),
@@ -273,7 +281,7 @@ test('draft_member_capital: contributed, with the caps listed and nothing posted
     'Dr the bank / Cr members’ capital naming the member'
   );
   t.ok(
-    /^Drafted: Capital contributed by .*, .*4\.000\.000.* on 2026-03-01\. Posts nothing until it is approved\.$/.test(
+    /^Drafted: Capital contributed by .*, .*4\.000\.000.* on 2026-03-01\. Nothing posts until it is approved\.$/.test(
       d.words
     ),
     d.words
@@ -307,6 +315,16 @@ test('draft_member_capital: contributed, with the caps listed and nothing posted
     bankAccount: bank,
   });
   t.equal(b.checks[0].details.percent, '42.86%');
+  t.deepEqual(
+    b.checks
+      .filter((x: Any) => x.check === 'memberCap')
+      .map((x: Any) => [x.details.party, x.details.named, x.status]),
+    [
+      [B, 1, 'listed'],
+      [A, 0, 'listed'],
+    ],
+    'A, not named, is above too: listed (Product/UX S3-2)'
+  );
   await post(f, 'JournalEntry', b.name);
   const c = await capital(f, {
     kind: 'contributed',
@@ -323,7 +341,7 @@ test('draft_member_capital: contributed, with the caps listed and nothing posted
     'within: said, clear'
   );
   t.equal(
-    c.checks[1].words,
+    c.checks.find((x: Any) => x.check === 'associatesCap').words,
     'Associate members with capital would hold 12.5% together. Together they may hold at most 30% (Art. 74).'
   );
 
@@ -455,11 +473,24 @@ test('draft_member_capital: returned, with Art. 90 and the member’s open balan
       ['0.00', '2000000.00', null],
     ]
   );
-  t.equal(clean.userRemark, `Capital returned to ${A}`);
+  t.ok(
+    clean.userRemark.startsWith(
+      `Capital returned to ${A}. Approve it only once they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90). ${A} would hold 100%`
+    ),
+    `the remark carries Art. 90's condition (S2-2): ${clean.userRemark}`
+  );
+  t.ok(clean.userRemark.endsWith(CAP_REMARK_ENDING), 'and the cap above');
   t.equal(
     clean.notes[0].words,
-    `Capital is returned to a member only after they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90). On 2026-03-01, ${A} has nothing open with the cooperative.`
+    `Capital is returned to a member only after they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90). On 2026-03-01, nothing is open between ${A} and the cooperative on its receivable and payable accounts. Pacioli sees only those accounts, so ask your accountant about any other obligation, such as a loan.`
   );
+  const all = await capital(f, {
+    kind: 'returned',
+    party: A,
+    amount: '5000000',
+    bankAccount: bank,
+  });
+  t.equal(all.memberCapital.amount, '5000000', 'all that is held: drafted');
 
   // A owes on a sales invoice; the cooperative owes A on a purchase.
   for (const [name, rate] of [
@@ -489,10 +520,29 @@ test('draft_member_capital: returned, with Art. 90 and the member’s open balan
     payable: '300000.00',
   });
   t.ok(
-    /owes the cooperative .*1\.100\.000.* and the cooperative owes them .*300\.000/.test(
-      owed.notes[0].words
+    owed.notes[0].words.includes(
+      `On 2026-03-01, ${A} owes the cooperative ₫ 1.100.000,00 in unpaid invoices and other open items, and the cooperative owes ${A} ₫ 300.000,00. Pacioli sees only those accounts`
     ),
     owed.notes[0].words
+  );
+  t.ok(
+    /\(Law on Cooperatives 2023, Art\. 90\)\. On .+ they still owe it .*1\.100\.000.* in unpaid invoices and other open items\./.test(
+      owed.userRemark
+    ),
+    `the remark says what is still owed: ${owed.userRemark}`
+  );
+  const mine = await capital(f, {
+    kind: 'returned',
+    party: A,
+    amount: '1000',
+    bankAccount: bank,
+    userRemark: 'Trả vốn theo nghị quyết (synthetic)',
+  });
+  t.ok(
+    mine.userRemark.startsWith(
+      'Trả vốn theo nghị quyết (synthetic). Approve it only once'
+    ),
+    'the agent’s remark keeps the condition'
   );
   const early = await capital(f, {
     kind: 'returned',
@@ -539,8 +589,13 @@ test('draft_member_capital: transferred, one entry with no cash, and the note', 
     ],
     'from A’s capital to C’s'
   );
-  t.equal(d.userRemark, `Capital transferred from ${A} to ${C}`);
-  t.ok(/has no rule on transferring capital/.test(d.notes[0].words));
+  t.ok(
+    d.userRemark.startsWith(
+      `Capital transferred from ${A} to ${C}. Approve it only if the charter allows members to transfer capital to each other. ${A} would hold 75%`
+    ),
+    d.userRemark
+  );
+  t.equal(d.notes[0].words, TRANSFER_NOTE);
   t.deepEqual(
     d.checks
       .filter((c: Any) => c.check === 'memberCap')
@@ -551,7 +606,11 @@ test('draft_member_capital: transferred, one entry with no cash, and the note', 
     ],
     'both members’ shares after it'
   );
-  t.equal(d.checks[2].details.percent, '25%', 'C is an associate with capital');
+  t.equal(
+    d.checks.find((c: Any) => c.check === 'associatesCap').details.percent,
+    '25%',
+    'C is an associate with capital'
+  );
   await post(f, 'JournalEntry', d.name);
   const m = await tool(f, 'get_members', { asOf: '2026-03-01' });
   t.deepEqual(
@@ -749,7 +808,63 @@ test('get_member_business: the period inclusive, filtered by date', async (t) =>
   );
 });
 
+test('the caps at their edge: exactly 30% is within; just above never prints as 30%; no associates, no line', async (t) => {
+  const f = await company('cooperative');
+  for (const party of [A, B])
+    await recordCooperativeMember(f, {
+      action: 'admit',
+      party,
+      kind: 'official',
+      date: '2026-01-01',
+      ...owner,
+    });
+  const bank = await bankOf(f);
+  await post(
+    f,
+    'JournalEntry',
+    (
+      await capital(f, {
+        kind: 'contributed',
+        party: A,
+        amount: '7000000',
+        bankAccount: bank,
+      })
+    ).name
+  );
+  const b = await capital(f, {
+    kind: 'contributed',
+    party: B,
+    amount: '3000000',
+    bankAccount: bank,
+  });
+  t.deepEqual(
+    [b.checks[0].status, b.checks[0].details.percent],
+    ['clear', '30%'],
+    'exactly 30%: within'
+  );
+  t.notOk(
+    b.checks.some((c: Any) => c.check === 'associatesCap'),
+    'no associates with capital: no line'
+  );
+  const just = await capital(f, {
+    kind: 'contributed',
+    party: B,
+    amount: '3000001',
+    bankAccount: bank,
+  });
+  t.deepEqual(
+    [just.checks[0].status, just.checks[0].details.percent],
+    ['listed', '30.01%'],
+    'just above: rounded up, away from the cap'
+  );
+  t.end();
+});
+
 test('shareHundredths rounds half up, exactly', (t) => {
+  t.equal(shareHundredths(3000001n, 10000001n, 'up'), 3001);
+  t.equal(shareHundredths(2999999n, 9999999n, 'down'), 2999);
+  t.equal(shareHundredths(1n, 3n, 'down'), 3333);
+  t.equal(shareHundredths(2n, 3n, 'up'), 6667);
   t.equal(shareHundredths(1n, 3n), 3333);
   t.equal(shareHundredths(2n, 3n), 6667);
   t.equal(shareHundredths(1n, 8n), 1250);

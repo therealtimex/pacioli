@@ -84,17 +84,35 @@ type Input = InferShape<typeof input.shape>;
 
 const u = (v: unknown): Units => parseUnits(String(v ?? '0') || '0') ?? ZERO;
 
+/** The app's date format, for the remark (Product/UX S4-5). */
+const dateWords = (fyo: Fyo, day: string) => fyo.format(day, 'Date');
+
 /** The app's money format for the company's currency. */
 const money = (fyo: Fyo, v: Units) =>
   fyo.format(fyo.pesa(formatUnits(v, 2)), 'Currency');
 
-/** A share in hundredths of a percent, rounded half up, exactly. */
-export function shareHundredths(part: Units, total: Units): number {
+/**
+ * A share in hundredths of a percent, exactly. Product/UX S4-2: rounded
+ * away from the cap, up when above it and down when within, so a share
+ * just above never prints as the cap itself; half up otherwise.
+ */
+export function shareHundredths(
+  part: Units,
+  total: Units,
+  round: 'half' | 'up' | 'down' = 'half'
+): number {
   if (total <= ZERO) return 0;
-  return Number((part * 20000n + total) / (2n * total));
+  const n = part * 10000n;
+  return Number(
+    round === 'down'
+      ? n / total
+      : round === 'up'
+      ? (n + total - 1n) / total
+      : (part * 20000n + total) / (2n * total)
+  );
 }
 
-/** words-m113 M1: the entry's remark. */
+/** words-m113 M1: the entry's summary line. */
 export function summaryLine(kind: Kind, party: string, toParty?: string) {
   return kind === 'contributed'
     ? `Capital contributed by ${party}`
@@ -103,8 +121,14 @@ export function summaryLine(kind: Kind, party: string, toParty?: string) {
     : `Capital transferred from ${party} to ${toParty ?? ''}`;
 }
 
+/** words-m113 M4 (Product/UX S4-4: Art. 1–98 were read, Q-113-C6). */
 export const TRANSFER_NOTE =
-  'The Law on Cooperatives 2023, as read, has no rule on transferring capital from one member to another. Check that the charter allows it; your accountant can say how to treat it.';
+  'Pacioli found no rule in the Law on Cooperatives 2023 on transferring capital from one member to another. Check that the charter allows it, and ask your accountant how to treat it.';
+/** Product/UX S2-1: the remark's ending when a cap is above. */
+export const CAP_REMARK_ENDING =
+  "The charter capital also counts capital committed and not yet paid, which Pacioli doesn't know: check the share against it before approving.";
+const NOT_A_REFUSAL =
+  "The charter capital also counts capital committed and not yet paid, which Pacioli doesn't know, so this is a check, not a refusal.";
 
 export interface CapCheck {
   check: 'memberCap' | 'associatesCap' | 'foreignCap';
@@ -114,15 +138,25 @@ export interface CapCheck {
   details: Record<string, string | number | null>;
 }
 
+export interface CapChecks {
+  checks: CapCheck[];
+  /** The above-cap sentences that go in the remark (Product/UX S2-1). */
+  remarkLines: string[];
+}
+
 /**
  * words-m113 M2: the caps of Art. 74 against capital contributed after the
- * draft (posted members' capital on `date`, plus `change`).
+ * draft (posted members' capital on `date`, plus `change`). Each member
+ * named on the draft is listed, within or above; any other member the
+ * draft puts above the cap (a return raises the others' shares, Product/UX
+ * S3-2) is listed too. The associates' line only when the company has
+ * associate members with capital that day.
  */
 export async function capChecks(
   fyo: Fyo,
   date: string,
   change: Map<string, Units>
-): Promise<CapCheck[]> {
+): Promise<CapChecks> {
   const held = new Map<string, Units>();
   for (const [p, m] of await capitalHeld(fyo, date))
     held.set(p, u(moneyToString(m)));
@@ -132,22 +166,34 @@ export async function capChecks(
     charterOn(await charterChanges(fyo), date)?.coopKind ?? 'cooperative';
   const limit = CAP_PERCENT[coopKind];
   const over = (part: Units) => part * 100n > BigInt(limit) * total;
+  const pctOf = (part: Units) =>
+    percentWords(shareHundredths(part, total, over(part) ? 'up' : 'down'));
   const checks: CapCheck[] = [];
-  for (const party of change.keys()) {
+  const remarkLines: string[] = [];
+  const parties = [
+    ...change.keys(),
+    ...[...held.keys()]
+      .filter((p) => !change.has(p) && over(held.get(p)!))
+      .sort(),
+  ];
+  for (const party of parties) {
     const part = held.get(party) ?? ZERO;
-    const pct = percentWords(shareHundredths(part, total));
+    const pct = pctOf(part);
     const above = over(part);
+    const line = `${party} would hold ${pct} of the capital contributed, above the ${limit}% one member may hold in a ${
+      coopKind === 'union' ? 'union of cooperatives' : 'cooperative'
+    } (Law on Cooperatives 2023, Art. 74).`;
+    if (above) remarkLines.push(line);
     checks.push({
       check: 'memberCap',
       status: above ? 'listed' : 'clear',
       words: above
-        ? `${party} would hold ${pct} of the capital contributed, above the ${limit}% one member may hold in a ${
-            coopKind === 'union' ? 'union of cooperatives' : 'cooperative'
-          } (Law on Cooperatives 2023, Art. 74). The charter capital also counts capital committed and not yet paid, which Pacioli doesn't know, so this is a check, not a refusal.`
+        ? `${line} ${NOT_A_REFUSAL}`
         : `${party} would hold ${pct} of the capital contributed. One member may hold at most ${limit}% (Law on Cooperatives 2023, Art. 74).`,
       source: 'Law on Cooperatives 2023, Art. 74.1',
       details: {
         party,
+        named: change.has(party) ? 1 : 0,
         capital: formatUnits(part, 2),
         capitalContributed: formatUnits(total, 2),
         percent: pct,
@@ -156,35 +202,45 @@ export async function capChecks(
     });
   }
   const rows = await memberRows(fyo);
-  let associates = ZERO;
-  for (const [p, h] of held) {
-    const st = memberStatusOn(rows, p, date);
-    if (st && 'kind' in st && st.kind === 'associate-capital') associates += h;
+  const associateParties = new Set(
+    rows
+      .map((r) => r.party)
+      .filter((p) => {
+        const st = memberStatusOn(rows, p, date);
+        return !!st && 'kind' in st && st.kind === 'associate-capital';
+      })
+  );
+  if (associateParties.size) {
+    let associates = ZERO;
+    for (const p of associateParties) associates += held.get(p) ?? ZERO;
+    const apct = pctOf(associates);
+    const aAbove = over(associates);
+    const line = `Associate members with capital would hold ${apct} together, above the ${limit}% they may hold together (Art. 74).`;
+    if (aAbove) remarkLines.push(line);
+    checks.push({
+      check: 'associatesCap',
+      status: aAbove ? 'listed' : 'clear',
+      words: aAbove
+        ? `${line} This is a check, not a refusal.`
+        : `Associate members with capital would hold ${apct} together. Together they may hold at most ${limit}% (Art. 74).`,
+      source: 'Law on Cooperatives 2023, Art. 74.2',
+      details: {
+        capital: formatUnits(associates, 2),
+        capitalContributed: formatUnits(total, 2),
+        percent: apct,
+        limitPercent: limit,
+      },
+    });
   }
-  const apct = percentWords(shareHundredths(associates, total));
-  const aAbove = over(associates);
-  checks.push({
-    check: 'associatesCap',
-    status: aAbove ? 'listed' : 'clear',
-    words: aAbove
-      ? `Associate members with capital would hold ${apct} together, above the ${limit}% they may hold together (Art. 74). This is a check, not a refusal.`
-      : `Associate members with capital would hold ${apct} together. Together they may hold at most ${limit}% (Art. 74).`,
-    source: 'Law on Cooperatives 2023, Art. 74.2',
-    details: {
-      capital: formatUnits(associates, 2),
-      capitalContributed: formatUnits(total, 2),
-      percent: apct,
-      limitPercent: limit,
-    },
-  });
   checks.push({
     check: 'foreignCap',
     status: 'notChecked',
-    words: `Members with foreign investment may hold at most ${FOREIGN_CAP_PERCENT}% together (Art. 74). Pacioli doesn't record which members have foreign investment, so this isn't checked.`,
+    words: `Members with foreign investment may hold at most ${FOREIGN_CAP_PERCENT}% together (Art. 74). Pacioli doesn't record which members have foreign investment, so this isn't checked. If any member has foreign investment, ask your accountant to check this.`,
     source: 'Law on Cooperatives 2023, Art. 74.3',
     details: { limitPercent: FOREIGN_CAP_PERCENT },
   });
-  return checks;
+  if (remarkLines.length) remarkLines.push(CAP_REMARK_ENDING);
+  return { checks, remarkLines };
 }
 
 /**
@@ -264,7 +320,7 @@ async function bankIssue(
 export const draftMemberCapitalTool: WriteTool = {
   name: 'draft_member_capital',
   kind: 'write',
-  description: `Vietnamese cooperatives (#113, preview): DRAFT a member's capital as ONE journal entry for approval. \`kind\`: contributed (Dr \`bankAccount\` / Cr members' capital naming \`party\`), returned (Dr members' capital naming \`party\` / Cr \`bankAccount\`), or transferred (Dr members' capital naming \`party\` / Cr members' capital naming \`toParty\`; no cash, no bankAccount). Each member named must hold capital on \`date\` (an official member, or an associate member with capital): the core refuses otherwise (details.coreCode MEMBER_CAPITAL_PARTY, with the way out in words). Refused before drafting: a company that isn't a cooperative on \`date\` (reason NOT_A_COOPERATIVE); no members recorded yet, so no members' capital account (MEMBERS_NOT_RECORDED); returned or transferred beyond the capital \`party\` holds on \`date\` (MEMBER_CAPITAL_NOT_HELD, details held); a transfer to the same member (MEMBER_CAPITAL_SAME_MEMBER). Answers the draft, \`memberCapital\` {kind, party, toParty, amount, date, account, bankAccount}, \`checks\`: Art. 74's caps against capital contributed after this draft (posted members' capital on \`date\` plus this entry), each listed, never refused: memberCap per member named (30% in a cooperative, 40% in a union, by the charter's kind on \`date\`), associatesCap (associate members with capital together, the same limit) and foreignCap (30%, notChecked: Pacioli doesn't record foreign investment); and \`notes\`: for returned, Art. 90 with the member's open receivables and payables on \`date\` (details.open); for transferred, that the text read has no rule on transfers (Q-113-C6). \`words\`: one line for the owner. Posts nothing: request_approval, then submit_document.`,
+  description: `Vietnamese cooperatives (#113, preview): DRAFT a member's capital as ONE journal entry for approval. \`kind\`: contributed (Dr \`bankAccount\` / Cr members' capital naming \`party\`), returned (Dr members' capital naming \`party\` / Cr \`bankAccount\`), or transferred (Dr members' capital naming \`party\` / Cr members' capital naming \`toParty\`; no cash, no bankAccount). Each member named must hold capital on \`date\` (an official member, or an associate member with capital): the core refuses otherwise (details.coreCode MEMBER_CAPITAL_PARTY, with the way out in words). Refused before drafting: a company that isn't a cooperative on \`date\` (reason NOT_A_COOPERATIVE); no members recorded yet, so no members' capital account (MEMBERS_NOT_RECORDED); returned or transferred beyond the capital \`party\` holds on \`date\` (MEMBER_CAPITAL_NOT_HELD, details held); a transfer to the same member (MEMBER_CAPITAL_SAME_MEMBER). Answers the draft, \`memberCapital\` {kind, party, toParty, amount, date, account, bankAccount}, \`checks\`: Art. 74's caps against capital contributed after this draft (posted members' capital on \`date\` plus this entry), each listed, never refused: memberCap per member named, within or above, and for any other member the draft puts above (a return raises the others' shares) (30% in a cooperative, 40% in a union, by the charter's kind on \`date\`; details.named), associatesCap (associate members with capital together, the same limit; only when the company has any that day) and foreignCap (30%, notChecked: Pacioli doesn't record foreign investment); and \`notes\`: for returned, Art. 90 with the member's open receivables and payables on \`date\` (details.open); for transferred, that the text read has no rule on transfers (Q-113-C6). The entry's remark (your \`userRemark\`, else the summary line) carries what the approver must weigh: on a return, Art. 90's condition and any amount the member still owes; on a transfer, that the charter must allow it; and any cap above. \`words\`: one line for the owner. Posts nothing: request_approval, then submit_document.`,
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -361,7 +417,39 @@ export const draftMemberCapitalTool: WriteTool = {
 
     const d = companyDecimals(fyo);
     const value = formatUnits(amount, d);
-    const remark = summaryLine(kind, party, toParty);
+    const summary = summaryLine(kind, party, toParty);
+    const change = new Map<string, Units>();
+    if (kind === 'contributed') change.set(party, amount);
+    else if (kind === 'returned') change.set(party, -amount);
+    else {
+      change.set(party, -amount);
+      change.set(toParty!, amount);
+    }
+    const caps = await capChecks(fyo, date, change);
+    const open =
+      kind === 'returned' ? await openWithMember(fyo, party, date) : null;
+    // Product/UX S2-1, S2-2, S3-3: what the approver must weigh is in the
+    // remark, the agent's own remark or the summary line first.
+    const remark = [
+      `${args.userRemark?.trim() || summary}.`,
+      ...(kind === 'returned'
+        ? [
+            `Approve it only once they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90).${
+              open!.receivable > ZERO
+                ? ` On ${dateWords(fyo, date)} they still owe it ${money(
+                    fyo,
+                    open!.receivable
+                  )} in unpaid invoices and other open items.`
+                : ''
+            }`,
+          ]
+        : kind === 'transferred'
+        ? [
+            'Approve it only if the charter allows members to transfer capital to each other.',
+          ]
+        : []),
+      ...caps.remarkLines,
+    ].join(' ');
     const lines =
       kind === 'contributed'
         ? [
@@ -385,32 +473,32 @@ export const draftMemberCapitalTool: WriteTool = {
         reason: args.reason,
         date,
         entryType: kind === 'transferred' ? 'Journal Entry' : 'Bank Entry',
-        userRemark: args.userRemark ?? remark,
+        userRemark: remark,
         lines,
       },
       call
     );
 
-    const change = new Map<string, Units>();
-    if (kind === 'contributed') change.set(party, amount);
-    else if (kind === 'returned') change.set(party, -amount);
-    else {
-      change.set(party, -amount);
-      change.set(toParty!, amount);
-    }
     const notes: { note: string; words: string; details?: unknown }[] = [];
-    if (kind === 'returned') {
-      const open = await openWithMember(fyo, party, date);
+    if (open) {
+      const sides = [
+        open.receivable !== ZERO
+          ? `${party} owes the cooperative ${money(
+              fyo,
+              open.receivable
+            )} in unpaid invoices and other open items`
+          : '',
+        open.payable !== ZERO
+          ? `the cooperative owes ${party} ${money(fyo, open.payable)}`
+          : '',
+      ].filter(Boolean);
       notes.push({
         note: 'art90',
         words: `Capital is returned to a member only after they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90). On ${date}, ${
-          open.receivable === ZERO && open.payable === ZERO
-            ? `${party} has nothing open with the cooperative.`
-            : `${party} owes the cooperative ${money(
-                fyo,
-                open.receivable
-              )} and the cooperative owes them ${money(fyo, open.payable)}.`
-        }`,
+          sides.length
+            ? `${sides.join(', and ')}.`
+            : `nothing is open between ${party} and the cooperative on its receivable and payable accounts.`
+        } Pacioli sees only those accounts, so ask your accountant about any other obligation, such as a loan.`,
         details: {
           open: {
             receivable: formatUnits(open.receivable, 2),
@@ -434,12 +522,12 @@ export const draftMemberCapitalTool: WriteTool = {
           account: capital,
           bankAccount: bank,
         },
-        checks: await capChecks(fyo, date, change),
+        checks: caps.checks,
         notes,
-        words: `Drafted: ${remark}, ${money(
+        words: `Drafted: ${summary}, ${money(
           fyo,
           amount
-        )} on ${date}. Posts nothing until it is approved.`,
+        )} on ${date}. Nothing posts until it is approved.`,
         note: 'Posts nothing: request_approval, then submit_document. A preview until a Vietnamese accountant has reviewed it.',
       },
     };
