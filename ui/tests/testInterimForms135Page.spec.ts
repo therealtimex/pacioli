@@ -615,6 +615,17 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
       ),
       `${lang}: the readings are questions for the accountant`
     );
+    // v121 verdict v1 S2: the way out takes the sum out of the {date}
+    // opening first, so following it never counts the months twice.
+    const wayOut = {
+      en: 'take the income and expenses out of the opening entry of {date}: ',
+      vi: 'tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ ngày {date}: ',
+      pl: 'wyjmij przychody i koszty z wpisu otwarcia z dnia {date}: ',
+    }[lang as 'en' | 'vi' | 'pl'];
+    t.ok(
+      m['forms.interim.indeterminate'].includes(wayOut),
+      `${lang}: the way out takes the sum out of the opening first`
+    );
   }
   t.end();
 });

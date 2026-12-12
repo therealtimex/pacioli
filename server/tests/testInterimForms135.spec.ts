@@ -779,6 +779,10 @@ test('v121 (#121): books that start in May with the year to that day as one sum:
       words.en.includes('2026-04-01') &&
       words.local.includes('Quý II') &&
       words.local.includes('01/04/2026') &&
+      // verdict v1 S2: the way out takes the sum out of the 05-01 opening
+      // first, so following it never counts January–April twice.
+      words.en.includes('take the income and expenses out of the opening entry of 2026-05-01: ') &&
+      words.local.includes('tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ ngày 01/05/2026: ') &&
       !/Q-110|#\d|null/.test(words.en + words.local),
     `in owner words, en and vi: ${words.en} | ${words.local}`
   );

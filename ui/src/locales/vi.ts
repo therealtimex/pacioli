@@ -3253,7 +3253,7 @@ export default language({
     'forms.interim.choosePeriod': "{form} là báo cáo giữa niên độ, lập cho một quý của năm tài chính (kể cả quý IV) hoặc 6 tháng đầu năm. Hãy chọn một kỳ ở trên.",
     'forms.interim.reads': "Báo cáo giữa niên độ cho {period}: {from} – {to}.",
     // v121 (issue 121): an opening inside the quarter that brings in the year's income and expense as one sum.
-    'forms.interim.indeterminate': "Sổ sách bắt đầu ngày {date} bằng một bút toán số dư đầu kỳ đưa vào doanh thu và chi phí của năm đến ngày đó thành một số tổng, nên Pacioli không biết phần nào thuộc {period}. Số liệu kỳ này của các tài khoản đó, và các chỉ tiêu tính từ chúng, được để trống (—) thay vì hiển thị sai; số lũy kế từ đầu năm vẫn đầy đủ. Để có số liệu này, hãy đưa doanh thu và chi phí đến hết quý trước vào bút toán số dư đầu kỳ ngày {from}, và phần còn lại vào các bút toán ghi ngày trong {period}.",
+    'forms.interim.indeterminate': "Sổ sách bắt đầu ngày {date} bằng một bút toán số dư đầu kỳ đưa vào doanh thu và chi phí của năm đến ngày đó thành một số tổng, nên Pacioli không biết phần nào thuộc {period}. Số liệu kỳ này của các tài khoản đó, và các chỉ tiêu tính từ chúng, được để trống (—) thay vì hiển thị sai; số lũy kế từ đầu năm vẫn đầy đủ. Để có số liệu này, hãy tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ ngày {date}: đưa phần đến hết quý trước vào bút toán số dư đầu kỳ ngày {from}, và phần còn lại vào các bút toán ghi ngày trong {period}.",
     // core2 r136 (Product/UX r135 S4): the period mid-sentence.
     'forms.interim.periodIn.Q1': 'quý I',
     'forms.interim.periodIn.Q2': 'quý II',
