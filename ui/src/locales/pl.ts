@@ -1031,6 +1031,7 @@ export default language({
     'pager.range': '{first}–{last} z {total}',
     'pager.shown': 'Pokazano {first}–{last}',
     'state.loaded': 'Wczytano',
+    'state.failed': 'Nie udało się wczytać. Nic nie zostało zmienione.',
     'nav.bank': 'Bank',
     'nav.vat': 'Rejestry VAT',
     'nav.activity': 'Działania agenta',
@@ -2781,8 +2782,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Zaznacz konta kosztów finansowych (635), na których są odsetki od pożyczek. Konto obejmuje swoje subkonta.',
     'citReturn.interest.interestIncomeAccounts': 'Konta z odsetkami od lokat i udzielonych pożyczek',
     'citReturn.interest.interestIncomeAccountsHelp': 'Zaznacz konta przychodów finansowych (515), na których są odsetki od lokat i udzielonych pożyczek: odejmuje się je od kosztów odsetek. Pomiń zyski kursowe i dywidendy. Bez zaznaczenia nic nie jest odejmowane.',
-    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także straty kursowe. Jeśli część z tego to nie odsetki od pożyczek, limit poniżej liczy ich za dużo: poproś księgowego o kwotę samych odsetek.',
-    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także zyski kursowe i dywidendy. Jeśli część z tego to nie odsetki, limit poniżej odejmuje za dużo: poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont. Pacioli pomija straty kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także straty kursowe wpisane ręcznie: jeśli część z tego to nie odsetki od pożyczek, poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont. Pacioli pomija zyski kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także dywidendy i zyski kursowe wpisane ręcznie: jeśli część z tego to nie odsetki, poproś księgowego o kwotę samych odsetek.',
     'citReturn.interest.noAccountInterestAccounts': 'Plan kont nie ma konta 635, więc nie ma kosztów odsetek do ograniczenia.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'Plan kont nie ma konta 515, więc nic nie jest odejmowane od kosztów odsetek.',
     'citReturn.priorYearHelp': 'Niedopłata z rozliczenia wcześniejszego roku, ujęta na 3334 w Q1: nie wchodzi do [G2]. Zostaw puste, jeśli jej nie ma.',
@@ -2798,6 +2799,10 @@ export default language({
     'citReturn.cap.help': 'Nie dotyczy instytucji kredytowych, ubezpieczycieli ani pożyczek ODA i preferencyjnych pożyczek rządowych.',
     'citReturn.cap.prompt': 'Zaznacz powyżej konta z odsetkami od pożyczek, aby zobaczyć limit.',
     'citReturn.cap.row.profit': 'Zysk netto z działalności gospodarczej',
+    'citReturn.cap.row.interestAccountsTotal': 'Na zaznaczonych kontach 635',
+    'citReturn.cap.row.exchangeLosses': 'minus straty kursowe zaksięgowane przez Pacioli',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'Na zaznaczonych kontach 515',
+    'citReturn.cap.row.exchangeGains': 'minus zyski kursowe zaksięgowane przez Pacioli',
     'citReturn.cap.row.interestExpense': 'Koszty odsetek',
     'citReturn.cap.row.interestIncome': 'minus odsetki od lokat i udzielonych pożyczek',
     'citReturn.cap.row.netInterest': 'Koszty odsetek netto',
@@ -2809,6 +2814,10 @@ export default language({
     'citReturn.cap.over': 'Zgodnie z prawem {over} ponad limit nie podlega odliczeniu w tym roku; można je przenosić przez maksymalnie 5 lat. Formularz powyżej nadal je odlicza: gdzie wpisać tę kwotę w 03/TNDN, zdecyduje Twój księgowy.',
     'citReturn.cap.baseZero': 'Podstawa wynosi 0 lub mniej, więc limit wynosi 0. Zapytaj księgowego, jak stosuje się art. 16 ust. 3.',
     'citReturn.cap.within': 'Koszty odsetek netto w tym roku mieszczą się w limicie.',
+    'citReturn.cap.exchangeLeftOut.one': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapis) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.few': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisy) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.many': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisów) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.other': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisu) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
     'citReturn.refused.formNotVerified': 'Rok {year} jest przed 2026: jego zeznanie używa wcześniejszego wzoru, którego Pacioli nie sprawdził, więc nie ma tu dla niego 03/TNDN.',
     'citReturn.chooseYear': 'Wybierz rok od {first}',
     'citReturn.refused.calendarYearOnly': 'Rok obrotowy firmy nie zaczyna się 1 stycznia: 03/TNDN odczytuje tu tylko lata kalendarzowe.',
@@ -3258,6 +3267,14 @@ export default language({
       'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a zestawienie obrotów i sald się bilansuje.',
     'close.notReady':
       'Okres {from} – {to} nie jest gotowy do zamknięcia. Otwarte: {count}.',
+    // v121 (issue 124): what the period's statements leave out, apart from ready.
+    'close.leftOut.higher':
+      '{form} pomija konto {account}, {amount} w tym okresie, więc zysk jest o {amount} wyższy niż przychody minus koszty w księgach i nie zgodzi się z kapitałem własnym w {position}. Rozlicz lub zamknij konto {account}, zanim oprzesz się na zysku.',
+    'close.leftOut.lower':
+      '{form} pomija konto {account}, {amount} w tym okresie, więc zysk jest o {amount} niższy niż przychody minus koszty w księgach i nie zgodzi się z kapitałem własnym w {position}. Rozlicz lub zamknij konto {account}, zanim oprzesz się na zysku.',
+    'close.leftOut.position':
+      '{form} pomija konto {account}, saldo {amount} na dzień {date}, więc jego sumy go nie obejmują. Rozlicz lub przenieś saldo, zanim oprzesz się na sprawozdaniu.',
+    'close.leftOut.unread': 'Nie udało się odczytać {form} za ten okres: {message}',
     'close.item.drafts': 'Niezaksięgowane szkice: {count}',
     'close.item.drafts.ok': 'Brak niezaksięgowanych szkiców.',
     'close.item.approvals': 'Otwarte zatwierdzenia: {count}',
@@ -3523,6 +3540,8 @@ export default language({
     'forms.interim.period.H1': "Pierwsze półrocze",
     'forms.interim.choosePeriod': "{form} to sprawozdanie śródroczne, za jeden kwartał roku obrotowego (także czwarty) lub za jego pierwsze półrocze. Wybierz jeden z okresów powyżej.",
     'forms.interim.reads': "Sprawozdanie śródroczne za {period}: {from} – {to}.",
+    // v121 (issue 121): an opening inside the quarter that brings in the year's income and expense as one sum.
+    'forms.interim.indeterminate': "Księgi zaczynają się {date} wpisem otwarcia, który wprowadza tegoroczne przychody i koszty do tego dnia jedną kwotą, więc Pacioli nie wie, ile z tego przypada na {period}. Kwoty za ten okres na tych kontach i sumy z nich liczone są pominięte (—), zamiast pokazane błędnie; dane od początku roku są pełne. Aby je mieć, wyjmij przychody i koszty z wpisu otwarcia {entries} z dnia {date}: te do końca poprzedniego kwartału wprowadź jako wpis otwarcia z datą {from}, a resztę jako wpisy z datami w tym okresie.",
     // core2 r136 (Product/UX r135 S4): the period mid-sentence.
     'forms.interim.periodIn.Q1': 'I kwartał',
     'forms.interim.periodIn.Q2': 'II kwartał',
@@ -3687,6 +3706,49 @@ export default language({
     'print.failed': 'Nie wydrukowano: {message}',
     'print.bad':
       'Nie wydrukowano: otrzymany plik nie jest kompletnym PDF. Spróbuj ponownie.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.leadCredit':
+      'Zanim ją wyślesz: tej fakturze korygującej brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.companyAddress':
+      'Adresu firmy. Agent może go dodać; potem wydrukuj ponownie.',
+    'print.sgLacks.partyAddress':
+      'Adresu klienta ({party}). Agent może go dodać; potem wydrukuj ponownie.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.partyAddressFixed':
+      'Adresu klienta ({party}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'Adresu klienta ({party}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.uncodedPosted.one':
+      'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.few':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.many':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.other':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedDraft.one':
+      'Kodu GST w wierszu {lines}: nadaj go przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.few':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.many':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.other':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.reason':
+      'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST od ceny po rabacie. Korygowana faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
@@ -6394,6 +6456,236 @@ export default language({
     'payrollTaxes.read.schedule': 'Harmonogram wpłat podatków płacowych, {year}',
     'payrollTaxes.read.scheduleQuarter': 'Harmonogram wpłat podatków płacowych, kw. {quarter} {year}',
     'payrollTaxes.read.liabilities': 'Podatki płacowe według urzędu',
+    // issue 105 piece 105-7 (task f105): the Foundation page.
+    'nav.foundation': 'Fundacja',
+    'foundation.title': 'Fundacja',
+    'foundation.intro':
+      'Rok Twojej fundacji prywatnej: ile musi rozdysponować, wartości inwestycji na koniec miesięcy i jej granty.',
+    'foundation.year': 'Rok obrotowy',
+    'foundation.notThisYear':
+      'W roku {year} ta firma nie jest fundacją prywatną; jest nią od {date}. Wybierz rok {firstYear} lub późniejszy.',
+    'foundation.recordedByYou': 'Wpisane przez Ciebie, na podstawie „{source}”',
+    'foundation.recordedBy': 'Wpisane przez {name}, na podstawie „{source}”',
+    'foundation.dist.title': 'Minimalna dystrybucja',
+    'foundation.dist.headline': 'Do rozdysponowania do {date}: {amount}',
+    'foundation.dist.met':
+      'Minimalna dystrybucja za {year} jest spełniona: do {date} nie trzeba już nic rozdysponować.',
+    'foundation.dist.reason':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year}, {distributed}.',
+    'foundation.dist.reasonOwn':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}).',
+    'foundation.dist.reasonCarried':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year}, {distributed}; minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
+    'foundation.dist.reasonOwnCarried':
+      '5% średniej wartości inwestycji i gotówki niewykorzystywanych na cele charytatywne: {mir}{tax}; minus kwota rozdysponowana w {year} na kwotę za {year}, {distributed} (pierwsze {first} pokryło kwotę za {last}); minus nadwyżka dystrybucji przeniesiona z wcześniejszych lat, {carried}.',
+    'foundation.dist.shortYear':
+      'Rok {year} jest krótszy ({days} dni), więc 5% liczy się za {days} z {ofYear} dni: {amount}.',
+    'foundation.dist.yearInProgress':
+      'Rok {year} jeszcze trwa: te kwoty opierają się na wartościach na koniec miesięcy do {month} i na tym, co dotąd rozdysponowano.',
+    'foundation.dist.cantYet':
+      'Minimalnej dystrybucji nie da się jeszcze obliczyć: {clauses}.',
+    'foundation.dist.clause.noMonth':
+      'żaden miesiąc roku {year} jeszcze się nie zakończył',
+    'foundation.dist.clause.months': 'brakuje wartości za {months}',
+    'foundation.dist.clause.allMonths':
+      'brakuje wartości za każdy miesiąc roku {year}',
+    'foundation.dist.clause.allMonthsSoFar':
+      'brakuje wartości za wszystkie dotychczasowe miesiące roku {year}',
+    'foundation.dist.clause.opening':
+      'nie wiadomo, ile zostało nierozdysponowane w zeszłym roku',
+    'foundation.dist.clause.previous':
+      'minimalna dystrybucja za {last} nie jest jeszcze obliczona',
+    'foundation.dist.clause.otherAssets':
+      'nie są znane pozostałe aktywa (wiersz 1c)',
+    'foundation.dist.clause.debt':
+      'nie jest znany dług na zakup inwestycji (wiersz 2)',
+    'foundation.dist.end.noMonth':
+      'Da się ją obliczyć, gdy skończy się {month}.',
+    'foundation.dist.end.previous':
+      'Wybierz {last} w polu Rok obrotowy, aby zobaczyć, czego brakuje.',
+    'foundation.dist.end.record': 'Właściciel wpisuje je poniżej.',
+    'foundation.dist.end.recordOne': 'Właściciel wpisuje ją poniżej.',
+    'foundation.dist.end.opening':
+      'Poproś doradcę o zeszłoroczną kwotę; właściciel wpisuje ją poniżej.',
+    'foundation.dist.end.openingMore':
+      'Poproś doradcę o zeszłoroczną kwotę; właściciel wpisuje je poniżej.',
+    'foundation.warn.due':
+      'Minimalna dystrybucja za {year} jest wymagana do {date}: {amount}. Dotąd rozdysponowano: {distributed}; zostało: {left}.',
+    'foundation.warn.late':
+      'Minimalna dystrybucja za {year} nie została w pełni dokonana do {date}: {left} wciąż nie rozdysponowano. Od tej kwoty może zostać naliczony podatek 30%. Rozdysponuj tę kwotę jak najszybciej i porozmawiaj ze swoim amerykańskim doradcą podatkowym.',
+    'foundation.warn.expiring':
+      '{amount} nadwyżki dystrybucji z {year} nie można wykorzystać po tym roku.',
+    'foundation.figures.title':
+      'Formularz 990-PF: kwoty od doradcy podatkowego',
+    'foundation.figures.lead':
+      'Za {year}: kwoty, których nie ma w księgach. Podaje je doradca podatkowy; właściciel wpisuje je tutaj.',
+    'foundation.figures.opening': 'Przeniesione z {last} na {year}',
+    'foundation.figures.undistributed': 'Nierozdysponowany dochód z {last}',
+    'foundation.figures.excess':
+      'Nadwyżka dystrybucji (w formularzu: excess distributions carryover)',
+    'foundation.figures.excessYear': 'Z roku {year}',
+    'foundation.figures.fromBooks': 'Z danych Pacioli za {last}.',
+    'foundation.figures.otherAssets': 'Pozostałe aktywa (wiersz 1c)',
+    'foundation.figures.debt': 'Dług na zakup inwestycji (wiersz 2)',
+    'foundation.figures.amount': 'Kwota',
+    'foundation.figures.source': 'Skąd pochodzi',
+    'foundation.figures.sourceExample':
+      'Zestawienie doradcy do zeznania za {year}',
+    'foundation.figures.confirm': 'Wpisz tę kwotę',
+    'foundation.figures.recorded': '{amount} · {by}',
+    'foundation.figures.saved': 'Wpisano za {year}: {label}, {amount}.',
+    'foundation.figures.ownerRecords':
+      'Te kwoty wpisuje właściciel, na podstawie danych od doradcy.',
+    'foundation.figures.needAmount': 'Wpisz kwotę, np. 3200.00.',
+    'foundation.figures.belowZero': 'Kwota nie może być mniejsza niż 0,00.',
+    'foundation.figures.needSource': 'Podaj, skąd pochodzi.',
+    'foundation.figures.reason': 'Kwoty do formularza 990-PF od doradcy',
+    'foundation.values.title': 'Wartości inwestycji',
+    'foundation.values.lead':
+      'Wartość na koniec każdego miesiąca, z wyciągów depozytariusza. Do minimalnej dystrybucji potrzebna jest wartość z każdego miesiąca.',
+    'foundation.values.gap':
+      'Brak wpisanej wartości za {month}. Do minimalnej dystrybucji potrzebne są wartości z każdego miesiąca.',
+    'foundation.values.nothingHeld':
+      '{month}: na żadnym koncie inwestycyjnym nie było inwestycji, więc wartość nie jest potrzebna.',
+    'foundation.values.record': 'Wpisz wartości',
+    'foundation.values.change': 'Zmień wartości',
+    'foundation.values.formTitle':
+      'Wartości za {month} z wyciągu depozytariusza',
+    'foundation.values.valueAt': 'Wartość na dzień {date}',
+    'foundation.values.source': 'Skąd pochodzi',
+    'foundation.values.sourceExample': 'Wyciąg depozytariusza A, styczeń 2026',
+    'foundation.values.confirm': 'Wpisz te wartości',
+    'foundation.values.cancel': 'Anuluj',
+    'foundation.values.partly':
+      'Wpisano {n}, zanim ta wartość została odrzucona:',
+    'foundation.values.ownerRecords':
+      'Wartości wpisuje właściciel, na podstawie wyciągów depozytariusza.',
+    'foundation.values.needOne':
+      'Wpisz wartość i jej źródło dla co najmniej jednego konta.',
+    'foundation.values.needSource': 'Podaj źródło wartości dla {account}.',
+    'foundation.values.needValue': 'Wpisz wartość dla {account}.',
+    'foundation.values.notAmount': '{value} to nie kwota, np. 412000.00.',
+    'foundation.values.belowZero': 'Wartość nie może być mniejsza niż 0,00.',
+    'foundation.values.reason': 'Wartości inwestycji z wyciągu depozytariusza',
+    'foundation.grants.title': 'Granty',
+    'foundation.grants.lead': 'Wszystkie granty do dziś.',
+    'foundation.grants.line':
+      'Zatwierdzony {date} · {amount} · wypłacono {paid} · zostało {left}',
+    'foundation.grants.reduced': 'zmniejszony o {amount}',
+    'foundation.grants.waiting': '{amount} czeka na zatwierdzenie',
+    'foundation.grants.awaiting':
+      'Zatwierdzony przez zarząd {date} · {amount} · jeszcze nie liczony: zapis zobowiązania nie jest zaksięgowany',
+    'foundation.grants.rejected':
+      'Zatwierdzony przez zarząd {date} · {amount} · zapis zobowiązania odrzucono, więc nie jest liczony. Poproś agenta o usunięcie tego szkicu (to usuwa grant) i o ponowne przygotowanie grantu, jeśli decyzja zarządu nadal obowiązuje.',
+    'foundation.grants.rejectedViewer':
+      'Zatwierdzony przez zarząd {date} · {amount} · zapis zobowiązania odrzucono, więc nie jest liczony.',
+    'foundation.grants.history': 'Historia',
+    'foundation.grants.hideHistory': 'Ukryj historię',
+    'foundation.grants.historyOf': 'Historia, {grantee}',
+    'foundation.grants.hideHistoryOf': 'Ukryj historię, {grantee}',
+    'foundation.grants.none':
+      'Nie ma jeszcze grantów. Gdy zarząd zatwierdzi grant, poproś agenta o jego zapisanie; zapis zobowiązania trafi do Ciebie do zatwierdzenia.',
+    'foundation.grants.noneViewer': 'Nie ma jeszcze grantów.',
+    'foundation.entry.kind.commitment': 'Zobowiązanie',
+    'foundation.entry.kind.payment': 'Płatność',
+    'foundation.entry.kind.reduction': 'Zmniejszenie',
+    'foundation.entry.state.posted': 'zaksięgowane',
+    'foundation.entry.state.waiting': 'czeka na zatwierdzenie',
+    'foundation.entry.state.cancelled': 'anulowane, nie liczone',
+    'foundation.entry.state.recorded':
+      'zapisane bez księgowania (nic nie zaksięgowano jako zobowiązanie)',
+    'foundation.figures.otherAssetsHint.one':
+      '{accounts} ma saldo. Doradca podatkowy decyduje, ile z niego wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.otherAssetsHint.few':
+      '{accounts} mają salda. Doradca podatkowy decyduje, ile z nich wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.otherAssetsHint.many':
+      '{accounts} mają salda. Doradca podatkowy decyduje, ile z nich wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.otherAssetsHint.other':
+      '{accounts} mają salda. Doradca podatkowy decyduje, ile z nich wlicza się do minimum, a ile służy celom charytatywnym. Wpisz jego kwotę albo 0.',
+    'foundation.figures.debtHint.one':
+      '{accounts} ma saldo, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna jego część nie poszła na inwestycje.',
+    'foundation.figures.debtHint.few':
+      '{accounts} mają salda, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna ich część nie poszła na inwestycje.',
+    'foundation.figures.debtHint.many':
+      '{accounts} mają salda, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna ich część nie poszła na inwestycje.',
+    'foundation.figures.debtHint.other':
+      '{accounts} mają salda, więc nie wiadomo, jaki dług zaciągnięto na zakup inwestycji. Wpisz kwotę od doradcy albo 0, jeśli żadna ich część nie poszła na inwestycje.',
+    'foundation.values.valued.one':
+      '{month}: każde konto inwestycyjne ma wartość ({count} konto, {total}).',
+    'foundation.values.valued.few':
+      '{month}: każde konto inwestycyjne ma wartość ({count} konta, {total}).',
+    'foundation.values.valued.many':
+      '{month}: każde konto inwestycyjne ma wartość ({count} kont, {total}).',
+    'foundation.values.valued.other':
+      '{month}: każde konto inwestycyjne ma wartość ({count} konta, {total}).',
+    'foundation.values.missingOne':
+      '{month}: brak wartości dla {accounts}, które w tym miesiącu miało inwestycje.',
+    'foundation.values.missingMany':
+      '{month}: brak wartości dla {accounts}, które w tym miesiącu miały inwestycje.',
+    'foundation.values.noBalance.one':
+      '{accounts} nie miało salda w księgach w tym miesiącu, więc nie potrzebuje wartości.',
+    'foundation.values.noBalance.few':
+      '{accounts} nie miały salda w księgach w tym miesiącu, więc nie potrzebują wartości.',
+    'foundation.values.noBalance.many':
+      '{accounts} nie miały salda w księgach w tym miesiącu, więc nie potrzebują wartości.',
+    'foundation.values.noBalance.other':
+      '{accounts} nie miały salda w księgach w tym miesiącu, więc nie potrzebują wartości.',
+    'foundation.values.saved.one': 'Wpisano na {date}: {count} wartość.',
+    'foundation.values.saved.few': 'Wpisano na {date}: {count} wartości.',
+    'foundation.values.saved.many': 'Wpisano na {date}: {count} wartości.',
+    'foundation.values.saved.other': 'Wpisano na {date}: {count} wartości.',
+    'foundation.grants.headline.one':
+      '{count} grant: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headline.few':
+      '{count} granty: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headline.many':
+      '{count} grantów: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headline.other':
+      '{count} grantu: zatwierdzono {approved}, wypłacono {paid}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.one':
+      '{count} grant: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.few':
+      '{count} granty: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.many':
+      '{count} grantów: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.headlineReduced.other':
+      '{count} grantu: zatwierdzono {approved}, wypłacono {paid}, zmniejszono o {reduced}, do wypłaty zostało {left}.',
+    'foundation.grants.awaitingMore.one':
+      '; jeszcze {count} grant czeka na zatwierdzenie zapisu zobowiązania, więc nie jest jeszcze liczony.',
+    'foundation.grants.awaitingMore.few':
+      '; jeszcze {count} granty czekają na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.awaitingMore.many':
+      '; jeszcze {count} grantów czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.awaitingMore.other':
+      '; jeszcze {count} grantu czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.onlyAwaiting.one':
+      '{count} grant czeka na zatwierdzenie zapisu zobowiązania, więc nie jest jeszcze liczony.',
+    'foundation.grants.onlyAwaiting.few':
+      '{count} granty czekają na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.onlyAwaiting.many':
+      '{count} grantów czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    'foundation.grants.onlyAwaiting.other':
+      '{count} grantu czeka na zatwierdzenie zapisów zobowiązań, więc nie są jeszcze liczone.',
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.one':
+      '; jeszcze {count} grant nie jest liczony, bo zapis zobowiązania odrzucono',
+    'foundation.grants.rejectedMore.few':
+      '; jeszcze {count} granty nie są liczone, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.rejectedMore.many':
+      '; jeszcze {count} grantów nie jest liczonych, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.rejectedMore.other':
+      '; jeszcze {count} grantu nie jest liczone, bo zapisy zobowiązań odrzucono',
+    'foundation.grants.onlyRejected.one':
+      '{count} grant nie jest liczony, bo zapis zobowiązania odrzucono.',
+    'foundation.grants.onlyRejected.few':
+      '{count} granty nie są liczone, bo zapisy zobowiązań odrzucono.',
+    'foundation.grants.onlyRejected.many':
+      '{count} grantów nie jest liczonych, bo zapisy zobowiązań odrzucono.',
+    'foundation.grants.onlyRejected.other':
+      '{count} grantu nie jest liczone, bo zapisy zobowiązań odrzucono.',
+    'foundation.entry.state.rejected': 'odrzucone',
+    'foundation.figures.change': 'Zmień tę kwotę',
+    'foundation.dist.taxClause': '; minus podatek od dochodu netto z inwestycji, {tax}',
     // task k113 (issue 113 C7): a cooperative's owner pages.
     'coop.check.title':
       'Kontrole spółdzielni (wersja zapoznawcza)',

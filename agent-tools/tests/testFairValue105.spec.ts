@@ -519,10 +519,24 @@ test('a month not valued, or the books not caught up, drafts nothing, in words',
     [draft.name],
     'a draft dated after asOf is not counted'
   );
+  // verdict-v1 S4-1: a hand-made draft on 1490 alone (no 4950) counts too.
+  const only1490 = await run('create_draft_journal_entry', {
+    date: '2026-03-20',
+    entryType: 'Journal Entry',
+    lines: [
+      { account: n.get('1490'), debit: '700' },
+      { account: n.get('1010'), credit: '700' },
+    ],
+  });
+  t.deepEqual(
+    (await adjust('2026-03-31')).adjustment.unposted,
+    [only1490.name, draft.name],
+    'a draft on 1490 alone is unposted too'
+  );
   t.equal(
     await count(fyo),
-    before + 2,
-    'no adjustment entry made (only the two drafts)'
+    before + 3,
+    'no adjustment entry made (only the three drafts)'
   );
   t.ok(after.name, '(the later draft)');
   t.end();

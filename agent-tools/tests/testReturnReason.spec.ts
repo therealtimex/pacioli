@@ -255,7 +255,7 @@ test('a return stored without a reason stays valid: saves, posts, prints, cancel
   await post(SI, note.name);
   t.deepEqual(await ledger(note.name), { Debtors: -100, Sales: 100 }, 'it posts');
   const { model, texts } = await printed(note.name);
-  t.equal(model.returnReason, null);
+  t.notOk('returnReason' in model, 'no reason in its print model');
   t.ok(texts.includes(`Returns: ${inv}`), 'it prints, with the invoice it returns');
   t.notOk(
     texts.some((x) => x.startsWith('Reason:')),

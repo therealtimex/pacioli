@@ -357,6 +357,15 @@ export interface DistributionPreview {
     kind: PreparerKind;
   }[];
   rules: { effectiveFrom: string; source: string; checkedOn: string };
+  /**
+   * #105-7 (task f105; Product/UX PRODUCTUX-2): for the Foundation page,
+   * which composes its own words. The expiring carryover's amount and
+   * year when `warnings` has an `expiring` one; the accounts whose
+   * balances make line 1c or line 2 the preparer's.
+   */
+  expiring: { year: string; amount: string } | null;
+  otherAssetAccounts: string[];
+  debtAccounts: string[];
 }
 
 const DUE_WINDOW_DAYS = 90;
@@ -762,6 +771,11 @@ export function distributionPreview(
     });
 
   return {
+    expiring: warnings.some((w) => w.kind === 'expiring')
+      ? { year: String(Number(year) - rules.carryYears), amount: fromCents(x8) }
+      : null,
+    otherAssetAccounts: input.otherAssetAccounts,
+    debtAccounts: input.debtAccounts,
     status: 'preview',
     statusNote: FORM_990PF_PREVIEW_NOTE,
     fiscalYear: year,

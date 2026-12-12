@@ -638,6 +638,9 @@ const PENDING: Record<string, string> = {
   'CardClearingCard.vue': 'issue 74 ui r157 (saves through useApi)',
   // issue 114 (ui r158): the e-invoice template and series, the same way.
   'EInvoiceSettingsCard.vue': 'issue 114 ui r158 (saves through useApi)',
+  // issue 105 piece 105-7 (task f105): the foundation's owner forms, the same way.
+  'FoundationValuesForm.vue': 'issue 105 task f105 (saves through useApi)',
+  'FoundationFiguresCard.vue': 'issue 105 task f105 (saves through useApi)',
   // issue 104 P6 (ui r186): the association's kind, the same way.
   'AssociationCard.vue': 'issue 104 ui r186 (saves through useApi)',
   // task u104 (issue 104 P6): the late-fee rule in that card, the same way.

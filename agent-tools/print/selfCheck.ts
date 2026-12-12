@@ -72,7 +72,6 @@ const MODEL: PrintModel = {
   },
   vatInvoice: null,
   returnAgainst: null,
-  returnReason: null,
   order: null,
   payment: null,
   terms: null,

@@ -39,7 +39,8 @@ Component CSS also reads `--color-input`, `--color-secondary`, `--color-destruct
   - caption 12 px (`text-xs`);
   - control 14 px (`text-sm`);
   - section 18 px (`text-lg`);
-  - title 24 px (`text-2xl`).
+  - title 24 px (`text-2xl`);
+  - figure 24 px (`text-figure`, `--type-figure`; G3): a headline amount, with `font-semibold` and `tnum` (tabular figures). The amount never breaks; its currency may wrap below it (the gallery's Figures pattern).
 - **Font:**
   - Dark mode uses Plus Jakarta Sans and light mode the system sans, as RealTimeX does.
   - The font is bundled in `ui/src/assets/fonts/` with its SIL OFL 1.1 licence beside it. Nothing loads from the network.

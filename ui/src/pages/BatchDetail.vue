@@ -328,7 +328,7 @@ const lines = computed(
     new Map(
       (batch.value?.items ?? []).map((i) => [
         i.position,
-        documentSummary(i.snapshot, companyCurrency.value),
+        documentSummary(i.snapshot, companyCurrency.value, session.lang),
       ])
     )
 );

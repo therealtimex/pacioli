@@ -977,6 +977,7 @@ export default language({
     'pager.range': '{first}–{last} of {total}',
     'pager.shown': 'Showing {first}–{last}',
     'state.loaded': 'Loaded',
+    'state.failed': 'This didn’t load. Nothing was changed.',
     'nav.bank': 'Bank',
     'nav.vat': 'VAT lists',
     'nav.activity': 'Agent activity',
@@ -2706,8 +2707,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Tick the financial expense (635) accounts that hold interest on loans. An account takes its sub-accounts.',
     'citReturn.interest.interestIncomeAccounts': 'Accounts that hold interest on deposits and on loans the company made',
     'citReturn.interest.interestIncomeAccountsHelp': 'Tick the financial income (515) accounts that hold interest earned on deposits and on loans the company made: that interest is taken off the interest expense. Leave out exchange gains and dividends. With none ticked, nothing is taken off.',
-    'citReturn.interest.singleInterestAccounts': '{code} has no sub-accounts, so everything on it counts, exchange losses too. If part of it isn’t loan interest, the interest cap below counts too much: ask your accountant for the loan interest alone.',
-    'citReturn.interest.singleInterestIncomeAccounts': '{code} has no sub-accounts, so everything on it counts, exchange gains and dividends too. If part of it isn’t interest, the interest cap below takes off too much: ask your accountant for the interest alone.',
+    'citReturn.interest.singleInterestAccounts': '{code} has no sub-accounts. Pacioli leaves out the exchange losses it posted itself, on payments, transfers and revaluations. Everything else on it counts, exchange losses entered by hand too: if some of that isn’t loan interest, ask your accountant for the loan interest alone.',
+    'citReturn.interest.singleInterestIncomeAccounts': '{code} has no sub-accounts. Pacioli leaves out the exchange gains it posted itself, on payments, transfers and revaluations. Everything else on it counts, dividends and exchange gains entered by hand too: if some of that isn’t interest, ask your accountant for the interest alone.',
     'citReturn.interest.noAccountInterestAccounts': 'The chart has no 635 account, so there’s no interest expense to cap.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'The chart has no 515 account, so nothing is taken off the interest expense.',
     'citReturn.priorYearHelp': 'A finalisation shortfall for an earlier year, set aside on 3334 in Q1: it is left out of [G2]. Leave empty if there is none.',
@@ -2723,6 +2724,10 @@ export default language({
     'citReturn.cap.help': 'Not for credit institutions, insurers, or ODA and preferential government loans.',
     'citReturn.cap.prompt': 'Tick the accounts that hold loan interest above to see the cap.',
     'citReturn.cap.row.profit': 'Net profit from business activities',
+    'citReturn.cap.row.interestAccountsTotal': 'On the ticked 635 accounts',
+    'citReturn.cap.row.exchangeLosses': 'less exchange losses Pacioli posted',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'On the ticked 515 accounts',
+    'citReturn.cap.row.exchangeGains': 'less exchange gains Pacioli posted',
     'citReturn.cap.row.interestExpense': 'Interest expense',
     'citReturn.cap.row.interestIncome': 'less interest income from deposits and loans',
     'citReturn.cap.row.netInterest': 'Net interest expense',
@@ -2734,6 +2739,8 @@ export default language({
     'citReturn.cap.over': 'By law, the {over} over the cap isn’t deductible this year; it can be carried forward for up to 5 years. The form above still deducts it: where it goes on 03/TNDN is for your accountant.',
     'citReturn.cap.baseZero': 'The base is 0 or below, so the cap is 0. Ask your accountant how Art. 16(3) applies.',
     'citReturn.cap.within': 'This year’s net interest expense is within the cap.',
+    'citReturn.cap.exchangeLeftOut.one': 'Exchange differences Pacioli posted on payments, transfers and revaluations ({count} entry) are left out: they aren’t interest. One on a foreign-currency loan may count as interest: ask your accountant.',
+    'citReturn.cap.exchangeLeftOut.other': 'Exchange differences Pacioli posted on payments, transfers and revaluations ({count} entries) are left out: they aren’t interest. One on a foreign-currency loan may count as interest: ask your accountant.',
     'citReturn.refused.formNotVerified': '{year} is before 2026: its return uses the earlier form, which Pacioli hasn’t checked, so there’s no 03/TNDN for it here.',
     'citReturn.chooseYear': 'Choose a year from {first}',
     'citReturn.refused.calendarYearOnly': 'This company’s fiscal year doesn’t start on 1 January: the 03/TNDN here reads calendar years only.',
@@ -3160,6 +3167,14 @@ export default language({
     'close.ready':
       'Ready to close {from} – {to}: nothing open, and the trial balance balances.',
     'close.notReady': 'Not ready to close {from} – {to}. Open: {count}.',
+    // v121 (issue 124): what the period's statements leave out, apart from ready.
+    'close.leftOut.higher':
+      "{form} leaves out {account}, {amount} in this period, so its profit is {amount} higher than the books' income less expenses, and won't agree with the equity on {position}. Allocate or close {account} before relying on the profit.",
+    'close.leftOut.lower':
+      "{form} leaves out {account}, {amount} in this period, so its profit is {amount} lower than the books' income less expenses, and won't agree with the equity on {position}. Allocate or close {account} before relying on the profit.",
+    'close.leftOut.position':
+      "{form} leaves out {account}, a balance of {amount} at {date}, so its totals don't include it. Clear or transfer it before relying on the statement.",
+    'close.leftOut.unread': '{form} could not be read for this period: {message}',
     'close.item.drafts': 'Drafts not posted: {count}',
     'close.item.drafts.ok': 'No drafts left unposted.',
     'close.item.approvals': 'Approvals still open: {count}',
@@ -3414,6 +3429,8 @@ export default language({
     'forms.interim.period.H1': "First half",
     'forms.interim.choosePeriod': "{form} is an interim statement, for one quarter of the fiscal year (the fourth too) or its first half. Choose one of the periods above.",
     'forms.interim.reads': "An interim statement for {period}: {from} – {to}.",
+    // v121 (issue 121): an opening inside the quarter that brings in the year's income and expense as one sum.
+    'forms.interim.indeterminate': "The books start on {date} with an opening entry that brings in this year's income and expenses up to that day as one sum, so Pacioli can't tell how much of it falls in {period}. The figures for that period on those accounts, and the totals built from them, are left out (—) rather than shown wrong; the year to date is complete. To have them, take the income and expenses out of the opening entry {entries} of {date}: bring in those up to the end of the previous quarter as an opening entry dated {from}, and the rest as entries dated in {period}.",
     // core2 r136 (Product/UX r135 S4): the period mid-sentence.
     'forms.interim.periodIn.Q1': 'Q1',
     'forms.interim.periodIn.Q2': 'Q2',
@@ -3572,6 +3589,41 @@ export default language({
     'print.failed': 'Not printed: {message}',
     'print.bad':
       'Not printed: the file received is not a whole PDF. Try again.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Before you send it, this tax invoice lacks what IRAS asks one to show:',
+    'print.sgLacks.leadCredit':
+      'Before you send it, this credit note lacks what IRAS asks one to show:',
+    'print.sgLacks.companyAddress':
+      'The company’s address. The agent can add it; then print again.',
+    'print.sgLacks.partyAddress':
+      'The customer’s address ({party}). The agent can add it; then print again.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'The company’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.partyAddressFixed':
+      'The customer’s address ({party}). This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'The company’s address. This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'The customer’s address ({party}). This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
+    'print.sgLacks.uncodedPosted.one':
+      'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.uncodedPosted.other':
+      'A GST code on lines {lines}, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.uncodedDraft.one':
+      'A GST code on line {lines}: give it one before the invoice is posted.',
+    'print.sgLacks.uncodedDraft.other':
+      'A GST code on lines {lines}: give each one before the invoice is posted.',
+    'print.sgLacks.reason':
+      'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST on the discounted price. The invoice this credits was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',
@@ -6185,6 +6237,191 @@ export default language({
     'payrollTaxes.read.schedule': 'Payroll tax deposit schedule, {year}',
     'payrollTaxes.read.scheduleQuarter': 'Payroll tax deposit schedule, Q{quarter} {year}',
     'payrollTaxes.read.liabilities': 'Payroll taxes owed by agency',
+    // issue 105 piece 105-7 (task f105): the Foundation page.
+    'nav.foundation': 'Foundation',
+    'foundation.title': 'Foundation',
+    'foundation.intro':
+      "Your private foundation's year: what it must distribute, the month-end values of its investments, and its grants.",
+    'foundation.year': 'Fiscal year',
+    'foundation.notThisYear':
+      "In {year} this company isn't a private foundation; it's one from {date}. Choose {firstYear} or later.",
+    'foundation.recordedByYou': "Recorded by you, from '{source}'",
+    'foundation.recordedBy': "Recorded by {name}, from '{source}'",
+    'foundation.dist.title': 'Minimum distribution',
+    'foundation.dist.headline': 'To distribute by {date}: {amount}',
+    'foundation.dist.met':
+      "{year}'s minimum distribution is met: nothing more to distribute by {date}.",
+    'foundation.dist.reason':
+      '5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year}, {distributed}.',
+    'foundation.dist.reasonOwn':
+      "5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount).",
+    'foundation.dist.reasonCarried':
+      '5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year}, {distributed}; less extra distributions carried from earlier years, {carried}.',
+    'foundation.dist.reasonOwnCarried':
+      "5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount); less extra distributions carried from earlier years, {carried}.",
+    'foundation.dist.shortYear':
+      '{year} is a short year ({days} days), so the 5% is taken for {days} of {ofYear} days: {amount}.',
+    'foundation.dist.yearInProgress':
+      "{year} isn't over: these figures use the month ends to {month} and what's been distributed so far.",
+    'foundation.dist.cantYet':
+      "The minimum distribution can't be worked out yet: {clauses}.",
+    'foundation.dist.clause.noMonth': 'no month of {year} has ended yet',
+    'foundation.dist.clause.months': 'values are missing for {months}',
+    'foundation.dist.clause.allMonths':
+      'values are missing for every month of {year}',
+    'foundation.dist.clause.allMonthsSoFar':
+      'values are missing for every month of {year} so far',
+    'foundation.dist.clause.opening':
+      "last year's undistributed amount isn't known",
+    'foundation.dist.clause.previous':
+      "{last}'s minimum distribution isn't worked out yet",
+    'foundation.dist.clause.otherAssets': "other assets (line 1c) aren't known",
+    'foundation.dist.clause.debt': "debt for investments (line 2) isn't known",
+    'foundation.dist.end.noMonth': 'It can be worked out once {month} ends.',
+    'foundation.dist.end.previous':
+      "Choose {last} under Fiscal year to see what it's missing.",
+    'foundation.dist.end.record': 'The owner records them below.',
+    'foundation.dist.end.recordOne': 'The owner records it below.',
+    'foundation.dist.end.opening':
+      "Ask your preparer for last year's figure; the owner records it below.",
+    'foundation.dist.end.openingMore':
+      "Ask your preparer for last year's figure; the owner records them below.",
+    'foundation.warn.due':
+      "{year}'s minimum distribution is due by {date}: {amount}. Distributed so far: {distributed}; left: {left}.",
+    'foundation.warn.late':
+      "{year}'s minimum distribution wasn't fully made by {date}: {left} is still undistributed. A 30% tax on that amount may apply. Distribute it as soon as you can, and talk to your US preparer.",
+    'foundation.warn.expiring':
+      "{amount} of extra distributions from {year} can't be used after this year.",
+    'foundation.figures.title': 'Form 990-PF: figures from your preparer',
+    'foundation.figures.lead':
+      "For {year}, the figures the books don't hold. Your preparer gives them; the owner records them here.",
+    'foundation.figures.opening': 'Carried into {year} from {last}',
+    'foundation.figures.undistributed': 'Undistributed income from {last}',
+    'foundation.figures.excess':
+      "Extra distributions (the form's excess distributions carryover)",
+    'foundation.figures.excessYear': 'From {year}',
+    'foundation.figures.fromBooks': "From Pacioli's {last} figures.",
+    'foundation.figures.otherAssets': 'Other assets (line 1c)',
+    'foundation.figures.debt': 'Debt for investments (line 2)',
+    'foundation.figures.amount': 'Amount',
+    'foundation.figures.source': 'Where it comes from',
+    'foundation.figures.sourceExample':
+      "Preparer's worksheet for the {year} return",
+    'foundation.figures.confirm': 'Record this figure',
+    'foundation.figures.recorded': '{amount} · {by}',
+    'foundation.figures.saved': 'Recorded for {year}: {label}, {amount}.',
+    'foundation.figures.ownerRecords':
+      'The owner records these figures, from your preparer.',
+    'foundation.figures.needAmount': 'Enter an amount, for example 3200.00.',
+    'foundation.figures.belowZero': "It can't be below 0.00.",
+    'foundation.figures.needSource': 'Say where it comes from.',
+    'foundation.figures.reason': 'Form 990-PF figures from the preparer',
+    'foundation.values.title': 'Investment values',
+    'foundation.values.lead':
+      "The value at each month's end, from the custodian statements. The minimum distribution needs every month's value.",
+    'foundation.values.gap':
+      "No value recorded for {month}. The minimum distribution needs every month's value.",
+    'foundation.values.nothingHeld':
+      '{month}: no investment account held anything, so no value is needed.',
+    'foundation.values.record': 'Record values',
+    'foundation.values.change': 'Change values',
+    'foundation.values.formTitle':
+      '{month} values from the custodian statement',
+    'foundation.values.valueAt': 'Value at {date}',
+    'foundation.values.source': 'Where it comes from',
+    'foundation.values.sourceExample': 'Custodian A statement, January 2026',
+    'foundation.values.confirm': 'Record these values',
+    'foundation.values.cancel': 'Cancel',
+    'foundation.values.partly': '{n} recorded before this one was refused:',
+    'foundation.values.ownerRecords':
+      'The owner records the values, from the custodian statements.',
+    'foundation.values.needOne':
+      'Enter a value and where it comes from for at least one account.',
+    'foundation.values.needSource':
+      'Say where the value for {account} comes from.',
+    'foundation.values.needValue': 'Enter the value for {account}.',
+    'foundation.values.notAmount':
+      "{value} isn't an amount, for example 412000.00.",
+    'foundation.values.belowZero': "A value can't be below 0.00.",
+    'foundation.values.reason':
+      'Investment values from the custodian statement',
+    'foundation.grants.title': 'Grants',
+    'foundation.grants.lead': 'All grants to date.',
+    'foundation.grants.line':
+      'Approved {date} · {amount} · paid {paid} · {left} left',
+    'foundation.grants.reduced': 'reduced {amount}',
+    'foundation.grants.waiting': '{amount} waiting for approval',
+    'foundation.grants.awaiting':
+      "Approved by the board {date} · {amount} · not counted yet: its commitment entry isn't posted",
+    'foundation.grants.rejected':
+      "Approved by the board {date} · {amount} · its commitment entry was rejected, so it isn't counted. Ask your agent to discard it, which removes the grant, and to draft the grant again if the board's decision stands.",
+    'foundation.grants.rejectedViewer':
+      "Approved by the board {date} · {amount} · its commitment entry was rejected, so it isn't counted.",
+    'foundation.grants.history': 'History',
+    'foundation.grants.hideHistory': 'Hide history',
+    'foundation.grants.historyOf': 'History, {grantee}',
+    'foundation.grants.hideHistoryOf': 'Hide history, {grantee}',
+    'foundation.grants.none':
+      'No grants recorded yet. When the board approves a grant, ask your agent to record it; the commitment entry comes to you to approve.',
+    'foundation.grants.noneViewer': 'No grants recorded yet.',
+    'foundation.entry.kind.commitment': 'Commitment',
+    'foundation.entry.kind.payment': 'Payment',
+    'foundation.entry.kind.reduction': 'Reduction',
+    'foundation.entry.state.posted': 'posted',
+    'foundation.entry.state.waiting': 'waiting for approval',
+    'foundation.entry.state.cancelled': 'cancelled, not counted',
+    'foundation.entry.state.recorded':
+      'recorded with no entry (nothing was booked as payable)',
+    'foundation.figures.otherAssetsHint.one':
+      '{accounts} has a balance. Your preparer decides how much of it counts toward the minimum and how much is used for charitable work. Record their figure, or 0.',
+    'foundation.figures.otherAssetsHint.other':
+      '{accounts} have balances. Your preparer decides how much of them counts toward the minimum and how much is used for charitable work. Record their figure, or 0.',
+    'foundation.figures.debtHint.one':
+      "{accounts} has a balance, so the debt taken on to buy investments isn't known. Record your preparer's figure, or 0 if none of it was for investments.",
+    'foundation.figures.debtHint.other':
+      "{accounts} have balances, so the debt taken on to buy investments isn't known. Record your preparer's figure, or 0 if none of it was for investments.",
+    'foundation.values.valued.one':
+      '{month}: every investment account has a value ({count} account, {total}).',
+    'foundation.values.valued.other':
+      '{month}: every investment account has a value ({count} accounts, {total}).',
+    'foundation.values.missingOne':
+      '{month}: no value recorded for {accounts}, which held investments that month.',
+    'foundation.values.missingMany':
+      '{month}: no value recorded for {accounts}, which each held investments that month.',
+    'foundation.values.noBalance.one':
+      '{accounts} had no balance in the books that month, so it needs none.',
+    'foundation.values.noBalance.other':
+      '{accounts} had no balance in the books that month, so they need none.',
+    'foundation.values.saved.one': 'Recorded for {date}: {count} value.',
+    'foundation.values.saved.other': 'Recorded for {date}: {count} values.',
+    'foundation.grants.headline.one':
+      '{count} grant: {approved} approved, {paid} paid, {left} left to pay.',
+    'foundation.grants.headline.other':
+      '{count} grants: {approved} approved, {paid} paid, {left} left to pay.',
+    'foundation.grants.headlineReduced.one':
+      '{count} grant: {approved} approved, {paid} paid, {reduced} reduced, {left} left to pay.',
+    'foundation.grants.headlineReduced.other':
+      '{count} grants: {approved} approved, {paid} paid, {reduced} reduced, {left} left to pay.',
+    'foundation.grants.awaitingMore.one':
+      "; {count} more is waiting for its commitment entry to be approved, so it isn't counted yet.",
+    'foundation.grants.awaitingMore.other':
+      "; {count} more are waiting for their commitment entries to be approved, so they aren't counted yet.",
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.one':
+      "; {count} more isn't counted: its commitment entry was rejected",
+    'foundation.grants.rejectedMore.other':
+      "; {count} more aren't counted: their commitment entries were rejected",
+    'foundation.grants.onlyRejected.one':
+      "{count} grant isn't counted: its commitment entry was rejected.",
+    'foundation.grants.onlyRejected.other':
+      "{count} grants aren't counted: their commitment entries were rejected.",
+    'foundation.entry.state.rejected': 'rejected',
+    'foundation.figures.change': 'Change this figure',
+    'foundation.dist.taxClause': '; less the excise tax, {tax}',
+    'foundation.grants.onlyAwaiting.one':
+      "{count} grant is waiting for its commitment entry to be approved, so it isn't counted yet.",
+    'foundation.grants.onlyAwaiting.other':
+      "{count} grants are waiting for their commitment entries to be approved, so they aren't counted yet.",
     // task k113 (issue 113 C7): a cooperative's owner pages.
     'coop.check.title':
       'Cooperative checks (preview)',

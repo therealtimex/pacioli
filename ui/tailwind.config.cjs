@@ -66,6 +66,10 @@ module.exports = {
       mono: ['var(--font-mono)'],
     },
     extend: {
+      // G3 S3: a headline amount, with font-semibold and tnum (tabular).
+      fontSize: {
+        figure: ['var(--type-figure)', { lineHeight: '2rem' }],
+      },
       borderRadius: {
         sm: 'var(--radius-sm)',
         DEFAULT: 'var(--radius-md)',

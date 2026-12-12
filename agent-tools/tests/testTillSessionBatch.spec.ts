@@ -455,6 +455,14 @@ async function paymentFor(
       ],
       'Nợ 1381 / Có 1111 1,000 (short); Nợ 1121-02 / Có 1111 500,000 (cash out)'
     );
+    // Task en1 (lead Q1 A): the remark stays in vi, and its English copy
+    // writes the amounts in en form, as the page's table (never ₫ 1.000,00).
+    t.ok(/1\.000/.test(String(je.userRemark)), `vi: ${String(je.userRemark)}`);
+    t.equal(
+      je.remarkEn,
+      `Till session ${n.session} closing; short 1,000; cash out 500,000 to ${n.bank}`,
+      'en1: the copy, amounts in en form'
+    );
   });
 
   test('VN: the batch: every session draft in posting order, the till section from the snapshots', async (t) => {

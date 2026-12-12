@@ -94,6 +94,9 @@ export interface CitReturnInterestCap {
   rows?: { id: string; label: string; value: string; accounts?: string[] }[];
   over?: string;
   note?: string;
+  /** Task fx111: Pacioli's own exchange differences, left out. */
+  exchangeDifferences?: { losses: string; gains: string; entries: string[] };
+  exchangeNote?: string;
   formUnchanged: true;
 }
 
@@ -292,7 +295,13 @@ export function notFilledGroups(
  */
 export const INTEREST_CAP_ROWS = [
   'profit',
+  // Task fx111: shown only when Pacioli's own exchange differences are left
+  // out of the ticked accounts.
+  'interestAccountsTotal',
+  'exchangeLosses',
   'interestExpense',
+  'interestIncomeAccountsTotal',
+  'exchangeGains',
   'interestIncome',
   'netInterest',
   'depreciation',
@@ -300,6 +309,13 @@ export const INTEREST_CAP_ROWS = [
   'cap',
   'over',
 ] as const;
+/** Task fx111: each breakdown row, by the main row it explains. */
+const SUB_ROWS: Record<string, string> = {
+  interestAccountsTotal: 'interestExpense',
+  exchangeLosses: 'interestExpense',
+  interestIncomeAccountsTotal: 'interestIncome',
+  exchangeGains: 'interestIncome',
+};
 export interface InterestCapView {
   prompt: boolean;
   rows: {
@@ -308,22 +324,46 @@ export interface InterestCapView {
     label: string;
     value: string;
     accounts?: string[];
+    /**
+     * Task fx111 (Product/UX S3-1): a breakdown row, shown indented under
+     * its main row (interestExpense or interestIncome).
+     */
+    sub?: true;
   }[];
   /** The amount over the cap, when there is one. */
   over: string | null;
   /** The base is 0 or below, so the cap is 0 (the lead's H-111-2 call). */
   baseNotPositive: boolean;
+  /**
+   * Task fx111: how many entries' exchange differences were left out
+   * (Pacioli's own), or 0.
+   */
+  exchangeEntries: number;
 }
 export function interestCapView(cap: CitReturnInterestCap): InterestCapView {
   const known = (id: string): id is typeof INTEREST_CAP_ROWS[number] =>
     (INTEREST_CAP_ROWS as readonly string[]).includes(id);
-  const rows = (cap.rows ?? []).map((r) => ({
+  const mapped = (cap.rows ?? []).map((r) => ({
     id: r.id,
     key: known(r.id) ? `citReturn.cap.row.${r.id}` : null,
     label: r.label,
     value: r.value,
     ...(r.accounts ? { accounts: r.accounts } : {}),
+    ...(SUB_ROWS[r.id] ? { sub: true as const } : {}),
   }));
+  // Task fx111 (Product/UX S3-1): each breakdown follows its main row, so
+  // the main rows read as r188's subtraction.
+  const rows = mapped.filter((r) => !r.sub);
+  for (const r of mapped.filter((x) => x.sub)) {
+    const main = SUB_ROWS[r.id];
+    let at = rows.findIndex((x) => x.id === main);
+    if (at < 0) {
+      rows.push(r);
+      continue;
+    }
+    while (rows[at + 1]?.sub && SUB_ROWS[rows[at + 1].id] === main) at++;
+    rows.splice(at + 1, 0, r);
+  }
   const positive = (v: string | undefined) => (toUnits(v) ?? 0n) > 0n;
   const base = cap.rows?.find((r) => r.id === 'base')?.value;
   return {
@@ -331,6 +371,9 @@ export function interestCapView(cap: CitReturnInterestCap): InterestCapView {
     rows,
     over: cap.rows && positive(cap.over) ? cap.over ?? null : null,
     baseNotPositive: !!cap.rows && base !== undefined && !positive(base),
+    exchangeEntries: cap.rows
+      ? cap.exchangeDifferences?.entries.length ?? 0
+      : 0,
   };
 }
 

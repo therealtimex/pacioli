@@ -1074,6 +1074,24 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         organizationTypeFrom?: SElectionFrom;
         /** issue 112: a household business's tax status, from a day. */
         householdTaxStatus?: { status: string; effectiveFrom: string };
+        /** issue 105 (105-3a): one investment account's month-end value. */
+        investmentValuation?: {
+          account: string;
+          asOf: string;
+          fairValue: string;
+          source: string;
+        };
+        /**
+         * issue 105 (105-7): a Form 990-PF figure from the preparer: the
+         * opening (with extra distributions by year), line 1c or line 2.
+         */
+        form990pfFigure?: {
+          fiscalYear: string;
+          kind: 'opening' | 'otherAssets' | 'acquisitionDebt';
+          amount: string;
+          excess?: { fromYear: string; amount: string }[];
+          source: string;
+        };
         /** tools r144b (issue 116): a micro-enterprise's tax group, from a day. */
         microTaxGroup?: { vat: string; cit: string; effectiveFrom: string };
         /**

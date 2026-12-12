@@ -77,12 +77,12 @@ export default defineEntry({
   group: 'Base components',
   source: 'ui/FilterBar.vue',
   about:
-    'A list’s filters in one place: one row that wraps, or behind a Filters button (with how many are set) below 640 px. Clear filters shows only while one is set.',
+    'A list’s filters in one place: one row that wraps, or behind a Filters button (with how many are set) when the page’s content is under 640 px. Clear filters shows only while one is set.',
   states: [
     {
       id: 'default',
       kind: 'default',
-      label: 'Nothing set (below 640 px: the Filters button, closed)',
+      label: 'Nothing set (content under 640 px: the Filters button, closed)',
       render: () => bar('g-fb-1', 0, EN),
     },
     {
@@ -94,7 +94,7 @@ export default defineEntry({
     {
       id: 'open',
       kind: 'other',
-      label: 'Two set, opened (below 640 px)',
+      label: 'Two set, opened (content under 640 px)',
       render: () => open(() => bar('g-fb-3', 2, SET)),
     },
     {

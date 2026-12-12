@@ -4,8 +4,9 @@
  * page's own controls in the slot (PeriodPicker, a search Input, Selects),
  * each with its label; the page keeps their values in the address.
  *
- * - Wide (640 px and up): the filters in one row that wraps.
- * - Narrow (a phone, the 560 px panel): a "Filters" button, with how many
+ * - Wide (the page's content 640 px and up): the filters in one row that
+ *   wraps.
+ * - Narrow (content under 640 px: a phone, the 560 px panel): a "Filters" button, with how many
  *   are set, opens and closes them in place (aria-expanded), so the list
  *   starts on the first screen.
  * - "Clear filters" shows only while a filter is set (`active` > 0) and
@@ -93,7 +94,8 @@ const open = ref(false);
   min-width: 0;
   max-width: 100%;
 }
-@media (max-width: 639px) {
+/* By the page's content width, not the window's (docs/design.md, Widths). */
+@container content (max-width: 639px) {
   .ui-filter-bar > .ui-filter-bar-toggle {
     display: inline-flex;
   }

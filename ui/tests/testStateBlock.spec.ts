@@ -78,3 +78,24 @@ test('StateBlock G3 S2: busy while loading, "Loaded" said once when it ends, a f
   m.unmount();
   t.end();
 });
+
+test('StateBlock G3 S2: a failure with no words from the page still says it didn’t load and nothing changed, in the page’s language', async (t) => {
+  const StateBlock = loadSfc(FILE) as DefineComponent;
+  for (const [lang, words] of [
+    ['en', /This didn’t load\. Nothing was changed\./],
+    ['vi', /Không tải được\. Không có gì bị thay đổi\./],
+  ] as const) {
+    session.lang = lang;
+    const m = mountSfc(
+      defineComponent({ render: () => h(StateBlock, { state: 'error' }) }),
+      {}
+    );
+    await settle();
+    const alert = allNodes(m.root).find((n) => n.props.role === 'alert');
+    t.ok(alert && words.test(textOf(alert)), `${lang}: the plain line`);
+    t.ok(m.byTest('state-retry'), `${lang}: and Try again`);
+    m.unmount();
+  }
+  session.lang = 'en';
+  t.end();
+});

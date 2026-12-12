@@ -63,6 +63,7 @@ import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
 import Donors from './pages/Donors.vue';
 import DonorRestrictions from './pages/DonorRestrictions.vue';
+import Foundation from './pages/Foundation.vue';
 import Units from './pages/Units.vue';
 import UnitLedger from './pages/UnitLedger.vue';
 import Assessments from './pages/Assessments.vue';
@@ -203,6 +204,8 @@ export const router = createRouter({
       name: 'restrictions',
       component: DonorRestrictions,
     },
+    // issue 105 piece 105-7: a private foundation's year.
+    { path: '/foundation', name: 'foundation', component: Foundation },
     // ui r186 (issue 104 P6): an association's units, and a unit's ledger.
     { path: '/units', name: 'units', component: Units },
     { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },

@@ -87,6 +87,9 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { csvLine } from './vnReports';
 import { createDraftJournalEntry, DraftLine } from './imports';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { RemarkLanguage, remarkAmount, remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 import { draftPurchaseVatInvoice } from './vatInvoiceImports';
 
 type Who = { agentId: string; reason: string };
@@ -286,7 +289,13 @@ export const createDraftEmployeeAdvanceTool: WriteTool = {
         entryType: entryTypeFor(bank),
         referenceNumber: input.reference ?? null,
         referenceDate: null,
-        userRemark: `Advance to ${employee}${remark ? `: ${remark}` : ''}`,
+        // Task lr1: the remark in the company's language; en1: and its
+        // English copy (the employee's remark in it as written).
+        ...remarkPair(fyo, (language) =>
+          language === 'en'
+            ? `Advance to ${employee}${remark ? `: ${remark}` : ''}`
+            : REMARK_WORDS.advance[language](employee, remark)
+        ),
         lines: [
           { account: advance, amount, party: employee },
           { account: bank.name, amount: -amount },
@@ -1261,8 +1270,40 @@ function remarkOf(
   } = {
     kind: 'employee',
     collected: [],
-  }
+  },
+  language: RemarkLanguage = 'en'
 ) {
+  if (language !== 'en') {
+    // Task lr1: vi or pl, amounts in its format.
+    const amount = (u: Units) =>
+      remarkAmount(language, show(fyo, u), companyCurrency(fyo));
+    const w = REMARK_WORDS;
+    const items = receipts
+      .map(
+        (r) =>
+          `${r.description}${
+            r.noReceipt ? w.noReceipt[language](r.noReceipt) : ''
+          }`
+      )
+      .join('; ');
+    const collected = more.collected.length
+      ? w.claimCollected[language](
+          more.collected
+            .map((c) => `${c.description} ${amount(c.amount)}`)
+            .join('; '),
+          more.credited && more.credited.advance > ZERO
+            ? amount(more.credited.advance)
+            : null,
+          amount(more.credited?.payable ?? ZERO)
+        )
+      : '';
+    const local = `${w.claimHead[language](
+      more.kind === 'volunteer',
+      reference,
+      employee
+    )}: ${items}${collected}${remark ? ` — ${remark}` : ''}`;
+    return local.length > 2000 ? `${local.slice(0, 1999)}…` : local;
+  }
   // #96: a line without a receipt says so; the cash collected is listed.
   const what = receipts
     .map(
@@ -1581,11 +1622,22 @@ export const createDraftExpenseClaimTool: WriteTool = {
           date: input.date,
           referenceNumber: reference,
           referenceDate: null,
-          userRemark: remarkOf(fyo, employee, reference, plain, remark, {
-            kind,
-            collected,
-            credited: { advance: c.advance, payable: c.payable },
-          }),
+          // Task en1: with its English copy.
+          ...remarkPair(fyo, (language) =>
+            remarkOf(
+              fyo,
+              employee,
+              reference,
+              plain,
+              remark,
+              {
+                kind,
+                collected,
+                credited: { advance: c.advance, payable: c.payable },
+              },
+              language
+            )
+          ),
           lines: [
             ...plain.map((r) => ({
               account: r.expenseAccount,
@@ -1789,16 +1841,33 @@ export const settleExpenseClaimTool: WriteTool = {
         payable: payableOf,
       });
       const names = d.invoices.map((i) => i.ref.name).join(', ');
-      const text = `${
-        claimant === 'volunteer' ? 'Volunteer expense claim' : 'Expense claim'
-      } ${reference} (${employee}): settles VAT invoices ${names}${
-        remark ? ` — ${remark}` : ''
-      }`;
+      // Task en1: with its English copy.
+      const cut = (text: string) =>
+        text.length > 2000 ? `${text.slice(0, 1999)}…` : text;
+      const pair = remarkPair(fyo, (language) =>
+        cut(
+          language === 'en'
+            ? `${
+                claimant === 'volunteer'
+                  ? 'Volunteer expense claim'
+                  : 'Expense claim'
+              } ${reference} (${employee}): settles VAT invoices ${names}${
+                remark ? ` — ${remark}` : ''
+              }`
+            : `${REMARK_WORDS.claimHead[language](
+                claimant === 'volunteer',
+                reference,
+                employee
+              )}: ${REMARK_WORDS.claimSettlesVat[language](names)}${
+                remark ? ` — ${remark}` : ''
+              }`
+        )
+      );
       const name = await createDraftJournalEntry(fyo, {
         date: input.date,
         referenceNumber: reference,
         referenceDate: null,
-        userRemark: text.length > 2000 ? `${text.slice(0, 1999)}…` : text,
+        ...pair,
         lines: [...lines, ...c.lines],
       });
       const ref = docRef(JOURNAL_ENTRY, name);
@@ -1949,9 +2018,19 @@ export const createDraftAdvanceReturnTool: WriteTool = {
         entryType,
         referenceNumber: input.reference ?? null,
         referenceDate: null,
-        userRemark: `Advance returned by ${employee} (${input.how})${
-          remark ? `: ${remark}` : ''
-        }`,
+        // Task lr1: the remark in the company's language; en1: and its
+        // English copy.
+        ...remarkPair(fyo, (language) =>
+          language === 'en'
+            ? `Advance returned by ${employee} (${input.how})${
+                remark ? `: ${remark}` : ''
+              }`
+            : REMARK_WORDS.advanceReturned[language](
+                employee,
+                input.how,
+                remark
+              )
+        ),
         lines: [
           { account: debit, amount },
           { account: advance, amount: -amount, party: employee },
@@ -2067,9 +2146,13 @@ export const createDraftReimbursementTool: WriteTool = {
         entryType: entryTypeFor(bank),
         referenceNumber: input.reference ?? null,
         referenceDate: null,
-        userRemark: `Reimbursement to ${employee}${
-          remark ? `: ${remark}` : ''
-        }`,
+        // Task lr1: the remark in the company's language; en1: and its
+        // English copy.
+        ...remarkPair(fyo, (language) =>
+          language === 'en'
+            ? `Reimbursement to ${employee}${remark ? `: ${remark}` : ''}`
+            : REMARK_WORDS.reimbursement[language](employee, remark)
+        ),
         lines: [
           { account: payable, amount, party: employee },
           { account: bank.name, amount: -amount },

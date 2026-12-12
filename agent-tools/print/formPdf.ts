@@ -210,12 +210,18 @@ export async function formPrintModel(
   // core2 r177 (#111 P1): a form in VND from other books says so.
   const t = (out as { translation?: { header: string; rates: string } })
     .translation;
+  // v121 (#121): why a column's figures print as a dash.
+  const unknown = (out.interim?.indeterminate ?? []).map(
+    (u) => `— ${u.words.local}`
+  );
   return {
     companyName,
     title: def.name.local,
     banner,
     when,
-    ...(t ? { notes: [t.header, t.rates] } : {}),
+    ...(t || unknown.length
+      ? { notes: [...(t ? [t.header, t.rates] : []), ...unknown] }
+      : {}),
     landscape: out.columns.length > 3,
     columns: [
       { text: def.csvHeaders.label, amount: false, weight: 5 },

@@ -67,6 +67,8 @@ import {
   DraftLine,
   createDraftJournalEntry,
 } from './imports';
+import { remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const contentField = s.string({
   max: MAX_IMPORT_CONTENT,
@@ -663,7 +665,15 @@ export const importOpeningBalancesTool: WriteTool = {
           entryType: 'Opening Entry',
           referenceNumber: null,
           referenceDate: null,
-          userRemark: `Opening balances (${column} balances of the trial balance)`,
+          // Task lr1: the remark in the company's language; en1: and its
+          // English copy.
+          ...remarkPair(fyo, (language) =>
+            language === 'en'
+              ? `Opening balances (${column} balances of the trial balance)`
+              : REMARK_WORDS.trialBalanceOpening[language](
+                  column === 'opening' ? 'opening' : 'closing'
+                )
+          ),
           lines: jeLines,
         });
         await writeImportRecord(fyo, {

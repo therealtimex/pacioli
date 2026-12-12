@@ -12,7 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { createApi, unwrapView } from '../src/lib/api';
-import { documentView } from '../src/lib/view';
+import { documentSummary, documentView } from '../src/lib/view';
 import {
   BankLinesView,
   BankView,
@@ -635,6 +635,62 @@ test('r162 (#69): a redeeming sales invoice lists its loyalty line and balances;
     [f.lines.some((l) => l.account === '6421'), f.partial],
     [false, 'partial.foreign'],
     'a foreign redeeming content: no loyalty line, partial.foreign'
+  );
+  t.end();
+});
+
+test('en1: a journal entry shows its English copy on an en page, the record elsewhere', (t) => {
+  const je = (more: Record<string, unknown>) => ({
+    schemaName: 'JournalEntry',
+    name: 'JV-EN1',
+    date: '2026-06-30',
+    userRemark: 'Cấn trừ SINV-1 bằng số dư trên tài khoản của Khách A',
+    accounts: [
+      { account: 'Cash', debit: '1200000.00', credit: '0.00' },
+      {
+        account: 'Debtors',
+        debit: '0.00',
+        credit: '1200000.00',
+        party: 'Khách A',
+      },
+    ],
+    ...more,
+  });
+  const copy = {
+    remarkEn: "Settles SINV-1 from the amount on Khách A's account",
+  };
+  const remark = (snapshot: Record<string, unknown>, lang?: string) =>
+    documentView(snapshot, 'VND', lang).fields.find(
+      ([key]) => key === 'field.remark'
+    )?.[1];
+  t.equal(remark(je(copy), 'en'), copy.remarkEn, 'en page: the copy');
+  t.equal(remark(je(copy), 'vi'), je({}).userRemark, 'vi page: the record');
+  t.equal(remark(je(copy), 'pl'), je({}).userRemark, 'pl page: the record');
+  t.equal(remark(je(copy)), je({}).userRemark, 'no language given: the record');
+  t.equal(
+    remark(je({}), 'en'),
+    je({}).userRemark,
+    'en page, no copy: the record'
+  );
+  t.equal(
+    remark({ action: 'cancel', document: je(copy) }, 'en'),
+    copy.remarkEn,
+    'a cancel approval: the copy too'
+  );
+  t.equal(
+    documentSummary(je(copy), 'VND', 'en').what,
+    copy.remarkEn,
+    'batch row, en'
+  );
+  t.equal(
+    documentSummary(je(copy), 'VND', 'vi').what,
+    je({}).userRemark,
+    'batch row, vi'
+  );
+  t.equal(
+    documentSummary(je({ userRemark: null, ...copy }), 'VND', 'vi').needsReason,
+    true,
+    'needsReason still reads the record'
   );
   t.end();
 });

@@ -79,6 +79,12 @@ export default defineEntry({
         }),
     },
     {
+      id: 'error-plain',
+      kind: 'error',
+      label: 'Failed, and the page gave no words: the plain line',
+      render: () => h(StateBlock, { state: 'error' }),
+    },
+    {
       id: 'focus',
       kind: 'focus',
       label: 'Focus on Try again',

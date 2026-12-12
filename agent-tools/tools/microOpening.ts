@@ -16,6 +16,8 @@ import { liveOpening, liveOpeningWords } from './trialBalanceImports';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { createDraftJournalEntryTool } from './journal';
+import { remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const ROWS: readonly Tt132OpeningRow[] = TT132_TO_TT133_OPENING.rows;
 
@@ -199,9 +201,15 @@ export const createDraftOpeningFromTt132Tool: WriteTool = {
         reason: args.reason,
         date: args.date,
         entryType: 'Opening Entry',
-        userRemark:
-          args.userRemark ??
-          'Opening from Circular 132 balances (Circular 58 Art. 11(1)). Preview: the accounts these balances open on are a question for your accountant.',
+        // Task lr1: the remark in the company's language; en1: and its
+        // English copy. The agent's own remark is passed through.
+        ...(args.userRemark != null
+          ? { userRemark: args.userRemark }
+          : remarkPair(fyo, (language) =>
+              language === 'en'
+                ? 'Opening from Circular 132 balances (Circular 58 Art. 11(1)). Preview: the accounts these balances open on are a question for your accountant.'
+                : REMARK_WORDS.microOpening[language]
+            )),
         lines,
       },
       call
