@@ -277,23 +277,25 @@ function parseDate(value: string, format: DateFormat): string {
 }
 
 function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
-  let v = value.replace(/[\s ]/g, '');
+  // A bank may put the sign before or after its currency prefix. Keep
+  // signs out of the prefix so that USD -42 cannot become a deposit.
+  const currency = /^[\p{L}\p{Sc}]+/u;
+  let v = value.replace(/\s/g, '').replace(/−/g, '-').replace(currency, '');
   let negative = false;
+  // Consume only one sign convention. Any extra sign fails the numeric
+  // check below instead of cancelling a withdrawal's minus.
   if (/^\(.*\)$/.test(v)) {
     negative = true;
     v = v.slice(1, -1);
-  }
-  if (v.endsWith('-')) {
+  } else if (v.endsWith('-')) {
     negative = true;
-    v = v.slice(0, -1);
-  }
-  if (v.startsWith('-')) {
-    negative = !negative;
-    v = v.slice(1);
-  } else if (v.startsWith('+')) {
+    // Some exports surround a withdrawal with minuses, e.g. -42-.
+    v = v.slice(v.startsWith('-') ? 1 : 0, -1);
+  } else if (v.startsWith('-') || v.startsWith('+')) {
+    negative = v.startsWith('-');
     v = v.slice(1);
   }
-  v = v.replace(/^[^\d.,]+/, ''); // a leading currency symbol
+  v = v.replace(currency, '');
 
   if (decimalSeparator === ',') {
     v = v.replace(/[.']/g, '').replace(',', '.');

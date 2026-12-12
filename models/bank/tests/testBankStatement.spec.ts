@@ -185,6 +185,39 @@ test('csv: quotes, CRLF, BOM, delimiters, formats', (t) => {
   t.end();
 });
 
+test('bank CSV: a currency prefix never hides the sign', (t) => {
+  const mapping = { date: 'date', amount: 'amount', delimiter: ';' };
+  const csv = (amounts: string[]) =>
+    ['date;amount', ...amounts.map((a) => '2026-06-15;' + a)].join('\n');
+  for (const amount of [
+    '(42)',
+    '-42-',
+    '$-42',
+    '-$42',
+    'USD −42',
+    '(USD 42)',
+    '$42-',
+    '−42',
+  ]) {
+    t.equal(parseBankCsv(csv([amount]), mapping)[0].amount, '-42', amount);
+  }
+  t.deepEqual(
+    parseBankCsv(csv(['€ -1.234,50', '€+2,00', '3,00']), {
+      ...mapping,
+      decimalSeparator: ',',
+      invertSign: true,
+    }).map((line) => line.amount),
+    ['1234.50', '-2.00', '-3.00'],
+    'invertSign is applied once after reading the sign'
+  );
+  t.throws(
+    () => parseBankCsv(csv(['10', '+42-', '(-42)', '$--42', '+$-42']), mapping),
+    /4 invalid row\(s\); nothing was imported.*row 3: .*row 4: .*row 5: .*row 6:/,
+    'conflicting or repeated signs refuse the whole file'
+  );
+  t.end();
+});
+
 test('import: lines created once; identical lines kept; re-import creates nothing', async (t) => {
   const csv = [
     'Date,Amount,Description,Ref',

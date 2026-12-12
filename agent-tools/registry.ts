@@ -52,6 +52,7 @@ import {
   updateItem,
 } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
+import { setPartyForeignContractor } from './tools/fctParty';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
@@ -372,6 +373,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     setPartyGst,
+    // #111 P4: a Vietnamese party's foreign contractor tax defaults.
+    setPartyForeignContractor,
     setShippingBill,
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).

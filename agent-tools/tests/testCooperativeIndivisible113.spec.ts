@@ -28,6 +28,7 @@ import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
 import { INDIVISIBLE_DISPOSAL_CHECK } from 'models/cooperative/indivisible';
 import { charterChanges } from 'models/cooperative/cooperative';
+import { indivisibleAccountWords } from 'models/cooperative/indivisibleBook';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -115,7 +116,7 @@ const asset = (code: string, extra: Record<string, unknown> = {}) => ({
   inServiceDate: '2026-02-01',
   cost: '120000000',
   usefulLifeMonths: 60,
-  assetAccount: '2112',
+  assetAccount: '2111',
   accumulatedDepreciationAccount: '2141',
   depreciationExpenseAccount: '6422',
   ...extra,
@@ -242,7 +243,7 @@ test('C3: a cooperative’s indivisible fund and assets never go to a member; th
   // The assets: bought, one indivisible (State support), one not, one with
   // no source.
   await h.je('2026-02-01', [
-    { account: acc('2112'), debit: '360000000' },
+    { account: acc('2111'), debit: '360000000' },
     { account: acc('1121'), credit: '360000000' },
   ]);
   const refusedFlag = await h.refused(
@@ -279,7 +280,7 @@ test('C3: a cooperative’s indivisible fund and assets never go to a member; th
           party,
         },
         {
-          account: acc('2112'),
+          account: acc('2111'),
           debit: fyo.pesa(0),
           credit: fyo.pesa(120000000),
           fixedAsset: a,
@@ -303,6 +304,113 @@ test('C3: a cooperative’s indivisible fund and assets never go to a member; th
   t.equal((r2 as Any)?.code, 'INDIVISIBLE_TO_MEMBER', 'the code');
   t.equal(await handOver('TS-1', B), null, 'to a non-member: allowed');
   t.equal(await handOver('TS-2', A), null, 'a divisible asset: allowed');
+
+  // Task c113 item 4 (verdict v3 P4): through the journal tool, which
+  // takes no fixedAsset, the asset's account credited to a member.
+  const viaTool = (party: string, date = '2026-04-15') => ({
+    date,
+    lines: [
+      { account: payable, debit: '120000000', party },
+      { account: acc('2111'), credit: '120000000' },
+    ],
+  });
+  const r4 = await h.refused('create_draft_journal_entry', viaTool(A));
+  const d4 = (r4 as Any).details;
+  t.equal(
+    String(r4.message),
+    `Row 2 credits ${acc(
+      '2111'
+    )}, which holds indivisible assets (TS-1 Tài sản TS-1 (synthetic), TS-3 Tài sản TS-3 (synthetic)), and this entry names ${A}, a member. Indivisible assets are never divided among members while the cooperative operates (Art. 87). To sell or liquidate one, draft that asset's disposal instead: the draft tells whoever approves it that the General Meeting must approve the sale first (Art. 88). If the row isn't for an indivisible asset, record the member's rows in a separate entry. Nothing was saved.`,
+    'item 4: refused, pointing to the row and the disposal draft'
+  );
+  t.deepEqual(
+    [r4.code, d4.coreCode, d4.field, d4.assets, d4.party],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'INDIVISIBLE_ACCOUNT_TO_MEMBER',
+      'lines[1]',
+      ['TS-1', 'TS-3'],
+      A,
+    ],
+    'the code, the row and the assets'
+  );
+  t.ok(
+    /^create_draft_asset_disposal \{ asset \}.*separate create_draft_journal_entry$/.test(
+      d4.next
+    ),
+    d4.next
+  );
+  t.ok(
+    String(d4.words.vi).startsWith(
+      `Dòng 2 ghi có ${acc(
+        '2111'
+      )}, tài khoản đang ghi nhận tài sản không chia (TS-1`
+    ) && String(d4.words.vi).endsWith('Chưa có gì được lưu.'),
+    d4.words.vi
+  );
+  t.ok(
+    await h.write('create_draft_journal_entry', viaTool(B)),
+    'item 4: a non-member: allowed'
+  );
+  t.ok(
+    await h.write('create_draft_journal_entry', {
+      date: '2026-04-15',
+      lines: [
+        { account: acc('2111'), debit: '5000000' },
+        { account: payable, credit: '5000000', party: A },
+      ],
+    }),
+    'item 4: the account debited (an asset bought from a member): allowed'
+  );
+  t.ok(
+    await h.write('create_draft_journal_entry', viaTool(A, '2026-01-20')),
+    'item 4: before the assets were in service: allowed'
+  );
+
+  // Task c113 item 5: the check is in createDraftJournalEntry, so
+  // import_journal is covered: the member's voucher is refused and listed,
+  // the non-member's imports.
+  for (const [p, taxId] of [
+    [A, '0100000113'],
+    [B, '0100000114'],
+  ]) {
+    const party = await fyo.doc.getDoc(ModelNameEnum.Party, p);
+    await party.setAndSync('taxId', taxId);
+  }
+  const nkc = [
+    '2026-04-16,TS04-001,2026-04-16,0100000113,Giao tài sản (synthetic),v,1,1,131,2111,120000000,',
+    '2026-04-16,TS04-001,2026-04-16,0100000113,Giao tài sản (synthetic),v,1,2,2111,131,,120000000',
+    '2026-04-17,TS04-002,2026-04-17,0100000114,Bán cho khách (synthetic),v,1,3,131,2111,120000000,',
+    '2026-04-17,TS04-002,2026-04-17,0100000114,Bán cho khách (synthetic),v,1,4,2111,131,,120000000',
+  ].join('\n');
+  const imported = await h.write('import_journal', {
+    layout: 'nkc',
+    content: nkc,
+  });
+  t.deepEqual(
+    [
+      imported.created,
+      imported.refused.map((r: Any) => [r.voucherNo, r.reason, r.rows]),
+    ],
+    [1, [['TS04-001', 'INDIVISIBLE_ACCOUNT_TO_MEMBER', [1, 2]]]],
+    'item 5: the member’s voucher refused and listed; the other imported'
+  );
+  t.ok(
+    String(imported.refused[0].message).startsWith(
+      `Row 2 credits ${acc('2111')}, which holds indivisible assets (TS-1`
+    ),
+    imported.refused[0].message
+  );
+  const dry = await h.write('import_journal', {
+    layout: 'nkc',
+    content: nkc.split('\n').slice(0, 2).join('\n'),
+    dryRun: true,
+  });
+  t.deepEqual(
+    dry.refused.map((r: Any) => r.reason),
+    ['INDIVISIBLE_ACCOUNT_TO_MEMBER'],
+    'item 5: a dry run lists it too'
+  );
 
   // The book on 2026-03-31.
   const book = await h.read('get_indivisible_book', { asOf: '2026-03-31' });
@@ -370,6 +478,40 @@ test('C3: a cooperative’s indivisible fund and assets never go to a member; th
     [INDIVISIBLE_DISPOSAL_CHECK],
     'a write-off: no proceeds line'
   );
+
+  // Item 4: once both indivisible assets on 2111 are disposed of, a member
+  // named beside a credit to 2111 is no longer refused.
+  await h.post(d1.drafts[0].name);
+  await h.refused('create_draft_journal_entry', viaTool(A));
+  await h.post(d3.drafts[0].name);
+  t.ok(
+    await h.write('create_draft_journal_entry', viaTool(A)),
+    'item 4: after the disposals are posted: allowed'
+  );
+});
+
+test('item 4: the words for one asset, and for more than three', (t) => {
+  const one = indivisibleAccountWords(1, '2111 X', ['TS-1 Kho'], A);
+  t.ok(
+    one.en.startsWith(
+      'Row 1 credits 2111 X, which holds an indivisible asset (TS-1 Kho), and'
+    ),
+    one.en
+  );
+  const five = indivisibleAccountWords(
+    3,
+    '2111 X',
+    ['A1 a', 'A2 b', 'A3 c', 'A4 d', 'A5 e'],
+    A
+  );
+  t.ok(
+    five.en.includes(
+      'which holds indivisible assets (A1 a, A2 b, A3 c and 2 more), and'
+    ),
+    five.en
+  );
+  t.ok(five.vi.includes('(A1 a, A2 b, A3 c và 2 tài sản khác)'), five.vi);
+  t.end();
 });
 
 test('C3: another type keeps no indivisible assets', async (t) => {

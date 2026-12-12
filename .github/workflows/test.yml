@@ -1,37 +1,82 @@
 name: Test
 
+# imac-ci-queue (the lead's call, 12-12): macOS runners are scarce, and every
+# push to master queued 7 macOS jobs that nothing cancelled, so runs waited
+# hours. Now:
+# - each push and pull request: the test legs on Ubuntu in UTC,
+#   Asia/Ho_Chi_Minh and America/Los_Angeles, one macOS leg
+#   (Asia/Ho_Chi_Minh), and run-month and ui-build on Ubuntu;
+# - nightly, on a v* tag, and by hand with "full": all of that plus the macOS
+#   legs it leaves out (tests in UTC and America/Los_Angeles, run-month and
+#   ui-build), the whole macOS set as before;
+# - a newer run of the same ref and kind cancels the older one.
 on:
   push:
     branches: [master]
+    tags: ['v*']
+    # Not applied to tags: GitHub reads path filters for branches only.
     paths-ignore:
       - '**.md'
   pull_request:
     paths-ignore:
       - '**.md'
+  schedule:
+    # 11:00 UTC (18:00 in Hanoi, 03:00 in California), on master.
+    - cron: '0 11 * * *'
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'Run the full macOS set (as nightly and on v* tags)'
+        type: boolean
+        default: false
+
+# One group per ref and kind: a newer push cancels the older push run of that
+# branch or pull request, and a full run (nightly, tag or by hand) is only
+# ever cancelled by a newer full run, never by a push.
+concurrency:
+  group: test-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.ref_type == 'tag' || inputs.full) && 'full' || 'push' }}
+  cancel-in-progress: true
 
 jobs:
+  # Decides once whether this is a full run; the jobs below read it.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - id: plan
+        env:
+          FULL: ${{ (github.event_name == 'schedule' || github.ref_type == 'tag' || inputs.full) && 'true' || 'false' }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          echo "full=$FULL" >> "$GITHUB_OUTPUT"
+          if [ "$FULL" = true ]; then
+            echo "The full set: the per-push legs and every macOS leg ($EVENT, $REF)."
+          else
+            echo "The per-push set: the Ubuntu legs and one macOS test leg ($EVENT, $REF)."
+          fi
+
   test:
+    needs: plan
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        # #55: Linux (no macOS fonts, another file system) and macOS, in UTC,
+        # Vietnam's zone, and a zone west of UTC (dates that fall on the day
+        # before).
+        os: [ubuntu-latest, macos-latest]
+        tz: ['UTC', 'Asia/Ho_Chi_Minh', 'America/Los_Angeles']
         # 24.22.2: the RealTimeX host's Node (the plugin's Local App runs on
         # it), and the only Node Pacioli supports.
         node: ['24.22.2']
-        tz: ['UTC', 'Asia/Ho_Chi_Minh']
-        # #55: a zone west of UTC (dates that fall on the day before), and
-        # Linux (no macOS fonts, another file system), on the host's Node.
-        include:
-          - os: macos-latest
-            node: '24.22.2'
-            tz: 'America/Los_Angeles'
-          - os: ubuntu-latest
-            node: '24.22.2'
+        # Outside a full run, macOS runs Asia/Ho_Chi_Minh only. In a full
+        # run the os here matches no runner, so nothing is left out.
+        exclude:
+          - os: ${{ needs.plan.outputs.full == 'true' && 'none' || 'macos-latest' }}
             tz: 'UTC'
-          - os: ubuntu-latest
-            node: '24.22.2'
+          - os: ${{ needs.plan.outputs.full == 'true' && 'none' || 'macos-latest' }}
             tz: 'America/Los_Angeles'
     steps:
       - name: Checkout
@@ -100,11 +145,17 @@ jobs:
   # country, run again on a second company in another time zone and compared
   # row by row (tests/invariants/run-month.mjs --compare-tz, invariant 10).
   # Its own job, so a run-month failure reads apart from `yarn test`.
+  # On Ubuntu every run; on macOS too in a full run (imac-ci-queue).
   run-month:
-    runs-on: macos-latest
+    needs: plan
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest]
+        country: ['United States', 'Japan', 'India']
+        exclude:
+          - os: ${{ needs.plan.outputs.full == 'true' && 'none' || 'macos-latest' }}
         include:
           - country: 'United States'
             tz: 'UTC'
@@ -136,8 +187,16 @@ jobs:
           --compare-tz "${{ matrix.compare }}"
           --port 17439
 
+  # On Ubuntu every run; on macOS too in a full run (imac-ci-queue).
   ui-build:
-    runs-on: macos-latest
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        exclude:
+          - os: ${{ needs.plan.outputs.full == 'true' && 'none' || 'macos-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
