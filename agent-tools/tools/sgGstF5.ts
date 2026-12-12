@@ -636,7 +636,7 @@ export const getGstF5ReturnTool: ReadTool = {
     if (p.fromDate < GST_F5_FROM)
       throw refuse(
         'GST_F5_PERIOD_BEFORE_2024',
-        `The period starts on ${p.fromDate}, before 1 January 2024. GST was 8% in 2023 and 7% before that, and Pacioli has read IRAS's rules only from 2024 (9%), so it doesn't prepare an F5 for this period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024.`,
+        `The period starts on ${p.fromDate}, before 1 January 2024, when GST went to 9%. Pacioli has read IRAS's rules only from 2024, so it doesn't prepare an F5 for an earlier period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024.`,
         p.field
       );
     const { fromDate, toDate } = p;

@@ -551,7 +551,7 @@ test('refused: a period before 2024, in the owner’s words', async (t) => {
   );
   t.equal(
     err.message,
-    "The period starts on 2023-10-01, before 1 January 2024. GST was 8% in 2023 and 7% before that, and Pacioli has read IRAS's rules only from 2024 (9%), so it doesn't prepare an F5 for this period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024."
+    "The period starts on 2023-10-01, before 1 January 2024, when GST went to 9%. Pacioli has read IRAS's rules only from 2024, so it doesn't prepare an F5 for an earlier period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024."
   );
   const dates = await refusal({ fromDate: '2023-12-01', toDate: '2024-02-29' });
   t.deepEqual(
