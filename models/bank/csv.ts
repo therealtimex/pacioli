@@ -22,6 +22,7 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let afterQuote = false;
   let line = 0;
   let start = 0;
   let i = 0;
@@ -29,6 +30,7 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   const endField = () => {
     row.push(field);
     field = '';
+    afterQuote = false;
   };
   const endRow = () => {
     endField();
@@ -50,6 +52,7 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
 
       if (c === '"') {
         quoted = false;
+        afterQuote = true;
         i += 1;
         continue;
       }
@@ -59,6 +62,15 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
       field += c;
       i += 1;
       continue;
+    }
+
+    // After a closing quote only whitespace or a field/record boundary
+    // may follow. Otherwise "10"0 would silently become 100.
+    if (afterQuote && c !== delimiter && !/\s/.test(c)) {
+      const rowNumber = line + 1;
+      throw new ValidationError(
+        `CSV row ${rowNumber}: unexpected text after a closing quote. Correct the quotes or add the missing delimiter. Dòng ${rowNumber} có ký tự thừa sau dấu ngoặc kép đóng. Hãy sửa dấu ngoặc kép hoặc thêm dấu phân cách còn thiếu.`
+      );
     }
 
     if (c === '"' && field === '') {

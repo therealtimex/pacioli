@@ -6,6 +6,54 @@ import { parseNkc } from '../imports/nkc';
 import { parsePaypal } from '../imports/paymentApps';
 import { parseVatList } from '../imports/vatInvoices';
 
+test('CSV: reject extra text after a closing quote on the physical line', (t) => {
+  for (const amount of ['"10"0', '"-42"5', '"1"2.34', '"42"   0', '""7']) {
+    t.throws(
+      () =>
+        parseBankCsv('date,amount\n2026-01-10,' + amount, {
+          date: 'date',
+          amount: 'amount',
+        }),
+      /row 2: .*closing quote/i,
+      amount
+    );
+  }
+  for (const eol of ['\r', '\n', '\r\n']) {
+    const text = [
+      '\ufeffname;note',
+      '',
+      'A;"one',
+      'two"',
+      'B;"three',
+      'four" x',
+    ].join(eol);
+    t.throws(
+      () => readCsv(text, ';'),
+      /row 6: .*closing quote/i,
+      'the line containing the extra text'
+    );
+    t.deepEqual(
+      parseCsv(['A;"one;""two""', 'end"  ;"ok"', 'B;"";last'].join(eol), ';'),
+      [
+        ['A', 'one;"two"' + eol + 'end  ', 'ok'],
+        ['B', '', 'last'],
+      ],
+      'embedded delimiters, doubled quotes, line breaks and trailing spaces survive'
+    );
+  }
+  t.deepEqual(
+    parseCsv('"first"\t"second"  ', '\t'),
+    [['first', 'second  ']],
+    'tab delimiter'
+  );
+  t.throws(
+    () => parseCsv('x,"unclosed'),
+    /not closed/,
+    'existing unclosed-field refusal'
+  );
+  t.end();
+});
+
 test('mapped CSV: physical lines include blank lines and quoted line breaks', (t) => {
   for (const eol of ['\n', '\r', '\r\n']) {
     const text = [
