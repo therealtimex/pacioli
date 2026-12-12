@@ -48,6 +48,21 @@ async function run(input: Record<string, unknown>): Promise<any> {
   ).result;
 }
 
+test('xlsx:csv keeps ISO dates and distinguishes empty caches from zero', (t) => {
+  const rows = cells(convert('cells-synthetic.xlsx'));
+  t.deepEqual(
+    rows[0],
+    ['2026-08-31', '2026-09-01', '2026-09-02 18:45:06'],
+    'typed dates use the same format as date-formatted numbers'
+  );
+  t.deepEqual(
+    rows[1],
+    ['', '', '', '0', '42', '', '', 'done'],
+    'no invented zero or date for an empty value, cached results preserved'
+  );
+  t.end();
+});
+
 test('xlsx:csv reads .xls: the same cells as .xlsx and as the CSV', (t) => {
   const xls = convert('vcb-digibiz-synthetic.xls');
   t.equal(xls, convert('vcb-digibiz-synthetic.xlsx'), 'short: .xls = .xlsx');
