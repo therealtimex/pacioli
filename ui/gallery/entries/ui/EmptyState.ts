@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import Button from '../../../src/components/ui/Button.vue';
 import EmptyState from '../../../src/components/ui/EmptyState.vue';
 import { LONG, LONG_WORD } from '../../demo';
 import { defineEntry } from '../../types';
@@ -30,6 +31,19 @@ export default defineEntry({
           { compact: false, icon: 'check-circle' },
           () => 'All done'
         ),
+    },
+    {
+      id: 'action',
+      kind: 'other',
+      label: 'With an action (G3 S2)',
+      render: () =>
+        h(EmptyState, null, {
+          default: () => 'No sales invoices yet',
+          description: () =>
+            'Your agent drafts them from your orders, or you can start one.',
+          action: () =>
+            h(Button, { to: '/new/sales-invoice' }, () => 'New sales invoice'),
+        }),
     },
     {
       id: 'long',

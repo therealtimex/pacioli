@@ -1029,6 +1029,7 @@ export default language({
     'pager.label': 'Strony',
     'pager.range': '{first}–{last} z {total}',
     'pager.shown': 'Pokazano {first}–{last}',
+    'state.loaded': 'Wczytano',
     'nav.bank': 'Bank',
     'nav.vat': 'Rejestry VAT',
     'nav.activity': 'Działania agenta',

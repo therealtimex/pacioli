@@ -953,6 +953,7 @@ export default language({
     'pager.label': 'Phân trang',
     'pager.range': '{first}–{last} trên {total}',
     'pager.shown': 'Hiển thị {first}–{last}',
+    'state.loaded': 'Đã tải xong',
     'nav.bank': 'Ngân hàng',
     'nav.vat': 'Bảng kê VAT',
     'nav.activity': 'Hoạt động của agent',

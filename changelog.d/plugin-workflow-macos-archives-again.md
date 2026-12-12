@@ -1,2 +1,0 @@
-### Fixed
-- **The plugin workflow builds the macOS archives again** (iMac Pro, from the CI review of 12-12). GitHub refuses `macos-14` ("The configuration 'macos-14-arm64-us-default' is not supported") and never gives `macos-13` a runner, so every tag from v0.4.0 to v0.4.17 lost both macOS archives, the plugin job was skipped, and no release has files. `darwin_arm64` now builds on `macos-15` and `darwin_x64` on `macos-15-intel`. The plugin job, reached for the first time, then failed at once: its shell wrote `dist/assembled.json` before `dist` existed. It makes `dist` first.
