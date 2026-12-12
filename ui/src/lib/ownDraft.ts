@@ -22,6 +22,7 @@ import {
   vnCloseWords,
 } from './vnClose';
 import type { CloseApproval, OtherEntry } from './vnClose';
+import { vatSideRefusalWords } from './vatSide';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -193,6 +194,9 @@ export function refusalText(
   const plain = opts.sentence && err.code === 'BUSINESS_RULE_VIOLATION';
   const closing = closingStaleWords(err, t);
   if (closing) return closing;
+  // core2 r183: approving an older draft on the other side's VAT template.
+  const vatSide = vatSideRefusalWords(err, t);
+  if (vatSide) return vatSide;
   return (
     refusalWords(err.code, err.details, t) ??
     t(fallback, {

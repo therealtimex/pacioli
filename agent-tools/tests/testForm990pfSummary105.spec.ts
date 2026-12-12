@@ -34,6 +34,9 @@ import {
   incomeLine,
   NOT_IN_SUMMARY,
   partXIVWords,
+  unlinkedGrantWords,
+  partXIVTieWords,
+  partXIVLabel,
   summaryHeadline,
 } from 'regional/forms/us990pfSummary';
 import { FORM_990PF_PREVIEW_NOTE } from 'regional/forms/us990pf';
@@ -78,6 +81,18 @@ test('the words: the due date and its rule, the headline, the check, the fair va
       fairValueWords('2026-12-31', c(1950000)),
       fairValueWords('2026-12-31', null),
       partXIVWords(c(64000), c(6000)),
+      unlinkedGrantWords(3, '2025', c(4500)),
+      // Product/UX on r194: Q2's tie (they agree; they don't; all linked)
+      // and Q1's label.
+      partXIVTieWords(c(58000), c(6000), c(64000)),
+      partXIVTieWords(c(57000), c(6000), c(64000)),
+      partXIVTieWords(c(64000), 0n, c(64000)),
+      partXIVLabel({
+        recipient: 'Reading Bridge (synthetic)',
+        relationship: 'None',
+        recipientStatus: 'PC',
+        purpose: 'After-school reading program 2025–26',
+      }),
       // Product/UX on 105-6 as built: S3-1, S3-2, S4-1, S4-3.
       dueWords('2026-05-15', '2026-12-12'),
       dueWords('2026-05-15', '2026-05-15'),
@@ -129,7 +144,12 @@ test('the words: the due date and its rule, the headline, the check, the fair va
       "Part I doesn't match the books by 250.00. Don't use these figures; ask your agent to check which accounts are missing from Part I.",
       'Fair market value at 2026-12-31: 1,950,000.00, as you recorded from the custodian statements.',
       "The fair market value at 2026-12-31 isn't recorded, so column (c) for investments is empty. Record December's value in the approval page's settings, under Investment values.",
-      "Part XIV lists each grant paid in the year and each one approved but not paid. Pacioli doesn't record each grant on its own yet, so your preparer lists them. In total: paid 64,000.00 (5500 less the change in 2500); approved and not paid at the year's end, 6,000.00 (2500 - Grants payable).",
+      "Part XIV lists each grant paid in the year (line 3a) and each one approved in it and not paid by its end (line 3b). In total: paid 64,000.00 (5500 less the change in 2500); approved and not paid at the year's end, 6,000.00 (2500 - Grants payable).",
+      "3 grant payments in 2025, 4,500.00 in all, aren't linked to a grant record, so Part XIV's list leaves them out. Your preparer lists them, or ask your agent to record their grants.",
+      "Line 3a's grants, 58,000.00, and the 6,000.00 not linked to a grant make the 64,000.00 paid.",
+      "Line 3a's grants and the payments not linked to a grant come to 63,000.00, not the 64,000.00 paid. Ask your agent to check the year's grant payments.",
+      null,
+      'Reading Bridge (synthetic) — relationship: none; status: PC: After-school reading program 2025–26',
       'This return was due 2026-05-15 (the 15th day of the 5th month after the year ends, or the next business day), or 6 months later if your preparer asked for more time with Form 8868. The tax was due by 2026-05-15 either way.',
       dueWords('2026-05-15'),
       'Form 990-PF for 2025, a preview: excise tax 834.00; 17,666.00 was to be distributed by 2026-12-31.',
@@ -445,6 +465,20 @@ test('the summary on a foundation’s 2025 books', async (t) => {
         paid: '64000.00',
         approvedNotPaid: '6000.00',
         words: partXIVWords(c(64000), c(6000)),
+        // No Grant record in these books: Part XIV's lists are empty, and
+        // the one payment (2025-04-01) is named as not linked.
+        line3a: [],
+        line3b: [],
+        line3bWords:
+          "Part XIV line 3b lists only grants approved in 2025: an older grant still unpaid isn't listed again (Form 990-PF instructions).",
+        tieWords:
+          "Line 3a's grants, 0.00, and the 64,000.00 not linked to a grant make the 64,000.00 paid.",
+        unlinked: {
+          count: 1,
+          total: '64000.00',
+          words:
+            "1 grant payment in 2025, 64,000.00, isn't linked to a grant record, so Part XIV's list leaves it out. Your preparer lists it, or ask your agent to record its grant.",
+        },
       },
       NOT_IN_SUMMARY,
       ['834.00', true, '27676.26'],
@@ -491,6 +525,7 @@ test('the summary on a foundation’s 2025 books', async (t) => {
         'I,not on Part I,Left out of Part I: unrealized gains and losses,a,5000.00,4950 - Unrealized gains and losses on investments',
         'IX,1a,Average monthly fair market value of securities,,1950000.00,',
         'XII,6f,Undistributed income for 2025. This amount must be distributed in 2026,,27676.26,',
+        "XIV,not linked,Grant payments with no grant record: your preparer's,,64000.00,",
       ].map((l) => lines.includes(l)),
       [form990.formLinesNote, form990.form990pfSummary],
       refused,
@@ -499,7 +534,7 @@ test('the summary on a foundation’s 2025 books', async (t) => {
     [
       [csvLine([FORM_990PF_PREVIEW_NOTE]), 'key,value', 'fiscalYear,2025'],
       true,
-      [true, true, true, true],
+      [true, true, true, true, true],
       [
         'These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead: see the Form 990-PF summary.',
         { route: '/api/view/form-990pf-summary', fiscalYear: '2025' },
@@ -515,6 +550,271 @@ test('the summary on a foundation’s 2025 books', async (t) => {
       ],
     ],
     'the CSV as #94; the Form 990 summary links here; 2024 refused'
+  );
+  t.end();
+});
+
+test('tools r194: Part XIV 3a and 3b from the Grant record (105-2a); a payment with no record is named', async (t) => {
+  const fyo = await company('private-foundation');
+  const READING = 'Reading Bridge (synthetic)';
+  const CLINIC = 'Harbor Clinic (synthetic)';
+  for (const name of [READING, CLINIC])
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  const m = new Map<string, string>();
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[])
+    if (r.accountNumber) m.set(String(r.accountNumber), String(r.name));
+  const entry = async (
+    date: string,
+    rows: [string, number, number, string?][]
+  ) => {
+    const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      date: new Date(`${date}T00:00:00`),
+    });
+    for (const [account, debit, credit, party] of rows)
+      await je.append('accounts', {
+        account: m.get(account),
+        debit: fyo.pesa(debit),
+        credit: fyo.pesa(credit),
+        ...(party ? { party } : {}),
+      } as Any);
+    await je.sync();
+    await je.submit();
+    return String(je.name);
+  };
+  const grant = async (
+    over: Record<string, unknown>,
+    entries: { kind: string; journalEntry: string }[]
+  ) => {
+    const g = fyo.doc.getNewDoc(ModelNameEnum.Grant, {
+      unconditional: true,
+      ...over,
+    } as Any);
+    for (const e of entries) await g.append('entries', e as Any);
+    await g.sync();
+    return String(g.name);
+  };
+  await post(fyo, '2024-12-31', [
+    ['1010', 100000, 0],
+    ['3100', 0, 100000],
+  ]);
+  // A: committed 30,000 on approval, 18,000 paid in June: 3a 18,000 and
+  // 3b 12,000.
+  const aCommit = await entry('2025-03-10', [
+    ['5500', 30000, 0],
+    ['2500', 0, 30000, READING],
+  ]);
+  const aPaid = await entry('2025-06-01', [
+    ['2500', 18000, 0, READING],
+    ['1010', 0, 18000],
+  ]);
+  const a = await grant(
+    {
+      grantee: READING,
+      recipientStatus: 'PC',
+      purpose: 'After-school reading program 2025–26',
+      approvedOn: '2025-03-10',
+      amount: fyo.pesa(30000),
+    },
+    [
+      { kind: 'commitment', journalEntry: aCommit },
+      { kind: 'payment', journalEntry: aPaid },
+    ]
+  );
+  // B: paid on approval, 5,000: 3a only.
+  const bPaid = await entry('2025-04-02', [
+    ['5500', 5000, 0],
+    ['1010', 0, 5000],
+  ]);
+  const b = await grant(
+    {
+      grantee: CLINIC,
+      recipientStatus: 'SO I',
+      purpose: 'Free dental clinic for children',
+      approvedOn: '2025-04-01',
+      amount: fyo.pesa(5000),
+    },
+    [{ kind: 'payment', journalEntry: bPaid }]
+  );
+  // A grant paid straight from the bank with no Grant record.
+  await entry('2025-08-01', [
+    ['5500', 1500, 0],
+    ['1010', 0, 1500],
+  ]);
+
+  const r = (
+    await invokeAgentTool(fyo, 'get_form_990pf_summary', { fiscalYear: '2025' })
+  ).result as Any;
+  const csv = String(
+    (
+      (
+        await invokeAgentTool(fyo, 'get_form_990pf_summary', {
+          fiscalYear: '2025',
+          format: 'csv',
+        })
+      ).result as Any
+    ).csv
+  ).split('\n');
+  const row = (
+    grant: string,
+    recipient: string,
+    recipientStatus: string,
+    purpose: string,
+    amount: string
+  ) => ({
+    grant,
+    recipient,
+    relationship: 'None',
+    recipientStatus,
+    purpose,
+    amount,
+  });
+  t.deepEqual(
+    [
+      [r.partXIV.paid, r.partXIV.approvedNotPaid],
+      r.partXIV.line3a,
+      r.partXIV.line3b,
+      r.partXIV.unlinked,
+      r.partXIV.tieWords,
+      [
+        `XIV,3a,Reading Bridge (synthetic) — relationship: none; status: PC: After-school reading program 2025–26,,18000.00,${a}`,
+        `XIV,3a,Harbor Clinic (synthetic) — relationship: none; status: SO I: Free dental clinic for children,,5000.00,${b}`,
+        `XIV,3b,Reading Bridge (synthetic) — relationship: none; status: PC: After-school reading program 2025–26,,12000.00,${a}`,
+        "XIV,not linked,Grant payments with no grant record: your preparer's,,1500.00,",
+      ].map((l) => csv.includes(l)),
+    ],
+    [
+      ['24500.00', '12000.00'],
+      [
+        row(
+          a,
+          READING,
+          'PC',
+          'After-school reading program 2025–26',
+          '18000.00'
+        ),
+        row(b, CLINIC, 'SO I', 'Free dental clinic for children', '5000.00'),
+      ],
+      [
+        row(
+          a,
+          READING,
+          'PC',
+          'After-school reading program 2025–26',
+          '12000.00'
+        ),
+      ],
+      {
+        count: 1,
+        total: '1500.00',
+        words:
+          "1 grant payment in 2025, 1,500.00, isn't linked to a grant record, so Part XIV's list leaves it out. Your preparer lists it, or ask your agent to record its grant.",
+      },
+      "Line 3a's grants, 23,000.00, and the 1,500.00 not linked to a grant make the 24,500.00 paid.",
+      [true, true, true, true],
+    ],
+    '3a: each grant’s payments in the year; 3b: what’s left on a grant approved in it; the totals still from the books; the 1,500.00 with no record named, in the CSV too'
+  );
+  t.end();
+});
+
+test('verifier-2 r194 S2-1: a grant reduced back to income (Dr 2500 / Cr 4920) isn’t paid', async (t) => {
+  const fyo = await company('private-foundation');
+  const READING = 'Reading Bridge (synthetic)';
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: READING, role: 'Both' })
+    .sync();
+  const m = new Map<string, string>();
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[])
+    if (r.accountNumber) m.set(String(r.accountNumber), String(r.name));
+  const entry = async (
+    date: string,
+    rows: [string, number, number, string?][]
+  ) => {
+    const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      date: new Date(`${date}T00:00:00`),
+    });
+    for (const [account, debit, credit, party] of rows)
+      await je.append('accounts', {
+        account: m.get(account),
+        debit: fyo.pesa(debit),
+        credit: fyo.pesa(credit),
+        ...(party ? { party } : {}),
+      } as Any);
+    await je.sync();
+    await je.submit();
+    return String(je.name);
+  };
+  await post(fyo, '2024-12-31', [
+    ['1010', 100000, 0],
+    ['3100', 0, 100000],
+  ]);
+  // C: committed 10,000 in 2025; in 2026 the board withdraws 1,000 of it
+  // (an earlier year's grant: Cr 4920) and nothing is paid.
+  const commit = await entry('2025-05-01', [
+    ['5500', 10000, 0],
+    ['2500', 0, 10000, READING],
+  ]);
+  const g = fyo.doc.getNewDoc(ModelNameEnum.Grant, {
+    grantee: READING,
+    recipientStatus: 'PC',
+    purpose: 'After-school reading program 2025–26',
+    approvedOn: '2025-05-01',
+    amount: fyo.pesa(10000),
+    unconditional: true,
+  } as Any);
+  await g.append('entries', {
+    kind: 'commitment',
+    journalEntry: commit,
+  } as Any);
+  await g.sync();
+  const reduction = await entry('2026-03-01', [
+    ['2500', 1000, 0, READING],
+    ['4920', 0, 1000],
+  ]);
+  await g.append('entries', {
+    kind: 'reduction',
+    journalEntry: reduction,
+  } as Any);
+  await g.sync();
+
+  const r = (
+    await invokeAgentTool(fyo, 'get_form_990pf_summary', { fiscalYear: '2026' })
+  ).result as Any;
+  const dist = (
+    await invokeAgentTool(fyo, 'get_form_990pf_distribution', {
+      fiscalYear: '2026',
+    })
+  ).result as Any;
+  const line25 = r.partI.lines.find((x: Any) => x.line === '25');
+  t.deepEqual(
+    [
+      [
+        dist.partXI.grantsPaid,
+        dist.partXI.grantsPayableChange,
+        dist.partXI.grantsWrittenBack,
+      ],
+      dist.sentences.grantsPaid,
+      line25?.d ?? null,
+      [
+        r.partXIV.paid,
+        r.partXIV.line3a,
+        r.partXIV.unlinked,
+        r.partXIV.tieWords,
+      ],
+    ],
+    [
+      ['0.00', '-1000.00', '1000.00'],
+      "Grants paid: 5500 - Grants to organizations and individuals, less the change in 2500 - Grants payable; 1,000.00 reduced back to 4920 - Miscellaneous income isn't paid, so it's left out.",
+      null,
+      ['0.00', [], null, null],
+    ],
+    'Part XI pays nothing for the reduction; Part I 25(d) is empty; Part XIV neither counts it as unlinked nor warns'
   );
   t.end();
 });

@@ -10,6 +10,10 @@
  * Activities by class (`groupBy=netAssetClass`): without and with donor
  * restrictions, the release line +X / −X, the total.
  *
+ * ui r186 (issue 104 P6, core r138): an association's statement by fund
+ * (`groupBy=fund`): its revenues, expenses and changes in fund balances,
+ * one column per fund (components/FundStatement.vue).
+ *
  * #72 R1: one bar (Period, Compare with, Columns), applied at once. With
  * no dates in the address the view picks the year to date and the bar
  * shows its dates; one column by default. R2: every figure opens its
@@ -36,6 +40,13 @@ import {
 } from '../lib/dimensions';
 import { t } from '../lib/session';
 import { keepsRestrictions } from '../lib/restrictions';
+import {
+  fundActivityRows,
+  fundsOf,
+  isAssociation,
+  isByFund,
+} from '../lib/association';
+import type { FundProfitAndLossAnswer } from '../lib/association';
 import { amt, day, isIsoDate, periodText, today } from '../lib/format';
 import { defaultPeriod } from '../lib/views';
 import { session } from '../lib/session';
@@ -48,6 +59,7 @@ import StatementBar from '../components/StatementBar.vue';
 import FirstYearCompareNote from '../components/FirstYearCompareNote.vue';
 import CsvButton from '../components/CsvButton.vue';
 import DimensionFilter from '../components/DimensionFilter.vue';
+import FundStatement from '../components/FundStatement.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -60,6 +72,8 @@ const COMPARE = ['none', 'previousPeriod', 'previousYear'] as const;
 const GROUP_BY = ['none', 'costCenter', 'project'] as const;
 /** #90: by net asset class, for a pack company only. */
 const byClassOffered = computed(() => keepsRestrictions(session.companyView));
+/** ui r186: by fund, for an association only. */
+const byFundOffered = computed(() => isAssociation(session.companyView));
 /** A date in the address, or '' (then the view picks it). */
 const dateQ = (k: string) => {
   const v = route.query[k];
@@ -97,7 +111,8 @@ const compare = computed(() =>
 );
 const groupBy = computed(() =>
   (GROUP_BY as readonly string[]).includes(String(route.query.groupBy)) ||
-  (byClassOffered.value && route.query.groupBy === 'netAssetClass')
+  (byClassOffered.value && route.query.groupBy === 'netAssetClass') ||
+  (byFundOffered.value && route.query.groupBy === 'fund')
     ? String(route.query.groupBy)
     : 'none'
 );
@@ -131,23 +146,41 @@ const params = (format?: string) => {
 const pl = useLoad(
   async () =>
     (
-      await api.view<{ profitAndLoss: ProfitAndLoss | GroupedProfitAndLoss }>(
+      await api.view<{
+        profitAndLoss:
+          | ProfitAndLoss
+          | GroupedProfitAndLoss
+          | FundProfitAndLossAnswer;
+      }>(
         token(),
         'profit-and-loss',
         params()
       )
     ).profitAndLoss
 );
+/** ui r186: the statement by fund, or null. */
+const byFund = computed(() =>
+  isByFund(pl.data.value) ? pl.data.value : null
+);
+const fundRows = computed(() =>
+  byFund.value ? fundActivityRows(byFund.value, t, session.lang) : []
+);
+/** The P&L as the other statements give it (not by fund). */
+const plData = computed(() =>
+  pl.data.value && !isByFund(pl.data.value)
+    ? pl.data.value
+    : null
+);
 /** The P&L by period (with its comparison), or null when grouped. */
 const periodic = computed(() =>
-  pl.data.value && !isGrouped(pl.data.value) ? pl.data.value : null
+  plData.value && !isGrouped(plData.value) ? plData.value : null
 );
 const columns = computed(() => {
-  const d = pl.data.value;
+  const d = plData.value;
   return d ? (isGrouped(d) ? groupedPlColumns(d) : plColumns(d)) : [];
 });
 const rows = computed(() => {
-  const d = pl.data.value;
+  const d = plData.value;
   return d ? (isGrouped(d) ? groupedPlRows(d) : plRows(d)) : [];
 });
 /** The company's centres and projects, for the filter and the columns. */
@@ -161,6 +194,7 @@ const hasDims = computed(
 const columnOptions = computed(() => [
   ...PERIODICITY,
   ...(byClassOffered.value ? ['netAssetClass'] : []),
+  ...(byFundOffered.value ? ['fund'] : []),
   ...(hasDims.value ? ['costCenter', 'project'] : []),
 ]);
 onMounted(async () => {
@@ -203,7 +237,8 @@ function setBar(key: string, value: string) {
     const g =
       value === 'costCenter' ||
       value === 'project' ||
-      value === 'netAssetClass';
+      value === 'netAssetClass' ||
+      value === 'fund';
     void router.replace({
       query: {
         ...route.query,
@@ -306,15 +341,27 @@ watch(
     <FirstYearCompareNote :data="periodic" />
     <!-- #42: by cost centre or project, what the columns are. -->
     <p
-      v-if="grouped"
+      v-if="grouped && !byFund"
       class="text-sm text-text-muted"
       data-test="pl-grouped-note"
     >
       {{ t(`pl.groupedNote.${groupBy}`) }}
     </p>
     <!-- #72 R1: a wide table scrolls in its own frame, not the page. -->
+    <!-- ui r186 (issue 104 P6): an association's statement by fund. -->
+    <template v-if="byFund">
+      <h2 class="text-lg font-semibold" data-test="fund-statement-title">
+        {{ t('fundStmt.plTitle') }}
+      </h2>
+      <FundStatement
+        id-base="pl-fund"
+        :title="t('fundStmt.plTitle')"
+        :columns="fundsOf(byFund)"
+        :rows="fundRows"
+      />
+    </template>
     <Card
-      v-if="pl.data.value"
+      v-else-if="plData"
       id="pl-panel"
       tabindex="0"
       as="div"
@@ -344,8 +391,8 @@ watch(
             >
               {{
                 t('pl.range', {
-                  from: pl.data.value.fromDate,
-                  to: pl.data.value.toDate,
+                  from: plData.fromDate,
+                  to: plData.toDate,
                 })
               }}
             </th>

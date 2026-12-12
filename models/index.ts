@@ -64,6 +64,7 @@ import { Budget } from './baseModels/Budget/Budget';
 import { CostCenter } from './baseModels/CostCenter/CostCenter';
 import { Fund } from './fund/Fund';
 import { PropertyUnit } from './hoa/PropertyUnit';
+import { Grant } from './foundation/Grant';
 import { DonorRestriction } from './baseModels/DonorRestriction/DonorRestriction';
 import { Project } from './baseModels/Project/Project';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
@@ -142,6 +143,7 @@ export const models = {
   CostCenter,
   Fund,
   PropertyUnit,
+  Grant,
   DonorRestriction,
   Project,
   POSClosingShift,

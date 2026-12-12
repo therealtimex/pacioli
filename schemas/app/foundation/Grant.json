@@ -1,0 +1,151 @@
+{
+  "name": "Grant",
+  "label": "Grant",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "grantee",
+      "label": "Grantee",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true
+    },
+    {
+      "fieldname": "recipientStatus",
+      "label": "Recipient's status",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "PC",
+          "label": "PC – Public charity"
+        },
+        {
+          "value": "PF",
+          "label": "PF – Private non-operating foundation"
+        },
+        {
+          "value": "POF",
+          "label": "POF – Private operating foundation"
+        },
+        {
+          "value": "EOF",
+          "label": "EOF – Exempt operating foundation"
+        },
+        {
+          "value": "GOV",
+          "label": "GOV – Government or international organization"
+        },
+        {
+          "value": "SO I",
+          "label": "SO I – Type I supporting organization"
+        },
+        {
+          "value": "SO II",
+          "label": "SO II – Type II supporting organization"
+        },
+        {
+          "value": "SO III FI",
+          "label": "SO III FI – Type III supporting organization, functionally integrated"
+        },
+        {
+          "value": "SO III NFI",
+          "label": "SO III NFI – Type III supporting organization, not functionally integrated"
+        },
+        {
+          "value": "SO-DP",
+          "label": "SO-DP – Supporting organization controlled by a disqualified person"
+        },
+        {
+          "value": "TPS",
+          "label": "TPS – Organization testing for public safety"
+        },
+        {
+          "value": "NC",
+          "label": "NC – Organization not otherwise classified"
+        },
+        {
+          "value": "I",
+          "label": "I – Individual"
+        }
+      ],
+      "description": "The recipient's foundation status, as Form 990-PF Part XIV asks. Your preparer can confirm a supporting organization's type."
+    },
+    {
+      "fieldname": "relationship",
+      "label": "Relationship to a disqualified person",
+      "fieldtype": "Select",
+      "default": "None",
+      "options": [
+        {
+          "value": "None",
+          "label": "None"
+        },
+        {
+          "value": "Blood",
+          "label": "Blood"
+        },
+        {
+          "value": "Marriage",
+          "label": "Marriage"
+        },
+        {
+          "value": "Adoption",
+          "label": "Adoption"
+        },
+        {
+          "value": "Employment",
+          "label": "Employment"
+        }
+      ],
+      "description": "Is the recipient related to a disqualified person of the foundation, such as a substantial contributor, a foundation manager, or one of their family? Form 990-PF lists the relationship."
+    },
+    {
+      "fieldname": "purpose",
+      "label": "Purpose",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "approvedOn",
+      "label": "Approved by the board on",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Currency",
+      "required": true
+    },
+    {
+      "fieldname": "unconditional",
+      "label": "Unconditional",
+      "fieldtype": "Check",
+      "default": true
+    },
+    {
+      "fieldname": "notes",
+      "label": "Notes",
+      "fieldtype": "Text"
+    },
+    {
+      "fieldname": "entries",
+      "label": "Entries",
+      "fieldtype": "Table",
+      "target": "GrantEntry"
+    }
+  ],
+  "keywordFields": [
+    "grantee",
+    "purpose"
+  ],
+  "quickEditFields": [
+    "grantee",
+    "recipientStatus",
+    "purpose",
+    "approvedOn",
+    "amount"
+  ]
+}
