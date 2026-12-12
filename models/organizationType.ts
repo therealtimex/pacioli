@@ -7,7 +7,8 @@
  *   133/2016, Pacioli's pack today), tt99 (Circular 99/2025, #110), micro
  *   (Circular 58/2026, #116), household (Circular 152/2025, #112: TT133's
  *   chart underneath, hidden),
- *   cooperative (Circular 71/2024, #113).
+ *   cooperative (#113 C1: a preview on TT133's chart until Circular
+ *   71/2024 is read).
  * - The United States: the entity type. sole-proprietor (#99: the
  *   Standard chart, as c-corp, which the chart still reads as), partnership
  *   (#100), s-corp (#101: the Standard chart, shared), c-corp (today's
@@ -136,10 +137,16 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
   },
   {
     value: 'cooperative',
-    label: 'Cooperative (Circular 71/2024)',
+    label: 'Cooperative (preview)',
     countryCode: 'vn',
-    chart: null,
-    issue: 113,
+    // #113 C1 (core r139, the lead's L-1): a preview on TT133's chart,
+    // shared as micro's, and not hidden: the cooperative works in TT133's
+    // accounts. Its own accounts are made on first use
+    // (models/cooperative/accounts.ts). Circular 71/2024's chart and
+    // statements come with C6, once the text is read.
+    chart: 'vn',
+    issue: null,
+    sharesChart: true,
   },
   {
     value: 'sole-proprietor',

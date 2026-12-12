@@ -129,6 +129,10 @@ import Fund from './app/Fund.json';
 import HoaSettings from './app/hoa/HoaSettings.json';
 import PropertyUnit from './app/hoa/PropertyUnit.json';
 import PropertyUnitOwner from './app/hoa/PropertyUnitOwner.json';
+import CooperativeCharter from './app/cooperative/CooperativeCharter.json';
+import CooperativeFund from './app/cooperative/CooperativeFund.json';
+import CooperativeMember from './app/cooperative/CooperativeMember.json';
+import CooperativeSettings from './app/cooperative/CooperativeSettings.json';
 import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
@@ -310,6 +314,11 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   HoaSettings as Schema,
   PropertyUnit as Schema,
   PropertyUnitOwner as Schema,
+  // #113 C1 (core r139): a cooperative's charter and members.
+  CooperativeCharter as Schema,
+  CooperativeFund as Schema,
+  CooperativeMember as Schema,
+  CooperativeSettings as Schema,
   DonorRestriction as Schema,
   Project as Schema,
   ContributionBenefit as Schema,

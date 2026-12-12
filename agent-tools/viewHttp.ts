@@ -3060,7 +3060,7 @@ const ROUTES: Record<
   // core r138 (#104 P6): an association's funds (V.FundsAnswer).
   async funds(fyo, query) {
     parse(s.object({}), query);
-    return (await read(fyo, 'list_funds', {})) as Payload;
+    return await read(fyo, 'list_funds', {});
   },
 
   // core r138 (#104 P6): its units and their owners

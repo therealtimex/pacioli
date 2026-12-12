@@ -1,0 +1,772 @@
+/**
+ * Pacioli (#113 C1, core r139; plan-113 row C1, the lead's L-1 and L-5;
+ * words: team/core-dev/words-c1.md with Product/UX's notes): a Vietnamese
+ * cooperative, a preview on TT133's chart.
+ *
+ * - The type is offered at setup as "Cooperative (preview)"; TT133's chart;
+ *   nothing of the cooperative's is made at setup.
+ * - The owner records the charter's rules from a day: the Law's floors
+ *   (Art. 84, Art. 86) and the funds' 100% are refused in words; one change
+ *   a day; the latest withdrawn. Each fund's account is made beside 418.
+ * - The owner admits members, changes their kind, records leaving and
+ *   withdraws a member's latest change. The members' accounts are made
+ *   beside 4111 and 3388 with the first member, even when 4111 has
+ *   postings (it is never made a group).
+ * - A row on members' capital names a member who holds capital that day.
+ * Synthetic companies and parties only (rule 9). Run at HCM, LA and UTC.
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate } from 'utils/dates';
+import {
+  offeredOrganizationTypes,
+  organizationTypeDef,
+} from 'models/organizationType';
+import { loadClassification } from 'models/statements/classification';
+import {
+  COOPERATIVE_PREVIEW_NOTE,
+  NO_MEMBERS_NOTE,
+} from 'models/cooperative/cooperative';
+import { handleApprovalsRequest } from '../approverHttp';
+import { toAgentToolError } from '../errors';
+import {
+  recordCooperativeMember,
+  setCooperativeCharter,
+  withdrawCooperativeCharter,
+  withdrawCooperativeMember,
+} from '../cooperative';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const APPROVER_TOKEN = 'test-approver-token-cooperative-113';
+const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
+const A = 'Thành viên A (synthetic)';
+const B = 'Thành viên B (synthetic)';
+const C = 'Thành viên C (synthetic)';
+const D = 'Thành viên D (synthetic)';
+const owner = {
+  approverId: 'Chủ nhiệm HTX Mẫu (synthetic)',
+  approverKind: 'human' as const,
+  reason: 'Đại hội thành viên (synthetic)',
+};
+const opened: Fyo[] = [];
+
+async function company(
+  organizationType: string,
+  country = 'Vietnam'
+): Promise<Fyo> {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: `HTX Mẫu ${organizationType} (synthetic)`,
+    bankName: 'NH Mẫu',
+    country,
+    organizationType,
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  for (const [name, role] of [
+    [A, 'Customer'],
+    [B, 'Supplier'],
+    [C, 'Both'],
+    [D, 'Both'],
+  ])
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role }).sync();
+  opened.push(fyo);
+  return fyo;
+}
+
+async function refusal(p: Promise<unknown>) {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    const tool = toAgentToolError(e);
+    return {
+      reason: (e as Any).reason ?? (tool.details as Any)?.reason ?? null,
+      message: String((e as Error).message),
+    };
+  }
+}
+
+const FUNDS = [
+  {
+    name: 'Quỹ đầu tư phát triển',
+    fromMembersPercent: '20',
+    fromOthersPercent: '10',
+    indivisible: true,
+  },
+  {
+    name: 'Quỹ dự phòng tài chính',
+    fromMembersPercent: '5',
+    fromOthersPercent: '5',
+  },
+];
+
+const rules = (over: Any = {}) => ({
+  kind: 'cooperative',
+  funds: FUNDS,
+  useSharePercent: '60',
+  externalBasis: 'capital',
+  useMeasure: 'sales',
+  minInternalPercent: '50',
+  ...over,
+});
+
+const charter = (fyo: Fyo, date: string, over: Any = {}) =>
+  setCooperativeCharter(fyo, { date, ...rules(over), ...owner });
+
+const member = (
+  fyo: Fyo,
+  action: 'admit' | 'change' | 'leave',
+  party: string,
+  date: string,
+  kind?: string
+) =>
+  recordCooperativeMember(fyo, {
+    action,
+    party,
+    date,
+    ...(kind ? { kind } : {}),
+    ...owner,
+  });
+
+const byCode = async (fyo: Fyo, code: string) =>
+  (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'parentAccount', 'isGroup', 'rootType'],
+      filters: { accountNumber: code },
+    })) as Any[]
+  )[0] ?? null;
+
+async function bankOf(fyo: Fyo): Promise<string> {
+  const [bank] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: false },
+  })) as { name: string }[];
+  return bank.name;
+}
+
+/** Cr `account` (party) / Dr the bank: capital paid in. */
+async function capitalIn(
+  fyo: Fyo,
+  day: string,
+  account: string,
+  party?: string
+) {
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(day),
+    accounts: [
+      { account, credit: fyo.pesa(1000000), ...(party ? { party } : {}) },
+      { account: await bankOf(fyo), debit: fyo.pesa(1000000) },
+    ],
+  } as DocValueMap);
+  await je.sync();
+  await je.submit();
+  return je;
+}
+
+const settings = async (fyo: Fyo, method: 'GET' | 'POST', body: Any = {}) =>
+  (await handleApprovalsRequest(
+    {
+      method,
+      action: 'settings',
+      query: {},
+      body: method === 'POST' ? { ...body, ...owner } : {},
+      headers: auth,
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+
+let co: Fyo;
+
+test('the type: offered in Vietnam as a preview, on TT133’s chart; nothing of the cooperative’s at setup', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  const def = organizationTypeDef('cooperative');
+  t.deepEqual(
+    [def?.label, def?.chart, def?.issue, def?.sharesChart, def?.hiddenChart],
+    ['Cooperative (preview)', 'vn', null, true, undefined],
+    'a preview on TT133’s chart, shared and not hidden'
+  );
+  t.ok(
+    offeredOrganizationTypes('vn').some(
+      (x: Any) => x.value === 'cooperative' && !x.issue
+    ),
+    'offered at setup'
+  );
+  co = await company('cooperative');
+  const stored = (await co.db.getSingleValues({
+    fieldname: 'organizationType',
+    parent: 'AccountingSettings',
+  })) as { value: unknown }[];
+  t.equal(stored[0]?.value, 'cooperative', 'stored as a cooperative');
+  t.ok(await byCode(co, '4111'), 'TT133’s chart');
+  for (const code of ['4111-01', '3388-01', '418-01'])
+    t.notOk(await byCode(co, code), `no ${code} at setup`);
+  const got = await settings(co, 'GET');
+  t.equal(got.status, 200);
+  t.deepEqual(
+    [
+      got.payload.settings.cooperative.notes,
+      got.payload.settings.cooperative.charter,
+      got.payload.settings.cooperative.members.members,
+    ],
+    [
+      { preview: COOPERATIVE_PREVIEW_NOTE, noMembers: NO_MEMBERS_NOTE },
+      { inForce: null, changes: [] },
+      [],
+    ],
+    'GET settings: the preview note, no charter, no members (the empty card’s line)'
+  );
+  t.end();
+});
+
+test('the charter: the Law’s floors and 100% refused in words; one change a day; the funds’ accounts beside 418', async (t) => {
+  const cases: [string, Any, string, string][] = [
+    [
+      'use below 51%',
+      { useSharePercent: '50.5' },
+      'CHARTER_USE_SHARE_LOW',
+      'At least 51% of income from members, after the funds, is paid out by use (Law on Cooperatives 2023, Art. 86). 50.5% is below that. Nothing was saved.',
+    ],
+    [
+      'indivisible below 5% for a cooperative',
+      {
+        funds: [{ ...FUNDS[0], fromOthersPercent: '4.99' }, FUNDS[1]],
+      },
+      'CHARTER_INDIVISIBLE_LOW',
+      'The indivisible funds take at least 5% of income from others for a cooperative (Law on Cooperatives 2023, Art. 84). 4.99% is below that. Nothing was saved.',
+    ],
+    [
+      'indivisible below 10% for a union',
+      { kind: 'union', funds: [{ ...FUNDS[0], fromOthersPercent: '9' }] },
+      'CHARTER_INDIVISIBLE_LOW',
+      'The indivisible funds take at least 10% of income from others for a union of cooperatives (Law on Cooperatives 2023, Art. 84). 9% is below that. Nothing was saved.',
+    ],
+    [
+      'no indivisible fund',
+      { funds: [FUNDS[1]] },
+      'CHARTER_INDIVISIBLE_LOW',
+      'The indivisible funds take at least 5% of income from others for a cooperative (Law on Cooperatives 2023, Art. 84). 0% is below that. Nothing was saved.',
+    ],
+    [
+      'funds over 100% from members',
+      {
+        funds: [
+          { ...FUNDS[0], fromMembersPercent: '60' },
+          { ...FUNDS[1], fromMembersPercent: '40.01' },
+        ],
+      },
+      'CHARTER_FUNDS_OVER',
+      'The funds take 100.01% of income from members; together they can take at most 100%. Nothing was saved.',
+    ],
+    [
+      'funds over 100% from others',
+      {
+        funds: [
+          { ...FUNDS[0], fromOthersPercent: '90' },
+          { ...FUNDS[1], fromOthersPercent: '11' },
+        ],
+      },
+      'CHARTER_FUNDS_OVER',
+      'The funds take 101% of income from others; together they can take at most 100%. Nothing was saved.',
+    ],
+    [
+      'a fund named twice',
+      { funds: [FUNDS[0], FUNDS[0]] },
+      'CHARTER_FUND_TWICE',
+      'The fund Quỹ đầu tư phát triển is named twice: give each fund once. Nothing was saved.',
+    ],
+    [
+      'a share with three decimals',
+      { useSharePercent: '60.125' },
+      'CHARTER_PERCENT_INVALID',
+      'A share is a percentage from 0 to 100, with at most two decimals (such as 5 or 12.5). Nothing was saved.',
+    ],
+  ];
+  for (const [what, over, reason, words] of cases) {
+    const r = await refusal(charter(co, '2026-01-01', over));
+    t.deepEqual([r?.reason, r?.message], [reason, words], what);
+  }
+  t.notOk(await byCode(co, '418-01'), 'a refusal makes no account');
+  t.equal(
+    (await co.db.getAllRaw(ModelNameEnum.CooperativeCharter, {})).length,
+    0,
+    'nor a row'
+  );
+
+  const first = await charter(co, '2026-01-01');
+  t.equal(
+    first.words,
+    'Recorded. From 2026-01-01: Kind, Funds, Share paid out by use, Income from others is paid out, Use is measured by and Lowest share of business with members, decided by Chủ nhiệm HTX Mẫu (synthetic). Made the account 418-01 - Quỹ đầu tư phát triển for the fund Quỹ đầu tư phát triển. Made the account 418-02 - Quỹ dự phòng tài chính for the fund Quỹ dự phòng tài chính.',
+    'the change line, then the accounts made'
+  );
+  const f1 = await byCode(co, '418-01');
+  const a418 = await byCode(co, '418');
+  t.deepEqual(
+    [f1?.parentAccount, f1?.rootType, a418?.isGroup],
+    [a418?.parentAccount, 'Equity', 0],
+    '418-01 sits beside 418, which stays a leaf'
+  );
+  t.deepEqual(
+    first.charter?.funds.map((f) => [
+      f.name,
+      f.fromMembersPercent,
+      f.fromOthersPercent,
+      f.indivisible,
+      f.account,
+    ]),
+    [
+      [
+        'Quỹ đầu tư phát triển',
+        '20%',
+        '10%',
+        true,
+        '418-01 - Quỹ đầu tư phát triển',
+      ],
+      [
+        'Quỹ dự phòng tài chính',
+        '5%',
+        '5%',
+        false,
+        '418-02 - Quỹ dự phòng tài chính',
+      ],
+    ],
+    'each fund with its account'
+  );
+
+  const same = await charter(co, '2026-07-01');
+  t.deepEqual(
+    [same.changed, same.actionId, same.words],
+    [
+      false,
+      null,
+      "Nothing changed: the charter's rules from 2026-01-01 are the same.",
+    ],
+    'the same rules again: nothing recorded'
+  );
+  const second = await charter(co, '2026-07-01', { useSharePercent: '70' });
+  t.equal(
+    second.words,
+    'Recorded. From 2026-07-01: Share paid out by use, decided by Chủ nhiệm HTX Mẫu (synthetic).',
+    'a later change names only what changed; no account made again'
+  );
+  t.notOk(await byCode(co, '418-03'), 'no third fund account');
+
+  const takenLatest = await refusal(
+    charter(co, '2026-07-01', { useSharePercent: '80' })
+  );
+  t.deepEqual(
+    [takenLatest?.reason, takenLatest?.message],
+    [
+      'CHARTER_DATE_TAKEN',
+      'The charter already has rules taking effect from 2026-07-01. Give a different date, or withdraw that change first. Nothing was saved.',
+    ],
+    'the latest day taken: withdrawing it is offered'
+  );
+  const takenEarlier = await refusal(
+    charter(co, '2026-01-01', { useSharePercent: '80' })
+  );
+  t.equal(
+    takenEarlier?.message,
+    'The charter already has rules taking effect from 2026-01-01. Give a different date. Nothing was saved.',
+    'an earlier day taken: no withdrawal offered (only the latest can be; Product/UX S4)'
+  );
+
+  const notLatest = await refusal(
+    withdrawCooperativeCharter(co, { change: first.actionId!, ...owner })
+  );
+  t.equal(
+    notLatest?.reason,
+    'CHARTER_NOT_LATEST',
+    'only the latest is withdrawn'
+  );
+  const w = await withdrawCooperativeCharter(co, {
+    change: second.actionId!,
+    ...owner,
+  });
+  t.equal(
+    w.words,
+    'The change from 2026-07-01 was withdrawn; the rules from 2026-01-01 apply.',
+    'the withdrawn line'
+  );
+  const again = await withdrawCooperativeCharter(co, {
+    change: second.actionId!,
+    ...owner,
+  });
+  t.deepEqual(
+    [again.changed, again.actionId],
+    [false, null],
+    'withdrawn twice: nothing'
+  );
+  const view = (await settings(co, 'GET')).payload.settings.cooperative.charter;
+  t.deepEqual(
+    [
+      view.inForce.effectiveFrom,
+      view.inForce.useSharePercent,
+      view.changes.length,
+      view.changes[0].withdrawable,
+    ],
+    ['2026-01-01', '60%', 1, true],
+    'GET: the rules from 2026-01-01 in force again'
+  );
+  t.end();
+});
+
+test('NOT_A_COOPERATIVE: another Vietnamese type, and a US company, in words with a step', async (t) => {
+  const vn = await company('tt133');
+  const r = await refusal(charter(vn, '2026-01-01'));
+  t.deepEqual(
+    [r?.reason, r?.message],
+    [
+      'NOT_A_COOPERATIVE',
+      "HTX Mẫu tt133 (synthetic) isn't set up as a cooperative, so it has no charter or members. To keep a cooperative's books, change its organization type to Cooperative in Settings.",
+    ],
+    'Vietnam: change the type'
+  );
+  const m = await refusal(member(vn, 'admit', A, '2026-01-01', 'official'));
+  t.equal(m?.reason, 'NOT_A_COOPERATIVE', 'members too');
+  t.notOk(
+    (await settings(vn, 'GET')).payload.settings.cooperative,
+    'no cooperative card for another type'
+  );
+  const us = await company('c-corp', 'United States');
+  const u = await refusal(charter(us, '2026-01-01'));
+  t.equal(
+    u?.message,
+    "HTX Mẫu c-corp (synthetic) isn't set up as a cooperative, so it has no charter or members. A cooperative's books are kept for a company in Vietnam: to keep them, set up a new company in Vietnam with Cooperative as its type.",
+    'the US: how to start one'
+  );
+  t.end();
+});
+
+test('members: admitted, kinds changed, leaving recorded, the latest withdrawn; accounts with the first member', async (t) => {
+  const first = await member(co, 'admit', A, '2026-01-01', 'official');
+  t.equal(
+    first.words,
+    "Recorded. Thành viên A (synthetic): official member since 2026-01-01. Made the account 4111-01 - Vốn góp của thành viên for members' capital. Made the account 3388-01 - Phải trả thành viên for amounts payable to members.",
+    'the card line, then the accounts made'
+  );
+  const cap = await byCode(co, '4111-01');
+  const pay = await byCode(co, '3388-01');
+  const [a4111, a3388] = [await byCode(co, '4111'), await byCode(co, '3388')];
+  t.deepEqual(
+    [
+      cap?.parentAccount,
+      cap?.rootType,
+      a4111?.isGroup,
+      pay?.parentAccount,
+      pay?.rootType,
+      a3388?.isGroup,
+    ],
+    [a4111?.parentAccount, 'Equity', 0, a3388?.parentAccount, 'Liability', 0],
+    'beside 4111 and 3388, which stay leaves'
+  );
+  const cls = await loadClassification(co);
+  const line = (name: string) => {
+    const c: Any = cls.accounts.get(name);
+    return [c?.equity?.component, c?.equity?.movement, c?.cashFlow?.line];
+  };
+  t.deepEqual(
+    line(cap.name),
+    line(a4111.name),
+    '4111-01 reads as 4111 in the statements (by number)'
+  );
+  const second = await member(co, 'admit', B, '2026-02-01', 'associate');
+  t.notOk(second.words.includes('Made the account'), 'made once');
+
+  const cases: [string, Promise<unknown>, string, string][] = [
+    [
+      'admitted twice',
+      member(co, 'admit', A, '2026-03-01', 'official'),
+      'MEMBER_ALREADY',
+      'Thành viên A (synthetic) is already a member (official member from 2026-01-01). To change their kind, use Change kind. Nothing was saved.',
+    ],
+    [
+      'a change not later',
+      member(co, 'change', B, '2026-02-01', 'associate-capital'),
+      'MEMBER_DATES_ORDER',
+      "Thành viên B (synthetic)'s latest change is from 2026-02-01; a new one must be later. To correct the latest, withdraw it first. Nothing was saved.",
+    ],
+    [
+      'a change for a non-member',
+      member(co, 'change', C, '2026-03-01', 'official'),
+      'MEMBER_NOT_ADMITTED',
+      "Thành viên C (synthetic) isn't a member, so there's nothing to change. Admit them first. Nothing was saved.",
+    ],
+    [
+      'leaving for a non-member',
+      member(co, 'leave', C, '2026-03-01'),
+      'MEMBER_NOT_ADMITTED',
+      "Thành viên C (synthetic) isn't a member, so there's nothing to record leaving. Admit them first. Nothing was saved.",
+    ],
+  ];
+  for (const [what, p, reason, words] of cases) {
+    const r = await refusal(p);
+    t.deepEqual([r?.reason, r?.message], [reason, words], what);
+  }
+  const unknown = await refusal(
+    member(co, 'admit', 'Nobody (synthetic)', '2026-03-01', 'official')
+  );
+  t.ok(
+    /is not a party in this company/.test(unknown?.message ?? ''),
+    'an unknown party'
+  );
+
+  const same = await member(co, 'change', B, '2026-03-01', 'associate');
+  t.deepEqual(
+    [same.changed, same.actionId],
+    [false, null],
+    'the same kind: nothing'
+  );
+  const changed = await member(
+    co,
+    'change',
+    B,
+    '2026-03-01',
+    'associate-capital'
+  );
+  t.equal(
+    changed.words,
+    'Recorded. Thành viên B (synthetic): associate member with capital since 2026-03-01.',
+    'a change of kind is a new row from its day'
+  );
+  const left = await member(co, 'leave', B, '2026-06-30');
+  t.equal(
+    left.words,
+    'Recorded. Thành viên B (synthetic): left on 2026-06-30.'
+  );
+  await member(co, 'admit', C, '2026-04-01', 'official');
+  const view = (await settings(co, 'GET')).payload.settings.cooperative.members;
+  t.deepEqual(
+    view.members.map((m: Any) => m.words),
+    [
+      'Thành viên A (synthetic): official member since 2026-01-01',
+      'Thành viên C (synthetic): official member since 2026-04-01',
+    ],
+    'the members today'
+  );
+  t.deepEqual(
+    view.left.map((m: Any) => m.words),
+    ['Thành viên B (synthetic): left on 2026-06-30'],
+    'who left'
+  );
+  const b = view.changes.filter((c: Any) => c.party === B);
+  t.deepEqual(
+    b.map((c: Any) => [c.kind, c.effectiveFrom, c.withdrawable]),
+    [
+      ['left', '2026-06-30', true],
+      ['associate-capital', '2026-03-01', false],
+      ['associate', '2026-02-01', false],
+    ],
+    'B’s changes, latest first; only the latest withdrawable'
+  );
+  const notLatest = await refusal(
+    withdrawCooperativeMember(co, { change: changed.actionId!, ...owner })
+  );
+  t.deepEqual(
+    [notLatest?.reason, notLatest?.message],
+    [
+      'MEMBER_CHANGE_NOT_LATEST',
+      "Only Thành viên B (synthetic)'s latest change can be withdrawn: the change from 2026-06-30 came after the one from 2026-03-01. Withdraw that first. Nothing was saved.",
+    ],
+    'a member’s latest first'
+  );
+  const w = await withdrawCooperativeMember(co, {
+    change: left.actionId!,
+    ...owner,
+  });
+  t.equal(
+    w.words,
+    "Withdrew Thành viên B (synthetic)'s change from 2026-06-30 (leaving). The row stays in the history, marked withdrawn.",
+    'the leaving withdrawn'
+  );
+  const again = await member(co, 'leave', B, '2026-06-30');
+  t.ok(again.changed, 'and recorded again');
+  t.end();
+});
+
+test('a members’ capital row names a member who holds capital that day (Product/UX S4 ways out)', async (t) => {
+  const cap = (await byCode(co, '4111-01')).name;
+  const words = (party: string, day: string, why: string, way: string) =>
+    `${'X'}: A members' capital row must name a member who holds capital on ${day}. ${party} isn't one: ${why}. ${way} Nothing was saved.`;
+  const msg = async (day: string, party?: string) => {
+    const r = await refusal(capitalIn(co, day, cap, party));
+    return (
+      r && {
+        reason: r.reason,
+        message: r.message.replace(/^.*?: A members'/, "X: A members'"),
+      }
+    );
+  };
+  t.equal(await msg('2026-01-15', A), null, 'an official member');
+  t.equal(await msg('2026-03-15', B), null, 'an associate member with capital');
+  t.equal(
+    await msg('2026-06-30', B),
+    null,
+    'on their leaving day: their capital is settled then'
+  );
+  t.deepEqual(
+    await msg('2026-07-01', B),
+    {
+      reason: 'MEMBER_CAPITAL_PARTY',
+      message: words(
+        B,
+        '2026-07-01',
+        'left on 2026-06-30',
+        `Record ${B} as an official member, or an associate member with capital, from 2026-07-01 or earlier on the Members card first.`
+      ),
+    },
+    'after leaving'
+  );
+  t.deepEqual(
+    await msg('2026-02-15', B),
+    {
+      reason: 'MEMBER_CAPITAL_PARTY',
+      message: words(
+        B,
+        '2026-02-15',
+        'an associate member without capital',
+        `Change ${B}'s kind to associate member with capital, from 2026-02-15 or earlier, first.`
+      ),
+    },
+    'an associate member without capital: Change kind'
+  );
+  t.deepEqual(
+    await msg('2026-03-15', C),
+    {
+      reason: 'MEMBER_CAPITAL_PARTY',
+      message: words(
+        C,
+        '2026-03-15',
+        'not a member',
+        `Record ${C} as an official member, or an associate member with capital, from 2026-03-15 or earlier on the Members card first.`
+      ),
+    },
+    'before being admitted'
+  );
+  t.deepEqual(
+    await msg('2026-03-15', D),
+    {
+      reason: 'MEMBER_CAPITAL_PARTY',
+      message: words(
+        D,
+        '2026-03-15',
+        'not a member',
+        `Record ${D} as an official member, or an associate member with capital, from 2026-03-15 or earlier on the Members card first.`
+      ),
+    },
+    'never a member'
+  );
+  const none = await msg('2026-03-15');
+  t.equal(
+    none?.message,
+    "X: A members' capital row must name a member who holds capital on 2026-03-15. Choose the member on the row. Nothing was saved.",
+    'no party'
+  );
+  const a4111 = (await byCode(co, '4111')).name;
+  t.equal(
+    await refusal(capitalIn(co, '2026-03-15', a4111)),
+    null,
+    '4111 itself keeps the usual rule (no party needed)'
+  );
+  t.end();
+});
+
+test('a 4111 with postings: the members’ account is still made beside it; 4111 stays a leaf', async (t) => {
+  const fyo = await company('cooperative');
+  const a4111 = (await byCode(fyo, '4111')).name;
+  await capitalIn(fyo, '2026-01-02', a4111);
+  const r = await member(fyo, 'admit', A, '2026-01-05', 'official');
+  t.ok(r.changed, 'admitted');
+  t.deepEqual(
+    [
+      (await byCode(fyo, '4111'))?.isGroup,
+      (await byCode(fyo, '4111-01'))?.parentAccount,
+    ],
+    [0, (await byCode(fyo, '4111'))?.parentAccount],
+    'beside, not under'
+  );
+  t.end();
+});
+
+test('over HTTP: the owner’s settings POST records the charter and a member, with actions; GET shows them', async (t) => {
+  const fyo = await company('cooperative');
+  const post = await settings(fyo, 'POST', {
+    cooperativeCharter: { date: '2026-01-01', ...rules() },
+    cooperativeMember: {
+      action: 'admit',
+      party: A,
+      kind: 'official',
+      date: '2026-01-01',
+    },
+  });
+  t.equal(post.status, 200, JSON.stringify(post.payload).slice(0, 300));
+  t.deepEqual(
+    [
+      post.payload.changed,
+      post.payload.actionIds.length,
+      post.payload.actionId === post.payload.cooperativeCharterRequest.actionId,
+      post.payload.cooperativeMemberRequest.party,
+    ],
+    [true, 2, true, A],
+    'both recorded, the charter first'
+  );
+  const actions = (await fyo.db.getAllRaw('ApproverAction', {
+    fields: ['action', 'approverId'],
+  })) as Any[];
+  t.deepEqual(
+    actions
+      .map((a) => a.action)
+      .filter((a) => /cooperative/.test(a))
+      .sort(),
+    ['record_cooperative_member', 'set_cooperative_charter'],
+    'as approver actions'
+  );
+  t.equal(
+    post.payload.settings.cooperative.members.members[0].party,
+    A,
+    'the answer’s settings show the member'
+  );
+  const bad = await settings(fyo, 'POST', {
+    cooperativeCharter: {
+      date: '2026-02-01',
+      ...rules({ useSharePercent: '40' }),
+    },
+  });
+  t.deepEqual(
+    [bad.status, bad.payload.code, bad.payload.details?.reason],
+    [422, 'BUSINESS_RULE_VIOLATION', 'CHARTER_USE_SHARE_LOW'],
+    'a refusal is a 422 with its reason'
+  );
+  const wd = await settings(fyo, 'POST', {
+    withdrawCooperativeMember: {
+      change: post.payload.cooperativeMemberRequest.actionId,
+    },
+    withdrawCooperativeCharter: {
+      change: post.payload.cooperativeCharterRequest.actionId,
+    },
+  });
+  t.deepEqual(
+    [
+      wd.status,
+      wd.payload.withdrawCooperativeCharterRequest.changed,
+      wd.payload.withdrawCooperativeMemberRequest.changed,
+      wd.payload.settings.cooperative.charter.inForce,
+      wd.payload.settings.cooperative.members.members,
+    ],
+    [200, true, true, null, []],
+    'both withdrawn'
+  );
+  t.end();
+});
+
+test('teardown', async (t) => {
+  for (const f of opened) await f.close();
+  t.end();
+});

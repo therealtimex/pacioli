@@ -1,0 +1,81 @@
+{
+  "name": "CooperativeCharter",
+  "label": "The charter's rules",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "effectiveFrom",
+      "label": "Takes effect from",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "coopKind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        { "value": "cooperative", "label": "Cooperative" },
+        { "value": "union", "label": "Union of cooperatives" }
+      ]
+    },
+    {
+      "fieldname": "funds",
+      "label": "Funds",
+      "fieldtype": "Table",
+      "target": "CooperativeFund"
+    },
+    {
+      "fieldname": "useShare",
+      "label": "Share paid out by use",
+      "fieldtype": "Int",
+      "description": "Pacioli (#113 C1): of income from members left after the funds, the share paid out by each member's use of the cooperative's products and services, in hundredths of a percent; at least 51% (5100). The rest is paid by capital."
+    },
+    {
+      "fieldname": "externalBasis",
+      "label": "Income from others is paid out",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "capital", "label": "by capital" },
+        { "value": "use", "label": "by use" }
+      ]
+    },
+    {
+      "fieldname": "useMeasure",
+      "label": "Use is measured by",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "sales", "label": "Sales to members" },
+        { "value": "purchases", "label": "Purchases from members" }
+      ]
+    },
+    {
+      "fieldname": "useMeasureItemGroup",
+      "label": "Only this item group",
+      "fieldtype": "Link",
+      "target": "ItemGroup"
+    },
+    {
+      "fieldname": "useMeasureAccount",
+      "label": "Only this account",
+      "fieldtype": "Data",
+      "description": "Pacioli (#113 C1): an account name, not a link."
+    },
+    {
+      "fieldname": "minInternalRatio",
+      "label": "Lowest share of business with members",
+      "fieldtype": "Int",
+      "description": "The charter's lowest share of the year's business that must be with members, in hundredths of a percent."
+    },
+    { "fieldname": "approverId", "label": "Decided by", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "reason", "label": "Reason", "fieldtype": "Text", "readOnly": true },
+    { "fieldname": "actionId", "label": "Approver action", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "withdrawn", "label": "Withdrawn", "fieldtype": "Check", "default": false, "readOnly": true },
+    { "fieldname": "withdrawnBy", "label": "Withdrawn by", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "withdrawnReason", "label": "Why it was withdrawn", "fieldtype": "Text", "readOnly": true },
+    { "fieldname": "withdrawActionId", "label": "Withdrawal action", "fieldtype": "Data", "readOnly": true }
+  ],
+  "quickEditFields": ["effectiveFrom", "coopKind", "useShare", "externalBasis"],
+  "keywordFields": ["effectiveFrom", "coopKind", "approverId"]
+}
