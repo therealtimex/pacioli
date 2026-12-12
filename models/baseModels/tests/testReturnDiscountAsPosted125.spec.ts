@@ -44,6 +44,20 @@ async function ledger(name: string): Promise<Record<string, number>> {
   return out;
 }
 
+/** The same, for what `doc` would post now (getPosting), not stored. */
+async function postingOf(doc: Invoice): Promise<Record<string, number>> {
+  const posting = await doc.getPosting();
+  const out: Record<string, number> = {};
+  for (const e of posting?.entries ?? []) {
+    out[e.account!] = (out[e.account!] ?? 0) + e.debit!.sub(e.credit!).float;
+  }
+  for (const k of Object.keys(out)) {
+    out[k] = Math.round(out[k] * 100) / 100;
+    if (out[k] === 0) delete out[k];
+  }
+  return out;
+}
+
 const balanced = (l: Record<string, number>) =>
   Math.round(Object.values(l).reduce((a, b) => a + b, 0) * 100) === 0;
 
@@ -253,9 +267,13 @@ test('#125: a stored note cancels whatever the setting says now', async (t) => {
   const sale = await invoice(SI, { tax: 'SR' });
   await setDiscounting(false);
   const note = await credit(sale);
-  await setDiscounting(true);
+  fyo.doc.removeFromCache(SI, note.name!);
   const stored = (await fyo.doc.getDoc(SI, note.name!)) as Invoice;
-  await setDiscounting(false);
+  t.deepEqual(
+    await postingOf(stored),
+    await ledger(note.name!),
+    'loaded fresh, setting off: it posts what it posted'
+  );
   await stored.cancel();
   t.deepEqual(await ledger(note.name!), {}, 'the note: reversed, nothing left');
   t.equal(await outstanding(SI, sale.name!), 981, 'the sale owes 981 again');
@@ -285,6 +303,11 @@ test('#125: a note posted before the fix keeps its amounts and cancels', async (
   await setDiscounting(true);
   const stored = (await fyo.doc.getDoc(SI, note.name!)) as Invoice;
   t.equal(stored.grandTotal!.float, -1081, 'its stored grand total stays');
+  t.deepEqual(
+    await postingOf(stored),
+    await ledger(note.name!),
+    'loaded fresh, it posts what it posted (no discount, no Round Off row)'
+  );
   await stored.cancel();
   t.deepEqual(await ledger(note.name!), {}, 'it cancels: reversed as posted');
 });
