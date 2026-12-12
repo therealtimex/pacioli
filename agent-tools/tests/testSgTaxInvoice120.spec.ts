@@ -8,11 +8,14 @@
  *   and its SGD block; a credit note; the addresses lacking (fixed on a
  *   posted invoice that keeps the addresses it was posted with), then set;
  *   lines with no GST code (draft and posted); no GST number (before it is
- *   set); simplified, its three refusals and exactly S$1,000.00; vi and pl;
+ *   set); simplified, its refusals (a credit note, another currency, over
+ *   the limit, not standard-rated) and exactly S$1,000.00; vi and pl;
  *   a sale that redeems loyalty points (alone, and with a discount after tax
  *   saved before SG4b).
- * - Other countries unchanged: a Vietnamese and a United States print give
- *   the model and the PDF text master 043860e8 gives (captured there).
+ * - Other countries unchanged: a Vietnamese and a United States print, and
+ *   United States ones with a line and an invoice discount, in EUR with a
+ *   line discount, and that one's credit note, give the model and the PDF
+ *   text master 043860e8 gives (captured there, in a scratch worktree).
  *
  * The PDF's text is read as the print specs read it: the strings the
  * engine drew, in order (`render(…).texts`). All names, numbers and figures
@@ -33,7 +36,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
-import { printModel } from '../print/printModel';
+import { PrintLine, printModel } from '../print/printModel';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -480,6 +483,34 @@ test('a discount saved before SG4b: the rows placed, the stored figures, GST_BEF
     'Amount payable is grandTotal'
   );
   t.ok(codes(a.r).includes('SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'), 'the lack');
+
+  // SG4b allows a credit note returning all of such an invoice, saved
+  // after the check.
+  const returned = await creditNote(before.name!, '2026-06-16');
+  const c = await printed(returned.name!);
+  t.deepEqual(
+    [
+      'Discount',
+      'Total excluding GST',
+      'GST 9%',
+      'Total including GST (SGD)',
+    ].map((x) => after(c.texts, x)),
+    ['-100.00', '-900.00', '-90.00', '-990.00'],
+    'its credit note, all of it returned: the same rows, negative'
+  );
+  t.equal(
+    c.m.sgTaxInvoice.totals.includingGst,
+    moneyToString(returned.grandTotal),
+    'as stored'
+  );
+  const cnLack = c.r.warnings.find(
+    (w: Any) => w.code === 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
+  );
+  t.equal(
+    cnLack?.text,
+    "The invoice this credit note returns was saved before Pacioli's Singapore discount check, and its GST was worked out before its discount, so this credit note reverses more GST than IRAS counts. The owner should ask their accountant how to correct it.",
+    'the credit note’s lack says what it returns'
+  );
   t.end();
 });
 
@@ -1082,6 +1113,16 @@ test('simplified: the paper, the three refusals each with its code, exactly S$1,
     ],
     'a credit note'
   );
+  const usd = await refusal(names.usd, { simplified: true });
+  t.deepEqual(
+    [usd.details?.printCode, usd.details?.reason, usd.message],
+    [
+      'SG_SIMPLIFIED_NOT_ALLOWED',
+      'foreign-currency',
+      `${names.usd} is in USD, and a simplified tax invoice can't show the SGD totals IRAS asks of a foreign-currency tax invoice. Print the full tax invoice.`,
+    ],
+    'in USD (S$146.69, all SR): refused for its currency'
+  );
   const purchase = fyo.doc.getNewDoc(ModelNameEnum.PurchaseInvoice, {
     party: SUPPLIER,
     date: parseCalendarDate('2026-06-14'),
@@ -1397,6 +1438,34 @@ async function snapshot(on: Fyo, name: string) {
 
 const vnParty = 'Công ty Thử Nghiệm Mẫu (synthetic)';
 const usParty = 'Sample Buyer LLC (synthetic)';
+const usEurParty = 'Sample Käufer GmbH (synthetic)';
+const US_ITEM = 'Sample Service (synthetic)';
+const US_DISCOUNTS = 'Sales Discounts (synthetic)';
+
+/** A posted United States invoice: [rate, quantity, the line's other fields]. */
+async function usInvoice(
+  party: string,
+  date: string,
+  lines: [number, number, Record<string, unknown>?][],
+  fields: Record<string, unknown> = {}
+): Promise<Invoice> {
+  const doc = usFyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party,
+    date: parseCalendarDate(date),
+    items: lines.map(([rate, quantity, more]) => ({
+      item: US_ITEM,
+      rate: usFyo.pesa(rate),
+      quantity,
+      ...more,
+    })),
+  } as DocValueMap) as Invoice;
+  for (const [field, value] of Object.entries(fields))
+    await doc.set(field, value as never);
+  await doc.runFormulas();
+  await doc.sync();
+  await doc.submit();
+  return doc;
+}
 
 async function otherInvoice(
   on: Fyo,
@@ -1491,12 +1560,77 @@ test('other countries: a Vietnamese and a United States print, as on master', as
       null
     )
   );
+
+  // More United States prints (the verifier's S4-3): a line discount, an
+  // invoice in EUR (one line discounted) and its credit note.
+  await write(
+    'create_account',
+    { name: US_DISCOUNTS, parentAccount: 'Indirect Income', isGroup: false },
+    usFyo
+  );
+  await write(
+    'update_accounting_settings',
+    { enableDiscounting: true, discountAccount: US_DISCOUNTS },
+    usFyo
+  );
+  await write(
+    'create_party',
+    { name: usEurParty, role: 'Customer', currency: 'EUR' },
+    usFyo
+  );
+  const discounted = await usInvoice(
+    usParty,
+    '2026-03-03',
+    [
+      [
+        400,
+        2,
+        { setItemDiscountAmount: true, itemDiscountAmount: usFyo.pesa(120) },
+      ],
+      [99.99, 1, { itemDiscountPercent: 10 }],
+    ],
+    { setDiscountAmount: true, discountAmount: usFyo.pesa(50) }
+  );
+  const foreign = await usInvoice(
+    usEurParty,
+    '2026-03-04',
+    [
+      [333.33, 3],
+      [
+        12.5,
+        4,
+        { setItemDiscountAmount: true, itemDiscountAmount: usFyo.pesa(5) },
+      ],
+    ],
+    { exchangeRate: 1.0825 }
+  );
+  const original = (await usFyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    foreign.name!
+  )) as Invoice;
+  const note = (await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2026-03-05'));
+  await (note.items as Doc[])[0].set('quantity', -1);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  const more = {
+    discount: await snapshot(usFyo, discounted.name!),
+    foreign: await snapshot(usFyo, foreign.name!),
+    credit: await snapshot(usFyo, note.name!),
+  };
   if (process.env.SG6_DUMP)
     // eslint-disable-next-line no-console
     console.log(
       `SG6_DUMP ${JSON.stringify({
         vn: { hash: vn.hash, texts: vn.texts, m: vn.m },
         us: { hash: us.hash, texts: us.texts, m: us.m },
+        more: Object.fromEntries(
+          Object.entries(more).map(([k, v]) => [
+            k,
+            { hash: v.hash, texts: v.texts },
+          ])
+        ),
       })}`
     );
   t.notOk('sgTaxInvoice' in vn.m, 'Vietnam: no sgTaxInvoice key');
@@ -1505,6 +1639,34 @@ test('other countries: a Vietnamese and a United States print, as on master', as
   t.deepEqual(us.texts, US_TEXTS, 'United States: the PDF text as on master');
   t.equal(vn.hash, VN_MODEL_SHA256, 'Vietnam: the model as on master');
   t.equal(us.hash, US_MODEL_SHA256, 'United States: the model as on master');
+  t.deepEqual(
+    [
+      more.discount.m.lines.map((l: PrintLine) => l.discount),
+      more.discount.m.totals?.discount,
+    ],
+    [['120.00', null], '50.00'],
+    'a line discount of 120.00 and an invoice discount of 50.00, printed (a percentage one never is, on master too)'
+  );
+  t.deepEqual(
+    more.foreign.m.lines.map((l: PrintLine) => l.discount),
+    [null, '5.00'],
+    'the EUR invoice’s line discount'
+  );
+  t.deepEqual(
+    [more.foreign.m.currency, more.foreign.m.exchangeRate],
+    ['EUR', 1.0825],
+    'in EUR at its rate'
+  );
+  t.deepEqual(
+    [more.credit.m.title, more.credit.m.returnAgainst],
+    ['Credit Note', foreign.name],
+    'its credit note'
+  );
+  for (const [k, v] of Object.entries(more)) {
+    t.notOk('sgTaxInvoice' in v.m, `${k}: no sgTaxInvoice key`);
+    t.deepEqual(v.texts, MORE_US[k].texts, `${k}: the PDF text as on master`);
+    t.equal(v.hash, MORE_US[k].hash, `${k}: the model as on master`);
+  }
   t.end();
 });
 
@@ -1584,3 +1746,118 @@ const VN_MODEL_SHA256 =
   '5e860386176cb5687830287ac98d7754945ce637c4d93959c38b987cef965eab';
 const US_MODEL_SHA256 =
   'cd2134f18a162850002befc9b32fd03db198c43e8a3a6a14c1783ca786f79499';
+
+/**
+ * Captured on master 043860e8 as above (the verifier's S4-3): the United
+ * States invoice with a line discount, the one in EUR and its credit note.
+ */
+const MORE_US: Record<string, { texts: string[]; hash: string }> = {
+  discount: {
+    texts: [
+      'Sales Invoice',
+      'SINV-1002',
+      'Date: 2026-03-03',
+      'Status: Posted',
+      'Currency: USD',
+      'From',
+      'Sample Corp (synthetic)',
+      'Email: books@example.com',
+      'Bill to',
+      'Sample Buyer LLC (synthetic)',
+      'Item',
+      'Qty',
+      'Rate',
+      'Amount',
+      'Tax',
+      'Sample Service (synthetic)',
+      '2 Unit',
+      '400.00',
+      '800.00',
+      'Discount 120.00',
+      'Sample Service (synthetic)',
+      '1 Unit',
+      '99.99',
+      '99.99',
+      'Net total',
+      '899.99',
+      'Discount',
+      '50.00',
+      'Grand total (USD)',
+      '599.99',
+      'Outstanding',
+      '599.99',
+    ],
+    hash: '8e058ae008245ae325b237b1f53fd2df539e01149ec55ae1cacdd1464d5c9f5a',
+  },
+  foreign: {
+    texts: [
+      'Sales Invoice',
+      'SINV-1003',
+      'Date: 2026-03-04',
+      'Status: Posted',
+      'Currency: EUR (rate 1.0825)',
+      'From',
+      'Sample Corp (synthetic)',
+      'Email: books@example.com',
+      'Bill to',
+      'Sample Käufer GmbH (synthetic)',
+      'Item',
+      'Qty',
+      'Rate',
+      'Amount',
+      'Tax',
+      'Sample Service (synthetic)',
+      '3 Unit',
+      '333.33',
+      '999.99',
+      'Sample Service (synthetic)',
+      '4 Unit',
+      '12.50',
+      '50.00',
+      'Discount 5.00',
+      'Net total',
+      '1,049.99',
+      'Grand total (EUR)',
+      '1,029.99',
+      'Outstanding',
+      '721.66',
+    ],
+    hash: '0f9128a6c0fea924733a1188c1ae7e5f30aa70e2c3c070c45471f2d91b5e9eaa',
+  },
+  credit: {
+    texts: [
+      'Credit Note',
+      'SINV-1004',
+      'Date: 2026-03-05',
+      'Status: Posted',
+      'Currency: EUR (rate 1.0825)',
+      'Returns: SINV-1003',
+      'From',
+      'Sample Corp (synthetic)',
+      'Email: books@example.com',
+      'Bill to',
+      'Sample Käufer GmbH (synthetic)',
+      'Item',
+      'Qty',
+      'Rate',
+      'Amount',
+      'Tax',
+      'Sample Service (synthetic)',
+      '-1 Unit',
+      '333.33',
+      '-333.33',
+      'Sample Service (synthetic)',
+      '-4 Unit',
+      '12.50',
+      '-50.00',
+      'Discount 5.00',
+      'Net total',
+      '-383.33',
+      'Grand total (EUR)',
+      '-363.33',
+      'Outstanding',
+      '0.00',
+    ],
+    hash: '213939d563c1e5980282ad64078579503027aaa1dbedb47683dcf6881f2c5c41',
+  },
+};

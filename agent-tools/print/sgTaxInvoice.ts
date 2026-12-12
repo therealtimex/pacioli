@@ -267,6 +267,12 @@ const ADDRESS_TEXTS = {
 
 const NO_REASON =
   "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it.";
+/**
+ * SG4b allows a credit note returning all of an invoice saved before it:
+ * the credit note reverses that invoice's GST.
+ */
+const CN_GST_BEFORE_DISCOUNT =
+  "The invoice this credit note returns was saved before Pacioli's Singapore discount check, and its GST was worked out before its discount, so this credit note reverses more GST than IRAS counts. The owner should ask their accountant how to correct it.";
 const GST_BEFORE_DISCOUNT =
   "This invoice was saved before Pacioli's Singapore discount check, and its GST was worked out before its discount, so it charges more GST than IRAS counts. The owner should ask their accountant how to correct it.";
 
@@ -470,6 +476,14 @@ export async function withSgTaxInvoice(
       'SG_SIMPLIFIED_NOT_ALLOWED',
       `${model.name} is a credit note, and a simplified tax invoice is only for a sale. Print the full credit note.`,
       { reason: 'credit_note' }
+    );
+  // IRAS 5.1.9: a foreign-currency tax invoice shows its totals in SGD,
+  // which a simplified one has no place for.
+  if (simplified && model.currency !== 'SGD')
+    throw refuseSimplified(
+      'SG_SIMPLIFIED_NOT_ALLOWED',
+      `${model.name} is in ${model.currency}, and a simplified tax invoice can't show the SGD totals IRAS asks of a foreign-currency tax invoice. Print the full tax invoice.`,
+      { reason: 'foreign-currency' }
     );
 
   const stored = doc as Invoice;
@@ -682,7 +696,12 @@ export async function withSgTaxInvoice(
   }
   if (creditNote) lacks.push(lack('SG_CREDIT_NOTE_NO_REASON', NO_REASON));
   if (!before.isZero() || !after.isZero())
-    lacks.push(lack('SG_TAX_INVOICE_GST_BEFORE_DISCOUNT', GST_BEFORE_DISCOUNT));
+    lacks.push(
+      lack(
+        'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT',
+        creditNote ? CN_GST_BEFORE_DISCOUNT : GST_BEFORE_DISCOUNT
+      )
+    );
 
   const sgTaxInvoice: SgTaxInvoice = {
     gstRegistrationNumber: allowed.number,
