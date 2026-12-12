@@ -401,6 +401,7 @@ export default language({
     'batch.itemState.postsDifferently': 'księguje się inaczej',
     'batch.itemState.pricingChanged': 'zmiana cennika',
     'batch.itemState.closeOutOfDate': 'zamknięcie nieaktualne',
+    'batch.itemState.distributionOutOfDate': 'podział dochodu nieaktualny',
     'drift.rule.gone': 'reguła cenowa {rule} dla {item} już nie istnieje',
     'drift.rule.off': 'reguła cenowa {rule} dla {item} jest wyłączona',
     'drift.rule.couponOnly':
@@ -6903,6 +6904,91 @@ export default language({
       'Zobacz podział dochodu za rok {year}',
     'block.distributionStale':
       'podział dochodu jest nieaktualny',
+    // task g113 (issue 113 follow-ups; plan team/task/g113/plan.md).
+    'dist.entry.approvalState.pending':
+      '{approval}: czeka na decyzję.',
+    'dist.entry.approvalState.approved':
+      '{approval}: zatwierdzone.',
+    'dist.entry.approvalState.rejected':
+      '{approval}: odrzucone.',
+    'dist.postedMovedNote':
+      'Poniższe liczby to księgi w obecnym stanie, a nie zaksięgowany zapis {entry}.',
+    'dist.postedMovedAsk':
+      'Zapytaj księgowego, czy różnica wymaga zapisu korygującego.',
+    'dist.approval.wayOutApprovedAgain':
+      'Nie zostanie zaksięgowany: agent go usunie i przygotuje ponownie do Twojego zatwierdzenia.',
+    'dist.approval.wayOutApprovedReplaced':
+      'Nie zostanie zaksięgowany: agent go usunie; szkic {entry} jest już zgodny z księgami i go zastępuje.',
+    'dist.approval.wayOutApprovedDiscard':
+      'Nie zostanie zaksięgowany: agent go usunie.',
+    'dist.fact.posted':
+      'podział za rok {year} jest już zaksięgowany ({entries})',
+    'dist.approval.staleApproved':
+      'Ten podział dochodu nie zgadza się już z księgami: {fact}.',
+    'dist.approval.stalePostedApproved':
+      'Podział za rok {year} jest już zaksięgowany ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'Ten szkic nie pasuje już do roku: {reason}',
+    'coop.refusal.nothingSaved':
+      'Niczego nie zapisano.',
+    'coop.refusal.NOT_A_COOPERATIVE':
+      'Ta firma nie jest spółdzielnią w dniu {date}, więc tego dnia nie ma statutu ani członków. Aby prowadzić księgi spółdzielni, zmień jej formę organizacyjną na Spółdzielnia w Ustawieniach.',
+    'coop.refusal.CHARTER_PERCENT_INVALID':
+      'Udział to procent od 0 do 100, z najwyżej dwoma miejscami po przecinku (na przykład 5 lub 12,5).',
+    'coop.refusal.CHARTER_FUND_TWICE':
+      'Fundusz {name} podano dwa razy: podaj każdy fundusz raz.',
+    'coop.refusal.CHARTER_FUNDS_OVER.members':
+      'Fundusze biorą {percent} dochodu od członków; razem mogą wziąć najwyżej 100%.',
+    'coop.refusal.CHARTER_FUNDS_OVER.others':
+      'Fundusze biorą {percent} dochodu od innych; razem mogą wziąć najwyżej 100%.',
+    'coop.refusal.CHARTER_INDIVISIBLE_LOW':
+      'Fundusze niepodzielne biorą co najmniej {floor} dochodu od innych dla {kind} (ustawa o spółdzielniach z 2023 r., art. 84). {percent} to mniej.',
+    'coop.refusal.CHARTER_USE_SHARE_LOW':
+      'Co najmniej {floor} dochodu od członków, po funduszach, wypłaca się według korzystania (ustawa o spółdzielniach z 2023 r., art. 86). {percent} to mniej.',
+    'coop.refusal.CHARTER_DATE_TAKEN':
+      'Statut ma już zasady obowiązujące od {date}. Podaj inną datę.',
+    'coop.refusal.CHARTER_DATE_TAKENLatest':
+      'Statut ma już zasady obowiązujące od {date}. Podaj inną datę albo najpierw wycofaj tę zmianę.',
+    'coop.refusal.CHARTER_NOT_LATEST':
+      'Wycofać można tylko najnowszą zmianę: zasady od {latest} przyszły po zasadach od {from}. Najpierw wycofaj tamte.',
+    'coop.refusal.CHARTER_CHANGE_UNKNOWN':
+      'Ta zmiana statutu już nie obowiązuje. Odśwież stronę, aby zobaczyć obecne zmiany.',
+    'coop.refusal.MEMBER_ALREADY':
+      '{party} jest już członkiem: {kind} od {date}. Aby zmienić rodzaj, użyj Zmień rodzaj.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.change':
+      '{party} nie jest członkiem, więc nie ma czego zmieniać. Najpierw przyjmij tę osobę.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.leave':
+      '{party} nie jest członkiem, więc nie ma odejścia do zapisania. Najpierw przyjmij tę osobę.',
+    'coop.refusal.MEMBER_DATES_ORDER':
+      'Najnowsza zmiana dla {party} jest z {date}; nowa musi być późniejsza. Aby poprawić najnowszą, najpierw ją wycofaj.',
+    'coop.refusal.MEMBER_CHANGE_NOT_LATEST':
+      'Wycofać można tylko najnowszą zmianę dla {party}: zmiana z {latest} przyszła po zmianie z {from}. Najpierw wycofaj tamtą.',
+    'coop.refusal.MEMBER_CHANGE_UNKNOWN':
+      'Ta zmiana członkostwa już nie obowiązuje. Odśwież stronę, aby zobaczyć obecne zmiany.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL':
+      'Zaksięgowane wiersze kapitału członków wskazują {party} {when} ({entries}). {what} sprawiłoby, że wskazują kogoś, kto w ich datach nie miał kapitału. {way}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.on':
+      'w dniu {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.fromTo':
+      'od {from} do {to}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.more':
+      '{entries} i jeszcze {count}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.leave':
+      'Zapisanie {date} jako ostatniego dnia',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.change':
+      'Zmiana rodzaju na członka stowarzyszonego bez kapitału od {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.withdraw':
+      'Wycofanie zmiany z {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.leave':
+      'Podaj datę {last} lub późniejszą albo, jeśli te zapisy były błędne, poproś agenta, by najpierw je odwrócił.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.change':
+      'Podaj datę po {last} albo, jeśli te zapisy były błędne, poproś agenta, by najpierw je odwrócił.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.withdraw':
+      'Jeśli ta zmiana była błędna, poproś agenta, by najpierw odwrócił te zapisy; potem ją wycofaj, zapisz właściwą zmianę i poproś o ponowne przygotowanie zapisów.',
+    'coop.refusal.ACCOUNT_CLOSED':
+      'Konto {account} jest zamknięte. Najpierw otwórz je ponownie w planie kont.',
+    'coop.refusal.CHART_UNKNOWN':
+      'Konto spółdzielni zakłada się obok konta {leaf} z TT133, a ta firma nie ma konta {leaf}.',
     'assets.book.jump':
       'Majątek niepodzielny i fundusz',
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.
