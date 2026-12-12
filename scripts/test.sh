@@ -178,10 +178,12 @@
 # with testDistribution105 (#105 105-5, a private foundation's minimum distribution, tools r189);
 # 453 with testForm990pfSummary105 (#105 105-6, the Form 990-PF summary, tools r190).
 # 454 with testGrant105 (#105 105-2a, the Grant record, core r143); 456 with
-# testUiR186 (ui r186, #104 P6's pages) and testUiR187 (ui r187, vatWrongSide).
+# testUiR186 (ui r186, #104 P6's pages) and testUiR187 (ui r187, vatWrongSide);
+# 457 with testGrantDrafts105 (#105 105-2b, the grant drafts); 458 with
+# testGrantsRead105 (#105 105-2c, a foundation's grants read, tools).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=456
+MIN_SPEC_FILES=458
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
