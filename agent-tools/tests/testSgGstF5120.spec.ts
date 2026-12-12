@@ -17,9 +17,17 @@
  * in the tie); Dr GST-Output 50 / Cr the bank 50 (a payment to IRAS: a
  * settlement, left out of Box 6 and listed).
  *
- * Expected: Box 1 983 (983.33), 2 500, 3 301 (300.50), 4 1784, 5 900,
- * 6 100.84 (the SR GST 88.50 and the 12.34 entry), 7 54.00, 8 46.84,
- * 13 1884 (1883.83).
+ * Expected, whole dollars with the cents dropped (IRAS: "omit the cents"):
+ * Box 1 983 (983.33), 2 500, 3 300 (300.50), 4 1783 (983 + 500 + 300),
+ * 5 900, 6 100.84 (the SR GST 88.50 and the 12.34 entry), 7 54.00,
+ * 8 46.84, 13 1883 (1883.83).
+ *
+ * 2026-10, on its own: discounts. An SR 1000 sale with an invoice-level
+ * discount of 100 before tax, and a TX 200 purchase with a discount of 20
+ * after tax (each INVOICE_DISCOUNT_GST); an SR 500 sale with a 10% line
+ * discount before tax (its base is 450: no issue).
+ * 2026-11, on its own: a journal entry taking 100.75 off Sales Income
+ * (Box 13 −100, the cents dropped toward zero).
  *
  * The view gst-f5 answers the same as the tool.
  *
@@ -83,13 +91,14 @@ async function refusal(input: Record<string, unknown>) {
   throw new Error('get_gst_f5_return unexpectedly answered');
 }
 
-/** A line: [rate, code, quantity]. */
-type Line = [number, string, number?];
+/** A line: [rate, code, quantity, the line's other fields]. */
+type Line = [number, string, number?, Record<string, unknown>?];
 
 async function invoice(
   kind: 'sales' | 'purchase',
   date: string,
-  lines: Line[]
+  lines: Line[],
+  fields: Record<string, unknown> = {}
 ): Promise<Invoice> {
   const sales = kind === 'sales';
   const doc = fyo.doc.getNewDoc(
@@ -97,14 +106,17 @@ async function invoice(
     {
       party: sales ? CUSTOMER : SUPPLIER,
       date: parseCalendarDate(date),
-      items: lines.map(([rate, tax, quantity]) => ({
+      items: lines.map(([rate, tax, quantity, more]) => ({
         item: ITEM,
         rate: fyo.pesa(rate),
         quantity: quantity ?? 1,
         tax,
+        ...more,
       })),
     } as DocValueMap
   ) as Invoice;
+  for (const [field, value] of Object.entries(fields))
+    await doc.set(field, value as never);
   await doc.runFormulas();
   await doc.sync();
   await doc.submit();
@@ -235,7 +247,7 @@ test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two jo
   t.end();
 });
 
-test('2026-Q2: each box, rounded to the dollar with the cents beside, Boxes 6 to 8 to the cent', async (t) => {
+test('2026-Q2: each box in whole dollars, the cents dropped and the exact amount beside, Boxes 6 to 8 to the cent', async (t) => {
   const r = await f5({ period: '2026-Q2' });
   t.deepEqual(
     [r.preview, r.note, r.form, r.period, r.fromDate, r.toDate, r.currency],
@@ -259,15 +271,15 @@ test('2026-Q2: each box, rounded to the dollar with the cents beside, Boxes 6 to
     {
       1: '983',
       2: '500',
-      3: '301',
-      4: '1784',
+      3: '300',
+      4: '1783',
       5: '900',
       6: '100.84',
       7: '54.00',
       8: '46.84',
-      13: '1884',
+      13: '1883',
     },
-    'the boxes'
+    'the boxes: 300.50 is 300 and 1883.83 is 1883 (not rounded); Box 4 is 983 + 500 + 300'
   );
   t.deepEqual(
     exacts(r),
@@ -292,11 +304,22 @@ test('2026-Q2: each box, rounded to the dollar with the cents beside, Boxes 6 to
     [true, []],
     'Box 13 is marked preview'
   );
+  t.equal(
+    r.boxes.find((b: Any) => b.box === 4).label,
+    'Total value of boxes (1) + (2) + (3)',
+    'Box 4’s label, as the page has it'
+  );
   t.ok(
     String(r.source.read).startsWith(
-      'From a summary of IRAS\'s "Completing GST returns (F5/F8)" page, to confirm'
-    ),
-    'the source says it was read through a summary, to confirm'
+      'Read on IRAS\'s "Completing GST returns (F5/F8)" page itself'
+    ) &&
+      String(r.source.read).includes(
+        '"For all other boxes, omit the cents and report whole-dollar amounts"'
+      ) &&
+      String(r.source.read).includes(
+        'Boxes 9 to 12 and 14 to 17 are from an earlier summary of the page, to confirm'
+      ),
+    'the source: the page read, the rule quoted, the summary’s labels to confirm'
   );
   t.end();
 });
@@ -505,6 +528,88 @@ test('2026-08: an offset and a refund are settlements too; entries against anyth
     [b13.value, b13.exact, b13.closingEntriesLeftOut],
     ['4', '4.00', [close]],
     'Box 13 leaves the closing entry out, and names it'
+  );
+  t.end();
+});
+
+test('2026-10: an invoice-level discount, and a discount after tax, are issues; a line discount before tax is not; the boxes aren’t adjusted', async (t) => {
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  const before = (
+    await invoice('sales', '2026-10-05', [[1000, 'SR']], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(100),
+      discountAfterTax: false,
+    })
+  ).name!;
+  const line = (
+    await invoice('sales', '2026-10-12', [
+      [500, 'SR', 1, { itemDiscountPercent: 10 }],
+    ])
+  ).name!;
+  const after = (
+    await invoice('purchase', '2026-10-19', [[200, 'TX']], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(20),
+      discountAfterTax: true,
+    })
+  ).name!;
+  const r = await f5({ period: '2026-10' });
+  const v = values(r);
+  t.deepEqual(
+    [v[1], v[5], v[6], v[7], v[8]],
+    ['1450', '200', '130.50', '18.00', '112.50'],
+    'Box 1 has the 1000 undiscounted and the line-discounted 450; Box 6 the GST on 1000 and on 450; Box 5 and 7 the undiscounted purchase'
+  );
+  const discounts = issuesOf(r, 'INVOICE_DISCOUNT_GST');
+  t.deepEqual(
+    discounts.map((i: Any) => [
+      i.schemaName,
+      i.name,
+      i.date,
+      i.party,
+      i.discount,
+      i.afterTax,
+      i.boxes,
+    ]),
+    [
+      ['SalesInvoice', before, '2026-10-05', CUSTOMER, '100.00', false, [1, 6]],
+      ['PurchaseInvoice', after, '2026-10-19', SUPPLIER, '20.00', true, [5, 7]],
+    ],
+    'the invoice-level discount and the discount after tax named; the line discount before tax not'
+  );
+  t.notOk(
+    discounts.some((i: Any) => i.name === line),
+    'the line discount before tax is off its base already'
+  );
+  t.equal(
+    discounts[0]?.message,
+    `Sale ${before} (2026-10-05, ${CUSTOMER}) has an invoice-level discount of 100.00. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so Boxes 1 and 6 include the undiscounted amount. The accountant should adjust them. Pacioli doesn't adjust the boxes.`
+  );
+  t.equal(
+    discounts[1]?.message,
+    `Purchase ${after} (2026-10-19, ${SUPPLIER}) has a discount of 20.00, given after tax. IRAS counts a supply at its discounted price, but the GST here was computed before the discount, so Boxes 5 and 7 include the undiscounted amount. The accountant should adjust them. Pacioli doesn't adjust the boxes.`
+  );
+  t.end();
+});
+
+test('2026-11: a negative amount drops its cents toward zero', async (t) => {
+  await journal('2026-11-16', [
+    ['Sales Income', 100.75, 0],
+    [BANK, 0, 100.75],
+  ]);
+  const r = await f5({ period: '2026-11' });
+  t.deepEqual(
+    [values(r)[13], exacts(r)[13]],
+    ['-100', '-100.75'],
+    'Box 13: −100.75 is −100, not −101'
+  );
+  t.equal(
+    issuesOf(r, 'BOX_13_NEGATIVE')[0]?.value,
+    '-100',
+    'and BOX_13_NEGATIVE says the same'
   );
   t.end();
 });
