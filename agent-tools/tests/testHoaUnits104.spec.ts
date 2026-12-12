@@ -712,6 +712,8 @@ test('core r138 (#104 P6): the units, a unit ledger and the kind over HTTP', asy
       lateFeeRule: null,
       lateFeeNote:
         "This is your association's own rule. Your governing documents and your state's law may limit late fees; check them before you set it.",
+      // task u104: the items a fee may bill (none on 4200 here).
+      lateFeeItems: [],
     },
     'GET /api/approvals/settings: association'
   );
