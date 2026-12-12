@@ -91,6 +91,19 @@ async function loadTrialBalance(
   delimiter?: string
 ): Promise<LoadedTb> {
   const parsed = parseTrialBalance(parseCsv(content, delimiter ?? ','));
+  // A balanced subset can still be incomplete. Stop before either tool
+  // infers the hierarchy, creates accounts or records an opening draft.
+  if (parsed.badRows.length) {
+    const details = parsed.badRows.map(
+      ({ row, code, message }) => `row ${row}, account ${code}: ${message}`
+    );
+    throw fieldError(
+      'content',
+      `Nothing was saved. Correct the amounts below and import again. Use a decimal point and no thousands separators. Không có dữ liệu nào được lưu. Hãy sửa các số tiền sau rồi nhập lại. Dùng dấu chấm thập phân và không phân cách hàng nghìn. ${details.join(
+        '; '
+      )}`
+    );
+  }
   if (!parsed.rows.length) {
     throw fieldError(
       'content',
