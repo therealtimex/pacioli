@@ -2,6 +2,7 @@ import {
   validateAllocationLines,
   assertNoPostedAllocations,
 } from 'models/allocations/allocations';
+import { assertRemittancePostable } from 'models/regionalModels/vn/profitRemittance';
 import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import {
@@ -171,6 +172,10 @@ export class JournalEntry extends Transactional {
     // A year-end close's checks (agent r216: one function, which
     // discard_draft asks too).
     await assertClosingPostable(this);
+    // #111 P5 (core2 r185): a Vietnamese profit remittance not yet paid is
+    // held until its year allows it (one paid already posts, with a
+    // warning on its approval).
+    await assertRemittancePostable(this);
   }
 
   async afterSubmit() {

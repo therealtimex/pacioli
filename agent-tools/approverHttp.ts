@@ -113,6 +113,7 @@ import {
 } from './shareholding';
 import { setInvestmentValuation } from './investmentValuation';
 import { COUNTS_AS, setForm1120HCount } from './form1120hCounts';
+import { annualFilingSettings, setAnnualFiling } from './annualFiling';
 import {
   sCorpFiguresSettings,
   setOpeningAAA,
@@ -723,6 +724,18 @@ const settingsSpec = s.object({
         description:
           'A whole number of shares: issued or transferred (1 or more), or the count held after a correction (0 or more).',
       }),
+    })
+  ),
+  // #111 P5 (core2 r185): a Vietnamese company's year filing, recorded by
+  // the owner (agent-tools/annualFiling.ts); the owner's only.
+  annualFiling: s.optional(
+    s.object({
+      year: s.string({
+        max: 4,
+        description: 'The calendar year the fiscal year ends in, YYYY.',
+      }),
+      filing: s.enum(['citFinalization', 'auditedStatements'] as const),
+      filedOn: s.date('The day it was filed.'),
     })
   ),
   // #105-3a (tools): a private foundation's investment value at a month
@@ -1942,12 +1955,13 @@ async function handleDrafting(
     input.shareholderPayrollCode === undefined &&
     input.einvoice === undefined &&
     input.investmentValuation === undefined &&
+    input.annualFiling === undefined &&
     input.associationKind === undefined &&
     input.form1120hCount === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind or form1120hCount',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, annualFiling, associationKind or form1120hCount',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2082,6 +2096,11 @@ async function handleDrafting(
             ...input.investmentValuation,
             ...who,
           });
+    // #111 P5 (core2 r185): a Vietnamese company's year filing.
+    const filing =
+      input.annualFiling === undefined
+        ? null
+        : await setAnnualFiling(fyo, { ...input.annualFiling, ...who });
     // core r138 (#104 P6): the owner's association kind.
     const kind =
       input.associationKind === undefined
@@ -2113,6 +2132,8 @@ async function handleDrafting(
         einvoice: await einvoiceSettings(fyo),
         // core r138 (#104 P6): only for an association.
         ...(await associationSettings(fyo)),
+        // #111 P5 (core2 r185): Vietnam only.
+        ...(await annualFilingSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -2140,6 +2161,7 @@ async function handleDrafting(
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
       ...(kind ? { associationKindRequest: kind } : {}),
+      ...(filing ? { annualFilingRequest: filing } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -2159,7 +2181,8 @@ async function handleDrafting(
           kind?.changed ||
           // #104 P5b, and 105-3a's value (a value-only POST said false).
           valuation?.changed ||
-          count?.changed
+          count?.changed ||
+          filing?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2182,6 +2205,7 @@ async function handleDrafting(
         kind?.actionId ??
         valuation?.actionId ??
         count?.actionId ??
+        filing?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2202,6 +2226,7 @@ async function handleDrafting(
         kind?.actionId,
         valuation?.actionId,
         count?.actionId,
+        filing?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

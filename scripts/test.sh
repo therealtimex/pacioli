@@ -173,7 +173,7 @@
 # testForm1120HCounts104 (#104 P5b, the owner's Form 1120-H choices, tools).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=446
+MIN_SPEC_FILES=447
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

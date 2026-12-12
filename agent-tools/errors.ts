@@ -23,6 +23,7 @@ import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
+import { RemittanceError } from 'models/regionalModels/vn/profitRemittance';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
@@ -342,6 +343,15 @@ export function toAgentToolError(err: unknown): AgentToolError {
     const code: AgentToolErrorCode =
       err.code === 'PERIOD_LOCKED' ? 'PERIOD_LOCKED' : 'VALIDATION_ERROR';
     return new AgentToolError(code, message, { ...core, periodCode: err.code });
+  }
+
+  // #111 P5 (core2 r185): a profit remittance held until its year allows it.
+  if (err instanceof RemittanceError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      ...(err.more ?? {}),
+      reason: err.code,
+    });
   }
 
   if (err instanceof ClosingError) {
