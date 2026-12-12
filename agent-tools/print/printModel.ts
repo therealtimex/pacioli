@@ -20,6 +20,8 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { Money } from 'pesa';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 // core r137: from the core, not ../approvals, which reaches back here
 // through einvoice/request (an import cycle).
@@ -316,6 +318,33 @@ const isZero = (v: unknown) =>
     (v as { isZero: () => boolean }).isZero());
 
 /** The print model of one document, by its stored values. */
+/**
+ * #122: an invoice-level discount after tax carries its own tax, which the
+ * tax rows leave out, so it is printed as posted, less that tax, when it is
+ * the invoice's only discount (the lines print their own): net − discount +
+ * tax = total. Otherwise the amount as entered, as before.
+ */
+async function printedDiscount(doc: Doc): Promise<string | null> {
+  const amount = doc.discountAmount as Money | undefined;
+  if (!amount || isZero(amount)) return null;
+  const invoice = doc as Doc & Partial<Pick<Invoice, 'loadTaxBase'>>;
+  const lineDiscounts = ((doc.items as Doc[]) ?? []).some(
+    (r) =>
+      !isZero(r.itemDiscountAmount) || Number(r.itemDiscountPercent ?? 0) !== 0
+  );
+  if (
+    !doc.discountAfterTax ||
+    lineDiscounts ||
+    typeof invoice.loadTaxBase !== 'function'
+  ) {
+    return moneyToString(amount);
+  }
+  const carve = (await invoice.loadTaxBase()).carve.discount;
+  return moneyToString(
+    amount.isNegative() ? amount.add(carve) : amount.sub(carve)
+  );
+}
+
 export async function printModel(
   fyo: Fyo,
   schemaName: Printable,
@@ -408,9 +437,7 @@ export async function printModel(
     })),
     totals: {
       netTotal: moneyToString(doc.netTotal),
-      discount: isZero(doc.discountAmount)
-        ? null
-        : moneyToString(doc.discountAmount),
+      discount: await printedDiscount(doc),
       grandTotal: moneyToString(doc.grandTotal),
       outstanding:
         status === 'submitted' && !isOrder

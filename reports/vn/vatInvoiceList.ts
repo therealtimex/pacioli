@@ -12,12 +12,11 @@
  * templates' account, 33311; purchases: debit − credit on the `-IN` one,
  * 1331) and `net` is its movement on the party account less `vat`. So the
  * totals equal the ledger exactly, except that loyalty points redeemed on
- * a sale posted before #122 are a way of paying (agent r190): their value
- * as posted is added back, so the sale's net is its full amount. Since
- * #122 the points come off the VAT base (lead L-1), and such a sale's net
- * is AR − VAT like any other. On such a sale the list's net
- * is AR − VAT plus the points' value, which is why it no longer reconciles
- * to 131 alone.
+ * a sale are a way of paying (agent r190; kept by #122 until the
+ * accountant answers H-122-3): their value as posted is added back, so the
+ * sale's net is its full amount. On such a sale the list's net is AR − VAT
+ * plus the points' value, which is why it no longer reconciles to 131
+ * alone.
  *
  * Upstream's tax summary has one row per tax account, so an invoice with 10%
  * and 8% items posts one 33311 amount. That amount is split by category
@@ -227,13 +226,16 @@ export async function getVatInvoiceList(
     // their value off the party's debit, so the value is added back: the
     // sale's net is its full amount, never less the points. (A discount
     // after tax is still spread over the rates: core-verify r1 §5.1.)
-    // #122 (lead L-1): a sale posted since takes the points off its VAT
-    // base, so its net is AR − VAT, the base its VAT was charged on; only a
-    // sale posted the old way (VAT on its full lines) adds them back. The
-    // posted discount below reads the invoice's tax base too.
+    // #122: in Vietnam the points stay a way of paying until the
+    // accountant answers H-122-3 (lead's L-1 amended), so they are added
+    // back whenever they took nothing off the VAT base: every Vietnam sale
+    // today. Should they ever come off it, the net is AR − VAT, the base
+    // the VAT was charged on. The posted discount below reads the invoice's
+    // tax base too.
     const state = await invoice.loadTaxBase();
+    const pointsPaid = state.lines.every((l) => l.loyaltyExTax.isZero());
     const pointsAccount =
-      sales && invoice.redeemLoyaltyPoints && state.way === 'old'
+      sales && invoice.redeemLoyaltyPoints && pointsPaid
         ? await loyaltyAccountAsPosted(fyo, invoice)
         : null;
     let pointsDebit = zero();

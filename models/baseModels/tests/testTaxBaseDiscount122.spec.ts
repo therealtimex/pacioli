@@ -456,3 +456,7 @@ test('credit notes of a discounted invoice: GST on their share, and the invoice 
   );
   t.end();
 });
+
+test('cleanup', async () => {
+  await fyo.close();
+});

@@ -731,6 +731,44 @@ test('task b122: a foreign-currency invoice says which currency its outstanding 
   t.end();
 });
 
+test('task b122: a discount after tax prints as posted, so its totals add up', async (t) => {
+  // 1,000 at GST 18% = 1,180, less 118 after tax: the 118 carries 18 of
+  // GST (#122), so GST is 162 on 900 and the discount row prints 100.
+  const [expense] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false, rootType: 'Expense' },
+    orderBy: 'name',
+    limit: 1,
+  })) as { name: string }[];
+  const settings = await fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync({
+    enableDiscounting: true,
+    discountAccount: expense.name,
+  } as never);
+  const doc = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Print Customer',
+    date: '2026-07-14',
+    enableDiscounting: true,
+    discountAfterTax: true,
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(118),
+    items: [
+      { item: 'Print Widget', quantity: 1, rate: fyo.pesa(1000), tax: 'GST-18' },
+    ],
+  } as never);
+  await doc.runFormulas();
+  await doc.sync();
+  const m = await printModel(fyo, 'SalesInvoice', doc.name!);
+  const tax = m.taxes.reduce((a, r) => a + Number(r.amount), 0);
+  t.deepEqual(
+    [m.totals!.netTotal, tax, m.totals!.discount, m.totals!.grandTotal],
+    ['1000.00', 162, '100.00', '1062.00'],
+    'net 1,000 − discount 100 + GST 162 = 1,062 (1,180 less 118)'
+  );
+  await settings.setAndSync({ enableDiscounting: false } as never);
+  t.end();
+});
+
 test('decomposed text (NFD) prints composed (NFC)', async (t) => {
   // verifier-2 r24 note 2: a party typed decomposed (Unikey's "Unicode tổ
   // hợp") printed its accents beside the letters; the engine composes.

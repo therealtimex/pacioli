@@ -224,6 +224,7 @@ export class SalesInvoice extends Invoice {
       );
 
       if (!this.isReturn) {
+        await this.loadTaxBase();
         const totalDiscount = this.getTotalDiscount();
         let baseGrandTotal;
 

@@ -1033,7 +1033,12 @@ export abstract class Invoice extends Transactional {
     // lineTaxBase applies them with the return's sign.
     const sign = this.isReturn ? -1n : 1n;
     const invoiceDiscount = units(this.getInvoiceDiscountAmount().abs());
-    const loyalty = units(await this.redeemedLoyaltyValue());
+    // Lead (L-1 amended, 12-12): in Vietnam redeemed points stay a way of
+    // paying, VAT on the full price (agent r190, #109), until the
+    // accountant answers H-122-3; an invoice discount still reduces the base.
+    const loyalty = isVietnamCompany(this.fyo)
+      ? 0n
+      : units(await this.redeemedLoyaltyValue());
     const lines = [];
     let anyLineAfterTax = false;
     for (const item of items) {
@@ -1056,8 +1061,7 @@ export abstract class Invoice extends Transactional {
       loyalty,
     });
 
-    const pick = (k: keyof TaxBaseLineResult) =>
-      result.map((r) => money(r[k]));
+    const pick = (k: keyof TaxBaseLineResult) => result.map((r) => money(r[k]));
     const t0 = await this.roundedTaxOn(pick('baseBeforeAfterTax'));
     const t1 = await this.roundedTaxOn(pick('baseBeforeLoyalty'));
     const t2 = await this.roundedTaxOn(pick('base'));
@@ -1638,6 +1642,16 @@ export abstract class Invoice extends Transactional {
     const total = this.getTotalDiscount();
     const carve = this.taxBaseState.carve.discount;
     return total.isNegative() ? total.add(carve) : total.sub(carve);
+  }
+
+  /**
+   * #122: the redeemed points' value less the tax they carve out of
+   * themselves: what the loyalty row posts, and what a receipt shows beside
+   * the tax, so its parts add up. Call loadTaxBase() first.
+   */
+  async getPostedLoyaltyValue(): Promise<Money> {
+    const value = await this.redeemedLoyaltyValue();
+    return value.isZero() ? value : value.sub(this.taxBaseState.carve.loyalty);
   }
 
   getTotalDiscount() {
@@ -2872,14 +2886,15 @@ export abstract class Invoice extends Transactional {
       dependsOn: ['loyaltyPoints'],
     },
     baseGrandTotal: {
-      formula: () => {
+      formula: async () => {
         if (this.keepsStoredAmounts) {
           return undefined;
         }
 
         // Pacioli (#5): a foreign invoice's company amount is what its
-        // rounded ledger rows add up to.
+        // rounded ledger rows add up to. #122: they read the tax base.
         if (this.isMultiCurrency) {
+          await this.loadTaxBase();
           return foreignBaseAmounts(this).total;
         }
 

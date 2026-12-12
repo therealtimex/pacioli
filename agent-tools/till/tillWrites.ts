@@ -29,7 +29,6 @@ import {
   openTillSession,
   recordClosingCount,
 } from 'models/inventory/Point of Sale/tillSessionCore';
-import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import { companyToday } from 'models/companyTimeZone';
 import {
@@ -547,11 +546,16 @@ async function draftSaleInvoice(
 /**
  * What a sale prices at. The parts add up to the total, as the receipt
  * reads them (lead r46, ui-dev r33 finding 2): netTotal − discountTotal
- * (the invoice's own getTotalDiscount: line, rule and invoice discounts) +
- * taxTotal − loyalty.amount (the points at the program's conversion
- * factor, as the core values them) = grandTotal.
+ * (the invoice's line, rule and invoice discounts) + taxTotal −
+ * loyalty.amount (the points at the program's conversion factor) =
+ * grandTotal. #122: a discount after tax and the points carry their own
+ * tax, which comes off taxTotal, so discountTotal and loyalty.amount are
+ * as posted, less that tax (getCarvedTotalDiscount,
+ * getPostedLoyaltyValue); otherwise the stated amounts, as before.
  */
 async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
+  const invoice = inv as Invoice;
+  await invoice.loadTaxBase();
   const lines = (inv.items as Doc[]).map((r) => ({
     item: r.item as string,
     quantity: Number(r.quantity),
@@ -566,9 +570,7 @@ async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
   return {
     lines,
     netTotal: moneyToString(inv.netTotal),
-    discountTotal: moneyToString(
-      (inv as Doc & { getTotalDiscount(): Money }).getTotalDiscount().abs()
-    ),
+    discountTotal: moneyToString(invoice.getCarvedTotalDiscount().abs()),
     taxTotal: moneyToString(
       ((inv.taxes as Doc[]) ?? []).reduce(
         (a, t) => a.add(t.amount as Money),
@@ -588,13 +590,7 @@ async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
       inv.redeemLoyaltyPoints && inv.loyaltyProgram
         ? {
             points: Number(inv.loyaltyPoints ?? 0),
-            amount: moneyToString(
-              await getAddedLPWithGrandTotal(
-                fyo,
-                inv.loyaltyProgram as string,
-                Number(inv.loyaltyPoints ?? 0)
-              )
-            ),
+            amount: moneyToString(await invoice.getPostedLoyaltyValue()),
           }
         : null,
     grandTotal: moneyToString(inv.grandTotal),
