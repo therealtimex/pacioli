@@ -913,7 +913,7 @@ So that a contractor's tax ties, **put its payable on the entry**:
 
 `get_gst_f5_return {period? | fromDate?, toDate?}` (`agent-tools/tools/sgGstF5.ts`). This is Singapore's GST return, the F5, read-only, for a month (`"2026-04"`), a calendar quarter (`"2026-Q2"`), or `fromDate` and `toDate` for GST quarters that follow the financial year end (a 31 March year end files February to April). Give `period` or the two dates, not both (`VALIDATION_ERROR`, with `details.field`).
 - **Pacioli never files or submits it.** Every answer carries "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." The refusals carry it in `details.preview`.
-- **No page this round.** The answer is the page's data contract (Product/UX, `PRODUCTUX-sg7-sketch`, "The data contract"): the page computes no figure itself (see [The answer](#the-answer-the-pages-data-contract)).
+- **The page:** Reports → GST F5 return (`/gst-f5-return`), for a Singapore company (see [The page](#the-page)). The answer is its data contract (Product/UX, `PRODUCTUX-sg7-sketch`, "The data contract"): the page computes no figure itself (see [The answer](#the-answer-the-pages-data-contract)).
 - **Refused** (`BUSINESS_RULE_VIOLATION`, `details.reason`):
   - a company outside Singapore (`GST_F5_NOT_SINGAPORE`);
   - a period starting before 2024-01-01 (`GST_F5_PERIOD_BEFORE_2024`). GST was 8% in 2023 (Prevailing GST rate, S1), and only the rules from 2024 were read (plan-120 Q4).
@@ -980,7 +980,18 @@ Figures are in the company's currency, from submitted, not-cancelled sales and p
 
 `GET /api/view/gst-f5?period&fromDate&toDate` answers `{ gstF5Return }`, the tool's own answer; a refusal is the tool's envelope, `details.reason` with it. A viewer reads it too. See [VIEW.md](../agent-tools/VIEW.md).
 
+### The page
+
+`ui/src/pages/GstF5Return.vue` and `ui/src/components/GstF5Sheet.vue` (`ui/src/lib/gstF5.ts`), after Product/UX's `PRODUCTUX-sg7-sketch`. Reports lists it, right after the VAT report, for a Singapore company only; a viewer reads it too. It formats the answer and computes no figure.
+
+- **The period:** the financial year, by its dates, then a quarter, a month or other dates. The quarters start on the company's fiscal year start (1 January when none is set), each labelled by its dates, never "Q1". By default, the last quarter that has ended. The address keeps it (`?from=&to=`): one read on opening, one per change. The title carries the dates.
+- **The state line**, the first that applies: no GST registration number (one sentence and the owner's link to the field in Settings, `?focus=gst-number`; no boxes, tie, Print or CSV); a period before 2024 (the refusal, in words); a period not ended (info); lines with no GST code (a warning with the count, linking down to the list).
+- **The boxes:** all 21 in IRAS's order. Boxes 1 to 5 and 13 show the whole dollars to type, with the books' exact amount under them. Boxes 6 to 8 are to the cent; Box 8 shows no sign and says in words whether it is payable to IRAS, claimable from it, or nil. Boxes 9 to 12 and 14 to 21 are muted and say "Not from the books", with one note above. Box 13 adds its caveat: IRAS asks for the main revenue, so the accountant takes out non-operating income. Below 480 px each box is a card.
+- **Under the boxes:** how Boxes 6 and 7 tie to the books (each difference's label, linked to its entry; the settlements left out); the lines with no GST code, each a draft or posted, with its way out; the other issues, in the page's words, in English, Vietnamese and Polish.
+- **Print** gives the preview line, the period's dates, the state line, the boxes and the tie. **The CSV** starts with the incomplete-lines sentence when there are uncoded lines, then box, label, figure to enter and the amount in the books.
+- **Dates** are shown in the app's format for the owner's language (ISO in English and Vietnamese, dd.mm.yyyy in Polish), not the company's dd/MM/yyyy: the page has no company date format to read yet.
+
 ### Not built yet, and status
 
-- **Not built yet:** the page; a CSV in box order; caller-stated answers for Boxes 9 to 12 and 14 to 21; adjusting the boxes for invoice-level discounts and discounts after tax (named in `INVOICE_DISCOUNT_GST` for now) and for loyalty points, if they count as a discount (`INVOICE_LOYALTY_GST`); the codes a one-account template can't post (BL, IM and IGDS, reverse charge, customer accounting, partial exemption); the F8; periods before 2024.
+- **Not built yet:** caller-stated answers for Boxes 9 to 12 and 14 to 21; adjusting the boxes for invoice-level discounts and discounts after tax (named in `INVOICE_DISCOUNT_GST` for now) and for loyalty points, if they count as a discount (`INVOICE_LOYALTY_GST`); the codes a one-account template can't post (BL, IM and IGDS, reverse charge, customer accounting, partial exemption); the F8; periods before 2024.
 - **Status: preview, needs local review** (a Singapore accountant, through the Human). The labels of Boxes 9 to 12 and 14 to 21 are still to confirm.
