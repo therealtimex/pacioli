@@ -438,7 +438,10 @@ test('test.sh: --shards takes a whole number; the floor still stops a full run f
       // Task ci1: the floor is git's tracked specs; a default pattern
       // that reaches one file misses the rest. (One that can't reach this
       // spec: were the floor off, the copy mustn't run it again.)
-      .replace("set -- './**/tests/**/*.spec.ts'", "set -- './tests/testRunner*.spec.ts'")
+      .replace(
+        "set -- './**/tests/**/*.spec.ts'",
+        "set -- './tests/testRunner*.spec.ts'"
+      )
   );
   const floor = testSh([], copy);
   t.deepEqual(
