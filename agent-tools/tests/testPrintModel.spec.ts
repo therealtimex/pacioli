@@ -16,6 +16,7 @@ import { handleViewRequest } from '../viewHttp';
 import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { spawnSync } from 'child_process';
 import { PDFDocument } from 'pdf-lib';
 import {
   BUNDLED_FONT_DIR,
@@ -772,6 +773,43 @@ test('the engine is an interface: another can stand in', async (t) => {
   } finally {
     setPdfEngine(pdfLibEngine);
   }
+  t.end();
+});
+
+test('the printable kinds are whole whichever module loads first (helpers.ts, then the print model)', (t) => {
+  // A fresh process: this one has its modules loaded already. helpers.ts's
+  // imports reach the print model before helpers.ts sets its constants.
+  const out = spawnSync(
+    process.execPath,
+    [
+      '--require',
+      'ts-node/register',
+      '--require',
+      'tsconfig-paths/register',
+      '-e',
+      "require('agent-tools/helpers'); process.stdout.write(JSON.stringify(require('agent-tools/print/printModel').PRINTABLE));",
+    ],
+    {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        TS_NODE_COMPILER_OPTIONS: '{"module":"commonjs"}',
+        TS_NODE_TRANSPILE_ONLY: 'true',
+      },
+    }
+  );
+  t.deepEqual(
+    JSON.parse(out.stdout || 'null'),
+    [
+      'SalesInvoice',
+      'PurchaseInvoice',
+      'Payment',
+      'SalesOrder',
+      'PurchaseOrder',
+    ],
+    `PRINTABLE after helpers.ts (${out.stderr.slice(0, 200)})`
+  );
   t.end();
 });
 

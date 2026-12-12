@@ -49,10 +49,18 @@ const SALES_ORDER = 'SalesOrder';
 const PURCHASE_ORDER = 'PurchaseOrder';
 /** #47 (lead tools-task r39): orders print too. */
 export const ORDERS = [SALES_ORDER, PURCHASE_ORDER] as const;
+/**
+ * Literals, not helpers.ts's constants: this is read while the module
+ * loads. While helpers.ts's imports reached this module before it set
+ * them, a process that loaded helpers.ts first got undefined here
+ * (schemaName "must be one of , , , SalesOrder, PurchaseOrder"; found by
+ * #104 P5's full run). core r137 broke that cycle; the literals keep the
+ * list whole whatever loads first.
+ */
 export const PRINTABLE = [
-  SALES_INVOICE,
-  PURCHASE_INVOICE,
-  PAYMENT,
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
   ...ORDERS,
 ] as const;
 export type Printable = typeof PRINTABLE[number];
