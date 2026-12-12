@@ -9,7 +9,8 @@
  *   posted invoice that keeps the addresses it was posted with), then set;
  *   lines with no GST code (draft and posted); no GST number (before it is
  *   set); simplified, its refusals (a credit note, another currency, over
- *   the limit, not standard-rated) and exactly S$1,000.00; vi and pl;
+ *   the limit, a ZR, ES33 or OS line, a line with no GST code) and exactly
+ *   S$1,000.00; vi and pl;
  *   a sale that redeems loyalty points (alone, and with a discount after tax
  *   saved before SG4b).
  * - Other countries unchanged: a Vietnamese and a United States print, and
@@ -1045,7 +1046,10 @@ test('an owner’s template at another rate: one GST row per rate, each on its o
   t.end();
 });
 
-test('simplified: the paper, the three refusals each with its code, exactly S$1,000.00 allowed', async (t) => {
+const NOT_SR_LEAD =
+  'A simplified tax invoice is only for standard-rated supplies, because it says the whole price includes GST: IRAS rules out zero-rated and exempt supplies, and an out-of-scope line bears no GST either.';
+
+test('simplified: the paper, each refusal with its code, exactly S$1,000.00 allowed', async (t) => {
   const small = await invoice('2026-06-12', [[100, 'SR']]);
   const { r, m, texts } = await printed(small.name!, { simplified: true });
   t.equal(m.sgTaxInvoice.simplified, true);
@@ -1099,10 +1103,82 @@ test('simplified: the paper, the three refusals each with its code, exactly S$1,
     [notSr.details?.printCode, notSr.details?.lines, notSr.message],
     [
       'SG_SIMPLIFIED_NOT_STANDARD_RATED',
-      [{ line: 2, code: 'ZR' }],
-      "IRAS doesn't allow a simplified tax invoice for zero-rated or exempt supplies, and line 2 is ZR (zero-rated). Print the full tax invoice.",
+      [
+        { line: 2, code: 'ZR' },
+        { line: 3, code: 'OS' },
+      ],
+      `${NOT_SR_LEAD} Here line 2 is ZR (zero-rated) and line 3 is OS (out of scope). Print the full tax invoice.`,
     ],
-    'a ZR line: named with its code; OS doesn’t refuse'
+    'a ZR and an OS line: each named with its code'
+  );
+  const os = await invoice('2026-06-14', [
+    [100, 'SR'],
+    [40, 'OS'],
+  ]);
+  const osOnly = await refusal(os.name!, { simplified: true });
+  t.deepEqual(
+    [osOnly.details?.printCode, osOnly.details?.lines, osOnly.message],
+    [
+      'SG_SIMPLIFIED_NOT_STANDARD_RATED',
+      [{ line: 2, code: 'OS' }],
+      `${NOT_SR_LEAD} Here line 2 is OS (out of scope). Print the full tax invoice.`,
+    ],
+    'an OS line refuses too: it bears no GST'
+  );
+  const es = await invoice('2026-06-14', [
+    [100, 'SR'],
+    [30, 'ES33'],
+  ]);
+  t.equal(
+    (await refusal(es.name!, { simplified: true })).message,
+    `${NOT_SR_LEAD} Here line 2 is ES33 (exempt). Print the full tax invoice.`,
+    'an exempt line'
+  );
+
+  // A line with no Singapore code: no tax, or another template.
+  const posted = await invoice('2026-06-14', [
+    [100, 'SR'],
+    [75, ''],
+  ]);
+  const p = await refusal(posted.name!, { simplified: true });
+  t.deepEqual(
+    [p.details?.printCode, p.details?.lines, p.message],
+    [
+      'SG_SIMPLIFIED_UNCODED_LINES',
+      [2],
+      "Line 2 has no GST code, so Pacioli can't show that its price includes GST, as a simplified tax invoice says. A posted invoice can't be edited: correct it with a credit note and a new invoice, for the owner to approve, or print the full tax invoice.",
+    ],
+    'posted, line 2 with no tax: refused, the way out a credit note'
+  );
+  const draft = await invoice(
+    '2026-06-14',
+    [
+      [100, 'SR'],
+      [5, ''],
+      [5, OWN_ZERO],
+    ],
+    {},
+    true
+  );
+  const d = await refusal(draft.name!, { simplified: true });
+  t.deepEqual(
+    [d.details?.printCode, d.details?.lines, d.message],
+    [
+      'SG_SIMPLIFIED_UNCODED_LINES',
+      [2, 3],
+      "Lines 2 and 3 have no GST code, so Pacioli can't show that their prices include GST, as a simplified tax invoice says. Give each a GST code before the invoice is posted, or print the full tax invoice.",
+    ],
+    'a draft, line 2 with no tax and line 3 another template: give each a code'
+  );
+  const both = await invoice('2026-06-14', [
+    [100, 'SR'],
+    [5, ''],
+    [5, 'ZR'],
+  ]);
+  t.equal(
+    (await refusal(both.name!, { simplified: true })).details?.printCode,
+    'SG_SIMPLIFIED_NOT_STANDARD_RATED',
+    'a ZR line and an uncoded one: not standard-rated comes first'
   );
   const note = await refusal(names.note, { simplified: true });
   t.deepEqual(
@@ -1118,7 +1194,7 @@ test('simplified: the paper, the three refusals each with its code, exactly S$1,
     [usd.details?.printCode, usd.details?.reason, usd.message],
     [
       'SG_SIMPLIFIED_NOT_ALLOWED',
-      'foreign-currency',
+      'foreign_currency',
       `${names.usd} is in USD, and a simplified tax invoice can't show the SGD totals IRAS asks of a foreign-currency tax invoice. Print the full tax invoice.`,
     ],
     'in USD (S$146.69, all SR): refused for its currency'
@@ -1158,16 +1234,6 @@ test('simplified: the paper, the three refusals each with its code, exactly S$1,
     'exactly S$1,000.00: allowed'
   );
 
-  const withZero = await invoice('2026-06-15', [
-    [100, 'SR'],
-    [5, ''],
-  ]);
-  const uncoded = await printed(withZero.name!, { simplified: true });
-  t.deepEqual(
-    codes(uncoded.r),
-    ['SG_TAX_INVOICE_UNCODED_LINES'],
-    'an uncoded line doesn’t refuse; it warns'
-  );
   t.end();
 });
 

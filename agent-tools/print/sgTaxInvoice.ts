@@ -217,6 +217,31 @@ const lack = (
   fixed: more.fixed ?? false,
 });
 
+/** The words of a kind, in a refusal. */
+const KIND_WORDS: Record<SgSupplyKind, string> = {
+  standard: 'standard-rated',
+  zero: 'zero-rated',
+  exempt: 'exempt',
+  outOfScope: 'out of scope',
+  none: 'no GST code',
+};
+
+/** SG_SIMPLIFIED_UNCODED_LINES's words: the lines, and the way out. */
+function simplifiedUncodedText(lines: number[], draft: boolean): string {
+  const one = lines.length === 1;
+  const what = one
+    ? `Line ${lines[0]} has no GST code, so Pacioli can't show that its price includes GST, as a simplified tax invoice says.`
+    : `Lines ${numberList(
+        lines
+      )} have no GST code, so Pacioli can't show that their prices include GST, as a simplified tax invoice says.`;
+  const way = draft
+    ? `Give ${
+        one ? 'it' : 'each'
+      } a GST code before the invoice is posted, or print the full tax invoice.`
+    : `A posted invoice can't be edited: correct it with a credit note and a new invoice, for the owner to approve, or print the full tax invoice.`;
+  return `${what} ${way}`;
+}
+
 function uncodedText(lines: number[], draft: boolean): string {
   const one = lines.length === 1;
   const what = one
@@ -283,7 +308,8 @@ const GST_BEFORE_DISCOUNT =
 export type SgSimplifiedRefusal =
   | 'SG_SIMPLIFIED_NOT_ALLOWED'
   | 'SG_SIMPLIFIED_OVER_LIMIT'
-  | 'SG_SIMPLIFIED_NOT_STANDARD_RATED';
+  | 'SG_SIMPLIFIED_NOT_STANDARD_RATED'
+  | 'SG_SIMPLIFIED_UNCODED_LINES';
 
 /** In the print module's refusal style (FONT_MISSING): a code in details. */
 function refuseSimplified(
@@ -483,7 +509,7 @@ export async function withSgTaxInvoice(
     throw refuseSimplified(
       'SG_SIMPLIFIED_NOT_ALLOWED',
       `${model.name} is in ${model.currency}, and a simplified tax invoice can't show the SGD totals IRAS asks of a foreign-currency tax invoice. Print the full tax invoice.`,
-      { reason: 'foreign-currency' }
+      { reason: 'foreign_currency' }
     );
 
   const stored = doc as Invoice;
@@ -532,24 +558,30 @@ export async function withSgTaxInvoice(
         { totalIncludingGstSgd: moneyToString(total), limit: '1000.00' }
       );
     }
-    const notStandard = lines.filter(
-      (l) => l.code === 'ZR' || l.code === 'ES33' || l.code === 'ESN33'
-    );
+    // It says the whole price includes GST: every line standard-rated.
+    // IRAS rules out ZR and exempt supplies; OS bears no GST either.
+    const notStandard = lines.filter((l) => l.code && l.code !== 'SR');
     if (notStandard.length) {
       const words = notStandard.map(
-        (l) =>
-          `line ${l.line} is ${l.code ?? ''} (${
-            l.kind === 'zero' ? 'zero-rated' : 'exempt'
-          })`
+        (l) => `line ${l.line} is ${l.code ?? ''} (${KIND_WORDS[l.kind]})`
       );
       throw refuseSimplified(
         'SG_SIMPLIFIED_NOT_STANDARD_RATED',
-        `IRAS doesn't allow a simplified tax invoice for zero-rated or exempt supplies, and ${andList(
+        `A simplified tax invoice is only for standard-rated supplies, because it says the whole price includes GST: IRAS rules out zero-rated and exempt supplies, and an out-of-scope line bears no GST either. Here ${andList(
           words
         )}. Print the full tax invoice.`,
         { lines: notStandard.map((l) => ({ line: l.line, code: l.code })) }
       );
     }
+    // A line with no Singapore code (none, or another template): its
+    // treatment is unknown, so the paper can't say its price includes GST.
+    const uncodedLines = lines.filter((l) => !l.code).map((l) => l.line);
+    if (uncodedLines.length)
+      throw refuseSimplified(
+        'SG_SIMPLIFIED_UNCODED_LINES',
+        simplifiedUncodedText(uncodedLines, model.status === 'draft'),
+        { lines: uncodedLines }
+      );
   }
 
   // The kinds, only when they mix.
