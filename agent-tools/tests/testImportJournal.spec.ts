@@ -557,7 +557,7 @@ test('import_journal: damaged lines are reported before grouping', async (t) => 
     { row: 5, message: 'voucher date "2025-02-30" is not a date' },
     { row: 6, message: 'document date "31/02/2025" is not a date' },
     { row: 7, message: 'document date "31/02/2025" is not a date' },
-    { row: 10, message: 'has no nonzero debit or credit' },
+    { row: 10, message: 'has an account but neither a debit nor a credit' },
     { row: 11, message: 'voucher date "2025-02-30" is not a date' },
   ]);
   t.equal(parsed.skippedRows, 3, 'title, totals and unit label only');

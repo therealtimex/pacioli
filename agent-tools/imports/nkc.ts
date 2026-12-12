@@ -134,7 +134,10 @@ export function parseNkc(grid: string[][]): NkcParseResult {
     }
     if (dr === ZERO && cr === ZERO) {
       if (dated && hasAccounts) {
-        badRows.push({ row, message: 'has no nonzero debit or credit' });
+        badRows.push({
+          row,
+          message: 'has an account but neither a debit nor a credit',
+        });
       } else {
         skippedRows++;
       }
