@@ -69,6 +69,7 @@ import AssociationCard from '../components/AssociationCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import SgIdentifiersCard from '../components/SgIdentifiersCard.vue';
+import { sgLogWords } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { groupWordsIn } from '../lib/accountingBooks';
 import { amt, today, whenBare, zoned } from '../lib/format';
@@ -553,6 +554,14 @@ async function load() {
   } finally {
     loading.value = false;
   }
+}
+/**
+ * issue 120 SG5: the read a card waits for after its save, and whether it
+ * worked (the page's error says when it didn't).
+ */
+async function reloadSettings(): Promise<boolean> {
+  await load();
+  return !error.value;
 }
 onMounted(async () => {
   await load();
@@ -1884,7 +1893,7 @@ function zoneChange(a: ApproverAction): string {
       <SgIdentifiersCard
         :settings="sgIds"
         :owner="isOwnerSignIn()"
-        @saved="load"
+        :reload="reloadSettings"
       />
     </Card>
 
@@ -1960,6 +1969,8 @@ function zoneChange(a: ApproverAction): string {
                   ? typeChange(a)
                   : a.action === 'set_micro_tax_group'
                   ? groupChange(a)
+                  : a.action === 'set_sg_identifiers'
+                  ? sgLogWords(a.detail, t)
                   : actionWords(a)
               }}
             </td>

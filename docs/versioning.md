@@ -29,5 +29,5 @@ Telemetry and error reporting, which send `version`, are off in the server (`ser
 ## Making a release
 
 1. Set `pacioliVersion` in `package.json` and `version` in `rtx-manifest.json` to the new number (the test checks that they match).
-2. Add an entry to `CHANGELOG.md`.
+2. Gather the entries waiting in `changelog.d/` into the new section: `node scripts/changelog-release.mjs <pacioliVersion> <YYYY-MM-DD>`, then add the release's summary under its heading. (Changes add their entry as a file in `changelog.d/`, never under `## Unreleased`; see `changelog.d/README.md`.)
 3. Tag `v<pacioliVersion>` once lead has approval to publish.

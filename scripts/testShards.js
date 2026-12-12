@@ -41,6 +41,21 @@ const GB = 2 ** 30;
 /** About what one shard takes at its peak (brief 10: 0.8–2.3 GB). */
 const MEMORY_PER_SHARD = 2 * GB;
 const MAX_DEFAULT_SHARDS = 4;
+/**
+ * core r142: the most spec files one shard holds. One tape process keeps
+ * what each file leaves behind, so its heap grows with the files: on the
+ * macOS runner (3 cores, 3.9 GB available, so one shard by memory) 451
+ * files in one process died of "JavaScript heap out of memory" at 2.64 GB.
+ */
+const MAX_FILES_PER_SHARD = 250;
+const MB = 2 ** 20;
+/**
+ * core r142: each shard's V8 heap ceiling, from the memory budget: its
+ * share of what's available, but never under 3 GB (Node's default on these
+ * machines is about 2 GB, which a large shard outgrows). A ceiling, not a
+ * reservation: a shard that needs less takes less.
+ */
+const MIN_HEAP = 3 * 2 ** 30;
 
 const log = (m) => process.stderr.write(`scripts/test.sh: ${m}\n`);
 
@@ -72,17 +87,41 @@ function availableMemory() {
   }
 }
 
-/** `--shards N` / PACIOLI_TEST_SHARDS, else min(4, cores), lowered for memory. */
-function shardCount(asked) {
+/**
+ * `--shards N` / PACIOLI_TEST_SHARDS, else min(4, cores), lowered for
+ * memory, but raised (core r142) so no shard holds more than
+ * MAX_FILES_PER_SHARD files: with more files than one process holds, more
+ * shards of fewer files each take less memory than one that dies.
+ */
+function shardCount(
+  asked,
+  fileCount = 0,
+  cores = os.availableParallelism?.() ?? os.cpus().length,
+  mem = availableMemory()
+) {
   if (asked) return { n: asked, why: 'as asked' };
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
-  const mem = availableMemory();
   const byMemory = Math.max(1, Math.floor(mem / MEMORY_PER_SHARD));
-  const n = Math.max(1, Math.min(MAX_DEFAULT_SHARDS, cores, byMemory));
+  const byFiles = Math.ceil(fileCount / MAX_FILES_PER_SHARD);
+  const n = Math.max(
+    1,
+    Math.min(MAX_DEFAULT_SHARDS, cores, Math.max(byMemory, byFiles))
+  );
   const why = `${cores} cores, ${(mem / GB).toFixed(1)} GB available (about ${
     MEMORY_PER_SHARD / GB
-  } GB a shard), at most ${MAX_DEFAULT_SHARDS}`;
+  } GB a shard), ${fileCount} files (at most ${MAX_FILES_PER_SHARD} a shard), at most ${MAX_DEFAULT_SHARDS}`;
   return { n, why };
+}
+
+/**
+ * core r142: NODE_OPTIONS for a shard, with its heap ceiling (MB) from the
+ * memory budget, unless the caller's NODE_OPTIONS already sets one.
+ */
+function shardNodeOptions(n, mem = availableMemory(), given = '') {
+  if (/--max-old-space-size/.test(given)) return given;
+  const heap = Math.max(MIN_HEAP, Math.floor(mem / Math.max(1, n)));
+  return `${given ? `${given} ` : ''}--max-old-space-size=${Math.floor(
+    heap / MB
+  )}`.trim();
 }
 
 /* ------------------------------------------------------------------ */
@@ -171,7 +210,7 @@ function treeRss(rootPid) {
   }
 }
 
-function runShard(index, shard, timesFile) {
+function runShard(index, shard, timesFile, nodeOptions) {
   return new Promise((resolve) => {
     const pty = fs.mkdtempSync(
       path.join(os.tmpdir(), `pacioli-shard${index + 1}-pty-`)
@@ -181,6 +220,7 @@ function runShard(index, shard, timesFile) {
       PACIOLI_TEST_SHARD: String(index + 1),
       REALTIMEX_PTY_HOLDER_DIR: pty,
       PACIOLI_TEST_TIMES: timesFile,
+      NODE_OPTIONS: nodeOptions,
     };
     const started = Date.now();
     const child = spawn(
@@ -363,9 +403,14 @@ async function main() {
   const args = process.argv.slice(2);
   const asked = Number(process.env.PACIOLI_TEST_SHARDS_ASKED || 0);
   const files = specFiles(args);
-  const { n, why } = shardCount(asked);
+  const { n, why } = shardCount(asked, files.length);
   const shards = plan(files, Math.min(n, files.length), readTimes());
-  log(`${shards.length} shards (${why}):`);
+  const nodeOptions = shardNodeOptions(
+    shards.length,
+    availableMemory(),
+    process.env.NODE_OPTIONS ?? ''
+  );
+  log(`${shards.length} shards (${why}), each with ${nodeOptions}:`);
   for (const [i, s] of shards.entries())
     log(
       `  shard ${i + 1}: ${s.files.length} files, about ${s.seconds.toFixed(
@@ -380,7 +425,7 @@ async function main() {
     'times.jsonl'
   );
   const results = await Promise.all(
-    shards.map((s, i) => runShard(i, s, timesFile))
+    shards.map((s, i) => runShard(i, s, timesFile, nodeOptions))
   );
   const joined = joinTap(results);
   // The files this run was given (a spec may run tape on fixtures of its own).
@@ -403,7 +448,7 @@ async function main() {
   process.exit(joined.failed || shardFailed || specCode ? 1 : 0);
 }
 
-module.exports = { plan, joinTap, shardCount };
+module.exports = { plan, joinTap, shardCount, shardNodeOptions };
 
 if (require.main === module) {
   main().catch((e) => {

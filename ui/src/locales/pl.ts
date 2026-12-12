@@ -1489,6 +1489,14 @@ export default language({
     'sgIds.saved': 'Zapisano. Zarejestrowano jako {id}.',
     'sgIds.unchanged': 'Nic się nie zmieniło: to są już zapisane numery.',
     'sgIds.notSet': 'Nie podano',
+    // issue 120, the sweep after SG5 (Product/UX): a field of only dashes or
+    // spaces, and the Settings log row.
+    'sgIds.blankUen':
+      'Wpisz UEN, np. 201888888A, albo zostaw pole puste, aby je wyczyścić.',
+    'sgIds.blankGst':
+      'Wpisz numer rejestracji GST, np. M21234567K, albo zostaw pole puste, aby je wyczyścić.',
+    'sgIds.log.change': '{what}: {before} → {after}',
+    'sgIds.log.noChange': 'UEN i numer rejestracji GST: bez zmian',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
     'einv.counts': 'E-faktury według stanu',
