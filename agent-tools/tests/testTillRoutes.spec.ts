@@ -684,6 +684,10 @@ function harness(fyo: Fyo) {
         preview.payload
       ).slice(0, 300)})`
     );
+    t.notOk(
+      'sgUncoded' in preview.payload.preview,
+      'no Singapore items-with-no-GST-code field outside Singapore (#120 SG6b-1)'
+    );
     t.equal(
       (await h.view('till-session', {}, { name: n.session })).payload.session
         .status,

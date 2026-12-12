@@ -1,0 +1,1044 @@
+/**
+ * #120 SG6b-1: the till receipt of a GST-registered Singapore company
+ * (agent-tools/print/sgReceipt.ts, receipt.ts) and the till close's items
+ * sold with no GST code (tillWrites.ts previewOf), on a synthetic Singapore
+ * company on its own chart.
+ *
+ * - Unregistered first (a UEN, no GST number): the receipt has no `sg`
+ *   part and draws as before; the close preview has no `sgUncoded`.
+ * - Registered: an all-SR sale (no marks, "GST 9%", the sentence directly
+ *   under the total); a mixed sale with a line with no code (marks,
+ *   "GST 9% on 12.50", no sentence); a mixed sale with every line coded
+ *   (marks, the base, the sentence); no SR line (no sentence, no GST row);
+ *   a line on the owner's own template (no code: no sentence); a refund
+ *   (no sentence); each in en, vi and pl where the words differ.
+ * - The close preview names the items sold with no GST code, with their
+ *   number of sales; returns and coded lines aren't counted.
+ * - Other countries: Vietnamese, United States and unregistered Singapore
+ *   receipt models draw the texts and page height master 73aa3ff0 drew
+ *   (captured there), except the default unit, now in words; and a model
+ *   with "Unit" draws byte for byte what one storing the word draws.
+ *
+ * The PDF's text is read as the receipt specs read it: the strings the
+ * renderer drew, in order (`renderReceipt(…).texts`). The expected words are
+ * written out here, from the brief's table. All names, numbers and figures
+ * are made up (shared rule 9).
+ */
+import { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Doc } from 'fyo/model/doc';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
+import { ModelNameEnum } from 'models/types';
+import {
+  decodePDFRawStream,
+  PDFArray,
+  PDFDocument,
+  PDFRawStream,
+} from 'pdf-lib';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+import { invokeAgentTool } from '../invoke';
+import { amountStyle } from '../print/numberFormat';
+import { ReceiptModel, renderReceipt } from '../print/receipt';
+import type { SgReceipt } from '../print/sgReceipt';
+import { tillReceiptModel } from '../print/tillReceiptModel';
+import { previewClose } from '../till/tillWrites';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+type Lang = 'en' | 'vi' | 'pl';
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+
+/* ------------------------------------------------------------------ */
+/* The words (the brief's table)                                       */
+/* ------------------------------------------------------------------ */
+
+const W = {
+  gstRegNo: 'GST Reg. No.: M91234567X',
+  sentence: 'Price Payable includes GST',
+  gstAlone: 'GST 9%',
+  gstWithBase: {
+    en: 'GST 9% on 12.50',
+    vi: 'GST 9% trên 12.50',
+    pl: 'GST 9% od 12.50',
+  },
+  sr: '· 9% SR',
+  zr: '· 0% ZR',
+  es33: { en: '· Exempt ES33', vi: '· Miễn thuế ES33', pl: '· Zwolnione ES33' },
+  esn33: {
+    en: '· Exempt ESN33',
+    vi: '· Miễn thuế ESN33',
+    pl: '· Zwolnione ESN33',
+  },
+  os: {
+    en: '· Out of scope OS',
+    vi: '· Ngoài phạm vi OS',
+    pl: '· Poza zakresem OS',
+  },
+  none: {
+    en: '· no GST code',
+    vi: '· chưa có mã GST',
+    pl: '· bez kodu GST',
+  },
+  unit: { en: 'pcs', vi: 'cái', pl: 'szt.' },
+  total: { en: 'Total (SGD)', vi: 'Tổng cộng (SGD)', pl: 'Razem (SGD)' },
+  tax: { en: 'Tax', vi: 'Thuế', pl: 'Podatek' },
+  uen: {
+    en: 'UEN: 202612345K',
+    vi: 'Mã số thuế (UEN): 202612345K',
+    pl: 'Numer podatkowy (UEN): 202612345K',
+  },
+};
+
+/** The marks a receipt draws (a mark starts with "· "). */
+const marks = (texts: string[]) => texts.filter((x) => x.startsWith('· '));
+/** The string drawn right after `label`. */
+const after = (texts: string[], label: string) => {
+  const i = texts.indexOf(label);
+  return i < 0 ? `(no "${label}")` : texts[i + 1];
+};
+
+/** The page's drawing (its decoded content stream) and its height. */
+async function drawing(bytes: Uint8Array) {
+  const pdf = await PDFDocument.load(bytes);
+  const page = pdf.getPage(0);
+  const contents = page.node.Contents();
+  const streams =
+    contents instanceof PDFArray
+      ? contents.asArray().map((x) => pdf.context.lookup(x))
+      : [contents];
+  const content = Buffer.concat(
+    streams.map((s) =>
+      Buffer.from(decodePDFRawStream(s as PDFRawStream).decode())
+    )
+  ).toString('latin1');
+  return { content, height: page.getSize().height };
+}
+
+/* ------------------------------------------------------------------ */
+/* Other countries: the receipt as master drew it                      */
+/* ------------------------------------------------------------------ */
+
+const vnSale: ReceiptModel = {
+  language: 'vi',
+  company: {
+    name: 'Công ty TNHH Cửa hàng Thử nghiệm',
+    address: ['12 Đường Thử, Phường Một', 'TP. Hồ Chí Minh'],
+    taxId: '0300000001',
+  },
+  number: 'SINV-1042',
+  session: 'TS-0007',
+  till: 'Quầy 1',
+  at: '2026-07-15T14:32:05',
+  customer: 'Khách lẻ',
+  currency: 'VND',
+  lines: [
+    {
+      itemName: 'Cà phê rang xay 500g',
+      quantity: '2',
+      unit: 'Gói',
+      rate: '150000',
+      discount: '30000',
+      amount: '270000',
+    },
+    {
+      itemName: 'Bình giữ nhiệt',
+      quantity: '1',
+      unit: 'Cái',
+      rate: '320000',
+      discount: '0',
+      amount: '320000',
+    },
+  ],
+  netTotal: '590000',
+  discountTotal: '59000',
+  taxTotal: '42480',
+  grandTotal: '563480',
+  payments: [{ method: 'Tiền mặt', amount: '600000' }],
+  change: '16520',
+  coupon: { code: 'KHAIRUONG10' },
+  loyaltyRedeemed: { points: '100', amount: '10000' },
+  isReturn: false,
+  vatInvoiceFollows: true,
+  numberStyle: amountStyle('vi-VN', 'VND'),
+};
+
+const usSale: ReceiptModel = {
+  language: 'en',
+  company: {
+    name: 'Synthetic Corner Store LLC',
+    address: ['100 Test Avenue', 'Springfield, OR 97477'],
+    taxId: null,
+  },
+  number: 'SINV-2001',
+  session: 'TS-0003',
+  till: 'Front counter',
+  at: '2026-07-15T09:05:00',
+  customer: 'Walk-in Customer',
+  currency: 'USD',
+  lines: [
+    {
+      itemName: 'Ground coffee, 1 lb',
+      quantity: '3',
+      unit: 'Unit',
+      rate: '12.50',
+      discount: '3.75',
+      amount: '33.75',
+    },
+    {
+      itemName: 'Mug',
+      quantity: '1',
+      unit: 'Box',
+      rate: '1250.00',
+      discount: '0',
+      amount: '1250.00',
+    },
+  ],
+  netTotal: '1283.75',
+  discountTotal: '128.38',
+  taxTotal: '95.27',
+  grandTotal: '1240.64',
+  payments: [
+    { method: 'Card', amount: '1000.00' },
+    { method: 'Cash', amount: '250.00' },
+  ],
+  change: '9.36',
+  coupon: { code: 'SPRING10' },
+  loyaltyRedeemed: { points: '50', amount: '10.00' },
+  isReturn: false,
+  vatInvoiceFollows: false,
+  numberStyle: amountStyle('en-US', 'USD'),
+};
+
+/** A Singapore company with no GST registration number: no `sg` part. */
+const sgUnregistered: ReceiptModel = {
+  language: 'en',
+  taxIdLabel: 'UEN',
+  company: {
+    name: 'Example Pte Ltd (synthetic)',
+    address: ['1 Sample Road #01-01', 'Singapore 000001'],
+    taxId: '202612345K',
+  },
+  number: 'SINV-1016',
+  session: 'TILL-0001',
+  till: '',
+  at: '2026-12-12T23:15:00.000Z',
+  timeZone: 'Asia/Singapore',
+  customer: 'Sample Walk-in (synthetic)',
+  currency: 'SGD',
+  lines: [
+    {
+      itemName: 'Sample Export Service (synthetic)',
+      quantity: '1',
+      unit: 'Unit',
+      rate: '8.00',
+      discount: '0',
+      amount: '8.00',
+    },
+    {
+      itemName: 'Sample Uncoded Extra (synthetic)',
+      quantity: '2',
+      unit: 'Hour',
+      rate: '3.00',
+      discount: '0',
+      amount: '6.00',
+    },
+  ],
+  netTotal: '14.00',
+  discountTotal: '0',
+  taxTotal: '0',
+  grandTotal: '14.00',
+  payments: [{ method: 'Cash', amount: '20.00' }],
+  change: '6.00',
+  coupon: null,
+  loyaltyRedeemed: null,
+  isReturn: false,
+  vatInvoiceFollows: false,
+  numberStyle: amountStyle('en-SG', 'SGD'),
+};
+
+const MODELS: Record<string, ReceiptModel> = {
+  vn: vnSale,
+  us: usSale,
+  usVi: { ...usSale, language: 'vi' },
+  sgUnregistered,
+  sgUnregisteredVi: {
+    ...sgUnregistered,
+    language: 'vi',
+    taxIdLabel: 'Mã số thuế (UEN)',
+  },
+};
+
+/**
+ * What master 73aa3ff0 drew for MODELS, each with its default unit stored
+ * as the receipt language's word (the one change: "Unit" now prints so).
+ */
+const MASTER: Record<string, { texts: string[]; height: number }> = {
+  vn: {
+    height: 313,
+    texts: [
+      'Công ty TNHH Cửa hàng Thử nghiệm',
+      '12 Đường Thử, Phường Một',
+      'TP. Hồ Chí Minh',
+      'MST: 0300000001',
+      'Biên nhận bán hàng',
+      'Số SINV-1042',
+      '2026-07-15 14:32',
+      'ca TS-0007, Quầy 1',
+      'Khách hàng: Khách lẻ',
+      'Cà phê rang xay 500g',
+      '2 Gói × 150.000',
+      '270.000',
+      'Chiết khấu',
+      '-30.000',
+      'Bình giữ nhiệt',
+      '1 Cái × 320.000',
+      '320.000',
+      'Trước thuế',
+      '590.000',
+      'Chiết khấu',
+      '-59.000',
+      'Mã giảm giá KHAIRUONG10',
+      '',
+      'Thuế',
+      '42.480',
+      'Điểm thưởng (100)',
+      '-10.000',
+      'Tổng cộng (VND)',
+      '563.480',
+      'Tiền mặt',
+      '600.000',
+      'Tiền thối',
+      '16.520',
+      'Biên nhận này không phải là hóa đơn.',
+      'Hóa đơn GTGT (hóa đơn điện tử) được xuất riêng.',
+      'Cảm ơn quý khách.',
+    ],
+  },
+  us: {
+    height: 303,
+    texts: [
+      'Synthetic Corner Store LLC',
+      '100 Test Avenue',
+      'Springfield, OR 97477',
+      'Receipt',
+      'No. SINV-2001',
+      '2026-07-15 09:05',
+      'session TS-0003, Front counter',
+      'Customer: Walk-in Customer',
+      'Ground coffee, 1 lb',
+      '3 pcs × 12.50',
+      '33.75',
+      'Discount',
+      '-3.75',
+      'Mug',
+      '1 Box × 1,250.00',
+      '1,250.00',
+      'Before tax',
+      '1,283.75',
+      'Discount',
+      '-128.38',
+      'Coupon SPRING10',
+      '',
+      'Tax',
+      '95.27',
+      'Loyalty points (50)',
+      '-10.00',
+      'Total (USD)',
+      '1,240.64',
+      'Card',
+      '1,000.00',
+      'Cash',
+      '250.00',
+      'Change',
+      '9.36',
+      'This receipt is not a tax invoice.',
+      'Thank you.',
+    ],
+  },
+  sgUnregistered: {
+    height: 253,
+    texts: [
+      'Example Pte Ltd (synthetic)',
+      '1 Sample Road #01-01',
+      'Singapore 000001',
+      'UEN: 202612345K',
+      'Receipt',
+      'No. SINV-1016',
+      '2026-12-13 07:15 (Singapore)',
+      'session TILL-0001',
+      'Customer: Sample Walk-in (synthetic)',
+      'Sample Export Service (synthetic)',
+      '1 pcs × 8.00',
+      '8.00',
+      'Sample Uncoded Extra (synthetic)',
+      '2 Hour × 3.00',
+      '6.00',
+      'Before tax',
+      '14.00',
+      'Total (SGD)',
+      '14.00',
+      'Cash',
+      '20.00',
+      'Change',
+      '6.00',
+      'This receipt is not a tax invoice.',
+      'Thank you.',
+    ],
+  },
+  sgUnregisteredVi: {
+    height: 253,
+    texts: [
+      'Example Pte Ltd (synthetic)',
+      '1 Sample Road #01-01',
+      'Singapore 000001',
+      'Mã số thuế (UEN): 202612345K',
+      'Biên nhận bán hàng',
+      'Số SINV-1016',
+      '2026-12-13 07:15 (Singapore)',
+      'ca TILL-0001',
+      'Khách hàng: Sample Walk-in (synthetic)',
+      'Sample Export Service (synthetic)',
+      '1 cái × 8.00',
+      '8.00',
+      'Sample Uncoded Extra (synthetic)',
+      '2 Hour × 3.00',
+      '6.00',
+      'Trước thuế',
+      '14.00',
+      'Tổng cộng (SGD)',
+      '14.00',
+      'Cash',
+      '20.00',
+      'Tiền thối',
+      '6.00',
+      'Biên nhận này không phải là hóa đơn.',
+      'Cảm ơn quý khách.',
+    ],
+  },
+};
+
+/** The model with its default unit stored as the receipt language's word. */
+const asWord = (m: ReceiptModel): ReceiptModel => ({
+  ...m,
+  lines: m.lines.map((l) =>
+    l.unit === 'Unit' ? { ...l, unit: W.unit[m.language] } : l
+  ),
+});
+
+test('VN, US (en, vi) and unregistered Singapore (en, vi): drawn as master drew them, the default unit in words', async (t) => {
+  for (const [name, m] of Object.entries(MODELS)) {
+    const out = await renderReceipt(m);
+    const page = await drawing(out.bytes);
+    if (MASTER[name])
+      t.deepEqual(
+        [out.texts, page.height],
+        [MASTER[name].texts, MASTER[name].height],
+        `${name}: master's texts and height, "Unit" in words`
+      );
+    t.notOk('sg' in m, `${name}: no sg part`);
+    const stored = await drawing((await renderReceipt(asWord(m))).bytes);
+    t.ok(
+      page.content === stored.content,
+      `${name}: byte for byte what a stored "${
+        W.unit[m.language]
+      }" draws (the unit word is the only change)`
+    );
+  }
+  t.end();
+});
+
+test('the unit word: the default unit only, in each language; other units as stored', async (t) => {
+  for (const language of LANGS) {
+    const out = await renderReceipt({ ...usSale, language });
+    t.ok(
+      out.texts.includes(`3 ${W.unit[language]} × 12.50`),
+      `${language}: "Unit" prints "${W.unit[language]}"`
+    );
+    t.ok(out.texts.includes('1 Box × 1,250.00'), `${language}: Box as stored`);
+    t.notOk(
+      out.texts.some((x) => / Unit × /.test(x)),
+      `${language}: no "Unit"`
+    );
+  }
+  t.end();
+});
+
+/** A registered Singapore receipt, as a model (for the layout). */
+const sgRegistered = (sg: SgReceipt, more: Partial<ReceiptModel> = {}) =>
+  ({
+    ...sgUnregistered,
+    lines: [
+      {
+        itemName: 'Sample Consulting (synthetic)',
+        quantity: '1',
+        unit: 'Unit',
+        rate: '12.50',
+        discount: '0',
+        amount: '12.50',
+      },
+      {
+        itemName: 'Sample Uncoded Extra (synthetic)',
+        quantity: '1000',
+        unit: 'Sample unit with a long name, for testing the wrap (synthetic)',
+        rate: '3.00',
+        discount: '0',
+        amount: '3000.00',
+      },
+    ],
+    netTotal: '3012.50',
+    taxTotal: '1.13',
+    grandTotal: '3013.63',
+    payments: [{ method: 'Cash', amount: '3013.63' }],
+    change: '0',
+    sg,
+    ...more,
+  } as ReceiptModel);
+const SG_MIXED: SgReceipt = {
+  gstRegistrationNumber: 'M91234567X',
+  uen: '202612345K',
+  lines: [
+    { code: 'SR', rate: '9', kind: 'standard' },
+    { code: null, rate: null, kind: 'none' },
+  ],
+  gst: [{ rate: '9', base: '12.50', amount: '1.13' }],
+  mixed: true,
+  allStandardRated: false,
+  anyUncoded: true,
+  priceIncludesGst: false,
+};
+
+test('the layout: the mark after "qty × price", small and grey; under it when it does not fit; the amounts in one column', async (t) => {
+  const out = await renderReceipt(sgRegistered(SG_MIXED));
+  t.deepEqual(
+    out.texts.slice(out.texts.indexOf('Sample Consulting (synthetic)') + 1, -1),
+    [
+      '1 pcs × 12.50',
+      W.sr,
+      '12.50',
+      'Sample Uncoded Extra (synthetic)',
+      '1,000 Sample unit with a long name, for',
+      'testing the wrap (synthetic) × 3.00',
+      '3,000.00',
+      W.none.en,
+      'Before tax',
+      '3,012.50',
+      W.gstWithBase.en,
+      '1.13',
+      'Total (SGD)',
+      '3,013.63',
+      'Cash',
+      '3,013.63',
+      'This receipt is not a tax invoice.',
+    ],
+    'the mark between "qty × price" and the amount; a long one wraps and its mark goes under it, after the amount'
+  );
+  const page = await drawing(out.bytes);
+  t.ok(
+    /0\.4 0\.4 0\.4 rg/.test(page.content) && / 7 Tf/.test(page.content),
+    'the marks: grey as the A4’s code tag (0.4), size 7 (the row is 8)'
+  );
+  const allSr = await renderReceipt(
+    sgRegistered(
+      {
+        ...SG_MIXED,
+        lines: [
+          { code: 'SR', rate: '9', kind: 'standard' },
+          { code: 'SR', rate: '9', kind: 'standard' },
+        ],
+        gst: [{ rate: '9', base: null, amount: '1.13' }],
+        mixed: false,
+        allStandardRated: true,
+        anyUncoded: false,
+        priceIncludesGst: true,
+      },
+      {}
+    )
+  );
+  const plain = await drawing(allSr.bytes);
+  t.notOk(
+    /0\.4 0\.4 0\.4 rg/.test(plain.content) || / 7 Tf/.test(plain.content),
+    'an all-SR sale: no mark drawn'
+  );
+  t.deepEqual(marks(allSr.texts), [], 'no mark text');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* A Singapore company's till                                          */
+/* ------------------------------------------------------------------ */
+
+const fyo: Fyo = getTestFyo();
+const who = {
+  agentId: 'sg-till-receipt-120',
+  reason: 'SG6b-1 test (synthetic)',
+};
+let seq = 0;
+const k = (s: string) => `sg-till-receipt-120-${s}-${++seq}`;
+
+const COMPANY = 'Example Pte Ltd (synthetic)';
+const CUSTOMER = 'Sample Walk-in (synthetic)';
+const SR_ITEM = 'Sample Consulting (synthetic)';
+const ZR_ITEM = 'Sample Export Service (synthetic)';
+const ES_ITEM = 'Sample Exempt Service (synthetic)';
+const OS_ITEM = 'Sample Overseas Fee (synthetic)';
+const UNCODED = 'Sample Uncoded Extra (synthetic)';
+const OWN_ITEM = 'Sample Own-Rate Extra (synthetic)';
+const OWN_ZERO = 'Zero (owner’s own, synthetic)';
+/** Made-up numbers in the UEN's and the GST registration number's shapes. */
+const UEN = '202612345K';
+const GST_NO = 'M91234567X';
+const DAY = '2026-12-12';
+
+const n: Record<string, string> = {};
+
+async function write(tool: string, input: Record<string, unknown>) {
+  return (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: k(tool),
+      ...who,
+      ...input,
+    })
+  ).result as Any;
+}
+
+/** A line: [item, rate, code (null: none), quantity]. */
+type Line = [string, number, string | null, number?];
+
+function invoiceOf(lines: Line[], fields: Record<string, unknown> = {}) {
+  return fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: CUSTOMER,
+    date: parseCalendarDate(DAY),
+    items: lines.map(([item, rate, tax, quantity]) => ({
+      item,
+      rate: fyo.pesa(rate),
+      quantity: quantity ?? 1,
+      ...(tax ? { tax } : {}),
+    })),
+    ...fields,
+  } as DocValueMap);
+}
+
+/** A till sale in the session, paid in cash with `tendered` handed over. */
+async function sell(lines: Line[], tendered?: number) {
+  const inv = invoiceOf(lines, { tillSession: n.session, isPOS: true });
+  await inv.runFormulas();
+  await inv.sync();
+  const total = (inv.grandTotal as Any).float as number;
+  const pay = fyo.doc.getNewDoc('Payment', {
+    party: CUSTOMER,
+    date: inv.date as Date,
+    paymentType: 'Receive',
+    paymentMethod: 'Cash',
+    account: inv.account as string,
+    paymentAccount: n.cash,
+    amount: fyo.pesa(total),
+    tillSession: n.session,
+    cashTendered: fyo.pesa(tendered ?? total),
+  });
+  await pay.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: inv.name,
+    amount: fyo.pesa(total),
+  });
+  await pay.sync();
+  return inv.name!;
+}
+
+/**
+ * A posted sale (unpaid), then its return in the session: the refund
+ * lowers what the sale owes, so no refund payment.
+ */
+async function refund(lines: Line[]) {
+  const e = invoiceOf(lines);
+  await e.runFormulas();
+  await e.sync();
+  await e.submit();
+  const ret = (await (e as Any).getReturnDoc()) as Doc;
+  await ret.set('date', parseCalendarDate(DAY));
+  await ret.set('tillSession', n.session);
+  await ret.set('isPOS', true);
+  await ret.sync();
+  return ret.name!;
+}
+
+/** The receipt's model and the strings its PDF draws, in a language. */
+async function receipt(invoice: string, language?: Lang) {
+  const m = await tillReceiptModel(fyo, invoice, language ? { language } : {});
+  return { m, texts: (await renderReceipt(m)).texts };
+}
+
+const preview = async () =>
+  (
+    (await previewClose(fyo, n.session, {
+      closingCount: [{ denomination: '50', count: 1 }],
+    })) as Any
+  ).preview;
+
+test('setup: a Singapore company on its own chart (a UEN, no GST number yet), its items and a till session', async (t) => {
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'Singapore',
+    companyName: COMPANY,
+    bankName: 'Sample Bank',
+    fiscalYearStart: '2026-01-01',
+    fiscalYearEnd: '2026-12-31',
+  });
+  await setupInstance(':memory:', options, fyo);
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await s.setAndSync({ taxId: UEN } as DocValueMap);
+  await write('create_party', { name: CUSTOMER, role: 'Customer' });
+  // The chart's cash account (not "Cash" on Singapore's chart), for the
+  // Cash method.
+  const [cash] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Cash', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  n.cash = cash.name;
+  const method = await fyo.doc.getDoc('PaymentMethod', 'Cash');
+  await method.setAndSync('account', n.cash);
+  for (const name of [SR_ITEM, ZR_ITEM, ES_ITEM, OS_ITEM, UNCODED, OWN_ITEM])
+    await write('create_item', {
+      name,
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: 'Sales Income',
+      expenseAccount: 'Legal and Professional Fees',
+      tax: null,
+    });
+  await write('create_tax_template', {
+    name: OWN_ZERO,
+    details: [{ account: 'GST-Output', rate: '0' }],
+  });
+  const opened = await openTillSession(fyo, {
+    cashier: 'Sample Cashier',
+    openingCount: [{ denomination: 50, count: 1 }],
+  });
+  n.session = opened.session;
+  t.ok(n.session, `session ${n.session} open`);
+  t.end();
+});
+
+test('unregistered: no sg part, no GST words, the close preview has no sgUncoded', async (t) => {
+  n.unregistered = await sell(
+    [
+      [ZR_ITEM, 8, 'ZR'],
+      [UNCODED, 3, null],
+    ],
+    20
+  );
+  const out = (
+    await invokeAgentTool(fyo, 'print_till_receipt', {
+      invoice: n.unregistered,
+    })
+  ).result as Any;
+  t.notOk('sg' in out.receipt, 'print_till_receipt: no sg key');
+  for (const language of LANGS) {
+    const { m, texts } = await receipt(n.unregistered, language);
+    t.notOk('sg' in m, `${language}: the model has no sg key`);
+    t.ok(texts.includes(W.uen[language]), `${language}: the UEN, as before`);
+    t.deepEqual(
+      [
+        texts.filter((x) => /GST/.test(x)),
+        marks(texts),
+        texts.includes(W.tax[language]),
+      ],
+      [[], [], false],
+      `${language}: no GST word, no mark, no tax row (no tax), as before`
+    );
+    t.ok(
+      texts.includes(`1 ${W.unit[language]} × 8.00`),
+      `${language}: the unit in words`
+    );
+  }
+  const p = await preview();
+  t.notOk('sgUncoded' in p, 'the close preview: no sgUncoded');
+  t.deepEqual(p.warnings, [], 'its warnings as before');
+  t.end();
+});
+
+test('registered: an all-SR sale: no marks, "GST 9%", the sentence directly under the total', async (t) => {
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await s.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  n.allSr = await sell(
+    [
+      [SR_ITEM, 10, 'SR', 2],
+      [SR_ITEM, 5, 'SR'],
+    ],
+    30
+  );
+  const { m } = await receipt(n.allSr);
+  t.deepEqual(
+    m.sg,
+    {
+      gstRegistrationNumber: GST_NO,
+      uen: UEN,
+      lines: [
+        { code: 'SR', rate: '9', kind: 'standard' },
+        { code: 'SR', rate: '9', kind: 'standard' },
+      ],
+      gst: [{ rate: '9', base: null, amount: '2.25' }],
+      mixed: false,
+      allStandardRated: true,
+      anyUncoded: false,
+      priceIncludesGst: true,
+    },
+    'the model: the numbers, the lines, GST 9% (no base), the flags'
+  );
+  t.equal(m.taxTotal, '2.25', 'the stored tax');
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.allSr, language);
+    t.equal(
+      after(texts, W.uen[language]),
+      W.gstRegNo,
+      `${language}: the GST registration number under the UEN`
+    );
+    t.notOk(
+      texts.some((x) => /^Tax ID/.test(x)),
+      `${language}: never "Tax ID"`
+    );
+    t.deepEqual(marks(texts), [], `${language}: no marks`);
+    t.deepEqual(
+      [after(texts, W.gstAlone), texts.includes(W.tax[language])],
+      ['2.25', false],
+      `${language}: "GST 9%" 2.25, in place of the tax row`
+    );
+    const total = texts.indexOf(W.total[language]);
+    t.deepEqual(
+      texts.slice(total, total + 4),
+      [W.total[language], '27.25', W.sentence, 'Cash'],
+      `${language}: the sentence's line directly after the total's, before the payments`
+    );
+    t.ok(
+      texts.includes(`2 ${W.unit[language]} × 10.00`),
+      `${language}: the unit in words`
+    );
+  }
+  t.end();
+});
+
+test('registered: mixed with a line with no code: marks, "GST 9% on 12.50", no sentence', async (t) => {
+  n.mixedUncoded = await sell(
+    [
+      [SR_ITEM, 12.5, 'SR'],
+      [ZR_ITEM, 8, 'ZR'],
+      [ES_ITEM, 5, 'ES33'],
+      [UNCODED, 3, null],
+      [UNCODED, 1, null],
+    ],
+    50
+  );
+  const { m } = await receipt(n.mixedUncoded);
+  const sg = m.sg!;
+  t.deepEqual(
+    [sg.lines, sg.mixed, sg.allStandardRated, sg.anyUncoded],
+    [
+      [
+        { code: 'SR', rate: '9', kind: 'standard' },
+        { code: 'ZR', rate: '0', kind: 'zero' },
+        { code: 'ES33', rate: '0', kind: 'exempt' },
+        { code: null, rate: null, kind: 'none' },
+        { code: null, rate: null, kind: 'none' },
+      ],
+      true,
+      false,
+      true,
+    ],
+    "each line's code, rate and kind; mixed, with a line with no code"
+  );
+  t.deepEqual(
+    sg.gst,
+    [{ rate: '9', base: '12.50', amount: m.taxTotal }],
+    'GST 9% with its base, the stored tax'
+  );
+  t.equal(sg.priceIncludesGst, false, 'no sentence');
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.mixedUncoded, language);
+    t.deepEqual(
+      marks(texts),
+      [W.sr, W.zr, W.es33[language], W.none[language], W.none[language]],
+      `${language}: every line marked`
+    );
+    t.deepEqual(
+      texts.slice(texts.indexOf(SR_ITEM) + 1, texts.indexOf(SR_ITEM) + 4),
+      [`1 ${W.unit[language]} × 12.50`, W.sr, '12.50'],
+      `${language}: the mark after "qty × price", the amount after it`
+    );
+    t.equal(
+      after(texts, W.gstWithBase[language]),
+      m.taxTotal,
+      `${language}: "${W.gstWithBase[language]}"`
+    );
+    t.notOk(texts.includes(W.sentence), `${language}: no sentence`);
+    t.equal(
+      after(texts, W.uen[language]),
+      W.gstRegNo,
+      `${language}: the GST registration number`
+    );
+  }
+  const tool = (
+    await invokeAgentTool(fyo, 'print_till_receipt', {
+      invoice: n.mixedUncoded,
+    })
+  ).result as Any;
+  t.deepEqual(tool.receipt.sg, sg, 'print_till_receipt: the same sg part');
+  t.end();
+});
+
+test('registered: mixed with every line coded: marks, the base, the sentence', async (t) => {
+  n.mixedCoded = await sell(
+    [
+      [SR_ITEM, 12.5, 'SR'],
+      [ZR_ITEM, 8, 'ZR'],
+      [OS_ITEM, 4, 'OS'],
+      [ES_ITEM, 2, 'ESN33'],
+    ],
+    30
+  );
+  const { m } = await receipt(n.mixedCoded);
+  t.deepEqual(
+    [
+      m.sg?.mixed,
+      m.sg?.anyUncoded,
+      m.sg?.priceIncludesGst,
+      m.sg?.gst.map((g) => g.base),
+    ],
+    [true, false, true, ['12.50']],
+    'mixed, every line coded: the sentence shows; the base'
+  );
+  t.deepEqual(
+    m.sg?.lines.map((l) => l.kind),
+    ['standard', 'zero', 'outOfScope', 'exempt'],
+    'the kinds'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.mixedCoded, language);
+    t.deepEqual(
+      marks(texts),
+      [W.sr, W.zr, W.os[language], W.esn33[language]],
+      `${language}: every line marked`
+    );
+    t.equal(
+      after(texts, W.gstWithBase[language]),
+      m.taxTotal,
+      `${language}: the base`
+    );
+    const total = texts.indexOf(W.total[language]);
+    t.equal(
+      texts[total + 2],
+      W.sentence,
+      `${language}: the sentence directly after the total`
+    );
+  }
+  t.end();
+});
+
+test('registered: no SR line: marks, no GST row (no tax), no sentence', async (t) => {
+  n.noSr = await sell(
+    [
+      [ZR_ITEM, 8, 'ZR'],
+      [ES_ITEM, 5, 'ES33'],
+    ],
+    20
+  );
+  const { m } = await receipt(n.noSr);
+  t.deepEqual(
+    [m.sg?.mixed, m.sg?.gst, m.sg?.priceIncludesGst, m.taxTotal],
+    [true, [], false, '0.00'],
+    'mixed, no GST row, no sentence, no tax'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.noSr, language);
+    t.deepEqual(
+      [
+        marks(texts),
+        texts.includes(W.sentence),
+        texts.includes(W.tax[language]),
+        texts.filter((x) => /^GST \d/.test(x)),
+      ],
+      [[W.zr, W.es33[language]], false, false, []],
+      `${language}: marks; no sentence; no tax or GST row, as a zero tax before`
+    );
+  }
+  t.end();
+});
+
+test("registered: a line on the owner's own template counts as no code: no sentence", async (t) => {
+  n.own = await sell(
+    [
+      [SR_ITEM, 12.5, 'SR'],
+      [OWN_ITEM, 3, OWN_ZERO],
+    ],
+    20
+  );
+  const { m, texts } = await receipt(n.own);
+  t.deepEqual(
+    [m.sg?.lines[1], m.sg?.anyUncoded, m.sg?.priceIncludesGst],
+    [{ code: null, rate: '0', kind: 'none' }, true, false],
+    'no code (another template), its own rate; no sentence'
+  );
+  t.deepEqual(marks(texts), [W.sr, W.none.en], 'marked "no GST code"');
+  t.ok(texts.includes(W.gstWithBase.en), 'the base');
+  t.end();
+});
+
+test('registered: a refund: the same blocks, never the sentence', async (t) => {
+  n.refund = await refund([[SR_ITEM, 12.5, 'SR']]);
+  const { m } = await receipt(n.refund);
+  t.deepEqual(
+    [
+      m.isReturn,
+      m.sg?.allStandardRated,
+      m.sg?.priceIncludesGst,
+      m.sg?.gst.length,
+    ],
+    [true, true, false, 1],
+    'a refund of an SR line: no sentence'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.refund, language);
+    t.equal(
+      after(texts, W.uen[language]),
+      W.gstRegNo,
+      `${language}: the GST registration number`
+    );
+    t.deepEqual(
+      [after(texts, W.gstAlone), texts.includes(W.sentence), marks(texts)],
+      ['-1.13', false, []],
+      `${language}: "GST 9%" −1.13; no sentence; no marks`
+    );
+  }
+  // A return of a sale with a line with no code, for the close (not counted).
+  n.uncodedRefund = await refund([[UNCODED, 3, null]]);
+  t.end();
+});
+
+test('the close preview: the items sold with no GST code, with their number of sales; returns not counted', async (t) => {
+  const p = await preview();
+  t.deepEqual(
+    p.sgUncoded,
+    [
+      { item: OWN_ITEM, sales: 1 },
+      { item: UNCODED, sales: 2 },
+    ],
+    'by name: the own-template item in 1 sale; the uncoded one in 2 (the unregistered sale and the mixed one, twice on it counted once); the return of it left out; coded lines left out'
+  );
+  t.deepEqual(p.warnings, [], 'the warnings strings unchanged');
+  t.equal(
+    (
+      (await fyo.db.getAllRaw('TillSession', {
+        fields: ['status'],
+        filters: { name: n.session },
+      })) as Any[]
+    )[0].status,
+    'open',
+    'the preview saved nothing'
+  );
+  t.end();
+});
+
+closeTestFyo(fyo, __filename);

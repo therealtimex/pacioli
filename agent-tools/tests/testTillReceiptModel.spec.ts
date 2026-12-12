@@ -277,6 +277,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     t.equal(r.session, n.session);
     t.equal(r.language, 'vi');
     t.equal(r.vatInvoiceFollows, true);
+    t.notOk('sg' in r, 'no Singapore part (#120 SG6b-1)');
     t.equal(r.grandTotal, String(grand), 'the stored grand total');
     t.deepEqual(r.coupon, { code: 'BANH15' });
     t.deepEqual(r.loyaltyRedeemed, { points: '1000', amount: '1000' });
@@ -553,6 +554,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     const r = out.receipt;
     t.equal(r.language, 'en');
     t.equal(r.vatInvoiceFollows, false);
+    t.notOk('sg' in r, 'no Singapore part (#120 SG6b-1)');
     t.equal(r.grandTotal, '2500.00');
     t.deepEqual(
       r.payments,
