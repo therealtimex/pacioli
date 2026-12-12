@@ -1,0 +1,21 @@
+{
+  "name": "PropertyUnitOwner",
+  "label": "Unit Owner",
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "party",
+      "label": "Unit owner",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true
+    },
+    {
+      "fieldname": "fromDate",
+      "label": "From",
+      "fieldtype": "Date",
+      "required": true
+    }
+  ],
+  "tableFields": ["party", "fromDate"]
+}

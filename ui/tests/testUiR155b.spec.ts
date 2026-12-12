@@ -519,7 +519,8 @@ test('ui r155b 4: the S election’s refusals in the session’s words, with the
 
 test('ui r155b 5: every new word in en, vi and pl, with the same placeholders', (t) => {
   const keys = Object.keys(words('en')).filter((k) =>
-    /^settings\.orgType\.(sElection|confirmSElection|heldWhySElection|refused\.(S_ELECTION|TYPE_CHANGED))/.test(
+    // ui r181: not the foundation's TYPE_CHANGED_THIS_YEAR_FOUNDATION.
+    /^settings\.orgType\.(sElection|confirmSElection|heldWhySElection|refused\.(S_ELECTION|TYPE_CHANGED_THIS_YEAR$))/.test(
       k
     )
   );

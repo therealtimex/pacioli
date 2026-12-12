@@ -40,7 +40,11 @@ import { amt, day, today } from '../lib/format';
 import { earlierTypeIn, typesFor } from '../lib/typeHistory';
 import { isVietnam } from '../lib/vatReturn';
 import { ApiError } from '../lib/api';
-import { hiddenChartTypeOf, typeWords } from '../lib/organizationType';
+import {
+  hiddenChartTypeOf,
+  PRIVATE_FOUNDATION,
+  typeWords,
+} from '../lib/organizationType';
 import {
   microBooksLines,
   microNeedsGroup,
@@ -95,6 +99,12 @@ const dayType = computed(() =>
     ? listType.value
     : session.companyView?.organizationType ?? null
 );
+/**
+ * ui r181 (issue 105; Product/UX 105-1 S3): on a year the company is a
+ * private foundation, the Form 990 lines say they are kept for reference
+ * (it files Form 990-PF), with what isn't covered.
+ */
+const foundationYear = computed(() => dayType.value === PRIVATE_FOUNDATION);
 /**
  * r40 (#24): the GST forms only for an India company (hidden elsewhere);
  * for one, GSTR-1 too, which is a view of its own (Gstr1Tables), not a
@@ -648,18 +658,21 @@ watch(
       <!-- tools r144b: each sentence after a space (the template's own
         whitespace between tags is dropped). -->
       <template v-for="(line, i) in microLines" :key="i"
-        >{{ ' ' }}<span data-test="forms-micro-books">{{ line }}</span></template
+        >{{ ' '
+        }}<span data-test="forms-micro-books">{{ line }}</span></template
       >
       <!-- tools r146: where the owner sets a missing group. -->
       <template v-if="isOwnerSignIn() && microNeedsGroup(microToday.data.value)"
-        >{{ ' ' }}<router-link
+        >{{ ' '
+        }}<router-link
           class="link"
           :to="{ name: 'settings', query: { focus: 'tax-group' } }"
           data-test="forms-micro-settings"
           >{{ t('books.micro.setGroup') }}</router-link
         ></template
       >
-      {{ ' ' }}<router-link
+      {{ ' '
+      }}<router-link
         v-if="hidden !== 'micro' || !!microToday.data.value?.books.length"
         class="link"
         :to="
@@ -679,8 +692,13 @@ watch(
     </Alert>
     <!-- Product/UX r149 recheck S3 2: the earlier type's forms, by period. -->
     <p v-if="earlierType" class="text-sm" data-test="forms-earlier-type">
-      {{ t('forms.earlierTypeLine', { to: earlierType.to, type: earlierType.type })
-      }}{{ ' ' }}<router-link
+      {{
+        t('forms.earlierTypeLine', {
+          to: earlierType.to,
+          type: earlierType.type,
+        })
+      }}{{ ' '
+      }}<router-link
         class="link"
         :to="{
           name: 'statutory-forms',
@@ -689,7 +707,10 @@ watch(
         data-test="forms-earlier-type-link"
         @click="earlierFollowed = true"
         >{{
-          t('forms.earlierTypeLink', { from: earlierType.from, to: earlierType.to })
+          t('forms.earlierTypeLink', {
+            from: earlierType.from,
+            to: earlierType.to,
+          })
         }}</router-link
       >
     </p>
@@ -701,11 +722,7 @@ watch(
         :to="{ name: 'accounting-books', query: periodQuery }"
         data-test="forms-books-link"
         >{{
-          t(
-            dayType === 'tt99'
-              ? 'forms.booksLink.tt99'
-              : 'forms.booksLink'
-          )
+          t(dayType === 'tt99' ? 'forms.booksLink.tt99' : 'forms.booksLink')
         }}</router-link
       >
     </p>
@@ -717,7 +734,9 @@ watch(
     />
 
     <div
-      v-if="list.data.value && (hidden ? hidden === 'micro' && forms.length : true)"
+      v-if="
+        list.data.value && (hidden ? hidden === 'micro' && forms.length : true)
+      "
       class="flex flex-wrap items-end gap-4"
     >
       <div class="space-y-1 min-w-0 max-w-full">
@@ -777,7 +796,14 @@ watch(
         :file-name="formFileName('csv')"
       />
       <Button
-        v-if="chosen && !isGstr1 && canPdf && !tt132Form && !printWaits && !interimOff"
+        v-if="
+          chosen &&
+          !isGstr1 &&
+          canPdf &&
+          !tt132Form &&
+          !printWaits &&
+          !interimOff
+        "
         variant="outline"
         size="sm"
         :loading="pdfBusy"
@@ -815,7 +841,9 @@ watch(
       >
     </div>
     <Alert v-if="interimOff" tone="info" data-test="form-interim-off">{{
-      t('forms.interim.choosePeriod', { form: chosen ? interimFormName(chosen) : '' })
+      t('forms.interim.choosePeriod', {
+        form: chosen ? interimFormName(chosen) : '',
+      })
     }}</Alert>
     <Alert v-if="otherType" tone="info" data-test="forms-other-type">{{
       otherTypeText(otherType)
@@ -851,6 +879,17 @@ watch(
             </p>
           </details>
         </template>
+      </Alert>
+
+      <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
+           year: these Form 990 lines are for reference; it files 990-PF. -->
+      <Alert
+        v-if="foundationYear && form.data.value.form.id.startsWith('US-990-')"
+        tone="info"
+        data-test="form-foundation-990"
+      >
+        <p>{{ t('forms.foundation990Lines') }}</p>
+        <p class="mt-1">{{ t('orgType.foundationNotCovered') }}</p>
       </Alert>
 
       <!-- core2 r135 (issue 110): the interim period read, and where the

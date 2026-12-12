@@ -243,6 +243,13 @@ const salesFields = {
         "#16: loyalty points to redeem on this invoice (the customer's program and balance; get_customer_loyalty). Their value comes off the grand total and is debited to the program's expense account. Sales invoices only.",
     })
   ),
+  propertyUnit: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "#104 P3a: a homeowners' association's unit this invoice bills (list_property_units). The party must be its unit owner on the invoice date: else UNIT_OWNER_MISMATCH, or UNIT_NO_OWNER before its first owner (on party / propertyUnit).",
+    })
+  ),
 };
 
 const purchaseFields = {
@@ -310,6 +317,8 @@ export interface InvoiceContent {
   priceList?: string;
   /** #15: coupon codes (sales only). */
   coupons?: string[];
+  /** #104 P3a: the unit a sales invoice bills (an association's). */
+  propertyUnit?: string;
   /** #15: what the core's pricing rules did, read by checkInvoice. */
   pricing?: PricingRead;
   /** #16: loyalty points to redeem (sales invoices). */
@@ -351,6 +360,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     coupons: input.coupons as string[] | undefined,
     redeemLoyaltyPoints: input.redeemLoyaltyPoints as number | undefined,
     gstExport: input.gstExport as InvoiceContent['gstExport'],
+    propertyUnit: input.propertyUnit as string | undefined,
   };
 }
 
@@ -913,6 +923,10 @@ export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
 
 export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   await doc.set('party', input.party);
+  // #104 P3a: the unit billed; its owner is checked at save (the core's).
+  if (doc.fieldMap.propertyUnit && input.propertyUnit !== undefined) {
+    await doc.set('propertyUnit', input.propertyUnit || null);
+  }
   // #52: as resolved by validateContent (null: not an export).
   if (doc.fieldMap.gstExport && input.gstExport !== undefined) {
     await doc.set('gstExport', input.gstExport === 'none' ? null : input.gstExport);
@@ -1206,6 +1220,14 @@ const updateInput = s.object({
         "#16: loyalty points to redeem on this invoice (the customer's program and balance; get_customer_loyalty). Their value comes off the grand total and is debited to the program's expense account. Sales invoices only.",
     })
   ),
+  // #104 P3a (core-verify r106 S4-1): the unit a sales invoice bills.
+  propertyUnit: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "#104 P3a, a homeowners' association's sales invoice only: the unit it bills (list_property_units). Omitted: the draft keeps its unit; \"\" clears it. The party must be the unit's owner on the invoice date (UNIT_OWNER_MISMATCH, UNIT_NO_OWNER). Changing it after approval makes the approval stale.",
+    })
+  ),
 });
 
 export const updateDraftInvoice: WriteTool = {
@@ -1232,6 +1254,13 @@ export const updateDraftInvoice: WriteTool = {
         'name',
         `${input.name} is a credit note against ${String(doc.returnAgainst)}; it cannot be changed with update_draft_invoice. Create another credit note with create_draft_credit_note instead.`,
         'BUSINESS_RULE_VIOLATION'
+      );
+    }
+
+    if (input.propertyUnit !== undefined && !doc.fieldMap.propertyUnit) {
+      throw fieldError(
+        'propertyUnit',
+        `${schemaName} ${input.name} has no unit: a unit is billed on a homeowners' association's sales invoice. Leave propertyUnit out.`
       );
     }
 

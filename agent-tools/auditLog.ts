@@ -53,7 +53,11 @@ export type ConfigAuditKind =
   | 'DonorLetterRecorded'
   // #90: donor restrictions.
   | 'DonorRestrictionAdded'
-  | 'DonorRestrictionChanged';
+  | 'DonorRestrictionChanged'
+  // #104 P3a: a homeowners' association's units and settings.
+  | 'PropertyUnitAdded'
+  | 'UnitOwnerRecorded'
+  | 'HoaSettingsChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

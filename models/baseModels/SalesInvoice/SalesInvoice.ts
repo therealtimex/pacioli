@@ -20,9 +20,20 @@ import { Doc } from 'fyo/model/doc';
 import { isStoredSubmitted } from '../Invoice/addressSnapshot';
 import { assertLoyaltyRedemptionCovered } from 'models/helpers';
 import { storedCalendarDate, toCalendarDate } from 'utils/dates';
+import { assertUnitOwner } from 'models/hoa/invoiceUnit';
 
 export class SalesInvoice extends Invoice {
   items?: SalesInvoiceItem[];
+
+  /**
+   * Pacioli (#104 P3a): an invoice naming a unit bills the unit owner on
+   * its date (Product/UX words-104 W5), so the unit's ledger and the
+   * party's never disagree. A return keeps its invoice's party.
+   */
+  async validate() {
+    await super.validate();
+    await assertUnitOwner(this);
+  }
 
   async buildPosting() {
     const exchangeRate = this.exchangeRate ?? 1;

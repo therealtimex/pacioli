@@ -1,0 +1,24 @@
+{
+  "name": "HoaSettings",
+  "label": "Association",
+  "isSingle": true,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "associationKind",
+      "label": "Kind of association",
+      "fieldtype": "Select",
+      "description": "Pacioli (#104 P3a): Form 1120-H Item A. Sets how the Form 1120-H preview measures the 85% homes test: a condominium counts its units' area used as homes; a residential association counts its lots zoned residential. No default.",
+      "options": [
+        {
+          "value": "condominium",
+          "label": "Condominium management association"
+        },
+        {
+          "value": "residential",
+          "label": "Residential real estate management association"
+        }
+      ]
+    }
+  ]
+}
