@@ -8,7 +8,8 @@
  * - `empty`: EmptyState: what is empty (the `empty` slot), what to do
  *   (`empty-description`) and an action (`empty-action`);
  * - `error`: a danger Alert with what failed, in the person's words
- *   (`error`; never a code), and Try again, which emits `retry`;
+ *   (`error`; never a code), and Try again, which emits `retry`. Without
+ *   `error` it says plainly that it didn't load and nothing changed;
  * - `ready`: the default slot.
  *
  * When loading ends, one polite line says so ("Loaded"), once: it is
@@ -61,7 +62,7 @@ watch(
         :label="t('app.loading')"
       />
       <Alert v-else-if="state === 'error'" tone="error">
-        <p>{{ error }}</p>
+        <p>{{ error || t('state.failed') }}</p>
         <Button
           class="ui-state-retry"
           variant="outline"

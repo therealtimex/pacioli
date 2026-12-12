@@ -975,6 +975,7 @@ export default language({
     'pager.range': '{first}–{last} of {total}',
     'pager.shown': 'Showing {first}–{last}',
     'state.loaded': 'Loaded',
+    'state.failed': 'This didn’t load. Nothing was changed.',
     'nav.bank': 'Bank',
     'nav.vat': 'VAT lists',
     'nav.activity': 'Agent activity',
