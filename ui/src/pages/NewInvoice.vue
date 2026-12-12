@@ -55,6 +55,7 @@ import {
   restrictionOptions,
 } from '../lib/restrictions';
 import { taxesForSide } from '../lib/vatReturn';
+import { isSingapore, sgGstLabel } from '../lib/sgGst';
 
 const props = defineProps<{ side: InvoiceSide }>();
 /** ui r184 (issue 104 P6): an association's purchase line names its component. */
@@ -90,6 +91,9 @@ const taxes = computed(() =>
     session.companyView?.country
   )
 );
+// issue 120 SG4: a Singapore GST code reads "SR - Standard-rated supplies (9%)".
+const taxLabel = (name: string) =>
+  isSingapore(session.companyView?.country) ? sgGstLabel(name, t) : name;
 const subtotal = computed(() => invoiceSubtotal(form.value));
 /** Receivable (sales) or payable (purchase) leaf accounts, to suggest. */
 const accountChoices = computed(() => {
@@ -437,7 +441,9 @@ function startAnother() {
                 data-test="inv-tax"
               >
                 <option value="">{{ t('draft.noTax') }}</option>
-                <option v-for="x in taxes" :key="x" :value="x">{{ x }}</option>
+                <option v-for="x in taxes" :key="x" :value="x">{{
+                  taxLabel(x)
+                }}</option>
               </Select>
               <FieldError
                 v-if="issueAt(`items[${i}].tax`)"
