@@ -124,6 +124,7 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import { getInvestmentValues } from './tools/investmentValues';
+import { draftFairValueAdjustmentTool } from './tools/fairValueAdjustment';
 import { getGrant, getGrants } from './tools/grants';
 import { getForm990pfDistribution } from './tools/us990pfDistribution';
 import { getForm990pfSummary } from './tools/us990pfSummary';
@@ -595,6 +596,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     draftGrantTool,
     draftGrantPaymentTool,
     draftGrantReductionTool,
+    // #105 105-3b: a private foundation's fair value adjustment, drafted.
+    draftFairValueAdjustmentTool,
     // #102 part 1: the Form 1120 summary (preview).
     getForm1120Summary,
     // #101 part 2: the Form 1120-S summary and K-1s (preview).
