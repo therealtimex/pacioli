@@ -83,6 +83,7 @@ import {
   setAssociationKind,
 } from './associationSettings';
 import { withdrawUnitOwner } from './tools/hoaUnits';
+import { lateFeeRuleInput, setLateFeeRule } from './tools/hoaDelinquency';
 import {
   einvoicePreview,
   einvoiceSettings,
@@ -1078,6 +1079,9 @@ const settingsSpec = s.object({
       'Settings, Association: "condominium" (Condominium management association) or "residential" (Residential real estate management association).'
     )
   ),
+  // #104 P4 (task d104): an association's late-fee rule, the owner's;
+  // refused off the association chart (NOT_AN_ASSOCIATION).
+  lateFeeRule: s.optional(lateFeeRuleInput),
   // #120 SG5: a Singapore company's UEN and GST registration number, the
   // owner's to set. A value that doesn't look like one is saved with a
   // warning (plan Q7 (a)).
@@ -2173,6 +2177,7 @@ async function handleDrafting(
     input.einvoice === undefined &&
     input.investmentValuation === undefined &&
     input.associationKind === undefined &&
+    input.lateFeeRule === undefined &&
     input.form1120hCount === undefined &&
     input.form990pfFigure === undefined &&
     input.sgIdentifiers === undefined &&
@@ -2180,7 +2185,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, form1120hCount, form990pfFigure, sgIdentifiers or annualFiling',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers or annualFiling',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2355,6 +2360,11 @@ async function handleDrafting(
       input.associationKind === undefined
         ? null
         : await setAssociationKind(fyo, input.associationKind, who);
+    // #104 P4 (task d104): the owner's late-fee rule (set_late_fee_rule).
+    const lateFee =
+      input.lateFeeRule === undefined
+        ? null
+        : await setLateFeeRule(fyo, input.lateFeeRule, who);
     // #104 P5b: after the type and the kind (an association in the year;
     // verifier-2 r188: one POST may set the kind and record a choice).
     const count =
@@ -2438,6 +2448,7 @@ async function handleDrafting(
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
       ...(kind ? { associationKindRequest: kind } : {}),
+      ...(lateFee ? { lateFeeRuleRequest: lateFee } : {}),
       ...(sgIds ? { sgIdentifiersRequest: sgIds } : {}),
       ...(filing ? { annualFilingRequest: filing } : {}),
       changed: Boolean(
@@ -2491,6 +2502,7 @@ async function handleDrafting(
         // agent r208 (verifier r154 S4-1): an einvoice-only POST too.
         einvoice?.actionId ??
         kind?.actionId ??
+        lateFee?.actionId ??
         valuation?.actionId ??
         count?.actionId ??
         figure?.actionId ??
@@ -2518,6 +2530,7 @@ async function handleDrafting(
         payrollCode?.actionId,
         einvoice?.actionId,
         kind?.actionId,
+        lateFee?.actionId,
         valuation?.actionId,
         count?.actionId,
         figure?.actionId,

@@ -708,6 +708,10 @@ test('core r138 (#104 P6): the units, a unit ledger and the kind over HTTP', asy
     {
       associationKind: 'condominium',
       associationKindLabel: 'Condominium management association',
+      // #104 P4 (task d104): the late-fee rule, none yet, and W8's note.
+      lateFeeRule: null,
+      lateFeeNote:
+        "This is your association's own rule. Your governing documents and your state's law may limit late fees; check them before you set it.",
     },
     'GET /api/approvals/settings: association'
   );

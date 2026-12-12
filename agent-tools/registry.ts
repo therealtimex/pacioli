@@ -244,6 +244,10 @@ import {
   redraftAssessmentPeriodTool,
 } from './tools/hoaAssessments';
 import {
+  draftLateFeesTool,
+  listDelinquentUnitsTool,
+} from './tools/hoaDelinquency';
+import {
   createCostCenterTool,
   createProjectTool,
   listDimensionsTool,
@@ -428,6 +432,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listAssessmentSchedulesTool,
     draftDueAssessmentsTool,
     redraftAssessmentPeriodTool,
+    // #104 P4: delinquency and late fees.
+    listDelinquentUnitsTool,
+    draftLateFeesTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,

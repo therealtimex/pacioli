@@ -30,6 +30,7 @@ import { addDays, moneyToString } from '../money';
 import type { Money } from 'pesa';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import { unitStatementAnswer } from './hoaDelinquency';
 
 const UNIT = ModelNameEnum.PropertyUnit;
 const SETTINGS = ModelNameEnum.HoaSettings;
@@ -569,18 +570,39 @@ export const listPropertyUnitsTool: ReadTool = {
 
 const ledgerInput = s.object({
   unit: s.string({ max: 140, description: 'The unit.' }),
+  // #104 P4 (task d104): the unit's statement, #45's.
+  fromDate: s.optional(
+    s.date(
+      "#104 P4: the statement's first day; the opening balance is the day before. Default: the unit's first invoice."
+    )
+  ),
+  toDate: s.optional(
+    s.date(
+      "#104 P4: the statement's last day; the closing balance and the ageing are as at it. Default today."
+    )
+  ),
+  format: s.optional(
+    s.enum(
+      ['json', 'csv'] as const,
+      '#104 P4: "csv" adds `csv`, the statement as #45\'s CSV (get_party_statement).'
+    )
+  ),
 });
 
 export const getUnitLedgerTool: ReadTool = {
   name: 'get_unit_ledger',
   kind: 'read',
   description:
-    "#104 P3a: a unit's ledger: each posted invoice naming it (and each credit note against one), with the unit owner billed, billed, paid and outstanding; after a sale, both unit owners' rows, each with that owner's dates (unitOwnerFrom, unitOwnerUntil). `tie`: for each receivable account these invoices post to, all units' outstanding plus invoices naming no unit, less receipts not yet applied, equals the account's balance (`ties`). As the figures stand now.",
+    "#104 P3a: a unit's ledger: each posted invoice naming it (and each credit note against one), with the unit owner billed, billed, paid and outstanding; after a sale, both unit owners' rows, each with that owner's dates (unitOwnerFrom, unitOwnerUntil). `tie`: for each receivable account these invoices post to, all units' outstanding plus invoices naming no unit, less receipts not yet applied, equals the account's balance (`ties`). As the figures stand now. #104 P4: with fromDate, toDate or format, also `statement`: #45's statement of the unit (get_party_statement's shape, party = the unit): the opening balance, each invoice, credit note, the part of each payment that settles the unit's invoices and journal lines naming them, with a running balance, the closing balance and the ageing as at toDate; format csv adds `csv`, #45's CSV.",
   input: ledgerInput,
   async run(
     ctx,
     input: InferShape<typeof ledgerInput.shape>
-  ): Promise<UnitLedgerAnswer> {
+  ): Promise<
+    // #104 P4: with fromDate, toDate or format, #45's statement of the
+    // unit (and csv); the view (GET unit-ledger) gives neither.
+    UnitLedgerAnswer & { statement?: unknown; csv?: string }
+  > {
     const { fyo } = ctx;
     await assertAssociation(fyo);
     const unit = input.unit.trim();
@@ -662,6 +684,9 @@ export const getUnitLedgerTool: ReadTool = {
       })),
       outstanding: moneyToString(outstanding),
       tie,
+      ...(input.fromDate || input.toDate || input.format
+        ? await unitStatementAnswer(fyo, unit, input, today())
+        : {}),
     };
   },
 };
