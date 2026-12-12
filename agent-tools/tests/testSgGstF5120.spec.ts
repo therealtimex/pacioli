@@ -1,0 +1,652 @@
+/**
+ * #120 SG7: get_gst_f5_return, Singapore's GST F5 return as a preview
+ * (agent-tools/tools/sgGstF5.ts), on a synthetic Singapore company on its
+ * own chart, for 2026-Q2.
+ *
+ * Sales:
+ * - SR 1000 (GST 90, ten at 100) and SR 33.33 (GST 3.00); ZR 500; ES33 200
+ *   and ESN33 100.50 on one invoice; OS 70;
+ * - SR 50 and a line of 20 with no GST code on one invoice;
+ * - 10 on the owner's own 0% template with a name that isn't an IRAS code;
+ * - a credit note against the SR 1000 sale, one returned: SR −100 (GST −9),
+ *   dated in June.
+ * Purchases: TX 600 (GST 54); ZP 300; EP 40, OP 30 and NR 20 on one invoice.
+ * Left out: an SR 400 sale submitted then cancelled; an SR 800 sale dated
+ * 2026-07-01.
+ * Journal entries: Dr the bank 12.34 / Cr GST-Output 12.34 (in Box 6, named
+ * in the tie); Dr GST-Output 50 / Cr the bank 50 (a payment to IRAS: a
+ * settlement, left out of Box 6 and listed).
+ *
+ * Expected: Box 1 983 (983.33), 2 500, 3 301 (300.50), 4 1784, 5 900,
+ * 6 100.84 (the SR GST 88.50 and the 12.34 entry), 7 54.00, 8 46.84,
+ * 13 1884 (1883.83).
+ *
+ * All names, numbers and figures are made up (shared rule 9).
+ */
+import { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { ModelNameEnum } from 'models/types';
+import { resolveSetupWizardOptions } from 'server/core';
+import { offeredCountries } from 'server/companySetup';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { GST_F5_PREVIEW_NOTE } from '../tools/sgGstF5';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const SG_CHART = 'Singapore - Chart of Accounts';
+const fyo: Fyo = getTestFyo();
+const who = { agentId: 'sg-gst-f5-120', reason: 'SG7 test (synthetic)' };
+let seq = 0;
+const k = (s: string) => `sg-gst-f5-120-${s}-${++seq}`;
+
+const CUSTOMER = 'Sample Customer Pte. Ltd.';
+const SUPPLIER = 'Sample Supplier Pte. Ltd.';
+const ITEM = 'Sample Consulting (synthetic)';
+const BANK = 'Sample Bank';
+const OWN_ZERO = 'Zero (owner’s own, synthetic)';
+/** A made-up number in the GST registration number's shape. */
+const GST_NO = 'M91234567X';
+
+const names: Record<string, string> = {};
+
+async function write(tool: string, input: Record<string, unknown>) {
+  return (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: k(tool),
+      ...who,
+      ...input,
+    })
+  ).result as Any;
+}
+
+const f5 = async (input: Record<string, unknown>, on: Fyo = fyo) =>
+  (await invokeAgentTool(on, 'get_gst_f5_return', input)).result as Any;
+
+async function refusal(input: Record<string, unknown>) {
+  try {
+    await f5(input);
+  } catch (err) {
+    if (err instanceof AgentToolError) return err;
+    throw err;
+  }
+  throw new Error('get_gst_f5_return unexpectedly answered');
+}
+
+/** A line: [rate, code, quantity]. */
+type Line = [number, string, number?];
+
+async function invoice(
+  kind: 'sales' | 'purchase',
+  date: string,
+  lines: Line[]
+): Promise<Invoice> {
+  const sales = kind === 'sales';
+  const doc = fyo.doc.getNewDoc(
+    sales ? ModelNameEnum.SalesInvoice : ModelNameEnum.PurchaseInvoice,
+    {
+      party: sales ? CUSTOMER : SUPPLIER,
+      date: parseCalendarDate(date),
+      items: lines.map(([rate, tax, quantity]) => ({
+        item: ITEM,
+        rate: fyo.pesa(rate),
+        quantity: quantity ?? 1,
+        tax,
+      })),
+    } as DocValueMap
+  ) as Invoice;
+  await doc.runFormulas();
+  await doc.sync();
+  await doc.submit();
+  return doc;
+}
+
+async function journal(date: string, rows: [string, number, number][]) {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(date),
+    accounts: rows.map(([account, debit, credit]) => ({
+      account,
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+    })),
+  } as DocValueMap);
+  await doc.sync();
+  await doc.submit();
+  return doc.name as string;
+}
+
+/** The boxes as { box: value } and { box: exact }. */
+const values = (r: Any): Record<number, string> =>
+  Object.fromEntries(r.boxes.map((b: Any) => [b.box, b.value]));
+const exacts = (r: Any): Record<number, string> =>
+  Object.fromEntries(
+    r.boxes.filter((b: Any) => 'exact' in b).map((b: Any) => [b.box, b.exact])
+  );
+const issuesOf = (r: Any, code: string) =>
+  (r.issues as Any[]).filter((i) => i.code === code);
+
+test('setup: a Singapore company on its own chart, GST-registered, with a customer, a supplier, an item and an owner’s own 0% template', async (t) => {
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'Singapore',
+    companyName: 'Sample Trading Pte. Ltd.',
+    bankName: BANK,
+    fiscalYearStart: '2026-01-01',
+    fiscalYearEnd: '2026-12-31',
+  });
+  t.equal(options.chartOfAccounts, SG_CHART);
+  await setupInstance(':memory:', options, fyo);
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await s.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  await write('create_party', { name: CUSTOMER, role: 'Customer' });
+  await write('create_party', { name: SUPPLIER, role: 'Supplier' });
+  await write('create_item', {
+    name: ITEM,
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: 'Sales Income',
+    expenseAccount: 'Legal and Professional Fees',
+    tax: null,
+  });
+  await write('create_tax_template', {
+    name: OWN_ZERO,
+    details: [{ account: 'GST-Output', rate: '0' }],
+  });
+  t.equal(
+    await fyo.getValue(ModelNameEnum.Account, BANK, 'accountType'),
+    'Bank',
+    'the bank account setup made'
+  );
+  t.end();
+});
+
+test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two journal entries posted', async (t) => {
+  // April
+  const big = await invoice('sales', '2026-04-06', [[100, 'SR', 10]]);
+  names.big = big.name!;
+  names.odd = (await invoice('sales', '2026-04-13', [[33.33, 'SR']])).name!;
+  await invoice('sales', '2026-04-20', [[500, 'ZR']]);
+  names.tx = (await invoice('purchase', '2026-04-08', [[600, 'TX']])).name!;
+  // Q1's GST paid to IRAS: a settlement.
+  names.paid = await journal('2026-04-30', [
+    ['GST-Output', 50, 0],
+    [BANK, 0, 50],
+  ]);
+  // May
+  await invoice('sales', '2026-05-04', [
+    [200, 'ES33'],
+    [100.5, 'ESN33'],
+  ]);
+  await invoice('sales', '2026-05-11', [[70, 'OS']]);
+  names.mixed = (
+    await invoice('sales', '2026-05-18', [
+      [50, 'SR'],
+      [20, ''],
+    ])
+  ).name!;
+  names.own = (await invoice('sales', '2026-05-25', [[10, OWN_ZERO]])).name!;
+  await invoice('purchase', '2026-05-06', [[300, 'ZP']]);
+  await invoice('purchase', '2026-05-27', [
+    [40, 'EP'],
+    [30, 'OP'],
+    [20, 'NR'],
+  ]);
+  const cancelled = await invoice('sales', '2026-05-15', [[400, 'SR']]);
+  await cancelled.cancel();
+  names.cancelled = cancelled.name!;
+  names.stray = await journal('2026-05-29', [
+    [BANK, 12.34, 0],
+    ['GST-Output', 0, 12.34],
+  ]);
+  // June: the credit note, one of the ten returned.
+  const note = (await big.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2026-06-15'));
+  await (note.items as Doc[])[0].set('quantity', -1);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  names.note = note.name!;
+  t.equal(
+    note.grandTotal?.float.toFixed(2),
+    '-109.00',
+    'the credit note: −100 and −9 GST'
+  );
+  // July
+  await invoice('sales', '2026-07-01', [[800, 'SR']]);
+  t.equal(
+    await fyo.getValue(
+      ModelNameEnum.SalesInvoice,
+      names.cancelled,
+      'cancelled'
+    ),
+    true,
+    'the SR 400 sale is cancelled'
+  );
+  t.end();
+});
+
+test('2026-Q2: each box, rounded to the dollar with the cents beside, Boxes 6 to 8 to the cent', async (t) => {
+  const r = await f5({ period: '2026-Q2' });
+  t.deepEqual(
+    [r.preview, r.note, r.form, r.period, r.fromDate, r.toDate, r.currency],
+    [
+      GST_F5_PREVIEW_NOTE,
+      GST_F5_PREVIEW_NOTE,
+      'GST F5',
+      '2026-Q2',
+      '2026-04-01',
+      '2026-06-30',
+      'SGD',
+    ],
+    'the preview sentence, the form and the quarter'
+  );
+  t.equal(
+    GST_F5_PREVIEW_NOTE,
+    'Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return.'
+  );
+  t.deepEqual(
+    values(r),
+    {
+      1: '983',
+      2: '500',
+      3: '301',
+      4: '1784',
+      5: '900',
+      6: '100.84',
+      7: '54.00',
+      8: '46.84',
+      13: '1884',
+    },
+    'the boxes'
+  );
+  t.deepEqual(
+    exacts(r),
+    {
+      1: '983.33',
+      2: '500.00',
+      3: '300.50',
+      4: '1783.83',
+      5: '900.00',
+      13: '1883.83',
+    },
+    'the exact cents beside the whole-dollar boxes'
+  );
+  t.deepEqual(
+    r.boxes.map((b: Any) => b.box),
+    [1, 2, 3, 4, 5, 6, 7, 8, 13],
+    'in box order'
+  );
+  const b13 = r.boxes.find((b: Any) => b.box === 13);
+  t.deepEqual(
+    [b13.preview, b13.closingEntriesLeftOut],
+    [true, []],
+    'Box 13 is marked preview'
+  );
+  t.ok(
+    String(r.source.read).startsWith(
+      'From a summary of IRAS\'s "Completing GST returns (F5/F8)" page, to confirm'
+    ),
+    'the source says it was read through a summary, to confirm'
+  );
+  t.end();
+});
+
+test('2026-Q2: byCode, every code on its side, the ones not reported included', async (t) => {
+  const r = await f5({ period: '2026-Q2' });
+  const row = (c: Any) => `${c.code} ${c.box} ${c.invoices} ${c.base} ${c.gst}`;
+  t.deepEqual(
+    r.byCode.sales.map(row),
+    [
+      'SR 1 4 983.33 88.50',
+      'ZR 2 1 500.00 0.00',
+      'ES33 3 1 200.00 0.00',
+      'ESN33 3 1 100.50 0.00',
+      'OS null 1 70.00 0.00',
+    ],
+    'sales: SR on four invoices (the credit note negative); the cancelled and July sales left out'
+  );
+  t.deepEqual(
+    r.byCode.purchases.map(row),
+    [
+      'TX 5 1 600.00 54.00',
+      'ZP 5 1 300.00 0.00',
+      'EP null 1 40.00 0.00',
+      'OP null 1 30.00 0.00',
+      'NR null 1 20.00 0.00',
+    ],
+    'purchases'
+  );
+  t.end();
+});
+
+test('2026-Q2: the settlement is left out of Box 6 and listed; the other entry stays and is named in the tie', async (t) => {
+  const r = await f5({ period: '2026-Q2' });
+  t.deepEqual(
+    r.settlements,
+    [
+      {
+        schemaName: 'JournalEntry',
+        name: names.paid,
+        date: '2026-04-30',
+        kind: 'payment',
+        amount: '50.00',
+        gstOutputDebited: '50.00',
+        gstInputCredited: '0.00',
+      },
+    ],
+    'Dr GST-Output 50 / Cr the bank: a payment to IRAS'
+  );
+  t.deepEqual(
+    [
+      r.tie.ties,
+      r.tie.output.ledger,
+      r.tie.output.fromLines,
+      r.tie.output.difference,
+    ],
+    [false, '100.84', '88.50', '12.34'],
+    'Box 6 against the SR lines’ GST'
+  );
+  t.deepEqual(
+    r.tie.output.entries,
+    [
+      {
+        schemaName: 'JournalEntry',
+        name: names.stray,
+        onAccount: '12.34',
+        fromLines: '0.00',
+        difference: '12.34',
+      },
+    ],
+    'the 12.34 entry named, and only it'
+  );
+  t.deepEqual(
+    [
+      r.tie.input.ledger,
+      r.tie.input.fromLines,
+      r.tie.input.difference,
+      r.tie.input.entries,
+    ],
+    ['54.00', '54.00', '0.00', []],
+    'Box 7 ties to the TX lines'
+  );
+  const [differs] = issuesOf(r, 'GST_LEDGER_DIFFERS');
+  t.deepEqual(
+    differs?.entries,
+    [{ schemaName: 'JournalEntry', name: names.stray }],
+    'GST_LEDGER_DIFFERS names the entry'
+  );
+  t.ok(
+    String(differs?.message).includes(`JournalEntry ${names.stray} (12.34)`),
+    'and its difference, in words'
+  );
+  t.end();
+});
+
+test('2026-Q2: the line issues, and the boxes the books don’t tell', async (t) => {
+  const r = await f5({ period: '2026-Q2' });
+  const none = issuesOf(r, 'LINE_WITHOUT_GST_CODE');
+  t.deepEqual(
+    none.map((i: Any) => [
+      i.schemaName,
+      i.name,
+      i.date,
+      i.line,
+      i.tax,
+      i.amount,
+    ]),
+    [['SalesInvoice', names.mixed, '2026-05-18', 2, null, '20.00']],
+    'the line of 20 with no GST code'
+  );
+  t.equal(
+    none[0]?.message,
+    `Sale ${names.mixed}, line 2 (20.00) has no GST code. It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue): give the line its code (for example OS for a sale outside the scope of GST).`
+  );
+  const other = issuesOf(r, 'LINE_NOT_SG_GST_CODE');
+  t.deepEqual(
+    other.map((i: Any) => [i.schemaName, i.name, i.line, i.tax, i.amount]),
+    [['SalesInvoice', names.own, 1, OWN_ZERO, '10.00']],
+    'the line on the owner’s own 0% template'
+  );
+  t.ok(
+    String(other[0]?.message).includes(
+      "which isn't one of the IRAS codes for sales (SR, ZR, ES33, ESN33, OS)"
+    ),
+    'its message names the codes'
+  );
+  t.deepEqual(
+    issuesOf(r, 'BOX_13_NEGATIVE'),
+    [],
+    'Box 13 is not negative for the quarter'
+  );
+  t.deepEqual(
+    issuesOf(r, 'GST_ACCOUNT_MISSING'),
+    [],
+    'both accounts are on the chart'
+  );
+  t.deepEqual(
+    r.notFilled.map((n: Any) => n.box),
+    [9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21],
+    'Boxes 9 to 12 and 14 to 21 are not filled'
+  );
+  t.ok(
+    r.notFilled.every((n: Any) => n.label && n.why),
+    'each with its label and why'
+  );
+  t.end();
+});
+
+test('2026-08: an offset and a refund are settlements too; entries against anything but bank or cash stay in Boxes 6 and 7', async (t) => {
+  const offset = await journal('2026-08-10', [
+    ['GST-Output', 20, 0],
+    ['GST-Input', 0, 20],
+  ]);
+  const refund = await journal('2026-08-20', [
+    [BANK, 15, 0],
+    ['GST-Input', 0, 15],
+  ]);
+  const claimed = await journal('2026-08-25', [
+    ['GST-Input', 5, 0],
+    ['General Expenses', 0, 5],
+  ]);
+  const partly = await journal('2026-08-28', [
+    ['GST-Output', 10, 0],
+    [BANK, 0, 6],
+    ['Other Income', 0, 4],
+  ]);
+  const r = await f5({ period: '2026-08' });
+  t.deepEqual(
+    r.settlements.map((x: Any) => [
+      x.name,
+      x.date,
+      x.kind,
+      x.amount,
+      x.gstOutputDebited,
+      x.gstInputCredited,
+    ]),
+    [
+      [offset, '2026-08-10', 'offset', '20.00', '20.00', '20.00'],
+      [refund, '2026-08-20', 'refund', '15.00', '0.00', '15.00'],
+    ],
+    'GST-Output against GST-Input: the offset; GST-Input against the bank: a refund from IRAS'
+  );
+  t.deepEqual(
+    [values(r)[6], values(r)[7], values(r)[8], values(r)[13]],
+    ['-10.00', '5.00', '-15.00', '4'],
+    'the entry with an income row stays in Box 6, the one against an expense in Box 7'
+  );
+  t.deepEqual(
+    [
+      r.tie.output.entries.map((e: Any) => [e.name, e.difference]),
+      r.tie.input.entries.map((e: Any) => [e.name, e.difference]),
+    ],
+    [[[partly, '-10.00']], [[claimed, '5.00']]],
+    'each named in the tie'
+  );
+  t.end();
+});
+
+test('fromDate and toDate answer the same as the quarter', async (t) => {
+  const quarter = await f5({ period: '2026-Q2' });
+  const dates = await f5({ fromDate: '2026-04-01', toDate: '2026-06-30' });
+  t.equal(dates.period, null, 'no period named');
+  t.deepEqual({ ...dates, period: '2026-Q2' }, quarter, 'otherwise the same');
+  t.end();
+});
+
+test('June alone: the credit note makes Box 13 negative, which is an issue', async (t) => {
+  const r = await f5({ period: '2026-06' });
+  t.deepEqual(
+    [values(r)[1], exacts(r)[1], values(r)[6], values(r)[13], exacts(r)[13]],
+    ['-100', '-100.00', '-9.00', '-100', '-100.00'],
+    'Box 1, 6 and 13 are the credit note’s'
+  );
+  const [negative] = issuesOf(r, 'BOX_13_NEGATIVE');
+  t.deepEqual(
+    [negative?.value, negative?.exact],
+    ['-100', '-100.00'],
+    'BOX_13_NEGATIVE'
+  );
+  t.equal(
+    negative?.message,
+    "Box 13 (revenue) is -100 for this period: the income accounts went down more than up, for example because credit notes exceed sales. IRAS doesn't accept a negative revenue figure, so the accountant must look at it and say what to enter."
+  );
+  t.end();
+});
+
+test('refused: a period before 2024, in the owner’s words', async (t) => {
+  const err = await refusal({ period: '2023-Q4' });
+  t.deepEqual(
+    [err.code, err.details?.reason, err.details?.field, err.details?.preview],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'GST_F5_PERIOD_BEFORE_2024',
+      'period',
+      GST_F5_PREVIEW_NOTE,
+    ],
+    '2023-Q4'
+  );
+  t.equal(
+    err.message,
+    "The period starts on 2023-10-01, before 1 January 2024. GST was 8% in 2023 and 7% before that, and Pacioli has read IRAS's rules only from 2024 (9%), so it doesn't prepare an F5 for this period. Choose a period from 2024-01 on, or ask the accountant for periods before 2024."
+  );
+  const dates = await refusal({ fromDate: '2023-12-01', toDate: '2024-02-29' });
+  t.deepEqual(
+    [dates.details?.reason, dates.details?.field],
+    ['GST_F5_PERIOD_BEFORE_2024', 'fromDate'],
+    'a span starting in 2023, on fromDate'
+  );
+  t.ok(await f5({ period: '2024-01' }), '2024-01 answers');
+  t.end();
+});
+
+test('refused: a company outside Singapore', async (t) => {
+  const settings = fyo.singles.SystemSettings!;
+  const country = settings.countryCode;
+  // The schema map is frozen; the country is changed in memory only.
+  settings.countryCode = 'us';
+  try {
+    const err = await refusal({ period: '2026-Q2' });
+    t.deepEqual(
+      [err.code, err.details?.reason, err.details?.field, err.details?.preview],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'GST_F5_NOT_SINGAPORE',
+        'period',
+        GST_F5_PREVIEW_NOTE,
+      ]
+    );
+    t.equal(
+      err.message,
+      "The GST F5 return is Singapore's, and this company isn't set up as a Singapore company, so Pacioli doesn't prepare one for it. Nothing was read. Open a Singapore company's books to see its GST F5."
+    );
+  } finally {
+    settings.countryCode = country;
+  }
+  t.ok(await f5({ period: '2026-Q2' }), 'Singapore again: answers');
+  t.end();
+});
+
+test('the input: exactly one of period, or fromDate and toDate', async (t) => {
+  const cases: [Record<string, unknown>, string][] = [
+    [{}, 'period'],
+    [
+      { period: '2026-Q2', fromDate: '2026-04-01', toDate: '2026-06-30' },
+      'period',
+    ],
+    [{ period: '2026-Q5' }, 'period'],
+    [{ period: '2026-13' }, 'period'],
+    [{ fromDate: '2026-04-01' }, 'toDate'],
+    [{ toDate: '2026-06-30' }, 'fromDate'],
+    [{ fromDate: '2026-06-30', toDate: '2026-04-01' }, 'toDate'],
+  ];
+  for (const [input, field] of cases) {
+    const err = await refusal(input);
+    t.deepEqual(
+      [err.code, err.details?.field],
+      ['VALIDATION_ERROR', field],
+      `${JSON.stringify(input)}: ${field}`
+    );
+  }
+  t.end();
+});
+
+test('a Singapore company on the standard chart: zeros, and an issue naming each missing account', async (t) => {
+  const other = getTestFyo();
+  const sg = offeredCountries().find((c) => c.name === 'Singapore');
+  const standard = sg?.charts.find((c) => c !== SG_CHART) as string;
+  // Closed whatever happens, so a failure fails instead of hanging.
+  try {
+    const options = await resolveSetupWizardOptions(other, {
+      country: 'Singapore',
+      companyName: 'Sample Holdings Pte. Ltd.',
+      bankName: BANK,
+      chartOfAccounts: standard,
+    });
+    await setupInstance(':memory:', options, other);
+    const r = await f5({ period: '2026-Q2' }, other);
+    t.deepEqual(
+      values(r),
+      {
+        1: '0',
+        2: '0',
+        3: '0',
+        4: '0',
+        5: '0',
+        6: '0.00',
+        7: '0.00',
+        8: '0.00',
+        13: '0',
+      },
+      `${standard}: every box 0`
+    );
+    t.deepEqual(
+      issuesOf(r, 'GST_ACCOUNT_MISSING').map((i: Any) => [i.account, i.box]),
+      [
+        ['GST-Output', 6],
+        ['GST-Input', 7],
+      ],
+      'each missing account named'
+    );
+    t.equal(
+      issuesOf(r, 'GST_ACCOUNT_MISSING')[0]?.message,
+      "This company's chart has no GST-Output account, where Pacioli reads Box 6 (output tax, the GST on sales) from, so Box 6 is 0. Singapore's chart has it. If the company posts that GST to another account, ask the accountant for Box 6."
+    );
+  } catch (err) {
+    t.fail(`${standard}: ${String(err)}`);
+  } finally {
+    await other.close();
+  }
+  t.end();
+});
+
+test('close the company', async (t) => {
+  await fyo.close();
+  t.end();
+});
