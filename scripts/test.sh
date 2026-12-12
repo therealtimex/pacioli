@@ -167,7 +167,7 @@
 # testValues105 (#105-3a, a private foundation's month-end investment values, tools r186).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=440
+MIN_SPEC_FILES=441
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

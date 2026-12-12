@@ -255,10 +255,20 @@ export function t(key: string, params: Record<string, string | number> = {}) {
  * net assets); every other key, and every other company, reads the key.
  */
 export function packKey(key: string): string {
-  if (session.companyView?.reportingPack !== 'us-nonprofit') return key;
-  const own = `np.${key}`;
+  const prefix = PACK_PREFIX[session.companyView?.reportingPack ?? ''];
+  if (!prefix) return key;
+  const own = `${prefix}${key}`;
   return own in TABLES.en ? own : key;
 }
+/**
+ * The packs with their own words: #89 the nonprofit's `np.*`; ui r184
+ * (issue 104 P6) a homeowners' association's `hoa.*` (its line's project is
+ * the reserve's "Component", Product/UX words-104 P2).
+ */
+const PACK_PREFIX: Record<string, string> = {
+  'us-nonprofit': 'np.',
+  'us-hoa': 'hoa.',
+};
 
 /** A count with its noun, pluralised for the language: tn('count.batch', 2). */
 export function tn(

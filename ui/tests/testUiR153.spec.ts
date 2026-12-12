@@ -21,6 +21,7 @@ import * as download from '../src/lib/download';
 import * as focusHeading from '../src/lib/focusHeading';
 import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
+import { amt } from '../src/lib/format';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -2193,6 +2194,72 @@ test('ui r171: a pending year start naming its out-of-date result: r170’s “c
   );
   t.end();
 });
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui r184 1 (${lang}, #104 P2, core2 r178): a fund transfer’s approval says what it does: the amount, from which fund to which, nothing spent; the other way round the same; none without fundTransfer`, async (t) => {
+    const T = (k: string, p?: Any) => translate(lang, k, p);
+    const lower = (s: string) =>
+      lang === 'en' ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+    const cases: [string, Any, string | null][] = [
+      [
+        'into the reserve, with the decimal',
+        {
+          from: 'Operating fund',
+          to: 'Reserve fund',
+          amount: '20,000.00',
+          amountValue: '20000.00',
+          sentence: 'x',
+        },
+        null,
+      ],
+      [
+        'back to operating, the server’s amount only',
+        {
+          from: 'Reserve fund',
+          to: 'Operating fund',
+          amount: '5,000.00',
+          sentence: 'x',
+        },
+        '5,000.00',
+      ],
+      ['not a transfer', null, null],
+    ];
+    for (const [what, fundTransfer, raw] of cases) {
+      const row = single(fundTransfer ? { fundTransfer } : {});
+      const { api } = fakeApi({ approval: () => row });
+      const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
+      try {
+        for (let i = 0; i < 20 && !m.byTest('approve').length; i++)
+          await settle(2);
+        const card = m.one('fund-transfer-card');
+        if (!fundTransfer) {
+          t.notOk(card, `${what}: no card`);
+          continue;
+        }
+        t.deepEqual(
+          [
+            flatText(within(card, 'fund-transfer-words')[0] ?? null),
+            flatText(card).startsWith(T('fundTransfer.title')),
+          ],
+          [
+            T('fundTransfer.moves', {
+              amount: raw ?? amt(fundTransfer.amountValue, 'USD'),
+              from: lower(fundTransfer.from),
+              to: lower(fundTransfer.to),
+            })
+              .replace(/\s+/g, ' ')
+              .trim(),
+            true,
+          ],
+          `${what}: the card’s words`
+        );
+      } finally {
+        m.unmount();
+      }
+    }
+    t.end();
+  });
+}
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, sharedSession);
