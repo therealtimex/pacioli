@@ -375,7 +375,8 @@ async function partVIIIOf(
     return {
       line: l.code,
       label: l.label.en,
-      amount: l.amounts.current,
+      // v121: only an interim form's figure can be null (indeterminate).
+      amount: l.amounts.current!,
       note: l.note,
       ...(src.source.kind === 'none' ? { none: src.source.reason } : {}),
       ...(src.memo ? { memo: true as const } : {}),

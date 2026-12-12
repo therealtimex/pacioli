@@ -3120,6 +3120,14 @@ export default language({
       'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a zestawienie obrotów i sald się bilansuje.',
     'close.notReady':
       'Okres {from} – {to} nie jest gotowy do zamknięcia. Otwarte: {count}.',
+    // v121 (issue 124): what the period's statements leave out, apart from ready.
+    'close.leftOut.higher':
+      '{form} pomija konto {account}, {amount} w tym okresie, więc zysk jest o {amount} wyższy niż przychody minus koszty w księgach i nie zgodzi się z kapitałem własnym w {position}. Rozlicz lub zamknij konto {account}, zanim oprzesz się na zysku.',
+    'close.leftOut.lower':
+      '{form} pomija konto {account}, {amount} w tym okresie, więc zysk jest o {amount} niższy niż przychody minus koszty w księgach i nie zgodzi się z kapitałem własnym w {position}. Rozlicz lub zamknij konto {account}, zanim oprzesz się na zysku.',
+    'close.leftOut.position':
+      '{form} pomija konto {account}, saldo {amount} na dzień {date}, więc jego sumy go nie obejmują. Rozlicz lub przenieś saldo, zanim oprzesz się na sprawozdaniu.',
+    'close.leftOut.unread': 'Nie udało się odczytać {form} za ten okres: {message}',
     'close.item.drafts': 'Niezaksięgowane szkice: {count}',
     'close.item.drafts.ok': 'Brak niezaksięgowanych szkiców.',
     'close.item.approvals': 'Otwarte zatwierdzenia: {count}',
@@ -3382,6 +3390,8 @@ export default language({
     'forms.interim.period.H1': "Pierwsze półrocze",
     'forms.interim.choosePeriod': "{form} to sprawozdanie śródroczne, za jeden kwartał roku obrotowego (także czwarty) lub za jego pierwsze półrocze. Wybierz jeden z okresów powyżej.",
     'forms.interim.reads': "Sprawozdanie śródroczne za {period}: {from} – {to}.",
+    // v121 (issue 121): an opening inside the quarter that brings in the year's income and expense as one sum.
+    'forms.interim.indeterminate': "Księgi zaczynają się {date} wpisem otwarcia, który wprowadza tegoroczne przychody i koszty do tego dnia jedną kwotą, więc Pacioli nie wie, ile z tego przypada na {period}. Kwoty za ten okres na tych kontach i sumy z nich liczone są pominięte (—), zamiast pokazane błędnie; dane od początku roku są pełne. Aby je mieć, wprowadź przychody i koszty do końca poprzedniego kwartału jako wpis otwarcia z datą {from}, a resztę jako wpisy z datami w tym okresie.",
     // core2 r136 (Product/UX r135 S4): the period mid-sentence.
     'forms.interim.periodIn.Q1': 'I kwartał',
     'forms.interim.periodIn.Q2': 'II kwartał',
