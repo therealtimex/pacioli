@@ -912,6 +912,9 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
       '/api/approvals/donor-letter',
       '/api/approvals/donor-restrictions',
       '/api/approvals/period-lock',
+      // core r138 (#104 P6): an association's units, the owner's
+      // (testHoaUnits104, testCredentials95).
+      '/api/approvals/property-units',
       '/api/approvals/request',
       '/api/approvals/settings',
     ],

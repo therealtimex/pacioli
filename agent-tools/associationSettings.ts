@@ -1,0 +1,72 @@
+/**
+ * core r138 (#104 P6, the lead's routes-104-p6 item 5): a homeowners' or
+ * condo association's kind (Form 1120-H Item A) in GET/POST
+ * /api/approvals/settings, the owner's, beside update_hoa_settings (the
+ * agent's). GET gives `association` only for an association; POST
+ * `associationKind` sets it and records the owner's action
+ * (set_association_kind), in the settings route's one transaction.
+ */
+import type { Fyo } from 'fyo';
+import { AgentToolError } from './errors';
+import { recordApproverAction } from './selfApproval';
+import { associationKindOf, KIND_LABELS } from './tools/hoaUnits';
+import { reportingPack, US_HOA } from 'models/statements/packWords';
+
+const SETTINGS = 'HoaSettings';
+
+export type AssociationKind = keyof typeof KIND_LABELS;
+
+export interface AssociationSettings {
+  /** Form 1120-H Item A; null until the owner chooses. */
+  associationKind: AssociationKind | null;
+  associationKindLabel: string | null;
+}
+
+export interface AssociationKindResult extends AssociationSettings {
+  changed: boolean;
+  /** The owner's ApproverAction; null when nothing changed. */
+  actionId: string | null;
+}
+
+const settingsOf = (kind: AssociationKind | null): AssociationSettings => ({
+  associationKind: kind,
+  associationKindLabel: kind ? KIND_LABELS[kind] : null,
+});
+
+/** GET settings: `association` for an association, nothing otherwise. */
+export async function associationSettings(
+  fyo: Fyo
+): Promise<{ association?: AssociationSettings }> {
+  if ((await reportingPack(fyo)) !== US_HOA) return {};
+  return { association: settingsOf(await associationKindOf(fyo)) };
+}
+
+/** POST settings `associationKind`: the owner's. */
+export async function setAssociationKind(
+  fyo: Fyo,
+  kind: AssociationKind,
+  by: { approverId: string; approverKind: string; reason: string }
+): Promise<AssociationKindResult> {
+  if ((await reportingPack(fyo)) !== US_HOA)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      "The kind of association is for a homeowners' or condo association's books; this company isn't one (Settings, Type of organization).",
+      { reason: 'NOT_AN_ASSOCIATION', field: 'associationKind' }
+    );
+  const before = await associationKindOf(fyo);
+  if (before === kind)
+    return { ...settingsOf(kind), changed: false, actionId: null };
+  const doc = await fyo.doc.getDoc(SETTINGS);
+  await doc.setAndSync('associationKind', kind);
+  const actionId = await recordApproverAction(fyo, {
+    action: 'set_association_kind',
+    approverId: by.approverId,
+    approverKind: by.approverKind as 'human' | 'delegate',
+    reason: by.reason,
+    detail: {
+      before: { associationKind: before },
+      after: { associationKind: kind },
+    },
+  });
+  return { ...settingsOf(kind), changed: true, actionId };
+}

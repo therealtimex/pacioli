@@ -31,6 +31,14 @@
  *                                         bring back), approverId,
  *                                         approverKind, reason } (recorded;
  *                                         posts nothing)
+ *   POST /api/approvals/property-units  core r138 (#104 P6), owner only:
+ *                                       { action: create, name, share?,
+ *                                         area?, residential?, unitOwner?:
+ *                                         { party, fromDate } } or
+ *                                       { action: owner, unit, party,
+ *                                         fromDate }, with approverId,
+ *                                         approverKind, reason (audited;
+ *                                         posts nothing)
  *   POST /api/approvals/donor-letter    #91 { party, year, approverId,
  *                                         approverKind, reason }: the letter
  *                                         PDF, recorded as produced
@@ -67,6 +75,10 @@
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
 import { ownerPartyList } from './ownerPartyList';
+import {
+  associationSettings,
+  setAssociationKind,
+} from './associationSettings';
 import {
   einvoicePreview,
   einvoiceSettings,
@@ -424,6 +436,84 @@ async function handleDonorRestrictionWrite(
   };
 }
 
+/* core r138 (#104 P6, routes-104-p6 item 3): an association's units and
+ * unit owners from the Settings page, the owner's (authorizeOwner), as the
+ * donor restrictions are: { action: "create", name, share?, area?,
+ * residential?, unitOwner? } is create_property_unit; { action: "owner",
+ * unit, party, fromDate } is record_unit_owner. Audited by the tools
+ * themselves (PropertyUnitAdded, UnitOwnerRecorded), the owner as the
+ * agentId's person; posts nothing. The list is GET /api/view/property-units
+ * (not /api/view/units: those are units of measure). */
+export const PROPERTY_UNITS_ID = 'property-units';
+
+const propertyUnitCreateSpec = s.object({
+  action: s.enum(['create'] as const),
+  name: s.string({ max: 140 }),
+  share: s.optional(s.string({ max: 12 })),
+  area: s.optional(s.string({ max: 14 })),
+  residential: s.optional(s.boolean('Used as a home. Default true.')),
+  unitOwner: s.optional(
+    s.object({
+      party: s.string({ max: 200 }),
+      fromDate: s.date('The first unit owner from this date.'),
+    })
+  ),
+  ...approverWho,
+});
+
+const propertyUnitOwnerSpec = s.object({
+  action: s.enum(['owner'] as const),
+  unit: s.string({ max: 140 }),
+  party: s.string({ max: 200 }),
+  fromDate: s.date('The new unit owner from this date.'),
+  ...approverWho,
+});
+
+async function handlePropertyUnitWrite(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${PROPERTY_UNITS_ID}/${request.action} does not exist; POST /api/approvals/${PROPERTY_UNITS_ID}`
+    );
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${PROPERTY_UNITS_ID}; the list is GET /api/view/property-units`
+    );
+  }
+  const body = (request.body ?? {}) as Record<string, unknown>;
+  const create = body.action === 'create';
+  const { action: _action, approverId, approverKind, reason, ...fields } =
+    create
+      ? parse<InferShape<typeof propertyUnitCreateSpec.shape>>(
+          propertyUnitCreateSpec,
+          body
+        )
+      : parse<InferShape<typeof propertyUnitOwnerSpec.shape>>(
+          propertyUnitOwnerSpec,
+          body
+        );
+  // invokeAgentTool takes the write queue itself.
+  const out = await invokeAgentTool(
+    fyo,
+    create ? 'create_property_unit' : 'record_unit_owner',
+    {
+      idempotencyKey: approverKey(PROPERTY_UNITS_ID),
+      agentId: `${approverKind}:${approverId}`,
+      reason,
+      ...fields,
+    }
+  );
+  return {
+    status: 200,
+    payload: { success: true, ...(out.result as Record<string, unknown>) },
+  };
+}
+
 async function handleDonorWrite(
   fyo: Fyo,
   request: ApprovalsRequest
@@ -743,6 +833,14 @@ const settingsSpec = s.object({
         s.nullable(s.string({ max: 7 }), 'The series (ký hiệu) without its year, such as CTAA (typed with its year, C27TAA, it is stored as CTAA). null clears it.')
       ),
     })
+  ),
+  // core r138 (#104 P6): an association's kind (Form 1120-H Item A), the
+  // owner's; refused off the association chart (NOT_AN_ASSOCIATION).
+  associationKind: s.optional(
+    s.enum(
+      ['condominium', 'residential'] as const,
+      'Settings, Association: "condominium" (Condominium management association) or "residential" (Residential real estate management association).'
+    )
   ),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
@@ -1164,6 +1262,11 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'donor-restrictions',
   // core2 r182 (#104 P6): an association's board reads its reserve.
   'reserve-components',
+  // core r138 (#104 P6): and its funds, units and unit ledgers. GET only;
+  // POST /api/approvals/property-units stays the owner's.
+  'funds',
+  'property-units',
+  'unit-ledger',
   // #114 round 3 (lead answer to tools r132): where each e-invoice stands.
   // Read-only, and never the provider's account. preview_einvoice (the
   // request as it would be sent) stays the agent's and the owner's.
@@ -1464,7 +1567,8 @@ export async function handleApprovalsRequest(
       (request.action === 'settings' ||
         request.id === PERIOD_LOCK_ID ||
         request.id === CARD_CLEARING_ID ||
-        request.id === DONOR_RESTRICTIONS_ID)
+        request.id === DONOR_RESTRICTIONS_ID ||
+        request.id === PROPERTY_UNITS_ID)
     ) {
       authorizeOwner(request.headers, route);
     }
@@ -1503,6 +1607,10 @@ export async function handleApprovalsRequest(
 
     if (request.id === DONOR_RESTRICTIONS_ID) {
       return await handleDonorRestrictionWrite(fyo, request);
+    }
+
+    if (request.id === PROPERTY_UNITS_ID) {
+      return await handlePropertyUnitWrite(fyo, request);
     }
 
     if (
@@ -1754,6 +1862,8 @@ async function handleDrafting(
           ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
           // #114 (agent r205): null outside Vietnam.
           einvoice: await einvoiceSettings(fyo),
+          // core r138 (#104 P6): only for an association.
+          ...(await associationSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -1792,11 +1902,12 @@ async function handleDrafting(
     input.sCorpOpeningAAA === undefined &&
     input.shareholderPayrollCode === undefined &&
     input.einvoice === undefined &&
-    input.investmentValuation === undefined
+    input.investmentValuation === undefined &&
+    input.associationKind === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice or investmentValuation',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation or associationKind',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1931,6 +2042,11 @@ async function handleDrafting(
             ...input.investmentValuation,
             ...who,
           });
+    // core r138 (#104 P6): the owner's association kind.
+    const kind =
+      input.associationKind === undefined
+        ? null
+        : await setAssociationKind(fyo, input.associationKind, who);
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1946,6 +2062,8 @@ async function handleDrafting(
         ...(await sCorpFiguresSettings(fyo, await companyToday(fyo))),
         // #114 (agent r205): null outside Vietnam.
         einvoice: await einvoiceSettings(fyo),
+        // core r138 (#104 P6): only for an association.
+        ...(await associationSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -1970,6 +2088,7 @@ async function handleDrafting(
       ...(openingAAA ? { sCorpOpeningAAARequest: openingAAA } : {}),
       ...(payrollCode ? { shareholderPayrollCodeRequest: payrollCode } : {}),
       ...(einvoice ? { einvoiceRequest: einvoice } : {}),
+      ...(kind ? { associationKindRequest: kind } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -1985,7 +2104,8 @@ async function handleDrafting(
           partnersWithdrawn?.changed ||
           openingAAA?.changed ||
           payrollCode?.changed ||
-          einvoice?.changed
+          einvoice?.changed ||
+          kind?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2005,6 +2125,7 @@ async function handleDrafting(
         payrollCode?.actionId ??
         // agent r208 (verifier r154 S4-1): an einvoice-only POST too.
         einvoice?.actionId ??
+        kind?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2022,6 +2143,7 @@ async function handleDrafting(
         openingAAA?.actionId,
         payrollCode?.actionId,
         einvoice?.actionId,
+        kind?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

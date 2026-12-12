@@ -27,12 +27,12 @@ import { ReadTool, WriteTool } from '../types';
 const UNIT = ModelNameEnum.PropertyUnit;
 const SETTINGS = ModelNameEnum.HoaSettings;
 
-const KIND_LABELS = {
+export const KIND_LABELS = {
   condominium: 'Condominium management association',
   residential: 'Residential real estate management association',
 } as const;
 
-async function assertAssociation(fyo: Fyo) {
+export async function assertAssociation(fyo: Fyo) {
   if ((await reportingPack(fyo)) !== US_HOA)
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
@@ -50,6 +50,43 @@ export interface PropertyUnitView {
   unitOwners: { party: string; fromDate: string }[];
   /** The unit owner on the date asked (list_property_units `date`). */
   unitOwner: string | null;
+}
+
+/** core r138 (#104 P6): list_property_units' answer, GET /api/view/property-units. */
+export interface PropertyUnitsAnswer {
+  date: string;
+  associationKind: 'condominium' | 'residential' | null;
+  associationKindLabel: string | null;
+  units: PropertyUnitView[];
+  sharesTotal: string;
+}
+
+/** core r138 (#104 P6): get_unit_ledger's answer, GET /api/view/unit-ledger. */
+export interface UnitLedgerViewLine {
+  invoice: string;
+  date: string;
+  unitOwner: string;
+  unitOwnerFrom: string | null;
+  unitOwnerUntil: string | null;
+  returnAgainst: string | null;
+  billed: string;
+  paid: string;
+  outstanding: string;
+}
+export interface UnitLedgerTieView {
+  words: string;
+  account: string;
+  unitsOutstanding: string;
+  noUnitOutstanding: string;
+  unappliedReceipts: string;
+  balance: string;
+  ties: boolean;
+}
+export interface UnitLedgerAnswer {
+  unit: string;
+  lines: UnitLedgerViewLine[];
+  outstanding: string;
+  tie: UnitLedgerTieView[];
 }
 
 async function unitView(
@@ -343,7 +380,10 @@ export const listPropertyUnitsTool: ReadTool = {
   description:
     "#104 P3a: a homeowners' association's units by name, each with its share (%), area (sq ft), residential, its unit owners from their dates, and `unitOwner` on `date`. `sharesTotal` adds the shares of the units listed. `associationKind` is Settings, Association, Kind of association (null until chosen).",
   input: listInput,
-  async run(ctx, input: InferShape<typeof listInput.shape>) {
+  async run(
+    ctx,
+    input: InferShape<typeof listInput.shape>
+  ): Promise<PropertyUnitsAnswer> {
     const { fyo } = ctx;
     await assertAssociation(fyo);
     const date = input.date ?? today();
@@ -381,7 +421,10 @@ export const getUnitLedgerTool: ReadTool = {
   description:
     "#104 P3a: a unit's ledger: each posted invoice naming it (and each credit note against one), with the unit owner billed, billed, paid and outstanding; after a sale, both unit owners' rows, each with that owner's dates (unitOwnerFrom, unitOwnerUntil). `tie`: for each receivable account these invoices post to, all units' outstanding plus invoices naming no unit, less receipts not yet applied, equals the account's balance (`ties`). As the figures stand now.",
   input: ledgerInput,
-  async run(ctx, input: InferShape<typeof ledgerInput.shape>) {
+  async run(
+    ctx,
+    input: InferShape<typeof ledgerInput.shape>
+  ): Promise<UnitLedgerAnswer> {
     const { fyo } = ctx;
     await assertAssociation(fyo);
     const unit = input.unit.trim();
@@ -417,7 +460,7 @@ export const getUnitLedgerTool: ReadTool = {
         ).map((r) => r.account)
       ),
     ].sort();
-    const tie = [];
+    const tie: UnitLedgerTieView[] = [];
     for (const a of accounts) {
       const t = await receivableTie(fyo, a);
       const words = `Units' outstanding ${grouped(
@@ -455,7 +498,7 @@ export const getUnitLedgerTool: ReadTool = {
   },
 };
 
-async function associationKindOf(
+export async function associationKindOf(
   fyo: Fyo
 ): Promise<keyof typeof KIND_LABELS | null> {
   const v = (await fyo.getValue(SETTINGS, 'associationKind')) as

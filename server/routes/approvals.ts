@@ -61,6 +61,10 @@ export function register(router: Router) {
   router.post('/api/approvals/donor-restrictions', (ctx) =>
     respond(ctx, 'donor-restrictions')
   );
+  // core r138 (#104 P6): an association's units and unit owners, the owner's.
+  router.post('/api/approvals/property-units', (ctx) =>
+    respond(ctx, 'property-units')
+  );
   router.post('/api/approvals/contribution-value', (ctx) =>
     respond(ctx, 'contribution-value')
   );
