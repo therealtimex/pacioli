@@ -16,6 +16,27 @@
  *
  * Only the ten codes are read; any other template name is left alone, as
  * is every invoice of a company in another country.
+ *
+ * SG4b (lead, 12-12): a discount that would leave GST on more than the
+ * discounted price. IRAS counts a supply "at net discounted price if
+ * discount is given" ("Completing GST returns (F5/F8)", Box 1), but the
+ * invoice taxes the line before an invoice-level discount, and the whole
+ * line when the discount comes after tax (Invoice.getTaxItems). So a
+ * Singapore company's invoice is refused with:
+ *
+ * - `SG_INVOICE_DISCOUNT_BEFORE_TAX`: an invoice-level discount (a percent
+ *   or an amount) before tax, as Vietnam's VN_INVOICE_DISCOUNT_BEFORE_TAX;
+ * - `SG_DISCOUNT_AFTER_TAX`: the discount after tax, with any discount, the
+ *   invoice's or a line's.
+ *
+ * A line's discount before tax is the way out: GST is on the discounted
+ * line. Only with discounting on (AccountingSettings.enableDiscounting),
+ * as the invoice ignores the discount fields otherwise. Not checked where
+ * Vietnam's rule isn't: a submitted invoice or a quote (validateVietnamTaxes
+ * returns first), and a return that completes its invoice. Read-only:
+ * nothing in getTaxItems or posting changes. Spreading an invoice-level
+ * discount over the lines' GST is a later core change for every country;
+ * this refusal can be lifted then.
  */
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
@@ -29,6 +50,7 @@ import {
   SgGstSide,
 } from 'regional/sg';
 import type { Invoice } from './Invoice';
+import { InvoiceTaxError } from './vietnamInvoice';
 
 export type SgGstRefusalCode = 'SG_GST_CODE_OTHER_SIDE' | 'SG_GST_NOT_REGISTERED';
 
@@ -92,6 +114,74 @@ export async function sgGstRefusal(doc: Invoice): Promise<SgGstError | null> {
     );
   }
   return null;
+}
+
+export type SgDiscountRefusalCode =
+  | 'SG_INVOICE_DISCOUNT_BEFORE_TAX'
+  | 'SG_DISCOUNT_AFTER_TAX';
+
+/** A Money or a number, not zero. */
+function nonZero(v: unknown): boolean {
+  if (v && typeof (v as { isZero?: unknown }).isZero === 'function') {
+    return !(v as { isZero(): boolean }).isZero();
+  }
+  return Number(v ?? 0) !== 0;
+}
+
+/** A line's own discount: an amount, or a percent. Read from the fields. */
+function lineHasDiscount(item: {
+  setItemDiscountAmount?: boolean;
+  itemDiscountAmount?: unknown;
+  itemDiscountPercent?: unknown;
+}): boolean {
+  return item.setItemDiscountAmount
+    ? nonZero(item.itemDiscountAmount)
+    : nonZero(item.itemDiscountPercent);
+}
+
+/**
+ * SG4b: a Singapore company's invoice whose discount would leave GST on
+ * more than the discounted price, or null. Called after sgGstRefusal, in
+ * validateVietnamTaxes, which skips submitted invoices and quotes.
+ */
+export async function sgDiscountRefusal(
+  doc: Invoice
+): Promise<InvoiceTaxError | null> {
+  if (!isSingaporeCompany(doc.fyo) || !doc.enableDiscounting) return null;
+  const invoiceLevel = doc.hasInvoiceLevelDiscount();
+  let code: SgDiscountRefusalCode | null = null;
+  if (doc.discountAfterTax) {
+    if (invoiceLevel || (doc.items ?? []).some(lineHasDiscount)) {
+      code = 'SG_DISCOUNT_AFTER_TAX';
+    }
+  } else if (invoiceLevel) {
+    code = 'SG_INVOICE_DISCOUNT_BEFORE_TAX';
+  }
+  if (!code) return null;
+  if (doc.isReturn && (await doc.getReturnCompletion())) return null;
+
+  // A draft not yet saved has only fyo's temporary name: leave it out.
+  const lead = (words: string) =>
+    doc.inserted && doc.name
+      ? `${doc.name}: ${words}`
+      : `${words[0].toUpperCase()}${words.slice(1)}`;
+  if (code === 'SG_DISCOUNT_AFTER_TAX') {
+    return new InvoiceTaxError(
+      'SG_DISCOUNT_AFTER_TAX',
+      lead(`a discount after tax isn't supported for a Singapore `) +
+        `company. GST would be charged on the price before the discount, ` +
+        `and IRAS counts a supply at its discounted price. Turn off the ` +
+        `discount after tax and give the discount on the lines. Nothing ` +
+        `was saved.`
+    );
+  }
+  return new InvoiceTaxError(
+    'SG_INVOICE_DISCOUNT_BEFORE_TAX',
+    lead(`an invoice-level discount isn't supported for a Singapore `) +
+      `company. GST would be charged on the price before the discount, and ` +
+      `IRAS counts a supply at its discounted price. Give the discount on ` +
+      `the lines instead. Nothing was saved.`
+  );
 }
 
 /**
