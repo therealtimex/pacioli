@@ -332,6 +332,7 @@ test('a receipt, a credit note and a cancelled purchase invoice', async (t) => {
   );
 
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',

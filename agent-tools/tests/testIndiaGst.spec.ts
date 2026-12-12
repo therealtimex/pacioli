@@ -126,6 +126,7 @@ const note = async (
 ) =>
   (
     await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType,
       invoice,
       date,

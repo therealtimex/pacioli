@@ -137,7 +137,7 @@ async function posted(date: string): Promise<string> {
 }
 async function creditNote(invoice: string, date: string): Promise<string> {
   return (
-    await run('create_draft_credit_note', { invoiceType: SI, invoice, date })
+    await run('create_draft_credit_note', { returnReason: 'Goods returned (test)', invoiceType: SI, invoice, date })
   ).name as string;
 }
 async function setSettings(values: Record<string, unknown>) {

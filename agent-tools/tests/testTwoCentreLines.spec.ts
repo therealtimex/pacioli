@@ -187,6 +187,7 @@ test('a sale and a purchase of one item on two centres: drafted, approved, poste
 
 test('credit notes count per line: West returned leaves East; a second note for West refused', async (t) => {
   const both = await refused('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: n.si,
     date: '2026-03-05',
@@ -199,6 +200,7 @@ test('credit notes count per line: West returned leaves East; a second note for 
   );
 
   const west = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: n.si,
     date: '2026-03-05',
@@ -213,6 +215,7 @@ test('credit notes count per line: West returned leaves East; a second note for 
   t.deepEqual(await byCentre(west.name, 'Sales'), { 'TC West': 300 }, 'posted: West credited, East untouched');
 
   const again = await refused('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: n.si,
     date: '2026-03-06',
@@ -225,6 +228,7 @@ test('credit notes count per line: West returned leaves East; a second note for 
   );
 
   const east = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: n.si,
     date: '2026-03-06',
@@ -236,6 +240,7 @@ test('credit notes count per line: West returned leaves East; a second note for 
     "East's 2 are all still returnable: the note completes the return"
   );
   const whole = await refused('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: n.si,
     date: '2026-03-06',
