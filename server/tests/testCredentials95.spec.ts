@@ -370,6 +370,8 @@ const VIEWER_ALLOWED = new Set([
     'fct-return',
     'gst-register',
     'gstr-1',
+    // #120 SG7.
+    'gst-f5',
     'bank',
     'bank/lines',
     // #74 (agent r203c, the lead's decision): read as bank-lines is.

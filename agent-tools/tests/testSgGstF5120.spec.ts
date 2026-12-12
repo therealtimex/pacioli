@@ -21,6 +21,8 @@
  * 6 100.84 (the SR GST 88.50 and the 12.34 entry), 7 54.00, 8 46.84,
  * 13 1884 (1883.83).
  *
+ * The view gst-f5 answers the same as the tool.
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -34,9 +36,10 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
-import { AgentToolError } from '../errors';
+import { AgentToolError, httpStatusFor } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { GST_F5_PREVIEW_NOTE } from '../tools/sgGstF5';
+import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -593,6 +596,71 @@ test('the input: exactly one of period, or fromDate and toDate', async (t) => {
       ['VALIDATION_ERROR', field],
       `${JSON.stringify(input)}: ${field}`
     );
+  }
+  t.end();
+});
+
+test('the view gst-f5 answers the same as the tool, refusals in the tool’s envelope', async (t) => {
+  const token = 'test-approver-token-sg-gst-f5-120-0123456';
+  const saved = process.env.PACIOLI_APPROVER_TOKEN;
+  // Set when this file's tests run, not at import: tape loads every spec
+  // file into one process first.
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  const view = async (query: Record<string, string>) =>
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'gst-f5',
+        params: {},
+        query,
+        headers: { authorization: `Bearer ${token}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+  try {
+    const quarter = await view({ period: '2026-Q2' });
+    t.deepEqual(
+      [quarter.status, quarter.payload.success, quarter.payload.gstF5Return],
+      [200, true, await f5({ period: '2026-Q2' })],
+      'period: { gstF5Return } is the tool’s answer'
+    );
+    const dates = { fromDate: '2026-04-01', toDate: '2026-06-30' };
+    t.deepEqual(
+      (await view(dates)).payload.gstF5Return,
+      await f5(dates),
+      'fromDate and toDate too'
+    );
+    const early = await view({ period: '2023-Q4' });
+    t.deepEqual(
+      [
+        early.status,
+        early.payload.code,
+        early.payload.details?.reason,
+        early.payload.error,
+      ],
+      [
+        httpStatusFor('BUSINESS_RULE_VIOLATION'),
+        'BUSINESS_RULE_VIOLATION',
+        'GST_F5_PERIOD_BEFORE_2024',
+        (await refusal({ period: '2023-Q4' })).message,
+      ],
+      'a refusal: the tool’s envelope, its reason and words'
+    );
+    const both = await view({ period: '2026-Q2', fromDate: '2026-04-01' });
+    t.deepEqual(
+      [both.status, both.payload.code, both.payload.details?.field],
+      [400, 'VALIDATION_ERROR', 'period'],
+      'period and a date: 400 on period'
+    );
+    const unknown = await view({ period: '2026-Q2', quarter: '2' });
+    t.deepEqual(
+      [unknown.status, unknown.payload.code],
+      [400, 'VALIDATION_ERROR'],
+      'an unknown query parameter is refused'
+    );
+  } finally {
+    if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = saved;
   }
   t.end();
 });
