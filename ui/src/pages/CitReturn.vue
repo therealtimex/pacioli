@@ -497,7 +497,7 @@ onBeforeUnmount(donePrinting);
             class="text-sm text-text-muted"
             data-test="cit-return-interest-none"
           >
-            {{ t('citReturn.interest.noAccount', { code: l.parent }) }}
+            {{ t(`citReturn.interest.noAccount${cap1(l.field)}`) }}
           </p>
           <div
             v-else

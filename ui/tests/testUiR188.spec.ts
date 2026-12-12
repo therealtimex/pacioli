@@ -709,5 +709,37 @@ for (const lang of LANGS) {
   });
 }
 
+for (const lang of LANGS)
+  test(`ui r188 4d (${lang}): a chart with no 635 or 515 says what that means, per list (Product/UX noAccount S4)`, async (t) => {
+    asOwner(lang);
+    const m = words(lang);
+    const s = await import('../gallery/sample/citReturn');
+    const calls: Any[] = [];
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2026',
+      mocks: pageMocks(
+        calls,
+        () => ({ ...s.CIT_RETURN_PAYABLE, interestCap: s.INTEREST_CAP_PROMPT }),
+        [{ name: 'Chi phí khác', accountNumber: '811', level: 0 }],
+        [{ name: 'Doanh thu bán hàng', accountNumber: '511', level: 0 }]
+      ),
+    });
+    try {
+      await settle(10);
+      t.deepEqual(
+        page.byTest('cit-return-interest-none').map(flat),
+        [
+          m['citReturn.interest.noAccountInterestAccounts'],
+          m['citReturn.interest.noAccountInterestIncomeAccounts'],
+        ],
+        'each list says what having none means'
+      );
+      t.equal(page.byTest('cit-return-interest-account').length, 0);
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
 test('cleanup: signed out; the globals this spec added taken back', (t) =>
   takeBack(t, before, shared));
