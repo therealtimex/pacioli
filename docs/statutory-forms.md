@@ -908,3 +908,91 @@ So that a contractor's tax ties, **put its payable on the entry**:
 ### Views
 
 `POST /api/view/pit-finalisation` and `POST /api/view/fct-return` take a JSON body, as `pit-return` does, so pay and contract terms stay out of the URL. They answer `{ pitFinalisation }` and `{ fctReturn }`, each the tool's own answer. A viewer reads them too. See [VIEW.md](../agent-tools/VIEW.md).
+
+## Singapore: GST F5 return (#120 SG7), preview
+
+`get_gst_f5_return {period? | fromDate?, toDate?}` (`agent-tools/tools/sgGstF5.ts`). This is Singapore's GST return, the F5, read-only, for a month (`"2026-04"`), a calendar quarter (`"2026-Q2"`), or `fromDate` and `toDate` for GST quarters that follow the financial year end (a 31 March year end files February to April). Give `period` or the two dates, not both (`VALIDATION_ERROR`, with `details.field`).
+- **Pacioli never files or submits it.** Every answer carries "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." The refusals carry it in `details.preview`.
+- **The page:** Reports → GST F5 return (`/gst-f5-return`), for a Singapore company (see [The page](#the-page)). The answer is its data contract (Product/UX, `PRODUCTUX-sg7-sketch`, "The data contract"): the page computes no figure itself (see [The answer](#the-answer-the-pages-data-contract)).
+- **Refused** (`BUSINESS_RULE_VIOLATION`, `details.reason`):
+  - a company outside Singapore (`GST_F5_NOT_SINGAPORE`);
+  - a period starting before 2024-01-01 (`GST_F5_PERIOD_BEFORE_2024`). GST was 8% in 2023 (Prevailing GST rate, S1), and only the rules from 2024 were read (plan-120 Q4).
+- **A Singapore company without GST-Output or GST-Input** (on the standard chart, say) is not refused: the box read from the missing account is 0, and `GST_ACCOUNT_MISSING` names the account.
+
+### Sources
+
+- **The form:** IRAS, [Completing GST returns (F5/F8)](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/filing-gst/completing-gst-returns), updated 9 Dec 2026 (S4 in plan-120). It was first read through a summary of its body. The verifier then read the page itself (SG7, second round) and quoted:
+  - the whole-dollar rule: "For all other boxes, omit the cents and report whole-dollar amounts" (all but Boxes 6 and 7);
+  - Box 4's label: "Total value of boxes (1) + (2) + (3)";
+  - Box 5: TX and ZP;
+  - discounts: Box 1 is "Sale of goods to customers (at net discounted price if discount is given)", and Boxes 1 and 6 deduct "Discounts and rebates".
+
+  The labels of Boxes 1 to 8 and 13 match the page. Those of Boxes 9 to 12 and 14 to 17 came only from the summary, to confirm.
+- **The codes and their boxes:** IRAS, Guide on Recommended Digital Products/Features for ASR+, 4th ed., 30 Jan 2026, Appendices 1 and 2 (S3), the codes "with effect from 1 Jan 2024", as SG4 made them (`regional/sg.ts`).
+- **The rate:** "Since 1 Jan 2024, the GST rate is 9%" (GST: General Guide for Businesses, 17th ed., 30 Jan 2026, S2).
+- **Monthly or quarterly**, due "1 month after the end of your accounting period" (S4, S5); quarters may follow the financial year end (Changing GST accounting periods, S6).
+- **The IGDS boxes (18 to 21),** for businesses approved under IGDS only: 19 "Deferred import GST payable" and 21 "Total value of goods imported under this scheme", as IRAS's e-Tax guide "GST: Import GST Deferment Scheme" (11th ed., 30 Jan 2026, Appendix D) names them. 18 ("Net GST per box 8 above") and 20 ("Total tax to be paid to or claimed from IRAS") weren't read anywhere: they are the section's earlier boxes' labels (14 to 17 before IRAS renumbered them in 2023), to confirm.
+- **Not read:** the F8 (the final return).
+
+### The boxes
+
+Figures are in the company's currency, from submitted, not-cancelled sales and purchase invoices posted in the period (by posting date), by each line's IRAS code: a line's tax template is named by its code (SG4). Credit notes count negative. A line's value is the base its GST was computed on, excluding GST, at the invoice's exchange rate, summed per code per invoice and rounded to the cent. Drafts never count.
+
+| Box | Label | Pacioli |
+|---|---|---|
+| 1 | Total value of standard-rated supplies | SR lines. |
+| 2 | Total value of zero-rated supplies | ZR lines. |
+| 3 | Total value of exempt supplies | ES33 and ESN33 lines. |
+| 4 | Total value of boxes (1) + (2) + (3) | Boxes 1 + 2 + 3 as entered (each already without its cents). |
+| 5 | Total value of taxable purchases | TX and ZP lines. EP, OP and NR aren't in it. |
+| 6 | Output tax due | GST-Output's movement in the period, credit − debit, settlements left out. |
+| 7 | Input tax and refunds claimed | GST-Input's movement in the period, debit − credit, settlements left out. |
+| 8 | Net GST to be paid to or claimed from IRAS | Box 6 − Box 7. |
+| 13 | Revenue | The income accounts' movement in the period, credit − debit, closing entries left out as `get_profit_and_loss` leaves them. **Preview** (plan-120 Q9): every income account as the books have it; IRAS asks for the main revenue, so the accountant takes out non-operating income such as gains on disposals and grants. Below zero, `BOX_13_NEGATIVE`: IRAS doesn't accept negative revenue. |
+
+- **Whole dollars** (IRAS: "omit the cents"): Boxes 1 to 5 and 13 drop their cents, toward zero, not rounded: 300.50 is 300, and −100.75 is −100. Boxes 6, 7 and 8 are to the cent.
+- **Not from the books:** Boxes 9 to 12 and 14 to 21. The books don't tell them: imports under approved schemes, tourist refunds, bad debt relief and reverse-charge refunds, pre-registration claims, reverse charge, electronic marketplaces and low-value goods, and the IGDS. None of their codes is made at setup. Answers the caller states for them are a later follow-up.
+- **Discounts** (`INVOICE_DISCOUNT_GST`): IRAS counts a supply at its discounted price. A line discount before tax is already off the line's base. But the core computes GST before an invoice-level discount, and on the undiscounted line when the discount is after tax. So such an invoice's boxes include the undiscounted amount. Each one in the period is an issue (document, date, party, `discount`, `afterTax`, and the `boxes` its lines are in with the boxes made from them, e.g. 1, 4, 6 and 8 for SR), for the accountant to adjust. Pacioli doesn't adjust the boxes, and the core's invoice model is unchanged.
+- **Loyalty points** (`INVOICE_LOYALTY_GST`; the lead, 12-12): a sale that redeems loyalty points (submitted, not cancelled, with points above 0) is charged GST on its full lines. If a business's own points, redeemed on its own supplies, count as a discount, IRAS would want GST on the price after the points; Pacioli hasn't confirmed that reading. Each one is an issue (document, date, party, `points`, `value` as posted on the loyalty expense account, or `null`, and its `boxes`), for the accountant to confirm and adjust those boxes if so (1, 4, 6 and 8 for SR). Nothing is adjusted or refused.
+- **`byCode`**: each of the ten codes' base and GST and how many invoices carry it, with its box (OS, EP, OP and NR: `null`, not reported).
+
+### The answer: the page's data contract
+
+| Field | What it holds |
+|---|---|
+| `period` | `{ fromDate, toDate, ended }`. `ended` is true when `toDate` is before the company's today (its time zone). |
+| `registered` | A GST registration number is stored, once trimmed (as SG4's invoice check reads it). The boxes are computed either way: the page decides what to show. |
+| `boxes` | All 21 rows in IRAS's order, each `{ box, label, toEnter, exact, fromBooks, source }`. `toEnter` is the figure to type, a string: whole dollars for Boxes 1 to 5 and 13, cents for 6 to 8. `exact` is the books' amount to the cent. For 9 to 12 and 14 to 21, `fromBooks` is false and `toEnter` and `exact` are null. `source` says where the figure comes from, or why the books don't tell it. Box 13's row adds `preview`, `caveat` and `closingEntriesLeftOut`. |
+| `box8Direction` | `payable` (Box 8 above 0), `claimable` (below 0) or `nil`. Box 8's `toEnter` keeps its sign. |
+| `tie` | Per account, GST-Output (Box 6) then GST-Input (Box 7): `{ account, box, code, books, fromLines, difference, differences }`. Each difference is `{ schemaName, name, date, amount, label }`; `label` is the entry's number with a journal entry's remark, or the party (e.g. `JV-1001 (GST on a bank charge)`). |
+| `uncodedLines` | Each line with no GST code, or with a template that isn't the side's IRAS code: `{ schemaName, name, date, party, line, item, tax, amount, status }`. `status` is `posted` (submitted and not cancelled: left out of Boxes 1 to 5) or `draft` (a draft dated in the period: listed, never in the boxes). |
+| `settlements`, `byCode`, `issues`, `note`, `preview`, `source`, `currency` | As described here. |
+
+- **Line issues**, one per uncoded line (document, line, item, amount, `status`): `LINE_WITHOUT_GST_CODE` (no GST code) and `LINE_NOT_SG_GST_CODE` (a template that isn't one of the side's IRAS codes, such as an owner's own). A posted sale's line still counts in Box 13. Each says a way out that fits:
+  - **a draft** can take its code before it is posted;
+  - **a posted invoice** can't be edited: the agent corrects it with a credit note and a new invoice that gives the line its code, for the owner to approve.
+
+### The tie and settlements
+
+- **Settlements**, left out of Boxes 6 and 7 and listed in `settlements` (document, date, `kind`, `amount`, and what each GST account moved), as `get_vat_return` leaves out entries that only settle VAT: an entry other than an invoice that only debits GST-Output and credits GST-Input, against each other (`offset`) or against a bank or cash account (a `payment` to IRAS, a `refund` from it).
+- **`tie`** checks Box 6 against the GST on the SR lines and Box 7 against the GST on the TX lines, as the invoices computed it, document by document. Any other document on either account stays in its box and is named in that account's `differences`, with its date, amount and label (for example, a journal entry crediting GST-Output, or one moving GST-Input against an expense). `issues` then has `GST_LEDGER_DIFFERS`.
+
+### Views
+
+`GET /api/view/gst-f5?period&fromDate&toDate` answers `{ gstF5Return }`, the tool's own answer; a refusal is the tool's envelope, `details.reason` with it. A viewer reads it too. See [VIEW.md](../agent-tools/VIEW.md).
+
+### The page
+
+`ui/src/pages/GstF5Return.vue` and `ui/src/components/GstF5Sheet.vue` (`ui/src/lib/gstF5.ts`), after Product/UX's `PRODUCTUX-sg7-sketch`. Reports lists it, right after the VAT report, for a Singapore company only; a viewer reads it too. It formats the answer and computes no figure.
+
+- **The period:** the financial year, by its dates, then a quarter, a month or other dates. The quarters start on the company's fiscal year start (1 January when none is set), each labelled by its dates, never "Q1". By default, the last quarter that has ended. The address keeps it (`?from=&to=`): one read on opening, one per change. The title carries the dates.
+- **The state line**, the first that applies: no GST registration number (one sentence and the owner's link to the field in Settings, `?focus=gst-number`; no boxes, tie, Print or CSV); a period before 2024 (the refusal, in words); a period not ended (info); lines with no GST code (a warning with the count, linking down to the list).
+- **The boxes:** all 21 in IRAS's order. Boxes 1 to 5 and 13 show the whole dollars to type, with the books' exact amount under them. Boxes 6 to 8 are to the cent; Box 8 shows no sign and says in words whether it is payable to IRAS, claimable from it, or nil. Boxes 9 to 12 and 14 to 21 are muted and say "Not from the books", with one note above. Box 13 adds its caveat: IRAS asks for the main revenue, so the accountant takes out non-operating income. Below 480 px each box is a card.
+- **Under the boxes:** how Boxes 6 and 7 tie to the books (each difference's label, linked to its entry; the settlements left out); the lines with no GST code, each a draft or posted, with its way out; the other issues, in the page's words, in English, Vietnamese and Polish.
+- **Print** gives the preview line, the period's dates, the state line, the boxes and the tie. **The CSV** starts with the incomplete-lines sentence when there are uncoded lines, then box, label, figure to enter and the amount in the books.
+- **Dates** are shown in the app's format for the owner's language (ISO in English and Vietnamese, dd.mm.yyyy in Polish), not the company's dd/MM/yyyy: the page has no company date format to read yet.
+
+### Not built yet, and status
+
+- **Not built yet:** caller-stated answers for Boxes 9 to 12 and 14 to 21; adjusting the boxes for invoice-level discounts and discounts after tax (named in `INVOICE_DISCOUNT_GST` for now) and for loyalty points, if they count as a discount (`INVOICE_LOYALTY_GST`); the codes a one-account template can't post (BL, IM and IGDS, reverse charge, customer accounting, partial exemption); the F8; periods before 2024.
+- **Status: preview, needs local review** (a Singapore accountant, through the Human). The labels of Boxes 9 to 12 and 14 to 21 are still to confirm.
