@@ -1090,6 +1090,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         partnerShares?: PartnerSharesWrite;
         /** issue 100 (ui r162): withdraw the latest partners' change. */
         withdrawPartnerShares?: { change: string };
+        /**
+         * task u126 (issue 123, p123 follow-up 1): how Form 1065 splits a
+         * year whose shares change (agent-tools/partnershipAllocation.ts).
+         */
+        partnershipAllocation?: PartnershipAllocationWrite;
+        /** task k113 (issue 113 C7): a cooperative's charter and members. */
+        cooperativeCharter?: CoopCharterWrite;
+        withdrawCooperativeCharter?: { change: string };
+        cooperativeMember?: CoopMemberWrite;
+        withdrawCooperativeMember?: { change: string };
         /** issue 101 (ui r156): the opening AAA of a fiscal year, stated. */
         sCorpOpeningAAA?: { fiscalYear: string; amount: string | null };
         /** issue 101 (ui r156): a shareholder's payroll code, stated. */
@@ -1145,11 +1155,25 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           actionId: string | null;
           left: { party: string; lastDay: string }[];
         };
+        /** task u126: what the allocation method write did. */
+        partnershipAllocationRequest?: {
+          taxYear: string;
+          method: AllocationMethod;
+          selectedOn: string | null;
+          changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
         withdrawPartnerSharesRequest?: {
           change: string;
           changed: boolean;
           actionId: string | null;
         };
+        /** task k113 (issue 113 C7): what a cooperative's write did. */
+        cooperativeCharterRequest?: CoopWriteResult & { date: string };
+        cooperativeMemberRequest?: CoopWriteResult & { party: string };
+        withdrawCooperativeCharterRequest?: CoopWriteResult;
+        withdrawCooperativeMemberRequest?: CoopWriteResult & { party: string };
         sCorpOpeningAAARequest?: {
           changed: boolean;
           actionId: string | null;
@@ -1434,7 +1458,137 @@ export interface PartnersSettings {
     }[];
     left?: { party: string; lastDay: string }[];
   }[];
+  /**
+   * task u126 (issue 123): each year with a Form 1065 allocation method
+   * recorded, latest year first; any other year uses an interim closing.
+   * Absent from an older server.
+   */
+  allocation?: AllocationInForce[];
   notes: { accounts: string; guaranteedPayments: string; split: string };
+}
+
+/** task u126 (issue 123): how Form 1065 splits a year whose shares change. */
+export type AllocationMethod = 'interim-closing' | 'proration';
+export interface AllocationInForce {
+  taxYear: string;
+  method: AllocationMethod;
+  recorded: boolean;
+  selectedOn: string | null;
+  why: string | null;
+  recordedBy: string | null;
+  actionId: string | null;
+  /** The server's English sentence (the agent's). */
+  words: string;
+}
+export interface PartnershipAllocationWrite {
+  taxYear: string;
+  method: AllocationMethod;
+  selectedOn?: string | null;
+  why: string;
+}
+
+/**
+ * task k113 (issue 113 C7): a Vietnamese cooperative's charter and members,
+ * as GET /api/approvals/settings sends them (agent-tools/cooperative.ts
+ * cooperativeView); the owner writes them on the same route.
+ */
+export type CoopKind = 'cooperative' | 'union';
+export type CoopMemberKind = 'official' | 'associate-capital' | 'associate';
+export type CoopExternalBasis = 'capital' | 'use';
+export type CoopUseMeasure = 'sales' | 'purchases';
+export interface CoopCharterView {
+  effectiveFrom: string;
+  kind: CoopKind;
+  kindLabel: string;
+  funds: {
+    name: string;
+    /** "20%", "12.5%". */
+    fromMembersPercent: string;
+    fromOthersPercent: string;
+    indivisible: boolean;
+    account: string;
+  }[];
+  useSharePercent: string;
+  externalBasis: CoopExternalBasis;
+  externalBasisLabel: string;
+  useMeasure: CoopUseMeasure;
+  useMeasureLabel: string;
+  useMeasureItemGroup: string | null;
+  useMeasureAccount: string | null;
+  minInternalPercent: string | null;
+  decidedBy: string;
+}
+export interface CooperativeSettings {
+  asOf: string;
+  charter: {
+    inForce: CoopCharterView | null;
+    changes: {
+      change: string;
+      effectiveFrom: string;
+      words: string;
+      withdrawable: boolean;
+      rules: CoopCharterView;
+    }[];
+  };
+  members: {
+    members: {
+      party: string;
+      kind: CoopMemberKind;
+      kindLabel: string;
+      since: string;
+      holdsCapital: boolean;
+      capitalNote: string | null;
+      words: string;
+      /** task k113: absent from an older server. */
+      capital?: string;
+      capitalPercent?: string;
+    }[];
+    left: {
+      party: string;
+      lastDay: string;
+      words: string;
+      capital?: string;
+      capitalPercent?: string;
+    }[];
+    capitalContributed?: string;
+    changes: {
+      change: string;
+      party: string;
+      kind: CoopMemberKind | 'left';
+      effectiveFrom: string;
+      decidedBy: string;
+      withdrawable: boolean;
+    }[];
+  };
+  accounts: { membersCapital: string | null; payableToMembers: string | null };
+  notes: { preview: string; noMembers: string | null };
+}
+export interface CoopCharterWrite {
+  date: string;
+  kind: CoopKind;
+  funds: {
+    name: string;
+    fromMembersPercent: string;
+    fromOthersPercent: string;
+    indivisible?: boolean;
+  }[];
+  useSharePercent: string;
+  externalBasis: CoopExternalBasis;
+  useMeasure: CoopUseMeasure;
+  useMeasureItemGroup?: string | null;
+  useMeasureAccount?: string | null;
+  minInternalPercent?: string | null;
+}
+export interface CoopMemberWrite {
+  action: 'admit' | 'change' | 'leave';
+  party: string;
+  kind?: CoopMemberKind;
+  date: string;
+}
+export interface CoopWriteResult {
+  changed: boolean;
+  actionId: string | null;
+  words: string;
 }
 
 /** ui r186 (core r138, issue 104 P6): an association's kind. */
@@ -1530,6 +1684,8 @@ export interface ApprovalSettings {
    * partnership today or has partner rows.
    */
   partners?: PartnersSettings;
+  /** task k113 (issue 113 C7): a cooperative's (or one with rows). */
+  cooperative?: CooperativeSettings;
   /**
    * issue 114 (agent r205; ui r158): a Vietnamese company's e-invoice
    * template and series, the symbol and whether e-invoicing is on; null

@@ -722,12 +722,16 @@ const SKIP_WORDS = new Set([
 export const skipWhy = (code: string, t: T) =>
   SKIP_WORDS.has(code) ? t(`assess.skip.code.${code}`) : code;
 
-/** The late-fee rule in words (W8), the language's way. */
+/**
+ * The late-fee rule in words (W8), the language's way. task w1212 (u104
+ * follow-up): the percent too, with `num` ("1,5" in vi and pl).
+ */
 export function lateFeeWords(
   r: Omit<LateFeeRuleView, 'words'>,
   t: T,
   tn: TN,
-  money: (v: string) => string
+  money: (v: string) => string,
+  num: (v: string) => string = (v) => v
 ): string {
   const grace = r.graceDays
     ? tn('lateFee.grace', r.graceDays)
@@ -737,7 +741,7 @@ export function lateFeeWords(
     : '';
   const params = {
     amount: r.amount ? money(r.amount) : '',
-    percent: r.percent ?? '',
+    percent: r.percent ? num(r.percent) : '',
     grace,
     min,
   };

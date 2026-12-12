@@ -28,7 +28,11 @@ import {
 import { SHAREHOLDING } from 'models/sCorp/shareholding';
 import { ORGANIZATION_TYPE_CHANGE } from 'models/organizationType';
 import { approvalHash, loadProjected } from '../approvals';
-import { inWords, percentOf } from '../tools/shareholderDistribution';
+import {
+  distributionChecksOfEntry,
+  inWords,
+  percentOf,
+} from '../tools/shareholderDistribution';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -281,6 +285,20 @@ test('refusals: a C corporation, a party with no shares, an expense account, a z
       '2027-01-01',
     ],
     'an S election later: the day it starts, and to date it on or after then'
+  );
+  // task w1212 (k113 follow-up 6): an entry's date is read as its own
+  // calendar day, not by toISOString (the day before, east of UTC, where
+  // fyo holds the date at local midnight). On the S election's first day
+  // the entry carries checks.
+  const firstDay = await distributionChecksOfEntry(c, {
+    date: parseCalendarDate('2027-01-01'),
+    accounts: [
+      { account: SHAREHOLDER_DISTRIBUTIONS, party: A, debit: 10, credit: 0 },
+    ],
+  });
+  t.ok(
+    Array.isArray(firstDay),
+    'an entry on the S election’s first day has its checks, in any time zone'
   );
   const nobody = await fails(s, {
     party: X,

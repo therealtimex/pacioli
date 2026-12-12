@@ -367,6 +367,7 @@ export default language({
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
     'batch.itemState.closeOutOfDate': 'bút toán kết chuyển đã lỗi thời',
+    'batch.itemState.distributionOutOfDate': 'bản phân phối thu nhập đã lỗi thời',
     'drift.rule.gone': 'chính sách giá {rule} cho {item} không còn nữa',
     'drift.rule.off': 'chính sách giá {rule} cho {item} đã bị tắt',
     'drift.rule.couponOnly':
@@ -947,6 +948,11 @@ export default language({
     'gl.previous': 'Trang trước',
     'gl.next': 'Trang sau',
     'gl.shown': 'Dòng {first} đến {last} trên {count}',
+    'filters.toggle': 'Bộ lọc',
+    'filters.set.other': 'Đã đặt {count} bộ lọc',
+    'pager.label': 'Phân trang',
+    'pager.range': '{first}–{last} trên {total}',
+    'pager.shown': 'Hiển thị {first}–{last}',
     'nav.bank': 'Ngân hàng',
     'nav.vat': 'Bảng kê VAT',
     'nav.activity': 'Hoạt động của agent',
@@ -1244,6 +1250,7 @@ export default language({
     'bank.truncated': 'Chỉ hiển thị {shown} dòng đầu trong {total} dòng.',
     // issue 109 (ui r141): the VAT return 01/GTGT page.
     'nav.vatReturn': 'Tờ khai thuế GTGT',
+    'nav.gstF5': 'Tờ khai GST F5',
     'nav.einvoices': 'Hóa đơn điện tử',
     'einv.state.notYet': 'Chưa phát hành',
     'einv.stateHelp.notSent': 'Đã duyệt và ghi sổ, nhưng chưa gửi tới nhà cung cấp:',
@@ -1581,6 +1588,94 @@ export default language({
     'vatReturn.line.41': 'Thuế GTGT chưa khấu trừ hết kỳ này',
     'vatReturn.line.42': 'Thuế GTGT đề nghị hoàn',
     'vatReturn.line.43': 'Thuế GTGT còn được khấu trừ chuyển kỳ sau',
+    // issue 120 SG7: Singapore's GST F5 return page (a preview).
+    'gstF5.title': 'Tờ khai GST F5 (bản xem trước)',
+    'gstF5.tabTitle': 'Tờ khai GST F5 {from} – {to}',
+    'gstF5.preview': 'Bản xem trước: kế toán Singapore phải rà soát trước khi sử dụng. Pacioli không bao giờ nộp hay gửi tờ khai thuế.',
+    'gstF5.year': 'Năm tài chính',
+    'gstF5.period': 'Kỳ',
+    'gstF5.quarters': 'Quý',
+    'gstF5.months': 'Tháng',
+    'gstF5.otherDates': 'Khoảng ngày khác',
+    'gstF5.print': 'In (hoặc lưu PDF)',
+    'gstF5.refused.before2024': 'Kỳ này bắt đầu trước ngày 01/01/2024. Pacioli chỉ đọc quy định của IRAS từ năm 2024, nên không lập tờ khai F5 cho kỳ này. Hãy chọn kỳ từ tháng 01/2024, hoặc hỏi kế toán về các kỳ trước đó.',
+    'gstF5.refused.notSingapore': 'Tờ khai GST F5 dành cho công ty Singapore, mà công ty này không được thiết lập là công ty Singapore.',
+    'gstF5.state.notRegistered': 'Công ty này chưa có số đăng ký GST trong Cài đặt, nên không có tờ khai GST F5 để nộp.',
+    'gstF5.state.addNumber': 'Thêm số đăng ký GST',
+    'gstF5.state.ownerAdds': 'Chủ sở hữu thêm số này trong Cài đặt.',
+    'gstF5.state.notEnded': 'Kỳ này kết thúc ngày {date}, nên số liệu còn có thể thay đổi.',
+    'gstF5.state.uncoded.other': '{count} dòng chưa có mã GST, nên các ô có thể chưa đầy đủ.',
+    'gstF5.state.seeLines': 'Xem các dòng này',
+    'gstF5.notFromBooksNote': 'Pacioli điền ô 1 đến 8 và ô 13 từ sổ sách. Ô 9 đến 12 và 14 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
+    'gstF5.col.box': 'Ô',
+    'gstF5.col.toEnter': 'Số cần nhập',
+    'gstF5.notFromBooks': 'Không lấy từ sổ sách',
+    'gstF5.fromBooks': 'trên sổ sách: {amount}',
+    'gstF5.box8.payable': 'phải nộp cho IRAS',
+    'gstF5.box8.claimable': 'được IRAS hoàn',
+    'gstF5.box8.nil': 'bằng 0: không phải nộp, không được hoàn',
+    'gstF5.box.1': 'Tổng giá trị hàng hóa, dịch vụ cung cấp chịu thuế suất tiêu chuẩn',
+    'gstF5.box.2': 'Tổng giá trị hàng hóa, dịch vụ cung cấp chịu thuế suất 0%',
+    'gstF5.box.3': 'Tổng giá trị hàng hóa, dịch vụ cung cấp được miễn thuế',
+    'gstF5.box.4': 'Tổng giá trị ô (1) + (2) + (3)',
+    'gstF5.box.5': 'Tổng giá trị hàng hóa, dịch vụ mua vào chịu thuế',
+    'gstF5.box.6': 'Thuế GST đầu ra phải nộp',
+    'gstF5.box.7': 'Thuế GST đầu vào và số tiền đề nghị hoàn',
+    'gstF5.box.8': 'Số GST thuần phải nộp cho IRAS hoặc được IRAS hoàn',
+    'gstF5.box.9': 'Tổng giá trị hàng nhập khẩu theo chương trình MES, A3PL hoặc chương trình được phê duyệt khác',
+    'gstF5.box.10': 'Doanh nghiệp có đề nghị khấu trừ GST đã hoàn cho khách du lịch không?',
+    'gstF5.box.11': 'Doanh nghiệp có đề nghị giảm thuế cho nợ khó đòi và/hoặc hoàn thuế cho giao dịch theo cơ chế người mua tự tính thuế (reverse charge) không?',
+    'gstF5.box.12': 'Doanh nghiệp có đề nghị khấu trừ GST phát sinh trước khi đăng ký không?',
+    'gstF5.box.13': 'Doanh thu',
+    'gstF5.box.14': 'Doanh nghiệp có nhập khẩu dịch vụ và/hoặc hàng hóa giá trị thấp chịu GST theo cơ chế người mua tự tính thuế (reverse charge) không?',
+    'gstF5.box.15': 'Doanh nghiệp có vận hành sàn thương mại điện tử cung cấp dịch vụ từ xa chịu GST thay cho nhà cung cấp bên thứ ba không?',
+    'gstF5.box.16': 'Doanh nghiệp có phải là đơn vị chuyển phát lại (redeliverer) hoặc nhà vận hành sàn thương mại điện tử cung cấp hàng hóa giá trị thấp nhập khẩu thay cho nhà cung cấp bên thứ ba không?',
+    'gstF5.box.17': 'Doanh nghiệp có cung cấp hàng hóa giá trị thấp nhập khẩu chịu GST không?',
+    'gstF5.box.18': 'GST thuần theo ô 8 ở trên',
+    'gstF5.box.19': 'GST hàng nhập khẩu được hoãn nộp phải nộp',
+    'gstF5.box.20': 'Tổng số thuế phải nộp cho IRAS hoặc được IRAS hoàn',
+    'gstF5.box.21': 'Tổng giá trị hàng nhập khẩu theo chương trình này',
+    'gstF5.box13Caveat': 'Gồm mọi tài khoản thu nhập trên sổ sách. IRAS chỉ hỏi doanh thu chính, không gồm thu nhập ngoài hoạt động kinh doanh như lãi thanh lý tài sản và tiền tài trợ: kế toán sẽ loại các khoản này ra.',
+    'gstF5.tieTitle': 'Đối chiếu ô 6 và 7 với sổ sách',
+    'gstF5.tieIntro': 'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng SR hoặc TX của hóa đơn.',
+    'gstF5.ties': 'Khớp sổ sách',
+    'gstF5.differs': 'Chênh lệch với sổ sách',
+    'gstF5.tie.account': 'Tài khoản',
+    'gstF5.tie.boxCode': 'Ô {box} · {code}',
+    'gstF5.tie.books': 'Trên sổ sách',
+    'gstF5.tie.fromLines': 'Trên các dòng hóa đơn',
+    'gstF5.tie.difference': 'Chênh lệch',
+    'gstF5.differencesTitle': 'Bút toán gây chênh lệch',
+    'gstF5.difference': '{date}, {account} {amount}',
+    'gstF5.settlementsTitle': 'Không tính vào ô 6 và 7: bút toán chỉ nộp, nhận hoàn hoặc bù trừ GST',
+    'gstF5.settlement.payment': '{date}, nộp GST cho IRAS, {amount}',
+    'gstF5.settlement.refund': '{date}, IRAS hoàn GST, {amount}',
+    'gstF5.settlement.offset': '{date}, bù trừ GST-Input với GST-Output, {amount}',
+    'gstF5.uncodedTitle': 'Dòng chưa có mã GST ({count})',
+    'gstF5.uncoded.line': 'dòng {line}',
+    'gstF5.uncoded.draft': 'Nháp',
+    'gstF5.uncoded.posted': 'Đã ghi sổ',
+    'gstF5.uncoded.otherTemplate': 'Mẫu thuế của dòng này, {tax}, không phải mã của IRAS.',
+    'gstF5.uncoded.draftWay': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ: hãy gán mã GST cho dòng này trước khi ghi sổ.',
+    'gstF5.uncoded.draftFact': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ với mã GST.',
+    'gstF5.uncoded.leftOutSale': 'Dòng này không được tính vào ô 1 đến 4 (ô 13 vẫn tính là doanh thu).',
+    'gstF5.uncoded.leftOutPurchase': 'Dòng này không được tính vào ô 5.',
+    'gstF5.uncoded.postedWay': 'Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'gstF5.issuesTitle': 'Cần xem lại',
+    'gstF5.issue.discount': 'Chiết khấu trên toàn hóa đơn: {amount}.',
+    'gstF5.issue.discountAfterTax': 'Chiết khấu {amount}, áp dụng sau thuế.',
+    'gstF5.issue.discountWhy': 'IRAS tính hàng hóa, dịch vụ theo giá sau chiết khấu, nhưng GST ở đây được tính trước chiết khấu, nên các ô gồm cả số tiền chưa chiết khấu. Hãy nhờ kế toán điều chỉnh.',
+    'gstF5.issue.boxes': 'Các ô liên quan: {boxes}.',
+    'gstF5.issue.noBox': 'Không dòng nào của hóa đơn này nằm trong các ô Pacioli điền, nên không ô nào thay đổi.',
+    'gstF5.issue.points.other': '{count} điểm thưởng',
+    'gstF5.issue.loyalty': 'Dùng {points}, trị giá {value}.',
+    'gstF5.issue.loyaltyNoValue': 'Dùng {points}.',
+    'gstF5.issue.loyaltyWhy': 'GST được tính trên toàn bộ giá trị các dòng. Nếu điểm thưởng của chính doanh nghiệp được coi là chiết khấu, IRAS sẽ tính GST trên giá sau khi trừ điểm; Pacioli chưa xác nhận cách hiểu này. Hãy nhờ kế toán xác nhận, và điều chỉnh các ô nếu đúng như vậy.',
+    'gstF5.issue.ledgerDiffers': 'Các tài khoản GST không khớp với GST trên hóa đơn. Ô 6 và 7 là số phát sinh của các tài khoản này, nên gồm cả các bút toán nêu ở phần đối chiếu. Nếu bút toán nào không phải GST của kỳ này, kế toán sẽ loại nó khỏi ô 6 hoặc 7.',
+    'gstF5.issue.box13Negative': 'Ô 13 (doanh thu) của kỳ này là {value}: các tài khoản doanh thu giảm nhiều hơn tăng, ví dụ khi các hóa đơn điều chỉnh giảm vượt doanh số bán. IRAS không chấp nhận doanh thu âm: hãy hỏi kế toán cần nhập số nào.',
+    'gstF5.issue.accountMissing': 'Hệ thống tài khoản không có tài khoản {account}, nơi Pacioli đọc ô {box}, nên ô {box} bằng 0. Nếu công ty hạch toán GST này vào tài khoản khác, hãy hỏi kế toán số liệu cho ô {box}.',
+    'gstF5.csv.label': 'Nội dung',
+    'gstF5.csv.inBooks': 'Số trên sổ sách',
     // issue 99 (task 99): Schedule C.
     'nav.scheduleC': 'Schedule C',
     'nav.form1120': 'Mẫu 1120',
@@ -1852,6 +1947,10 @@ export default language({
     'f1065.refused.later': 'IRS chưa công bố Mẫu 1065 năm {year}; Pacioli sẽ bổ sung khi có. Hãy chọn {years}.',
     'f1065.refused.earlier': 'Pacioli chỉ có Mẫu 1065 cho {years}: các dòng và quy tắc lấy từ mẫu và hướng dẫn của IRS năm đó. Hãy chọn {years}.',
     'f1065.refused.noFiscalYear': 'Không có năm tài chính nào của công ty này bắt đầu trong năm {year}, nên không có Mẫu 1065 cho năm đó: tờ khai bao gồm năm dương lịch hoặc năm tài chính bắt đầu trong năm đó.',
+    // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
+    'f1065.alloc.interim': 'Cách chia năm {year}: tại mỗi lần thay đổi tỷ lệ (khóa sổ tạm thời).',
+    'f1065.alloc.proration': 'Cách chia năm {year}: theo số ngày, như các thành viên đã chọn bằng văn bản ngày {date}.',
+    'f1065.alloc.change': 'Thay đổi trên thẻ Thành viên',
     'f1065.refused.recordPartners': 'Ghi nhận các thành viên trong Cài đặt',
     'f1120s.preparer.lines-23a-28': 'Thuế và các khoản đã nộp (dòng 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, cột (b)–(d)',
@@ -2026,7 +2125,7 @@ export default language({
     'setup.typeBrings': 'Gồm',
     'orgType.micro': 'Doanh nghiệp siêu nhỏ (Thông tư 58/2026)',
     'orgType.household': 'Hộ kinh doanh (Thông tư 152/2025)',
-    'orgType.cooperative': 'Hợp tác xã (Thông tư 71/2024)',
+    'orgType.cooperative': 'Hợp tác xã (bản xem trước)',
     'orgType.sole-proprietor': 'Cá nhân kinh doanh hoặc công ty TNHH một thành viên (single-member LLC)',
     'orgType.partnership': 'Công ty hợp danh hoặc công ty TNHH nhiều thành viên (multi-member LLC)',
     'orgType.s-corp': 'Công ty S (S corporation)',
@@ -2254,6 +2353,34 @@ export default language({
     'partners.changes.withdrawSend': 'Rút lại thay đổi này',
     'partners.changes.keep': 'Giữ lại',
     'partners.changes.help': 'Các thay đổi được rút lại theo thứ tự mới nhất trước. Để sửa một thay đổi trước, hãy rút lại các thay đổi sau nó, ghi nhận bản sửa, rồi ghi nhận lại chúng.',
+    // task u126 (issue 123): how Form 1065 splits a year with a change.
+    'partners.alloc.title': 'Chia năm khi tỷ lệ lãi, lỗ thay đổi',
+    'partners.alloc.what': 'Khi tỷ lệ lãi, lỗ thay đổi trong năm, Mẫu 1065 chia năm đó tại mỗi lần thay đổi (khóa sổ tạm thời), trừ khi các thành viên đã thỏa thuận bằng văn bản chia theo số ngày: hãy ghi điều đó ở đây cho năm đó. Bút toán khóa sổ cuối năm của sổ sách chia năm theo số ngày, nên tờ khai có thể khác sổ sách. Người lập tờ khai thuế Mỹ của bạn kiểm tra tờ khai dùng cách nào.',
+    'partners.alloc.year.interim': '{year}: khóa sổ tạm thời.',
+    'partners.alloc.year.proration': '{year}: chia theo số ngày, đã chọn bằng văn bản ngày {date}.',
+    'partners.alloc.others': 'Các năm khác: khóa sổ tạm thời.',
+    'partners.alloc.none': 'Mọi năm đều dùng cách khóa sổ tạm thời.',
+    'partners.alloc.open': 'Ghi cách chia cho một năm…',
+    'partners.alloc.taxYear': 'Năm thuế',
+    'partners.alloc.method': 'Cách chia năm',
+    'partners.alloc.interim': 'Khóa sổ tạm thời (mặc định)',
+    'partners.alloc.proration': 'Chia theo số ngày, theo lựa chọn bằng văn bản của các thành viên',
+    'partners.alloc.selectedOn': 'Ngày các thành viên chọn bằng văn bản',
+    'partners.alloc.selectedOnHelp': 'Chậm nhất là hạn nộp tờ khai kể cả gia hạn: {due}.',
+    'partners.alloc.whyProration': 'Nơi lưu văn bản lựa chọn',
+    'partners.alloc.whyInterim': 'Lý do',
+    'partners.alloc.whyHelpProration': 'Ví dụ: biên bản đồng ý của các thành viên, trong sổ biên bản. Đây cũng là lý do ghi trong nhật ký.',
+    'partners.alloc.whyHelpInterim': 'Ví dụ: các thành viên giữ cách mặc định. Đây cũng là lý do ghi trong nhật ký.',
+    'partners.alloc.yearSpan': '{year} ({from} – {to})',
+    'partners.alloc.save': 'Ghi cách chia',
+    'partners.alloc.cancel': 'Hủy',
+    'partners.alloc.dateMissing': 'Hãy nhập ngày các thành viên chọn chia theo số ngày bằng văn bản. Nếu không có, năm đó dùng cách khóa sổ tạm thời.',
+    'partners.alloc.dateLate': 'Lựa chọn cho năm {year} phải được đưa ra chậm nhất ngày {due}, hạn nộp tờ khai kể cả gia hạn. Lựa chọn muộn hơn không được tính, nên năm {year} vẫn khóa sổ tạm thời.',
+    'partners.alloc.dateEarly': 'Lựa chọn cho năm {year} được đưa ra trong năm đó hoặc sau đó; ngày này trước khi năm bắt đầu ({from}).',
+    'partners.alloc.whyMissing': 'Hãy cho biết nơi lưu văn bản lựa chọn, hoặc lý do, để có thể kiểm tra sau này.',
+    'partners.alloc.saved': 'Đã ghi: {what} Mục nhật ký {id}.',
+    'partners.alloc.savedNoId': 'Đã ghi: {what}',
+    'partners.alloc.same': 'Không có gì thay đổi: {what}',
     'partners.notes.title': 'Pacioli dùng các tỷ lệ này thế nào',
     'partners.record.openFirst': 'Ghi nhận các thành viên…',
     'partners.record.open': 'Ghi nhận thay đổi thành viên…',
@@ -3240,6 +3367,9 @@ export default language({
     'ce.movementKind.distributions': 'Phân phối',
     'ce.movementKind.others': 'Khác',
     'forms.title': 'Mẫu báo cáo theo quy định',
+    'forms.none.title': 'Không có mẫu báo cáo theo quy định cho công ty này',
+    'forms.none.what':
+      'Pacioli có mẫu báo cáo theo quy định cho công ty ở Việt Nam và Ấn Độ, và các dòng Form 990 cho tổ chức phi lợi nhuận ở Mỹ. Cân đối phát sinh, Kết quả kinh doanh và Bảng cân đối của bạn nằm trong mục Báo cáo.',
     'forms.choose': 'Mẫu báo cáo',
     'forms.notApplies': 'không áp dụng cho công ty này',
     // core2 r135 (issue 110): the interim statements.
@@ -3345,6 +3475,9 @@ export default language({
     'forms.coverage.oneSided': 'Tài khoản chỉ được lấy một phía: {count}',
     'forms.coverage.leftOut': 'Số liệu không được đưa vào mẫu: {count}',
     'tax.title': 'Mẫu thuế',
+    'tax.none.title': 'Chưa có mẫu thuế nào',
+    'tax.none.what':
+      'Mẫu thuế ghi tài khoản và thuế suất của một loại thuế, để dòng hóa đơn tính được thuế đó. Để thêm, hãy nhờ trợ lý của bạn: cho biết loại thuế, thuế suất và tài khoản ghi nhận.',
     'tax.intro':
       'Các mẫu thuế dùng trên dòng hóa đơn: tài khoản và thuế suất từng dòng, nơi sử dụng và lịch sử thay đổi. Ở đây chỉ để xem.',
     'tax.total': 'Tổng {rate}',
@@ -5969,6 +6102,619 @@ export default language({
     'payrollTaxes.read.schedule': 'Lịch nộp thuế tiền lương, năm {year}',
     'payrollTaxes.read.scheduleQuarter': 'Lịch nộp thuế tiền lương, quý {quarter} năm {year}',
     'payrollTaxes.read.liabilities': 'Thuế tiền lương còn nợ theo cơ quan',
+    // task k113 (issue 113 C7): a cooperative's owner pages.
+    'coop.check.title':
+      'Lưu ý về hợp tác xã (bản xem trước)',
+    'coop.check.intro':
+      'Được kiểm tra khi yêu cầu phê duyệt. Các lưu ý này không chặn việc phê duyệt và không thuộc nội dung bạn ký: hãy đọc trước khi quyết định.',
+    'coop.check.status.listed':
+      'Cần xem',
+    'coop.check.status.clear':
+      'Ổn',
+    'coop.check.status.notChecked':
+      'Chưa kiểm tra',
+    'coop.check.rule':
+      'Luật Hợp tác xã 2023, Điều {articles}',
+    'coop.check.name.memberCap':
+      'Tỷ lệ vốn góp của {party}',
+    'coop.check.name.associatesCap':
+      'Tỷ lệ vốn góp của thành viên liên kết',
+    'coop.check.name.foreignCap':
+      'Thành viên có vốn đầu tư nước ngoài',
+    'coop.check.name.art90':
+      'Trả lại vốn góp',
+    'coop.check.name.transferRule':
+      'Chuyển nhượng vốn góp giữa các thành viên',
+    'coop.check.name.indivisibleDisposal':
+      'Tài sản không chia {asset}',
+    'coop.kindIn.cooperative':
+      'hợp tác xã',
+    'coop.kindIn.union':
+      'liên hiệp hợp tác xã',
+    'coop.check.memberCap.above':
+      '{party} sẽ nắm {percent} vốn đã góp, vượt mức {limit} một thành viên được góp trong {kind}.',
+    'coop.check.memberCap.within':
+      '{party} sẽ nắm {percent} vốn đã góp. Một thành viên được góp tối đa {limit}.',
+    'coop.check.associatesCap.above':
+      'Các thành viên liên kết góp vốn sẽ cùng nắm {percent}, vượt mức {limit} họ được cùng nắm.',
+    'coop.check.associatesCap.within':
+      'Các thành viên liên kết góp vốn sẽ cùng nắm {percent}. Họ được cùng nắm tối đa {limit}.',
+    'coop.check.capEnding':
+      'Vốn điều lệ còn gồm cả vốn đã cam kết nhưng chưa góp, phần mà Pacioli không biết: hãy đối chiếu tỷ lệ này trước khi phê duyệt.',
+    'coop.check.foreignCap':
+      'Các thành viên có vốn đầu tư nước ngoài được cùng nắm tối đa {limit}. Pacioli không ghi nhận thành viên nào có vốn đầu tư nước ngoài, nên chưa kiểm tra mức này. Nếu có thành viên có vốn đầu tư nước ngoài, hãy nhờ kế toán của bạn kiểm tra mức này.',
+    'coop.check.art90.lead':
+      'Chỉ phê duyệt khi thành viên đã hoàn thành nghĩa vụ tài chính với hợp tác xã.',
+    'coop.check.art90.owes':
+      'Ngày {date}, {party} còn nợ hợp tác xã {amount} trên các hóa đơn chưa thanh toán và các khoản khác chưa tất toán.',
+    'coop.check.art90.owed':
+      'Ngày {date}, hợp tác xã còn nợ {party} {amount}.',
+    'coop.check.art90.nothing':
+      'Ngày {date}, giữa {party} và hợp tác xã không có khoản nào chưa tất toán trên các tài khoản phải thu và phải trả.',
+    'coop.check.art90.only':
+      'Pacioli chỉ xem được các tài khoản này, nên hãy hỏi kế toán của bạn về các nghĩa vụ khác, như khoản vay.',
+    'coop.check.transferRule':
+      'Từ {from} sang {to}: chỉ phê duyệt nếu điều lệ cho phép thành viên chuyển nhượng vốn góp cho nhau. Pacioli không tìm thấy quy định nào trong Luật Hợp tác xã 2023 về chuyển nhượng vốn góp giữa các thành viên, nên hãy hỏi kế toán của bạn cách xử lý.',
+    'coop.check.indivisibleDisposal':
+      'Bán hoặc thanh lý tài sản không chia cần được Đại hội thành viên chấp thuận (Điều 88): chỉ phê duyệt khi Đại hội thành viên đã chấp thuận. Tiền thu được chuyển vào quỹ đầu tư phát triển không chia (Điều 84).',
+    'coop.check.indivisibleDisposal.notInFund':
+      'Bản nháp này đưa tiền thu được vào {account}, không vào quỹ.',
+    'coop.check.serverWords':
+      'Theo lời tiếng Anh của Pacioli:',
+    'field.memberTransaction':
+      'Giao dịch với',
+    'coop.business.internal':
+      'thành viên (nội bộ)',
+    'coop.business.external':
+      'bên ngoài (không phải thành viên)',
+    'nav.memberBusiness':
+      'Giao dịch với thành viên',
+    'mb.title':
+      'Giao dịch với thành viên',
+    'mb.preview':
+      'Bản xem trước cho đến khi kế toán Việt Nam xem xét. Lấy từ các hóa đơn bán ra và mua vào đã ghi sổ, theo đánh dấu giao dịch, trước thuế, tính bằng {currency}.',
+    'mb.ratio':
+      '{percent} doanh thu là giao dịch với thành viên',
+    'mb.noRevenue':
+      'Kỳ này chưa có doanh thu, nên chưa có tỷ lệ giao dịch với thành viên.',
+    'mb.ratioCosts':
+      '{percent} chi phí là giao dịch với thành viên',
+    'mb.noCosts':
+      'Kỳ này chưa có chi phí, nên chưa có tỷ lệ giao dịch với thành viên.',
+    'mb.min':
+      'Mức tối thiểu theo điều lệ: {percent}.',
+    'mb.noMin':
+      'Điều lệ không quy định tỷ lệ tối thiểu.',
+    'mb.below':
+      'Thấp hơn tỷ lệ giao dịch với thành viên tối thiểu theo điều lệ ({min}). Đây là lưu ý, không phải từ chối: hãy báo kế toán của bạn.',
+    'mb.col.side':
+      'Hóa đơn',
+    'mb.col.internal':
+      'Với thành viên',
+    'mb.col.external':
+      'Với bên ngoài',
+    'mb.col.unmarked':
+      'Trong đó chưa đánh dấu',
+    'mb.col.total':
+      'Tổng cộng',
+    'mb.revenue':
+      'Bán ra (doanh thu)',
+    'mb.costs':
+      'Mua vào (chi phí)',
+    'mb.unmarkedTitle':
+      'Được tính là giao dịch với bên ngoài vì chưa được đánh dấu',
+    'mb.unmarkedWhy':
+      'Các hóa đơn lập trước khi có đánh dấu được tính là giao dịch với bên ngoài, theo quy định khi hai loại giao dịch không được tách riêng (Luật Hợp tác xã 2023, Điều 85).',
+    'assets.indivisible':
+      'Không chia',
+    'assets.cameFrom':
+      'Nguồn hình thành: {source}',
+    'assets.book.title':
+      'Tài sản không chia và quỹ không chia ngày {date} (bản xem trước)',
+    'assets.book.cameFrom':
+      'Nguồn hình thành',
+    'assets.book.assets':
+      'Tài sản',
+    'assets.book.cost':
+      'Nguyên giá',
+    'assets.book.bookValue':
+      'Giá trị còn lại',
+    'assets.book.total':
+      'Tất cả tài sản không chia',
+    'assets.book.none':
+      'Chưa có tài sản không chia. Hãy nhờ trợ lý đánh dấu tài sản là Không chia.',
+    'assets.book.noSource':
+      'Chưa ghi nguồn hình thành',
+    'assets.book.noSourceHelp':
+      'Hãy nhờ trợ lý ghi nguồn hình thành cho từng tài sản.',
+    'assets.book.funds':
+      'Quỹ không chia',
+    'assets.book.fund':
+      'Quỹ',
+    'assets.book.balance':
+      'Số dư',
+    'assets.book.noFunds':
+      'Điều lệ chưa có quỹ nào được đánh dấu không chia.',
+    'assets.book.footer':
+      'Không chia cho thành viên trong quá trình hợp tác xã hoạt động (Luật Hợp tác xã 2023, Điều 87).',
+    'coop.source.stateLand':
+      'Đất được Nhà nước giao không thu tiền sử dụng đất',
+    'coop.source.indivisibleFund':
+      'Quỹ đầu tư phát triển không chia',
+    'coop.source.stateSupport':
+      'Hỗ trợ của Nhà nước',
+    'coop.source.gift':
+      'Được tặng, cho',
+    'coop.source.communityWorks':
+      'Công trình được bàn giao',
+    'coop.source.charter':
+      'Do điều lệ quy định',
+    'coop.preview':
+      'Pacioli ghi sổ thành viên, vốn góp của thành viên, giao dịch với thành viên, tài sản không chia và phân phối thu nhập hằng năm của hợp tác xã. Các báo cáo riêng theo Thông tư 71/2024 sẽ có sau. Cho đến khi một kế toán Việt Nam xem xét, mọi số liệu chỉ là bản xem trước.',
+    'coop.charter.title':
+      'Quy định của Điều lệ',
+    'coop.charter.what':
+      'Mỗi thay đổi có hiệu lực từ ngày ghi và được lưu cùng người quyết định.',
+    'coop.charter.none':
+      'Chưa ghi Điều lệ. Hãy ghi quy định của Điều lệ để Pacioli kiểm tra các quỹ và việc phân phối thu nhập.',
+    'coop.charter.inForce':
+      'Hiệu lực từ {date}: {kind}',
+    'coop.kind.cooperative':
+      'Hợp tác xã',
+    'coop.kind.union':
+      'Liên hiệp hợp tác xã',
+    'coop.charter.kind':
+      'Loại hình',
+    'coop.charter.funds':
+      'Các quỹ',
+    'coop.charter.fundName':
+      'Tên quỹ',
+    'coop.charter.fromMembers':
+      'Tỷ lệ trích từ thu nhập với thành viên',
+    'coop.charter.fromOthers':
+      'Tỷ lệ trích từ thu nhập với người ngoài',
+    'coop.charter.indivisible':
+      'Không chia',
+    'coop.charter.indivisibleHelp':
+      'Không chia cho thành viên',
+    'coop.charter.account':
+      'Tài khoản',
+    'coop.charter.yes':
+      'Có',
+    'coop.charter.no':
+      'Không',
+    'coop.charter.noFunds':
+      'Chưa có quỹ nào.',
+    'coop.charter.useShare':
+      'Phần chia theo mức độ sử dụng',
+    'coop.charter.useShareHelp':
+      'Phần thu nhập với thành viên còn lại sau khi trích quỹ, được chia theo mức độ sử dụng sản phẩm, dịch vụ của từng thành viên. Ít nhất 51%; phần còn lại chia theo vốn góp.',
+    'coop.charter.externalBasis':
+      'Thu nhập với người ngoài được chia',
+    'coop.charter.basis.capital':
+      'theo vốn góp',
+    'coop.charter.basis.use':
+      'theo mức độ sử dụng',
+    'coop.charter.useMeasure':
+      'Mức độ sử dụng tính theo',
+    'coop.charter.measure.sales':
+      'Doanh số bán cho thành viên',
+    'coop.charter.measure.purchases':
+      'Doanh số mua từ thành viên',
+    'coop.charter.minInternal':
+      'Tỷ lệ giá trị giao dịch nội bộ tối thiểu',
+    'coop.charter.minInternalHelp':
+      'Tỷ lệ tối thiểu giá trị giao dịch với thành viên trong năm theo Điều lệ. Để trống nếu không có.',
+    'coop.charter.minNone':
+      'Không quy định',
+    'coop.charter.decidedBy':
+      'Người quyết định: {who}',
+    'coop.charter.changes':
+      'Các thay đổi',
+    'coop.charter.changeFrom':
+      'Từ {date}',
+    'coop.charter.record':
+      'Ghi quy định của Điều lệ',
+    'coop.charter.recordChange':
+      'Ghi thay đổi quy định',
+    'coop.charter.from':
+      'Hiệu lực từ',
+    'coop.charter.fromHelp':
+      'Toàn bộ quy định áp dụng từ ngày này. Mỗi ngày chỉ một thay đổi.',
+    'coop.charter.addFund':
+      'Thêm quỹ',
+    'coop.charter.removeFund':
+      'Bỏ',
+    'coop.charter.removeFundOne':
+      'Bỏ quỹ {name}',
+    'coop.charter.fundMissing':
+      'Hãy nhập tên quỹ.',
+    'coop.charter.fundTwice':
+      'Quỹ {name} bị ghi hai lần: mỗi quỹ chỉ ghi một lần.',
+    'coop.charter.percentBad':
+      'Một tỷ lệ phần trăm từ 0 đến 100, tối đa hai chữ số thập phân (ví dụ 5 hoặc 12,5).',
+    'coop.charter.dateMissing':
+      'Hãy chọn ngày quy định có hiệu lực.',
+    'coop.charter.save':
+      'Lưu quy định',
+    'coop.charter.saved':
+      'Đã ghi quy định của Điều lệ từ {date} (thao tác {id}).',
+    'coop.charter.withdraw':
+      'Rút lại thay đổi này',
+    'coop.charter.withdrawWhat':
+      'Quy định của thay đổi trước đó sẽ áp dụng lại. Thay đổi này vẫn nằm trong lịch sử, được đánh dấu đã rút lại.',
+    'coop.charter.withdrawn':
+      'Đã rút lại thay đổi từ {date} (thao tác {id}).',
+    'coop.withdrawSend':
+      'Rút lại',
+    'coop.keep':
+      'Giữ lại',
+    'coop.members.title':
+      'Thành viên',
+    'coop.members.what':
+      'Kết nạp thành viên là quyết định của hợp tác xã: chỉ bạn ghi việc này tại đây, cùng người quyết định và lý do. Vốn góp lấy từ các bút toán đã ghi sổ trên tài khoản vốn góp của thành viên.',
+    'coop.members.none':
+      'Chưa có thành viên nào. Khi kết nạp thành viên đầu tiên, tài khoản vốn góp của thành viên sẽ được tạo.',
+    'coop.members.member':
+      'Thành viên',
+    'coop.members.kind':
+      'Loại',
+    'coop.members.since':
+      'Từ ngày',
+    'coop.members.capital':
+      'Vốn góp',
+    'coop.members.share':
+      'Tỷ lệ',
+    'coop.members.actions':
+      'Thao tác',
+    'coop.members.total':
+      'Tổng vốn đã góp ngày {date}: {amount}',
+    'coop.members.left':
+      'Thành viên đã ra khỏi hợp tác xã',
+    'coop.members.leftLine':
+      '{party}: đã ra khỏi hợp tác xã ngày {date}',
+    'coop.members.leftHolds':
+      '{party}: đã ra khỏi hợp tác xã ngày {date}, còn giữ {amount} vốn góp',
+    'coop.memberKind.official':
+      'Thành viên chính thức',
+    'coop.memberKind.associateCapital':
+      'Thành viên liên kết góp vốn',
+    'coop.memberKind.associate':
+      'Thành viên liên kết không góp vốn',
+    'coop.members.changes':
+      'Các thay đổi',
+    'coop.members.change.kind':
+      '{party}: {kind} từ {date}',
+    'coop.members.change.left':
+      '{party}: ra khỏi hợp tác xã ngày {date}',
+    'coop.members.decidedBy':
+      'người quyết định: {who}',
+    'coop.members.admit':
+      'Kết nạp thành viên',
+    'coop.members.changeKind':
+      'Đổi loại thành viên',
+    'coop.members.changeKindOf':
+      'Đổi loại thành viên của {party}',
+    'coop.members.leave':
+      'Ghi nhận ra khỏi hợp tác xã',
+    'coop.members.leaveOf':
+      'Ghi nhận {party} ra khỏi hợp tác xã',
+    'coop.members.partyMissing':
+      'Hãy nhập tên thành viên, là một đối tác trong sổ sách.',
+    'coop.members.lastDay':
+      'Ngày cuối cùng là thành viên',
+    'coop.members.lastDayHelp':
+      'Vốn góp được tất toán vào ngày đó; từ ngày hôm sau họ không còn là thành viên.',
+    'coop.members.dateMissing':
+      'Hãy chọn ngày.',
+    'coop.members.afterLatest':
+      'Hãy chọn ngày sau {date}, ngày của thay đổi gần nhất của {party}. Để sửa thay đổi đó, hãy rút lại trước.',
+    'coop.members.save':
+      'Lưu',
+    'coop.members.saved.admit':
+      'Đã kết nạp {party} từ {date}: {kind} (thao tác {id}).',
+    'coop.members.saved.change':
+      '{party} từ {date}: {kind} (thao tác {id}).',
+    'coop.members.saved.leave':
+      'Đã ghi nhận {party} ra khỏi hợp tác xã ngày {date} (thao tác {id}).',
+    'coop.members.withdraw':
+      'Rút lại',
+    'coop.members.withdrawWhat':
+      'Thay đổi trước đó của thành viên sẽ áp dụng lại. Thay đổi này vẫn nằm trong lịch sử, được đánh dấu đã rút lại.',
+    'coop.members.withdrawn':
+      'Đã rút lại thay đổi của {party} từ {date} (thao tác {id}).',
+    'coop.members.account':
+      'Vốn góp của thành viên ghi trên tài khoản {account}.',
+    'setup.coopNote':
+      'Bản xem trước. Pacioli ghi sổ hợp tác xã trên hệ thống tài khoản của Thông tư 133, theo các quy định của Luật Hợp tác xã 2023 đã đọc đến nay: điều lệ, thành viên và vốn góp, giao dịch với thành viên, và tài sản không chia. Hệ thống tài khoản và báo cáo riêng theo Thông tư 71/2024 chưa có trong Pacioli. Sau khi thiết lập, hãy ghi Điều lệ trong Cài đặt và kết nạp thành viên ở Danh mục, Thành viên.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.card.title':
+      'Hợp tác xã (bản xem trước)',
+    'coop.card.members':
+      'Thành viên: {count} · vốn đã góp: {amount}',
+    'coop.card.noMembers':
+      'Chưa có thành viên: kết nạp thành viên ở trang Thành viên.',
+    'nav.coopMembers':
+      'Thành viên',
+    'coop.members.viewerWhat':
+      'Danh sách thành viên do chủ sở hữu ghi nhận. Vốn góp lấy từ các bút toán đã ghi sổ trên tài khoản vốn góp của thành viên.',
+    'coop.members.filter':
+      'Tìm thành viên',
+    'coop.members.noMatch':
+      'Không có thành viên nào có tên chứa “{text}”.',
+    'coop.members.totalOn':
+      'Vốn đã góp đến ngày {date}',
+    'coop.members.showAll':
+      'Hiện tất cả thay đổi ({count})',
+    'coop.members.showLatest':
+      'Chỉ hiện {count} thay đổi gần nhất',
+    'coop.members.charterLink':
+      'Điều lệ trong Cài đặt',
+    'coop.check.status.above':
+      'Vượt mức',
+    'coop.check.status.within':
+      'Trong giới hạn',
+    'coop.check.withinFold':
+      'Trong giới hạn: {count}',
+    'mb.unmarkedShowAll':
+      'Hiện tất cả ({count})',
+    'mb.unmarkedAct':
+      'Hóa đơn đã ghi sổ không thể gắn dấu, nên các hóa đơn này vẫn được tính là giao dịch với bên ngoài. Nếu hóa đơn nào thực ra là với thành viên, hãy nhờ agent điều chỉnh bằng hóa đơn điều chỉnh giảm và một hóa đơn mới, hóa đơn mới sẽ được gắn dấu.',
+    'nav.incomeDistribution':
+      'Phân phối thu nhập',
+    'dist.title':
+      'Phân phối thu nhập',
+    'dist.preview':
+      'Bản xem trước cho đến khi kế toán Việt Nam xem xét.',
+    'dist.year':
+      'Năm tài chính',
+    'dist.yearOption':
+      '{year} ({from} – {to})',
+    'dist.inProgress':
+      'Năm {year} chưa kết thúc, nên các số liệu này còn có thể thay đổi.',
+    'dist.entries':
+      'Bút toán phân phối của năm',
+    'dist.entry.none':
+      'Chưa lập nháp. Trợ lý lập một bút toán nhật ký, và bút toán chỉ được ghi sổ sau khi được duyệt.',
+    'dist.entry.current':
+      'Bản nháp {entry}, ngày {date}, khớp với các số liệu dưới đây.',
+    'dist.entry.posted':
+      'Đã ghi sổ: {entry}, ngày {date}.',
+    'dist.entry.postedMoved':
+      'Đã ghi sổ: {entry}, ngày {date}. Sổ sách đã thay đổi từ đó: {fact}. Bút toán đã ghi sổ vẫn giữ nguyên.',
+    'dist.entry.stale':
+      'Bản nháp {entry}, ngày {date}, không còn khớp với sổ sách: {fact}. Nếu ghi sổ sẽ bị từ chối.',
+    'dist.entry.stalePosted':
+      'Bản nháp {entry} không thể ghi sổ: phân phối năm {year} đã được ghi sổ ({entries}).',
+    'dist.entry.staleRefused':
+      'Bản nháp {entry} không thể ghi sổ: {reason}',
+    'dist.entry.approval':
+      'Yêu cầu duyệt {id}',
+    'dist.entry.noApproval':
+      'Chưa gửi yêu cầu duyệt.',
+    'dist.wayOut.RejectAgain':
+      'Hãy từ chối yêu cầu duyệt; trợ lý sẽ lập lại bản nháp.',
+    'dist.wayOut.RejectReplaced':
+      'Hãy từ chối yêu cầu duyệt; bản ở trên thay thế nó.',
+    'dist.wayOut.RejectOnly':
+      'Hãy từ chối yêu cầu duyệt; trợ lý sẽ hủy bản nháp.',
+    'dist.wayOut.DiscardAgain':
+      'Trợ lý hủy bản nháp này và lập lại.',
+    'dist.wayOut.DiscardReplaced':
+      'Trợ lý hủy bản nháp này; bản ở trên thay thế nó.',
+    'dist.wayOut.DiscardOnly':
+      'Trợ lý hủy bản nháp này.',
+    'dist.fact.income':
+      'thu nhập sau thuế của năm nay là {now}, không phải {was}',
+    'dist.fact.share':
+      'phần của {name} nay là {now}, không phải {was}',
+    'dist.fact.rows':
+      'bút toán có dòng không thuộc phân phối ({accounts})',
+    'dist.refusal.loss':
+      'Năm {year} lỗ {amount}, nên không có gì để phân phối. Khoản lỗ được chuyển sang năm sau (Luật Hợp tác xã 2023, Điều 89).',
+    'dist.refusal.nothing':
+      'Năm {year} không có thu nhập sau thuế, nên không có gì để phân phối.',
+    'dist.refusal.noCharter':
+      'Đến ngày {date}, ngày cuối của năm {year}, chưa ghi nhận điều lệ nào, nên chưa biết các quỹ và tỷ lệ phân phối.',
+    'dist.refusal.noBasis':
+      'Trong năm {year}, không thành viên nào sử dụng dịch vụ của hợp tác xã qua hóa đơn đánh dấu Với thành viên hoặc có vốn góp, nên không có ai để phân phối.',
+    'dist.refusal.charterLink':
+      'Ghi nhận quy định điều lệ trong Cài đặt',
+    'dist.heading':
+      'Thu nhập sau thuế năm {year}: {amount}',
+    'dist.split':
+      'Từ thành viên {members} · từ bên ngoài {others}',
+    'dist.basis':
+      'Thu nhập từ thành viên: doanh thu đánh dấu Với thành viên {revenue}, trừ chi phí đánh dấu Với thành viên {costs} và phần chi phí chưa đánh dấu ({other}) theo tỷ lệ doanh thu của năm.',
+    'dist.funds':
+      'Các quỹ',
+    'dist.col.fund':
+      'Quỹ',
+    'dist.col.fromMembers':
+      'Từ thành viên',
+    'dist.col.fromOthers':
+      'Từ bên ngoài',
+    'dist.col.amount':
+      'Số tiền',
+    'dist.indivisible':
+      'Không chia',
+    'dist.fundsTotal':
+      'Tổng các quỹ',
+    'dist.leftMembers':
+      'Thu nhập từ thành viên còn lại sau các quỹ: {total} trừ {funds} còn {left}.',
+    'dist.membersSplit':
+      '{useShare} được chia theo mức sử dụng dịch vụ ({byUse}) và {capShare} theo vốn góp ({byCapital}). Công sức đóng góp chưa được tính.',
+    'dist.leftOthers':
+      'Thu nhập từ bên ngoài còn lại sau các quỹ: {total} trừ {funds} còn {left}.',
+    'dist.othersByUse':
+      'Phần này chia theo mức sử dụng dịch vụ, theo điều lệ.',
+    'dist.othersByCapital':
+      'Phần này chia theo vốn góp, theo điều lệ.',
+    'dist.fb.MEMBERS_NO_INCOME':
+      'Giao dịch với thành viên không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ bên ngoài.',
+    'dist.fb.OTHERS_NO_INCOME':
+      'Giao dịch với bên ngoài không có thu nhập trong năm khi tính phần chi phí của nó, nên toàn bộ thu nhập sau thuế là từ thành viên.',
+    'dist.fb.NO_MEMBER_SALES':
+      'Năm nay không có doanh thu nào đánh dấu Với thành viên, nên toàn bộ thu nhập được tính là từ bên ngoài (Điều 85).',
+    'dist.fb.NO_USE':
+      'Năm nay không ghi nhận mức sử dụng dịch vụ của thành viên nào, nên toàn bộ được chia theo vốn góp ({byCapital}).',
+    'dist.fb.NO_CAPITAL':
+      'Năm nay không thành viên nào có vốn góp, nên toàn bộ được chia theo mức sử dụng dịch vụ ({byUse}).',
+    'dist.fb.OTHERS_BY_USE':
+      'Điều lệ chia phần này theo vốn góp, nhưng năm nay không thành viên nào có vốn góp, nên được chia theo mức sử dụng dịch vụ.',
+    'dist.fb.OTHERS_BY_CAPITAL':
+      'Điều lệ chia phần này theo mức sử dụng dịch vụ, nhưng năm nay không ghi nhận mức sử dụng của thành viên nào, nên được chia theo vốn góp.',
+    'dist.fb.UNNAMED_CAPITAL':
+      'Tài khoản vốn góp của thành viên có {amount} trên các dòng không ghi tên thành viên; số này không được tính vào ngày-vốn của ai.',
+    'dist.members':
+      'Phần của các thành viên',
+    'dist.col.member':
+      'Thành viên',
+    'dist.col.byUse':
+      'Theo sử dụng',
+    'dist.col.byCapital':
+      'Theo vốn góp',
+    'dist.col.total':
+      'Tổng',
+    'dist.useBasis':
+      'sử dụng {use} · {percent}',
+    'dist.capBasis':
+      '{percent} ngày-vốn',
+    'dist.capitalDays':
+      'Ngày-vốn là vốn góp nắm giữ × số ngày nắm giữ.',
+    'dist.rowsTotal':
+      'Các thành viên đang hiện',
+    'dist.allMembers':
+      'Tất cả thành viên',
+    'dist.byCapitalParts':
+      '{members} từ thu nhập từ thành viên, {others} từ bên ngoài',
+    'dist.footer':
+      'Các quỹ {funds} và các thành viên {members} cộng lại là {total}, thu nhập sau thuế của năm.',
+    'dist.showAll':
+      'Hiện tất cả {count} thành viên',
+    'dist.showFirst': 'Chỉ hiện {count} thành viên đầu',
+    'dist.kindLeft':
+      'Đã ra khỏi HTX',
+    'dist.approval.stale':
+      'Bản phân phối thu nhập này không còn khớp với sổ sách: {fact}. Nếu ghi sổ sẽ bị từ chối, nên không thể duyệt.',
+    'dist.approval.stalePosted':
+      'Phân phối năm {year} đã được ghi sổ ({entries}), nên bản nháp này không thể ghi sổ thêm và không thể duyệt.',
+    'dist.approval.staleRefused':
+      'Bản nháp này không thể ghi sổ, nên không thể duyệt: {reason}',
+    'dist.approval.wayOutAgain':
+      'Hãy từ chối; trợ lý sẽ lập lại bản nháp.',
+    'dist.approval.wayOutDiscard':
+      'Hãy từ chối; trợ lý sẽ hủy bản nháp.',
+    'dist.approval.wayOutReplaced':
+      'Hãy từ chối; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
+    'dist.approval.replacedLink': 'Yêu cầu duyệt {id}',
+    'dist.approval.title':
+      'Bản phân phối này đã lỗi thời.',
+    'dist.approval.link':
+      'Xem phân phối thu nhập năm {year}',
+    'block.distributionStale':
+      'bản phân phối thu nhập đã lỗi thời',
+    // task g113 (issue 113 follow-ups; plan team/task/g113/plan.md).
+    'dist.entry.approvalState.pending':
+      '{approval} đang chờ quyết định.',
+    'dist.entry.approvalState.approved':
+      '{approval} đã được duyệt.',
+    'dist.entry.approvalState.rejected':
+      '{approval} đã bị từ chối.',
+    'dist.postedMovedNote':
+      'Số liệu dưới đây là sổ sách hiện nay, không phải bút toán {entry} đã ghi sổ.',
+    'dist.postedMovedAsk':
+      'Hãy hỏi kế toán xem phần chênh lệch có cần bút toán điều chỉnh không.',
+    'dist.approval.wayOutApprovedAgain':
+      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp và lập lại để bạn duyệt.',
+    'dist.approval.wayOutApprovedReplaced':
+      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
+    'dist.approval.wayOutApprovedDiscard':
+      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp.',
+    'dist.fact.posted':
+      'phân phối năm {year} đã được ghi sổ ({entries})',
+    'dist.approval.staleApproved':
+      'Bản phân phối thu nhập này không còn khớp với sổ sách: {fact}.',
+    'dist.approval.stalePostedApproved':
+      'Phân phối năm {year} đã được ghi sổ ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'Bản nháp này không còn phù hợp với năm: {reason}',
+    'coop.refusal.nothingSaved':
+      'Chưa lưu gì.',
+    'coop.refusal.NOT_A_COOPERATIVE':
+      'Công ty này chưa là hợp tác xã vào ngày {date}, nên ngày đó chưa có điều lệ hay thành viên. Để ghi sổ cho hợp tác xã, hãy đổi loại hình tổ chức thành Hợp tác xã trong Cài đặt.',
+    'coop.refusal.CHARTER_PERCENT_INVALID':
+      'Tỷ lệ là phần trăm từ 0 đến 100, tối đa hai chữ số thập phân (ví dụ 5 hoặc 12,5).',
+    'coop.refusal.CHARTER_FUND_TWICE':
+      'Quỹ {name} được nêu hai lần: mỗi quỹ chỉ nêu một lần.',
+    'coop.refusal.CHARTER_FUNDS_OVER.members':
+      'Các quỹ trích {percent} thu nhập từ thành viên; tổng cộng tối đa là 100%.',
+    'coop.refusal.CHARTER_FUNDS_OVER.others':
+      'Các quỹ trích {percent} thu nhập từ bên ngoài; tổng cộng tối đa là 100%.',
+    'coop.refusal.CHARTER_INDIVISIBLE_LOW':
+      'Các quỹ không chia phải trích ít nhất {floor} thu nhập từ bên ngoài đối với {kind} (Luật Hợp tác xã 2023, Điều 84). {percent} thấp hơn mức đó.',
+    'coop.refusal.CHARTER_USE_SHARE_LOW':
+      'Ít nhất {floor} thu nhập từ thành viên, sau khi trích quỹ, được chia theo mức sử dụng (Luật Hợp tác xã 2023, Điều 86). {percent} thấp hơn mức đó.',
+    'coop.refusal.CHARTER_DATE_TAKEN':
+      'Điều lệ đã có quy định có hiệu lực từ ngày {date}. Hãy chọn ngày khác.',
+    'coop.refusal.CHARTER_DATE_TAKENLatest':
+      'Điều lệ đã có quy định có hiệu lực từ ngày {date}. Hãy chọn ngày khác, hoặc rút lại thay đổi đó trước.',
+    'coop.refusal.CHARTER_NOT_LATEST':
+      'Chỉ rút lại được thay đổi mới nhất: quy định từ ngày {latest} có sau quy định từ ngày {from}. Hãy rút lại quy định đó trước.',
+    'coop.refusal.CHARTER_CHANGE_UNKNOWN':
+      'Thay đổi điều lệ đó không còn hiệu lực. Hãy tải lại trang để xem các thay đổi hiện nay.',
+    'coop.refusal.MEMBER_ALREADY':
+      '{party} đã là thành viên: {kind} từ ngày {date}. Để đổi loại thành viên, hãy dùng Đổi loại.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.change':
+      '{party} chưa là thành viên, nên không có gì để đổi. Hãy kết nạp trước.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.leave':
+      '{party} chưa là thành viên, nên không có việc ra khỏi HTX để ghi nhận. Hãy kết nạp trước.',
+    'coop.refusal.MEMBER_DATES_ORDER':
+      'Thay đổi mới nhất của {party} là từ ngày {date}; thay đổi mới phải sau ngày đó. Để sửa thay đổi mới nhất, hãy rút lại nó trước.',
+    'coop.refusal.MEMBER_CHANGE_NOT_LATEST':
+      'Chỉ rút lại được thay đổi mới nhất của {party}: thay đổi từ ngày {latest} có sau thay đổi từ ngày {from}. Hãy rút lại thay đổi đó trước.',
+    'coop.refusal.MEMBER_CHANGE_UNKNOWN':
+      'Thay đổi thành viên đó không còn hiệu lực. Hãy tải lại trang để xem các thay đổi hiện nay.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL':
+      'Các dòng vốn góp thành viên đã ghi sổ ghi tên {party} {when} ({entries}). {what} sẽ khiến các dòng đó ghi tên người không góp vốn vào ngày của chúng. {way}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.on':
+      'vào ngày {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.fromTo':
+      'từ ngày {from} đến ngày {to}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.more':
+      '{entries} và {count} bút toán khác',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.leave':
+      'Ghi nhận ngày {date} là ngày cuối',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.change':
+      'Đổi sang thành viên liên kết không góp vốn từ ngày {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.withdraw':
+      'Rút lại thay đổi từ ngày {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.leave':
+      'Hãy chọn ngày từ {last} trở đi, hoặc, nếu các bút toán đó sai, hãy nhờ trợ lý đảo chúng trước.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.change':
+      'Hãy chọn ngày sau {last}, hoặc, nếu các bút toán đó sai, hãy nhờ trợ lý đảo chúng trước.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.withdraw':
+      'Nếu thay đổi đó sai, hãy nhờ trợ lý đảo các bút toán đó trước; sau đó rút lại thay đổi, ghi nhận thay đổi đúng và cho lập lại các bút toán.',
+    'coop.refusal.ACCOUNT_CLOSED':
+      'Tài khoản {account} đã bị đóng. Hãy mở lại trong hệ thống tài khoản trước.',
+    'coop.refusal.CHART_UNKNOWN':
+      'Tài khoản của hợp tác xã được mở cạnh tài khoản {leaf} theo TT133, nhưng công ty này không có tài khoản {leaf}.',
+    'assets.book.jump':
+      'Tài sản không chia và quỹ',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.notCoop':
+      'Công ty này không phải là hợp tác xã nên không có sổ thành viên.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.partyHelp':
+      'Một đối tác trong công ty này, theo tên hiển thị trong danh sách. Thành viên mới được agent của bạn thêm làm đối tác: hãy nhờ agent thêm họ (đúng tên này), rồi kết nạp họ tại đây.',
+    'coop.members.partyUnknown':
+      '“{party}” chưa là đối tác trong công ty này. Hãy nhờ agent thêm họ làm đối tác với đúng tên này, rồi kết nạp lại. Chưa có gì được lưu.',
+    'coop.members.rowsTotal':
+      'Các thành viên ở trên',
+    'coop.members.leftHeld':
+      'Thành viên đã ra khỏi hợp tác xã còn nắm giữ',
+    'coop.members.withdrawOf':
+      'Rút lại thay đổi của {party} từ ngày {date}',
     // task u104 (issue 104 P6): assessments, delinquent units, late fees.
     'nav.assessments': 'Phí định kỳ',
     'nav.delinquent': 'Căn nợ quá hạn',

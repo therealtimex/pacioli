@@ -46,16 +46,25 @@ const MAX_DEFAULT_SHARDS = 4;
  * what each file leaves behind, so its heap grows with the files: on the
  * macOS runner (3 cores, 3.9 GB available, so one shard by memory) 451
  * files in one process died of "JavaScript heap out of memory" at 2.64 GB.
+ * imac-shard-plan: 160, not 250, so that runner (3 cores, 7 GB, about
+ * 4.2 GB available) takes 3 shards, not 2. Since tests release what their
+ * finished tests hold (item 21), a shard of about 160 files peaks at 0.8 to
+ * 1.1 GB of heap, and the 479 files took 631 and 772 s there in 3 shards,
+ * against 1,099 to 1,298 s in 2 (GitHub runs 48969525497, 48976436160).
  */
-const MAX_FILES_PER_SHARD = 250;
+const MAX_FILES_PER_SHARD = 160;
 const MB = 2 ** 20;
 /**
  * core r142: each shard's V8 heap ceiling, from the memory budget: its
- * share of what's available, but never under 3 GB (Node's default on these
- * machines is about 2 GB, which a large shard outgrows). A ceiling, not a
+ * share of what's available, but never under MIN_HEAP. A ceiling, not a
  * reservation: a shard that needs less takes less.
+ * imac-shard-plan: 1.5 GB, not 3 GB. On the macOS runner 3 GB a shard
+ * promised more than its 4.2 GB, and the heaps grew into it, so the suite
+ * ran slower: 2 shards took 1,099 to 1,298 s at 3 GB and 994 to 1,015 s at
+ * 1.5 GB; 3 shards 891 s at 3 GB and 631 to 772 s at 1.5 GB. A shard of
+ * MAX_FILES_PER_SHARD files stays well under it (0.8 to 1.1 GB).
  */
-const MIN_HEAP = 3 * 2 ** 30;
+const MIN_HEAP = 1.5 * 2 ** 30;
 
 const log = (m) => process.stderr.write(`scripts/test.sh: ${m}\n`);
 

@@ -119,6 +119,10 @@ import {
 } from './shareholding';
 import { setInvestmentValuation } from './investmentValuation';
 import { COUNTS_AS, setForm1120HCount } from './form1120hCounts';
+import {
+  ALLOCATION_METHODS,
+  setPartnershipAllocation,
+} from './partnershipAllocation';
 import { annualFilingSettings, setAnnualFiling } from './annualFiling';
 import {
   form990pfFigureSettings,
@@ -939,6 +943,35 @@ const settingsSpec = s.object({
       }),
     })
   ),
+  // #123 (task p123): how the Form 1065 preview splits a year whose
+  // shares change (agent-tools/partnershipAllocation.ts); the owner's only.
+  partnershipAllocation: s.optional(
+    s.object({
+      taxYear: s.string({
+        pattern: /^\d{4}$/,
+        patternHint: 'a tax year, e.g. 2025',
+        description:
+          'The tax year: the calendar year, or the fiscal year that begins in it.',
+      }),
+      method: s.enum(
+        ALLOCATION_METHODS,
+        'interim-closing (the default: the year split at each change of shares) or proration (by days, only when the partners selected it in writing).'
+      ),
+      selectedOn: s.optional(
+        s.nullable(
+          s.date(
+            "Proration only: the date of the partners' written selection, by the return's due date with extensions."
+          )
+        )
+      ),
+      why: s.string({
+        min: 0,
+        max: 200,
+        description:
+          "Where the written selection is kept, or why, e.g. 'partners' consent of 2026-02-10, in the minute book'. Required.",
+      }),
+    })
+  ),
   // #113 C1 (core r139): a cooperative's charter's rules from a day, a whole
   // set each time (agent-tools/cooperative.ts); the owner's only.
   cooperativeCharter: s.optional(
@@ -1183,6 +1216,8 @@ interface StaleWhy {
   postsDifferently?: boolean | null;
   pricingDrift?: string[];
   closingStale?: unknown;
+  /** task d113: a cooperative's income distribution out of date. */
+  distributionStale?: unknown;
   notCurrent?: { status: string }[];
 }
 
@@ -1197,7 +1232,9 @@ export function outOfDateOnly(r: StaleWhy): boolean {
   if (r.notCurrent?.length)
     return r.notCurrent.every((i) => i.status === 'close out of date');
   return (
-    !!r.closingStale &&
+    // task d113: an income distribution whose books moved is out of date
+    // the same way (its rows are as requested; posting would refuse it).
+    (!!r.closingStale || !!r.distributionStale) &&
     r.current !== false &&
     !r.postsDifferently &&
     !r.pricingDrift?.length
@@ -1473,6 +1510,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'fct-return',
   'gst-register',
   'gstr-1',
+  // #120 SG7: Singapore's GST F5 return, read like the other tax pages.
+  'gst-f5',
   // task 99 v2 (lead's decision, 2026-12-09): the US tax previews read
   // like the other tax pages.
   'form-990-summary',
@@ -1528,6 +1567,15 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'funds',
   'property-units',
   'unit-ledger',
+  // task k113 (issue 113 C7): a cooperative's business with members, a
+  // report like the others (the invoices' names, no one's capital).
+  'member-business',
+  // task k113 (Product/UX S2-1): and its members register, facts only (a
+  // supervisory board member reads it); the changes stay the owner's.
+  'coop-members',
+  // task d113 (issue 113 C7 part 2): and its year's income distribution,
+  // facts only (the supervisory board reads it); drafting is the agent's.
+  'income-distribution',
   // task u104 (#104 P6): the schedules and delinquent units, read as the
   // units are (the board reads them).
   'assessment-schedules',
@@ -2172,6 +2220,7 @@ async function handleDrafting(
     input.withdrawShareholding === undefined &&
     input.partnerShares === undefined &&
     input.withdrawPartnerShares === undefined &&
+    input.partnershipAllocation === undefined &&
     input.cooperativeCharter === undefined &&
     input.withdrawCooperativeCharter === undefined &&
     input.cooperativeMember === undefined &&
@@ -2189,7 +2238,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers or annualFiling',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers or annualFiling',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2296,6 +2345,14 @@ async function handleDrafting(
         ? null
         : await withdrawPartnerShares(fyo, {
             ...input.withdrawPartnerShares,
+            ...who,
+          });
+    // #123: after the type and the partners (one POST may do all three).
+    const allocation =
+      input.partnershipAllocation === undefined
+        ? null
+        : await setPartnershipAllocation(fyo, {
+            ...input.partnershipAllocation,
             ...who,
           });
     // #113 C1: after the type (the same request may make the company a
@@ -2433,6 +2490,8 @@ async function handleDrafting(
       ...(partnersWithdrawn
         ? { withdrawPartnerSharesRequest: partnersWithdrawn }
         : {}),
+      // #123: what the allocation method request did, in words.
+      ...(allocation ? { partnershipAllocationRequest: allocation } : {}),
       // #113 C1: what the cooperative's requests did, in words.
       ...(charter ? { cooperativeCharterRequest: charter } : {}),
       ...(member ? { cooperativeMemberRequest: member } : {}),
@@ -2468,6 +2527,7 @@ async function handleDrafting(
           withdrawn?.changed ||
           partnerShares?.changed ||
           partnersWithdrawn?.changed ||
+          allocation?.changed ||
           charter?.changed ||
           member?.changed ||
           charterWithdrawn?.changed ||
@@ -2497,6 +2557,7 @@ async function handleDrafting(
         withdrawn?.actionId ??
         partnerShares?.actionId ??
         partnersWithdrawn?.actionId ??
+        allocation?.actionId ??
         charter?.actionId ??
         member?.actionId ??
         charterWithdrawn?.actionId ??
@@ -2526,6 +2587,7 @@ async function handleDrafting(
         withdrawn?.actionId,
         partnerShares?.actionId,
         partnersWithdrawn?.actionId,
+        allocation?.actionId,
         charter?.actionId,
         member?.actionId,
         charterWithdrawn?.actionId,

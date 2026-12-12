@@ -372,6 +372,7 @@ export default language({
     'batch.itemState.postsDifferently': 'posts differently',
     'batch.itemState.pricingChanged': 'pricing changed',
     'batch.itemState.closeOutOfDate': 'close out of date',
+    'batch.itemState.distributionOutOfDate': 'income distribution out of date',
     'drift.rule.gone': 'pricing rule {rule} on {item} no longer exists',
     'drift.rule.off': 'pricing rule {rule} on {item} is switched off',
     'drift.rule.couponOnly':
@@ -968,6 +969,12 @@ export default language({
     'gl.previous': 'Previous page',
     'gl.next': 'Next page',
     'gl.shown': 'Lines {first} to {last} of {count}',
+    'filters.toggle': 'Filters',
+    'filters.set.one': '{count} filter set',
+    'filters.set.other': '{count} filters set',
+    'pager.label': 'Pages',
+    'pager.range': '{first}–{last} of {total}',
+    'pager.shown': 'Showing {first}–{last}',
     'nav.bank': 'Bank',
     'nav.vat': 'VAT lists',
     'nav.activity': 'Agent activity',
@@ -1274,6 +1281,7 @@ export default language({
     'bank.truncated': 'The first {shown} of {total} lines are shown.',
     // issue 109 (ui r141): the VAT return 01/GTGT page.
     'nav.vatReturn': 'VAT return (01/GTGT)',
+    'nav.gstF5': 'GST F5 return',
     'nav.einvoices': 'E-invoices',
     'einv.state.notYet': 'Not issued yet',
     'einv.stateHelp.notSent': 'Approved and posted in the books, but not sent to the provider:',
@@ -1851,6 +1859,10 @@ export default language({
     'f1065.refused.later': 'The IRS hasn’t published the {year} Form 1065 yet; Pacioli adds it when it does. Choose {years}.',
     'f1065.refused.earlier': 'Pacioli has Form 1065 for {years} only: the form’s lines and rules come from that year’s IRS form and instructions. Choose {years}.',
     'f1065.refused.noFiscalYear': 'No fiscal year of this company begins in {year}, so there is no Form 1065 for it: a return covers the calendar year or a fiscal year that begins in that year.',
+    // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
+    'f1065.alloc.interim': 'How {year} is split: at each change of shares (an interim closing of the books).',
+    'f1065.alloc.proration': 'How {year} is split: by days, as the partners selected in writing on {date}.',
+    'f1065.alloc.change': 'Change it on the Partners card',
     'f1065.refused.recordPartners': 'Record the partners in Settings',
     'f1120s.preparer.lines-23a-28': 'Tax and payments (lines 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, columns (b)–(d)',
@@ -2045,6 +2057,96 @@ export default language({
     'vatReturn.line.41': 'VAT not fully deducted this period',
     'vatReturn.line.42': 'VAT refund requested',
     'vatReturn.line.43': 'Deductible VAT carried forward to the next period',
+    // issue 120 SG7: Singapore's GST F5 return page (a preview).
+    'gstF5.title': 'GST F5 return (preview)',
+    'gstF5.tabTitle': 'GST F5 return {from} – {to}',
+    'gstF5.preview': 'Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return.',
+    'gstF5.year': 'Financial year',
+    'gstF5.period': 'Period',
+    'gstF5.quarters': 'Quarters',
+    'gstF5.months': 'Months',
+    'gstF5.otherDates': 'Other dates',
+    'gstF5.print': 'Print (or save as PDF)',
+    'gstF5.refused.before2024': 'This period starts before 1 January 2024. Pacioli reads IRAS’s rules from 2024 only, so it gives no F5 for it. Choose a period from January 2024, or ask your accountant about earlier periods.',
+    'gstF5.refused.notSingapore': 'The GST F5 return is for a Singapore company, and this company isn’t set up as one.',
+    'gstF5.state.notRegistered': 'This company has no GST registration number in Settings, so it has no GST F5 return to file.',
+    'gstF5.state.addNumber': 'Add the GST registration number',
+    'gstF5.state.ownerAdds': 'The owner adds it in Settings.',
+    'gstF5.state.notEnded': 'This period ends on {date}, so its figures can still change.',
+    'gstF5.state.uncoded.one': '{count} line has no GST code, so the boxes may be incomplete.',
+    'gstF5.state.uncoded.other': '{count} lines have no GST code, so the boxes may be incomplete.',
+    'gstF5.state.seeLines': 'See the lines',
+    'gstF5.notFromBooksNote': 'Pacioli fills Boxes 1 to 8 and 13 from the books. Boxes 9 to 12 and 14 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
+    'gstF5.col.box': 'Box',
+    'gstF5.col.toEnter': 'To enter',
+    'gstF5.notFromBooks': 'Not from the books',
+    'gstF5.fromBooks': 'from {amount} in the books',
+    'gstF5.box8.payable': 'payable to IRAS',
+    'gstF5.box8.claimable': 'claimable from IRAS',
+    'gstF5.box8.nil': 'nil: nothing to pay or claim',
+    'gstF5.box.1': 'Total value of standard-rated supplies',
+    'gstF5.box.2': 'Total value of zero-rated supplies',
+    'gstF5.box.3': 'Total value of exempt supplies',
+    'gstF5.box.4': 'Total value of boxes (1) + (2) + (3)',
+    'gstF5.box.5': 'Total value of taxable purchases',
+    'gstF5.box.6': 'Output tax due',
+    'gstF5.box.7': 'Input tax and refunds claimed',
+    'gstF5.box.8': 'Net GST to be paid to or claimed from IRAS',
+    'gstF5.box.9': 'Total value of goods imported under the MES/ A3PL/ other approved schemes',
+    'gstF5.box.10': 'Did you claim GST you refunded to tourists?',
+    'gstF5.box.11': 'Did you make any bad debt relief claims and/or refund claims for reverse charge transactions?',
+    'gstF5.box.12': 'Did you make any pre-registration claims?',
+    'gstF5.box.13': 'Revenue',
+    'gstF5.box.14': 'Did you import services and/or Low-Value Goods subject to GST under reverse charge?',
+    'gstF5.box.15': 'Did you operate an electronic marketplace to supply remote services subject to GST on behalf of third-party suppliers?',
+    'gstF5.box.16': 'Are you a redeliverer or electronic marketplace operator supplying imported Low-Value Goods on behalf of third-party suppliers?',
+    'gstF5.box.17': 'Did you supply imported Low-Value Goods that is subject to GST?',
+    'gstF5.box.18': 'Net GST per box 8 above',
+    'gstF5.box.19': 'Deferred import GST payable',
+    'gstF5.box.20': 'Total tax to be paid to or claimed from IRAS',
+    'gstF5.box.21': 'Total value of goods imported under this scheme',
+    'gstF5.box13Caveat': 'Every income account, as the books have it. IRAS asks for the main revenue, without non-operating income such as gains on disposals and grants: your accountant takes those out.',
+    'gstF5.tieTitle': 'How boxes 6 and 7 tie to the books',
+    'gstF5.tieIntro': 'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoices’ SR or TX lines.',
+    'gstF5.ties': 'Ties to the books',
+    'gstF5.differs': 'Differs from the books',
+    'gstF5.tie.account': 'Account',
+    'gstF5.tie.boxCode': 'Box {box} · {code}',
+    'gstF5.tie.books': 'In the books',
+    'gstF5.tie.fromLines': 'On the invoice lines',
+    'gstF5.tie.difference': 'Difference',
+    'gstF5.differencesTitle': 'Entries that make the difference',
+    'gstF5.difference': '{date}, {account} {amount}',
+    'gstF5.settlementsTitle': 'Left out of Boxes 6 and 7: entries that only pay, refund or offset GST',
+    'gstF5.settlement.payment': '{date}, GST paid to IRAS, {amount}',
+    'gstF5.settlement.refund': '{date}, GST refunded by IRAS, {amount}',
+    'gstF5.settlement.offset': '{date}, GST-Input offset against GST-Output, {amount}',
+    'gstF5.uncodedTitle': 'Lines with no GST code ({count})',
+    'gstF5.uncoded.line': 'line {line}',
+    'gstF5.uncoded.draft': 'Draft',
+    'gstF5.uncoded.posted': 'Posted',
+    'gstF5.uncoded.otherTemplate': 'Its tax template, {tax}, isn’t one of the IRAS codes.',
+    'gstF5.uncoded.draftWay': 'A draft isn’t in the return until it is posted: give the line its GST code before posting it.',
+    'gstF5.uncoded.draftFact': 'A draft isn’t in the return until it is posted with a GST code.',
+    'gstF5.uncoded.leftOutSale': 'It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue).',
+    'gstF5.uncoded.leftOutPurchase': 'It is left out of Box 5.',
+    'gstF5.uncoded.postedWay': 'A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+    'gstF5.issuesTitle': 'To look at',
+    'gstF5.issue.discount': 'An invoice-level discount of {amount}.',
+    'gstF5.issue.discountAfterTax': 'A discount of {amount}, given after tax.',
+    'gstF5.issue.discountWhy': 'IRAS counts a supply at its discounted price, but this GST was computed before the discount, so the boxes include the undiscounted amount. Ask your accountant to adjust them.',
+    'gstF5.issue.boxes': 'Boxes affected: {boxes}.',
+    'gstF5.issue.noBox': 'None of its lines is in a box Pacioli fills, so no box changes.',
+    'gstF5.issue.points.one': '{count} loyalty point',
+    'gstF5.issue.points.other': '{count} loyalty points',
+    'gstF5.issue.loyalty': 'Redeems {points}, worth {value}.',
+    'gstF5.issue.loyaltyNoValue': 'Redeems {points}.',
+    'gstF5.issue.loyaltyWhy': 'GST was charged on the full lines. If the business’s own points count as a discount, IRAS would want GST on the price after the points; Pacioli hasn’t confirmed that. Ask your accountant to confirm, and to adjust the boxes if so.',
+    'gstF5.issue.ledgerDiffers': 'The GST accounts don’t match the invoices’ GST. Boxes 6 and 7 are the accounts’ movements, so they include the entries named under the tie. If one isn’t GST of this period, your accountant takes it out of Box 6 or 7.',
+    'gstF5.issue.box13Negative': 'Box 13 (revenue) is {value} for this period: the income accounts went down more than up, for example when credit notes exceed sales. IRAS doesn’t accept a negative revenue figure: ask your accountant what to enter.',
+    'gstF5.issue.accountMissing': 'The chart has no {account} account, where Box {box} is read from, so Box {box} is 0. If the company posts this GST to another account, ask your accountant for Box {box}.',
+    'gstF5.csv.label': 'Label',
+    'gstF5.csv.inBooks': 'Amount in the books',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
@@ -2055,7 +2157,7 @@ export default language({
     'setup.typeBrings': 'What it brings',
     'orgType.micro': 'Micro-enterprise (Circular 58/2026)',
     'orgType.household': 'Household business (Circular 152/2025)',
-    'orgType.cooperative': 'Cooperative (Circular 71/2024)',
+    'orgType.cooperative': 'Cooperative (preview)',
     'orgType.sole-proprietor': 'Sole proprietor or single-member LLC',
     'orgType.partnership': 'Partnership or multi-member LLC',
     'orgType.s-corp': 'S corporation',
@@ -2283,6 +2385,34 @@ export default language({
     'partners.changes.withdrawSend': 'Withdraw this change',
     'partners.changes.keep': 'Keep it',
     'partners.changes.help': 'Changes are withdrawn latest first. To correct an earlier one, withdraw the later ones, record the correction, then record them again.',
+    // task u126 (issue 123): how Form 1065 splits a year with a change.
+    'partners.alloc.title': 'Splitting a year when shares change',
+    'partners.alloc.what': 'When the shares change during a year, Form 1065 splits that year at each change (an interim closing of the books), unless the partners agreed in writing to prorate by days: record that here for the year. The books’ own year-end close splits the year by days, so the return can differ from the books. Your US preparer checks which the return uses.',
+    'partners.alloc.year.interim': '{year}: an interim closing of the books.',
+    'partners.alloc.year.proration': '{year}: proration by days, selected in writing on {date}.',
+    'partners.alloc.others': 'Any other year: an interim closing of the books.',
+    'partners.alloc.none': 'Every year uses an interim closing of the books.',
+    'partners.alloc.open': 'Record the method for a year…',
+    'partners.alloc.taxYear': 'Tax year',
+    'partners.alloc.method': 'How the year is split',
+    'partners.alloc.interim': 'An interim closing of the books (the default)',
+    'partners.alloc.proration': 'Proration by days, on the partners’ written selection',
+    'partners.alloc.selectedOn': 'Date of the partners’ written selection',
+    'partners.alloc.selectedOnHelp': 'By the return’s due date with extensions: {due}.',
+    'partners.alloc.whyProration': 'Where the written selection is kept',
+    'partners.alloc.whyInterim': 'Why',
+    'partners.alloc.whyHelpProration': 'For example: partners’ consent, in the minute book. It is also the reason in the log.',
+    'partners.alloc.whyHelpInterim': 'For example: the partners kept the default. It is also the reason in the log.',
+    'partners.alloc.yearSpan': '{year} ({from} – {to})',
+    'partners.alloc.save': 'Record the method',
+    'partners.alloc.cancel': 'Cancel',
+    'partners.alloc.dateMissing': 'Give the date the partners selected proration in writing. Without it, the year uses an interim closing.',
+    'partners.alloc.dateLate': 'A selection for {year} must be made by {due}, the return’s due date with extensions. A later one doesn’t count, so {year} stays on an interim closing.',
+    'partners.alloc.dateEarly': 'A selection for {year} is made in that year or after it; this date is before it starts on {from}.',
+    'partners.alloc.whyMissing': 'Say where the written selection is kept, or why, so it can be checked later.',
+    'partners.alloc.saved': 'Recorded: {what} Log entry {id}.',
+    'partners.alloc.savedNoId': 'Recorded: {what}',
+    'partners.alloc.same': 'Nothing changed: {what}',
     'partners.notes.title': 'How Pacioli uses these shares',
     'partners.record.openFirst': 'Record the partners…',
     'partners.record.open': 'Record a change of partners…',
@@ -3275,6 +3405,9 @@ export default language({
     'ce.movementKind.distributions': 'Distributions',
     'ce.movementKind.others': 'Other',
     'forms.title': 'Statutory forms',
+    'forms.none.title': 'No statutory forms for this company',
+    'forms.none.what':
+      'Pacioli has statutory forms for companies in Vietnam and India, and Form 990 lines for a US nonprofit. Your Trial balance, Profit & loss and Balance sheet are under Reports.',
     'forms.choose': 'Form',
     'forms.notApplies': 'not for this company',
     // core2 r135 (issue 110): the interim statements.
@@ -3380,6 +3513,9 @@ export default language({
     'forms.coverage.oneSided': 'Accounts taken on one side only: {count}',
     'forms.coverage.leftOut': 'Figures left out of the form: {count}',
     'tax.title': 'Tax templates',
+    'tax.none.title': 'No tax templates yet',
+    'tax.none.what':
+      'A tax template names a tax’s account and rate, so invoice lines can charge it. To add one, ask your agent: say the tax, its rate and the account it goes to.',
     'tax.intro':
       "The tax templates invoice lines name: each row's account and rate, where a template is used, and its changes. Read-only here.",
     'tax.total': 'Total {rate}',
@@ -6057,6 +6193,619 @@ export default language({
     'payrollTaxes.read.schedule': 'Payroll tax deposit schedule, {year}',
     'payrollTaxes.read.scheduleQuarter': 'Payroll tax deposit schedule, Q{quarter} {year}',
     'payrollTaxes.read.liabilities': 'Payroll taxes owed by agency',
+    // task k113 (issue 113 C7): a cooperative's owner pages.
+    'coop.check.title':
+      'Cooperative checks (preview)',
+    'coop.check.intro':
+      'Checked when this was asked for. They don’t stop the approval and aren’t part of what you sign: read them before you decide.',
+    'coop.check.status.listed':
+      'Check this',
+    'coop.check.status.clear':
+      'Clear',
+    'coop.check.status.notChecked':
+      'Not checked',
+    'coop.check.rule':
+      'Law on Cooperatives 2023, Art. {articles}',
+    'coop.check.name.memberCap':
+      'Share of capital: {party}',
+    'coop.check.name.associatesCap':
+      'Associate members’ share of capital',
+    'coop.check.name.foreignCap':
+      'Members with foreign investment',
+    'coop.check.name.art90':
+      'Capital returned',
+    'coop.check.name.transferRule':
+      'Capital transferred between members',
+    'coop.check.name.indivisibleDisposal':
+      'Indivisible asset {asset}',
+    'coop.kindIn.cooperative':
+      'a cooperative',
+    'coop.kindIn.union':
+      'a union of cooperatives',
+    'coop.check.memberCap.above':
+      '{party} would hold {percent} of the capital contributed, above the {limit} one member may hold in {kind}.',
+    'coop.check.memberCap.within':
+      '{party} would hold {percent} of the capital contributed. One member may hold at most {limit}.',
+    'coop.check.associatesCap.above':
+      'Associate members with capital would hold {percent} together, above the {limit} they may hold together.',
+    'coop.check.associatesCap.within':
+      'Associate members with capital would hold {percent} together. Together they may hold at most {limit}.',
+    'coop.check.capEnding':
+      'The charter capital also counts capital committed and not yet paid, which Pacioli doesn’t know: check the share against it before approving.',
+    'coop.check.foreignCap':
+      'Members with foreign investment may hold at most {limit} together. Pacioli doesn’t record which members have foreign investment, so this isn’t checked. If any member has foreign investment, ask your accountant to check this.',
+    'coop.check.art90.lead':
+      'Approve it only once the member has met their financial obligations to the cooperative.',
+    'coop.check.art90.owes':
+      'On {date}, {party} still owes the cooperative {amount} in unpaid invoices and other open items.',
+    'coop.check.art90.owed':
+      'On {date}, the cooperative owes {party} {amount}.',
+    'coop.check.art90.nothing':
+      'On {date}, nothing is open between {party} and the cooperative on its receivable and payable accounts.',
+    'coop.check.art90.only':
+      'Pacioli sees only those accounts, so ask your accountant about any other obligation, such as a loan.',
+    'coop.check.transferRule':
+      'From {from} to {to}: approve it only if the charter allows members to transfer capital to each other. Pacioli found no rule in the Law on Cooperatives 2023 on transferring capital from one member to another, so ask your accountant how to treat it.',
+    'coop.check.indivisibleDisposal':
+      'Selling or liquidating an indivisible asset needs the General Meeting’s approval (Art. 88): approve this only if the General Meeting has. The proceeds go to the indivisible fund (Art. 84).',
+    'coop.check.indivisibleDisposal.notInFund':
+      'This draft puts them in {account}, not in the fund.',
+    'coop.check.serverWords':
+      'In Pacioli’s English words:',
+    'field.memberTransaction':
+      'Business with',
+    'coop.business.internal':
+      'a member (internal)',
+    'coop.business.external':
+      'others (external)',
+    'nav.memberBusiness':
+      'Business with members',
+    'mb.title':
+      'Business with members',
+    'mb.preview':
+      'A preview until a Vietnamese accountant has reviewed it. From posted sales and purchase invoices, by their mark, before tax, in {currency}.',
+    'mb.ratio':
+      '{percent} of revenue was with members',
+    'mb.noRevenue':
+      'No revenue in this period, so no share of business with members yet.',
+    'mb.ratioCosts':
+      '{percent} of costs was with members',
+    'mb.noCosts':
+      'No costs in this period, so no share of business with members yet.',
+    'mb.min':
+      'The charter’s lowest: {percent}.',
+    'mb.noMin':
+      'The charter sets no lowest share.',
+    'mb.below':
+      'Below the charter’s lowest share of business with members ({min}). This is listed, not refused: tell your accountant.',
+    'mb.col.side':
+      'Invoices',
+    'mb.col.internal':
+      'With members',
+    'mb.col.external':
+      'With others',
+    'mb.col.unmarked':
+      'Of which not marked',
+    'mb.col.total':
+      'Total',
+    'mb.revenue':
+      'Sales (revenue)',
+    'mb.costs':
+      'Purchases (costs)',
+    'mb.unmarkedTitle':
+      'Counted as business with others because they carry no mark',
+    'mb.unmarkedWhy':
+      'Invoices from before the mark count as business with others, as the law has it when the two aren’t kept apart (Law on Cooperatives 2023, Art. 85).',
+    'assets.indivisible':
+      'Indivisible',
+    'assets.cameFrom':
+      'Came from: {source}',
+    'assets.book.title':
+      'Indivisible assets and the indivisible fund on {date} (preview)',
+    'assets.book.cameFrom':
+      'Came from',
+    'assets.book.assets':
+      'Assets',
+    'assets.book.cost':
+      'Cost',
+    'assets.book.bookValue':
+      'Book value',
+    'assets.book.total':
+      'All indivisible assets',
+    'assets.book.none':
+      'No indivisible assets yet. Ask your agent to mark an asset Indivisible.',
+    'assets.book.noSource':
+      '“Came from” not filled in',
+    'assets.book.noSourceHelp':
+      'Ask your agent to fill in “Came from” on each asset.',
+    'assets.book.funds':
+      'Indivisible funds',
+    'assets.book.fund':
+      'Fund',
+    'assets.book.balance':
+      'Balance',
+    'assets.book.noFunds':
+      'The charter marks no fund indivisible.',
+    'assets.book.footer':
+      'Never divided among members while the cooperative operates (Law on Cooperatives 2023, Art. 87).',
+    'coop.source.stateLand':
+      'Land the State allocated free of land-use fees',
+    'coop.source.indivisibleFund':
+      'Bought or built with the indivisible fund',
+    'coop.source.stateSupport':
+      'State support',
+    'coop.source.gift':
+      'A gift',
+    'coop.source.communityWorks':
+      'Works handed over to the cooperative',
+    'coop.source.charter':
+      'Made indivisible by the charter',
+    'coop.preview':
+      'Pacioli keeps a cooperative’s members, their capital, business with members, its indivisible assets and the year’s income distribution. Circular 71/2024’s own statements come later. Until a Vietnamese accountant has reviewed it, every figure is a preview.',
+    'coop.charter.title':
+      'The charter’s rules',
+    'coop.charter.what':
+      'Each change takes effect from its date and is recorded with who decided it.',
+    'coop.charter.none':
+      'No charter recorded yet. Record its rules so that Pacioli can check the funds and the income distribution.',
+    'coop.charter.inForce':
+      'In force since {date}: {kind}',
+    'coop.kind.cooperative':
+      'Cooperative',
+    'coop.kind.union':
+      'Union of cooperatives',
+    'coop.charter.kind':
+      'Kind',
+    'coop.charter.funds':
+      'Funds',
+    'coop.charter.fundName':
+      'Name',
+    'coop.charter.fromMembers':
+      'Share of income from members',
+    'coop.charter.fromOthers':
+      'Share of income from others',
+    'coop.charter.indivisible':
+      'Indivisible',
+    'coop.charter.indivisibleHelp':
+      'Never divided among members',
+    'coop.charter.account':
+      'Account',
+    'coop.charter.yes':
+      'Yes',
+    'coop.charter.no':
+      'No',
+    'coop.charter.noFunds':
+      'No funds named.',
+    'coop.charter.useShare':
+      'Share paid out by use',
+    'coop.charter.useShareHelp':
+      'Of income from members left after the funds, the share paid out by each member’s use of the cooperative’s products and services. At least 51%; the rest is paid by capital.',
+    'coop.charter.externalBasis':
+      'Income from others is paid out',
+    'coop.charter.basis.capital':
+      'by capital',
+    'coop.charter.basis.use':
+      'by use',
+    'coop.charter.useMeasure':
+      'Use is measured by',
+    'coop.charter.measure.sales':
+      'Sales to members',
+    'coop.charter.measure.purchases':
+      'Purchases from members',
+    'coop.charter.minInternal':
+      'Lowest share of business with members',
+    'coop.charter.minInternalHelp':
+      'The charter’s lowest share of the year’s business that must be with members. Leave it empty for none.',
+    'coop.charter.minNone':
+      'None set',
+    'coop.charter.decidedBy':
+      'Decided by {who}',
+    'coop.charter.changes':
+      'Changes',
+    'coop.charter.changeFrom':
+      'From {date}',
+    'coop.charter.record':
+      'Record the charter’s rules',
+    'coop.charter.recordChange':
+      'Record a change to the rules',
+    'coop.charter.from':
+      'Takes effect from',
+    'coop.charter.fromHelp':
+      'The whole set of rules applies from this day. One change per day.',
+    'coop.charter.addFund':
+      'Add a fund',
+    'coop.charter.removeFund':
+      'Remove',
+    'coop.charter.removeFundOne':
+      'Remove the fund {name}',
+    'coop.charter.fundMissing':
+      'Give the fund a name.',
+    'coop.charter.fundTwice':
+      'The fund {name} is named twice: give each fund once.',
+    'coop.charter.percentBad':
+      'A percentage from 0 to 100, with at most two decimals (such as 5 or 12.5).',
+    'coop.charter.dateMissing':
+      'Choose the day the rules take effect from.',
+    'coop.charter.save':
+      'Save the rules',
+    'coop.charter.saved':
+      'The charter’s rules from {date} are recorded (action {id}).',
+    'coop.charter.withdraw':
+      'Withdraw this change',
+    'coop.charter.withdrawWhat':
+      'The rules from the change before it apply again. The change stays in the history, marked withdrawn.',
+    'coop.charter.withdrawn':
+      'The change from {date} was withdrawn (action {id}).',
+    'coop.withdrawSend':
+      'Withdraw',
+    'coop.keep':
+      'Keep it',
+    'coop.members.title':
+      'Members',
+    'coop.members.what':
+      'Admitting a member is the cooperative’s decision: only you record it here, with who decided and why. Capital comes from posted entries on the members’ capital account.',
+    'coop.members.none':
+      'No members yet. Admitting the first one adds the account for members’ capital.',
+    'coop.members.member':
+      'Member',
+    'coop.members.kind':
+      'Kind',
+    'coop.members.since':
+      'Since',
+    'coop.members.capital':
+      'Capital',
+    'coop.members.share':
+      'Share',
+    'coop.members.actions':
+      'Actions',
+    'coop.members.total':
+      'Capital contributed on {date}: {amount}',
+    'coop.members.left':
+      'Members who left',
+    'coop.members.leftLine':
+      '{party}: left on {date}',
+    'coop.members.leftHolds':
+      '{party}: left on {date}, still holds {amount} of members’ capital',
+    'coop.memberKind.official':
+      'Official member',
+    'coop.memberKind.associateCapital':
+      'Associate member with capital',
+    'coop.memberKind.associate':
+      'Associate member without capital',
+    'coop.members.changes':
+      'Changes',
+    'coop.members.change.kind':
+      '{party}: {kind} from {date}',
+    'coop.members.change.left':
+      '{party}: left on {date}',
+    'coop.members.decidedBy':
+      'decided by {who}',
+    'coop.members.admit':
+      'Admit a member',
+    'coop.members.changeKind':
+      'Change kind',
+    'coop.members.changeKindOf':
+      'Change {party}’s kind',
+    'coop.members.leave':
+      'Record leaving',
+    'coop.members.leaveOf':
+      'Record {party} leaving',
+    'coop.members.partyMissing':
+      'Give the member’s name, as a party in the books.',
+    'coop.members.lastDay':
+      'Last day as a member',
+    'coop.members.lastDayHelp':
+      'Their capital is settled on that day; from the next day they’re no longer a member.',
+    'coop.members.dateMissing':
+      'Choose the day.',
+    'coop.members.afterLatest':
+      'Choose a day after {date}, {party}’s latest change. To correct that change, withdraw it first.',
+    'coop.members.save':
+      'Save',
+    'coop.members.saved.admit':
+      '{party} is admitted from {date}: {kind} (action {id}).',
+    'coop.members.saved.change':
+      '{party} from {date}: {kind} (action {id}).',
+    'coop.members.saved.leave':
+      '{party}’s leaving on {date} is recorded (action {id}).',
+    'coop.members.withdraw':
+      'Withdraw',
+    'coop.members.withdrawWhat':
+      'The member’s change before it applies again. The change stays in the history, marked withdrawn.',
+    'coop.members.withdrawn':
+      '{party}’s change from {date} was withdrawn (action {id}).',
+    'coop.members.account':
+      'Members’ capital is on {account}.',
+    'setup.coopNote':
+      'A preview. Pacioli keeps a cooperative’s books on Circular 133’s accounts, with the rules of the Law on Cooperatives 2023 read so far: the charter, members and their capital, business with members, and indivisible assets. Circular 71/2024’s own accounts and statements aren’t in Pacioli yet. After setup, record the charter in Settings and admit the members under Lists, Members.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.card.title':
+      'Cooperative (preview)',
+    'coop.card.members':
+      'Members: {count} · capital contributed: {amount}',
+    'coop.card.noMembers':
+      'No members yet: admit them on the Members page.',
+    'nav.coopMembers':
+      'Members',
+    'coop.members.viewerWhat':
+      'The members as the owner recorded them. Capital comes from posted entries on the members’ capital account.',
+    'coop.members.filter':
+      'Find a member',
+    'coop.members.noMatch':
+      'No member’s name has “{text}”.',
+    'coop.members.totalOn':
+      'Capital contributed on {date}',
+    'coop.members.showAll':
+      'Show all changes ({count})',
+    'coop.members.showLatest':
+      'Show the latest {count} only',
+    'coop.members.charterLink':
+      'Charter in Settings',
+    'coop.check.status.above':
+      'Above',
+    'coop.check.status.within':
+      'Within',
+    'coop.check.withinFold':
+      'Within the limits: {count}',
+    'mb.unmarkedShowAll':
+      'Show all ({count})',
+    'mb.unmarkedAct':
+      'A posted invoice can’t take the mark, so these stay counted with others. If one of them was with a member, ask the agent to correct it with a credit note and a new invoice, which takes the mark.',
+    'nav.incomeDistribution':
+      'Income distribution',
+    'dist.title':
+      'Income distribution',
+    'dist.preview':
+      'A preview until a Vietnamese accountant has reviewed it.',
+    'dist.year':
+      'Fiscal year',
+    'dist.yearOption':
+      '{year} ({from} – {to})',
+    'dist.inProgress':
+      '{year} hasn’t ended yet, so these figures can still change.',
+    'dist.entries':
+      'The year’s distribution entry',
+    'dist.entry.none':
+      'Not drafted yet. The agent drafts it as one journal entry, and it posts only after approval.',
+    'dist.entry.current':
+      'Draft {entry}, dated {date}, matches the figures below.',
+    'dist.entry.posted':
+      'Posted as {entry}, dated {date}.',
+    'dist.entry.postedMoved':
+      'Posted as {entry}, dated {date}. The books have changed since: {fact}. The posted entry stays as it is.',
+    'dist.entry.stale':
+      'Draft {entry}, dated {date}, no longer matches the books: {fact}. Posting it would be refused.',
+    'dist.entry.stalePosted':
+      'Draft {entry} can’t post: {year}’s distribution is already posted ({entries}).',
+    'dist.entry.staleRefused':
+      'Draft {entry} can’t post: {reason}',
+    'dist.entry.approval':
+      'Approval {id}',
+    'dist.entry.noApproval':
+      'No approval asked for yet.',
+    'dist.wayOut.RejectAgain':
+      'Reject its approval; the agent drafts it again.',
+    'dist.wayOut.RejectReplaced':
+      'Reject its approval; the draft above takes its place.',
+    'dist.wayOut.RejectOnly':
+      'Reject its approval; the agent discards it.',
+    'dist.wayOut.DiscardAgain':
+      'The agent discards it and drafts it again.',
+    'dist.wayOut.DiscardReplaced':
+      'The agent discards it; the draft above takes its place.',
+    'dist.wayOut.DiscardOnly':
+      'The agent discards it.',
+    'dist.fact.income':
+      'the year’s income after tax is now {now}, not {was}',
+    'dist.fact.share':
+      '{name}’s share is now {now}, not {was}',
+    'dist.fact.rows':
+      'it has rows that aren’t the distribution’s ({accounts})',
+    'dist.refusal.loss':
+      '{year} ends in a loss of {amount}, so there is nothing to distribute. The loss is carried forward (Law on Cooperatives 2023, Art. 89).',
+    'dist.refusal.nothing':
+      '{year} ends with no income after tax, so there is nothing to distribute.',
+    'dist.refusal.noCharter':
+      'No charter is recorded by {date}, the last day of {year}, so its funds and shares aren’t known.',
+    'dist.refusal.noBasis':
+      'In {year}, no member used the cooperative’s services through invoices marked With members or held capital, so there is no one to distribute to.',
+    'dist.refusal.charterLink':
+      'Record the charter’s rules in Settings',
+    'dist.heading':
+      '{year}’s income after tax: {amount}',
+    'dist.split':
+      'From members {members} · from others {others}',
+    'dist.basis':
+      'Income from members: sales marked With members, {revenue}, less costs marked With members, {costs}, and a share of the unmarked costs ({other}) by the year’s revenue ratio.',
+    'dist.funds':
+      'Funds',
+    'dist.col.fund':
+      'Fund',
+    'dist.col.fromMembers':
+      'From members',
+    'dist.col.fromOthers':
+      'From others',
+    'dist.col.amount':
+      'Amount',
+    'dist.indivisible':
+      'Indivisible',
+    'dist.fundsTotal':
+      'Funds in all',
+    'dist.leftMembers':
+      'Income from members left after the funds: {total} less {funds} leaves {left}.',
+    'dist.membersSplit':
+      '{useShare} of it goes by use ({byUse}) and {capShare} by capital ({byCapital}). Labour contribution isn’t counted.',
+    'dist.leftOthers':
+      'Income from others left after the funds: {total} less {funds} leaves {left}.',
+    'dist.othersByUse':
+      'It goes by use, as the charter says.',
+    'dist.othersByCapital':
+      'It goes by capital, as the charter says.',
+    'dist.fb.MEMBERS_NO_INCOME':
+      'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.',
+    'dist.fb.OTHERS_NO_INCOME':
+      'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.',
+    'dist.fb.NO_MEMBER_SALES':
+      'No sales are marked With members this year, so all of the income counts as from others (Art. 85).',
+    'dist.fb.NO_USE':
+      'No member’s use is recorded this year, so all of it goes by capital ({byCapital}).',
+    'dist.fb.NO_CAPITAL':
+      'No member held capital this year, so all of it goes by use ({byUse}).',
+    'dist.fb.OTHERS_BY_USE':
+      'The charter pays it by capital, but no member held capital this year, so it goes by use.',
+    'dist.fb.OTHERS_BY_CAPITAL':
+      'The charter pays it by use, but no member’s use is recorded this year, so it goes by capital.',
+    'dist.fb.UNNAMED_CAPITAL':
+      'The members’ capital account has {amount} on rows naming no member; it isn’t in anyone’s capital-days.',
+    'dist.members':
+      'Members’ shares',
+    'dist.col.member':
+      'Member',
+    'dist.col.byUse':
+      'By use',
+    'dist.col.byCapital':
+      'By capital',
+    'dist.col.total':
+      'Total',
+    'dist.useBasis':
+      '{use} use · {percent}',
+    'dist.capBasis':
+      '{percent} of capital-days',
+    'dist.capitalDays':
+      'Capital-days are capital held × days held.',
+    'dist.rowsTotal':
+      'Members shown',
+    'dist.allMembers':
+      'All members',
+    'dist.byCapitalParts':
+      '{members} from members’ income, {others} from others’',
+    'dist.footer':
+      'The funds’ {funds} and the members’ {members} make {total}, the year’s income after tax.',
+    'dist.showAll':
+      'Show all {count} members',
+    'dist.showFirst': 'Show the first {count} only',
+    'dist.kindLeft':
+      'Left',
+    'dist.approval.stale':
+      'This income distribution no longer matches the books: {fact}. Posting it would be refused, so it can’t be approved.',
+    'dist.approval.stalePosted':
+      '{year}’s distribution is already posted ({entries}), so this draft can’t post as well, and can’t be approved.',
+    'dist.approval.staleRefused':
+      'This draft can’t post, so it can’t be approved: {reason}',
+    'dist.approval.wayOutAgain':
+      'Reject it; the agent drafts it again.',
+    'dist.approval.wayOutDiscard':
+      'Reject it; the agent discards it.',
+    'dist.approval.wayOutReplaced':
+      'Reject it; draft {entry} already matches the books and takes its place.',
+    'dist.approval.replacedLink': 'Approval {id}',
+    'dist.approval.title':
+      'This distribution is out of date.',
+    'dist.approval.link':
+      'See {year}’s income distribution',
+    'block.distributionStale':
+      'the income distribution is out of date',
+    // task g113 (issue 113 follow-ups; plan team/task/g113/plan.md).
+    'dist.entry.approvalState.pending':
+      '{approval} is waiting for a decision.',
+    'dist.entry.approvalState.approved':
+      '{approval} is approved.',
+    'dist.entry.approvalState.rejected':
+      '{approval} was rejected.',
+    'dist.postedMovedNote':
+      'The figures below are the books as they are now, not {entry} as posted.',
+    'dist.postedMovedAsk':
+      'Ask your accountant whether the difference needs an adjusting entry.',
+    'dist.approval.wayOutApprovedAgain':
+      'It won’t post: the agent discards it and drafts it again, for your approval.',
+    'dist.approval.wayOutApprovedReplaced':
+      'It won’t post: the agent discards it; draft {entry} already matches the books and takes its place.',
+    'dist.approval.wayOutApprovedDiscard':
+      'It won’t post: the agent discards it.',
+    'dist.fact.posted':
+      '{year}’s distribution is already posted ({entries})',
+    'dist.approval.staleApproved':
+      'This income distribution no longer matches the books: {fact}.',
+    'dist.approval.stalePostedApproved':
+      '{year}’s distribution is already posted ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'This draft no longer fits the year: {reason}',
+    'coop.refusal.nothingSaved':
+      'Nothing was saved.',
+    'coop.refusal.NOT_A_COOPERATIVE':
+      'This company isn’t a cooperative on {date}, so it has no charter or members on that day. To keep a cooperative’s books, change its organization type to Cooperative in Settings.',
+    'coop.refusal.CHARTER_PERCENT_INVALID':
+      'A share is a percentage from 0 to 100, with at most two decimals (such as 5 or 12.5).',
+    'coop.refusal.CHARTER_FUND_TWICE':
+      'The fund {name} is named twice: give each fund once.',
+    'coop.refusal.CHARTER_FUNDS_OVER.members':
+      'The funds take {percent} of income from members; together they can take at most 100%.',
+    'coop.refusal.CHARTER_FUNDS_OVER.others':
+      'The funds take {percent} of income from others; together they can take at most 100%.',
+    'coop.refusal.CHARTER_INDIVISIBLE_LOW':
+      'The indivisible funds take at least {floor} of income from others for {kind} (Law on Cooperatives 2023, Art. 84). {percent} is below that.',
+    'coop.refusal.CHARTER_USE_SHARE_LOW':
+      'At least {floor} of income from members, after the funds, is paid out by use (Law on Cooperatives 2023, Art. 86). {percent} is below that.',
+    'coop.refusal.CHARTER_DATE_TAKEN':
+      'The charter already has rules taking effect from {date}. Give a different date.',
+    'coop.refusal.CHARTER_DATE_TAKENLatest':
+      'The charter already has rules taking effect from {date}. Give a different date, or withdraw that change first.',
+    'coop.refusal.CHARTER_NOT_LATEST':
+      'Only the latest change can be withdrawn: the rules from {latest} came after the ones from {from}. Withdraw that first.',
+    'coop.refusal.CHARTER_CHANGE_UNKNOWN':
+      'That change of the charter isn’t in force any more. Reload the page to see the changes as they are now.',
+    'coop.refusal.MEMBER_ALREADY':
+      '{party} is already a member: {kind} since {date}. To change their kind, use Change kind.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.change':
+      '{party} isn’t a member, so there’s nothing to change. Admit them first.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.leave':
+      '{party} isn’t a member, so there’s no leaving to record. Admit them first.',
+    'coop.refusal.MEMBER_DATES_ORDER':
+      '{party}’s latest change is from {date}; a new one must be later. To correct the latest, withdraw it first.',
+    'coop.refusal.MEMBER_CHANGE_NOT_LATEST':
+      'Only {party}’s latest change can be withdrawn: the change from {latest} came after the one from {from}. Withdraw that first.',
+    'coop.refusal.MEMBER_CHANGE_UNKNOWN':
+      'That member change isn’t in force any more. Reload the page to see the changes as they are now.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL':
+      'Posted members’ capital rows name {party} {when} ({entries}). {what} would leave them naming someone who didn’t hold capital on their dates. {way}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.on':
+      'on {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.fromTo':
+      'from {from} to {to}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.more':
+      '{entries} and {count} more',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.leave':
+      'Recording {date} as their last day',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.change':
+      'Changing their kind to associate member without capital from {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.withdraw':
+      'Withdrawing their change from {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.leave':
+      'Give a date on or after {last}, or, if those entries were wrong, ask your agent to reverse them first.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.change':
+      'Give a date after {last}, or, if those entries were wrong, ask your agent to reverse them first.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.withdraw':
+      'If that change was wrong, ask your agent to reverse those entries first; then withdraw it, record the right change, and have the entries drafted again.',
+    'coop.refusal.ACCOUNT_CLOSED':
+      'The account {account} is closed. Open it again in the chart of accounts first.',
+    'coop.refusal.CHART_UNKNOWN':
+      'A cooperative’s account goes beside TT133’s {leaf}, and this company has no account {leaf}.',
+    'assets.book.jump':
+      'Indivisible assets and fund',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.notCoop':
+      'This company isn’t a cooperative, so it keeps no members register.',
+    // task k113 (Product/UX PRODUCTUX-1): members page, one card.
+    'coop.members.partyHelp':
+      'A party in this company, by its name as the lists show it. A new member is added as a party by your agent: ask it to add them (with this exact name), then admit them here.',
+    'coop.members.partyUnknown':
+      '“{party}” isn’t a party in this company yet. Ask your agent to add them as a party with this exact name, then admit them again. Nothing was saved.',
+    'coop.members.rowsTotal':
+      'The members above',
+    'coop.members.leftHeld':
+      'Still held by members who left',
+    'coop.members.withdrawOf':
+      'Withdraw {party}’s change from {date}',
     // task u104 (issue 104 P6): assessments, delinquent units, late fees.
     'nav.assessments': 'Assessments',
     'nav.delinquent': 'Delinquent units',

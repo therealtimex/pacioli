@@ -42,6 +42,7 @@ import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
+import DateField from '../components/ui/DateField.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
@@ -229,6 +230,10 @@ async function save() {
     );
     const d = out.draft as { name?: string; invoice?: { name?: string } };
     saved.value = { name: String(d.invoice?.name ?? d.name ?? '') };
+    // Task u126 (Product/UX SG4 S4-4): the notice, not the page body.
+    await nextTick();
+    if (typeof document !== 'undefined')
+      document.getElementById('inv-saved')?.focus();
   } catch (err) {
     if (err instanceof ApiError && err.status === 400) {
       issues.value = serverIssues(
@@ -259,6 +264,16 @@ async function save() {
   }
 }
 
+/**
+ * Task u126 (Product/UX SG4 S4-1): a line's tax changed: its tax refusal is
+ * cleared (it was red until the next Save, even after "No tax").
+ */
+function setTax(i: number, value: string) {
+  form.value.items[i].tax = value;
+  const field = `items[${i}].tax`;
+  if (issueAt(field)) issues.value = issues.value.filter((x) => x.field !== field);
+}
+
 function startAnother() {
   form.value = newInvoiceForm(today);
   issues.value = [];
@@ -281,7 +296,14 @@ function startAnother() {
       <p class="text-text-muted">{{ t('draft.intro') }}</p>
     </header>
 
-    <Alert v-if="saved && !posted" tone="info" data-test="draft-saved">
+    <!-- Task u126 (Product/UX SG4 S4-4): focus comes here after a save. -->
+    <Alert
+      v-if="saved && !posted"
+      id="inv-saved"
+      tone="info"
+      tabindex="-1"
+      data-test="draft-saved"
+    >
       {{ t('draft.saved', { name: saved.name }) }}
       <router-link
         :to="{
@@ -336,17 +358,16 @@ function startAnother() {
           </div>
           <div class="space-y-2" data-field="date">
             <Label for="inv-date">{{ t('draft.date') }}</Label>
-            <Input
+            <!-- task w1212 (the bookkeeper's v0.4.16/17 checks): our date field,
+                 in the page's words; the browser's own date control read
+                 "Month / Day / Year / Show date picker" in its language. -->
+            <DateField
               id="inv-date"
               v-model="form.date"
-              type="date"
-              class="tnum"
-              :aria-invalid="Boolean(issueAt('date'))"
+              blank-when-invalid
+              :error="issueAt('date') ? issueText(issueAt('date')) : null"
               data-test="inv-date"
             />
-            <FieldError v-if="issueAt('date')" field="date">{{
-              issueText(issueAt('date'))
-            }}</FieldError>
           </div>
         </div>
 
@@ -431,35 +452,34 @@ function startAnother() {
                 >{{ issueText(issueAt(`items[${i}].rate`)) }}</FieldError
               >
             </div>
-            <div class="space-y-1" :data-field="`items[${i}].tax`">
+            <div
+              class="space-y-1 draft-line-tax"
+              :data-field="`items[${i}].tax`"
+            >
               <Label :for="`inv-tax-${i}`">{{ t('draft.col.tax') }}</Label>
               <Select
                 :id="`inv-tax-${i}`"
-                v-model="l.tax"
+                :model-value="l.tax"
                 class="w-full"
                 :aria-invalid="Boolean(issueAt(`items[${i}].tax`))"
+                :aria-describedby="
+                  issueAt(`items[${i}].tax`) ? `inv-tax-${i}-error` : undefined
+                "
                 data-test="inv-tax"
+                @update:model-value="setTax(i, $event)"
               >
                 <option value="">{{ t('draft.noTax') }}</option>
                 <option v-for="x in taxes" :key="x" :value="x">{{
                   taxLabel(x)
                 }}</option>
               </Select>
+              <!-- Task u126 (Product/UX SG4 S4-3): the error is the
+                   field's description, read again on coming back. -->
               <FieldError
                 v-if="issueAt(`items[${i}].tax`)"
+                :id="`inv-tax-${i}-error`"
                 :field="`items[${i}].tax`"
                 >{{ issueText(issueAt(`items[${i}].tax`)) }}</FieldError
-              >
-            </div>
-            <div class="draft-line-remove">
-              <Button
-                v-if="form.items.length > 1"
-                variant="ghost"
-                size="sm"
-                :aria-label="t('draft.removeLine', { n: i + 1 })"
-                data-test="inv-remove"
-                @click="removeLine(i)"
-                >×</Button
               >
             </div>
             <div
@@ -493,9 +513,24 @@ function startAnother() {
               :options="restrictions"
               :issue="issueOf"
             />
+            <!-- Task u126 (Product/UX SG4 S3-1, u126 A-S3-1): × last, after
+                 Description and the pickers, so Tab goes item, quantity,
+                 price, tax, description, pickers, ×; the grid keeps it in
+                 row 1 from 640 px. -->
+            <div class="draft-line-remove">
+              <Button
+                v-if="form.items.length > 1"
+                variant="ghost"
+                size="sm"
+                :aria-label="t('draft.removeLine', { n: i + 1 })"
+                data-test="inv-remove"
+                @click="removeLine(i)"
+                >×</Button
+              >
+            </div>
             <div
               v-if="lineIssues(i).length"
-              class="draft-line-issues"
+              class="draft-line-issues draft-line-span"
               :data-field="`items[${i}]`"
               tabindex="-1"
               data-test="inv-line-issues"
@@ -556,15 +591,30 @@ function startAnother() {
 </template>
 
 <style>
-/* An invoice line: item, quantity, rate, tax and remove in a row from
-   640 px, the description under them; stacked below 640 px. */
+/* An invoice line, stacked below 640 px. From 640 px (task u126, Product/UX
+   SG4 S3-1): item, quantity, price and × in a row; tax beside the
+   description under them; pickers and issues the whole width. Two classes,
+   so these columns beat the journal entry's .draft-line (which comes later
+   in the built CSS and gave Tax 99 px). */
 @media (min-width: 640px) {
-  .draft-line-invoice {
+  .draft-line.draft-line-invoice {
     grid-template-columns:
-      minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 2fr)
+      minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.5fr)
       auto;
   }
-  .draft-line-invoice .draft-line-wide {
+  .draft-line-invoice > .draft-line-tax {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .draft-line-invoice > .draft-line-wide {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .draft-line-invoice > .draft-line-remove {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .draft-line-invoice > .draft-line-span {
     grid-column: 1 / -1;
   }
 }

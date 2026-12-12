@@ -644,6 +644,11 @@ const PENDING: Record<string, string> = {
   'LateFeeRule.vue': 'issue 104 task u104 (saves through useApi)',
   // #120 SG5: Singapore's UEN and GST registration number, the same way.
   'SgIdentifiersCard.vue': '#120 SG5 (saves through useApi)',
+  // task k113 (verifier v1 S2-2): a cooperative's charter and members
+  // save through useApi, which brings the API client into the gallery.
+  'CoopCharterCard.vue': 'issue 113 task k113 (saves through useApi)',
+  'CoopMemberForm.vue': 'issue 113 task k113 (saves through useApi)',
+  'CoopMembersRegister.vue': 'issue 113 task k113 (saves through useApi)',
 };
 
 /**
@@ -1047,6 +1052,129 @@ test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outsi
     ].map((x) => KIT_NAME.test(x)),
     [true, true, true, true, false],
     'the name (also wrapped) and its short forms are caught; RealTimeX’s design and the gallery’s prototype pages are not'
+  );
+  t.end();
+});
+
+/**
+ * G3 S0: a page's title is PageHeader's h1 (ui/src/components/ui/PageHeader.vue),
+ * so every page has the same header: title, intro, link back, status and
+ * actions. The pages below still write their own `<h1>`; each moves onto
+ * PageHeader with its area's migration. The list only shrinks: a new page
+ * uses PageHeader, and a page that moves leaves this list in that change.
+ */
+const OWN_H1 = [
+  'AccountingBooks.vue',
+  'Activity.vue',
+  'AgentKey.vue',
+  'ApprovalDetail.vue',
+  'ApprovalList.vue',
+  'Assessments.vue',
+  'BalanceSheet.vue',
+  'Bank.vue',
+  'BatchDetail.vue',
+  'Budgets.vue',
+  'CardClearing.vue',
+  'CashFlow.vue',
+  'Cashiers.vue',
+  'ChangesInEquity.vue',
+  'CitQuarters.vue',
+  'CitReturn.vue',
+  'Companies.vue',
+  'Contacts.vue',
+  'CoopMembers.vue',
+  'Credentials.vue',
+  'CsvImports.vue',
+  'CustomerLoyalty.vue',
+  'DelinquentUnits.vue',
+  'Dimensions.vue',
+  'DocumentPage.vue',
+  'DonorRestrictions.vue',
+  'Donors.vue',
+  'EInvoice.vue',
+  'EInvoices.vue',
+  'FixedAssets.vue',
+  'Form1065.vue',
+  'Form1120.vue',
+  'Form1120S.vue',
+  'GeneralLedger.vue',
+  'GroupAccounts.vue',
+  'GstF5Return.vue',
+  'GstRegister.vue',
+  'Home.vue',
+  'Household.vue',
+  'IncomeDistribution.vue',
+  'LeadDetail.vue',
+  'Ledger.vue',
+  'Loyalty.vue',
+  'MemberBusiness.vue',
+  'MonthEnd.vue',
+  'NewInvoice.vue',
+  'NewJournalEntry.vue',
+  'OrderDetail.vue',
+  'Orders.vue',
+  'Overdue.vue',
+  'PartyStatement.vue',
+  'PayrollTaxes.vue',
+  'PitReturn.vue',
+  'PriceListDetail.vue',
+  'PricesUnits.vue',
+  'Pricing.vue',
+  'ProfitAndLoss.vue',
+  'ProjectComparison.vue',
+  'QuoteDetail.vue',
+  'Quotes.vue',
+  'ReceivedNotBilled.vue',
+  'ScheduleC.vue',
+  'Schedules.vue',
+  'Settings.vue',
+  'SetupCompany.vue',
+  'SignIn.vue',
+  'StatutoryForms.vue',
+  'StockBalance.vue',
+  'StockLedger.vue',
+  'StockTie.vue',
+  'StockTrace.vue',
+  'TaxTemplates.vue',
+  'Till.vue',
+  'TillClose.vue',
+  'TillSession.vue',
+  'TillSessions.vue',
+  'TrialBalance.vue',
+  'UnitLedger.vue',
+  'Units.vue',
+  'Vat.vue',
+  'VatReturn.vue',
+];
+
+test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still write their own are listed, and the list only shrinks', (t) => {
+  const H1 = /<h1[\s>]/;
+  const vue = (dir: string) =>
+    files(dir)
+      .filter((f) => f.endsWith('.vue'))
+      .map((f) => path.relative(src, f).split(path.sep).join('/'));
+  const own = vue(src).filter(
+    (rel) =>
+      rel !== 'components/ui/PageHeader.vue' &&
+      H1.test(fs.readFileSync(path.join(src, rel), 'utf8'))
+  );
+  const listed = new Set(OWN_H1.map((p) => `pages/${p}`));
+  t.deepEqual(
+    own.filter((rel) => !listed.has(rel)),
+    [],
+    'no page or component writes its own <h1>: use PageHeader (ui/src/components/ui/PageHeader.vue) for the title'
+  );
+  t.deepEqual(
+    [...listed].filter((rel) => !own.includes(rel)),
+    [],
+    'the list names only pages that still write their own <h1> (drop a page once it uses PageHeader)'
+  );
+  t.equal(new Set(OWN_H1).size, OWN_H1.length, 'each page is listed once');
+  t.ok(
+    H1.test(
+      fs.readFileSync(path.join(components, 'ui/PageHeader.vue'), 'utf8')
+    ),
+    'PageHeader draws the h1'
   );
   t.end();
 });

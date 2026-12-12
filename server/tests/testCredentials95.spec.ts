@@ -370,6 +370,8 @@ const VIEWER_ALLOWED = new Set([
     'fct-return',
     'gst-register',
     'gstr-1',
+    // #120 SG7.
+    'gst-f5',
     'bank',
     'bank/lines',
     // #74 (agent r203c, the lead's decision): read as bank-lines is.
@@ -390,6 +392,11 @@ const VIEWER_ALLOWED = new Set([
     'funds',
     'property-units',
     'unit-ledger',
+    // task k113 (issue 113 C7): a cooperative's business with members.
+    'member-business',
+    'coop-members',
+    // task d113 (issue 113 C7 part 2): its year's income distribution.
+    'income-distribution',
     // task u104 (#104 P6): its assessment schedules and delinquent units.
     'assessment-schedules',
     'delinquent-units',

@@ -57,7 +57,8 @@ export interface Form1065K1 {
       note: string;
     };
   };
-  boxes: { box: string; kLine: string; label: string; amount: string }[];
+  /** issue 123: amount null: the preparer's (the year's allocation unresolved). */
+  boxes: { box: string; kLine: string; label: string; amount: string | null }[];
   /** Box 14 code A; amount null: the preparer's (an LLC member). */
   selfEmployment: { amount: string | null; note: string };
   itemL: {
@@ -176,6 +177,17 @@ export interface Form1065 {
   k1Note: string;
   checks: Form1065Check[];
   forThePreparer: Form1120['forThePreparer'];
+  /**
+   * issue 123 (task u126, Product/UX u126 B-S3-3): how the year is split
+   * when the shares change; `one-part`: they didn't. Absent from an older
+   * server.
+   */
+  allocation?: {
+    status: 'one-part' | 'prorated' | 'unresolved' | 'split';
+    method: 'interim-closing' | 'proration';
+    selectedOn: string | null;
+    recorded: boolean;
+  };
 }
 
 /** Reports → Form 1065: a US company whose type is partnership. */

@@ -25,7 +25,8 @@ import {
 } from '../lib/view';
 import { session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
-import { amt, dateRange, when } from '../lib/format';
+import { amt, dateRange, day, when } from '../lib/format';
+import { batchStaleClause } from '../lib/incomeDistribution';
 import { driftWords, itemStateText } from '../lib/drift';
 import { api, handleError, token } from '../lib/useApi';
 import {
@@ -77,6 +78,16 @@ const props = defineProps<{ id: string }>();
 const batch = ref<Batch | null>(null);
 /** ui r166: not-current items that changed, and year-end closes out of date. */
 const changed = computed(() => (batch.value ? changedItems(batch.value) : []));
+/** task g113 (d113 FU 3): a distribution out of date, in the page's words. */
+const distClause = (
+  s: NonNullable<NonNullable<Batch['notCurrent']>[number]['distributionStale']>
+) =>
+  batchStaleClause(
+    s,
+    t,
+    (v) => amt(v, session.company?.currency ?? null),
+    day
+  );
 const closes = computed(() => (batch.value ? staleCloses(batch.value) : []));
 /**
  * ui r182 (core2 r174, issue 118; the lead: the single's way out, no new
@@ -576,6 +587,12 @@ const typeName = (
               ({{
                 driftWords(n.pricingDriftFacts, n.pricingDrift, t)
               }})</template
+            ><template v-if="n.distributionStale">
+              <span
+                :lang="distClause(n.distributionStale).en ? 'en' : undefined"
+                data-test="not-current-distribution"
+                >{{ ' ' }}({{ distClause(n.distributionStale).text }})</span
+              ></template
             >
           </li>
         </ul>

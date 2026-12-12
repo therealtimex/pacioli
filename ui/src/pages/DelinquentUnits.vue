@@ -20,7 +20,7 @@ import {
 } from '../lib/association';
 import { andList } from '../lib/projectComparison';
 import { viewFieldIssues } from '../lib/stock';
-import { amt, day, today } from '../lib/format';
+import { amt, day, num, today } from '../lib/format';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { toUnits, unitsToString } from '../lib/money';
 import { api, token } from '../lib/useApi';
@@ -104,7 +104,7 @@ const summary = computed(() =>
 );
 const ruleWords = computed(() =>
   data.value?.lateFeeRule
-    ? lateFeeWords(data.value.lateFeeRule, t, tn, money)
+    ? lateFeeWords(data.value.lateFeeRule, t, tn, money, num)
     : ''
 );
 </script>

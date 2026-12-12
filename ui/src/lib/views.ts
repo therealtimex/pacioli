@@ -8,6 +8,7 @@
  * (a running balance that does not add up is shown as a warning).
  */
 import { toUnits, unitsToString } from './money';
+import type { CoopRegister } from './cooperative';
 
 export interface CompanyView {
   companyName: string;
@@ -719,4 +720,50 @@ export function periodFrom(
     typeof q.from === 'string' && DATE.test(q.from) ? q.from : fallback.from;
   const to = typeof q.to === 'string' && DATE.test(q.to) ? q.to : fallback.to;
   return { from, to };
+}
+
+/**
+ * task k113 (issue 113 C7): GET /api/view/member-business?from&to, a
+ * cooperative's business with members (agent-tools/viewTypes.ts
+ * MemberBusinessAnswer). Money in the company's currency, "1000000.00";
+ * ratios in hundredths of a percent (2200 = 22%).
+ */
+export interface MemberBusinessSide {
+  internal: string;
+  external: string;
+  unmarked: string;
+  total: string;
+}
+/**
+ * task k113 (Product/UX S2-1): GET /api/view/coop-members?asOf, a
+ * cooperative's members register (agent-tools/viewTypes.ts
+ * CoopMembersAnswer).
+ */
+export type CoopMembersView = CoopRegister & {
+  asOf: string;
+  currency: string;
+  accounts: { membersCapital: string | null; payableToMembers: string | null };
+  notes: { preview: string; noMembers: string | null };
+};
+export interface MemberBusinessView {
+  from: string;
+  to: string;
+  revenue: MemberBusinessSide;
+  costs: MemberBusinessSide;
+  /** task d113: costs when the charter measures use by purchases. */
+  ratioSide: 'revenue' | 'costs';
+  internalRatio: number | null;
+  minInternalRatio: number | null;
+  below: boolean;
+  /** Product/UX S3-3: each with its party, day and amount before tax. */
+  unmarkedInvoices: {
+    schemaName: string;
+    name: string;
+    party: string;
+    date: string;
+    netTotal: string;
+  }[];
+  words: string[];
+  currency: string;
+  note: string;
 }

@@ -80,6 +80,9 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   funds: '/api/view/funds',
   'property-units': '/api/view/property-units',
   'unit-ledger': '/api/view/unit-ledger',
+  'member-business': '/api/view/member-business',
+  'coop-members': '/api/view/coop-members',
+  'income-distribution': '/api/view/income-distribution',
   'assessment-schedules': '/api/view/assessment-schedules',
   'delinquent-units': '/api/view/delinquent-units',
   'party-statement': '/api/view/party-statement',
@@ -107,6 +110,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   einvoices: '/api/view/einvoices',
   'gst-register': '/api/view/gst-register',
   'gstr-1': '/api/view/gstr-1',
+  // #120 SG7: Singapore's GST F5 return (preview).
+  'gst-f5': '/api/view/gst-f5',
   // r129 (milestone v0.4.7 S2-3): listed and implemented, but 404 until now.
   'sales-tax': '/api/view/sales-tax',
   '1099-totals': '/api/view/1099-totals',
