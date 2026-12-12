@@ -88,7 +88,7 @@ async function companyName(fyo: Fyo): Promise<string> {
 }
 
 /** words-c1 NOT_A_COOPERATIVE, with Product/UX's S4: the last sentence a step. */
-async function requireCooperativeOn(
+export async function requireCooperativeOn(
   fyo: Fyo,
   day: string,
   field: string
@@ -599,7 +599,7 @@ async function assertCapitalRowsHold(
  * (credit less debit on the stored members' capital account, reversed
  * entries left out). Parties with nothing posted are absent.
  */
-async function capitalHeld(
+export async function capitalHeld(
   fyo: Fyo,
   day: string,
   party?: string
