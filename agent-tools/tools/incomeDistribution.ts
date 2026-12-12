@@ -94,6 +94,11 @@ export function distributionView(d: IncomeDistribution) {
     })),
     words: d.words,
     notes: d.notes,
+    // task d113 (Product/UX S3-5): the notes' fallbacks, as codes.
+    fallbacks: d.fallbacks.map((f) => ({
+      code: f.code,
+      ...(f.amount !== undefined ? { amount: u(f.amount) } : {}),
+    })),
   };
 }
 
@@ -103,7 +108,7 @@ export const getIncomeDistributionTool: ReadTool = {
   name: 'get_income_distribution',
   kind: 'read',
   description:
-    "Vietnamese cooperatives (#113 C4, preview): the fiscal year's income after tax and how the charter distributes it. Income after tax (the year's income − expense, closing entries left out) splits into fromMembers and fromOthers: income of sales invoices marked With members is the members'; costs of purchase invoices marked go to their side; other costs split by the year's revenue ratio; unmarked income is from others (Art. 85). Each charter fund takes its share of each side, indivisible funds first. Of the members' rest, the charter's use share goes by each member's use (internal invoices of the charter's measure, optionally an item group or account) and the rest by capital-days (capital held × days held on the members' capital account); the others' rest by the charter's basis. Every amount is exact by largest remainder; the funds and members add up to incomeAfterTax. members[]: party, memberKind, use, capitalDays, useFraction and capitalFraction (exact), byUse, byCapital, total, words. `words` are W6's; `notes` list what the preview assumes. Refused (BUSINESS_RULE_VIOLATION, details.reason): NOT_A_COOPERATIVE, DISTRIBUTION_NO_CHARTER, DISTRIBUTION_LOSS (a loss is carried, Art. 89), DISTRIBUTION_NOTHING, DISTRIBUTION_NO_BASIS. Read only; draft_income_distribution drafts it.",
+    "Vietnamese cooperatives (#113 C4, preview): the fiscal year's income after tax and how the charter distributes it. Income after tax (the year's income − expense, closing entries left out) splits into fromMembers and fromOthers: income of sales invoices marked With members is the members'; costs of purchase invoices marked go to their side; other costs split by the year's revenue ratio; unmarked income is from others (Art. 85). Each charter fund takes its share of each side, indivisible funds first. Of the members' rest, the charter's use share goes by each member's use (internal invoices of the charter's measure, optionally an item group or account) and the rest by capital-days (capital held × days held on the members' capital account); the others' rest by the charter's basis. Every amount is exact by largest remainder; the funds and members add up to incomeAfterTax. members[]: party, memberKind, use, capitalDays, useFraction and capitalFraction (exact), byUse, byCapital, total, words. `words` are W6's; `notes` list what the preview assumes; `fallbacks` the notes that change the figures, as codes (MEMBERS_NO_INCOME, OTHERS_NO_INCOME, NO_MEMBER_SALES, UNNAMED_CAPITAL with amount, NO_USE, NO_CAPITAL, OTHERS_BY_USE, OTHERS_BY_CAPITAL). Refused (BUSINESS_RULE_VIOLATION, details.reason): NOT_A_COOPERATIVE, DISTRIBUTION_NO_CHARTER, DISTRIBUTION_LOSS (a loss is carried, Art. 89), DISTRIBUTION_NOTHING, DISTRIBUTION_NO_BASIS. Read only; draft_income_distribution drafts it.",
   input: readInput,
   async run(ctx, input: InferShape<typeof readInput.shape>) {
     return distributionView(

@@ -157,6 +157,28 @@ export interface DistributionMember {
   words: string;
 }
 
+/**
+ * task d113 (Product/UX S3-5): a fallback that changes the figures, to
+ * word beside the line it changes. MEMBERS_NO_INCOME / OTHERS_NO_INCOME:
+ * all of the income is the other side's; NO_MEMBER_SALES: no sales marked
+ * With members; UNNAMED_CAPITAL: capital on rows naming no member
+ * (`amount`); NO_USE / NO_CAPITAL: the members' share goes by the other
+ * measure; OTHERS_BY_USE / OTHERS_BY_CAPITAL: income from others goes by
+ * that measure, not the charter's.
+ */
+export interface DistributionFallback {
+  code:
+    | 'MEMBERS_NO_INCOME'
+    | 'OTHERS_NO_INCOME'
+    | 'NO_MEMBER_SALES'
+    | 'UNNAMED_CAPITAL'
+    | 'NO_USE'
+    | 'NO_CAPITAL'
+    | 'OTHERS_BY_USE'
+    | 'OTHERS_BY_CAPITAL';
+  amount?: bigint;
+}
+
 export interface IncomeDistribution {
   fiscalYear: string;
   fromDate: string;
@@ -186,6 +208,8 @@ export interface IncomeDistribution {
   totalCapitalDays: bigint;
   members: DistributionMember[];
   notes: string[];
+  /** task d113 (Product/UX S3-5): the notes' fallbacks, as codes. */
+  fallbacks: DistributionFallback[];
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -525,6 +549,7 @@ export async function incomeDistribution(
     );
 
   const notes: string[] = [];
+  const fallbacks: DistributionFallback[] = [];
   // Internal = Ri − Ci − U·Ri/R, exact over R.
   const R = y.revenue;
   const num =
@@ -539,6 +564,7 @@ export async function incomeDistribution(
       ['internal', 0n],
       ['external', P],
     ]);
+    if (num < 0n) fallbacks.push({ code: 'MEMBERS_NO_INCOME' });
     if (num < 0n)
       notes.push(
         'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.'
@@ -548,6 +574,7 @@ export async function incomeDistribution(
       ['internal', P],
       ['external', 0n],
     ]);
+    if (num > P * den) fallbacks.push({ code: 'OTHERS_NO_INCOME' });
     if (num > P * den)
       notes.push(
         'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.'
@@ -559,6 +586,7 @@ export async function incomeDistribution(
     ]);
   const internal = split.get('internal') ?? 0n;
   const external = split.get('external') ?? 0n;
+  if (!y.internalRevenue) fallbacks.push({ code: 'NO_MEMBER_SALES' });
   if (!y.internalRevenue)
     notes.push(
       'No sales are marked as business with members this year, so all income counts as income from others (Art. 85).'
@@ -611,6 +639,8 @@ export async function incomeDistribution(
   const totalUse = [...use.values()].reduce((s, v) => s + v, 0n);
   const totalCapitalDays = [...capital.by.values()].reduce((s, v) => s + v, 0n);
   if (capital.unnamed)
+    fallbacks.push({ code: 'UNNAMED_CAPITAL', amount: capital.unnamed });
+  if (capital.unnamed)
     notes.push(
       `The members' capital account has ${fmt(
         capital.unnamed
@@ -633,11 +663,13 @@ export async function incomeDistribution(
   if (internalRemainder) {
     if (!totalUse) {
       internalByCapital = internalRemainder;
+      fallbacks.push({ code: 'NO_USE' });
       notes.push(
         "No member's use is recorded this year, so the use share goes by capital."
       );
     } else if (!totalCapitalDays) {
       internalByUse = internalRemainder;
+      fallbacks.push({ code: 'NO_CAPITAL' });
       notes.push(
         'No member held capital this year, so the capital share goes by use.'
       );
@@ -658,6 +690,8 @@ export async function incomeDistribution(
       (charter.externalBasis === 'use' && totalUse > 0n) || !totalCapitalDays;
     if (byUse) externalByUse = externalRemainder;
     else externalByCapital = externalRemainder;
+    if (byUse !== (charter.externalBasis === 'use'))
+      fallbacks.push({ code: byUse ? 'OTHERS_BY_USE' : 'OTHERS_BY_CAPITAL' });
     if (byUse !== (charter.externalBasis === 'use'))
       notes.push(
         `Income from others goes ${
@@ -786,6 +820,7 @@ export async function incomeDistribution(
     totalCapitalDays,
     members,
     notes,
+    fallbacks,
     words,
     accounts: {
       retained: await retainedAccount(fyo),

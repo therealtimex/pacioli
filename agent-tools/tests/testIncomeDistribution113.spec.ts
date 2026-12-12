@@ -630,6 +630,12 @@ test('C4: no marked invoices: all from others, by the charter’s basis (use)', 
   t.equal(d.fromOthersByCapital, '5950000', 'no use: by capital, listed');
   t.ok(d.notes.some((n: string) => n.includes('no member has any this year')));
   t.equal((d.members as Any[]).find((m) => m.party === A).total, '5950000');
+  // task d113 (Product/UX S3-5): the same, as codes for the page.
+  t.deepEqual(
+    d.fallbacks,
+    [{ code: 'NO_MEMBER_SALES' }, { code: 'OTHERS_BY_CAPITAL' }],
+    'fallbacks as codes'
+  );
   t.end();
 });
 
@@ -710,6 +716,7 @@ test('task d113: the page’s read: the figures, the draft, stale with its fact,
   const p0 = await page(fyo, { year: '2026' });
   const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
   t.deepEqual(p0.distribution, d, 'the figures, as the tool answers them');
+  t.deepEqual(d.fallbacks, [], 'the worked example: no fallback');
   t.deepEqual(
     [p0.fiscalYear, p0.fromDate, p0.toDate, p0.refusal, p0.entries],
     ['2026', '2026-01-01', '2026-12-31', null, []],

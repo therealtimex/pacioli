@@ -2045,6 +2045,7 @@ export interface IncomeDistributionView {
   }[];
   words: string[];
   notes: string[];
+  fallbacks: { code: string; amount?: string }[];
 }
 export interface IncomeDistributionPageView {
   fiscalYear: string;
