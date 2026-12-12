@@ -554,6 +554,8 @@ The preview follows the choice in force for its year, shows it beside the accoun
   - `dueDate`: the 15th day of the 5th month, with the weekend and holiday rule, and Form 8868 ("does not extend the time to pay tax", Instructions for Form 8868 (01/2026));
   - `notInSummary`.
 - **`get_form_990_summary`** for a foundation's year gives `form990pfSummary: {route, fiscalYear}`.
+- **Words that depend on the date** (105-6's follow-up): `dueWords` and the headline go into the past tense once the company's today is after the due date, or after the end of next year. `check.words` names what makes up the books' figures when more than Part I has them.
+- **The CSV's Parts IX–XII rows** carry the form's printed titles (Form 990-PF (2025), pages 8–9). The form's face also confirms lines 24 and 26: "Total operating and administrative expenses" and "Total expenses and disbursements".
 
 ## United States: a private foundation's investment values (#105-3a), preview
 

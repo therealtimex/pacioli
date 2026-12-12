@@ -22,7 +22,10 @@ import { getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import {
   balanceLine,
+  cashRowWords,
   checkWords,
+  distributionLineTitles,
+  notOnPartIWords,
   COLUMN_C_PART_I,
   dueDate,
   dueWords,
@@ -75,6 +78,44 @@ test('the words: the due date and its rule, the headline, the check, the fair va
       fairValueWords('2026-12-31', c(1950000)),
       fairValueWords('2026-12-31', null),
       partXIVWords(c(64000), c(6000)),
+      // Product/UX on 105-6 as built: S3-1, S3-2, S4-1, S4-3.
+      dueWords('2026-05-15', '2026-12-12'),
+      dueWords('2026-05-15', '2026-05-15'),
+      summaryHeadline(
+        '2025',
+        c(834),
+        { decided: true, toDistribute: c(17666), by: '2026-12-31' },
+        '2027-01-10'
+      ),
+      checkWords('2025', c(66000), c(83234), 0n, {
+        revenueOnPartI: c(60000),
+        revenueToPlace: c(1000),
+        unrealized: c(5000),
+        expensesOnPartI: c(83234),
+        expensesToPlace: 0n,
+      }),
+      checkWords('2025', c(55000), c(9000), 0n, {
+        revenueOnPartI: c(60000),
+        revenueToPlace: 0n,
+        unrealized: -c(5000),
+        expensesOnPartI: c(8000),
+        expensesToPlace: c(1000),
+      }),
+      checkWords('2025', c(60000), c(9000), 0n, {
+        revenueOnPartI: c(60000),
+        revenueToPlace: 0n,
+        unrealized: 0n,
+        expensesOnPartI: c(9000),
+        expensesToPlace: 0n,
+      }),
+      fairValueWords('2025-12-31', 0n, false),
+      notOnPartIWords(
+        '4950 - Unrealized gains and losses on investments',
+        c(5000)
+      ),
+      cashRowWords(-c(4000)),
+      cashRowWords(c(4000)),
+      distributionLineTitles('2025')['XII 6f'],
     ],
     [
       '2027-05-15',
@@ -88,8 +129,19 @@ test('the words: the due date and its rule, the headline, the check, the fair va
       'Fair market value at 2026-12-31: 1,950,000.00, as you recorded from the custodian statements.',
       "The fair market value at 2026-12-31 isn't recorded, so column (c) for investments is empty. Record December's value in the approval page's settings, under Investment values.",
       "Part XIV lists each grant paid in the year and each one approved but not paid. Pacioli doesn't record each grant on its own yet, so your preparer lists them. In total: paid 64,000.00 (5500 less the change in 2500); approved and not paid at the year's end, 6,000.00 (2500 - Grants payable).",
+      'This return was due 2026-05-15 (the 15th day of the 5th month after the year ends, or the next business day), or 6 months later if your preparer asked for more time with Form 8868. The tax was due by 2026-05-15 either way.',
+      dueWords('2026-05-15'),
+      'Form 990-PF for 2025, a preview: excise tax 834.00; was to be distributed by 2026-12-31: 17,666.00.',
+      'Part I matches the books: revenue 66,000.00 (60,000.00 on Part I, 1,000.00 for your preparer to place, and 5,000.00 of unrealized gains, which Part I leaves out) and expenses 83,234.00, as the trial balance has them for 2025.',
+      'Part I matches the books: revenue 55,000.00 (60,000.00 on Part I and −5,000.00 of unrealized gains and losses, which Part I leaves out) and expenses 9,000.00 (8,000.00 on Part I and 1,000.00 for your preparer to place), as the trial balance has them for 2025.',
+      'Part I matches the books: revenue 60,000.00 and expenses 9,000.00, as the trial balance has them for 2025.',
+      'No investments at 2025-12-31.',
+      '4950 - Unrealized gains and losses on investments, 5,000.00: Part I leaves out unrealized gains and losses.',
+      "Expenses not yet paid at the year's end (column (d) counts cash paid)",
+      "Earlier years' expenses paid this year (column (d) counts cash paid)",
+      'Undistributed income for 2025. This amount must be distributed in 2026',
     ],
-    'Product/UX words-105-6 with its Q1–Q3 and S4s'
+    'Product/UX words-105-6 with its Q1–Q3 and S4s, and its as-built S3s and S4s'
   );
   t.end();
 });
@@ -298,6 +350,7 @@ test('the summary on a foundation’s 2025 books', async (t) => {
       line('14')?.accounts,
       cols(line('18')),
       cols(line('23')),
+      line('23')?.accounts.map((x: Any) => x.account),
       cols(line('24')),
       cols(line('25')),
       cols(line('26')),
@@ -330,6 +383,7 @@ test('the summary on a foundation’s 2025 books', async (t) => {
       ],
       ['834.00', null, null],
       ['0.00', null, '-4000.00'],
+      ["Expenses not yet paid at the year's end (column (d) counts cash paid)"],
       ['13234.00', '0.00', '6000.00'],
       ['70000.00', null, '64000.00'],
       ['83234.00', '0.00', '70000.00'],
@@ -347,6 +401,8 @@ test('the summary on a foundation’s 2025 books', async (t) => {
           account: '4950 - Unrealized gains and losses on investments',
           amount: '5000.00',
           why: 'unrealized',
+          words:
+            '4950 - Unrealized gains and losses on investments, 5,000.00: Part I leaves out unrealized gains and losses.',
         },
       ],
       {
@@ -354,7 +410,7 @@ test('the summary on a foundation’s 2025 books', async (t) => {
         expenses: '83234.00',
         difference: '0.00',
         words:
-          'Part I matches the books: revenue 66,000.00 and expenses 83,234.00, as the trial balance has them for 2025.',
+          'Part I matches the books: revenue 66,000.00 (60,000.00 on Part I, 1,000.00 for your preparer to place, and 5,000.00 of unrealized gains, which Part I leaves out) and expenses 83,234.00, as the trial balance has them for 2025.',
       },
       [true, COLUMN_C_PART_I],
     ],
@@ -414,25 +470,47 @@ test('the summary on a foundation’s 2025 books', async (t) => {
     });
   } catch (e) {
     const x = e as AgentToolError;
-    refused = [x.code, x.details?.reason];
+    refused = [x.code, x.details?.reason, x.message];
   }
+  // Product/UX S3-1: read after both dates have gone.
+  const late = await form990pfSummaryOf(
+    { fyo, store: undefined } as Any,
+    '2025',
+    { today: '2027-01-10' }
+  );
   t.deepEqual(
     [
       lines.slice(0, 3),
       lines.includes(
         'I,4,Dividends and interest from securities,b,60000.00,4911 - Dividends and interest from securities'
       ),
+      [
+        "I,unplaced,Not placed: your preparer's,a,1000.00,4600 - Sundry support (synthetic)",
+        'I,not on Part I,Left out of Part I: unrealized gains and losses,a,5000.00,4950 - Unrealized gains and losses on investments',
+        'IX,1a,Average monthly fair market value of securities,,1950000.00,',
+        'XII,6f,Undistributed income for 2025. This amount must be distributed in 2026,,27676.26,',
+      ].map((l) => lines.includes(l)),
       [form990.formLinesNote, form990.form990pfSummary],
       refused,
+      [late.headline, late.dueWords],
     ],
     [
       [csvLine([FORM_990PF_PREVIEW_NOTE]), 'key,value', 'fiscalYear,2025'],
       true,
+      [true, true, true, true],
       [
         'These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead: see the Form 990-PF summary.',
         { route: '/api/view/form-990pf-summary', fiscalYear: '2025' },
       ],
-      ['VALIDATION_ERROR', 'FORM_990PF_YEAR_BEFORE_THE_FORM'],
+      [
+        'VALIDATION_ERROR',
+        'FORM_990PF_YEAR_BEFORE_THE_FORM',
+        "Pacioli's Form 990-PF figures start with 2025, so there's no Form 990-PF summary for 2024. Choose 2025 or later.",
+      ],
+      [
+        'Form 990-PF for 2025, a preview: excise tax 834.00; was to be distributed by 2026-12-31: 27,676.26.',
+        dueWords('2026-05-15', '2027-01-10'),
+      ],
     ],
     'the CSV as #94; the Form 990 summary links here; 2024 refused'
   );
