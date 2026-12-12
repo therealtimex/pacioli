@@ -75,6 +75,8 @@ export async function createDraftJournalEntry(
     referenceDate: string | null;
     userRemark: string | null;
     lines: DraftLine[];
+    /** #111 P5: a Vietnamese profit remittance's year and notice date. */
+    remittance?: { year: string; noticeDate: string | null };
   }
 ): Promise<string> {
   const zero = fyo.pesa(0);
@@ -84,6 +86,14 @@ export async function createDraftJournalEntry(
     referenceNumber: args.referenceNumber,
     referenceDate: args.referenceDate ? dateFromISO(args.referenceDate) : null,
     userRemark: args.userRemark,
+    ...(args.remittance
+      ? {
+          profitRemittanceYear: args.remittance.year,
+          remittanceNoticeDate: args.remittance.noticeDate
+            ? dateFromISO(args.remittance.noticeDate)
+            : null,
+        }
+      : {}),
     accounts: args.lines.map((l) => {
       const debitSide =
         l.amount > ZERO || (l.amount === ZERO && l.foreignSide === 'debit');
