@@ -7,7 +7,9 @@
  *   discount saved before SG4b (before and after tax); a posted USD invoice
  *   and its SGD block; a credit note; the addresses lacking, then set;
  *   lines with no GST code (draft and posted); no GST number (before it is
- *   set); simplified, its three refusals and exactly S$1,000.00; vi and pl.
+ *   set); simplified, its three refusals and exactly S$1,000.00; vi and pl;
+ *   a sale that redeems loyalty points (alone, and with a discount after tax
+ *   saved before SG4b).
  * - Other countries unchanged: a Vietnamese and a United States print give
  *   the model and the PDF text master 043860e8 gives (captured there).
  *
@@ -984,6 +986,149 @@ test('vi and pl: IRAS’s three terms in English, the rest translated', async (t
   t.ok(
     viSimple.texts.includes('Price payable includes GST'),
     'vi: "Price payable includes GST" in English'
+  );
+  t.end();
+});
+
+const POINTS = 'Sample Points (synthetic)';
+
+test('a sale that redeems loyalty points: their row between Total including GST and Amount payable, the chain ending at grandTotal', async (t) => {
+  await write('create_loyalty_program', {
+    name: POINTS,
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 1,
+    expiryDays: 365,
+    expenseAccount: 'General Expenses',
+  });
+  await write('set_customer_loyalty_program', {
+    party: CUSTOMER,
+    program: POINTS,
+  });
+  await invoice('2026-06-20', [[1000, 'SR']]);
+  const name = (
+    await write('create_draft_sales_invoice', {
+      party: CUSTOMER,
+      date: '2026-06-21',
+      items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
+      redeemLoyaltyPoints: 50,
+    })
+  ).name as string;
+  const draft = await printed(name);
+  t.deepEqual(
+    draft.m.sgTaxInvoice.loyalty,
+    { points: 50, amount: '50.00' },
+    'a draft: the points and their value'
+  );
+  const doc = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    name
+  )) as Invoice;
+  await doc.submit();
+  t.equal(moneyToString(doc.grandTotal), '168.00', 'the stored grandTotal');
+
+  const { r, m, texts } = await printed(name);
+  const labels = [
+    'Total excluding GST',
+    'GST 9%',
+    'Total including GST (SGD)',
+    'Loyalty points redeemed',
+    'Amount payable (SGD)',
+    'Outstanding',
+  ];
+  t.deepEqual(
+    order(texts, labels),
+    labels,
+    'the points between Total including GST and Amount payable'
+  );
+  t.deepEqual(
+    labels.slice(0, 5).map((x) => after(texts, x)),
+    ['200.00', '18.00', '218.00', '50.00', '168.00'],
+    '200.00 + 18.00 = 218.00; − 50.00 of points = 168.00'
+  );
+  const sg = m.sgTaxInvoice;
+  t.deepEqual(sg.loyalty, { points: 50, amount: '50.00' });
+  t.equal(
+    fyo
+      .pesa(sg.totals.includingGst)
+      .sub(sg.loyalty.amount)
+      .eq(doc.grandTotal as never),
+    true,
+    'including − the points = grandTotal'
+  );
+  t.equal(sg.totals.amountPayable, moneyToString(doc.grandTotal));
+  const debit = (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['debit'],
+      filters: {
+        referenceName: name,
+        account: 'General Expenses',
+        reverted: false,
+      },
+    })) as { debit: unknown }[]
+  ).reduce((a, x) => a.add(fyo.pesa(x.debit as string)), fyo.pesa(0));
+  t.equal(
+    moneyToString(debit),
+    sg.loyalty.amount,
+    'their value as posted to the loyalty expense account'
+  );
+  t.equal(sg.discount, null, 'the points aren’t a discount');
+  t.deepEqual(r.warnings, [], 'no lack for the points');
+
+  for (const [language, word] of [
+    ['vi', 'Điểm thưởng đã dùng'],
+    ['pl', 'Wykorzystane punkty lojalnościowe'],
+  ])
+    t.equal(
+      after((await printed(name, { language })).texts, word),
+      '50.00',
+      `${language}: "${word}"`
+    );
+
+  const both = await savedBeforeSg4b(() =>
+    invoice('2026-06-22', [[300, 'SR']], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(30),
+      discountAfterTax: true,
+      redeemLoyaltyPoints: true,
+      loyaltyPoints: 25,
+    })
+  );
+  t.deepEqual(
+    [both.redeemLoyaltyPoints, both.loyaltyPoints],
+    [true, 25],
+    'saved before SG4b with a discount after tax, redeeming 25 points'
+  );
+  const b = await printed(both.name!);
+  const bothLabels = [
+    'Total excluding GST',
+    'GST 9%',
+    'Total including GST (SGD)',
+    'Discount',
+    'Loyalty points redeemed',
+    'Amount payable (SGD)',
+    'Outstanding',
+  ];
+  t.deepEqual(
+    order(b.texts, bothLabels),
+    bothLabels,
+    'the discount after tax, then the points, then Amount payable'
+  );
+  t.deepEqual(
+    bothLabels.slice(0, 6).map((x) => after(b.texts, x)),
+    ['300.00', '27.00', '327.00', '30.00', '25.00', '272.00'],
+    '327.00 − 30.00 − 25.00 = 272.00'
+  );
+  t.equal(
+    moneyToString(both.grandTotal),
+    '272.00',
+    'Amount payable is the stored grandTotal'
+  );
+  t.deepEqual(
+    codes(b.r),
+    ['SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'],
+    'the discount’s lack only'
   );
   t.end();
 });

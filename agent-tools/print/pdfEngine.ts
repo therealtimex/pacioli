@@ -225,6 +225,7 @@ interface SgLabels {
   gstAlone: string;
   totalIncl: string;
   amountPayable: string;
+  loyalty: string;
   sgdBlock: string;
   sgdGst: string;
   credits: string;
@@ -312,6 +313,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       gstAlone: 'GST {rate}%',
       totalIncl: 'Total including GST ({currency})',
       amountPayable: 'Amount payable ({currency})',
+      loyalty: 'Loyalty points redeemed',
       sgdBlock: 'In SGD at 1 {currency} = {rate} SGD',
       sgdGst: 'GST',
       credits: 'Credits {invoice}, issued {date}',
@@ -397,6 +399,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       gstAlone: 'GST {rate}%',
       totalIncl: 'Tổng cộng gồm GST ({currency})',
       amountPayable: 'Số tiền phải trả ({currency})',
+      loyalty: 'Điểm thưởng đã dùng',
       sgdBlock: 'Quy đổi sang SGD theo tỷ giá 1 {currency} = {rate} SGD',
       sgdGst: 'GST',
       credits: 'Điều chỉnh giảm cho {invoice}, lập ngày {date}',
@@ -482,6 +485,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       gstAlone: 'GST {rate}%',
       totalIncl: 'Razem z GST ({currency})',
       amountPayable: 'Do zapłaty ({currency})',
+      loyalty: 'Wykorzystane punkty lojalnościowe',
       sgdBlock: 'W SGD po kursie 1 {currency} = {rate} SGD',
       sgdGst: 'GST',
       credits: 'Koryguje {invoice} z dnia {date}',
@@ -835,8 +839,9 @@ function partyBlock(
  * #120 SG6: a Singapore tax invoice's totals, in Product/UX's order: the
  * kinds (only when they mix), a discount before GST, the total excluding
  * GST, GST per rate (its base when kinds mix), the total including GST, a
- * discount after tax and the amount payable. A simplified one: the total
- * including GST (and a discount after tax with the amount payable).
+ * discount after tax, the loyalty points redeemed and the amount payable.
+ * A simplified one: the total including GST (and a discount after tax or
+ * points, with the amount payable).
  * "Outstanding" follows, as for every print.
  */
 function sgTotals(
@@ -872,6 +877,7 @@ function sgTotals(
   ]);
   if (sg.discount?.applies === 'afterTax')
     rows.push([discount, money(sg.discount.amount), false]);
+  if (sg.loyalty) rows.push([s.loyalty, money(sg.loyalty.amount), false]);
   if (sg.totals.amountPayable !== null)
     rows.push([
       fillIn(s.amountPayable, { currency }),

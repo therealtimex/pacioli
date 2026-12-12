@@ -140,13 +140,19 @@ export interface SgTaxInvoice {
    * after tax (off the total including GST); null when none.
    */
   discount: { amount: string; applies: 'beforeGst' | 'afterTax' } | null;
+  /**
+   * A sale that redeems loyalty points: how many, and what they take off
+   * the total including GST (after any discount after tax) to give the
+   * stored grandTotal. Null otherwise.
+   */
+  loyalty: { points: number; amount: string } | null;
   /** GST per rate its lines charge, with its base; one row at 0% when none. */
   gst: { rate: number; base: string; amount: string }[];
   totals: {
     excludingGst: string;
     gst: string;
     includingGst: string;
-    /** After a discount after tax: grandTotal. Null otherwise. */
+    /** After a discount after tax or loyalty points: grandTotal. Null otherwise. */
     amountPayable: string | null;
   };
   /**
@@ -562,10 +568,21 @@ export async function withSgTaxInvoice(
   const excluding = linesTotal.sub(before);
   const including = excluding.add(taxes);
   const grandTotal = money(invoice.grandTotal, fyo);
-  // With the discount after tax, grandTotal is what is payable after it.
-  // (Before tax, including is grandTotal; were it not, as with loyalty
-  // points redeemed, the stored grandTotal still prints, as payable.)
-  const payable = afterTax || !including.eq(grandTotal) ? grandTotal : null;
+  // Loyalty points redeemed (a sale's; the core refuses them on a return
+  // and on a foreign-currency invoice): the stored grandTotal is the total
+  // less any discount after tax less the points' value
+  // (Invoice.getLPAddedBaseGrandTotal), the value the posting debits to the
+  // loyalty expense account. Their row is that difference, so the chain
+  // ends exactly at grandTotal.
+  const points = Number(invoice.loyaltyPoints ?? 0);
+  const redeems =
+    !model.returnAgainst && Boolean(invoice.redeemLoyaltyPoints) && points > 0;
+  const pointsOff = redeems ? including.sub(after).sub(grandTotal) : zero(fyo);
+  // With a discount after tax or points, grandTotal is what is payable
+  // after them. (Otherwise including is grandTotal; were it not, the
+  // stored grandTotal still prints, as payable.)
+  const payable =
+    afterTax || redeems || !including.eq(grandTotal) ? grandTotal : null;
 
   const creditNote = model.returnAgainst
     ? {
@@ -619,6 +636,7 @@ export async function withSgTaxInvoice(
       : !after.isZero()
       ? { amount: moneyToString(after), applies: 'afterTax' }
       : null,
+    loyalty: redeems ? { points, amount: moneyToString(pointsOff) } : null,
     gst,
     totals: {
       excludingGst: moneyToString(excluding),
