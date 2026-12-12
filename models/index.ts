@@ -165,6 +165,11 @@ export async function getRegionalModels(
     const { Party } = await import('./regionalModels/us/Party');
     return { Party };
   }
+  if (countryCode === 'vn') {
+    // #111 P2: a party's related-party fields checked on save.
+    const { Party } = await import('./regionalModels/vn/Party');
+    return { Party };
+  }
   if (countryCode !== 'in') {
     return {};
   }
