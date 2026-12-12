@@ -524,7 +524,11 @@ for (const lang of LANGS) {
     await page.click('org-type-change');
     t.ok(
       flat(page.one('settings-confirm')).includes(
-        m['settings.orgType.confirm'].replace('{type}', m['orgType.nonprofit'])
+        // ui r181 (Product/UX 105-1 Q1): the sentence name in a sentence.
+        m['settings.orgType.confirm'].replace(
+          '{type}',
+          m['orgType.inSentence.nonprofit']
+        )
       ),
       'the confirmation names the new type'
     );

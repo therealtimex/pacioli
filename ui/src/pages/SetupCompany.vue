@@ -52,6 +52,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField, zoneWords } from '../lib/zone';
 import {
+  PRIVATE_FOUNDATION,
   typeBrings,
   typeOptionText,
   typesLater,
@@ -168,6 +169,9 @@ const typeHelpIds = computed(() =>
       ? 'setup-type-brings'
       : '',
     form.value?.organizationType === 'micro' ? 'setup-micro-eligibility' : '',
+    form.value?.organizationType === PRIVATE_FOUNDATION
+      ? 'setup-not-covered'
+      : '',
     'setup-chart-later',
   ]
     .filter(Boolean)
@@ -497,6 +501,13 @@ const zoneShown = computed(() => {
               id="setup-type-brings"
               data-test="setup-type-brings"
               >{{ typeBrings(form.organizationType, t) }}</HelpText
+            >
+            <!-- ui r181 (issue 105; Product/UX words-105 A5): the gap, once. -->
+            <HelpText
+              v-if="form.organizationType === PRIVATE_FOUNDATION"
+              id="setup-not-covered"
+              data-test="setup-not-covered"
+              >{{ t('orgType.foundationNotCovered') }}</HelpText
             >
             <!-- ui r149 (issue 116, 116-6): who is micro, a note, never a check. -->
             <HelpText
