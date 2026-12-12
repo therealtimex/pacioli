@@ -229,6 +229,10 @@ async function save() {
     );
     const d = out.draft as { name?: string; invoice?: { name?: string } };
     saved.value = { name: String(d.invoice?.name ?? d.name ?? '') };
+    // Task u126 (Product/UX SG4 S4-4): the notice, not the page body.
+    await nextTick();
+    if (typeof document !== 'undefined')
+      document.getElementById('inv-saved')?.focus();
   } catch (err) {
     if (err instanceof ApiError && err.status === 400) {
       issues.value = serverIssues(
@@ -291,7 +295,14 @@ function startAnother() {
       <p class="text-text-muted">{{ t('draft.intro') }}</p>
     </header>
 
-    <Alert v-if="saved && !posted" tone="info" data-test="draft-saved">
+    <!-- Task u126 (Product/UX SG4 S4-4): focus comes here after a save. -->
+    <Alert
+      v-if="saved && !posted"
+      id="inv-saved"
+      tone="info"
+      tabindex="-1"
+      data-test="draft-saved"
+    >
       {{ t('draft.saved', { name: saved.name }) }}
       <router-link
         :to="{
@@ -451,6 +462,9 @@ function startAnother() {
                 :model-value="l.tax"
                 class="w-full"
                 :aria-invalid="Boolean(issueAt(`items[${i}].tax`))"
+                :aria-describedby="
+                  issueAt(`items[${i}].tax`) ? `inv-tax-${i}-error` : undefined
+                "
                 data-test="inv-tax"
                 @update:model-value="setTax(i, $event)"
               >
@@ -459,8 +473,11 @@ function startAnother() {
                   taxLabel(x)
                 }}</option>
               </Select>
+              <!-- Task u126 (Product/UX SG4 S4-3): the error is the
+                   field's description, read again on coming back. -->
               <FieldError
                 v-if="issueAt(`items[${i}].tax`)"
+                :id="`inv-tax-${i}-error`"
                 :field="`items[${i}].tax`"
                 >{{ issueText(issueAt(`items[${i}].tax`)) }}</FieldError
               >

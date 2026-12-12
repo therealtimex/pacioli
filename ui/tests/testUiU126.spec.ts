@@ -451,8 +451,23 @@ test('task u126 3b: the invoice line’s order (Tab): item, quantity, price, tax
       'true',
       'the tax marked invalid'
     );
+    t.deepEqual(
+      [
+        at('inv-tax')?.props['aria-describedby'],
+        p
+          .byTest('field-error')
+          .find((n) => n.props['data-field'] === 'items[0].tax')?.props.id,
+      ],
+      ['inv-tax-0-error', 'inv-tax-0-error'],
+      'the error describes the field (S4-3)'
+    );
     await setValue(at('inv-tax'), '');
     t.equal(taxError(), 0, '“No tax” chosen: the refusal gone at once');
+    t.equal(
+      at('inv-tax')?.props['aria-describedby'],
+      undefined,
+      'nothing to describe'
+    );
     t.equal(
       String(at('inv-tax')?.props['aria-invalid']),
       'false',
@@ -460,6 +475,46 @@ test('task u126 3b: the invoice line’s order (Tab): item, quantity, price, tax
     );
   } finally {
     refuseWith = null;
+    p.unmount();
+  }
+  t.end();
+});
+
+test('task u126 3c (Product/UX SG4 S4-4): after a save, focus goes to the saved notice', async (t) => {
+  asOwner('en', { country: 'Singapore', taxTemplates: [{ name: 'ZR' }] });
+  const g = globalThis as Any;
+  const had = Object.prototype.hasOwnProperty.call(g, 'document');
+  const was = g.document;
+  const focused: string[] = [];
+  const p = await invoicePage();
+  try {
+    await settle(6);
+    const at = (id: string) =>
+      allNodes(p.byTest('inv-line')[0]).find((n) => n.props['data-test'] === id);
+    await setValue(at('inv-item'), 'Sample Consulting (synthetic)');
+    await setValue(at('inv-rate'), '100.00');
+    await setValue(p.one('inv-party') ?? undefined, 'Sample Customer (synthetic)');
+    g.document = {
+      ...(was ?? {}),
+      getElementById: (id: string) =>
+        id === 'inv-saved' ? { focus: () => focused.push(id) } : null,
+      querySelector: () => null,
+    };
+    const f = allNodes(p.root).find((n) => n.tag === 'form')!;
+    await (f.props.onSubmit as (e: unknown) => Promise<void>)({
+      preventDefault() {},
+    });
+    await settle(4);
+    const notice = p.one('draft-saved');
+    t.deepEqual(
+      [notice?.props.id, String(notice?.props.tabindex)],
+      ['inv-saved', '-1'],
+      'the notice can take focus'
+    );
+    t.deepEqual(focused, ['inv-saved'], 'focus moved to it');
+  } finally {
+    if (had) g.document = was;
+    else delete g.document;
     p.unmount();
   }
   t.end();
