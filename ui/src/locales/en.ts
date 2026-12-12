@@ -4392,6 +4392,23 @@ export default language({
     'till.receipt.sessionOnly': 'session {session}',
     'till.receipt.coupon': 'Coupon {code}',
     'till.close.warnings': 'Check before closing:',
+    // #120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% on {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Exempt {code}',
+    'till.receipt.markOutOfScope': 'Out of scope {code}',
+    'till.receipt.markNone': 'no GST code',
+    'till.close.sgUncoded.title':
+      'Sold this session with no GST code (number of sales):',
+    'till.close.sgUncoded.item': '{item} ({count})',
+    'till.close.sgUncoded.wayOut':
+      "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',

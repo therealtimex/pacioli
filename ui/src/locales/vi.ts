@@ -4329,6 +4329,23 @@ export default language({
     'till.receipt.sessionOnly': 'ca {session}',
     'till.receipt.coupon': 'Mã giảm giá {code}',
     'till.close.warnings': 'Kiểm tra trước khi đóng ca:',
+    // #120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% trên {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Miễn thuế {code}',
+    'till.receipt.markOutOfScope': 'Ngoài phạm vi {code}',
+    'till.receipt.markNone': 'chưa có mã GST',
+    'till.close.sgUncoded.title':
+      'Đã bán trong ca này mà chưa có mã GST (số lần bán):',
+    'till.close.sgUncoded.item': '{item} ({count})',
+    'till.close.sgUncoded.wayOut':
+      'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',

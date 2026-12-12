@@ -7,11 +7,19 @@
  * them, the payments (cash as tendered) and the change. No DRAFT mark, and
  * it never claims to be a tax or VAT invoice; in Vietnam the VAT invoice
  * follows separately (`vatInvoiceFollows`). Printing is ReceiptPrint.vue.
+ *
+ * #120 SG6b-1: a GST-registered Singapore company's receipt (`sg`) adds the
+ * UEN and the GST registration number under the company, marks each line
+ * of a mixed sale (small and grey), names the GST row by rate (with its
+ * base on a mixed sale) and says "Price Payable includes GST" under the
+ * total when the model says so; the page computes none of it. The session
+ * number never breaks (Product/UX S4).
  */
 import { computed } from 'vue';
 import {
   isZero,
   methodLabel,
+  sgMark,
   unitLabel,
   type Receipt,
 } from '../../lib/till';
@@ -24,6 +32,20 @@ const cur = computed(() => r.value.currency);
 const company = computed(
   () => r.value.company?.name || session.company?.name || ''
 );
+/**
+ * The session's words before and after its number, so the number alone
+ * is kept whole (`whitespace-nowrap`) inside the receipt's wrap-anywhere.
+ */
+const sessionWords = computed(() => {
+  const mark = '\u0001';
+  const words = r.value.till
+    ? t('till.receipt.session', { session: mark, till: r.value.till })
+    : t('till.receipt.sessionOnly', { session: mark });
+  const at = words.indexOf(mark);
+  return at < 0
+    ? [words, '']
+    : [words.slice(0, at), words.slice(at + mark.length)];
+});
 </script>
 
 <template>
@@ -38,6 +60,18 @@ const company = computed(
   >
     <header class="text-center space-y-1">
       <p class="font-semibold">{{ company }}</p>
+      <template v-if="r.sg">
+        <p v-if="r.sg.uen" class="text-xs" data-test="till-receipt-uen">
+          {{ t('till.receipt.uen', { uen: r.sg.uen }) }}
+        </p>
+        <p class="text-xs" data-test="till-receipt-gst-reg-no">
+          {{
+            t('till.receipt.gstRegNo', {
+              number: r.sg.gstRegistrationNumber,
+            })
+          }}
+        </p>
+      </template>
       <h2 class="text-lg font-semibold" data-test="till-receipt-title">
         {{ t(r.isReturn ? 'till.receipt.returnTitle' : 'till.receipt.title') }}
       </h2>
@@ -45,12 +79,11 @@ const company = computed(
         {{ t('till.receipt.number', { number: r.number }) }}
       </p>
       <p class="text-xs text-text-muted tnum">
-        {{ when(r.at) }} ·
-        {{
-          r.till
-            ? t('till.receipt.session', { session: r.session, till: r.till })
-            : t('till.receipt.sessionOnly', { session: r.session })
-        }}
+        {{ when(r.at) }} · {{ sessionWords[0]
+        }}<span class="whitespace-nowrap" data-test="till-receipt-session">{{
+          r.session
+        }}</span
+        >{{ sessionWords[1] }}
       </p>
       <p class="text-xs">
         {{ t('till.receipt.customer', { customer: r.customer }) }}
@@ -67,6 +100,12 @@ const company = computed(
               {{ l.quantity }} {{ unitLabel(l.unit) }} × {{ amt(l.rate, cur) }}
               <template v-if="!isZero(l.discount)">
                 − {{ amt(l.discount, cur) }}</template
+              >
+              <span
+                v-if="r.sg?.mixed && r.sg.lines[i]"
+                class="text-xs"
+                data-test="till-receipt-mark"
+                >· {{ sgMark(r.sg.lines[i]) }}</span
               >
             </td>
             <td class="tnum text-right">{{ amt(l.amount, cur) }}</td>
@@ -89,7 +128,27 @@ const company = computed(
         </dt>
         <dd></dd>
       </div>
-      <div class="flex justify-between">
+      <template v-if="r.sg && r.sg.gst.length">
+        <div
+          v-for="(g, i) in r.sg.gst"
+          :key="i"
+          class="flex justify-between"
+          data-test="till-receipt-gst"
+        >
+          <dt>
+            {{
+              g.base === null
+                ? t('till.receipt.gstAlone', { rate: g.rate })
+                : t('till.receipt.gstWithBase', {
+                    rate: g.rate,
+                    base: amt(g.base, cur),
+                  })
+            }}
+          </dt>
+          <dd>{{ amt(g.amount, cur) }}</dd>
+        </div>
+      </template>
+      <div v-else class="flex justify-between">
         <dt>{{ t('till.receipt.tax') }}</dt>
         <dd>{{ amt(r.taxTotal, cur) }}</dd>
       </div>
@@ -102,6 +161,14 @@ const company = computed(
       <div class="flex justify-between font-semibold text-base">
         <dt>{{ t('till.receipt.total') }}</dt>
         <dd data-test="till-receipt-total">{{ amt(r.grandTotal, cur) }}</dd>
+      </div>
+      <div
+        v-if="r.sg?.priceIncludesGst"
+        class="flex justify-between"
+        data-test="till-receipt-price-includes-gst"
+      >
+        <dt>{{ t('till.receipt.priceIncludesGst') }}</dt>
+        <dd></dd>
       </div>
       <div
         v-for="(p, i) in r.payments"

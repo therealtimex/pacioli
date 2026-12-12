@@ -380,6 +380,35 @@ export interface Receipt {
   /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
   vatInvoiceFollows: boolean;
   status?: 'draft' | 'submitted';
+  /**
+   * #120 SG6b-1: a GST-registered Singapore company's receipt only
+   * (agent-tools/print/sgReceipt.ts); absent from every other receipt.
+   */
+  sg?: SgReceipt;
+}
+
+/** #120 SG6b-1: a line's kind of supply, by its code; `none`: no code. */
+export type SgReceiptKind =
+  | 'standard'
+  | 'zero'
+  | 'exempt'
+  | 'outOfScope'
+  | 'none';
+
+/** #120 SG6b-1: the receipt's Singapore part, as the server gives it. */
+export interface SgReceipt {
+  gstRegistrationNumber: string;
+  uen: string | null;
+  /** One per line of the receipt, in order. */
+  lines: { code: string | null; rate: string | null; kind: SgReceiptKind }[];
+  /** GST per rate; `base` only on a mixed sale; empty when the tax is zero. */
+  gst: { rate: string; base: string | null; amount: string }[];
+  /** The lines are not all SR: each line is marked. */
+  mixed: boolean;
+  allStandardRated: boolean;
+  anyUncoded: boolean;
+  /** "Price Payable includes GST" shows under the total. */
+  priceIncludesGst: boolean;
 }
 
 /** A sale's answer; a return's adds `isReturn` and `creditedToAccount`. */
@@ -420,6 +449,11 @@ export interface ClosePreview {
   overShort: { account: string; amount: string } | null;
   /** Expected cash below zero, said in the server's words. */
   warnings?: string[];
+  /**
+   * #120 SG6b-1 (S3-1): a registered Singapore company only: the items
+   * sold this session with no GST code, each with its number of sales.
+   */
+  sgUncoded?: { item: string; sales: number }[];
   /** What the approval will show; null for an empty session (no batch). */
   section: TillSection | null;
 }
@@ -473,6 +507,24 @@ export function methodLabel(name: string | null | undefined): string {
 export const DEFAULT_UNIT = 'Unit';
 export function unitLabel(unit: string | null | undefined): string {
   return unit === DEFAULT_UNIT ? t('till.unit.Unit') : unit ?? '';
+}
+
+/** #120 SG6b-1: a receipt line's GST mark, in the viewer's words. */
+export function sgMark(line: SgReceipt['lines'][number]): string {
+  switch (line.kind) {
+    case 'standard':
+    case 'zero':
+      return t('till.receipt.markRated', {
+        rate: line.rate ?? '0',
+        code: line.code ?? '',
+      });
+    case 'exempt':
+      return t('till.receipt.markExempt', { code: line.code ?? '' });
+    case 'outOfScope':
+      return t('till.receipt.markOutOfScope', { code: line.code ?? '' });
+    default:
+      return t('till.receipt.markNone');
+  }
 }
 
 /** A price part to show: not zero (a sale without tax shows no tax line). */
