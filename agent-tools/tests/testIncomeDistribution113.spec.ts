@@ -29,11 +29,15 @@ import {
   capitalDaysByMember,
   fractionPercent,
 } from 'models/cooperative/distribution';
-import { decideApproval } from '../approvals';
+import { decideApproval, newestFirst } from '../approvals';
+import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
+import { handleViewRequest } from '../viewHttp';
+import { companyToday } from 'models/companyTimeZone';
+import { handleApprovalsRequest, shownStatusOf } from '../approverHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -366,9 +370,10 @@ test('C4: the draft, stale at posting, then posted once', async (t) => {
     'the year start not posted is listed'
   );
 
-  // The books change after the draft: one more sale to A.
-  await invoice(fyo, h, 'sales', A, '2026-12-28', 10000000);
+  // Approved while current (task g113: a stale one's approve is refused at
+  // the decision); then the books change: one more sale to A.
   await h.approve('JournalEntry', draft.name);
+  await invoice(fyo, h, 'sales', A, '2026-12-28', 10000000);
   const stale = await h.refused('submit_document', {
     schemaName: 'JournalEntry',
     name: draft.name,
@@ -442,12 +447,12 @@ test('C4: a member’s share changing after the draft is stale too', async (t) =
     fiscalYear: '2026',
     date: '2027-01-15',
   });
+  await h.approve('JournalEntry', draft.name);
   // B puts in more capital in the year (backdated): the capital split moves.
   await h.je('2026-10-01', [
     { account: acc('1121'), debit: '20000000' },
     { account: acc('4111-01'), credit: '20000000', party: B },
   ]);
-  await h.approve('JournalEntry', draft.name);
   const stale = await h.refused('submit_document', {
     schemaName: 'JournalEntry',
     name: draft.name,
@@ -470,8 +475,8 @@ test('C4: two drafts of one year: the second is refused at posting', async (t) =
     fiscalYear: '2026',
     date: '2027-01-16',
   });
-  await h.post('JournalEntry', one.name);
   await h.approve('JournalEntry', two.name);
+  await h.post('JournalEntry', one.name);
   const r = await h.refused('submit_document', {
     schemaName: 'JournalEntry',
     name: two.name,
@@ -511,11 +516,13 @@ test('C4: a loss distributes nothing (DISTRIBUTION_LOSS)', async (t) => {
   await member(fyo, 'admit', A, '2026-01-01', 'official');
   const acc = await codes(fyo);
   await invoice(fyo, h, 'sales', A, '2026-03-10', 1000000);
-  // Drafted while the year still had income; the costs come in after.
+  // Drafted (and approved) while the year still had income; the costs
+  // come in after.
   const draft = await h.write('draft_income_distribution', {
     fiscalYear: '2026',
     date: '2027-01-15',
   });
+  await h.approve('JournalEntry', draft.name);
   await h.je('2026-12-20', [
     { account: acc('6422'), debit: '3500000' },
     { account: acc('1121'), credit: '3500000' },
@@ -535,7 +542,6 @@ test('C4: a loss distributes nothing (DISTRIBUTION_LOSS)', async (t) => {
   t.ok(!r.message.includes('đồng'), 'no literal đồng');
 
   // The draft from before the costs can't post, and doesn't say to draft again.
-  await h.approve('JournalEntry', draft.name);
   const stale = await h.refused('submit_document', {
     schemaName: 'JournalEntry',
     name: draft.name,
@@ -628,6 +634,12 @@ test('C4: no marked invoices: all from others, by the charter’s basis (use)', 
   t.equal(d.fromOthersByCapital, '5950000', 'no use: by capital, listed');
   t.ok(d.notes.some((n: string) => n.includes('no member has any this year')));
   t.equal((d.members as Any[]).find((m) => m.party === A).total, '5950000');
+  // task d113 (Product/UX S3-5): the same, as codes for the page.
+  t.deepEqual(
+    d.fallbacks,
+    [{ code: 'NO_MEMBER_SALES' }, { code: 'OTHERS_BY_CAPITAL' }],
+    'fallbacks as codes'
+  );
   t.end();
 });
 
@@ -684,6 +696,609 @@ test('C4: not a cooperative', async (t) => {
     false
   );
   t.equal(r.details?.reason, 'NOT_A_COOPERATIVE', r.message);
+  t.end();
+});
+
+const decision = (d: 'approve' | 'reject') => ({
+  decision: d,
+  approverId: 'human-1',
+  approverKind: 'human' as const,
+  reason: 'checked',
+});
+
+/** task g113: an approve refused at the decision, its error. */
+async function approveRefused(fyo: Fyo, id: string): Promise<AgentToolError> {
+  try {
+    await decideApproval(fyo, id, decision('approve'), APPROVER_TOKEN);
+  } catch (e) {
+    return e as AgentToolError;
+  }
+  throw new Error(`approving ${id} was recorded`);
+}
+
+/** task d113: GET /api/view/income-distribution, as the page reads it. */
+async function page(fyo: Fyo, query: Record<string, string> = {}) {
+  const r = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'income-distribution' as Any,
+      params: {},
+      query,
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
+  return r.payload.incomeDistribution;
+}
+
+test('task d113: the page’s read: the figures, the draft, stale with its fact, then posted', async (t) => {
+  const { fyo, h, acc } = await example();
+  const p0 = await page(fyo, { year: '2026' });
+  const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
+  t.deepEqual(p0.distribution, d, 'the figures, as the tool answers them');
+  t.deepEqual(d.fallbacks, [], 'the worked example: no fallback');
+  t.deepEqual(
+    [p0.fiscalYear, p0.fromDate, p0.toDate, p0.refusal, p0.entries],
+    ['2026', '2026-01-01', '2026-12-31', null, []],
+    'not drafted yet'
+  );
+  t.equal(p0.currency, 'VND');
+  t.deepEqual(
+    p0.years.find((y: Any) => y.year === '2026'),
+    { year: '2026', fromDate: '2026-01-01', toDate: '2026-12-31' },
+    'each year with its dates'
+  );
+  t.equal(
+    p0.inProgress,
+    (await companyToday(fyo)) <= '2026-12-31',
+    'in progress until the company’s today passes its end'
+  );
+
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const req = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  const p1 = await page(fyo, { year: '2026' });
+  t.deepEqual(
+    p1.entries,
+    [
+      {
+        name: draft.name,
+        date: '2027-01-15',
+        status: 'draft',
+        approval: { id: req.approval.id, status: 'pending' },
+        stale: null,
+      },
+    ],
+    'the draft, current, waiting for approval'
+  );
+  const a1 = await h.read('get_approval', { id: req.approval.id });
+  t.equal(a1.distributionStale, undefined, 'a current draft: no stale line');
+  t.notEqual(a1.effectiveStatus, 'stale');
+
+  // B puts in more capital in the year: the members' shares move.
+  await h.je('2026-10-01', [
+    { account: acc('1121'), debit: '20000000' },
+    { account: acc('4111-01'), credit: '20000000', party: B },
+  ]);
+  const p2 = await page(fyo, { year: '2026' });
+  const stale = p2.entries[0].stale;
+  t.equal(stale?.kind, 'changed');
+  t.deepEqual(
+    [stale?.fact.what, stale?.fact.name],
+    ['member', A],
+    'the first member whose share moved'
+  );
+  t.ok(
+    /^\d+$/.test(stale?.fact.now) && /^\d+$/.test(stale?.fact.was),
+    `amounts as decimal strings: ${stale?.fact.now} / ${stale?.fact.was}`
+  );
+  t.notEqual(stale?.fact.now, stale?.fact.was);
+  t.ok(stale?.why.startsWith(`${A}'s share is now `), stale?.why);
+
+  // The Approvals page says so before posting (list and detail).
+  const a2 = await h.read('get_approval', { id: req.approval.id });
+  t.equal(a2.effectiveStatus, 'stale', 'the detail: stale');
+  t.deepEqual(
+    a2.distributionStale,
+    { ...stale, fiscalYear: '2026' },
+    'the detail: the same facts as the page'
+  );
+  const listed = (
+    (
+      await handleApprovalsRequest(
+        {
+          method: 'GET',
+          query: {},
+          body: undefined,
+          headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+        } as Any,
+        { getFyo: () => fyo }
+      )
+    ).payload as Any
+  ).approvals.find((x: Any) => x.id === req.approval.id);
+  t.deepEqual(
+    [listed?.effectiveStatus, listed?.distributionStale?.fact],
+    ['stale', stale.fact],
+    'the Approvals list: stale too, with its fact'
+  );
+  t.equal(
+    shownStatusOf(listed),
+    'out-of-date',
+    'its badge: out of date, not changed since request'
+  );
+
+  // task g113 (d113 FU 4): approving it is refused at the decision, with
+  // the same why (posting would refuse DISTRIBUTION_STALE).
+  const refused = await approveRefused(fyo, req.approval.id);
+  t.equal(refused.code, 'APPROVAL_STALE');
+  t.ok(refused.message.includes(stale.why), refused.message);
+
+  // Product/UX d113-2 S3-1: no redraft yet: the way out is to draft again.
+  const a3 = await h.read('get_approval', { id: req.approval.id });
+  t.equal(a3.distributionStale?.replacedBy, undefined, 'no newer draft yet');
+
+  // Redrafted while the old one is still there: the old approval names the
+  // new draft and its approval, so nobody asks for a third.
+  const again = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-16',
+  });
+  const req2 = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: again.name,
+  });
+  const a4 = await h.read('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    a4.distributionStale?.replacedBy,
+    { entry: again.name, approvalId: req2.approval.id },
+    'the stale approval names the redraft and its approval'
+  );
+  t.equal(
+    (await h.read('get_approval', { id: req2.approval.id })).distributionStale,
+    undefined,
+    'the redraft itself: current'
+  );
+
+  // The old one rejected and discarded, the new one posted.
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    decision('reject'),
+    APPROVER_TOKEN
+  );
+  await h.write('discard_draft', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  await decideApproval(
+    fyo,
+    req2.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  await h.write('submit_document', {
+    schemaName: 'JournalEntry',
+    name: again.name,
+  });
+  const p3 = await page(fyo, { year: '2026' });
+  t.deepEqual(
+    p3.entries.map((e: Any) => [e.name, e.status, e.approval, e.stale]),
+    [[again.name, 'posted', null, null]],
+    'posted; the discarded draft is gone'
+  );
+
+  // The books move after posting: the posted entry says what changed.
+  await h.je('2026-11-01', [
+    { account: acc('1121'), debit: '10000000' },
+    { account: acc('4111-01'), credit: '10000000', party: A },
+  ]);
+  const p4 = await page(fyo, { year: '2026' });
+  t.equal(p4.entries[0].stale?.kind, 'changed', 'posted, books moved');
+  t.equal(p4.entries[0].stale?.fact.what, 'member');
+  t.end();
+});
+
+test('task d113: the page’s read: a loss, as a refusal with its loss; a draft from before it stale as refused', async (t) => {
+  const fyo = await company();
+  const h = harness(fyo, 'pgloss');
+  await charter(fyo);
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  const acc = await codes(fyo);
+  await invoice(fyo, h, 'sales', A, '2026-03-10', 1000000);
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  await h.je('2026-12-20', [
+    { account: acc('6422'), debit: '3500000' },
+    { account: acc('1121'), credit: '3500000' },
+  ]);
+  const p = await page(fyo, { year: '2026' });
+  t.equal(p.distribution, null);
+  t.deepEqual(
+    [p.refusal?.code, p.refusal?.loss],
+    ['DISTRIBUTION_LOSS', '2500000'],
+    'LOSS with its amount'
+  );
+  t.ok(!/Nothing was drafted/.test(p.refusal.message), p.refusal.message);
+  t.deepEqual(
+    p.entries[0].stale?.fact,
+    { what: 'refused', code: 'DISTRIBUTION_LOSS', loss: '2500000' },
+    'the draft: stale, the year now refuses'
+  );
+  t.equal(p.entries[0].name, draft.name);
+
+  // No charter yet in another company: NO_CHARTER; the default year.
+  const bare = await company();
+  const q = await page(bare);
+  t.equal(q.refusal?.code, 'DISTRIBUTION_NO_CHARTER');
+  t.ok(/^\d{4}$/.test(q.fiscalYear), `default year ${q.fiscalYear}`);
+  t.equal(q.years[0].year >= q.fiscalYear, true, 'latest first');
+
+  // A year that isn't a year: refused as a field.
+  const bad = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'income-distribution' as Any,
+      params: {},
+      query: { year: '26' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as Any;
+  t.equal(bad.status, 400, 'year=26 refused');
+  t.end();
+});
+
+test('task g113: a stale distribution’s approve is refused at the decision; reject stays; the batch says so too', async (t) => {
+  const { fyo, h, acc } = await example();
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const req = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  // An ordinary entry drafted beside it, for the batch.
+  const other = await h.write('create_draft_journal_entry', {
+    date: '2027-01-10',
+    lines: [
+      { account: acc('6422'), debit: '1000' },
+      { account: acc('1121'), credit: '1000' },
+    ],
+  });
+  // B puts in more capital in the year: the members' shares move.
+  await h.je('2026-10-01', [
+    { account: acc('1121'), debit: '20000000' },
+    { account: acc('4111-01'), credit: '20000000', party: B },
+  ]);
+  const stale = (await page(fyo, { year: '2026' })).entries[0].stale;
+  t.equal(stale?.kind, 'changed');
+
+  // Fail-before: on master the approve is recorded; now it is refused.
+  const r1 = await approveRefused(fyo, req.approval.id);
+  t.equal(r1.code, 'APPROVAL_STALE', 'the close’s code');
+  t.equal(
+    r1.message,
+    `Income distribution ${draft.name} can't be posted: the members' shares have changed since this draft: ${stale.why}. Nothing was approved. Once ${req.approval.id} is rejected, the agent discards ${draft.name} and drafts it again.`,
+    'the way out names the redraft'
+  );
+  t.deepEqual(
+    (r1.details as Any)?.distributionStale,
+    { ...stale, fiscalYear: '2026' },
+    'the facts, as the page’s'
+  );
+  t.equal(
+    (await h.read('get_approval', { id: req.approval.id })).status,
+    'pending',
+    'nothing was decided'
+  );
+
+  // FU 3: in a batch, its not-current line carries distributionStale, and
+  // approving the batch is refused too.
+  const b = await h.write('request_batch_approval', {
+    documents: [
+      { schemaName: 'JournalEntry', name: other.name },
+      { schemaName: 'JournalEntry', name: draft.name },
+    ],
+  });
+  const shown = await h.read('get_batch_approval', {
+    id: b.batch.id,
+    checkCurrent: true,
+  });
+  t.equal(shown.effectiveStatus, 'stale', 'the batch reads stale');
+  t.deepEqual(
+    (shown.notCurrent ?? []).map((n: Any) => [
+      n.name,
+      n.status,
+      n.distributionStale?.fact,
+    ]),
+    [[draft.name, 'distribution out of date', stale.fact]],
+    'one line: the distribution, with its fact; the ordinary entry current'
+  );
+  let rb: Any = null;
+  try {
+    await decideBatch(fyo, b.batch.id, decision('approve'), APPROVER_TOKEN);
+  } catch (e) {
+    rb = e;
+  }
+  t.equal(rb?.code, 'APPROVAL_STALE', 'the batch’s approve refused');
+  t.deepEqual(
+    (rb?.details?.notCurrent ?? []).map((n: Any) => [
+      n.name,
+      n.distributionStale?.kind,
+    ]),
+    [[draft.name, 'changed']]
+  );
+  t.ok(
+    rb?.message.includes(`(${stale.why})`) &&
+      rb?.message.endsWith(
+        `the agent discards ${draft.name}, drafts the year's distribution again and requests a new batch.`
+      ),
+    rb?.message
+  );
+  await decideBatch(fyo, b.batch.id, decision('reject'), APPROVER_TOKEN);
+
+  // A newer draft that matches: the way out names it and its approval.
+  const again = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-16',
+  });
+  const req2 = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: again.name,
+  });
+  const r2 = await approveRefused(fyo, req.approval.id);
+  t.ok(
+    r2.message.endsWith(
+      `Once ${req.approval.id} is rejected, the agent discards ${draft.name}; draft ${again.name} already matches the books and takes its place (approval ${req2.approval.id}).`
+    ),
+    r2.message
+  );
+
+  // Rejecting it stays allowed; the page carries the rejected approval
+  // (FU 6), the current draft its pending one.
+  const rejected = await decideApproval(
+    fyo,
+    req.approval.id,
+    decision('reject'),
+    APPROVER_TOKEN
+  );
+  t.equal(rejected.record.status, 'rejected', 'reject recorded');
+  const p = await page(fyo, { year: '2026' });
+  t.deepEqual(
+    p.entries.map((e: Any) => [e.name, e.approval]),
+    [
+      [draft.name, { id: req.approval.id, status: 'rejected' }],
+      [again.name, { id: req2.approval.id, status: 'pending' }],
+    ].sort((x: Any, y: Any) => x[0].localeCompare(y[0])),
+    'each draft’s latest approval, a rejected one too'
+  );
+
+  // The current one approves as before.
+  await decideApproval(
+    fyo,
+    req2.approval.id,
+    decision('approve'),
+    APPROVER_TOKEN
+  );
+  t.equal(
+    (await h.read('get_approval', { id: req2.approval.id })).status,
+    'approved',
+    'a current distribution: approved as before'
+  );
+  t.end();
+});
+
+test('task g113: the decision’s words for a posted year and for a year that now refuses', async (t) => {
+  const { fyo, h } = await example();
+  const one = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const two = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-16',
+  });
+  const req = await h.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: two.name,
+  });
+  await h.post('JournalEntry', one.name);
+  const r = await approveRefused(fyo, req.approval.id);
+  t.equal(r.code, 'APPROVAL_STALE');
+  t.equal(
+    r.message,
+    `Income distribution ${two.name} can't be posted: 2026's distribution is already posted (${one.name}). Nothing was approved. Once ${req.approval.id} is rejected, the agent discards ${two.name}.`
+  );
+
+  const fyo2 = await company();
+  const h2 = harness(fyo2, 'g113loss');
+  await charter(fyo2);
+  await member(fyo2, 'admit', A, '2026-01-01', 'official');
+  const acc2 = await codes(fyo2);
+  await invoice(fyo2, h2, 'sales', A, '2026-03-10', 1000000);
+  const d = await h2.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const q = await h2.write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: d.name,
+  });
+  await h2.je('2026-12-20', [
+    { account: acc2('6422'), debit: '3500000' },
+    { account: acc2('1121'), credit: '3500000' },
+  ]);
+  const r2 = await approveRefused(fyo2, q.approval.id);
+  t.equal(
+    r2.message,
+    `Income distribution ${d.name} can't be posted: 2026 ends in a loss of ₫ 2.500.000,00, so there is nothing to distribute. The loss is carried forward (Art. 89). Nothing was approved. Once ${q.approval.id} is rejected, the agent discards ${d.name}.`
+  );
+  t.equal((r2.details as Any)?.distributionStale?.kind, 'refused');
+  t.end();
+});
+
+test('task g113 (k113 FU 2): the coop refusals carry the facts a page words them from', async (t) => {
+  const fyo = await company();
+  const why = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (e) {
+      return (e as AgentToolError).details as Any;
+    }
+    throw new Error('not refused');
+  };
+  const over = await why(() =>
+    charter(fyo, {
+      funds: [
+        { name: RESERVE, fromMembersPercent: '60', fromOthersPercent: '5' },
+        {
+          name: FUND,
+          fromMembersPercent: '50',
+          fromOthersPercent: '10',
+          indivisible: true,
+        },
+      ],
+    })
+  );
+  t.deepEqual(
+    [over.reason, over.side, over.percent],
+    ['CHARTER_FUNDS_OVER', 'members', 11000]
+  );
+  const low = await why(() =>
+    charter(fyo, {
+      funds: [
+        {
+          name: FUND,
+          fromMembersPercent: '20',
+          fromOthersPercent: '4',
+          indivisible: true,
+        },
+      ],
+    })
+  );
+  t.deepEqual(
+    [low.reason, low.coopKind, low.floor, low.percent],
+    ['CHARTER_INDIVISIBLE_LOW', 'cooperative', 500, 400]
+  );
+  const use = await why(() => charter(fyo, { useSharePercent: '40' }));
+  t.deepEqual(
+    [use.reason, use.floor, use.percent],
+    ['CHARTER_USE_SHARE_LOW', 5100, 4000]
+  );
+  const twice = await why(() =>
+    charter(fyo, {
+      funds: [
+        { name: FUND, fromMembersPercent: '5', fromOthersPercent: '10' },
+        { name: FUND, fromMembersPercent: '5', fromOthersPercent: '10' },
+      ],
+    })
+  );
+  t.deepEqual([twice.reason, twice.name], ['CHARTER_FUND_TWICE', FUND]);
+  await charter(fyo);
+  const taken = await why(() => charter(fyo, { useSharePercent: '80' }));
+  t.deepEqual(
+    [taken.reason, taken.date, taken.latest],
+    ['CHARTER_DATE_TAKEN', '2026-01-01', true]
+  );
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  const already = await why(() =>
+    member(fyo, 'admit', A, '2026-02-01', 'official')
+  );
+  t.deepEqual(
+    [already.reason, already.party, already.memberKind, already.since],
+    ['MEMBER_ALREADY', A, 'official', '2026-01-01']
+  );
+  const notIn = await why(() => member(fyo, 'leave', B, '2026-02-01'));
+  t.deepEqual(
+    [notIn.reason, notIn.party, notIn.action],
+    ['MEMBER_NOT_ADMITTED', B, 'leave']
+  );
+  const order = await why(() =>
+    member(fyo, 'change', A, '2025-12-01', 'associate-capital')
+  );
+  t.deepEqual(
+    [order.reason, order.party, order.latest],
+    ['MEMBER_DATES_ORDER', A, '2026-01-01']
+  );
+  // Capital posted for A on 2026-03-01: leaving before it is refused.
+  const h = harness(fyo, 'g113coop');
+  const acc = await codes(fyo);
+  await h.je('2026-03-01', [
+    { account: acc('1121'), debit: '1000000' },
+    { account: acc('4111-01'), credit: '1000000', party: A },
+  ]);
+  const under = await why(() => member(fyo, 'leave', A, '2026-02-01'));
+  t.deepEqual(
+    [
+      under.reason,
+      under.party,
+      under.first,
+      under.last,
+      under.action,
+      under.date,
+      under.entries?.length,
+    ],
+    [
+      'MEMBER_CHANGE_UNDER_CAPITAL',
+      A,
+      '2026-03-01',
+      '2026-03-01',
+      'leave',
+      '2026-02-01',
+      1,
+    ]
+  );
+  const notCoop = await company('tt133');
+  const nc = await why(() =>
+    member(notCoop, 'admit', A, '2026-02-01', 'official')
+  );
+  t.deepEqual(
+    [nc.reason, nc.day, nc.vn],
+    ['NOT_A_COOPERATIVE', '2026-02-01', true]
+  );
+  t.end();
+});
+
+test('task g113 (d113 FU 10): drafts newest first by creation, not by name as text', (t) => {
+  const at = (ms: number) => new Date(Date.UTC(2027, 0, 1) + ms).toISOString();
+  t.deepEqual(
+    newestFirst([
+      { name: 'JV-9999', created: at(0) },
+      { name: 'JV-10000', created: at(1) },
+    ]).map((r) => r.name),
+    ['JV-10000', 'JV-9999'],
+    'the later one first, though "JV-9999" > "JV-10000" as text'
+  );
+  t.deepEqual(
+    newestFirst([
+      { name: 'JV-10000', created: at(5) },
+      { name: 'JV-9999', created: at(5) },
+    ]).map((r) => r.name),
+    ['JV-10000', 'JV-9999'],
+    'the same millisecond: the later number first'
+  );
+  t.deepEqual(
+    newestFirst([
+      { name: 'JV-2', created: at(9) },
+      { name: 'JV-3', created: at(1) },
+    ]).map((r) => r.name),
+    ['JV-2', 'JV-3'],
+    'creation wins over the name'
+  );
   t.end();
 });
 

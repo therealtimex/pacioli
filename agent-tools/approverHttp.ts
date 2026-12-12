@@ -1216,6 +1216,8 @@ interface StaleWhy {
   postsDifferently?: boolean | null;
   pricingDrift?: string[];
   closingStale?: unknown;
+  /** task d113: a cooperative's income distribution out of date. */
+  distributionStale?: unknown;
   notCurrent?: { status: string }[];
 }
 
@@ -1230,7 +1232,9 @@ export function outOfDateOnly(r: StaleWhy): boolean {
   if (r.notCurrent?.length)
     return r.notCurrent.every((i) => i.status === 'close out of date');
   return (
-    !!r.closingStale &&
+    // task d113: an income distribution whose books moved is out of date
+    // the same way (its rows are as requested; posting would refuse it).
+    (!!r.closingStale || !!r.distributionStale) &&
     r.current !== false &&
     !r.postsDifferently &&
     !r.pricingDrift?.length
@@ -1569,6 +1573,9 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // task k113 (Product/UX S2-1): and its members register, facts only (a
   // supervisory board member reads it); the changes stay the owner's.
   'coop-members',
+  // task d113 (issue 113 C7 part 2): and its year's income distribution,
+  // facts only (the supervisory board reads it); drafting is the agent's.
+  'income-distribution',
   // task u104 (#104 P6): the schedules and delinquent units, read as the
   // units are (the board reads them).
   'assessment-schedules',

@@ -157,6 +157,28 @@ export interface DistributionMember {
   words: string;
 }
 
+/**
+ * task d113 (Product/UX S3-5): a fallback that changes the figures, to
+ * word beside the line it changes. MEMBERS_NO_INCOME / OTHERS_NO_INCOME:
+ * all of the income is the other side's; NO_MEMBER_SALES: no sales marked
+ * With members; UNNAMED_CAPITAL: capital on rows naming no member
+ * (`amount`); NO_USE / NO_CAPITAL: the members' share goes by the other
+ * measure; OTHERS_BY_USE / OTHERS_BY_CAPITAL: income from others goes by
+ * that measure, not the charter's.
+ */
+export interface DistributionFallback {
+  code:
+    | 'MEMBERS_NO_INCOME'
+    | 'OTHERS_NO_INCOME'
+    | 'NO_MEMBER_SALES'
+    | 'UNNAMED_CAPITAL'
+    | 'NO_USE'
+    | 'NO_CAPITAL'
+    | 'OTHERS_BY_USE'
+    | 'OTHERS_BY_CAPITAL';
+  amount?: bigint;
+}
+
 export interface IncomeDistribution {
   fiscalYear: string;
   fromDate: string;
@@ -186,6 +208,8 @@ export interface IncomeDistribution {
   totalCapitalDays: bigint;
   members: DistributionMember[];
   notes: string[];
+  /** task d113 (Product/UX S3-5): the notes' fallbacks, as codes. */
+  fallbacks: DistributionFallback[];
   words: string[];
   accounts: { retained: string | null; capital: string | null };
 }
@@ -525,6 +549,7 @@ export async function incomeDistribution(
     );
 
   const notes: string[] = [];
+  const fallbacks: DistributionFallback[] = [];
   // Internal = Ri − Ci − U·Ri/R, exact over R.
   const R = y.revenue;
   const num =
@@ -539,6 +564,7 @@ export async function incomeDistribution(
       ['internal', 0n],
       ['external', P],
     ]);
+    if (num < 0n) fallbacks.push({ code: 'MEMBERS_NO_INCOME' });
     if (num < 0n)
       notes.push(
         'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.'
@@ -548,6 +574,7 @@ export async function incomeDistribution(
       ['internal', P],
       ['external', 0n],
     ]);
+    if (num > P * den) fallbacks.push({ code: 'OTHERS_NO_INCOME' });
     if (num > P * den)
       notes.push(
         'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.'
@@ -559,6 +586,7 @@ export async function incomeDistribution(
     ]);
   const internal = split.get('internal') ?? 0n;
   const external = split.get('external') ?? 0n;
+  if (!y.internalRevenue) fallbacks.push({ code: 'NO_MEMBER_SALES' });
   if (!y.internalRevenue)
     notes.push(
       'No sales are marked as business with members this year, so all income counts as income from others (Art. 85).'
@@ -611,6 +639,8 @@ export async function incomeDistribution(
   const totalUse = [...use.values()].reduce((s, v) => s + v, 0n);
   const totalCapitalDays = [...capital.by.values()].reduce((s, v) => s + v, 0n);
   if (capital.unnamed)
+    fallbacks.push({ code: 'UNNAMED_CAPITAL', amount: capital.unnamed });
+  if (capital.unnamed)
     notes.push(
       `The members' capital account has ${fmt(
         capital.unnamed
@@ -633,11 +663,13 @@ export async function incomeDistribution(
   if (internalRemainder) {
     if (!totalUse) {
       internalByCapital = internalRemainder;
+      fallbacks.push({ code: 'NO_USE' });
       notes.push(
         "No member's use is recorded this year, so the use share goes by capital."
       );
     } else if (!totalCapitalDays) {
       internalByUse = internalRemainder;
+      fallbacks.push({ code: 'NO_CAPITAL' });
       notes.push(
         'No member held capital this year, so the capital share goes by use.'
       );
@@ -658,6 +690,8 @@ export async function incomeDistribution(
       (charter.externalBasis === 'use' && totalUse > 0n) || !totalCapitalDays;
     if (byUse) externalByUse = externalRemainder;
     else externalByCapital = externalRemainder;
+    if (byUse !== (charter.externalBasis === 'use'))
+      fallbacks.push({ code: byUse ? 'OTHERS_BY_USE' : 'OTHERS_BY_CAPITAL' });
     if (byUse !== (charter.externalBasis === 'use'))
       notes.push(
         `Income from others goes ${
@@ -786,6 +820,7 @@ export async function incomeDistribution(
     totalCapitalDays,
     members,
     notes,
+    fallbacks,
     words,
     accounts: {
       retained: await retainedAccount(fyo),
@@ -874,15 +909,9 @@ export async function postedDistributions(
  * distribution as it is now (DISTRIBUTION_STALE, W6).
  */
 export async function assertDistributionPostable(doc: Doc): Promise<void> {
-  if (doc.schemaName !== ModelNameEnum.JournalEntry) return;
-  const fiscalYear = distributionYearOf(doc);
-  if (!fiscalYear) return;
-  const fyo = doc.fyo;
-  const date = day(doc.date);
-  if (!date || (await organizationTypeOn(fyo, date)) !== COOPERATIVE) return;
-  const stale = await distributionStaleness(doc, fiscalYear);
+  const stale = await distributionStaleAtPosting(doc);
   if (!stale) return;
-  const { kind, why } = stale;
+  const { kind, why, fiscalYear } = stale;
   // Only a recomputed-differently draft can be fixed by drafting again;
   // a posted year or a year that now refuses can't be drafted at all.
   const message =
@@ -898,11 +927,41 @@ export async function assertDistributionPostable(doc: Doc): Promise<void> {
   });
 }
 
+/**
+ * task d113: why, as facts, so a page words it in its own language.
+ * Amounts are decimal strings in the company's currency.
+ */
+export type DistributionStaleFact =
+  | { what: 'posted'; entries: string[] }
+  | { what: 'refused'; code: string; loss?: string; date?: string }
+  | { what: 'income'; now: string; was: string }
+  | { what: 'fund' | 'member'; name: string; now: string; was: string }
+  | { what: 'rows'; accounts: string[] };
+
+/**
+ * task d113: what assertDistributionPostable would refuse a draft for, or
+ * null (not a cooperative's distribution entry, or still right); the
+ * Approvals page reads it before posting.
+ */
+export async function distributionStaleAtPosting(
+  doc: Doc
+): Promise<(DistributionStaleness & { fiscalYear: string }) | null> {
+  if (doc.schemaName !== ModelNameEnum.JournalEntry) return null;
+  const fiscalYear = distributionYearOf(doc);
+  if (!fiscalYear) return null;
+  const date = day(doc.date);
+  if (!date || (await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE)
+    return null;
+  const stale = await distributionStaleness(doc, fiscalYear);
+  return stale ? { ...stale, fiscalYear } : null;
+}
+
 export type DistributionStaleness = {
   /** posted: the year's distribution is already posted; refused: the
    * year now refuses a distribution; changed: it recomputes differently. */
   kind: 'posted' | 'refused' | 'changed';
   why: string;
+  fact: DistributionStaleFact;
 };
 
 /** Why the entry isn't the distribution as it is now, or null. */
@@ -921,21 +980,31 @@ export async function distributionStaleness(
       why: `${fiscalYear}'s distribution is already posted (${posted.join(
         ', '
       )})`,
+      fact: { what: 'posted', entries: posted },
     };
   let now: IncomeDistribution;
   try {
     now = await incomeDistribution(fyo, fiscalYear);
   } catch (e) {
     if (!(e instanceof DistributionError)) throw e;
+    const more = e.more ?? {};
     return {
       kind: 'refused',
       why: e.message.replace(/ Nothing was drafted\.$/, ''),
+      fact: {
+        what: 'refused',
+        code: e.code,
+        ...(typeof more.loss === 'string' ? { loss: more.loss } : {}),
+        // The year's last day, when the refusal names it (no charter).
+        ...(typeof more.date === 'string' ? { date: more.date } : {}),
+      },
     };
   }
-  const changed = (why: string): DistributionStaleness => ({
-    kind: 'changed',
-    why,
-  });
+  const changed = (
+    why: string,
+    fact: DistributionStaleFact
+  ): DistributionStaleness => ({ kind: 'changed', why, fact });
+  const dstr = (u: bigint) => unitsToString(u, dec);
   const retained = now.accounts.retained;
   const payable = await payableToMembersAccountOf(fyo);
   const fundAccounts = new Map(now.funds.map((f) => [f.account, f]));
@@ -958,13 +1027,15 @@ export async function distributionStaleness(
     return changed(
       `the year's income after tax is now ${fmt(now.incomeAfterTax)}, not ${fmt(
         debit
-      )}`
+      )}`,
+      { what: 'income', now: dstr(now.incomeAfterTax), was: dstr(debit) }
     );
   for (const f of now.funds) {
     const got = fundGot.get(f.account) ?? 0n;
     if (got !== f.amount)
       return changed(
-        `${f.name}'s share is now ${fmt(f.amount)}, not ${fmt(got)}`
+        `${f.name}'s share is now ${fmt(f.amount)}, not ${fmt(got)}`,
+        { what: 'fund', name: f.name, now: dstr(f.amount), was: dstr(got) }
       );
   }
   const parties = new Set([
@@ -975,13 +1046,19 @@ export async function distributionStaleness(
     const want = now.members.find((m) => m.party === p)?.total ?? 0n;
     const got = memberGot.get(p) ?? 0n;
     if (want !== got)
-      return changed(`${p}'s share is now ${fmt(want)}, not ${fmt(got)}`);
+      return changed(`${p}'s share is now ${fmt(want)}, not ${fmt(got)}`, {
+        what: 'member',
+        name: p,
+        now: dstr(want),
+        was: dstr(got),
+      });
   }
   if (other.length)
     return changed(
       `the entry has rows that aren't the distribution's (${[
         ...new Set(other),
-      ].join(', ')})`
+      ].join(', ')})`,
+      { what: 'rows', accounts: [...new Set(other)] }
     );
   return null;
 }

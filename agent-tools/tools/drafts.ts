@@ -330,6 +330,9 @@ export const discardDraft: WriteTool = {
         { field: 'name', draftCode: 'DISCARD_FAILED', ...cause }
       );
     }
+    // task w1212 (g105 verdict-v1 nit 3): the grant released is known only
+    // after the delete; checkpoint again so a replay answers it too.
+    if (out.grant) await call.checkpoint(out);
 
     return { result: out, reference: { schemaName, name } };
   },

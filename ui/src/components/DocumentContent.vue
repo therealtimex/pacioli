@@ -159,11 +159,14 @@ const typeName = (
       <span v-if="warning.cause" class="block mt-1">{{ warning.cause }}</span>
     </Alert>
 
+    <!-- task w1212 (p111 FU 10, Product/UX PRODUCTUX-2): the Remark, often
+         the longest value, spans both columns from 640 px. -->
     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
       <div
         v-for="[key, value] in fields"
         :key="key"
         class="flex gap-2 min-w-0"
+        :class="{ 'sm:col-span-2': key === 'field.remark' }"
         data-test="doc-field"
         :data-field="key"
       >

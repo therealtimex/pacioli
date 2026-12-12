@@ -298,6 +298,9 @@ test('import_chart_from_trial_balance: dry run, create, idempotent', async (t) =
   t.deepEqual(out.moved, [{ code: '642280', from: '64228', to: '6422' }]);
   t.deepEqual(out.failed, [], 'nothing failed');
   t.deepEqual(out.rollupProblems, []);
+  // task w1212 (ci1 item 22): an unusable row refuses the file, so the
+  // answer no longer carries an always-empty badRows.
+  t.notOk('badRows' in out, 'no badRows field');
   t.deepEqual(
     [...out.parentsMadeGroups].sort(),
     [

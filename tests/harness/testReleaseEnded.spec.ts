@@ -78,7 +78,7 @@ test("with the harness, a file's module scope is collected after its tests end",
   const { status, tap } = runTape(true, 'released');
   t.equal(status, 0, 'the fixtures pass');
   t.notOk(/^not ok/m.test(tap), 'no "not ok" line');
-  t.match(tap, /ok \d+ the object releaseFirst's scope held is released/);
+  t.match(tap, /^ok \d+ the object releaseFirst's scope held is released/m);
   t.end();
 });
 
@@ -86,6 +86,6 @@ test('without the harness, it is kept (the fixtures detect the leak)', (t) => {
   const { status, tap } = runTape(false, 'kept');
   t.equal(status, 0, 'the fixtures pass');
   t.notOk(/^not ok/m.test(tap), 'no "not ok" line');
-  t.match(tap, /ok \d+ the object releaseFirst's scope held is kept/);
+  t.match(tap, /^ok \d+ the object releaseFirst's scope held is kept/m);
   t.end();
 });

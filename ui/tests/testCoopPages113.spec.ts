@@ -92,7 +92,7 @@ test('1. checks: put into words from their figures, in each language', (t) => {
     'A would hold 34.52% of the capital contributed. One member may hold at most 30%.',
     'within: no ending'
   );
-  t.equal(coopCheckName(above, tr('en')), 'A’s share of capital');
+  t.equal(coopCheckName(above, tr('en')), 'Share of capital: A');
   t.equal(coopStatusOf(above), 'listed');
   t.equal(
     coopStatusOf({ ...above, status: 'odd' }),
@@ -790,7 +790,7 @@ test('8b. the Members page: a viewer reads the facts only; two members, no filte
   t.end();
 });
 
-const MB = (n: number) => ({
+const MB = (n: number, over: Record<string, unknown> = {}) => ({
   memberBusiness: {
     from: '2026-01-01',
     to: '2026-12-31',
@@ -806,6 +806,7 @@ const MB = (n: number) => ({
       unmarked: '0.00',
       total: '35000000.00',
     },
+    ratioSide: 'revenue',
     internalRatio: 8000,
     minInternalRatio: 5000,
     below: false,
@@ -819,6 +820,7 @@ const MB = (n: number) => ({
     words: [],
     currency: 'VND',
     note: '',
+    ...over,
   },
 });
 
@@ -965,6 +967,44 @@ test('9. Business with members: one ratio, the table turned, 20 unmarked then al
     t.equal(page.byTest('member-business-unmarked-all').length, 0);
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('9b. task d113: a purchasing cooperative’s ratio is of its costs, in each language', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    signIn(lang);
+    for (const [over, key, test_] of [
+      [
+        { ratioSide: 'costs', internalRatio: 8571 },
+        'mb.ratioCosts',
+        'member-business-ratio-value',
+      ],
+      [
+        { ratioSide: 'costs', internalRatio: null },
+        'mb.noCosts',
+        'member-business-no-revenue',
+      ],
+      [
+        { ratioSide: 'revenue', internalRatio: null },
+        'mb.noRevenue',
+        'member-business-no-revenue',
+      ],
+    ] as const) {
+      const page = await mountPage(path.join(pages, 'MemberBusiness.vue'), {
+        route: '/member-business',
+        mocks: viewMocks(() => MB(0, over)),
+      });
+      try {
+        const text = page.text(test_);
+        const want = translate(lang, key, {
+          percent: lang === 'en' ? '85.71%' : '85,71%',
+        });
+        t.equal(text, want, `${lang}: ${key}`);
+      } finally {
+        page.unmount();
+      }
+    }
   }
   t.end();
 });

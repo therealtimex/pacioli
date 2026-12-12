@@ -16,7 +16,7 @@ import { computed, ref, watch } from 'vue';
 import type { AssociationSettings, LateFeeRuleInput } from '../lib/api';
 import { lateFeeWords } from '../lib/association';
 import { ownerAct } from '../lib/companies';
-import { amt } from '../lib/format';
+import { amt, num } from '../lib/format';
 import { focusAfter } from '../lib/focusHeading';
 import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -37,7 +37,7 @@ const rule = computed(() => props.association.lateFeeRule ?? null);
 const items = computed(() => props.association.lateFeeItems ?? []);
 const note = computed(() => t('lateFee.note'));
 const ruleWords = computed(() =>
-  rule.value ? lateFeeWords(rule.value, t, tn, money) : t('lateFee.none')
+  rule.value ? lateFeeWords(rule.value, t, tn, money, num) : t('lateFee.none')
 );
 
 type Form = {
@@ -149,7 +149,7 @@ async function send(body: LateFeeRuleInput | null) {
       ? t('lateFee.cleared')
       : changed
       ? t('lateFee.done', {
-          rule: lateFeeWords(body, t, tn, money),
+          rule: lateFeeWords(body, t, tn, money, num),
         })
       : t('lateFee.done', { rule: ruleWords.value });
     reason.value = '';

@@ -8,13 +8,9 @@
  * by the core when a redemption is cancelled below the limit) reads fresh
  * again; the posting refusal is unchanged. Synthetic company.
  *
- * NOT RUN YET: these pins fail until agent-dev's #86 approval-core commit
- * (`describeApproval` and its decide path in approvals.ts, `describeBatch`
- * and the batch decide in batches.ts). That commit turns them on by
- * renaming this file to testApprovalLoyaltyFresh.spec.ts (same folder),
- * dropping the eslint-disable line and raising MIN_SPEC_FILES by one. Until
- * then it sits outside the default pattern (`./**\/tests/**\/*.spec.ts`):
- * type-checked, not run.
+ * Pins agent-dev's #86 approval-core commit (`describeApproval` and its
+ * decide path in approvals.ts, `describeBatch` and the batch decide in
+ * batches.ts).
  * The pins read the drift words anywhere in the answer, so the field that
  * carries them is agent-dev's choice.
  */

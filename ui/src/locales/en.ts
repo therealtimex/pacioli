@@ -372,6 +372,7 @@ export default language({
     'batch.itemState.postsDifferently': 'posts differently',
     'batch.itemState.pricingChanged': 'pricing changed',
     'batch.itemState.closeOutOfDate': 'close out of date',
+    'batch.itemState.distributionOutOfDate': 'income distribution out of date',
     'drift.rule.gone': 'pricing rule {rule} on {item} no longer exists',
     'drift.rule.off': 'pricing rule {rule} on {item} is switched off',
     'drift.rule.couponOnly':
@@ -6375,7 +6376,7 @@ export default language({
     'coop.check.rule':
       'Law on Cooperatives 2023, Art. {articles}',
     'coop.check.name.memberCap':
-      '{party}’s share of capital',
+      'Share of capital: {party}',
     'coop.check.name.associatesCap':
       'Associate members’ share of capital',
     'coop.check.name.foreignCap':
@@ -6436,6 +6437,10 @@ export default language({
       '{percent} of revenue was with members',
     'mb.noRevenue':
       'No revenue in this period, so no share of business with members yet.',
+    'mb.ratioCosts':
+      '{percent} of costs was with members',
+    'mb.noCosts':
+      'No costs in this period, so no share of business with members yet.',
     'mb.min':
       'The charter’s lowest: {percent}.',
     'mb.noMin':
@@ -6505,7 +6510,7 @@ export default language({
     'coop.source.charter':
       'Made indivisible by the charter',
     'coop.preview':
-      'Pacioli keeps a cooperative’s members, their capital, business with members and its indivisible assets. Circular 71/2024’s own statements come later. Until a Vietnamese accountant has reviewed it, every figure is a preview.',
+      'Pacioli keeps a cooperative’s members, their capital, business with members, its indivisible assets and the year’s income distribution. Circular 71/2024’s own statements come later. Until a Vietnamese accountant has reviewed it, every figure is a preview.',
     'coop.charter.title':
       'The charter’s rules',
     'coop.charter.what':
@@ -6715,6 +6720,245 @@ export default language({
       'Show all ({count})',
     'mb.unmarkedAct':
       'A posted invoice can’t take the mark, so these stay counted with others. If one of them was with a member, ask the agent to correct it with a credit note and a new invoice, which takes the mark.',
+    'nav.incomeDistribution':
+      'Income distribution',
+    'dist.title':
+      'Income distribution',
+    'dist.preview':
+      'A preview until a Vietnamese accountant has reviewed it.',
+    'dist.year':
+      'Fiscal year',
+    'dist.yearOption':
+      '{year} ({from} – {to})',
+    'dist.inProgress':
+      '{year} hasn’t ended yet, so these figures can still change.',
+    'dist.entries':
+      'The year’s distribution entry',
+    'dist.entry.none':
+      'Not drafted yet. The agent drafts it as one journal entry, and it posts only after approval.',
+    'dist.entry.current':
+      'Draft {entry}, dated {date}, matches the figures below.',
+    'dist.entry.posted':
+      'Posted as {entry}, dated {date}.',
+    'dist.entry.postedMoved':
+      'Posted as {entry}, dated {date}. The books have changed since: {fact}. The posted entry stays as it is.',
+    'dist.entry.stale':
+      'Draft {entry}, dated {date}, no longer matches the books: {fact}. Posting it would be refused.',
+    'dist.entry.stalePosted':
+      'Draft {entry} can’t post: {year}’s distribution is already posted ({entries}).',
+    'dist.entry.staleRefused':
+      'Draft {entry} can’t post: {reason}',
+    'dist.entry.approval':
+      'Approval {id}',
+    'dist.entry.noApproval':
+      'No approval asked for yet.',
+    'dist.wayOut.RejectAgain':
+      'Reject its approval; the agent drafts it again.',
+    'dist.wayOut.RejectReplaced':
+      'Reject its approval; the draft above takes its place.',
+    'dist.wayOut.RejectOnly':
+      'Reject its approval; the agent discards it.',
+    'dist.wayOut.DiscardAgain':
+      'The agent discards it and drafts it again.',
+    'dist.wayOut.DiscardReplaced':
+      'The agent discards it; the draft above takes its place.',
+    'dist.wayOut.DiscardOnly':
+      'The agent discards it.',
+    'dist.fact.income':
+      'the year’s income after tax is now {now}, not {was}',
+    'dist.fact.share':
+      '{name}’s share is now {now}, not {was}',
+    'dist.fact.rows':
+      'it has rows that aren’t the distribution’s ({accounts})',
+    'dist.refusal.loss':
+      '{year} ends in a loss of {amount}, so there is nothing to distribute. The loss is carried forward (Law on Cooperatives 2023, Art. 89).',
+    'dist.refusal.nothing':
+      '{year} ends with no income after tax, so there is nothing to distribute.',
+    'dist.refusal.noCharter':
+      'No charter is recorded by {date}, the last day of {year}, so its funds and shares aren’t known.',
+    'dist.refusal.noBasis':
+      'In {year}, no member used the cooperative’s services through invoices marked With members or held capital, so there is no one to distribute to.',
+    'dist.refusal.charterLink':
+      'Record the charter’s rules in Settings',
+    'dist.heading':
+      '{year}’s income after tax: {amount}',
+    'dist.split':
+      'From members {members} · from others {others}',
+    'dist.basis':
+      'Income from members: sales marked With members, {revenue}, less costs marked With members, {costs}, and a share of the unmarked costs ({other}) by the year’s revenue ratio.',
+    'dist.funds':
+      'Funds',
+    'dist.col.fund':
+      'Fund',
+    'dist.col.fromMembers':
+      'From members',
+    'dist.col.fromOthers':
+      'From others',
+    'dist.col.amount':
+      'Amount',
+    'dist.indivisible':
+      'Indivisible',
+    'dist.fundsTotal':
+      'Funds in all',
+    'dist.leftMembers':
+      'Income from members left after the funds: {total} less {funds} leaves {left}.',
+    'dist.membersSplit':
+      '{useShare} of it goes by use ({byUse}) and {capShare} by capital ({byCapital}). Labour contribution isn’t counted.',
+    'dist.leftOthers':
+      'Income from others left after the funds: {total} less {funds} leaves {left}.',
+    'dist.othersByUse':
+      'It goes by use, as the charter says.',
+    'dist.othersByCapital':
+      'It goes by capital, as the charter says.',
+    'dist.fb.MEMBERS_NO_INCOME':
+      'Business with members made no income this year once its share of costs is counted, so all of the income after tax is from others.',
+    'dist.fb.OTHERS_NO_INCOME':
+      'Business with others made no income this year once its share of costs is counted, so all of the income after tax is from members.',
+    'dist.fb.NO_MEMBER_SALES':
+      'No sales are marked With members this year, so all of the income counts as from others (Art. 85).',
+    'dist.fb.NO_USE':
+      'No member’s use is recorded this year, so all of it goes by capital ({byCapital}).',
+    'dist.fb.NO_CAPITAL':
+      'No member held capital this year, so all of it goes by use ({byUse}).',
+    'dist.fb.OTHERS_BY_USE':
+      'The charter pays it by capital, but no member held capital this year, so it goes by use.',
+    'dist.fb.OTHERS_BY_CAPITAL':
+      'The charter pays it by use, but no member’s use is recorded this year, so it goes by capital.',
+    'dist.fb.UNNAMED_CAPITAL':
+      'The members’ capital account has {amount} on rows naming no member; it isn’t in anyone’s capital-days.',
+    'dist.members':
+      'Members’ shares',
+    'dist.col.member':
+      'Member',
+    'dist.col.byUse':
+      'By use',
+    'dist.col.byCapital':
+      'By capital',
+    'dist.col.total':
+      'Total',
+    'dist.useBasis':
+      '{use} use · {percent}',
+    'dist.capBasis':
+      '{percent} of capital-days',
+    'dist.capitalDays':
+      'Capital-days are capital held × days held.',
+    'dist.rowsTotal':
+      'Members shown',
+    'dist.allMembers':
+      'All members',
+    'dist.byCapitalParts':
+      '{members} from members’ income, {others} from others’',
+    'dist.footer':
+      'The funds’ {funds} and the members’ {members} make {total}, the year’s income after tax.',
+    'dist.showAll':
+      'Show all {count} members',
+    'dist.showFirst': 'Show the first {count} only',
+    'dist.kindLeft':
+      'Left',
+    'dist.approval.stale':
+      'This income distribution no longer matches the books: {fact}. Posting it would be refused, so it can’t be approved.',
+    'dist.approval.stalePosted':
+      '{year}’s distribution is already posted ({entries}), so this draft can’t post as well, and can’t be approved.',
+    'dist.approval.staleRefused':
+      'This draft can’t post, so it can’t be approved: {reason}',
+    'dist.approval.wayOutAgain':
+      'Reject it; the agent drafts it again.',
+    'dist.approval.wayOutDiscard':
+      'Reject it; the agent discards it.',
+    'dist.approval.wayOutReplaced':
+      'Reject it; draft {entry} already matches the books and takes its place.',
+    'dist.approval.replacedLink': 'Approval {id}',
+    'dist.approval.title':
+      'This distribution is out of date.',
+    'dist.approval.link':
+      'See {year}’s income distribution',
+    'block.distributionStale':
+      'the income distribution is out of date',
+    // task g113 (issue 113 follow-ups; plan team/task/g113/plan.md).
+    'dist.entry.approvalState.pending':
+      '{approval} is waiting for a decision.',
+    'dist.entry.approvalState.approved':
+      '{approval} is approved.',
+    'dist.entry.approvalState.rejected':
+      '{approval} was rejected.',
+    'dist.postedMovedNote':
+      'The figures below are the books as they are now, not {entry} as posted.',
+    'dist.postedMovedAsk':
+      'Ask your accountant whether the difference needs an adjusting entry.',
+    'dist.approval.wayOutApprovedAgain':
+      'It won’t post: the agent discards it and drafts it again, for your approval.',
+    'dist.approval.wayOutApprovedReplaced':
+      'It won’t post: the agent discards it; draft {entry} already matches the books and takes its place.',
+    'dist.approval.wayOutApprovedDiscard':
+      'It won’t post: the agent discards it.',
+    'dist.fact.posted':
+      '{year}’s distribution is already posted ({entries})',
+    'dist.approval.staleApproved':
+      'This income distribution no longer matches the books: {fact}.',
+    'dist.approval.stalePostedApproved':
+      '{year}’s distribution is already posted ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'This draft no longer fits the year: {reason}',
+    'coop.refusal.nothingSaved':
+      'Nothing was saved.',
+    'coop.refusal.NOT_A_COOPERATIVE':
+      'This company isn’t a cooperative on {date}, so it has no charter or members on that day. To keep a cooperative’s books, change its organization type to Cooperative in Settings.',
+    'coop.refusal.CHARTER_PERCENT_INVALID':
+      'A share is a percentage from 0 to 100, with at most two decimals (such as 5 or 12.5).',
+    'coop.refusal.CHARTER_FUND_TWICE':
+      'The fund {name} is named twice: give each fund once.',
+    'coop.refusal.CHARTER_FUNDS_OVER.members':
+      'The funds take {percent} of income from members; together they can take at most 100%.',
+    'coop.refusal.CHARTER_FUNDS_OVER.others':
+      'The funds take {percent} of income from others; together they can take at most 100%.',
+    'coop.refusal.CHARTER_INDIVISIBLE_LOW':
+      'The indivisible funds take at least {floor} of income from others for {kind} (Law on Cooperatives 2023, Art. 84). {percent} is below that.',
+    'coop.refusal.CHARTER_USE_SHARE_LOW':
+      'At least {floor} of income from members, after the funds, is paid out by use (Law on Cooperatives 2023, Art. 86). {percent} is below that.',
+    'coop.refusal.CHARTER_DATE_TAKEN':
+      'The charter already has rules taking effect from {date}. Give a different date.',
+    'coop.refusal.CHARTER_DATE_TAKENLatest':
+      'The charter already has rules taking effect from {date}. Give a different date, or withdraw that change first.',
+    'coop.refusal.CHARTER_NOT_LATEST':
+      'Only the latest change can be withdrawn: the rules from {latest} came after the ones from {from}. Withdraw that first.',
+    'coop.refusal.CHARTER_CHANGE_UNKNOWN':
+      'That change of the charter isn’t in force any more. Reload the page to see the changes as they are now.',
+    'coop.refusal.MEMBER_ALREADY':
+      '{party} is already a member: {kind} since {date}. To change their kind, use Change kind.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.change':
+      '{party} isn’t a member, so there’s nothing to change. Admit them first.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.leave':
+      '{party} isn’t a member, so there’s no leaving to record. Admit them first.',
+    'coop.refusal.MEMBER_DATES_ORDER':
+      '{party}’s latest change is from {date}; a new one must be later. To correct the latest, withdraw it first.',
+    'coop.refusal.MEMBER_CHANGE_NOT_LATEST':
+      'Only {party}’s latest change can be withdrawn: the change from {latest} came after the one from {from}. Withdraw that first.',
+    'coop.refusal.MEMBER_CHANGE_UNKNOWN':
+      'That member change isn’t in force any more. Reload the page to see the changes as they are now.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL':
+      'Posted members’ capital rows name {party} {when} ({entries}). {what} would leave them naming someone who didn’t hold capital on their dates. {way}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.on':
+      'on {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.fromTo':
+      'from {from} to {to}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.more':
+      '{entries} and {count} more',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.leave':
+      'Recording {date} as their last day',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.change':
+      'Changing their kind to associate member without capital from {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.withdraw':
+      'Withdrawing their change from {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.leave':
+      'Give a date on or after {last}, or, if those entries were wrong, ask your agent to reverse them first.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.change':
+      'Give a date after {last}, or, if those entries were wrong, ask your agent to reverse them first.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.withdraw':
+      'If that change was wrong, ask your agent to reverse those entries first; then withdraw it, record the right change, and have the entries drafted again.',
+    'coop.refusal.ACCOUNT_CLOSED':
+      'The account {account} is closed. Open it again in the chart of accounts first.',
+    'coop.refusal.CHART_UNKNOWN':
+      'A cooperative’s account goes beside TT133’s {leaf}, and this company has no account {leaf}.',
     'assets.book.jump':
       'Indivisible assets and fund',
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.

@@ -395,6 +395,8 @@ const VIEWER_ALLOWED = new Set([
     // task k113 (issue 113 C7): a cooperative's business with members.
     'member-business',
     'coop-members',
+    // task d113 (issue 113 C7 part 2): its year's income distribution.
+    'income-distribution',
     // task u104 (#104 P6): its assessment schedules and delinquent units.
     'assessment-schedules',
     'delinquent-units',

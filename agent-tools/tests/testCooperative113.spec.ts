@@ -633,7 +633,7 @@ test('a members’ capital row names a member who holds capital that day (Produc
     await msg('2026-07-01', B),
     {
       reason: 'MEMBER_CAPITAL_PARTY',
-      message: `X: ${B} left the cooperative on 2026-06-30, so no new members' capital can be recorded for them on 2026-07-01. After leaving, their capital can only be returned, up to what they held on 2026-06-30. If they have rejoined, record that on the Members card from 2026-07-01 or earlier first. Nothing was saved.`,
+      message: `X: ${B} left the cooperative on 2026-06-30, so no new members' capital can be recorded for them on 2026-07-01. After leaving, their capital can only be returned: what they held on 2026-06-30, less what has been returned since. If they have rejoined, record that on the Members card from 2026-07-01 or earlier first. Nothing was saved.`,
     },
     'new capital after leaving (task r113 W1)'
   );
@@ -1394,7 +1394,7 @@ test('task r113: capital returned after leaving, up to what they held on their l
     await out('2026-07-01', B, [1]),
     {
       reason: 'MEMBER_CAPITAL_RETURN_OVER',
-      message: `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 2.000.000,00 they held then has been returned. Nothing was saved.`,
+      message: `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 2.000.000,00 they held then has been returned. If a return was recorded twice, cancel one first. Nothing was saved.`,
     },
     'all returned: a return dated before the later ones is refused too'
   );
@@ -1444,8 +1444,77 @@ test('task r113: capital returned after leaving, up to what they held on their l
   );
   t.equal(
     (await out('2026-09-03', B, [1]))?.message,
-    `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 1.999.999,00 they held then has been returned. Nothing was saved.`,
+    `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 1.999.999,00 they held then has been returned. If a return was recorded twice, cancel one first. Nothing was saved.`,
     'a return on the leaving day comes off what they held then'
+  );
+});
+
+test('task d113: a charter measuring use by purchases compares, and warns on, the costs side', async (t) => {
+  const c2 = await company('cooperative');
+  // Use measured by sales to 06-30, then by purchases (k113's rig A).
+  await charter(c2, '2026-01-01');
+  await charter(c2, '2026-07-01', {
+    useMeasure: 'purchases',
+    minInternalPercent: '60',
+  });
+  await member(c2, 'admit', A, '2026-01-01', 'official');
+  await member(c2, 'admit', D, '2026-01-01', 'official');
+  // Revenue: 1,000,000 with members of 3,000,000 (33.33%); costs: all
+  // 2,000,000 with members.
+  for (const [kind, party, rate] of [
+    ['sales', A, 1000000],
+    ['sales', B, 2000000],
+    ['purchase', D, 1500000],
+    ['purchase', A, 500000],
+  ] as const) {
+    const inv = await coopInvoice(c2, kind, party, '2026-03-02', rate);
+    await inv.submit();
+  }
+
+  // On the purchases charter: the costs side, 100%, not below 60%.
+  const p = await memberBusiness(c2, '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    [p.ratioSide, p.internalRatio, p.minInternalRatio, p.below],
+    ['costs', 10000, 6000, false],
+    'purchases: costs 100% with members, no warning from revenue 33.33%'
+  );
+  t.equal(
+    p.words[0],
+    "Business with members: 2,000,000 of 2,000,000 costs, 100%. The charter's lowest is 60%."
+  );
+
+  // A period ending under the sales charter stays on revenue, and warns.
+  const s = await memberBusiness(c2, '2026-01-01', '2026-06-30');
+  t.deepEqual(
+    [s.ratioSide, s.internalRatio, s.minInternalRatio, s.below],
+    ['revenue', 3333, 5000, true],
+    'sales: revenue 33.33%, below 50%'
+  );
+  t.equal(
+    s.words[0],
+    "Business with members: 1,000,000 of 3,000,000 revenue, 33.33%, below the charter's 50%."
+  );
+
+  // A purchasing charter below its lowest on costs warns on costs.
+  const out = await coopInvoice(c2, 'purchase', B, '2026-08-03', 8000000);
+  await out.submit();
+  const b = await memberBusiness(c2, '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    [b.ratioSide, b.internalRatio, b.below],
+    ['costs', 2000, true],
+    'costs 2,000,000 of 10,000,000: 20%, below 60%'
+  );
+  t.equal(
+    b.words[0],
+    "Business with members: 2,000,000 of 10,000,000 costs, 20%, below the charter's 60%."
+  );
+
+  // No costs in the period: nothing to measure on the purchases charter.
+  const none = await memberBusiness(c2, '2026-09-01', '2026-12-31');
+  t.deepEqual(
+    [none.ratioSide, none.internalRatio, none.below, none.words],
+    ['costs', null, false, []],
+    'no costs: no ratio and no warning'
   );
 });
 

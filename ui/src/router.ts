@@ -38,6 +38,7 @@ import PayrollTaxes from './pages/PayrollTaxes.vue';
 import EInvoices from './pages/EInvoices.vue';
 import Household from './pages/Household.vue';
 import MemberBusiness from './pages/MemberBusiness.vue';
+import IncomeDistribution from './pages/IncomeDistribution.vue';
 import CoopMembers from './pages/CoopMembers.vue';
 import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
@@ -155,6 +156,12 @@ export const router = createRouter({
       path: '/member-business',
       name: 'member-business',
       component: MemberBusiness,
+    },
+    // task d113 (issue 113 C7 part 2): its year's income distribution.
+    {
+      path: '/income-distribution',
+      name: 'income-distribution',
+      component: IncomeDistribution,
     },
     // issue 109 part 3 (ui r144): the CIT return 03/TNDN, a preview.
     { path: '/cit-return', name: 'cit-return', component: CitReturn },

@@ -264,6 +264,42 @@ test('bank CSV: both money columns must be readable', (t) => {
   t.end();
 });
 
+test('bank CSV: a dash or fullwidth minus reads as a minus (task w1212)', (t) => {
+  const one = { date: 'date', amount: 'amount', delimiter: ';' };
+  const oneCsv = (amounts: string[]) =>
+    ['date;amount', ...amounts.map((a) => '2026-06-15;' + a)].join('\n');
+  const dashed = [
+    '\u201242',
+    '\u201342',
+    '\u201442',
+    '\uFF0D42',
+    'USD \u201342',
+    '42\u2013',
+  ];
+  t.deepEqual(
+    parseBankCsv(oneCsv(dashed), one).map((line) => line.amount),
+    dashed.map(() => '-42'),
+    'figure, en and em dash and fullwidth minus: a withdrawal'
+  );
+  t.throws(
+    () => parseBankCsv(oneCsv(['\u2013\u201342']), one),
+    /row 2: amount/,
+    'two dashes are still refused'
+  );
+  const split = { date: 'd', moneyIn: 'in', moneyOut: 'out', delimiter: ';' };
+  const splitCsv = (cells: string[]) =>
+    ['d;in;out', ...cells.map((v) => '2026-01-10;' + v)].join('\n');
+  t.deepEqual(
+    parseBankCsv(
+      splitCsv([';\u201342', '\u2014;7', '7;\u2014', '\u2013;\uFF0D3']),
+      split
+    ).map((line) => line.amount),
+    ['-42', '-7', '7', '-3'],
+    'money out "–42" goes out; a lone dash is a placeholder, as "-"'
+  );
+  t.end();
+});
+
 test('bank CSV: a currency prefix never hides the sign', (t) => {
   const mapping = { date: 'date', amount: 'amount', delimiter: ';' };
   const csv = (amounts: string[]) =>
