@@ -85,8 +85,8 @@ The released plugin is named "Pacioli" and uses port 7430.
 **CI** (`.github/workflows/plugin.yml`) runs on `workflow_dispatch` and on `v*` tags:
 
 1. One job per target builds that platform's archive with `build.mjs --archive-only` on Node 24.22.2:
-   - `darwin_arm64` on macos-14;
-   - `darwin_x64` on macos-13;
+   - `darwin_arm64` on macos-15 (the oldest macOS GitHub still runs; macos-14 is refused);
+   - `darwin_x64` on macos-15-intel (GitHub's last x64 image; macos-13 never gets a runner);
    - `linux_x64` on ubuntu-22.04 (the oldest glibc);
    - `win32_x64` on windows-latest.
 2. One job assembles the plugin with `--release` and fails if a target is missing. On a tag, it also checks that the tag is `v<pacioliVersion>`.
