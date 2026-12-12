@@ -259,16 +259,23 @@ test('ui r188 3: the block: the prompt; over (a base of 0 said first); within; a
   const s = await import('../gallery/sample/citReturn');
   t.deepEqual(
     c.interestCapView(s.INTEREST_CAP_PROMPT),
-    { prompt: true, rows: [], over: null, baseNotPositive: false },
+    {
+      prompt: true,
+      rows: [],
+      over: null,
+      baseNotPositive: false,
+      exchangeEntries: 0,
+    },
     'no account ticked: the prompt, no rows'
   );
   const over = c.interestCapView(s.INTEREST_CAP_OVER);
   t.deepEqual(
     over.rows.map((r) => [r.id, r.key, r.value]),
-    c.INTEREST_CAP_ROWS.map((id) => [
-      id,
-      `citReturn.cap.row.${id}`,
-      s.INTEREST_CAP_OVER.rows!.find((r) => r.id === id)!.value,
+    // Task fx111: the left-out rows show only when there's a difference.
+    s.INTEREST_CAP_OVER.rows!.map((r) => [
+      r.id,
+      `citReturn.cap.row.${r.id}`,
+      r.value,
     ]),
     'every row by its id, with its figure'
   );
@@ -532,6 +539,8 @@ for (const lang of LANGS) {
       [s.INTEREST_CAP_OVER, 'over'],
       [s.INTEREST_CAP_BASE_ZERO, 'base below 0'],
       [s.INTEREST_CAP_WITHIN, 'within'],
+      // Task fx111: Pacioli's own exchange differences left out.
+      [s.INTEREST_CAP_FX, 'exchange left out'],
     ] as const) {
       const calls: Any[] = [];
       const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
@@ -611,6 +620,24 @@ for (const lang of LANGS) {
         );
         if (lang !== 'en' || cap !== s.INTEREST_CAP_WITHIN)
           t.notOk(note.includes(cap.note!), `${name}: not the view’s note`);
+        // Task fx111: what was left out, counted in the reader's plural.
+        const exchange = flat(page.one('cit-return-cap-exchange'));
+        t.equal(
+          exchange,
+          cap === s.INTEREST_CAP_FX
+            ? fillIn(
+                m['citReturn.cap.exchangeLeftOut.few'] ??
+                  m['citReturn.cap.exchangeLeftOut.other'],
+                { count: '2' }
+              )
+            : '',
+          `${name}: the left-out note only when something was left out`
+        );
+        t.notOk(
+          exchange.includes('Exchange differences Pacioli posted') &&
+            lang !== 'en',
+          `${name}: not the view’s English`
+        );
         t.notOk(page.one('cit-return-cap-prompt'), `${name}: no prompt`);
         // The lists show from the address (and the answer).
         t.ok(page.one('cit-return-interestAccounts'), `${name}: 635 list`);
@@ -757,11 +784,13 @@ test('ui r188 4e: one account points the owner to the accountant, never to the a
   const en = words('en');
   t.equal(
     en['citReturn.interest.singleInterestAccounts'],
-    '{code} has no sub-accounts, so everything on it counts, exchange losses too. If part of it isn’t loan interest, the interest cap below counts too much: ask your accountant for the loan interest alone.'
+    // Task fx111: Pacioli now leaves out its own exchange differences; the
+    // accountant is asked only about what's entered by hand.
+    '{code} has no sub-accounts. Pacioli leaves out the exchange losses it posted itself, on payments and revaluations. Everything else on it counts, exchange losses entered by hand too: if some of that isn’t loan interest, ask your accountant for the loan interest alone.'
   );
   t.equal(
     en['citReturn.interest.singleInterestIncomeAccounts'],
-    '{code} has no sub-accounts, so everything on it counts, exchange gains and dividends too. If part of it isn’t interest, the interest cap below takes off too much: ask your accountant for the interest alone.'
+    '{code} has no sub-accounts. Pacioli leaves out the exchange gains it posted itself, on payments and revaluations. Everything else on it counts, dividends and exchange gains entered by hand too: if some of that isn’t interest, ask your accountant for the interest alone.'
   );
   t.end();
 });

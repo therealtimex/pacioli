@@ -94,6 +94,9 @@ export interface CitReturnInterestCap {
   rows?: { id: string; label: string; value: string; accounts?: string[] }[];
   over?: string;
   note?: string;
+  /** Task fx111: Pacioli's own exchange differences, left out. */
+  exchangeDifferences?: { losses: string; gains: string; entries: string[] };
+  exchangeNote?: string;
   formUnchanged: true;
 }
 
@@ -292,7 +295,13 @@ export function notFilledGroups(
  */
 export const INTEREST_CAP_ROWS = [
   'profit',
+  // Task fx111: shown only when Pacioli's own exchange differences are left
+  // out of the ticked accounts.
+  'interestAccountsTotal',
+  'exchangeLosses',
   'interestExpense',
+  'interestIncomeAccountsTotal',
+  'exchangeGains',
   'interestIncome',
   'netInterest',
   'depreciation',
@@ -313,6 +322,11 @@ export interface InterestCapView {
   over: string | null;
   /** The base is 0 or below, so the cap is 0 (the lead's H-111-2 call). */
   baseNotPositive: boolean;
+  /**
+   * Task fx111: how many entries' exchange differences were left out
+   * (Pacioli's own), or 0.
+   */
+  exchangeEntries: number;
 }
 export function interestCapView(cap: CitReturnInterestCap): InterestCapView {
   const known = (id: string): id is typeof INTEREST_CAP_ROWS[number] =>
@@ -331,6 +345,9 @@ export function interestCapView(cap: CitReturnInterestCap): InterestCapView {
     rows,
     over: cap.rows && positive(cap.over) ? cap.over ?? null : null,
     baseNotPositive: !!cap.rows && base !== undefined && !positive(base),
+    exchangeEntries: cap.rows
+      ? cap.exchangeDifferences?.entries.length ?? 0
+      : 0,
   };
 }
 

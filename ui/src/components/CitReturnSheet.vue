@@ -8,7 +8,7 @@
  * why; the 80% paid during the year; what to look at. Read-only.
  */
 import { computed } from 'vue';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
 import {
@@ -344,6 +344,13 @@ const capRowLabel = (r: { key: string | null; label: string }) =>
             >{{ t('citReturn.cap.baseZero') }}{{ ' ' }}</template
           >{{ t('citReturn.cap.over', { over: money(cap.over) }) }}</template
         ><template v-else>{{ t('citReturn.cap.within') }}</template>
+      </p>
+      <p
+        v-if="cap.exchangeEntries"
+        class="text-sm"
+        data-test="cit-return-cap-exchange"
+      >
+        {{ tn('citReturn.cap.exchangeLeftOut', cap.exchangeEntries) }}
       </p>
     </section>
 
