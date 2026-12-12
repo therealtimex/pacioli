@@ -2054,3 +2054,82 @@ export interface UnitLedgerAnswer {
 export interface UnitLedgerViewAnswer {
   unitLedger: UnitLedgerAnswer;
 }
+/** task u104 (#104 P6): GET /api/view/assessment-schedules?asOf: assessmentSchedules. */
+export interface AssessmentRunView {
+  period: string;
+  /** null: the whole period. */
+  unit: string | null;
+  outcome: 'drafted' | 'skipped';
+  code: string | null;
+  document: string | null;
+  reason: string | null;
+  by: string | null;
+  at: string | null;
+  status: 'draft' | 'posted' | 'cancelled' | 'discarded' | null;
+}
+export interface AssessmentScheduleView {
+  name: string;
+  item: string;
+  special: boolean;
+  basis: 'equal' | 'share';
+  perUnit: string | null;
+  periodTotal: string | null;
+  frequency: 'monthly' | 'quarterly' | 'yearly';
+  dayOfMonth: number | null;
+  startDate: string;
+  endDate: string | null;
+  dueDays: number;
+  summary: string;
+  nextDue: string | null;
+  dueAsOf: string[];
+  agentId: string | null;
+  runs?: AssessmentRunView[];
+}
+export interface AssessmentSchedulesAnswer {
+  asOf: string;
+  schedules: AssessmentScheduleView[];
+}
+export interface AssessmentSchedulesViewAnswer {
+  assessmentSchedules: AssessmentSchedulesAnswer;
+}
+/** task u104 (#104 P6): GET /api/view/delinquent-units?asOf: delinquentUnits. */
+export type AgeingBucket = 'notDue' | '1-30' | '31-60' | '61-90' | 'over90';
+export interface DelinquentUnit {
+  unit: string;
+  unitOwners: string[];
+  unitOwnerNow: string | null;
+  buckets: Record<AgeingBucket, string>;
+  onAccount: string;
+  overdue: string;
+  total: string;
+  oldestOverdue: string | null;
+  lastPaid: string | null;
+  lateFeesCharged: string;
+  words: string;
+}
+export interface LateFeeRuleView {
+  graceDays: number;
+  amount: string | null;
+  percent: string | null;
+  minimumOverdue: string | null;
+  item: string;
+  words: string;
+}
+export interface DelinquentUnitsAnswer {
+  title: string;
+  asOf: string;
+  count: number;
+  units: DelinquentUnit[];
+  totals: {
+    buckets: Record<AgeingBucket, string>;
+    onAccount: string;
+    overdue: string;
+    total: string;
+  };
+  allUnitsTotal: string;
+  lateFeeRule: LateFeeRuleView | null;
+  lateFeeNote: string;
+}
+export interface DelinquentUnitsViewAnswer {
+  delinquentUnits: DelinquentUnitsAnswer;
+}

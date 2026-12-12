@@ -137,6 +137,9 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'unit-ledger',
   // task k113 (Product/UX S2-1): a cooperative's members, facts only.
   'coop-members',
+  // task u104 (issue 104 P6): read as the units are.
+  'assessments',
+  'delinquent-units',
 ]);
 export const viewerMayOpen = (name: string | null | undefined) =>
   !!name && VIEWER_PAGES.has(name);

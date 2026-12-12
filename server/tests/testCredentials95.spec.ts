@@ -393,6 +393,9 @@ const VIEWER_ALLOWED = new Set([
     // task k113 (issue 113 C7): a cooperative's business with members.
     'member-business',
     'coop-members',
+    // task u104 (#104 P6): its assessment schedules and delinquent units.
+    'assessment-schedules',
+    'delinquent-units',
     // #114 round 3 (lead answer to tools r132): e-invoice states.
     'einvoices',
     // task 99 v2 (lead's decision, 2026-12-09): the Form 990 and

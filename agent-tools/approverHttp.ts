@@ -1534,6 +1534,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // task k113 (Product/UX S2-1): and its members register, facts only (a
   // supervisory board member reads it); the changes stay the owner's.
   'coop-members',
+  // task u104 (#104 P6): the schedules and delinquent units, read as the
+  // units are (the board reads them).
+  'assessment-schedules',
+  'delinquent-units',
   // #114 round 3 (lead answer to tools r132): where each e-invoice stands.
   // Read-only, and never the provider's account. preview_einvoice (the
   // request as it would be sent) stays the agent's and the owner's.

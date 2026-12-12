@@ -1,0 +1,694 @@
+/**
+ * Pacioli (#113 C4, task i113; plan team/task/i113/plan.md): a cooperative's
+ * year's income distribution.
+ *
+ * - The plan's worked example, pinned: 100,000,000 after tax, 60,000,000
+ *   from members and 40,000,000 from others; two funds (the indivisible
+ *   first); by use 70% and by capital (capital-days) 30%; others' income by
+ *   capital; the members' amounts and the funds add up exactly.
+ * - The draft: Dr 4211 / Cr each fund / Cr payable to members per member;
+ *   dated after the year; C3's refusal doesn't fire on it.
+ * - At posting: DISTRIBUTION_STALE when the books changed after the draft;
+ *   a current one posts; a second is refused.
+ * - Edges: a loss (DISTRIBUTION_LOSS), no marked invoices (all external, by
+ *   the charter's basis, here by use), an associate gets no use share, a
+ *   member who left keeps their capital-days, 7 members add up exactly,
+ *   not a cooperative.
+ * Synthetic companies and parties only (rule 9).
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate } from 'utils/dates';
+import { charterChanges } from 'models/cooperative/cooperative';
+import {
+  capitalDaysByMember,
+  fractionPercent,
+} from 'models/cooperative/distribution';
+import { decideApproval } from '../approvals';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const APPROVER_TOKEN = 'test-approver-token-distribution-113';
+const A = 'Thành viên A (synthetic)';
+const B = 'Thành viên B (synthetic)';
+const C = 'Thành viên C (synthetic)';
+const X = 'Khách X (synthetic)';
+const S = 'Nhà cung cấp S (synthetic)';
+const ITEM = 'Phân bón (synthetic)';
+const FUND = 'Quỹ đầu tư phát triển';
+const RESERVE = 'Quỹ dự phòng';
+const owner = {
+  approverId: 'Chủ nhiệm HTX Mẫu (synthetic)',
+  approverKind: 'human' as const,
+  reason: 'Đại hội thành viên (synthetic)',
+};
+const opened: Fyo[] = [];
+
+async function company(organizationType = 'cooperative', extra: string[] = []) {
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: `HTX Phân Phối ${opened.length} (synthetic)`,
+    bankName: 'NH Mẫu',
+    country: 'Vietnam',
+    organizationType,
+    fiscalYearStart: '2026-01-01',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  for (const name of [A, B, C, X, S, ...extra])
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  opened.push(fyo);
+  return fyo;
+}
+
+async function codes(fyo: Fyo) {
+  const code = new Map<string, string>();
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[])
+    if (r.accountNumber) code.set(String(r.accountNumber), String(r.name));
+  return (c: string) => code.get(c)!;
+}
+
+function harness(fyo: Fyo, prefix: string) {
+  let seq = 0;
+  const who = { agentId: 'coop-agent', reason: 'distribution test' };
+  const read = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  const write = (tool: string, input: Record<string, unknown>) =>
+    read(tool, {
+      idempotencyKey: `${prefix}-${tool}-${++seq}`,
+      ...who,
+      ...input,
+    });
+  const refused = async (
+    tool: string,
+    input: Record<string, unknown>,
+    asWrite = true
+  ) => {
+    try {
+      await (asWrite ? write(tool, input) : read(tool, input));
+    } catch (err) {
+      return err as AgentToolError;
+    }
+    throw new Error(`${tool} was not refused`);
+  };
+  const approve = async (schemaName: string, name: string) => {
+    const req = await write('request_approval', { schemaName, name });
+    await decideApproval(
+      fyo,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+  };
+  const post = async (schemaName: string, name: string) => {
+    await approve(schemaName, name);
+    return write('submit_document', { schemaName, name });
+  };
+  const je = async (date: string, lines: Any[]) => {
+    const d = await write('create_draft_journal_entry', { date, lines });
+    await post('JournalEntry', d.name);
+    return d.name as string;
+  };
+  return { read, write, refused, approve, post, je };
+}
+
+async function invoice(
+  fyo: Fyo,
+  h: ReturnType<typeof harness>,
+  kind: 'sales' | 'purchase',
+  party: string,
+  day: string,
+  rate: number
+) {
+  const sales = kind === 'sales';
+  const acc = await codes(fyo);
+  if (!(await fyo.db.exists(ModelNameEnum.Item, ITEM)))
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Item, {
+        name: ITEM,
+        for: 'Both',
+        itemType: 'Product',
+        incomeAccount: acc('5111'),
+        expenseAccount: acc('6422'),
+      })
+      .sync();
+  const doc = fyo.doc.getNewDoc(
+    sales ? ModelNameEnum.SalesInvoice : ModelNameEnum.PurchaseInvoice,
+    {
+      party,
+      account: acc(sales ? '131' : '331'),
+      date: parseCalendarDate(day),
+      items: [{ item: ITEM, rate: fyo.pesa(rate), quantity: 1 }],
+    } as DocValueMap
+  );
+  await doc.runFormulas();
+  await doc.sync();
+  await h.post(doc.schemaName, String(doc.name));
+  return doc;
+}
+
+async function charter(
+  fyo: Fyo,
+  over: Record<string, unknown> = {}
+): Promise<void> {
+  await setCooperativeCharter(fyo, {
+    date: '2026-01-01',
+    kind: 'cooperative',
+    funds: [
+      { name: RESERVE, fromMembersPercent: '5', fromOthersPercent: '5' },
+      {
+        name: FUND,
+        fromMembersPercent: '20',
+        fromOthersPercent: '10',
+        indivisible: true,
+      },
+    ],
+    useSharePercent: '70',
+    externalBasis: 'capital',
+    useMeasure: 'sales',
+    ...owner,
+    ...over,
+  } as Any);
+}
+
+const member = (
+  fyo: Fyo,
+  action: string,
+  party: string,
+  date: string,
+  kind?: string
+) =>
+  recordCooperativeMember(fyo, {
+    action,
+    party,
+    date,
+    ...(kind ? { kind } : {}),
+    ...owner,
+  } as Any);
+
+/** The plan's example: A, B, C; 600M with members, 400M with others; 900M costs. */
+async function example() {
+  const fyo = await company();
+  const h = harness(fyo, `ex${opened.length}`);
+  await charter(fyo);
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  await member(fyo, 'admit', C, '2026-01-01', 'associate-capital');
+  await member(fyo, 'admit', B, '2026-07-01', 'official');
+  await member(fyo, 'leave', C, '2026-04-01');
+  const acc = await codes(fyo);
+  const capital = acc('4111-01');
+  const bank = acc('1121');
+  const contribute = (party: string, day: string, amount: string) =>
+    h.je(day, [
+      { account: bank, debit: amount },
+      { account: capital, credit: amount, party },
+    ]);
+  await contribute(A, '2026-01-01', '100000000');
+  await contribute(C, '2026-01-01', '30000000');
+  await h.je('2026-04-01', [
+    { account: capital, debit: '30000000', party: C },
+    { account: bank, credit: '30000000' },
+  ]);
+  await contribute(B, '2026-07-01', '50000000');
+  await invoice(fyo, h, 'sales', A, '2026-03-10', 400000000);
+  await invoice(fyo, h, 'sales', B, '2026-08-10', 200000000);
+  await invoice(fyo, h, 'sales', X, '2026-09-10', 400000000);
+  await h.je('2026-12-20', [
+    { account: acc('6422'), debit: '900000000' },
+    { account: bank, credit: '900000000' },
+  ]);
+  return { fyo, h, acc };
+}
+
+test('setup', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+test('C4: the plan’s worked example, exact to the đồng', async (t) => {
+  const { fyo, h } = await example();
+  const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
+  t.equal(d.incomeAfterTax, '100000000', 'income after tax');
+  t.equal(d.fromMembers, '60000000', 'from members: 600M − 900M × 60%');
+  t.equal(d.fromOthers, '40000000', 'from others: 400M − 900M × 40%');
+  t.deepEqual(
+    d.funds.map((f: Any) => [f.name, f.fromMembers, f.fromOthers, f.amount]),
+    [
+      [FUND, '12000000', '4000000', '16000000'],
+      [RESERVE, '3000000', '2000000', '5000000'],
+    ],
+    'the indivisible fund first, each its share of each side'
+  );
+  t.equal(d.fromMembersLeft, '45000000');
+  t.equal(d.fromMembersByUse, '31500000', 'by use 70%');
+  t.equal(d.fromMembersByCapital, '13500000', 'by capital 30%');
+  t.equal(d.fromOthersByCapital, '34000000', 'others’ rest by capital');
+  t.equal(d.totalUse, '600000000');
+  t.equal(d.totalCapitalDays, '48400000000', '100M×365 + 50M×184 + 30M×90');
+  const by = new Map(d.members.map((m: Any) => [m.party, m]));
+  const pick = (p: string) => {
+    const m = by.get(p) as Any;
+    return [m.memberKind, m.use, m.capitalDays, m.byUse, m.byCapital, m.total];
+  };
+  t.deepEqual(
+    pick(A),
+    [
+      'official',
+      '400000000',
+      '36500000000',
+      '21000000',
+      '35821281',
+      '56821281',
+    ],
+    'A: 10,180,785 + 25,640,496 by capital'
+  );
+  t.deepEqual(
+    pick(B),
+    ['official', '200000000', '9200000000', '10500000', '9028926', '19528926'],
+    'B: one đồng each side by largest remainder'
+  );
+  t.deepEqual(
+    pick(C),
+    ['left', '0', '2700000000', '0', '2649793', '2649793'],
+    'C: an associate who left keeps their capital-days and gets no use share'
+  );
+  const sum =
+    d.funds.reduce((s: bigint, f: Any) => s + BigInt(f.amount), 0n) +
+    d.members.reduce((s: bigint, m: Any) => s + BigInt(m.total), 0n);
+  t.equal(sum, 100000000n, 'the funds and members add up exactly');
+  t.deepEqual(
+    (by.get(A) as Any).useFraction,
+    { numerator: '2', denominator: '3' },
+    'exact fractions'
+  );
+  t.ok(
+    d.words[0].startsWith("Distributing 2026's income after tax: ") &&
+      d.words[0].endsWith(' (preview).'),
+    d.words[0]
+  );
+  t.ok(d.words.includes('Capital-days are capital held × days held.'));
+  const aWords = (by.get(A) as Any).words as string;
+  t.ok(
+    aWords.startsWith(`${A}: by use `) &&
+      aWords.includes(
+        '(36,500,000,000 of 48,400,000,000 capital-days, 75.4132%)'
+      ) &&
+      aWords.includes('66.6667%'),
+    aWords
+  );
+  t.ok(
+    !d.words.join(' ').includes('đồng'),
+    'the app’s money format, no literal đồng'
+  );
+  t.ok(
+    d.words[d.words.length - 1].startsWith(
+      "The funds and members' shares add up to "
+    )
+  );
+  t.ok(d.notes[0].includes('A preview until a Vietnamese accountant'));
+  t.end();
+});
+
+test('C4: the draft, stale at posting, then posted once', async (t) => {
+  const { fyo, h, acc } = await example();
+  const early = await h.refused('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2026-12-31',
+  });
+  t.equal(early.details?.reason, 'DISTRIBUTION_DATE', early.message);
+
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const je = await fyo.doc.getDoc('JournalEntry', draft.name);
+  t.equal(je.referenceNumber, 'Income distribution 2026');
+  const funds = (await charterChanges(fyo))[0].funds;
+  const fundAcc = (n: string) => funds.find((f) => f.name === n)!.account;
+  const rows = (je.accounts as Any[]).map((r) => [
+    r.account,
+    r.party ?? null,
+    r.debit.float,
+    r.credit.float,
+  ]);
+  const payable = acc('3388-01');
+  t.deepEqual(
+    rows,
+    [
+      [acc('4211'), null, 100000000, 0],
+      [fundAcc(FUND), null, 0, 16000000],
+      [fundAcc(RESERVE), null, 0, 5000000],
+      [payable, A, 0, 56821281],
+      [payable, B, 0, 19528926],
+      [payable, C, 0, 2649793],
+    ],
+    'Dr 4211 / Cr funds / Cr payable to members, one row per member'
+  );
+  t.ok(
+    draft.notes.some((n: string) => n.includes('year start for 2027-01-01')),
+    'the year start not posted is listed'
+  );
+
+  // The books change after the draft: one more sale to A.
+  await invoice(fyo, h, 'sales', A, '2026-12-28', 10000000);
+  await h.approve('JournalEntry', draft.name);
+  const stale = await h.refused('submit_document', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  t.equal(stale.details?.reason, 'DISTRIBUTION_STALE');
+  t.ok(
+    /^The members' shares have changed since this draft: the year's income after tax is now ₫ 110\.000\.000,00, not ₫ 100\.000\.000,00\. Draft it again\.$/.test(
+      stale.message
+    ),
+    stale.message
+  );
+  t.notOk(
+    (await fyo.doc.getDoc('JournalEntry', draft.name)).submitted,
+    'still a draft'
+  );
+  await h.write('discard_draft', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+
+  // The year is closed (511/642 to 911, 911 to 4212): the closing
+  // entries are left out, so the income after tax stays 110,000,000.
+  const closing = await h.write('create_draft_closing_entries', {
+    toDate: '2026-12-31',
+  });
+  const closingNames = ((closing.drafts ?? closing.entries ?? []) as Any[]).map(
+    (e) => String(e.name ?? e)
+  );
+  t.ok(closingNames.length >= 1, `closing drafts: ${closingNames.join(', ')}`);
+  for (const name of closingNames) await h.post('JournalEntry', name);
+  t.equal(
+    (await h.read('get_income_distribution', { fiscalYear: '2026' }))
+      .incomeAfterTax,
+    '110000000',
+    'closing entries left out'
+  );
+
+  const again = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  await h.post('JournalEntry', again.name);
+  const posted = await fyo.doc.getDoc('JournalEntry', again.name);
+  t.ok(posted.submitted, 'a current distribution posts');
+  const owed = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['party', 'credit'],
+    filters: { account: payable, reverted: false },
+  })) as Any[];
+  t.deepEqual(
+    owed
+      .map((r) => [r.party, Number(r.credit)])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    [
+      [A, 62641144],
+      [B, 21315707],
+      [C, 2899584],
+    ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    'each member’s amount payable to them, at the year as it is now'
+  );
+  const second = await h.refused('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-20',
+  });
+  t.equal(second.details?.reason, 'DISTRIBUTION_POSTED', second.message);
+  t.end();
+});
+
+test('C4: a member’s share changing after the draft is stale too', async (t) => {
+  const { fyo, h, acc } = await example();
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  // B puts in more capital in the year (backdated): the capital split moves.
+  await h.je('2026-10-01', [
+    { account: acc('1121'), debit: '20000000' },
+    { account: acc('4111-01'), credit: '20000000', party: B },
+  ]);
+  await h.approve('JournalEntry', draft.name);
+  const stale = await h.refused('submit_document', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  t.equal(stale.details?.reason, 'DISTRIBUTION_STALE');
+  t.ok(
+    stale.message.includes(`${A}'s share is now `),
+    `names the member: ${stale.message}`
+  );
+  t.end();
+});
+
+test('C4: two drafts of one year: the second is refused at posting', async (t) => {
+  const { h } = await example();
+  const one = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  const two = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-16',
+  });
+  await h.post('JournalEntry', one.name);
+  await h.approve('JournalEntry', two.name);
+  const r = await h.refused('submit_document', {
+    schemaName: 'JournalEntry',
+    name: two.name,
+  });
+  t.equal(r.details?.reason, 'DISTRIBUTION_STALE');
+  t.equal(
+    r.message,
+    `2026's distribution is already posted (${one.name}), so this draft can't post as well. Discard it.`
+  );
+  t.equal(r.details?.kind, 'posted');
+  t.end();
+});
+
+test('C4: funds never share an account (C1 refuses a name twice)', async (t) => {
+  // Each fund's account is made from its name (ensureFundAccount), so the
+  // stale check's per-account fund amounts rely on this refusal.
+  const fyo = await company();
+  const SAME = 'Quỹ chung (synthetic)';
+  try {
+    await charter(fyo, {
+      funds: [
+        { name: SAME, fromMembersPercent: '5', fromOthersPercent: '5' },
+        { name: SAME, fromMembersPercent: '10', fromOthersPercent: '10' },
+      ],
+    });
+    t.fail('the charter took one fund name twice');
+  } catch (e) {
+    t.ok(/is named twice/.test((e as Error).message), (e as Error).message);
+  }
+  t.end();
+});
+
+test('C4: a loss distributes nothing (DISTRIBUTION_LOSS)', async (t) => {
+  const fyo = await company();
+  const h = harness(fyo, 'loss');
+  await charter(fyo);
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  const acc = await codes(fyo);
+  await invoice(fyo, h, 'sales', A, '2026-03-10', 1000000);
+  // Drafted while the year still had income; the costs come in after.
+  const draft = await h.write('draft_income_distribution', {
+    fiscalYear: '2026',
+    date: '2027-01-15',
+  });
+  await h.je('2026-12-20', [
+    { account: acc('6422'), debit: '3500000' },
+    { account: acc('1121'), credit: '3500000' },
+  ]);
+  const r = await h.refused(
+    'get_income_distribution',
+    { fiscalYear: '2026' },
+    false
+  );
+  t.equal(r.details?.reason, 'DISTRIBUTION_LOSS');
+  t.ok(
+    /^2026 ends in a loss of ₫ 2\.500\.000,00, so there is nothing to distribute\. The loss is carried forward \(Art\. 89\)\.$/.test(
+      r.message
+    ),
+    r.message
+  );
+  t.ok(!r.message.includes('đồng'), 'no literal đồng');
+
+  // The draft from before the costs can't post, and doesn't say to draft again.
+  await h.approve('JournalEntry', draft.name);
+  const stale = await h.refused('submit_document', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  t.equal(stale.details?.reason, 'DISTRIBUTION_STALE');
+  t.equal(stale.details?.kind, 'refused');
+  t.equal(
+    stale.message,
+    "This draft can't post: 2026 ends in a loss of ₫ 2.500.000,00, so there is nothing to distribute. The loss is carried forward (Art. 89). Discard it."
+  );
+  t.end();
+});
+
+test('C4: use limited to the charter’s item group', async (t) => {
+  const fyo = await company();
+  const h = harness(fyo, 'group');
+  for (const name of ['Phân bón nhóm (synthetic)', 'Khác (synthetic)'])
+    await fyo.doc.getNewDoc(ModelNameEnum.ItemGroup, { name }).sync();
+  await charter(fyo, { useMeasureItemGroup: 'Phân bón nhóm (synthetic)' });
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  await member(fyo, 'admit', B, '2026-01-01', 'official');
+  const acc = await codes(fyo);
+  await h.je('2026-01-01', [
+    { account: acc('1121'), debit: '10000000' },
+    { account: acc('4111-01'), credit: '10000000', party: A },
+  ]);
+  for (const [name, group] of [
+    ['Phân bón X (synthetic)', 'Phân bón nhóm (synthetic)'],
+    ['Lúa giống (synthetic)', 'Khác (synthetic)'],
+  ])
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Item, {
+        name,
+        for: 'Both',
+        itemType: 'Product',
+        itemGroup: group,
+        incomeAccount: acc('5111'),
+        expenseAccount: acc('6422'),
+      })
+      .sync();
+  const sell = async (party: string, lines: [string, number][]) => {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party,
+      account: acc('131'),
+      date: parseCalendarDate('2026-05-01'),
+      items: lines.map(([item, rate]) => ({
+        item,
+        rate: fyo.pesa(rate),
+        quantity: 1,
+      })),
+    } as DocValueMap);
+    await doc.runFormulas();
+    await doc.sync();
+    await h.post(doc.schemaName, String(doc.name));
+  };
+  await sell(A, [
+    ['Phân bón X (synthetic)', 1000000],
+    ['Lúa giống (synthetic)', 9000000],
+  ]);
+  await sell(B, [['Phân bón X (synthetic)', 3000000]]);
+  const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
+  const use = new Map((d.members as Any[]).map((m) => [m.party, m.use]));
+  t.equal(use.get(A), '1000000', 'only the group’s lines count');
+  t.equal(use.get(B), '3000000');
+  t.equal(d.totalUse, '4000000');
+  t.end();
+});
+
+test('C4: no marked invoices: all from others, by the charter’s basis (use)', async (t) => {
+  const fyo = await company();
+  const h = harness(fyo, 'ext');
+  await charter(fyo, { externalBasis: 'use' });
+  await member(fyo, 'admit', A, '2026-01-01', 'official');
+  await member(fyo, 'admit', B, '2026-01-01', 'official');
+  const acc = await codes(fyo);
+  await h.je('2026-01-01', [
+    { account: acc('1121'), debit: '10000000' },
+    { account: acc('4111-01'), credit: '10000000', party: A },
+  ]);
+  await invoice(fyo, h, 'sales', X, '2026-03-10', 7000000);
+  const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
+  t.equal(d.fromMembers, '0');
+  t.equal(d.fromOthers, '7000000');
+  t.ok(
+    d.notes.some((n: string) => n.includes('No sales are marked')),
+    'said'
+  );
+  // 10% + 5% funds; nobody used: the use basis falls back to capital.
+  t.equal(d.fromOthersLeft, '5950000');
+  t.equal(d.fromOthersByCapital, '5950000', 'no use: by capital, listed');
+  t.ok(d.notes.some((n: string) => n.includes('no member has any this year')));
+  t.equal((d.members as Any[]).find((m) => m.party === A).total, '5950000');
+  t.end();
+});
+
+test('C4: seven members with remainders add up exactly; capital-days by day', async (t) => {
+  const seven = [1, 2, 3, 4, 5, 6, 7].map((i) => `Thành viên ${i} (synthetic)`);
+  const fyo = await company('cooperative', seven);
+  const h = harness(fyo, 'seven');
+  await charter(fyo);
+  for (const [i, p] of seven.entries())
+    await member(fyo, 'admit', p, `2026-0${1 + (i % 6)}-0${1 + i}`, 'official');
+  const acc = await codes(fyo);
+  for (const [i, p] of seven.entries()) {
+    const day = `2026-0${1 + (i % 6)}-0${1 + i}`;
+    await h.je(day, [
+      { account: acc('1121'), debit: String(1000003 * (i + 1)) },
+      { account: acc('4111-01'), credit: String(1000003 * (i + 1)), party: p },
+    ]);
+    await invoice(fyo, h, 'sales', p, '2026-09-01', 333333 * (i + 2));
+  }
+  await invoice(fyo, h, 'sales', X, '2026-09-02', 1234567);
+  const d = await h.read('get_income_distribution', { fiscalYear: '2026' });
+  const sum =
+    d.funds.reduce((s: bigint, f: Any) => s + BigInt(f.amount), 0n) +
+    d.members.reduce((s: bigint, m: Any) => s + BigInt(m.total), 0n);
+  t.equal(sum, BigInt(d.incomeAfterTax), `exact: ${d.incomeAfterTax}`);
+  t.equal(d.members.length, 7);
+  t.ok(
+    d.members.every(
+      (m: Any) => BigInt(m.byUse) > 0n && BigInt(m.byCapital) > 0n
+    ),
+    'each has both parts'
+  );
+
+  // capitalDaysByMember: a row on the day counts that day.
+  const cd = await capitalDaysByMember(
+    fyo,
+    acc('4111-01'),
+    '2026-01-01',
+    '2026-12-31',
+    0
+  );
+  t.equal(cd.by.get(seven[0]), 1000003n * 365n, 'from 01-01: 365 days');
+  t.equal(fractionPercent({ n: 1n, d: 3n }), '33.3333%');
+  t.equal(fractionPercent({ n: 1n, d: 2n }), '50%');
+  t.end();
+});
+
+test('C4: not a cooperative', async (t) => {
+  const fyo = await company('tt133');
+  const h = harness(fyo, 'notcoop');
+  const r = await h.refused(
+    'get_income_distribution',
+    { fiscalYear: '2026' },
+    false
+  );
+  t.equal(r.details?.reason, 'NOT_A_COOPERATIVE', r.message);
+  t.end();
+});
+
+test('teardown', async (t) => {
+  for (const f of opened) await f.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
+});

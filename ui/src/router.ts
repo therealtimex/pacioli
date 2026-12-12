@@ -63,6 +63,8 @@ import Donors from './pages/Donors.vue';
 import DonorRestrictions from './pages/DonorRestrictions.vue';
 import Units from './pages/Units.vue';
 import UnitLedger from './pages/UnitLedger.vue';
+import Assessments from './pages/Assessments.vue';
+import DelinquentUnits from './pages/DelinquentUnits.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import Orders from './pages/Orders.vue';
@@ -196,6 +198,13 @@ export const router = createRouter({
     { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },
     // task k113 (Product/UX S2-1): a cooperative's members register.
     { path: '/members', name: 'coop-members', component: CoopMembers },
+    // task u104 (issue 104 P6): its assessment schedules and delinquent units.
+    { path: '/assessments', name: 'assessments', component: Assessments },
+    {
+      path: '/delinquent-units',
+      name: 'delinquent-units',
+      component: DelinquentUnits,
+    },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // r20: #37 and #38.
