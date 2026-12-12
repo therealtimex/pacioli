@@ -15,6 +15,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - expenditures: at least 90% for the association's property, capital spending on 15xx included, transfers to the reserve and investments left out (Item C);
   - homes: at least 85%, by the units' area for a condominium, or the lots zoned residential for a residential association, as Settings, Association records the kind.
   When the tests allow the form, it shows lines 1–20: other income by line, the 100 specific deduction, taxable income and tax at 30%. Otherwise it says which test failed, by how much, and that the association would file Form 1120. The due date, the yearly choice with Form 1120, and notes on default classes beside their accounts come with it. An income account the defaults don't name is other income and listed. A preview, never a filing.
+- **Singapore: a new company's financial year runs to 31 December by default, and dates read dd/MM/yyyy** ([#120](https://github.com/therealtimex/pacioli/issues/120), SG1). Setup offered Singapore a 1 April to 31 March year, which was India's. ACRA lets a company choose any year end and names 31 December among the common ones, so the default is now the calendar year; a year the owner states at setup (a 31 March, 30 June or 30 September year end) is kept as before. A Singapore company's dates are stored and shown as dd/MM/yyyy, whatever its chart. Existing companies keep their year and format.
 
 ### Changed
 
