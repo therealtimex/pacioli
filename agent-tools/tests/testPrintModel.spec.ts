@@ -677,6 +677,60 @@ test('a Saudi print: Latin digits; nothing undrawable reaches the PDF', async (t
   t.end();
 });
 
+test('task b122: a foreign-currency invoice says which currency its outstanding is in', async (t) => {
+  // The outstanding amount is the company's (INR); the grand total above it
+  // is the invoice's (USD).
+  const same = await printModel(fyo, 'SalesInvoice', invoice);
+  t.equal(same.totals!.outstandingCurrency, null, 'an INR invoice: no label');
+  const plain = await pdfLibEngine.render(same, { fontDirs: [] });
+  t.ok(plain.texts.includes('Outstanding'), 'it says "Outstanding"');
+
+  await run('create_party', {
+    idempotencyKey: k('p'),
+    ...who,
+    name: 'Print Dollar Customer',
+    role: 'Customer',
+    currency: 'USD',
+  });
+  const usd = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: 'Print Dollar Customer',
+    date: '2026-07-13',
+    exchangeRate: '83',
+    items: [{ item: 'Print Widget', quantity: 1, rate: '10', tax: null }],
+  });
+  await approved('submit_document', 'SalesInvoice', usd.name);
+  const m = await printModel(fyo, 'SalesInvoice', usd.name);
+  t.deepEqual(
+    [m.currency, m.totals!.outstandingCurrency, m.totals!.outstanding],
+    ['USD', 'INR', '830.00'],
+    'a USD invoice: its outstanding, 830.00, is in INR'
+  );
+  const out = await pdfLibEngine.render(m, { fontDirs: [] });
+  for (const shown of ['Grand total (USD)', 'Still owed (INR)'])
+    t.ok(out.texts.includes(shown), `drawn: ${shown}`);
+  t.notOk(out.texts.includes('Outstanding'), 'not the bare "Outstanding"');
+
+  const vi = await pdfLibEngine.render(
+    { ...m, language: 'vi' as typeof m.language },
+    { fontDirs: [] }
+  );
+  t.ok(
+    vi.texts.includes('Còn phải thanh toán (INR)'),
+    'vi: Còn phải thanh toán (INR)'
+  );
+  const pl = await pdfLibEngine.render(
+    { ...m, language: 'pl' as typeof m.language },
+    { fontDirs: [] }
+  );
+  t.ok(
+    pl.texts.includes('Pozostało do zapłaty (INR)'),
+    'pl: Pozostało do zapłaty (INR)'
+  );
+  t.end();
+});
+
 test('decomposed text (NFD) prints composed (NFC)', async (t) => {
   // verifier-2 r24 note 2: a party typed decomposed (Unikey's "Unicode tổ
   // hợp") printed its accents beside the letters; the engine composes.

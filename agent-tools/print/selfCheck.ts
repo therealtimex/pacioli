@@ -69,6 +69,7 @@ const MODEL: PrintModel = {
     discount: null,
     grandTotal: '1100000',
     outstanding: null,
+    outstandingCurrency: null,
   },
   vatInvoice: null,
   returnAgainst: null,

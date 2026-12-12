@@ -143,8 +143,13 @@ export interface PrintModel {
     netTotal: string;
     discount: string | null;
     grandTotal: string;
-    /** Submitted invoices: what is still owed. */
+    /** Submitted invoices: what is still owed, in the company's currency. */
     outstanding: string | null;
+    /**
+     * The company's currency when the invoice is in another (its
+     * outstanding is then in a currency the page doesn't show), else null.
+     */
+    outstandingCurrency: string | null;
   } | null;
   /** Vietnam: the VAT invoice's series, number and date, when recorded. */
   vatInvoice: {
@@ -410,6 +415,12 @@ export async function printModel(
       outstanding:
         status === 'submitted' && !isOrder
           ? moneyToString(doc.outstandingAmount)
+          : null,
+      outstandingCurrency:
+        status === 'submitted' &&
+        !isOrder &&
+        (str(doc.currency) ?? companyCurrency(fyo)) !== companyCurrency(fyo)
+          ? companyCurrency(fyo)
           : null,
     },
     vatInvoice:

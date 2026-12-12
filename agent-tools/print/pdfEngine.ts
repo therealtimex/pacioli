@@ -194,6 +194,8 @@ interface A4Labels {
   netTotal: string;
   grandTotal: string;
   outstanding: string;
+  /** #122 brief: a foreign-currency invoice's outstanding, in the company's currency. */
+  outstandingIn: string;
   method: string;
   reference: string;
   cleared: string;
@@ -252,6 +254,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     netTotal: 'Net total',
     grandTotal: 'Grand total ({currency})',
     outstanding: 'Outstanding',
+    outstandingIn: 'Still owed ({currency})',
     method: 'Method',
     reference: 'Reference',
     cleared: 'Cleared',
@@ -312,6 +315,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     netTotal: 'Cộng tiền hàng',
     grandTotal: 'Tổng cộng ({currency})',
     outstanding: 'Còn lại',
+    outstandingIn: 'Còn phải thanh toán ({currency})',
     method: 'Hình thức',
     reference: 'Tham chiếu',
     cleared: 'Ngày đối chiếu',
@@ -372,6 +376,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     netTotal: 'Razem netto',
     grandTotal: 'Razem brutto ({currency})',
     outstanding: 'Pozostało do zapłaty',
+    outstandingIn: 'Pozostało do zapłaty ({currency})',
     method: 'Metoda',
     reference: 'Odniesienie',
     cleared: 'Data rozliczenia',
@@ -886,8 +891,16 @@ function draw(
       money(m.totals.grandTotal),
       true,
     ]);
+    // The outstanding amount is in the company's currency: under a foreign
+    // invoice's total it says which (task b122; the app page's words).
     if (m.totals.outstanding !== null)
-      rows.push([t.outstanding, money(m.totals.outstanding), false]);
+      rows.push([
+        m.totals.outstandingCurrency
+          ? fillIn(t.outstandingIn, { currency: m.totals.outstandingCurrency })
+          : t.outstanding,
+        money(m.totals.outstanding),
+        false,
+      ]);
     for (const [label, value, strong] of rows) {
       l.need(14);
       l.text(label, cols.rate, { right: true, bold: strong });
