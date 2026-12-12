@@ -18,6 +18,7 @@
  *
  * Both give `VatInvoice`s; booking is in tools/vatInvoiceImports.ts.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { VAT_CATEGORIES, VatCategory } from 'regional/vn';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { Units, ZERO, parseUnits } from '../decimal';
@@ -214,8 +215,9 @@ export function parseVatList(grid: string[][]): VatListResult {
     key in columns ? (r[columns[key]] ?? '').trim() : '';
   const byKey = new Map<string, VatInvoice>();
   const badRows: VatListResult['badRows'] = [];
-  for (let i = h + 1; i < grid.length; i++) {
-    const r = grid[i] ?? [];
+  for (let index = h + 1; index < grid.length; index++) {
+    const r = grid[index] ?? [];
+    const i = csvLineIndex(r, index);
     const number = cell(r, 'number');
     const series = cell(r, 'series');
     const row = i + 1;

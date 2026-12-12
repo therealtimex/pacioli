@@ -40,7 +40,6 @@ import {
   getBankLine,
   getBankReconciliation,
   importBankLines,
-  importBankStatementCsv,
   listUnreconciledBankLines,
   reconcileBankLine,
   suggestMatches,
@@ -481,10 +480,10 @@ export const importBankStatement: WriteTool = {
       closingBalance: layout.closingBalance,
     };
 
+    const lines = await bankCall(() =>
+      Promise.resolve(parseBankCsv(content, mapping, layout?.sourceLines))
+    );
     if (args.dryRun) {
-      const lines = await bankCall(() =>
-        Promise.resolve(parseBankCsv(content, mapping))
-      );
       return {
         result: {
           dryRun: true,
@@ -498,10 +497,9 @@ export const importBankStatement: WriteTool = {
       };
     }
     const result = await bankCall(() =>
-      importBankStatementCsv(fyo, {
+      importBankLines(fyo, {
         account,
-        content,
-        mapping,
+        lines,
         source: args.source,
         currency: statementCurrency,
         openingBalance,
