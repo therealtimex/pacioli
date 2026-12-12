@@ -367,6 +367,7 @@ export default language({
     'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
     'batch.itemState.pricingChanged': 'giá đã thay đổi',
     'batch.itemState.closeOutOfDate': 'bút toán kết chuyển đã lỗi thời',
+    'batch.itemState.distributionOutOfDate': 'bản phân phối thu nhập đã lỗi thời',
     'drift.rule.gone': 'chính sách giá {rule} cho {item} không còn nữa',
     'drift.rule.off': 'chính sách giá {rule} cho {item} đã bị tắt',
     'drift.rule.couponOnly':
@@ -6604,6 +6605,91 @@ export default language({
       'Xem phân phối thu nhập năm {year}',
     'block.distributionStale':
       'bản phân phối thu nhập đã lỗi thời',
+    // task g113 (issue 113 follow-ups; plan team/task/g113/plan.md).
+    'dist.entry.approvalState.pending':
+      '{approval} đang chờ quyết định.',
+    'dist.entry.approvalState.approved':
+      '{approval} đã được duyệt.',
+    'dist.entry.approvalState.rejected':
+      '{approval} đã bị từ chối.',
+    'dist.postedMovedNote':
+      'Số liệu dưới đây là sổ sách hiện nay, không phải bút toán {entry} đã ghi sổ.',
+    'dist.postedMovedAsk':
+      'Hãy hỏi kế toán xem phần chênh lệch có cần bút toán điều chỉnh không.',
+    'dist.approval.wayOutApprovedAgain':
+      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp và lập lại để bạn duyệt.',
+    'dist.approval.wayOutApprovedReplaced':
+      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp; bản nháp {entry} đã khớp với sổ sách và thay thế nó.',
+    'dist.approval.wayOutApprovedDiscard':
+      'Bút toán này sẽ không được ghi sổ: trợ lý sẽ hủy bản nháp.',
+    'dist.fact.posted':
+      'phân phối năm {year} đã được ghi sổ ({entries})',
+    'dist.approval.staleApproved':
+      'Bản phân phối thu nhập này không còn khớp với sổ sách: {fact}.',
+    'dist.approval.stalePostedApproved':
+      'Phân phối năm {year} đã được ghi sổ ({entries}).',
+    'dist.approval.staleRefusedApproved':
+      'Bản nháp này không còn phù hợp với năm: {reason}',
+    'coop.refusal.nothingSaved':
+      'Chưa lưu gì.',
+    'coop.refusal.NOT_A_COOPERATIVE':
+      'Công ty này chưa là hợp tác xã vào ngày {date}, nên ngày đó chưa có điều lệ hay thành viên. Để ghi sổ cho hợp tác xã, hãy đổi loại hình tổ chức thành Hợp tác xã trong Cài đặt.',
+    'coop.refusal.CHARTER_PERCENT_INVALID':
+      'Tỷ lệ là phần trăm từ 0 đến 100, tối đa hai chữ số thập phân (ví dụ 5 hoặc 12,5).',
+    'coop.refusal.CHARTER_FUND_TWICE':
+      'Quỹ {name} được nêu hai lần: mỗi quỹ chỉ nêu một lần.',
+    'coop.refusal.CHARTER_FUNDS_OVER.members':
+      'Các quỹ trích {percent} thu nhập từ thành viên; tổng cộng tối đa là 100%.',
+    'coop.refusal.CHARTER_FUNDS_OVER.others':
+      'Các quỹ trích {percent} thu nhập từ bên ngoài; tổng cộng tối đa là 100%.',
+    'coop.refusal.CHARTER_INDIVISIBLE_LOW':
+      'Các quỹ không chia phải trích ít nhất {floor} thu nhập từ bên ngoài đối với {kind} (Luật Hợp tác xã 2023, Điều 84). {percent} thấp hơn mức đó.',
+    'coop.refusal.CHARTER_USE_SHARE_LOW':
+      'Ít nhất {floor} thu nhập từ thành viên, sau khi trích quỹ, được chia theo mức sử dụng (Luật Hợp tác xã 2023, Điều 86). {percent} thấp hơn mức đó.',
+    'coop.refusal.CHARTER_DATE_TAKEN':
+      'Điều lệ đã có quy định có hiệu lực từ ngày {date}. Hãy chọn ngày khác.',
+    'coop.refusal.CHARTER_DATE_TAKENLatest':
+      'Điều lệ đã có quy định có hiệu lực từ ngày {date}. Hãy chọn ngày khác, hoặc rút lại thay đổi đó trước.',
+    'coop.refusal.CHARTER_NOT_LATEST':
+      'Chỉ rút lại được thay đổi mới nhất: quy định từ ngày {latest} có sau quy định từ ngày {from}. Hãy rút lại quy định đó trước.',
+    'coop.refusal.CHARTER_CHANGE_UNKNOWN':
+      'Thay đổi điều lệ đó không còn hiệu lực. Hãy tải lại trang để xem các thay đổi hiện nay.',
+    'coop.refusal.MEMBER_ALREADY':
+      '{party} đã là thành viên: {kind} từ ngày {date}. Để đổi loại thành viên, hãy dùng Đổi loại.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.change':
+      '{party} chưa là thành viên, nên không có gì để đổi. Hãy kết nạp trước.',
+    'coop.refusal.MEMBER_NOT_ADMITTED.leave':
+      '{party} chưa là thành viên, nên không có việc ra khỏi HTX để ghi nhận. Hãy kết nạp trước.',
+    'coop.refusal.MEMBER_DATES_ORDER':
+      'Thay đổi mới nhất của {party} là từ ngày {date}; thay đổi mới phải sau ngày đó. Để sửa thay đổi mới nhất, hãy rút lại nó trước.',
+    'coop.refusal.MEMBER_CHANGE_NOT_LATEST':
+      'Chỉ rút lại được thay đổi mới nhất của {party}: thay đổi từ ngày {latest} có sau thay đổi từ ngày {from}. Hãy rút lại thay đổi đó trước.',
+    'coop.refusal.MEMBER_CHANGE_UNKNOWN':
+      'Thay đổi thành viên đó không còn hiệu lực. Hãy tải lại trang để xem các thay đổi hiện nay.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL':
+      'Các dòng vốn góp thành viên đã ghi sổ ghi tên {party} {when} ({entries}). {what} sẽ khiến các dòng đó ghi tên người không góp vốn vào ngày của chúng. {way}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.on':
+      'vào ngày {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.fromTo':
+      'từ ngày {from} đến ngày {to}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.more':
+      '{entries} và {count} bút toán khác',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.leave':
+      'Ghi nhận ngày {date} là ngày cuối',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.change':
+      'Đổi sang thành viên liên kết không góp vốn từ ngày {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.what.withdraw':
+      'Rút lại thay đổi từ ngày {date}',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.leave':
+      'Hãy chọn ngày từ {last} trở đi, hoặc, nếu các bút toán đó sai, hãy nhờ trợ lý đảo chúng trước.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.change':
+      'Hãy chọn ngày sau {last}, hoặc, nếu các bút toán đó sai, hãy nhờ trợ lý đảo chúng trước.',
+    'coop.refusal.MEMBER_CHANGE_UNDER_CAPITAL.way.withdraw':
+      'Nếu thay đổi đó sai, hãy nhờ trợ lý đảo các bút toán đó trước; sau đó rút lại thay đổi, ghi nhận thay đổi đúng và cho lập lại các bút toán.',
+    'coop.refusal.ACCOUNT_CLOSED':
+      'Tài khoản {account} đã bị đóng. Hãy mở lại trong hệ thống tài khoản trước.',
+    'coop.refusal.CHART_UNKNOWN':
+      'Tài khoản của hợp tác xã được mở cạnh tài khoản {leaf} theo TT133, nhưng công ty này không có tài khoản {leaf}.',
     'assets.book.jump':
       'Tài sản không chia và quỹ',
     // task k113 (Product/UX PRODUCTUX-1): members page, one card.
