@@ -7,9 +7,9 @@
  * viewer reads it too. The period is in the address, the financial year by
  * default.
  *
- * Product/UX PRODUCTUX-1: one ratio, the server's (Q5: the server compares
- * revenue against the charter's lowest; a purchasing cooperative's costs
- * side is a core follow-up), and "nothing to measure" with no revenue. The
+ * Product/UX PRODUCTUX-1: one ratio, the server's (Q5: of the side the
+ * charter measures use by, costs for a purchasing cooperative since task
+ * d113), and "nothing to measure" when that side has nothing. The
  * table is turned to fit a phone: rows with members, with others, of which
  * not marked, total; columns revenue and costs. The unmarked invoices, each
  * linked, the first 20 then "Show all", with who acts and what's possible.
@@ -55,6 +55,8 @@ const currency = computed(
 );
 const money = (v: string) => amt(v, currency.value);
 const pct = (h: number) => `${num(ratioNumber(h))}%`;
+/** task d113: a purchasing cooperative's ratio is of its costs. */
+const costsSide = computed(() => mb.value?.ratioSide === 'costs');
 type Row = {
   key: keyof MemberBusinessSide;
   label: string;
@@ -98,10 +100,14 @@ const unmarked = computed(() => {
           class="text-xl font-semibold tnum"
           data-test="member-business-ratio-value"
         >
-          {{ t('mb.ratio', { percent: pct(mb.internalRatio) }) }}
+          {{
+            t(costsSide ? 'mb.ratioCosts' : 'mb.ratio', {
+              percent: pct(mb.internalRatio),
+            })
+          }}
         </p>
         <p v-else data-test="member-business-no-revenue">
-          {{ t('mb.noRevenue') }}
+          {{ t(costsSide ? 'mb.noCosts' : 'mb.noRevenue') }}
         </p>
         <p class="text-sm text-text-muted" data-test="member-business-min">
           {{

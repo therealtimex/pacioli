@@ -20,7 +20,9 @@
  * - memberBusiness(from, to): posted invoices' revenue and costs, internal
  *   and external, the internal ratio against the charter's lowest (listed,
  *   never refused), and invoices with no mark, counted as external
- *   (Art. 85.1).
+ *   (Art. 85.1). The ratio is of the side the charter in force on `to`
+ *   measures use by (task d113, Product/UX k113 Q5): costs when it is
+ *   purchases from members, revenue otherwise (and with no charter).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -145,7 +147,12 @@ export interface MemberBusiness {
   to: string;
   revenue: MemberBusinessSide;
   costs: MemberBusinessSide;
-  /** Internal revenue over all revenue, in hundredths of a percent. */
+  /**
+   * task d113: the side the ratio is of, as the charter on `to` measures
+   * use: `costs` for purchases from members, else `revenue`.
+   */
+  ratioSide: 'revenue' | 'costs';
+  /** That side's internal over its total, in hundredths of a percent. */
   internalRatio: number | null;
   /** The charter's lowest on `to`, hundredths; null when it sets none. */
   minInternalRatio: number | null;
@@ -236,18 +243,22 @@ export async function memberBusiness(
     unmarked: x.unmarked.toFixed(2),
     total: (x.internal + x.external).toFixed(2),
   });
-  const total = s.internal + s.external;
+  const rules = charterOn(await charterChanges(fyo), to);
+  // task d113: a purchasing cooperative's members are its suppliers, so its
+  // business with members is measured on the costs side.
+  const ratioSide = rules?.useMeasure === 'purchases' ? 'costs' : 'revenue';
+  const measured = ratioSide === 'costs' ? p : s;
+  const total = measured.internal + measured.external;
   const internalRatio =
-    total > 0 ? Math.round((s.internal / total) * 10000) : null;
-  const min =
-    charterOn(await charterChanges(fyo), to)?.minInternalRatio ?? null;
+    total > 0 ? Math.round((measured.internal / total) * 10000) : null;
+  const min = rules?.minInternalRatio ?? null;
   const below = min !== null && internalRatio !== null && internalRatio < min;
   const words: string[] = [];
   if (internalRatio !== null)
     words.push(
-      `Business with members: ${dong(s.internal)} of ${dong(
+      `Business with members: ${dong(measured.internal)} of ${dong(
         total
-      )} revenue, ${percentWords(internalRatio)}${
+      )} ${ratioSide}, ${percentWords(internalRatio)}${
         min === null
           ? '.'
           : below
@@ -264,6 +275,7 @@ export async function memberBusiness(
     to,
     revenue: fmt(s),
     costs: fmt(p),
+    ratioSide,
     internalRatio,
     minInternalRatio: min,
     below,

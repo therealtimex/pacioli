@@ -6122,6 +6122,10 @@ export default language({
       '{percent} of revenue was with members',
     'mb.noRevenue':
       'No revenue in this period, so no share of business with members yet.',
+    'mb.ratioCosts':
+      '{percent} of costs was with members',
+    'mb.noCosts':
+      'No costs in this period, so no share of business with members yet.',
     'mb.min':
       'The charter’s lowest: {percent}.',
     'mb.noMin':

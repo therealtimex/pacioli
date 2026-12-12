@@ -6325,6 +6325,10 @@ export default language({
       '{percent} przychodów to transakcje z członkami',
     'mb.noRevenue':
       'Brak przychodów w tym okresie, więc nie ma jeszcze udziału transakcji z członkami.',
+    'mb.ratioCosts':
+      '{percent} kosztów to transakcje z członkami',
+    'mb.noCosts':
+      'Brak kosztów w tym okresie, więc nie ma jeszcze udziału transakcji z członkami.',
     'mb.min':
       'Najniższy według statutu: {percent}.',
     'mb.noMin':

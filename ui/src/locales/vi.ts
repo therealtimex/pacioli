@@ -6034,6 +6034,10 @@ export default language({
       '{percent} doanh thu là giao dịch với thành viên',
     'mb.noRevenue':
       'Kỳ này chưa có doanh thu, nên chưa có tỷ lệ giao dịch với thành viên.',
+    'mb.ratioCosts':
+      '{percent} chi phí là giao dịch với thành viên',
+    'mb.noCosts':
+      'Kỳ này chưa có chi phí, nên chưa có tỷ lệ giao dịch với thành viên.',
     'mb.min':
       'Mức tối thiểu theo điều lệ: {percent}.',
     'mb.noMin':

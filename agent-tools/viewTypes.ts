@@ -1949,6 +1949,8 @@ export interface MemberBusiness {
   to: string;
   revenue: MemberBusinessSide;
   costs: MemberBusinessSide;
+  /** task d113: costs when the charter measures use by purchases. */
+  ratioSide: 'revenue' | 'costs';
   internalRatio: number | null;
   minInternalRatio: number | null;
   below: boolean;
