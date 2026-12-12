@@ -24,6 +24,7 @@
  * has no mirror, or when it has both a debit and a credit.
  */
 import { createHash } from 'crypto';
+import { csvSourceLine } from 'models/bank/csv';
 import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
 import { isAccountCode } from './accounts';
 import { canonical } from '../store';
@@ -106,7 +107,7 @@ export function parseNkc(grid: string[][]): NkcParseResult {
   let skippedRows = 0;
 
   grid.forEach((r, i) => {
-    const row = i + 1;
+    const row = csvSourceLine(r, i);
     const dr = amountOf(cell(r, 10));
     const cr = amountOf(cell(r, 11));
     if (dr === null || cr === null) {

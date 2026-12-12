@@ -119,7 +119,7 @@ test('vcb layout: header, title block and footer', (t) => {
     ['VND', '0123456789', '12345678', '13818359'],
     'currency, account and balances from the title block and footer'
   );
-  t.deepEqual(vnd.skippedRows, [12, 13], 'totals and closing rows skipped');
+  t.deepEqual(vnd.skippedRows, [18, 19], 'totals and closing rows skipped');
   t.equal(
     vnd.content.split('\n')[1],
     '2026-07-02,,1234567,CK den NCC A thanh toan hoa don 1234,5213.20260702.091501',
@@ -344,6 +344,11 @@ test('import_bank_statement: the account by TT133 code, checked in dryRun too', 
     layout: 'vcb',
     dryRun: true,
   });
+  t.deepEqual(
+    dry.lines.map((line: { row: number }) => line.row),
+    [15, 16, 17],
+    'preview uses the original lines after the multiline header'
+  );
   t.deepEqual(
     [dry.account, dry.linesInFile],
     [accountName('1121-02'), 3],

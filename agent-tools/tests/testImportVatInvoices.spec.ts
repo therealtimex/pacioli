@@ -117,7 +117,7 @@ test('parse: VAT list, portal export, e-invoice XML', (t) => {
   const two = list.invoices.find((i) => i.number === '77')!;
   t.deepEqual(
     [two.series, two.rows, two.lines.map((l) => l.category)],
-    ['1C26BBB', [11, 12], ['8', '10']],
+    ['1C26BBB', [13, 14], ['8', '10']],
     'form and series joined; one line per rate'
   );
   t.equal(list.invoices[0].number, '1234', 'leading zeros dropped');
@@ -342,7 +342,7 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
     out.convertedOnList,
     [
       {
-        source: 'rows 15',
+        source: 'rows 17',
         series: '1C26EEE',
         number: '100',
         taxId: '9900000105',

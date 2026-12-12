@@ -18,6 +18,7 @@
  *
  * Both give `VatInvoice`s; booking is in tools/vatInvoiceImports.ts.
  */
+import { csvSourceLine } from 'models/bank/csv';
 import { VAT_CATEGORIES, VatCategory } from 'regional/vn';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { Units, ZERO, parseUnits } from '../decimal';
@@ -221,7 +222,7 @@ export function parseVatList(grid: string[][]): VatListResult {
     // Invoice rows have a series and a number; section, total and
     // signature rows do not.
     if (!number || !series || !/^\d+$/.test(number)) continue;
-    const row = i + 1;
+    const row = csvSourceLine(r, i);
     const problems: string[] = [];
     const amount = (key: string) => {
       const text = cell(r, key);

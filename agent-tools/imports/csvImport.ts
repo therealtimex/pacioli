@@ -10,7 +10,7 @@
  */
 import { createHash } from 'crypto';
 import { FieldIssue } from '../errors';
-import { parseCsv } from 'models/bank/csv';
+import { csvSourceLine, parseCsv } from 'models/bank/csv';
 
 export const CSV_DOCUMENT_TYPES = [
   'Party',
@@ -320,7 +320,7 @@ export function readCsv(
   const grid = parseCsv(content.replace(/^﻿/, ''), delimiter)
     .map((cells, i) => ({
       cells: cells.map((c) => c.normalize('NFC').trim()),
-      line: i + 1,
+      line: csvSourceLine(cells, i),
     }))
     .filter((r) => r.cells.some((c) => c !== ''));
   if (!grid.length) return { header: [], rows: [] };

@@ -24,7 +24,7 @@
  *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
-import { BankCsvMapping } from 'models/bank/csv';
+import { BankCsvMapping, csvSourceLine } from 'models/bank/csv';
 import { fold } from './vatInvoices';
 import { parseSourceDate } from './nkc';
 
@@ -40,6 +40,8 @@ export interface NormalizedStatement {
   headerRow: number;
   columns: Record<string, number>;
   skippedRows: number[];
+  /** Source line of each transaction in the normalized CSV, without its header. */
+  sourceLines: number[];
   currency: string | null;
   accountNumber: string | null;
   openingBalance: string | null;
@@ -246,15 +248,17 @@ export function normalizeStatement(
   // Transactions.
   const out: string[] = [];
   const skippedRows: number[] = [];
+  const sourceLines: number[] = [];
   const bad: string[] = [];
   for (let i = h + span; i < grid.length; i++) {
     const row = grid[i] ?? [];
     if (!row.some((x) => (x ?? '').trim())) continue;
+    const line = csvSourceLine(row, i);
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
     const { date, doc } = dateCell(cell('date'));
     if (!date) {
-      skippedRows.push(i + 1);
+      skippedRows.push(line);
       continue;
     }
     let moneyIn = '';
@@ -262,7 +266,7 @@ export function normalizeStatement(
     if ('amount' in columns) {
       const v = parseBankAmount(cell('amount'), decimals);
       if (v === null) {
-        bad.push(`row ${i + 1}: amount "${cell('amount')}" is not a number`);
+        bad.push(`row ${line}: amount "${cell('amount')}" is not a number`);
         continue;
       }
       if (v.startsWith('-')) moneyOut = v.slice(1);
@@ -272,7 +276,7 @@ export function normalizeStatement(
       const c = parseBankAmount(cell('credit'), decimals);
       if (d === null || c === null) {
         bad.push(
-          `row ${i + 1}: debit "${cell('debit')}" / credit "${cell(
+          `row ${line}: debit "${cell('debit')}" / credit "${cell(
             'credit'
           )}" is not a number`
         );
@@ -283,9 +287,10 @@ export function normalizeStatement(
     }
     const zero = (v: string) => !/[1-9]/.test(v);
     if (zero(moneyIn) && zero(moneyOut)) {
-      skippedRows.push(i + 1);
+      skippedRows.push(line);
       continue;
     }
+    sourceLines.push(line);
     out.push(
       [
         date,
@@ -316,7 +321,8 @@ export function normalizeStatement(
       dateFormat: 'YYYY-MM-DD',
     },
     lines: out.length,
-    headerRow: h + 1,
+    headerRow: csvSourceLine(grid[h], h),
+    sourceLines,
     columns,
     skippedRows,
     currency,

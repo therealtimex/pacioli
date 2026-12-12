@@ -12,6 +12,14 @@
  */
 import { ValidationError } from 'fyo/utils/errors';
 
+// Keep the start line beside each record without adding cells or changing
+// the string[][] contract. A hand-built grid has one record per line.
+const sourceLines = new WeakMap<string[], number>();
+
+export function csvSourceLine(cells: string[], index: number): number {
+  return sourceLines.get(cells) ?? index + 1;
+}
+
 export function parseCsv(text: string, delimiter = ','): string[][] {
   if (text.charCodeAt(0) === 0xfeff) {
     text = text.slice(1);
@@ -21,6 +29,8 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let line = 1;
+  let start = 1;
   let i = 0;
 
   const endField = () => {
@@ -29,7 +39,10 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
   };
   const endRow = () => {
     endField();
+    sourceLines.set(row, start);
     rows.push(row);
+    line++;
+    start = line;
     row = [];
   };
 
@@ -48,6 +61,8 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
         continue;
       }
 
+      // Keep the field byte-for-byte, counting CRLF as a single break.
+      if (c === '\r' || (c === '\n' && text[i - 1] !== '\r')) line++;
       field += c;
       i += 1;
       continue;
@@ -135,7 +150,8 @@ export interface BankLineExtra {
 
 export function parseBankCsv(
   content: string,
-  mapping: BankCsvMapping
+  mapping: BankCsvMapping,
+  originalLines?: readonly number[]
 ): ParsedBankLine[] {
   if (
     mapping.amount === undefined &&
@@ -188,7 +204,7 @@ export function parseBankCsv(
   const errors: string[] = [];
   const lines: ParsedBankLine[] = [];
   body.forEach((cells, i) => {
-    const row = first + i;
+    const row = originalLines?.[i] ?? csvSourceLine(cells, first + i - 1);
     const cell = (c: number | undefined) =>
       c === undefined ? '' : (cells[c] ?? '').trim();
     try {
