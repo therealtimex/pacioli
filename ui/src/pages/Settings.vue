@@ -81,7 +81,9 @@ import {
 import { countryName } from '../lib/countryName';
 import {
   chartChange,
+  PRIVATE_FOUNDATION,
   typeBrings,
+  typeInSentence,
   typeOptionText,
   typesLater,
   typeWords,
@@ -244,15 +246,79 @@ function sElectionTo(next: string): boolean {
     sElection.value !== null
   );
 }
+/**
+ * ui r181 (issue 105, tools 105-1; Product/UX 105-1 S2): a change into
+ * private foundation, or out of it to a type on the same chart (the
+ * nonprofit), starts on a fiscal year's first day, this one's or the
+ * next's, as the owner chooses: the S election's way, with the server's
+ * two days (`foundationFrom`). Only while no change waits.
+ */
+const foundationDays = ref<{
+  thisFiscalYear: string;
+  nextFiscalYear: string;
+} | null>(null);
+function foundationTo(next: string): 'into' | 'out' | null {
+  if (!foundationDays.value || otHeld.value !== null) return null;
+  if (!next || next === orgType.value) return null;
+  if (next === PRIVATE_FOUNDATION) return 'into';
+  if (
+    orgType.value === PRIVATE_FOUNDATION &&
+    chartChange(orgType.value, next, orgTypes.value)?.key ===
+      'settings.orgType.chartStays'
+  )
+    return 'out';
+  return null;
+}
+/** A change whose day the owner chooses: an S election or a foundation's. */
+function yearStartTo(next: string): boolean {
+  return sElectionTo(next) || foundationTo(next) !== null;
+}
+/** The two days for the change chosen; null for a change without a choice. */
+function yearDaysFor(next: string) {
+  return sElectionTo(next)
+    ? sElection.value
+    : foundationTo(next)
+    ? foundationDays.value
+    : null;
+}
 const otSElection = computed(
-  () => otCanChange.value && sElectionTo(otNew.value)
+  () => otCanChange.value && yearStartTo(otNew.value)
+);
+const otYearDays = computed(() =>
+  otCanChange.value ? yearDaysFor(otNew.value) : null
+);
+/** issue 105 (Product/UX words-105 A5): the gap, said once on the card. */
+const otNotCoveredHere = computed(
+  () =>
+    otCanChange.value &&
+    otNew.value === PRIVATE_FOUNDATION &&
+    orgType.value !== PRIVATE_FOUNDATION
+);
+const otNotCoveredState = computed(
+  () =>
+    !otNotCoveredHere.value &&
+    (orgType.value === PRIVATE_FOUNDATION ||
+      otHeld.value?.value === PRIVATE_FOUNDATION)
 );
 /** The day the owner chose, in words for the confirmation; '' for none. */
 const otSElectionWords = computed(() => {
   const p = pending.value;
+  if (p.kind !== 'orgType' || !otSFrom.value) return '';
+  // ui r181 (Product/UX words-105 A2): a foundation's change, by name.
+  const fdays = foundationTo(p.value) ? foundationDays.value : null;
+  if (fdays)
+    return otSFrom.value === 'thisFiscalYear'
+      ? t('settings.orgType.confirmFoundationThisYear', {
+          type: typeInSentence(p.value, t),
+          date: fdays.thisFiscalYear,
+        })
+      : t('settings.orgType.confirmFoundationNextYear', {
+          type: typeInSentence(p.value, t),
+          date: fdays.nextFiscalYear,
+          now: typeInSentence(orgType.value, t),
+        });
   const days = sElection.value;
-  if (p.kind !== 'orgType' || !sElectionTo(p.value) || !days || !otSFrom.value)
-    return '';
+  if (!sElectionTo(p.value) || !days) return '';
   return otSFrom.value === 'thisFiscalYear'
     ? t('settings.orgType.confirmSElectionThisYear', {
         date: days.thisFiscalYear,
@@ -462,6 +528,7 @@ async function load() {
     microChangeFrom.value = s.settings.microChangeFrom ?? null;
     thisYearStart.value = s.settings.thisFiscalYearStart ?? null;
     sElection.value = s.settings.sElectionFrom ?? null;
+    foundationDays.value = s.settings.foundationFrom ?? null;
     shareholding.value = s.settings.shareholding ?? null;
     sCorpFigures.value = s.settings.sCorpStatedFigures ?? null;
     partners.value = s.settings.partners ?? null;
@@ -632,7 +699,7 @@ async function askType() {
     return;
   }
   // ui r155b: an S election's day, chosen before the confirmation.
-  otSFromMissing.value = sElectionTo(otNew.value) && !otSFrom.value;
+  otSFromMissing.value = yearStartTo(otNew.value) && !otSFrom.value;
   if (otSFromMissing.value) {
     await focusAfter('#org-type-s-from-this');
     return;
@@ -657,12 +724,52 @@ function typeLabel(value: string | null | undefined) {
  */
 function typeRequestWords(
   r: OrganizationTypeRequest | undefined,
-  id: string
+  id: string,
+  /** ui r181: the type, and the held change, before the request. */
+  before: { type: string | null; held: string | null } = {
+    type: null,
+    held: null,
+  }
 ): string | null {
   if (!r) return null;
   const date = r.effectiveFrom ?? '';
-  if (r.takenBack)
-    return t('settings.orgType.takenBack', { date, now: typeLabel(r.now), id });
+  // ui r181 (Product/UX 105-1 Q1): sentence names in sentences.
+  const say = (v: string | null | undefined) =>
+    v ? typeInSentence(v, t) : typeLabel(v);
+  if (r.takenBack) {
+    const back = t('settings.orgType.takenBack', { date, now: say(r.now), id });
+    // Product/UX 105-1 S4: a change into the foundation, taken back, leaves
+    // the accounts it made.
+    return before.held === PRIVATE_FOUNDATION
+      ? `${back} ${t('settings.orgType.foundationAccountsStay')}`
+      : back;
+  }
+  // ui r181 (issue 105; Product/UX words-105 A2, A3): into or out of
+  // private foundation, from the day chosen, with the accounts it made.
+  if (
+    r.changed &&
+    date &&
+    (r.value === PRIVATE_FOUNDATION || before.type === PRIVATE_FOUNDATION)
+  ) {
+    const words = r.held
+      ? t('settings.orgType.foundationSet', {
+          type: say(r.value),
+          date,
+          now: say(r.now),
+          id,
+        })
+      : t('settings.orgType.foundationDone', {
+          type: say(r.value),
+          date,
+          id,
+        });
+    const made = (r.foundationAccounts ?? []).filter(Boolean);
+    return made.length
+      ? `${words} ${t('settings.orgType.foundationAccounts', {
+          accounts: made.join(', '),
+        })}`
+      : words;
+  }
   // ui r155b (Product/UX r152b S3-1): an S election names its day.
   if (r.value === S_CORP && r.changed && date)
     return r.held
@@ -686,9 +793,9 @@ function typeRequestWords(
     });
   if (r.held)
     return t('settings.orgType.heldAlready', {
-      type: typeLabel(r.value),
+      type: say(r.value),
       date,
-      now: typeLabel(r.now),
+      now: say(r.now),
     });
   return null;
 }
@@ -743,6 +850,8 @@ const otWhat = computed(() => {
   if (c?.key !== 'settings.orgType.chartStays')
     return sElectionTo(next)
       ? `${what} ${t('settings.orgType.sElectionRule')}`
+      : foundationTo(next)
+      ? `${what} ${t('settings.orgType.foundationRule')}`
       : what;
   const keeps = t('settings.orgType.whatKeeps', { chart: c.chart });
   const day =
@@ -750,6 +859,8 @@ const otWhat = computed(() => {
       ? microWaitWords()
       : sElectionTo(next)
       ? t('settings.orgType.sElectionRule')
+      : foundationTo(next)
+      ? t('settings.orgType.foundationRule')
       : householdToday(next)
       ? t('settings.orgType.householdToday')
       : t('settings.orgType.whatToday');
@@ -766,6 +877,7 @@ const otDescribedBy = computed(
       otBrings.value ? 'org-type-brings' : '',
       otTakesBack.value && otHeld.value ? 'org-type-take-back' : '',
       otSElection.value ? 'org-type-what' : '',
+      otNotCoveredHere.value ? 'org-type-not-covered' : '',
     ]
       .filter(Boolean)
       .join(' ') || undefined
@@ -785,6 +897,51 @@ function schemaWord(schema: string): string {
   return schema;
 }
 /**
+ * ui r181 (issue 105, tools 105-4; Product/UX words-r181 Q1): a private
+ * foundation's account clash, as the server's details say it: the account
+ * in the way, its group, and the account the foundation needs. '' for a
+ * kind the page has no words for (the reason's own words then).
+ */
+interface FoundationClash {
+  kind?: string;
+  account?: string | null;
+  accountUnder?: string | null;
+  accountIs?: string | null;
+  number?: string | null;
+  needs?: string | null;
+  needsUnder?: string | null;
+  needsIs?: string | null;
+}
+function foundationClashWords(c: FoundationClash | undefined): string {
+  const key =
+    c?.kind === 'number-root'
+      ? 'numberRoot'
+      : c?.kind === 'number-kind'
+      ? 'numberKind'
+      : c?.kind === 'name'
+      ? 'name'
+      : '';
+  if (!c || !key || !c.needs) return '';
+  if (key !== 'name' && (!c.account || !c.number)) return '';
+  const is = (v: string | null | undefined) =>
+    t(v === 'group' ? 'settings.orgType.clashIs.group' : 'settings.orgType.clashIs.account');
+  return t(`settings.orgType.refused.clash.${key}`, {
+    account: c.account ?? '',
+    accountUnder: c.accountUnder ?? '',
+    accountIs: is(c.accountIs),
+    number: c.number ?? '',
+    needs: c.needs,
+    needsUnder: c.needsUnder ?? '',
+    // Product/UX words-r181b C2: "for an account, …" (pl: the genitive).
+    needsIs: t(
+      c.needsIs === 'group'
+        ? 'settings.orgType.clashFor.group'
+        : 'settings.orgType.clashFor.account'
+    ),
+    now: typeInSentence(orgType.value, t),
+  });
+}
+/**
  * issue 107/98: a refusal of the type in the session's words, by its reason
  * (details.reason); null for one the page doesn't know.
  */
@@ -796,9 +953,29 @@ function typeRefusal(err: ApiError): string | null {
     inUse?: { schemaName: string; count: number }[];
     pending?: { value?: string; effectiveFrom?: string };
     changedOn?: string;
+    account?: string;
+    clash?: FoundationClash;
   };
-  const key = `settings.orgType.refused.${d.reason ?? ''}`;
+  // ui r181 (issue 105): a foundation's change has its own words, by way.
+  const nextType = pending.value.kind === 'orgType' ? pending.value.value : '';
+  const foundation =
+    nextType === PRIVATE_FOUNDATION || orgType.value === PRIVATE_FOUNDATION;
+  const reason =
+    d.reason === 'FOUNDATION_FROM_NEEDED' && nextType !== PRIVATE_FOUNDATION
+      ? 'FOUNDATION_FROM_NEEDED_OUT'
+      : d.reason === 'TYPE_CHANGED_THIS_YEAR' && foundation
+      ? 'TYPE_CHANGED_THIS_YEAR_FOUNDATION'
+      : d.reason;
+  const key = `settings.orgType.refused.${reason ?? ''}`;
   if (!d.reason || t(key) === key) return null;
+  // Product/UX words-r181 Q1 (S3): an account clash names the account and
+  // the number, by the server's details (tools 105-4, details.clash).
+  const clash = foundationClashWords(d.clash);
+  if (clash) return clash;
+  // Without them (a server before 105-4): its own en words in en, the
+  // general words in vi and pl.
+  if (reason === 'FOUNDATION_ACCOUNT_CONFLICT' && session.lang === 'en')
+    return err.message;
   const value = pending.value.kind === 'orgType' ? pending.value.value : '';
   return t(key, {
     type: typeWords(
@@ -809,15 +986,20 @@ function typeRefusal(err: ApiError): string | null {
     issue: String(d.issue ?? ''),
     held: typeLabel(d.pending?.value),
     date: d.pending?.effectiveFrom ?? '',
-    now: typeLabel(orgType.value),
+    now: foundation ? typeInSentence(orgType.value, t) : typeLabel(orgType.value),
     from: d.chart?.from ?? t('settings.orgType.ownChart'),
     to: d.chart?.to ?? '',
     inUse: (d.inUse ?? [])
       .map((u) => `${u.count} × ${schemaWord(u.schemaName)}`)
       .join(', '),
-    // ui r155b: an S election's days, and a change already in the year.
-    thisYear: sElection.value?.thisFiscalYear ?? '',
-    nextYear: sElection.value?.nextFiscalYear ?? '',
+    // ui r155b: an S election's days, and a change already in the year;
+    // ui r181: a foundation's.
+    thisYear: (yearDaysFor(nextType) ?? sElection.value)?.thisFiscalYear ?? '',
+    nextYear: (yearDaysFor(nextType) ?? sElection.value)?.nextFiscalYear ?? '',
+    account: d.account ?? '',
+    chart:
+      orgTypes.value.find((x) => x.value === PRIVATE_FOUNDATION)
+        ?.chartOfAccounts ?? '',
     changedOn: d.changedOn ?? '',
   });
 }
@@ -950,6 +1132,9 @@ async function send() {
       reason: activeReason.value,
     };
     const p = pending.value;
+    // ui r181: what the type request's words compare with.
+    const typeBefore = orgType.value;
+    const heldBefore = otHeld.value?.value ?? null;
     const out = await api.setApprovalSettings(
       token(),
       p.kind === 'second'
@@ -960,7 +1145,7 @@ async function send() {
         ? {
             organizationType: p.value,
             // ui r155b: an S election's day, the owner's choice.
-            ...(sElectionTo(p.value) && otSFrom.value
+            ...(yearStartTo(p.value) && otSFrom.value
               ? { organizationTypeFrom: otSFrom.value }
               : {}),
             ...who,
@@ -986,7 +1171,10 @@ async function send() {
     await load();
     const typeRequest =
       p.kind === 'orgType'
-        ? typeRequestWords(out.organizationTypeRequest, out.actionId ?? '')
+        ? typeRequestWords(out.organizationTypeRequest, out.actionId ?? '', {
+            type: typeBefore,
+            held: heldBefore,
+          })
         : null;
     notice.value = typeRequest
       ? typeRequest
@@ -1373,12 +1561,25 @@ function zoneChange(a: ApproverAction): string {
           data-test="org-type-held-why"
         >
           {{
-            t(
-              otHeld.value === S_CORP
-                ? 'settings.orgType.heldWhySElection'
-                : 'settings.orgType.heldWhy'
-            )
+            otHeld.value === PRIVATE_FOUNDATION ||
+            orgType === PRIVATE_FOUNDATION
+              ? t('settings.orgType.heldWhyFoundation', {
+                  date: otHeld.effectiveFrom,
+                  now: typeInSentence(orgType, t),
+                })
+              : t(
+                  otHeld.value === S_CORP
+                    ? 'settings.orgType.heldWhySElection'
+                    : 'settings.orgType.heldWhy'
+                )
           }}
+        </p>
+        <p
+          v-if="otNotCoveredState"
+          class="text-sm"
+          data-test="org-type-not-covered"
+        >
+          {{ t('orgType.foundationNotCovered') }}
         </p>
       </div>
       <p v-if="!otCanChange && otLater" data-test="org-type-later">
@@ -1415,6 +1616,12 @@ function zoneChange(a: ApproverAction): string {
           >{{ otBrings }}</HelpText
         >
         <HelpText
+          v-if="otNotCoveredHere"
+          id="org-type-not-covered"
+          data-test="org-type-not-covered"
+          >{{ t('orgType.foundationNotCovered') }}</HelpText
+        >
+        <HelpText
           v-if="otTakesBack && otHeld"
           id="org-type-take-back"
           data-test="org-type-take-back"
@@ -1431,12 +1638,18 @@ function zoneChange(a: ApproverAction): string {
            this fiscal year's start or the next's; the late-election line
            under this year's only. -->
       <fieldset
-        v-if="otSElection && sElection"
+        v-if="otSElection && otYearDays"
         class="space-y-2"
         data-test="org-type-s-from"
       >
         <legend class="text-sm font-medium mb-1">
-          {{ t('settings.orgType.sElectionFrom') }}
+          {{
+            t(
+              foundationTo(otNew)
+                ? 'settings.orgType.foundationFrom'
+                : 'settings.orgType.sElectionFrom'
+            )
+          }}
         </legend>
         <label class="radio flex flex-wrap items-center gap-2 break-words">
           <input
@@ -1453,12 +1666,20 @@ function zoneChange(a: ApproverAction): string {
           />
           <span class="min-w-0 flex-1" data-test="radio-words">{{
             t('settings.orgType.sElectionThisYear', {
-              date: sElection.thisFiscalYear,
+              date: otYearDays.thisFiscalYear,
             })
           }}</span>
         </label>
+        <!-- ui r181 (issue 105): a foundation's change has the preparer's
+             line instead (Product/UX words-105 A2, 105-1 S3 the way back). -->
         <HelpText id="org-type-s-late" data-test="org-type-s-late">{{
-          t('settings.orgType.sElectionLate')
+          t(
+            foundationTo(otNew) === 'into'
+              ? 'settings.orgType.foundationPreparerInto'
+              : foundationTo(otNew) === 'out'
+              ? 'settings.orgType.foundationPreparerOut'
+              : 'settings.orgType.sElectionLate'
+          )
         }}</HelpText>
         <label class="radio flex flex-wrap items-center gap-2 break-words">
           <input
@@ -1473,7 +1694,7 @@ function zoneChange(a: ApproverAction): string {
           />
           <span class="min-w-0 flex-1" data-test="radio-words">{{
             t('settings.orgType.sElectionNextYear', {
-              date: sElection.nextFiscalYear,
+              date: otYearDays.nextFiscalYear,
             })
           }}</span>
         </label>
@@ -1481,7 +1702,13 @@ function zoneChange(a: ApproverAction): string {
           v-if="otSFromMissing"
           field="organizationTypeFrom"
           data-test="org-type-s-from-missing"
-          >{{ t('settings.orgType.sElectionMissing') }}</FieldError
+          >{{
+            t(
+              foundationTo(otNew)
+                ? 'settings.orgType.foundationFromMissing'
+                : 'settings.orgType.sElectionMissing'
+            )
+          }}</FieldError
         >
       </fieldset>
       <div v-if="otCanChange" class="space-y-2">
@@ -1723,7 +1950,7 @@ function zoneChange(a: ApproverAction): string {
                   date: otHeld.effectiveFrom,
                 })
               : t('settings.orgType.confirm', {
-                  type: typeWords(pending.value, t),
+                  type: typeInSentence(pending.value, t),
                 })
             : pending.kind === 'zone'
             ? pending.value === null

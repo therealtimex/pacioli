@@ -18,6 +18,9 @@
  *   investment income), the next year's payments settling 2600's opening
  *   credit first; set_account_investment_share with its refusals and its
  *   audit record; a nonprofit's year and a year before the rate refused.
+ * - 105-4b: only debits to 2600 in an entry that credits bank or cash are
+ *   payments; any 49xx income account by number is listed when not
+ *   counted.
  * Synthetic figures only (rule 9).
  */
 import test from 'tape';
@@ -212,13 +215,13 @@ test('the payment notes; the rate by the year’s first day; a year before it re
         '0.00',
       ],
       [
-        "Paid in 2026 from 2600 - Excise tax payable: 800.00. Of that, 300.00 settled what 2600 owed at the start of the year, 2025's tax; estimated tax paid for 2026: 500.00. Left to pay for 2026: 334.00.",
+        "Paid in 2026 from 2600 - Excise tax payable: 800.00. Of that, 300.00 settled 2025's tax, which 2600 - Excise tax payable held at the start of the year; estimated tax paid for 2026: 500.00. Left to pay for 2026: 334.00.",
         '300.00',
         '500.00',
         '334.00',
         false,
       ],
-      "Paid in 2026 from 2600 - Excise tax payable: 1,300.00. Of that, 300.00 settled what 2600 owed at the start of the year, 2025's tax; estimated tax paid for 2026: 1,000.00. That is 166.00 more than the tax. Your preparer chooses on the return whether the difference is refunded or credited to next year's tax.",
+      "Paid in 2026 from 2600 - Excise tax payable: 1,300.00. Of that, 300.00 settled 2025's tax, which 2600 - Excise tax payable held at the start of the year; estimated tax paid for 2026: 1,000.00. That is 166.00 more than the tax. Your preparer chooses on the return whether the difference is refunded or credited to next year's tax.",
       ['200.00', '0.00', '834.00'],
       [null, '1.39%'],
       'Pacioli figures the excise tax at 1.39%, the rate for tax years that begin after 2019-12-20. The 2019 year began 2019-01-01, so ask your US preparer about that year.',
@@ -392,10 +395,47 @@ test('get_form_990pf_excise_tax on a foundation’s books: the plan’s example;
       [],
       ['6100 - Administrative salaries and benefits', '6200 - Professional fees'],
       ['1000.00', '13.90', '334.00', '334.00', '200.00', '0.00', false],
-      "Paid in 2027 from 2600 - Excise tax payable: 534.00. Of that, 334.00 settled what 2600 owed at the start of the year, 2026's tax; estimated tax paid for 2027: 200.00. That is 186.10 more than the tax. Your preparer chooses on the return whether the difference is refunded or credited to next year's tax.",
+      "Paid in 2027 from 2600 - Excise tax payable: 534.00. Of that, 334.00 settled 2026's tax, which 2600 - Excise tax payable held at the start of the year; estimated tax paid for 2027: 200.00. That is 186.10 more than the tax. Your preparer chooses on the return whether the difference is refunded or credited to next year's tax.",
       [200, '834.00'],
     ],
     '4950, 4920 and 6600 left out; 6100 at 10%; 2027: 2600 owed 334.00 at the start, settled first, 200.00 is 2027’s estimated tax'
+  );
+  t.end();
+});
+
+test('105-4b: a debit to 2600 that isn’t a payment isn’t paid; a 49xx outside the 4900 group is listed (verifier-2 r183 S3-1, S3-2)', async (t) => {
+  const fyo = await company('private-foundation');
+  const B = '1010';
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: '4960 - Royalties (synthetic)',
+      accountNumber: '4960',
+      parentAccount: 'Revenue and support',
+      rootType: 'Income',
+      isGroup: false,
+    })
+    .sync();
+  await post(fyo, '2026-02-10', [[B, 50000, 0], ['4911', 0, 50000]]);
+  await post(fyo, '2026-03-10', [[B, 300, 0], ['4960', 0, 300]]);
+  await post(fyo, '2026-06-15', [['2600', 500, 0], [B, 0, 500]]);
+  await post(fyo, '2026-11-30', [['6600', 900, 0], ['2600', 0, 900]]);
+  // The accrual corrected down: no bank or cash in the entry.
+  await post(fyo, '2026-12-31', [['2600', 100, 0], ['6600', 0, 100]]);
+  // Cash debited (money in) with 2600: not a payment either.
+  await post(fyo, '2026-12-31', [['2600', 50, 0], [B, 50, 0], ['6600', 0, 100]]);
+  const r = await read(fyo, 'get_form_990pf_excise_tax', { fiscalYear: '2026' });
+  t.deepEqual(
+    [
+      [r.paidInYear, r.otherDebitsOn2600, r.estimatedPaid, r.tax, r.leftToPay],
+      r.unmapped,
+      r.investmentIncome.total,
+    ],
+    [
+      ['500.00', '150.00', '500.00', '695.00', '195.00'],
+      [{ account: '4960 - Royalties (synthetic)', amount: '300.00' }],
+      '50000.00',
+    ],
+    'the corrections (100.00, and 50.00 with cash coming in) aren’t paid; 500.00 is, from cash; 4960 under the root listed, not counted'
   );
   t.end();
 });

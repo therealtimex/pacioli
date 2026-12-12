@@ -65,6 +65,12 @@ import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { csvLine } from './vnReports';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
+import {
+  fundActivity,
+  fundPosition,
+  FUND_WORDS,
+} from 'models/fund/fundStatements';
+import type { FundLine } from 'models/fund/fundStatements';
 
 export const format = s.optional(
   s.enum(
@@ -920,8 +926,8 @@ const plInput = s.object({
   ...dimensionFilterInputs,
   groupBy: s.optional(
     s.enum(
-      ['costCenter', 'project', 'netAssetClass'] as const,
-      '#42: one column per cost centre (or project) found on the range\'s income and expense rows, then Unassigned (rows without one), then the total, over the whole range; the columns add up to the total, account by account. A cost centre column is a leaf (a group\'s figure: filter by the group). #90, a US nonprofit pack company only: "netAssetClass" gives the Statement of Activities in two columns, "withoutDonorRestrictions" and "withDonorRestrictions" (a row naming a donor restriction), then the total; 4800 Net assets released from restrictions reads +X / −X / 0. Not with periodicity, compare, costCenter or project.'
+      ['costCenter', 'project', 'netAssetClass', 'fund'] as const,
+      '#104 P1b, a homeowners\' or condo association only: "fund" gives the Statement of revenues, expenses and changes in fund balances: each income and expense account in its fund\'s column ("Operating fund", "Reserve fund"), then "Total"; "Excess (deficit) of revenues over expenses"; then per fund "Fund balance at start", the excess, "Transfers in (out)" and "Fund balance at end" (changesInFundBalances). Not with periodicity, compare, costCenter, project or format csv. #42: one column per cost centre (or project) found on the range\'s income and expense rows, then Unassigned (rows without one), then the total, over the whole range; the columns add up to the total, account by account. A cost centre column is a leaf (a group\'s figure: filter by the group). #90, a US nonprofit pack company only: "netAssetClass" gives the Statement of Activities in two columns, "withoutDonorRestrictions" and "withDonorRestrictions" (a row naming a donor restriction), then the total; 4800 Net assets released from restrictions reads +X / −X / 0. Not with periodicity, compare, costCenter or project.'
     )
   ),
   format,
@@ -936,6 +942,7 @@ export const getProfitAndLossTool: ReadTool = {
   async run(ctx, args: InferShape<typeof plInput.shape>) {
     const { fyo } = ctx;
     checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
+    if (args.groupBy === 'fund') return fundProfitAndLoss(fyo, args);
     if (args.groupBy) return groupedProfitAndLoss(fyo, args);
     const periodicity = args.periodicity ?? 'monthly';
     const dimensions = await dimensionFilterOf(fyo, args);
@@ -1168,6 +1175,12 @@ const bsInput = s.object({
       'Add a comparative column at this date (before date). Not with compare.'
     )
   ),
+  groupBy: s.optional(
+    s.enum(
+      ['fund'] as const,
+      '#104 P1b, a homeowners\' or condo association only: one column per fund ("Operating fund", "Reserve fund"), then "Total"; each fund\'s assets equal its liabilities plus its fund balance. What the funds owe each other is worded by balance, "Due from {other} fund" (an asset) or "Due to {other} fund" (a liability), and is 0 in Total. Not with compare, compareDate or format csv.'
+    )
+  ),
   format,
 });
 
@@ -1179,6 +1192,31 @@ export const getBalanceSheetTool: ReadTool = {
   input: bsInput,
   async run(ctx, args: InferShape<typeof bsInput.shape>) {
     const { fyo } = ctx;
+    if (args.groupBy === 'fund') {
+      for (const field of ['compare', 'compareDate'] as const)
+        if (args[field] !== undefined)
+          throw fieldError('groupBy', `groupBy "fund" isn't combined with ${field}`);
+      if (args.format === 'csv')
+        throw fieldError('format', 'groupBy "fund" answers in JSON; ask without format');
+      const p = await fundPosition(fyo, args.date);
+      if (!p) throw fieldError('groupBy', NOT_AN_ASSOCIATION);
+      return {
+        title: 'Balance sheet by fund',
+        reportingPack: await reportingPack(fyo),
+        date: args.date,
+        groupBy: 'fund' as const,
+        currency: companyCurrency(fyo),
+        source:
+          'models/fund/fundStatements.ts fundPosition (ledger rows by fund); exact pesa sums',
+        columns: [...p.columns, FUND_WORDS.total],
+        assets: p.assets.map(fundLineOut),
+        totalAssets: fundLineOut(p.totalAssets),
+        liabilities: p.liabilities.map(fundLineOut),
+        totalLiabilities: fundLineOut(p.totalLiabilities),
+        fundBalances: fundLineOut(p.fundBalances),
+        balanced: p.balanced,
+      };
+    }
     const periodStart =
       args.periodStart ?? (await fiscalYearStartOf(fyo, args.date));
     checkPeriod('periodStart', periodStart, 'date', args.date);
@@ -1676,6 +1714,60 @@ export const getGeneralLedgerTool: ReadTool = {
 /* #42 P4 step 4: the grouped P&L and the GL's byDimension              */
 /* ------------------------------------------------------------------ */
 
+const fundLineOut = (l: FundLine) => ({
+  ...(l.account ? { account: l.account } : {}),
+  label: l.label,
+  amounts: l.amounts.map(moneyToString),
+  total: moneyToString(l.total),
+});
+
+const NOT_AN_ASSOCIATION =
+  "fund is the statement by fund of a homeowners' or condo association; this company has no funds";
+
+/**
+ * #104 P1b: get_profit_and_loss groupBy "fund", the Statement of revenues,
+ * expenses and changes in fund balances (models/fund/fundStatements.ts;
+ * Product/UX words-104 W3).
+ */
+async function fundProfitAndLoss(
+  fyo: Fyo,
+  args: InferShape<typeof plInput.shape>
+) {
+  for (const field of ['periodicity', 'compare', 'costCenter', 'project'] as const)
+    if (args[field] !== undefined)
+      throw fieldError(
+        'groupBy',
+        `groupBy "fund" gives one column per fund over the whole range, so it isn't combined with ${field}; ask without groupBy for that`
+      );
+  if (args.format === 'csv')
+    throw fieldError('format', 'groupBy "fund" answers in JSON; ask without format');
+  const a = await fundActivity(fyo, args.fromDate, args.toDate);
+  if (!a) throw fieldError('groupBy', NOT_AN_ASSOCIATION);
+  return {
+    title: a.title,
+    reportingPack: await reportingPack(fyo),
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+    groupBy: 'fund' as const,
+    currency: companyCurrency(fyo),
+    source:
+      'models/fund/fundStatements.ts fundActivity (ledger rows by fund; posted closing entries left out of revenues and expenses); exact pesa sums',
+    columns: [...a.columns, FUND_WORDS.total],
+    revenues: a.revenues.map(fundLineOut),
+    totalRevenues: fundLineOut(a.totalRevenues),
+    expenses: a.expenses.map(fundLineOut),
+    totalExpenses: fundLineOut(a.totalExpenses),
+    excess: fundLineOut(a.excess),
+    changesInFundBalances: [
+      a.changes.start,
+      a.changes.excess,
+      a.changes.transfers,
+      ...(a.changes.other ? [a.changes.other] : []),
+      a.changes.end,
+    ].map(fundLineOut),
+  };
+}
+
 /**
  * get_profit_and_loss with groupBy: P3's profitAndLossByDimension, one
  * column per value, then Unassigned, then the total, over the whole range.
@@ -1693,7 +1785,7 @@ async function groupedProfitAndLoss(
         'groupBy',
         `groupBy gives one column per ${args.groupBy} over the whole range, so it isn't combined with ${field}; ask without groupBy for that`
       );
-  const by = args.groupBy!;
+  const by = args.groupBy as 'costCenter' | 'project' | 'netAssetClass';
   if (by === 'netAssetClass' && (await reportingPack(fyo)) !== US_NONPROFIT)
     throw fieldError(
       'groupBy',

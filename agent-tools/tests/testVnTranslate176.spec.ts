@@ -14,6 +14,7 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { handleStatutoryFormPdfRequest, handleViewRequest } from '../viewHttp';
 import { Fyo } from 'fyo';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -211,11 +212,12 @@ test('B01-DN with rates missing: refused, each named, with its input', async (t)
   t.equal(err.details?.field, 'translation');
   t.deepEqual(
     err.details.missing.map((m: Any) => m.input),
-    ['closingRate', 'openingRate', 'averageRate', 'spotRates']
+    ['closingRate', 'averageRate', 'spotRates'],
+    "no entry before 2026: the year's start is empty, its rate isn't asked (Product/UX r177)"
   );
   t.equal(
     err.message,
-    'The books are in USD, so B01-DN in VND needs the closing rate at 2026-12-31, the closing rate at 2025-12-31, the average rate for 2026-01-01 – 2026-12-31 and a rate on or before 2026-01-05 for the movement on 41111. Give closingRate, openingRate, averageRate and spotRates.'
+    'The books are in USD, so B01-DN in VND needs the closing rate at 2026-12-31, the average rate for 2026-01-01 – 2026-12-31 and a rate on or before 2026-01-05 for the movement on 41111. Give closingRate, averageRate and spotRates.'
   );
 });
 
@@ -237,15 +239,16 @@ test('B02-DN in VND: income and expenses at the period average; its comparative 
     out.translation.rates,
     "Rates (VND per USD): income and expenses 25,500, the period's average."
   );
-  const missing = await refusal(usd, {
+  const alone = await read(usd, 'get_statutory_form', {
     form: 'VN-B02-DN',
     fromDate: '2026-01-01',
     toDate: '2026-12-31',
     translation: { averageRate: '25500' },
   });
-  t.deepEqual(
-    missing.details.missing.map((m: Any) => m.input),
-    ['comparativeAverageRate']
+  t.equal(
+    line(alone, '01').amounts.comparative,
+    '0.00',
+    "no entry before 2026: the year before's average isn't asked, its column is 0"
   );
 });
 
@@ -319,16 +322,16 @@ test("a year later: equity needs its VND at the year start, and unclosed income 
 });
 
 test('refused: a form Pacioli does not translate, and a company already in VND', async (t) => {
-  const b03 = await refusal(usd, {
-    form: 'VN-B03-DN',
+  const b01a = await refusal(usd, {
+    form: 'VN-B01a-DN',
     fromDate: '2026-01-01',
-    toDate: '2026-12-31',
+    toDate: '2026-03-31',
     translation: { averageRate: '25500' },
   });
-  t.equal(b03.details?.reason, 'TRANSLATION_NOT_FOR_FORM');
+  t.equal(b01a.details?.reason, 'TRANSLATION_NOT_FOR_FORM');
   t.equal(
-    b03.message,
-    'Pacioli presents VN-B01-DN and VN-B02-DN in VND from books in USD, not VN-B03-DN yet. Leave translation out to read it in USD.'
+    b01a.message,
+    'Pacioli presents VN-B01-DN, VN-B02-DN and VN-B03-DN in VND from books in USD, not VN-B01a-DN yet. Leave translation out to read it in USD.'
   );
   const inVnd = await refusal(vnd, {
     form: 'VN-B01-DN',
@@ -434,6 +437,291 @@ test("the year after a close: 420a is last year's profit at its VND, 417 only th
     out.checks.every((c: Any) => c.ties),
     '280 = 440 in both columns'
   );
+});
+
+/* core2 r177 (#111 P1): B03-DN, the print and the view. */
+const B03_RATES = {
+  averageRate: '25500',
+  openingRate: '25000',
+  closingRate: '26000',
+  comparativeAverageRate: '24000',
+  comparativeOpeningRate: '23500',
+};
+const Y26 = { fromDate: '2026-01-01', toDate: '2026-12-31' };
+
+test('B03-DN in VND: flows at the average, cash at the end at the closing rate; 61 takes the translation difference, shown as 61a', async (t) => {
+  const out = await read(usd, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    ...Y26,
+    translation: B03_RATES,
+  });
+  const cur = (code: string) => line(out, code).amounts.current;
+  t.equal(out.currency, 'VND');
+  t.deepEqual(
+    [cur('01'), cur('50'), cur('60'), cur('61'), cur('70')],
+    ['76500000.00', '331500000.00', '0.00', '6500000.00', '338000000.00'],
+    "01 = 3,000 × 25,500; 50 = 13,000 × 25,500; 70 = B01-DN's 110 (13,000 × 26,000); 61 the rest"
+  );
+  const memo = line(out, '61a');
+  t.deepEqual(
+    [memo.memo, memo.label.en, memo.amounts.current],
+    [true, 'of which: from translating the statements', '6500000.00'],
+    "61a: all of 61 here (the books' own exchange effect is 0)"
+  );
+  t.equal(
+    out.lines.findIndex((l: Any) => l.code === '61a'),
+    out.lines.findIndex((l: Any) => l.code === '61') + 1
+  );
+  t.equal(line(out, '417a'), undefined, 'no 417a on B03-DN');
+  t.ok(
+    out.checks.every((c: Any) => c.ties),
+    '70 = 110, 50 = the statement, 60 = the opening 110'
+  );
+  t.equal(
+    out.translation.rates,
+    "Rates (VND per USD): cash flows 25,500, the year's average; cash at the start 25,000, at 2025-12-31; cash at the end 26,000, at 2026-12-31."
+  );
+  const missing = await refusal(usd, {
+    form: 'VN-B03-DN',
+    ...Y26,
+    translation: { averageRate: '25500' },
+  });
+  t.deepEqual(
+    missing.details.missing.map((m: Any) => m.input),
+    ['closingRate'],
+    'no entry before 2026: only the end rate is asked'
+  );
+});
+
+test('print_statutory_form in VND: the figures, the header and the rates under the date', async (t) => {
+  const pdf = await read(usd, 'print_statutory_form', {
+    form: 'VN-B01-DN',
+    asOf: '2026-12-31',
+    translation: RATES,
+  });
+  t.ok(
+    Buffer.from(pdf.pdfBase64, 'base64').subarray(0, 5).toString() === '%PDF-'
+  );
+  t.deepEqual(pdf.model.notes, [
+    'Presented in VND, translated from the books in USD.',
+    "Rates (VND per USD): assets and liabilities 26,000, at 2026-12-31; income and expenses 25,500, the year's average; capital at the rate on each contribution's date.",
+  ]);
+  t.ok(pdf.model.when.endsWith('VND'), pdf.model.when);
+  const memo = pdf.model.rows.find((r: Any) => r.cells[1] === '417a');
+  t.ok(
+    memo && memo.cells.some((c: string) => c.includes('11')),
+    `417a printed with its figure: ${JSON.stringify(memo?.cells)}`
+  );
+});
+
+test('the view: translation as JSON in the query, for the page and the PDF', async (t) => {
+  const json = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'statutory-form',
+      params: {},
+      query: {
+        form: 'VN-B03-DN',
+        from: '2026-01-01',
+        to: '2026-12-31',
+        translation: JSON.stringify(B03_RATES),
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => usd }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    [
+      json.status,
+      json.payload.statutoryForm.currency,
+      json.payload.statutoryForm.lines.find((l: Any) => l.code === '70').amounts
+        .current,
+    ],
+    [200, 'VND', '338000000.00']
+  );
+  const bad = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'statutory-form',
+      params: {},
+      query: { form: 'VN-B01-DN', asOf: '2026-12-31', translation: 'not json' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => usd }
+  )) as { status: number; payload: Any };
+  t.equal(bad.status, 400, 'translation that is not a JSON object: 400');
+  const missing = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'statutory-form',
+      params: {},
+      query: { form: 'VN-B01-DN', asOf: '2026-12-31', translation: '{}' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => usd }
+  )) as { status: number; payload: Any };
+  t.equal(
+    JSON.stringify(missing.payload).includes('TRANSLATION_RATES_MISSING'),
+    true,
+    `the missing rates reach the page: ${missing.status}`
+  );
+  const pdf = await handleStatutoryFormPdfRequest(
+    {
+      method: 'GET',
+      query: {
+        form: 'VN-B01-DN',
+        asOf: '2026-12-31',
+        translation: JSON.stringify(RATES),
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => usd }
+  );
+  t.deepEqual(
+    [
+      pdf.status,
+      pdf.headers['content-type'],
+      pdf.body.subarray(0, 5).toString(),
+    ],
+    [200, 'application/pdf', '%PDF-']
+  );
+});
+
+const R26 = {
+  closingRate: '26500',
+  openingRate: '26000',
+  averageRate: '26200',
+  comparativeAverageRate: '25500',
+  comparativeOpeningRate: '25000',
+};
+
+test('with entries the year before: its rates are asked by date and named on the rates line (Product/UX r177)', async (t) => {
+  const b03 = await refusal(closed, {
+    form: 'VN-B03-DN',
+    ...Y26,
+    translation: { averageRate: '26200' },
+  });
+  t.equal(
+    b03.message,
+    'The books are in USD, so B03-DN in VND needs the closing rate at 2025-12-31, the closing rate at 2026-12-31, the average rate for 2025-01-01 – 2025-12-31 and the closing rate at 2024-12-31. Give openingRate, closingRate, comparativeAverageRate and comparativeOpeningRate.'
+  );
+  const b02 = await refusal(closed, {
+    form: 'VN-B02-DN',
+    ...Y26,
+    translation: { averageRate: '26200' },
+  });
+  t.deepEqual(b02.details.missing, [
+    {
+      input: 'comparativeAverageRate',
+      words: 'the average rate for 2025-01-01 – 2025-12-31',
+    },
+  ]);
+
+  const out = await read(closed, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    ...Y26,
+    translation: R26,
+  });
+  const at = (code: string) => {
+    const a = line(out, code).amounts;
+    return [a.current, a.comparative];
+  };
+  t.deepEqual(at('60'), ['338000000.00', '0.00'], '60: 13,000 at 26,000');
+  t.deepEqual(
+    at('70'),
+    ['344500000.00', '338000000.00'],
+    "70: B01-DN's 110 each year"
+  );
+  t.deepEqual(at('61'), ['6500000.00', '6500000.00']);
+  t.deepEqual(at('50'), ['0.00', '331500000.00'], '2025: 13,000 at 25,500');
+  t.ok(
+    out.checks.every((c: Any) => c.ties),
+    'the checks tie in both years'
+  );
+  t.equal(
+    out.translation.rates,
+    "Rates (VND per USD): cash flows 26,200, the year's average; cash at the start 26,000, at 2025-12-31; cash at the end 26,500, at 2026-12-31. The year before: cash flows 25,500, its average; cash at its start 25,000, at 2024-12-31."
+  );
+  const b02ok = await read(closed, 'get_statutory_form', {
+    form: 'VN-B02-DN',
+    ...Y26,
+    translation: R26,
+  });
+  t.equal(
+    b02ok.translation.rates,
+    "Rates (VND per USD): income and expenses 26,200, the period's average. The year before: income and expenses 25,500, its average."
+  );
+  t.equal(line(b02ok, '01').amounts.comparative, '127500000.00');
+  const b01 = await read(closed, 'get_statutory_form', {
+    form: 'VN-B01-DN',
+    asOf: '2026-06-30',
+    translation: {
+      ...R26,
+      equityAtStart: [
+        { account: '41111', amount: '250000000' },
+        { account: '4212', amount: '76500000' },
+      ],
+    },
+  });
+  t.equal(
+    b01.translation.rates,
+    "Rates (VND per USD): assets and liabilities 26,500, at 2026-06-30; income and expenses 26,200, the year's average; capital at the rate on each contribution's date. The year's start: assets and liabilities 26,000, at 2025-12-31; income and expenses not yet closed 25,500, the year before's average."
+  );
+});
+
+test('core2 r180: B02-DN and B03-DN in VND for a whole fiscal year only', async (t) => {
+  for (const form of ['VN-B03-DN', 'VN-B02-DN']) {
+    const err = await refusal(closed, {
+      form,
+      fromDate: '2026-01-01',
+      toDate: '2026-06-30',
+      translation: R26,
+    });
+    t.deepEqual(
+      [err.details?.reason, err.details?.field, err.details?.fiscalYear],
+      [
+        'TRANSLATION_NOT_WHOLE_YEAR',
+        'translation',
+        { fromDate: '2026-01-01', toDate: '2026-12-31' },
+      ]
+    );
+    t.equal(
+      err.message,
+      `${form.replace(
+        'VN-',
+        ''
+      )} in VND is for a whole fiscal year, and 2026-01-01 – 2026-06-30 is only part of the fiscal year 2026-01-01 – 2026-12-31. Give that year's dates, or leave translation out to read the period in USD.`
+    );
+  }
+  const q2 = await refusal(closed, {
+    form: 'VN-B03-DN',
+    fromDate: '2026-04-01',
+    toDate: '2026-12-31',
+    translation: R26,
+  });
+  t.equal(q2.details?.reason, 'TRANSLATION_NOT_WHOLE_YEAR', 'a late start too');
+  const half = await read(closed, 'get_statutory_form', {
+    form: 'VN-B03-DN',
+    fromDate: '2026-01-01',
+    toDate: '2026-06-30',
+  });
+  t.equal(
+    half.currency,
+    'USD',
+    'without translation, the half year reads as before'
+  );
+  const b01 = await read(closed, 'get_statutory_form', {
+    form: 'VN-B01-DN',
+    asOf: '2026-06-30',
+    translation: {
+      ...R26,
+      equityAtStart: [
+        { account: '41111', amount: '250000000' },
+        { account: '4212', amount: '76500000' },
+      ],
+    },
+  });
+  t.equal(b01.currency, 'VND', 'B01-DN at any date, as before');
 });
 
 test('teardown: the approver token', (t) => {

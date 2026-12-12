@@ -29,7 +29,7 @@ import type { ColumnSpan, TbRow } from './engine';
 import { fiscalYearOf } from './fiscalYear';
 
 /** The forms Pacioli translates (Circular 99's annual B01-DN and B02-DN). */
-export const TRANSLATABLE_FORMS = ['VN-B01-DN', 'VN-B02-DN'];
+export const TRANSLATABLE_FORMS = ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'];
 
 /** The synthetic row the difference sits on, under 413 (B01-DN's 417). */
 export const TRANSLATION_DIFFERENCE_ACCOUNT = 'Translation difference (VND)';
@@ -40,6 +40,30 @@ export const TRANSLATION_DIFFERENCE_LABEL = {
   local: 'Trong đó: chênh lệch tỷ giá do chuyển đổi báo cáo tài chính',
   en: 'of which: translation difference',
 };
+
+/** B03-DN's 61a: only the cash's share, so its own label (Product/UX r177). */
+export const CASH_TRANSLATION_LABEL = {
+  local: 'Trong đó: do chuyển đổi báo cáo tài chính',
+  en: 'of which: from translating the statements',
+};
+
+/**
+ * core2 r177 (Product/UX's S3): whether the books have a live entry before
+ * `date`. With none, the year before's columns are empty and its rates
+ * aren't asked for.
+ */
+async function entriesBefore(fyo: Fyo, date: string): Promise<boolean> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['name'],
+    filters: { reverted: false, date: ['<', date] },
+    limit: 1,
+  })) as unknown[];
+  return rows.length > 0;
+}
+
+/** The same day a year earlier (the comparative period's start). */
+const yearBefore = (date: string) =>
+  `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`;
 
 /** 25450 → "25,450"; 25450.5 → "25,450.5". */
 export function formatRate(rate: string): string {
@@ -54,6 +78,8 @@ export interface TranslationInput {
   openingRate?: string;
   averageRate?: string;
   comparativeAverageRate?: string;
+  /** B03-DN: the rate at the comparative column's start (its 60). */
+  comparativeOpeningRate?: string;
   spotRates?: { date: string; rate: string }[];
   equityAtStart?: { account: string; amount: string }[];
 }
@@ -64,7 +90,25 @@ export interface Translator {
   differences: Map<FormColumn, Money>;
   /** The answer's `translation`: the header, the rates line, the rates. */
   summary(): Record<string, unknown>;
+  /**
+   * core2 r177 (B03-DN): the form reads the cash flow statement, not the
+   * trial balance, so each line's figure is translated, not the rows.
+   */
+  values?: {
+    line(
+      code: string,
+      span: ColumnSpan,
+      total: Money,
+      valueOf: (code: string) => Promise<Money>
+    ): Promise<{ value: Money; trace: Record<string, unknown> }>;
+  };
 }
+
+/** B03-DN's lines at another rate than the average, and its 61. */
+const B03_AT_START = ['60', 'K60'];
+const B03_AT_END = ['K110'];
+/** 61 = 70's cash at the end (B01-DN's 110) − 50 − 60, in VND. */
+const B03_EXCHANGE = '61';
 
 interface Missing {
   input: string;
@@ -97,6 +141,33 @@ export async function makeTranslator(
   input: TranslationInput,
   from: string
 ): Promise<Translator> {
+  // core2 r180 (verifier-2's r177 S3-1; Product/UX words-core2-r180):
+  // B02-DN and B03-DN are annual, their comparative a year earlier, so they
+  // are translated for a whole fiscal year only.
+  if (def.kind === 'period') {
+    const fromDate = args.fromDate ?? '';
+    const toDate = args.toDate ?? '';
+    const fy = await fiscalYearOf(fyo, fromDate);
+    if (fromDate !== fy.start || toDate !== fy.end)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `${def.id.replace(
+          /^VN-/,
+          ''
+        )} in VND is for a whole fiscal year, and ${fromDate} – ${toDate} is only part of the fiscal year ${
+          fy.start
+        } – ${
+          fy.end
+        }. Give that year's dates, or leave translation out to read the period in ${from}.`,
+        {
+          field: 'translation',
+          reason: 'TRANSLATION_NOT_WHOLE_YEAR',
+          fiscalYear: { fromDate: fy.start, toDate: fy.end },
+        }
+      );
+  }
+  if (def.id === 'VN-B03-DN')
+    return cashFlowTranslator(fyo, def, args, input, from);
   const p = (v: string | number) => fyo.pesa(v);
   const missing: Missing[] = [];
   const need = (key: keyof TranslationInput, words: string) => {
@@ -107,16 +178,24 @@ export async function makeTranslator(
   const asOf = args.asOf ?? args.toDate ?? '';
   const year = await fiscalYearOf(fyo, position ? asOf : args.fromDate ?? '');
   const yearStart = year.start;
+  const startDay = position ? yearStart : args.fromDate ?? '';
+  const prior = await entriesBefore(fyo, startDay);
+  const priorFrom = yearBefore(startDay);
+  const priorTo = addDays(startDay, -1);
   if (position) {
     need('closingRate', `the closing rate at ${asOf}`);
-    need('openingRate', `the closing rate at ${addDays(yearStart, -1)}`);
+    if (prior) need('openingRate', `the closing rate at ${priorTo}`);
     need('averageRate', `the average rate for ${yearStart} – ${asOf}`);
   } else {
     need(
       'averageRate',
       `the average rate for ${args.fromDate ?? ''} – ${args.toDate ?? ''}`
     );
-    need('comparativeAverageRate', `the average rate for the year before`);
+    if (prior)
+      need(
+        'comparativeAverageRate',
+        `the average rate for ${priorFrom} – ${priorTo}`
+      );
   }
 
   // Equity: its VND at the year's start, and each movement since.
@@ -270,14 +349,16 @@ export async function makeTranslator(
     const pl = r.rootType === 'Income' || r.rootType === 'Expense';
     if (position) {
       if (!pl)
-        return span.key === 'opening' ? input.openingRate! : input.closingRate!;
+        return span.key === 'opening'
+          ? input.openingRate ?? '1'
+          : input.closingRate!;
       if (span.key !== 'opening') return input.averageRate!;
       // Last year's income or expense not closed at the year's start: at
       // last year's average.
       if (input.comparativeAverageRate) return input.comparativeAverageRate;
       throw new AgentToolError(
         'VALIDATION_ERROR',
-        `The books are in ${from}, so ${formName} in VND needs the average rate for the year before ${yearStart}: ${
+        `The books are in ${from}, so ${formName} in VND needs the average rate for ${priorFrom} – ${priorTo}: ${
           r.accountNumber || r.account
         } has a balance at the year's start. Give comparativeAverageRate.`,
         {
@@ -286,14 +367,15 @@ export async function makeTranslator(
           missing: [
             {
               input: 'comparativeAverageRate',
-              words: `the average rate for the year before ${yearStart}`,
+              words: `the average rate for ${priorFrom} – ${priorTo}`,
             },
           ],
         }
       );
     }
+    // With no entries before the period, the comparative is empty.
     return span.key === 'comparative'
-      ? input.comparativeAverageRate!
+      ? input.comparativeAverageRate ?? '1'
       : input.averageRate!;
   };
 
@@ -335,15 +417,35 @@ export async function makeTranslator(
       ? { equityAtStart: input.equityAtStart }
       : {}),
   };
+  // Product/UX r177 S3: the year before's rates are named too, so a
+  // mistyped one is caught; not when the books have nothing before.
   const ratesWords = position
     ? `Rates (VND per ${from}): assets and liabilities ${formatRate(
         input.closingRate!
       )}, at ${asOf}; income and expenses ${formatRate(
         input.averageRate!
-      )}, the year's average; capital at the rate on each contribution's date.`
+      )}, the year's average; capital at the rate on each contribution's date.${
+        prior && input.openingRate
+          ? ` The year's start: assets and liabilities ${formatRate(
+              input.openingRate
+            )}, at ${priorTo}${
+              input.comparativeAverageRate
+                ? `; income and expenses not yet closed ${formatRate(
+                    input.comparativeAverageRate
+                  )}, the year before's average`
+                : ''
+            }.`
+          : ''
+      }`
     : `Rates (VND per ${from}): income and expenses ${formatRate(
         input.averageRate!
-      )}, the period's average.`;
+      )}, the period's average.${
+        prior && input.comparativeAverageRate
+          ? ` The year before: income and expenses ${formatRate(
+              input.comparativeAverageRate
+            )}, its average.`
+          : ''
+      }`;
   return {
     differences,
     summary: () => ({
@@ -429,6 +531,145 @@ export async function makeTranslator(
           closingCredit: cc,
         },
       ];
+    },
+  };
+}
+
+/**
+ * core2 r177 (#111 P1, B03-DN): the cash flows at the period's average;
+ * cash at the start (60) at the rate on the day before it, cash at the end
+ * (B01-DN's 110, the check line K110) at the rate on its last day; and 61,
+ * the effect of exchange rate changes, is what makes 70 the end's cash in
+ * VND: the books' own 61, translated, with the translation difference
+ * (shown under it as 61a, "of which").
+ */
+async function cashFlowTranslator(
+  fyo: Fyo,
+  def: FormDefinition,
+  args: { fromDate?: string; toDate?: string },
+  input: TranslationInput,
+  from: string
+): Promise<Translator> {
+  const formName = def.id.replace(/^VN-/, '');
+  const fromDate = args.fromDate ?? '';
+  const toDate = args.toDate ?? '';
+  const dayBefore = addDays(fromDate, -1);
+  const priorFrom = yearBefore(fromDate);
+  const priorStart = addDays(priorFrom, -1);
+  const prior = await entriesBefore(fyo, fromDate);
+  const missing: Missing[] = [];
+  const need = (key: keyof TranslationInput, words: string) => {
+    if (!input[key]) missing.push({ input: key, words });
+  };
+  need('averageRate', `the average rate for ${fromDate} – ${toDate}`);
+  if (prior) need('openingRate', `the closing rate at ${dayBefore}`);
+  need('closingRate', `the closing rate at ${toDate}`);
+  // Product/UX r177 (Q2): dates, not "the year before".
+  if (prior) {
+    need(
+      'comparativeAverageRate',
+      `the average rate for ${priorFrom} – ${dayBefore}`
+    );
+    need('comparativeOpeningRate', `the closing rate at ${priorStart}`);
+  }
+  // With nothing before the period, its start and the year before are 0
+  // at any rate.
+  const at = (v: string | undefined) => v ?? '1';
+  if (missing.length)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `The books are in ${from}, so ${formName} in VND needs ${andList(
+        missing.map((m) => m.words)
+      )}. Give ${andList(missing.map((m) => m.input))}.`,
+      {
+        field: 'translation',
+        reason: 'TRANSLATION_RATES_MISSING',
+        missing: missing.map((m) => ({ input: m.input, words: m.words })),
+      }
+    );
+  const comparative = (span: ColumnSpan) => span.key === 'comparative';
+  // The comparative period ends the day before this one starts: its end's
+  // rate is this one's start.
+  const rateOf = (code: string, span: ColumnSpan): [string, string] => {
+    if (B03_AT_END.includes(code))
+      return comparative(span)
+        ? [at(input.openingRate), "openingRate (the year before's end)"]
+        : [input.closingRate!, 'closingRate'];
+    if (B03_AT_START.includes(code))
+      return comparative(span)
+        ? [at(input.comparativeOpeningRate), 'comparativeOpeningRate']
+        : [at(input.openingRate), 'openingRate'];
+    return comparative(span)
+      ? [at(input.comparativeAverageRate), 'comparativeAverageRate']
+      : [input.averageRate!, 'averageRate'];
+  };
+  const differences = new Map<FormColumn, Money>();
+  const rates = Object.fromEntries(
+    (
+      [
+        'averageRate',
+        'openingRate',
+        'closingRate',
+        'comparativeAverageRate',
+        'comparativeOpeningRate',
+      ] as const
+    )
+      .filter((k) => input[k])
+      .map((k) => [k, input[k]])
+  );
+  return {
+    differences,
+    translate: (_span, rows) => rows,
+    summary: () => ({
+      from,
+      to: 'VND',
+      header: `Presented in VND, translated from the books in ${from}.`,
+      rates: `Rates (VND per ${from}): cash flows ${formatRate(
+        input.averageRate!
+      )}, the year's average; ${
+        input.openingRate
+          ? `cash at the start ${formatRate(
+              input.openingRate
+            )}, at ${dayBefore}; `
+          : ''
+      }cash at the end ${formatRate(input.closingRate!)}, at ${toDate}.${
+        prior && input.comparativeAverageRate && input.comparativeOpeningRate
+          ? ` The year before: cash flows ${formatRate(
+              input.comparativeAverageRate
+            )}, its average; cash at its start ${formatRate(
+              input.comparativeOpeningRate
+            )}, at ${priorStart}.`
+          : ''
+      }`,
+      input: rates,
+      basis: 'Circular 99/2025/TT-BTC, Art. 6.3',
+    }),
+    values: {
+      async line(code, span, total, valueOf) {
+        if (code !== B03_EXCHANGE) {
+          const [rate, input] = rateOf(code, span);
+          return {
+            value: toVnd(total.mul(rate)),
+            trace: { rate, input },
+          };
+        }
+        // 61: the cash at the end in VND, less the flows and the start.
+        const [rate, name] = rateOf(code, span);
+        const own = toVnd(total.mul(rate));
+        const end = await valueOf('K110');
+        const value = end.sub(await valueOf('50')).sub(await valueOf('60'));
+        differences.set(span.key, value.sub(own));
+        return {
+          value,
+          trace: {
+            rate,
+            input: name,
+            own: moneyToString(own),
+            translationDifference: moneyToString(value.sub(own)),
+            rule: '61 = K110 − 50 − 60, in VND',
+          },
+        };
+      },
     },
   };
 }

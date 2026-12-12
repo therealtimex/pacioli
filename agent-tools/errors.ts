@@ -26,6 +26,7 @@ import { ClosingError } from 'models/closing/yearEnd';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
+import { HoaError } from 'models/hoa/errors';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import {
   EInvoiceAdjustError,
@@ -413,6 +414,17 @@ export function toAgentToolError(err: unknown): AgentToolError {
   // #42 P4 (lead r116, core2 r82): a line's cost centre or project the
   // core refused, on the line it names (`items[1].costCenter`; a journal
   // entry's `lines[0].project`), whichever path refused it.
+  // #104 P3a: a homeowners' association's unit refusal, by its code.
+  if (err instanceof HoaError) {
+    return new AgentToolError(
+      err.code === 'SHARE_OUT_OF_RANGE' || err.code === 'OWNERS_OUT_OF_ORDER'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION',
+      message,
+      { ...core, reason: err.code, field: err.field }
+    );
+  }
+
   if (err instanceof DimensionError) {
     // lead r120b item 7: a draft not yet saved has fyo's temporary name
     // ("SalesInvoice New Sales Invoice 02, line 1 (…)"), which names

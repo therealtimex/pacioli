@@ -32,9 +32,9 @@
  *       &referenceName&limit&offset&format       get_general_ledger, paged
  *   GET /api/view/period-close?from&to           get_period_close_check
  *   GET /api/view/statutory-forms?asOf&from&to list_statutory_forms
- *   GET /api/view/statutory-form?form&asOf|from&to&format
+ *   GET /api/view/statutory-form?form&asOf|from&to&format&translation
  *                                                get_statutory_form
- *   GET /api/view/statutory-form.pdf?form&asOf|from&to
+ *   GET /api/view/statutory-form.pdf?form&asOf|from&to&translation
  *                                                print_statutory_form (#108)
  *   GET /api/view/accounting-books               list_accounting_books (#108)
  *   GET /api/view/organization-types             get_organization_types_in_force (r191)
@@ -398,6 +398,8 @@ export const VIEW_ROUTES = [
   'form-990-summary',
   // #105-4: a private foundation's excise tax (preview).
   'form-990pf-excise-tax',
+  // #105-3a: a private foundation's month-end investment values.
+  'investment-values',
   // #99: the Schedule C summary (preview).
   'schedule-c-summary',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary (preview),
@@ -1147,6 +1149,8 @@ const formQuery = s.object({
   from: s.optional(s.date()),
   to: s.optional(s.date()),
   format: s.optional(s.enum(['json', 'csv'] as const)),
+  // core2 r177 (#111 P1): get_statutory_form's `translation`, as JSON.
+  translation: s.optional(s.string({ max: 20000 })),
 });
 // agent r191: the lists, by the type in force on a day.
 const listAsOfQuery = s.object({ asOf: s.optional(s.date()) });
@@ -1292,6 +1296,12 @@ const form940Query = s.object({
 });
 const w2TotalsQuery = s.object({ year: payrollYear });
 const form990pfExciseQuery = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+});
+const investmentValuesQuery = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
     patternHint: 'a year, e.g. 2026',
@@ -2043,6 +2053,7 @@ const ROUTES: Record<
           fromDate: q.from,
           toDate: q.to,
           format: q.format,
+          translation: translationQuery(q.translation),
         })
       ),
     };
@@ -2771,6 +2782,18 @@ const ROUTES: Record<
     );
     return {
       exciseTax: await read(fyo, 'get_form_990pf_excise_tax', {
+        fiscalYear: q.fiscalYear,
+      }),
+    };
+  },
+
+  async 'investment-values'(fyo, query) {
+    const q = parse<InferShape<typeof investmentValuesQuery.shape>>(
+      investmentValuesQuery,
+      query
+    );
+    return {
+      investmentValues: await read(fyo, 'get_investment_values', {
         fiscalYear: q.fiscalYear,
       }),
     };
@@ -3799,11 +3822,34 @@ const statementPdfQuery = s.object({
   language: s.optional(s.enum(STATEMENT_LANGUAGES)),
 });
 
+/**
+ * core2 r177 (#111 P1): `translation` in a query is the tool's object as
+ * JSON (the rates, spotRates and equityAtStart); the tool checks each field.
+ */
+function translationQuery(raw: string | undefined): unknown {
+  if (raw === undefined) return undefined;
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch {
+    // refused below
+  }
+  throw validationError([
+    {
+      field: 'translation',
+      message:
+        'must be a JSON object, e.g. {"closingRate":"26000","averageRate":"25500"}',
+    },
+  ]);
+}
+
 const formPdfQuery = s.object({
   form: s.string({ max: 100 }),
   asOf: s.optional(s.date()),
   from: s.optional(s.date()),
   to: s.optional(s.date()),
+  // core2 r177 (#111 P1): get_statutory_form's `translation`, as JSON.
+  translation: s.optional(s.string({ max: 20000 })),
 });
 
 /**
@@ -3850,7 +3896,13 @@ export async function handleStatutoryFormPdfRequest(
     const out = (await read(
       fyo,
       'print_statutory_form',
-      defined({ form: q.form, asOf: q.asOf, fromDate: q.from, toDate: q.to })
+      defined({
+        form: q.form,
+        asOf: q.asOf,
+        fromDate: q.from,
+        toDate: q.to,
+        translation: translationQuery(q.translation),
+      })
     )) as { pdfBase64: string; fileName: string };
     const body = Buffer.from(out.pdfBase64, 'base64');
     return {

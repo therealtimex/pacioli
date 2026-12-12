@@ -1,5 +1,11 @@
 import { assertNoPostedAllocations } from 'models/allocations/allocations';
 import {
+  INPUT_VAT_ACCOUNT,
+  OUTPUT_VAT_ACCOUNT,
+  parseVatTemplateName,
+  vatTemplateName,
+} from 'regional/vn';
+import {
   assertInvoiceRestrictions,
   assertRestrictionCancelAllowed,
 } from 'models/baseModels/DonorRestriction/restrictions';
@@ -477,6 +483,31 @@ export abstract class Invoice extends Transactional {
           .map((e) => e.message)
           .join('; ')}.`
       );
+    }
+
+    // core2 r179 (the bookkeeper's v0.4.16 check): each side's VAT template
+    // only (regional/vn.ts: VAT-<rate>-OUT for sales on 33311, -IN for
+    // purchases on 1331). A sales line on VAT-10-IN saved without a word.
+    if (isVietnamCompany(this.fyo)) {
+      const own = this.isSales ? 'OUT' : 'IN';
+      for (const [i, item] of (this.items ?? []).entries()) {
+        const tax = typeof item.tax === 'string' ? item.tax : '';
+        const parsed = parseVatTemplateName(tax);
+        if (!parsed || parsed.side === own) continue;
+        const right = vatTemplateName(parsed.category, own);
+        // Product/UX r179: KCT and KKKNT post no VAT, so no account.
+        const noVat = parsed.category === 'KCT' || parsed.category === 'KKKNT';
+        throw new InvoiceTaxError(
+          'VAT_TEMPLATE_WRONG_SIDE',
+          this.isSales
+            ? `Line ${i + 1}'s tax is ${tax}, the purchase template${
+                noVat ? '' : ` (input VAT, ${INPUT_VAT_ACCOUNT})`
+              }. A sales invoice takes ${right}.`
+            : `Line ${i + 1}'s tax is ${tax}, the sales template${
+                noVat ? '' : ` (output VAT, ${OUTPUT_VAT_ACCOUNT})`
+              }. A purchase invoice takes ${right}.`
+        );
+      }
     }
 
     if (

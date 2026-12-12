@@ -25,6 +25,13 @@
       "section": "Default"
     },
     {
+      "fieldname": "propertyUnit",
+      "label": "Unit",
+      "fieldtype": "Link",
+      "target": "PropertyUnit",
+      "description": "Pacioli (#104 P3a): on a homeowners' association's books, the unit this invoice bills; its party must be the unit owner on the invoice date."
+    },
+    {
       "fieldname": "coupons",
       "label": "Coupons",
       "fieldtype": "Table",

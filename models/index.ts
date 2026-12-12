@@ -63,6 +63,7 @@ import { RecurringTemplate } from './baseModels/RecurringTemplate/RecurringTempl
 import { Budget } from './baseModels/Budget/Budget';
 import { CostCenter } from './baseModels/CostCenter/CostCenter';
 import { Fund } from './fund/Fund';
+import { PropertyUnit } from './hoa/PropertyUnit';
 import { DonorRestriction } from './baseModels/DonorRestriction/DonorRestriction';
 import { Project } from './baseModels/Project/Project';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
@@ -140,6 +141,7 @@ export const models = {
   Budget,
   CostCenter,
   Fund,
+  PropertyUnit,
   DonorRestriction,
   Project,
   POSClosingShift,

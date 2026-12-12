@@ -188,7 +188,10 @@
         { "value": "CostCenterAdded", "label": "Cost Centre Added" },
         { "value": "CostCenterChanged", "label": "Cost Centre Changed" },
         { "value": "ProjectAdded", "label": "Project Added" },
-        { "value": "ProjectChanged", "label": "Project Changed" }
+        { "value": "ProjectChanged", "label": "Project Changed" },
+        { "value": "PropertyUnitAdded", "label": "Unit Added" },
+        { "value": "UnitOwnerRecorded", "label": "Unit Owner Recorded" },
+        { "value": "HoaSettingsChanged", "label": "Association Settings Changed" }
       ]
     },
     {

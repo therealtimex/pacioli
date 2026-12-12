@@ -1,4 +1,8 @@
 import {
+  draftFundTransferTool,
+  listReserveComponentsTool,
+} from './tools/funds';
+import {
   cancelDocument,
   createDraftPurchaseInvoice,
   createDraftSalesInvoice,
@@ -112,6 +116,7 @@ import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
+import { getInvestmentValues } from './tools/investmentValues';
 import {
   getForm990pfExciseTax,
   setAccountInvestmentShareTool,
@@ -213,6 +218,13 @@ import {
   getTaxTemplatesTool,
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
+import {
+  createPropertyUnitTool,
+  getUnitLedgerTool,
+  listPropertyUnitsTool,
+  recordUnitOwnerTool,
+  updateHoaSettingsTool,
+} from './tools/hoaUnits';
 import {
   createCostCenterTool,
   createProjectTool,
@@ -383,6 +395,15 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDonorRestrictionTool,
     updateDonorRestrictionTool,
     createDraftRestrictionReleaseTool,
+    // #104 P2: an association's reserve.
+    draftFundTransferTool,
+    listReserveComponentsTool,
+    // #104 P3a: a homeowners' association's units and settings.
+    listPropertyUnitsTool,
+    createPropertyUnitTool,
+    recordUnitOwnerTool,
+    getUnitLedgerTool,
+    updateHoaSettingsTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
@@ -534,6 +555,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getSalesTaxLiabilityTool,
     get1099Totals,
     getForm990Summary,
+    // #105-3a: a private foundation's month-end investment values.
+    getInvestmentValues,
     // #105-4: a private foundation's excise tax (preview).
     getForm990pfExciseTax,
     // #99: the Schedule C summary (preview).

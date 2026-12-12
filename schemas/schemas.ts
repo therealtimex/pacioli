@@ -103,6 +103,7 @@ import OrganizationTypeChange from './app/OrganizationTypeChange.json';
 import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
 import Shareholding from './app/Shareholding.json';
 import PartnerShare from './app/PartnerShare.json';
+import InvestmentValuation from './app/InvestmentValuation.json';
 import SCorpStatedFigure from './app/SCorpStatedFigure.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
@@ -124,6 +125,9 @@ import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
 import CostCenter from './app/CostCenter.json';
 import Fund from './app/Fund.json';
+import HoaSettings from './app/hoa/HoaSettings.json';
+import PropertyUnit from './app/hoa/PropertyUnit.json';
+import PropertyUnitOwner from './app/hoa/PropertyUnitOwner.json';
 import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
@@ -271,6 +275,10 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // each change one table of rows (models/partnership/partners.ts); the
   // owner's only.
   PartnerShare as Schema,
+  // #105-3a (tools): a private foundation's investment values at month
+  // ends, each recording a row (models/foundation/valuations.ts); the
+  // approver's only.
+  InvestmentValuation as Schema,
   // #101 part 2 (tools r153): the owner's stated opening AAA and
   // shareholder payroll codes.
   SCorpStatedFigure as Schema,
@@ -297,6 +305,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AllocationSchedule as Schema,
   CostCenter as Schema,
   Fund as Schema,
+  HoaSettings as Schema,
+  PropertyUnit as Schema,
+  PropertyUnitOwner as Schema,
   DonorRestriction as Schema,
   Project as Schema,
   ContributionBenefit as Schema,

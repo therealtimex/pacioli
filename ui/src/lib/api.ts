@@ -1423,6 +1423,11 @@ export interface ApprovalSettings {
    */
   sElectionFrom?: { thisFiscalYear: string; nextFiscalYear: string };
   /**
+   * issue 105 (tools 105-1): the two days a change into or out of private
+   * foundation can start on; only where the type is offered.
+   */
+  foundationFrom?: { thisFiscalYear: string; nextFiscalYear: string };
+  /**
    * issue 101 (tools r152, r152b; ui r156): an S corporation's shareholders:
    * today's (`asOf`), every row recorded (withdrawn ones marked), and the
    * changes in force, latest first, with which can be withdrawn now.
@@ -1514,6 +1519,8 @@ export interface OrganizationTypeRequest {
   effectiveFrom: string | null;
   now: string | null;
   words: string;
+  /** issue 105 (tools 105-1): the private foundation's accounts this change made. */
+  foundationAccounts?: string[];
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */
