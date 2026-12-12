@@ -1162,6 +1162,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // #90 (lead core2-task r117 item 4): and its donor restrictions, what's
   // left of each. GET only; the release draft stays refused.
   'donor-restrictions',
+  // core2 r182 (#104 P6): an association's board reads its reserve.
+  'reserve-components',
   // #114 round 3 (lead answer to tools r132): where each e-invoice stands.
   // Read-only, and never the provider's account. preview_einvoice (the
   // request as it would be sent) stays the agent's and the owner's.

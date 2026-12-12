@@ -160,13 +160,22 @@ const transferInput = s.object({
     })
   ),
   referenceNumber: s.optional(s.string({ max: 140 })),
+  // core2 r182 (#104 P6): what the transfer is for, as the owner types it on
+  // the page (the UI route sets `reason` to who drafted it).
+  memo: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "What the transfer is for, in the entry's remark instead of reason.",
+    })
+  ),
 });
 
 export const draftFundTransferTool: WriteTool = {
   name: 'draft_fund_transfer',
   kind: 'write',
   description:
-    "#104 P2 (homeowners' association chart): DRAFT a transfer of money between funds, e.g. the month's contribution from the operating fund to the reserve fund. Four lines, each fund balanced itself, so no interfund rows: in the fund it leaves Dr its transfer account (3910 Transfers to reserve fund, or 3920 for the reserve) and Cr its cash; in the fund it reaches Dr its cash and Cr its transfer account. The cash accounts are each fund's only bank account, else fromAccount / toAccount (refused on the field naming the choices). The entry's remark is \"Transfer from operating fund to reserve fund: {reason}\"; its approval's `fundTransfer` reads \"Moves 20,000.00 from the operating fund to the reserve fund. Nothing is spent.\" Posts nothing: request_approval, then submit_document. Refused off the association chart (BUSINESS_RULE_VIOLATION, details.reason NO_FUNDS), an unknown fund (VALIDATION_ERROR on from/to) and the same fund twice (on to). Spending from the reserve is not a transfer: a journal entry or purchase invoice on 7000 Reserve expenditures, naming its component in `project` (COMPONENT_REQUIRED otherwise).",
+    "#104 P2 (homeowners' association chart): DRAFT a transfer of money between funds, e.g. the month's contribution from the operating fund to the reserve fund. Four lines, each fund balanced itself, so no interfund rows: in the fund it leaves Dr its transfer account (3910 Transfers to reserve fund, or 3920 for the reserve) and Cr its cash; in the fund it reaches Dr its cash and Cr its transfer account. The cash accounts are each fund's only bank account, else fromAccount / toAccount (refused on the field naming the choices). The entry's remark is \"Transfer from operating fund to reserve fund: {memo, else reason}\"; its approval's `fundTransfer` reads \"Moves 20,000.00 from the operating fund to the reserve fund. Nothing is spent.\" Posts nothing: request_approval, then submit_document. Refused off the association chart (BUSINESS_RULE_VIOLATION, details.reason NO_FUNDS), an unknown fund (VALIDATION_ERROR on from/to) and the same fund twice (on to). Spending from the reserve is not a transfer: a journal entry or purchase invoice on 7000 Reserve expenditures, naming its component in `project` (COMPONENT_REQUIRED otherwise).",
   input: transferInput,
   async run(ctx, args: InferShape<typeof transferInput.shape>, call) {
     const { fyo } = ctx;
@@ -186,7 +195,7 @@ export const draftFundTransferTool: WriteTool = {
     const fromTransfer = transferAccountOf(funds, from);
     const toTransfer = transferAccountOf(funds, to);
     const remark = `Transfer from ${from.name.toLowerCase()} to ${to.name.toLowerCase()}: ${
-      args.reason
+      args.memo ?? args.reason
     }`;
     const out = await createDraftJournalEntryTool.run(
       ctx,
@@ -216,6 +225,20 @@ export const draftFundTransferTool: WriteTool = {
   },
 };
 
+/** list_reserve_components' answer (GET /api/view/reserve-components too). */
+export interface ReserveComponentLine {
+  spentInPeriod: string;
+  spentToDate: string;
+}
+export interface ReserveComponentsAnswer {
+  fromDate: string;
+  toDate: string;
+  accounts: string[];
+  components: ({ component: string } & ReserveComponentLine)[];
+  noComponent?: ReserveComponentLine;
+  total: ReserveComponentLine;
+}
+
 const componentsInput = s.object({
   fromDate: s.date("The period's first day (inclusive)."),
   toDate: s.date("The period's last day (inclusive)."),
@@ -227,7 +250,10 @@ export const listReserveComponentsTool: ReadTool = {
   description:
     "#104 P2 (homeowners' association chart): what the reserve fund spent, per component (the project on each line of its expense accounts, 7000 Reserve expenditures): in the period and to date (from the books' start to toDate), net of credits. `components` is sorted by name; `noComponent` is spending with none (only from before the rule, or a credit), so the totals tie to the reserve's expense accounts (`total`). Posted rows only. Refused off the association chart (BUSINESS_RULE_VIOLATION, details.reason NO_FUNDS).",
   input: componentsInput,
-  async run(ctx, args: InferShape<typeof componentsInput.shape>) {
+  async run(
+    ctx,
+    args: InferShape<typeof componentsInput.shape>
+  ): Promise<ReserveComponentsAnswer> {
     const { fyo } = ctx;
     const funds = await requireFunds(fyo);
     if (args.toDate < args.fromDate)
