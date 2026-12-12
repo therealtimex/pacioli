@@ -572,6 +572,7 @@ onMounted(async () => {
   if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
   if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
   if (route?.query.focus === 'partners') await focusPartners();
+  if (route?.query.focus === 'gst-number') await focusGstNumber();
   if (route?.query.focus === 'association') {
     await nextTick();
     document
@@ -637,6 +638,18 @@ async function focusPartners() {
     .querySelector<HTMLElement>('[data-test=partners-card]')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#partners-open-record');
+}
+/**
+ * issue 120 SG7: the GST F5 return's "Add the GST registration number"
+ * link: the UEN and GST card in view, focus on its GST number field (the
+ * owner's form).
+ */
+async function focusGstNumber() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=sg-ids-card]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#sg-ids-gst');
 }
 /** ui r135 (S3 4): the Time zone card in view, focus on its field. */
 async function focusZone() {

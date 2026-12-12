@@ -14,6 +14,7 @@ import { OWNER_PAGES, viewerMayOpen } from './credentials';
 import { keepsRestrictions } from './restrictions';
 import { isAssociation } from './association';
 import { isVietnam } from './vatReturn';
+import { isSingapore } from './sgGst';
 import { isHousehold } from './household';
 import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
@@ -41,6 +42,8 @@ export interface Link {
   india?: boolean;
   /** issue 109: shown only for a Vietnamese company (the VAT return). */
   vietnam?: boolean;
+  /** issue 120 SG7: shown only for a Singapore company (the GST F5 return). */
+  singapore?: boolean;
   /** #91 (task 91b): shown only for a US company (Donors). */
   us?: boolean;
   /** #90: shown only for a company on the US nonprofit pack. */
@@ -102,6 +105,8 @@ const REPORTS: Link[] = [
   { to: '/vat', key: 'nav.vat' },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
+  // issue 120 SG7: the GST F5 return, for a Singapore company only.
+  { to: '/gst-f5-return', key: 'nav.gstF5', singapore: true },
   // issue 109 part 2 (ui r143): the PIT return and CIT by quarter, Vietnam only.
   { to: '/pit-return', key: 'nav.pitReturn', vietnam: true },
   {
@@ -339,6 +344,7 @@ export function useNav() {
         (!l.india || isIndia(session.companyView?.country)) &&
         (!l.us || isUs(session.companyView?.country)) &&
         (!l.vietnam || isVietnam(session.companyView?.country)) &&
+        (!l.singapore || isSingapore(session.companyView?.country)) &&
         (!l.soleProprietor || isSoleProprietor(session.companyView)) &&
         (!l.cCorporation || isCCorporation(session.companyView)) &&
         (!l.sCorporation || isSCorporation(session.companyView)) &&
@@ -399,6 +405,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   bank: 'bank.title',
   vat: 'vat.title',
   'vat-return': 'vatReturn.title',
+  'gst-f5-return': 'gstF5.title',
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
@@ -483,6 +490,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'stock-ledger': 'full',
   vat: 'full',
   'vat-return': 'full',
+  'gst-f5-return': 'full',
   'pit-return': 'full',
   'cit-quarters': 'full',
   'cit-return': 'full',
