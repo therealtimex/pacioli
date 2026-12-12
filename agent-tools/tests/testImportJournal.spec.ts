@@ -562,26 +562,35 @@ test('import_journal: damaged lines are reported before grouping', async (t) => 
   ]);
   t.equal(parsed.skippedRows, 3, 'title, totals and unit label only');
   t.deepEqual(
-    parsed.vouchers.map((v) => v.rows.map((r) => r.row)),
-    [[8, 9]],
-    'invalid document dates never join an otherwise identical undated voucher'
+    parsed.vouchers.map((v) => v.refusal?.rows ?? v.rows.map((r) => r.row)),
+    [[6, 7], [8, 9], [10]],
+    'the damaged date and blank date belong to separate vouchers'
+  );
+  t.deepEqual(
+    parsed.unassignedRows.map((r) => r.row),
+    [4, 5, 11]
   );
   const before = await fyo.db.count('AccountingLedgerEntry');
+  const drafts = await fyo.db.count('JournalEntry');
   for (const dryRun of [true, false]) {
-    const out = await run('import_journal', {
-      ...who,
-      idempotencyKey: k('damaged'),
-      content,
-      dryRun,
-      layout: 'nkc',
-    });
-    t.deepEqual(out.badRows, parsed.badRows);
-    t.equal(
-      out.created,
-      dryRun ? 0 : 1,
-      'only the unrelated valid pair can draft'
-    );
+    try {
+      await run('import_journal', {
+        ...who,
+        idempotencyKey: k('damaged'),
+        content,
+        dryRun,
+        layout: 'nkc',
+      });
+      t.fail('the broken dates have no adjacent matching voucher');
+    } catch (error) {
+      t.ok(
+        error instanceof AgentToolError &&
+          error.code === 'VALIDATION_ERROR' &&
+          /row 4.*row 5.*row 11/i.test(error.message)
+      );
+    }
   }
+  t.equal(await fyo.db.count('JournalEntry'), drafts);
   t.equal(
     await fyo.db.count('AccountingLedgerEntry'),
     before,
