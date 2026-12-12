@@ -1,0 +1,446 @@
+/**
+ * Pacioli (#105 piece 105-6, tools-dev; plan-105 §6, Product/UX
+ * words-105-6, its answer and 105-6b): the Form 990-PF summary.
+ *
+ * - The words, pure: the due date (the 15th day of the 5th month, the
+ *   weekend rule said, Form 8868 and the tax still due), the headline's
+ *   three forms, the check against the books (and its guard), the fair
+ *   value's two sentences, Part XIV's interim words, the account mapping.
+ * - The summary on a synthetic foundation's 2025 books: Part I by account
+ *   in columns (a), (b), (d) (grants paid and the cash adjustment from
+ *   105-5); 4950 not on Part I; an unplaced account listed; the check; Part
+ *   II at the year's start and end with column (c) for cash and the
+ *   recorded year-end investment value; Part XIV's totals; the CSV; the
+ *   Form 990 summary's link; the refusal before 2025.
+ * Synthetic figures only (rule 9).
+ */
+import test from 'tape';
+import type { Fyo } from 'fyo';
+import { resolveSetupWizardOptions, NewCompanyOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import { getTestFyo } from 'tests/helpers';
+import { ModelNameEnum } from 'models/types';
+import {
+  balanceLine,
+  checkWords,
+  COLUMN_C_PART_I,
+  dueDate,
+  dueWords,
+  expenseLine,
+  fairValueWords,
+  incomeLine,
+  NOT_IN_SUMMARY,
+  partXIVWords,
+  summaryHeadline,
+} from 'regional/forms/us990pfSummary';
+import { FORM_990PF_PREVIEW_NOTE } from 'regional/forms/us990pf';
+import { handleApprovalsRequest } from '../approverHttp';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { form990pfSummaryOf } from '../tools/us990pfSummary';
+import { csvLine } from '../tools/vnReports';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const c = (dollars: number) => BigInt(Math.round(dollars * 100));
+const acct = (rootType: string, ...numbers: string[]) => ({
+  name: numbers[0],
+  numbers,
+  rootType,
+});
+
+test('the words: the due date and its rule, the headline, the check, the fair value, Part XIV', (t) => {
+  t.deepEqual(
+    [
+      dueDate('2026-12-31'),
+      dueDate('2026-06-30'),
+      dueWords('2027-05-15'),
+      summaryHeadline('2026', c(834), {
+        decided: true,
+        toDistribute: c(17666),
+        by: '2027-12-31',
+      }),
+      summaryHeadline('2026', c(834), {
+        decided: true,
+        toDistribute: 0n,
+        by: '2027-12-31',
+      }),
+      summaryHeadline('2026', c(834), {
+        decided: false,
+        toDistribute: 0n,
+        by: '',
+      }),
+      checkWords('2026', c(128000), c(96500), 0n),
+      checkWords('2026', c(128000), c(96500), -c(250)),
+      fairValueWords('2026-12-31', c(1950000)),
+      fairValueWords('2026-12-31', null),
+      partXIVWords(c(64000), c(6000)),
+    ],
+    [
+      '2027-05-15',
+      '2026-11-15',
+      "Due 2027-05-15 (the 15th day of the 5th month after the year ends; if that's a weekend or legal holiday, the next business day), filed electronically. Your preparer can ask for 6 more months to file with Form 8868; the tax is still due by 2027-05-15.",
+      'Form 990-PF for 2026, a preview: excise tax 834.00; to distribute by 2027-12-31: 17,666.00.',
+      'Form 990-PF for 2026, a preview: excise tax 834.00; minimum distribution met.',
+      "Form 990-PF for 2026, a preview: excise tax 834.00; the minimum distribution can't be worked out yet (see below).",
+      'Part I matches the books: revenue 128,000.00 and expenses 96,500.00, as the trial balance has them for 2026.',
+      "Part I doesn't match the books by 250.00. Don't use these figures; ask your agent to check which accounts are missing from Part I.",
+      'Fair market value at 2026-12-31: 1,950,000.00, as you recorded from the custodian statements.',
+      "The fair market value at 2026-12-31 isn't recorded, so column (c) for investments is empty. Record December's value in the approval page's settings, under Investment values.",
+      "Part XIV lists each grant paid in the year and each one approved but not paid. Pacioli doesn't record each grant on its own yet, so your preparer lists them. In total: paid 64,000.00 (5500 less the change in 2500); approved and not paid at the year's end, 6,000.00 (2500 - Grants payable).",
+    ],
+    'Product/UX words-105-6 with its Q1–Q3 and S4s'
+  );
+  t.end();
+});
+
+test('the mapping by number: Part I lines, Part II lines', (t) => {
+  t.deepEqual(
+    [
+      ['4110', '4100'],
+      ['4910', '4900'],
+      ['4911', '4900'],
+      ['4941', '4900'],
+      ['4950', '4900'],
+      ['4210', '4200'],
+      ['4800'],
+    ].map((n) => incomeLine(acct('Income', ...n))),
+    ['1', '3', '4', '6a', 'unrealized', '11', 'unplaced'],
+    'income'
+  );
+  t.deepEqual(
+    [
+      ['5500', '5000'],
+      ['6100', '6000'],
+      ['7100', '7000'],
+      ['6500', '6000'],
+      ['6600', '6000'],
+      ['6400', '6000'],
+      ['5300', '5000'],
+      ['8100', '8000'],
+      ['9100'],
+    ].map((n) => expenseLine(acct('Expense', ...n))),
+    ['25', '14', '14', '16c', '18', '19', '20', '23', 'unplaced'],
+    'expenses'
+  );
+  t.deepEqual(
+    [
+      acct('Asset', '1010', '1000'),
+      acct('Asset', '1020', '1000'),
+      acct('Asset', '1150', '1100'),
+      acct('Asset', '1110', '1100'),
+      acct('Asset', '1490', '1400'),
+      acct('Asset', '1590', '1500'),
+      acct('Liability', '2100'),
+      acct('Liability', '2500'),
+      acct('Liability', '2700'),
+      acct('Liability', '2600'),
+      acct('Equity', '3200'),
+      acct('Equity', '3100'),
+    ].map(balanceLine),
+    ['1', '2', '4', '3', '13', '14', '17', '18', '21', '22', '25', '24'],
+    'Part II'
+  );
+  t.end();
+});
+
+// The summary on the books.
+
+const APPROVER_TOKEN = 'test-approver-token-summary-105-0123456789abcdef';
+const opened: Fyo[] = [];
+
+test('setup: the approver token', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  t.end();
+});
+
+async function company(organizationType: string): Promise<Fyo> {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    companyName: `Summary Sample ${organizationType} (synthetic)`,
+    bankName: 'Synthetic Bank',
+    country: 'United States',
+    organizationType,
+    fiscalYearStart: '2025-01-01',
+    fiscalYearEnd: '2025-12-31',
+  } as NewCompanyOptions);
+  await setupInstance(':memory:', options, fyo);
+  opened.push(fyo);
+  return fyo;
+}
+
+async function post(fyo: Fyo, date: string, rows: [string, number, number][]) {
+  const m = new Map<string, string>();
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[])
+    if (r.accountNumber) m.set(String(r.accountNumber), String(r.name));
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: new Date(`${date}T00:00:00`),
+  });
+  for (const [account, debit, credit] of rows)
+    await je.append('accounts', {
+      account: m.get(account),
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+    } as Any);
+  await je.sync();
+  await je.submit();
+}
+
+const settings = (fyo: Fyo, body: Record<string, unknown>) =>
+  handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        ...body,
+        approverId: 'Owner (synthetic)',
+        approverKind: 'human',
+        reason: 'from the preparer (synthetic)',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+
+const monthEnds = (year: number) =>
+  Array.from({ length: 12 }, (_, i) =>
+    new Date(Date.UTC(year, i + 1, 0)).toISOString().slice(0, 10)
+  );
+
+test('the summary on a foundation’s 2025 books', async (t) => {
+  const fyo = await company('private-foundation');
+  await post(fyo, '2024-12-31', [
+    ['1410', 1950000, 0],
+    ['1010', 50000, 0],
+    ['3100', 0, 2000000],
+  ]);
+  await post(fyo, '2025-03-01', [
+    ['5500', 70000, 0],
+    ['2500', 0, 70000],
+  ]);
+  await post(fyo, '2025-04-01', [
+    ['2500', 64000, 0],
+    ['1410', 0, 64000],
+  ]);
+  await post(fyo, '2025-05-01', [
+    ['6100', 10000, 0],
+    ['2010', 0, 10000],
+  ]);
+  await post(fyo, '2025-06-30', [
+    ['1410', 60000, 0],
+    ['4911', 0, 60000],
+  ]);
+  await post(fyo, '2025-07-01', [
+    ['2010', 6000, 0],
+    ['1410', 0, 6000],
+  ]);
+  await post(fyo, '2025-08-01', [
+    ['7100', 2400, 0],
+    ['1410', 0, 2400],
+  ]);
+  await post(fyo, '2025-09-15', [
+    ['1490', 5000, 0],
+    ['4950', 0, 5000],
+  ]);
+  const other = fyo.doc.getNewDoc(ModelNameEnum.Account, {
+    name: '4600 - Sundry support (synthetic)',
+    accountNumber: '4600',
+    parentAccount: 'Revenue and support',
+    rootType: 'Income',
+    isGroup: false,
+  });
+  await other.sync();
+  await post(fyo, '2025-10-01', [
+    ['1010', 1000, 0],
+    ['4600', 0, 1000],
+  ]);
+  await post(fyo, '2025-12-31', [
+    ['6600', 834, 0],
+    ['2600', 0, 834],
+  ]);
+  for (const asOf of monthEnds(2025)) {
+    const r = await settings(fyo, {
+      investmentValuation: {
+        account: '1410',
+        asOf,
+        fairValue: '1950000.00',
+        source: `Custodian statement ${asOf.slice(0, 7)} (synthetic)`,
+      },
+    });
+    if (r.status !== 200) throw new Error(JSON.stringify(r.payload));
+  }
+  await settings(fyo, {
+    form990pfFigure: {
+      fiscalYear: '2025',
+      kind: 'opening',
+      amount: '0',
+      source: 'Form 990-PF 2024, Part XII (synthetic)',
+    },
+  });
+  const r = await form990pfSummaryOf({ fyo, store: undefined } as Any, '2025', {
+    today: '2026-03-01',
+  });
+  const line = (l: string) => r.partI.lines.find((x: Any) => x.line === l);
+  const bal = (l: string) => r.partII.lines.find((x: Any) => x.line === l);
+  const cols = (x: Any) => [x?.a, x?.b, x?.d];
+  t.deepEqual(
+    [
+      [r.status, r.statusNote],
+      r.headline,
+      [r.dueDate, r.dueWords],
+      cols(line('4')),
+      cols(line('12')),
+      cols(line('14')),
+      line('14')?.accounts,
+      cols(line('18')),
+      cols(line('23')),
+      cols(line('24')),
+      cols(line('25')),
+      cols(line('26')),
+      [line('27a')?.a, line('27b')?.b, cols(line('27c'))],
+      r.partI.unplaced,
+      r.partI.notOnPartI,
+      r.partI.check,
+      [r.partI.netInvestmentIncomeMatches, r.partI.columnC],
+    ],
+    [
+      ['preview', FORM_990PF_PREVIEW_NOTE],
+      'Form 990-PF for 2025, a preview: excise tax 834.00; to distribute by 2026-12-31: 27,676.26.',
+      ['2026-05-15', dueWords('2026-05-15')],
+      ['60000.00', '60000.00', null],
+      ['60000.00', '60000.00', null],
+      ['12400.00', '0.00', '10000.00'],
+      [
+        {
+          account: '6100 - Administrative salaries and benefits',
+          a: '10000.00',
+          b: '0.00',
+          d: '10000.00',
+        },
+        {
+          account: '7100 - Fundraising salaries and benefits',
+          a: '2400.00',
+          b: null,
+          d: null,
+        },
+      ],
+      ['834.00', null, null],
+      ['0.00', null, '-4000.00'],
+      ['13234.00', '0.00', '6000.00'],
+      ['70000.00', null, '64000.00'],
+      ['83234.00', '0.00', '70000.00'],
+      ['-23234.00', '60000.00', [null, null, null]],
+      [
+        {
+          account: '4600 - Sundry support (synthetic)',
+          amount: '1000.00',
+          words:
+            "4600 - Sundry support (synthetic), 1,000.00: Pacioli doesn't place this account on Part I. Your preparer places it.",
+        },
+      ],
+      [
+        {
+          account: '4950 - Unrealized gains and losses on investments',
+          amount: '5000.00',
+          why: 'unrealized',
+        },
+      ],
+      {
+        revenue: '66000.00',
+        expenses: '83234.00',
+        difference: '0.00',
+        words:
+          'Part I matches the books: revenue 66,000.00 and expenses 83,234.00, as the trial balance has them for 2025.',
+      },
+      [true, COLUMN_C_PART_I],
+    ],
+    'Part I: (a) by account, (b) from the excise tax, (d) from 105-5 on the cash basis; the check'
+  );
+  t.deepEqual(
+    [
+      [bal('1')?.start, bal('1')?.end, bal('1')?.fairValue],
+      [bal('13')?.start, bal('13')?.end, bal('13')?.fairValue],
+      [bal('16')?.start, bal('16')?.end, bal('16')?.fairValue],
+      [bal('17')?.end, bal('18')?.end, bal('22')?.end, bal('23')?.end],
+      [bal('24')?.end, bal('25')?.end, bal('29')?.end, bal('30')?.end],
+      r.partII.fairValueWords,
+      r.partXIV,
+      r.notInSummary,
+      [
+        r.partsIVandV.tax,
+        r.partsIXtoXII.decided,
+        r.partsIXtoXII.partXII.line6f,
+      ],
+    ],
+    [
+      ['50000.00', '51000.00', '51000.00'],
+      ['1950000.00', '1942600.00', '1950000.00'],
+      ['2000000.00', '1993600.00', '2001000.00'],
+      ['4000.00', '6000.00', '834.00', '10834.00'],
+      ['1982766.00', '0.00', '1982766.00', '1993600.00'],
+      'Fair market value at 2025-12-31: 1,950,000.00, as you recorded from the custodian statements.',
+      {
+        paid: '64000.00',
+        approvedNotPaid: '6000.00',
+        words: partXIVWords(c(64000), c(6000)),
+      },
+      NOT_IN_SUMMARY,
+      ['834.00', true, '27676.26'],
+    ],
+    'Part II at book and fair value; Part XIV’s totals; the parts not covered'
+  );
+
+  const csv = (
+    await invokeAgentTool(fyo, 'get_form_990pf_summary', {
+      fiscalYear: '2025',
+      format: 'csv',
+    })
+  ).result as Any;
+  const lines = String(csv.csv).split('\n');
+  const form990 = (
+    await invokeAgentTool(fyo, 'get_form_990_summary', {
+      fiscalYear: '2025',
+      firstTaxYear: '2025',
+    })
+  ).result as Any;
+  let refused: unknown[] = [];
+  try {
+    await invokeAgentTool(fyo, 'get_form_990pf_summary', {
+      fiscalYear: '2024',
+    });
+  } catch (e) {
+    const x = e as AgentToolError;
+    refused = [x.code, x.details?.reason];
+  }
+  t.deepEqual(
+    [
+      lines.slice(0, 3),
+      lines.includes(
+        'I,4,Dividends and interest from securities,b,60000.00,4911 - Dividends and interest from securities'
+      ),
+      [form990.formLinesNote, form990.form990pfSummary],
+      refused,
+    ],
+    [
+      [csvLine([FORM_990PF_PREVIEW_NOTE]), 'key,value', 'fiscalYear,2025'],
+      true,
+      [
+        'These are Form 990 lines, kept for reference. A private foundation files Form 990-PF instead: see the Form 990-PF summary.',
+        { route: '/api/view/form-990pf-summary', fiscalYear: '2025' },
+      ],
+      ['VALIDATION_ERROR', 'FORM_990PF_YEAR_BEFORE_THE_FORM'],
+    ],
+    'the CSV as #94; the Form 990 summary links here; 2024 refused'
+  );
+  t.end();
+});
+
+test('close the companies', async (t) => {
+  for (const fyo of opened) await fyo.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
+});
