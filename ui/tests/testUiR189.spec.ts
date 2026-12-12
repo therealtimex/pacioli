@@ -266,6 +266,41 @@ test('ui r189 1: the withdraw’s words from the figures; the owners in date ord
     [],
     'an invoice before the change’s date isn’t the change’s'
   );
+  t.deepEqual(
+    withdrawPreview(
+      UNIT_101 as Any,
+      [ln('SINV-1008', '2026-07-15', 'Sample Owner A', '300.00')] as Any
+    )?.billed,
+    [],
+    'an invoice after the change’s date to the owner before isn’t the change’s'
+  );
+  t.deepEqual(
+    withdrawPreview(
+      UNIT_101 as Any,
+      [
+        ln('SINV-1009', '2026-10-01', 'Sample Owner B', '300.00'),
+        ln('SINV-1010', '2026-10-05', 'Sample Owner B', '-100.00', 'SINV-1009'),
+        ln('SINV-1011', '2026-10-09', 'Sample Owner B', '-200.00', 'SINV-1009'),
+      ] as Any
+    )?.billed,
+    [],
+    'two credit notes that take an invoice out in full between them'
+  );
+  t.equal(
+    withdrawPreview(
+      {
+        ...UNIT_101,
+        unitOwners: [
+          { party: 'Sample Owner A', fromDate: '2026-01-01' },
+          { party: 'Sample Owner D', fromDate: '2026-04-01' },
+          { party: 'Sample Owner B', fromDate: '2026-07-01' },
+        ],
+      } as Any,
+      []
+    )?.previous,
+    'Sample Owner D',
+    'three owners: the owner after is the one just before the change'
+  );
   for (const lang of LANGS) {
     const tt = T(lang);
     const v = { unit: 'Unit 101', date: '2026-07-01', party: 'Sample Owner B' };
