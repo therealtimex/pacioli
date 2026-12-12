@@ -76,6 +76,36 @@ test('fx111 3: the view knows the left-out rows and counts the entries', async (
     'every row has the page’s words'
   );
   t.equal(v.exchangeEntries, 2);
+  // Product/UX S3-1: the main rows read as r188's subtraction, each
+  // breakdown indented under its own main row.
+  t.deepEqual(
+    v.rows.map((r) => (r.sub ? `  ${r.id}` : r.id)),
+    [
+      'profit',
+      'interestExpense',
+      '  interestAccountsTotal',
+      '  exchangeLosses',
+      'interestIncome',
+      '  interestIncomeAccountsTotal',
+      '  exchangeGains',
+      'netInterest',
+      'depreciation',
+      'base',
+      'cap',
+      'over',
+    ]
+  );
+  const gainsOnly = c.interestCapView({
+    ...s.INTEREST_CAP_FX,
+    rows: s.INTEREST_CAP_FX.rows!.filter(
+      (r) => r.id !== 'interestAccountsTotal' && r.id !== 'exchangeLosses'
+    ),
+  });
+  t.deepEqual(
+    gainsOnly.rows.filter((r) => r.sub).map((r) => r.id),
+    ['interestIncomeAccountsTotal', 'exchangeGains'],
+    'one side only: its breakdown alone'
+  );
   t.equal(c.interestCapView(s.INTEREST_CAP_OVER).exchangeEntries, 0);
   t.end();
 });

@@ -534,6 +534,7 @@ for (const lang of LANGS) {
     const session = asOwner(lang);
     const m = words(lang);
     const s = await import('../gallery/sample/citReturn');
+    const c = await import('../src/lib/citReturn');
     const { amt } = await import('../src/lib/format');
     for (const [cap, name] of [
       [s.INTEREST_CAP_OVER, 'over'],
@@ -568,9 +569,10 @@ for (const lang of LANGS) {
         const rows = allNodes(page.one('cit-return-cap-rows')!).filter(
           (n) => n.tag === 'tr'
         );
+        // Task fx111 (Product/UX S3-1): a breakdown follows its main row.
         t.deepEqual(
           rows.map((r) => r.props['data-row']),
-          cap.rows!.map((r) => r.id),
+          c.interestCapView(cap).rows.map((r) => r.id),
           `${name}: every row`
         );
         for (const r of rows) {
@@ -786,11 +788,11 @@ test('ui r188 4e: one account points the owner to the accountant, never to the a
     en['citReturn.interest.singleInterestAccounts'],
     // Task fx111: Pacioli now leaves out its own exchange differences; the
     // accountant is asked only about what's entered by hand.
-    '{code} has no sub-accounts. Pacioli leaves out the exchange losses it posted itself, on payments and revaluations. Everything else on it counts, exchange losses entered by hand too: if some of that isn’t loan interest, ask your accountant for the loan interest alone.'
+    '{code} has no sub-accounts. Pacioli leaves out the exchange losses it posted itself, on payments, transfers and revaluations. Everything else on it counts, exchange losses entered by hand too: if some of that isn’t loan interest, ask your accountant for the loan interest alone.'
   );
   t.equal(
     en['citReturn.interest.singleInterestIncomeAccounts'],
-    '{code} has no sub-accounts. Pacioli leaves out the exchange gains it posted itself, on payments and revaluations. Everything else on it counts, dividends and exchange gains entered by hand too: if some of that isn’t interest, ask your accountant for the interest alone.'
+    '{code} has no sub-accounts. Pacioli leaves out the exchange gains it posted itself, on payments, transfers and revaluations. Everything else on it counts, dividends and exchange gains entered by hand too: if some of that isn’t interest, ask your accountant for the interest alone.'
   );
   t.end();
 });

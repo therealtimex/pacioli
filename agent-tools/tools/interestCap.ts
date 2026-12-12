@@ -52,7 +52,7 @@ export const INTEREST_CAP_HELP =
 export const INTEREST_CAP_TICK =
   'Tick the accounts that hold loan interest above to see the cap.';
 export const exchangeLeftOutNote = (entries: number) =>
-  `Exchange differences Pacioli posted on payments and revaluations (${entries} ${
+  `Exchange differences Pacioli posted on payments, transfers and revaluations (${entries} ${
     entries === 1 ? 'entry' : 'entries'
   }) are left out: they aren't interest. One on a foreign-currency loan may count as interest: ask your accountant.`;
 

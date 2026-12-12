@@ -314,8 +314,17 @@ const capRowLabel = (r: { key: string | null; label: string }) =>
       >
         <table class="tbl tbl-statement" data-test="cit-return-cap-rows">
           <tbody>
-            <tr v-for="r in cap.rows" :key="r.id" :data-row="r.id">
-              <th scope="row" class="th-row font-normal">
+            <tr
+              v-for="r in cap.rows"
+              :key="r.id"
+              :data-row="r.id"
+              :data-sub="r.sub ? 'true' : undefined"
+            >
+              <th
+                scope="row"
+                class="th-row font-normal"
+                :class="r.sub ? 'pl-4 text-xs text-text-muted' : ''"
+              >
                 {{ capRowLabel(r)
                 }}<span
                   v-if="r.accounts?.length"
@@ -331,7 +340,11 @@ const capRowLabel = (r: { key: string | null; label: string }) =>
                   >{{ t('citReturn.cap.incomeNone') }}</span
                 >
               </th>
-              <td class="num whitespace-nowrap" data-test="value">
+              <td
+                class="num whitespace-nowrap"
+                :class="r.sub ? 'text-xs text-text-muted' : ''"
+                data-test="value"
+              >
                 {{ money(r.value) }}
               </td>
             </tr>

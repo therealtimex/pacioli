@@ -307,7 +307,7 @@ test('realised and revaluation differences are left out, and shown', async (t) =
     'the entries left out: the posted payment and the revaluation only'
   );
   t.ok(
-    /^Exchange differences Pacioli posted on payments and revaluations \(2 entries\) are left out: they aren't interest\./.test(
+    /^Exchange differences Pacioli posted on payments, transfers and revaluations \(2 entries\) are left out: they aren't interest\./.test(
       String(out.interestCap.exchangeNote)
     ),
     String(out.interestCap.exchangeNote)

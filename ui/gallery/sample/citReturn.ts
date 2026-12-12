@@ -587,5 +587,5 @@ export const INTEREST_CAP_FX: CitReturnInterestCap = {
     entries: ['JV-0012', 'JV-0031'],
   },
   exchangeNote:
-    'Exchange differences Pacioli posted on payments and revaluations (2 entries) are left out: …',
+    'Exchange differences Pacioli posted on payments, transfers and revaluations (2 entries) are left out: …',
 };
