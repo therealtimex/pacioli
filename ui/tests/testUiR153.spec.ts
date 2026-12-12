@@ -22,7 +22,7 @@ import * as focusHeading from '../src/lib/focusHeading';
 import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { amt } from '../src/lib/format';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -34,7 +34,7 @@ const pages = path.resolve(__dirname, '../src/pages');
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
 async function until(ok: () => boolean) {
-  for (let i = 0; i < 60 && !ok(); i++) await settle(2);
+  await waitFor(() => ok());
 }
 
 let sharedSession: typeof import('../src/lib/session') | null = null;
@@ -939,8 +939,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       const { api } = fakeApi({ approval: () => row });
       const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
       try {
-        for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
-          await settle(2);
+        await waitFor(() => m.byTest('closing-stale').length > 0);
         const box = m.one('closing-stale');
         const approved = status === 'approved';
         t.equal(
@@ -995,8 +994,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     const { api } = fakeApi({ approval: () => plain });
     const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
     try {
-      for (let i = 0; i < 20 && !m.byTest('approving-posts').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('approving-posts').length > 0);
       t.equal(
         flatText(m.one('approving-posts')),
         T('doc.post'),
@@ -1077,8 +1075,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       const { api } = fakeApi({ batch: () => row });
       const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
       try {
-        for (let i = 0; i < 20 && !m.byTest('closes-stale').length; i++)
-          await settle(2);
+        await waitFor(() => m.byTest('closes-stale').length > 0);
         const box = m.one('closes-stale');
         t.ok(
           flatText(box).startsWith(T('batch.closesStale', { count: 1 })) &&
@@ -1580,8 +1577,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       const { api } = fakeApi({ approval: () => row });
       const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
       try {
-        for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
-          await settle(2);
+        await waitFor(() => m.byTest('closing-stale').length > 0);
         const box = m.one('closing-stale');
         const reason = allNodes(box!).find(
           (n) => n.props['data-test'] === 'closing-reason'
@@ -1650,8 +1646,7 @@ for (const lang of ['vi', 'pl'] as Lang[]) {
     const { api } = fakeApi({ batch: () => row });
     const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
     try {
-      for (let i = 0; i < 20 && !m.byTest('closes-stale').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('closes-stale').length > 0);
       const reasons = m.byTest('closing-reason');
       t.deepEqual(
         reasons.map((n) => [
@@ -1832,8 +1827,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     const { session } = await import('../src/lib/session');
     const { vnCloseWords } = await import('../src/lib/vnClose');
     try {
-      for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('closing-stale').length > 0);
       session.lang = lang;
       const box = m.one('closing-stale');
       const reason =
@@ -1897,8 +1891,7 @@ for (const lang of ['vi', 'pl'] as Lang[]) {
     const { api } = fakeApi({ approval: () => row });
     const m = await mount('ApprovalDetail.vue', 'APR-0004', api, lang);
     try {
-      for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('closing-stale').length > 0);
       t.deepEqual(
         [
           m.byTest('close-unit-link').length,
@@ -2112,8 +2105,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       });
       const { api } = fakeApi({ approval: () => row });
       const m = await mount('ApprovalDetail.vue', 'APR-0004', api, lang);
-      for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
-        await settle(2);
+      await waitFor(() => m.byTest('closing-stale').length > 0);
       const before = session.lang;
       session.lang = lang;
       const reason =
@@ -2202,8 +2194,7 @@ test('ui r171: a pending year start naming its out-of-date result: r170’s “c
   });
   const { api } = fakeApi({ approval: () => row });
   const m = await mount('ApprovalDetail.vue', 'APR-0004', api, 'en');
-  for (let i = 0; i < 20 && !m.byTest('closing-stale').length; i++)
-    await settle(2);
+  await waitFor(() => m.byTest('closing-stale').length > 0);
   const text = flatText(m.one('closing-stale'));
   const out = [
     m.one('closing-stale').props['data-when'] === 'approved',
@@ -2257,8 +2248,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       const { api } = fakeApi({ batch: () => row });
       const m = await mount('BatchDetail.vue', 'APB-0201', api, lang);
       try {
-        for (let i = 0; i < 20 && !m.byTest('closes-stale').length; i++)
-          await settle(2);
+        await waitFor(() => m.byTest('closes-stale').length > 0);
         const way = flatText(m.one('closes-stale-way-out'));
         const links = m.byTest('close-unit-link');
         t.deepEqual(
@@ -2327,8 +2317,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       const { api } = fakeApi({ approval: () => row });
       const m = await mount('ApprovalDetail.vue', 'APR-0301', api, lang);
       try {
-        for (let i = 0; i < 20 && !m.byTest('approve').length; i++)
-          await settle(2);
+        await waitFor(() => m.byTest('approve').length > 0);
         const card = m.one('fund-transfer-card');
         if (!fundTransfer) {
           t.notOk(card, `${what}: no card`);
