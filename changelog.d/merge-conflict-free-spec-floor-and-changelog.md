@@ -1,2 +1,0 @@
-### Changed
-- **Two changes no longer collide on the spec floor or the CHANGELOG** (task ci1). The full test run's floor is now every spec file git tracks, so a pattern that silently matches fewer files is still stopped, naming them, and adding a spec edits nothing in `scripts/test.sh`. Changelog entries are now one file per change in `changelog.d/`; at a release, `scripts/changelog-release.mjs <version> <date>` gathers them into the new section and removes the files.

@@ -50,6 +50,9 @@ import { InferShape, s, writeFields } from '../spec';
 import { ToolContext, WriteTool } from '../types';
 import { investmentValuesOf, listWords } from './investmentValues';
 import { createDraftJournalEntryTool } from './journal';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { remarkAmount, remarkDate, remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const UNREALIZED_GAINS = '4950';
 export const REALIZED_GAINS = '4941';
@@ -358,13 +361,16 @@ export async function fairValuePlan(
       }. ${NOTHING_DRAFTED}`,
     };
   }
-  const unposted = (await entriesOn(fyo, invest)).filter(
+  // verdict-v1 S4-1: a draft on a 1490 leaf alone (a hand-made entry) too;
+  // an adjustment (1490 with 4950) was refused above as waiting.
+  const watched = [...invest, ...fvaLeaves];
+  const unposted = (await entriesOn(fyo, watched)).filter(
     (e) => !e.submitted && e.date <= asOf
   );
   if (unposted.length) {
     const names = unposted.map((e) => e.entry);
     const touched = [...new Set(unposted.flatMap((e) => [...e.accounts]))]
-      .filter((a) => invest.includes(a))
+      .filter((a) => watched.includes(a))
       .sort();
     const one = unposted.length === 1;
     return {
@@ -509,7 +515,16 @@ export const draftFairValueAdjustmentTool: WriteTool = {
         reason: args.reason,
         date: plan.asOf,
         entryType: 'Journal Entry',
-        userRemark: remarkOf(plan.asOf, plan.recorded!),
+        // Task lr1: the remark in the company's language; en1: and its
+        // English copy.
+        ...remarkPair(ctx.fyo, (language) =>
+          language === 'en'
+            ? remarkOf(plan.asOf, plan.recorded!)
+            : REMARK_WORDS.fairValue[language](
+                remarkDate(language, plan.asOf),
+                remarkAmount(language, plan.recorded!, companyCurrency(ctx.fyo))
+              )
+        ),
         lines: plan.lines,
       },
       call

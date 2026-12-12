@@ -1015,8 +1015,10 @@ test('ui r186 6: Units is in the nav for an association only; a viewer may open 
   const navFor = async (pack: string | null) => {
     asOwner('en', pack);
     // On a page of the Lists group, where Units is (the group open).
-    const n = await mountPage(path.join(components, 'NavBar.vue'), {
-      route: '/dimensions',
+    const n = await mountPage(path.join(components, 'SectionPage.vue'), {
+      // G3 S6: Lists' links are on its own page.
+      route: '/lists',
+      props: { section: 'nav.lists' },
       mocks: mocksWith(() => ({})),
     });
     try {

@@ -6,13 +6,13 @@
  * only if it never ran and `stored version <= patch version`). Pacioli's
  * release version is `pacioliVersion`. See docs/versioning.md.
  *
- * 1. The versions: internal 0.37.0, Pacioli 0.4.17, the Local App manifest
+ * 1. The versions: internal 0.37.0, Pacioli 0.4.18, the Local App manifest
  *    matches, and every Pacioli patch is versioned at or above the internal
  *    version (so no file at 0.37.0 can skip it).
  * 2. A company file made by this code (the same code path and version as
  *    master) is closed and opened again: no patch runs, the stored version
  *    stays 0.37.0, PatchRun is unchanged, and both health routes report
- *    Pacioli 0.4.17.
+ *    Pacioli 0.4.18.
  * 3. A file at 0.37.0 that lacks a patch versioned 0.37.0 runs it on open,
  *    once.
  *
@@ -32,7 +32,7 @@ import packageJson from '../../package.json';
 import manifest from '../../rtx-manifest.json';
 
 const INTERNAL_VERSION = '0.37.0';
-const PACIOLI_VERSION = '0.4.17';
+const PACIOLI_VERSION = '0.4.18';
 
 /** Patches that came with Frappe Books; they keep their own versions. */
 const FRAPPE_PATCHES = new Set([
@@ -94,13 +94,13 @@ async function getJson(url: string) {
   };
 }
 
-test('version: internal 0.37.0, Pacioli 0.4.17', (t) => {
+test('version: internal 0.37.0, Pacioli 0.4.18', (t) => {
   t.equal(
     packageJson.version,
     INTERNAL_VERSION,
     'package.json version stays 0.37.0: it decides which patches run (docs/versioning.md)'
   );
-  t.equal(packageJson.pacioliVersion, PACIOLI_VERSION, 'pacioliVersion 0.4.17');
+  t.equal(packageJson.pacioliVersion, PACIOLI_VERSION, 'pacioliVersion 0.4.18');
   t.equal(
     manifest.version,
     packageJson.pacioliVersion,
@@ -137,7 +137,7 @@ test('version: a new company file, then reopened: no patch runs', async (t) => {
   t.equal(
     running.core.pacioliVersion,
     PACIOLI_VERSION,
-    'core reports Pacioli 0.4.17'
+    'core reports Pacioli 0.4.18'
   );
   t.equal(
     running.core.appVersion,
@@ -168,13 +168,13 @@ test('version: a new company file, then reopened: no patch runs', async (t) => {
   t.equal(
     local.body.version,
     PACIOLI_VERSION,
-    '/api/health version is Pacioli 0.4.17'
+    '/api/health version is Pacioli 0.4.18'
   );
   const health = await getJson(`${running.url}/health`);
   t.equal(
     health.body.pacioliVersion,
     PACIOLI_VERSION,
-    '/health pacioliVersion 0.4.17'
+    '/health pacioliVersion 0.4.18'
   );
   t.equal(
     health.body.appVersion,

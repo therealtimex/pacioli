@@ -9,7 +9,7 @@ export default defineEntry({
   group: 'Shell',
   source: 'MenuDrawer.vue',
   about:
-    'Below 1024 px, Menu opens the sidebar’s list as a modal panel from the left (#71): focus starts on the current page; Escape, Close or the backdrop close it.',
+    'Below 1024 px, Menu opens the sidebar’s list as a modal panel from the left (#71): focus starts on the current page, or on its section (Reports or Lists) on a page they list; Escape, Close or the backdrop close it.',
   states: [
     {
       id: 'open',
@@ -18,6 +18,17 @@ export default defineEntry({
       alone: true,
       focus: '[aria-current="page"]',
       render: () => as(SIGNED_IN.owner, () => h(MenuDrawer, { open: true })),
+    },
+    {
+      id: 'on-a-report',
+      kind: 'other',
+      label: 'Open on a report: focus on Reports, with nothing under it',
+      alone: true,
+      focus: '[aria-current]',
+      render: () =>
+        as({ ...SIGNED_IN.owner, route: '/pl' }, () =>
+          h(MenuDrawer, { open: true })
+        ),
     },
     {
       id: 'focus',

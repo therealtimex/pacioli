@@ -1173,10 +1173,13 @@ test('ui r144 2f: Reports → Vietnam: the CIT return, for a Vietnamese company;
     fs.existsSync(path.resolve(src, '../gallery/entries/CitReturnSheet.ts')),
     'a gallery entry'
   );
+  // Task fx111: a plural word counts by its base (the forms each language
+  // needs are testApprovalUi's check: vi has only "other").
+  const base = (k: string) => k.replace(/\.(zero|one|two|few|many|other)$/, '');
   for (const lang of LANGS) {
-    const w = words(lang);
+    const w = new Set(Object.keys(words(lang)).map(base));
     const missing = Object.keys(words('en')).filter(
-      (k) => /^(citReturn\.|nav\.citReturn)/.test(k) && !(k in w)
+      (k) => /^(citReturn\.|nav\.citReturn)/.test(k) && !w.has(base(k))
     );
     t.deepEqual(missing, [], `${lang}: every 03/TNDN word`);
   }

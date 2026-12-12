@@ -243,7 +243,7 @@ const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 const fromMoney = (m: Money | undefined | null) =>
   m ? parseUnits(m.toString()) ?? ZERO : ZERO;
 
-const gstF5Input = s.object({
+export const gstF5Input = s.object({
   period: s.optional(
     s.string({
       max: 7,
@@ -258,7 +258,7 @@ const gstF5Input = s.object({
     s.date('The period’s last day (inclusive), with fromDate.')
   ),
 });
-type GstF5Args = InferShape<typeof gstF5Input.shape>;
+export type GstF5Args = InferShape<typeof gstF5Input.shape>;
 
 function refuse(reason: string, message: string, field: string) {
   return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
@@ -269,7 +269,7 @@ function refuse(reason: string, message: string, field: string) {
 }
 
 /** The period: exactly one of `period` or `fromDate` and `toDate`. */
-function periodOf(args: GstF5Args): {
+export function periodOf(args: GstF5Args): {
   fromDate: string;
   toDate: string;
   field: string;
@@ -301,7 +301,7 @@ function periodOf(args: GstF5Args): {
   return { fromDate: args.fromDate, toDate: args.toDate, field: 'fromDate' };
 }
 
-interface Part {
+export interface Part {
   key: string;
   code: string | null;
   base: Units;
@@ -311,14 +311,14 @@ interface Part {
 /** Whether a line's invoice is posted (in the boxes) or a draft (never). */
 export type GstF5LineStatus = 'draft' | 'posted';
 
-interface InvoiceRecord {
+export interface InvoiceRecord {
   name: string;
   date: string;
   party?: string | null;
   exchangeRate?: number | null;
 }
 
-interface LineIssue {
+export interface LineIssue {
   code: 'LINE_WITHOUT_GST_CODE' | 'LINE_NOT_SG_GST_CODE';
   schemaName: string;
   name: string;
@@ -332,7 +332,7 @@ interface LineIssue {
   message: string;
 }
 
-interface InvoiceParts {
+export interface InvoiceParts {
   schemaName: string;
   name: string;
   date: string;
@@ -352,7 +352,7 @@ interface InvoiceParts {
   loyalty: { points: number; value: Units | null } | null;
 }
 
-interface ScannedLine {
+export interface ScannedLine {
   /** 1-based. */
   line: number;
   item: string | null;
@@ -368,7 +368,7 @@ interface ScannedLine {
  * computed on (excluding GST, a line discount before tax taken off) and
  * that GST on `account`.
  */
-async function scanLines(
+export async function scanLines(
   invoice: Invoice,
   side: SgGstSide,
   account: string,
@@ -476,7 +476,7 @@ function lineIssue(
  * refuse otherwise), so a posted invoice is read with discounting on,
  * through a view: the invoice itself, and the setting, are unchanged.
  */
-function asPosted(invoice: Invoice): Invoice {
+export function asPosted(invoice: Invoice): Invoice {
   return Object.create(invoice, {
     enableDiscounting: { get: () => true },
   }) as Invoice;
@@ -671,7 +671,7 @@ async function recordsOf(
  * part. Drafts dated in the period are read only for their lines without
  * a code: they never count in the boxes.
  */
-async function invoicesOf(
+export async function invoicesOf(
   fyo: Fyo,
   side: SgGstSide,
   fromDate: string,

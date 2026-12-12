@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: a cooperative's indivisible assets and fund** ([#113](https://github.com/therealtimex/pacioli/issues/113) C3, task c113; Product/UX W5 and PRODUCTUX-1). A cooperative's fixed asset can be marked Indivisible, with where it came from (Law on Cooperatives 2023, Art. 88). An entry that would divide the indivisible fund or an indivisible asset among members, including one who has left, is refused. Drafting the disposal of an indivisible asset gives the agent a check to show the approver: the General Meeting must agree first, and where this draft puts the proceeds. A new read lists the indivisible assets by where they came from, with each indivisible fund's balance (a preview).

@@ -948,6 +948,24 @@ export default language({
     'gl.previous': 'Trang trước',
     'gl.next': 'Trang sau',
     'gl.shown': 'Dòng {first} đến {last} trên {count}',
+    'filters.toggle': 'Bộ lọc',
+    'filters.set.other': 'Đã đặt {count} bộ lọc',
+    'pager.label': 'Phân trang',
+    'pager.range': '{first}–{last} trên {total}',
+    'pager.shown': 'Hiển thị {first}–{last}',
+    'state.loaded': 'Đã tải xong',
+    'state.failed': 'Không tải được. Không có gì bị thay đổi.',
+    'settingsRow.change': 'Thay đổi',
+    'settingsRow.changeLabel': 'Thay đổi {label}',
+    'settingsRow.save': 'Lưu',
+    'settingsRow.cancel': 'Hủy',
+    'settingsRow.saved': 'Đã lưu.',
+    'settingsRow.notSaved': 'Chưa lưu',
+    'settingsRow.busy': 'Hãy lưu hoặc hủy thay đổi này trước.',
+    'settingsRow.agent': 'Do agent của bạn đặt',
+    'settingsRow.fixed': 'Cố định',
+    'settingsRow.open': 'Mở',
+    'settingsRow.openLabel': 'Mở {label}',
     'nav.bank': 'Ngân hàng',
     'nav.vat': 'Bảng kê VAT',
     'nav.activity': 'Hoạt động của agent',
@@ -2616,6 +2634,8 @@ export default language({
     'citQuarters.issue.needsDeadline': 'Mức 80% ({required}) chỉ đạt được nhờ {after} nộp sau 31/12. Các khoản đó chỉ được tính nếu nộp trước hạn của quý 4, là hạn chưa được xác nhận: kế toán xác nhận.',
     'citQuarters.issue.CIT_Q1_MAY_INCLUDE_PRIOR_YEAR': 'Số trích lập quý 1 có thể gồm thuế năm trước: nếu có, hãy nhập ở trên để không tính vào 80%.',
     'citQuarters.issue.LEDGER_DIFFERS': 'Một số bút toán trên 3334 không phải trích lập cũng không phải nộp thuế: các quý loại chúng ra.',
+    'citQuarters.issue.exemptionCheck': 'Sổ sách không có doanh thu hay kết quả kinh doanh nào của năm {prior}. Nếu công ty thành lập trong năm {year}, điểm c Điều 2 Nghị định 141/2026 xét theo doanh thu dự kiến: không quá 1 tỷ đồng trong năm thì được miễn thuế TNDN, trừ khi là công ty con hoặc công ty liên kết của doanh nghiệp không đủ điều kiện. Số thuế ở đây không thay đổi.',
+    'citQuarters.issue.mayBeExempt': 'Tổng doanh thu năm {prior} trên sổ sách là {total}, không quá 1 tỷ đồng: theo Điều 2 Nghị định 141/2026, thu nhập năm {year} của công ty có thể được miễn thuế TNDN, trừ khi là công ty con hoặc công ty liên kết của doanh nghiệp không đủ điều kiện (chỉ bạn biết điều này). Số thuế ở đây không thay đổi: hãy xác nhận với kế toán.',
     'citReturn.title': 'Tờ khai quyết toán thuế TNDN (03/TNDN)',
     'citReturn.period': 'Từ {from} đến {to}, đơn vị {currency}.',
     'citReturn.notOver': 'Năm chưa kết thúc: đây là số liệu sổ sách đến nay.',
@@ -2666,8 +2686,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Đánh dấu các tài khoản chi phí tài chính (635) ghi lãi tiền vay. Tài khoản bao gồm cả các tài khoản con.',
     'citReturn.interest.interestIncomeAccounts': 'Tài khoản ghi lãi tiền gửi và lãi cho vay',
     'citReturn.interest.interestIncomeAccountsHelp': 'Đánh dấu các tài khoản doanh thu hoạt động tài chính (515) ghi lãi tiền gửi và lãi cho vay: khoản này được trừ vào chi phí lãi vay. Không chọn lãi tỷ giá và cổ tức. Không đánh dấu tài khoản nào thì không trừ gì.',
-    'citReturn.interest.singleInterestAccounts': '{code} không có tài khoản con nên toàn bộ số phát sinh đều được tính, kể cả lỗ tỷ giá. Nếu một phần trong đó không phải lãi vay thì chi phí lãi vay ở phần giới hạn bên dưới đang cao hơn thực tế: hãy hỏi kế toán của bạn số lãi vay riêng.',
-    'citReturn.interest.singleInterestIncomeAccounts': '{code} không có tài khoản con nên toàn bộ số phát sinh đều được tính, kể cả lãi tỷ giá và cổ tức. Nếu một phần trong đó không phải lãi tiền gửi hay lãi cho vay thì số được trừ ở phần giới hạn bên dưới đang cao hơn thực tế: hãy hỏi kế toán của bạn số lãi này riêng.',
+    'citReturn.interest.singleInterestAccounts': '{code} không có tài khoản con. Pacioli tự loại ra phần lỗ tỷ giá do chính Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại. Mọi số phát sinh khác trên tài khoản này đều được tính, kể cả lỗ tỷ giá nhập tay: nếu một phần trong đó không phải lãi vay, hãy hỏi kế toán của bạn số lãi vay riêng.',
+    'citReturn.interest.singleInterestIncomeAccounts': '{code} không có tài khoản con. Pacioli tự loại ra phần lãi tỷ giá do chính Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại. Mọi số phát sinh khác trên tài khoản này đều được tính, kể cả cổ tức và lãi tỷ giá nhập tay: nếu một phần trong đó không phải lãi tiền gửi hay lãi cho vay, hãy hỏi kế toán của bạn số lãi này riêng.',
     'citReturn.interest.noAccountInterestAccounts': 'Hệ thống tài khoản không có tài khoản 635, nên không có chi phí lãi vay để giới hạn.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'Hệ thống tài khoản không có tài khoản 515, nên không có khoản nào được trừ vào chi phí lãi vay.',
     'citReturn.priorYearHelp': 'Số thuế quyết toán còn thiếu của năm trước, hạch toán vào 3334 trong quý 1: không tính vào [G2]. Để trống nếu không có.',
@@ -2707,6 +2727,10 @@ export default language({
     'citReturn.cap.help': 'Không áp dụng cho tổ chức tín dụng, doanh nghiệp bảo hiểm, và các khoản vay ODA, vay ưu đãi của Chính phủ.',
     'citReturn.cap.prompt': 'Đánh dấu các tài khoản ghi chi phí lãi vay ở trên để xem mức trần.',
     'citReturn.cap.row.profit': 'Lợi nhuận thuần từ hoạt động kinh doanh',
+    'citReturn.cap.row.interestAccountsTotal': 'Trên các tài khoản 635 đã chọn',
+    'citReturn.cap.row.exchangeLosses': 'trừ lỗ tỷ giá do Pacioli ghi sổ',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'Trên các tài khoản 515 đã chọn',
+    'citReturn.cap.row.exchangeGains': 'trừ lãi tỷ giá do Pacioli ghi sổ',
     'citReturn.cap.row.interestExpense': 'Chi phí lãi vay',
     'citReturn.cap.row.interestIncome': 'trừ lãi tiền gửi và lãi cho vay',
     'citReturn.cap.row.netInterest': 'Chi phí lãi vay thuần',
@@ -2718,6 +2742,7 @@ export default language({
     'citReturn.cap.over': 'Theo quy định, {over} vượt mức trần không được trừ trong năm nay và được chuyển sang các kỳ sau, liên tục không quá 5 năm. Tờ khai ở trên vẫn đang trừ khoản này: ghi vào chỉ tiêu nào trên 03/TNDN là do kế toán của bạn quyết định.',
     'citReturn.cap.baseZero': 'Cơ sở bằng 0 hoặc âm nên mức trần bằng 0. Hãy hỏi kế toán của bạn về cách áp dụng khoản 3 Điều 16.',
     'citReturn.cap.within': 'Chi phí lãi vay thuần năm nay nằm trong mức trần.',
+    'citReturn.cap.exchangeLeftOut.other': 'Chênh lệch tỷ giá do Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại ({count} bút toán: {list}) được loại ra vì không phải tiền lãi. Riêng chênh lệch tỷ giá của khoản vay bằng ngoại tệ có thể được tính là lãi vay: hãy hỏi kế toán của bạn.',
     'citReturn.refused.formNotVerified': 'Năm {year} trước năm 2026: quyết toán năm đó dùng mẫu cũ mà Pacioli chưa đối chiếu, nên ở đây không có 03/TNDN cho năm đó.',
     'citReturn.chooseYear': 'Chọn một năm từ {first}',
     'citReturn.refused.calendarYearOnly': 'Năm tài chính của công ty không bắt đầu từ ngày 1 tháng 1: 03/TNDN ở đây chỉ đọc theo năm dương lịch.',
@@ -3119,6 +3144,14 @@ export default language({
     'close.ready':
       'Sẵn sàng khóa {from} – {to}: không còn gì dở dang, bảng cân đối số phát sinh cân.',
     'close.notReady': 'Chưa sẵn sàng khóa {from} – {to}. Còn dở dang: {count}.',
+    // v121 (issue 124): what the period's statements leave out, apart from ready.
+    'close.leftOut.higher':
+      '{form} không tính tài khoản {account}, {amount} trong kỳ, nên lợi nhuận cao hơn {amount} so với doanh thu trừ chi phí trên sổ, và không khớp với vốn chủ sở hữu trên {position}. Hãy phân bổ hoặc kết chuyển tài khoản {account} trước khi dựa vào số lợi nhuận.',
+    'close.leftOut.lower':
+      '{form} không tính tài khoản {account}, {amount} trong kỳ, nên lợi nhuận thấp hơn {amount} so với doanh thu trừ chi phí trên sổ, và không khớp với vốn chủ sở hữu trên {position}. Hãy phân bổ hoặc kết chuyển tài khoản {account} trước khi dựa vào số lợi nhuận.',
+    'close.leftOut.position':
+      '{form} không tính tài khoản {account}, số dư {amount} tại ngày {date}, nên các chỉ tiêu tổng không bao gồm số này. Hãy kết chuyển hoặc xử lý số dư trước khi dựa vào báo cáo.',
+    'close.leftOut.unread': 'Không đọc được {form} cho kỳ này: {message}',
     'close.item.drafts': 'Chứng từ nháp chưa ghi sổ: {count}',
     'close.item.drafts.ok': 'Không còn chứng từ nháp chưa ghi sổ.',
     'close.item.approvals': 'Yêu cầu duyệt chưa xong: {count}',
@@ -3369,6 +3402,8 @@ export default language({
     'forms.interim.period.H1': "6 tháng đầu năm",
     'forms.interim.choosePeriod': "{form} là báo cáo giữa niên độ, lập cho một quý của năm tài chính (kể cả quý IV) hoặc 6 tháng đầu năm. Hãy chọn một kỳ ở trên.",
     'forms.interim.reads': "Báo cáo giữa niên độ cho {period}: {from} – {to}.",
+    // v121 (issue 121): an opening inside the quarter that brings in the year's income and expense as one sum.
+    'forms.interim.indeterminate': "Sổ sách bắt đầu ngày {date} bằng một bút toán số dư đầu kỳ đưa vào doanh thu và chi phí của năm đến ngày đó thành một số tổng, nên Pacioli không biết phần nào thuộc {period}. Số liệu kỳ này của các tài khoản đó, và các chỉ tiêu tính từ chúng, được để trống (—) thay vì hiển thị sai; số lũy kế từ đầu năm vẫn đầy đủ. Để có số liệu này, hãy tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ {entries} ngày {date}: đưa phần đến hết quý trước vào bút toán số dư đầu kỳ ngày {from}, và phần còn lại vào các bút toán ghi ngày trong {period}.",
     // core2 r136 (Product/UX r135 S4): the period mid-sentence.
     'forms.interim.periodIn.Q1': 'quý I',
     'forms.interim.periodIn.Q2': 'quý II',
@@ -3520,6 +3555,37 @@ export default language({
       'Chưa in: chứng từ có ký tự mà phông chữ sẵn có không hiển thị được ({characters}). Thêm phông {font} vào thư mục {folder} rồi in lại. Không bao giờ tạo PDF có ô trống.',
     'print.failed': 'Chưa in: {message}',
     'print.bad': 'Chưa in: tệp nhận được không phải PDF hoàn chỉnh. Thử lại.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Trước khi gửi: Tax Invoice này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.leadCredit':
+      'Trước khi gửi: hóa đơn điều chỉnh giảm này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.companyAddress':
+      'Địa chỉ của công ty. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+    'print.sgLacks.partyAddress':
+      'Địa chỉ của khách hàng ({party}). Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'print.sgLacks.partyAddressFixed':
+      'Địa chỉ của khách hàng ({party}). Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'Địa chỉ của công ty. Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'Địa chỉ của khách hàng ({party}). Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'print.sgLacks.uncodedPosted.other':
+      'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'print.sgLacks.uncodedDraft.other':
+      'Mã GST ở dòng {lines}: hãy gán mã trước khi ghi sổ hóa đơn.',
+    'print.sgLacks.reason':
+      'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST tính trên giá sau chiết khấu. Hóa đơn này được lưu trước khi Pacioli kiểm tra điều này, và GST đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST tính trên giá sau chiết khấu. Hóa đơn được điều chỉnh giảm ở đây được lưu trước khi Pacioli kiểm tra điều này, và GST của nó đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
@@ -5039,6 +5105,73 @@ export default language({
     'nav.group.trading': 'Kinh doanh',
     'nav.group.books': 'Sổ sách',
     'nav.group.manage': 'Quản lý',
+    // G3 S6 (D3): Reports' and Lists' own pages: intros, headings, one line per link.
+    'reports.intro':
+      'Báo cáo tài chính, sổ sách, tờ khai thuế và biểu mẫu, mỗi loại một trang riêng.',
+    'lists.intro':
+      'Bảng giá, liên hệ, mẫu thuế và các danh mục khác mà chứng từ của bạn dùng.',
+    'nav.part.statements': 'Báo cáo tài chính',
+    'nav.part.ledgers': 'Sổ sách',
+    'nav.part.tax': 'Tờ khai thuế và biểu mẫu',
+    'nav.part.planning': 'Kế hoạch',
+    'nav.part.giving': 'Quyên góp và tài trợ',
+    'nav.part.people': 'Khách hàng và nhà cung cấp',
+    'nav.part.selling': 'Bán hàng',
+    'nav.part.accounts': 'Tài khoản và thuế',
+    'nav.part.association': 'Hiệp hội',
+    'nav.part.cooperative': 'Hợp tác xã',
+    'nav.part.imports': 'Nhập dữ liệu',
+    'nav.about.household': 'Thu, chi và thuế trong năm của hộ kinh doanh.',
+    'nav.about.profitAndLoss': 'Doanh thu, chi phí và lợi nhuận trong kỳ.',
+    'nav.about.balanceSheet':
+      'Tài sản và nợ phải trả của công ty tại một ngày.',
+    'nav.about.cashFlow': 'Tiền đến từ đâu và đi về đâu.',
+    'nav.about.changesInEquity': 'Vốn chủ sở hữu thay đổi thế nào trong kỳ.',
+    'nav.about.trialBalance': 'Số dư từng tài khoản, bên Nợ cạnh bên Có.',
+    'nav.about.generalLedger': 'Mọi bút toán, theo tài khoản và ngày.',
+    'nav.about.accountingBooks': 'Các sổ kế toán theo quy định phải mở.',
+    'nav.about.statutoryForms':
+      'Các mẫu báo cáo theo quy định, lập từ sổ sách.',
+    'nav.about.vat': 'Hàng bán và hàng mua cùng thuế GTGT, theo hóa đơn.',
+    'nav.about.vatReturn': 'Tờ khai thuế GTGT mẫu 01/GTGT, lập từ sổ sách.',
+    'nav.about.gstF5': 'Tờ khai GST của Singapore, lập từ sổ sách.',
+    'nav.about.pitReturn': 'Thuế thu nhập cá nhân đã khấu trừ.',
+    'nav.about.citQuarters': 'Thuế TNDN tạm nộp theo từng quý.',
+    'nav.about.citReturn': 'Tờ khai quyết toán thuế TNDN năm.',
+    'nav.about.scheduleC':
+      'Lãi hoặc lỗ của chủ doanh nghiệp tư nhân (Mẫu 1040).',
+    'nav.about.form1120': 'Tờ khai thuế thu nhập của công ty C.',
+    'nav.about.form1120s': 'Tờ khai thuế thu nhập của công ty S.',
+    'nav.about.form1065': 'Tờ khai thu nhập của công ty hợp danh.',
+    'nav.about.gst': 'Hóa đơn theo loại GST, kèm số thuế.',
+    'nav.about.payrollTaxes': 'Thuế tiền lương ở Mỹ, xem trước từ sổ sách.',
+    'nav.about.budgets': 'Từng ngân sách so với sổ sách, theo tháng.',
+    'nav.about.projectComparison':
+      'Các dự án đặt cạnh nhau, như một sự kiện qua từng năm.',
+    'nav.about.donors': 'Khoản đóng góp theo nhà tài trợ, kèm thư xác nhận.',
+    'nav.about.restrictions':
+      'Khoản tặng có hạn chế về mục đích hay thời gian, và phần còn lại.',
+    'nav.about.foundation':
+      'Số quỹ phải phân phối, các khoản đầu tư và tài trợ.',
+    'nav.about.prices': 'Hàng bán, bảng giá và đơn vị tính.',
+    'nav.about.pricing': 'Chiết khấu theo quy tắc và mã giảm giá.',
+    'nav.about.loyalty':
+      'Khách hàng tích được gì và một điểm trị giá bao nhiêu.',
+    'nav.about.taxTemplates': 'Thuế suất và tài khoản mà dòng hóa đơn dùng.',
+    'nav.about.contacts': 'Khách hàng, nhà cung cấp và khách tiềm năng.',
+    'nav.about.groupRefs':
+      'Thiết lập đang trỏ tới tài khoản tổng hợp thay vì tài khoản chi tiết.',
+    'nav.about.dimensions': 'Thẻ để lập báo cáo theo bộ phận hoặc dự án.',
+    'nav.about.overdue': 'Hóa đơn quá hạn, theo khách hàng hoặc nhà cung cấp.',
+    'nav.about.units': 'Các căn của hiệp hội và chủ căn.',
+    'nav.about.assessments': 'Cách hiệp hội thu phí các chủ căn.',
+    'nav.about.delinquent': 'Các căn có phí quá hạn, nợ lâu nhất trước.',
+    'nav.about.coopMembers': 'Các thành viên của hợp tác xã.',
+    'nav.about.memberBusiness': 'Tỷ trọng giao dịch với thành viên.',
+    'nav.about.incomeDistribution':
+      'Thu nhập trong năm được phân phối thế nào.',
+    'nav.about.csvImports':
+      'Các mẫu ánh xạ CSV và những gì đã nhập với từng mẫu.',
     'app.hideMenu': 'Ẩn menu',
     'app.closeMenu': 'Đóng menu',
     'app.role.owner': 'Chủ sở hữu',
@@ -6087,6 +6220,171 @@ export default language({
     'payrollTaxes.read.schedule': 'Lịch nộp thuế tiền lương, năm {year}',
     'payrollTaxes.read.scheduleQuarter': 'Lịch nộp thuế tiền lương, quý {quarter} năm {year}',
     'payrollTaxes.read.liabilities': 'Thuế tiền lương còn nợ theo cơ quan',
+    // issue 105 piece 105-7 (task f105): the Foundation page.
+    'nav.foundation': 'Quỹ tư nhân',
+    'foundation.title': 'Quỹ tư nhân',
+    'foundation.intro':
+      'Năm tài chính của quỹ tư nhân: số phải phân phối, giá trị khoản đầu tư cuối mỗi tháng, và các khoản tài trợ đã cấp.',
+    'foundation.year': 'Năm tài chính',
+    'foundation.notThisYear':
+      'Năm {year} công ty này chưa phải là quỹ tư nhân; công ty là quỹ tư nhân từ {date}. Hãy chọn năm {firstYear} trở đi.',
+    'foundation.recordedByYou': "Do bạn ghi, theo '{source}'",
+    'foundation.recordedBy': "Do {name} ghi, theo '{source}'",
+    'foundation.dist.title': 'Mức phân phối tối thiểu',
+    'foundation.dist.headline':
+      'Phải phân phối chậm nhất vào ngày {date}: {amount}',
+    'foundation.dist.met':
+      'Mức phân phối tối thiểu của {year} đã đạt: không cần phân phối thêm cho hạn {date}.',
+    'foundation.dist.reason':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year}, {distributed}.',
+    'foundation.dist.reasonOwn':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}).',
+    'foundation.dist.reasonCarried':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year}, {distributed}; trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
+    'foundation.dist.reasonOwnCarried':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}{tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}); trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
+    'foundation.dist.shortYear':
+      'Năm {year} là năm ngắn ({days} ngày), nên 5% được tính cho {days} trên {ofYear} ngày: {amount}.',
+    'foundation.dist.yearInProgress':
+      'Năm {year} chưa kết thúc: các số này dùng giá trị cuối tháng đến {month} và số đã phân phối đến nay.',
+    'foundation.dist.cantYet':
+      'Chưa thể tính mức phân phối tối thiểu: {clauses}.',
+    'foundation.dist.clause.noMonth':
+      'chưa có tháng nào của năm {year} kết thúc',
+    'foundation.dist.clause.months': 'còn thiếu giá trị cho {months}',
+    'foundation.dist.clause.allMonths':
+      'còn thiếu giá trị cho mọi tháng của năm {year}',
+    'foundation.dist.clause.allMonthsSoFar':
+      'còn thiếu giá trị cho mọi tháng của năm {year} tính đến nay',
+    'foundation.dist.clause.opening':
+      'chưa biết số chưa phân phối của năm trước',
+    'foundation.dist.clause.previous':
+      'mức phân phối tối thiểu của năm {last} chưa tính được',
+    'foundation.dist.clause.otherAssets': 'chưa biết tài sản khác (dòng 1c)',
+    'foundation.dist.clause.debt': 'chưa biết nợ vay để đầu tư (dòng 2)',
+    'foundation.dist.end.noMonth': 'Có thể tính khi {month} kết thúc.',
+    'foundation.dist.end.previous':
+      'Chọn {last} ở Năm tài chính để xem còn thiếu gì.',
+    'foundation.dist.end.record': 'Chủ sở hữu ghi các số liệu này ở bên dưới.',
+    'foundation.dist.end.recordOne': 'Chủ sở hữu ghi số liệu này ở bên dưới.',
+    'foundation.dist.end.opening':
+      'Hãy hỏi người lập hồ sơ thuế con số năm trước; chủ sở hữu ghi ở bên dưới.',
+    'foundation.dist.end.openingMore':
+      'Hãy hỏi người lập hồ sơ thuế con số năm trước; chủ sở hữu ghi ở bên dưới.',
+    'foundation.warn.due':
+      'Mức phân phối tối thiểu của {year} phải hoàn thành chậm nhất vào ngày {date}: {amount}. Đã phân phối: {distributed}; còn lại: {left}.',
+    'foundation.warn.late':
+      'Mức phân phối tối thiểu của {year} chưa được thực hiện đủ đến hết ngày {date}: còn {left} chưa phân phối. Có thể phải chịu thuế 30% trên số này. Hãy phân phối sớm nhất có thể và trao đổi với người lập hồ sơ thuế Mỹ của bạn.',
+    'foundation.warn.expiring':
+      '{amount} phân phối vượt mức từ {year} không thể dùng sau năm nay.',
+    'foundation.figures.title': 'Mẫu 990-PF: số liệu từ người lập hồ sơ thuế',
+    'foundation.figures.lead':
+      'Năm {year}: các số liệu không có trong sổ sách. Người lập hồ sơ thuế cung cấp; chủ sở hữu ghi tại đây.',
+    'foundation.figures.opening': 'Chuyển sang {year} từ {last}',
+    'foundation.figures.undistributed': 'Thu nhập chưa phân phối của {last}',
+    'foundation.figures.excess':
+      'Phân phối vượt mức (trên mẫu: excess distributions carryover)',
+    'foundation.figures.excessYear': 'Từ năm {year}',
+    'foundation.figures.fromBooks': 'Theo số liệu năm {last} trong Pacioli.',
+    'foundation.figures.otherAssets': 'Tài sản khác (dòng 1c)',
+    'foundation.figures.debt': 'Nợ vay để đầu tư (dòng 2)',
+    'foundation.figures.amount': 'Số tiền',
+    'foundation.figures.source': 'Nguồn',
+    'foundation.figures.sourceExample':
+      'Bảng tính của người lập hồ sơ thuế cho tờ khai {year}',
+    'foundation.figures.confirm': 'Ghi số liệu này',
+    'foundation.figures.recorded': '{amount} · {by}',
+    'foundation.figures.saved': 'Đã ghi cho năm {year}: {label}, {amount}.',
+    'foundation.figures.ownerRecords':
+      'Chủ sở hữu ghi các số liệu này, theo người lập hồ sơ thuế.',
+    'foundation.figures.needAmount': 'Nhập số tiền, ví dụ 3200.00.',
+    'foundation.figures.belowZero': 'Không thể nhỏ hơn 0,00.',
+    'foundation.figures.needSource': 'Hãy ghi nguồn.',
+    'foundation.figures.reason': 'Số liệu Mẫu 990-PF từ người lập hồ sơ thuế',
+    'foundation.values.title': 'Giá trị khoản đầu tư',
+    'foundation.values.lead':
+      'Giá trị cuối mỗi tháng, theo sao kê của bên lưu ký. Mức phân phối tối thiểu cần giá trị của mọi tháng.',
+    'foundation.values.gap':
+      'Chưa ghi giá trị cho {month}. Mức phân phối tối thiểu cần giá trị của mọi tháng.',
+    'foundation.values.nothingHeld':
+      '{month}: không tài khoản đầu tư nào nắm giữ gì, nên không cần giá trị.',
+    'foundation.values.record': 'Ghi giá trị',
+    'foundation.values.change': 'Sửa giá trị',
+    'foundation.values.formTitle': 'Giá trị {month} theo sao kê của bên lưu ký',
+    'foundation.values.valueAt': 'Giá trị ngày {date}',
+    'foundation.values.source': 'Nguồn',
+    'foundation.values.sourceExample': 'Sao kê bên lưu ký A, tháng 1/2026',
+    'foundation.values.confirm': 'Ghi các giá trị này',
+    'foundation.values.cancel': 'Hủy',
+    'foundation.values.partly':
+      'Đã ghi {n} giá trị trước khi giá trị này bị từ chối:',
+    'foundation.values.ownerRecords':
+      'Chủ sở hữu ghi các giá trị theo sao kê của bên lưu ký.',
+    'foundation.values.needOne':
+      'Nhập giá trị và nguồn cho ít nhất một tài khoản.',
+    'foundation.values.needSource': 'Hãy ghi nguồn giá trị của {account}.',
+    'foundation.values.needValue': 'Nhập giá trị của {account}.',
+    'foundation.values.notAmount':
+      '{value} không phải là số tiền, ví dụ 412000.00.',
+    'foundation.values.belowZero': 'Giá trị không thể nhỏ hơn 0,00.',
+    'foundation.values.reason':
+      'Giá trị khoản đầu tư theo sao kê của bên lưu ký',
+    'foundation.grants.title': 'Tài trợ đã cấp',
+    'foundation.grants.lead': 'Tất cả khoản tài trợ đã cấp đến nay.',
+    'foundation.grants.line':
+      'Duyệt {date} · {amount} · đã chi {paid} · còn {left}',
+    'foundation.grants.reduced': 'giảm {amount}',
+    'foundation.grants.waiting': '{amount} đang chờ phê duyệt',
+    'foundation.grants.awaiting':
+      'Hội đồng duyệt {date} · {amount} · chưa được tính: bút toán cam kết chưa được ghi sổ',
+    'foundation.grants.rejected':
+      'Hội đồng duyệt {date} · {amount} · bút toán cam kết đã bị từ chối nên không được tính. Hãy nhờ agent của bạn hủy bản nháp (việc này xóa khoản tài trợ), và lập lại khoản tài trợ nếu quyết định của hội đồng vẫn giữ nguyên.',
+    'foundation.grants.rejectedViewer':
+      'Hội đồng duyệt {date} · {amount} · bút toán cam kết đã bị từ chối nên không được tính.',
+    'foundation.grants.history': 'Lịch sử',
+    'foundation.grants.hideHistory': 'Ẩn lịch sử',
+    'foundation.grants.historyOf': 'Lịch sử, {grantee}',
+    'foundation.grants.hideHistoryOf': 'Ẩn lịch sử, {grantee}',
+    'foundation.grants.none':
+      'Chưa ghi khoản tài trợ đã cấp nào. Khi hội đồng duyệt một khoản tài trợ, hãy nhờ agent của bạn ghi lại; bút toán cam kết sẽ được gửi để bạn phê duyệt.',
+    'foundation.grants.noneViewer': 'Chưa ghi khoản tài trợ đã cấp nào.',
+    'foundation.entry.kind.commitment': 'Cam kết',
+    'foundation.entry.kind.payment': 'Thanh toán',
+    'foundation.entry.kind.reduction': 'Giảm',
+    'foundation.entry.state.posted': 'đã ghi sổ',
+    'foundation.entry.state.waiting': 'đang chờ phê duyệt',
+    'foundation.entry.state.cancelled': 'đã hủy, không tính',
+    'foundation.entry.state.recorded':
+      'đã ghi nhận, không có bút toán (không ghi khoản phải trả nào)',
+    'foundation.figures.otherAssetsHint.other':
+      '{accounts} có số dư. Người lập hồ sơ thuế quyết định phần nào được tính vào mức tối thiểu và phần nào dùng cho hoạt động từ thiện. Ghi con số của họ, hoặc 0.',
+    'foundation.figures.debtHint.other':
+      '{accounts} có số dư, nên chưa biết khoản nợ vay để mua khoản đầu tư. Ghi con số của người lập hồ sơ thuế, hoặc 0 nếu không khoản nào dùng để đầu tư.',
+    'foundation.values.valued.other':
+      '{month}: mọi tài khoản đầu tư đều có giá trị ({count} tài khoản, {total}).',
+    'foundation.values.missingOne':
+      '{month}: chưa ghi giá trị cho {accounts}, tài khoản có khoản đầu tư trong tháng đó.',
+    'foundation.values.missingMany':
+      '{month}: chưa ghi giá trị cho {accounts}, các tài khoản đều có khoản đầu tư trong tháng đó.',
+    'foundation.values.noBalance.other':
+      '{accounts} không có số dư trong sổ sách tháng đó, nên không cần giá trị.',
+    'foundation.values.saved.other': 'Đã ghi cho {date}: {count} giá trị.',
+    'foundation.grants.headline.other':
+      '{count} khoản tài trợ đã cấp: {approved} đã duyệt, {paid} đã chi, còn phải chi {left}.',
+    'foundation.grants.headlineReduced.other':
+      '{count} khoản tài trợ đã cấp: {approved} đã duyệt, {paid} đã chi, {reduced} đã giảm, còn phải chi {left}.',
+    'foundation.grants.awaitingMore.other':
+      '; thêm {count} khoản đang chờ duyệt bút toán cam kết nên chưa được tính.',
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.other':
+      '; thêm {count} khoản không được tính vì bút toán cam kết đã bị từ chối',
+    'foundation.grants.onlyRejected.other':
+      '{count} khoản tài trợ đã cấp không được tính vì bút toán cam kết đã bị từ chối.',
+    'foundation.entry.state.rejected': 'đã bị từ chối',
+    'foundation.figures.change': 'Sửa số liệu này',
+    'foundation.dist.taxClause': '; trừ thuế trên thu nhập đầu tư ròng, {tax}',
+    'foundation.grants.onlyAwaiting.other':
+      '{count} khoản tài trợ đang chờ duyệt bút toán cam kết nên chưa được tính.',
     // task k113 (issue 113 C7): a cooperative's owner pages.
     'coop.check.title':
       'Lưu ý về hợp tác xã (bản xem trước)',

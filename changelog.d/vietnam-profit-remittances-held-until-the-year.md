@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: profit remittances held until the year allows them** ([#111](https://github.com/therealtimex/pacioli/issues/111) P5, core2 r185; Product/UX PU3 and words-core2-r185; the lead's policy). A journal entry marked "Profit remittance for" a year can't be requested or posted before its payment until that year is closed, its CIT finalization and audited financial statements are recorded as filed, it leaves no accumulated losses, and the tax office was notified at least 7 working days before. Each refusal says what's missing and the way out. A remittance already paid posts, with a warning for the accountant. The owner records the two filings in the approval page's settings.

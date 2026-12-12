@@ -19,7 +19,7 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { day } from '../src/lib/format';
+import { amt, day } from '../src/lib/format';
 import { INTERIM_READING_KEYS } from '../src/lib/reports';
 import { VN_TT99_INTERIM } from '../../regional/forms/vnTT99Interim';
 import { allNodes, mountPage, settle, textOf } from './sfc';
@@ -171,6 +171,8 @@ const HALF_VI =
 /** get_statutory_form's answer for an interim form over a period. */
 /** ui r154: the form's source note, as the server gives one (TT99's is English). */
 let NOTE: string | null = null;
+/** v121 (issue 121): the books start inside Q2 with the year as one sum. */
+let UNKNOWN = false;
 const READ = (id: string, q: Any) => {
   const p = PERIODS.find((x) => x.fromDate === q.from && x.toDate === q.to)!;
   return {
@@ -206,6 +208,29 @@ const READ = (id: string, q: Any) => {
           amounts: { current: '0.00' },
           trace: [],
         },
+        ...(UNKNOWN
+          ? [
+              {
+                code: '60',
+                label: { local: 'Lợi nhuận sau thuế', en: 'Profit after tax' },
+                level: 1,
+                note: null,
+                source: { kind: 'formula', expression: '50-51-52' },
+                amounts: { current: null },
+                indeterminate: ['current'],
+                trace: [],
+              },
+              {
+                code: '51',
+                label: { local: 'Thuế hiện hành', en: 'Current tax' },
+                level: 1,
+                note: null,
+                source: { kind: 'formula', expression: '0' },
+                amounts: { current: '0.00' },
+                trace: [],
+              },
+            ]
+          : []),
       ],
       checks: [],
       coverage: { unmapped: [], overlapping: [], oneSided: [] },
@@ -222,6 +247,28 @@ const READ = (id: string, q: Any) => {
           p.key === 'H1'
             ? [{ question: 'Q-110-5', words: { local: HALF_VI, en: HALF_EN } }]
             : [],
+        ...(UNKNOWN
+          ? {
+              indeterminate: [
+                {
+                  column: 'current',
+                  fromDate: p.fromDate,
+                  toDate: p.toDate,
+                  openingDate: `${Y}-05-01`,
+                  openingEntries: ['JV-0001'],
+                  accounts: [
+                    {
+                      account: '5111',
+                      label: 'Doanh thu bán hàng hóa',
+                      accountNumber: '5111',
+                      amount: '-80.00',
+                    },
+                  ],
+                  words: { local: 'synthetic vi', en: 'synthetic en' },
+                },
+              ],
+            }
+          : {}),
       },
       csv: `${id},synthetic`,
     },
@@ -472,6 +519,65 @@ test('ui r154 4 (Product/UX on core2 r135): an interim statement’s English sou
   t.end();
 });
 
+test('v121 (issue 121): a figure that can’t be told shows a dash, said why under the period, in en, vi and pl', async (t) => {
+  UNKNOWN = true;
+  try {
+    for (const lang of LANGS) {
+      asOwner(lang, 'tt99');
+      const m = words(lang);
+      const { page } = await open(
+        `/forms?form=VN-B02a-DN&from=${Y}-04-01&to=${Y}-06-30`
+      );
+      try {
+        const cell = (code: string) =>
+          flat(
+            page
+              .byTest('form-line')
+              .find((n: Any) => n.props['data-code'] === code)
+              ?.children.filter((c) => c.tag === 'td')
+              .slice(-1)[0]
+          );
+        t.deepEqual(
+          [
+            cell('60'),
+            cell('51'),
+            page.byTest('form-interim-indeterminate').map(flat),
+          ],
+          [
+            '—',
+            amt('0.00'),
+            [
+              fillIn(m['forms.interim.indeterminate'], {
+                date: day(`${Y}-05-01`),
+                period: m['forms.interim.periodIn.Q2'],
+                from: day(`${Y}-04-01`),
+                entries: 'JV-0001',
+              }).replace(/\s+/g, ' '),
+            ],
+          ],
+          `${lang}: 60 a dash, 51 its figure; the words once, in the page’s language`
+        );
+        t.ok(
+          !/Q-110|#\d|null|undefined|\{/.test(
+            flat(page.one('form-interim-indeterminate'))
+          ),
+          `${lang}: no id, no placeholder left`
+        );
+        // Product/UX v121 S2-1: the alert names the opening to change.
+        t.ok(
+          flat(page.one('form-interim-indeterminate')).includes('JV-0001'),
+          `${lang}: the alert names the opening entry`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+  } finally {
+    UNKNOWN = false;
+  }
+  t.end();
+});
+
 test('r135: the words, in en, vi and pl: every key, no internal id, no “#”', (t) => {
   const keys = [
     'forms.interim.periods',
@@ -498,6 +604,7 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
     'forms.interim.set.condensed',
     'forms.interim.reading.halfYearColumns',
     'forms.interim.reading.total100',
+    'forms.interim.indeterminate',
   ];
   for (const lang of LANGS) {
     const m = words(lang);
@@ -513,6 +620,17 @@ test('r135: the words, in en, vi and pl: every key, no internal id, no “#”',
         )
       ),
       `${lang}: the readings are questions for the accountant`
+    );
+    // v121 verdict v1 S2: the way out takes the sum out of the {date}
+    // opening first, so following it never counts the months twice.
+    const wayOut = {
+      en: 'take the income and expenses out of the opening entry {entries} of {date}: ',
+      vi: 'tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ {entries} ngày {date}: ',
+      pl: 'wyjmij przychody i koszty z wpisu otwarcia {entries} z dnia {date}: ',
+    }[lang as 'en' | 'vi' | 'pl'];
+    t.ok(
+      m['forms.interim.indeterminate'].includes(wayOut),
+      `${lang}: the way out takes the sum out of the opening first`
     );
   }
   t.end();

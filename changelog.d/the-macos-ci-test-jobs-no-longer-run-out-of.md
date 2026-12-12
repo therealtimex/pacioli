@@ -1,2 +1,0 @@
-### Fixed
-- **The macOS CI test jobs no longer run out of memory** (tools r193, from core-dev's r142 work in progress). On the macOS runner (3 cores, 3.9 GB free), the suite ran as one process, which died with "JavaScript heap out of memory" once the suite reached 451 spec files. `scripts/test.sh` now takes enough shards that none holds more than 250 files (still at most 4, and never more than the cores). Each shard process gets `--max-old-space-size` from the memory budget, at least 3 GB, unless NODE_OPTIONS already sets one.

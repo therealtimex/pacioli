@@ -1,3 +1,0 @@
-### Changed
-
-- **Vietnam cooperatives: an income distribution that no longer matches the books can't be approved** (Refs #113). Approving it is refused at once, as an out-of-date year-end close is, with the way out (reject it; the agent drafts it again, or the newer draft takes its place); rejecting it still works, and inside a batch its line says why. The Income distribution page now says when an approval was rejected or approved, says above the figures when the books have moved since the posted entry, leaves out the By use column when no member's use is recorded, and an approved draft gone out of date says it won't post and what happens next. The cooperative pages' refusals (charter, members) are in the page's language.

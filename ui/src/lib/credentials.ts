@@ -87,6 +87,10 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'list',
   'detail',
   'document',
+  // G3 S6: Reports' and Lists' own pages, which list only what a viewer
+  // opens (they read no view of their own).
+  'reports',
+  'lists',
   'trial-balance',
   'profit-and-loss',
   'balance-sheet',
@@ -123,6 +127,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'form-1120-s',
   // ui r162 (issue 100 P5, tools r170): Form 1065 reads as Form 1120-S.
   'form-1065',
+  // issue 105 piece 105-7: the views it reads are a viewer's (issue 95).
+  'foundation',
   'gst-register',
   'budgets',
   'project-comparison',

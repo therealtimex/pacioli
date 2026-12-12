@@ -536,7 +536,7 @@ for (const who of ['owner', 'approver', 'viewer'] as Who[]) {
 
 test('task 108b 7: wiring: the nav, the title, the width, a viewer, the read log, the links, the gallery', async (t) => {
   const nav = fs.readFileSync(path.join(src, 'lib/nav.ts'), 'utf8');
-  t.ok(/to: '\/books', key: 'nav.accountingBooks', vietnam: true/.test(nav), 'Reports → Vietnam');
+  t.ok(/to: '\/books',\s+key: 'nav.accountingBooks',\s+vietnam: true/.test(nav), 'Reports → Vietnam');
   const n = await import('../src/lib/nav');
   t.equal(n.ROUTE_TITLES['accounting-books'], 'books.title', 'title');
   t.equal(n.PAGE_WIDTHS['accounting-books'], 'full', 'full width');

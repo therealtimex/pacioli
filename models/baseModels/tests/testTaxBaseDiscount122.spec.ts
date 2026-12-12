@@ -457,6 +457,49 @@ test('credit notes of a discounted invoice: GST on their share, and the invoice 
   t.end();
 });
 
+test('credit notes of an invoice posted before #122 reverse the GST it charged, not #122’s', async (t) => {
+  const inv = draft([{ rate: 500 }, { rate: 500 }], {
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(100),
+  });
+  inv.taxBaseWay = async () => 'old';
+  await posted(inv);
+  t.equal(tax(inv), '90.00', 'the old way charged GST 90 on 1,000');
+
+  const stored = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    inv.name!
+  )) as Invoice;
+  const part = (await stored.getReturnDoc())!;
+  part.items = [part.items![0]];
+  await part.runFormulas();
+  await part.sync();
+  await part.submit();
+  t.equal(tax(part), '-45.00', 'one line back: the 45.00 it was charged');
+  balances(t, await ledger(part.name!), 'part');
+
+  const rest = (await stored.getReturnDoc())!;
+  await rest.runFormulas();
+  await rest.sync();
+  await rest.submit();
+  t.equal(tax(rest), '-45.00', 'the rest: the other 45.00');
+
+  const sums: Record<string, number> = {};
+  for (const name of [inv.name!, part.name!, rest.name!]) {
+    for (const [k, v] of Object.entries(await ledger(name))) {
+      sums[k] = (sums[k] ?? 0) + Number(v);
+    }
+  }
+  t.deepEqual(
+    Object.fromEntries(
+      Object.entries(sums).map(([k, v]) => [k, Math.abs(v).toFixed(2)])
+    ),
+    Object.fromEntries(Object.keys(sums).map((k) => [k, '0.00'])),
+    'invoice and both credit notes net to 0 on every account'
+  );
+  t.end();
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

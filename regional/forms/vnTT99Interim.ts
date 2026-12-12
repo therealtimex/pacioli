@@ -80,6 +80,19 @@ export const READING_B01A_100 = {
   ),
 };
 
+/**
+ * v121 (#121, lead's decision 12-12): a quarter the books start inside,
+ * after its first day, with an Opening Entry carrying the year's income
+ * and expense to that day as one sum (part of it before the quarter): the
+ * quarter's share can't be told, so its figures on those accounts are
+ * left out, with these words. {date}: the opening's date; {entries}: its entries' names; {period}: the
+ * period's name; {from}: its first day (dd/mm/yyyy in Vietnamese).
+ */
+export const INDETERMINATE_WORDS = L(
+  'Sổ sách bắt đầu ngày {date} bằng một bút toán số dư đầu kỳ đưa vào doanh thu và chi phí của năm đến ngày đó thành một số tổng, nên Pacioli không biết phần nào thuộc {period}. Số liệu {period} của các tài khoản đó, và các chỉ tiêu tính từ chúng, được để trống (—) thay vì hiển thị sai; số lũy kế từ đầu năm vẫn đầy đủ. Để có số liệu này, hãy tách doanh thu và chi phí khỏi bút toán số dư đầu kỳ {entries} ngày {date}: đưa phần đến hết quý trước vào bút toán số dư đầu kỳ ngày {from}, và phần còn lại vào các bút toán ghi ngày trong {period}.',
+  "The books start on {date} with an opening entry that brings in this year's income and expenses up to that day as one sum, so Pacioli can't tell how much of it falls in {period}. The {period} figures on those accounts, and the totals built from them, are left out (—) rather than shown wrong; the year to date is complete. To have them, take the income and expenses out of the opening entry {entries} of {date}: bring in those up to the end of the previous quarter as an opening entry dated {from}, and the rest as entries dated in {period}."
+);
+
 const INTERIM_NOTE =
   "An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it.";
 

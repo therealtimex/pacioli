@@ -75,3 +75,37 @@ export const PARTIES = {
   owner: 'Sam Rivera (sample owner)',
   agent: 'books-agent',
 } as const;
+
+/**
+ * G3 S10a: the Vietnamese sample company, for a Screen's company view
+ * (ui/gallery/as.ts `companyView`): VND in whole đồng, the Ho Chi Minh
+ * zone, the small-business chart (tt133). Made up, as the US one is.
+ */
+export const VN_COMPANY: CompanyView = {
+  ...COMPANY,
+  companyName: 'Công ty TNHH Mẫu Thuế (sample)',
+  country: 'Vietnam',
+  currency: 'VND',
+  currencyDecimals: 0,
+  currencyFractionUnits: null,
+  organizationType: 'tt133',
+  taxTemplates: [
+    {
+      name: 'VAT 10% (sample)',
+      details: [{ account: '33311 · Output VAT', rate: 10 }],
+    },
+  ],
+  paymentMethods: [
+    { name: 'Cash', type: 'Cash', account: '1111 · Cash' },
+    { name: 'Bank', type: 'Bank', account: '1121 · Bank account (sample)' },
+  ],
+  timeZone: 'Asia/Ho_Chi_Minh',
+  countryTimeZones: ['Asia/Ho_Chi_Minh'],
+};
+
+/** Made-up parties of the Vietnamese sample company. */
+export const VN_PARTIES = {
+  owner: 'Nguyễn Văn An (sample owner)',
+  customer: 'Quán Cà Phê Lá Me (sample)',
+  supplier: 'Nông trại Đồi Thông (sample)',
+} as const;

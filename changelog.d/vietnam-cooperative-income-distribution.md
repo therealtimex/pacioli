@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: a cooperative's year's income distribution, as a preview** (Refs #113). The agent reads how the year's income after tax divides: what came from members and from others, each charter fund's share (the indivisible fund first), and each member's share by their use and by their capital held × days held, with their figures and fractions. Every amount is exact in đồng and they add up to the year's income after tax. The agent drafts it as one entry for your approval (each member's amount payable to them), and it won't post if the books, the charter or the members changed after it was drafted. A year that ends in a loss distributes nothing. Labour contribution isn't counted yet, and it stays a preview until a Vietnamese accountant has reviewed it.

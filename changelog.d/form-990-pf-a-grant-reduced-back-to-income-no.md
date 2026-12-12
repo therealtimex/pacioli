@@ -1,2 +1,0 @@
-### Fixed
-- **Form 990-PF: a grant reduced back to income no longer counts as paid** (#105, tools r194; verifier-2's S2-1). When the board withdraws an earlier year's grant (Dr 2500 / Cr 4920), grants payable falls but nothing is paid. Part XI took every fall in 2500 as paid, so the reduction raised qualifying distributions and lowered what's left to distribute (Part XII 6f). It also fed Part I line 25 column (d) and Part XIV's total paid. It's now left out. Part XI shows it as `grantsWrittenBack`, and its sentence on grants paid names the amount.

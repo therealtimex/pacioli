@@ -1126,6 +1126,16 @@ export abstract class Invoice extends Transactional {
    */
   async taxBaseWay(): Promise<TaxBaseState['way']> {
     if (this.keepsStoredAmounts) return await this.storedTaxBaseWay();
+    // A return follows its invoice as posted (as x125 does for discounting):
+    // one posted before #122 had its tax worked out before its discounts and
+    // points, so its credit note reverses that tax, never #122's.
+    if (this.isReturn && this.returnAgainst) {
+      const original = (await this.fyo.doc.getDoc(
+        this.schemaName,
+        this.returnAgainst
+      )) as Invoice;
+      if ((await original.taxBaseWay()) === 'old') return 'old';
+    }
     // A credit note that completes its invoice takes the invoice's tax rows
     // as posted (getReturnCompletion); after tax, its discount is already
     // what the invoice posted, net of the tax it carved, so nothing more

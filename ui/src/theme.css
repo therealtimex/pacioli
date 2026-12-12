@@ -224,4 +224,6 @@
   --type-body: 1rem;
   --type-section: 1.125rem;
   --type-title: 1.5rem;
+  /* G3 S3: a headline amount (text-figure; semibold, tabular figures). */
+  --type-figure: 1.5rem;
 }

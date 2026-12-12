@@ -91,6 +91,8 @@ import {
 import { PARTNERS_CAPITAL } from 'models/partnership/accounts';
 import type { PartnerType } from 'models/partnership/partners';
 import { formatOwnerAmount, fromCents } from 'regional/forms/us990';
+import { remarkDate, remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const CLOSING_ENTRY_TYPE = 'Closing Entry';
 
@@ -356,6 +358,8 @@ export interface ClosingLine {
 export interface ClosingDraftPlan {
   purpose: 'income' | 'expense' | 'result' | 'all' | 'yearStart';
   remark: string;
+  /** Task en1: the remark's English copy, when the company's isn't en. */
+  remarkEn?: string;
   lines: ClosingLine[];
   /** The year start's own date (the next fiscal year's first day). */
   date?: string;
@@ -870,9 +874,21 @@ export async function planYearEndClosing(
     });
   } else {
     const lines = open.map(([account, net]) => closeLine(account, net));
+    // Task en1: with its English copy.
+    const { userRemark: remark, remarkEn } = remarkPair(fyo, (language) =>
+      language === 'en'
+        ? `Closing the income and expense accounts for ${fromDate}..${toDate} to ${retained}`
+        : // Task lr1: vi or pl.
+          REMARK_WORDS.yearEndClose[language](
+            remarkDate(language, fromDate),
+            remarkDate(language, toDate),
+            retained
+          )
+    );
     planned.push({
       purpose: 'all',
-      remark: `Closing the income and expense accounts for ${fromDate}..${toDate} to ${retained}`,
+      remark,
+      ...(remarkEn ? { remarkEn } : {}),
       lines: [...lines, counterLine(retained, lines)],
     });
   }
@@ -945,6 +961,7 @@ export async function draftClosingEntries(
       entryType: CLOSING_ENTRY_TYPE,
       date: parseCalendarDate(d.date ?? plan.toDate),
       userRemark: d.remark,
+      ...(d.remarkEn ? { remarkEn: d.remarkEn } : {}),
       accounts: d.lines.map((l) => ({
         account: l.account,
         debit: l.debit,

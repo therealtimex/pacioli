@@ -60,7 +60,9 @@ const props = withDefaults(
   }
 );
 
-const view = computed(() => documentView(props.snapshot, session.company?.currency ?? null));
+const view = computed(() =>
+  documentView(props.snapshot, session.company?.currency ?? null, session.lang)
+);
 /**
  * The fields shown. Lead r129 (S3.3): an invoice's outstanding amount is
  * in the company currency (the core sets it from baseGrandTotal), so it is
@@ -170,7 +172,10 @@ const typeName = (
         data-test="doc-field"
         :data-field="key"
       >
-        <dt class="text-text-muted shrink-0">{{ fieldLabel(key) }}:</dt>
+        <!-- Task pw1 (lr1 Product/UX S4-1): "Diễn giải:" wrapped beside a
+             long remark. Tailwind 2 builds no `shrink-0`; its name is
+             `flex-shrink-0`. -->
+        <dt class="text-text-muted flex-shrink-0">{{ fieldLabel(key) }}:</dt>
         <dd
           class="min-w-0 break-words"
           :class="

@@ -40,6 +40,7 @@ import { AmountStyle, amountStyle } from './numberFormat';
 import { PrintLanguage, printLanguage, taxIdLabel } from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
+import { SgPrintOptions, SgTaxInvoice, withSgTaxInvoice } from './sgTaxInvoice';
 import {
   AddressOut,
   ContactOut,
@@ -148,10 +149,11 @@ export interface PrintModel {
     /** Submitted invoices: what is still owed, in the company's currency. */
     outstanding: string | null;
     /**
-     * The company's currency when the invoice is in another (its
-     * outstanding is then in a currency the page doesn't show), else null.
+     * Task pw1: a foreign-currency invoice's outstanding is in the company
+     * currency (the core sets it from baseGrandTotal): that currency, so the
+     * print labels it. Absent when the invoice is in the company currency.
      */
-    outstandingCurrency: string | null;
+    outstandingCurrency?: string;
   } | null;
   /** Vietnam: the VAT invoice's series, number and date, when recorded. */
   vatInvoice: {
@@ -197,6 +199,12 @@ export interface PrintModel {
    * the stored values; only the PDF formats them.
    */
   numberStyle: AmountStyle;
+  /**
+   * #120 SG6: a Singapore tax invoice only (a GST-registered Singapore
+   * company's sales invoice or credit note): what its paper adds, and what
+   * it still lacks. Absent from every other print.
+   */
+  sgTaxInvoice?: SgTaxInvoice;
 }
 
 /**
@@ -219,20 +227,29 @@ export function printedAddress(
 }
 
 /**
+ * #50: whether `doc` prints the addresses it was issued with, so an address
+ * added or changed now won't reach this print: a posted invoice with either
+ * snapshot set. A draft follows the live addresses, a payment keeps none,
+ * and an invoice posted before #50 has neither snapshot: those print the
+ * current ones. `printedAddress` decides by it (addressSnapshot).
+ */
+export function keepsIssuedAddresses(doc: Doc): boolean {
+  if (doc.schemaName === PAYMENT || !doc.submitted) return false;
+  return Boolean(doc.partyAddressSnapshot || doc.companyAddressSnapshot);
+}
+
+/**
  * #50: the address a posted invoice was issued with, or undefined when the
- * document has none to give (a draft follows the live addresses, a payment
- * keeps none, and an invoice posted before #50 has neither snapshot). Once
- * either snapshot is set, both are what the invoice was issued with: a null
- * one means it was issued without that address, so none prints (as the
- * document view's `addresses` reads them, helpers.invoiceAddresses).
+ * document has none to give (keepsIssuedAddresses). Once either snapshot is
+ * set, both are what the invoice was issued with: a null one means it was
+ * issued without that address, so none prints (as the document view's
+ * `addresses` reads them, helpers.invoiceAddresses).
  */
 function addressSnapshot(
   doc: Doc,
   who: 'party' | 'company'
 ): { address: AddressOut | null } | undefined {
-  if (doc.schemaName === PAYMENT || !doc.submitted) return undefined;
-  if (!doc.partyAddressSnapshot && !doc.companyAddressSnapshot)
-    return undefined;
+  if (!keepsIssuedAddresses(doc)) return undefined;
   const a = parseAddressSnapshot(
     who === 'party' ? doc.partyAddressSnapshot : doc.companyAddressSnapshot
   );
@@ -317,7 +334,6 @@ const isZero = (v: unknown) =>
   (typeof (v as { isZero?: () => boolean }).isZero === 'function' &&
     (v as { isZero: () => boolean }).isZero());
 
-/** The print model of one document, by its stored values. */
 /**
  * #122: an invoice-level discount after tax carries its own tax, which the
  * tax rows leave out, so it is printed as posted, less that tax, when it is
@@ -345,14 +361,35 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
   );
 }
 
+/**
+ * The print model of one document, by its stored values. #120 SG6: a
+ * Singapore tax invoice's carries `sgTaxInvoice` (sgTaxInvoice.ts);
+ * `options.simplified` (print_document) asks for a simplified one.
+ */
 export async function printModel(
   fyo: Fyo,
   schemaName: Printable,
   name: string,
   field = 'name',
-  language?: PrintLanguage
+  language?: PrintLanguage,
+  options: SgPrintOptions = {}
 ): Promise<PrintModel> {
   const doc = await loadDoc(fyo, schemaName, name, field);
+  return withSgTaxInvoice(
+    fyo,
+    doc,
+    await storedModel(fyo, schemaName, doc, language),
+    options,
+    keepsIssuedAddresses(doc)
+  );
+}
+
+async function storedModel(
+  fyo: Fyo,
+  schemaName: Printable,
+  doc: Doc,
+  language?: PrintLanguage
+): Promise<PrintModel> {
   const status = statusOf(doc);
   // The company's locale (from its country) and the document currency.
   const country = str(fyo.singles.AccountingSettings?.country);
@@ -443,12 +480,12 @@ export async function printModel(
         status === 'submitted' && !isOrder
           ? moneyToString(doc.outstandingAmount)
           : null,
-      outstandingCurrency:
-        status === 'submitted' &&
-        !isOrder &&
-        (str(doc.currency) ?? companyCurrency(fyo)) !== companyCurrency(fyo)
-          ? companyCurrency(fyo)
-          : null,
+      ...(status === 'submitted' &&
+      !isOrder &&
+      str(doc.currency) &&
+      str(doc.currency) !== companyCurrency(fyo)
+        ? { outstandingCurrency: companyCurrency(fyo) }
+        : {}),
     },
     vatInvoice:
       str(doc.invoiceSeries) || str(doc.invoiceNumber) || doc.invoiceDate

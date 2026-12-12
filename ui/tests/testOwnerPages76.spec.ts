@@ -1124,6 +1124,116 @@ const NEW_KEYS = [
   'dims.unassigned',
 ];
 
+/**
+ * v121 (issue 124): a ready period whose B02 leaves out 611: the warning
+ * under the ready line, in the owner's words; the number once; lower for a
+ * credit; nothing when the statements are complete or the key is absent.
+ */
+const LEFT_OUT_KEYS = [
+  'close.leftOut.higher',
+  'close.leftOut.lower',
+  'close.leftOut.position',
+  'close.leftOut.unread',
+];
+const vnReady = (warnings: Any[]) => ({
+  ...notReady,
+  currency: 'VND',
+  ready: true,
+  drafts: { count: 0, documents: [] },
+  openApprovals: { count: 0, approvals: [], batches: [] },
+  statementCompleteness: {
+    forms: [
+      { form: 'VN-B02-DNN', fromDate: '2026-11-01', toDate: '2026-11-30' },
+      { form: 'VN-B01a-DNN', asOf: '2026-11-30' },
+    ],
+    complete: warnings.length === 0,
+    warnings,
+  },
+});
+const w611 = {
+  form: 'VN-B02-DNN',
+  account: '611',
+  accountNumber: '611',
+  label: '611 - Mua hàng',
+  amount: '560525.00',
+  profitEffect: '560525.00',
+  words: { local: 'server words', en: 'server words' },
+};
+for (const lang of LANGS) {
+  test(`v121 (issue 124): month end in ${lang}: ready, and what B02 leaves out under it`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+      route: '/month-end?from=2026-11-01&to=2026-11-30',
+      mocks: monthEndMocks(
+        vnReady([
+          w611,
+          { ...w611, account: '711', accountNumber: '711', label: 'Other income', amount: '-100.00', profitEffect: '-100.00' },
+          { ...w611, form: 'VN-B01a-DNN', account: '138', accountNumber: '138', label: '138 - Phải thu khác', amount: '50.00', profitEffect: undefined },
+        ])
+      ),
+    });
+    const alerts = page.byTest('check-left-out').map((n) => textOf(n));
+    t.equal(alerts.length, 3, 'one alert per warning');
+    t.ok(
+      alerts[0].includes('611 - Mua hàng') &&
+        !alerts[0].includes('611 (611') &&
+        alerts[0].includes('VN-B01a-DNN') &&
+        !alerts[0].includes('server words') &&
+        !/\{\w+\}/.test(alerts.join(' ')),
+      `${lang}: 611 named once, the B01 named, the page's own words: ${alerts[0]}`
+    );
+    const [higher, lower] = {
+      en: ['higher', 'lower'],
+      vi: ['cao hơn', 'thấp hơn'],
+      pl: ['wyższy', 'niższy'],
+    }[lang as 'en' | 'vi' | 'pl'];
+    t.ok(
+      alerts[0].startsWith('VN-B02-DNN') && alerts[0].includes(higher),
+      `${lang}: a debit left out: profit higher`
+    );
+    t.ok(
+      alerts[1].includes('711 (Other income)') && alerts[1].includes(lower),
+      `${lang}: a credit left out: lower, named with its label`
+    );
+    t.ok(
+      alerts[2].startsWith('VN-B01a-DNN') &&
+        alerts[2].includes('138 - Phải thu khác') &&
+        alerts[2].includes(m['close.leftOut.position'].split('{date}')[1].slice(0, 10)),
+      `${lang}: a B01 balance left out`
+    );
+    t.ok(page.one('check-ready'), 'the ready line stays');
+    page.unmount();
+    t.end();
+  });
+}
+
+test('v121 (issue 124): complete statements, or a company outside Vietnam: no warning', async (t) => {
+  session('en');
+  for (const check of [vnReady([]), { ...notReady, ready: true }]) {
+    const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+      route: '/month-end?from=2026-11-01&to=2026-11-30',
+      mocks: monthEndMocks(check),
+    });
+    t.equal(page.byTest('check-left-out').length, 0, 'no warning');
+    page.unmount();
+  }
+  t.end();
+});
+
+test('v121 (issue 124): the words in en, vi and pl, with en’s placeholders', (t) => {
+  const en = words('en');
+  for (const l of LANGUAGES) {
+    for (const k of LEFT_OUT_KEYS) {
+      const ph = (s: string | undefined) =>
+        (s ?? '').match(/\{\w+\}/g)?.sort().join() ?? '';
+      t.ok(l.messages[k], `${l.code} ${k}`);
+      t.equal(ph(l.messages[k]), ph(en[k]), `${l.code} ${k}: placeholders`);
+    }
+  }
+  t.end();
+});
+
 test('#76: every new word in en, vi and pl, with en’s placeholders', (t) => {
   const en = words('en');
   for (const l of LANGUAGES) {

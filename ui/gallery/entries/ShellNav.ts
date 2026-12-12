@@ -24,7 +24,7 @@ export default defineEntry({
   group: 'Shell',
   source: 'ShellNav.vue',
   about:
-    'What the sidebar (from 1024 px) and the Menu panel hold (#71): Pacioli and the company, the menu, and at the foot the account and Hide.',
+    'What the sidebar (from 1024 px) and the Menu panel hold (#71): Pacioli and the company, the menu (each item with its icon; Reports and Lists open their own pages), and at the foot the account and Hide.',
   states: [
     {
       id: 'owner',

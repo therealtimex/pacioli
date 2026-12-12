@@ -75,6 +75,8 @@ export interface CitQuarters {
     differences: TaxLedgerRow[];
   };
   annualFinalisation: { produced: boolean; form: string };
+  /** Decree 141/2026's check on the prior year (null before 2026). */
+  exemption?: CitExemption | null;
   issues: {
     code: string;
     message: string;
@@ -86,6 +88,39 @@ export interface CitQuarters {
     against?: string;
   }[];
   note?: string;
+}
+
+/** Decree 141/2026 Art. 2: the prior year's revenue against 1 billion. */
+export interface CitExemption {
+  priorYear: number;
+  priorYearRevenue: { total: string };
+}
+
+/**
+ * Task pw1 (fx111 Product/UX S3-2, issue 109): Decree 141/2026's two notes,
+ * CIT_EXEMPTION_CHECK (nothing booked in the prior year: a company in its
+ * first year) and CIT_MAY_BE_EXEMPT, in the session's words; null for any
+ * other issue, or without the figures it needs. The view's English stays
+ * the agent's.
+ */
+export function exemptionIssueWords(
+  code: string,
+  year: number,
+  exemption: CitExemption | null | undefined,
+  t: (key: string, params?: Record<string, string | number>) => string,
+  money: (v: string) => string
+): string | null {
+  const prior = exemption?.priorYear ?? year - 1;
+  if (code === 'CIT_EXEMPTION_CHECK')
+    return t('citQuarters.issue.exemptionCheck', { prior, year });
+  const total = exemption?.priorYearRevenue?.total;
+  if (code === 'CIT_MAY_BE_EXEMPT' && total)
+    return t('citQuarters.issue.mayBeExempt', {
+      prior,
+      year,
+      total: money(total),
+    });
+  return null;
 }
 
 /** The first year: the first finalised under Circular 89/2026. */

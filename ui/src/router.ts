@@ -22,6 +22,8 @@ import CardClearing from './pages/CardClearing.vue';
 import Detail from './pages/Detail.vue';
 import DocumentPage from './pages/DocumentPage.vue';
 import Home from './pages/Home.vue';
+import Reports from './pages/Reports.vue';
+import Lists from './pages/Lists.vue';
 import Ledger from './pages/Ledger.vue';
 import SignIn from './pages/SignIn.vue';
 import TrialBalance from './pages/TrialBalance.vue';
@@ -63,6 +65,7 @@ import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
 import Donors from './pages/Donors.vue';
 import DonorRestrictions from './pages/DonorRestrictions.vue';
+import Foundation from './pages/Foundation.vue';
 import Units from './pages/Units.vue';
 import UnitLedger from './pages/UnitLedger.vue';
 import Assessments from './pages/Assessments.vue';
@@ -95,6 +98,9 @@ export const router = createRouter({
     { path: '/setup-company', name: 'setup-company', component: SetupCompany },
     { path: '/', name: 'home', component: Home },
     { path: '/approvals', name: 'list', component: ApprovalList },
+    // G3 S6 (D3): Reports and Lists, each a page of links to its pages.
+    { path: '/reports', name: 'reports', component: Reports },
+    { path: '/lists', name: 'lists', component: Lists },
     // #11: a person drafts a journal entry or an invoice, and may approve
     // it themselves (recorded as self-approved).
     {
@@ -203,6 +209,8 @@ export const router = createRouter({
       name: 'restrictions',
       component: DonorRestrictions,
     },
+    // issue 105 piece 105-7: a private foundation's year.
+    { path: '/foundation', name: 'foundation', component: Foundation },
     // ui r186 (issue 104 P6): an association's units, and a unit's ledger.
     { path: '/units', name: 'units', component: Units },
     { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },

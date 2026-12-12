@@ -22,6 +22,8 @@ import { isSoleProprietor } from './scheduleC';
 import { isCCorporation } from './form1120';
 import { isSCorporation } from './form1120s';
 import { isPartnership } from './form1065';
+import { wasFoundation } from './foundation';
+import type { IconName } from '../components/ui/types';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -75,11 +77,27 @@ export interface Link {
   sCorporation?: boolean;
   /** ui r162: a US partnership only (Form 1065). */
   partnership?: boolean;
+  /** issue 105 piece 105-7: a private foundation only. */
+  foundation?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
+  /**
+   * G3 S6 (D3): on a section's own page (Reports, Lists), the heading the
+   * link is listed under (SECTION_PARTS), and its one line (a locale key).
+   */
+  part?: string;
+  about?: string;
 }
 export interface Group extends Link {
   children?: Link[];
+  /** G3 S6 (D1): the section's icon, beside its name in the menu. */
+  icon?: IconName;
+  /**
+   * G3 S6 (D3): the section opens a page of its own (SectionPage) that
+   * lists its pages, so the menu shows the section alone: no pages under
+   * it, and the section is the current item on each of them.
+   */
+  page?: boolean;
 }
 
 /**
@@ -100,30 +118,92 @@ export function formsOffered(): boolean {
 
 const REPORTS: Link[] = [
   // issue 112: a household business's own page, first among its reports.
-  { to: '/household', key: 'nav.household', household: true },
-  { to: '/tb', key: 'nav.trialBalance' },
-  { to: '/pl', key: 'nav.profitAndLoss' },
-  { to: '/bs', key: 'nav.balanceSheet' },
+  {
+    to: '/household',
+    key: 'nav.household',
+    household: true,
+    part: 'statements',
+    about: 'nav.about.household',
+  },
+  {
+    to: '/tb',
+    key: 'nav.trialBalance',
+    part: 'ledgers',
+    about: 'nav.about.trialBalance',
+  },
+  {
+    to: '/pl',
+    key: 'nav.profitAndLoss',
+    part: 'statements',
+    about: 'nav.about.profitAndLoss',
+  },
+  {
+    to: '/bs',
+    key: 'nav.balanceSheet',
+    part: 'statements',
+    about: 'nav.about.balanceSheet',
+  },
   // r15: #28 and #29.
-  { to: '/cf', key: 'nav.cashFlow' },
-  { to: '/equity', key: 'nav.changesInEquity' },
-  { to: '/gl', key: 'nav.generalLedger' },
+  {
+    to: '/cf',
+    key: 'nav.cashFlow',
+    part: 'statements',
+    about: 'nav.about.cashFlow',
+  },
+  {
+    to: '/equity',
+    key: 'nav.changesInEquity',
+    part: 'statements',
+    about: 'nav.about.changesInEquity',
+  },
+  {
+    to: '/gl',
+    key: 'nav.generalLedger',
+    part: 'ledgers',
+    about: 'nav.about.generalLedger',
+  },
   // r15: #32, #27, the country's own forms.
   // task 112b: not for a household (no form is its own; its books are on
   // its page), unless an earlier type had DNN forms (ui r149).
-  { to: '/forms', key: 'nav.statutoryForms', formsOfType: true },
-  { to: '/vat', key: 'nav.vat' },
+  {
+    to: '/forms',
+    key: 'nav.statutoryForms',
+    formsOfType: true,
+    part: 'tax',
+    about: 'nav.about.statutoryForms',
+  },
+  { to: '/vat', key: 'nav.vat', part: 'tax', about: 'nav.about.vat' },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
-  { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
+  {
+    to: '/vat-return',
+    key: 'nav.vatReturn',
+    vietnam: true,
+    part: 'tax',
+    about: 'nav.about.vatReturn',
+  },
   // issue 120 SG7: the GST F5 return, for a Singapore company only.
-  { to: '/gst-f5-return', key: 'nav.gstF5', singapore: true },
+  {
+    to: '/gst-f5-return',
+    key: 'nav.gstF5',
+    singapore: true,
+    part: 'tax',
+    about: 'nav.about.gstF5',
+  },
   // issue 109 part 2 (ui r143): the PIT return and CIT by quarter, Vietnam only.
-  { to: '/pit-return', key: 'nav.pitReturn', vietnam: true },
+  {
+    to: '/pit-return',
+    key: 'nav.pitReturn',
+    vietnam: true,
+    part: 'tax',
+    about: 'nav.about.pitReturn',
+  },
   {
     to: '/cit-quarters',
     key: 'nav.citQuarters',
     vietnam: true,
     notHousehold: true,
+    part: 'tax',
+    about: 'nav.about.citQuarters',
   },
   // issue 109 part 3 (ui r144): the CIT return 03/TNDN, Vietnam only.
   {
@@ -131,29 +211,105 @@ const REPORTS: Link[] = [
     key: 'nav.citReturn',
     vietnam: true,
     notHousehold: true,
+    part: 'tax',
+    about: 'nav.about.citReturn',
   },
   // task 108b (issue 108): TT133's accounting books, Vietnam only.
-  { to: '/books', key: 'nav.accountingBooks', vietnam: true },
+  {
+    to: '/books',
+    key: 'nav.accountingBooks',
+    vietnam: true,
+    part: 'ledgers',
+    about: 'nav.about.accountingBooks',
+  },
   // issue 99 (task 99): Schedule C, for a US sole proprietor only.
-  { to: '/schedule-c', key: 'nav.scheduleC', soleProprietor: true },
+  {
+    to: '/schedule-c',
+    key: 'nav.scheduleC',
+    soleProprietor: true,
+    part: 'tax',
+    about: 'nav.about.scheduleC',
+  },
   // issue 102 (ui r159): Form 1120, for a US C corporation only.
-  { to: '/form-1120', key: 'nav.form1120', cCorporation: true },
+  {
+    to: '/form-1120',
+    key: 'nav.form1120',
+    cCorporation: true,
+    part: 'tax',
+    about: 'nav.about.form1120',
+  },
   // issue 101 (ui r161): Form 1120-S, for a US S corporation only.
-  { to: '/form-1120-s', key: 'nav.form1120s', sCorporation: true },
+  {
+    to: '/form-1120-s',
+    key: 'nav.form1120s',
+    sCorporation: true,
+    part: 'tax',
+    about: 'nav.about.form1120s',
+  },
   // issue 100 P5 (ui r162): Form 1065, for a US partnership only.
-  { to: '/form-1065', key: 'nav.form1065', partnership: true },
+  {
+    to: '/form-1065',
+    key: 'nav.form1065',
+    partnership: true,
+    part: 'tax',
+    about: 'nav.about.form1065',
+  },
   // r40 (#24): India's GST register, for an India company only.
-  { to: '/gst', key: 'nav.gst', india: true },
+  {
+    to: '/gst',
+    key: 'nav.gst',
+    india: true,
+    part: 'tax',
+    about: 'nav.about.gst',
+  },
   // #43: budgets against actuals.
-  { to: '/budgets', key: 'nav.budgets', exact: true },
+  {
+    to: '/budgets',
+    key: 'nav.budgets',
+    exact: true,
+    part: 'planning',
+    about: 'nav.about.budgets',
+  },
   // #93: projects (events) compared across years.
-  { to: '/budgets/projects', key: 'nav.projectComparison' },
+  {
+    to: '/budgets/projects',
+    key: 'nav.projectComparison',
+    part: 'planning',
+    about: 'nav.about.projectComparison',
+  },
   // #91: donors, acknowledgment letters and the quid pro quo check.
-  { to: '/donors', key: 'nav.donors', us: true },
+  {
+    to: '/donors',
+    key: 'nav.donors',
+    us: true,
+    part: 'giving',
+    about: 'nav.about.donors',
+  },
   // issue 103 round 4 (task 103p): US payroll taxes, a preview.
-  { to: '/payroll-taxes', key: 'nav.payrollTaxes', us: true },
+  {
+    to: '/payroll-taxes',
+    key: 'nav.payrollTaxes',
+    us: true,
+    part: 'tax',
+    about: 'nav.about.payrollTaxes',
+  },
   // #90: donor restrictions, for a company on the US nonprofit pack only.
-  { to: '/restrictions', key: 'nav.restrictions', pack: true },
+  {
+    to: '/restrictions',
+    key: 'nav.restrictions',
+    pack: true,
+    part: 'giving',
+    about: 'nav.about.restrictions',
+  },
+  // issue 105 piece 105-7: a private foundation's year.
+  {
+    to: '/foundation',
+    key: 'nav.foundation',
+    us: true,
+    foundation: true,
+    part: 'giving',
+    about: 'nav.about.foundation',
+  },
 ];
 // #71 (task 71, the sections round): quotes, orders and a new invoice,
 // by side (#47's orders are one page for both, by ?side=). Customers and
@@ -170,31 +326,99 @@ const PURCHASES: Link[] = [
   { to: '/new/purchase-invoice', key: 'draft.purchase.title' },
 ];
 const LISTS: Link[] = [
-  { to: '/prices', key: 'nav.prices' },
+  {
+    to: '/prices',
+    key: 'nav.prices',
+    part: 'selling',
+    about: 'nav.about.prices',
+  },
   // r20: #15 pricing rules and coupons, #16 loyalty.
-  { to: '/pricing', key: 'nav.pricing' },
-  { to: '/loyalty', key: 'nav.loyalty' },
+  {
+    to: '/pricing',
+    key: 'nav.pricing',
+    part: 'selling',
+    about: 'nav.about.pricing',
+  },
+  {
+    to: '/loyalty',
+    key: 'nav.loyalty',
+    part: 'selling',
+    about: 'nav.about.loyalty',
+  },
   // r15: #8, #10 and #13 (r20: a lead's own page).
-  { to: '/tax-templates', key: 'nav.taxTemplates' },
-  { to: '/contacts', key: 'nav.contacts', also: ['/leads'] },
+  {
+    to: '/tax-templates',
+    key: 'nav.taxTemplates',
+    part: 'accounts',
+    about: 'nav.about.taxTemplates',
+  },
+  {
+    to: '/contacts',
+    key: 'nav.contacts',
+    also: ['/leads'],
+    part: 'people',
+    about: 'nav.about.contacts',
+  },
   // r28: settings and masters that name a group account.
-  { to: '/group-accounts', key: 'nav.groupRefs' },
+  {
+    to: '/group-accounts',
+    key: 'nav.groupRefs',
+    part: 'accounts',
+    about: 'nav.about.groupRefs',
+  },
   // #42 P4: cost centres and projects (read-only).
-  { to: '/dimensions', key: 'nav.dimensions' },
+  {
+    to: '/dimensions',
+    key: 'nav.dimensions',
+    part: 'accounts',
+    about: 'nav.about.dimensions',
+  },
   // r30 (#45): what is overdue, by party (a party's statement from there).
-  { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
+  {
+    to: '/overdue',
+    key: 'nav.overdue',
+    also: ['/statement'],
+    part: 'people',
+    about: 'nav.about.overdue',
+  },
   // ui r186 (issue 104 P6): an association's units and their owners.
-  { to: '/units', key: 'nav.units', association: true },
+  {
+    to: '/units',
+    key: 'nav.units',
+    association: true,
+    part: 'association',
+    about: 'nav.about.units',
+  },
   // task u104 (issue 104 P6; Product/UX PRODUCTUX-1 Q1): after its units.
-  { to: '/assessments', key: 'nav.assessments', association: true },
-  { to: '/delinquent-units', key: 'nav.delinquent', association: true },
+  {
+    to: '/assessments',
+    key: 'nav.assessments',
+    association: true,
+    part: 'association',
+    about: 'nav.about.assessments',
+  },
+  {
+    to: '/delinquent-units',
+    key: 'nav.delinquent',
+    association: true,
+    part: 'association',
+    about: 'nav.about.delinquent',
+  },
   // task k113 (issue 113 C7; Product/UX Q4): a cooperative's members and
   // its business with members, together under Lists.
-  { to: '/members', key: 'nav.coopMembers', cooperative: true },
+  {
+    to: '/members',
+    key: 'nav.coopMembers',
+    cooperative: true,
+    part: 'cooperative',
+    about: 'nav.about.coopMembers',
+  },
   {
     to: '/member-business',
     key: 'nav.memberBusiness',
     cooperative: true,
+    part: 'cooperative',
+    about: 'nav.about.memberBusiness',
   },
   // task d113 (issue 113 C7 part 2; Product/UX PRODUCTUX-1 Q1): the year's
   // income distribution, after business with members.
@@ -202,9 +426,16 @@ const LISTS: Link[] = [
     to: '/income-distribution',
     key: 'nav.incomeDistribution',
     cooperative: true,
+    part: 'cooperative',
+    about: 'nav.about.incomeDistribution',
   },
   // r34 (#22): the CSV mappings and what was imported with them.
-  { to: '/csv-imports', key: 'nav.csvImports' },
+  {
+    to: '/csv-imports',
+    key: 'nav.csvImports',
+    part: 'imports',
+    about: 'nav.about.csvImports',
+  },
 ];
 // r20: the month's closing, and what it posts each month: depreciation of
 // the fixed assets (#37) and the prepaid and deferred schedules (#38).
@@ -235,34 +466,59 @@ const TILL: Link[] = [
   { to: '/card-clearing', key: 'nav.cardClearing', approverOnly: true },
 ];
 export const GROUPS: Group[] = [
-  { to: '/', key: 'nav.home', exact: true },
-  { to: '/approvals', key: 'nav.approvals' },
+  { to: '/', key: 'nav.home', exact: true, icon: 'house' },
+  { to: '/approvals', key: 'nav.approvals', icon: 'seal-check' },
   // #71 v2 (S4 2): a sales or purchase document's own page opens its
   // section (its pages under it, none current).
   {
     to: '/quotes',
     key: 'nav.sales',
+    icon: 'receipt',
     children: SALES,
     also: ['/doc/SalesInvoice', '/doc/SalesQuote', '/doc/SalesOrder'],
   },
   {
     to: '/orders?side=purchase',
     key: 'nav.purchases',
+    icon: 'shopping-cart',
     children: PURCHASES,
     also: ['/doc/PurchaseInvoice', '/doc/PurchaseOrder'],
   },
-  { to: '/tb', key: 'nav.reports', children: REPORTS },
-  { to: '/bank', key: 'nav.bank' },
-  { to: '/stock/balance', key: 'nav.stock', children: STOCK },
-  { to: '/till', key: 'nav.till', children: TILL },
-  { to: '/prices', key: 'nav.lists', children: LISTS },
-  { to: '/activity', key: 'nav.activity' },
+  // G3 S6 (D3): Reports and Lists open a page that lists their pages.
+  {
+    to: '/reports',
+    key: 'nav.reports',
+    icon: 'chart-bar',
+    children: REPORTS,
+    page: true,
+  },
+  { to: '/bank', key: 'nav.bank', icon: 'bank' },
+  {
+    to: '/stock/balance',
+    key: 'nav.stock',
+    icon: 'package',
+    children: STOCK,
+  },
+  { to: '/till', key: 'nav.till', icon: 'cash-register', children: TILL },
+  {
+    to: '/lists',
+    key: 'nav.lists',
+    icon: 'address-book',
+    children: LISTS,
+    page: true,
+  },
+  { to: '/activity', key: 'nav.activity', icon: 'robot' },
   // #35: where the Human closes the month; r20: with its registers.
-  { to: '/month-end', key: 'nav.monthEnd', children: MONTH_END },
+  {
+    to: '/month-end',
+    key: 'nav.monthEnd',
+    icon: 'calendar-check',
+    children: MONTH_END,
+  },
   // #11: Require a second approver, and its action log.
-  { to: '/settings', key: 'nav.settings' },
+  { to: '/settings', key: 'nav.settings', icon: 'gear' },
   // #46: the company you're in; every company and New company for the owner.
-  { to: '/companies', key: 'nav.companies' },
+  { to: '/companies', key: 'nav.companies', icon: 'buildings' },
 ];
 
 /**
@@ -288,6 +544,29 @@ export const NAV_GROUPS: { key: string; sections: string[] }[] = [
     sections: ['nav.lists', 'nav.activity', 'nav.settings', 'nav.companies'],
   },
 ];
+
+/**
+ * G3 S6 (D3): a section page's headings, in order, each with the links
+ * whose `part` it is (Link.part). A heading with no link for this company
+ * or sign-in isn't shown.
+ */
+export const SECTION_PARTS: Record<string, { key: string; title: string }[]> = {
+  'nav.reports': [
+    { key: 'statements', title: 'nav.part.statements' },
+    { key: 'ledgers', title: 'nav.part.ledgers' },
+    { key: 'tax', title: 'nav.part.tax' },
+    { key: 'planning', title: 'nav.part.planning' },
+    { key: 'giving', title: 'nav.part.giving' },
+  ],
+  'nav.lists': [
+    { key: 'people', title: 'nav.part.people' },
+    { key: 'selling', title: 'nav.part.selling' },
+    { key: 'accounts', title: 'nav.part.accounts' },
+    { key: 'association', title: 'nav.part.association' },
+    { key: 'cooperative', title: 'nav.part.cooperative' },
+    { key: 'imports', title: 'nav.part.imports' },
+  ],
+};
 
 /**
  * #71 (task 71): the side of the page shown, when its address doesn't say
@@ -377,6 +656,8 @@ export function useNav() {
         (!l.cCorporation || isCCorporation(session.companyView)) &&
         (!l.sCorporation || isSCorporation(session.companyView)) &&
         (!l.partnership || isPartnership(session.companyView)) &&
+        (!l.foundation ||
+          wasFoundation(session.companyView, typesFor(session.company?.id))) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
@@ -386,12 +667,25 @@ export function useNav() {
         (!l.approverOnly || session.role !== 'cashier') &&
         mayOpen(l.to)
     );
+  // G3 S6: a section with its own page is current there and on its pages.
   const active = (g: Group) =>
     g.children
-      ? openGroup.value === g
+      ? openGroup.value === g || (!!g.page && within(g))
       : g.exact
       ? route.path === g.to
       : within(g);
+  /**
+   * G3 S6: how a section's menu item is current (aria-current): `page` on
+   * its own page, `true` on one of the pages a section with a page of its
+   * own lists (Reports on the trial balance), else not. A section whose
+   * pages show under it is open, not current: one of its pages is.
+   */
+  const current = (g: Group): 'page' | 'true' | undefined => {
+    if (!active(g)) return undefined;
+    if (!g.children) return 'page';
+    if (!g.page) return undefined;
+    return route.path === pathOf(g.to) ? 'page' : 'true';
+  };
   /** Home and Approvals, as far as this person sees them. */
   const top = computed(() =>
     groups.value.filter((g) => NAV_TOP.includes(g.key))
@@ -405,7 +699,16 @@ export function useNav() {
         .filter((g): g is Group => g !== undefined),
     })).filter((ng) => ng.sections.length > 0)
   );
-  return { groups, openGroup, shown, within, active, top, sectionGroups };
+  return {
+    groups,
+    openGroup,
+    shown,
+    within,
+    active,
+    current,
+    top,
+    sectionGroups,
+  };
 }
 
 /**
@@ -417,6 +720,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   signin: 'signin.title',
   'setup-company': 'setup.title',
   home: 'nav.home',
+  reports: 'nav.reports',
+  lists: 'nav.lists',
   list: 'list.title',
   'new-journal-entry': 'draft.title.journalEntry',
   'new-sales-invoice': 'draft.sales.title',
@@ -460,6 +765,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   overdue: 'overdue.title',
   donors: 'donors.title',
   restrictions: 'restrictions.title',
+  foundation: 'foundation.title',
   units: 'propUnits.title',
   'unit-ledger': 'propUnits.title',
   assessments: 'assess.title',
@@ -549,6 +855,9 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // reports and lists.
   detail: '72',
   home: '72',
+  // G3 S6: a section's page of links.
+  reports: '72',
+  lists: '72',
   bank: '72',
   activity: '72',
   'trial-balance': '72',
@@ -557,6 +866,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   overdue: '72',
   donors: '72',
   restrictions: '72',
+  foundation: '72',
   units: '72',
   'unit-ledger': '72',
   assessments: '72',

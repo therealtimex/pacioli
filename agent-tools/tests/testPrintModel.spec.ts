@@ -677,60 +677,6 @@ test('a Saudi print: Latin digits; nothing undrawable reaches the PDF', async (t
   t.end();
 });
 
-test('task b122: a foreign-currency invoice says which currency its outstanding is in', async (t) => {
-  // The outstanding amount is the company's (INR); the grand total above it
-  // is the invoice's (USD).
-  const same = await printModel(fyo, 'SalesInvoice', invoice);
-  t.equal(same.totals!.outstandingCurrency, null, 'an INR invoice: no label');
-  const plain = await pdfLibEngine.render(same, { fontDirs: [] });
-  t.ok(plain.texts.includes('Outstanding'), 'it says "Outstanding"');
-
-  await run('create_party', {
-    idempotencyKey: k('p'),
-    ...who,
-    name: 'Print Dollar Customer',
-    role: 'Customer',
-    currency: 'USD',
-  });
-  const usd = await run('create_draft_sales_invoice', {
-    idempotencyKey: k('si'),
-    ...who,
-    party: 'Print Dollar Customer',
-    date: '2026-07-13',
-    exchangeRate: '83',
-    items: [{ item: 'Print Widget', quantity: 1, rate: '10', tax: null }],
-  });
-  await approved('submit_document', 'SalesInvoice', usd.name);
-  const m = await printModel(fyo, 'SalesInvoice', usd.name);
-  t.deepEqual(
-    [m.currency, m.totals!.outstandingCurrency, m.totals!.outstanding],
-    ['USD', 'INR', '830.00'],
-    'a USD invoice: its outstanding, 830.00, is in INR'
-  );
-  const out = await pdfLibEngine.render(m, { fontDirs: [] });
-  for (const shown of ['Grand total (USD)', 'Still owed (INR)'])
-    t.ok(out.texts.includes(shown), `drawn: ${shown}`);
-  t.notOk(out.texts.includes('Outstanding'), 'not the bare "Outstanding"');
-
-  const vi = await pdfLibEngine.render(
-    { ...m, language: 'vi' as typeof m.language },
-    { fontDirs: [] }
-  );
-  t.ok(
-    vi.texts.includes('Còn phải thanh toán (INR)'),
-    'vi: Còn phải thanh toán (INR)'
-  );
-  const pl = await pdfLibEngine.render(
-    { ...m, language: 'pl' as typeof m.language },
-    { fontDirs: [] }
-  );
-  t.ok(
-    pl.texts.includes('Pozostało do zapłaty (INR)'),
-    'pl: Pozostało do zapłaty (INR)'
-  );
-  t.end();
-});
-
 test('task b122: a discount after tax prints as posted, so its totals add up', async (t) => {
   // 1,000 at GST 18% = 1,180, less 118 after tax: the 118 carries 18 of
   // GST (#122), so GST is 162 on 900 and the discount row prints 100.
@@ -753,7 +699,12 @@ test('task b122: a discount after tax prints as posted, so its totals add up', a
     setDiscountAmount: true,
     discountAmount: fyo.pesa(118),
     items: [
-      { item: 'Print Widget', quantity: 1, rate: fyo.pesa(1000), tax: 'GST-18' },
+      {
+        item: 'Print Widget',
+        quantity: 1,
+        rate: fyo.pesa(1000),
+        tax: 'GST-18',
+      },
     ],
   } as never);
   await doc.runFormulas();

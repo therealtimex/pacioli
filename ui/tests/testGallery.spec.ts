@@ -471,6 +471,7 @@ test('gallery #77 (lead r114, Product/UX S2-1): `yarn gallery:preview` serves th
 
 interface ManifestEntry {
   id: string;
+  group: string;
   source: string;
   /** In the repository (#77 G2: a pattern's file is under ui/src). */
   path: string;
@@ -833,6 +834,93 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       'All states → "Show this state alone" on Button’s focus state: the review bar on it, the button focused with its ring; the bar’s link claims nothing about rings'
     );
 
+    // G3 S10a: Layout "One state, with the strip of states" puts strip=1 in
+    // the address and the frame: one state, under a strip that links each
+    // state (the address keeps strip=1) and marks the one shown. A Screen
+    // is always shown so, and its bar has no Layout.
+    await page.goto(`${base}/#page=button&scenario=all&theme=light&width=1280`);
+    await page.waitForSelector('[data-test=g-layout]');
+    await page.selectOption('[data-test=g-layout]', 'strip');
+    await page.waitForFunction(() => {
+      const f = document.querySelector<HTMLIFrameElement>(
+        '[data-test=g-frame]'
+      );
+      return Boolean(
+        f?.src.includes('strip=1') &&
+          f.contentDocument?.location.search.includes('strip=1') &&
+          f.contentDocument.body?.hasAttribute('data-gallery-ready')
+      );
+    });
+    const stripped = await page.evaluate(() => {
+      const doc = document.querySelector<HTMLIFrameElement>(
+        '[data-test=g-frame]'
+      )!.contentDocument!;
+      const links = [
+        ...doc.querySelectorAll<HTMLAnchorElement>('[data-g-states] a'),
+      ];
+      return {
+        hash: window.location.hash,
+        sections: [...doc.querySelectorAll('section[data-g-state]')].map((x) =>
+          x.getAttribute('data-g-state')
+        ),
+        labels: doc.querySelectorAll('[data-gallery-frame] h2').length,
+        links: links.length,
+        first: `${links[0]?.getAttribute('href')} ${links[0]?.getAttribute(
+          'target'
+        )}`,
+        current: links
+          .filter((a) => a.getAttribute('aria-current') === 'true')
+          .map((a) =>
+            a.closest('[data-g-state]')?.getAttribute('data-g-state')
+          ),
+        nav: doc.querySelector('[data-g-states]')?.tagName ?? '',
+      };
+    });
+    const buttonStates = manifest.find((e) => e.id === 'button')!.states;
+    t.deepEqual(
+      stripped,
+      {
+        hash: '#page=button&scenario=all&theme=light&width=1280&strip=1',
+        sections: [buttonStates[0].id],
+        labels: 0,
+        links: buttonStates.length,
+        first: `./#page=button&scenario=${buttonStates[0].id}&theme=light&width=1280&strip=1 _top`,
+        current: [buttonStates[0].id],
+        nav: 'NAV',
+      },
+      'Layout “One state, with the strip of states”: strip=1 in the address; the frame draws one state (the first under All states), with no label, under a nav that links every state (keeping strip=1) and marks the one shown'
+    );
+    const screens = manifest.filter((e) => e.group === 'Screens');
+    if (screens.length) {
+      await page.goto(
+        `${base}/#page=${screens[0].id}&scenario=all&theme=light&width=1280`
+      );
+      await page.waitForFunction(() => {
+        const f = document.querySelector<HTMLIFrameElement>(
+          '[data-test=g-frame]'
+        );
+        return Boolean(
+          f?.contentDocument?.body?.hasAttribute('data-gallery-ready')
+        );
+      });
+      const screenView = await page.evaluate(() => {
+        const doc = document.querySelector<HTMLIFrameElement>(
+          '[data-test=g-frame]'
+        )!.contentDocument!;
+        return {
+          layout: Boolean(document.querySelector('[data-test=g-layout]')),
+          sections: doc.querySelectorAll('section[data-g-state]').length,
+          strip: Boolean(doc.querySelector('[data-g-states]')),
+          mains: doc.querySelectorAll('main').length,
+        };
+      });
+      t.deepEqual(
+        screenView,
+        { layout: false, sections: 1, strip: true, mains: 1 },
+        `a Screen (${screens[0].id}) is one state under the strip, its own main only, and its bar has no Layout`
+      );
+    }
+
     // Each source link leads to a file that is there, and design.md has
     // the Gallery heading the docs link's #gallery points at.
     t.deepEqual(
@@ -1046,11 +1134,21 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
                 getComputedStyle(
                   document.querySelector('[data-g-content]') ?? document.body
                 ).getPropertyValue('container-name'),
+                // G3 S10a: a Screen's own shell's `content` box.
+                Math.round(
+                  document
+                    .querySelector('[data-test=content]')
+                    ?.getBoundingClientRect().width ?? -1
+                ),
               ]);
+              // G3 S10a: a Screen draws the app's own shell, so no band:
+              // its real sidebar from 1024 px puts its content beside it.
+              const screen = entry.group === 'Screens';
               const want = [
-                width === 1024,
-                width === 1024 ? 768 : width,
+                width === 1024 && !screen,
+                width === 1024 && !screen ? 768 : width,
                 'content',
+                screen ? (width >= 1024 ? width - 256 : width) : box[3],
               ];
               if (JSON.stringify(box) !== JSON.stringify(want))
                 shell.push(
@@ -1127,7 +1225,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     t.deepEqual(
       shell,
       [],
-      'every view’s page sits in a `content` container: 768 px beside the 256 px sidebar band at 1024 (sidebar open), the whole frame at the other widths'
+      'every view’s page sits in a `content` container: 768 px beside the 256 px sidebar band at 1024 (sidebar open), the whole frame at the other widths; a Screen’s in its own shell, beside its real sidebar from 1024 px'
     );
     // The app's `@container content` rules apply in the frame (lead r114,
     // Product/UX G1 S3-3): a table on the ledger's rule (styles.css,
