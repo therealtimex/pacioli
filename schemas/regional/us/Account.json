@@ -539,6 +539,14 @@
           "label": "No"
         }
       ]
+    },
+    {
+      "fieldname": "form990pfInvestmentShare",
+      "label": "Counted as an Investment Expense (%)",
+      "fieldtype": "Float",
+      "hidden": true,
+      "section": "Form 990-PF",
+      "description": "#105 (US private foundations): the percent of this management and general expense counted as an investment expense (Form 990-PF Part I column (b)) in get_form_990pf_excise_tax. 0 (the default): none. Set by set_account_investment_share."
     }
   ]
 }

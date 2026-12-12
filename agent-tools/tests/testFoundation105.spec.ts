@@ -302,6 +302,7 @@ test('a conflicting account: the change refused in words, nothing made and the t
       r.status,
       r.payload.details?.reason,
       r.payload.details?.account,
+      r.payload.details?.clash,
       r.payload.error,
       (await accounts(fyo)).length,
       await organizationTypeOn(fyo, await companyToday(fyo)),
@@ -315,6 +316,18 @@ test('a conflicting account: the change refused in words, nothing made and the t
       422,
       'FOUNDATION_ACCOUNT_CONFLICT',
       '2500 - Board retreat (synthetic)',
+      // 105-4 (ui-dev's words-r181, Product/UX Q1): what clashed.
+      {
+        kind: 'number-root',
+        account: '2500 - Board retreat (synthetic)',
+        accountUnder: 'Expenses',
+        accountIs: 'account',
+        number: '2500',
+        needs: '2500 - Grants payable',
+        needsUnder: 'Liabilities',
+        needsIs: 'account',
+        needsParent: null,
+      },
       '2500 - Board retreat (synthetic) is under Expenses, and a private foundation needs the number 2500 for "2500 - Grants payable", under Liabilities. Give 2500 - Board retreat (synthetic) another number in the chart of accounts (or ask your accountant), then change the type again. Nothing was changed: the type stays nonprofit and no account was added.',
       before,
       'nonprofit',
@@ -497,7 +510,12 @@ test('105-1b: a held change still makes the accounts; taking it back says they s
   const cc = await settings(pf, { organizationType: 'c-corp' });
   t.deepEqual(
     [
-      [refused.status, refused.payload.details?.reason, refused.payload.error],
+      [
+        refused.status,
+        refused.payload.details?.reason,
+        refused.payload.error,
+        refused.payload.details?.clash,
+      ],
       [
         cc.status,
         cc.payload.organizationTypeRequest?.held,
@@ -511,6 +529,17 @@ test('105-1b: a held change still makes the accounts; taking it back says they s
         422,
         'FOUNDATION_ACCOUNT_CLOSED',
         '2500 - Grants payable is closed (disabled), and a private foundation needs 2500 open for grants payable. Open it again in the chart of accounts (or ask your accountant), then change the type again. Nothing was changed: the type stays nonprofit and no account was added.',
+        {
+          kind: 'closed',
+          account: '2500 - Grants payable',
+          accountUnder: 'Liabilities',
+          accountIs: 'account',
+          number: '2500',
+          needs: '2500 - Grants payable',
+          needsUnder: 'Liabilities',
+          needsIs: 'account',
+          needsParent: null,
+        },
       ],
       [200, false, today, 'c-corp', 0],
     ],

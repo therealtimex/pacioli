@@ -396,6 +396,8 @@ export const VIEW_ROUTES = [
   'sales-tax',
   '1099-totals',
   'form-990-summary',
+  // #105-4: a private foundation's excise tax (preview).
+  'form-990pf-excise-tax',
   // #99: the Schedule C summary (preview).
   'schedule-c-summary',
   // #102 part 2 (core2 r139e, lead): the Form 1120 summary (preview),
@@ -1289,6 +1291,12 @@ const form940Query = s.object({
   asOf: s.optional(s.date('Deposit states measured to this day.')),
 });
 const w2TotalsQuery = s.object({ year: payrollYear });
+const form990pfExciseQuery = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+});
 const form990Query = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
@@ -2753,6 +2761,18 @@ const ROUTES: Record<
           duesOnLine1b: q.duesOnLine1b?.split(','),
         })
       ),
+    };
+  },
+
+  async 'form-990pf-excise-tax'(fyo, query) {
+    const q = parse<InferShape<typeof form990pfExciseQuery.shape>>(
+      form990pfExciseQuery,
+      query
+    );
+    return {
+      exciseTax: await read(fyo, 'get_form_990pf_excise_tax', {
+        fiscalYear: q.fiscalYear,
+      }),
     };
   },
 

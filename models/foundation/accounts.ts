@@ -28,20 +28,48 @@ import { ModelNameEnum } from 'models/types';
  * out, without its ending; the type change ends it ("…, then change the
  * type again. Nothing was changed: …"), anyone else with "Nothing was made."
  */
+/**
+ * 105-4 (Product/UX on ui-dev's words-r181, Q1): what clashed, so a page
+ * can say the refusal in its own language. `kind`:
+ * - "number-root": `account` has the number under another root;
+ * - "number-kind": the same root, but a group where an account is needed
+ *   (or the reverse: `accountIs`, `needsIs`);
+ * - "name": an account named `needs` is there with another number;
+ * - "closed": `account` (the needed one, or the group it goes under) is
+ *   disabled;
+ * - "chart": the group it goes under (`needsParent`, a number; null for a
+ *   root) isn't in the chart.
+ * Groups are named as the chart shows them ("Expenses", "Liabilities").
+ */
+export interface FoundationClash {
+  kind: 'number-root' | 'number-kind' | 'name' | 'closed' | 'chart';
+  account: string | null;
+  accountUnder: string | null;
+  accountIs: 'group' | 'account' | null;
+  number: string;
+  needs: string;
+  needsUnder: string;
+  needsIs: 'group' | 'account';
+  needsParent: string | null;
+}
+
 export class FoundationAccountError extends Error {
   code: 'CHART_UNKNOWN' | 'ACCOUNT_CLOSED' | 'ACCOUNT_CONFLICT';
   account: string | null;
   lead: string;
+  clash: FoundationClash | null;
   constructor(
     code: FoundationAccountError['code'],
     lead: string,
-    account: string | null = null
+    account: string | null = null,
+    clash: FoundationClash | null = null
   ) {
     super(`${lead}. Nothing was made.`);
     this.name = 'FoundationAccountError';
     this.code = code;
     this.account = account;
     this.lead = lead;
+    this.clash = clash;
   }
 }
 
@@ -183,6 +211,25 @@ function rootOf(rows: Row[], row: Row): string {
   return at.name;
 }
 
+function clashOf(
+  rows: Row[],
+  kind: FoundationClash['kind'],
+  p: Planned,
+  have: Row | null
+): FoundationClash {
+  return {
+    kind,
+    account: have?.name ?? null,
+    accountUnder: have ? rootOf(rows, have) : null,
+    accountIs: have ? (have.isGroup ? 'group' : 'account') : null,
+    number: p.code,
+    needs: foundationAccountName(p),
+    needsUnder: rootNamed(rows, p.rootType),
+    needsIs: p.isGroup ? 'group' : 'account',
+    needsParent: p.parent ?? null,
+  };
+}
+
 /** The chart's root group for a root type ("Liabilities"), else the type. */
 const rootNamed = (rows: Row[], rootType: string) =>
   rows.find((r) => r.isGroup && !r.parentAccount && r.rootType === rootType)
@@ -205,7 +252,8 @@ export async function ensureFoundationAccounts(fyo: Fyo): Promise<{
             } is closed (disabled), and a private foundation needs ${
               p.code
             } open for ${p.label.toLowerCase()}. Open it again in the chart of accounts (or ask your accountant)`,
-            have.name
+            have.name,
+            clashOf(rows, 'closed', p, have)
           );
         if (have.isGroup !== p.isGroup || have.rootType !== p.rootType)
           throw new FoundationAccountError(
@@ -234,7 +282,13 @@ export async function ensureFoundationAccounts(fyo: Fyo): Promise<{
                 }. Give ${
                   have.name
                 } another number in the chart of accounts (or ask your accountant)`,
-            have.name
+            have.name,
+            clashOf(
+              rows,
+              have.rootType !== p.rootType ? 'number-root' : 'number-kind',
+              p,
+              have
+            )
           );
         out.push({ name: have.name, accountNumber: p.code, created: false });
         continue;
@@ -249,7 +303,9 @@ export async function ensureFoundationAccounts(fyo: Fyo): Promise<{
           'CHART_UNKNOWN',
           `A private foundation's ${foundationAccountName(p)} goes ${
             p.parent ? `under the group ${p.parent}` : `under ${p.rootType}`
-          }, and this company's chart has no such group: it needs the US nonprofit chart`
+          }, and this company's chart has no such group: it needs the US nonprofit chart`,
+          null,
+          clashOf(rows, 'chart', p, null)
         );
       if (parent.disabled)
         throw new FoundationAccountError(
@@ -257,14 +313,16 @@ export async function ensureFoundationAccounts(fyo: Fyo): Promise<{
           `${parent.name} is closed (disabled), so ${foundationAccountName(
             p
           )} can't be made under it. Open it again in the chart of accounts (or ask your accountant)`,
-          parent.name
+          parent.name,
+          clashOf(rows, 'closed', p, parent)
         );
       const name = foundationAccountName(p);
       if (rows.some((r) => r.name === name))
         throw new FoundationAccountError(
           'ACCOUNT_CONFLICT',
           `An account named "${name}" is there with another number. Give it its number back, or rename it, in the chart of accounts`,
-          name
+          name,
+          clashOf(rows, 'name', p, rows.find((r) => r.name === name) ?? null)
         );
       await fyo.doc
         .getNewDoc(ModelNameEnum.Account, {

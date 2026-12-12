@@ -621,6 +621,8 @@ export async function setOrganizationType(
               field: ORGANIZATION_TYPE_FIELD,
               reason: `FOUNDATION_${e.code}`,
               ...(e.account ? { account: e.account } : {}),
+              // 105-4: what clashed, for a page's own words.
+              ...(e.clash ? { clash: e.clash } : {}),
             }
           );
         throw e;
