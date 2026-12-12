@@ -6394,7 +6394,7 @@ export default language({
     'coop.source.charter':
       'Niepodzielny z mocy statutu',
     'coop.preview':
-      'Pacioli prowadzi członków spółdzielni, ich kapitał, transakcje z członkami i roczny podział dochodu. Własne sprawozdania według okólnika 71/2024 pojawią się później. Dopóki nie przejrzy ich wietnamski księgowy, każda liczba jest wersją zapoznawczą.',
+      'Pacioli prowadzi członków spółdzielni, ich kapitał, transakcje z członkami oraz majątek niepodzielny. Własne sprawozdania według okólnika 71/2024 pojawią się później. Dopóki nie przejrzy ich wietnamski księgowy, każda liczba jest wersją zapoznawczą.',
     'coop.charter.title':
       'Zasady statutu',
     'coop.charter.what':

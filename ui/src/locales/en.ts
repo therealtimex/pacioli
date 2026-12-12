@@ -6191,7 +6191,7 @@ export default language({
     'coop.source.charter':
       'Made indivisible by the charter',
     'coop.preview':
-      'Pacioli keeps a cooperative’s members, their capital, business with members and the year’s income distribution. Circular 71/2024’s own statements come later. Until a Vietnamese accountant has reviewed it, every figure is a preview.',
+      'Pacioli keeps a cooperative’s members, their capital, business with members and its indivisible assets. Circular 71/2024’s own statements come later. Until a Vietnamese accountant has reviewed it, every figure is a preview.',
     'coop.charter.title':
       'The charter’s rules',
     'coop.charter.what':

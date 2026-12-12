@@ -6103,7 +6103,7 @@ export default language({
     'coop.source.charter':
       'Do điều lệ quy định',
     'coop.preview':
-      'Pacioli ghi sổ thành viên, vốn góp của thành viên, giao dịch với thành viên và phân phối thu nhập trong năm của hợp tác xã. Các báo cáo riêng theo Thông tư 71/2024 sẽ có sau. Cho đến khi một kế toán Việt Nam xem xét, mọi số liệu chỉ là bản xem trước.',
+      'Pacioli ghi sổ thành viên, vốn góp của thành viên, giao dịch với thành viên và tài sản không chia của hợp tác xã. Các báo cáo riêng theo Thông tư 71/2024 sẽ có sau. Cho đến khi một kế toán Việt Nam xem xét, mọi số liệu chỉ là bản xem trước.',
     'coop.charter.title':
       'Quy định của Điều lệ',
     'coop.charter.what':

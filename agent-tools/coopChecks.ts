@@ -25,7 +25,7 @@ import {
 } from 'models/cooperative/indivisible';
 import { organizationTypeOn } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
-import { ledgerDateToISO } from './money';
+import { storedCalendarDate } from 'utils/dates';
 import { formatUnits, parseUnits, Units, ZERO } from './decimal';
 import {
   capChecks,
@@ -68,7 +68,10 @@ export async function coopChecksOfEntry(
   try {
     if (!fyo.schemaMap[ModelNameEnum.CooperativeSettings]) return null;
     const doc = entry as { date?: unknown; accounts?: unknown };
-    const date = ledgerDateToISO(doc.date) ?? '';
+    // verifier k113 v1 S2-1: the draft's calendar day in any time zone
+    // (a Date at local midnight is the day before at UTC+7 via toISOString).
+    const date =
+      storedCalendarDate(doc.date as Date | string | null | undefined) ?? '';
     if (!date || (await organizationTypeOn(fyo, date)) !== COOPERATIVE)
       return null;
     const lines = (doc.accounts ?? []) as Record<string, unknown>[];
