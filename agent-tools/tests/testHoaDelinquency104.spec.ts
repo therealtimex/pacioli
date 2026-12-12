@@ -18,10 +18,20 @@
  * The rule: 25.00, or 10% of what is overdue if more, 15 days after the
  * due date, at least 50.00 overdue, item "Late fee" (4200).
  */
+import BetterSQLite3 from 'better-sqlite3';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { Fyo } from 'fyo';
 import { setPeriodLock } from 'models/closing/periodLock';
 import { unitLedger } from 'models/hoa/unitLedger';
-import { resolveSetupWizardOptions } from 'server/core';
+import HoaSettingsSchema from 'schemas/app/hoa/HoaSettings.json';
+import SalesInvoiceSchema from 'schemas/app/SalesInvoice.json';
+import {
+  NewCompanyOptions,
+  openCompanyFyo,
+  resolveSetupWizardOptions,
+} from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -874,6 +884,38 @@ test('draft_late_fees: once per overdue assessment, the owner on the day, one ba
     ['25.00', '25.00', 2],
     'posted through the batch: Dr 1110 / Cr 4200, balanced'
   );
+  // Kill-tests (mutants): a unit invoice that isn't an assessment, a
+  // draft credit note on a fee (it copies lateFeeFor and isn't a fee),
+  // and the grace boundary.
+  const key = await write('create_draft_sales_invoice', {
+    party: 'Robin Hale',
+    date: '2026-03-01',
+    dueDate: '2026-03-01',
+    propertyUnit: 'Unit 101',
+    items: [{ item: 'Pool key', quantity: 1, rate: '80.00', tax: null }],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: key.name }]);
+  const feeNote = await write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: first.drafted[0].name,
+    date: '2026-05-01',
+  });
+  const onGrace = await write('draft_late_fees', { asOf: '2026-05-01' });
+  t.deepEqual(
+    [onGrace.drafted, onGrace.alreadyDrafted],
+    [[], []],
+    "on April's due date + 15 days, nothing yet; a credit note on a fee isn't a fee; a pool key on a unit isn't an assessment"
+  );
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: feeNote.name,
+  });
+  const before = await read('list_delinquent_units', { asOf: '2026-04-19' });
+  t.deepEqual(
+    before.units.map((u: Any) => u.lateFeesCharged),
+    ['0.00', '0.00', '0.00', '0.00'],
+    'fees dated 04-20 are not charged as at 04-19'
+  );
   const third = await write('draft_late_fees', { asOf: '2026-05-31' });
   t.deepEqual(
     [
@@ -970,6 +1012,75 @@ test('a company on another chart has no delinquency', async (t) => {
     );
   }
   await other.close();
+});
+
+test('an association file made before P4 opens with lateFeeFor and the rule fields; no rule, nothing listed', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-d104-'));
+  const file = path.join(dir, 'before-p4.db');
+  const P4 = [
+    'lateFeeGraceDays',
+    'lateFeeAmount',
+    'lateFeePercent',
+    'lateFeeMinimumOverdue',
+    'lateFeeItem',
+  ];
+  const columns = (table: string) => {
+    const db = new BetterSQLite3(file, { readonly: true });
+    try {
+      return (
+        db.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[]
+      ).map((c) => c.name);
+    } finally {
+      db.close();
+    }
+  };
+  const si = SalesInvoiceSchema as { fields: { fieldname: string }[] };
+  const hs = HoaSettingsSchema as { fields: { fieldname: string }[] };
+  const siFields = [...si.fields];
+  const hsFields = [...hs.fields];
+  si.fields = siFields.filter((f) => f.fieldname !== 'lateFeeFor');
+  hs.fields = hsFields.filter((f) => !P4.includes(f.fieldname));
+  let made: Fyo | null = null;
+  try {
+    made = await openCompanyFyo(file, {
+      companyName: 'Birch Hollow Owners Association (synthetic)',
+      bankName: 'Synthetic Bank',
+      country: 'United States',
+      organizationType: 'hoa',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    } as NewCompanyOptions);
+    t.notOk(
+      made.schemaMap.HoaSettings?.fields.some((f) => P4.includes(f.fieldname)),
+      'made without P4’s rule fields'
+    );
+  } finally {
+    await made?.close();
+    si.fields = siFields;
+    hs.fields = hsFields;
+  }
+  t.notOk(columns('SalesInvoice').includes('lateFeeFor'), 'nor its column');
+  const reopened = await openCompanyFyo(file);
+  let out: Any;
+  try {
+    out = (
+      await invokeAgentTool(reopened, 'list_delinquent_units', {
+        asOf: '2026-04-20',
+      })
+    ).result;
+  } finally {
+    await reopened.close();
+  }
+  t.deepEqual(
+    [
+      columns('SalesInvoice').includes('lateFeeFor'),
+      out.count,
+      out.lateFeeRule,
+    ],
+    [true, 0, null],
+    'reopened: the column is added; no rule, nothing listed'
+  );
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('cleanup: the approver token', (t) => {
