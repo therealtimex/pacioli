@@ -11,7 +11,8 @@
  *   refused, SG_DISCOUNT_AFTER_TAX. The setting with no discount saves.
  * - Not checked: with discounting off (the fields are ignored), a submitted
  *   invoice, a return that completes its invoice, and a quote. A partial
- *   return of such an invoice is refused, as Vietnam's rule refuses it.
+ *   return of such an invoice is refused, as Vietnam's rule refuses it, in
+ *   its own words: return all of the invoice, then issue a new one.
  * - The agent tools say it as BUSINESS_RULE_VIOLATION, with the code in
  *   details.coreCode.
  *
@@ -338,6 +339,15 @@ test('a submitted invoice and its completing return are not checked; a partial r
     'SG_INVOICE_DISCOUNT_BEFORE_TAX',
     'a return of one of the two'
   );
+  try {
+    await save(partial);
+  } catch (error) {
+    t.match(
+      String((error as Error).message),
+      /^A credit note for part of an invoice with an invoice-level discount isn't supported for a Singapore company\. GST would be charged on the price before the discount, and IRAS counts a supply at its discounted price\. Return all of the invoice, then issue a new one with the discount on its lines\. Nothing was saved\.$/,
+      "the credit note's own way out: all of it back, then a new invoice (verifier S4-1)"
+    );
+  }
 
   const full = (await stored.getReturnDoc())!;
   await save(full);

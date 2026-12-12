@@ -165,22 +165,36 @@ export async function sgDiscountRefusal(
     doc.inserted && doc.name
       ? `${doc.name}: ${words}`
       : `${words[0].toUpperCase()}${words.slice(1)}`;
-  if (code === 'SG_DISCOUNT_AFTER_TAX') {
+  const why =
+    `GST would be charged on the price before the discount, and IRAS ` +
+    `counts a supply at its discounted price.`;
+  const afterTax = code === 'SG_DISCOUNT_AFTER_TAX';
+  const discount = afterTax
+    ? 'a discount after tax'
+    : 'an invoice-level discount';
+
+  // A credit note for part of such an invoice (verifier S4-1): it can't move
+  // the discount to its lines, so its way out is the whole invoice back.
+  if (doc.isReturn) {
     return new InvoiceTaxError(
-      'SG_DISCOUNT_AFTER_TAX',
-      lead(`a discount after tax isn't supported for a Singapore `) +
-        `company. GST would be charged on the price before the discount, ` +
-        `and IRAS counts a supply at its discounted price. Turn off the ` +
-        `discount after tax and give the discount on the lines. Nothing ` +
-        `was saved.`
+      code,
+      lead(
+        `a credit note for part of an invoice with ${discount} isn't ` +
+          `supported for a Singapore company. ${why} Return all of the ` +
+          `invoice, then issue a new one with the discount on its lines` +
+          `${afterTax ? ', before tax' : ''}. Nothing was saved.`
+      )
     );
   }
   return new InvoiceTaxError(
-    'SG_INVOICE_DISCOUNT_BEFORE_TAX',
-    lead(`an invoice-level discount isn't supported for a Singapore `) +
-      `company. GST would be charged on the price before the discount, and ` +
-      `IRAS counts a supply at its discounted price. Give the discount on ` +
-      `the lines instead. Nothing was saved.`
+    code,
+    lead(
+      `${discount} isn't supported for a Singapore company. ${why} ` +
+        (afterTax
+          ? `Turn off the discount after tax and give the discount on the lines.`
+          : `Give the discount on the lines instead.`) +
+        ` Nothing was saved.`
+    )
   );
 }
 
