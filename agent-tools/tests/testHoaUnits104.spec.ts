@@ -16,10 +16,16 @@
  */
 import { Fyo } from 'fyo';
 import { activeUnitsOn, unitOwnerOn } from 'models/hoa/units';
+import {
+  contentHashOf,
+  postingContent,
+  postingContentHash,
+} from 'models/posting/postingContent';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -391,6 +397,161 @@ test("the unit's ledger: both owners after the sale; the tie to 1110", async (t)
       },
     ],
     'the tie: units + no unit − unapplied = 1110'
+  );
+});
+
+test('the unit is in the approved content (core-verify r106 S2-1)', async (t) => {
+  const approve = {
+    decision: 'approve' as const,
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'checked',
+  };
+  const stale = async (f: () => Promise<unknown>) =>
+    f().then(
+      () => null,
+      (e) => (e as AgentToolError).code
+    );
+  const draft = async () =>
+    (
+      await write(
+        'create_draft_sales_invoice',
+        invoice('Avery Lane', '2026-03-10', '100.00', {
+          propertyUnit: 'Unit 101',
+        })
+      )
+    ).name as string;
+  // The probe: Avery Lane owns both units; the unit changes, the party doesn't.
+  const moveTo102 = async (name: string) =>
+    (await fyo.doc.getDoc('SalesInvoice', name)).setAndSync(
+      'propertyUnit',
+      'Unit 102'
+    );
+
+  const a = await draft();
+  const reqA = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: a,
+  });
+  t.equal(
+    reqA.approval.snapshot.propertyUnit,
+    'Unit 101',
+    'the snapshot names the unit'
+  );
+  await moveTo102(a);
+  t.equal(
+    await stale(() =>
+      decideApproval(fyo, reqA.approval.id, approve, APPROVER_TOKEN)
+    ),
+    'APPROVAL_STALE',
+    'Unit 101 → Unit 102 before the decision: stale at approve'
+  );
+
+  const b = await draft();
+  const reqB = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: b,
+  });
+  await decideApproval(fyo, reqB.approval.id, approve, APPROVER_TOKEN);
+  await moveTo102(b);
+  t.equal(
+    await stale(() =>
+      write('submit_document', { schemaName: 'SalesInvoice', name: b })
+    ),
+    'APPROVAL_STALE',
+    'Unit 101 → Unit 102 after approval: stale at submit'
+  );
+
+  const c = await draft();
+  const reqC = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: c,
+  });
+  const moved = await write('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: c,
+    party: 'Avery Lane',
+    date: '2026-03-10',
+    items: [
+      { item: 'Regular assessment', quantity: 1, rate: '100.00', tax: null },
+    ],
+    propertyUnit: 'Unit 102',
+  });
+  const kept = await write('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: c,
+    party: 'Avery Lane',
+    date: '2026-03-10',
+    items: [
+      { item: 'Regular assessment', quantity: 2, rate: '100.00', tax: null },
+    ],
+  });
+  t.deepEqual(
+    [
+      moved.approvalsInvalidated,
+      (await fyo.doc.getDoc('SalesInvoice', c)).propertyUnit,
+      kept.changed,
+    ],
+    [[reqC.approval.id], 'Unit 102', true],
+    'update_draft_invoice changes the unit (S4-1), invalidating the approval; left out, the unit is kept'
+  );
+
+  await write('create_party', {
+    name: 'Harbor Roofing',
+    role: 'Supplier',
+    defaultAccount: acc('2010'),
+  });
+  await write('create_item', {
+    name: 'Roof inspection',
+    for: 'Purchases',
+    itemType: 'Service',
+    rate: '300.00',
+    tax: null,
+    incomeAccount: acc('4110'),
+    expenseAccount: acc('9100'),
+  });
+  const bill = await write('create_draft_purchase_invoice', {
+    party: 'Harbor Roofing',
+    date: '2026-03-10',
+    items: [
+      { item: 'Roof inspection', quantity: 1, rate: '300.00', tax: null },
+    ],
+  });
+  const onBill = await refusal('update_draft_invoice', {
+    schemaName: 'PurchaseInvoice',
+    name: bill.name,
+    party: 'Harbor Roofing',
+    date: '2026-03-10',
+    items: [
+      { item: 'Roof inspection', quantity: 1, rate: '300.00', tax: null },
+    ],
+    propertyUnit: 'Unit 101',
+  });
+  t.deepEqual(
+    [onBill?.code, onBill?.field],
+    ['VALIDATION_ERROR', 'propertyUnit'],
+    `a purchase invoice has no unit: refused, not ignored (${String(
+      onBill?.message
+    )})`
+  );
+
+  const none = await write(
+    'create_draft_sales_invoice',
+    invoice('Avery Lane', '2026-03-10', '100.00')
+  );
+  const reqN = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: none.name,
+  });
+  const doc = await fyo.doc.getDoc('SalesInvoice', none.name);
+  t.deepEqual(
+    [
+      'propertyUnit' in reqN.approval.snapshot,
+      'propertyUnit' in postingContent(doc),
+      contentHashOf(postingContent(doc)) === postingContentHash(doc),
+    ],
+    [false, false, true],
+    'an invoice with no unit has no propertyUnit key: it hashes as before P3a'
   );
 });
 

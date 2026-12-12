@@ -1220,6 +1220,14 @@ const updateInput = s.object({
         "#16: loyalty points to redeem on this invoice (the customer's program and balance; get_customer_loyalty). Their value comes off the grand total and is debited to the program's expense account. Sales invoices only.",
     })
   ),
+  // #104 P3a (core-verify r106 S4-1): the unit a sales invoice bills.
+  propertyUnit: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "#104 P3a, a homeowners' association's sales invoice only: the unit it bills (list_property_units). Omitted: the draft keeps its unit; \"\" clears it. The party must be the unit's owner on the invoice date (UNIT_OWNER_MISMATCH, UNIT_NO_OWNER). Changing it after approval makes the approval stale.",
+    })
+  ),
 });
 
 export const updateDraftInvoice: WriteTool = {
@@ -1246,6 +1254,13 @@ export const updateDraftInvoice: WriteTool = {
         'name',
         `${input.name} is a credit note against ${String(doc.returnAgainst)}; it cannot be changed with update_draft_invoice. Create another credit note with create_draft_credit_note instead.`,
         'BUSINESS_RULE_VIOLATION'
+      );
+    }
+
+    if (input.propertyUnit !== undefined && !doc.fieldMap.propertyUnit) {
+      throw fieldError(
+        'propertyUnit',
+        `${schemaName} ${input.name} has no unit: a unit is billed on a homeowners' association's sales invoice. Leave propertyUnit out.`
       );
     }
 
