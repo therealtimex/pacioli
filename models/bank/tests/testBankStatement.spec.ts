@@ -185,6 +185,39 @@ test('csv: quotes, CRLF, BOM, delimiters, formats', (t) => {
   t.end();
 });
 
+test('bank CSV: both money columns must be readable', (t) => {
+  const mapping = { date: 'd', moneyIn: 'in', moneyOut: 'out', delimiter: ';' };
+  const csv = (cells: string[]) =>
+    ['d;in;out', ...cells.map((v) => '2026-01-10;' + v)].join('\n');
+  for (const invalid of ['100;oops', 'oops;100', '100;--0', '--0;100']) {
+    t.throws(
+      () => parseBankCsv(csv(['1;', invalid]), mapping),
+      /row 3: amount "(oops|--0)" is not a number/,
+      invalid
+    );
+  }
+  t.throws(
+    () =>
+      parseBankCsv(csv(['1;', '100;oops', ';2', '--0;100', '2;3']), mapping),
+    /3 invalid row.*row 3: .*oops.*row 5: .*--0.*row 6: both money/,
+    'a damaged amount on either side refuses the entire file'
+  );
+  t.deepEqual(
+    parseBankCsv(
+      csv(['100;-', '-;100', '0;12', '12;0.00', ';-5', '(5);']),
+      mapping
+    ).map((line) => line.amount),
+    ['100', '-100', '-12', '12', '-5', '5'],
+    'placeholders and the unsigned money-in and money-out convention'
+  );
+  t.throws(
+    () => parseBankCsv(csv(['-;0']), mapping),
+    /row 2: the amount is 0/,
+    'two placeholders still cannot create a line'
+  );
+  t.end();
+});
+
 test('bank CSV: a currency prefix never hides the sign', (t) => {
   const mapping = { date: 'date', amount: 'amount', delimiter: ';' };
   const csv = (amounts: string[]) =>
