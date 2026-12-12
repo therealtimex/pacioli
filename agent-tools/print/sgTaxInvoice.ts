@@ -239,6 +239,32 @@ const NO_COMPANY_ADDRESS_FIXED =
   "The company's address isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show it. Add it with set_company_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.";
 const noPartyAddressFixed = (party: string) =>
   `The customer's address (${party}) isn't on this invoice: it was posted without one, and a posted invoice keeps the addresses it was posted with. IRAS asks a tax invoice to show it. Add it with set_party_contact for later invoices; to correct this one, issue a credit note and a new invoice, for the owner to approve.`;
+/** A credit note's: it says credit note, and its way out is the accountant. */
+const CN_NO_COMPANY_ADDRESS =
+  "The company's address isn't recorded, and IRAS asks a credit note to show it. Add it with set_company_contact, then print again.";
+const cnNoPartyAddress = (party: string) =>
+  `The customer's address (${party}) isn't recorded, and IRAS asks a credit note to show it. Add it with set_party_contact, then print again.`;
+const CN_NO_COMPANY_ADDRESS_FIXED =
+  "The company's address isn't on this credit note: it was posted without one, and a posted credit note keeps the addresses it was posted with. IRAS asks a credit note to show it. Add it with set_company_contact for later documents; the owner should ask their accountant how to correct this one.";
+const cnNoPartyAddressFixed = (party: string) =>
+  `The customer's address (${party}) isn't on this credit note: it was posted without one, and a posted credit note keeps the addresses it was posted with. IRAS asks a credit note to show it. Add it with set_party_contact for later documents; the owner should ask their accountant how to correct this one.`;
+
+/** The address lacks' texts: an invoice's, and a credit note's. */
+const ADDRESS_TEXTS = {
+  invoice: {
+    company: NO_COMPANY_ADDRESS,
+    companyFixed: NO_COMPANY_ADDRESS_FIXED,
+    party: noPartyAddress,
+    partyFixed: noPartyAddressFixed,
+  },
+  creditNote: {
+    company: CN_NO_COMPANY_ADDRESS,
+    companyFixed: CN_NO_COMPANY_ADDRESS_FIXED,
+    party: cnNoPartyAddress,
+    partyFixed: cnNoPartyAddressFixed,
+  },
+};
+
 const NO_REASON =
   "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it.";
 const GST_BEFORE_DISCOUNT =
@@ -619,13 +645,17 @@ export async function withSgTaxInvoice(
   // The lacks, in the contract's order.
   const lacks: SgTaxInvoiceLack[] = [];
   // A posted invoice keeping the addresses it was posted with (#50): adding
-  // one now won't reach this print, so the way out is a credit note.
+  // one now won't reach this print, so the way out is a credit note (for a
+  // credit note, the accountant).
   const fixed = keepsAddresses;
+  const words = model.returnAgainst
+    ? ADDRESS_TEXTS.creditNote
+    : ADDRESS_TEXTS.invoice;
   if (!model.company.address?.lines.length)
     lacks.push(
       lack(
         'SG_TAX_INVOICE_NO_COMPANY_ADDRESS',
-        fixed ? NO_COMPANY_ADDRESS_FIXED : NO_COMPANY_ADDRESS,
+        fixed ? words.companyFixed : words.company,
         { fixed }
       )
     );
@@ -635,8 +665,8 @@ export async function withSgTaxInvoice(
       lack(
         'SG_TAX_INVOICE_NO_PARTY_ADDRESS',
         fixed
-          ? noPartyAddressFixed(model.party.name)
-          : noPartyAddress(model.party.name),
+          ? words.partyFixed(model.party.name)
+          : words.party(model.party.name),
         { party: model.party.name, fixed }
       )
     );

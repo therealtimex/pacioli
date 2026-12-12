@@ -617,6 +617,29 @@ test('a posted USD invoice: the SGD block at the stored rate, its GST the GST ac
   t.end();
 });
 
+const CN_COMPANY_LIVE =
+  "The company's address isn't recorded, and IRAS asks a credit note to show it. Add it with set_company_contact, then print again.";
+const cnPartyLive = (party: string) =>
+  `The customer's address (${party}) isn't recorded, and IRAS asks a credit note to show it. Add it with set_party_contact, then print again.`;
+const CN_COMPANY_FIXED =
+  "The company's address isn't on this credit note: it was posted without one, and a posted credit note keeps the addresses it was posted with. IRAS asks a credit note to show it. Add it with set_company_contact for later documents; the owner should ask their accountant how to correct this one.";
+const cnPartyFixed = (party: string) =>
+  `The customer's address (${party}) isn't on this credit note: it was posted without one, and a posted credit note keeps the addresses it was posted with. IRAS asks a credit note to show it. Add it with set_party_contact for later documents; the owner should ask their accountant how to correct this one.`;
+
+/** A posted credit note returning all of `of`. */
+async function creditNote(of: string, date: string): Promise<Invoice> {
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    of
+  )) as Invoice;
+  const note = (await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  return note;
+}
+
 test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", the same blocks, NO_REASON', async (t) => {
   const original = (await fyo.doc.getDoc(
     ModelNameEnum.SalesInvoice,
@@ -661,6 +684,16 @@ test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", the same 
   t.equal(
     r.warnings.find((w: Any) => w.code === 'SG_CREDIT_NOTE_NO_REASON').text,
     "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it."
+  );
+  t.deepEqual(
+    r.warnings
+      .filter((w: Any) => /ADDRESS/.test(w.code as string))
+      .map((w: Any) => [w.code, w.fixed, w.text]),
+    [
+      ['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', false, CN_COMPANY_LIVE],
+      ['SG_TAX_INVOICE_NO_PARTY_ADDRESS', false, cnPartyLive(CUSTOMER)],
+    ],
+    'its address lacks say credit note'
   );
   t.end();
 });
@@ -728,6 +761,21 @@ test('the addresses: each lack with its party, `fixed` as the print decides (#50
   );
   t.equal(p1.r.warnings[0].text, COMPANY_FIXED, 'the fixed text');
   t.ok(p1.texts.includes('56 Sample Lane'), 'the customer’s address printed');
+  const cn1 = await printed(
+    (
+      await creditNote(keptNoCompany.name!, '2026-06-16')
+    ).name!
+  );
+  t.deepEqual(
+    addressLacks(cn1.r),
+    [['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', null, true]],
+    'a credit note posted with the customer’s address only: fixed too'
+  );
+  t.equal(
+    cn1.r.warnings[0].text,
+    CN_COMPANY_FIXED,
+    'the credit note’s fixed text'
+  );
   const d1 = await invoice('2026-06-10', [[10, 'SR']], {}, true, ADDRESSED);
   t.deepEqual(
     addressLacks((await printed(d1.name!)).r),
@@ -780,6 +828,18 @@ test('the addresses: each lack with its party, `fixed` as the print decides (#50
     'posted with the company’s address only: the customer’s lack is fixed'
   );
   t.equal(p2.r.warnings[0].text, partyFixed(CUSTOMER), 'the fixed text');
+  const cn2 = await creditNote(keptNoParty.name!, '2026-06-16');
+  const cn2p = await printed(cn2.name!);
+  t.deepEqual(
+    addressLacks(cn2p.r),
+    [['SG_TAX_INVOICE_NO_PARTY_ADDRESS', CUSTOMER, true]],
+    'a credit note posted with the company’s address only: fixed too'
+  );
+  t.equal(
+    cn2p.r.warnings[0].text,
+    cnPartyFixed(CUSTOMER),
+    'the credit note’s fixed text'
+  );
   const d2 = await invoice('2026-06-10', [[20, 'SR']], {}, true);
   const d2p = await printed(d2.name!);
   t.deepEqual(
@@ -817,6 +877,11 @@ test('the addresses: each lack with its party, `fixed` as the print decides (#50
   t.notOk(
     p2Again.texts.includes('34 Sample Avenue'),
     'and its paper still has no customer address'
+  );
+  t.deepEqual(
+    addressLacks((await printed(cn2.name!)).r),
+    [['SG_TAX_INVOICE_NO_PARTY_ADDRESS', CUSTOMER, true]],
+    'and so does its credit note'
   );
   t.deepEqual(
     addressLacks((await printed(names.sr)).r),
