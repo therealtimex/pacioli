@@ -1287,6 +1287,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
             unitOwner?: { party: string; fromDate: string };
           }
         | { action: 'owner'; unit: string; party: string; fromDate: string }
+        | { action: 'withdraw'; unit: string }
       ) & {
         approverId: string;
         approverKind: ApproverKind;
@@ -1295,9 +1296,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     ) =>
       call<{
         success: boolean;
-        unit?: PropertyUnitView;
+        unit?: PropertyUnitView | null;
         changed?: boolean;
         auditRecord?: string | null;
+        /** ui r189 (core r140): a withdraw's change, and what still bills it. */
+        withdrawn?: { party: string; fromDate: string };
+        billedInvoices?: string[];
       }>(token, 'POST', 'api/approvals/property-units', body),
 
     /** #91: a donor's letter for a year; recorded as produced (posts nothing). */

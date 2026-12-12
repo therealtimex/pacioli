@@ -21,6 +21,7 @@
  * Batches approve posting only (`submit`). Cancelling stays one approval per
  * document.
  */
+import { remittanceRefusedWords } from './remittance';
 import { AsyncLocalStorage } from 'async_hooks';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
@@ -1058,6 +1059,15 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, agentVatSideWords(vatWrong)),
         coreCode: 'VAT_TEMPLATE_WRONG_SIDE',
+      });
+    // #111 P5 (core2 r185): a profit remittance not yet paid whose year
+    // doesn't allow it.
+    const remittanceRefused = await remittanceRefusedWords(doc);
+    if (remittanceRefused)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, remittanceRefused.words),
+        coreCode: remittanceRefused.reasons[0],
       });
     planned.push({
       schemaName: d.schemaName,

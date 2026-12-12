@@ -5,7 +5,7 @@ import { ApiError } from '../src/lib/api';
 // Loaded with the file, before any test mounts a page: the real helper.
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, mountPage, settle, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
 const pages = path.resolve(__dirname, '../src/pages');
@@ -1298,8 +1298,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           }),
         }),
       });
-      for (let i = 0; i < 20 && !page.byTest('till-session-line').length; i++)
-        await settle(2);
+      await waitFor(() => page.byTest('till-session-line').length > 0);
       const line = page.one('till-session-opening');
       const out = [
         flatText(line),

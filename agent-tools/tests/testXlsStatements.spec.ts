@@ -75,6 +75,15 @@ test('xlsx:csv reads .xls: the same cells as .xlsx and as the CSV', (t) => {
   t.end();
 });
 
+test('xlsx:csv keeps blank rows and transactions without row numbers', (t) => {
+  t.equal(
+    convert('vcb-digibiz-sparse-synthetic.xlsx'),
+    convert('vcb-digibiz-synthetic.xlsx'),
+    'same CSV with a self-closing blank row and implicit transaction rows'
+  );
+  t.end();
+});
+
 test('xlsx:csv: other files are refused with a reason', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-xls-'));
   // The same workbook marked as Excel 5.0/95 (BIFF5).

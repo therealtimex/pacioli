@@ -1,0 +1,56 @@
+{
+  "name": "AssessmentRun",
+  "label": "Assessment Run",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "period",
+      "label": "Period",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "unit",
+      "label": "Unit",
+      "fieldtype": "Data",
+      "description": "Pacioli (#104 P3b): the unit; empty for the whole period (a period skipped as a whole)."
+    },
+    {
+      "fieldname": "outcome",
+      "label": "Outcome",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        { "value": "drafted", "label": "Drafted" },
+        { "value": "skipped", "label": "Skipped" }
+      ]
+    },
+    {
+      "fieldname": "document",
+      "label": "Invoice",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "code",
+      "label": "Code",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text"
+    },
+    {
+      "fieldname": "by",
+      "label": "By",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "at",
+      "label": "At",
+      "fieldtype": "Datetime"
+    }
+  ],
+  "tableFields": ["period", "unit", "outcome", "document", "code"]
+}

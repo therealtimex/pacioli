@@ -11,6 +11,8 @@
  * VND) by lead's rule (imports/rounding.ts), and every changed line is
  * reported.
  */
+import { IndivisibleError } from 'models/cooperative/indivisible';
+import { assertNoIndivisibleAccountToMember } from 'models/cooperative/indivisibleBook';
 import { Fyo } from 'fyo';
 import { parseCsv } from 'models/bank/csv';
 import { getCurrencyMinorUnit } from 'utils/currency';
@@ -66,6 +68,15 @@ export interface DraftLine {
   donorRestriction?: string | null;
 }
 
+/** The lines as assertNoIndivisibleAccountToMember reads them. */
+const indivisibleLines = (lines: DraftLine[]) =>
+  lines.map((l) => ({
+    account: l.account,
+    party: l.party,
+    credit:
+      l.amount < ZERO || (l.amount === ZERO && l.foreignSide === 'credit'),
+  }));
+
 export async function createDraftJournalEntry(
   fyo: Fyo,
   args: {
@@ -75,8 +86,19 @@ export async function createDraftJournalEntry(
     referenceDate: string | null;
     userRemark: string | null;
     lines: DraftLine[];
+    /** #111 P5: a Vietnamese profit remittance's year and notice date. */
+    remittance?: { year: string; noticeDate: string | null };
   }
 ): Promise<string> {
+  // Task c113 items 4-5: every journal entry drafted here (the journal
+  // tool, import_journal, expense claims, ...): an indivisible asset's
+  // account credited in an entry naming a member goes through the disposal
+  // draft instead.
+  await assertNoIndivisibleAccountToMember(
+    fyo,
+    args.date,
+    indivisibleLines(args.lines)
+  );
   const zero = fyo.pesa(0);
   const doc = fyo.doc.getNewDoc(JOURNAL_ENTRY, {
     entryType: args.entryType ?? 'Journal Entry',
@@ -84,6 +106,14 @@ export async function createDraftJournalEntry(
     referenceNumber: args.referenceNumber,
     referenceDate: args.referenceDate ? dateFromISO(args.referenceDate) : null,
     userRemark: args.userRemark,
+    ...(args.remittance
+      ? {
+          profitRemittanceYear: args.remittance.year,
+          remittanceNoticeDate: args.remittance.noticeDate
+            ? dateFromISO(args.remittance.noticeDate)
+            : null,
+        }
+      : {}),
     accounts: args.lines.map((l) => {
       const debitSide =
         l.amount > ZERO || (l.amount === ZERO && l.foreignSide === 'debit');
@@ -342,17 +372,42 @@ export const importJournalTool: WriteTool = {
       const record = await findImportRecord(fyo, 'nkc', v.sourceKey);
       let name: string | null = null;
       let isNew = false;
+      let drafted: string | null = null;
       if (record && (await fyo.db.exists(record.schemaName, record.name))) {
         name = record.name;
         existing++;
-      } else if (!input.dryRun) {
-        name = await createDraftJournalEntry(fyo, {
-          date: v.voucherDate,
-          referenceNumber: v.voucherNo || null,
-          referenceDate: v.documentDate,
-          userRemark: v.description || null,
-          lines: assigned,
-        });
+      } else {
+        // Task c113 item 5: a voucher crediting an indivisible asset's
+        // account to a member is refused and listed, as the other refusals
+        // (a dry run too); the rest import.
+        try {
+          if (input.dryRun)
+            await assertNoIndivisibleAccountToMember(
+              fyo,
+              v.voucherDate,
+              indivisibleLines(assigned)
+            );
+          else
+            drafted = await createDraftJournalEntry(fyo, {
+              date: v.voucherDate,
+              referenceNumber: v.voucherNo || null,
+              referenceDate: v.documentDate,
+              userRemark: v.description || null,
+              lines: assigned,
+            });
+        } catch (e) {
+          if (
+            e instanceof IndivisibleError &&
+            e.code === 'INDIVISIBLE_ACCOUNT_TO_MEMBER'
+          ) {
+            refuse(e.code, e.message);
+            continue;
+          }
+          throw e;
+        }
+      }
+      if (drafted) {
+        name = drafted;
         await writeImportRecord(fyo, {
           source: 'nkc',
           sourceKey: v.sourceKey,

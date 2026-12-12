@@ -52,6 +52,7 @@ import {
   updateItem,
 } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
+import { setPartyForeignContractor } from './tools/fctParty';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
@@ -82,6 +83,7 @@ import {
   createDraftDepreciationTool,
   createFixedAssetTool,
   getFixedAssetRegisterTool,
+  getIndivisibleBookTool,
 } from './tools/fixedAssets';
 import {
   createAllocationScheduleTool,
@@ -237,6 +239,12 @@ import {
   updateHoaSettingsTool,
 } from './tools/hoaUnits';
 import {
+  createAssessmentScheduleTool,
+  draftDueAssessmentsTool,
+  listAssessmentSchedulesTool,
+  redraftAssessmentPeriodTool,
+} from './tools/hoaAssessments';
+import {
   createCostCenterTool,
   createProjectTool,
   listDimensionsTool,
@@ -361,6 +369,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     setPartyGst,
+    // #111 P4: a Vietnamese party's foreign contractor tax defaults.
+    setPartyForeignContractor,
     setShippingBill,
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).
@@ -416,6 +426,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     recordUnitOwnerTool,
     getUnitLedgerTool,
     updateHoaSettingsTool,
+    // #104 P3b: the assessment schedule.
+    createAssessmentScheduleTool,
+    listAssessmentSchedulesTool,
+    draftDueAssessmentsTool,
+    redraftAssessmentPeriodTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
@@ -528,6 +543,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setStatementClassificationTool,
     createFixedAssetTool,
     getFixedAssetRegisterTool,
+    getIndivisibleBookTool,
     createDraftDepreciationTool,
     createDraftAssetDisposalTool,
     createAllocationScheduleTool,

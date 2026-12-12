@@ -67,6 +67,136 @@
       "fieldtype": "Date",
       "section": "Related party",
       "description": "The last day it was related. Empty: still related."
+    },
+    {
+      "fieldname": "foreignContractor",
+      "label": "Foreign contractor",
+      "fieldtype": "Check",
+      "default": false,
+      "section": "Foreign contractor tax",
+      "description": "This company declares and pays foreign contractor tax on this supplier's behalf (the direct method). Payments to this supplier are drafted with the tax (#111 P4, a preview)."
+    },
+    {
+      "fieldname": "fctVatGroup",
+      "label": "VAT rate",
+      "fieldtype": "Select",
+      "section": "Foreign contractor tax",
+      "options": [
+        {
+          "value": "goods",
+          "label": "Goods 1%"
+        },
+        {
+          "value": "services",
+          "label": "Services 5%"
+        },
+        {
+          "value": "productionTransportConstructionWithMaterials",
+          "label": "Production, transport, construction with materials 3%"
+        },
+        {
+          "value": "other",
+          "label": "Other 2%"
+        },
+        {
+          "value": "notSubject",
+          "label": "Not subject"
+        }
+      ],
+      "description": "The VAT rate on the contractor's revenue, by what it supplies (Circular 69/2025, Appendix I). Empty: not decided, so no tax is drafted."
+    },
+    {
+      "fieldname": "fctCitLine",
+      "label": "CIT rate",
+      "fieldtype": "Select",
+      "section": "Foreign contractor tax",
+      "options": [
+        {
+          "value": "services",
+          "label": "Services 5%"
+        },
+        {
+          "value": "hotelRestaurantCasinoManagement",
+          "label": "Managing restaurants, hotels, casinos 10%"
+        },
+        {
+          "value": "servicesWithGoodsUnsplit",
+          "label": "Services with goods, not split 2%"
+        },
+        {
+          "value": "goods",
+          "label": "Goods supplied in Vietnam 1%"
+        },
+        {
+          "value": "royalties",
+          "label": "Royalties 10%"
+        },
+        {
+          "value": "aircraftShipLease",
+          "label": "Leasing aircraft or ships 2%"
+        },
+        {
+          "value": "machineryLease",
+          "label": "Leasing machinery, equipment, vehicles 5%"
+        },
+        {
+          "value": "interest",
+          "label": "Loan interest 5%"
+        },
+        {
+          "value": "securitiesReinsurance",
+          "label": "Securities transfers, reinsurance ceded 0.1%"
+        },
+        {
+          "value": "derivatives",
+          "label": "Derivative financial services 2%"
+        },
+        {
+          "value": "capitalTransfer",
+          "label": "Capital transfers 2%"
+        },
+        {
+          "value": "constructionTransportOther",
+          "label": "Construction, transport and other 2%"
+        },
+        {
+          "value": "notSubject",
+          "label": "Not subject 0%"
+        }
+      ],
+      "description": "The CIT rate on the contractor's revenue, by the kind of income (Decree 320/2025, Art. 12.3). Empty: not decided, so no tax is drafted."
+    },
+    {
+      "fieldname": "fctPriceIncludesTax",
+      "label": "Contract price",
+      "fieldtype": "Select",
+      "section": "Foreign contractor tax",
+      "options": [
+        {
+          "value": "includes",
+          "label": "Includes tax (the contractor bears it)"
+        },
+        {
+          "value": "excludes",
+          "label": "Excludes tax (this company bears it)"
+        }
+      ],
+      "description": "Includes tax: the tax is withheld from the price, so the contractor receives less. Excludes tax: the contractor receives the full price, and this company pays the tax on top, worked out on the price grossed up to include it. Empty: not decided, so no tax is drafted."
+    },
+    {
+      "fieldname": "fctTreatyCitReliefPercent",
+      "label": "Treaty relief on CIT (%)",
+      "fieldtype": "Int",
+      "section": "Foreign contractor tax",
+      "description": "The share of the CIT relieved under a double tax treaty, as claimed in the treaty notice for this contractor: 0 for none (the default: no relief unless one is recorded), 100 for a full exemption."
+    },
+    {
+      "fieldname": "fctBorneTaxAccount",
+      "label": "Account for tax this company bears",
+      "fieldtype": "Link",
+      "target": "Account",
+      "section": "Foreign contractor tax",
+      "description": "Where the tax this company bears is recorded, when the price excludes it. Ask your accountant which account (a preview)."
     }
   ]
 }

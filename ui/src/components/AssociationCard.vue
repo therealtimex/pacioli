@@ -99,8 +99,10 @@ async function save() {
       data-test="association-submit"
       @submit.prevent="save"
     >
-      <fieldset :disabled="saving" class="space-y-3">
-        <div class="space-y-1 max-w-md">
+      <!-- Product/UX r186 S3-2: pl's longest kind (408 px) wraps in the
+           card, not past it, at 390. -->
+      <fieldset :disabled="saving" class="min-w-0 space-y-3">
+        <div class="min-w-0 space-y-1 max-w-md">
           <Label for="association-kind">{{
             t('settings.association.kind')
           }}</Label>
@@ -108,6 +110,7 @@ async function save() {
             id="association-kind"
             v-model="chosen"
             aria-describedby="association-kind-help"
+            class="w-full max-w-full"
             data-test="association-kind"
           >
             <option v-if="!now" value="" disabled>

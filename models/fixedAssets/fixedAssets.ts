@@ -57,6 +57,7 @@
  * when depreciation dated after the disposal is posted, or when it is
  * already disposed.
  */
+import { indivisibleDisposalChecks } from 'models/cooperative/indivisible';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import { ValidationError } from 'fyo/utils/errors';
@@ -94,6 +95,9 @@ export interface FixedAssetRow {
   openingAccumulated: Money;
   /** Remaining useful life from the opening date, in months. */
   remainingLifeMonths: number;
+  /** #113 C3 (Vietnam): a cooperative's indivisible asset, and its source. */
+  indivisible?: boolean;
+  fundingSource?: string | null;
 }
 
 /** The region's first-month rule: by day in Vietnam, else next month. */
@@ -226,6 +230,7 @@ const money = (fyo: Fyo, v: unknown) =>
 
 /** Every asset, in code order. */
 export async function fixedAssets(fyo: Fyo): Promise<FixedAssetRow[]> {
+  const coop = !!fyo.getField(ModelNameEnum.FixedAsset, 'indivisible');
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.FixedAsset, {
     fields: [
       'name',
@@ -241,6 +246,7 @@ export async function fixedAssets(fyo: Fyo): Promise<FixedAssetRow[]> {
       'openingDate',
       'openingAccumulatedDepreciation',
       'remainingLifeMonths',
+      ...(coop ? ['indivisible', 'fundingSource'] : []),
     ],
   })) as Record<string, unknown>[];
   return rows
@@ -260,6 +266,12 @@ export async function fixedAssets(fyo: Fyo): Promise<FixedAssetRow[]> {
         : null,
       openingAccumulated: money(fyo, r.openingAccumulatedDepreciation),
       remainingLifeMonths: Number(r.remainingLifeMonths ?? 0),
+      ...(coop && r.indivisible
+        ? {
+            indivisible: true,
+            fundingSource: (r.fundingSource as string) || null,
+          }
+        : {}),
     }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
@@ -490,6 +502,8 @@ export interface DisposalDraft {
   proceeds: Money;
   /** Positive a gain, negative a loss. */
   gain: Money;
+  /** #113 C3: what to check before approving it (an indivisible asset). */
+  checks: string[];
 }
 
 /**
@@ -626,6 +640,12 @@ export async function draftDisposal(
     netBookValue,
     proceeds: input.proceeds,
     gain,
+    checks: await indivisibleDisposalChecks(
+      fyo,
+      asset.name,
+      date,
+      input.proceeds.isPositive() ? input.proceedsAccount : undefined
+    ),
   };
 }
 
@@ -650,6 +670,8 @@ export interface RegisterLine {
     remainingLifeMonths: number;
   } | null;
   accounts: { asset: string; accumulated: string; expense: string };
+  /** #113 C3: set only for an indivisible asset. */
+  indivisible?: { fundingSource: string | null };
 }
 
 export interface Register {
@@ -730,6 +752,9 @@ export async function fixedAssetRegister(
         accumulated: a.accumulatedDepreciationAccount,
         expense: a.depreciationExpenseAccount,
       },
+      ...(a.indivisible
+        ? { indivisible: { fundingSource: a.fundingSource ?? null } }
+        : {}),
     });
   }
   const sum = (f: (l: RegisterLine) => Money, ls = lines) =>

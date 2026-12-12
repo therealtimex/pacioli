@@ -37,6 +37,14 @@ import {
 import { memberBusiness } from 'models/cooperative/memberTransaction';
 import { handleApprovalsRequest } from '../approverHttp';
 import { toAgentToolError } from '../errors';
+import { decideApproval } from '../approvals';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import {
+  contentHashOf,
+  postingContent,
+  postingContentHash,
+} from 'models/posting/postingContent';
 import {
   cooperativeView,
   recordCooperativeMember,
@@ -49,6 +57,9 @@ import {
 type Any = any;
 
 const APPROVER_TOKEN = 'test-approver-token-cooperative-113';
+/** postingContentHash of the unmarked invoice below, at master 3ceaeff9. */
+const UNMARKED_HASH_AT_MASTER =
+  'ccc4a11d56270ac3839890f32d19f118d06a5f8b9019d5b4c71e737bd5df4615';
 const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
 const A = 'Thành viên A (synthetic)';
 const B = 'Thành viên B (synthetic)';
@@ -63,9 +74,12 @@ const opened: Fyo[] = [];
 
 async function company(
   organizationType: string,
-  country = 'Vietnam'
+  country = 'Vietnam',
+  gated = false
 ): Promise<Fyo> {
-  const fyo = getTestFyo();
+  const fyo = gated
+    ? getTestFyo({ postingGate: approvalsPostingGate })
+    : getTestFyo();
   const options = await resolveSetupWizardOptions(fyo, {
     companyName: `HTX Mẫu ${organizationType} (synthetic)`,
     bankName: 'NH Mẫu',
@@ -1207,6 +1221,99 @@ test('C2: another type’s invoice isn’t marked', async (t) => {
   const vn = await company('tt133');
   const inv = await coopInvoice(vn, 'sales', A, '2026-06-01', 100000);
   t.notOk(inv.memberTransaction, 'left empty');
+});
+
+// task c113 item 3 (shape 7): the mark is in the approved content, only
+// when set.
+test('the mark is signed by the approval; an unmarked invoice hashes as before', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  let seq = 0;
+  const tool = async (f: Fyo, name: string, input: Record<string, unknown>) =>
+    (
+      await invokeAgentTool(f, name, {
+        idempotencyKey: `c113-mark-${++seq}`,
+        agentId: 'coop-agent',
+        reason: 'mark test',
+        ...input,
+      })
+    ).result as Any;
+  const approve = async (f: Fyo, schemaName: string, name: string) => {
+    const req = await tool(f, 'request_approval', { schemaName, name });
+    await decideApproval(
+      f,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+    return req;
+  };
+
+  // Not a cooperative: no mark, no key; the hash is master's (3ceaeff9,
+  // before shape 7), byte for byte.
+  const llc = await company('tt133', 'Vietnam', true);
+  const plain = await coopInvoice(llc, 'sales', A, '2026-06-01', 1000000);
+  t.notOk('memberTransaction' in postingContent(plain), 'no key');
+  t.equal(
+    postingContentHash(plain),
+    UNMARKED_HASH_AT_MASTER,
+    'the hash an unmarked invoice had before shape 7'
+  );
+
+  const c = await company('cooperative', 'Vietnam', true);
+  await charter(c, '2026-01-01');
+  await member(c, 'admit', A, '2026-01-01', 'official');
+  const inv = await coopInvoice(c, 'sales', A, '2026-06-01', 1000000);
+  t.equal(postingContent(inv).memberTransaction, 'internal', 'signed');
+  const req = await approve(c, 'SalesInvoice', inv.name!);
+  t.equal(
+    req.approval.snapshot.memberTransaction,
+    'internal',
+    'in the snapshot'
+  );
+  t.equal(
+    contentHashOf(postingContent(inv)),
+    postingContentHash(inv),
+    'one hash'
+  );
+  // The mark changed after approval: refused at posting.
+  await (
+    await c.doc.getDoc(ModelNameEnum.SalesInvoice, inv.name!)
+  ).setAndSync('memberTransaction', 'external');
+  const r = await tool(c, 'submit_document', {
+    schemaName: 'SalesInvoice',
+    name: inv.name,
+  }).then(
+    () => null,
+    (e) => e as Any
+  );
+  t.equal(
+    r?.code,
+    'APPROVAL_STALE',
+    `refused at posting: ${String(r?.message).slice(0, 120)}`
+  );
+  t.equal(
+    (await c.doc.getDoc(ModelNameEnum.SalesInvoice, inv.name!)).submitted,
+    false,
+    'not posted'
+  );
+  // Approved again as it is now: it posts, with its mark.
+  await approve(c, 'SalesInvoice', inv.name!);
+  await tool(c, 'submit_document', {
+    schemaName: 'SalesInvoice',
+    name: inv.name,
+  });
+  const posted = await c.doc.getDoc(ModelNameEnum.SalesInvoice, inv.name!);
+  t.deepEqual(
+    [posted.submitted, posted.memberTransaction],
+    [true, 'external'],
+    'posted as approved'
+  );
 });
 
 test('teardown', async (t) => {

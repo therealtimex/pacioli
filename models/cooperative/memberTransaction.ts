@@ -11,8 +11,9 @@
  *   changes the draft's party or date without sending the mark, if the
  *   mark is the one computed for the old party and date (an official
  *   member's "With others" stays). A posted invoice's mark is never
- *   recomputed. It is stored on the invoice but isn't part of the approved
- *   content (postingContent), so it isn't hashed by the approval.
+ *   recomputed. It is part of the approved content when set
+ *   (postingContent, shape 7), so changing it after approval makes the
+ *   approval stale.
  * - `internal` for a party who isn't an official member that day is refused
  *   (Art. 4.1: official members only). An official member's invoice may be
  *   marked external (business outside a written agreement).
