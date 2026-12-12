@@ -278,6 +278,23 @@ def write_xlsx(rows, path, date_cells):
     wb.save(path)
 
 
+def write_sparse_xlsx(source, target):
+    """Same short statement, with row 13 explicit and rows 16–17 implicit."""
+    import re
+    import zipfile
+
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(target, 'w') as out:
+        for part in src.infolist():
+            data = src.read(part)
+            if part.filename == 'xl/worksheets/sheet1.xml':
+                data = data.replace(b'<row r="14">', b'<row r="13"/><row r="14">')
+                # Row 16 has no cell references either. Keep its blank debit cell.
+                data = data.replace(b'<c r="E16"', b'<c/><c r="E16"')
+                data = re.sub(rb' r="[A-Z]*16"', b'', data)
+                data = data.replace(b'<row r="17">', b'<row>')
+            out.writestr(part, data)
+
+
 def check_with_xlrd(path, rows, date_cells):
     try:
         import xlrd
@@ -319,7 +336,9 @@ def main():
     open(path, 'wb').write(data)
     print(path, len(data), 'bytes;', check_with_xlrd(path, eur, {}))
     write_xlsx(rows, os.path.join(HERE, 'vcb-digibiz-long-synthetic.xlsx'), dates)
-    write_xlsx(short, os.path.join(HERE, 'vcb-digibiz-synthetic.xlsx'), {})
+    short_path = os.path.join(HERE, 'vcb-digibiz-synthetic.xlsx')
+    write_xlsx(short, short_path, {})
+    write_sparse_xlsx(short_path, os.path.join(HERE, 'vcb-digibiz-sparse-synthetic.xlsx'))
 
 
 if __name__ == '__main__':
