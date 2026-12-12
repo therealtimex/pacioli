@@ -70,6 +70,60 @@ test('setup: USD and EUR bank sub-accounts', async (t) => {
   t.ok(accounts.usd && accounts.eur);
 });
 
+test('bank amounts: conflicting signs and misplaced separators refuse the row', (t) => {
+  const bad = [
+    '(-42)',
+    '(+42)',
+    '-(42)',
+    '+(42)',
+    '12,34.56',
+    '12.34,56',
+    '1,2.3,45',
+    '1.234,56.78',
+    '1,,234.50',
+    '1,234.',
+  ];
+  for (const amount of bad) {
+    t.equal(parseBankAmount(amount, 2), null, amount);
+  }
+  const result = normalizeStatement(
+    'vcb',
+    [
+      ['Date', 'Amount', 'Description'],
+      ['2026-01-10', '100', 'Good'],
+      ...bad.map((amount) => ['2026-01-11', amount, 'Bad']),
+    ],
+    () => 2
+  );
+  if ('error' in result) {
+    bad.forEach((amount, i) =>
+      t.ok(
+        result.error.includes(
+          'row ' + String(i + 3) + ': amount "' + amount + '" is not a number'
+        ),
+        amount + ' is named with its row'
+      )
+    );
+  } else {
+    t.fail('the whole statement must be refused');
+  }
+  t.deepEqual(
+    [
+      '(42)',
+      '+42',
+      '-42',
+      '1,234,567.00',
+      '1.234.567,00',
+      '(1.234,56)',
+      '12,345.678901',
+    ].map((v) => parseBankAmount(v, 2)),
+    ['-42', '42', '-42', '1234567.00', '1234567.00', '-1234.56', '12345.678901']
+  );
+  t.equal(parseBankAmount('1,234', 3), '1.234', 'three-decimal currency');
+  t.equal(parseBankAmount('1,234', 2), '1234', 'two-decimal currency');
+  t.end();
+});
+
 test('bank amounts', (t) => {
   const cases: [string, number, string | null][] = [
     ['1,234,567', 0, '1234567'],
@@ -174,7 +228,7 @@ test('vcb layout: header, title block and footer', (t) => {
     ['VND', '0123456789', '12345678', '13818359'],
     'currency, account and balances from the title block and footer'
   );
-  t.deepEqual(vnd.skippedRows, [12, 13], 'totals and closing rows skipped');
+  t.deepEqual(vnd.skippedRows, [18, 19], 'totals and closing rows skipped');
   t.equal(
     vnd.content.split('\n')[1],
     '2026-07-02,,1234567,CK den NCC A thanh toan hoa don 1234,5213.20260702.091501',
@@ -442,6 +496,11 @@ test('import_bank_statement: the account by TT133 code, checked in dryRun too', 
     layout: 'vcb',
     dryRun: true,
   });
+  t.deepEqual(
+    dry.lines.map((line: { row: number }) => line.row),
+    [15, 16, 17],
+    'preview uses the original lines after the multiline header'
+  );
   t.deepEqual(
     [dry.account, dry.linesInFile],
     [accountName('1121-02'), 3],

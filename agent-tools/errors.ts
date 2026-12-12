@@ -32,6 +32,7 @@ import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import { HoaError } from 'models/hoa/errors';
 import { GrantError } from 'models/foundation/errors';
+import { SgGstError } from 'models/baseModels/Invoice/singaporeInvoice';
 import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 import {
   EInvoiceAdjustError,
@@ -464,6 +465,20 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
       ...core,
       field: EXPORT_FIELDS[err.code],
+    });
+  }
+
+  // #120 SG4: a Singapore GST code refused on its line's tax field
+  // (`items[0].tax`): the other side's code, or SR or TX with no GST
+  // registration number. The code is in details.tax, for the page's words.
+  // A field's refusal, like a cost centre's: VALIDATION_ERROR (400), which
+  // the invoice page shows at the line.
+  if (err instanceof SgGstError) {
+    return new AgentToolError('VALIDATION_ERROR', message, {
+      ...core,
+      reason: err.code,
+      field: err.field,
+      tax: err.tax,
     });
   }
 

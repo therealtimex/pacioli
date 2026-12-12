@@ -24,6 +24,7 @@
  *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
+import { csvLineIndex } from 'models/bank/csvSource';
 import { BankCsvMapping } from 'models/bank/csv';
 import { invalidDateMessage } from './csvImport';
 import { fold } from './vatInvoices';
@@ -41,6 +42,8 @@ export interface NormalizedStatement {
   headerRow: number;
   columns: Record<string, number>;
   skippedRows: number[];
+  /** Source line of each transaction in the normalized CSV, without its header. */
+  sourceLines: number[];
   currency: string | null;
   accountNumber: string | null;
   openingBalance: string | null;
@@ -86,12 +89,13 @@ export function parseBankAmount(text: string, decimals: number): string | null {
   t = t.replace(/(\d)(VND|USD|EUR|JPY|GBP|AUD|SGD|CNY)$/i, '$1');
   if (!t) return '';
   let negative = false;
+  // Parentheses already supply a sign. Leave any second sign for the
+  // numeric check to reject instead of reversing a withdrawal.
   if (/^\(.*\)$/.test(t)) {
     negative = true;
     t = t.slice(1, -1);
-  }
-  if (t.startsWith('-')) {
-    negative = !negative;
+  } else if (t.startsWith('-')) {
+    negative = true;
     t = t.slice(1);
   } else if (t.startsWith('+')) {
     t = t.slice(1);
@@ -101,7 +105,11 @@ export function parseBankAmount(text: string, decimals: number): string | null {
   const dots = (t.match(/\./g) ?? []).length;
   let decimalSep: ',' | '.' | null = null;
   if (commas && dots) {
-    decimalSep = t.lastIndexOf(',') > t.lastIndexOf('.') ? ',' : '.';
+    // With both separators, only one may mark the decimal point. Validate
+    // the groups before dropping any punctuation from the integer part.
+    if (/^\d{1,3}(,\d{3})+\.\d+$/.test(t)) decimalSep = '.';
+    else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) decimalSep = ',';
+    else return null;
   } else if (commas + dots === 1) {
     const sep = commas ? ',' : '.';
     const after = t.length - t.indexOf(sep) - 1;
@@ -260,10 +268,12 @@ export function normalizeStatement(
   // Transactions.
   const out: string[] = [];
   const skippedRows: number[] = [];
+  const sourceLines: number[] = [];
   const bad: string[] = [];
-  for (let i = h + span; i < grid.length; i++) {
-    const row = grid[i] ?? [];
+  for (let index = h + span; index < grid.length; index++) {
+    const row = grid[index] ?? [];
     if (!row.some((x) => (x ?? '').trim())) continue;
+    const i = csvLineIndex(row, index);
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
     const rawDate = cell('date');
@@ -315,6 +325,7 @@ export function normalizeStatement(
       skippedRows.push(i + 1);
       continue;
     }
+    sourceLines.push(i + 1);
     out.push(
       [
         date,
@@ -345,7 +356,8 @@ export function normalizeStatement(
       dateFormat: 'YYYY-MM-DD',
     },
     lines: out.length,
-    headerRow: h + 1,
+    headerRow: csvLineIndex(grid[h], h) + 1,
+    sourceLines,
     columns,
     skippedRows,
     currency,

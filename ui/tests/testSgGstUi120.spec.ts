@@ -1,0 +1,334 @@
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import { serverIssues } from '../src/lib/draftForm';
+import * as focusHeading from '../src/lib/focusHeading';
+import { translate } from '../src/lib/i18n';
+import type { Lang } from '../src/lib/i18n';
+import {
+  SG_PURCHASE_CODES,
+  SG_SUPPLY_CODES,
+  sgGstLabel,
+  sgGstRefusalWords,
+} from '../src/lib/sgGst';
+import { taxesForSide } from '../src/lib/vatReturn';
+import * as server from '../../regional/sg';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+/**
+ * issue 120 SG4 (Product/UX words-120, "SG4: the GST codes"), on synthetic
+ * data only, with the API mocked:
+ * 1. The page's code lists are regional/sg.ts's.
+ * 2. The picker: a sale offers SR, ZR, ES33, ESN33 and OS; a purchase TX,
+ *    ZP, EP, OP and NR, in IRAS's order, then any other template as given.
+ *    Another country is untouched.
+ * 3. Each code reads "{code} - {description}" in en, vi and pl; another
+ *    name as given.
+ * 4. The server's refusal of a line's code (SG_GST_CODE_OTHER_SIDE,
+ *    SG_GST_NOT_REGISTERED; the code in details.tax) is said in the
+ *    owner's words; the English is Product/UX's, as the server says it.
+ * 5. The page: the options and their words; a refusal at the line's tax.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const pages = path.resolve(__dirname, '../src/pages');
+const TOKEN = 'synthetic-owner-key';
+const LANGS: Lang[] = ['en', 'vi', 'pl'];
+const OTHER = 'Sample other tax (synthetic)';
+// Scrambled, both sides, with a template that isn't a GST code.
+const TEMPLATES = ['OS', 'TX', OTHER, 'NR', 'SR', 'EP', 'ESN33', 'ZP', 'ZR', 'OP', 'ES33'];
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!g.window)
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    const memory = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, String(v)),
+      removeItem: (k: string) => void memory.delete(k),
+    };
+    for (const k of ['localStorage', 'sessionStorage'])
+      if (!g.window[k]) g.window[k] = store;
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function asOwner(lang: Lang) {
+  const s = ses();
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample',
+      name: 'Sample Trading Pte. Ltd. (sample)',
+      currency: 'SGD',
+      timeZone: 'Asia/Singapore',
+      timeZoneSource: 'set',
+    },
+    companyView: {
+      companyName: 'Sample Trading Pte. Ltd. (sample)',
+      currency: 'SGD',
+      country: 'Singapore',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+      accounts: [],
+      taxTemplates: TEMPLATES.map((name) => ({ name })),
+    },
+  });
+  return s.session;
+}
+
+/** What the next createDraft does: refuse with this, or answer. */
+let refuseWith: ApiError | null = null;
+const page = (side: 'sales' | 'purchase') =>
+  mountPage(path.join(pages, 'NewInvoice.vue'), {
+    route: `/new/${side}-invoice`,
+    props: { side },
+    mocks: {
+      'lib/focusHeading': { ...focusHeading },
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': {
+        api: {
+          view: async () => ({}),
+          createDraft: async (_tk: string, kind: string) => {
+            if (refuseWith) throw refuseWith;
+            return { kind, replayed: false, draft: { name: 'SINV-1001' } };
+          },
+        },
+        token: () => TOKEN,
+        handleError: (e: unknown) => String(e),
+      },
+    },
+  });
+const setValue = async (n: TestNode | undefined, v: string) => {
+  for (const key of ['onInput', 'onChange']) {
+    const h = n?.props[key];
+    const fs = (Array.isArray(h) ? h : [h]).filter(
+      (f) => typeof f === 'function'
+    );
+    for (const f of fs) (f as (x: unknown) => unknown)({ target: { value: v } });
+    if (fs.length) break;
+  }
+  await settle();
+};
+
+test('issue 120 SG4 1: the page’s code lists are regional/sg.ts’s', (t) => {
+  t.deepEqual([...SG_SUPPLY_CODES], [...server.SG_SUPPLY_CODES], 'supplies');
+  t.deepEqual([...SG_PURCHASE_CODES], [...server.SG_PURCHASE_CODES], 'purchases');
+  t.end();
+});
+
+test('issue 120 SG4 2: a sale offers the supply codes, a purchase the purchase codes, in IRAS’s order; the rest as given; another country untouched', (t) => {
+  t.deepEqual(
+    taxesForSide(TEMPLATES, 'sales', 'Singapore'),
+    ['SR', 'ZR', 'ES33', 'ESN33', 'OS', OTHER],
+    'a sale'
+  );
+  t.deepEqual(
+    taxesForSide(TEMPLATES, 'purchase', 'Singapore'),
+    ['TX', 'ZP', 'EP', 'OP', 'NR', OTHER],
+    'a purchase'
+  );
+  t.deepEqual(
+    taxesForSide(['B other (synthetic)', 'A other (synthetic)'], 'sales', 'Singapore'),
+    ['B other (synthetic)', 'A other (synthetic)'],
+    'other names keep their order'
+  );
+  for (const country of ['United States', 'Vietnam', null])
+    t.deepEqual(
+      taxesForSide(TEMPLATES, 'sales', country),
+      TEMPLATES,
+      `${country ?? 'no country'}: as given`
+    );
+  t.end();
+});
+
+test('issue 120 SG4 3: each code reads “{code} - {description}” in en, vi and pl; another name as given', (t) => {
+  t.deepEqual(
+    [...SG_SUPPLY_CODES, ...SG_PURCHASE_CODES].map((c) =>
+      sgGstLabel(c, (k, p) => translate('en', k, p))
+    ),
+    [
+      'SR - Standard-rated supplies (9%)',
+      'ZR - Zero-rated supplies',
+      'ES33 - Exempt supplies under Regulation 33',
+      'ESN33 - Exempt supplies not under Regulation 33',
+      'OS - Out-of-scope supplies',
+      'TX - Standard-rated purchases (9%), for taxable supplies',
+      'ZP - Zero-rated purchases from GST-registered suppliers',
+      'EP - Exempt purchases',
+      'OP - Out-of-scope purchases',
+      'NR - Purchases from suppliers not registered for GST',
+    ],
+    'en: in IRAS’s sense (TX for taxable supplies, ZP from a registered supplier)'
+  );
+  for (const lang of LANGS) {
+    const tr = (k: string, p?: Record<string, string | number>) =>
+      translate(lang, k, p);
+    for (const c of [...SG_SUPPLY_CODES, ...SG_PURCHASE_CODES]) {
+      const label = sgGstLabel(c, tr);
+      t.ok(
+        label.startsWith(`${c} - `) &&
+          !label.includes('sgGst.') &&
+          label.length > c.length + 6,
+        `${lang} ${label}`
+      );
+    }
+    t.equal(sgGstLabel(OTHER, tr), OTHER, `${lang}: another name as given`);
+  }
+  t.end();
+});
+
+test('issue 120 SG4 4: the server’s refusal of a line’s code, in the owner’s words', (t) => {
+  const en = (r: { key: string; params: Record<string, string> } | null) =>
+    r ? translate('en', r.key, r.params) : null;
+  t.equal(
+    en(sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE', tax: 'TX' })),
+    'TX is a code for purchases. On a sale, use SR, ZR, ES33, ESN33 or OS. Nothing was saved.',
+    'a purchase code on a sale (the server’s own sentence)'
+  );
+  t.equal(
+    en(sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE', tax: 'SR' })),
+    'SR is a code for sales. On a purchase, use TX, ZP, EP, OP or NR. Nothing was saved.',
+    'a supply code on a purchase'
+  );
+  t.equal(
+    en(sgGstRefusalWords({ reason: 'SG_GST_NOT_REGISTERED', tax: 'SR' })),
+    'SR charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
+    'SR with no GST registration number'
+  );
+  t.deepEqual(
+    [
+      sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE' }),
+      sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE', tax: 'VAT-10-IN' }),
+      sgGstRefusalWords({ reason: 'SOMETHING_ELSE', tax: 'SR' }),
+    ],
+    [null, null, null],
+    'anything else: the server’s message stays'
+  );
+  for (const lang of LANGS)
+    for (const [reason, tax] of [
+      ['SG_GST_CODE_OTHER_SIDE', 'NR'],
+      ['SG_GST_CODE_OTHER_SIDE', 'OS'],
+      ['SG_GST_NOT_REGISTERED', 'TX'],
+    ]) {
+      const r = sgGstRefusalWords({ reason, tax })!;
+      const said = translate(lang, r.key, r.params);
+      t.ok(said.startsWith(`${tax} `) && !said.includes('{'), `${lang}: ${said}`);
+    }
+  t.deepEqual(
+    serverIssues(
+      { field: 'items[1].tax', reason: 'SG_GST_NOT_REGISTERED', tax: 'SR' },
+      [0, 2],
+      'items',
+      'server words'
+    ),
+    [
+      {
+        field: 'items[2].tax',
+        key: 'sgGst.refuse.notRegistered',
+        params: { code: 'SR' },
+        message: 'server words',
+      },
+    ],
+    'serverIssues: on the page’s own line, with the words’ key'
+  );
+  t.end();
+});
+
+test('issue 120 SG4 5: the page: each side’s codes in words; a refusal at the line’s tax', async (t) => {
+  for (const lang of LANGS)
+    for (const side of ['sales', 'purchase'] as const) {
+      asOwner(lang);
+      const p = await page(side);
+      try {
+        await settle(6);
+        const options = allNodes(p.byTest('inv-tax')[0]).filter(
+          (n) => n.tag === 'option'
+        );
+        const codes = side === 'sales' ? SG_SUPPLY_CODES : SG_PURCHASE_CODES;
+        t.deepEqual(
+          options.map((n) => String(n.props.value ?? '')),
+          ['', ...codes, OTHER],
+          `${lang} ${side}: no tax, its side’s codes, then the rest`
+        );
+        t.deepEqual(
+          options.slice(1).map((n) => textOf(n).trim()),
+          [
+            ...codes.map((c) =>
+              translate(lang, 'sgGst.option', {
+                code: c,
+                desc: translate(lang, `sgGst.desc.${c}`),
+              })
+            ),
+            OTHER,
+          ],
+          `${lang} ${side}: “{code} - {description}”`
+        );
+      } finally {
+        p.unmount();
+      }
+    }
+
+  asOwner('en');
+  const p = await page('sales');
+  try {
+    await settle(6);
+    const line = p.byTest('inv-line')[0];
+    const at = (id: string) =>
+      allNodes(line).find((n) => n.props['data-test'] === id);
+    await setValue(at('inv-item'), 'Sample Consulting (synthetic)');
+    await setValue(at('inv-rate'), '100.00');
+    await setValue(at('inv-tax'), 'SR');
+    await setValue(p.byTest('inv-party')[0], 'Sample Customer (synthetic)');
+    refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+      reason: 'SG_GST_NOT_REGISTERED',
+      field: 'items[0].tax',
+      tax: 'SR',
+    });
+    const f = allNodes(p.root).find((n) => n.tag === 'form')!;
+    await (f.props.onSubmit as (e: unknown) => Promise<void>)({
+      preventDefault() {},
+    });
+    await settle(4);
+    const field = p.where('data-field', 'items[0].tax')[0];
+    t.ok(
+      textOf(field).includes(
+        'SR charges GST, and this company has no GST registration number in Settings.'
+      ),
+      `at the line’s tax: ${textOf(field).replace(/\s+/g, ' ').slice(0, 140)}`
+    );
+  } finally {
+    refuseWith = null;
+    p.unmount();
+  }
+  t.end();
+});
+
+// The last test: signed out, the globals as before this spec.
+test('issue 120 SG4: signed out, the globals as before', (t) => {
+  takeBack(t, before, shared);
+});
