@@ -22,7 +22,7 @@ import { andList } from '../lib/projectComparison';
 import { viewFieldIssues } from '../lib/stock';
 import { amt, day, today } from '../lib/format';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
-import { toUnits } from '../lib/money';
+import { toUnits, unitsToString } from '../lib/money';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -83,6 +83,15 @@ const data = computed(() => list.data.value ?? null);
 const money = (v: string) => amt(v);
 /** A bucket's figure; none is "—" (Product/UX S4). */
 const fig = (v: string) => ((toUnits(v) ?? 0n) === 0n ? '—' : money(v));
+/** The listed units' late fees (Product/UX PRODUCTUX-2 S4-1). */
+const lateFeesTotal = computed(() =>
+  unitsToString(
+    (data.value?.units ?? []).reduce(
+      (sum, u) => sum + (toUnits(u.lateFeesCharged) ?? 0n),
+      0n
+    )
+  )
+);
 const owners = (names: string[]) => andList(names, session.lang);
 const summary = computed(() =>
   data.value
@@ -230,7 +239,9 @@ const ruleWords = computed(() =>
             </tbody>
             <tfoot>
               <tr data-test="delinquent-totals">
-                <th scope="row" colspan="2">{{ t('delinq.totals') }}</th>
+                <th scope="row" colspan="2" class="delinq-totals-head">
+                  {{ t('delinq.totals') }}
+                </th>
                 <td
                   v-for="b in OVERDUE"
                   :key="b"
@@ -245,7 +256,14 @@ const ruleWords = computed(() =>
                 >
                   {{ money(data.totals.overdue) }}
                 </td>
-                <td colspan="2"></td>
+                <td class="cell-none"></td>
+                <td
+                  class="num"
+                  :data-label="t('delinq.col.lateFees')"
+                  data-test="delinquent-total-fees"
+                >
+                  {{ fig(lateFeesTotal) }}
+                </td>
               </tr>
             </tfoot>
           </table>
@@ -271,3 +289,13 @@ const ruleWords = computed(() =>
     </template>
   </main>
 </template>
+
+<style scoped>
+/* Product/UX PRODUCTUX-2 S4-3: as a card, the totals' header spans it. */
+@media (max-width: 479px) {
+  .delinq-totals-head {
+    display: block;
+    text-align: left;
+  }
+}
+</style>

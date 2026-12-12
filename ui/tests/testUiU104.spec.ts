@@ -25,7 +25,9 @@ import { formatDay, translate, translateCount } from '../src/lib/i18n';
 import { formatAmount } from '../src/lib/money';
 import type { Lang } from '../src/lib/i18n';
 import {
+  dueWork,
   lateFeeWords,
+  nextPeriod,
   periodName,
   periodSummaries,
   scheduleEnded,
@@ -391,6 +393,61 @@ test('u104 1: periods from the runs; the rule in words; a withdrawn owner still 
     [true, false],
     'Roof 2025 has ended; Dues 2026 runs'
   );
+  // Product/UX PRODUCTUX-2 S2-1: as periodWork, a drafted period with a
+  // unit skipped isn't "not drafted".
+  const split = dueWork(
+    sched({
+      dueAsOf: ['2026-04-01', '2026-05-01', '2026-06-01'],
+      runs: [
+        ...DUES_RUNS,
+        run('2026-04-01', 'Unit 1', 'drafted', 'posted'),
+        run('2026-04-01', 'Unit 12', 'skipped', null, 'UNIT_NO_OWNER'),
+        run('2026-06-01', 'Unit 1', 'drafted', 'posted'),
+        run('2026-06-01', null, 'skipped', null, 'PERIOD_LOCKED'),
+      ],
+    })
+  );
+  t.deepEqual(
+    split,
+    {
+      notDrafted: ['2026-06-01'],
+      skipped: [
+        {
+          unit: 'Unit 12',
+          code: 'UNIT_NO_OWNER',
+          periods: ['2026-04-01', '2026-05-01'],
+        },
+      ],
+    },
+    'skipped units by unit, their periods; a whole skip last is not drafted'
+  );
+  t.deepEqual(
+    dueWork(sched({ dueAsOf: ['2026-07-01'], runs: [] })),
+    { notDrafted: ['2026-07-01'], skipped: [] },
+    'no run: not drafted'
+  );
+  const roofLeft = sched({
+    ...ROOF,
+    dueAsOf: ['2025-10-31'],
+    nextDue: '2025-10-31',
+    runs: [
+      run('2025-10-31', 'Unit 1', 'drafted', 'posted'),
+      run('2025-10-31', 'Unit 2', 'skipped', null, 'UNIT_NO_OWNER'),
+    ],
+  });
+  t.deepEqual(
+    [scheduleEnded(roofLeft, '2026-06-05'), nextPeriod(roofLeft)],
+    [true, null],
+    'past its end with only a skipped unit left: ended, no "next period"'
+  );
+  t.deepEqual(
+    [
+      scheduleEnded({ ...roofLeft, runs: [] }, '2026-06-05'),
+      nextPeriod(sched({ dueAsOf: [], nextDue: '2026-07-01' })),
+    ],
+    [false, '2026-07-01'],
+    'a period not drafted keeps it running; the next period when none is due'
+  );
 
   const money = (v: string) => v;
   for (const lang of LANGS) {
@@ -670,6 +727,105 @@ test('u104 2: Assessments: running first, due first, 12 then all, skips with a w
   t.end();
 });
 
+test('u104 2b: Assessments: a unit skipped in drafted periods is said at the top, with its periods, not as "not drafted" (Product/UX PRODUCTUX-2 S2-1)', async (t) => {
+  const left = sched({
+    dueAsOf: ['2026-04-01', '2026-05-01'],
+    nextDue: '2026-04-01',
+    runs: [
+      ...DUES_RUNS,
+      run('2026-04-01', 'Unit 1', 'drafted', 'posted'),
+      run('2026-04-01', 'Unit 12', 'skipped', null, 'UNIT_NO_OWNER'),
+    ],
+  });
+  const roofLeft = sched({
+    ...ROOF,
+    dueAsOf: ['2025-10-31'],
+    nextDue: '2025-10-31',
+    runs: [
+      run('2025-10-31', 'Unit 1', 'drafted', 'posted'),
+      run('2025-10-31', 'Unit 2', 'skipped', null, 'UNIT_NO_OWNER'),
+    ],
+  });
+  for (const lang of LANGS)
+    for (const role of ['owner', 'viewer'] as const) {
+      const tt = T(lang);
+      as(lang, role);
+      const page = await mountPage(path.join(pages, 'Assessments.vue'), {
+        route: '/assessments',
+        mocks: mocksWith(() => SCHEDULES([roofLeft, left])),
+      });
+      try {
+        await settle(8);
+        const cards = page.byTest('assessment-schedule');
+        t.deepEqual(
+          cards.map((c: Any) => [
+            c.props['data-schedule'],
+            c.props['data-ended'] ?? null,
+          ]),
+          [
+            ['Dues 2026', null],
+            ['Roof 2025', 'true'],
+          ],
+          `${lang} ${role}: only a skipped unit left after its end: ended, last`
+        );
+        t.deepEqual(
+          [
+            page.byTest('assessment-due').length,
+            page.byTest('assessment-next').length,
+          ],
+          [0, 0],
+          `${lang} ${role}: no "not drafted", no "next period" for a retry`
+        );
+        const name = (p: string) => periodName(p, lang);
+        const links = page.byTest('assessment-due-skipped-unit');
+        t.deepEqual(
+          links.map((n: Any) => [flat(n), linkTo(n)]),
+          [
+            [
+              tt('assess.dueSkipped.unit', {
+                unit: 'Unit 12',
+                why: tt('assess.skip.code.UNIT_NO_OWNER'),
+                periods: `${name('2026-04-01')}${
+                  { en: ' and ', vi: ' và ', pl: ' i ' }[lang]
+                }${name('2026-05-01')}`,
+              }),
+              '/units/Unit%2012',
+            ],
+            [
+              tt('assess.dueSkipped.unit', {
+                unit: 'Unit 2',
+                why: tt('assess.skip.code.UNIT_NO_OWNER'),
+                periods: name('2025-10-31'),
+              }),
+              '/units/Unit%202',
+            ],
+          ],
+          `${lang} ${role}: each skipped unit at the top, its periods, to its ledger`
+        );
+        t.ok(
+          page
+            .byTest('assessment-due-skipped')
+            .every((n: Any) => n.props['data-tone'] === 'warn'),
+          `${lang} ${role}: in the warning tone`
+        );
+        t.equal(
+          page.byTest('assessment-due-skipped-next').length,
+          role === 'owner' ? 2 : 0,
+          `${lang} ${role}: the step for an approver only`
+        );
+        if (role === 'owner')
+          t.equal(
+            flat(page.byTest('assessment-due-skipped-next')[0]),
+            tt('assess.dueSkipped.next'),
+            `${lang}: fix it, then ask the agent`
+          );
+      } finally {
+        page.unmount();
+      }
+    }
+  t.end();
+});
+
 /* ---------------- 3. Delinquent units ---------------- */
 
 test('u104 3: Delinquent units: order, columns, totals, links; the rule; a viewer; nothing overdue', async (t) => {
@@ -766,6 +922,11 @@ test('u104 3: Delinquent units: order, columns, totals, links; the rule; a viewe
         ],
         ['row', tt('delinq.totals'), true],
         `${lang}: the totals, a row header in the foot`
+      );
+      t.equal(
+        page.text('delinquent-total-fees'),
+        M(lang)('25.00'),
+        `${lang}: the late fees totalled too (Product/UX PRODUCTUX-2 S4-1)`
       );
       t.equal(
         table.props['aria-labelledby'],
@@ -1107,6 +1268,29 @@ test('u104 5: the unit ledger warns while a posted invoice bills a withdrawn own
             'warn',
             `${lang}: in the warning tone (Product/UX Q5)`
           );
+          as(lang, 'viewer');
+          const v = await mountPage(path.join(pages, 'UnitLedger.vue'), {
+            route: '/units/Unit%209',
+            mocks: mocksWith((name) =>
+              name === 'unit-ledger'
+                ? ledger(lines as Any)
+                : units(withdrawn as Any)
+            ),
+          });
+          try {
+            await settle(8);
+            t.equal(
+              v.text('unit-ledger-withdrawn-line'),
+              TN(lang)('unitLedger.withdrawnBilledFact', invoices.length, {
+                invoices: list,
+                name: 'Dana Wu (sample)',
+              }),
+              `${lang}: a viewer, the fact only (Product/UX PRODUCTUX-2 S4-2)`
+            );
+          } finally {
+            v.unmount();
+            as(lang);
+          }
         } else
           t.equal(
             page.byTest('unit-ledger-withdrawn-billed').length,
@@ -1155,7 +1339,7 @@ test('u104 6: the nav (association only, after Units), the routes, a viewer, and
     pl: (pl as Any).messages,
   };
   const ours = Object.keys(packs.en).filter((k) =>
-    /^(assess|delinq|lateFee)\.|^nav\.(assessments|delinquent)$|^unitLedger\.withdrawnBilled\./.test(
+    /^(assess|delinq|lateFee)\.|^nav\.(assessments|delinquent)$|^unitLedger\.withdrawnBilled(Fact)?\./.test(
       k
     )
   );

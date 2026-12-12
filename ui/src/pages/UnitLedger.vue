@@ -97,10 +97,14 @@ const stillBilled = computed(() =>
   data.value && owners.data.value
     ? withdrawnStillBilled(data.value.lines, owners.data.value).map((x) => {
         const [before, after] = splitAround(
-          tn('unitLedger.withdrawnBilled', x.invoices.length, {
-            invoices: MARK,
-            name: x.party,
-          }),
+          tn(
+            // Product/UX PRODUCTUX-2 S4-2: a viewer gets the fact only.
+            session.role === 'approver'
+              ? 'unitLedger.withdrawnBilled'
+              : 'unitLedger.withdrawnBilledFact',
+            x.invoices.length,
+            { invoices: MARK, name: x.party }
+          ),
           MARK
         );
         // The list's own "," and "and", with a slot per invoice.

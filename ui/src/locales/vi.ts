@@ -5957,6 +5957,9 @@ export default language({
     'assess.special': 'Phí đặc biệt',
     'assess.ended': 'Đã kết thúc',
     'assess.dueNotDrafted': 'Đã đến hạn, chưa lập nháp: {periods}',
+    'assess.dueSkipped.title': 'Các căn bị bỏ qua, chưa thu phí:',
+    'assess.dueSkipped.unit': '{unit}: {why}, kỳ {periods}',
+    'assess.dueSkipped.next': 'Hãy khắc phục từng căn trước (chủ căn được ghi ở trang Căn và chủ căn), rồi nhờ trợ lý “lập nháp các khoản phí đến hạn”: trợ lý sẽ thu phí các căn này.',
     'assess.next': 'Kỳ tiếp theo: {period}',
     'assess.term.amount': 'Số tiền',
     'assess.term.billed': 'Lập hóa đơn',
@@ -6035,5 +6038,6 @@ export default language({
     'lateFee.done': 'Đã lưu. {rule}',
     'lateFee.cleared': 'Đã xóa quy định phí trễ hạn: không lập phí trễ hạn nào.',
     'unitLedger.withdrawnBilled.other': '{invoices} vẫn tính phí cho {name}, người đã bị rút lại quyền sở hữu: hãy nhờ trợ lý lập các giấy báo có.',
+    'unitLedger.withdrawnBilledFact.other': '{invoices} vẫn tính phí cho {name}, người đã bị rút lại quyền sở hữu.',
   },
 });

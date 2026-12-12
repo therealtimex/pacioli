@@ -566,8 +566,61 @@ export function periodName(period: string, lang: string): string {
 }
 
 /** A schedule that bills no more: its last day is before asOf. */
+/** A due period's work left, as `periodWork` (models/hoa/assessmentPlan). */
+export interface DueWork {
+  /** Nothing drafted yet: no run, or the whole period skipped last. */
+  notDrafted: string[];
+  /** Drafted, with these units skipped (their latest run), per unit. */
+  skipped: { unit: string; code: string; periods: string[] }[];
+}
+
+/**
+ * Splits `dueAsOf` the way `periodWork` does (Product/UX PRODUCTUX-2
+ * S2-1): a period drafted with a unit skipped isn't "not drafted"; asking
+ * the agent again skips the unit again until the cause is fixed.
+ */
+export function dueWork(s: AssessmentScheduleView): DueWork {
+  const runs = s.runs ?? [];
+  const notDrafted: string[] = [];
+  const skipped: DueWork['skipped'] = [];
+  for (const period of s.dueAsOf) {
+    const rows = runs.filter((r) => r.period === period);
+    const latest = rows[rows.length - 1];
+    if (!latest || (latest.unit === null && latest.outcome === 'skipped')) {
+      notDrafted.push(period);
+      continue;
+    }
+    const last = new Map<string, AssessmentRunView>();
+    for (const r of rows) if (r.unit !== null) last.set(r.unit, r);
+    const units = [...last.values()].filter((r) => r.outcome === 'skipped');
+    if (!units.length) {
+      notDrafted.push(period);
+      continue;
+    }
+    for (const r of units) {
+      const code = r.code ?? '';
+      const at = skipped.find((x) => x.unit === r.unit && x.code === code);
+      if (at) at.periods.push(period);
+      else skipped.push({ unit: r.unit!, code, periods: [period] });
+    }
+  }
+  skipped.sort((a, b) => (a.unit < b.unit ? -1 : a.unit > b.unit ? 1 : 0));
+  return { notDrafted, skipped };
+}
+
+/**
+ * Past its end, with nothing left to draft (skipped units may remain).
+ * `nextDue` is the first period with work left, a skipped unit's too.
+ */
 export const scheduleEnded = (s: AssessmentScheduleView, asOf: string) =>
-  !!s.endDate && s.endDate < asOf && !s.dueAsOf.length && !s.nextDue;
+  !!s.endDate &&
+  s.endDate < asOf &&
+  !dueWork(s).notDrafted.length &&
+  (!s.nextDue || s.dueAsOf.includes(s.nextDue));
+
+/** The next period to bill, when none is due (not a retry's period). */
+export const nextPeriod = (s: AssessmentScheduleView): string | null =>
+  s.nextDue && !s.dueAsOf.includes(s.nextDue) ? s.nextDue : null;
 
 /** A schedule's terms, each as [label key, value] (Product/UX: a dl). */
 export function scheduleTerms(

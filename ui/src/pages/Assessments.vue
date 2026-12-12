@@ -13,6 +13,8 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import {
+  dueWork,
+  nextPeriod,
   periodName,
   periodSummaries,
   scheduleEnded,
@@ -64,10 +66,12 @@ const money = (v: string) => amt(v);
 const terms = (s: AssessmentScheduleView) => scheduleTerms(s, t, tn, money, session.lang);
 const periods = (s: AssessmentScheduleView) => periodSummaries(s.runs ?? []);
 const name = (p: string) => periodName(p, session.lang);
+const due = (s: AssessmentScheduleView) => dueWork(s);
 const dueWords = (s: AssessmentScheduleView) =>
   t('assess.dueNotDrafted', {
-    periods: andList(s.dueAsOf.map(name), session.lang),
+    periods: andList(due(s).notDrafted.map(name), session.lang),
   });
+const periodList = (ps: string[]) => andList(ps.map(name), session.lang);
 
 const showAll = ref<Record<string, boolean>>({});
 const shown = (s: AssessmentScheduleView) => {
@@ -134,23 +138,52 @@ const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
           </div>
           <!-- Product/UX S4: what's due comes first, as the action. -->
           <Alert
-            v-if="s.dueAsOf.length"
+            v-if="due(s).notDrafted.length"
             tone="warn"
             data-test="assessment-due"
             >{{ dueWords(s) }}</Alert
           >
+          <!-- Product/UX PRODUCTUX-2 S2-1: drafted periods with units
+               skipped are not "not drafted"; the cause comes first, at the
+               top (not behind Show all). -->
+          <Alert
+            v-if="due(s).skipped.length"
+            tone="warn"
+            data-test="assessment-due-skipped"
+          >
+            <p>{{ t('assess.dueSkipped.title') }}</p>
+            <ul class="ml-4 list-disc">
+              <li
+                v-for="x in due(s).skipped"
+                :key="`${x.unit}|${x.code}`"
+                :data-unit="x.unit"
+              >
+                <router-link
+                  :to="{ name: 'unit-ledger', params: { unit: x.unit } }"
+                  class="link"
+                  data-test="assessment-due-skipped-unit"
+                  >{{
+                    t('assess.dueSkipped.unit', {
+                      unit: x.unit,
+                      why: skipWhy(x.code, t),
+                      periods: periodList(x.periods),
+                    })
+                  }}</router-link
+                >
+              </li>
+            </ul>
+            <p v-if="approver" data-test="assessment-due-skipped-next">
+              {{ t('assess.dueSkipped.next') }}
+            </p>
+          </Alert>
           <dl class="assess-terms text-sm">
             <template v-for="[k, v] in terms(s)" :key="k">
               <dt>{{ t(k) }}</dt>
               <dd class="break-words" :data-term="k">{{ v }}</dd>
             </template>
           </dl>
-          <p
-            v-if="s.nextDue && !s.dueAsOf.length"
-            class="text-sm"
-            data-test="assessment-next"
-          >
-            {{ t('assess.next', { period: name(s.nextDue) }) }}
+          <p v-if="nextPeriod(s)" class="text-sm" data-test="assessment-next">
+            {{ t('assess.next', { period: name(nextPeriod(s)!) }) }}
           </p>
           <div class="space-y-1">
             <h3 class="font-semibold">{{ t('assess.drafted.title') }}</h3>

@@ -6045,6 +6045,9 @@ export default language({
     'assess.special': 'Special assessment',
     'assess.ended': 'Ended',
     'assess.dueNotDrafted': 'Due and not drafted yet: {periods}',
+    'assess.dueSkipped.title': 'Units skipped, still to bill:',
+    'assess.dueSkipped.unit': '{unit}: {why}, in {periods}',
+    'assess.dueSkipped.next': 'Fix each first (a unit’s owner is recorded on Units and owners), then ask your agent to “draft the assessments due”: it bills these units.',
     'assess.next': 'Next period: {period}',
     'assess.term.amount': 'Amount',
     'assess.term.billed': 'Billed',
@@ -6127,5 +6130,7 @@ export default language({
     'lateFee.cleared': 'The late-fee rule is cleared: no late fees are drafted.',
     'unitLedger.withdrawnBilled.one': '{invoices} still bills {name}, whose ownership was withdrawn: ask your agent for a credit note.',
     'unitLedger.withdrawnBilled.other': '{invoices} still bill {name}, whose ownership was withdrawn: ask your agent for credit notes.',
+    'unitLedger.withdrawnBilledFact.one': '{invoices} still bills {name}, whose ownership was withdrawn.',
+    'unitLedger.withdrawnBilledFact.other': '{invoices} still bill {name}, whose ownership was withdrawn.',
   },
 });
