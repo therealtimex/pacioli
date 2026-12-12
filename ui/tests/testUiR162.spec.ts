@@ -1026,8 +1026,9 @@ test('ui r162 6: withdraw the latest change, with a reason; the notice', async (
 test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no plural-category names', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('partners.'));
-  // ui r165: 8 more (core r123's change lines and the capital rule).
-  t.equal(keys.length, 59, '59 words');
+  // ui r165: 8 more (core r123's change lines and the capital rule); task
+  // u126: 23 more (the allocation method, partners.alloc.*).
+  t.equal(keys.length, 82, '82 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
