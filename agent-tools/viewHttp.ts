@@ -55,6 +55,11 @@
  *   GET /api/view/reserve-components?from&to    list_reserve_components
  *                                                (core2 r182, #104 P6)
  *   GET /api/view/funds                          list_funds (core r138, #104 P6)
+ *   GET /api/view/member-business?from&to       get_member_business (task k113,
+ *                                                issue 113 C7): a cooperative's
+ *                                                business with members
+ *   GET /api/view/coop-members?asOf             get_members (task k113): a
+ *                                                cooperative's members register
  *   GET /api/view/property-units?date&includeDisabled
  *                                                list_property_units (core r138)
  *   GET /api/view/unit-ledger?unit               get_unit_ledger (core r138)
@@ -221,6 +226,7 @@ import {
   PL_COMPARE,
 } from './tools/statements';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
+import { organizationTypeOn } from 'models/organizationType';
 import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import type { DimensionFilter } from 'reports/types';
@@ -277,6 +283,7 @@ import type * as Ce from 'reports/statements/changesInEquity';
 import type * as Dr from './tools/restrictions';
 import type * as Fu from './tools/funds';
 import type * as Hu from './tools/hoaUnits';
+import type * as Mt from 'models/cooperative/memberTransaction';
 import type * as Ha from './tools/hoaAssessments';
 import type * as Hd from './tools/hoaDelinquency';
 import type { ClosingEntry } from 'models/statements/closingEntries';
@@ -372,6 +379,10 @@ export type StatementTypesPinned = [
   Is<Same<V.UnitLedgerViewLine, Hu.UnitLedgerViewLine>>,
   Is<Same<V.UnitLedgerTieView, Hu.UnitLedgerTieView>>,
   Is<Same<V.UnitLedgerAnswer, Hu.UnitLedgerAnswer>>,
+  // task k113 (issue 113 C7): a cooperative's business with members.
+  Is<Same<V.MemberBusinessSide, Mt.MemberBusinessSide>>,
+  Is<Same<V.MemberBusinessInvoice, Mt.MemberBusinessInvoice>>,
+  Is<Same<V.MemberBusiness, Mt.MemberBusiness>>,
   // task u104 (#104 P6): the assessment schedules and delinquent units.
   Is<Same<V.AssessmentRunView, Ha.AssessmentRunView>>,
   Is<Same<V.AssessmentScheduleView, Ha.AssessmentScheduleView>>,
@@ -522,6 +533,10 @@ export const VIEW_ROUTES = [
   'funds',
   'property-units',
   'unit-ledger',
+  // task k113 (issue 113 C7): a cooperative's business with members and
+  // its members register.
+  'member-business',
+  'coop-members',
   // task u104 (#104 P6): its assessment schedules and delinquent units.
   'assessment-schedules',
   'delinquent-units',
@@ -1174,6 +1189,10 @@ const loyaltyQuery = s.object({
 });
 const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
+});
+const memberBusinessQuery = s.object({ from: s.date(), to: s.date() });
+const coopMembersQuery = s.object({
+  asOf: s.optional(s.date('As at, YYYY-MM-DD; default the company’s today.')),
 });
 const ceQuery = s.object({
   ...periodQuery,
@@ -2374,10 +2393,25 @@ const ROUTES: Record<
 
   async 'fixed-assets'(fyo, query) {
     const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
+    const fixedAssets = (await read(fyo, 'get_fixed_asset_register', {
+      asOf: q.asOf,
+    })) as { assets?: { indivisible?: unknown }[] };
+    // Task k113 (issue 113 C7, c113 FU 10): a cooperative's book of
+    // indivisible assets and its fund, for the page's table; only for a
+    // cooperative on the day, or a register with an indivisible asset.
+    const coop =
+      !!fyo.getField('FixedAsset', 'indivisible') &&
+      ((await organizationTypeOn(fyo, q.asOf)) === 'cooperative' ||
+        (fixedAssets.assets ?? []).some((l) => l.indivisible));
     return {
-      fixedAssets: await read(fyo, 'get_fixed_asset_register', {
-        asOf: q.asOf,
-      }),
+      fixedAssets,
+      ...(coop
+        ? {
+            indivisibleBook: await read(fyo, 'get_indivisible_book', {
+              asOf: q.asOf,
+            }),
+          }
+        : {}),
     };
   },
 
@@ -3193,6 +3227,35 @@ const ROUTES: Record<
               : q.includeDisabled === 'true',
         })
       ),
+    };
+  },
+
+  // task k113 (issue 113 C7): a cooperative's business with members
+  // against business with others (V.MemberBusinessAnswer).
+  async 'member-business'(fyo, query) {
+    const q = parse<InferShape<typeof memberBusinessQuery.shape>>(
+      memberBusinessQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      memberBusiness: await read(fyo, 'get_member_business', {
+        fromDate: q.from,
+        toDate: q.to,
+      }),
+    };
+  },
+
+  // task k113 (issue 113 C7, Product/UX S2-1): a cooperative's members
+  // register, each member's capital and share (V.CoopMembersViewAnswer).
+  // Not /api/view/members: a cooperative's, as get_members is.
+  async 'coop-members'(fyo, query) {
+    const q = parse<InferShape<typeof coopMembersQuery.shape>>(
+      coopMembersQuery,
+      query
+    );
+    return {
+      coopMembers: await read(fyo, 'get_members', defined({ asOf: q.asOf })),
     };
   },
 

@@ -16,6 +16,7 @@ import { isAssociation } from './association';
 import { isVietnam } from './vatReturn';
 import { isSingapore } from './sgGst';
 import { isHousehold } from './household';
+import { isCooperative } from './cooperative';
 import { typesFor } from './typeHistory';
 import { isSoleProprietor } from './scheduleC';
 import { isCCorporation } from './form1120';
@@ -52,6 +53,8 @@ export interface Link {
   association?: boolean;
   /** issue 112: shown only for a household business (hộ kinh doanh). */
   household?: boolean;
+  /** task k113 (issue 113 C7): shown only for a cooperative (hợp tác xã). */
+  cooperative?: boolean;
   /**
    * task 112b, ui r149 (issue 116, 112b follow-up 8): Statutory forms, not
    * shown for a household business (no form is its own) unless an earlier
@@ -178,6 +181,14 @@ const LISTS: Link[] = [
   // task u104 (issue 104 P6; Product/UX PRODUCTUX-1 Q1): after its units.
   { to: '/assessments', key: 'nav.assessments', association: true },
   { to: '/delinquent-units', key: 'nav.delinquent', association: true },
+  // task k113 (issue 113 C7; Product/UX Q4): a cooperative's members and
+  // its business with members, together under Lists.
+  { to: '/members', key: 'nav.coopMembers', cooperative: true },
+  {
+    to: '/member-business',
+    key: 'nav.memberBusiness',
+    cooperative: true,
+  },
   // r34 (#22): the CSV mappings and what was imported with them.
   { to: '/csv-imports', key: 'nav.csvImports' },
 ];
@@ -355,6 +366,7 @@ export function useNav() {
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
+        (!l.cooperative || isCooperative(session.companyView)) &&
         (!l.formsOfType || formsOffered()) &&
         (!l.notHousehold || !isHousehold(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier') &&
@@ -412,6 +424,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
+  'member-business': 'mb.title',
   'cit-return': 'citReturn.title',
   'payroll-taxes': 'payrollTaxes.title',
   einvoices: 'einv.title',
@@ -436,6 +449,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'unit-ledger': 'propUnits.title',
   assessments: 'assess.title',
   'delinquent-units': 'delinq.title',
+  'coop-members': 'coop.members.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -529,6 +543,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   units: '72',
   'unit-ledger': '72',
   assessments: '72',
+  'coop-members': '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',
@@ -538,6 +553,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'csv-imports': '72',
   einvoices: '72',
   household: '72',
+  'member-business': '72',
   prices: '72',
   pricing: '72',
   loyalty: '72',

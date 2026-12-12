@@ -99,6 +99,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   // task 112b (the lead's decision, 12-09): a household's page, read-only,
   // with no PDF and no tax status form.
   'household',
+  // task k113 (issue 113 C7): a cooperative's business with members.
+  'member-business',
   'vat',
   'vat-return',
   // issue 120 SG7: Singapore's GST F5 return reads like Vietnam's.
@@ -135,6 +137,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   // ledger read as the other lists do; the forms are the owner's.
   'units',
   'unit-ledger',
+  // task k113 (Product/UX S2-1): a cooperative's members, facts only.
+  'coop-members',
   // task u104 (issue 104 P6): read as the units are.
   'assessments',
   'delinquent-units',

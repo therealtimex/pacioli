@@ -892,8 +892,23 @@ export interface CooperativeView {
       /** words-c1f Q1: an associate without capital who still holds some. */
       capitalNote: string | null;
       words: string;
+      /**
+       * task k113 (issue 113 C7, m113 FU 1): members' capital held on the
+       * day, in the company's currency ("30000000.00"), and its share of
+       * all capital contributed ("60%", "33.33%").
+       */
+      capital: string;
+      capitalPercent: string;
     }[];
-    left: { party: string; lastDay: string; words: string }[];
+    left: {
+      party: string;
+      lastDay: string;
+      words: string;
+      capital: string;
+      capitalPercent: string;
+    }[];
+    /** task k113: all members' capital on the day (left members' too). */
+    capitalContributed: string;
     changes: {
       change: string;
       party: string;
@@ -918,6 +933,17 @@ export async function cooperativeView(
   const rows = await memberRows(fyo);
   const now = charterOn(changes, today);
   const members = membersOn(rows, today);
+  const held = await capitalHeld(fyo, today);
+  const total = [...held.values()].reduce((a, b) => a.add(b), fyo.pesa(0));
+  const capitalOf = (party: string) => {
+    const h = held.get(party) ?? fyo.pesa(0);
+    return {
+      capital: moneyToString(h),
+      capitalPercent: percentWords(
+        total.isZero() ? 0 : Math.round((h.float / total.float) * 10000)
+      ),
+    };
+  };
   const left: CooperativeView['members']['left'] = [];
   for (const party of new Set(rows.map((r) => r.party))) {
     const s = memberStatusOn(rows, party, today);
@@ -926,10 +952,10 @@ export async function cooperativeView(
         party,
         lastDay: s.left,
         words: `${party}: left on ${s.left}`,
+        ...capitalOf(party),
       });
   }
   const settings = await fyo.doc.getDoc(ModelNameEnum.CooperativeSettings);
-  const held = await capitalHeld(fyo, today);
   return {
     asOf: today,
     charter: {
@@ -960,8 +986,10 @@ export async function cooperativeView(
             : null;
         })(),
         words: `${m.party}: ${kindWords(m.kind)} since ${m.since}`,
+        ...capitalOf(m.party),
       })),
       left,
+      capitalContributed: moneyToString(total),
       changes: [...rows].reverse().map((r) => {
         const own = rowsOf(rows, r.party);
         return {

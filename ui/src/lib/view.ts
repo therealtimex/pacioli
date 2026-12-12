@@ -1266,6 +1266,10 @@ export function documentView(
     field('field.party', c.party);
     field('field.currency', c.currency);
     field('field.exchangeRate', c.exchangeRate);
+    // task k113 (issue 113 C7, c113 FU 12): a cooperative's invoice, with a
+    // member or with others (in the posting content only when set, so what
+    // is approved).
+    field('field.memberTransaction', c.memberTransaction);
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     // #52 (India): an export, and (the document view only, not signed
     // content) its shipping bill: number|date|port, or none recorded yet.

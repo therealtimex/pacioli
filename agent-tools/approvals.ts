@@ -1711,9 +1711,12 @@ export async function requestApproval(
   // #101 part 3 (agent r203b2): a shareholder distribution's checks, shown
   // with the request; null for any other document. Imported here, not at
   // the top: the tool's module reaches the journal tools, which import this.
+  // Task k113 (issue 113 C7): or a cooperative's checks (members' capital,
+  // an indivisible asset's disposal), in the same display-only column.
   const distributionChecks =
     action === 'submit' && args.schemaName === 'JournalEntry'
-      ? await (await import('./tools/shareholderDistribution')).distributionChecksOfEntry(fyo, doc)
+      ? (await (await import('./tools/shareholderDistribution')).distributionChecksOfEntry(fyo, doc)) ??
+        (await (await import('./coopChecks')).coopChecksOfEntry(fyo, doc))
       : null;
   // An approval stored before has no posting and stands as before; one
   // with a posting stands for this request only if it still posts that.

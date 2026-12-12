@@ -1530,6 +1530,12 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'funds',
   'property-units',
   'unit-ledger',
+  // task k113 (issue 113 C7): a cooperative's business with members, a
+  // report like the others (the invoices' names, no one's capital).
+  'member-business',
+  // task k113 (Product/UX S2-1): and its members register, facts only (a
+  // supervisory board member reads it); the changes stay the owner's.
+  'coop-members',
   // task u104 (#104 P6): the schedules and delinquent units, read as the
   // units are (the board reads them).
   'assessment-schedules',
