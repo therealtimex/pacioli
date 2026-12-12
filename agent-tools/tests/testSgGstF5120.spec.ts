@@ -492,6 +492,20 @@ test('2026-08: an offset and a refund are settlements too; entries against anyth
     [[[partly, '-10.00']], [[claimed, '5.00']]],
     'each named in the tie'
   );
+
+  // The month's income closed to retained earnings on its last day: a
+  // closing entry, left out of Box 13 as get_profit_and_loss leaves it.
+  const close = await journal('2026-08-31', [
+    ['Other Income', 4, 0],
+    ['Retained Earnings', 0, 4],
+  ]);
+  const closed = await f5({ period: '2026-08' });
+  const b13 = closed.boxes.find((b: Any) => b.box === 13);
+  t.deepEqual(
+    [b13.value, b13.exact, b13.closingEntriesLeftOut],
+    ['4', '4.00', [close]],
+    'Box 13 leaves the closing entry out, and names it'
+  );
   t.end();
 });
 
