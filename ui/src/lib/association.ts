@@ -565,7 +565,6 @@ export function periodName(period: string, lang: string): string {
   }
 }
 
-/** A schedule that bills no more: its last day is before asOf. */
 /** A due period's work left, as `periodWork` (models/hoa/assessmentPlan). */
 export interface DueWork {
   /** Nothing drafted yet: no run, or the whole period skipped last. */
