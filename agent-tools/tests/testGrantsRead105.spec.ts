@@ -450,6 +450,59 @@ test('get_grants and get_grant on a foundation’s 2026 grants; the view for the
   t.end();
 });
 
+test('get_grant: a reduction recorded with no entry (105-2b, a grant paid on approval) is one of its entries', async (t) => {
+  const fyo = await company('private-foundation');
+  await entry(fyo, '2025-12-31', [
+    ['1010', 100000, 0],
+    ['3100', 0, 100000],
+  ]);
+  const paid = await entry(fyo, '2026-04-15', [
+    ['5500', 3000, 0],
+    ['1010', 0, 3000],
+  ]);
+  const d = await grant(
+    fyo,
+    {
+      grantee: CLINIC,
+      recipientStatus: 'PC',
+      purpose: 'Free dental clinic days, spring 2026',
+      approvedOn: '2026-04-01',
+      amount: fyo.pesa(4000),
+    },
+    [{ kind: 'payment', journalEntry: String(paid.name) }]
+  );
+  const g = await fyo.doc.getDoc(ModelNameEnum.Grant, d);
+  await g.load();
+  await g.append('entries', {
+    kind: 'reduction',
+    amount: fyo.pesa(1000),
+    date: '2026-06-30',
+  } as Any);
+  await g.sync();
+
+  const one = await tool(fyo, 'get_grant', { name: d });
+  t.deepEqual(
+    [
+      one.history,
+      one.entries.map((e: Any) => [e.kind, e.entry, e.date, e.amount, e.state]),
+      one.entries.map((e: Any) => e.words),
+    ],
+    [
+      'Approved 2026-04-01 · 4,000.00 · paid 3,000.00 · 0.00 left · reduced 1,000.00 on 2026-06-30',
+      [
+        ['payment', String(paid.name), '2026-04-15', '3000.00', 'posted'],
+        ['reduction', null, '2026-06-30', '1000.00', 'recorded'],
+      ],
+      [
+        `Payment ${paid.name}, 2026-04-15, 3,000.00, posted`,
+        'Reduction, 2026-06-30, 1,000.00, recorded with no entry (nothing was booked as payable)',
+      ],
+    ],
+    "the reduction with no entry is listed, in the grant's order, with its own amount and date"
+  );
+  t.end();
+});
+
 test('a company that has never been a private foundation: the list is refused', async (t) => {
   const fyo = await company('nonprofit');
   const r = await tool(fyo, 'get_grants', {});

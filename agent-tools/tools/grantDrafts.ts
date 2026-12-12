@@ -191,7 +191,7 @@ async function draftEntry(
  * Product/UX words-105-2b Q2 and gap 1: where a commitment not yet posted
  * stands: waiting under a pending approval, rejected, or not asked yet.
  */
-async function commitmentApproval(
+export async function commitmentApproval(
   fyo: Fyo,
   g: GrantState
 ): Promise<{ pending: string | null; rejected: boolean }> {

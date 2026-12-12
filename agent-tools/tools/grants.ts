@@ -36,6 +36,7 @@ import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
+import { commitmentApproval } from './grantDrafts';
 import { fiscalYearRange } from './us990';
 
 const cents = (m: Money) => fromCents(toCents(m.round(2).toString()));
@@ -100,11 +101,19 @@ export function noGrantsWords(viewer = false) {
 /** S4-5: an entry's line. */
 export function entryLineWords(e: {
   kind: GrantEntryKind;
-  entry: string;
+  entry: string | null;
   date: string;
   amount: Money | null;
-  state: 'posted' | 'waiting' | 'cancelled';
+  state: EntryState;
 }) {
+  // 105-2b: a reduction on a grant paid on approval, recorded with no entry.
+  if (e.state === 'recorded')
+    return [
+      KIND_WORDS[e.kind],
+      e.date,
+      ...(e.amount ? [amountWords(e.amount)] : []),
+      'recorded with no entry (nothing was booked as payable)',
+    ].join(', ');
   const state =
     e.state === 'posted'
       ? 'posted'
@@ -112,7 +121,7 @@ export function entryLineWords(e: {
       ? 'waiting for approval'
       : 'cancelled, not counted';
   return [
-    `${KIND_WORDS[e.kind]} ${e.entry}`,
+    `${KIND_WORDS[e.kind]} ${e.entry ?? ''}`,
     e.date,
     ...(e.amount ? [amountWords(e.amount)] : []),
     state,
@@ -149,12 +158,14 @@ async function refuseNeverFoundation(fyo: Fyo) {
   );
 }
 
+type EntryState = 'posted' | 'waiting' | 'cancelled' | 'recorded';
+
 interface EntryRead {
   kind: GrantEntryKind;
-  entry: string;
+  entry: string | null;
   date: string;
   amount: Money | null;
-  state: 'posted' | 'waiting' | 'cancelled';
+  state: EntryState;
 }
 
 /** A grant's entries as they stand, each with what it books for the grant. */
@@ -165,13 +176,19 @@ async function entriesOf(
   grantee: string
 ): Promise<EntryRead[]> {
   const links = (await fyo.db.getAllRaw(ModelNameEnum.GrantEntry, {
-    fields: ['kind', 'journalEntry', 'idx'],
+    fields: ['kind', 'journalEntry', 'amount', 'date', 'idx'],
     filters: { parent: grant },
     orderBy: 'idx',
     order: 'asc',
-  })) as { kind: GrantEntryKind; journalEntry: string }[];
+  })) as {
+    kind: GrantEntryKind;
+    journalEntry: string | null;
+    amount?: unknown;
+    date?: unknown;
+  }[];
   const heads = new Map<string, Record<string, unknown>>();
   for (const l of links) {
+    if (!l.journalEntry) continue;
     const [h] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
       fields: ['name', 'date', 'submitted', 'cancelled'],
       filters: { name: l.journalEntry },
@@ -179,11 +196,23 @@ async function entriesOf(
     if (h) heads.set(l.journalEntry, h);
   }
   const committed = links.some((l) => {
-    const h = heads.get(l.journalEntry);
+    const h = l.journalEntry ? heads.get(l.journalEntry) : undefined;
     return l.kind === 'commitment' && h && !h.cancelled;
   });
   const out: EntryRead[] = [];
   for (const l of links) {
+    // 105-2b: a reduction recorded with no entry carries its own amount and
+    // date; it counts as soon as it's recorded.
+    if (!l.journalEntry) {
+      out.push({
+        kind: l.kind,
+        entry: null,
+        date: day(l.date),
+        amount: l.amount == null ? null : fyo.pesa(String(l.amount)),
+        state: 'recorded',
+      });
+      continue;
+    }
     const h = heads.get(l.journalEntry);
     if (!h) continue;
     const lines: EntryLine[] = (
@@ -207,6 +236,12 @@ async function entriesOf(
   }
   return out;
 }
+
+/** Product/UX words-105-2b gap 1: a rejected commitment says so here too. */
+const historyOf = async (fyo: Fyo, g: GrantState) =>
+  grantHistoryWords(g, {
+    rejected: (await commitmentApproval(fyo, g)).rejected,
+  });
 
 const rowOf = (g: GrantState, history: string) => ({
   grant: g.name,
@@ -241,10 +276,12 @@ export async function grantsOf(
   const { fyo } = ctx;
   await refuseNeverFoundation(fyo);
   const states = await grantStates(fyo);
-  const grants = states.map((g) => ({
-    ...rowOf(g, grantHistoryWords(g)),
-    waiting: cents(g.waiting),
-  }));
+  const grants = [];
+  for (const g of states)
+    grants.push({
+      ...rowOf(g, await historyOf(fyo, g)),
+      waiting: cents(g.waiting),
+    });
   const waitingTotal = states.reduce((t, g) => t.add(g.waiting), fyo.pesa(0));
   const counted = states.filter((g) => !g.awaiting);
   const sum = (f: (g: GrantState) => Money) =>
@@ -329,7 +366,7 @@ export async function grantOf(ctx: ToolContext, name: string) {
     })) as { notes?: string }[]
   )[0]?.notes;
   return {
-    ...rowOf(state, grantHistoryWords(state)),
+    ...rowOf(state, await historyOf(fyo, state)),
     waiting: cents(state.waiting),
     notes: notes ?? null,
     entries: entries.map((e) => ({

@@ -504,6 +504,21 @@ test('discard_draft: a payment leaves its grant; a draft commitment takes its gr
     "Approved by the board 2026-03-10 · 30,000.00 · its commitment entry was rejected, so it isn't counted. Ask your agent to discard it, which removes the grant, and to draft the grant again if the board's decision stands",
     'the rejected history line (Product/UX gap 1)'
   );
+  // 105-2c: the reads say it the same way (g105 verdict-v1 follow-up 2b).
+  const read = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  t.deepEqual(
+    [
+      (await read('get_grant', { name: r })).history,
+      (await read('get_grants', {})).grants.find((x: Any) => x.grant === r)
+        .history,
+    ],
+    [
+      grantHistoryWords(st, { rejected: true }),
+      grantHistoryWords(st, { rejected: true }),
+    ],
+    'get_grant and get_grants: the rejected history line'
+  );
   const removed = await discard(rejected.grant.commitment);
   t.deepEqual(
     removed.grant,
