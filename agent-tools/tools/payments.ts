@@ -478,15 +478,18 @@ function fctExchangeOf(
   const credit = (line.credit as Money | undefined) ?? fyo.pesa(0);
   const gain = credit.gt(debit);
   const amount = parseUnits(moneyToString(gain ? credit.sub(debit) : debit.sub(credit)))!;
-  const paidAt = ((voucher.accounts as Doc[]) ?? []).find(
+  const partyLine = ((voucher.accounts as Doc[]) ?? []).find(
     (l) => l.exchangeRate && l.referenceName === invoice.name
-  )?.exchangeRate;
+  );
+  const paidAt = partyLine?.exchangeRate;
+  const book = (partyLine?.debit as Money | undefined) ?? fyo.pesa(0);
   return {
     from: rateString(invoice.exchangeRate),
     to: rateString(paidAt),
     amount,
     account: line.account as string,
     gain,
+    book: parseUnits(moneyToString(book))!,
   };
 }
 
@@ -661,12 +664,23 @@ async function foreignSettlement(
       : [cashLine, partyLine],
   });
   await call.attach(JOURNAL_ENTRY, name);
-  const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
-  const block = fctBlock(
-    fct,
-    args.exchangeRate,
-    fct?.drafted ? fctExchangeOf(fyo, doc, invoice) : null
-  );
+  let doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+  const exchange = fct?.drafted ? fctExchangeOf(fyo, doc, invoice) : null;
+  if (fct?.drafted && exchange) {
+    // Product/UX PRODUCTUX-2 S3-1: the remark explains the core's exchange
+    // line, known once the draft is saved.
+    await doc.setAndSync(
+      'userRemark',
+      fctRemark(
+        fct,
+        args.invoice,
+        { currency, amount: args.amount, rate: String(args.exchangeRate) },
+        exchange
+      )
+    );
+    doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+  }
+  const block = fctBlock(fct, args.exchangeRate, exchange);
   return {
     result: { ...(await foreignDraftResult(fyo, doc, args)), ...(block ? { fct: block } : {}) },
     reference: { schemaName: JOURNAL_ENTRY, name },

@@ -313,7 +313,7 @@ test('Alpha (VND, price includes the taxes): one voucher holds the payment and t
       'Drafted one entry holding the payment and the foreign contractor tax: once approved, both are recorded together.',
       'Contract price includes the taxes, so the base is the amount settled: 100,000,000.',
       'VAT 5% (services): 5,000,000. CIT 5% (services): 5,000,000.',
-      "Paid to the contractor: 90,000,000 (100,000,000 less the tax withheld, 10,000,000). The tax stays owed on 3331 and 3334 until it's paid to the State.",
+      "Paid to the contractor: 90,000,000 (100,000,000 less the tax withheld, 10,000,000). The tax stays owed on 33311 and 3334 until it's paid to the State.",
       'A preview: ask your accountant to check the rates and accounts.',
     ],
     'the summary, in Product/UX words'
@@ -388,9 +388,11 @@ test('Beta (USD, price excludes the taxes, relief 50%): grossed up, in VND at th
     pay.journalEntry.userRemark,
     `Payment of ${
       docs.beta
-    } to ${BETA}: USD 2,000.00 at 25,400, 50,800,000 paid in full. Foreign contractor tax this company bears, on ${acc(
+    } to ${BETA}: USD 2,000.00 at 25,400, 50,800,000 paid in full. At the invoice's rate of 25,000 that's 50,000,000, so the 800,000 difference is an exchange loss on ${acc(
+      '635-05'
+    )}. Foreign contractor tax this company bears, on ${acc(
       '64227'
-    )}: VAT 2,822,222, CIT 1,411,111 (a preview).`,
+    )}: VAT 2,822,222 and CIT 1,411,111, 4,233,333 in all (a preview).`,
     'the remark, as Product/UX W2'
   );
   t.deepEqual(
@@ -400,7 +402,7 @@ test('Beta (USD, price excludes the taxes, relief 50%): grossed up, in VND at th
       'VAT 5% (services): 2,822,222. CIT 5% (machinery lease): 2,822,222, less 50% treaty relief (1,411,111), so 1,411,111.',
       `Paid to the contractor: 50,800,000. Tax this company bears, on ${acc(
         '64227'
-      )}: 4,233,333. The tax stays owed on 3331 and 3334 until it's paid to the State.`,
+      )}: 4,233,333. The tax stays owed on 33311 and 3334 until it's paid to the State.`,
       `The rate moved since the invoice, from 25,000 to 25,400: an exchange loss of 800,000 on ${acc(
         '635-05'
       )}.`,
@@ -438,6 +440,15 @@ test('Delta (USD, price includes the taxes): the base at the payment’s rate', 
     [pay.fct.base, pay.fct.vat, pay.fct.cit, pay.fct.paid],
     ['25400000.00', '1270000.00', '1270000.00', '22860000.00'],
     'base 25,400,000; paid 22,860,000'
+  );
+  t.equal(
+    pay.journalEntry.userRemark,
+    `Payment of ${
+      docs.delta
+    } to ${DELTA}: USD 1,000.00 at 25,400, 25,400,000 less foreign contractor tax withheld (VAT 1,270,000, CIT 1,270,000), so 22,860,000 paid. At the invoice's rate of 25,000 that's 25,000,000, so the 400,000 difference is an exchange loss on ${acc(
+      '635-05'
+    )} (a preview).`,
+    'Delta: the remark explains the exchange line (Product/UX PRODUCTUX-2 S3-1)'
   );
   await post([{ schemaName: 'JournalEntry', name: pay.journalEntry.name }]);
   t.deepEqual(

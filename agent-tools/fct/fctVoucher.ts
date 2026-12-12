@@ -289,26 +289,49 @@ export function fctLines(plan: FctDrafted, cashAccount: string): DraftLine[] {
 export function fctRemark(
   plan: FctDrafted,
   invoice: string,
-  foreign?: { currency: string; amount: string; rate: string } | null
+  foreign?: { currency: string; amount: string; rate: string } | null,
+  exchange?: FctExchange | null
 ): string {
   const head = `Payment of ${invoice} to ${plan.party}:`;
-  const taxes = `VAT ${dong(plan.vat)}, CIT ${dong(plan.cit)}`;
   const fx = foreign
     ? `${foreign.currency} ${grouped(foreign.amount)} at ${grouped(
         foreign.rate
-      )}`
-    : null;
+      )}, `
+    : '';
+  const sentences: string[] = [];
   if (plan.defaults.priceIncludesTax)
-    return `${head} ${fx ? `${fx}, ` : ''}${dong(
-      plan.base
-    )} less foreign contractor tax withheld (${taxes}), so ${dong(
-      plan.paid
-    )} paid (a preview).`;
-  return `${head} ${fx ? `${fx}, ` : ''}${dong(
-    plan.paid
-  )} paid in full. Foreign contractor tax this company bears, on ${String(
-    plan.defaults.borneTaxAccount
-  )}: ${taxes} (a preview).`;
+    sentences.push(
+      `${head} ${fx}${dong(
+        plan.base
+      )} less foreign contractor tax withheld (VAT ${dong(
+        plan.vat
+      )}, CIT ${dong(plan.cit)}), so ${dong(plan.paid)} paid`
+    );
+  else sentences.push(`${head} ${fx}${dong(plan.paid)} paid in full`);
+  // Product/UX PRODUCTUX-2 S3-1: the exchange line, explained.
+  if (exchange)
+    sentences.push(
+      `At the invoice's rate of ${grouped(exchange.from)} that's ${dong(
+        exchange.book
+      )}, so the ${dong(exchange.amount)} difference is an exchange ${
+        exchange.gain ? 'gain' : 'loss'
+      } on ${exchange.account}`
+    );
+  if (!plan.defaults.priceIncludesTax) {
+    // S4-1: the borne tax's total; only a tax above 0 is named.
+    const parts = [
+      ...(plan.vat > ZERO ? [`VAT ${dong(plan.vat)}`] : []),
+      ...(plan.cit > ZERO ? [`CIT ${dong(plan.cit)}`] : []),
+    ];
+    sentences.push(
+      `Foreign contractor tax this company bears, on ${String(
+        plan.defaults.borneTaxAccount
+      )}: ${parts.join(' and ')}${
+        parts.length > 1 ? `, ${dong(plan.tax)} in all` : ''
+      }`
+    );
+  }
+  return `${sentences.join('. ')} (a preview).`;
 }
 
 /** The exchange difference the core put on a foreign voucher. */
@@ -318,10 +341,21 @@ export interface FctExchange {
   amount: Units;
   account: string;
   gain: boolean;
+  /** The payable line as posted, at the invoice's book value. */
+  book: Units;
 }
 
-const OWED =
-  "The tax stays owed on 3331 and 3334 until it's paid to the State.";
+/** Product/UX PRODUCTUX-2 S4-2: the accounts the entry credits with tax. */
+const owed = (plan: FctDrafted) => {
+  const n = (a: string) => a.split(' ')[0];
+  const accounts = [
+    ...(plan.vat > ZERO ? [n(plan.vatAccount)] : []),
+    ...(plan.cit > ZERO ? [n(plan.citAccount)] : []),
+  ];
+  return `The tax stays owed on ${accounts.join(
+    ' and '
+  )} until it's paid to the State.`;
+};
 
 const label = (key: string) =>
   key
@@ -363,12 +397,12 @@ export function fctAnswer(
     includes
       ? `Paid to the contractor: ${dong(plan.paid)} (${dong(
           plan.base
-        )} less the tax withheld, ${dong(plan.tax)}). ${OWED}`
+        )} less the tax withheld, ${dong(plan.tax)}). ${owed(plan)}`
       : `Paid to the contractor: ${dong(
           plan.paid
         )}. Tax this company bears, on ${String(
           plan.defaults.borneTaxAccount
-        )}: ${dong(plan.tax)}. ${OWED}`,
+        )}: ${dong(plan.tax)}. ${owed(plan)}`,
     ...(exchange
       ? [
           `The rate moved since the invoice, from ${grouped(
