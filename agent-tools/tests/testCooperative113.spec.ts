@@ -34,6 +34,7 @@ import {
   COOPERATIVE_PREVIEW_NOTE,
   NO_MEMBERS_NOTE,
 } from 'models/cooperative/cooperative';
+import { memberBusiness } from 'models/cooperative/memberTransaction';
 import { handleApprovalsRequest } from '../approverHttp';
 import { toAgentToolError } from '../errors';
 import {
@@ -937,6 +938,275 @@ test('over HTTP: the owner’s settings POST records the charter and a member, w
     'both withdrawn'
   );
   t.end();
+});
+
+// #113 C2 (core2 r186): business with members kept apart.
+async function coopInvoice(
+  fyo: Fyo,
+  kind: 'sales' | 'purchase',
+  party: string,
+  day: string,
+  rate: number,
+  mark?: string,
+  extra: Record<string, unknown> = {}
+) {
+  const sales = kind === 'sales';
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[]
+    )[0].name;
+  if (!(await fyo.db.exists(ModelNameEnum.Item, 'Phân bón (synthetic)')))
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Item, {
+        name: 'Phân bón (synthetic)',
+        for: 'Both',
+        itemType: 'Product',
+        incomeAccount: await leaf('Income'),
+        expenseAccount: await leaf('Expense'),
+      })
+      .sync();
+  const doc = fyo.doc.getNewDoc(
+    sales ? ModelNameEnum.SalesInvoice : ModelNameEnum.PurchaseInvoice,
+    {
+      party,
+      account: (
+        (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+          fields: ['name'],
+          filters: {
+            isGroup: false,
+            accountType: sales ? 'Receivable' : 'Payable',
+          },
+          orderBy: 'name',
+          order: 'asc',
+        })) as { name: string }[]
+      )[0].name,
+      date: parseCalendarDate(day),
+      ...(mark ? { memberTransaction: mark } : {}),
+      ...extra,
+      items: [
+        {
+          item: 'Phân bón (synthetic)',
+          rate: fyo.pesa(rate),
+          quantity: 1,
+          tax: sales ? 'VAT-10-OUT' : 'VAT-10-IN',
+        },
+      ],
+    } as DocValueMap
+  );
+  await doc.runFormulas();
+  await doc.sync();
+  return doc;
+}
+
+test('C2: an invoice is marked from the party’s membership on its date; internal only for an official member (W4)', async (t) => {
+  const c2 = await company('cooperative');
+  await charter(c2, '2026-01-01');
+  await member(c2, 'admit', A, '2026-01-01', 'official');
+  await member(c2, 'admit', C, '2026-01-01', 'associate');
+
+  const a = await coopInvoice(c2, 'sales', A, '2026-06-01', 1000000);
+  t.equal(a.memberTransaction, 'internal', 'an official member: internal');
+  await a.submit();
+  const b = await coopInvoice(c2, 'sales', B, '2026-06-02', 3000000);
+  t.equal(b.memberTransaction, 'external', 'not a member: external');
+  await b.submit();
+  const own = await coopInvoice(
+    c2,
+    'sales',
+    A,
+    '2026-06-03',
+    500000,
+    'external'
+  );
+  t.equal(
+    own.memberTransaction,
+    'external',
+    'an official member’s may be external'
+  );
+  await own.submit();
+  const buy = await coopInvoice(c2, 'purchase', A, '2026-06-04', 200000);
+  t.equal(buy.memberTransaction, 'internal', 'a purchase from a member too');
+  await buy.submit();
+
+  const r = await refusal(
+    coopInvoice(c2, 'sales', C, '2026-06-05', 100000, 'internal')
+  );
+  t.equal(
+    r?.message,
+    "Only business with an official member under the cooperative's agreement is business with members (Art. 4). Thành viên C (synthetic) is an associate member on 2026-06-05, so this invoice is with others. Mark it With others, or record Thành viên C (synthetic) as an official member from 2026-06-05 first. Nothing was saved."
+  );
+  const r2 = await refusal(
+    coopInvoice(c2, 'sales', B, '2026-06-05', 100000, 'internal')
+  );
+  t.ok(/is not a member on 2026-06-05/.test(String(r2?.message)), r2?.message);
+
+  // A leaves on 06-30: a draft dated after is external; the posted one is
+  // never recomputed.
+  await member(c2, 'leave', A, '2026-06-30');
+  const after = await coopInvoice(c2, 'sales', A, '2026-07-01', 100000);
+  t.equal(after.memberTransaction, 'external', 'after leaving: external');
+  const last = await coopInvoice(c2, 'sales', A, '2026-06-30', 100000);
+  t.equal(last.memberTransaction, 'internal', 'the leaving day is a member’s');
+  await last.submit(); // on the period's last day: counted
+  t.equal(
+    (await c2.doc.getDoc(ModelNameEnum.SalesInvoice, a.name!))
+      .memberTransaction,
+    'internal',
+    'the posted one stays'
+  );
+
+  // An invoice from before the mark (none stored): counted as external.
+  const old = await coopInvoice(c2, 'sales', B, '2026-06-06', 400000);
+  await old.submit();
+  await c2.db.update(ModelNameEnum.SalesInvoice, {
+    name: old.name!,
+    memberTransaction: null,
+  } as Any);
+
+  const mb = await memberBusiness(c2, '2026-01-01', '2026-06-30');
+  t.deepEqual(
+    [
+      mb.revenue,
+      mb.costs.internal,
+      mb.internalRatio,
+      mb.minInternalRatio,
+      mb.below,
+    ],
+    [
+      {
+        internal: '1100000.00',
+        external: '3900000.00',
+        unmarked: '400000.00',
+        total: '5000000.00',
+      },
+      '200000.00',
+      2200,
+      5000,
+      true,
+    ],
+    'revenue before VAT; the unmarked one counts as external'
+  );
+  t.deepEqual(mb.unmarkedInvoices, [
+    { schemaName: 'SalesInvoice', name: old.name },
+  ]);
+  t.deepEqual(mb.words, [
+    "Business with members: 1,100,000 of 5,000,000 revenue, 22%, below the charter's 50%.",
+    "Invoices from before the mark count as business with others, as the law has it when the two aren't kept apart (Art. 85).",
+  ]);
+});
+
+test('C2: a foreign-currency invoice counts in the company’s currency; a cancelled one doesn’t count; the mark follows a changed party (verifier-2 r186)', async (t) => {
+  const c2 = await company('cooperative');
+  await charter(c2, '2026-01-01');
+  await member(c2, 'admit', A, '2026-01-01', 'official');
+  await member(c2, 'admit', D, '2026-01-01', 'official');
+  const usd = 'Khách USD (synthetic)';
+  await c2.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: usd,
+      role: 'Customer',
+      currency: 'USD',
+      defaultAccount: (
+        (await c2.db.getAllRaw(ModelNameEnum.Account, {
+          fields: ['name'],
+          filters: { isGroup: false, accountType: 'Receivable' },
+          orderBy: 'name',
+          order: 'asc',
+        })) as { name: string }[]
+      )[0].name,
+    } as DocValueMap)
+    .sync();
+  await member(c2, 'admit', usd, '2026-01-01', 'official');
+
+  // S2-1: 100 USD at 25,000 is 2,500,000 of internal revenue, not 100.
+  const a = await coopInvoice(c2, 'sales', A, '2026-06-01', 1000000);
+  await a.submit();
+  const b = await coopInvoice(c2, 'sales', B, '2026-06-02', 1000000);
+  await b.submit();
+  const f = await coopInvoice(c2, 'sales', usd, '2026-06-03', 100, undefined, {
+    currency: 'USD',
+    exchangeRate: 25000,
+  });
+  t.equal(f.memberTransaction, 'internal', 'an official member in USD');
+  await f.submit();
+  t.equal((f.netTotal as Any).float, 100, 'netTotal is in USD');
+
+  // S4-1: a cancelled internal invoice isn't counted.
+  const x = await coopInvoice(c2, 'sales', D, '2026-06-04', 7000000);
+  await x.submit();
+  await x.cancel();
+
+  const mb = await memberBusiness(c2, '2026-01-01', '2026-12-31');
+  t.deepEqual(
+    [mb.revenue.internal, mb.revenue.external, mb.internalRatio, mb.below],
+    ['3500000.00', '1000000.00', 7778, false],
+    'internal 1,000,000 + 2,500,000 of 4,500,000: 77.78%'
+  );
+  t.equal(
+    mb.words[0],
+    "Business with members: 3,500,000 of 4,500,000 revenue, 77.78%. The charter's lowest is 50%."
+  );
+
+  // S3-1: Pacioli marked a draft internal for A; its party becomes B (not a
+  // member) without the mark: the mark follows, external, no refusal.
+  const d = await coopInvoice(c2, 'sales', A, '2026-06-10', 100000);
+  t.equal(d.memberTransaction, 'internal');
+  const account = d.account;
+  const toParty = async (p: string) => {
+    await d.set('party', p);
+    await d.set('account', account as string); // the synthetic parties carry none
+  };
+  await toParty(B);
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'the mark follows the new party');
+  t.equal(
+    (await c2.doc.getDoc(ModelNameEnum.SalesInvoice, d.name!))
+      .memberTransaction,
+    'external',
+    'stored'
+  );
+  // ...and back to an official member: internal again.
+  await toParty(D);
+  await d.sync();
+  t.equal(d.memberTransaction, 'internal', 'and back');
+  // An owner's external sent with the change stays.
+  await toParty(A);
+  await d.set('memberTransaction', 'external');
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'a mark sent with the change stays');
+  // The owner's external for official A stays through a date change inside
+  // A's membership, and through a change to official member D (verdict v1).
+  await d.set('date', parseCalendarDate('2026-06-11'));
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'owner’s external: date change');
+  await toParty(D);
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'owner’s external: to D');
+  await toParty(A);
+  await d.set('date', parseCalendarDate('2026-06-10'));
+  await d.sync();
+  // A new date with the mark unchanged: set again for that day (A left).
+  await member(c2, 'leave', A, '2026-06-30');
+  await d.set('memberTransaction', 'internal');
+  await d.sync();
+  await d.set('date', parseCalendarDate('2026-07-01'));
+  await d.sync();
+  t.equal(d.memberTransaction, 'external', 'after A left: external');
+  // Internal sent for a non-member is still refused.
+  await d.set('memberTransaction', 'internal');
+  const r = await refusal(d.sync());
+  t.ok(/is not a member on 2026-07-01/.test(String(r?.message)), r?.message);
+});
+
+test('C2: another type’s invoice isn’t marked', async (t) => {
+  const vn = await company('tt133');
+  const inv = await coopInvoice(vn, 'sales', A, '2026-06-01', 100000);
+  t.notOk(inv.memberTransaction, 'left empty');
 });
 
 test('teardown', async (t) => {

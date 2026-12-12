@@ -1,0 +1,238 @@
+/**
+ * Pacioli (#113 C2, core2 r186): a cooperative's business with members kept
+ * apart from business with others (Law 17/2023 Art. 4.1, 4.22, 85.1;
+ * plan-113 C2; Product/UX W4 in PRODUCTUX-words-113.md).
+ *
+ * A Vietnamese sales or purchase invoice takes `memberTransaction`:
+ * `internal` (with a member) or `external` (with others).
+ * - On a draft of a company that is a cooperative on the invoice's date,
+ *   an empty mark is set: internal when the party is an official member
+ *   that day, external otherwise. It is set again when a later edit
+ *   changes the draft's party or date without sending the mark, if the
+ *   mark is the one computed for the old party and date (an official
+ *   member's "With others" stays). A posted invoice's mark is never
+ *   recomputed. It is stored on the invoice but isn't part of the approved
+ *   content (postingContent), so it isn't hashed by the approval.
+ * - `internal` for a party who isn't an official member that day is refused
+ *   (Art. 4.1: official members only). An official member's invoice may be
+ *   marked external (business outside a written agreement).
+ * - memberBusiness(from, to): posted invoices' revenue and costs, internal
+ *   and external, the internal ratio against the charter's lowest (listed,
+ *   never refused), and invoices with no mark, counted as external
+ *   (Art. 85.1).
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import {
+  charterChanges,
+  charterOn,
+  COOPERATIVE,
+  memberRows,
+  memberStatusOn,
+  percentWords,
+} from 'models/cooperative/cooperative';
+import { organizationTypeOn } from 'models/organizationType';
+import { calendarDateString } from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+
+export const MEMBER_TRANSACTION = 'memberTransaction';
+export type MemberTransaction = 'internal' | 'external';
+
+export class MemberTransactionError extends ValidationError {
+  code: string;
+  constructor(
+    code: string,
+    message: string,
+    more: Record<string, unknown> = {}
+  ) {
+    super(message);
+    this.name = 'MemberTransactionError';
+    this.code = code;
+    this.more = { code, field: MEMBER_TRANSACTION, ...more };
+  }
+}
+
+const INVOICES: string[] = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+];
+const day = (v: unknown) => (v ? calendarDateString(v) ?? '' : '');
+
+/** Invoice.validate: set an empty mark, refuse internal for a non-member. */
+export async function applyMemberTransaction(doc: Doc): Promise<void> {
+  if (!INVOICES.includes(doc.schemaName)) return;
+  if (!doc.fyo.getField(doc.schemaName, MEMBER_TRANSACTION)) return;
+  if (doc.submitted || doc.cancelled) return;
+  const date = day(doc.get('date'));
+  const party = String(doc.get('party') ?? '');
+  if (!date || !party) return;
+  if ((await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE) return;
+
+  const rows = await memberRows(doc.fyo);
+  const isOfficial = (p: string, d: string) => {
+    const st = memberStatusOn(rows, p, d);
+    return !!st && 'kind' in st && st.kind === 'official';
+  };
+  const status = memberStatusOn(rows, party, date);
+  const official = isOfficial(party, date);
+  let mark = String(doc.get(MEMBER_TRANSACTION) ?? '');
+  // A saved draft whose party or date changed while its mark didn't, and
+  // whose mark is what Pacioli computes for the old party and date: it
+  // follows the new ones (verifier-2 r186 S3-1). A mark sent with the
+  // change, or an official member's "With others", is the owner's.
+  if (mark && doc.inserted) {
+    const stored = (
+      (await doc.fyo.db.getAllRaw(doc.schemaName, {
+        fields: ['party', 'date', MEMBER_TRANSACTION],
+        filters: { name: String(doc.name) },
+      })) as Record<string, unknown>[]
+    )[0];
+    if (
+      stored &&
+      String(stored[MEMBER_TRANSACTION] ?? '') === mark &&
+      (String(stored.party ?? '') !== party || day(stored.date) !== date)
+    ) {
+      // Only a mark Pacioli would have set for the stored party and date
+      // follows the change; the owner's own choice stays (task c113 v1 S2).
+      const was = isOfficial(String(stored.party ?? ''), day(stored.date));
+      if (mark === (was ? 'internal' : 'external')) mark = '';
+    }
+  }
+  if (!mark) {
+    await doc.set(MEMBER_TRANSACTION, official ? 'internal' : 'external');
+    return;
+  }
+  if (mark === 'internal' && !official) {
+    const what =
+      status && 'kind' in status ? 'an associate member' : 'not a member';
+    throw new MemberTransactionError(
+      'MEMBER_TRANSACTION_NOT_MEMBER',
+      `Only business with an official member under the cooperative's agreement is business with members (Art. 4). ${party} is ${what} on ${date}, so this invoice is with others. Mark it With others, or record ${party} as an official member from ${date} first. Nothing was saved.`,
+      {
+        party,
+        date,
+        memberKind: status && 'kind' in status ? status.kind : null,
+      }
+    );
+  }
+}
+
+/** "1,000,000": whole đồng, as the cooperative's words write amounts. */
+const dong = (v: number) =>
+  Math.round(v)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+export interface MemberBusinessSide {
+  internal: string;
+  external: string;
+  /** Of `external`: invoices with no mark (before the mark existed). */
+  unmarked: string;
+  total: string;
+}
+
+export interface MemberBusiness {
+  from: string;
+  to: string;
+  revenue: MemberBusinessSide;
+  costs: MemberBusinessSide;
+  /** Internal revenue over all revenue, in hundredths of a percent. */
+  internalRatio: number | null;
+  /** The charter's lowest on `to`, hundredths; null when it sets none. */
+  minInternalRatio: number | null;
+  below: boolean;
+  /** Invoices with no mark, counted as external (Art. 85.1). */
+  unmarkedInvoices: { schemaName: string; name: string }[];
+  words: string[];
+}
+
+export async function memberBusiness(
+  fyo: Fyo,
+  from: string,
+  to: string
+): Promise<MemberBusiness> {
+  const marked = !!fyo.getField(ModelNameEnum.SalesInvoice, MEMBER_TRANSACTION);
+  const unmarkedInvoices: { schemaName: string; name: string }[] = [];
+  const side = async (schemaName: string) => {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: [
+        'name',
+        'date',
+        'netTotal',
+        'exchangeRate',
+        'submitted',
+        'cancelled',
+        ...(marked ? [MEMBER_TRANSACTION] : []),
+      ],
+      filters: { submitted: true, cancelled: false },
+    })) as Record<string, unknown>[];
+    let internal = 0;
+    let external = 0;
+    let unmarked = 0;
+    for (const r of rows) {
+      const d = day(r.date);
+      if (d < from || d > to) continue;
+      // netTotal is in the invoice's currency; the ratio is in the
+      // company's, as baseGrandTotal (netTotal x exchangeRate).
+      const rate = Number(r.exchangeRate) || 1;
+      const net = fyo.pesa(r.netTotal as string).mul(rate).float;
+      const mark = marked ? String(r[MEMBER_TRANSACTION] ?? '') : '';
+      if (mark === 'internal') internal += net;
+      else {
+        external += net;
+        if (!mark) {
+          unmarked += net;
+          unmarkedInvoices.push({ schemaName, name: String(r.name) });
+        }
+      }
+    }
+    return { internal, external, unmarked };
+  };
+  const s = await side(ModelNameEnum.SalesInvoice);
+  const p = await side(ModelNameEnum.PurchaseInvoice);
+  const fmt = (x: {
+    internal: number;
+    external: number;
+    unmarked: number;
+  }) => ({
+    internal: x.internal.toFixed(2),
+    external: x.external.toFixed(2),
+    unmarked: x.unmarked.toFixed(2),
+    total: (x.internal + x.external).toFixed(2),
+  });
+  const total = s.internal + s.external;
+  const internalRatio =
+    total > 0 ? Math.round((s.internal / total) * 10000) : null;
+  const min =
+    charterOn(await charterChanges(fyo), to)?.minInternalRatio ?? null;
+  const below = min !== null && internalRatio !== null && internalRatio < min;
+  const words: string[] = [];
+  if (internalRatio !== null)
+    words.push(
+      `Business with members: ${dong(s.internal)} of ${dong(
+        total
+      )} revenue, ${percentWords(internalRatio)}${
+        min === null
+          ? '.'
+          : below
+          ? `, below the charter's ${percentWords(min)}.`
+          : `. The charter's lowest is ${percentWords(min)}.`
+      }`
+    );
+  if (unmarkedInvoices.length)
+    words.push(
+      "Invoices from before the mark count as business with others, as the law has it when the two aren't kept apart (Art. 85)."
+    );
+  return {
+    from,
+    to,
+    revenue: fmt(s),
+    costs: fmt(p),
+    internalRatio,
+    minInternalRatio: min,
+    below,
+    unmarkedInvoices,
+    words,
+  };
+}

@@ -232,8 +232,22 @@ export interface GrantFields {
   grantee: string;
   amount: Money;
   approvedOn: string;
-  entries: { kind: GrantEntryKind; journalEntry: string }[];
+  entries: GrantEntryRow[];
 }
+
+/**
+ * A grant's row: an entry it books, or (105-2b, Product/UX words-105-2b
+ * gap 2) a reduction recorded with no entry, on a grant paid on approval,
+ * where nothing was booked as payable: its own `amount` and `date`.
+ */
+export interface GrantEntryRow {
+  kind: GrantEntryKind;
+  journalEntry: string | null;
+  amount?: Money | null;
+  date?: string | null;
+}
+
+const recordedRow = (e: GrantEntryRow) => !e.journalEntry;
 
 /**
  * The entries' refusals (at save, and again when one of them is posted,
@@ -250,6 +264,7 @@ export async function assertGrantEntries(
   // core-verify r114 S2-1: an entry books one grant, once.
   const seen = new Map<string, GrantEntryKind>();
   for (const e of g.entries) {
+    if (!e.journalEntry) continue;
     const twice = seen.get(e.journalEntry);
     if (twice)
       throw new GrantError(
@@ -274,9 +289,23 @@ export async function assertGrantEntries(
     name: string;
     date: string;
     waiting: boolean;
+    submitted: boolean;
     lines: EntryLine[];
+    recorded?: Money;
   }[] = [];
   for (const e of g.entries) {
+    if (!e.journalEntry) {
+      live.push({
+        kind: e.kind,
+        name: '',
+        date: e.date ?? '',
+        waiting: false,
+        submitted: true,
+        lines: [],
+        recorded: e.amount ?? fyo.pesa(0),
+      });
+      continue;
+    }
     const head = await entryHead(fyo, e.journalEntry);
     if (head?.cancelled) continue;
     live.push({
@@ -288,6 +317,7 @@ export async function assertGrantEntries(
           : head?.date ?? '',
       // A draft waiting for approval (not the entry being posted now).
       waiting: override?.name !== e.journalEntry && !head?.submitted,
+      submitted: !!head?.submitted,
       lines:
         override?.name === e.journalEntry
           ? override.lines
@@ -312,17 +342,56 @@ export async function assertGrantEntries(
       `${commitments[0].name} is dated ${commitments[0].date}: a grant's commitment is dated the day the board approved it, ${g.approvedOn}. Nothing was saved.`,
       'entries'
     );
+  // 105-2b gap 2: a reduction recorded with no entry is for a grant paid
+  // on approval only (a booked payable is reduced by an entry), dated on or
+  // after the board's day, for more than 0.
+  for (const e of live.filter((x) => x.recorded)) {
+    if (
+      e.kind !== 'reduction' ||
+      committed ||
+      !e.recorded!.gt(0) ||
+      e.date < g.approvedOn
+    )
+      throw new GrantError(
+        'GRANT_RECORDED_REDUCTION',
+        committed
+          ? `${
+              g.name ? `Grant ${g.name}` : 'This grant'
+            } is booked as payable (${
+              commitments[0].name
+            }), so a reduction of it is an entry: draft it with draft_grant_reduction. Nothing was saved.`
+          : `A reduction recorded without an entry is for a grant paid on approval, for more than 0, dated on or after the board's approval (${g.approvedOn}). Nothing was saved.`,
+        'entries'
+      );
+  }
+  // 105-2b (Product/UX Q2): a payment or reduction on a payable grant posts
+  // only once the commitment has: before it, there's nothing payable.
+  const posting = override
+    ? live.find((x) => x.name === override.name)
+    : undefined;
+  if (
+    posting &&
+    posting.kind !== 'commitment' &&
+    committed &&
+    !commitments[0].submitted
+  )
+    throw new GrantError(
+      'GRANT_COMMITMENT_NOT_POSTED',
+      `${posting.name} can't be posted yet: grant ${
+        g.name ?? ''
+      }'s commitment (${
+        commitments[0].name
+      }) isn't posted, so there's nothing payable to ${
+        posting.kind === 'payment' ? 'pay from' : 'reduce'
+      }. Post the commitment first. Nothing was posted.`,
+      'entries'
+    );
   let used = fyo.pesa(0);
   let waiting = fyo.pesa(0);
   for (const e of live) {
-    const amount = bookedAmount(
-      fyo,
-      rows,
-      e.lines,
-      e.kind,
-      g.grantee,
-      committed
-    );
+    const amount =
+      e.recorded ??
+      bookedAmount(fyo, rows, e.lines, e.kind, g.grantee, committed);
     if (!amount || (e.kind === 'commitment' && !amount.eq(g.amount)))
       throw new GrantError(
         'GRANT_ENTRY_MISMATCH',
@@ -358,7 +427,8 @@ export async function assertGrantEntries(
 }
 
 export interface GrantMove {
-  entry: string;
+  /** null: a reduction recorded with no entry (105-2b gap 2). */
+  entry: string | null;
   date: string;
   amount: Money;
 }
@@ -409,12 +479,11 @@ export async function grantStates(
   for (const g of grants) {
     const name = String(g.name);
     const grantee = String(g.grantee ?? '');
-    const entries = (await fyo.db.getAllRaw(ModelNameEnum.GrantEntry, {
-      fields: ['kind', 'journalEntry', 'idx'],
-      filters: { parent: name },
-      orderBy: 'idx',
-      order: 'asc',
-    })) as { kind: GrantEntryKind; journalEntry: string }[];
+    const all = await grantRows(fyo, name);
+    const entries = all.filter((e) => e.journalEntry) as {
+      kind: GrantEntryKind;
+      journalEntry: string;
+    }[];
     const heads = new Map<string, EntryHead>();
     for (const e of entries) {
       const h = await entryHead(fyo, e.journalEntry);
@@ -451,7 +520,16 @@ export async function grantStates(
       return out.sort((a, b) => a.date.localeCompare(b.date));
     };
     const payments = await moves('payment');
-    const reductions = await moves('reduction');
+    const reductions = [
+      ...(await moves('reduction')),
+      ...all
+        .filter((e) => recordedRow(e) && (!asOf || (e.date ?? '') <= asOf))
+        .map((e) => ({
+          entry: null,
+          date: e.date ?? '',
+          amount: e.amount ?? fyo.pesa(0),
+        })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
     // Product/UX asbuilt-105-2a S4: drafts waiting for approval.
     const draft = (e: { journalEntry: string }) => {
       const h = heads.get(e.journalEntry);
@@ -492,7 +570,15 @@ export async function grantStates(
 }
 
 /** Product/UX words-105-2a G4: a grant's history line. */
-export function grantHistoryWords(s: GrantState): string {
+export function grantHistoryWords(
+  s: GrantState,
+  opts: { rejected?: boolean } = {}
+): string {
+  // Product/UX words-105-2b gap 1: a rejected commitment says the way out.
+  if (s.awaiting && opts.rejected)
+    return `Approved by the board ${s.approvedOn} · ${amountWords(
+      s.amount
+    )} · its commitment entry was rejected, so it isn't counted. Ask your agent to discard it, which removes the grant, and to draft the grant again if the board's decision stands`;
   if (s.awaiting)
     return `Approved by the board ${s.approvedOn} · ${amountWords(
       s.amount
@@ -582,12 +668,7 @@ export async function assertGrantEntryPostable(je: Doc): Promise<void> {
       filters: { name: parent },
     })) as Record<string, unknown>[];
     if (!g) continue;
-    const entries = (await fyo.db.getAllRaw(ModelNameEnum.GrantEntry, {
-      fields: ['kind', 'journalEntry', 'idx'],
-      filters: { parent },
-      orderBy: 'idx',
-      order: 'asc',
-    })) as { kind: GrantEntryKind; journalEntry: string }[];
+    const entries = await grantRows(fyo, parent);
     await assertGrantEntries(
       fyo,
       {
@@ -616,17 +697,7 @@ export async function assertGrantCommitmentCancel(je: Doc): Promise<void> {
     filters: { journalEntry: je.name, kind: 'commitment' },
   })) as { parent: string }[];
   for (const { parent } of links) {
-    const others = (await fyo.db.getAllRaw(ModelNameEnum.GrantEntry, {
-      fields: ['journalEntry', 'idx'],
-      filters: { parent, kind: ['in', ['payment', 'reduction']] },
-      orderBy: 'idx',
-      order: 'asc',
-    })) as { journalEntry: string }[];
-    const standing: string[] = [];
-    for (const o of others) {
-      const h = await entryHead(fyo, o.journalEntry);
-      if (h?.submitted && !h.cancelled) standing.push(o.journalEntry);
-    }
+    const standing = await postedOn(fyo, parent, je.name);
     if (standing.length)
       throw new GrantError(
         'GRANT_COMMITMENT_IN_USE',
@@ -640,4 +711,101 @@ export async function assertGrantCommitmentCancel(je: Doc): Promise<void> {
         'entries'
       );
   }
+}
+
+/** A grant's rows, in order, from the database. */
+export async function grantRows(
+  fyo: Fyo,
+  grant: string
+): Promise<GrantEntryRow[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.GrantEntry, {
+    fields: ['kind', 'journalEntry', 'amount', 'date', 'idx'],
+    filters: { parent: grant },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    kind: r.kind as GrantEntryKind,
+    journalEntry: r.journalEntry ? String(r.journalEntry) : null,
+    amount: r.amount == null ? null : fyo.pesa(String(r.amount)),
+    date: r.date ? calendarDay(r.date) : null,
+  }));
+}
+
+/** The grant's entries posted and standing, other than `except`. */
+async function postedOn(
+  fyo: Fyo,
+  grant: string,
+  except?: string
+): Promise<string[]> {
+  const out: string[] = [];
+  for (const r of await grantRows(fyo, grant)) {
+    if (!r.journalEntry || r.journalEntry === except) continue;
+    const h = await entryHead(fyo, r.journalEntry);
+    if (h?.submitted && !h.cancelled) out.push(r.journalEntry);
+  }
+  return out;
+}
+
+const listed = (names: string[]) =>
+  `${names.join(', ')} ${names.length > 1 ? 'are' : 'is'}`;
+
+/**
+ * core-verify r115 S3-1: a grant isn't deleted while entries posted on it
+ * stand; its payments would fall out of Part XIV 3a without a word.
+ * Called from Grant.beforeDelete.
+ */
+export async function assertGrantDelete(fyo: Fyo, grant: string) {
+  const standing = await postedOn(fyo, grant);
+  if (standing.length)
+    throw new GrantError(
+      'GRANT_IN_USE',
+      `Grant ${grant} can't be removed: ${listed(
+        standing
+      )} posted on it. Nothing was removed.`,
+      'entries'
+    );
+}
+
+/**
+ * 105-2b (Product/UX words-105-2b gap 1; core-verify r115 S4-1): before a
+ * draft entry linked to a grant is discarded, its row leaves the grant. A
+ * draft commitment takes its grant with it, since a grant whose commitment
+ * never posted never counted; while any other entry is linked to the
+ * grant, it is refused in words instead (the database would refuse it
+ * without any). Called by discard_draft in its transaction.
+ */
+export async function releaseGrantDraft(
+  fyo: Fyo,
+  entry: string
+): Promise<{ grant: string; kind: GrantEntryKind; removed: boolean } | null> {
+  const [link] = (await fyo.db.getAllRaw(ModelNameEnum.GrantEntry, {
+    fields: ['parent', 'kind'],
+    filters: { journalEntry: entry },
+  })) as { parent: string; kind: GrantEntryKind }[];
+  if (!link) return null;
+  const grant = link.parent;
+  const doc = await fyo.doc.getDoc(ModelNameEnum.Grant, grant, {
+    skipDocumentCache: true,
+  });
+  if (link.kind === 'commitment') {
+    const others = (await grantRows(fyo, grant))
+      .filter((r) => r.journalEntry !== entry)
+      .map((r) => r.journalEntry ?? 'a reduction recorded without an entry');
+    if (others.length)
+      throw new GrantError(
+        'GRANT_COMMITMENT_IN_USE',
+        `${entry} can't be discarded: it is grant ${grant}'s commitment, and ${listed(
+          others
+        )} linked to it. Discard or cancel those first. Nothing was deleted.`,
+        'entries'
+      );
+    await doc.delete();
+    return { grant, kind: link.kind, removed: true };
+  }
+  const rows = (doc.entries ?? []) as Doc[];
+  const at = rows.findIndex((r) => r.journalEntry === entry);
+  await doc.remove('entries', rows[at].idx as number);
+  await doc.sync();
+  return { grant, kind: link.kind, removed: false };
 }

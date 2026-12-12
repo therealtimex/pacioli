@@ -1393,6 +1393,14 @@ export default language({
     'sgIds.saved': 'Đã lưu. Đã ghi nhận: {id}.',
     'sgIds.unchanged': 'Không có gì thay đổi: đây là các số đã lưu.',
     'sgIds.notSet': 'Chưa nhập',
+    // issue 120, the sweep after SG5 (Product/UX): a field of only dashes or
+    // spaces, and the Settings log row.
+    'sgIds.blankUen':
+      'Nhập UEN, ví dụ 201888888A, hoặc để trống ô này để xoá.',
+    'sgIds.blankGst':
+      'Nhập số đăng ký GST, ví dụ M21234567K, hoặc để trống ô này để xoá.',
+    'sgIds.log.change': '{what}: {before} → {after}',
+    'sgIds.log.noChange': 'UEN và số đăng ký GST: không thay đổi',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
     'einv.counts': 'Hóa đơn điện tử theo trạng thái',
