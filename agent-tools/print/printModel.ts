@@ -38,6 +38,7 @@ import { AmountStyle, amountStyle } from './numberFormat';
 import { PrintLanguage, printLanguage, taxIdLabel } from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
+import { SgPrintOptions, SgTaxInvoice, withSgTaxInvoice } from './sgTaxInvoice';
 import {
   AddressOut,
   ContactOut,
@@ -190,6 +191,12 @@ export interface PrintModel {
    * the stored values; only the PDF formats them.
    */
   numberStyle: AmountStyle;
+  /**
+   * #120 SG6: a Singapore tax invoice only (a GST-registered Singapore
+   * company's sales invoice or credit note): what its paper adds, and what
+   * it still lacks. Absent from every other print.
+   */
+  sgTaxInvoice?: SgTaxInvoice;
 }
 
 /**
@@ -310,15 +317,34 @@ const isZero = (v: unknown) =>
   (typeof (v as { isZero?: () => boolean }).isZero === 'function' &&
     (v as { isZero: () => boolean }).isZero());
 
-/** The print model of one document, by its stored values. */
+/**
+ * The print model of one document, by its stored values. #120 SG6: a
+ * Singapore tax invoice's carries `sgTaxInvoice` (sgTaxInvoice.ts);
+ * `options.simplified` (print_document) asks for a simplified one.
+ */
 export async function printModel(
   fyo: Fyo,
   schemaName: Printable,
   name: string,
   field = 'name',
-  language?: PrintLanguage
+  language?: PrintLanguage,
+  options: SgPrintOptions = {}
 ): Promise<PrintModel> {
   const doc = await loadDoc(fyo, schemaName, name, field);
+  return withSgTaxInvoice(
+    fyo,
+    doc,
+    await storedModel(fyo, schemaName, doc, language),
+    options
+  );
+}
+
+async function storedModel(
+  fyo: Fyo,
+  schemaName: Printable,
+  doc: Doc,
+  language?: PrintLanguage
+): Promise<PrintModel> {
   const status = statusOf(doc);
   // The company's locale (from its country) and the document currency.
   const country = str(fyo.singles.AccountingSettings?.country);
