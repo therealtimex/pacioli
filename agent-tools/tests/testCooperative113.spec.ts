@@ -1435,6 +1435,11 @@ test('task r113: capital returned after leaving, up to what they held on their l
     null,
     'on the leaving day: the rule as before (a member holding capital)'
   );
+  t.equal(
+    (await out('2026-09-03', B, [1]))?.message,
+    `X: ${B} left the cooperative on 2026-06-30 and has no members' capital left to return: all ₫ 1.999.999,00 they held then has been returned. Nothing was saved.`,
+    'a return on the leaving day comes off what they held then'
+  );
 });
 
 test('teardown', async (t) => {
