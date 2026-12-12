@@ -61,6 +61,8 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
+import { remarkLanguage } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const u = (v: unknown): Units => parseUnits(String(v ?? '0') || '0') ?? ZERO;
 const words = (v: Units) => formatOwnerAmount(formatUnits(v, 2));
@@ -479,8 +481,17 @@ async function draft(
         ? GUARANTEED_CAPITAL
         : GUARANTEED_SERVICES;
     const money = formatUnits(amount, d);
+    const language = remarkLanguage(fyo);
     const remark =
-      which === 'contribution'
+      language !== 'en'
+        ? REMARK_WORDS.partner[language](
+            which === 'contribution' || which === 'distribution'
+              ? which
+              : 'guaranteed',
+            party,
+            args.kind === 'capital' ? 'capital' : 'services'
+          )
+        : which === 'contribution'
         ? `Partner contribution from ${party}`
         : which === 'distribution'
         ? `Partner distribution to ${party}`

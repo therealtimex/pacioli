@@ -48,6 +48,8 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { parseUnits } from '../decimal';
 import { createDraftJournalEntry } from './imports';
+import { RemarkLanguage, remarkLanguage } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const RESTRICTION = ModelNameEnum.DonorRestriction;
 const JOURNAL_ENTRY = ModelNameEnum.JournalEntry;
@@ -618,7 +620,7 @@ export const createDraftRestrictionReleaseTool: WriteTool = {
         entryType: 'Journal Entry',
         referenceNumber: null,
         referenceDate: null,
-        userRemark: releaseRemark(record.name, input),
+        userRemark: releaseRemark(record.name, input, remarkLanguage(fyo)),
         lines: [
           { account, amount: amountUnits, donorRestriction: record.name },
           { account, amount: -amountUnits },
@@ -661,12 +663,16 @@ export const createDraftRestrictionReleaseTool: WriteTool = {
  */
 function releaseRemark(
   restriction: string,
-  input: { userRemark?: string | null; reason: string; agentId: string }
+  input: { userRemark?: string | null; reason: string; agentId: string },
+  language: RemarkLanguage = 'en'
 ): string {
   const head = `Release from restriction "${restriction}"`;
   const why =
     input.userRemark?.trim() ||
     (input.agentId.startsWith('human:') ? '' : input.reason);
+  // Task lr1: vi or pl when the company's language is.
+  if (language !== 'en')
+    return REMARK_WORDS.release[language](restriction, why);
   return why ? `${head}: ${why}` : head;
 }
 

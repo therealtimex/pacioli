@@ -20,11 +20,7 @@ import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { recordCooperativeMember, setCooperativeCharter } from '../cooperative';
-import {
-  CAP_REMARK_ENDING,
-  shareHundredths,
-  TRANSFER_NOTE,
-} from '../tools/memberCapital';
+import { shareHundredths, TRANSFER_NOTE } from '../tools/memberCapital';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -268,7 +264,8 @@ test('draft_member_capital: contributed, with the caps listed and nothing posted
   t.equal(d.submitted, false, 'a draft');
   t.equal(
     d.userRemark,
-    `Capital contributed by ${A}. ${A} would hold 100% of the capital contributed, above the 30% one member may hold in a cooperative (Law on Cooperatives 2023, Art. 74). ${CAP_REMARK_ENDING}`,
+    // Task lr1: a Vietnamese company's remark is in vi.
+    `Thành viên ${A} góp vốn. ${A} sẽ nắm 100% vốn đã góp, vượt mức 30% mà một thành viên được nắm trong hợp tác xã (Luật Hợp tác xã 2023, Điều 74). Vốn điều lệ còn tính cả vốn đã cam kết góp nhưng chưa góp, mà Pacioli không biết: hãy đối chiếu tỷ lệ với số đó trước khi duyệt.`,
     'the remark carries the cap above (Product/UX S2-1)'
   );
   const acc = d.memberCapital.account;
@@ -475,11 +472,16 @@ test('draft_member_capital: returned, with Art. 90 and the member’s open balan
   );
   t.ok(
     clean.userRemark.startsWith(
-      `Capital returned to ${A}. Approve it only once they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90). ${A} would hold 100%`
+      `Hoàn trả vốn góp cho ${A}. Chỉ duyệt khi thành viên đã hoàn thành nghĩa vụ tài chính với hợp tác xã (Luật Hợp tác xã 2023, Điều 90). ${A} sẽ nắm 100%`
     ),
     `the remark carries Art. 90's condition (S2-2): ${clean.userRemark}`
   );
-  t.ok(clean.userRemark.endsWith(CAP_REMARK_ENDING), 'and the cap above');
+  t.ok(
+    clean.userRemark.endsWith(
+      'Vốn điều lệ còn tính cả vốn đã cam kết góp nhưng chưa góp, mà Pacioli không biết: hãy đối chiếu tỷ lệ với số đó trước khi duyệt.'
+    ),
+    'and the cap above'
+  );
   t.equal(
     clean.notes[0].words,
     `Capital is returned to a member only after they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90). On 2026-03-01, nothing is open between ${A} and the cooperative on its receivable and payable accounts. Pacioli sees only those accounts, so ask your accountant about any other obligation, such as a loan.`
@@ -526,7 +528,7 @@ test('draft_member_capital: returned, with Art. 90 and the member’s open balan
     owed.notes[0].words
   );
   t.ok(
-    /\(Law on Cooperatives 2023, Art\. 90\)\. On .+ they still owe it .*1\.100\.000.* in unpaid invoices and other open items\./.test(
+    /\(Luật Hợp tác xã 2023, Điều 90\)\. Đến ngày 01\/03\/2026, thành viên vẫn còn nợ hợp tác xã 1\.100\.000 trên các hóa đơn chưa thanh toán và các khoản chưa tất toán khác\./.test(
       owed.userRemark
     ),
     `the remark says what is still owed: ${owed.userRemark}`
@@ -540,7 +542,7 @@ test('draft_member_capital: returned, with Art. 90 and the member’s open balan
   });
   t.ok(
     mine.userRemark.startsWith(
-      'Trả vốn theo nghị quyết (synthetic). Approve it only once'
+      'Trả vốn theo nghị quyết (synthetic). Chỉ duyệt khi thành viên'
     ),
     'the agent’s remark keeps the condition'
   );
@@ -591,7 +593,7 @@ test('draft_member_capital: transferred, one entry with no cash, and the note', 
   );
   t.ok(
     d.userRemark.startsWith(
-      `Capital transferred from ${A} to ${C}. Approve it only if the charter allows members to transfer capital to each other. ${A} would hold 75%`
+      `Chuyển vốn góp từ ${A} sang ${C}. Chỉ duyệt nếu điều lệ cho phép thành viên chuyển nhượng vốn góp cho nhau. ${A} sẽ nắm 75%`
     ),
     d.userRemark
   );
@@ -901,7 +903,7 @@ test('task r113: draft_member_capital returns capital after the member left, thr
   const first = await ret('2000000', '2026-08-01');
   t.ok(
     first.userRemark.startsWith(
-      `Capital returned to ${B}. Approve it only once they have met their financial obligations to the cooperative (Law on Cooperatives 2023, Art. 90).`
+      `Hoàn trả vốn góp cho ${B}. Chỉ duyệt khi thành viên đã hoàn thành nghĩa vụ tài chính với hợp tác xã (Luật Hợp tác xã 2023, Điều 90).`
     ),
     `Art. 90 stays in the remark: ${first.userRemark}`
   );

@@ -1,0 +1,3 @@
+### Changed
+
+- **The remark Pacioli writes on a draft is in your company's language** (Refs #111, Refs #113). A Vietnamese company's drafts now read in Vietnamese and a Polish company's in Polish, wherever Pacioli writes the remark itself: payments and foreign contractor tax, members' capital, income distribution, expense claims, card payouts, openings, depreciation, disposals, revaluations, till closes and the rest. Amounts and dates are written the way that language writes them: 1.200.000, not ₫ 1.200.000,00, and 02/11/2026. English remarks are unchanged, and remarks already stored, or written by you or the agent, stay as they are.

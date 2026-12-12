@@ -50,6 +50,9 @@ import { InferShape, s, writeFields } from '../spec';
 import { ToolContext, WriteTool } from '../types';
 import { investmentValuesOf, listWords } from './investmentValues';
 import { createDraftJournalEntryTool } from './journal';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { remarkAmount, remarkDate, remarkLanguage } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export const UNREALIZED_GAINS = '4950';
 export const REALIZED_GAINS = '4941';
@@ -504,6 +507,8 @@ export const draftFairValueAdjustmentTool: WriteTool = {
         result: { journalEntry: null, adjustment, words: plan.words },
         reference: null,
       };
+    // Task lr1: the remark in the company's language.
+    const language = remarkLanguage(ctx.fyo);
     const drafted = await createDraftJournalEntryTool.run(
       ctx,
       {
@@ -512,7 +517,13 @@ export const draftFairValueAdjustmentTool: WriteTool = {
         reason: args.reason,
         date: plan.asOf,
         entryType: 'Journal Entry',
-        userRemark: remarkOf(plan.asOf, plan.recorded!),
+        userRemark:
+          language === 'en'
+            ? remarkOf(plan.asOf, plan.recorded!)
+            : REMARK_WORDS.fairValue[language](
+                remarkDate(language, plan.asOf),
+                remarkAmount(language, plan.recorded!, companyCurrency(ctx.fyo))
+              ),
         lines: plan.lines,
       },
       call

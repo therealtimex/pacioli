@@ -3,8 +3,14 @@
  * for, else the company country's (Vietnam vi, Poland pl, otherwise en).
  * The till receipt, the statement PDF and the A4 print (#59) share it.
  */
-export const PRINT_LANGUAGES = ['en', 'vi', 'pl'] as const;
-export type PrintLanguage = typeof PRINT_LANGUAGES[number];
+import {
+  PRINT_LANGUAGES,
+  PrintLanguage,
+  printLanguage,
+} from 'utils/printLanguage';
+
+export { PRINT_LANGUAGES, printLanguage };
+export type { PrintLanguage };
 
 /**
  * The tax id's own name in the countries Pacioli knows one for, the
@@ -54,15 +60,4 @@ export function taxIdLabel(
   if (own.language === language) return own.name;
   const word = language === 'en' ? own.en : TAX_ID_WORD[language];
   return `${word} (${own.name})`;
-}
-
-export function printLanguage(
-  country: string | null | undefined,
-  requested?: PrintLanguage
-): PrintLanguage {
-  if (requested) return requested;
-  const c = (country ?? '').trim().toLowerCase();
-  if (c === 'vietnam' || c === 'vn') return 'vi';
-  if (c === 'poland' || c === 'pl') return 'pl';
-  return 'en';
 }
