@@ -5,6 +5,8 @@
  * Loaded with ?snapshots=1: everything shown comes from what was hashed.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
+import { andParts } from '../lib/vnClose';
 import { useDraftedFor } from '../lib/draftedFor';
 import {
   batchApproveBlockers,
@@ -76,6 +78,29 @@ const batch = ref<Batch | null>(null);
 /** ui r166: not-current items that changed, and year-end closes out of date. */
 const changed = computed(() => (batch.value ? changedItems(batch.value) : []));
 const closes = computed(() => (batch.value ? staleCloses(batch.value) : []));
+/**
+ * ui r182 (core2 r174, issue 118; the lead: the single's way out, no new
+ * words): a Vietnamese close out of date in the batch names the close's
+ * approvals asked singly, oldest first, as links, as the single page does
+ * (closeUnit.wayOut, "it" being this batch). With none, or for a close
+ * of another country, the batch's own way out.
+ */
+const closesWayOut = computed(() => {
+  const own = batch.value?.id;
+  const ids = [
+    ...new Set(
+      closes.value
+        .filter((n) => !!n.closingStale?.facts)
+        .flatMap((n) => (n.closingStale?.closeApprovals ?? []).map((c) => c.id))
+    ),
+  ].filter((id) => id && id !== own);
+  if (!ids.length) return null;
+  const mark = '\u0001';
+  const [before, after = ''] = t('closeUnit.wayOut', { others: mark }).split(
+    mark
+  );
+  return { before, after, parts: andParts(ids, session.lang) };
+});
 /** ui r140: the till's notes for its section (the card reads nothing). */
 const tillNotes = useTillNotes(() =>
   batch.value ? tillSectionOf(batch.value.summary)?.till : null
@@ -584,7 +609,21 @@ const typeName = (
             </div>
           </li>
         </ul>
-        <p>{{ t('batch.closesStaleWayOut') }}</p>
+        <p v-if="closesWayOut" data-test="closes-stale-way-out">
+          {{ closesWayOut.before
+          }}<template v-for="(p, i) in closesWayOut.parts" :key="i"
+            ><RouterLink
+              v-if="p.item"
+              :to="{ name: 'detail', params: { id: p.item } }"
+              class="underline"
+              data-test="close-unit-link"
+              >{{ p.item }}</RouterLink
+            ><template v-else>{{ p.text }}</template></template
+          >{{ closesWayOut.after }}
+        </p>
+        <p v-else data-test="closes-stale-way-out">
+          {{ t('batch.closesStaleWayOut') }}
+        </p>
       </Alert>
 
       <!-- Task 70b (#70): summary, documents, what posts, Verification;
