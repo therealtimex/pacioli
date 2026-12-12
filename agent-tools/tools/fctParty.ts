@@ -152,7 +152,8 @@ export const setPartyForeignContractor: WriteTool = {
     }
     const before = current();
     const auditRecord = await withDbTransaction(fyo, async () => {
-      for (const k of given) await doc.set(FIELD[k], stored(k, args[k]) as never);
+      for (const k of given)
+        await doc.set(FIELD[k], stored(k, args[k]) as never);
       const after = current();
       if (JSON.stringify(after) === JSON.stringify(before)) return null;
       try {

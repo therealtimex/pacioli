@@ -45,9 +45,9 @@ for (const fixture of FIXTURES) {
     const dbPath = path.join(dir, short);
     fs.copyFileSync(src, dbPath);
     const raw = new Database(dbPath, { readonly: true });
-    const columns = (raw.prepare('pragma table_info(Party)').all() as Any[]).map(
-      (c) => c.name as string
-    );
+    const columns = (
+      raw.prepare('pragma table_info(Party)').all() as Any[]
+    ).map((c) => c.name as string);
     const parties = (
       raw.prepare('select name from Party order by name').all() as Any[]
     ).map((r) => r.name as string);

@@ -393,7 +393,8 @@ export const getFctReturnTool: ReadTool = {
         const merged = { party, ...fromParty } as Contractor;
         if (c)
           for (const k of DECIDED)
-            if (c[k] !== undefined) (merged as Record<string, unknown>)[k] = c[k];
+            if (c[k] !== undefined)
+              (merged as Record<string, unknown>)[k] = c[k];
         const usedParty = DECIDED.some(
           (k) => (!c || c[k] === undefined) && fromParty[k] !== undefined
         );

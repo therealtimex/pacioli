@@ -25,7 +25,10 @@
  */
 import { Fyo } from 'fyo';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
-import { fctDefaultsFor, FctPartyDefaults } from 'models/regionalModels/vn/fctParty';
+import {
+  fctDefaultsFor,
+  FctPartyDefaults,
+} from 'models/regionalModels/vn/fctParty';
 import { formatUnits, Units, ZERO } from '../decimal';
 import {
   FCT_CIT_RATES,
@@ -173,10 +176,7 @@ export async function fctPlanFor(
   const vatRate = rateOn(FCT_VAT_RATES[d.vatGroup!], args.date);
   const citRate = rateOn(FCT_CIT_RATES[d.citLine!], args.date);
   if (!vatRate || !citRate) {
-    const from = [
-      ...FCT_VAT_RATES[d.vatGroup!],
-      ...FCT_CIT_RATES[d.citLine!],
-    ]
+    const from = [...FCT_VAT_RATES[d.vatGroup!], ...FCT_CIT_RATES[d.citLine!]]
       .map((r) => r.from)
       .sort()
       .reverse()[0];
@@ -208,7 +208,8 @@ export async function fctPlanFor(
       `No foreign contractor tax on this payment: ${party}'s VAT group and CIT line give no tax (not subject, or fully relieved). Drafted the payment alone.`
     );
 
-  const vatAccount = vat > ZERO ? await leafByNumber(fyo, ['3331', '33311']) : '';
+  const vatAccount =
+    vat > ZERO ? await leafByNumber(fyo, ['3331', '33311']) : '';
   const citAccount = cit > ZERO ? await leafByNumber(fyo, ['3334']) : '';
   if (vatAccount === null || citAccount === null)
     return notDrafted(
@@ -247,8 +248,10 @@ export function fctLines(plan: FctDrafted, cashAccount: string): DraftLine[] {
   if (plan.defaults.priceIncludesTax === false)
     lines.push({ account: plan.defaults.borneTaxAccount!, amount: plan.tax });
   lines.push({ account: cashAccount, amount: -plan.paid });
-  if (plan.vat > ZERO) lines.push({ account: plan.vatAccount, amount: -plan.vat });
-  if (plan.cit > ZERO) lines.push({ account: plan.citAccount, amount: -plan.cit });
+  if (plan.vat > ZERO)
+    lines.push({ account: plan.vatAccount, amount: -plan.vat });
+  if (plan.cit > ZERO)
+    lines.push({ account: plan.citAccount, amount: -plan.cit });
   return lines;
 }
 
@@ -258,13 +261,18 @@ export function fctRemark(
   invoice: string,
   settledWords: string
 ): string {
-  return `Payment of ${invoice} to ${plan.party}: ${settledWords}, with foreign contractor tax withheld: VAT ${dong(
+  return `Payment of ${invoice} to ${
+    plan.party
+  }: ${settledWords}, with foreign contractor tax withheld: VAT ${dong(
     plan.vat
   )}, CIT ${dong(plan.cit)} (a preview).`;
 }
 
 const label = (key: string) =>
-  key.replace(/([A-Z])/g, ' $1').toLowerCase().trim();
+  key
+    .replace(/([A-Z])/g, ' $1')
+    .toLowerCase()
+    .trim();
 
 /** The answer's `fct` block (Product/UX W2's summary lines). */
 export function fctAnswer(plan: FctDrafted, exchangeRate?: string | null) {
@@ -276,22 +284,26 @@ export function fctAnswer(plan: FctDrafted, exchangeRate?: string | null) {
   const summary = [
     'Drafted one voucher for the payment and the foreign contractor tax: it posts both together after approval.',
     includes
-      ? `Contract price includes the taxes, so the base is the amount settled: ${dong(plan.base)}.`
+      ? `Contract price includes the taxes, so the base is the amount settled: ${dong(
+          plan.base
+        )}.`
       : `Contract price excludes the taxes, so the base is grossed up: ${dong(
           settled
         )} / (1 − ${v}% − ${c}%) = ${dong(plan.base)}.`,
-    `VAT ${v}% (${label(plan.defaults.vatGroup!)}): ${dong(plan.vat)}. CIT ${c}% (${label(
-      plan.defaults.citLine!
-    )}): ${dong(plan.citBeforeRelief)}${
-      relief ? `, less ${relief}% treaty relief: ${dong(plan.cit)}` : ''
-    }.`,
+    `VAT ${v}% (${label(plan.defaults.vatGroup!)}): ${dong(
+      plan.vat
+    )}. CIT ${c}% (${label(plan.defaults.citLine!)}): ${dong(
+      plan.citBeforeRelief
+    )}${relief ? `, less ${relief}% treaty relief: ${dong(plan.cit)}` : ''}.`,
     includes
       ? `Paid to the contractor: ${dong(plan.paid)} (${dong(
           plan.base
         )} less the tax withheld, ${dong(plan.tax)}).`
-      : `Paid to the contractor: ${dong(plan.paid)}. Tax this company bears, on ${
+      : `Paid to the contractor: ${dong(
+          plan.paid
+        )}. Tax this company bears, on ${String(
           plan.defaults.borneTaxAccount
-        }: ${dong(plan.tax)}.`,
+        )}: ${dong(plan.tax)}.`,
     'A preview: a Vietnamese accountant should check the rates and accounts.',
   ];
   const m = (x: Units) => formatUnits(x, 2);

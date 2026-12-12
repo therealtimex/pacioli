@@ -97,9 +97,9 @@ export async function assertFctDefaults(
   const f = fctDefaultsOf(row);
   const raw = row.fctTreatyCitReliefPercent;
   if (
-    (f.treatyCitReliefPercent < 0 ||
-      f.treatyCitReliefPercent > 100 ||
-      !Number.isInteger(f.treatyCitReliefPercent))
+    f.treatyCitReliefPercent < 0 ||
+    f.treatyCitReliefPercent > 100 ||
+    !Number.isInteger(f.treatyCitReliefPercent)
   )
     throw new ValidationError(
       `Treaty relief must be a whole percent from 0 to 100; it is ${String(

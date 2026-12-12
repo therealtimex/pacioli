@@ -86,7 +86,9 @@ async function rowsOf(referenceType: string, referenceName: string) {
   return out;
 }
 const outstanding = async (name: string) =>
-  moneyToString(await fyo.getValue('PurchaseInvoice', name, 'outstandingAmount'));
+  moneyToString(
+    await fyo.getValue('PurchaseInvoice', name, 'outstandingAmount')
+  );
 
 const code = new Map<string, string>();
 const acc = (c: string) => code.get(c)!;
@@ -206,7 +208,11 @@ test('set_party_foreign_contractor: the defaults, with an audit record; refusals
     party: ALPHA,
     vatGroup: 'services',
   });
-  t.deepEqual([same.changed, same.auditRecord], [false, null], 'no change: no record');
+  t.deepEqual(
+    [same.changed, same.auditRecord],
+    [false, null],
+    'no change: no record'
+  );
 
   const b = await write('set_party_foreign_contractor', {
     party: BETA,
@@ -274,8 +280,28 @@ test('Alpha (VND, price includes the taxes): one voucher holds the payment and t
   );
   const f = pay.fct;
   t.deepEqual(
-    [f.drafted, f.base, f.vat, f.citBeforeRelief, f.relief, f.cit, f.totalTax, f.paid, f.grossUp],
-    [true, '100000000.00', '5000000.00', '5000000.00', '0.00', '5000000.00', '10000000.00', '90000000.00', null],
+    [
+      f.drafted,
+      f.base,
+      f.vat,
+      f.citBeforeRelief,
+      f.relief,
+      f.cit,
+      f.totalTax,
+      f.paid,
+      f.grossUp,
+    ],
+    [
+      true,
+      '100000000.00',
+      '5000000.00',
+      '5000000.00',
+      '0.00',
+      '5000000.00',
+      '10000000.00',
+      '90000000.00',
+      null,
+    ],
     'base, taxes and the money paid'
   );
   t.deepEqual(
@@ -329,8 +355,30 @@ test('Beta (USD, price excludes the taxes, relief 50%): grossed up, in VND at th
   });
   const f = pay.fct;
   t.deepEqual(
-    [f.drafted, f.exchangeRate, f.base, f.vat, f.citBeforeRelief, f.relief, f.cit, f.totalTax, f.paid, f.borneTaxAccount],
-    [true, '25400', '56444444.00', '2822222.00', '2822222.00', '1411111.00', '1411111.00', '4233333.00', '50800000.00', acc('64227')],
+    [
+      f.drafted,
+      f.exchangeRate,
+      f.base,
+      f.vat,
+      f.citBeforeRelief,
+      f.relief,
+      f.cit,
+      f.totalTax,
+      f.paid,
+      f.borneTaxAccount,
+    ],
+    [
+      true,
+      '25400',
+      '56444444.00',
+      '2822222.00',
+      '2822222.00',
+      '1411111.00',
+      '1411111.00',
+      '4233333.00',
+      '50800000.00',
+      acc('64227'),
+    ],
     'worked example B'
   );
   t.equal(
@@ -343,7 +391,9 @@ test('Beta (USD, price excludes the taxes, relief 50%): grossed up, in VND at th
     [
       'Contract price excludes the taxes, so the base is grossed up: 50,800,000 / (1 − 5% − 5%) = 56,444,444.',
       'VAT 5% (services): 2,822,222. CIT 5% (machinery lease): 2,822,222, less 50% treaty relief: 1,411,111.',
-      `Paid to the contractor: 50,800,000. Tax this company bears, on ${acc('64227')}: 4,233,333.`,
+      `Paid to the contractor: 50,800,000. Tax this company bears, on ${acc(
+        '64227'
+      )}: 4,233,333.`,
     ],
     'the summary lines'
   );
@@ -477,31 +527,54 @@ test('when the tax isn’t drafted: the payment alone, and why', async (t) => {
     cashAccount: acc('1121-02'),
     paymentMethod: 'Cash',
   });
-  t.ok(local.payment?.name, 'a supplier that isn’t a foreign contractor: a Payment');
+  t.ok(
+    local.payment?.name,
+    'a supplier that isn’t a foreign contractor: a Payment'
+  );
   t.notOk('fct' in local, 'and no fct in the answer');
 });
 
 test('get_fct_return 2026-08 with no contractors named: the stored defaults; it ties', async (t) => {
   const r = await read('get_fct_return', { period: '2026-08' });
   const by = Object.fromEntries(r.contractors.map((c: Any) => [c.party, c]));
-  t.deepEqual(Object.keys(by).sort(), [ALPHA, BETA, DELTA].sort(), 'the three decided');
+  t.deepEqual(
+    Object.keys(by).sort(),
+    [ALPHA, BETA, DELTA].sort(),
+    'the three decided'
+  );
   t.deepEqual(
     r.undecided.map((u: Any) => [u.party, u.missing, u.defaultsFrom]),
     [[GAMMA, ['citLine'], 'party']],
     'Gamma undecided, from its defaults'
   );
   t.deepEqual(
-    [by[ALPHA].defaultsFrom, by[ALPHA].columns['7'], by[ALPHA].columns['9'], by[ALPHA].columns['13']],
+    [
+      by[ALPHA].defaultsFrom,
+      by[ALPHA].columns['7'],
+      by[ALPHA].columns['9'],
+      by[ALPHA].columns['13'],
+    ],
     ['party', '100000000.00', '5000000.00', '5000000.00'],
     'Alpha'
   );
   t.deepEqual(
-    [by[BETA].columns['5'], by[BETA].columns['7'], by[BETA].columns['9'], by[BETA].columns['12'], by[BETA].columns['13']],
+    [
+      by[BETA].columns['5'],
+      by[BETA].columns['7'],
+      by[BETA].columns['9'],
+      by[BETA].columns['12'],
+      by[BETA].columns['13'],
+    ],
     ['50800000.00', '56444444.00', '2822222.00', '1411111.00', '1411111.00'],
     'Beta, as drafted'
   );
   t.deepEqual(
-    [by[DELTA].columns['7'], by[DELTA].columns['9'], by[DELTA].columns['13'], by[DELTA].ledger.ties],
+    [
+      by[DELTA].columns['7'],
+      by[DELTA].columns['9'],
+      by[DELTA].columns['13'],
+      by[DELTA].ledger.ties,
+    ],
     ['25400000.00', '1270000.00', '1270000.00', true],
     'Delta: the base at the payment’s rate (book 25,000,000 + the loss 400,000); ties'
   );
