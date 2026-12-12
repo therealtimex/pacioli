@@ -249,13 +249,22 @@ function groupVouchers(
 ) {
   const groups: VoucherGroup[] = [];
   const numbered = new Map<string, VoucherGroup | null>();
-  const undated: { issue: BadRow; no: string; index: number }[] = [];
+  // Rows whose voucher can't be read from their own cells: a broken voucher
+  // date, or a broken document date (its raw text would otherwise make a
+  // voucher of its own and split the real one, letting the rest draft).
+  const loose: {
+    issue: BadRow;
+    no: string;
+    date: string | null;
+    index: number;
+  }[] = [];
   for (const [index, entry] of entries.entries()) {
     const { voucherDate, voucherNo, documentDate, partyCode, description } =
       'amount' in entry ? entry : voucherFields(source.get(entry.row)!);
-    if (!voucherDate) {
+    const doc = 'amount' in entry ? '' : cell(source.get(entry.row)!, 2);
+    if (!voucherDate || (doc && !parseSourceDate(doc))) {
       if ('message' in entry)
-        undated.push({ issue: entry, no: voucherNo, index });
+        loose.push({ issue: entry, no: voucherNo, date: voucherDate, index });
       continue;
     }
     const fields = {
@@ -280,10 +289,17 @@ function groupVouchers(
   }
 
   // Check uniqueness across the entire file before trusting either neighbor.
+  // A run of loose rows may sit between two groups: only those two neighbor it.
   const unassignedRows: BadRow[] = [];
-  for (const { issue, no, index } of undated) {
+  for (const { issue, no, date, index } of loose) {
     const group = numbered.get(no);
-    if (!group || index < group.first - 1 || index > group.last + 1) {
+    const before = groups.filter((g) => g.first < index).pop();
+    const after = groups.find((g) => g.first > index);
+    if (
+      !group ||
+      (group !== before && group !== after) ||
+      (date !== null && date !== group.fields.voucherDate)
+    ) {
       unassignedRows.push(issue);
       continue;
     }

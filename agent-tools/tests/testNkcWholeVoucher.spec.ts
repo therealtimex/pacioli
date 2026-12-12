@@ -85,6 +85,27 @@ test('a uniquely numbered adjacent voucher owns the broken date', async (t) => {
   t.ok(/row 1.*row 4/i.test(out.refused[0]?.message));
 });
 
+test('a damaged document date inside a voucher refuses it whole; the corrected file drafts once', async (t) => {
+  const before = await fyo.db.count('JournalEntry');
+  const ledger = await fyo.db.count('AccountingLedgerEntry');
+  const [dr, cr] = pair('J12', '100', '05/01/2025');
+  const [dr50, cr50] = pair('J12', '50', '05/01/2025');
+  const damaged = [dr, cr, dr50.replace('05/01/2025', '31/02/2025'), cr50];
+  const preview = await journal(damaged, true);
+  const imported = await journal(damaged);
+  t.deepEqual(preview.refused, imported.refused);
+  t.equal(preview.created, 0);
+  t.equal(imported.created, 0, 'no draft for the balanced rows 1-2');
+  t.deepEqual(imported.refused[0]?.rows, [1, 2, 3, 4]);
+  t.ok(/J12.*row 3.*31\/02\/2025/.test(imported.refused[0]?.message));
+  t.equal(await fyo.db.count('JournalEntry'), before);
+  const fixed = [dr, cr, dr50, cr50];
+  t.equal((await journal(fixed)).created, 1);
+  t.equal((await journal(fixed)).existing, 1, 'the replay drafts nothing');
+  t.equal(await fyo.db.count('JournalEntry'), before + 1);
+  t.equal(await fyo.db.count('AccountingLedgerEntry'), ledger);
+});
+
 test('unassigned voucher dates stop preview and import before any draft', async (t) => {
   const before = await fyo.db.count('JournalEntry');
   for (const lines of [
@@ -119,17 +140,25 @@ test('grouping retains raw damaged document dates and only counts intact occurre
     parseNkc(parseCsv(lines.join('\n'))).vouchers;
   const good = pair('J7');
   const damaged = [...good, pair('J7', 'oops')[0]];
-  const groups = read([
-    ...damaged,
-    ...pair('J7', '100', '31/02/2025'),
-    ...pair('J7', '100', '32/02/2025'),
-    ...good,
-  ]);
+  const groups = read([...damaged, ...pair('J8'), ...good]);
   t.deepEqual(
     groups.map((v) => v.refusal?.rows),
-    [[1, 2, 3], [4, 5], [6, 7], undefined]
+    [[1, 2, 3], undefined, undefined]
   );
-  t.equal(groups[3]?.sourceKey, read(good)[0].sourceKey);
+  t.equal(groups[2]?.sourceKey, read(good)[0].sourceKey);
+  const docs = parseNkc(
+    parseCsv(
+      [
+        ...pair('J7', '100', '31/02/2025'),
+        ...pair('J7', '100', '32/02/2025'),
+      ].join('\n')
+    )
+  );
+  t.deepEqual(
+    [docs.vouchers.length, docs.unassignedRows.map((r) => r.row)],
+    [0, [1, 2, 3, 4]],
+    'damaged document dates with no unique numbered voucher stop the file'
+  );
   const [dr, cr] = pair('');
   const between = read([dr, broken('', date).replace('50,', '50,50'), cr]);
   t.deepEqual(

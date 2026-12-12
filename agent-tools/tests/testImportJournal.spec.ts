@@ -563,8 +563,8 @@ test('import_journal: damaged lines are reported before grouping', async (t) => 
   t.equal(parsed.skippedRows, 3, 'title, totals and unit label only');
   t.deepEqual(
     parsed.vouchers.map((v) => v.refusal?.rows ?? v.rows.map((r) => r.row)),
-    [[6, 7], [8, 9], [10]],
-    'the damaged date and blank date belong to separate vouchers'
+    [[6, 7, 8, 9], [10]],
+    'rows with a damaged document date join their uniquely numbered voucher V3, which is refused whole'
   );
   t.deepEqual(
     parsed.unassignedRows.map((r) => r.row),
