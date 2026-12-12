@@ -184,6 +184,13 @@ const LISTS: Link[] = [
     key: 'nav.memberBusiness',
     cooperative: true,
   },
+  // task d113 (issue 113 C7 part 2; Product/UX PRODUCTUX-1 Q1): the year's
+  // income distribution, after business with members.
+  {
+    to: '/income-distribution',
+    key: 'nav.incomeDistribution',
+    cooperative: true,
+  },
   // r34 (#22): the CSV mappings and what was imported with them.
   { to: '/csv-imports', key: 'nav.csvImports' },
 ];
@@ -418,6 +425,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
   'member-business': 'mb.title',
+  'income-distribution': 'dist.title',
   'cit-return': 'citReturn.title',
   'payroll-taxes': 'payrollTaxes.title',
   einvoices: 'einv.title',
@@ -501,6 +509,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   ledger: 'full',
   // task u104 (Product/UX PRODUCTUX-1 Q2): nine columns.
   'delinquent-units': 'full',
+  // task d113 (Product/UX Q3): four money columns with their basis.
+  'income-distribution': 'full',
   'stock-ledger': 'full',
   vat: 'full',
   'vat-return': 'full',

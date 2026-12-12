@@ -1976,7 +1976,7 @@ export interface MemberBusinessAnswer extends MemberBusiness {
  */
 export type DistributionStaleFact =
   | { what: 'posted'; entries: string[] }
-  | { what: 'refused'; code: string; loss?: string }
+  | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
   | { what: 'rows'; accounts: string[] };
@@ -2027,6 +2027,8 @@ export interface IncomeDistributionView {
   fromMembersByCapital: string;
   fromOthersByUse: string;
   fromOthersByCapital: string;
+  /** The charter's share of members' income paid out by use, hundredths. */
+  useShare: number;
   externalBasis: string;
   useMeasure: string;
   totalUse: string;

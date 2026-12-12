@@ -1,0 +1,669 @@
+<script setup lang="ts">
+/**
+ * task d113 (issue 113 C7 part 2; plan team/task/d113/plan.md, Product/UX
+ * PRODUCTUX-1): a Vietnamese cooperative's year's income distribution, one
+ * read of `GET /api/view/income-distribution?year` per year. Read only:
+ * the agent drafts it, the owner approves it. A viewer reads the facts.
+ *
+ * In the owner's order (Product/UX's journey): the year; whether it is
+ * drafted and still right (every entry of the year, S2-1); then the year's
+ * income, the funds, what's left after them, each member's share with its
+ * basis, and the sums that prove it (S3-2). A refusal (a loss, nothing to
+ * distribute, no charter, no one to distribute to) takes the figures'
+ * place. A fallback is said beside the line it changes (S3-5).
+ */
+import { computed, ref, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { isOwnerSignIn, session, t } from '../lib/session';
+import { api, token } from '../lib/useApi';
+import { amt, day, num } from '../lib/format';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import {
+  MEMBERS_FILTER_FROM,
+  filterMembers,
+  memberKindKey,
+} from '../lib/cooperative';
+import {
+  DIST_MEMBERS_SHOWN,
+  FALLBACK_PLACE,
+  addAmounts,
+  entryLines,
+  fractionHundredths,
+  refusalWords,
+  type IncomeDistributionPageView,
+} from '../lib/incomeDistribution';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Card from '../components/ui/Card.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+
+usePageTitle(() => t('dist.title'));
+
+const route = useRoute();
+const router = useRouter();
+/** The address's year, else the server's default (the latest ended). */
+const asked = computed(() => {
+  const y = String(route.query.year ?? '');
+  return /^\d{4}$/.test(y) ? y : '';
+});
+function setYear(v: string) {
+  void router.replace({ query: { ...route.query, year: v } });
+}
+
+const view = useLoad<IncomeDistributionPageView>(
+  async () =>
+    (
+      await api.view<{ incomeDistribution: IncomeDistributionPageView }>(
+        token(),
+        'income-distribution',
+        asked.value ? { year: asked.value } : {}
+      )
+    ).incomeDistribution
+);
+const allMembers = ref(false);
+const filterText = ref('');
+watch(
+  asked,
+  () => {
+    allMembers.value = false;
+    filterText.value = '';
+    void view.load();
+  },
+  { immediate: true }
+);
+
+const page = computed(() => view.data.value);
+const d = computed(() => page.value?.distribution ?? null);
+const owner = computed(() => isOwnerSignIn());
+const currency = computed(
+  () => page.value?.currency ?? session.company?.currency ?? null
+);
+const money = (v: string) => amt(v, currency.value);
+const pct = (h: number) => `${num(h / 100)}%`;
+
+const lines = computed(() =>
+  page.value ? entryLines(page.value, t, money, day, owner.value) : []
+);
+const refusal = computed(() =>
+  page.value?.refusal
+    ? refusalWords(page.value.refusal, page.value, t, money, day)
+    : null
+);
+
+/* ---- fallbacks, by where they sit (Product/UX S3-5) ---- */
+const fallbacks = (place: string) =>
+  (d.value?.fallbacks ?? []).filter((f) => FALLBACK_PLACE[f.code] === place);
+const has = (code: string) =>
+  (d.value?.fallbacks ?? []).some((f) => f.code === code);
+const fbWords = (f: { code: string; amount?: string }) =>
+  t(`dist.fb.${f.code}`, {
+    amount: money(f.amount ?? '0'),
+    byUse: money(d.value?.fromMembersByUse ?? '0'),
+    byCapital: money(d.value?.fromMembersByCapital ?? '0'),
+  });
+
+/* ---- sums (Product/UX S3-2) ---- */
+const fundsSum = computed(() => {
+  const f = d.value?.funds ?? [];
+  return {
+    fromMembers: addAmounts(f.map((x) => x.fromMembers)),
+    fromOthers: addAmounts(f.map((x) => x.fromOthers)),
+    amount: addAmounts(f.map((x) => x.amount)),
+  };
+});
+const membersAll = computed(() => {
+  const x = d.value;
+  if (!x) return null;
+  const byUse = addAmounts([x.fromMembersByUse, x.fromOthersByUse]);
+  const byCapital = addAmounts([
+    x.fromMembersByCapital,
+    x.fromOthersByCapital,
+  ]);
+  return { byUse, byCapital, total: addAmounts([byUse, byCapital]) };
+});
+
+/* ---- members: a filter from 21, the first 20 then all ---- */
+const findable = computed(
+  () => (d.value?.members.length ?? 0) >= MEMBERS_FILTER_FROM
+);
+const filtered = computed(() => {
+  const all = d.value?.members ?? [];
+  return findable.value ? filterMembers(all, filterText.value) : all;
+});
+const shown = computed(() =>
+  allMembers.value || filterText.value.trim()
+    ? filtered.value
+    : filtered.value.slice(0, DIST_MEMBERS_SHOWN)
+);
+const partial = computed(
+  () => shown.value.length !== (d.value?.members.length ?? 0)
+);
+const shownSum = computed(() => ({
+  byUse: addAmounts(shown.value.map((m) => m.byUse)),
+  byCapital: addAmounts(shown.value.map((m) => m.byCapital)),
+  total: addAmounts(shown.value.map((m) => m.total)),
+}));
+const kindName = (k: string) => {
+  const key = memberKindKey(k);
+  return key ? t(key) : k === 'left' ? t('dist.kindLeft') : k;
+};
+type Member = IncomeDistributionPageView extends {
+  distribution: infer D | null;
+}
+  ? D extends { members: (infer M)[] }
+    ? M
+    : never
+  : never;
+const useBasis = (m: Member) =>
+  t('dist.useBasis', {
+    use: money(m.use),
+    percent: pct(fractionHundredths(m.useFraction)),
+  });
+const capBasis = (m: Member) =>
+  t('dist.capBasis', { percent: pct(fractionHundredths(m.capitalFraction)) });
+</script>
+
+<template>
+  <main
+    class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4"
+    data-test="income-distribution"
+  >
+    <h1 class="text-2xl font-semibold">{{ t('dist.title') }}</h1>
+    <p class="text-sm text-text-muted" data-test="dist-preview">
+      {{ t('dist.preview') }}
+    </p>
+
+    <div class="space-y-1 max-w-sm">
+      <Label for="dist-year">{{ t('dist.year') }}</Label>
+      <Select
+        id="dist-year"
+        :model-value="page?.fiscalYear ?? asked"
+        data-test="dist-year"
+        @update:model-value="(v) => setYear(String(v))"
+      >
+        <option v-for="y in page?.years ?? []" :key="y.year" :value="y.year">
+          {{
+            t('dist.yearOption', {
+              year: y.year,
+              from: day(y.fromDate),
+              to: day(y.toDate),
+            })
+          }}
+        </option>
+      </Select>
+    </div>
+
+    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
+    <Skeleton
+      v-if="view.loading.value && !page"
+      :lines="4"
+      :label="t('app.loading')"
+    />
+
+    <template v-if="page">
+      <Alert v-if="page.inProgress" tone="info" data-test="dist-in-progress">{{
+        t('dist.inProgress', { year: page.fiscalYear })
+      }}</Alert>
+
+      <!-- Product/UX Q2 and S2-1: first, every entry of the year. -->
+      <Card class="p-4 space-y-2" data-test="dist-entries">
+        <h2 class="font-semibold">{{ t('dist.entries') }}</h2>
+        <p v-if="!lines.length" data-test="dist-entry-none">
+          {{ t('dist.entry.none') }}
+        </p>
+        <ul v-else class="space-y-2">
+          <li
+            v-for="l in lines"
+            :key="l.entry.name"
+            data-test="dist-entry"
+            :data-entry="l.entry.name"
+            :data-state="
+              l.entry.status === 'posted'
+                ? 'posted'
+                : l.entry.stale
+                ? 'stale'
+                : 'current'
+            "
+          >
+            <component
+              :is="l.tone === 'warn' ? Alert : 'div'"
+              v-bind="l.tone === 'warn' ? { tone: 'warn' } : {}"
+              class="space-y-1"
+            >
+              <p>
+                <span :lang="l.en ? 'en' : undefined">{{ l.text }}</span>
+              </p>
+              <p v-if="l.entry.status === 'draft'" class="text-sm">
+                <RouterLink
+                  v-if="l.entry.approval"
+                  class="link"
+                  :to="{ name: 'detail', params: { id: l.entry.approval.id } }"
+                  data-test="dist-entry-approval"
+                  >{{
+                    t('dist.entry.approval', { id: l.entry.approval.id })
+                  }}</RouterLink
+                >
+                <span v-else class="text-text-muted">{{
+                  t('dist.entry.noApproval')
+                }}</span>
+              </p>
+              <p v-if="l.wayOut" class="text-sm" data-test="dist-entry-way-out">
+                {{ l.wayOut }}
+              </p>
+            </component>
+          </li>
+        </ul>
+      </Card>
+
+      <!-- A refusal takes the figures' place (Product/UX S4-5). -->
+      <Alert v-if="refusal" tone="info" data-test="dist-refusal">
+        <span :lang="refusal.en ? 'en' : undefined">{{ refusal.text }}</span>
+        <template
+          v-if="owner && page.refusal?.code === 'DISTRIBUTION_NO_CHARTER'"
+        >
+          {{ ' ' }}
+          <RouterLink
+            class="link"
+            :to="{ path: '/settings', query: { focus: 'coop-charter' } }"
+            data-test="dist-charter-link"
+            >{{ t('dist.refusal.charterLink') }}</RouterLink
+          >
+        </template>
+      </Alert>
+
+      <template v-if="d">
+        <section class="space-y-1" data-test="dist-split">
+          <p class="text-xl font-semibold tnum" data-test="dist-heading">
+            {{
+              t('dist.heading', {
+                year: page.fiscalYear,
+                amount: money(d.incomeAfterTax),
+              })
+            }}
+          </p>
+          <p class="tnum">
+            {{
+              t('dist.split', {
+                members: money(d.fromMembers),
+                others: money(d.fromOthers),
+              })
+            }}
+          </p>
+          <p class="text-sm text-text-muted" data-test="dist-basis">
+            {{
+              t('dist.basis', {
+                revenue: money(d.basis.revenueWithMembers),
+                costs: money(d.basis.costsWithMembers),
+                other: money(d.basis.costsSplitByRevenue),
+              })
+            }}
+          </p>
+          <p
+            v-for="f in fallbacks('split')"
+            :key="f.code"
+            class="text-sm"
+            data-test="dist-fallback"
+            :data-code="f.code"
+          >
+            {{ fbWords(f) }}
+          </p>
+        </section>
+
+        <!-- The funds: a table from 640 px, labelled cards below (Q5). -->
+        <section class="space-y-2" data-test="dist-funds">
+          <h2 class="font-semibold">{{ t('dist.funds') }}</h2>
+          <div class="hidden sm:block overflow-x-auto">
+            <table class="w-full text-sm" data-test="dist-funds-table">
+              <thead>
+                <tr class="text-left">
+                  <th scope="col" class="py-1 pr-3">
+                    {{ t('dist.col.fund') }}
+                  </th>
+                  <th scope="col" class="py-1 pr-3 text-right">
+                    {{ t('dist.col.fromMembers') }}
+                  </th>
+                  <th scope="col" class="py-1 pr-3 text-right">
+                    {{ t('dist.col.fromOthers') }}
+                  </th>
+                  <th scope="col" class="py-1 text-right">
+                    {{ t('dist.col.amount') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="f in d.funds"
+                  :key="f.name"
+                  class="border-t border-border"
+                  data-test="dist-fund"
+                >
+                  <th scope="row" class="py-1 pr-3 text-left font-normal">
+                    {{ f.name }}
+                    <Badge v-if="f.indivisible" variant="info" class="ml-1">{{
+                      t('dist.indivisible')
+                    }}</Badge>
+                  </th>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(f.fromMembers) }}
+                  </td>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(f.fromOthers) }}
+                  </td>
+                  <td class="py-1 text-right tnum">{{ money(f.amount) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="border-t border-border font-medium">
+                  <th scope="row" class="py-1 pr-3 text-left">
+                    {{ t('dist.fundsTotal') }}
+                  </th>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(fundsSum.fromMembers) }}
+                  </td>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(fundsSum.fromOthers) }}
+                  </td>
+                  <td class="py-1 text-right tnum" data-test="dist-funds-total">
+                    {{ money(fundsSum.amount) }}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <ul class="sm:hidden space-y-3" data-test="dist-funds-cards">
+            <li
+              v-for="f in [...d.funds, null]"
+              :key="f?.name ?? '∑'"
+              class="border-t border-border pt-2 space-y-1"
+            >
+              <p class="font-medium break-words">
+                {{ f ? f.name : t('dist.fundsTotal') }}
+                <Badge v-if="f?.indivisible" variant="info" class="ml-1">{{
+                  t('dist.indivisible')
+                }}</Badge>
+              </p>
+              <dl class="grid grid-cols-2 gap-x-3 text-sm">
+                <dt class="text-text-muted">
+                  {{ t('dist.col.fromMembers') }}
+                </dt>
+                <dd class="text-right tnum">
+                  {{ money(f ? f.fromMembers : fundsSum.fromMembers) }}
+                </dd>
+                <dt class="text-text-muted">{{ t('dist.col.fromOthers') }}</dt>
+                <dd class="text-right tnum">
+                  {{ money(f ? f.fromOthers : fundsSum.fromOthers) }}
+                </dd>
+                <dt class="text-text-muted">{{ t('dist.col.amount') }}</dt>
+                <dd class="text-right tnum font-medium">
+                  {{ money(f ? f.amount : fundsSum.amount) }}
+                </dd>
+              </dl>
+            </li>
+          </ul>
+        </section>
+
+        <!-- What's left after the funds, and how it goes. -->
+        <section class="space-y-1 text-sm" data-test="dist-left">
+          <p class="tnum">
+            {{
+              t('dist.leftMembers', {
+                total: money(d.fromMembers),
+                funds: money(fundsSum.fromMembers),
+                left: money(d.fromMembersLeft),
+              })
+            }}
+            <template v-if="has('NO_USE')">{{
+              fbWords({ code: 'NO_USE' })
+            }}</template>
+            <template v-else-if="has('NO_CAPITAL')">{{
+              fbWords({ code: 'NO_CAPITAL' })
+            }}</template>
+            <template v-else>{{
+              t('dist.membersSplit', {
+                useShare: pct(d.useShare),
+                capShare: pct(10000 - d.useShare),
+                byUse: money(d.fromMembersByUse),
+                byCapital: money(d.fromMembersByCapital),
+              })
+            }}</template>
+          </p>
+          <p class="tnum">
+            {{
+              t('dist.leftOthers', {
+                total: money(d.fromOthers),
+                funds: money(fundsSum.fromOthers),
+                left: money(d.fromOthersLeft),
+              })
+            }}
+            <template v-if="fallbacks('others').length">{{
+              fbWords(fallbacks('others')[0])
+            }}</template>
+            <template v-else>{{
+              t(
+                d.externalBasis === 'use'
+                  ? 'dist.othersByUse'
+                  : 'dist.othersByCapital'
+              )
+            }}</template>
+          </p>
+        </section>
+
+        <!-- Each member's share, with its basis under it (Product/UX Q3). -->
+        <section class="space-y-2" data-test="dist-members">
+          <h2 class="font-semibold">{{ t('dist.members') }}</h2>
+          <div v-if="findable" class="space-y-1 max-w-sm">
+            <Label for="dist-members-filter">{{
+              t('coop.members.filter')
+            }}</Label>
+            <Input
+              id="dist-members-filter"
+              v-model="filterText"
+              type="search"
+              autocomplete="off"
+              data-test="dist-members-filter"
+            />
+          </div>
+          <p
+            v-if="findable && !filtered.length"
+            role="status"
+            data-test="dist-members-no-match"
+          >
+            {{ t('coop.members.noMatch', { text: filterText.trim() }) }}
+          </p>
+          <div class="hidden sm:block overflow-x-auto">
+            <table
+              id="dist-members-table"
+              class="w-full text-sm"
+              data-test="dist-members-table"
+            >
+              <thead>
+                <tr class="text-left">
+                  <th scope="col" class="py-1 pr-3">
+                    {{ t('dist.col.member') }}
+                  </th>
+                  <th scope="col" class="py-1 pr-3 text-right">
+                    {{ t('dist.col.byUse') }}
+                  </th>
+                  <th scope="col" class="py-1 pr-3 text-right">
+                    {{ t('dist.col.byCapital') }}
+                  </th>
+                  <th scope="col" class="py-1 text-right">
+                    {{ t('dist.col.total') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="m in shown"
+                  :key="m.party"
+                  class="border-t border-border align-top"
+                  data-test="dist-member"
+                  :data-party="m.party"
+                >
+                  <th scope="row" class="py-1 pr-3 text-left font-normal">
+                    <span class="break-words">{{ m.party }}</span>
+                    <span class="block text-xs text-text-muted">{{
+                      kindName(m.memberKind)
+                    }}</span>
+                  </th>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(m.byUse) }}
+                    <span class="block text-xs text-text-muted">{{
+                      useBasis(m)
+                    }}</span>
+                  </td>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(m.byCapital) }}
+                    <span class="block text-xs text-text-muted">{{
+                      capBasis(m)
+                    }}</span>
+                  </td>
+                  <td class="py-1 text-right tnum font-medium">
+                    {{ money(m.total) }}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot v-if="membersAll">
+                <tr v-if="partial" class="border-t border-border">
+                  <th scope="row" class="py-1 pr-3 text-left font-normal">
+                    {{ t('dist.rowsTotal') }}
+                  </th>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(shownSum.byUse) }}
+                  </td>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(shownSum.byCapital) }}
+                  </td>
+                  <td class="py-1 text-right tnum" data-test="dist-rows-total">
+                    {{ money(shownSum.total) }}
+                  </td>
+                </tr>
+                <tr class="border-t border-border font-medium align-top">
+                  <th scope="row" class="py-1 pr-3 text-left">
+                    {{ t('dist.allMembers') }}
+                  </th>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(membersAll.byUse) }}
+                  </td>
+                  <td class="py-1 pr-3 text-right tnum">
+                    {{ money(membersAll.byCapital) }}
+                    <span
+                      class="block text-xs font-normal text-text-muted"
+                      data-test="dist-by-capital-parts"
+                      >{{
+                        t('dist.byCapitalParts', {
+                          members: money(d.fromMembersByCapital),
+                          others: money(d.fromOthersByCapital),
+                        })
+                      }}</span
+                    >
+                  </td>
+                  <td
+                    class="py-1 text-right tnum"
+                    data-test="dist-members-total"
+                  >
+                    {{ money(membersAll.total) }}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <!-- Below 640 px: label and value rows (Product/UX S4-3). -->
+          <ul class="sm:hidden space-y-3" data-test="dist-members-cards">
+            <li
+              v-for="m in shown"
+              :key="m.party"
+              class="border-t border-border pt-2 space-y-1"
+              :data-party="m.party"
+            >
+              <p class="font-medium break-words">{{ m.party }}</p>
+              <p class="text-xs text-text-muted">
+                {{ kindName(m.memberKind) }}
+              </p>
+              <dl class="grid grid-cols-2 gap-x-3 text-sm">
+                <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
+                <dd class="text-right tnum">
+                  {{ money(m.byUse) }}
+                  <span class="block text-xs text-text-muted">{{
+                    useBasis(m)
+                  }}</span>
+                </dd>
+                <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
+                <dd class="text-right tnum">
+                  {{ money(m.byCapital) }}
+                  <span class="block text-xs text-text-muted">{{
+                    capBasis(m)
+                  }}</span>
+                </dd>
+                <dt class="font-medium">{{ t('dist.col.total') }}</dt>
+                <dd class="text-right tnum font-semibold">
+                  {{ money(m.total) }}
+                </dd>
+              </dl>
+            </li>
+            <li
+              v-if="membersAll"
+              class="border-t border-border pt-2 space-y-1"
+              data-test="dist-members-cards-total"
+            >
+              <p class="font-medium">{{ t('dist.allMembers') }}</p>
+              <dl class="grid grid-cols-2 gap-x-3 text-sm">
+                <dt class="text-text-muted">{{ t('dist.col.byUse') }}</dt>
+                <dd class="text-right tnum">{{ money(membersAll.byUse) }}</dd>
+                <dt class="text-text-muted">{{ t('dist.col.byCapital') }}</dt>
+                <dd class="text-right tnum">
+                  {{ money(membersAll.byCapital) }}
+                </dd>
+                <dt class="font-medium">{{ t('dist.col.total') }}</dt>
+                <dd class="text-right tnum font-semibold">
+                  {{ money(membersAll.total) }}
+                </dd>
+              </dl>
+            </li>
+          </ul>
+          <button
+            v-if="
+              !allMembers &&
+              !filterText.trim() &&
+              filtered.length > DIST_MEMBERS_SHOWN
+            "
+            type="button"
+            class="link text-sm"
+            aria-controls="dist-members-table"
+            :aria-expanded="false"
+            data-test="dist-members-all"
+            @click="allMembers = true"
+          >
+            {{ t('dist.showAll', { count: num(d.members.length) }) }}
+          </button>
+          <p class="text-sm text-text-muted">{{ t('dist.capitalDays') }}</p>
+          <p
+            v-for="f in fallbacks('members').filter(
+              (x) => x.code === 'UNNAMED_CAPITAL'
+            )"
+            :key="f.code"
+            class="text-sm"
+            data-test="dist-fallback"
+            :data-code="f.code"
+          >
+            {{ fbWords(f) }}
+          </p>
+        </section>
+
+        <p class="font-medium tnum" data-test="dist-footer">
+          {{
+            t('dist.footer', {
+              funds: money(fundsSum.amount),
+              members: money(membersAll?.total ?? '0'),
+              total: money(d.incomeAfterTax),
+            })
+          }}
+        </p>
+      </template>
+    </template>
+  </main>
+</template>

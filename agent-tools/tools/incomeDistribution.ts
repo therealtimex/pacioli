@@ -76,6 +76,8 @@ export function distributionView(d: IncomeDistribution) {
     fromMembersByCapital: u(d.internalByCapital),
     fromOthersByUse: u(d.externalByUse),
     fromOthersByCapital: u(d.externalByCapital),
+    // task d113: the charter's share paid out by use, hundredths (7000 = 70%).
+    useShare: d.charter.useShare,
     externalBasis: d.charter.externalBasis,
     useMeasure: d.charter.useMeasure,
     totalUse: u(d.totalUse),

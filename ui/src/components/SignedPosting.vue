@@ -20,8 +20,9 @@ import {
 import { session, t } from '../lib/session';
 import { andParts, closeEntryWords } from '../lib/vnClose';
 import { RouterLink } from 'vue-router';
-import { amt } from '../lib/format';
+import { amt, day } from '../lib/format';
 import { driftWords, switchedOff } from '../lib/drift';
+import { approvalStaleWords } from '../lib/incomeDistribution';
 import { toUnits, unitsToString } from '../lib/money';
 import Alert from './ui/Alert.vue';
 import ClosingReason from './ClosingReason.vue';
@@ -43,6 +44,17 @@ const pricingText = computed(() => {
     : t('signedPosting.pricing', { why });
 });
 const state = computed(() => signedPostingState(props.approval));
+/** task d113: an income distribution out of date, in the page's words. */
+const distStale = computed(() =>
+  props.approval.distributionStale
+    ? approvalStaleWords(
+        props.approval.distributionStale,
+        t,
+        (v) => amt(v, props.currency ?? session.company?.currency ?? null),
+        day
+      )
+    : null
+);
 /**
  * core r125 (issue 118; Product/UX words-r125 W1/W2, words-r166 Q1): a year-end
  * close gone out of date. While it waits: what it is and the way out
@@ -192,6 +204,19 @@ const diffAccount = computed(() =>
         }${closingVn ? 'Vn' : ''}`
       )
     }}</template>
+  </Alert>
+  <!-- task d113 (Product/UX d113 Q2): as a close out of date. -->
+  <Alert
+    v-if="state === 'distribution' && distStale"
+    tone="error"
+    data-test="distribution-stale"
+  >
+    <strong>{{ t('dist.approval.title') }}</strong>
+    {{ ' '
+    }}<span :lang="distStale.en ? 'en' : undefined">{{ distStale.text }}</span>
+    <template v-if="approval.status === 'pending'"
+      >{{ ' ' }}{{ distStale.wayOut }}</template
+    >
   </Alert>
   <Card
     v-if="state !== 'none'"

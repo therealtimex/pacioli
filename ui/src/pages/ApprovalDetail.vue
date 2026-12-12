@@ -58,6 +58,7 @@ import FundTransferCard from '../components/FundTransferCard.vue';
 import RestrictionReleaseCard from '../components/RestrictionReleaseCard.vue';
 import DistributionChecks from '../components/DistributionChecks.vue';
 import CoopChecks from '../components/CoopChecks.vue';
+import { distributionYearOfReference } from '../lib/incomeDistribution';
 import { isCoopCheck } from '../lib/cooperative';
 import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
@@ -70,6 +71,16 @@ const approval = ref<Approval | null>(null);
 /** task k113: a cooperative's checks apart from issue 101's distribution checks. */
 const coopChecks = computed(() =>
   (approval.value?.distributionChecks ?? []).filter(isCoopCheck)
+);
+/**
+ * task d113 (Product/UX d113 S3-4): a cooperative's income distribution
+ * draft links to the year's distribution, where each member's share is
+ * worked out.
+ */
+const distributionYear = computed(() =>
+  approval.value?.schemaName === 'JournalEntry'
+    ? distributionYearOfReference(contentOf(approval.value.snapshot).referenceNumber)
+    : null
 );
 const otherChecks = computed(() =>
   (approval.value?.distributionChecks ?? []).filter((c) => !isCoopCheck(c))
@@ -707,6 +718,18 @@ usePageTitle(() =>
         <!-- r36: what it posts, as signed; checked against the draft now. -->
         <div class="space-y-4" data-test="review-posts">
           <SignedPosting :approval="approval" />
+          <p v-if="distributionYear" data-test="distribution-link">
+            <router-link
+              class="link"
+              :to="{
+                name: 'income-distribution',
+                query: { year: distributionYear },
+              }"
+              >{{
+                t('dist.approval.link', { year: distributionYear })
+              }}</router-link
+            >
+          </p>
           <!-- issue 101 part 3 (Product/UX r203b S3-2): a shareholder
                distribution's checks, under the ledger rows. -->
           <DistributionChecks

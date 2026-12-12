@@ -933,7 +933,7 @@ export async function assertDistributionPostable(doc: Doc): Promise<void> {
  */
 export type DistributionStaleFact =
   | { what: 'posted'; entries: string[] }
-  | { what: 'refused'; code: string; loss?: string }
+  | { what: 'refused'; code: string; loss?: string; date?: string }
   | { what: 'income'; now: string; was: string }
   | { what: 'fund' | 'member'; name: string; now: string; was: string }
   | { what: 'rows'; accounts: string[] };
@@ -987,14 +987,16 @@ export async function distributionStaleness(
     now = await incomeDistribution(fyo, fiscalYear);
   } catch (e) {
     if (!(e instanceof DistributionError)) throw e;
-    const loss = (e.more as Record<string, unknown> | undefined)?.loss;
+    const more = e.more ?? {};
     return {
       kind: 'refused',
       why: e.message.replace(/ Nothing was drafted\.$/, ''),
       fact: {
         what: 'refused',
         code: e.code,
-        ...(typeof loss === 'string' ? { loss } : {}),
+        ...(typeof more.loss === 'string' ? { loss: more.loss } : {}),
+        // The year's last day, when the refusal names it (no charter).
+        ...(typeof more.date === 'string' ? { date: more.date } : {}),
       },
     };
   }

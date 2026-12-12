@@ -15,7 +15,6 @@
  *   latest first; `fiscalYear` defaults to the latest that has ended.
  */
 import type { Fyo } from 'fyo';
-import type { Doc } from 'fyo/model/doc';
 import { companyToday } from 'models/companyTimeZone';
 import {
   DISTRIBUTION_PREVIEW_NOTE,
@@ -74,7 +73,7 @@ async function entriesOf(
   })) as { name: string }[];
   const out: DistributionEntry[] = [];
   for (const { name } of rows) {
-    const doc = (await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name)) as Doc;
+    const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name);
     const posted = !!doc.submitted;
     let stale = await distributionStaleness(doc, fiscalYear);
     // A posted entry: only what has changed in the books since matters.

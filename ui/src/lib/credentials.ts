@@ -101,6 +101,9 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'household',
   // task k113 (issue 113 C7): a cooperative's business with members.
   'member-business',
+  // task d113 (issue 113 C7 part 2): and its year's income distribution
+  // (facts only; drafting is the agent's).
+  'income-distribution',
   'vat',
   'vat-return',
   'pit-return',
