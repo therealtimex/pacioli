@@ -170,6 +170,8 @@ Pacioli's prototypes are made in the design gallery, from the app's own componen
 
 The first Screen is the decided approvals list (`ui/gallery/screens/ApprovalsDecided.vue`, its entry and `sample/decided.ts`): start from it.
 
+**Sample data for what Pacioli can't read yet.** A Screen may show a part the app has no source for, so the design can be judged whole, if its entry's about says so and says when the real page shows it. Home's Screen (`screens/HomePage.vue`, G3 S8) shows the next filing (a Needs you card and a band item) from sample data: Pacioli has no due-date source for returns yet, so the real Home shows them only once one exists. Until then it leaves them out.
+
 **How it shows:** a Screen is shown one state at a time, edge to edge, under a strip that links each of its states. Its shell has the app's real sidebar from 1024 px, so the gallery's sidebar band is left out.
 
 **Build and check:** `yarn gallery:build`, then `node ui/gallery/check.cjs ui/gallery/dist`, as the Pages workflow does. Look at it with `yarn gallery:preview`. `testDesign` checks where each prototype lives and what it imports. `testGallery` draws every state at every width, in light and dark.
