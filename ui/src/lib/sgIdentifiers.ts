@@ -27,6 +27,41 @@ export interface SgIdentifiersRequest extends SgIdentifiers {
 export const sgIdentifierInput = (typed: string): string | null =>
   typed.trim() ? typed.trim() : null;
 
+/**
+ * A typed value with no letter or digit (dashes, spaces): neither a number
+ * nor an empty field, so the card asks for one or the other before sending
+ * (Product/UX on the sweep after SG5).
+ */
+export const sgIdentifierBlank = (typed: string): boolean =>
+  typed !== '' && !/[A-Za-z0-9]/.test(typed);
+
+type SgKey = 'uen' | 'gstRegistrationNumber';
+type Pair = Partial<Record<SgKey, unknown>>;
+
+/**
+ * The Settings log's words for `set_sg_identifiers` (its detail is
+ * `{ before, after }`): only what changed, each as "{what}: {before} →
+ * {after}", an empty one "Not set" (Product/UX on the sweep after SG5).
+ */
+export function sgLogWords(
+  detail: unknown,
+  t: (key: string, params?: Record<string, string>) => string
+): string {
+  const d = (detail ?? {}) as { before?: Pair; after?: Pair };
+  const value = (v: unknown) =>
+    typeof v === 'string' && v ? v : t('sgIds.notSet');
+  const parts = (['uen', 'gstRegistrationNumber'] as const)
+    .filter((k) => (d.before?.[k] ?? null) !== (d.after?.[k] ?? null))
+    .map((k) =>
+      t('sgIds.log.change', {
+        what: t(k === 'uen' ? 'sgIds.uen' : 'sgIds.gst'),
+        before: value(d.before?.[k]),
+        after: value(d.after?.[k]),
+      })
+    );
+  return parts.length ? parts.join('; ') : t('sgIds.log.noChange');
+}
+
 /** A warning in the session's words; the core's text for a code unknown. */
 export function sgWarningWords(
   w: SgIdentifiers['warnings'][number],
