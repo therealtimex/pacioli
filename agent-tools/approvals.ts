@@ -21,6 +21,7 @@
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
+import { assertRemittanceRequestable, remittanceMarks } from './remittance';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
@@ -1174,6 +1175,12 @@ export async function describeApproval(
   // core2 r183: an older Vietnamese draft on the other side's VAT template,
   // for the page to withhold Approve (Product/UX's S3 on ui r183).
   let vatWrongSide: VatWrongSideMark | null = null;
+  // #111 P5 (core2 r185): a profit remittance paid before its conditions
+  // (it posts, with this warning) and the once-a-year note.
+  let remittance: Awaited<ReturnType<typeof remittanceMarks>> = {
+    remittancePaidEarly: null,
+    remittanceNote: null,
+  };
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
   const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
@@ -1218,6 +1225,12 @@ export async function describeApproval(
     if (a.schemaName === ModelNameEnum.JournalEntry)
       fundTransfer = await fundTransferFacts(fyo, doc);
     if (open && a.action === 'submit') vatWrongSide = vatWrongSideOf(doc);
+    if (
+      open &&
+      a.action === 'submit' &&
+      a.schemaName === ModelNameEnum.JournalEntry
+    )
+      remittance = await remittanceMarks(doc);
   }
 
   const token = approverToken();
@@ -1315,6 +1328,12 @@ export async function describeApproval(
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
+    ...(remittance.remittancePaidEarly
+      ? { remittancePaidEarly: remittance.remittancePaidEarly }
+      : {}),
+    ...(remittance.remittanceNote
+      ? { remittanceNote: remittance.remittanceNote }
+      : {}),
     unused,
     // #114 round 2 (D): only for an invoice issued as an e-invoice (signed
     // or now), so every other approval reads as before. `signed` is the
@@ -1673,6 +1692,9 @@ export async function requestApproval(
   // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
   // side's VAT template; the core refuses it at submit.
   if (action === 'submit') assertVatSideRequestable(doc, 'name');
+  // #111 P5 (core2 r185): a profit remittance not yet paid whose year
+  // doesn't allow it; the core refuses it at submit.
+  if (action === 'submit') await assertRemittanceRequestable(doc, 'name');
   // #114 6a (agent r188, contract §3/§7): a credit note whose original's
   // e-invoice isn't issued yet, or was refused: the core's posting refuses
   // it (EINVOICE_PENDING / EINVOICE_ORIGINAL_NOT_ISSUED, on returnAgainst),

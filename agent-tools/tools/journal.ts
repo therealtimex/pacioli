@@ -15,7 +15,7 @@ import {
   parseUnits,
   roundHalfAwayFromZero,
 } from '../decimal';
-import { FieldIssue, validationError } from '../errors';
+import { FieldIssue, fieldError, validationError } from '../errors';
 import {
   JOURNAL_ENTRY,
   loadDoc,
@@ -55,6 +55,19 @@ const input = s.object({
     })
   ),
   referenceDate: s.optional(s.date('Date of the source document.')),
+  // #111 P5 (core2 r185): a Vietnamese profit remittance.
+  profitRemittanceYear: s.optional(
+    s.string({
+      max: 4,
+      description:
+        'Vietnam (#111 P5): when this entry remits a year’s profit to a foreign investor (Dr 4211/4212), the calendar year its fiscal year ends in, YYYY. The entry’s date is the remittance’s. Not yet paid (dated after the company’s today): request_approval and submit refuse it unless the year is closed, its CIT finalization and audited statements are recorded as filed (by the owner, settings annualFiling) on or before the date, retained earnings stay at 0 or above, and remittanceNoticeDate is at least 7 working days (Monday to Friday) before. Paid already: it posts, and the approval carries remittancePaidEarly, a warning for the accountant.',
+    })
+  ),
+  remittanceNoticeDate: s.optional(
+    s.date(
+      'Vietnam (#111 P5): the day the tax office was notified of this remittance; with profitRemittanceYear only.'
+    )
+  ),
   userRemark: s.optional(
     s.string({
       max: 2000,
@@ -340,9 +353,7 @@ export const createDraftJournalEntryTool: WriteTool = {
       // exchangeRate); the core posts it at the invoice's book value.
       const currency =
         foreignAccounts.get(account.name) ??
-        (line.against
-          ? await foreignInvoiceCurrency(fyo, line.against)
-          : null);
+        (line.against ? await foreignInvoiceCurrency(fyo, line.against) : null);
       const out = lineAmounts(line, currency, decimals, path, issues);
       if (!out) continue;
       if (out.amount > ZERO) debit += out.amount;
@@ -359,7 +370,10 @@ export const createDraftJournalEntryTool: WriteTool = {
       // #42 P4: the line's dimensions, on its own input.
       // #42 P4: the names exist; the rules are the core's, at save.
       if (line.costCenter || line.project)
-        await checkLineDimension(fyo, path, { costCenter: line.costCenter, project: line.project });
+        await checkLineDimension(fyo, path, {
+          costCenter: line.costCenter,
+          project: line.project,
+        });
       lines.push({
         account: account.name,
         ...out,
@@ -391,6 +405,25 @@ export const createDraftJournalEntryTool: WriteTool = {
 
     // #42 P4: the core's refusal of a line's dimensions names `lines[i]`
     // (errors.ts dimensionPath).
+    if (
+      (args.profitRemittanceYear !== undefined ||
+        args.remittanceNoticeDate !== undefined) &&
+      fyo.singles.SystemSettings?.countryCode !== 'vn'
+    )
+      throw fieldError(
+        args.profitRemittanceYear !== undefined
+          ? 'profitRemittanceYear'
+          : 'remittanceNoticeDate',
+        'a profit remittance is marked on a Vietnamese company’s entry only'
+      );
+    if (
+      args.remittanceNoticeDate !== undefined &&
+      args.profitRemittanceYear === undefined
+    )
+      throw fieldError(
+        'remittanceNoticeDate',
+        'give it with profitRemittanceYear, the year whose profit is remitted'
+      );
     const name = await createDraftJournalEntry(fyo, {
       date: args.date,
       entryType: args.entryType,
@@ -398,6 +431,14 @@ export const createDraftJournalEntryTool: WriteTool = {
       referenceDate: args.referenceDate ?? null,
       userRemark: args.userRemark ?? null,
       lines,
+      ...(args.profitRemittanceYear !== undefined
+        ? {
+            remittance: {
+              year: args.profitRemittanceYear,
+              noticeDate: args.remittanceNoticeDate ?? null,
+            },
+          }
+        : {}),
     });
     await call.attach(JOURNAL_ENTRY, name);
     const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');

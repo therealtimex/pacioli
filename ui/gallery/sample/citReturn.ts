@@ -2,7 +2,11 @@
  * ui r144: synthetic 03/TNDN answers (get_cit_return, agent r184) for the
  * gallery and ui/tests/testUiR144.spec.ts. Made-up amounts, no real company.
  */
-import type { CitReturn, CitReturnIndicator } from '../../src/lib/citReturn';
+import type {
+  CitReturn,
+  CitReturnIndicator,
+  CitReturnInterestCap,
+} from '../../src/lib/citReturn';
 import { VAT_RETURN_PREVIEW } from './vatReturn';
 
 const LABELS: Record<string, string> = {
@@ -413,4 +417,104 @@ export const CIT_RETURN_STATED: CitReturn = {
     ],
   },
   issues: [],
+};
+
+/**
+ * ui r188 (issue 111 P3): the interest cap's block, as core2 r184 gives it
+ * (verifier-2's synthetic books: 6351 200m, 5151 5m, 214 50m, line 30
+ * 348m), its English in place (the page shows its own words).
+ */
+const CAP_HEAD = {
+  title: 'Interest cap (Decree 255/2026, Art. 16(3))',
+  why: 'Shown because the company has related parties: the cap applies to a company with related-party transactions.',
+  help: 'Not for credit institutions, insurers, or ODA and preferential government loans.',
+  formUnchanged: true as const,
+};
+const capRows = (
+  v: Record<string, string>,
+  income: string[] = ['5151']
+): NonNullable<CitReturnInterestCap['rows']> => [
+  {
+    id: 'profit',
+    label: 'Net profit from business activities',
+    value: v.profit,
+  },
+  {
+    id: 'interestExpense',
+    label: 'Interest expense',
+    value: v.expense,
+    accounts: ['6351'],
+  },
+  {
+    id: 'interestIncome',
+    label: 'less interest income from deposits and loans',
+    value: v.income,
+    accounts: income,
+  },
+  { id: 'netInterest', label: 'Net interest expense', value: v.net },
+  {
+    id: 'depreciation',
+    label: 'Depreciation',
+    value: v.dep,
+    accounts: ['2141'],
+  },
+  {
+    id: 'base',
+    label: 'Base: profit + net interest expense + depreciation',
+    value: v.base,
+  },
+  { id: 'cap', label: 'Cap: 30% of the base', value: v.cap },
+  { id: 'over', label: 'Over the cap', value: v.over },
+];
+export const INTEREST_CAP_PROMPT: CitReturnInterestCap = {
+  ...CAP_HEAD,
+  prompt: 'Tick the accounts that hold loan interest above to see the cap.',
+};
+export const INTEREST_CAP_OVER: CitReturnInterestCap = {
+  ...CAP_HEAD,
+  rows: capRows({
+    profit: '348000000.00',
+    expense: '200000000.00',
+    income: '5000000.00',
+    net: '195000000.00',
+    dep: '50000000.00',
+    base: '593000000.00',
+    cap: '177900000.00',
+    over: '17100000.00',
+  }),
+  over: '17100000.00',
+  note: 'By law, the 17100000.00 over the cap isn’t deductible this year; …',
+};
+export const INTEREST_CAP_BASE_ZERO: CitReturnInterestCap = {
+  ...CAP_HEAD,
+  rows: capRows(
+    {
+      profit: '-552000000.00',
+      expense: '200000000.00',
+      income: '0.00',
+      net: '200000000.00',
+      dep: '50000000.00',
+      base: '-302000000.00',
+      cap: '0.00',
+      over: '200000000.00',
+    },
+    []
+  ),
+  over: '200000000.00',
+  note: 'The base is 0 or below, so the cap is 0. …',
+};
+export const INTEREST_CAP_WITHIN: CitReturnInterestCap = {
+  ...CAP_HEAD,
+  rows: capRows({
+    profit: '900000000.00',
+    expense: '200000000.00',
+    income: '5000000.00',
+    net: '195000000.00',
+    dep: '50000000.00',
+    base: '1145000000.00',
+    cap: '343500000.00',
+    over: '0.00',
+  }),
+  over: '0.00',
+  note: 'This year’s net interest expense is within the cap.',
 };

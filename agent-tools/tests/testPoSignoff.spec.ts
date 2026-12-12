@@ -330,6 +330,8 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
           seriesRead: null,
           symbolIssues: [],
         },
+        // #111 P5 (core2 r185b): a Vietnam company's year filings, none yet.
+        annualFilings: {},
       },
     ],
     'GET: both settings and the time zone (#84)'
