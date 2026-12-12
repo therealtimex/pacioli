@@ -48,6 +48,23 @@
  *   yen amounts in whole yen (3333, not 3333.00), the SGD rows (30.33 each)
  *   adding up to its posting.
  *
+ * SG8c (the SG8b verdict's notes); no figure above moved, the July USD
+ * invoice gains its conversion warning:
+ * - splitOverLines, the rows' split: same-sign weights as apportion; mixed
+ *   signs from each line's own rounded amount, the difference spread by
+ *   size (a fixed table and generated cases); toPosted, the check against
+ *   the posting rounded to the cent.
+ * - 2026-01 alone: one sale of SR 100, SR −100 and SR 0.06: GST rows 9.00,
+ *   −9.00 and 0.01, each within a cent of its line's own GST.
+ * - 2026-02 alone: sale lines on an owner's GST-Output template and a
+ *   purchase line on BL, one warning with a sentence for each side.
+ * - 2026-03, by week: a JPY invoice with a ¥200 invoice-level discount saved
+ *   before SG4b (¥934, 933, 933, a leftover yen); a USD invoice of four
+ *   lines at 1.3356 (rows 5.36, Box 2 5.34: "up to 2 cents"); two sales
+ *   posted before rounding (Invoice.minorUnitDecimals set aside), their
+ *   ledgers with fractions of a cent: one keeps its per-code split, one
+ *   re-splits, in SGD so with no conversion warning.
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -60,11 +77,11 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
-import { formatUnits, parseUnits } from '../decimal';
+import { formatUnits, parseUnits, roundHalfAwayFromZero } from '../decimal';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { GST_F5_PREVIEW_NOTE, gstF5ReturnOf } from '../tools/sgGstF5';
-import { apportion } from '../tools/sgGstListings';
+import { apportion, splitOverLines, toPosted } from '../tools/sgGstListings';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -187,9 +204,57 @@ async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * As an invoice posted before Pacioli rounded its postings (Spike 02), or
+ * in Frappe Books: Invoice.minorUnitDecimals set aside in memory while it
+ * posts, so its lines, tax row and ledger keep their fractions of a cent.
+ */
+async function postedBeforeRounding<T>(fn: () => Promise<T>): Promise<T> {
+  let proto = Object.getPrototypeOf(
+    fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice)
+  );
+  while (!Object.prototype.hasOwnProperty.call(proto, 'minorUnitDecimals'))
+    proto = Object.getPrototypeOf(proto);
+  const was = Object.getOwnPropertyDescriptor(proto, 'minorUnitDecimals')!;
+  Object.defineProperty(proto, 'minorUnitDecimals', {
+    configurable: true,
+    get: () => undefined,
+  });
+  try {
+    return await fn();
+  } finally {
+    Object.defineProperty(proto, 'minorUnitDecimals', was);
+  }
+}
+
+/** A document's ledger amounts on `account`, credit − debit, unrounded. */
+async function ledgerOf(schemaName: string, name: string, account: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit'],
+    filters: {
+      referenceType: schemaName,
+      referenceName: name,
+      account,
+      reverted: false,
+    },
+  })) as { debit: unknown; credit: unknown }[];
+  return rows.map((x) =>
+    formatUnits(
+      (parseUnits(String(x.credit ?? 0)) ?? 0n) -
+        (parseUnits(String(x.debit ?? 0)) ?? 0n)
+    )
+  );
+}
+
+/** ["a", "b"] → "a and b", as the warnings list documents. */
+const listedNames = (xs: string[]) =>
+  xs.length <= 1
+    ? xs.join('')
+    : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+
 /** RFC 4180, the BOM first: rows of cells. Throws on a malformed file. */
 function parseCsv(csv: string): string[][] {
-  if (!csv.startsWith('﻿')) throw new Error('no BOM');
+  if (!csv.startsWith('\uFEFF')) throw new Error('no BOM');
   const text = csv.slice(1);
   const rows: string[][] = [];
   let row: string[] = [];
@@ -429,7 +494,7 @@ test('the CSVs: IRAS’s columns verbatim and in order, then the four extras; a 
     ['sales', r.sales.csv, SALES_HEADER],
     ['purchases', r.purchases.csv, PURCHASE_HEADER],
   ] as [string, string, string[]][]) {
-    t.ok(csv.startsWith('﻿'), `${which}: a BOM first`);
+    t.ok(csv.startsWith('\uFEFF'), `${which}: a BOM first`);
     t.equal(
       csv.slice(1, csv.indexOf('\r\n')),
       header.map((h) => (h.includes(',') ? `"${h}"` : h)).join(','),
@@ -829,6 +894,15 @@ test('2026-07: a USD invoice’s rows add up to its posting, a cent above the F5
     ret.boxes.find((b: Any) => b.box === 2).exact,
     '26.69',
     'Box 2 rounds the code’s sum, 26.692666: the listing’s ZR is 0.01 above it, the per-row conversion'
+  );
+  t.deepEqual(
+    (r.warnings as Any[]).map((x) => [x.code, x.documents]),
+    [['SG_LISTINGS_CONVERSION_CENT', [usd]]],
+    'the conversion’s cent named (SG8c)'
+  );
+  t.equal(
+    r.warnings[0].text,
+    `${usd} is in a foreign currency, and the ledger converted its lines to SGD one by one, so its rows differ by a cent from the F5's boxes, which convert each code's total. The rows add up to what was posted; the F5's figures are in get_gst_f5_return, for the accountant.`
   );
   t.end();
 });
@@ -1254,6 +1328,432 @@ test('2026-12: a JPY invoice, its amounts in yen with no decimals, its SGD rows 
   t.end();
 });
 
+test('splitOverLines: same-sign weights split as apportion; mixed signs from each line’s own rounded amount, the difference spread by size (verifier S3-2)', (t) => {
+  const units = (xs: string[]) => xs.map((x) => parseUnits(x)!);
+  const split = (target: string, own: string[], decimals = 2, by?: string[]) =>
+    splitOverLines(
+      parseUnits(target)!,
+      units(own),
+      decimals,
+      by ? units(by) : undefined
+    ).map((x) => formatUnits(x, decimals));
+  const ten = Array.from({ length: 10 }, () => '0.0054');
+  t.deepEqual(
+    split('0.05', ten),
+    apportion(parseUnits('0.05')!, units(ten)).map((x) => formatUnits(x, 2)),
+    'same-sign weights: apportion’s split, unchanged'
+  );
+  t.deepEqual(
+    split('0.01', ['9', '-9', '0.0054']),
+    ['9.00', '-9.00', '0.01'],
+    'the verifier’s GST: each line’s own GST rounded (apportion gives 16.66, -16.66 and 0.01)'
+  );
+  t.deepEqual(
+    split('0', ['100', '-100']),
+    ['100.00', '-100.00'],
+    'lines that cancel: their own amounts (apportion gives 0.00 and 0.00)'
+  );
+  t.deepEqual(
+    split('90.03', ['100', '-10']),
+    ['100.03', '-10.00'],
+    'a difference of 0.03 over sizes 100 and 10: 0.0273 and 0.0027, the leftover cent to the larger remainder'
+  );
+  t.deepEqual(
+    split('89.97', ['100', '-10']),
+    ['99.97', '-10.00'],
+    'the same difference negative: every row moves down, none up'
+  );
+  t.deepEqual(
+    split('0.01', ['1.004', '-1.004', '0.004']),
+    ['1.01', '-1.00', '0.00'],
+    'rounded own amounts adding up to 0.00, the cent to the earlier of the two largest lines'
+  );
+  t.deepEqual(
+    split('0.10', ['100', '-10', '0.004']),
+    ['18.27', '-18.17', '0.00'],
+    'a large difference (-89.90) spread by size: still exact, each row its share from its own amount'
+  );
+  t.deepEqual(
+    split('0.04', ['0', '0'], 2, ['30', '-10']),
+    ['0.03', '0.01'],
+    'no own amount (lines that charged no GST), mixed weights: rows from zero, the target split by size (apportion gives 0.06 and -0.02)'
+  );
+  t.deepEqual(
+    split('2800', ['1000.4', '-1000.4', '2799.6'], 0),
+    ['1000', '-1000', '2800'],
+    'in whole units (JPY): each its own amount rounded to the yen'
+  );
+  t.end();
+});
+
+test('splitOverLines: generated cases (a fixed seed), exact sums, mixed signs within their share of the difference', (t) => {
+  let seed = 812;
+  const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+  // The high bits: an LCG's low bit alternates, which would fix the signs.
+  const int = (n: number) => (next() >>> 16) % n;
+  const signed = (n: number) => (int(2) ? 1n : -1n) * BigInt(int(n));
+  const size = (x: bigint) => (x < 0n ? -x : x);
+  const failures = {
+    same: [] as string[],
+    sum: [] as string[],
+    share: [] as string[],
+  };
+  let mixedCases = 0;
+  for (let c = 0; c < 800; c++) {
+    const decimals = int(4) === 0 ? 0 : 2;
+    const step = 10n ** BigInt(12 - decimals);
+    const target = signed(int(2) ? 100 : 1_000_000) * step;
+    const n = 1 + int(8);
+    const own = Array.from(
+      { length: n },
+      () => signed(int(2) ? 10_000 : 100_000_000) * 10n ** 8n
+    );
+    const rows = splitOverLines(target, own, decimals);
+    const label = `#${c}: ${formatUnits(target)} over ${own
+      .map((w) => formatUnits(w))
+      .join(', ')} → ${rows.map((x) => formatUnits(x)).join(', ')}`;
+    if (rows.reduce((a, x) => a + x, 0n) !== target) failures.sum.push(label);
+    const mixed = own.some((w) => w > 0n) && own.some((w) => w < 0n);
+    if (!mixed) {
+      if (rows.join() !== apportion(target, own, decimals).join())
+        failures.same.push(label);
+      continue;
+    }
+    mixedCases++;
+    const start = own.map((w) => roundHalfAwayFromZero(w, decimals));
+    const difference = start.reduce((a, x) => a - x, target) / step;
+    const sizes = own.reduce((a, w) => a + size(w), 0n);
+    rows.forEach((x, i) => {
+      // Its share of the difference, in minor units: less than a unit
+      // from difference × size / sizes, and in the difference's direction.
+      const share = (x - start[i]) / step;
+      const diff = share * sizes - difference * size(own[i]);
+      if (
+        size(diff) >= sizes ||
+        (share > 0n && difference < 0n) ||
+        (share < 0n && difference > 0n)
+      )
+        failures.share.push(label);
+    });
+  }
+  t.ok(mixedCases > 200, `mixed-sign cases ran (${mixedCases})`);
+  t.deepEqual(failures.sum, [], 'every split adds up exactly to the target');
+  t.deepEqual(
+    failures.same,
+    [],
+    'with no opposite signs, the rows are apportion’s, unchanged'
+  );
+  t.deepEqual(
+    failures.share,
+    [],
+    'on mixed signs, each row is its line’s own rounded amount plus less than a unit beyond its share of the difference, in the difference’s direction'
+  );
+  t.end();
+});
+
+test('toPosted: the rows kept when they add up to the posting rounded to the cent, else the posting re-split (verifier S4-5)', (t) => {
+  const units = (xs: string[]) => xs.map((x) => parseUnits(x)!);
+  const posted = (rows: string[], amount: string, own: string[]) =>
+    toPosted(units(rows), parseUnits(amount)!, units(own)).map((x) =>
+      formatUnits(x, 2)
+    );
+  t.deepEqual(
+    posted(['10.00', '10.01', '10.00'], '30.012', [
+      '10.004',
+      '10.004',
+      '10.004',
+    ]),
+    ['10.00', '10.01', '10.00'],
+    'a posting of 30.012: the rows add up to 30.01, so the per-code split stays (unrounded, the cent would go to the first line)'
+  );
+  t.deepEqual(
+    posted(['10.01', '10.01'], '20.01', ['10.005', '10.005']),
+    ['10.01', '10.00'],
+    'rows of 20.02 against 20.01: the posting re-split'
+  );
+  t.deepEqual(
+    posted(['13.35', '13.34'], '26.70', ['13.346333', '13.346333']),
+    ['13.35', '13.35'],
+    'the USD invoice: the ledger’s 26.70 re-split'
+  );
+  t.end();
+});
+
+test('2026-01: one sale of SR 100, SR −100 and SR 0.06, each GST row within a cent of its line’s own GST (verifier S3-2)', async (t) => {
+  const sale = (
+    await invoice('sales', CUSTOMER, '2026-01-05', [
+      [100, 'SR'],
+      [100, 'SR', -1],
+      [0.06, 'SR'],
+    ])
+  ).name!;
+  const r = await listings({ period: '2026-01' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[5], row[7]]),
+    [
+      [sale, '100.00', '9.00', 'SR'],
+      [sale, '-100.00', '-9.00', 'SR'],
+      [sale, '0.06', '0.01', 'SR'],
+    ],
+    'each line’s own amount and GST, rounded: 9.00, -9.00 and 0.01 (SG8b listed 16.66, -16.66 and 0.01)'
+  );
+  const own = [900, -900, 0.54];
+  t.ok(
+    rows.every((row, i) => Math.abs(cents(row[5]) - own[i]) <= 1),
+    'each GST row within a cent of its line’s own GST (9.00, -9.00, 0.0054)'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the rows add up to the ledger'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    ['0.06', '0.01'],
+    'the sale posted 0.06 and GST 0.01'
+  );
+  const ret = await f5({ period: '2026-01' });
+  t.deepEqual(
+    [1, 6].map((b) => ret.boxes.find((x: Any) => x.box === b).exact),
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    'SR = Box 1 and SR GST = Box 6'
+  );
+  t.deepEqual(r.warnings, [], 'no warning: an SGD document, all coded');
+  t.end();
+});
+
+test('2026-02: one warning naming sale and purchase lines on other templates, a sentence for each side (verifier S4-2)', async (t) => {
+  await write('create_tax_template', {
+    name: 'BX',
+    details: [{ account: 'GST-Output', rate: '9' }],
+  });
+  const sale = (
+    await invoice('sales', CUSTOMER, '2026-02-02', [
+      [100, 'BX'],
+      [50, 'BX'],
+    ])
+  ).name!;
+  const bought = (
+    await invoice('purchase', SUPPLIER, '2026-02-09', [[100, 'BL']])
+  ).name!;
+  const r = await listings({ period: '2026-02' });
+  t.deepEqual(
+    (r.warnings as Any[]).map((x) => [x.code, x.documents]),
+    [['SG_LISTINGS_LINE_NOT_SG_GST_CODE', [sale, bought]]]
+  );
+  t.equal(
+    r.warnings[0].text,
+    `Line 1 of sale ${sale} ("BX"), line 2 of sale ${sale} ("BX") and line 1 of purchase ${bought} ("BL") are on a tax template that isn't one of IRAS's codes for their side, so their GST code is empty in the listing, and the F5 leaves them out of Boxes 1 to 5. Any GST the sale lines' templates post to GST-Output still counts in Box 6, and any GST the purchase line's template posts to GST-Input still counts in Box 7. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`,
+    'the sale lines’ (plural) and the purchase line’s (singular) templates named'
+  );
+  t.end();
+});
+
+test('2026-03, first week: a JPY invoice with an invoice-level discount saved before SG4b, a leftover yen, the yen cells adding up to its own total (verifier S4-4)', async (t) => {
+  const yen = 'Sample Tokyo KK (synthetic)';
+  const doc = await savedBeforeSg4b(() =>
+    invoice(
+      'sales',
+      yen,
+      '2026-03-02',
+      [
+        [1000, 'ZR'],
+        [1000, 'ZR'],
+        [1000, 'ZR'],
+      ],
+      {
+        exchangeRate: 0.0091,
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(200),
+        discountAfterTax: false,
+      }
+    )
+  );
+  const sale = doc.name!;
+  const r = await listings({ fromDate: '2026-03-01', toDate: '2026-03-08' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  const inCurrency = SALES_COL['Amount excluding GST in currency'];
+  t.deepEqual(
+    rows.map((row) => [row[1], row[8], row[inCurrency]]),
+    [
+      [sale, 'JPY', '934'],
+      [sale, 'JPY', '933'],
+      [sale, 'JPY', '933'],
+    ],
+    '¥2800 over three lines of ¥1000: 933.33 each, the leftover yen to the first line'
+  );
+  t.deepEqual(
+    [
+      rows.reduce((a, row) => a + Number(row[inCurrency]), 0),
+      (await fyo.getValue(ModelNameEnum.SalesInvoice, sale, 'grandTotal')) as
+        | number
+        | string,
+    ].map((x) => Number(String(x))),
+    [2800, 2800],
+    'the yen cells add up to the invoice’s own total (zero-rated, so excluding GST)'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the SGD rows add up to the ledger'
+  );
+  t.deepEqual(
+    (r.warnings as Any[]).map((x) => [x.code, x.documents]),
+    [['SG_LISTINGS_INVOICE_DISCOUNT', [sale]]],
+    'the discount named; no conversion warning, the discount’s own explains the rows'
+  );
+  t.end();
+});
+
+test('2026-03, second week: a USD invoice of four lines, its rows 2 cents above Box 2, the warning saying so', async (t) => {
+  const usd = (
+    await invoice(
+      'sales',
+      USD_CUSTOMER,
+      '2026-03-10',
+      Array.from({ length: 4 }, (): Line => [1, 'ZR']),
+      { exchangeRate: 1.3356 }
+    )
+  ).name!;
+  const range = { fromDate: '2026-03-09', toDate: '2026-03-15' };
+  const r = await listings(range);
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[9]]),
+    Array.from({ length: 4 }, () => [usd, '1.34', '1.00']),
+    'each line as posted, round(1.00 × 1.3356) = 1.34'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the rows add up to the ledger (5.36)'
+  );
+  const ret = await f5(range);
+  t.equal(
+    ret.boxes.find((b: Any) => b.box === 2).exact,
+    '5.34',
+    'Box 2 rounds the code’s sum, 5.3424: 2 cents below the rows'
+  );
+  t.deepEqual(
+    (r.warnings as Any[]).map((x) => [x.code, x.documents]),
+    [['SG_LISTINGS_CONVERSION_CENT', [usd]]]
+  );
+  t.equal(
+    r.warnings[0].text,
+    `${usd} is in a foreign currency, and the ledger converted its lines to SGD one by one, so its rows differ by up to 2 cents from the F5's boxes, which convert each code's total. The rows add up to what was posted; the F5's figures are in get_gst_f5_return, for the accountant.`
+  );
+  const both = await listings({ fromDate: '2026-03-01', toDate: '2026-07-31' });
+  const named = (both.warnings as Any[]).find(
+    (x) => x.code === 'SG_LISTINGS_CONVERSION_CENT'
+  );
+  t.deepEqual(
+    [
+      named.documents.length,
+      named.documents[0],
+      await fyo.getValue(
+        ModelNameEnum.SalesInvoice,
+        named.documents[1],
+        'currency'
+      ),
+    ],
+    [2, usd, 'USD'],
+    'with the July USD invoice: both named, not the exact Q2 one (1350.00) nor the discounted JPY one'
+  );
+  t.equal(
+    named.text,
+    `${listedNames(
+      named.documents
+    )} are in a foreign currency, and the ledger converted their lines to SGD one by one, so their rows differ by up to 2 cents from the F5's boxes, which convert each code's total. The rows add up to what was posted; the F5's figures are in get_gst_f5_return, for the accountant.`,
+    'the plural'
+  );
+  t.end();
+});
+
+test('2026-03, third week: a sale posted before rounding, its ledger with a fraction of a cent, keeps the per-code split (verifier S4-5)', async (t) => {
+  const sale = (
+    await postedBeforeRounding(() =>
+      invoice('sales', CUSTOMER, '2026-03-17', [
+        [10.004, 'SR'],
+        [10.004, 'ZR'],
+        [10.004, 'ZR'],
+      ])
+    )
+  ).name!;
+  t.deepEqual(
+    await ledgerOf(ModelNameEnum.SalesInvoice, sale, 'GST-Output'),
+    ['0.90036'],
+    'the ledger carries GST 0.90036, as posted before rounding'
+  );
+  const range = { fromDate: '2026-03-16', toDate: '2026-03-22' };
+  const r = await listings(range);
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[4], row[5], row[7]]),
+    [
+      ['10.00', '0.90', 'SR'],
+      ['10.01', '0.00', 'ZR'],
+      ['10.00', '0.00', 'ZR'],
+    ],
+    'SR 10.004 → 10.00, ZR 20.008 → 20.01: they add up to the posting 30.012 rounded, so no re-split moves a cent to the SR line'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the rows add up to the ledger, to the cent'
+  );
+  const ret = await f5(range);
+  t.deepEqual(
+    ret.byCode.sales.map((c: Any) => [c.code, c.base]),
+    ret.byCode.sales.map((c: Any) => [
+      c.code,
+      sumOf(rows, 4, (row) => row[7] === c.code),
+    ]),
+    'each code’s rows add up to the F5’s byCode'
+  );
+  t.deepEqual(r.warnings, [], 'no warning');
+  t.end();
+});
+
+test('2026-03, last week: a sale posted before rounding that doesn’t add up to the cent: re-split, a cent off Box 2, and no conversion warning (it is in SGD)', async (t) => {
+  const sale = (
+    await postedBeforeRounding(() =>
+      invoice('sales', CUSTOMER, '2026-03-24', [
+        [10.005, 'SR'],
+        [10.005, 'ZR'],
+      ])
+    )
+  ).name!;
+  const range = { fromDate: '2026-03-23', toDate: '2026-03-31' };
+  const r = await listings(range);
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[4], row[5], row[7]]),
+    [
+      ['10.01', '0.90', 'SR'],
+      ['10.00', '0.00', 'ZR'],
+    ],
+    'the codes’ 10.01 and 10.01 against a posting of 20.01: re-split, the cent to the earlier line'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the rows add up to the ledger, to the cent'
+  );
+  const ret = await f5(range);
+  t.equal(
+    ret.boxes.find((b: Any) => b.box === 2).exact,
+    '10.01',
+    'Box 2 keeps the code’s 10.01'
+  );
+  t.deepEqual(
+    r.warnings,
+    [],
+    'no warning: the conversion’s is for foreign-currency documents only'
+  );
+  t.end();
+});
+
 test('refused: a company outside Singapore', async (t) => {
   const settings = fyo.singles.SystemSettings!;
   const country = settings.countryCode;
@@ -1327,7 +1827,7 @@ test('refused: a period before 2024; the input as the F5’s', async (t) => {
     [
       0,
       0,
-      `﻿${SALES_HEADER.map((h) => (h.includes(',') ? `"${h}"` : h)).join(
+      `\uFEFF${SALES_HEADER.map((h) => (h.includes(',') ? `"${h}"` : h)).join(
         ','
       )}\r\n`,
     ],
