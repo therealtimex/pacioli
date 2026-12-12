@@ -1,3 +1,0 @@
-### Added
-
-- **Vietnam: a cooperative's Income distribution page** (Refs #113). Under Lists, after Business with members, a cooperative's owner and viewers see a year's distribution: first whether it is drafted and still right (each entry of the year, posted, waiting for approval, or out of date with what changed), then the year's income after tax, each fund's share, what's left after the funds, and each member's share by use and by capital, with the sums that add up to the year's income. A loss, or nothing to distribute, is said instead of the figures. On the Approvals page, a distribution draft that no longer matches the books reads "Out of date" with what changed, and Approve is held back; Reject stays. In English, Vietnamese and Polish; still a preview.

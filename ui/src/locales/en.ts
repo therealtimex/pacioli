@@ -975,6 +975,7 @@ export default language({
     'pager.label': 'Pages',
     'pager.range': '{first}–{last} of {total}',
     'pager.shown': 'Showing {first}–{last}',
+    'state.loaded': 'Loaded',
     'nav.bank': 'Bank',
     'nav.vat': 'VAT lists',
     'nav.activity': 'Agent activity',
@@ -6193,6 +6194,191 @@ export default language({
     'payrollTaxes.read.schedule': 'Payroll tax deposit schedule, {year}',
     'payrollTaxes.read.scheduleQuarter': 'Payroll tax deposit schedule, Q{quarter} {year}',
     'payrollTaxes.read.liabilities': 'Payroll taxes owed by agency',
+    // issue 105 piece 105-7 (task f105): the Foundation page.
+    'nav.foundation': 'Foundation',
+    'foundation.title': 'Foundation',
+    'foundation.intro':
+      "Your private foundation's year: what it must distribute, the month-end values of its investments, and its grants.",
+    'foundation.year': 'Fiscal year',
+    'foundation.notThisYear':
+      "In {year} this company isn't a private foundation; it's one from {date}. Choose {firstYear} or later.",
+    'foundation.recordedByYou': "Recorded by you, from '{source}'",
+    'foundation.recordedBy': "Recorded by {name}, from '{source}'",
+    'foundation.dist.title': 'Minimum distribution',
+    'foundation.dist.headline': 'To distribute by {date}: {amount}',
+    'foundation.dist.met':
+      "{year}'s minimum distribution is met: nothing more to distribute by {date}.",
+    'foundation.dist.reason':
+      '5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year}, {distributed}.',
+    'foundation.dist.reasonOwn':
+      "5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount).",
+    'foundation.dist.reasonCarried':
+      '5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year}, {distributed}; less extra distributions carried from earlier years, {carried}.',
+    'foundation.dist.reasonOwnCarried':
+      "5% of the average value of investments and cash not used for charitable work: {mir}{tax}; less what was distributed in {year} for {year}'s own amount, {distributed} (the first {first} went to {last}'s amount); less extra distributions carried from earlier years, {carried}.",
+    'foundation.dist.shortYear':
+      '{year} is a short year ({days} days), so the 5% is taken for {days} of {ofYear} days: {amount}.',
+    'foundation.dist.yearInProgress':
+      "{year} isn't over: these figures use the month ends to {month} and what's been distributed so far.",
+    'foundation.dist.cantYet':
+      "The minimum distribution can't be worked out yet: {clauses}.",
+    'foundation.dist.clause.noMonth': 'no month of {year} has ended yet',
+    'foundation.dist.clause.months': 'values are missing for {months}',
+    'foundation.dist.clause.allMonths':
+      'values are missing for every month of {year}',
+    'foundation.dist.clause.allMonthsSoFar':
+      'values are missing for every month of {year} so far',
+    'foundation.dist.clause.opening':
+      "last year's undistributed amount isn't known",
+    'foundation.dist.clause.previous':
+      "{last}'s minimum distribution isn't worked out yet",
+    'foundation.dist.clause.otherAssets': "other assets (line 1c) aren't known",
+    'foundation.dist.clause.debt': "debt for investments (line 2) isn't known",
+    'foundation.dist.end.noMonth': 'It can be worked out once {month} ends.',
+    'foundation.dist.end.previous':
+      "Choose {last} under Fiscal year to see what it's missing.",
+    'foundation.dist.end.record': 'The owner records them below.',
+    'foundation.dist.end.recordOne': 'The owner records it below.',
+    'foundation.dist.end.opening':
+      "Ask your preparer for last year's figure; the owner records it below.",
+    'foundation.dist.end.openingMore':
+      "Ask your preparer for last year's figure; the owner records them below.",
+    'foundation.warn.due':
+      "{year}'s minimum distribution is due by {date}: {amount}. Distributed so far: {distributed}; left: {left}.",
+    'foundation.warn.late':
+      "{year}'s minimum distribution wasn't fully made by {date}: {left} is still undistributed. A 30% tax on that amount may apply. Distribute it as soon as you can, and talk to your US preparer.",
+    'foundation.warn.expiring':
+      "{amount} of extra distributions from {year} can't be used after this year.",
+    'foundation.figures.title': 'Form 990-PF: figures from your preparer',
+    'foundation.figures.lead':
+      "For {year}, the figures the books don't hold. Your preparer gives them; the owner records them here.",
+    'foundation.figures.opening': 'Carried into {year} from {last}',
+    'foundation.figures.undistributed': 'Undistributed income from {last}',
+    'foundation.figures.excess':
+      "Extra distributions (the form's excess distributions carryover)",
+    'foundation.figures.excessYear': 'From {year}',
+    'foundation.figures.fromBooks': "From Pacioli's {last} figures.",
+    'foundation.figures.otherAssets': 'Other assets (line 1c)',
+    'foundation.figures.debt': 'Debt for investments (line 2)',
+    'foundation.figures.amount': 'Amount',
+    'foundation.figures.source': 'Where it comes from',
+    'foundation.figures.sourceExample':
+      "Preparer's worksheet for the {year} return",
+    'foundation.figures.confirm': 'Record this figure',
+    'foundation.figures.recorded': '{amount} · {by}',
+    'foundation.figures.saved': 'Recorded for {year}: {label}, {amount}.',
+    'foundation.figures.ownerRecords':
+      'The owner records these figures, from your preparer.',
+    'foundation.figures.needAmount': 'Enter an amount, for example 3200.00.',
+    'foundation.figures.belowZero': "It can't be below 0.00.",
+    'foundation.figures.needSource': 'Say where it comes from.',
+    'foundation.figures.reason': 'Form 990-PF figures from the preparer',
+    'foundation.values.title': 'Investment values',
+    'foundation.values.lead':
+      "The value at each month's end, from the custodian statements. The minimum distribution needs every month's value.",
+    'foundation.values.gap':
+      "No value recorded for {month}. The minimum distribution needs every month's value.",
+    'foundation.values.nothingHeld':
+      '{month}: no investment account held anything, so no value is needed.',
+    'foundation.values.record': 'Record values',
+    'foundation.values.change': 'Change values',
+    'foundation.values.formTitle':
+      '{month} values from the custodian statement',
+    'foundation.values.valueAt': 'Value at {date}',
+    'foundation.values.source': 'Where it comes from',
+    'foundation.values.sourceExample': 'Custodian A statement, January 2026',
+    'foundation.values.confirm': 'Record these values',
+    'foundation.values.cancel': 'Cancel',
+    'foundation.values.partly': '{n} recorded before this one was refused:',
+    'foundation.values.ownerRecords':
+      'The owner records the values, from the custodian statements.',
+    'foundation.values.needOne':
+      'Enter a value and where it comes from for at least one account.',
+    'foundation.values.needSource':
+      'Say where the value for {account} comes from.',
+    'foundation.values.needValue': 'Enter the value for {account}.',
+    'foundation.values.notAmount':
+      "{value} isn't an amount, for example 412000.00.",
+    'foundation.values.belowZero': "A value can't be below 0.00.",
+    'foundation.values.reason':
+      'Investment values from the custodian statement',
+    'foundation.grants.title': 'Grants',
+    'foundation.grants.lead': 'All grants to date.',
+    'foundation.grants.line':
+      'Approved {date} · {amount} · paid {paid} · {left} left',
+    'foundation.grants.reduced': 'reduced {amount}',
+    'foundation.grants.waiting': '{amount} waiting for approval',
+    'foundation.grants.awaiting':
+      "Approved by the board {date} · {amount} · not counted yet: its commitment entry isn't posted",
+    'foundation.grants.rejected':
+      "Approved by the board {date} · {amount} · its commitment entry was rejected, so it isn't counted. Ask your agent to discard it, which removes the grant, and to draft the grant again if the board's decision stands.",
+    'foundation.grants.rejectedViewer':
+      "Approved by the board {date} · {amount} · its commitment entry was rejected, so it isn't counted.",
+    'foundation.grants.history': 'History',
+    'foundation.grants.hideHistory': 'Hide history',
+    'foundation.grants.historyOf': 'History, {grantee}',
+    'foundation.grants.hideHistoryOf': 'Hide history, {grantee}',
+    'foundation.grants.none':
+      'No grants recorded yet. When the board approves a grant, ask your agent to record it; the commitment entry comes to you to approve.',
+    'foundation.grants.noneViewer': 'No grants recorded yet.',
+    'foundation.entry.kind.commitment': 'Commitment',
+    'foundation.entry.kind.payment': 'Payment',
+    'foundation.entry.kind.reduction': 'Reduction',
+    'foundation.entry.state.posted': 'posted',
+    'foundation.entry.state.waiting': 'waiting for approval',
+    'foundation.entry.state.cancelled': 'cancelled, not counted',
+    'foundation.entry.state.recorded':
+      'recorded with no entry (nothing was booked as payable)',
+    'foundation.figures.otherAssetsHint.one':
+      '{accounts} has a balance. Your preparer decides how much of it counts toward the minimum and how much is used for charitable work. Record their figure, or 0.',
+    'foundation.figures.otherAssetsHint.other':
+      '{accounts} have balances. Your preparer decides how much of them counts toward the minimum and how much is used for charitable work. Record their figure, or 0.',
+    'foundation.figures.debtHint.one':
+      "{accounts} has a balance, so the debt taken on to buy investments isn't known. Record your preparer's figure, or 0 if none of it was for investments.",
+    'foundation.figures.debtHint.other':
+      "{accounts} have balances, so the debt taken on to buy investments isn't known. Record your preparer's figure, or 0 if none of it was for investments.",
+    'foundation.values.valued.one':
+      '{month}: every investment account has a value ({count} account, {total}).',
+    'foundation.values.valued.other':
+      '{month}: every investment account has a value ({count} accounts, {total}).',
+    'foundation.values.missingOne':
+      '{month}: no value recorded for {accounts}, which held investments that month.',
+    'foundation.values.missingMany':
+      '{month}: no value recorded for {accounts}, which each held investments that month.',
+    'foundation.values.noBalance.one':
+      '{accounts} had no balance in the books that month, so it needs none.',
+    'foundation.values.noBalance.other':
+      '{accounts} had no balance in the books that month, so they need none.',
+    'foundation.values.saved.one': 'Recorded for {date}: {count} value.',
+    'foundation.values.saved.other': 'Recorded for {date}: {count} values.',
+    'foundation.grants.headline.one':
+      '{count} grant: {approved} approved, {paid} paid, {left} left to pay.',
+    'foundation.grants.headline.other':
+      '{count} grants: {approved} approved, {paid} paid, {left} left to pay.',
+    'foundation.grants.headlineReduced.one':
+      '{count} grant: {approved} approved, {paid} paid, {reduced} reduced, {left} left to pay.',
+    'foundation.grants.headlineReduced.other':
+      '{count} grants: {approved} approved, {paid} paid, {reduced} reduced, {left} left to pay.',
+    'foundation.grants.awaitingMore.one':
+      "; {count} more is waiting for its commitment entry to be approved, so it isn't counted yet.",
+    'foundation.grants.awaitingMore.other':
+      "; {count} more are waiting for their commitment entries to be approved, so they aren't counted yet.",
+    // PRODUCTUX-3 S2-1, S3-4, S4-1: rejected commitments, "Change this figure", the tax clause.
+    'foundation.grants.rejectedMore.one':
+      "; {count} more isn't counted: its commitment entry was rejected",
+    'foundation.grants.rejectedMore.other':
+      "; {count} more aren't counted: their commitment entries were rejected",
+    'foundation.grants.onlyRejected.one':
+      "{count} grant isn't counted: its commitment entry was rejected.",
+    'foundation.grants.onlyRejected.other':
+      "{count} grants aren't counted: their commitment entries were rejected.",
+    'foundation.entry.state.rejected': 'rejected',
+    'foundation.figures.change': 'Change this figure',
+    'foundation.dist.taxClause': '; less the excise tax, {tax}',
+    'foundation.grants.onlyAwaiting.one':
+      "{count} grant is waiting for its commitment entry to be approved, so it isn't counted yet.",
+    'foundation.grants.onlyAwaiting.other':
+      "{count} grants are waiting for their commitment entries to be approved, so they aren't counted yet.",
     // task k113 (issue 113 C7): a cooperative's owner pages.
     'coop.check.title':
       'Cooperative checks (preview)',

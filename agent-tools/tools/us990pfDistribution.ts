@@ -29,7 +29,7 @@ import {
   PRIVATE_FOUNDATION,
 } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
-import { toCents } from 'regional/forms/us990';
+import { fromCents, toCents } from 'regional/forms/us990';
 import { storedCalendarDate } from 'utils/dates';
 import {
   Balance,
@@ -100,8 +100,27 @@ const dayAfter = (iso: string, n = 1) => {
   return d.toISOString().slice(0, 10);
 };
 
+/** #105-7: a figure the owner recorded from the preparer, as the page shows it. */
+export interface StatedFigure {
+  amount: string;
+  excess: { year: string; amount: string }[];
+  source: string;
+  recordedBy: string;
+}
+
 export type Distribution = DistributionPreview & {
   previousYear: { year: string; decided: boolean } | null;
+  /**
+   * #105-7 (task f105; Product/UX PRODUCTUX-2 S2-1): the preparer's figures
+   * recorded for this year, and whether an opening can be recorded (only
+   * for a foundation's first year in Pacioli: no previous year in the books).
+   */
+  stated: {
+    openingRecordable: boolean;
+    opening: StatedFigure | null;
+    otherAssets: StatedFigure | null;
+    acquisitionDebt: StatedFigure | null;
+  };
 };
 
 export async function distributionOf(
@@ -311,7 +330,32 @@ export async function distributionOf(
     leftOut,
     opening,
   });
-  return { ...preview, previousYear };
+  const shown = async (
+    kind: 'opening' | 'otherAssets' | 'acquisitionDebt'
+  ): Promise<StatedFigure | null> => {
+    const f = await preparerFigure(fyo, kind, fiscalYear);
+    return f
+      ? {
+          amount: fromCents(f.amount),
+          excess: f.excess.map((e) => ({
+            year: String(e.year),
+            amount: fromCents(e.amount),
+          })),
+          source: f.source,
+          recordedBy: f.approverId,
+        }
+      : null;
+  };
+  return {
+    ...preview,
+    previousYear,
+    stated: {
+      openingRecordable: !prev,
+      opening: await shown('opening'),
+      otherAssets: await shown('otherAssets'),
+      acquisitionDebt: await shown('acquisitionDebt'),
+    },
+  };
 }
 
 const distributionInput = s.object({
