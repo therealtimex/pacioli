@@ -874,15 +874,9 @@ export async function postedDistributions(
  * distribution as it is now (DISTRIBUTION_STALE, W6).
  */
 export async function assertDistributionPostable(doc: Doc): Promise<void> {
-  if (doc.schemaName !== ModelNameEnum.JournalEntry) return;
-  const fiscalYear = distributionYearOf(doc);
-  if (!fiscalYear) return;
-  const fyo = doc.fyo;
-  const date = day(doc.date);
-  if (!date || (await organizationTypeOn(fyo, date)) !== COOPERATIVE) return;
-  const stale = await distributionStaleness(doc, fiscalYear);
+  const stale = await distributionStaleAtPosting(doc);
   if (!stale) return;
-  const { kind, why } = stale;
+  const { kind, why, fiscalYear } = stale;
   // Only a recomputed-differently draft can be fixed by drafting again;
   // a posted year or a year that now refuses can't be drafted at all.
   const message =
@@ -898,11 +892,41 @@ export async function assertDistributionPostable(doc: Doc): Promise<void> {
   });
 }
 
+/**
+ * task d113: why, as facts, so a page words it in its own language.
+ * Amounts are decimal strings in the company's currency.
+ */
+export type DistributionStaleFact =
+  | { what: 'posted'; entries: string[] }
+  | { what: 'refused'; code: string; loss?: string }
+  | { what: 'income'; now: string; was: string }
+  | { what: 'fund' | 'member'; name: string; now: string; was: string }
+  | { what: 'rows'; accounts: string[] };
+
+/**
+ * task d113: what assertDistributionPostable would refuse a draft for, or
+ * null (not a cooperative's distribution entry, or still right); the
+ * Approvals page reads it before posting.
+ */
+export async function distributionStaleAtPosting(
+  doc: Doc
+): Promise<(DistributionStaleness & { fiscalYear: string }) | null> {
+  if (doc.schemaName !== ModelNameEnum.JournalEntry) return null;
+  const fiscalYear = distributionYearOf(doc);
+  if (!fiscalYear) return null;
+  const date = day(doc.date);
+  if (!date || (await organizationTypeOn(doc.fyo, date)) !== COOPERATIVE)
+    return null;
+  const stale = await distributionStaleness(doc, fiscalYear);
+  return stale ? { ...stale, fiscalYear } : null;
+}
+
 export type DistributionStaleness = {
   /** posted: the year's distribution is already posted; refused: the
    * year now refuses a distribution; changed: it recomputes differently. */
   kind: 'posted' | 'refused' | 'changed';
   why: string;
+  fact: DistributionStaleFact;
 };
 
 /** Why the entry isn't the distribution as it is now, or null. */
@@ -921,21 +945,29 @@ export async function distributionStaleness(
       why: `${fiscalYear}'s distribution is already posted (${posted.join(
         ', '
       )})`,
+      fact: { what: 'posted', entries: posted },
     };
   let now: IncomeDistribution;
   try {
     now = await incomeDistribution(fyo, fiscalYear);
   } catch (e) {
     if (!(e instanceof DistributionError)) throw e;
+    const loss = (e.more as Record<string, unknown> | undefined)?.loss;
     return {
       kind: 'refused',
       why: e.message.replace(/ Nothing was drafted\.$/, ''),
+      fact: {
+        what: 'refused',
+        code: e.code,
+        ...(typeof loss === 'string' ? { loss } : {}),
+      },
     };
   }
-  const changed = (why: string): DistributionStaleness => ({
-    kind: 'changed',
-    why,
-  });
+  const changed = (
+    why: string,
+    fact: DistributionStaleFact
+  ): DistributionStaleness => ({ kind: 'changed', why, fact });
+  const dstr = (u: bigint) => unitsToString(u, dec);
   const retained = now.accounts.retained;
   const payable = await payableToMembersAccountOf(fyo);
   const fundAccounts = new Map(now.funds.map((f) => [f.account, f]));
@@ -958,13 +990,15 @@ export async function distributionStaleness(
     return changed(
       `the year's income after tax is now ${fmt(now.incomeAfterTax)}, not ${fmt(
         debit
-      )}`
+      )}`,
+      { what: 'income', now: dstr(now.incomeAfterTax), was: dstr(debit) }
     );
   for (const f of now.funds) {
     const got = fundGot.get(f.account) ?? 0n;
     if (got !== f.amount)
       return changed(
-        `${f.name}'s share is now ${fmt(f.amount)}, not ${fmt(got)}`
+        `${f.name}'s share is now ${fmt(f.amount)}, not ${fmt(got)}`,
+        { what: 'fund', name: f.name, now: dstr(f.amount), was: dstr(got) }
       );
   }
   const parties = new Set([
@@ -975,13 +1009,19 @@ export async function distributionStaleness(
     const want = now.members.find((m) => m.party === p)?.total ?? 0n;
     const got = memberGot.get(p) ?? 0n;
     if (want !== got)
-      return changed(`${p}'s share is now ${fmt(want)}, not ${fmt(got)}`);
+      return changed(`${p}'s share is now ${fmt(want)}, not ${fmt(got)}`, {
+        what: 'member',
+        name: p,
+        now: dstr(want),
+        was: dstr(got),
+      });
   }
   if (other.length)
     return changed(
       `the entry has rows that aren't the distribution's (${[
         ...new Set(other),
-      ].join(', ')})`
+      ].join(', ')})`,
+      { what: 'rows', accounts: [...new Set(other)] }
     );
   return null;
 }

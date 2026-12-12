@@ -1,0 +1,135 @@
+/**
+ * task d113 (issue 113 C7 part 2; plan team/task/d113/plan.md): what the
+ * owner's Income distribution page reads, `GET
+ * /api/view/income-distribution?year`. Read only.
+ *
+ * - `distribution`: get_income_distribution's answer for the fiscal year,
+ *   or null when the year refuses (`refusal`: its code, words and, for a
+ *   loss, the loss), e.g. DISTRIBUTION_LOSS.
+ * - `entries`: the year's distribution entries (reference "Income
+ *   distribution {year}", not cancelled), each with its open approval and
+ *   `stale`: why posting would refuse a draft (DISTRIBUTION_STALE), or for
+ *   a posted one what has changed in the books since (kind `changed`
+ *   only). As facts, to word in the page's language.
+ * - `years`: the company's fiscal years from its stated year to today's,
+ *   latest first; `fiscalYear` defaults to the latest that has ended.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { companyToday } from 'models/companyTimeZone';
+import {
+  DISTRIBUTION_PREVIEW_NOTE,
+  DistributionError,
+  distributionReference,
+  distributionStaleness,
+  distributionYear,
+  incomeDistribution,
+} from 'models/cooperative/distribution';
+import { fiscalYearOf, statedFiscalYear } from 'models/fiscalYear';
+import { calendarDateString } from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+import { listApprovalRecords } from './approvals';
+import { companyCurrency } from './helpers';
+import { distributionView } from './tools/incomeDistribution';
+import type {
+  DistributionEntryView,
+  IncomeDistributionPageView,
+} from './viewTypes';
+
+/** At most this many years in the picker. */
+const YEARS_SHOWN = 10;
+
+export type DistributionEntry = DistributionEntryView;
+export type IncomeDistributionPage = IncomeDistributionPageView;
+
+/** The fiscal years by the calendar year each starts in, latest first. */
+async function fiscalYears(fyo: Fyo, today: string) {
+  const current = await fiscalYearOf(fyo, today);
+  const stated = await statedFiscalYear(fyo);
+  const first = Number((stated?.start ?? current.start).slice(0, 4));
+  const last = Number(current.start.slice(0, 4));
+  const years: string[] = [];
+  for (let y = last; y >= first && years.length < YEARS_SHOWN; y--)
+    years.push(String(y));
+  // The latest year that has ended (the one before today's); today's in a
+  // company's first year.
+  return { years, def: years[1] ?? years[0] };
+}
+
+async function entriesOf(
+  fyo: Fyo,
+  fiscalYear: string
+): Promise<DistributionEntry[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: {
+      referenceNumber: distributionReference(fiscalYear),
+      cancelled: false,
+    },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  const out: DistributionEntry[] = [];
+  for (const { name } of rows) {
+    const doc = (await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name)) as Doc;
+    const posted = !!doc.submitted;
+    let stale = await distributionStaleness(doc, fiscalYear);
+    // A posted entry: only what has changed in the books since matters.
+    if (posted && stale?.kind !== 'changed') stale = null;
+    let approval: DistributionEntry['approval'] = null;
+    if (!posted) {
+      const open = (
+        await listApprovalRecords(fyo, {
+          schemaName: ModelNameEnum.JournalEntry,
+          name,
+          action: 'submit',
+        })
+      ).find((a) => a.status === 'pending' || a.status === 'approved');
+      if (open) approval = { id: open.id, status: open.status };
+    }
+    out.push({
+      name,
+      date: calendarDateString(doc.date) ?? '',
+      status: posted ? 'posted' : 'draft',
+      approval,
+      stale,
+    });
+  }
+  return out;
+}
+
+export async function incomeDistributionPage(
+  fyo: Fyo,
+  year?: string
+): Promise<IncomeDistributionPage> {
+  const today = await companyToday(fyo);
+  const { years, def } = await fiscalYears(fyo, today);
+  const fiscalYear = year ?? def;
+  const { fromDate, toDate } = await distributionYear(fyo, fiscalYear);
+  let distribution: IncomeDistributionPage['distribution'] = null;
+  let refusal: IncomeDistributionPage['refusal'] = null;
+  try {
+    distribution = distributionView(
+      await incomeDistribution(fyo, fiscalYear)
+    ) as IncomeDistributionPage['distribution'];
+  } catch (e) {
+    if (!(e instanceof DistributionError)) throw e;
+    const loss = (e.more as Record<string, unknown> | undefined)?.loss;
+    refusal = {
+      code: e.code,
+      message: e.message.replace(/ Nothing was drafted\.$/, ''),
+      ...(typeof loss === 'string' ? { loss } : {}),
+    };
+  }
+  return {
+    fiscalYear,
+    fromDate,
+    toDate,
+    years: years.includes(fiscalYear) ? years : [fiscalYear, ...years],
+    currency: companyCurrency(fyo),
+    note: DISTRIBUTION_PREVIEW_NOTE,
+    distribution,
+    refusal,
+    entries: await entriesOf(fyo, fiscalYear),
+  };
+}

@@ -116,6 +116,12 @@ import {
   vnCloseDrafts,
 } from 'models/closing/yearEnd';
 import type { ClosingStale } from 'models/closing/yearEnd';
+import {
+  distributionStaleAtPosting,
+  DistributionStaleness,
+} from 'models/cooperative/distribution';
+
+type DistributionStaleView = DistributionStaleness & { fiscalYear: string };
 import { restrictionReleaseFacts } from './restrictionRelease';
 import { fundTransferFacts } from 'models/fund/reserve';
 import type { FundTransfer } from 'models/fund/reserve';
@@ -1167,6 +1173,10 @@ export async function describeApproval(
   // core r125 (#118): a year-end close posting would refuse as stale
   // (r124's per-account check, or the partnership's split); same reach.
   let closingStale: ClosingStale | null = null;
+  // task d113 (issue 113 C7): a cooperative's income distribution draft
+  // posting would refuse (DISTRIBUTION_STALE); same reach as closingStale.
+  // Shown only: the decision is unchanged.
+  let distributionStale: DistributionStaleView | null = null;
   // core2 r169 (#90 P5): what a release does, for its card (the page only).
   let restrictionRelease: RestrictionReleaseFacts | null = null;
   // #104 P2 (core-dev-2): a transfer between an association's funds, for
@@ -1220,6 +1230,8 @@ export async function describeApproval(
       drift = await pricingDriftFacts(fyo, doc);
     if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
       closingStale = await closeUnitStaleness(fyo, doc, a.status);
+    if (checkClosing && open && a.schemaName === ModelNameEnum.JournalEntry)
+      distributionStale = await distributionStaleAtPosting(doc);
     if (checkPosting && open && a.schemaName === ModelNameEnum.JournalEntry)
       restrictionRelease = await restrictionReleaseFacts(fyo, doc);
     if (a.schemaName === ModelNameEnum.JournalEntry)
@@ -1250,7 +1262,11 @@ export async function describeApproval(
     effectiveStatus = 'unused';
   } else if (
     (a.status === 'approved' || a.status === 'pending') &&
-    (!current || postsDifferently || drift.length || closingStale)
+    (!current ||
+      postsDifferently ||
+      drift.length ||
+      closingStale ||
+      distributionStale)
   ) {
     effectiveStatus = 'stale';
   } else if (a.status === 'approved' && uncheckable(signatureCheck)) {
@@ -1325,6 +1341,8 @@ export async function describeApproval(
       : {}),
     // core r125 (#118): why posting would refuse this close; only then.
     ...(closingStale ? { closingStale } : {}),
+    // task d113: why posting would refuse this distribution; only then.
+    ...(distributionStale ? { distributionStale } : {}),
     ...(restrictionRelease ? { restrictionRelease } : {}),
     ...(fundTransfer ? { fundTransfer } : {}),
     ...(vatWrongSide ? { vatWrongSide } : {}),
