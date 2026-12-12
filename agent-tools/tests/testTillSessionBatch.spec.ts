@@ -28,7 +28,7 @@ import Observable from 'fyo/utils/observable';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { postUiBatch } from '../approverPost';
 import {
   batchSignatureValid,
@@ -384,12 +384,12 @@ async function paymentFor(
     });
     // R: 1 of the earlier sale back (27,000), its shipment back, refunded.
     const e = await fyo.doc.getDoc('SalesInvoice', n.earlier);
-    const ret = (await (e as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (e as Any).getReturnDoc())) as Doc;
     await ret.set('date', day('2026-11-30'));
     await (ret.items as Doc[])[0].set('quantity', -1);
     await attach(ret, s);
     const eShp = await fyo.doc.getDoc('Shipment', n.earlierShipment);
-    const shpBack = (await (eShp as Any).getReturnDoc()) as Doc;
+    const shpBack = (withReturnReason(await (eShp as Any).getReturnDoc())) as Doc;
     await shpBack.set('date', day('2026-11-30'));
     await (shpBack.items as Doc[])[0].set('quantity', -1);
     await attach(shpBack, s);
@@ -2308,7 +2308,7 @@ async function paymentFor(
     session: string
   ) => {
     const inv = await fyo.doc.getDoc('SalesInvoice', invoice);
-    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (inv as Any).getReturnDoc())) as Doc;
     await ret.set('date', day(toCalendarDate(new Date())!));
     await (ret.items as Doc[])[0].set('quantity', -quantity);
     return attach(ret, session);
@@ -2501,7 +2501,7 @@ async function paymentFor(
   test('F: an ordinary batch (no till) with a draft return and its refund: nothing is projected at request; it posts as posting applies the return', async (t) => {
     const p4 = await partlyPaid();
     const inv = await fyo.doc.getDoc('SalesInvoice', p4);
-    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (inv as Any).getReturnDoc())) as Doc;
     await ret.set('date', day('2026-11-21'));
     await (ret.items as Doc[])[0].set('quantity', -2);
     await ret.sync();

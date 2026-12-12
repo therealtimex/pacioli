@@ -16,7 +16,7 @@ import {
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import test, { Test } from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { setupVietnam } from 'tests/vietnam';
 import { parseCalendarDate } from 'utils/dates';
 
@@ -409,6 +409,7 @@ test('partial payments on: a later payment and a return re-sync the invoice', as
   const ret = (await (
     (await fyo.doc.getDoc(SI, d.name!, { skipDocumentCache: true })) as Invoice
   ).getReturnDoc()) as Invoice;
+  withReturnReason(ret);
   await ret.runFormulas();
   await ret.sync();
   await ret.submit();
@@ -438,6 +439,7 @@ test('partial payments on: a later payment and a return re-sync the invoice', as
       skipDocumentCache: true,
     })) as Invoice
   ).getReturnDoc()) as Invoice;
+  withReturnReason(ret2);
   await ret2.runFormulas();
   await ret2.sync();
   await ret2.submit();
@@ -543,7 +545,7 @@ test('refused: account, party, side, invoice state, return, currency, incomplete
   const gone = await invoice(SI, P, 1000000, '2026-03-13');
   await gone.cancel();
   const returned = await invoice(SI, P, 1000000, '2026-03-13');
-  const ret = (await returned.getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await returned.getReturnDoc())) as Invoice;
   await ret.runFormulas();
   await ret.sync();
   await ret.submit();

@@ -65,7 +65,7 @@ import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -162,7 +162,7 @@ async function note(
   keep: number[],
   edit?: (rows: Doc[]) => Promise<void>
 ) {
-  const n = (await (inv as Any).getReturnDoc()) as Doc;
+  const n = (withReturnReason(await (inv as Any).getReturnDoc())) as Doc;
   n.date = day('05-10');
   const rows = n.items as Doc[];
   for (let i = rows.length - 1; i >= 0; i--) {
@@ -422,7 +422,7 @@ test("a goods return against a shipment whose line's centre was disabled since: 
   const centre = await fyo.doc.getDoc(ModelNameEnum.CostCenter, RETIRED);
   await centre.setAndSync('disabled', true);
   try {
-    const back = (await (shp as Any).getReturnDoc()) as Doc;
+    const back = (withReturnReason(await (shp as Any).getReturnDoc())) as Doc;
     back.date = day('05-06');
     const r = await refusal(async () => {
       await back.sync();
@@ -586,13 +586,13 @@ test('a second goods return against a shipment: each line what it has left, on i
   });
   await shp.sync();
   await shp.submit();
-  const first = (await (shp as Any).getReturnDoc()) as Doc;
+  const first = (withReturnReason(await (shp as Any).getReturnDoc())) as Doc;
   first.date = day('05-17');
   await first.remove('items', 1);
   await (first.items as Doc[])[0].set('quantity', -1);
   await first.sync();
   await first.submit();
-  const second = (await (shp as Any).getReturnDoc()) as Doc;
+  const second = (withReturnReason(await (shp as Any).getReturnDoc())) as Doc;
   t.deepEqual(
     linesOf(second),
     [
@@ -694,7 +694,7 @@ test(`a hand return of ${NORTH}'s unit, then a credit note for ${SOUTH}'s: its g
   ]);
   const s = await shipmentFrom(inv.name!, '2026-05-20');
   await s.submit();
-  const hand = (await (s as Any).getReturnDoc()) as Doc;
+  const hand = (withReturnReason(await (s as Any).getReturnDoc())) as Doc;
   hand.date = day('05-21');
   await hand.remove('items', 1);
   await hand.sync();
@@ -889,7 +889,7 @@ for (const variant of ['same', 'shipmentOwn'] as const) {
     await shp.submit();
     const centres = [RETIRED, SOUTH];
     try {
-      const n = (await (inv as Any).getReturnDoc()) as Doc;
+      const n = (withReturnReason(await (inv as Any).getReturnDoc())) as Doc;
       n.date = day('05-09');
       t.equal(
         (n.items as Any[])[0].costCenter ?? null,
@@ -972,7 +972,7 @@ test(`core-dev-2's core2 r82 probe a: a note on both centres; its goods return o
     ],
     'all shipped'
   );
-  const n = (await (inv as Any).getReturnDoc()) as Doc;
+  const n = (withReturnReason(await (inv as Any).getReturnDoc())) as Doc;
   n.date = day('05-21');
   await (n.items as Doc[])[0].set('quantity', -1);
   await n.runFormulas();
@@ -1086,7 +1086,7 @@ test("core-dev-2's core2 r82 probe b: no centres, 2 + 1 of one item at two rates
     ],
     'all shipped'
   );
-  const back = (await (s as Any).getReturnDoc()) as Doc;
+  const back = (withReturnReason(await (s as Any).getReturnDoc())) as Doc;
   back.date = day('05-24');
   await back.sync();
   await back.submit();

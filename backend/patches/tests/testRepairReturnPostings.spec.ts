@@ -32,6 +32,7 @@ import {
 import {
   allowAllPostingGateForTests,
   getTestSetupWizardOptions,
+  withReturnReason,
 } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { Doc } from 'fyo/model/doc';
@@ -738,7 +739,7 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     doc: Doc & { getReturnDoc(): Promise<Doc> },
     day: string
   ) => {
-    const ret = await doc.getReturnDoc();
+    const ret = withReturnReason(await doc.getReturnDoc());
     ret.date = parseCalendarDate(day);
     await ret.sync();
     await ret.submit();
@@ -762,7 +763,7 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
 
   let over = '';
   try {
-    const draft = await prec.getReturnDoc();
+    const draft = withReturnReason(await prec.getReturnDoc());
     draft.date = parseCalendarDate('2026-06-17');
     await (draft.items as Doc[])[0].set('quantity', -3);
     await draft.sync();
@@ -878,7 +879,7 @@ test('repair: a repaired note that still posts to Round Off is recorded', async 
   }) as Doc & { getReturnDoc(): Promise<Doc> };
   await si.sync();
   await si.submit();
-  const note = await si.getReturnDoc();
+  const note = withReturnReason(await si.getReturnDoc());
   note.date = parseCalendarDate('2026-06-16');
   await note.sync();
   await note.submit();

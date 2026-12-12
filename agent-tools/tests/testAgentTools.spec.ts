@@ -881,6 +881,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
     account: 'Debtors',
     date: '2026-10-26',
     returnAgainst: inv.name,
+    returnReason: 'Goods returned (test)',
     items: [{ item: 'Agent Widget', quantity: -1, rate: fyo.pesa('333.33'), tax: 'GST-12' }],
   });
   await extra.sync();

@@ -15,7 +15,7 @@ import { ModelNameEnum } from 'models/types';
 import { getMoneyMaker, Money } from 'pesa';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import {
   getCurrencyMinorUnit,
   isWholeMinorUnits,
@@ -207,7 +207,7 @@ class Ctx {
   }
 
   async returnOf(invoice: Invoice): Promise<Invoice> {
-    const ret = (await invoice.getReturnDoc()) as Invoice;
+    const ret = (withReturnReason(await invoice.getReturnDoc())) as Invoice;
     await ret.runFormulas();
     await ret.sync();
     await ret.submit();

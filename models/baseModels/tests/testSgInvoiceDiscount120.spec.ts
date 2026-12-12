@@ -23,7 +23,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { toAgentToolError } from 'agent-tools/errors';
 
@@ -331,7 +331,7 @@ test('a submitted invoice and its completing return are not checked; a partial r
   await stored.sync();
   t.pass('the submitted invoice syncs again: not checked');
 
-  const partial = (await stored.getReturnDoc())!;
+  const partial = (withReturnReason(await stored.getReturnDoc()))!;
   partial.items![0].quantity = -1;
   await refused(
     t,
@@ -349,7 +349,7 @@ test('a submitted invoice and its completing return are not checked; a partial r
     );
   }
 
-  const full = (await stored.getReturnDoc())!;
+  const full = (withReturnReason(await stored.getReturnDoc()))!;
   await save(full);
   await full.submit();
   t.ok(full.submitted, 'the return of both completes the invoice: saved');

@@ -24,7 +24,7 @@
  */
 import { createHash } from 'crypto';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, TEST_RETURN_REASON } from 'tests/helpers';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
 import * as block from 'models/einvoice/einvoiceBlock';
@@ -210,6 +210,11 @@ const view = async (id: string) => {
 test("e-invoicing off: a credit note's approval byte for byte as before 6a", async (t) => {
   offOriginal = await posted('2026-03-20');
   const cn = await creditNote(offOriginal, '2026-03-25');
+  // task rsn: a new note now states its reason, which is signed (so the
+  // record below would move). Cleared here, the note is one stored before
+  // the reason was asked for: its approval stays byte for byte as before.
+  await fyo.db.update(SI, { name: cn, returnReason: null });
+  fyo.doc.removeFromCache(SI, cn);
   const out: Record<string, unknown> = { cn };
   const ask = await run('request_approval', { schemaName: SI, name: cn });
   out.pending = await view(ask.approval.id);
@@ -269,6 +274,7 @@ test('A: no block, and why: each of the reasons before the original', async (t) 
     party: PARTY,
     date: '2026-04-02',
     returnAgainst: offB,
+    returnReason: TEST_RETURN_REASON,
     tillSession: 'TILL-SYNTH-1',
   });
   t.deepEqual(
@@ -280,6 +286,7 @@ test('A: no block, and why: each of the reasons before the original', async (t) 
     party: PARTY,
     date: '2026-04-02',
     returnAgainst: offB,
+    returnReason: TEST_RETURN_REASON,
     invoiceSeries: '1C26TXX',
     invoiceNumber: '0000042',
   });
@@ -603,6 +610,7 @@ test('A: outside Vietnam, or e-invoicing off: no block', async (t) => {
           party: PARTY,
           date: '2026-04-14',
           returnAgainst: o1,
+          returnReason: TEST_RETURN_REASON,
         });
   t.equal(
     (await B.adjustingEInvoiceOf(fyo, doc)).issues,

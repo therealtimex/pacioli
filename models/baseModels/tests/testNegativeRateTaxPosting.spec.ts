@@ -10,7 +10,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-06-15');
@@ -116,7 +116,7 @@ for (const [schemaName, account, expected, note] of [
       [...expected].sort(),
       'the rebate on the other side as a magnitude (was Cr -10 on a sale)'
     );
-    const cn = (await inv.getReturnDoc())!;
+    const cn = (withReturnReason(await inv.getReturnDoc()))!;
     cn.date = DATE;
     await cn.runFormulas();
     await cn.sync();

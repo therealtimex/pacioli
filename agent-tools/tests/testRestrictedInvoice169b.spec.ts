@@ -26,7 +26,7 @@ import { postingContent } from 'models/posting/postingContent';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
@@ -877,7 +877,7 @@ test("the lead's 300 / 100-left split: a 300 return refused with the way out; fo
     e.message
   );
   // The way out: 1 × 100 naming it, 2 × 100 on a line without one.
-  const note = (await ((await getDoc(SI, g)) as Any).getReturnDoc()) as Any;
+  const note = withReturnReason(await ((await getDoc(SI, g)) as Any).getReturnDoc()) as Any;
   await note.set('date', '2026-07-10');
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.append('items', {

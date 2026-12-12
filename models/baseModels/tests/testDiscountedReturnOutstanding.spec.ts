@@ -11,7 +11,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-06-15');
@@ -52,7 +52,7 @@ async function draft(schemaName: Kind, extra: Record<string, unknown>) {
 }
 
 async function credit(inv: Invoice, quantity?: number) {
-  const note = (await inv.getReturnDoc())!;
+  const note = (withReturnReason(await inv.getReturnDoc()))!;
   if (quantity !== undefined) {
     await note.items![0].set('quantity', -quantity);
   }

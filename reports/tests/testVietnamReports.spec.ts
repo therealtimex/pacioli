@@ -16,7 +16,7 @@ import {
 } from 'reports/vn/trialBalanceTT133';
 import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { setupVietnam } from 'tests/vietnam';
 import { parseCalendarDate } from 'utils/dates';
 
@@ -176,7 +176,7 @@ test('setup: a VN company with January opening activity and February business', 
     ],
     { invoiceSeries: '1C26TMT', invoiceNumber: '00000007' }
   );
-  const ret = (await january.getReturnDoc())!;
+  const ret = (withReturnReason(await january.getReturnDoc()))!;
   ret.date = parseCalendarDate('2026-02-15');
   ret.items![0].quantity = -1;
   await ret.runFormulas();
