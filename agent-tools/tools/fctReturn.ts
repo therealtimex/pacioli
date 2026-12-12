@@ -44,6 +44,18 @@
  * The base is the payable settled (payments and withholdings) for a price
  * that includes the taxes, and the money paid, grossed up, for one that
  * excludes them.
+ *
+ * #111 P4 (task p111): a party's stored defaults (`foreignContractor` and
+ * its fct* fields on the Vietnamese Party, models/regionalModels/vn/
+ * fctParty.ts). Every party with `foreignContractor` on is in the return
+ * even when `contractors` leaves it out, and a default the call leaves out
+ * is read from the party; a value given in the call wins. A document that
+ * settles one contractor's foreign-currency payable (its payable rows carry
+ * a foreign amount) adds back its exchange difference (Dr the exchange loss
+ * account, less Cr the exchange gain account, AccountingSettings): the core
+ * posts the payable at the invoice's book value, while the tax was
+ * withheld on the đồng at the payment's rate (create_draft_payment's
+ * voucher, ../fct/fctVoucher.ts). VND documents are unchanged.
  */
 import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import {
@@ -60,11 +72,16 @@ import { accountKinds, taxMoney as money } from './taxLedger';
 import { vatPeriod } from './taxPeriod';
 import { companyCurrency } from '../helpers';
 import { ledgerDateToISO } from '../money';
+import {
+  fctDefaultsOf,
+  FCT_PARTY_FIELDS,
+  hasFctFields,
+} from 'models/regionalModels/vn/fctParty';
 
 export const FCT_RETURN_FORM_FROM = '2026-07-01';
 
 /** A dated rate: `from` the first day it applies. */
-interface Rate {
+export interface Rate {
   from: string;
   percent: number;
   source: string;
@@ -184,7 +201,7 @@ export const FCT_CIT_RATES: Record<string, Rate[]> = {
   ),
 };
 
-const rateOn = (table: Rate[], date: string) => {
+export const rateOn = (table: Rate[], date: string) => {
   let found: Rate | undefined;
   for (const r of table) if (r.from <= date) found = r;
   return found;
@@ -233,12 +250,14 @@ const input = s.object({
     description:
       'The month declared, "YYYY-MM" (the form’s [01b]; a contractor paid once in the month reads its one payment row as [01a]). From 2026-07.',
   }),
-  contractors: s.array(contractorSpec, {
-    min: 1,
-    max: 200,
-    description:
-      'The foreign contractors the company withholds for, with what the books can’t decide.',
-  }),
+  contractors: s.optional(
+    s.array(contractorSpec, {
+      min: 0,
+      max: 200,
+      description:
+        'The foreign contractors the company withholds for, with what the books can’t decide. Optional (#111 P4): every party marked as a foreign contractor is included with its stored defaults; a value given here wins over the stored one.',
+    })
+  ),
   vatAccount: s.optional(
     s.string({
       max: 40,
@@ -254,7 +273,7 @@ const input = s.object({
   ),
 });
 type Args = InferShape<typeof input.shape>;
-type Contractor = Args['contractors'][number];
+type Contractor = NonNullable<Args['contractors']>[number];
 const DECIDED = [
   'vatGroup',
   'citLine',
@@ -263,13 +282,21 @@ const DECIDED = [
 ] as const;
 
 const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
+/** #111 P4: the Party form's labels (Product/UX R1). */
+const FIELD_WORDS: Record<typeof DECIDED[number], string> = {
+  vatGroup: 'VAT rate',
+  citLine: 'CIT rate',
+  priceIncludesTax: 'contract price',
+  treatyCitReliefPercent: 'treaty relief',
+};
+const CALL_NOTE = 'As given in this request.';
 /** A percent as parts per million (0.1% → 1,000). */
 const ppm = (percent: number) => BigInt(Math.round(percent * 10_000));
 /** v × percent, to whole đồng, half away from zero. */
-const pct = (v: Units, percent: number) =>
+export const pct = (v: Units, percent: number) =>
   roundHalfAwayFromZero((v * ppm(percent)) / 1_000_000n);
 /** v / (1 − percent), to whole đồng, half away from zero. */
-const grossUp = (v: Units, percent: number) =>
+export const grossUp = (v: Units, percent: number) =>
   roundHalfAwayFromZero((v * 1_000_000n) / ppm(100 - percent));
 const WHOLE_DONG = parseUnits('1')!;
 /** Down to whole đồng (a share of a shared entry; v2). */
@@ -280,6 +307,8 @@ interface Ale {
   party: string | null;
   debit: unknown;
   credit: unknown;
+  foreignDebit?: unknown;
+  foreignCredit?: unknown;
   referenceType: string;
   referenceName: string;
   date: unknown;
@@ -326,7 +355,8 @@ export const getFctReturnTool: ReadTool = {
     // The contractors, as named.
     const issues: FieldIssue[] = [];
     const named = new Map<string, Contractor>();
-    for (const [i, c] of args.contractors.entries()) {
+    const given = args.contractors ?? [];
+    for (const [i, c] of given.entries()) {
       if (named.has(c.party)) {
         issues.push({
           field: `contractors[${i}].party`,
@@ -344,6 +374,59 @@ export const getFctReturnTool: ReadTool = {
       named.set(c.party, c);
     }
     if (issues.length) throw validationError(issues);
+    // #111 P4: the parties' stored defaults; the call's values win.
+    const defaultsFrom = new Map<string, 'call' | 'party' | 'both'>();
+    // Product/UX R5: where a row's values came from, in words.
+    const defaultsNote = new Map<string, string>();
+    if (hasFctFields(fyo)) {
+      const stored = (await fyo.db.getAllRaw('Party', {
+        fields: ['name', ...FCT_PARTY_FIELDS],
+      })) as Record<string, unknown>[];
+      for (const row of stored) {
+        const party = row.name as string;
+        const d = fctDefaultsOf(row);
+        const c = named.get(party);
+        // Only a party marked as a foreign contractor has defaults.
+        if (!d.foreignContractor) continue;
+        const fromParty: Partial<Contractor> = {
+          ...(d.vatGroup && FCT_VAT_RATES[d.vatGroup]
+            ? { vatGroup: d.vatGroup }
+            : {}),
+          ...(d.citLine && FCT_CIT_RATES[d.citLine]
+            ? { citLine: d.citLine }
+            : {}),
+          ...(d.priceIncludesTax !== null
+            ? { priceIncludesTax: d.priceIncludesTax }
+            : {}),
+          treatyCitReliefPercent: d.treatyCitReliefPercent,
+        };
+        const merged = { party, ...fromParty } as Contractor;
+        if (c)
+          for (const k of DECIDED)
+            if (c[k] !== undefined)
+              (merged as Record<string, unknown>)[k] = c[k];
+        const usedParty = DECIDED.some(
+          (k) => (!c || c[k] === undefined) && fromParty[k] !== undefined
+        );
+        const usedCall = !!c && DECIDED.some((k) => c[k] !== undefined);
+        defaultsFrom.set(
+          party,
+          usedParty && usedCall ? 'both' : usedParty ? 'party' : 'call'
+        );
+        const fromCall = c ? DECIDED.filter((k) => c[k] !== undefined) : [];
+        defaultsNote.set(
+          party,
+          usedParty && usedCall
+            ? `Set on the party; ${fromCall
+                .map((k) => FIELD_WORDS[k])
+                .join(', ')} as given in this request.`
+            : usedParty
+            ? 'Set on the party.'
+            : CALL_NOTE
+        );
+        named.set(party, merged);
+      }
+    }
 
     // The accounts.
     const accounts = (await fyo.db.getAllRaw('Account', {
@@ -385,6 +468,11 @@ export const getFctReturnTool: ReadTool = {
     );
     const citExpense = byCode('821', true);
     const kinds = await accountKinds(fyo);
+    // #111 P4: the exchange difference a foreign payable's settlement posts.
+    const settings = fyo.singles.AccountingSettings;
+    const fxLoss = (settings?.exchangeLossAccount as string) || null;
+    const fxGain = (settings?.exchangeGainAccount as string) || null;
+    const fxAccounts = [fxLoss, fxGain].filter((a): a is string => !!a);
 
     // The month's ledger, by document: only the accounts read here (v2,
     // agent-dev's S3-1): the payables, bank and cash, the two tax accounts
@@ -395,6 +483,7 @@ export const getFctReturnTool: ReadTool = {
       ...vatAccounts,
       ...citAccounts,
       ...citExpense,
+      ...fxAccounts,
     ];
     const rows = (
       (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -406,6 +495,8 @@ export const getFctReturnTool: ReadTool = {
           'referenceType',
           'referenceName',
           'date',
+          'foreignDebit',
+          'foreignCredit',
         ],
         filters: { account: ['in', wanted], reverted: false } as never,
       })) as unknown as Ale[]
@@ -483,8 +574,26 @@ export const getFctReturnTool: ReadTool = {
           ),
         }))
         .filter((x) => x.settled > ZERO);
-      const totalSettled = settledBy.reduce((a, x) => a + x.settled, ZERO);
       const shared = settledBy.length > 1;
+      // #111 P4: one contractor's foreign payable, settled at the payment's
+      // rate: its book value plus the exchange difference posted with it.
+      const foreignPayable = doc.rows.some(
+        (r) =>
+          payables.has(r.account) &&
+          r.party &&
+          (u(r.foreignDebit) !== ZERO || u(r.foreignCredit) !== ZERO)
+      );
+      if (!shared && settledBy.length && foreignPayable) {
+        // One account for both (the settings allow it): its net debit, once
+        // (verifier v1 S3-1).
+        const fx =
+          fxLoss && fxLoss === fxGain
+            ? sum((r) => r.account === fxLoss, 'debit')
+            : sum((r) => r.account === fxLoss, 'debit') -
+              sum((r) => r.account === fxGain, 'credit');
+        settledBy[0].settled += fx;
+      }
+      const totalSettled = settledBy.reduce((a, x) => a + x.settled, ZERO);
       const given = { money: ZERO, vat: ZERO, cit: ZERO };
       const shareOf = (
         x: Units,
@@ -573,6 +682,8 @@ export const getFctReturnTool: ReadTool = {
         undecided.push({
           party: c.party,
           movement,
+          defaultsFrom: defaultsFrom.get(c.party) ?? 'call',
+          defaultsNote: defaultsNote.get(c.party) ?? CALL_NOTE,
           missing,
           paid: money(s0.paid),
           payments: s0.payments,
@@ -608,6 +719,8 @@ export const getFctReturnTool: ReadTool = {
       contractors.push({
         party: c.party,
         movement,
+        defaultsFrom: defaultsFrom.get(c.party) ?? 'call',
+        defaultsNote: defaultsNote.get(c.party) ?? CALL_NOTE,
         vatGroup: c.vatGroup,
         citLine: c.citLine,
         priceIncludesTax: c.priceIncludesTax,
