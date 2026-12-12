@@ -60,7 +60,9 @@ const props = withDefaults(
   }
 );
 
-const view = computed(() => documentView(props.snapshot, session.company?.currency ?? null));
+const view = computed(() =>
+  documentView(props.snapshot, session.company?.currency ?? null, session.lang)
+);
 /**
  * The fields shown. Lead r129 (S3.3): an invoice's outstanding amount is
  * in the company currency (the core sets it from baseGrandTotal), so it is

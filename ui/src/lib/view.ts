@@ -1188,9 +1188,22 @@ function foreign(rate: unknown) {
   );
 }
 
+/**
+ * Task en1: a journal entry's remark for a page in `lang`: Pacioli's English
+ * copy (remarkEn) on an en page when the entry has one, else the stored
+ * remark, in the company's language.
+ */
+export function remarkFor(
+  c: Record<string, unknown>,
+  lang: string | undefined
+): string | null {
+  return (lang === 'en' ? str(c.remarkEn) : null) ?? str(c.userRemark);
+}
+
 export function documentView(
   snapshot: Snapshot | undefined,
-  companyCurrency: string | null
+  companyCurrency: string | null,
+  lang?: string
 ): DocumentView {
   const cancel = isCancelSnapshot(snapshot);
   const c = contentOf(snapshot);
@@ -1221,7 +1234,7 @@ export function documentView(
     field('field.entryType', c.entryType);
     field('field.referenceNumber', c.referenceNumber);
     field('field.referenceDate', c.referenceDate);
-    field('field.remark', c.userRemark);
+    field('field.remark', remarkFor(c, lang));
     field('field.revaluationBasis', c.revaluationBasis);
     for (const r of rowsOf(c.accounts)) {
       const isForeign = Boolean(r.currency);
@@ -1498,7 +1511,8 @@ export function lineParts(
  */
 export function documentSummary(
   snapshot: Snapshot | undefined,
-  companyCurrency: string | null
+  companyCurrency: string | null,
+  lang?: string
 ): DocumentSummaryLine {
   const c = contentOf(snapshot);
   const out: DocumentSummaryLine = {
@@ -1528,7 +1542,7 @@ export function documentSummary(
       const rows = rowsOf(c.accounts);
       out.needsReason = str(c.userRemark) === null;
       out.what =
-        str(c.userRemark) ??
+        remarkFor(c, lang) ??
         str(rows.find((r) => str(r.party))?.party) ??
         str(rows[0]?.account);
       out.total = unitsToString(sumUnits(rows.map((r) => r.debit)));

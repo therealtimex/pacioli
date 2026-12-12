@@ -2792,8 +2792,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Zaznacz konta kosztów finansowych (635), na których są odsetki od pożyczek. Konto obejmuje swoje subkonta.',
     'citReturn.interest.interestIncomeAccounts': 'Konta z odsetkami od lokat i udzielonych pożyczek',
     'citReturn.interest.interestIncomeAccountsHelp': 'Zaznacz konta przychodów finansowych (515), na których są odsetki od lokat i udzielonych pożyczek: odejmuje się je od kosztów odsetek. Pomiń zyski kursowe i dywidendy. Bez zaznaczenia nic nie jest odejmowane.',
-    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także straty kursowe. Jeśli część z tego to nie odsetki od pożyczek, limit poniżej liczy ich za dużo: poproś księgowego o kwotę samych odsetek.',
-    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także zyski kursowe i dywidendy. Jeśli część z tego to nie odsetki, limit poniżej odejmuje za dużo: poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont. Pacioli pomija straty kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także straty kursowe wpisane ręcznie: jeśli część z tego to nie odsetki od pożyczek, poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont. Pacioli pomija zyski kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także dywidendy i zyski kursowe wpisane ręcznie: jeśli część z tego to nie odsetki, poproś księgowego o kwotę samych odsetek.',
     'citReturn.interest.noAccountInterestAccounts': 'Plan kont nie ma konta 635, więc nie ma kosztów odsetek do ograniczenia.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'Plan kont nie ma konta 515, więc nic nie jest odejmowane od kosztów odsetek.',
     'citReturn.priorYearHelp': 'Niedopłata z rozliczenia wcześniejszego roku, ujęta na 3334 w Q1: nie wchodzi do [G2]. Zostaw puste, jeśli jej nie ma.',
@@ -2809,6 +2809,10 @@ export default language({
     'citReturn.cap.help': 'Nie dotyczy instytucji kredytowych, ubezpieczycieli ani pożyczek ODA i preferencyjnych pożyczek rządowych.',
     'citReturn.cap.prompt': 'Zaznacz powyżej konta z odsetkami od pożyczek, aby zobaczyć limit.',
     'citReturn.cap.row.profit': 'Zysk netto z działalności gospodarczej',
+    'citReturn.cap.row.interestAccountsTotal': 'Na zaznaczonych kontach 635',
+    'citReturn.cap.row.exchangeLosses': 'minus straty kursowe zaksięgowane przez Pacioli',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'Na zaznaczonych kontach 515',
+    'citReturn.cap.row.exchangeGains': 'minus zyski kursowe zaksięgowane przez Pacioli',
     'citReturn.cap.row.interestExpense': 'Koszty odsetek',
     'citReturn.cap.row.interestIncome': 'minus odsetki od lokat i udzielonych pożyczek',
     'citReturn.cap.row.netInterest': 'Koszty odsetek netto',
@@ -2820,6 +2824,10 @@ export default language({
     'citReturn.cap.over': 'Zgodnie z prawem {over} ponad limit nie podlega odliczeniu w tym roku; można je przenosić przez maksymalnie 5 lat. Formularz powyżej nadal je odlicza: gdzie wpisać tę kwotę w 03/TNDN, zdecyduje Twój księgowy.',
     'citReturn.cap.baseZero': 'Podstawa wynosi 0 lub mniej, więc limit wynosi 0. Zapytaj księgowego, jak stosuje się art. 16 ust. 3.',
     'citReturn.cap.within': 'Koszty odsetek netto w tym roku mieszczą się w limicie.',
+    'citReturn.cap.exchangeLeftOut.one': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapis) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.few': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisy) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.many': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisów) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.other': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisu) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
     'citReturn.refused.formNotVerified': 'Rok {year} jest przed 2026: jego zeznanie używa wcześniejszego wzoru, którego Pacioli nie sprawdził, więc nie ma tu dla niego 03/TNDN.',
     'citReturn.chooseYear': 'Wybierz rok od {first}',
     'citReturn.refused.calendarYearOnly': 'Rok obrotowy firmy nie zaczyna się 1 stycznia: 03/TNDN odczytuje tu tylko lata kalendarzowe.',
@@ -3708,6 +3716,49 @@ export default language({
     'print.failed': 'Nie wydrukowano: {message}',
     'print.bad':
       'Nie wydrukowano: otrzymany plik nie jest kompletnym PDF. Spróbuj ponownie.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.leadCredit':
+      'Zanim ją wyślesz: tej fakturze korygującej brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.companyAddress':
+      'Adresu firmy. Agent może go dodać; potem wydrukuj ponownie.',
+    'print.sgLacks.partyAddress':
+      'Adresu klienta ({party}). Agent może go dodać; potem wydrukuj ponownie.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.partyAddressFixed':
+      'Adresu klienta ({party}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'Adresu klienta ({party}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.uncodedPosted.one':
+      'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.few':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.many':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.other':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedDraft.one':
+      'Kodu GST w wierszu {lines}: nadaj go przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.few':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.many':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.other':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.reason':
+      'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST od ceny po rabacie. Korygowana faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',

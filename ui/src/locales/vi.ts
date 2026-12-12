@@ -2684,8 +2684,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Đánh dấu các tài khoản chi phí tài chính (635) ghi lãi tiền vay. Tài khoản bao gồm cả các tài khoản con.',
     'citReturn.interest.interestIncomeAccounts': 'Tài khoản ghi lãi tiền gửi và lãi cho vay',
     'citReturn.interest.interestIncomeAccountsHelp': 'Đánh dấu các tài khoản doanh thu hoạt động tài chính (515) ghi lãi tiền gửi và lãi cho vay: khoản này được trừ vào chi phí lãi vay. Không chọn lãi tỷ giá và cổ tức. Không đánh dấu tài khoản nào thì không trừ gì.',
-    'citReturn.interest.singleInterestAccounts': '{code} không có tài khoản con nên toàn bộ số phát sinh đều được tính, kể cả lỗ tỷ giá. Nếu một phần trong đó không phải lãi vay thì chi phí lãi vay ở phần giới hạn bên dưới đang cao hơn thực tế: hãy hỏi kế toán của bạn số lãi vay riêng.',
-    'citReturn.interest.singleInterestIncomeAccounts': '{code} không có tài khoản con nên toàn bộ số phát sinh đều được tính, kể cả lãi tỷ giá và cổ tức. Nếu một phần trong đó không phải lãi tiền gửi hay lãi cho vay thì số được trừ ở phần giới hạn bên dưới đang cao hơn thực tế: hãy hỏi kế toán của bạn số lãi này riêng.',
+    'citReturn.interest.singleInterestAccounts': '{code} không có tài khoản con. Pacioli tự loại ra phần lỗ tỷ giá do chính Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại. Mọi số phát sinh khác trên tài khoản này đều được tính, kể cả lỗ tỷ giá nhập tay: nếu một phần trong đó không phải lãi vay, hãy hỏi kế toán của bạn số lãi vay riêng.',
+    'citReturn.interest.singleInterestIncomeAccounts': '{code} không có tài khoản con. Pacioli tự loại ra phần lãi tỷ giá do chính Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại. Mọi số phát sinh khác trên tài khoản này đều được tính, kể cả cổ tức và lãi tỷ giá nhập tay: nếu một phần trong đó không phải lãi tiền gửi hay lãi cho vay, hãy hỏi kế toán của bạn số lãi này riêng.',
     'citReturn.interest.noAccountInterestAccounts': 'Hệ thống tài khoản không có tài khoản 635, nên không có chi phí lãi vay để giới hạn.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'Hệ thống tài khoản không có tài khoản 515, nên không có khoản nào được trừ vào chi phí lãi vay.',
     'citReturn.priorYearHelp': 'Số thuế quyết toán còn thiếu của năm trước, hạch toán vào 3334 trong quý 1: không tính vào [G2]. Để trống nếu không có.',
@@ -2725,6 +2725,10 @@ export default language({
     'citReturn.cap.help': 'Không áp dụng cho tổ chức tín dụng, doanh nghiệp bảo hiểm, và các khoản vay ODA, vay ưu đãi của Chính phủ.',
     'citReturn.cap.prompt': 'Đánh dấu các tài khoản ghi chi phí lãi vay ở trên để xem mức trần.',
     'citReturn.cap.row.profit': 'Lợi nhuận thuần từ hoạt động kinh doanh',
+    'citReturn.cap.row.interestAccountsTotal': 'Trên các tài khoản 635 đã chọn',
+    'citReturn.cap.row.exchangeLosses': 'trừ lỗ tỷ giá do Pacioli ghi sổ',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'Trên các tài khoản 515 đã chọn',
+    'citReturn.cap.row.exchangeGains': 'trừ lãi tỷ giá do Pacioli ghi sổ',
     'citReturn.cap.row.interestExpense': 'Chi phí lãi vay',
     'citReturn.cap.row.interestIncome': 'trừ lãi tiền gửi và lãi cho vay',
     'citReturn.cap.row.netInterest': 'Chi phí lãi vay thuần',
@@ -2736,6 +2740,7 @@ export default language({
     'citReturn.cap.over': 'Theo quy định, {over} vượt mức trần không được trừ trong năm nay và được chuyển sang các kỳ sau, liên tục không quá 5 năm. Tờ khai ở trên vẫn đang trừ khoản này: ghi vào chỉ tiêu nào trên 03/TNDN là do kế toán của bạn quyết định.',
     'citReturn.cap.baseZero': 'Cơ sở bằng 0 hoặc âm nên mức trần bằng 0. Hãy hỏi kế toán của bạn về cách áp dụng khoản 3 Điều 16.',
     'citReturn.cap.within': 'Chi phí lãi vay thuần năm nay nằm trong mức trần.',
+    'citReturn.cap.exchangeLeftOut.other': 'Chênh lệch tỷ giá do Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại ({count} bút toán) được loại ra vì không phải tiền lãi. Riêng chênh lệch tỷ giá của khoản vay bằng ngoại tệ có thể được tính là lãi vay: hãy hỏi kế toán của bạn.',
     'citReturn.refused.formNotVerified': 'Năm {year} trước năm 2026: quyết toán năm đó dùng mẫu cũ mà Pacioli chưa đối chiếu, nên ở đây không có 03/TNDN cho năm đó.',
     'citReturn.chooseYear': 'Chọn một năm từ {first}',
     'citReturn.refused.calendarYearOnly': 'Năm tài chính của công ty không bắt đầu từ ngày 1 tháng 1: 03/TNDN ở đây chỉ đọc theo năm dương lịch.',
@@ -3548,6 +3553,37 @@ export default language({
       'Chưa in: chứng từ có ký tự mà phông chữ sẵn có không hiển thị được ({characters}). Thêm phông {font} vào thư mục {folder} rồi in lại. Không bao giờ tạo PDF có ô trống.',
     'print.failed': 'Chưa in: {message}',
     'print.bad': 'Chưa in: tệp nhận được không phải PDF hoàn chỉnh. Thử lại.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Trước khi gửi: Tax Invoice này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.leadCredit':
+      'Trước khi gửi: hóa đơn điều chỉnh giảm này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.companyAddress':
+      'Địa chỉ của công ty. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+    'print.sgLacks.partyAddress':
+      'Địa chỉ của khách hàng ({party}). Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'print.sgLacks.partyAddressFixed':
+      'Địa chỉ của khách hàng ({party}). Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'Địa chỉ của công ty. Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'Địa chỉ của khách hàng ({party}). Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'print.sgLacks.uncodedPosted.other':
+      'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'print.sgLacks.uncodedDraft.other':
+      'Mã GST ở dòng {lines}: hãy gán mã trước khi ghi sổ hóa đơn.',
+    'print.sgLacks.reason':
+      'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST tính trên giá sau chiết khấu. Hóa đơn này được lưu trước khi Pacioli kiểm tra điều này, và GST đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST tính trên giá sau chiết khấu. Hóa đơn được điều chỉnh giảm ở đây được lưu trước khi Pacioli kiểm tra điều này, và GST của nó đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':

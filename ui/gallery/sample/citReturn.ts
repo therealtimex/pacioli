@@ -518,3 +518,74 @@ export const INTEREST_CAP_WITHIN: CitReturnInterestCap = {
   over: '0.00',
   note: 'This year’s net interest expense is within the cap.',
 };
+
+/**
+ * Task fx111: the default chart (635 and 515 with no sub-accounts), with
+ * Pacioli's own exchange differences left out: a 400k realised loss on 635
+ * and a 600k revaluation gain on 515.
+ */
+export const INTEREST_CAP_FX: CitReturnInterestCap = {
+  ...CAP_HEAD,
+  rows: [
+    {
+      id: 'profit',
+      label: 'Net profit from business activities',
+      value: '348000000.00',
+    },
+    {
+      id: 'interestAccountsTotal',
+      label: 'On the ticked 635 accounts',
+      value: '200400000.00',
+    },
+    {
+      id: 'exchangeLosses',
+      label: 'less exchange losses Pacioli posted',
+      value: '400000.00',
+    },
+    {
+      id: 'interestExpense',
+      label: 'Interest expense',
+      value: '200000000.00',
+      accounts: ['635'],
+    },
+    {
+      id: 'interestIncomeAccountsTotal',
+      label: 'On the ticked 515 accounts',
+      value: '5600000.00',
+    },
+    {
+      id: 'exchangeGains',
+      label: 'less exchange gains Pacioli posted',
+      value: '600000.00',
+    },
+    {
+      id: 'interestIncome',
+      label: 'less interest income from deposits and loans',
+      value: '5000000.00',
+      accounts: ['515'],
+    },
+    { id: 'netInterest', label: 'Net interest expense', value: '195000000.00' },
+    {
+      id: 'depreciation',
+      label: 'Depreciation',
+      value: '50000000.00',
+      accounts: ['2141'],
+    },
+    {
+      id: 'base',
+      label: 'Base: profit + net interest expense + depreciation',
+      value: '593000000.00',
+    },
+    { id: 'cap', label: 'Cap: 30% of the base', value: '177900000.00' },
+    { id: 'over', label: 'Over the cap', value: '17100000.00' },
+  ],
+  over: '17100000.00',
+  note: 'By law, the 17100000.00 over the cap isn’t deductible this year; …',
+  exchangeDifferences: {
+    losses: '400000.00',
+    gains: '600000.00',
+    entries: ['JV-0012', 'JV-0031'],
+  },
+  exchangeNote:
+    'Exchange differences Pacioli posted on payments, transfers and revaluations (2 entries) are left out: …',
+};

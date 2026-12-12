@@ -8,6 +8,7 @@ import {
   CIT_RETURN_PAYABLE,
   CIT_RETURN_STATED,
   INTEREST_CAP_BASE_ZERO,
+  INTEREST_CAP_FX,
   INTEREST_CAP_OVER,
   INTEREST_CAP_PROMPT,
   INTEREST_CAP_WITHIN,
@@ -95,6 +96,14 @@ export default defineEntry({
       label: 'The interest cap: within it',
       render: () =>
         sheet({ ...CIT_RETURN_PAYABLE, interestCap: INTEREST_CAP_WITHIN }),
+    },
+    {
+      id: 'cap-exchange',
+      kind: 'other',
+      label:
+        'The interest cap on the default chart: Pacioli’s own exchange differences left out (task fx111)',
+      render: () =>
+        sheet({ ...CIT_RETURN_PAYABLE, interestCap: INTEREST_CAP_FX }),
     },
   ],
   notApplicable: {

@@ -33,6 +33,8 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
+import { remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const JOURNAL_ENTRY = 'JournalEntry';
 const BANK_LINE = 'BankStatementLine';
@@ -663,7 +665,15 @@ export const draftCardPayoutTool: WriteTool = {
           reason: args.reason,
           date,
           entryType: 'Bank Entry',
-          userRemark: args.userRemark ?? `Card payout from ${clearing}`,
+          // Task lr1: the remark in the company's language; en1: and its
+          // English copy. The agent's own remark is passed through.
+          ...(args.userRemark != null
+            ? { userRemark: args.userRemark }
+            : remarkPair(fyo, (language) =>
+                language === 'en'
+                  ? `Card payout from ${clearing}`
+                  : REMARK_WORDS.cardPayout[language](clearing)
+              )),
           lines,
         },
         call

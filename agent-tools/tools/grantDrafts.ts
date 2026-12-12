@@ -41,6 +41,8 @@ import { WriteTool } from '../types';
 import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
+import { RemarkPair, remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 // Product/UX words-105-2b Q1: the record and the draft are saved together
 // or not at all, so every refusal in these tools says "saved".
@@ -161,13 +163,29 @@ async function link(fyo: Fyo, grant: string, kind: string, entry: string) {
   await doc.sync();
 }
 
+/**
+ * Task lr1: a grant entry's remark, en as before, else vi or pl; task en1:
+ * with its English copy.
+ */
+function grantRemark(
+  fyo: Fyo,
+  grant: string,
+  grantee: string,
+  what: 'commitment' | 'payment' | 'reduction',
+  en: string
+): RemarkPair {
+  return remarkPair(fyo, (language) =>
+    language === 'en' ? en : REMARK_WORDS.grant[language](grant, grantee, what)
+  );
+}
+
 /** Drafts the entry through create_draft_journal_entry (its idempotency). */
 async function draftEntry(
   ctx: Ctx,
   args: { idempotencyKey: string; agentId: string; reason: string },
   call: Call,
   date: string,
-  userRemark: string,
+  remark: RemarkPair,
   lines: { account: string; debit?: string; credit?: string; party?: string }[]
 ): Promise<{ name: string; result: Record<string, unknown> }> {
   const drafted = await createDraftJournalEntryTool.run(
@@ -178,7 +196,7 @@ async function draftEntry(
       reason: args.reason,
       date,
       entryType: 'Journal Entry',
-      userRemark,
+      ...remark,
       lines,
     },
     call
@@ -343,7 +361,13 @@ export const draftGrantTool: WriteTool = {
         args,
         call,
         approvedOn,
-        `Grant ${grant} to ${grantee}: the board's commitment`,
+        grantRemark(
+          fyo,
+          grant,
+          grantee,
+          'commitment',
+          `Grant ${grant} to ${grantee}: the board's commitment`
+        ),
         [
           { account: await accountByNumber(fyo, GRANTS_EXPENSE), debit: money },
           {
@@ -517,7 +541,13 @@ export const draftGrantPaymentTool: WriteTool = {
         args,
         call,
         date,
-        `Grant ${g.name} to ${g.grantee}: payment`,
+        grantRemark(
+          fyo,
+          g.name,
+          g.grantee,
+          'payment',
+          `Grant ${g.name} to ${g.grantee}: payment`
+        ),
         [debit, { account: bank, credit: money }]
       );
       await link(fyo, g.name, 'payment', e.name);
@@ -652,7 +682,13 @@ export const draftGrantReductionTool: WriteTool = {
         args,
         call,
         date,
-        `Grant ${g.name} to ${g.grantee}: reduction`,
+        grantRemark(
+          fyo,
+          g.name,
+          g.grantee,
+          'reduction',
+          `Grant ${g.name} to ${g.grantee}: reduction`
+        ),
         [
           {
             account: await accountByNumber(fyo, GRANTS_PAYABLE),

@@ -66,6 +66,8 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { RemarkLanguage, remarkMonth, remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export class FixedAssetError extends ValidationError {
   code: string;
@@ -472,9 +474,18 @@ export async function draftMonthlyDepreciation(
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Depreciation Entry',
     date: parseCalendarDate(date),
-    userRemark: `Depreciation for ${month} (${lines.length} asset${
-      lines.length === 1 ? '' : 's'
-    })`,
+    // Task lr1: the remark in the company's language; en1: and its English
+    // copy.
+    ...remarkPair(fyo, (language) =>
+      language === 'en'
+        ? `Depreciation for ${month} (${lines.length} asset${
+            lines.length === 1 ? '' : 's'
+          })`
+        : REMARK_WORDS.depreciation[language](
+            remarkMonth(language, month),
+            lines.length
+          )
+    ),
     accounts: rows,
   } as DocValueMap);
   await entry.sync();
@@ -511,10 +522,16 @@ export interface DisposalDraft {
  * (S09-DNN's "Lý do giảm") show an entry's remark only when the company
  * wrote its own in place of this one.
  */
-export function disposalRemark(asset: {
-  name: string;
-  assetName: string;
-}): string {
+export function disposalRemark(
+  asset: {
+    name: string;
+    assetName: string;
+  },
+  language: RemarkLanguage = 'en'
+): string {
+  // Task lr1: in the company's language.
+  if (language !== 'en')
+    return REMARK_WORDS.disposal[language](asset.name, asset.assetName);
   return `Disposal of ${asset.name} (${asset.assetName})`;
 }
 
@@ -628,7 +645,8 @@ export async function draftDisposal(
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
     date: parseCalendarDate(date),
-    userRemark: disposalRemark(asset),
+    // Task en1: with its English copy.
+    ...remarkPair(fyo, (language) => disposalRemark(asset, language)),
     accounts: rows,
   } as DocValueMap);
   await entry.sync();
