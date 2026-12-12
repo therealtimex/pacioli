@@ -3,9 +3,9 @@
  * G3 S7 (D4): one setting as a row: its name, what it is now, what it does,
  * then what the owner can do with it. One kind per row:
  *
- * - `change`: Change opens the row in place: the page's own field (the
- *   default slot), then one reason (required; it is stored with the
- *   change), Save and Cancel. Save emits `save` with the reason and the page
+ * - `change`: Change opens the row in place and gives way to it: the
+ *   page's own field (the default slot), then one reason (required; it is
+ *   stored with the change), Save and Cancel, named by the row's heading. Save emits `save` with the reason and the page
  *   does the work: while `saving`, the row waits; when saving ends without
  *   an `error` the row closes, focus goes back to Change and `saved` is
  *   said politely; with an `error` it stays open and says why. Cancel
@@ -193,14 +193,15 @@ defineExpose({ start, close: () => shut(false) });
         </p>
       </div>
       <div class="ui-setting-control">
+        <!-- S7b: open, the row shows only its editor (Save and Cancel are
+             its actions), so Change is back, collapsed, only once closed. -->
         <Button
-          v-if="kind === 'change' && !readOnly"
+          v-if="kind === 'change' && !readOnly && !open"
           :id="id('change')"
           variant="outline"
           size="sm"
           :aria-label="t('settingsRow.changeLabel', { label })"
-          :aria-expanded="open ? 'true' : 'false'"
-          :aria-controls="open ? id('edit') : undefined"
+          aria-expanded="false"
           data-test="setting-change"
           @click="start"
           >{{ t('settingsRow.change') }}</Button

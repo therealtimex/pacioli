@@ -119,7 +119,7 @@ test('SettingsRow G3 S7: each kind’s markup and roles', async (t) => {
   t.equal(
     change?.props['aria-controls'],
     undefined,
-    'closed: controls nothing yet'
+    'no aria-controls: the editor isn’t there while Change is'
   );
   t.equal(
     byId(r, 'c-saved')?.props.role,
@@ -196,17 +196,15 @@ function oneRow(more: Record<string, unknown> = {}) {
   return { m, saving, error, saved, events };
 }
 
-test('SettingsRow G3 S7: Change opens the row in place with focus on its first field; Cancel closes it, drops the reason, and puts focus back on Change', async (t) => {
+test('SettingsRow G3 S7: Change opens the row in place and gives way to it, with focus on its first field; Cancel closes it, drops the reason, and brings Change back with focus', async (t) => {
   const { m, events } = oneRow();
   focused.length = 0;
   press(byId(m.root, 'n-change'));
   await settle();
-  const change = byId(m.root, 'n-change');
-  t.equal(change?.props['aria-expanded'], 'true', 'open: aria-expanded true');
   t.equal(
-    change?.props['aria-controls'],
-    'n-edit',
-    'and it controls the editor'
+    byId(m.root, 'n-change'),
+    null,
+    'S7b: open, Change gives way: Save and Cancel are the only actions'
   );
   const form = byId(m.root, 'n-edit');
   t.deepEqual(
@@ -235,9 +233,9 @@ test('SettingsRow G3 S7: Change opens the row in place with focus on its first f
   t.equal(
     byId(m.root, 'n-change')?.props['aria-expanded'],
     'false',
-    'aria-expanded false again'
+    'Change is back, collapsed'
   );
-  t.deepEqual(focused, ['#n-change'], 'and focus goes back to Change');
+  t.deepEqual(focused, ['#n-change'], 'and focus goes back to it');
   t.deepEqual(events.at(-1), ['cancel'], 'the page hears it, to drop its edit');
   press(byId(m.root, 'n-change'));
   await settle();
@@ -298,6 +296,7 @@ test('SettingsRow G3 S7: the reason is required; Save emits `save` with it; savi
   saving.value = false;
   await settle();
   t.notOk(isOpen(m.root, 'n'), 'saved: the row closes');
+  t.ok(byId(m.root, 'n-change'), 'Change is back');
   t.equal(
     textOf(byId(m.root, 'n-saved')!).trim(),
     'Saved.',
@@ -320,6 +319,7 @@ test('SettingsRow G3 S7: a failed save keeps the editor open, with the reason, a
   saving.value = false;
   await settle();
   t.ok(isOpen(m.root, 'n'), 'still open');
+  t.equal(byId(m.root, 'n-change'), null, 'Change still gives way to it');
   t.equal(byId(m.root, 'n-reason')?.props.value, 'Because.', 'the reason kept');
   const alert = byId(m.root, 'n-error');
   t.ok(

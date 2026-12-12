@@ -1,11 +1,17 @@
 import { defineComponent, h, onMounted, ref } from 'vue';
-import type { PropType } from 'vue';
+import type { PropType, VNodeChild } from 'vue';
 import Label from '../../../src/components/ui/Label.vue';
 import Select from '../../../src/components/ui/Select.vue';
 import SettingsGroup from '../../../src/components/ui/SettingsGroup.vue';
 import SettingsRow from '../../../src/components/ui/SettingsRow.vue';
 import { as, SIGNED_IN } from '../../as';
 import { defineEntry } from '../../types';
+
+/**
+ * S7b: signed in as the sample owner, so the reason's help names them
+ * ("Recorded as an approver action by …").
+ */
+const owner = (render: () => VNodeChild) => as(SIGNED_IN.owner, render);
 
 const CHOICES = [
   ['any', 'Any approver'],
@@ -168,7 +174,7 @@ export default defineEntry({
       id: 'default',
       kind: 'default',
       label: 'Change, closed: try it (Save takes a moment, then says so)',
-      render: () => h(ChangeRow),
+      render: () => owner(() => h(ChangeRow)),
     },
     {
       id: 'kinds',
@@ -176,61 +182,70 @@ export default defineEntry({
       label:
         'Each kind: change, set by your agent (with and without a link), fixed, open (a register, and another page’s)',
       render: () =>
-        h(SettingsGroup, { idBase: 'g-kinds', title: 'The kinds' }, () => [
-          h(ChangeRow),
-          agent(),
-          agentLinked(),
-          fixed(),
-          register(),
-          elsewhere(),
-        ]),
+        owner(() =>
+          h(SettingsGroup, { idBase: 'g-kinds', title: 'The kinds' }, () => [
+            h(ChangeRow),
+            agent(),
+            agentLinked(),
+            fixed(),
+            register(),
+            elsewhere(),
+          ])
+        ),
     },
     {
       id: 'open',
       kind: 'other',
       label: 'Open: the field, the reason, Save and Cancel',
-      render: () => h(ChangeRow, { startOpen: true, edit: 'owner' }),
+      render: () =>
+        owner(() => h(ChangeRow, { startOpen: true, edit: 'owner' })),
     },
     {
       id: 'saving',
       kind: 'loading',
       label: 'Saving: Save waits',
       render: () =>
-        h(ChangeRow, { startOpen: true, edit: 'owner', saving: true }),
+        owner(() =>
+          h(ChangeRow, { startOpen: true, edit: 'owner', saving: true })
+        ),
     },
     {
       id: 'saved',
       kind: 'other',
       label: 'Saved: closed, and said politely',
       render: () =>
-        h(ChangeRow, {
-          saved:
-            'Saved: drafts now go to the owner only (recorded as AA-0142).',
-        }),
+        owner(() =>
+          h(ChangeRow, {
+            saved:
+              'Saved: drafts now go to the owner only (recorded as AA-0142).',
+          })
+        ),
     },
     {
       id: 'error',
       kind: 'error',
       label: 'Not saved: why, and the row stays open',
       render: () =>
-        h(ChangeRow, {
-          startOpen: true,
-          edit: 'owner',
-          fail: 'This device’s approval key didn’t sign the change. Open Settings on the device that has the key.',
-        }),
+        owner(() =>
+          h(ChangeRow, {
+            startOpen: true,
+            edit: 'owner',
+            fail: 'This device’s approval key didn’t sign the change. Open Settings on the device that has the key.',
+          })
+        ),
     },
     {
       id: 'busy',
       kind: 'other',
       label:
         'One open at a time: the open row has an edit, so it asks to save or cancel first',
-      render: () => h(Busy),
+      render: () => owner(() => h(Busy)),
     },
     {
       id: 'read-only',
       kind: 'disabled',
       label: 'A viewer: the value, no Change',
-      render: () => h(ChangeRow, { readOnly: true }),
+      render: () => owner(() => h(ChangeRow, { readOnly: true })),
     },
     {
       id: 'long',
@@ -264,14 +279,15 @@ export default defineEntry({
       kind: 'focus',
       label: 'Keyboard focus on Change',
       focus: '[data-test=setting-change]',
-      render: () => h(ChangeRow),
+      render: () => owner(() => h(ChangeRow)),
     },
     {
       id: 'focus-edit',
       kind: 'other',
       label: 'Keyboard focus in the open row’s reason',
       focus: '[data-test=setting-reason]',
-      render: () => h(ChangeRow, { startOpen: true, edit: 'owner' }),
+      render: () =>
+        owner(() => h(ChangeRow, { startOpen: true, edit: 'owner' })),
     },
   ],
 });

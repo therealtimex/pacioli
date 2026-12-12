@@ -1,10 +1,17 @@
 import { defineComponent, h, ref } from 'vue';
+import type { VNodeChild } from 'vue';
 import Input from '../../../src/components/ui/Input.vue';
 import Label from '../../../src/components/ui/Label.vue';
 import SettingsGroup from '../../../src/components/ui/SettingsGroup.vue';
 import SettingsRow from '../../../src/components/ui/SettingsRow.vue';
 import { as, SIGNED_IN } from '../../as';
 import { defineEntry } from '../../types';
+
+/**
+ * S7b: signed in as the sample owner, so the reason's help names them
+ * ("Recorded as an approver action by …").
+ */
+const owner = (render: () => VNodeChild) => as(SIGNED_IN.owner, render);
 
 /** A change row with a text field, saved at once (sample only). */
 const TextRow = defineComponent({
@@ -89,14 +96,14 @@ export default defineEntry({
       id: 'default',
       kind: 'default',
       label: 'Company: two rows to change, one fixed (try Change on each)',
-      render: company,
+      render: () => owner(company),
     },
     {
       id: 'focus',
       kind: 'focus',
       label: 'Keyboard focus on the first Change',
       focus: '[data-test=setting-change]',
-      render: company,
+      render: () => owner(company),
     },
     {
       id: 'long',
