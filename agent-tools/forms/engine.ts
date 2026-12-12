@@ -60,6 +60,7 @@ import { microStatementsFiling } from '../micro';
 import { ToolContext } from '../types';
 import { fiscalYearOf, previousFiscalYear } from './fiscalYear';
 import {
+  CASH_TRANSLATION_LABEL,
   TRANSLATION_DIFFERENCE_LABEL,
   TRANSLATION_DIFFERENCE_LINE,
 } from './translate';
@@ -826,6 +827,25 @@ export async function evaluateForm(
       } else {
         trace.push({ column: span.key, none: src.reason });
       }
+      // core2 r177 (#111 P1): B03-DN in VND, line by line (translate.ts).
+      if (
+        translator?.values &&
+        src.kind !== 'formula' &&
+        src.kind !== 'none' &&
+        !(line.onlyColumns && !line.onlyColumns.includes(span.key))
+      ) {
+        const t = await translator.values.line(
+          code,
+          span,
+          total,
+          async (c) => (await evaluate(c)).get(span.key) ?? zero()
+        );
+        trace.push({
+          column: span.key,
+          translated: { from: moneyToString(total), ...t.trace },
+        });
+        total = t.value;
+      }
       out.set(span.key, total);
     }
     values.set(code, out);
@@ -944,18 +964,23 @@ export async function evaluateForm(
     ...(l.books ? { books: l.books } : {}),
   }));
   // #111 P1: Art. 6.3(b)'s translation difference, under 417, "of which".
-  const at417 = allLines.findIndex((l) => l.code === '417');
+  // core2 r177: B03-DN's under 61 (the effect of exchange rate changes).
+  const memoUnder = translator?.values ? '61' : '417';
+  const at417 = allLines.findIndex((l) => l.code === memoUnder);
   if (translator && at417 >= 0) {
     const at = at417;
     allLines.splice(at + 1, 0, {
-      code: TRANSLATION_DIFFERENCE_LINE,
-      label: TRANSLATION_DIFFERENCE_LABEL,
+      code: translator.values ? '61a' : TRANSLATION_DIFFERENCE_LINE,
+      label: translator.values
+        ? CASH_TRANSLATION_LABEL
+        : TRANSLATION_DIFFERENCE_LABEL,
       level: 3,
       note: null,
       source: {
         kind: 'none',
-        reason:
-          "Circular 99 Art. 6.3(b): what's left after translating each account at its rate, part of 417.",
+        reason: translator.values
+          ? "Circular 99 Art. 6.3(b): the part of 61 that is the translation (cash at the end at the closing rate, less the flows at the average and the start at its rate), not the books' own exchange effect."
+          : "Circular 99 Art. 6.3(b): what's left after translating each account at its rate, part of 417.",
       },
       amounts: Object.fromEntries(
         spans.map((s) => [

@@ -207,11 +207,15 @@ export async function formPrintModel(
       pageLabel: PREVIEW_WORDS.page,
     };
   }
+  // core2 r177 (#111 P1): a form in VND from other books says so.
+  const t = (out as { translation?: { header: string; rates: string } })
+    .translation;
   return {
     companyName,
     title: def.name.local,
     banner,
     when,
+    ...(t ? { notes: [t.header, t.rates] } : {}),
     landscape: out.columns.length > 3,
     columns: [
       { text: def.csvHeaders.label, amount: false, weight: 5 },
