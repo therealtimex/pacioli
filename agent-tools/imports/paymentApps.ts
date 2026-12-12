@@ -30,7 +30,7 @@
  * currency conversion rows convert it: it is then converted at the export's
  * figures. All amounts are worked in minor units (BigInt), never floats.
  */
-import { csvSourceLine } from 'models/bank/csv';
+import { csvLineIndex } from 'models/bank/csvSource';
 import { fold } from './vatInvoices';
 import { parseBankAmount } from './bankLayouts';
 
@@ -264,7 +264,7 @@ function findHeader(
       }
     }
     if (required.some((set) => set.every((k) => k in columns))) {
-      return { row: i, line: csvSourceLine(grid[i], i), columns };
+      return { row: i, line: csvLineIndex(grid[i], i) + 1, columns };
     }
   }
   return null;
@@ -509,7 +509,7 @@ export function parsePaypal(
     if (!r.some((x) => (x ?? '').trim())) continue;
     const cell = (k: string) =>
       k in columns ? (r[columns[k]] ?? '').trim() : '';
-    const row = csvSourceLine(r, i);
+    const row = csvLineIndex(r, i) + 1;
     const date = parseAppDate(cell('date'), fmt);
     const id = cell('transactionId');
     if (!date || !id) {
@@ -841,7 +841,7 @@ export function parseVenmo(
     if (!r.some((x) => (x ?? '').trim())) continue;
     const cell = (k: string) =>
       k in columns ? (r[columns[k]] ?? '').trim() : '';
-    const row = csvSourceLine(r, i);
+    const row = csvLineIndex(r, i) + 1;
     const begin = cell('beginningBalance');
     const end = cell('endingBalance');
     if (begin && openingBalance === null) {
@@ -1006,7 +1006,7 @@ export function parseEventbrite(
     if (!r.some((x) => (x ?? '').trim())) continue;
     const cell = (k: string) =>
       k in columns ? (r[columns[k]] ?? '').trim() : '';
-    const row = csvSourceLine(r, i);
+    const row = csvLineIndex(r, i) + 1;
     const currency = (cell('currency') || options.currency).toUpperCase();
     const isOrder = !!cell('gross') && !!cell('orderId');
     const isPayout = !isOrder && !!cell('payoutId') && !!cell('payoutAmount');

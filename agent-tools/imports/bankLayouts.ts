@@ -24,7 +24,8 @@
  *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
-import { BankCsvMapping, csvSourceLine } from 'models/bank/csv';
+import { csvLineIndex } from 'models/bank/csvSource';
+import { BankCsvMapping } from 'models/bank/csv';
 import { fold } from './vatInvoices';
 import { parseSourceDate } from './nkc';
 
@@ -250,15 +251,15 @@ export function normalizeStatement(
   const skippedRows: number[] = [];
   const sourceLines: number[] = [];
   const bad: string[] = [];
-  for (let i = h + span; i < grid.length; i++) {
-    const row = grid[i] ?? [];
+  for (let index = h + span; index < grid.length; index++) {
+    const row = grid[index] ?? [];
     if (!row.some((x) => (x ?? '').trim())) continue;
-    const line = csvSourceLine(row, i);
+    const i = csvLineIndex(row, index);
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
     const { date, doc } = dateCell(cell('date'));
     if (!date) {
-      skippedRows.push(line);
+      skippedRows.push(i + 1);
       continue;
     }
     let moneyIn = '';
@@ -266,7 +267,7 @@ export function normalizeStatement(
     if ('amount' in columns) {
       const v = parseBankAmount(cell('amount'), decimals);
       if (v === null) {
-        bad.push(`row ${line}: amount "${cell('amount')}" is not a number`);
+        bad.push(`row ${i + 1}: amount "${cell('amount')}" is not a number`);
         continue;
       }
       if (v.startsWith('-')) moneyOut = v.slice(1);
@@ -276,7 +277,7 @@ export function normalizeStatement(
       const c = parseBankAmount(cell('credit'), decimals);
       if (d === null || c === null) {
         bad.push(
-          `row ${line}: debit "${cell('debit')}" / credit "${cell(
+          `row ${i + 1}: debit "${cell('debit')}" / credit "${cell(
             'credit'
           )}" is not a number`
         );
@@ -287,10 +288,10 @@ export function normalizeStatement(
     }
     const zero = (v: string) => !/[1-9]/.test(v);
     if (zero(moneyIn) && zero(moneyOut)) {
-      skippedRows.push(line);
+      skippedRows.push(i + 1);
       continue;
     }
-    sourceLines.push(line);
+    sourceLines.push(i + 1);
     out.push(
       [
         date,
@@ -321,7 +322,7 @@ export function normalizeStatement(
       dateFormat: 'YYYY-MM-DD',
     },
     lines: out.length,
-    headerRow: csvSourceLine(grid[h], h),
+    headerRow: csvLineIndex(grid[h], h) + 1,
     sourceLines,
     columns,
     skippedRows,

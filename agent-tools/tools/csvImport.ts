@@ -552,7 +552,7 @@ export const importCsvTool: WriteTool = {
           try {
             const document = await withDbTransaction(fyo, async () => {
               const issues: FieldIssue[] = [];
-              const rowKey = `${call.key}:line-${recordNumber.get(u.line)}`;
+              const rowKey = `${call.key}:line-${recordNumber.get(u.line)!}`;
               const parsed = tool.input.parse(
                 {
                   ...u.input,
