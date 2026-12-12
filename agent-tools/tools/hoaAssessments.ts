@@ -248,8 +248,7 @@ export function resultLine(
 ): string {
   const label = periodLabel(period);
   const whole = skipped.find((x) => x.unit === null);
-  if (whole && drafted === 0)
-    return `${label}: nothing drafted. ${whole.message}`;
+  if (whole) return `${label}: nothing drafted. ${whole.message}`;
   const head = `${label}: ${plural(
     drafted,
     'invoice',
@@ -348,10 +347,26 @@ async function scheduleNames(fyo: Fyo): Promise<string[]> {
   ).map((r) => r.name);
 }
 
-/** The account's number and name as the chart shows it: "4110 - Regular assessments". */
+/**
+ * An account as the chart shows it, number first (ui r179's rule):
+ * "4110 - Regular assessments", whether its stored name has the number
+ * first, last ("Regular assessments - 4110") or not at all.
+ */
+export function accountNumberFirst(
+  name: string,
+  number: string | null
+): string {
+  if (!number || name.startsWith(`${number} - `)) return name;
+  const last = ` - ${number}`;
+  const bare = name.endsWith(last) ? name.slice(0, -last.length) : name;
+  return `${number} - ${bare}`;
+}
+
 async function accountShown(fyo: Fyo, account: string): Promise<string> {
-  const n = str(await fyo.getValue('Account', account, 'accountNumber'));
-  return n && !account.startsWith(n) ? `${n} - ${account}` : account;
+  return accountNumberFirst(
+    account,
+    str(await fyo.getValue('Account', account, 'accountNumber'))
+  );
 }
 
 /** The account numbers from `account` up to its root. */

@@ -25,6 +25,13 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import {
+  accountNumberFirst,
+  grouped,
+  ordinal,
+  periodLabel,
+  resultLine,
+} from '../tools/hoaAssessments';
 import { approvalsPostingGate } from '../postingGate';
 
 const APPROVER_TOKEN = 'test-approver-token-hoa-assess-104-0123456789';
@@ -612,15 +619,15 @@ test('the cap: at most 12 periods per schedule per call, `more` gives the next',
   );
 });
 
-test('PERIOD_LOCKED: a closed period is skipped as a whole, retried once open', async (t) => {
+test('PERIOD_LOCKED: a period on the lock date is skipped as a whole, still due', async (t) => {
   await write('create_assessment_schedule', {
     name: 'Closed',
     item: 'Regular assessment',
     basis: 'equal',
     perUnit: '5',
     frequency: 'monthly',
-    startDate: '2026-01-25',
-    endDate: '2026-01-25',
+    startDate: '2026-01-31',
+    endDate: '2026-01-31',
     dueDays: 10,
   });
   await setPeriodLock(fyo, {
@@ -637,14 +644,14 @@ test('PERIOD_LOCKED: a closed period is skipped as a whole, retried once open', 
     [out.periods[0].skipped.map((x: Any) => [x.unit, x.code]), out.lines[0]],
     [
       [[null, 'PERIOD_LOCKED']],
-      'January 2026: nothing drafted. 2026-01-25 is in the closed period (the books are closed up to 2026-01-31), so nothing was drafted. Reopen the period to bill it; the next drafting of due assessments bills the period.',
+      'January 2026: nothing drafted. 2026-01-31 is in the closed period (the books are closed up to 2026-01-31), so nothing was drafted. Reopen the period to bill it; the next drafting of due assessments bills the period.',
     ],
     'skipped, in words'
   );
   const list = await read('list_assessment_schedules', { asOf: '2026-02-01' });
   t.deepEqual(
     list.schedules.find((x: Any) => x.name === 'Closed').dueAsOf,
-    ['2026-01-25'],
+    ['2026-01-31'],
     'still due: a skip is not a run'
   );
 });
@@ -688,6 +695,61 @@ test('a company that isn’t an HOA: NOT_AN_HOA', async (t) => {
   );
   t.equal(due?.reason, 'NOT_AN_HOA', 'drafting too');
   await other.close();
+});
+
+test('the words: the day, the month, the figures, the line', (t) => {
+  t.deepEqual(
+    [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 28, 31].map(ordinal),
+    [
+      '1st',
+      '2nd',
+      '3rd',
+      '4th',
+      '11th',
+      '12th',
+      '13th',
+      '21st',
+      '22nd',
+      '23rd',
+      '28th',
+      '31st',
+    ],
+    'ordinals, the teens in th'
+  );
+  t.deepEqual(
+    ['2026-01-01', '2026-12-31'].map(periodLabel),
+    ['January 2026', 'December 2026'],
+    'the month and year'
+  );
+  t.deepEqual(
+    [0n, 5n, 99999n, 100000000n, -123456n].map(grouped),
+    ['0.00', '0.05', '999.99', '1,000,000.00', '-1,234.56'],
+    'grouped, two decimals'
+  );
+  t.equal(
+    resultLine('2026-04-01', 39, 975000n, [
+      { unit: 'Unit 12', code: 'UNIT_NO_OWNER', message: '' },
+      { unit: 'Unit 13', code: 'ITEM_DISABLED', message: '' },
+    ]),
+    'April 2026: 39 invoices drafted, 9,750.00; 2 skipped (Unit 12: no unit owner; Unit 13: ITEM_DISABLED).',
+    'a skip with no short words gives its code'
+  );
+  t.deepEqual(
+    [
+      accountNumberFirst('4200 - Late fees and fines', '4200'),
+      accountNumberFirst('Late fees and fines - 4200', '4200'),
+      accountNumberFirst('Late fees and fines', '4200'),
+      accountNumberFirst('Late fees and fines', null),
+    ],
+    [
+      '4200 - Late fees and fines',
+      '4200 - Late fees and fines',
+      '4200 - Late fees and fines',
+      'Late fees and fines',
+    ],
+    'an account number first, however its name is stored'
+  );
+  t.end();
 });
 
 closeTestFyo(fyo, __filename);
