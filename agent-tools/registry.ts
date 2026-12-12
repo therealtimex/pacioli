@@ -117,6 +117,7 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import { getInvestmentValues } from './tools/investmentValues';
+import { getForm1120HPreview } from './tools/us1120h';
 import {
   getForm990pfExciseTax,
   setAccountInvestmentShareTool,
@@ -557,6 +558,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getForm990Summary,
     // #105-3a: a private foundation's month-end investment values.
     getInvestmentValues,
+    // #104 P5: a homeowners' association's Form 1120-H preview.
+    getForm1120HPreview,
     // #105-4: a private foundation's excise tax (preview).
     getForm990pfExciseTax,
     // #99: the Schedule C summary (preview).

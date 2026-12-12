@@ -485,6 +485,17 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 - **The CSV** (`format: "csv"`): the summary as `key,value` rows with the preview line first, then Part VIII (`part,line,label,amount,accounts,note`; an empty line has no amount and says why) and Part IX (`part,line,label,total,program,management,fundraising,accounts`), then any unmapped accounts and those left out of Part IX.
 - **Not built yet:** the UI page (ui-dev); 990-EZ's own line layout; schedules (A, G), e-filing and state returns.
 
+## United States: a homeowners' association's Form 1120-H (#104 P5), preview
+
+A homeowners' or condo association may file Form 1120-H for a year when three tests are met (Instructions for Form 1120-H (2025), Items B–D, and Regulations section 1.528-4 for the homes test):
+- **gross income:** at least 60% is exempt function income, what owners pay as owners, such as assessments, dues and fees;
+- **expenditures:** at least 90% are for the association's property. Capital spending counts; transfers to funds held for future costs (such as the reserve) and investments don't;
+- **homes:** at least 85% of the units' area is used as homes (a condominium), or 85% of the lots are zoned residential (a residential association).
+
+`get_form_1120h_preview {fiscalYear}` reads the year from the books, with closing entries left out. Each account is classed by its number on the association chart: assessments (41xx), late fees (4200) and discounts (4930) are exempt function income; member use fees (4300) and interest (4910, 4950) aren't; income taxes (6800) aren't spending on the property. Each default with a question behind it carries a note beside its account, and an income account the defaults don't name is other income, listed for review. The units and the kind of association come from Settings, Association and the units list.
+
+When the tests allow the form, the preview shows lines 1–20: gross income other than exempt function income by line, the directly connected deductions, the 100 specific deduction, taxable income and the tax at 30%. When a test fails, it says which, by how much, and that the association would file Form 1120 for the year; no Form 1120-H figures are shown. It also shows the due date (the 15th day of the 4th month after the year ends) and the yearly choice between Form 1120-H and Form 1120. Pacioli doesn't compare the two forms, and doesn't cover timeshare associations.
+
 ## United States: a private foundation's excise tax (#105-4), preview
 
 `get_form_990pf_excise_tax {fiscalYear}` and `GET /api/view/form-990pf-excise-tax?fiscalYear` (`regional/forms/us990pf.ts`, `agent-tools/tools/us990pf.ts`), with `set_account_investment_share {account, investmentShare}`. The excise tax on net investment income (Form 990-PF Part I column (b), Part IV, Part V), from the trial balance for the year, closing entries left out. Only for a year the company is a private foundation on its first and last days; otherwise it's refused in the owner's words (`EXCISE_NOT_A_FOUNDATION_YEAR`, or `EXCISE_PART_YEAR` for a year that is a foundation's only in part). Viewers read it, as they read the Form 990 summary.

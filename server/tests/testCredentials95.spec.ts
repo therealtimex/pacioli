@@ -395,6 +395,8 @@ const VIEWER_ALLOWED = new Set([
     'form-990pf-excise-tax',
     // #105-3a (tools): a private foundation's investment values, as the 990's.
     'investment-values',
+    // #104 P5 (tools): a homeowners' association's Form 1120-H preview.
+    'form-1120h-preview',
     'schedule-c-summary',
     // #102 part 2 (core2 r139e, lead): the Form 1120 summary, as Schedule C's.
     'form-1120-summary',
