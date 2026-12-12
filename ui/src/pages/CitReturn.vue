@@ -142,6 +142,16 @@ function toggleAccount(code: string, on: boolean, list: AccountList) {
   form.value[list] = on ? [...now, code] : now;
   problems.value = { ...problems.value, [list]: undefined };
 }
+/**
+ * Product/UX r188 S3: codes the address named that the list doesn't hold
+ * (an agent's wrong link) can't be unticked; this drops them and shows the
+ * return again.
+ */
+function leaveOut(list: AccountList, codes: string[]) {
+  form.value[list] = form.value[list].filter((c) => !codes.includes(c));
+  problems.value = { ...problems.value, [list]: undefined };
+  void show();
+}
 
 /**
  * The last return shown: a field the view refuses keeps it on the page,
@@ -451,10 +461,22 @@ onBeforeUnmount(donePrinting);
         </div>
         <p
           v-if="otherCodes.length && chart.data.value"
-          class="text-sm"
+          class="flex flex-wrap items-center gap-2 text-sm"
           data-test="cit-return-accounts-other"
         >
-          {{ t('citReturn.accountsOther', { list: otherCodes.join(', ') }) }}
+          <span>{{
+            t('citReturn.accountsOther', { list: otherCodes.join(', ') })
+          }}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-test="cit-return-leave-out"
+            @click="leaveOut('nonDeductibleAccounts', otherCodes)"
+            >{{
+              t('citReturn.leaveOut', { list: otherCodes.join(', ') })
+            }}</Button
+          >
         </p>
         <FieldError
           v-if="problems.nonDeductibleAccounts"
@@ -539,10 +561,22 @@ onBeforeUnmount(donePrinting);
           </p>
           <p
             v-if="l.other.length && !l.loading"
-            class="text-sm"
+            class="flex flex-wrap items-center gap-2 text-sm"
             data-test="cit-return-interest-other"
           >
-            {{ t('citReturn.accountsOther', { list: l.other.join(', ') }) }}
+            <span>{{
+              t('citReturn.accountsOther', { list: l.other.join(', ') })
+            }}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-test="cit-return-leave-out"
+              @click="leaveOut(l.field, l.other)"
+              >{{
+                t('citReturn.leaveOut', { list: l.other.join(', ') })
+              }}</Button
+            >
           </p>
           <FieldError
             v-if="problems[l.field]"

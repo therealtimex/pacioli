@@ -741,5 +741,99 @@ for (const lang of LANGS)
     t.end();
   });
 
+test('ui r188 4e: one account points the owner to the accountant, never to the agent (Product/UX r188 S2)', (t) => {
+  // On the default chart the agent can't split 635 or 515 once they hold
+  // entries, so the line asks the accountant for the interest alone.
+  for (const lang of LANGS) {
+    const m = words(lang);
+    for (const k of [
+      'citReturn.interest.singleInterestAccounts',
+      'citReturn.interest.singleInterestIncomeAccounts',
+    ]) {
+      t.ok(m[k].includes('{code}'), `${lang} ${k}: names the account`);
+      t.notOk(/agent/i.test(m[k]), `${lang} ${k}: not the agent`);
+    }
+  }
+  const en = words('en');
+  t.equal(
+    en['citReturn.interest.singleInterestAccounts'],
+    '{code} has no sub-accounts, so everything on it counts, exchange losses too. If part of it isn’t loan interest, the interest cap below counts too much: ask your accountant for the loan interest alone.'
+  );
+  t.equal(
+    en['citReturn.interest.singleInterestIncomeAccounts'],
+    '{code} has no sub-accounts, so everything on it counts, exchange gains and dividends too. If part of it isn’t interest, the interest cap below takes off too much: ask your accountant for the interest alone.'
+  );
+  t.end();
+});
+
+for (const lang of LANGS)
+  test(`ui r188 4f (${lang}): a code the list doesn't hold is left out on the page, and the return shows again (Product/UX r188 S3)`, async (t) => {
+    asOwner(lang);
+    const m = words(lang);
+    const s = await import('../gallery/sample/citReturn');
+    const calls: Any[] = [];
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route:
+        '/cit-return?year=2026&interestAccounts=6422&interestIncomeAccounts=515',
+      mocks: pageMocks(
+        calls,
+        (q: Any) =>
+          String(q.interestAccounts ?? '').includes('6422')
+            ? new ApiError(400, 'VALIDATION_ERROR', '…', {
+                field: 'interestAccounts[0]',
+              })
+            : { ...s.CIT_RETURN_PAYABLE, interestCap: s.INTEREST_CAP_PROMPT },
+        LEAF_EXPENSES,
+        LEAF_INCOME
+      ),
+    });
+    try {
+      await settle(10);
+      t.ok(page.one('cit-return-interest-problem'), '6422 refused at its list');
+      t.equal(
+        flat(page.one('cit-return-leave-out')),
+        fillIn(m['citReturn.leaveOut'], { list: '6422' }),
+        'the button names the code'
+      );
+      await page.click('cit-return-leave-out');
+      await settle(10);
+      t.deepEqual(
+        reads(calls).at(-1)?.[1],
+        { year: '2026', interestIncomeAccounts: '515' },
+        '6422 dropped, 515 kept, the return read again'
+      );
+      t.notOk(page.one('cit-return-interest-problem'), 'no refusal now');
+      t.notOk(page.one('cit-return-interest-other'), 'nothing else named');
+      t.notOk(page.one('cit-return-leave-out'), 'no button');
+    } finally {
+      page.unmount();
+    }
+
+    // B4's list: the same way out.
+    const c2: Any[] = [];
+    const p2 = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2026&nonDeductibleAccounts=811,999',
+      mocks: pageMocks(c2, () => s.CIT_RETURN_PAYABLE, LEAF_EXPENSES),
+    });
+    try {
+      await settle(10);
+      t.equal(
+        flat(p2.one('cit-return-leave-out')),
+        fillIn(m['citReturn.leaveOut'], { list: '999' })
+      );
+      await p2.click('cit-return-leave-out');
+      await settle(10);
+      t.deepEqual(
+        reads(c2).at(-1)?.[1],
+        { year: '2026', nonDeductibleAccounts: '811' },
+        'B4: 999 dropped, 811 kept'
+      );
+      t.notOk(p2.one('cit-return-leave-out'), 'B4: no button');
+    } finally {
+      p2.unmount();
+    }
+    t.end();
+  });
+
 test('cleanup: signed out; the globals this spec added taken back', (t) =>
   takeBack(t, before, shared));
