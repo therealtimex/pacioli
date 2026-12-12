@@ -7,6 +7,7 @@
  */
 import { IndivisibleError } from 'models/cooperative/indivisible';
 import { DistributionError } from 'models/cooperative/distribution';
+import { MemberTransactionError } from 'models/cooperative/memberTransaction';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import {
   BaseError,
@@ -370,6 +371,24 @@ export function toAgentToolError(err: unknown): AgentToolError {
       message,
       { ...core, ...(err.more ?? {}), reason: err.code }
     );
+  }
+
+  // #113 C5 (task m113): a cooperative's invoice marked "with a member"
+  // for a party who isn't an official member that day (C2's refusal), with
+  // its code and params for a page to word it (as agent r222).
+  if (err instanceof MemberTransactionError) {
+    const more = err.more ?? {};
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      ...more,
+      field: 'memberTransaction',
+      reason: err.code,
+      params: {
+        party: (more.party as string) ?? null,
+        date: (more.date as string) ?? null,
+        memberKind: (more.memberKind as string | null) ?? null,
+      },
+    });
   }
 
   // #111 P5 (core2 r185): a profit remittance held until its year allows it.

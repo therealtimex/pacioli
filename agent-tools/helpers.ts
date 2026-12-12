@@ -260,6 +260,16 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     // #52 (India sales invoices): the export type (null: not an export)
     // and, for an export, its shipping bill if recorded.
     ...(doc.fieldMap?.gstExport ? await exportFields(fyo, doc) : {}),
+    // #113 C5 (task m113): a cooperative's mark, when set (W4's words).
+    ...(doc.fieldMap?.memberTransaction && doc.memberTransaction
+      ? {
+          memberTransaction: doc.memberTransaction as string,
+          memberTransactionLabel:
+            doc.memberTransaction === 'internal'
+              ? 'With a member (internal)'
+              : 'With others (external)',
+        }
+      : {}),
     ...docCoupons(doc),
     // #16: the loyalty points this invoice redeems, their value and account.
     ...(await loyaltyRedemption(fyo, doc)),

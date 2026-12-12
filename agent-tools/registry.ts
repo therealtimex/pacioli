@@ -52,6 +52,7 @@ import {
   updateItem,
 } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
+import { setPartyForeignContractor } from './tools/fctParty';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
@@ -143,6 +144,12 @@ import {
 } from './tools/usScheduleC';
 import { getShareholders } from './tools/shareholders';
 import { getPartners } from './tools/partners';
+import {
+  getCooperativeCharter,
+  getMemberBusiness,
+  getMembers,
+} from './tools/cooperative';
+import { draftMemberCapitalTool } from './tools/memberCapital';
 import {
   getForm1120Summary,
   setAccountForm1120LineTool,
@@ -247,6 +254,10 @@ import {
   listAssessmentSchedulesTool,
   redraftAssessmentPeriodTool,
 } from './tools/hoaAssessments';
+import {
+  draftLateFeesTool,
+  listDelinquentUnitsTool,
+} from './tools/hoaDelinquency';
 import {
   createCostCenterTool,
   createProjectTool,
@@ -372,6 +383,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     setPartyGst,
+    // #111 P4: a Vietnamese party's foreign contractor tax defaults.
+    setPartyForeignContractor,
     setShippingBill,
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).
@@ -432,6 +445,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listAssessmentSchedulesTool,
     draftDueAssessmentsTool,
     redraftAssessmentPeriodTool,
+    // #104 P4: delinquency and late fees.
+    listDelinquentUnitsTool,
+    draftLateFeesTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
@@ -602,6 +618,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getShareholders,
     // #100 P1 (core r115): a partnership's partners (read).
     getPartners,
+    // #113 C5 (task m113): a Vietnamese cooperative's reads and capital.
+    getCooperativeCharter,
+    getMembers,
+    getMemberBusiness,
+    draftMemberCapitalTool,
     // #101 part 3 (agent r203b): a distribution to a shareholder, drafted.
     draftShareholderDistributionTool,
     // #113 C4 (task i113): a cooperative's income distribution (preview).
