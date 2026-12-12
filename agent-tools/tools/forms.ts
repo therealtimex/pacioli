@@ -328,6 +328,13 @@ const formInput = s.object({
               "B02-DN: the year before's average (its comparative column); B01-DN: only when income or expense is unclosed at the year's start.",
           })
         ),
+        comparativeOpeningRate: s.optional(
+          s.money({
+            positive: true,
+            description:
+              "B03-DN: the rate on the day before the comparative year's start (its 60).",
+          })
+        ),
         spotRates: s.optional(
           s.array(
             s.object({
@@ -355,7 +362,7 @@ const formInput = s.object({
           )
         ),
       },
-      "#111 P1: Circular 99's B01-DN or B02-DN presented in VND for a company keeping its books in another currency (Art. 6.3): the rates the read needs. Missing ones are refused by name (details.reason TRANSLATION_RATES_MISSING, details.missing)."
+      "#111 P1: Circular 99's B01-DN, B02-DN or B03-DN presented in VND for a company keeping its books in another currency (Art. 6.3): the rates the read needs. Missing ones are refused by name (details.reason TRANSLATION_RATES_MISSING, details.missing)."
     )
   ),
 });
@@ -626,9 +633,9 @@ async function translatorFor(
   if (!TRANSLATABLE_FORMS.includes(form.id))
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `Pacioli presents ${TRANSLATABLE_FORMS.join(
-        ' and '
-      )} in VND from books in ${from}, not ${
+      `Pacioli presents ${TRANSLATABLE_FORMS.slice(0, -1).join(', ')} and ${
+        TRANSLATABLE_FORMS[TRANSLATABLE_FORMS.length - 1]
+      } in VND from books in ${from}, not ${
         form.id
       } yet. Leave translation out to read it in ${from}.`,
       {
@@ -644,7 +651,7 @@ export const getStatutoryFormTool: ReadTool = {
   name: 'get_statutory_form',
   kind: 'read',
   description:
-    "Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year's end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool's figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement's lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout \"accountTable\") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn` (a column's `note`, local and English, when the check says why it can't tie there, e.g. the books start inside that period, after its first day); a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is \"preview\" until a local accountant has reviewed it. A form not for the company's organization type (Circular 133's forms on a Circular 99 company, tt99) is refused: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE. format \"csv\": the form in its own layout and language. A Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) answers with `regime` {tt132: the years, question, note}, but its CSV is refused: BUSINESS_RULE_VIOLATION, details.reason TT132_YEAR_NOT_PRINTED (agent r195). #110 (core2 r135): an interim statement (VN-B01a-DN, VN-B02a-DN, VN-B03a-DN) takes fromDate and toDate, one quarter of the fiscal year (the fourth too) or its first half, even B01a-DN (at toDate); any other period is refused, BUSINESS_RULE_VIOLATION with details.reason NOT_AN_INTERIM_PERIOD and the year's `periods`; asOf is refused. Its columns are labelled for the period (\"Quý II - Năm nay\", \"6 tháng đầu năm - Năm nay\"): B01a-DN Số cuối quý and Số đầu năm, B02a-DN the period, a year earlier, the year to date (`ytd`) and a year earlier (`ytdComparative`), B03a-DN the year to date and a year earlier. B01a-DN's 420b is the period's profit after tax (its income and expense without closing entries) and 420a the rest of 420. The answer's `interim`: the period (key, kind quarter or half, dates, name) and `readings`, where the circular is unclear, the reading shown in owner words with its question id. #111 P1 (core2 r176): `translation` presents VN-B01-DN or VN-B02-DN in VND for a company in Vietnam keeping its books in another currency (Circular 99 Art. 6.3): assets and liabilities at closingRate (the opening column at openingRate), income and expenses at averageRate (B02-DN's comparative at comparativeAverageRate), equity at its VND at the year's start (equityAtStart, by account) plus each movement at its spotRates rate (the year-end close at the average); what's left is the translation difference, in 417 and shown under it as 417a (memo: true). The answer's `currency` is VND and `translation` holds the header, the rates line (both for the page and the CSV) and the rates given. A missing rate is refused, VALIDATION_ERROR with details.reason TRANSLATION_RATES_MISSING and `missing` (each input and its words); another form TRANSLATION_NOT_FOR_FORM; books already in VND BOOKS_IN_VND.",
+    "Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year's end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool's figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement's lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout \"accountTable\") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn` (a column's `note`, local and English, when the check says why it can't tie there, e.g. the books start inside that period, after its first day); a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is \"preview\" until a local accountant has reviewed it. A form not for the company's organization type (Circular 133's forms on a Circular 99 company, tt99) is refused: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE. format \"csv\": the form in its own layout and language. A Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) answers with `regime` {tt132: the years, question, note}, but its CSV is refused: BUSINESS_RULE_VIOLATION, details.reason TT132_YEAR_NOT_PRINTED (agent r195). #110 (core2 r135): an interim statement (VN-B01a-DN, VN-B02a-DN, VN-B03a-DN) takes fromDate and toDate, one quarter of the fiscal year (the fourth too) or its first half, even B01a-DN (at toDate); any other period is refused, BUSINESS_RULE_VIOLATION with details.reason NOT_AN_INTERIM_PERIOD and the year's `periods`; asOf is refused. Its columns are labelled for the period (\"Quý II - Năm nay\", \"6 tháng đầu năm - Năm nay\"): B01a-DN Số cuối quý and Số đầu năm, B02a-DN the period, a year earlier, the year to date (`ytd`) and a year earlier (`ytdComparative`), B03a-DN the year to date and a year earlier. B01a-DN's 420b is the period's profit after tax (its income and expense without closing entries) and 420a the rest of 420. The answer's `interim`: the period (key, kind quarter or half, dates, name) and `readings`, where the circular is unclear, the reading shown in owner words with its question id. #111 P1 (core2 r176, B03-DN in r177): `translation` presents VN-B01-DN, VN-B02-DN or VN-B03-DN in VND for a company in Vietnam keeping its books in another currency (Circular 99 Art. 6.3): assets and liabilities at closingRate (the opening column at openingRate), income and expenses at averageRate (B02-DN's comparative at comparativeAverageRate), equity at its VND at the year's start (equityAtStart, by account) plus each movement at its spotRates rate (the year-end close at the average); what's left is the translation difference, in 417 and shown under it as 417a (memo: true). The answer's `currency` is VND and `translation` holds the header, the rates line (both for the page and the CSV) and the rates given. A missing rate is refused, VALIDATION_ERROR with details.reason TRANSLATION_RATES_MISSING and `missing` (each input and its words); another form TRANSLATION_NOT_FOR_FORM; books already in VND BOOKS_IN_VND. B03-DN (r177): each line's figure at averageRate (comparativeAverageRate), 60 at openingRate (comparativeOpeningRate), B01-DN's 110 (K110) at closingRate (openingRate for the comparative); 61 is K110 − 50 − 60 in VND (the books' own effect, translated, plus the translation difference, shown as 61a). The view takes `translation` as JSON in the query (GET /api/view/statutory-form and .pdf).",
   input: formInput,
   async run(ctx, args: InferShape<typeof formInput.shape>) {
     const read = await readStatutoryForm(ctx, args);
@@ -670,7 +677,13 @@ export const getStatutoryFormTool: ReadTool = {
  */
 export async function statutoryFormPdf(
   ctx: Parameters<ReadTool['run']>[0],
-  args: { form: string; asOf?: string; fromDate?: string; toDate?: string }
+  args: {
+    form: string;
+    asOf?: string;
+    fromDate?: string;
+    toDate?: string;
+    translation?: TranslationInput;
+  }
 ) {
   const read = await readStatutoryForm(ctx, args);
   await refuseTt132Print(ctx.fyo, read.def, args, 'PDF');
@@ -701,13 +714,15 @@ const printFormInput = s.object({
   asOf: formInput.shape.asOf,
   fromDate: formInput.shape.fromDate,
   toDate: formInput.shape.toDate,
+  // core2 r177 (#111 P1): the form in VND, as get_statutory_form's.
+  translation: formInput.shape.translation,
 });
 
 export const printStatutoryFormTool: ReadTool = {
   name: 'print_statutory_form',
   kind: 'read',
   description:
-    "A statutory form (list_statutory_forms) as a PDF, in its own columns and language: the figures get_statutory_form gives for the same form and dates, unchanged, drawn with the company, the form's name, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period or date and the currency, the table (label, code, note and the form's columns; for an account table such as F01-DNN the account number, name and the six balance and movement columns; its header on every page; lines read only by a check left out, as in the CSV), then its checks (tied, or the difference). A4, landscape when it has more than three amount columns. Returns pdfBase64 with fileName, bytes, pages and sha256, the form and its checks, and the print model. Nothing is stored or posted. Refusals as get_statutory_form's; a Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) is refused, BUSINESS_RULE_VIOLATION with details.reason TT132_YEAR_NOT_PRINTED (agent r195; B01's comparative column doesn't count); and FONT_MISSING for text the fonts cannot draw.",
+    "A statutory form (list_statutory_forms) as a PDF, in its own columns and language: the figures get_statutory_form gives for the same form and dates, unchanged, drawn with the company, the form's name, \"BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW\" while it is a preview, the period or date and the currency, the table (label, code, note and the form's columns; for an account table such as F01-DNN the account number, name and the six balance and movement columns; its header on every page; lines read only by a check left out, as in the CSV), then its checks (tied, or the difference). A4, landscape when it has more than three amount columns. Returns pdfBase64 with fileName, bytes, pages and sha256, the form and its checks, and the print model. Nothing is stored or posted. Refusals as get_statutory_form's; a Circular 58 form (VN-B01-DNSN, VN-B02-DNSN) whose date or period touches a fiscal year still on Circular 132 (begun before 2026-07-01, Q-116-2) is refused, BUSINESS_RULE_VIOLATION with details.reason TT132_YEAR_NOT_PRINTED (agent r195; B01's comparative column doesn't count); and FONT_MISSING for text the fonts cannot draw. core2 r177 (#111 P1): `translation` as get_statutory_form's prints the form in VND, its header and rates line under the date.",
   input: printFormInput,
   async run(ctx, args: InferShape<typeof printFormInput.shape>) {
     return statutoryFormPdf(ctx, args);
