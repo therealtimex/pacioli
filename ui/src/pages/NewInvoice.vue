@@ -57,6 +57,10 @@ import {
 import { taxesForSide } from '../lib/vatReturn';
 
 const props = defineProps<{ side: InvoiceSide }>();
+/** ui r184 (issue 104 P6): an association's purchase line names its component. */
+const associationPack = computed(
+  () => session.companyView?.reportingPack === 'us-hoa'
+);
 
 const SCHEMA = { sales: 'SalesInvoice', purchase: 'PurchaseInvoice' } as const;
 const KIND = { sales: 'sales-invoice', purchase: 'purchase-invoice' } as const;
@@ -473,6 +477,7 @@ function startAnother() {
               :id-base="`inv-${i}`"
               :options="dimOptions"
               :issue="issueOf"
+              :always-project="side === 'purchase' && associationPack"
             />
             <LineRestrictionPicker
               v-if="offersRestriction"

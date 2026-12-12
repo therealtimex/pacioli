@@ -169,7 +169,7 @@
 # testUiR183 (a Vietnamese invoice's tax list offers only its side's VAT templates, ui r183).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=442
+MIN_SPEC_FILES=443
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

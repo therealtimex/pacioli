@@ -342,6 +342,8 @@ export interface Approval {
   closingStale?: ClosingStale;
   /** core2 r169 (#90 P5): a release's page: what it does, read live. */
   restrictionRelease?: RestrictionReleaseFacts;
+  /** issue 104 P2 (core2 r178): a transfer between an association's funds. */
+  fundTransfer?: FundTransfer;
   pricingDrift?: string[];
   /** #86 S3-5 (Product/UX r168): the same, as facts (driftWords). */
   pricingDriftFacts?: DriftFact[];
@@ -1612,4 +1614,18 @@ export function postingNotice(r: {
     posted: r.posted,
     documents: r.documents,
   };
+}
+
+/**
+ * issue 104 P2 (core2 r178; ui r184): a journal entry that moves money between
+ * an association's funds: the funds as the books name them ("Operating
+ * fund"), the amount as the server writes it (en-US) and, from core2 r182,
+ * as a decimal (`amountValue`); the server's English sentence.
+ */
+export interface FundTransfer {
+  from: string;
+  to: string;
+  amount: string;
+  amountValue?: string;
+  sentence: string;
 }

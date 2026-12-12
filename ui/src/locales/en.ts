@@ -4759,6 +4759,8 @@ export default language({
     'draft.dims.costCenterDefault':
       'The default (the item’s or account’s, if any)',
     'draft.dims.projectNone': 'None',
+    'draft.dims.componentHelp': 'Needed when the line spends from the reserve fund.',
+    'draft.dims.componentsNoneYet': 'No components yet. Ask your agent to add the reserve’s components, such as “Roof replacement”.',
     'draft.issue.itemTwice':
       'This item is on line {n} already, with the same cost centre and project: combine the lines, or give this one its own cost centre or project.',
     'dims.refused.group':
@@ -4769,8 +4771,7 @@ export default language({
     'dims.refused.balanceSheet':
       'A cost centre or project goes only on an income or expense line; this line’s account is neither.',
     // issue 104 P2 (core2 r178): COMPONENT_REQUIRED, at the line's Component.
-    'dims.refused.componentRequired':
-      'This line spends from the reserve fund, so it must name its component, such as “Roof replacement”. Choose it in Component, or create one.',
+    'dims.refused.componentRequired': 'This line spends from the reserve fund, so it must name its component, such as “Roof replacement”. Choose it in Component, or ask your agent to add one.',
     'dims.refused.inUse':
       'That cost centre or project is in use, so it can’t be changed that way.',
     'dims.refused.unknown': 'There is no such cost centre.',
@@ -4792,6 +4793,13 @@ export default language({
       'A column for each project found in these dates, then Unassigned (rows without one), then the total.',
     'report.costCenter': 'Cost centre',
     'report.project': 'Project',
+    'hoa.draft.col.project': 'Component',
+    'hoa.draft.dims.projectNone': 'None',
+    'hoa.dims.project': 'Component: {name}',
+    'hoa.report.project': 'Component',
+    'hoa.ledger.filter.project': 'component {name}',
+    'fundTransfer.title': 'Fund transfer',
+    'fundTransfer.moves': 'Moves {amount} from the {from} to the {to}. Nothing is spent.',
     'report.dimAll': 'All',
     'report.dimNone': 'None set',
     'report.groupBy': 'Sum by',
