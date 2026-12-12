@@ -593,12 +593,8 @@ const STATE_KINDS = [
  */
 const PENDING: Record<string, string> = {
   'DecidePanel.vue': 'A2–A3 (review and decide)',
-  'DeciderLabel.vue': 'A2–A3 (review and decide)',
   'DecisionRecord.vue': 'A2–A3 (review and decide)',
-  'LapsedNote.vue': 'A2–A3 (review and decide)',
   'OwnDraftActions.vue': 'A2–A3 (review and decide)',
-  'PostsToDisabled.vue': 'A2–A3 (review and decide)',
-  'SignedPosting.vue': 'A2–A3 (review and decide)',
   'TokenWhere.vue': 'A2–A3 (review and decide)',
   'OrderConfirmCard.vue': 'A4 (payment, cancel, order)',
   'DocumentLine.vue': 'D1 (#69 document)',
