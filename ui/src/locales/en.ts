@@ -3533,6 +3533,11 @@ export default language({
       'The company’s address. The agent can add it; then print again.',
     'print.sgLacks.partyAddress':
       '{party}’s address. The agent can add it; then print again.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'The company’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.partyAddressFixed':
+      '{party}’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
     'print.sgLacks.uncodedPosted.one':
       'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
     'print.sgLacks.uncodedPosted.other':

@@ -3489,6 +3489,11 @@ export default language({
       'Địa chỉ của công ty. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
     'print.sgLacks.partyAddress':
       'Địa chỉ của {party}. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'print.sgLacks.partyAddressFixed':
+      'Địa chỉ của {party}. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
     'print.sgLacks.uncodedPosted.other':
       'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
     'print.sgLacks.uncodedDraft.other':

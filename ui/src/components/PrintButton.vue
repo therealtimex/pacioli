@@ -7,7 +7,10 @@
  * issue 120 SG6 (Product/UX S2-1): under the done line, what a Singapore
  * tax invoice still lacks, worded by its code in the reader's language
  * (never the answer's English `text`, which is the agent's), and never on
- * the paper. A new print clears it, as it clears the done line.
+ * the paper. A new print clears it, as it clears the done line. A posted
+ * invoice keeps the addresses it was posted with (issue 50): an address it
+ * lacks then (`fixed`) is corrected by a credit note and a new invoice,
+ * not by printing again.
  */
 import { ref } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -36,11 +39,19 @@ const lacks = ref<string[]>([]);
 
 /** issue 120 SG6: one lack in the reader's words, by its code. */
 function lackWords(w: SgTaxInvoiceLack): string {
+  // An address the posted invoice keeps (missing: not fixed).
+  const fixed = w.fixed === true;
   switch (w.code) {
     case 'SG_TAX_INVOICE_NO_COMPANY_ADDRESS':
-      return t('print.sgLacks.companyAddress');
-    case 'SG_TAX_INVOICE_NO_PARTY_ADDRESS':
-      return t('print.sgLacks.partyAddress', { party: String(w.party ?? '') });
+      return fixed
+        ? t('print.sgLacks.companyAddressFixed')
+        : t('print.sgLacks.companyAddress');
+    case 'SG_TAX_INVOICE_NO_PARTY_ADDRESS': {
+      const party = String(w.party ?? '');
+      return fixed
+        ? t('print.sgLacks.partyAddressFixed', { party })
+        : t('print.sgLacks.partyAddress', { party });
+    }
     case 'SG_TAX_INVOICE_UNCODED_LINES': {
       const nums = (Array.isArray(w.lines) ? w.lines : []).map(String);
       // "2 and 3", as the page lists (GstF5Sheet's boxes).

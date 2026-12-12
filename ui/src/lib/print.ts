@@ -49,6 +49,13 @@ export interface SgTaxInvoiceLack {
   party: string | null;
   /** SG_TAX_INVOICE_UNCODED_LINES: a draft (the way out differs). */
   draft: boolean;
+  /**
+   * NO_COMPANY_ADDRESS and NO_PARTY_ADDRESS: posted, keeping the addresses
+   * it was posted with (issue 50's snapshot), so adding the address now
+   * won't change this print. Missing in an answer (an earlier server's):
+   * false.
+   */
+  fixed?: boolean;
 }
 
 /**

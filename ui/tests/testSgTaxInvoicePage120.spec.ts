@@ -11,7 +11,10 @@
  * 3. vi and pl: the lead and two items each; pl's lines 2 and 3 read `.few`;
  * 4. an unknown code skipped; no `warnings` and `warnings: []` show no list;
  *    a new print clears it, as it clears the done line, a failed one too;
- * 5. the answer's English `text` (the agent's) is never shown.
+ * 5. the answer's English `text` (the agent's) is never shown;
+ * 6. an address the posted invoice keeps (`fixed`, issue 50's snapshot):
+ *    corrected by a credit note and a new invoice, not by printing again;
+ *    `fixed: false`, or no `fixed` (an earlier answer), keeps "print again".
  * The expected words are written out here, from the brief's table, not read
  * from the locale files: a changed word fails this spec.
  */
@@ -130,6 +133,7 @@ function lack(
     lines: [],
     party: null,
     draft: false,
+    fixed: false,
     ...extra,
   };
 }
@@ -147,6 +151,7 @@ const UNKNOWN = {
   lines: [],
   party: null,
   draft: false,
+  fixed: false,
 };
 
 /** The words, from the brief's table (en, vi, pl). */
@@ -154,6 +159,9 @@ const EN = {
   lead: 'Before you send it, this tax invoice lacks what IRAS asks one to show:',
   company: 'The company’s address. The agent can add it; then print again.',
   party: `${PARTY}’s address. The agent can add it; then print again.`,
+  companyFixed:
+    'The company’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
+  partyFixed: `${PARTY}’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.`,
   postedTwoThree:
     'A GST code on lines 2 and 3, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
   draftTwo: 'A GST code on line 2: give it one before the invoice is posted.',
@@ -166,12 +174,18 @@ const VI = {
   lead: 'Trước khi gửi: Tax Invoice này còn thiếu những mục IRAS yêu cầu:',
   company:
     'Địa chỉ của công ty. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+  companyFixed:
+    'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+  partyFixed: `Địa chỉ của ${PARTY}. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.`,
   postedTwoThree:
     'Mã GST ở dòng 2 và 3, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
 };
 const PL = {
   lead: 'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
   party: `Adresu klienta ${PARTY}. Agent może go dodać; potem wydrukuj ponownie.`,
+  companyFixed:
+    'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+  partyFixed: `Adresu klienta ${PARTY}. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.`,
   postedTwoThree:
     'Kodu GST w wierszach 2 i 3, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
 };
@@ -456,6 +470,66 @@ test('issue 120 SG6 4: an unknown code skipped; no warnings, or none, no list; a
     t.deepEqual(englishShown(page), [], 'none of the agent’s English shown');
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG6 6: an address the posted invoice keeps (fixed): a credit note and a new invoice, not print again; fixed false or missing: print again', async (t) => {
+  const addresses = (extra: Partial<SgTaxInvoiceLack>) => [
+    lack('SG_TAX_INVOICE_NO_COMPANY_ADDRESS', extra),
+    lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY, ...extra }),
+  ];
+  /** An earlier answer's lacks: no `fixed` at all. */
+  const noFixed = addresses({}).map((w) => {
+    const out: Partial<SgTaxInvoiceLack> = { ...w };
+    delete out.fixed;
+    return out;
+  });
+  const cases: [Lang, string, unknown[], string[]][] = [
+    [
+      'en',
+      'fixed: true',
+      addresses({ fixed: true }),
+      [EN.companyFixed, EN.partyFixed],
+    ],
+    [
+      'vi',
+      'fixed: true',
+      addresses({ fixed: true }),
+      [VI.companyFixed, VI.partyFixed],
+    ],
+    [
+      'pl',
+      'fixed: true',
+      addresses({ fixed: true }),
+      [PL.companyFixed, PL.partyFixed],
+    ],
+    ['en', 'fixed: false', addresses({ fixed: false }), [EN.company, EN.party]],
+    ['en', 'no fixed (an earlier answer)', noFixed, [EN.company, EN.party]],
+  ];
+  t.deepEqual(
+    noFixed.map((w) => 'fixed' in w),
+    [false, false],
+    'the earlier answer’s lacks carry no fixed'
+  );
+  for (const [lang, what, warnings, items] of cases) {
+    signedIn('owner', lang);
+    answer = () => printed('SINV-SG-0006', warnings);
+    const page = await invoicePage('SINV-SG-0006');
+    try {
+      await page.click('print-send');
+      t.deepEqual(
+        [listOf(page)?.items, englishShown(page)],
+        [items, []],
+        `${lang}, a posted invoice, both addresses ${what}: ${
+          what === 'fixed: true'
+            ? 'kept as posted, so a credit note and a new invoice'
+            : 'the agent adds them, then print again'
+        }; no English`
+      );
+    } finally {
+      page.unmount();
+    }
   }
   t.end();
 });
