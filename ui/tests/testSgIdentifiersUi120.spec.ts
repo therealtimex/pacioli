@@ -154,6 +154,8 @@ function server(
   } = {}
 ) {
   const sent: Any[] = [];
+  // The page's reads to fail next (a read after a save that fails).
+  const ctl = { failReads: 0 };
   let now: SgIdentifiers | null = o.ids === undefined ? SAVED : o.ids;
   const settingsNow = () => ({
     requireSecondApprover: false,
@@ -170,7 +172,13 @@ function server(
         return { methods: [], method: null, clearing: null };
       throw new Error(`no view ${route}`);
     },
-    approvalSettings: async () => ({ settings: settingsNow() }),
+    approvalSettings: async () => {
+      if (ctl.failReads > 0) {
+        ctl.failReads--;
+        throw new ApiError(503, 'UNAVAILABLE', 'server words', {});
+      }
+      return { settings: settingsNow() };
+    },
     approverActions: async () => ({ actions: [] }),
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
@@ -179,6 +187,9 @@ function server(
         o.refuse = null;
         throw new ApiError(r.status, r.code, 'server words', r.details);
       }
+      // Another card's save (the threshold): recorded, nothing of SG5's.
+      if (!body.sgIdentifiers)
+        return { settings: settingsNow(), changed: true, actionId: 'APA-0121' };
       const ids = body.sgIdentifiers;
       const store = (v: string | null, gst: boolean) =>
         v === null ? null : (gst ? v.replace(/-/g, '') : v).toUpperCase();
@@ -208,6 +219,7 @@ function server(
   };
   return {
     sent,
+    ctl,
     mocks: {
       'lib/focusHeading': { ...focusHeading },
       'lib/build': { ...build, checkBuild: async () => false },
@@ -425,6 +437,65 @@ test('#120 SG5 3b: a refusal is said in words, focused, and nothing else changes
       'the error, focused; no notice; the field as typed'
     );
   } finally {
+    f.restore();
+    page.unmount();
+  }
+  t.end();
+});
+
+test('#120 SG5 3c: a focus pending from a save whose read failed is dropped: a later read once the owner moved on, and the next save (verifier SG5 S4)', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  const s = server({ ids: EMPTY });
+  const page = await settingsPage(s.mocks);
+  const f = recordFocus();
+  f.at.page = page;
+  const g = globalThis as Any;
+  const warned = () => f.calls.filter((c) => c === '#sg-ids-uen-warning').length;
+  try {
+    // A save whose warning is new; the page's read after it fails.
+    g.document.activeElement = 'sg-ids-save';
+    fill(page.one('sg-ids-uen'), '1234');
+    fill(page.one('sg-ids-reason'), 'Synthetic: a short UEN');
+    s.ctl.failReads = 1;
+    await submit(page, 'sg-ids-form');
+    t.deepEqual(
+      [s.sent.length, page.byTest('sg-ids-warning').length, warned()],
+      [1, 0, 0],
+      'saved; the read failed: no warning shown, focus not moved'
+    );
+    // The owner moves on: another card's save reads the settings again.
+    g.document.activeElement = 'threshold-amount';
+    fill(page.one('threshold-amount'), '500');
+    fill(page.one('threshold-reason'), 'Synthetic: a threshold');
+    await page.click('threshold-set');
+    await (page.one('settings-send')?.props.onClick as () => unknown)();
+    await settle(8);
+    t.deepEqual(
+      [s.sent.at(-1)?.purchaseOrderApprovalAbove, page.byTest('sg-ids-warning').length, warned()],
+      ['500', 1, 0],
+      'the threshold saved and the page read again: the warning shows, focus stays where the owner is'
+    );
+    // Again: a save whose read fails, then the next save of this card, as it
+    // was (nothing changed): its notice has the focus, not the old warning.
+    g.document.activeElement = 'sg-ids-save';
+    fill(page.one('sg-ids-uen'), '201888888A');
+    fill(page.one('sg-ids-reason'), 'Synthetic: the right UEN');
+    await submit(page, 'sg-ids-form');
+    fill(page.one('sg-ids-uen'), '1234');
+    fill(page.one('sg-ids-reason'), 'Synthetic: a short UEN again');
+    s.ctl.failReads = 1;
+    await submit(page, 'sg-ids-form');
+    const before = warned();
+    fill(page.one('sg-ids-reason'), 'Synthetic: as it was');
+    await submit(page, 'sg-ids-form');
+    t.deepEqual(
+      [flat(page.one('sg-ids-notice')), f.calls.at(-1), warned() - before],
+      [T('sgIds.unchanged'), '#sg-ids-notice', 0],
+      'the next save: “Nothing changed”, focused; the old pending focus dropped'
+    );
+  } finally {
+    delete g.document.activeElement;
     f.restore();
     page.unmount();
   }

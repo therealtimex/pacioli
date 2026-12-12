@@ -62,16 +62,21 @@ watch(
   () => props.settings,
   (s) => {
     fill(s);
-    if (focusOnRead) void focus(focusOnRead);
+    const pending = focusOnRead;
     focusOnRead = null;
+    if (pending && activeNow() === pending.from) void focus(pending.id);
   }
 );
 
 /**
  * A new warning shows once the page has read the settings again (after
- * `saved`): focus goes to it then.
+ * `saved`): focus goes to it then, but only while focus is where the save
+ * left it. If that read failed and the owner moved on, a later read (another
+ * card's save) doesn't pull focus back here (verifier SG5 S4).
  */
-let focusOnRead: string | null = null;
+let focusOnRead: { id: string; from: unknown } | null = null;
+const activeNow = (): unknown =>
+  typeof document === 'undefined' ? null : document.activeElement;
 const reason = ref('');
 const tried = ref(false);
 const sending = ref(false);
@@ -97,6 +102,8 @@ async function save() {
   tried.value = true;
   error.value = '';
   notice.value = '';
+  // A focus still pending from an earlier save whose read failed is dropped.
+  focusOnRead = null;
   if (!reason.value.trim()) return focus('sg-ids-reason');
   sending.value = true;
   // What was stored before this save: a warning is new only at a field
@@ -130,7 +137,8 @@ async function save() {
       : fresh
       ? ''
       : t('sgIds.saved', { id: req.actionId ?? '' });
-    if (fresh) focusOnRead = `${ID[fresh.field]}-warning`;
+    if (fresh)
+      focusOnRead = { id: `${ID[fresh.field]}-warning`, from: activeNow() };
     emit('saved');
     if (notice.value) await focus('sg-ids-notice');
   } catch (err) {
