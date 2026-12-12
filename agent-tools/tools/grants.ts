@@ -31,7 +31,7 @@ import {
   storedOrganizationType,
 } from 'models/organizationType';
 import { ModelNameEnum } from 'models/types';
-import { fromCents, toCents } from 'regional/forms/us990';
+import { formatOwnerAmount, fromCents, toCents } from 'regional/forms/us990';
 import { storedCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { InferShape, s } from '../spec';
@@ -238,12 +238,40 @@ async function entriesOf(
 }
 
 /** Product/UX words-105-2b gap 1: a rejected commitment says so here too. */
-const historyOf = async (fyo: Fyo, g: GrantState) =>
-  grantHistoryWords(g, {
-    rejected: (await commitmentApproval(fyo, g)).rejected,
-  });
+const historyOf = async (fyo: Fyo, g: GrantState) => {
+  const rejected = (await commitmentApproval(fyo, g)).rejected;
+  return { history: grantHistoryWords(g, { rejected }), rejected };
+};
 
-const rowOf = (g: GrantState, history: string) => ({
+/**
+ * #105-7 (g105 S4; Product/UX words-105-7): a viewer can't ask an agent to
+ * discard a rejected commitment, so its line stops at "isn't counted".
+ */
+export function viewerRejectedWords(row: {
+  approvedOn: string;
+  amount: string;
+}): string {
+  return `Approved by the board ${row.approvedOn} · ${formatOwnerAmount(
+    toCents(row.amount)
+  )} · its commitment entry was rejected, so it isn't counted.`;
+}
+
+/** A grants answer (list or one) as a viewer reads it. */
+export function forViewer<
+  T extends {
+    rejected?: boolean;
+    approvedOn: string;
+    amount: string;
+    history: string;
+  }
+>(row: T): T {
+  return row.rejected ? { ...row, history: viewerRejectedWords(row) } : row;
+}
+
+const rowOf = (
+  g: GrantState,
+  { history, rejected }: { history: string; rejected: boolean }
+) => ({
   grant: g.name,
   grantee: g.grantee,
   relationship: g.relationship,
@@ -256,6 +284,8 @@ const rowOf = (g: GrantState, history: string) => ({
   reduced: cents(g.reduced),
   left: cents(g.left),
   awaiting: g.awaiting,
+  /** Its commitment entry was rejected (it counts nowhere). */
+  rejected,
   history,
 });
 

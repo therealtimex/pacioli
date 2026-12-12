@@ -143,7 +143,7 @@ import {
   recordReadBy,
   type ReaderWho,
 } from './approverHttp';
-import { noGrantsWords } from './tools/grants';
+import { forViewer, noGrantsWords } from './tools/grants';
 import {
   assertSessionVisible,
   cashierReturnSource,
@@ -2944,16 +2944,24 @@ const ROUTES: Record<
   // approve" (S4-6).
   async grants(fyo, query, _params, _cred, _body, who) {
     const q = parse<InferShape<typeof grantsQuery.shape>>(grantsQuery, query);
-    if (q.name)
-      return {
-        grant: (await invokeAgentTool(fyo, 'get_grant', { name: q.name }))
-          .result as Payload,
-      };
+    // #105-7 (g105 S4): a viewer's own words for a rejected commitment.
+    const viewer = who?.kind === 'viewer';
+    if (q.name) {
+      const grant = (
+        await invokeAgentTool(fyo, 'get_grant', { name: q.name })
+      ).result as Parameters<typeof forViewer>[0];
+      return { grant: (viewer ? forViewer(grant) : grant) as Payload };
+    }
     const grants = await read(fyo, 'get_grants', {
       ...(q.fiscalYear ? { fiscalYear: q.fiscalYear } : {}),
     });
-    if (who?.kind === 'viewer' && !(grants.grants as unknown[]).length)
-      grants.headline = noGrantsWords(true);
+    if (viewer) {
+      if (!(grants.grants as unknown[]).length)
+        grants.headline = noGrantsWords(true);
+      grants.grants = (
+        grants.grants as Parameters<typeof forViewer>[0][]
+      ).map(forViewer);
+    }
     return { grants };
   },
 

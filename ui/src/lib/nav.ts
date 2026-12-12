@@ -20,6 +20,7 @@ import { isSoleProprietor } from './scheduleC';
 import { isCCorporation } from './form1120';
 import { isSCorporation } from './form1120s';
 import { isPartnership } from './form1065';
+import { wasFoundation } from './foundation';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -69,6 +70,8 @@ export interface Link {
   sCorporation?: boolean;
   /** ui r162: a US partnership only (Form 1065). */
   partnership?: boolean;
+  /** issue 105 piece 105-7: a private foundation only. */
+  foundation?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
 }
@@ -139,6 +142,8 @@ const REPORTS: Link[] = [
   { to: '/payroll-taxes', key: 'nav.payrollTaxes', us: true },
   // #90: donor restrictions, for a company on the US nonprofit pack only.
   { to: '/restrictions', key: 'nav.restrictions', pack: true },
+  // issue 105 piece 105-7: a private foundation's year.
+  { to: '/foundation', key: 'nav.foundation', us: true, foundation: true },
 ];
 // #71 (task 71, the sections round): quotes, orders and a new invoice,
 // by side (#47's orders are one page for both, by ?side=). Customers and
@@ -343,6 +348,8 @@ export function useNav() {
         (!l.cCorporation || isCCorporation(session.companyView)) &&
         (!l.sCorporation || isSCorporation(session.companyView)) &&
         (!l.partnership || isPartnership(session.companyView)) &&
+        (!l.foundation ||
+          wasFoundation(session.companyView, typesFor(session.company?.id))) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.association || isAssociation(session.companyView)) &&
         (!l.household || isHousehold(session.companyView)) &&
@@ -422,6 +429,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   overdue: 'overdue.title',
   donors: 'donors.title',
   restrictions: 'restrictions.title',
+  foundation: 'foundation.title',
   units: 'propUnits.title',
   'unit-ledger': 'propUnits.title',
   'month-end': 'close.title',
@@ -511,6 +519,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   overdue: '72',
   donors: '72',
   restrictions: '72',
+  foundation: '72',
   units: '72',
   'unit-ledger': '72',
   'stock-balance': '72',

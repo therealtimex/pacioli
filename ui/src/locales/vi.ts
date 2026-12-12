@@ -5899,5 +5899,162 @@ export default language({
     'payrollTaxes.read.schedule': 'Lịch nộp thuế tiền lương, năm {year}',
     'payrollTaxes.read.scheduleQuarter': 'Lịch nộp thuế tiền lương, quý {quarter} năm {year}',
     'payrollTaxes.read.liabilities': 'Thuế tiền lương còn nợ theo cơ quan',
+    // issue 105 piece 105-7 (task f105): the Foundation page.
+    'nav.foundation': 'Quỹ tư nhân',
+    'foundation.title': 'Quỹ tư nhân',
+    'foundation.intro':
+      'Năm tài chính của quỹ tư nhân: số phải phân phối, giá trị khoản đầu tư cuối mỗi tháng, và các khoản tài trợ đã cấp.',
+    'foundation.year': 'Năm tài chính',
+    'foundation.notThisYear':
+      'Năm {year} công ty này chưa phải là quỹ tư nhân; công ty là quỹ tư nhân từ {date}. Hãy chọn năm {firstYear} trở đi.',
+    'foundation.recordedByYou': "Do bạn ghi, theo '{source}'",
+    'foundation.recordedBy': "Do {name} ghi, theo '{source}'",
+    'foundation.dist.title': 'Mức phân phối tối thiểu',
+    'foundation.dist.headline':
+      'Phải phân phối chậm nhất vào ngày {date}: {amount}',
+    'foundation.dist.met':
+      'Mức phân phối tối thiểu của {year} đã đạt: không cần phân phối thêm cho hạn {date}.',
+    'foundation.dist.reason':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year}, {distributed}.',
+    'foundation.dist.reasonOwn':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}).',
+    'foundation.dist.reasonCarried':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year}, {distributed}; trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
+    'foundation.dist.reasonOwnCarried':
+      '5% giá trị bình quân của khoản đầu tư và tiền mặt không dùng cho hoạt động từ thiện: {mir}; trừ thuế trên thu nhập đầu tư ròng, {tax}; trừ số đã phân phối trong {year} cho mức của chính {year}, {distributed} ({first} đầu tiên đã dùng cho mức của {last}); trừ phân phối vượt mức chuyển từ các năm trước, {carried}.',
+    'foundation.dist.shortYear':
+      'Năm {year} là năm ngắn ({days} ngày), nên 5% được tính cho {days} trên {ofYear} ngày: {amount}.',
+    'foundation.dist.yearInProgress':
+      'Năm {year} chưa kết thúc: các số này dùng giá trị cuối tháng đến {month} và số đã phân phối đến nay.',
+    'foundation.dist.cantYet':
+      'Chưa thể tính mức phân phối tối thiểu: {clauses}.',
+    'foundation.dist.clause.noMonth':
+      'chưa có tháng nào của năm {year} kết thúc',
+    'foundation.dist.clause.months': 'còn thiếu giá trị cho {months}',
+    'foundation.dist.clause.allMonths':
+      'còn thiếu giá trị cho mọi tháng của năm {year}',
+    'foundation.dist.clause.allMonthsSoFar':
+      'còn thiếu giá trị cho mọi tháng của năm {year} tính đến nay',
+    'foundation.dist.clause.opening':
+      'chưa biết số chưa phân phối của năm trước',
+    'foundation.dist.clause.previous':
+      'mức phân phối tối thiểu của năm {last} chưa tính được',
+    'foundation.dist.clause.otherAssets': 'chưa biết tài sản khác (dòng 1c)',
+    'foundation.dist.clause.debt': 'chưa biết nợ vay để đầu tư (dòng 2)',
+    'foundation.dist.end.noMonth': 'Có thể tính khi {month} kết thúc.',
+    'foundation.dist.end.previous':
+      'Chọn {last} ở Năm tài chính để xem còn thiếu gì.',
+    'foundation.dist.end.record': 'Chủ sở hữu ghi các số liệu này ở bên dưới.',
+    'foundation.dist.end.recordOne': 'Chủ sở hữu ghi số liệu này ở bên dưới.',
+    'foundation.dist.end.opening':
+      'Hãy hỏi người lập hồ sơ thuế con số năm trước; chủ sở hữu ghi ở bên dưới.',
+    'foundation.dist.end.openingMore':
+      'Hãy hỏi người lập hồ sơ thuế con số năm trước; chủ sở hữu ghi ở bên dưới.',
+    'foundation.warn.due':
+      'Mức phân phối tối thiểu của {year} phải hoàn thành chậm nhất vào ngày {date}: {amount}. Đã phân phối: {distributed}; còn lại: {left}.',
+    'foundation.warn.late':
+      'Mức phân phối tối thiểu của {year} chưa được thực hiện đủ đến hết ngày {date}: còn {left} chưa phân phối. Có thể phải chịu thuế 30% trên số này. Hãy phân phối sớm nhất có thể và trao đổi với người lập hồ sơ thuế Mỹ của bạn.',
+    'foundation.warn.expiring':
+      '{amount} phân phối vượt mức từ {year} không thể dùng sau năm nay.',
+    'foundation.figures.title': 'Mẫu 990-PF: số liệu từ người lập hồ sơ thuế',
+    'foundation.figures.lead':
+      'Năm {year}: các số liệu không có trong sổ sách. Người lập hồ sơ thuế cung cấp; chủ sở hữu ghi tại đây.',
+    'foundation.figures.opening': 'Chuyển sang {year} từ {last}',
+    'foundation.figures.undistributed': 'Thu nhập chưa phân phối của {last}',
+    'foundation.figures.excess':
+      'Phân phối vượt mức (trên mẫu: excess distributions carryover)',
+    'foundation.figures.excessYear': 'Từ năm {year}',
+    'foundation.figures.fromBooks': 'Theo số liệu năm {last} trong Pacioli.',
+    'foundation.figures.otherAssets': 'Tài sản khác (dòng 1c)',
+    'foundation.figures.debt': 'Nợ vay để đầu tư (dòng 2)',
+    'foundation.figures.amount': 'Số tiền',
+    'foundation.figures.source': 'Nguồn',
+    'foundation.figures.sourceExample':
+      'Bảng tính của người lập hồ sơ thuế cho tờ khai 2025',
+    'foundation.figures.confirm': 'Ghi số liệu này',
+    'foundation.figures.recorded': '{amount} · {by}',
+    'foundation.figures.saved': 'Đã ghi cho năm {year}: {label}, {amount}.',
+    'foundation.figures.ownerRecords':
+      'Chủ sở hữu ghi các số liệu này, theo người lập hồ sơ thuế.',
+    'foundation.figures.needAmount': 'Nhập số tiền, ví dụ 3200.00.',
+    'foundation.figures.belowZero': 'Không thể nhỏ hơn 0,00.',
+    'foundation.figures.needSource': 'Hãy ghi nguồn.',
+    'foundation.figures.reason': 'Số liệu Mẫu 990-PF từ người lập hồ sơ thuế',
+    'foundation.values.title': 'Giá trị khoản đầu tư',
+    'foundation.values.lead':
+      'Giá trị cuối mỗi tháng, theo sao kê của bên lưu ký. Mức phân phối tối thiểu cần giá trị của mọi tháng.',
+    'foundation.values.gap':
+      'Chưa ghi giá trị cho {month}. Mức phân phối tối thiểu cần giá trị của mọi tháng.',
+    'foundation.values.nothingHeld':
+      '{month}: không tài khoản đầu tư nào nắm giữ gì, nên không cần giá trị.',
+    'foundation.values.record': 'Ghi giá trị',
+    'foundation.values.change': 'Sửa giá trị',
+    'foundation.values.formTitle': 'Giá trị {month} theo sao kê của bên lưu ký',
+    'foundation.values.valueAt': 'Giá trị ngày {date}',
+    'foundation.values.source': 'Nguồn',
+    'foundation.values.sourceExample': 'Sao kê bên lưu ký A, tháng 1/2026',
+    'foundation.values.confirm': 'Ghi các giá trị này',
+    'foundation.values.cancel': 'Hủy',
+    'foundation.values.partly':
+      'Đã ghi {n} giá trị trước khi giá trị này bị từ chối:',
+    'foundation.values.ownerRecords':
+      'Chủ sở hữu ghi các giá trị theo sao kê của bên lưu ký.',
+    'foundation.values.needOne':
+      'Nhập giá trị và nguồn cho ít nhất một tài khoản.',
+    'foundation.values.needSource': 'Hãy ghi nguồn giá trị của {account}.',
+    'foundation.values.needValue': 'Nhập giá trị của {account}.',
+    'foundation.values.notAmount':
+      '{value} không phải là số tiền, ví dụ 412000.00.',
+    'foundation.values.belowZero': 'Giá trị không thể nhỏ hơn 0,00.',
+    'foundation.values.reason':
+      'Giá trị khoản đầu tư theo sao kê của bên lưu ký',
+    'foundation.grants.title': 'Tài trợ đã cấp',
+    'foundation.grants.lead': 'Tất cả khoản tài trợ đã cấp đến nay.',
+    'foundation.grants.line':
+      'Duyệt {date} · {amount} · đã chi {paid} · còn {left}',
+    'foundation.grants.reduced': 'giảm {amount}',
+    'foundation.grants.waiting': '{amount} đang chờ phê duyệt',
+    'foundation.grants.awaiting':
+      'Hội đồng duyệt {date} · {amount} · chưa được tính: bút toán cam kết chưa được ghi sổ',
+    'foundation.grants.rejected':
+      'Hội đồng duyệt {date} · {amount} · bút toán cam kết đã bị từ chối nên không được tính. Hãy nhờ agent của bạn hủy bản nháp (việc này xóa khoản tài trợ), và lập lại khoản tài trợ nếu quyết định của hội đồng vẫn giữ nguyên',
+    'foundation.grants.rejectedViewer':
+      'Hội đồng duyệt {date} · {amount} · bút toán cam kết đã bị từ chối nên không được tính.',
+    'foundation.grants.history': 'Lịch sử',
+    'foundation.grants.hideHistory': 'Ẩn lịch sử',
+    'foundation.grants.historyOf': 'Lịch sử, {grantee}',
+    'foundation.grants.hideHistoryOf': 'Ẩn lịch sử, {grantee}',
+    'foundation.grants.none':
+      'Chưa ghi khoản tài trợ đã cấp nào. Khi hội đồng duyệt một khoản tài trợ, hãy nhờ agent của bạn ghi lại; bút toán cam kết sẽ được gửi để bạn phê duyệt.',
+    'foundation.grants.noneViewer': 'Chưa ghi khoản tài trợ đã cấp nào.',
+    'foundation.entry.kind.commitment': 'Cam kết',
+    'foundation.entry.kind.payment': 'Thanh toán',
+    'foundation.entry.kind.reduction': 'Giảm',
+    'foundation.entry.state.posted': 'đã ghi sổ',
+    'foundation.entry.state.waiting': 'đang chờ phê duyệt',
+    'foundation.entry.state.cancelled': 'đã hủy, không tính',
+    'foundation.entry.state.recorded':
+      'đã ghi nhận, không có bút toán (không ghi khoản phải trả nào)',
+    'foundation.figures.otherAssetsHint.other':
+      '{accounts} có số dư. Người lập hồ sơ thuế quyết định phần nào được tính vào mức tối thiểu và phần nào dùng cho hoạt động từ thiện. Ghi con số của họ, hoặc 0.',
+    'foundation.figures.debtHint.other':
+      '{accounts} có số dư, nên chưa biết khoản nợ vay để mua khoản đầu tư. Ghi con số của người lập hồ sơ thuế, hoặc 0 nếu không khoản nào dùng để đầu tư.',
+    'foundation.values.valued.other':
+      '{month}: mọi tài khoản đầu tư đều có giá trị ({count} tài khoản, {total}).',
+    'foundation.values.missingOne':
+      '{month}: chưa ghi giá trị cho {accounts}, tài khoản có khoản đầu tư trong tháng đó.',
+    'foundation.values.missingMany':
+      '{month}: chưa ghi giá trị cho {accounts}, các tài khoản đều có khoản đầu tư trong tháng đó.',
+    'foundation.values.noBalance.other':
+      '{accounts} không có số dư trong sổ sách tháng đó, nên không cần giá trị.',
+    'foundation.values.saved.other': 'Đã ghi cho {date}: {count} giá trị.',
+    'foundation.grants.headline.other':
+      '{count} khoản tài trợ đã cấp: {approved} đã duyệt, {paid} đã chi, còn phải chi {left}.',
+    'foundation.grants.headlineReduced.other':
+      '{count} khoản tài trợ đã cấp: {approved} đã duyệt, {paid} đã chi, {reduced} đã giảm, còn phải chi {left}.',
+    'foundation.grants.awaitingMore.other':
+      '; thêm {count} khoản đang chờ duyệt bút toán cam kết nên chưa được tính.',
+    'foundation.grants.onlyAwaiting.other':
+      '{count} khoản tài trợ đang chờ duyệt bút toán cam kết nên chưa được tính.',
   },
 });
