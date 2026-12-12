@@ -59,6 +59,8 @@ import {
   rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { remarkDate, remarkNumber, remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export class ForeignCurrencyError extends ValidationError {
   code: string;
@@ -981,15 +983,34 @@ export async function revalueForeignCurrencyAccounts(
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Exchange Rate Revaluation',
     date: parseCalendarDate(date),
-    userRemark: `Revaluation of foreign-currency balances${
-      basis.invoices ? ' and open invoices' : ''
-    } at ${date}: ${Object.entries(basis.rates)
-      .map(([c, r]) =>
-        typeof r === 'object'
-          ? `${c} receivable ${r.receivable}, payable ${r.payable}`
-          : `${c} ${r}`
-      )
-      .join('; ')}`,
+    // Task en1: with its English copy.
+    ...remarkPair(fyo, (language) =>
+      language === 'en'
+        ? `Revaluation of foreign-currency balances${
+            basis.invoices ? ' and open invoices' : ''
+          } at ${date}: ${Object.entries(basis.rates)
+            .map(([c, r]) =>
+              typeof r === 'object'
+                ? `${c} receivable ${r.receivable}, payable ${r.payable}`
+                : `${c} ${r}`
+            )
+            .join('; ')}`
+        : // Task lr1: vi or pl, the rates and date in its format.
+          `${REMARK_WORDS.revaluation[language].head(
+            !!basis.invoices,
+            remarkDate(language, date)
+          )}${Object.entries(basis.rates)
+            .map(([c, r]) =>
+              typeof r === 'object'
+                ? REMARK_WORDS.revaluation[language].sides(
+                    c,
+                    remarkNumber(language, String(r.receivable)),
+                    remarkNumber(language, String(r.payable))
+                  )
+                : `${c} ${remarkNumber(language, String(r))}`
+            )
+            .join('; ')}`
+    ),
     revaluationBasis: JSON.stringify(basis),
     accounts: rows,
   } as DocValueMap);

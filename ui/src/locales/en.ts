@@ -2671,6 +2671,8 @@ export default language({
     'citQuarters.issue.needsDeadline': 'The 80% ({required}) is reached only with {after} paid after 31 December. Those count only if paid by the fourth quarter’s deadline, which is unconfirmed: an accountant confirms it.',
     'citQuarters.issue.CIT_Q1_MAY_INCLUDE_PRIOR_YEAR': 'Q1’s set-aside may include an earlier year’s tax: if so, give it above, so it is left out of the 80%.',
     'citQuarters.issue.LEDGER_DIFFERS': 'Some entries on 3334 are neither tax set aside nor a payment: the quarters leave them out.',
+    'citQuarters.issue.exemptionCheck': 'The books show no revenue or result for {prior}. If the company was set up in {year}, Decree 141/2026 Art. 2 point c goes by its expected revenue: at most 1 billion đồng in the year exempts it from CIT, unless it is a subsidiary or linked company of one that doesn’t qualify. The tax here is not changed.',
+    'citQuarters.issue.mayBeExempt': '{prior}’s total revenue on the books is {total}, at most 1 billion đồng: under Decree 141/2026 Art. 2 the company’s {year} income may be exempt from CIT, unless it is a subsidiary or a linked company of an enterprise that doesn’t qualify (only you know). The tax here is not changed: confirm with an accountant.',
     'citReturn.title': 'CIT return (03/TNDN)',
     'citReturn.period': 'From {from} to {to}, in {currency}.',
     'citReturn.notOver': 'The year isn’t over: these are the books so far.',
@@ -2721,8 +2723,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Tick the financial expense (635) accounts that hold interest on loans. An account takes its sub-accounts.',
     'citReturn.interest.interestIncomeAccounts': 'Accounts that hold interest on deposits and on loans the company made',
     'citReturn.interest.interestIncomeAccountsHelp': 'Tick the financial income (515) accounts that hold interest earned on deposits and on loans the company made: that interest is taken off the interest expense. Leave out exchange gains and dividends. With none ticked, nothing is taken off.',
-    'citReturn.interest.singleInterestAccounts': '{code} has no sub-accounts, so everything on it counts, exchange losses too. If part of it isn’t loan interest, the interest cap below counts too much: ask your accountant for the loan interest alone.',
-    'citReturn.interest.singleInterestIncomeAccounts': '{code} has no sub-accounts, so everything on it counts, exchange gains and dividends too. If part of it isn’t interest, the interest cap below takes off too much: ask your accountant for the interest alone.',
+    'citReturn.interest.singleInterestAccounts': '{code} has no sub-accounts. Pacioli leaves out the exchange losses it posted itself, on payments, transfers and revaluations. Everything else on it counts, exchange losses entered by hand too: if some of that isn’t loan interest, ask your accountant for the loan interest alone.',
+    'citReturn.interest.singleInterestIncomeAccounts': '{code} has no sub-accounts. Pacioli leaves out the exchange gains it posted itself, on payments, transfers and revaluations. Everything else on it counts, dividends and exchange gains entered by hand too: if some of that isn’t interest, ask your accountant for the interest alone.',
     'citReturn.interest.noAccountInterestAccounts': 'The chart has no 635 account, so there’s no interest expense to cap.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'The chart has no 515 account, so nothing is taken off the interest expense.',
     'citReturn.priorYearHelp': 'A finalisation shortfall for an earlier year, set aside on 3334 in Q1: it is left out of [G2]. Leave empty if there is none.',
@@ -2738,6 +2740,10 @@ export default language({
     'citReturn.cap.help': 'Not for credit institutions, insurers, or ODA and preferential government loans.',
     'citReturn.cap.prompt': 'Tick the accounts that hold loan interest above to see the cap.',
     'citReturn.cap.row.profit': 'Net profit from business activities',
+    'citReturn.cap.row.interestAccountsTotal': 'On the ticked 635 accounts',
+    'citReturn.cap.row.exchangeLosses': 'less exchange losses Pacioli posted',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'On the ticked 515 accounts',
+    'citReturn.cap.row.exchangeGains': 'less exchange gains Pacioli posted',
     'citReturn.cap.row.interestExpense': 'Interest expense',
     'citReturn.cap.row.interestIncome': 'less interest income from deposits and loans',
     'citReturn.cap.row.netInterest': 'Net interest expense',
@@ -2749,6 +2755,8 @@ export default language({
     'citReturn.cap.over': 'By law, the {over} over the cap isn’t deductible this year; it can be carried forward for up to 5 years. The form above still deducts it: where it goes on 03/TNDN is for your accountant.',
     'citReturn.cap.baseZero': 'The base is 0 or below, so the cap is 0. Ask your accountant how Art. 16(3) applies.',
     'citReturn.cap.within': 'This year’s net interest expense is within the cap.',
+    'citReturn.cap.exchangeLeftOut.one': 'Exchange differences Pacioli posted on payments, transfers and revaluations ({count} entry: {list}) are left out: they aren’t interest. One on a foreign-currency loan may count as interest: ask your accountant.',
+    'citReturn.cap.exchangeLeftOut.other': 'Exchange differences Pacioli posted on payments, transfers and revaluations ({count} entries: {list}) are left out: they aren’t interest. One on a foreign-currency loan may count as interest: ask your accountant.',
     'citReturn.refused.formNotVerified': '{year} is before 2026: its return uses the earlier form, which Pacioli hasn’t checked, so there’s no 03/TNDN for it here.',
     'citReturn.chooseYear': 'Choose a year from {first}',
     'citReturn.refused.calendarYearOnly': 'This company’s fiscal year doesn’t start on 1 January: the 03/TNDN here reads calendar years only.',
@@ -3597,6 +3605,41 @@ export default language({
     'print.failed': 'Not printed: {message}',
     'print.bad':
       'Not printed: the file received is not a whole PDF. Try again.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Before you send it, this tax invoice lacks what IRAS asks one to show:',
+    'print.sgLacks.leadCredit':
+      'Before you send it, this credit note lacks what IRAS asks one to show:',
+    'print.sgLacks.companyAddress':
+      'The company’s address. The agent can add it; then print again.',
+    'print.sgLacks.partyAddress':
+      'The customer’s address ({party}). The agent can add it; then print again.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'The company’s address. This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.partyAddressFixed':
+      'The customer’s address ({party}). This invoice was posted without it and keeps the addresses it was posted with. The agent can add the address for later invoices, and correct this one with a credit note and a new invoice, for the owner to approve.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'The company’s address. This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'The customer’s address ({party}). This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
+    'print.sgLacks.uncodedPosted.one':
+      'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.uncodedPosted.other':
+      'A GST code on lines {lines}, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
+    'print.sgLacks.uncodedDraft.one':
+      'A GST code on line {lines}: give it one before the invoice is posted.',
+    'print.sgLacks.uncodedDraft.other':
+      'A GST code on lines {lines}: give each one before the invoice is posted.',
+    'print.sgLacks.reason':
+      'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST on the discounted price. The invoice this credits was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',

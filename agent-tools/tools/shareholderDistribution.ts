@@ -61,6 +61,8 @@ import { companyDecimals } from './imports';
 import { createDraftJournalEntryTool } from './journal';
 import { fiscalYearRange } from './us990';
 import { aaaFor, yearDistributions } from './usForm1120S';
+import { remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 const input = s.object({
   ...writeFields,
@@ -591,7 +593,15 @@ export const draftShareholderDistributionTool: WriteTool = {
           reason: args.reason,
           date,
           entryType: 'Bank Entry',
-          userRemark: args.userRemark ?? `Shareholder distribution to ${party}`,
+          // Task lr1: the remark in the company's language; en1: and its
+          // English copy. The agent's own remark is passed through.
+          ...(args.userRemark != null
+            ? { userRemark: args.userRemark }
+            : remarkPair(fyo, (language) =>
+                language === 'en'
+                  ? `Shareholder distribution to ${party}`
+                  : REMARK_WORDS.shareholderDistribution[language](party)
+              )),
           lines: [
             { account, debit: formatUnits(amount, d), party },
             { account: bank!, credit: formatUnits(amount, d) },

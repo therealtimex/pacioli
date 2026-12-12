@@ -320,7 +320,8 @@ test('Alpha (VND, price includes the taxes): one voucher holds the payment and t
   );
   t.equal(
     pay.journalEntry.userRemark,
-    `Payment of ${docs.alpha} to ${ALPHA}: 100,000,000 less foreign contractor tax withheld (VAT 5,000,000, CIT 5,000,000), so 90,000,000 paid (a preview).`,
+    // Task lr1: in vi, PRODUCTUX-1 R2's words.
+    `Thanh toán ${docs.alpha} cho ${ALPHA}: 100.000.000 trừ thuế nhà thầu khấu trừ (GTGT 5.000.000, TNDN 5.000.000), thực trả 90.000.000 (bản xem trước).`,
     'the remark'
   );
 
@@ -386,13 +387,14 @@ test('Beta (USD, price excludes the taxes, relief 50%): grossed up, in VND at th
   );
   t.equal(
     pay.journalEntry.userRemark,
-    `Payment of ${
+    // Task lr1: in vi, PRODUCTUX-1 R2 and PRODUCTUX-2 S3-1/S4-1's words.
+    `Thanh toán ${
       docs.beta
-    } to ${BETA}: USD 2,000.00 at 25,400, 50,800,000 paid in full. At the invoice's rate of 25,000 that's 50,000,000, so the 800,000 difference is an exchange loss on ${acc(
+    } cho ${BETA}: 2.000,00 USD theo tỷ giá 25.400, trả đủ 50.800.000. Theo tỷ giá trên hóa đơn 25.000 thì số này là 50.000.000, nên chênh lệch 800.000 là lỗ tỷ giá, ghi vào ${acc(
       '635-05'
-    )}. Foreign contractor tax this company bears, on ${acc(
+    )}. Thuế nhà thầu công ty này chịu, ghi vào ${acc(
       '64227'
-    )}: VAT 2,822,222 and CIT 1,411,111, 4,233,333 in all (a preview).`,
+    )}: GTGT 2.822.222 và TNDN 1.411.111, tổng cộng 4.233.333 (bản xem trước).`,
     'the remark, as Product/UX W2'
   );
   t.deepEqual(
@@ -443,11 +445,11 @@ test('Delta (USD, price includes the taxes): the base at the payment’s rate', 
   );
   t.equal(
     pay.journalEntry.userRemark,
-    `Payment of ${
+    `Thanh toán ${
       docs.delta
-    } to ${DELTA}: USD 1,000.00 at 25,400, 25,400,000 less foreign contractor tax withheld (VAT 1,270,000, CIT 1,270,000), so 22,860,000 paid. At the invoice's rate of 25,000 that's 25,000,000, so the 400,000 difference is an exchange loss on ${acc(
+    } cho ${DELTA}: 1.000,00 USD theo tỷ giá 25.400, 25.400.000 trừ thuế nhà thầu khấu trừ (GTGT 1.270.000, TNDN 1.270.000), thực trả 22.860.000. Theo tỷ giá trên hóa đơn 25.000 thì số này là 25.000.000, nên chênh lệch 400.000 là lỗ tỷ giá, ghi vào ${acc(
       '635-05'
-    )} (a preview).`,
+    )} (bản xem trước).`,
     'Delta: the remark explains the exchange line (Product/UX PRODUCTUX-2 S3-1)'
   );
   await post([{ schemaName: 'JournalEntry', name: pay.journalEntry.name }]);
