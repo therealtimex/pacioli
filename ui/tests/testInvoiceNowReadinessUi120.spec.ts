@@ -1715,6 +1715,7 @@ test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same pe
     }
   } finally {
     g.window = savedWindow;
+    forgetKept();
   }
   t.end();
 });
