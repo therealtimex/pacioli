@@ -475,7 +475,7 @@ test('4b: a return of an earlier day’s sale goes in its own date’s returns, 
     'POS-20270401 ready [S1] SR@9 100.00/9.00',
     'POS-R-20270402 ready [R1] SR@9 40.00/3.60',
   ]);
-  t.deepEqual(out.aggregates[1].key, {
+  t.deepEqual(out.aggregates[1]?.key, {
     date: D2,
     route: 'pos',
     kind: 'returns',
@@ -504,8 +504,8 @@ test('4b: waiting (an unposted session) and blocked (an uncoded till sale)', (t)
   );
   t.deepEqual(
     [
-      waiting.aggregates[0].status,
-      waiting.aggregates[0].waitingOn,
+      waiting.aggregates[0]?.status,
+      waiting.aggregates[0]?.waitingOn,
       waiting.waiting,
     ],
     ['waiting', ['TS-9'], [{ date: D1, sessions: ['TS-9'] }]],
@@ -515,10 +515,10 @@ test('4b: waiting (an unposted session) and blocked (an uncoded till sale)', (t)
     [cls(a, [sr('10.00')])],
     [session('TS-9', [D1], 'approved')]
   );
-  t.equal(approved.aggregates[0].status, 'waiting', 'approved isn’t posted');
+  t.equal(approved.aggregates[0]?.status, 'waiting', 'approved isn’t posted');
   const other = agg([cls(a, [sr('10.00')])], [session('TS-9', [D2], 'open')]);
   t.equal(
-    other.aggregates[0].status,
+    other.aggregates[0]?.status,
     'ready',
     'an open session of another date'
   );
@@ -529,7 +529,7 @@ test('4b: waiting (an unposted session) and blocked (an uncoded till sale)', (t)
     cls(uncoded, [sr('5.00'), part(null, '2.00', '0.00')]),
   ]);
   t.deepEqual(
-    [blocked.aggregates[0].status, blocked.aggregates[0].blockedBy],
+    [blocked.aggregates[0]?.status, blocked.aggregates[0]?.blockedBy],
     ['blocked', ['U1']],
     'an uncoded till sale to the default customer blocks its date’s POS total'
   );
@@ -546,7 +546,7 @@ test('4b: waiting (an unposted session) and blocked (an uncoded till sale)', (t)
   });
   t.equal(
     agg([cls(a, [sr('10.00')]), cls(bigNamed, [part(null, '2000.00', '0')])])
-      .aggregates[0].status,
+      .aggregates[0]?.status,
     'ready',
     'an uncoded sale that would go per document anyway blocks nothing'
   );
@@ -562,9 +562,9 @@ test('4b: waiting (an unposted session) and blocked (an uncoded till sale)', (t)
   );
   t.deepEqual(
     [
-      both.aggregates[0].status,
-      both.aggregates[0].waitingOn,
-      both.aggregates[0].blockedBy,
+      both.aggregates[0]?.status,
+      both.aggregates[0]?.waitingOn,
+      both.aggregates[0]?.blockedBy,
     ],
     ['blocked', ['TS-9'], ['U1']],
     'blocked wins over waiting; both named'
@@ -583,7 +583,7 @@ test('4b (verifier S2-1): an uncoded credit note blocks its own date’s returns
     'POS-20270401 ready [S] SR@9 100.00/9.00',
     'POS-R-20270402 blocked [] ',
   ]);
-  t.deepEqual(out.aggregates[1].blockedBy, ['RU'], 'RU named');
+  t.deepEqual(out.aggregates[1]?.blockedBy, ['RU'], 'RU named');
   t.deepEqual(
     out.perDocument.map((d) => `${d.name} ${d.kind} ${d.reason}`),
     ['RU returns UNCODED'],
@@ -704,14 +704,14 @@ test('4b: numbers and UUIDs: deterministic, different per company', (t) => {
   );
   const sale = doc({ name: 'S1' });
   const docs = [cls(sale, [sr('10.00')])];
-  const one = agg(docs).aggregates[0].uuid;
-  t.equal(agg(docs).aggregates[0].uuid, one, 'the same twice');
+  const one = agg(docs).aggregates[0]?.uuid;
+  t.equal(agg(docs).aggregates[0]?.uuid, one, 'the same twice');
   t.match(
     one,
     /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
   );
   t.notEqual(
-    agg(docs, [], ALL, { ...COMPANY, uen: '202788888Y' }).aggregates[0].uuid,
+    agg(docs, [], ALL, { ...COMPANY, uen: '202788888Y' }).aggregates[0]?.uuid,
     one,
     'another UEN: another UUID'
   );
@@ -755,7 +755,7 @@ test('4b (verifier S3-5): an out-of-scope line of an in-scope document is flagge
   const mixed = doc({ name: 'M2', codes: ['SR', 'OS'] });
   const out = agg([cls(mixed, [sr('100.00'), part('OS', '30.00', '0.00')])]);
   t.deepEqual(
-    out.aggregates[0].lines.map(
+    out.aggregates[0]?.lines.map(
       (l) => `${l.code} ${m(l.base)} ${l.outOfScope}`
     ),
     ['SR 100.00 null', 'OS 30.00 OUT_OF_SCOPE_SUPPLY'],
