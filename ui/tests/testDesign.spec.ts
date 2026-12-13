@@ -20,6 +20,7 @@ import path from 'path';
 import { parse as parseTemplate } from '@vue/compiler-dom';
 import test from 'tape';
 import { applyTheme, storedTheme, THEME_KEY } from '../src/lib/theme';
+import { mountSfc } from './sfc';
 
 const ui = path.resolve(__dirname, '..');
 const src = path.join(ui, 'src');
@@ -1459,6 +1460,41 @@ test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still 
       fs.readFileSync(path.join(components, 'ui/PageHeader.vue'), 'utf8')
     ),
     'PageHeader draws the h1'
+  );
+  t.end();
+});
+
+/**
+ * G3 S9, verdict v11 follow-up: ReviewLayout's default is still the
+ * window's layout (the decision beside the review from 1024 px of window),
+ * as before S9. `fit="content"` is the Document template's and opt-in: no
+ * page under ui/src asks for it until area 1 of the migration moves the
+ * approval and document pages to that template (docs/design.md, Page
+ * templates). The gallery's Screens may.
+ */
+test('design #77 G3 S9: ReviewLayout keeps the window-width layout by default, and no page passes fit="content" before area 1 migrates', (t) => {
+  const file = path.join(components, 'ReviewLayout.vue');
+  const m = mountSfc(file, {});
+  t.equal(
+    m.byTest('review-layout')?.props['data-fit'],
+    'viewport',
+    'ReviewLayout without `fit` lays out by the window (data-fit="viewport"), as before S9; the content-box layout is asked for with fit="content". Changing the default moves every approval page at once: area 1 of docs/design.md, Page templates, moves them, and its migration updates this test.'
+  );
+  m.unmount();
+  const asks = files(src)
+    .filter((f) => f !== file)
+    .flatMap((f) => {
+      const text = fs.readFileSync(f, 'utf8');
+      const tags = [...text.matchAll(/<ReviewLayout\b[^>]*>/g)].filter((x) =>
+        /(?:^|\s)(?::|v-bind:)?fit\b/.test(x[0])
+      );
+      const calls = /\bh\(\s*ReviewLayout\s*,\s*\{[^}]*\bfit\s*:/.test(text);
+      return tags.length || calls ? [path.relative(ui, f)] : [];
+    });
+  t.deepEqual(
+    asks,
+    [],
+    'no page under ui/src passes `fit` to ReviewLayout yet: area 1 of docs/design.md, Page templates (Approvals and documents), moves the approval and document pages to the Document template; its migration takes this item off the list and updates this test'
   );
   t.end();
 });
