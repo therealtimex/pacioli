@@ -337,10 +337,12 @@ const notChecked = computed(() => {
               data-test="invoice-now-row"
             >
               <p class="wrap-anywhere">
+                <!-- The colon in the name's own text, so a screen reader
+                     reads "name:" as one piece (testDesign's spacing rule). -->
                 <template v-if="r.party"
-                  ><span data-test="invoice-now-party">{{ r.party }}</span
-                  >:
-                </template>
+                  ><span data-test="invoice-now-party">{{ r.party }}:</span
+                  >{{ ' ' }}</template
+                >
                 <!-- Issue 120 sweep-3a2 (Product/UX S3-1): a document and its
                      mark never break; the line breaks after a comma. -->
                 <template

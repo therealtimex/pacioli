@@ -2133,14 +2133,14 @@ test('issue 120 sweep-3a2 (Product/UX S4-3): “Check the customer”, one row p
         fill(w['gstF5.invoiceNowData.customer.title'], { count: 4 }),
         [
           [
-            A,
+            `${A}:`,
             [doc('SINV-1002'), doc('SINV-1006'), doc('SINV-1014')],
             `(${note.charAt(0).toLowerCase()}${note.slice(1)})`,
             [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
             w['gstF5.invoiceNowData.correction.note'],
           ],
           [
-            B,
+            `${B}:`,
             [doc('SINV-1004')],
             '',
             [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
@@ -2247,11 +2247,11 @@ test('issue 120 sweep-3a2 fix-up (the verifier’s S4-1): a customer row whose c
       ]),
       [
         [
-          A,
+          `${A}:`,
           ['SINV-1002', 'SINV-1003', 'SINV-1006'],
           [words('en')['gstF5.invoiceNowData.correction.note']],
         ],
-        [B, ['SINV-1004'], []],
+        [`${B}:`, ['SINV-1004'], []],
       ],
       'the credit note second of three: the row has the accountant’s line; the row without one has none'
     );
