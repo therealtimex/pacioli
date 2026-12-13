@@ -86,11 +86,14 @@ const W = {
   unit: { en: 'pcs', vi: 'cái', pl: 'szt.' },
   total: { en: 'Total (SGD)', vi: 'Tổng cộng (SGD)', pl: 'Razem (SGD)' },
   tax: { en: 'Tax', vi: 'Thuế', pl: 'Podatek' },
+  /** An unregistered company's tax ID line, as before. */
   uen: {
     en: 'UEN: 202612345K',
     vi: 'Mã số thuế (UEN): 202612345K',
     pl: 'Numer podatkowy (UEN): 202612345K',
   },
+  /** A registered company's: "UEN" in every language (S3-1). */
+  uenRegistered: 'UEN: 202612345K',
 };
 
 /** The marks a receipt draws (a mark starts with "· "). */
@@ -100,6 +103,10 @@ const after = (texts: string[], label: string) => {
   const i = texts.indexOf(label);
   return i < 0 ? `(no "${label}")` : texts[i + 1];
 };
+
+/** A content stream's text objects (BT … ET), each with its colour. */
+const textBlocks = (content: string) =>
+  content.match(/\bBT\b[\s\S]*?\bET\b/g) ?? [];
 
 /** The page's drawing (its decoded content stream) and its height. */
 async function drawing(bytes: Uint8Array) {
@@ -511,7 +518,7 @@ const SG_MIXED: SgReceipt = {
   priceIncludesGst: false,
 };
 
-test('the layout: the mark after "qty × price", small and grey; under it when it does not fit; the amounts in one column', async (t) => {
+test('the layout: the mark after "qty × price", small and in black; under it when it does not fit; the amounts in one column', async (t) => {
   const out = await renderReceipt(sgRegistered(SG_MIXED));
   t.deepEqual(
     out.texts.slice(out.texts.indexOf('Sample Consulting (synthetic)') + 1, -1),
@@ -537,10 +544,13 @@ test('the layout: the mark after "qty × price", small and grey; under it when i
     'the mark between "qty × price" and the amount; a long one wraps and its mark goes under it, after the amount'
   );
   const page = await drawing(out.bytes);
-  t.ok(
-    /0\.4 0\.4 0\.4 rg/.test(page.content) && / 7 Tf/.test(page.content),
-    'the marks: grey as the A4’s code tag (0.4), size 7 (the row is 8)'
+  const small = textBlocks(page.content).filter((b) => / 7 Tf/.test(b));
+  t.deepEqual(
+    small.map((b) => /\b0 0 0 rg\b/.test(b)),
+    [true, true],
+    'the two marks: size 7 (the row is 8), in black (S4-2: an 80 mm printer may dither grey)'
   );
+  t.notOk(/0\.4 0\.4 0\.4 rg/.test(page.content), 'no 0.4 grey on the page');
   const allSr = await renderReceipt(
     sgRegistered(
       {
@@ -559,10 +569,7 @@ test('the layout: the mark after "qty × price", small and grey; under it when i
     )
   );
   const plain = await drawing(allSr.bytes);
-  t.notOk(
-    /0\.4 0\.4 0\.4 rg/.test(plain.content) || / 7 Tf/.test(plain.content),
-    'an all-SR sale: no mark drawn'
-  );
+  t.notOk(/ 7 Tf/.test(plain.content), 'an all-SR sale: no mark drawn');
   t.deepEqual(marks(allSr.texts), [], 'no mark text');
   t.end();
 });
@@ -794,9 +801,16 @@ test('registered: an all-SR sale: no marks, "GST 9%", the sentence directly unde
   for (const language of LANGS) {
     const { texts } = await receipt(n.allSr, language);
     t.equal(
-      after(texts, W.uen[language]),
+      after(texts, W.uenRegistered),
       W.gstRegNo,
       `${language}: the GST registration number under the UEN`
+    );
+    t.deepEqual(
+      texts.filter((x) => /UEN|Mã số thuế|Numer podatkowy/.test(x)),
+      [W.uenRegistered],
+      `${language}: the tax ID labelled "UEN", never "${
+        W.uen[language].split(':')[0]
+      }"`
     );
     t.notOk(
       texts.some((x) => /^Tax ID/.test(x)),
@@ -876,7 +890,7 @@ test('registered: mixed with a line with no code: marks, "GST 9% on 12.50", no s
     );
     t.notOk(texts.includes(W.sentence), `${language}: no sentence`);
     t.equal(
-      after(texts, W.uen[language]),
+      after(texts, W.uenRegistered),
       W.gstRegNo,
       `${language}: the GST registration number`
     );
@@ -1044,7 +1058,7 @@ test('registered: a refund: the same blocks, never the sentence', async (t) => {
   for (const language of LANGS) {
     const { texts } = await receipt(n.refund, language);
     t.equal(
-      after(texts, W.uen[language]),
+      after(texts, W.uenRegistered),
       W.gstRegNo,
       `${language}: the GST registration number`
     );
