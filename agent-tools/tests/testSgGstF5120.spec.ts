@@ -69,6 +69,7 @@ import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError, httpStatusFor } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { AGENT_TOOLS } from '../registry';
 import { GST_F5_PREVIEW_NOTE, gstF5ReturnOf } from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 
@@ -1474,6 +1475,229 @@ test('the view gst-f5 answers the same as the tool, refusals in the tool’s env
       'an unknown query parameter is refused'
     );
   } finally {
+    if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = saved;
+  }
+  t.end();
+});
+
+/** Every key anywhere in `v`, nested objects and arrays included. */
+function keysIn(v: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(v)) for (const x of v) keysIn(x, out);
+  else if (v && typeof v === 'object')
+    for (const [key, x] of Object.entries(v)) {
+      out.add(key);
+      keysIn(x, out);
+    }
+  return out;
+}
+
+test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNow, the readiness for its period, without the check’s words; only when registered and the period ends on or after 1 November 2025; never on a refusal', async (t) => {
+  const token = 'test-approver-token-sg-gst-f5-120-0123456';
+  const saved = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  const view = async (query: Record<string, string>) =>
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'gst-f5',
+        params: {},
+        query,
+        headers: { authorization: `Bearer ${token}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+  const NAME = 'check_invoicenow_readiness';
+  const tool = AGENT_TOOLS[NAME];
+  const readiness = async (input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, NAME, input)).result as Any;
+  try {
+    // 2026-Q2: registered, the period ends after 1 November 2025.
+    const q2 = await view({ period: '2026-Q2' });
+    const asked = await readiness({
+      from: '2026-04-01',
+      to: '2026-06-30',
+      limit: 200,
+    });
+    const r = q2.payload.invoiceNow;
+    t.deepEqual(
+      [q2.status, q2.payload.gstF5Return, typeof r],
+      [200, await f5({ period: '2026-Q2' }), 'object'],
+      'registered, the period ending after 1 November 2025: invoiceNow beside the return, the return unchanged'
+    );
+    t.deepEqual(
+      Object.keys(r).sort(),
+      [
+        'companyLacks',
+        'counts',
+        'documents',
+        'documentsListed',
+        'documentsToList',
+        'ready',
+      ],
+      'what the page uses, and nothing else'
+    );
+    t.deepEqual(
+      [r.ready, r.documentsListed, r.documentsToList],
+      [asked.ready, asked.documentsListed, asked.documentsToList],
+      'ready and the listed counts as the check gives them (limit 200)'
+    );
+    t.deepEqual(
+      r.counts,
+      {
+        inScope: asked.counts.inScope,
+        ready: asked.counts.ready,
+        withLacks: asked.counts.withLacks,
+        waitingOnCompany: asked.counts.waitingOnCompany,
+        uncoded: asked.counts.uncoded,
+        outOfScope: asked.counts.outOfScope,
+        outOfScopeByReason: asked.counts.outOfScopeByReason.map((x: Any) => ({
+          reason: x.reason,
+          documents: x.documents,
+        })),
+        notCounted: asked.counts.notCounted,
+      },
+      'the counts, each reason by its code and count only'
+    );
+    t.ok(
+      r.counts.inScope > 0 && r.companyLacks.length > 0 && !r.ready,
+      'not ready: documents in scope, the company lacking (no UEN, no address)'
+    );
+    t.deepEqual(
+      r.companyLacks,
+      asked.companyLacks.map((l: Any) => ({ code: l.code })),
+      'the company’s lacks, by code only'
+    );
+    t.deepEqual(
+      r.documents,
+      asked.documents.map((d: Any) => ({
+        schemaName: d.schemaName,
+        type: d.type,
+        name: d.name,
+        date: d.date,
+        party: d.party,
+        scope: d.scope,
+        isReturn: d.type === 'Credit Note' || d.type === 'Debit Note',
+        side: d.schemaName === 'SalesInvoice' ? 'sales' : 'purchase',
+        lacks: d.lacks.map((l: Any) => ({
+          code: l.code,
+          level: l.level,
+          lines: l.lines,
+          fixed: l.fixed,
+        })),
+      })),
+      'each document: its side from the schema, a note from its type, each lack by code, level, lines and fixed'
+    );
+    const docs = r.documents as Any[];
+    t.ok(
+      docs.some((d) => d.side === 'sales') &&
+        docs.some((d) => d.side === 'purchase') &&
+        docs.some((d) => d.isReturn && d.type === 'Credit Note') &&
+        docs.some((d) => d.lacks.some((l: Any) => l.lines.length > 0)),
+      'sales and purchases, a credit note, a line lack among them'
+    );
+    t.ok(
+      asked.documents.some((d: Any) => d.lacks.some((l: Any) => l.text)) &&
+        asked.companyLacks.every((l: Any) => l.text),
+      'the check itself words each lack (for the agent)'
+    );
+    t.notOk(
+      keysIn(r).has('text') || JSON.stringify(r).includes('"text"'),
+      'no `text` anywhere in invoiceNow (S2-1: the page words each lack from its code)'
+    );
+
+    // The cut-off: 1 November 2025, the earliest any company had to comply.
+    const ends = async (fromDate: string, toDate: string) =>
+      (await view({ fromDate, toDate })).payload;
+    const before = await ends('2025-07-01', '2025-09-30');
+    t.deepEqual(
+      [typeof before.gstF5Return, before.gstF5Return.registered, 'invoiceNow' in before],
+      ['object', true, false],
+      'a quarter ending 30 September 2025: the return, no invoiceNow'
+    );
+    t.notOk(
+      'invoiceNow' in (await ends('2025-10-01', '2025-10-31')),
+      'a period ending 31 October 2025: none'
+    );
+    const first = await ends('2025-10-01', '2025-11-01');
+    t.deepEqual(
+      [first.invoiceNow?.counts.inScope, first.invoiceNow?.ready],
+      [0, false],
+      'a period ending 1 November 2025: invoiceNow (nothing in scope; the company lacks its UEN)'
+    );
+    t.ok(
+      (await ends('2025-11-01', '2026-01-31')).invoiceNow,
+      'a quarter ending 31 January 2026, before 1 April 2026: invoiceNow'
+    );
+    t.ok(
+      (await ends('2026-03-01', '2026-03-31')).invoiceNow,
+      'March 2026: invoiceNow'
+    );
+
+    // Without a GST registration number: the view doesn't ask at all, even
+    // when the check would answer.
+    const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+    let calls = 0;
+    AGENT_TOOLS[NAME] = {
+      ...tool,
+      run: async () => {
+        calls++;
+        return asked;
+      },
+    } as typeof tool;
+    try {
+      await settings.setAndSync({ gstRegistrationNumber: ' ' } as DocValueMap);
+      const unregistered = await view({ period: '2026-Q2' });
+      t.deepEqual(
+        [
+          unregistered.status,
+          unregistered.payload.gstF5Return.registered,
+          'invoiceNow' in unregistered.payload,
+          calls,
+        ],
+        [200, false, false, 0],
+        'no GST registration number: no invoiceNow, the check not asked (stubbed to answer)'
+      );
+    } finally {
+      await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+    }
+    const stubbed = await view({ period: '2026-Q2' });
+    t.deepEqual(
+      [calls, 'invoiceNow' in stubbed.payload],
+      [1, true],
+      'registered again: asked once, answered'
+    );
+
+    // A refusal, or any other error: no invoiceNow, the F5 as ever.
+    for (const [label, err] of [
+      [
+        'a refusal',
+        new AgentToolError('BUSINESS_RULE_VIOLATION', 'refused (synthetic)', {
+          reason: 'INVOICENOW_NO_GST_NUMBER',
+        }),
+      ],
+      ['any other error', new Error('broken (synthetic)')],
+    ] as const) {
+      AGENT_TOOLS[NAME] = {
+        ...tool,
+        run: async () => {
+          throw err;
+        },
+      } as typeof tool;
+      const out = await view({ period: '2026-Q2' });
+      t.deepEqual(
+        [
+          out.status,
+          out.payload.success,
+          out.payload.gstF5Return?.form,
+          'invoiceNow' in out.payload,
+        ],
+        [200, true, 'GST F5', false],
+        `${label}: the return, no invoiceNow`
+      );
+    }
+  } finally {
+    AGENT_TOOLS[NAME] = tool;
     if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
     else process.env.PACIOLI_APPROVER_TOKEN = saved;
   }

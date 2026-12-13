@@ -42,6 +42,14 @@
  * and the issues and the controls are left off. The uncoded lines print
  * without their way-out words (Product/UX S4-3 on SG7), and the tie is kept
  * on one page (S4-4).
+ * Issue 120, InvoiceNow slice 1 (its screen; the lane's brief and
+ * Product/UX's sketch): with the view's `invoiceNow` (a GST-registered
+ * company, a period ending on or after 1 November 2025), a status line in
+ * the InvoiceNow note, muted and not announced: the first state that
+ * applies (lib/gstF5: invoiceNowStatus), its link to "InvoiceNow data" or
+ * to the uncoded lines. Not ready, "InvoiceNow data" (InvoiceNowReadiness)
+ * closes the page after "To look at": not printed, not in the CSV, not
+ * counted with the things to look at.
  */
 import { computed } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -54,11 +62,15 @@ import {
   ANSWER_BOXES,
   boxLabel,
   FIGURE_ONLY_BOXES,
+  fitsInvoiceNowStatus,
   gstF5State,
+  INVOICENOW_NOT_READY,
+  invoiceNowStatus,
   LINE_ISSUES,
   unsigned,
   WHOLE_DOLLAR_BOXES,
   type GstF5Box,
+  type GstF5InvoiceNow,
   type GstF5Issue,
   type GstF5Return,
   type GstF5UncodedLine,
@@ -68,8 +80,13 @@ import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
+import InvoiceNowReadiness from './InvoiceNowReadiness.vue';
 
-const props = defineProps<{ ret: GstF5Return }>();
+const props = defineProps<{
+  ret: GstF5Return;
+  /** Issue 120: the view's InvoiceNow readiness for the period, if any. */
+  invoiceNow?: GstF5InvoiceNow | null;
+}>();
 
 const state = computed(() => gstF5State(props.ret));
 /**
@@ -262,6 +279,79 @@ async function toIssues() {
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#gst-f5-issues-title');
 }
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): the status line's state, and
+ * whether it is "not ready" (the section shows).
+ */
+const inStatus = computed(() =>
+  props.invoiceNow ? invoiceNowStatus(props.invoiceNow) : null
+);
+const inNotReady = computed(
+  () => !!inStatus.value && INVOICENOW_NOT_READY.includes(inStatus.value.state)
+);
+/**
+ * The status line's words and its link (Product/UX S4: at most 3 lines at
+ * 390 px). Not ready, the uncoded count joins it as one more sentence only
+ * when it still fits; the section says it otherwise. Ready always carries
+ * what Pacioli can't record yet (Product/UX Q5).
+ */
+const inLine = computed(() => {
+  const s = inStatus.value;
+  if (!s) return null;
+  const S = 'gstF5.invoiceNow.status';
+  // "{n} of {documents}": the noun follows the total ("1 of 1 invoice or
+  // purchase", in pl "z 1 faktury" but "z 14 faktur"), the verb follows n.
+  const documents = tn(`${S}.documentsTotal`, s.total);
+  const toSection = (text: string, link: string) => {
+    const also = s.uncoded ? tn(`${S}.alsoUncoded`, s.uncoded) : '';
+    return {
+      text:
+        also && fitsInvoiceNowStatus([text, also, link])
+          ? `${text} ${also}`
+          : text,
+      link,
+      to: 'section' as const,
+    };
+  };
+  switch (s.state) {
+    case 'companyAndDocuments':
+      return toSection(
+        t(`${S}.companyAndDocuments`, { n: s.n, documents }),
+        t(`${S}.seeMissing`)
+      );
+    case 'company':
+      return toSection(t(`${S}.company`), t(`${S}.seeMissing`));
+    case 'documents':
+      return toSection(
+        tn(`${S}.documents`, s.n, { documents }),
+        tn(`${S}.seeDocuments`, s.n)
+      );
+    case 'uncoded':
+      return {
+        text: tn(`${S}.uncoded`, s.uncoded),
+        // To the page's own uncoded lines, when it lists them.
+        link: props.ret.uncodedLines.length ? t('gstF5.state.seeLines') : '',
+        to: 'uncoded' as const,
+      };
+    case 'ready':
+      return { text: tn(`${S}.ready`, s.total), link: '', to: null };
+    default:
+      return { text: t(`${S}.none`), link: '', to: null };
+  }
+});
+/** The status line's link: "InvoiceNow data", scrolled to and focused. */
+async function toInvoiceNow() {
+  if (typeof document === 'undefined') return;
+  document
+    .getElementById('gst-f5-invoice-now-data')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#gst-f5-invoice-now-data');
+}
+function followStatus() {
+  if (inLine.value?.to === 'uncoded') void toUncoded();
+  else void toInvoiceNow();
+}
+
 const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
 /**
  * An uncoded line's way out. Here, not in the template: no `{{ … }}` reads
@@ -349,7 +439,24 @@ function wayOut(l: GstF5UncodedLine): string {
       ><span class="block font-semibold" data-test="gst-f5-invoice-now-title">{{
         t('gstF5.invoiceNow.title')
       }}</span
-      ><span class="block">{{ t('gstF5.invoiceNow.body') }}</span></Notice
+      ><span class="block">{{ t('gstF5.invoiceNow.body') }}</span
+      ><span
+        v-if="inLine"
+        class="mt-2 block text-text-muted"
+        data-test="gst-f5-invoice-now-status"
+        >{{ inLine.text
+        }}<template v-if="inLine.link"
+          >{{ ' '
+          }}<button
+            type="button"
+            class="link"
+            data-test="gst-f5-to-invoice-now"
+            @click="followStatus"
+          >
+            {{ inLine.link }}
+          </button></template
+        ></span
+      ></Notice
     >
 
     <template v-if="state !== 'notRegistered'">
@@ -657,6 +764,15 @@ function wayOut(l: GstF5UncodedLine): string {
           </li>
         </ul>
       </section>
+
+      <!-- Issue 120, InvoiceNow slice 1: not ready, the readiness closes the
+           page; not printed, not in "To look at". -->
+      <InvoiceNowReadiness
+        v-if="invoiceNow && inNotReady"
+        :data="invoiceNow"
+        :uncoded-listed="ret.uncodedLines.length > 0"
+        @uncoded="toUncoded"
+      />
     </template>
   </div>
 </template>
