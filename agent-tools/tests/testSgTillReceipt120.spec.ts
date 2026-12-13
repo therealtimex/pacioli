@@ -1148,7 +1148,7 @@ test('S4-1 (sweep-3a): a failed read of the items sold with no GST code leaves t
   t.end();
 });
 
-test('S4-4 (sweep-3a): an owner’s template at 8.5% prints its rate with the language’s decimal mark, in en, vi and pl', async (t) => {
+test('S4-4 (sweep-3a): an owner’s template at 8.5% prints its rate in the paper’s number style, as its amounts, in en, vi and pl', async (t) => {
   await write('create_tax_template', {
     name: OWN_EIGHT_HALF,
     details: [{ account: 'GST-Output', rate: '8.5' }],

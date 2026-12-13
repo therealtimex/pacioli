@@ -779,7 +779,10 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
 test('S4-5 (sweep-3a): the totals rule, on an old-way invoice posted before rounding: a note with the same lines and quantities and a 10% line discount has other totals, so it keeps GST_BEFORE_DISCOUNT', async (t) => {
   // Such an invoice has no completion (Invoice.getReturnCompletion: its
   // amounts aren't whole cents), so its note is computed: its own line
-  // discount stands, and its totals are its own.
+  // discount stands, and its totals are its own. Its net total differs
+  // through its own rounding alone (−200.01 against 200.008), so the
+  // totals would differ even without the discount; the discount is what
+  // moves its GST and grand total (sweep-3a verifier S4).
   const legacy = await postedBeforeRounding(() =>
     savedBeforeSg4b(() =>
       invoice('2026-06-09', [[100.004, 'SR', 2]], {
@@ -820,7 +823,7 @@ test('S4-5 (sweep-3a): the totals rule, on an old-way invoice posted before roun
       ['200.008', ['18.00072'], '208.00872'],
       ['-200.01', ['-16.20'], '-186.21'],
     ],
-    'other totals than its invoice’s'
+    'other totals than its invoice’s: the net by its rounding, the GST and the grand total by the discount too'
   );
   t.deepEqual(
     notAddress((await printed(note.name!)).r),

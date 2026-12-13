@@ -71,6 +71,12 @@
  * - 2025-02: a USD invoice saved before SG4b, lines of 100 and −99 and a
  *   discount of 0.50: its USD cells 99.75 and −99.25, from each line's own.
  * - 2025-03: an invoice posted after postedBeforeRounding rounds as usual.
+ * - 2025-04 and 2025-05: current USD invoices with an invoice-level
+ *   discount before tax, and one after tax: the line bases already carry
+ *   it, so the USD cells take it once (93.33 and 46.67, adding up to
+ *   140.00), not twice.
+ * - 2025-06: a line with no template and its own 20% discount, in SGD and
+ *   in USD: less it once (40.00), the SR row as posted and in Box 1.
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -1929,6 +1935,106 @@ test('2025-04: a current USD invoice with an invoice-level discount before tax: 
     [sumOf(rows, 4), sumOf(rows, 5)],
     await postedOf(ModelNameEnum.SalesInvoice, usd),
     'the SGD rows add up to the ledger'
+  );
+  t.end();
+});
+
+test('2025-05: a current USD invoice with a discount after tax: each foreign amount already less its share, never twice (sweep-3a verifier S2-1)', async (t) => {
+  // A discount after tax of 10.90 carries 0.90 of GST; the line bases of a
+  // current invoice carry the other 10.00, so the USD cells add up to
+  // 140.00, as the SGD rows add up to what was posted.
+  const usd = (
+    await invoice(
+      'sales',
+      USD_CUSTOMER,
+      '2025-05-14',
+      [
+        [100, 'SR'],
+        [50, 'SR'],
+      ],
+      {
+        exchangeRate: 1.35,
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(10.9),
+        discountAfterTax: true,
+      }
+    )
+  ).name!;
+  const r = await listings({ period: '2025-05' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[8], row[9]]),
+    [
+      [usd, '126.00', 'USD', '93.33'],
+      [usd, '63.00', 'USD', '46.67'],
+    ],
+    'USD 93.33 and 46.67 (they were 86.66 and 43.34), SGD 126.00 and 63.00'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
+  );
+  t.end();
+});
+
+test('2025-06: a line with no template and its own discount: less it once, its row and the SR row as posted (sweep-3a verifier P-1)', async (t) => {
+  const sgd = (
+    await invoice('sales', CUSTOMER, '2025-06-10', [
+      [100, 'SR'],
+      [50, '', 1, { itemDiscountPercent: 20 }],
+    ])
+  ).name!;
+  const usd = (
+    await invoice(
+      'sales',
+      USD_CUSTOMER,
+      '2025-06-20',
+      [
+        [100, 'SR'],
+        [50, '', 1, { itemDiscountPercent: 20 }],
+      ],
+      { exchangeRate: 1.35 }
+    )
+  ).name!;
+  const r = await listings({ period: '2025-06' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[7], row[8], row[9]]),
+    [
+      [sgd, '100.00', 'SR', 'SGD', ''],
+      [sgd, '40.00', '', 'SGD', ''],
+      [usd, '135.00', 'SR', 'USD', '100.00'],
+      [usd, '54.00', '', 'USD', '40.00'],
+    ],
+    'SGD 100.00 and 40.00 (they were 107.69 and 32.31); USD 100.00 and 40.00 (they were 100.00 and 30.00)'
+  );
+  for (const name of [sgd, usd])
+    t.deepEqual(
+      [
+        sumOf(
+          rows.filter((row) => row[1] === name),
+          4
+        ),
+        sumOf(
+          rows.filter((row) => row[1] === name),
+          5
+        ),
+      ],
+      await postedOf(ModelNameEnum.SalesInvoice, name),
+      `${name}: the rows add up to the ledger`
+    );
+  const ret = await f5({ period: '2025-06' });
+  t.equal(
+    ret.boxes.find((b: Any) => b.box === 1).exact,
+    '235.00',
+    'Box 1 is the SR rows, 100.00 + 135.00'
+  );
+  t.notOk(
+    (r.warnings as Any[]).some(
+      (x) => x.code === 'SG_LISTINGS_CONVERSION_CENT'
+    ),
+    'no conversion warning'
   );
   t.end();
 });

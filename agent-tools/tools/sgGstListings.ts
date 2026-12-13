@@ -77,7 +77,6 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -423,23 +422,12 @@ async function documentRows(
     ? await scanLines(invoice, side, gstAccount, 1)
     : lines;
 
-  // A line with no template: scanLines reads its amount; a line discount
-  // before tax comes off it as getTaxItems takes it off a taxed line's.
-  const untaxedOff = (i: number): Money | null => {
-    const item = items[i];
-    if (item.tax || invoice.discountAfterTax) return null;
-    const off = invoice.getDiscountAmount(item as InvoiceItem).abs();
-    if (off.isZero()) return null;
-    return invoice.isReturn ? off.neg() : off;
-  };
-  const weight = lines.map((l, i) => {
-    const off = untaxedOff(i);
-    return off ? l.base - fromMoney(off.mul(rate)) : l.base;
-  });
-  const fxWeight = inCurrency.map((l, i) => {
-    const off = untaxedOff(i);
-    return off ? l.base - fromMoney(off) : l.base;
-  });
+  // Each line's base as scanLines reads it: since #122 a line with no
+  // template is less its own discount before tax, as a taxed line is
+  // (Invoice.lineTaxBase), so nothing more comes off it here (sweep-3a: it
+  // came off twice).
+  const weight = lines.map((l) => l.base);
+  const fxWeight = inCurrency.map((l) => l.base);
 
   // 1. The F5's parts over their lines.
   const keyOf = (i: number) => {
@@ -528,19 +516,17 @@ async function documentRows(
   let fx: Units[] | null = null;
   if (foreign) {
     const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
-    // #122: a discount after tax carries its own GST; on an invoice posted
-    // since, only what it posted (less that GST) is off the amount
-    // excluding GST. An invoice-level discount before tax is already in
-    // the line bases of an invoice posted since (each line's share, as its
-    // GST was computed), so only one posted the old way takes it off here
-    // (sweep-3a: it came off twice).
+    // #122: on an invoice posted since, every discount is already in the
+    // line bases, each line's share as its GST was computed (an
+    // invoice-level discount before tax; a discount after tax, less its
+    // GST), so nothing more comes off (sweep-3a: both came off twice). On
+    // one posted the old way the line bases are before the invoice-level
+    // discount, and with the discount after tax before every discount.
     const spread = (await invoice.loadTaxBase()).way === 'spread';
-    const outside = invoice.discountAfterTax
-      ? spread
-        ? invoice.getCarvedTotalDiscount()
-        : invoice.getTotalDiscount()
-      : spread
+    const outside = spread
       ? null
+      : invoice.discountAfterTax
+      ? invoice.getTotalDiscount()
       : invoice.getInvoiceDiscountAmount();
     const off = outside ? abs(fromMoney(outside)) : ZERO;
     const total = fxWeight.reduce((a, w) => a + w, ZERO);
