@@ -41,6 +41,8 @@
  *    note's BillingReference doesn't confuse it; a UBL with two own UUIDs
  *    is refused (the verifier's D-S4-2).
  * 9. The mapper's own refusals: the F5 tie, the pinned inputs.
+ * 10. The verifier's D-S4-4: the rate check's boundary, a pure test of
+ *    `invoiceNowRateMismatches` (a millionth of the currency).
  *
  * To rewrite the golden files after a deliberate change (and a bump of
  * MAPPER_VERSION), run with INVOICENOW_GOLDEN_OUT=<a folder>, read the
@@ -84,6 +86,7 @@ import {
   invoiceNowDocumentsOf,
   invoiceNowRateMismatches,
   InvoiceNowFileInput,
+  InvoiceNowFileLine,
   InvoiceNowRef,
   InvoiceNowStrictLoaded,
 } from '../sgInvoiceNow/document';
@@ -1956,6 +1959,39 @@ test('9. the mapper refuses a file that wouldn’t tally with the F5, and missin
   t.ok(
     invoiceNowSalesFile(file, pinned).xml.length > 0,
     'the input itself still maps'
+  );
+  t.end();
+});
+
+test('10. D-S4-4: the rate check’s boundary: on a base of 1.00 at 9%, GST 0.09 + 2e-6 is posted at another rate; 0.09 + 1e-11 is not', (t) => {
+  const line = (gst: string): InvoiceNowFileLine => ({
+    line: 1,
+    item: 'Sample Consulting (synthetic)',
+    description: null,
+    quantity: 1,
+    unit: 'Unit',
+    code: 'SR',
+    rate: '1.00',
+    base: parseUnits('1.00') as Units,
+    gst: parseUnits(gst) as Units,
+  });
+  t.deepEqual(
+    invoiceNowRateMismatches([line('0.090002')]),
+    [
+      {
+        line: 1,
+        code: 'SR',
+        rate: 9,
+        base: parseUnits('1.00'),
+        gst: parseUnits('0.090002'),
+      },
+    ],
+    'GST 0.09 + 2e-6 on 1.00: flagged, 2e-6 being over the millionth'
+  );
+  t.deepEqual(
+    invoiceNowRateMismatches([line('0.09000000001')]),
+    [],
+    'GST 0.09 + 1e-11 on 1.00: not flagged, far under the millionth (the scan isn’t rounded)'
   );
   t.end();
 });

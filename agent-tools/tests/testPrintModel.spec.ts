@@ -183,6 +183,38 @@ test('setup: parties with contacts, items, the company contact', async (t) => {
 });
 
 let invoice = '';
+/** #120 print sweep 1: the receipt below as master caef1969 draws it. */
+const RECEIPT_TEXTS_MASTER: string[] = [
+  'Receipt',
+  'PAY-1001',
+  'Date: 2026-07-05',
+  'Status: Posted',
+  'Currency: INR',
+  'From',
+  'Test Company',
+  '1 Sample Street',
+  'Mumbai 400001',
+  'Maharashtra',
+  'India',
+  'Email: books@company.example',
+  'Received from',
+  'Print Customer',
+  '12 Test Road',
+  'Bengaluru 560001',
+  'Karnataka',
+  'India',
+  'Email: buyer@print.example',
+  'Phone: +91 80 0000 0000',
+  'Amount',
+  '50.00 INR',
+  'Method',
+  'Cash',
+  'Cleared',
+  '2026-07-06',
+  'Settles',
+  'SINV-1001',
+  '50.00',
+];
 
 test('a draft prints with a DRAFT watermark and its own values', async (t) => {
   const d = await run('create_draft_sales_invoice', {
@@ -323,6 +355,26 @@ test('a receipt, a credit note and a cancelled purchase invoice', async (t) => {
   t.ok(
     pt.out.texts.includes('Cleared') && pt.out.texts.includes('2026-07-06'),
     'printed'
+  );
+  // #120 print sweep 1: the GST Reg. No. row is a registered Singapore
+  // company's Receipt's; an Indian company's prints as master caef1969's
+  // print code draws it (this test run with that code and PS1_DUMP=1).
+  if (process.env.PS1_DUMP)
+    // eslint-disable-next-line no-console
+    console.log(`PS1_DUMP ${JSON.stringify(pt.out.texts)}`);
+  t.deepEqual(
+    [
+      'sgPaymentReceipt' in p,
+      'sgPaymentReceipt' in pt.model,
+      pt.out.texts.filter((x) => x.startsWith('GST Reg. No.')),
+    ],
+    [false, false, []],
+    '#120 print sweep 1: not a Singapore company: no sgPaymentReceipt key, no GST Reg. No. row'
+  );
+  t.deepEqual(
+    pt.out.texts,
+    RECEIPT_TEXTS_MASTER,
+    '#120 print sweep 1: the receipt’s PDF text as on master'
   );
   const after = await print('SalesInvoice', invoice);
   t.equal(

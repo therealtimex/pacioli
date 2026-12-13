@@ -11,6 +11,9 @@
  *   most 100 entries (ISO 32000-1 §9.10.3), none empty.
  * - `toUnicodeInBlocks` itself; every renderer saves through `savePdf` and
  *   embeds through `embedPdfFont`.
+ * - #120 print sweep 1: a GST-registered Singapore company's Receipt (A4)
+ *   copies its From block's "UEN: …" and then "GST Reg. No.: …", in en, vi
+ *   and pl, with no "Tax ID".
  *
  * Synthetic names only (rule 9).
  */
@@ -24,13 +27,22 @@ import {
   PDFRawStream,
   PDFRef,
 } from 'pdf-lib';
+import { ModelNameEnum } from 'models/types';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { exportFileName, renderForm } from '../print/formPdf';
-import { TO_UNICODE_BLOCK, toUnicodeInBlocks } from '../print/pdfEngine';
+import {
+  getPdfEngine,
+  TO_UNICODE_BLOCK,
+  toUnicodeInBlocks,
+} from '../print/pdfEngine';
+import { printModel } from '../print/printModel';
 import { setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -302,6 +314,79 @@ test('every renderer embeds through embedPdfFont and saves through savePdf', (t)
       `${file}: no direct embedFont or save`
     );
   }
+  t.end();
+});
+
+/* #120 print sweep 1: a registered Singapore company's Receipt         */
+
+const sgFyo = getTestFyo();
+/** Made-up numbers in the UEN's and the GST registration number's shapes. */
+const SG_UEN = '202611111A';
+const SG_GST = 'M92222222B';
+
+test('#120 print sweep 1: a registered Singapore company’s Receipt copies "UEN: …" then "GST Reg. No.: …" from its From block, in en, vi and pl; no "Tax ID"', async (t) => {
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(sgFyo, {
+      country: 'Singapore',
+      companyName: 'Sample Receipts Pte. Ltd. (synthetic)',
+      bankName: 'Sample Bank',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    }),
+    sgFyo
+  );
+  await (
+    await sgFyo.doc.getDoc(ModelNameEnum.AccountingSettings)
+  ).setAndSync({ taxId: SG_UEN, gstRegistrationNumber: SG_GST } as never);
+  await sgFyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: 'Sample Payer Pte. Ltd. (synthetic)',
+      role: 'Customer',
+    })
+    .sync();
+  const leaf = async (accountType: string) =>
+    (
+      (await sgFyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { accountType, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[]
+    )[0].name;
+  const receipt = sgFyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: 'Sample Payer Pte. Ltd. (synthetic)',
+    paymentType: 'Receive',
+    date: parseCalendarDate('2026-09-25'),
+    account: await leaf('Receivable'),
+    paymentAccount: await leaf('Cash'),
+    amount: sgFyo.pesa(150),
+    paymentMethod: 'Cash',
+  } as never);
+  await receipt.sync();
+  await receipt.submit();
+  for (const language of ['en', 'vi', 'pl'] as const) {
+    const model = await printModel(
+      sgFyo,
+      'Payment',
+      receipt.name!,
+      'name',
+      language
+    );
+    const out = await getPdfEngine().render(model, { fontDirs: [] });
+    const text = (await pdfText(Buffer.from(out.bytes))).split('\n')[0];
+    const uen = text.indexOf(`UEN: ${SG_UEN}`);
+    const gst = text.indexOf(`GST Reg. No.: ${SG_GST}`);
+    t.ok(
+      uen >= 0 && gst > uen,
+      `${language}: the PDF’s text has "UEN: ${SG_UEN}" then "GST Reg. No.: ${SG_GST}"`
+    );
+    t.notOk(
+      /Tax ID|Mã số thuế|Numer podatkowy/.test(text),
+      `${language}: no "Tax ID" (nor its vi or pl word)`
+    );
+  }
+  await sgFyo.close();
   t.end();
 });
 
