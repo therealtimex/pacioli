@@ -627,8 +627,11 @@ test('SG9a: a sale takes SRLVG and SRCA-S, a purchase ME; the other side refuses
     [sales, purchases],
     'nothing was saved'
   );
+  t.end();
+});
 
-  // The CSV import makes each row through the draft tools: the same check.
+test('SG9a: the CSV import makes each row through the draft tools, so the side check refuses ME on a sale there too', async (t) => {
+  const sales = await count(ModelNameEnum.SalesInvoice, {});
   const mapping = {
     name: 'Sample old system sales (synthetic)',
     documentType: 'SalesInvoice',
