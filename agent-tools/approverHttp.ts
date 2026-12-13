@@ -59,6 +59,9 @@
  *                                         sgIdentifiers? (#120 SG5:
  *                                         Singapore's UEN and GST
  *                                         registration number),
+ *                                         companyTaxCode?, companyContact?
+ *                                         (#129: the Company group; GET
+ *                                         gives `company`),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -90,6 +93,12 @@ import {
   setEInvoiceSymbol,
 } from './einvoiceSettings';
 import { setSgIdentifiers, sgIdentifierSettings } from './sgIdentifiers';
+import {
+  companyProfileSettings,
+  setCompanyContactByOwner,
+  setCompanyTaxCode,
+} from './companyProfile';
+import { contactFields } from './tools/contacts';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import {
@@ -1128,6 +1137,26 @@ const settingsSpec = s.object({
       ),
     })
   ),
+  // task set1 (#129): the Company group's tax code (Singapore: the UEN and
+  // GST registration number, as sgIdentifiers) and contact details, the
+  // owner's; the same rules as the agent's (agent-tools/companyProfile.ts).
+  companyTaxCode: s.optional(
+    s.object({
+      value: s.optional(
+        s.nullable(
+          s.string({ max: 30 }),
+          "The company's tax code, checked by its country's rule (Vietnam's MST, the US EIN, India's GSTIN, Poland's NIP; Singapore's UEN). null clears it."
+        )
+      ),
+      gstRegistrationNumber: s.optional(
+        s.nullable(
+          s.string({ max: 20 }),
+          'Singapore only: the GST registration number. null clears it.'
+        )
+      ),
+    })
+  ),
+  companyContact: s.optional(s.object({ ...contactFields })),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000 }),
@@ -2185,6 +2214,8 @@ async function handleDrafting(
           // core2 r185b (verifier-2 r185 S3-1): the year filings, for the
           // page's "Filings" (Vietnam only).
           ...(await annualFilingSettings(fyo)),
+          // task set1 (#129): what the company is, for the Company group.
+          ...(await companyProfileSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -2234,11 +2265,13 @@ async function handleDrafting(
     input.form1120hCount === undefined &&
     input.form990pfFigure === undefined &&
     input.sgIdentifiers === undefined &&
-    input.annualFiling === undefined
+    input.annualFiling === undefined &&
+    input.companyTaxCode === undefined &&
+    input.companyContact === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers or annualFiling',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2448,6 +2481,15 @@ async function handleDrafting(
       input.sgIdentifiers === undefined
         ? null
         : await setSgIdentifiers(fyo, input.sgIdentifiers, who);
+    // task set1 (#129): the Company group's rows.
+    const taxCode =
+      input.companyTaxCode === undefined
+        ? null
+        : await setCompanyTaxCode(fyo, input.companyTaxCode, who);
+    const contact =
+      input.companyContact === undefined
+        ? null
+        : await setCompanyContactByOwner(fyo, input.companyContact, who);
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -2471,6 +2513,8 @@ async function handleDrafting(
         ...(await sgIdentifierSettings(fyo)),
         // #111 P5 (core2 r185): Vietnam only.
         ...(await annualFilingSettings(fyo)),
+        // task set1 (#129): what the company is.
+        ...(await companyProfileSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -2514,6 +2558,8 @@ async function handleDrafting(
       ...(lateFee ? { lateFeeRuleRequest: lateFee } : {}),
       ...(sgIds ? { sgIdentifiersRequest: sgIds } : {}),
       ...(filing ? { annualFilingRequest: filing } : {}),
+      ...(taxCode ? { companyTaxCodeRequest: taxCode } : {}),
+      ...(contact ? { companyContactRequest: contact } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -2541,7 +2587,9 @@ async function handleDrafting(
           count?.changed ||
           figure?.changed ||
           sgIds?.changed ||
-          filing?.changed
+          filing?.changed ||
+          taxCode?.changed ||
+          contact?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2573,6 +2621,8 @@ async function handleDrafting(
         figure?.actionId ??
         sgIds?.actionId ??
         filing?.actionId ??
+        taxCode?.actionId ??
+        contact?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2602,6 +2652,8 @@ async function handleDrafting(
         figure?.actionId,
         sgIds?.actionId,
         filing?.actionId,
+        taxCode?.actionId,
+        contact?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
