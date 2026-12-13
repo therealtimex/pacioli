@@ -117,6 +117,8 @@ export const TILL_CODES: Record<string, [string, number]> = {
   CUSTOMER_REQUIRED: ['CUSTOMER_REQUIRED', 400],
   CUSTOMER_UNKNOWN: ['CUSTOMER_UNKNOWN', 400],
   CUSTOMER_NO_RECEIVABLE: ['CUSTOMER_NO_RECEIVABLE', 409],
+  // #120 L17: a Singapore till sale, price or return with an SRCA-S line.
+  TILL_CUSTOMER_ACCOUNTING: ['TILL_CUSTOMER_ACCOUNTING', 409],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
