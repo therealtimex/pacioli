@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Card from './ui/Card.vue';
+import Icon from './ui/Icon.vue';
 /**
  * Bank accounts: the ledger balance, the latest statement's closing balance
  * next to the books on that date, and the difference as the API states it
@@ -78,13 +79,13 @@ const difference = (a: BankAccountView) =>
                 class="font-semibold text-status-danger-fg"
                 data-test="bank-differs"
               >
-                ⚠
+                <Icon name="warning-circle" />
                 {{ t('bank.differs', { difference: difference(a) }) }}
               </span>
               <span
                 v-else-if="bankState(a) === 'matches'"
                 class="text-status-success-fg"
-                >✓ {{ t('bank.matches') }}</span
+                ><Icon name="check-circle" /> {{ t('bank.matches') }}</span
               >
               <span
                 v-else-if="bankState(a) === 'noBalances'"
@@ -127,14 +128,14 @@ const difference = (a: BankAccountView) =>
           class="font-semibold text-status-danger-fg"
           data-test="bank-differs-card"
         >
-          ⚠
+          <Icon name="warning-circle" />
           {{ t('bank.differs', { difference: difference(a) }) }}
         </p>
         <p
           v-else-if="bankState(a) === 'matches'"
           class="text-status-success-fg"
         >
-          ✓ {{ t('bank.matches') }}
+          <Icon name="check-circle" /> {{ t('bank.matches') }}
         </p>
         <p
           v-else-if="bankState(a) === 'noBalances'"
