@@ -97,7 +97,7 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
   if (g === 'customer')
     // "as above" only when the correction group is above it.
     return groups.value.correction.length
-      ? t(`${D}.customer.way`)
+      ? t(`${D}.customer.${owner.value ? 'way' : 'wayViewer'}`)
       : t(`${D}.customer.${owner.value ? 'wayAlone' : 'wayAloneViewer'}`);
   if (!owner.value) return t(`${D}.details.ownerAdds`);
   return onlySupplierGst(groups.value.details)
@@ -287,7 +287,12 @@ const notChecked = computed(() => {
     </div>
 
     <p v-if="notListed" class="text-sm" data-test="invoice-now-not-listed">
-      {{ tn('gstF5.invoiceNowData.notListed', notListed) }}
+      {{
+        tn(
+          `gstF5.invoiceNowData.${owner ? 'notListed' : 'notListedViewer'}`,
+          notListed
+        )
+      }}
     </p>
 
     <div

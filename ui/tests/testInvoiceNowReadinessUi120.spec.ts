@@ -557,9 +557,17 @@ test('issue 120 InvoiceNow 3: every lack worded from its code (S2-1) in en, vi a
   pl.unmount();
   const vi = await sheet(data, { lang: 'vi' });
   t.deepEqual(
-    group(vi, 'correction').rows[0].lacks.slice(5, 6),
-    ['Dòng 2 và 4 chưa có mã GST.'],
-    'vi: joined with “và”'
+    [
+      group(vi, 'correction').rows[0].lacks[5],
+      group(vi, 'correction').rows[0].lacks[8],
+      group(vi, 'details').way,
+    ],
+    [
+      'Dòng 2 và 4 chưa có mã GST.',
+      'Dòng 7 có đơn giá hoặc số lượng âm; hóa đơn không được có dòng âm.',
+      'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ được cập nhật ngay.',
+    ],
+    'vi: joined with “và”; a negative line; the details picked up'
   );
   vi.unmount();
   t.end();
@@ -572,7 +580,7 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
     [
       'the company’s details and documents',
       IN_NOT_READY,
-      fill(w[`${S}.companyAndDocuments`], { n: 6, total: 14 }),
+      'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs.',
       'See what’s missing',
     ],
     [
@@ -618,7 +626,7 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
   t.equal(
     cases[0][2],
     'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs.',
-    'the company and documents: n counts those waiting on the company too'
+    'the company and documents: n counts the documents with lacks of their own, not those waiting only on the company'
   );
   for (const [label, data, line, link] of cases) {
     const p = await sheet(data, {
@@ -995,15 +1003,15 @@ test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s w
       ],
       null,
       'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
-      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
       'The owner adds them.',
       ['SINV-2026-0036', 'PINV-2026-0019', 'SINV-2026-0040'],
       'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs. See what’s missing',
     ],
-    'a viewer: the owner adds it (no link); the owner approves; the owner adds them; the rows and the status line the same'
+    'a viewer: the owner adds it (no link); the owner approves; the customer’s corrected as above (not the owner’s “correct each one”); the owner adds them; the rows and the status line the same'
   );
   t.notOk(
-    /\byou approve\b|Ask your agent/.test(
+    /\byou approve\b|Ask your agent|Your agent|correct each one as above/.test(
       flat(v.one('gst-f5-invoice-now-data'))
     ),
     'no step only the owner takes'
@@ -1019,6 +1027,30 @@ test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s w
     'a viewer, the customer group alone: which the owner approves'
   );
   va.unmount();
+  // vi and pl: the viewer's own words under a correction group (S4-1).
+  for (const lang of ['vi', 'pl'] as const) {
+    const w = words(lang);
+    // One at a time: the session is shared, and a sheet follows it.
+    const o = await sheet(IN_NOT_READY, { lang });
+    const ownerWay = group(o, 'customer').way;
+    o.unmount();
+    const vw = await sheet(IN_NOT_READY, { lang, role: 'viewer' });
+    const viewerWay = group(vw, 'customer').way;
+    vw.unmount();
+    t.deepEqual(
+      [ownerWay, viewerWay],
+      [
+        w['gstF5.invoiceNowData.customer.way'],
+        w['gstF5.invoiceNowData.customer.wayViewer'],
+      ],
+      `${lang}: the owner corrects as above; a viewer reads its own words`
+    );
+    t.notEqual(
+      w['gstF5.invoiceNowData.customer.way'],
+      w['gstF5.invoiceNowData.customer.wayViewer'],
+      `${lang}: and they differ`
+    );
+  }
   t.end();
 });
 
@@ -1089,6 +1121,64 @@ test('issue 120 InvoiceNow 8: ten rows, then “Show all” (aria-expanded, the 
     'one more'
   );
   one.unmount();
+
+  // A viewer: "The agent can list them." (S4-2), one or many, in each
+  // language.
+  const viewerLines: string[] = [];
+  for (const lang of LANGS3)
+    for (const toList of [201, 230]) {
+      const v = await sheet(
+        { ...IN_MANY, documentsToList: toList },
+        { role: 'viewer', lang }
+      );
+      viewerLines.push(v.text('invoice-now-not-listed'));
+      v.unmount();
+    }
+  t.deepEqual(
+    viewerLines,
+    [
+      '1 more isn’t listed here. The agent can list it.',
+      '30 more aren’t listed here. The agent can list them.',
+      'Còn 1 chứng từ chưa được liệt kê ở đây. Agent có thể liệt kê.',
+      'Còn 30 chứng từ chưa được liệt kê ở đây. Agent có thể liệt kê.',
+      'Jeszcze 1 dokument nie jest tu wymieniony. Agent może go wymienić.',
+      'Jeszcze 30 dokumentów nie jest tu wymienionych. Agent może je wymienić.',
+    ],
+    'a viewer: the agent can list them, not “your agent”'
+  );
+
+  // The boundary: a group of exactly ten has no button; eleven has one.
+  const purchases = (k: number) =>
+    Array.from({ length: k }, (_, i) =>
+      inDoc(
+        'PurchaseInvoice',
+        `PINV-2026-${String(300 + i).padStart(4, '0')}`,
+        '2026-03-02',
+        'Harbour Supplies (sample)',
+        [inLack('SUPPLIER_NO_GST_NUMBER')]
+      )
+    );
+  const sized: [number, number, string | null][] = [];
+  for (const k of [10, 11]) {
+    const b = await sheet({
+      ...IN_DOCUMENTS_ONLY,
+      counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: k, uncoded: 0 },
+      documents: purchases(k),
+      documentsListed: k,
+      documentsToList: k,
+    });
+    const show = of(group(b, 'details').block, 'invoice-now-show-all')[0];
+    sized.push([k, group(b, 'details').rows.length, show ? flat(show) : null]);
+    b.unmount();
+  }
+  t.deepEqual(
+    sized,
+    [
+      [10, 10, null],
+      [11, 10, 'Show all 11'],
+    ],
+    'ten rows: all shown, no button; eleven: ten shown, then “Show all 11”'
+  );
   t.end();
 });
 
@@ -1285,7 +1375,7 @@ test('issue 120 InvoiceNow 11: the words in vi and pl, owner and viewer; every n
     [
       'Chưa sẵn sàng: thông tin công ty bạn và 6 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần. Xem còn thiếu gì',
       'Cần điều chỉnh (3)',
-      'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ nhận ngay.',
+      'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ được cập nhật ngay.',
       'Công ty của bạn chưa có UEN. Thêm trong Cài đặt',
     ],
     'vi, owner'
@@ -1310,6 +1400,117 @@ test('issue 120 InvoiceNow 11: the words in vi and pl, owner and viewer; every n
     'pl, a viewer'
   );
   pl.unmount();
+  t.end();
+});
+
+test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps its accountant line; the ready line’s clause in vi and pl; “{n} of {total}” follows the total (S4-4)', async (t) => {
+  // A credit note whose customer had no postal code when it was posted.
+  const note = inDoc(
+    'SalesInvoice',
+    'SINV-2026-0050',
+    '2026-03-20',
+    'Sample Lantern Trading Pte. Ltd.',
+    [inLack('PARTY_NO_POSTAL_CODE', { fixed: true })],
+    { isReturn: true }
+  );
+  const c = await sheet({
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 2, uncoded: 0 },
+    documents: [IN_NOT_READY.documents[3], note],
+    documentsListed: 2,
+    documentsToList: 2,
+  });
+  t.deepEqual(
+    group(c, 'customer').rows.map((r) => [r.name, r.note]),
+    [
+      ['SINV-2026-0034', ''],
+      ['SINV-2026-0050', 'Ask your accountant how to correct this note.'],
+    ],
+    'the customer group: a sale has no note line; a credit note its accountant line'
+  );
+  c.unmount();
+
+  // The ready line never without "can't record yet", in every language.
+  const ready: string[] = [];
+  for (const lang of LANGS3)
+    for (const total of [1, 14]) {
+      const p = await sheet(
+        {
+          ...IN_READY,
+          counts: { ...IN_READY.counts, inScope: total, ready: total },
+        },
+        { lang, ret: GST_F5_CLAIMABLE }
+      );
+      ready.push(p.text('gst-f5-invoice-now-status'));
+      p.unmount();
+    }
+  t.deepEqual(
+    ready,
+    [
+      'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
+      '1 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN của khách hàng.',
+      '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN của khách hàng.',
+      '1 faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
+      '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
+    ],
+    'ready, one or many: the clause in en, vi and pl'
+  );
+
+  // "6 of 14", "1 of 1", "3 of 22": the noun by the total, the verb by n.
+  const said: string[] = [];
+  for (const lang of LANGS3)
+    for (const [base, n, total] of [
+      [IN_DOCUMENTS_ONLY, 6, 14],
+      [IN_DOCUMENTS_ONLY, 1, 1],
+      [IN_DOCUMENTS_ONLY, 3, 22],
+      [IN_DOCUMENTS_ONLY, 1, 14],
+      [IN_NOT_READY, 6, 14],
+      [IN_NOT_READY, 1, 1],
+      [IN_NOT_READY, 3, 22],
+    ] as const) {
+      const p = await sheet(
+        {
+          ...base,
+          counts: { ...base.counts, inScope: total, withLacks: n, uncoded: 0 },
+        },
+        { lang, ret: GST_F5_CLAIMABLE }
+      );
+      const line = p.text('gst-f5-invoice-now-status');
+      said.push(
+        line
+          .slice(0, line.length - p.text('gst-f5-to-invoice-now').length)
+          .trim()
+      );
+      p.unmount();
+    }
+  t.deepEqual(
+    said,
+    [
+      'Not ready: 6 of 14 invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: 1 of 1 invoice or purchase lacks data InvoiceNow needs.',
+      'Not ready: 3 of 22 invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: 1 of 14 invoices and purchases lacks data InvoiceNow needs.',
+      'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: your company’s details and 1 of 1 invoice or purchase lack data InvoiceNow needs.',
+      'Not ready: your company’s details and 3 of 22 invoices and purchases lack data InvoiceNow needs.',
+      'Chưa sẵn sàng: 6 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: 1 trên 1 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: 3 trên 22 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: 1 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: thông tin công ty bạn và 6 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: thông tin công ty bạn và 1 trên 1 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: thông tin công ty bạn và 3 trên 22 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Niegotowe: w 6 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w 1 z 1 faktury sprzedaży lub zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w 3 z 22 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w 1 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w 6 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w 1 z 1 faktury sprzedaży lub zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w 3 z 22 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+    ],
+    'en: “1 of 1 invoice or purchase lacks”, “1 of 14 … lacks”; pl: “z 1 faktury” but “z 14 faktur”, “z 22 faktur”'
+  );
   t.end();
 });
 

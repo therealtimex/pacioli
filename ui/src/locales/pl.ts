@@ -1840,17 +1840,25 @@ export default language({
     'gstF5.csv.inBooks': 'Kwota w księgach',
     // Issue 120, InvoiceNow slice 1 (its screen): the readiness on the F5 page.
     'gstF5.invoiceNow.status.companyAndDocuments':
-      'Niegotowe: w danych Twojej firmy oraz w {n} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w {n} z {documents} brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.company':
       'Niegotowe: w danych Twojej firmy brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.one':
-      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {documents} brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.few':
-      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {documents} brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.many':
-      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {documents} brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.other':
-      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {documents} brakuje informacji wymaganych przez InvoiceNow.',
+    'gstF5.invoiceNow.status.documentsTotal.one':
+      '{count} faktury sprzedaży lub zakupu',
+    'gstF5.invoiceNow.status.documentsTotal.few':
+      '{count} faktur sprzedaży i zakupu',
+    'gstF5.invoiceNow.status.documentsTotal.many':
+      '{count} faktur sprzedaży i zakupu',
+    'gstF5.invoiceNow.status.documentsTotal.other':
+      '{count} faktury sprzedaży i zakupu',
     'gstF5.invoiceNow.status.uncoded.one':
       '{count} faktura sprzedaży lub zakupu ma wiersze bez kodu GST, więc nie wiadomo jeszcze, czy wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.uncoded.few':
@@ -1907,6 +1915,8 @@ export default language({
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
     'gstF5.invoiceNowData.customer.way':
       'Jeśli klient jest firmą, skoryguj każdą z nich jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
+    'gstF5.invoiceNowData.customer.wayViewer':
+      'Jeśli klient jest firmą, każdą z nich koryguje się jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.customer.wayAlone':
       'Jeśli klient jest firmą, poproś agenta o korektę każdej: fakturą korygującą i nową fakturą, które zatwierdzasz. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.customer.wayAloneViewer':
@@ -1926,6 +1936,14 @@ export default language({
     'gstF5.invoiceNowData.notListed.many':
       'Jeszcze {count} dokumentów nie jest tu wymienionych. Agent może je wymienić.',
     'gstF5.invoiceNowData.notListed.other':
+      'Jeszcze {count} dokumentu nie jest tu wymienione. Agent może je wymienić.',
+    'gstF5.invoiceNowData.notListedViewer.one':
+      'Jeszcze {count} dokument nie jest tu wymieniony. Agent może go wymienić.',
+    'gstF5.invoiceNowData.notListedViewer.few':
+      'Jeszcze {count} dokumenty nie są tu wymienione. Agent może je wymienić.',
+    'gstF5.invoiceNowData.notListedViewer.many':
+      'Jeszcze {count} dokumentów nie jest tu wymienionych. Agent może je wymienić.',
+    'gstF5.invoiceNowData.notListedViewer.other':
       'Jeszcze {count} dokumentu nie jest tu wymienione. Agent może je wymienić.',
     'gstF5.invoiceNowData.outOfScope':
       'Poza zakresem InvoiceNow: {count} ({reasons}).',

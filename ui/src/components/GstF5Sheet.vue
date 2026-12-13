@@ -262,6 +262,9 @@ const inLine = computed(() => {
   const s = inStatus.value;
   if (!s) return null;
   const S = 'gstF5.invoiceNow.status';
+  // "{n} of {documents}": the noun follows the total ("1 of 1 invoice or
+  // purchase", in pl "z 1 faktury" but "z 14 faktur"), the verb follows n.
+  const documents = tn(`${S}.documentsTotal`, s.total);
   const toSection = (text: string, link: string) => {
     const also = s.uncoded ? tn(`${S}.alsoUncoded`, s.uncoded) : '';
     return {
@@ -276,14 +279,14 @@ const inLine = computed(() => {
   switch (s.state) {
     case 'companyAndDocuments':
       return toSection(
-        t(`${S}.companyAndDocuments`, { n: s.n, total: s.total }),
+        t(`${S}.companyAndDocuments`, { n: s.n, documents }),
         t(`${S}.seeMissing`)
       );
     case 'company':
       return toSection(t(`${S}.company`), t(`${S}.seeMissing`));
     case 'documents':
       return toSection(
-        tn(`${S}.documents`, s.n, { total: s.total }),
+        tn(`${S}.documents`, s.n, { documents }),
         tn(`${S}.seeDocuments`, s.n)
       );
     case 'uncoded':

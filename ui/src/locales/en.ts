@@ -2198,13 +2198,16 @@ export default language({
     'gstF5.csv.inBooks': 'Amount in the books',
     // Issue 120, InvoiceNow slice 1 (its screen): the readiness on the F5 page.
     'gstF5.invoiceNow.status.companyAndDocuments':
-      'Not ready: your company’s details and {n} of {total} invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: your company’s details and {n} of {documents} lack data InvoiceNow needs.',
     'gstF5.invoiceNow.status.company':
       'Not ready: your company’s details lack data InvoiceNow needs.',
     'gstF5.invoiceNow.status.documents.one':
-      'Not ready: {count} of {total} invoices and purchases lacks data InvoiceNow needs.',
+      'Not ready: {count} of {documents} lacks data InvoiceNow needs.',
     'gstF5.invoiceNow.status.documents.other':
-      'Not ready: {count} of {total} invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: {count} of {documents} lack data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.documentsTotal.one': '{count} invoice or purchase',
+    'gstF5.invoiceNow.status.documentsTotal.other':
+      '{count} invoices and purchases',
     'gstF5.invoiceNow.status.uncoded.one':
       '{count} invoice or purchase has lines with no GST code, so whether it’s in InvoiceNow’s scope isn’t known yet.',
     'gstF5.invoiceNow.status.uncoded.other':
@@ -2243,6 +2246,8 @@ export default language({
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
     'gstF5.invoiceNowData.customer.way':
       'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.customer.wayViewer':
+      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.customer.wayAlone':
       'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.customer.wayAloneViewer':
@@ -2259,6 +2264,10 @@ export default language({
       '{count} more isn’t listed here. Your agent can list it.',
     'gstF5.invoiceNowData.notListed.other':
       '{count} more aren’t listed here. Your agent can list them.',
+    'gstF5.invoiceNowData.notListedViewer.one':
+      '{count} more isn’t listed here. The agent can list it.',
+    'gstF5.invoiceNowData.notListedViewer.other':
+      '{count} more aren’t listed here. The agent can list them.',
     'gstF5.invoiceNowData.outOfScope':
       'Not in InvoiceNow’s scope: {count} ({reasons}).',
     'gstF5.invoiceNowData.reasonCount': '{reason} {count}',

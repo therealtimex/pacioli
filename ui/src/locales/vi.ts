@@ -1725,11 +1725,13 @@ export default language({
     'gstF5.csv.inBooks': 'Số trên sổ sách',
     // Issue 120, InvoiceNow slice 1 (its screen): the readiness on the F5 page.
     'gstF5.invoiceNow.status.companyAndDocuments':
-      'Chưa sẵn sàng: thông tin công ty bạn và {n} trên {total} hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: thông tin công ty bạn và {n} trên {documents} còn thiếu dữ liệu InvoiceNow cần.',
     'gstF5.invoiceNow.status.company':
       'Chưa sẵn sàng: thông tin công ty bạn còn thiếu dữ liệu InvoiceNow cần.',
     'gstF5.invoiceNow.status.documents.other':
-      'Chưa sẵn sàng: {count} trên {total} hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: {count} trên {documents} còn thiếu dữ liệu InvoiceNow cần.',
+    'gstF5.invoiceNow.status.documentsTotal.other':
+      '{count} hóa đơn bán và mua',
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} hóa đơn bán hoặc mua có dòng chưa có mã GST, nên chưa biết có thuộc phạm vi InvoiceNow hay không.',
     'gstF5.invoiceNow.status.ready.other':
@@ -1759,20 +1761,24 @@ export default language({
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
     'gstF5.invoiceNowData.customer.way':
       'Nếu khách hàng là doanh nghiệp, hãy điều chỉnh từng hóa đơn như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+    'gstF5.invoiceNowData.customer.wayViewer':
+      'Nếu khách hàng là doanh nghiệp, từng hóa đơn được điều chỉnh như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayAlone':
       'Nếu khách hàng là doanh nghiệp, hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để bạn duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayAloneViewer':
       'Nếu khách hàng là doanh nghiệp, agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.details.title': 'Cần bổ sung thông tin ({count})',
     'gstF5.invoiceNowData.details.way':
-      'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ nhận ngay.',
+      'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ được cập nhật ngay.',
     'gstF5.invoiceNowData.details.waySupplierGst':
-      'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ nhận ngay.',
+      'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ được cập nhật ngay.',
     'gstF5.invoiceNowData.details.ownerAdds':
       'Chủ sở hữu bổ sung các thông tin này.',
     'gstF5.invoiceNowData.showAll': 'Hiện tất cả {count}',
     'gstF5.invoiceNowData.showFirst': 'Chỉ hiện {count} mục đầu',
     'gstF5.invoiceNowData.notListed.other':
+      'Còn {count} chứng từ chưa được liệt kê ở đây. Agent có thể liệt kê.',
+    'gstF5.invoiceNowData.notListedViewer.other':
       'Còn {count} chứng từ chưa được liệt kê ở đây. Agent có thể liệt kê.',
     'gstF5.invoiceNowData.outOfScope':
       'Không thuộc phạm vi InvoiceNow: {count} ({reasons}).',
@@ -1856,7 +1862,7 @@ export default language({
     'gstF5.invoiceNowData.lack.lineNoItemName.other':
       'Dòng {lines} chưa có tên mặt hàng.',
     'gstF5.invoiceNowData.lack.lineNegative.other':
-      'Dòng {lines} có đơn giá hoặc số lượng âm, mà hóa đơn không được có.',
+      'Dòng {lines} có đơn giá hoặc số lượng âm; hóa đơn không được có dòng âm.',
     'gstF5.invoiceNowData.lack.unknown':
       'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.
