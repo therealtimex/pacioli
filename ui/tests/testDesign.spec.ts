@@ -599,16 +599,11 @@ const PENDING: Record<string, string> = {
   // still can't be drawn there.
   'till/ReceiptPrint.vue':
     "can't be drawn in the gallery: its receipt link is an /api/ address (check.cjs), and it prints through PdfPrint",
-  // issue 101 part 4a (ui r156): the S corporation card saves through
-  // lib/useApi; the settings cards below are owed the same way (G3 S10c).
-  'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
-  // issue 100 P5 (ui r162): the partnership's partners card, the same way.
-  'PartnersCard.vue': 'issue 100 ui r162 (saves through useApi)',
+  // The settings cards below save through lib/useApi; their entries are
+  // owed (G3 S10e answers their calls from sample data, as S10c's).
   // issue 105 piece 105-7 (task f105): the foundation's owner forms, the same way.
   'FoundationValuesForm.vue': 'issue 105 task f105 (saves through useApi)',
   'FoundationFiguresCard.vue': 'issue 105 task f105 (saves through useApi)',
-  // task u104 (issue 104 P6): the late-fee rule in that card, the same way.
-  'LateFeeRule.vue': 'issue 104 task u104 (saves through useApi)',
   // task k113 (verifier v1 S2-2): a cooperative's charter and members
   // save through useApi, which brings the API client into the gallery.
   'CoopCharterCard.vue': 'issue 113 task k113 (saves through useApi)',
