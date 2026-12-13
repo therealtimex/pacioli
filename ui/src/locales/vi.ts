@@ -5705,7 +5705,7 @@ export default language({
     'settings.association.save': 'Lưu loại hiệp hội',
     'settings.association.done': 'Loại hiệp hội nay là {label}.',
     'settings.association.refusedNotAssociation':
-      'Loại hiệp hội chỉ dành cho sổ sách của hiệp hội chủ nhà hoặc chung cư; công ty này không phải (Cài đặt, Loại hình tổ chức).',
+      'Công ty này không được thiết lập là hiệp hội chủ nhà hoặc chung cư, nên không có loại hiệp hội. Loại hình của công ty nằm ở Cài đặt, Loại hình tổ chức.',
     'pl.class.withoutDonorRestrictions': 'Không có hạn chế của nhà tài trợ',
     'pl.class.withDonorRestrictions': 'Có hạn chế của nhà tài trợ',
     'pl.groupedNote.netAssetClass':

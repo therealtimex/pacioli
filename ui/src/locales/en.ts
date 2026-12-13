@@ -5794,7 +5794,7 @@ export default language({
     'settings.association.save': 'Save the kind',
     'settings.association.done': 'The kind of association is now {label}.',
     'settings.association.refusedNotAssociation':
-      'The kind of association is for a homeowners’ or condo association’s books; this company isn’t one (Settings, Type of organization).',
+      'This company isn’t set up as a homeowners’ or condo association, so it has no kind of association. Its type is in Settings, Organization type.',
     'pl.class.withoutDonorRestrictions': 'Without donor restrictions',
     'pl.class.withDonorRestrictions': 'With donor restrictions',
     'pl.groupedNote.netAssetClass':

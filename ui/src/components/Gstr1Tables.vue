@@ -179,15 +179,16 @@ watch(
                 role="row"
                 data-test="gstr1-row"
               >
-                <td role="cell">
+                <td role="cell" class="cell-doc">
                   <router-link
                     class="link id"
                     :to="gstDocTo('sales', row.invoice)"
                     >{{ row.invoice }}</router-link
                   >
-                  <span class="block text-xs text-text-muted tnum">{{
-                    day(row.date)
-                  }}</span>
+                  <span
+                    class="block text-xs text-text-muted tnum whitespace-nowrap"
+                    >{{ day(row.date) }}</span
+                  >
                   <span v-if="row.against" class="block text-xs">{{
                     t('gst.creditNote', { against: row.against })
                   }}</span>
@@ -198,9 +199,10 @@ watch(
                   :data-label="t('gst.col.party')"
                 >
                   {{ row.party }}
-                  <span class="block text-xs text-text-muted mono">{{
-                    row.gstin ?? t('gst.unregistered')
-                  }}</span>
+                  <span
+                    class="block text-xs text-text-muted mono whitespace-nowrap"
+                    >{{ row.gstin ?? t('gst.unregistered') }}</span
+                  >
                 </td>
                 <td role="cell" :data-label="t('gst.col.placeOfSupply')">
                   {{ row.placeOfSupply ?? t('gst.none') }}
@@ -328,15 +330,16 @@ watch(
                 role="row"
                 data-test="gstr1-exp-row"
               >
-                <td role="cell">
+                <td role="cell" class="cell-doc">
                   <router-link
                     class="link id"
                     :to="gstDocTo('sales', row.invoice)"
                     >{{ row.invoice }}</router-link
                   >
-                  <span class="block text-xs text-text-muted tnum">{{
-                    day(row.date)
-                  }}</span>
+                  <span
+                    class="block text-xs text-text-muted tnum whitespace-nowrap"
+                    >{{ day(row.date) }}</span
+                  >
                 </td>
                 <td role="cell" :data-label="t('gstr1.col.exportType')">
                   {{ exportWords(row.exportType) }}
@@ -614,7 +617,9 @@ watch(
                 :data-hsn="row.hsnCode ?? ''"
               >
                 <td role="cell" class="mono">
-                  <span v-if="row.hsnCode">{{ row.hsnCode }}</span>
+                  <span v-if="row.hsnCode" class="whitespace-nowrap">{{
+                    row.hsnCode
+                  }}</span>
                   <span
                     v-else
                     class="text-status-warn-fg"

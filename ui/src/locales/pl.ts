@@ -6000,7 +6000,7 @@ export default language({
     'settings.association.save': 'Zapisz rodzaj',
     'settings.association.done': 'Rodzaj stowarzyszenia to teraz: {label}.',
     'settings.association.refusedNotAssociation':
-      'Rodzaj stowarzyszenia dotyczy ksiąg wspólnoty lub stowarzyszenia właścicieli; ta firma nim nie jest (Ustawienia, Rodzaj organizacji).',
+      'Ta firma nie jest ustawiona jako wspólnota ani stowarzyszenie właścicieli, więc nie ma rodzaju stowarzyszenia. Jej rodzaj jest w Ustawieniach, Rodzaj organizacji.',
     'pl.class.withoutDonorRestrictions': 'Bez ograniczeń darczyńców',
     'pl.class.withDonorRestrictions': 'Z ograniczeniami darczyńców',
     'pl.groupedNote.netAssetClass':
