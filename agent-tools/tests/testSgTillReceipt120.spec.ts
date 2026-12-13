@@ -31,11 +31,12 @@
  *   refund of a mixed sale through the till’s return.
  * - #120 L17 (the lead's decision): the till refuses customer-accounting
  *   (SRCA-S) lines, on a registered Singapore company of its own with
- *   stock at the till's place: a sale with one, alone or beside SR, and the
- *   return of a posted sale's SRCA-S line, each refused with nothing stored
- *   and the same key refused again; an SR sale and return as before; and a
- *   United States company (no Singapore pack) selling and returning on a
- *   template it named "SRCA-S", as before.
+ *   stock at the till's place: a sale or a price with one, alone or beside
+ *   SR, and the return of a posted sale's SRCA-S line, each refused with
+ *   nothing stored (a sale's same key refused again); an SR sale, price and
+ *   return as before; and a United States company (no Singapore pack)
+ *   pricing, selling and returning on a template it named "SRCA-S", as
+ *   before.
  *
  * The PDF's text is read as the receipt specs read it: the strings the
  * renderer drew, in order (`renderReceipt(…).texts`). The expected words are
@@ -66,6 +67,7 @@ import type { SgReceipt } from '../print/sgReceipt';
 import { tillReceiptModel } from '../print/tillReceiptModel';
 import {
   previewClose,
+  priceSale,
   recordReturn,
   recordSale,
   tillError,
@@ -1859,6 +1861,54 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
     t.end();
   });
 
+  test('L17: pricing a sale with an SRCA-S line is refused as the sale is, before payment; an SR price as before', async (t) => {
+    const before = await stored();
+    const price = (lines: Lines) =>
+      priceSale(ca, c.session, {
+        customer: L17.customer,
+        lines: asked(lines),
+      });
+    const e = await thrown(price([[L17.phone, 1]]));
+    t.deepEqual(
+      [
+        e?.code,
+        e?.details?.reason,
+        e?.details?.field,
+        e?.details?.items,
+        e?.details?.code,
+        e?.message,
+      ],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'TILL_CUSTOMER_ACCOUNTING',
+        'lines',
+        [L17.phone],
+        'SRCA-S',
+        L17_SALE(`"${L17.phone}" is`),
+      ],
+      "the phone's price: refused with the sale's reason, detail and words"
+    );
+    const mixed = await thrown(
+      price([
+        [L17.cover, 1],
+        [L17.card, 2],
+      ])
+    );
+    t.deepEqual(
+      [mixed?.details?.reason, mixed?.details?.items],
+      ['TILL_CUSTOMER_ACCOUNTING', [L17.card]],
+      'beside SR: refused, naming the card only'
+    );
+    const sr = (await price([[L17.cover, 2]])) as Any;
+    t.deepEqual(
+      [sr.priced.netTotal, sr.priced.taxTotal, sr.priced.grandTotal],
+      ['40.00', '3.60', '43.60'],
+      'an SR price: 2 × 20.00 + 9% GST = 43.60, as before'
+    );
+    t.deepEqual(await stored(), before, 'nothing stored by any price');
+    t.end();
+  });
+
   test('L17: the return of a posted sale is refused when a line it returns is on SRCA-S, nothing stored; its SR line alone still returns', async (t) => {
     c.caSale = await postedSale([
       [L17.phone, 2],
@@ -2006,6 +2056,15 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
         })) as { tax: string }[]
       ).map((r) => r.tax);
     // 2 × 12.00 + 5% = 25.20.
+    const priced = (await priceSale(us, session, {
+      customer: BUYER,
+      lines: [{ item: GADGET, quantity: 2 }],
+    })) as Any;
+    t.deepEqual(
+      [priced.priced.taxTotal, priced.priced.grandTotal],
+      ['1.20', '25.20'],
+      'a price on its own "SRCA-S" (5%): 24.00 + 1.20 = 25.20'
+    );
     const sold = (await recordSale(us, session, {
       idempotencyKey: usKey('sale'),
       draftedBy: CASHIER,
