@@ -48,7 +48,11 @@ import { invokeAgentTool } from '../invoke';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
-import { SgSimplifiedCheck, sgSimplifiedCheck } from '../print/sgTaxInvoice';
+import {
+  SgSimplifiedCheck,
+  sgGstRateOn,
+  sgSimplifiedCheck,
+} from '../print/sgTaxInvoice';
 import * as sgGstF5Module from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -2282,11 +2286,12 @@ test('SG9a: an all-SRCA-S invoice: "Customer accounting" with SRCA-S under it, t
     {
       customerGstRegistrationNumber: CA_GST,
       value: '12000.00',
+      rate: 9,
       gst: '1080.00',
       sgd: null,
       mixed: false,
     },
-    'the model: the customer’s number, the value, 9% of it'
+    'the model: the customer’s number, the value, 9% of it (the rate on its date, 2026)'
   );
   t.deepEqual(
     [m.sgTaxInvoice.lines[0].code, m.sgTaxInvoice.lines[0].kind],
@@ -2483,6 +2488,7 @@ test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD 
     {
       customerGstRegistrationNumber: CA_USD_GST,
       value: '1000.00',
+      rate: 9,
       gst: '90.00',
       sgd: { value: '1345.60', gst: '121.10' },
       mixed: false,
@@ -3626,6 +3632,249 @@ test('print sweep 1: a registered Singapore company’s Receipt prints "GST Reg.
     );
     t.deepEqual(texts, PS1_MASTER[key], `${what}: the PDF text as on master`);
   }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Sweep 2: the customer-accounting statements' rate, and no 0.00      */
+/* ------------------------------------------------------------------ */
+
+/** Sweep 2 (B1): the agent's warning on an SRCA-S document dated before 2019. */
+const BEFORE_2019 = (name: string, date: string) =>
+  `${name} is dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and it prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`;
+const CN_BEFORE_2019 = (name: string, original: string, date: string) =>
+  `${name} credits ${original}, dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and this credit note prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`;
+/** The warning's text, or null when the print has none. */
+const warningText = (r: Any, code: string) =>
+  ((r.warnings as Any[]).find((w) => w.code === code)?.text as string) ?? null;
+
+/** Sweep 2: a credit note returning `quantity` of `of`'s first line; posted unless `draft`. */
+async function srcaCredit(
+  of: string,
+  date: string,
+  quantity: number,
+  draft = false
+): Promise<Invoice> {
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    of
+  )) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  await (note.items as Doc[])[0].set('quantity', -quantity);
+  await note.runFormulas();
+  await note.sync();
+  if (!draft) await note.submit();
+  return note;
+}
+
+test('sweep 2 (B1): the customer-accounting rate follows the original invoice’s date: 7% to 2022, 8% in 2023, 9% from 2024; a 2024 credit note on a 2023 sale states 8%', async (t) => {
+  t.deepEqual(
+    [
+      '2018-12-31',
+      '2019-01-01',
+      '2022-12-31',
+      '2023-01-01',
+      '2023-12-31',
+      '2024-01-01',
+      '2026-12-13',
+    ].map(sgGstRateOn),
+    [null, 7, 7, 8, 8, 9, 9],
+    'sgGstRateOn: none before customer accounting began (1 Jan 2019), then IRAS’s rates by their change dates'
+  );
+  for (const [date, rate, gst, shown] of [
+    ['2022-06-15', 7, '840.00', '840.00'],
+    ['2023-06-15', 8, '960.00', '960.00'],
+    ['2024-06-15', 9, '1080.00', '1,080.00'],
+  ] as const) {
+    const sale = await invoice(
+      date,
+      [[12000, 'SRCA-S']],
+      {},
+      false,
+      CA_CUSTOMER
+    );
+    const { r, m, texts } = await rendered(sale.name!);
+    t.deepEqual(
+      [
+        m.sgTaxInvoice.customerAccounting?.rate,
+        m.sgTaxInvoice.customerAccounting?.gst,
+        statements(texts),
+        codes(r).includes('SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+      ],
+      [rate, gst, [STATEMENT(shown)], false],
+      `an SRCA-S sale of 12,000.00 dated ${date}: ${rate}%, the sentence states ${shown}`
+    );
+  }
+
+  // A credit note in 2024 on a 2023 sale: the GST on the credit at the
+  // original's 8%, not the note's own 9% [S23 §9.5.2].
+  const sold = await invoice(
+    '2023-06-20',
+    [[1000, 'SRCA-S', 12]],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const note = await srcaCredit(sold.name!, '2024-02-10', 1);
+  const { r, m, texts } = await rendered(note.name!);
+  t.deepEqual(
+    [
+      m.sgTaxInvoice.customerAccounting?.rate,
+      m.sgTaxInvoice.customerAccounting?.value,
+      m.sgTaxInvoice.customerAccounting?.gst,
+      m.sgTaxInvoice.creditNote?.date,
+    ],
+    [8, '-1000.00', '-80.00', '2023-06-20'],
+    'the 2024 note’s model: 8%, the rate on its original’s date'
+  );
+  t.deepEqual(
+    statements(texts),
+    [CREDIT_STATEMENT('80.00')],
+    'IRAS’s statement of -80.00, not -90.00'
+  );
+  t.notOk(
+    codes(r).includes('SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+    'no before-2019 warning'
+  );
+
+  // A USD credit note on a 2023 sale: 8% of the SGD value too.
+  const usd = await invoice(
+    '2023-03-01',
+    [[1000, 'SRCA-S']],
+    { exchangeRate: RATE },
+    false,
+    CA_USD_CUSTOMER
+  );
+  const usdNote = await rendered(
+    (
+      await creditNote(usd.name!, '2024-03-01')
+    ).name!
+  );
+  t.deepEqual(
+    [
+      usdNote.m.sgTaxInvoice.customerAccounting?.gst,
+      usdNote.m.sgTaxInvoice.customerAccounting?.sgd,
+      statements(usdNote.texts),
+    ],
+    [
+      '-80.00',
+      { value: '-1345.60', gst: '-107.65' },
+      [CREDIT_STATEMENT('107.65')],
+    ],
+    'a USD note on a 2023 sale: 8% of 1,345.60 SGD is 107.65 (107.648, half away from zero)'
+  );
+  t.end();
+});
+
+test('sweep 2 (B1): an SRCA-S sale dated before 2019, and a credit note on one: no statement, no rate, and the agent’s warning', async (t) => {
+  const old = await invoice(
+    '2018-06-15',
+    [[12000, 'SRCA-S']],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const sold = await rendered(old.name!);
+  t.deepEqual(
+    [
+      sold.m.sgTaxInvoice.customerAccounting?.value,
+      sold.m.sgTaxInvoice.customerAccounting?.rate,
+      sold.m.sgTaxInvoice.customerAccounting?.gst,
+      statements(sold.texts),
+    ],
+    ['12000.00', null, null, []],
+    'the 2018 sale: its value, no rate, no GST, no statement'
+  );
+  t.equal(
+    warningText(sold.r, 'SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+    BEFORE_2019(old.name!, '2018-06-15'),
+    'the warning, naming the sale and its date'
+  );
+  t.ok(
+    from(sold.texts, 'Amount payable (SGD)', 2)[1] === '12,000.00',
+    'its paper still ends with the amount payable'
+  );
+  // A credit note dated 2019 on it: the original's date decides.
+  const note = await srcaCredit(old.name!, '2019-03-01', 1);
+  const credited = await rendered(note.name!);
+  t.deepEqual(
+    [
+      credited.m.sgTaxInvoice.customerAccounting?.rate,
+      credited.m.sgTaxInvoice.customerAccounting?.gst,
+      statements(credited.texts),
+    ],
+    [null, null, []],
+    'its 2019 credit note: no rate, no statement'
+  );
+  t.equal(
+    warningText(credited.r, 'SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+    CN_BEFORE_2019(note.name!, old.name!, '2018-06-15'),
+    'the credit note’s warning names its original and that date'
+  );
+  t.notOk(
+    codes(credited.r).includes(
+      'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD'
+    ),
+    'and no threshold warning: customer accounting didn’t apply'
+  );
+  // A USD sale before 2019: no SGD statement either.
+  const usd = await invoice(
+    '2018-09-01',
+    [[1000, 'SRCA-S']],
+    { exchangeRate: RATE },
+    false,
+    CA_USD_CUSTOMER
+  );
+  const u = await rendered(usd.name!);
+  t.deepEqual(
+    [u.m.sgTaxInvoice.customerAccounting?.sgd, statements(u.texts)],
+    [{ value: '1345.60', gst: null }, []],
+    'a USD sale of 2018: the SGD value, no GST, no statement'
+  );
+  t.end();
+});
+
+test('sweep 2 (B2): no statement when the GST rounds to 0.00: neither the invoice’s sentence nor a credit note’s "-0.00"', async (t) => {
+  const tiny = await invoice(
+    '2026-10-01',
+    [[0.05, 'SRCA-S']],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const sold = await rendered(tiny.name!);
+  t.deepEqual(
+    [
+      sold.m.sgTaxInvoice.customerAccounting?.value,
+      sold.m.sgTaxInvoice.customerAccounting?.gst,
+      statements(sold.texts),
+    ],
+    ['0.05', '0.00', []],
+    'a sale of 0.05: 9% is 0.0045, so 0.00, and no sentence'
+  );
+  t.notOk(
+    sold.texts.some((x) => x.includes('GST of 0.00')),
+    'never "Customer to account for GST of 0.00"'
+  );
+  const note = await rendered(
+    (
+      await creditNote(tiny.name!, '2026-10-02')
+    ).name!
+  );
+  t.deepEqual(
+    [
+      note.m.sgTaxInvoice.customerAccounting?.value,
+      Number(note.m.sgTaxInvoice.customerAccounting?.gst),
+      statements(note.texts),
+    ],
+    ['-0.05', 0, []],
+    'its credit note: GST 0.00, and no statement'
+  );
+  t.notOk(
+    note.texts.some((x) => x.includes('-0.00')),
+    'never "-0.00"'
+  );
   t.end();
 });
 

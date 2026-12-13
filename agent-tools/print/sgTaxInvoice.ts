@@ -67,12 +67,17 @@
  * invoice (any SRCA-S line) shows the customer's GST registration number
  * (its Party Tax ID, read live), has no "Total including GST" row (on the
  * SGD block either), ends with the amount payable, and states the GST the
- * customer accounts for: 9% of the SRCA-S lines' GST base (less their share
- * of any discount, as an SR line's GST row base is), to the cent, in SGD on
- * a foreign-currency invoice [S23 6.2]. A credit note shows the number and
- * no total including GST, and (print sweep 1) IRAS's own statement for a
- * credit given, of the GST on the credit [S23 §9.5.2, §9.5.3(a)], never
- * the invoice's (Q-SG9c-16). The simplified paper refuses it: it isn't
+ * customer accounts for: the SRCA-S lines' GST base (less their share of
+ * any discount, as an SR line's GST row base is) at the GST rate on the
+ * invoice's date (sweep 2: `sgGstRateOn`, 7%, 8% or 9%), to the cent, in
+ * SGD on a foreign-currency invoice [S23 6.2]. A credit note shows the
+ * number and no total including GST, and (print sweep 1) IRAS's own
+ * statement for a credit given, of the GST on the credit [S23 §9.5.2,
+ * §9.5.3(a)], at the rate on its original invoice's date, never the
+ * invoice's sentence (Q-SG9c-16). Sweep 2: a document whose rate date is
+ * before 1 Jan 2019, when customer accounting began, states nothing
+ * (`SG_CUSTOMER_ACCOUNTING_BEFORE_2019`), and the paper states nothing
+ * when the GST rounds to 0.00. The simplified paper refuses it: it isn't
  * standard-rated.
  *
  * Print sweep 1: a GST-registered Singapore company's Receipt (a Payment
@@ -80,8 +85,10 @@
  * (`withSgPaymentReceipt`), by the same check as the tax invoice.
  *
  * The lacks are never drawn: print_document returns them as `warnings`,
- * and the page words them itself. SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED
- * is the agent's only: the page has no words for it.
+ * and the page words them itself. SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED,
+ * and since sweep 2 SG_CUSTOMER_ACCOUNTING_BEFORE_2019, are the agent's
+ * only: the page has no words for them (it leaves out a code it doesn't
+ * know).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -110,7 +117,8 @@ export type SgTaxInvoiceLackCode =
   | 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'
   | 'SG_CREDIT_NOTE_NO_REASON'
   | 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
-  | 'SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED';
+  | 'SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED'
+  | 'SG_CUSTOMER_ACCOUNTING_BEFORE_2019';
 
 export interface SgTaxInvoiceLack {
   code: SgTaxInvoiceLackCode;
@@ -249,10 +257,17 @@ export interface SgTaxInvoice {
     customerGstRegistrationNumber: string | null;
     /** The SRCA-S lines' GST base (excluding GST, less their share of any discount), in the invoice's currency. */
     value: string;
-    /** The GST the customer accounts for: 9% of `value`, to the cent. */
-    gst: string;
-    /** A foreign-currency invoice: `value` in SGD at the stored rate, and 9% of it, to the cent; null otherwise. */
-    sgd: { value: string; gst: string } | null;
+    /**
+     * Sweep 2: the GST rate in percent on the original invoice's date (an
+     * invoice's own date, a credit note's original's), `sgGstRateOn`: 7, 8
+     * or 9. Null when that date is before 1 Jan 2019, when customer
+     * accounting began: Pacioli states no rate, and the paper no statement.
+     */
+    rate: number | null;
+    /** The GST the customer accounts for: `rate`% of `value`, to the cent; null when `rate` is. */
+    gst: string | null;
+    /** A foreign-currency invoice: `value` in SGD at the stored rate, and `rate`% of it, to the cent (null when `rate` is); null otherwise. */
+    sgd: { value: string; gst: string | null } | null;
     /** The invoice also has lines not under customer accounting. */
     mixed: boolean;
   } | null;
@@ -267,6 +282,26 @@ export interface SgPrintOptions {
 
 /** IRAS 5.1.4: a simplified tax invoice for a total up to S$1,000 incl. GST. */
 export const SG_SIMPLIFIED_LIMIT = '1000';
+
+/** Customer accounting began on 1 Jan 2019 [S23 4.1]. */
+export const SG_CUSTOMER_ACCOUNTING_FROM = '2019-01-01';
+
+/**
+ * Sweep 2 (the lead's B1): Singapore's GST rate in percent on `date`
+ * (YYYY-MM-DD), for the customer-accounting statements, from when customer
+ * accounting began. IRAS's GST rate change: 7% until 31 Dec 2022, 8% from
+ * 1 Jan 2023, 9% from 1 Jan 2024 (S23's revision history, its 6th and 7th
+ * editions; S2, 15th ed.). Null before 1 Jan 2019 [S23 4.1]: no customer
+ * accounting, so no rate is stated. A supply that straddles a rate change
+ * isn't modelled (IRAS's time-of-supply rules): the rate follows the date.
+ * No other helper existed (`git grep`: regional/sg.ts has only today's 9%).
+ */
+export function sgGstRateOn(date: string): number | null {
+  if (date < SG_CUSTOMER_ACCOUNTING_FROM) return null;
+  if (date < '2023-01-01') return 7;
+  if (date < '2024-01-01') return 8;
+  return SG_GST_RATE;
+}
 
 /* ------------------------------------------------------------------ */
 /* The lacks' words                                                    */
@@ -379,6 +414,18 @@ const noPartyGstNumber = (party: string) =>
 /** #120 SG9a: an invoice mixing SRCA-S lines with others (agent words only). */
 const customerAccountingMixed = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
+/**
+ * Sweep 2 (B1): an SRCA-S document whose rate date (an invoice's own, a
+ * credit note's original's) is before 1 Jan 2019 (agent words only).
+ */
+const customerAccountingBefore2019 = (
+  name: string,
+  original: string | null,
+  date: string
+) =>
+  original
+    ? `${name} credits ${original}, dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and this credit note prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`
+    : `${name} is dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and it prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`;
 
 const NO_REASON =
   "IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.";
@@ -636,6 +683,50 @@ async function lineGst(invoice: Invoice): Promise<Money[]> {
   return out;
 }
 
+type TaxBase = Awaited<ReturnType<Invoice['loadTaxBase']>>;
+
+/**
+ * A line's figures (see the header): its discount before tax (`off`, as
+ * the invoice took it; none with the discount after tax), its amount
+ * excluding GST (`value`, its stored amount less `off`) and its GST base
+ * (`base`, #122: less its share of the discounts and points when the
+ * invoice spread them, else `value`).
+ */
+function lineFigures(
+  invoice: Invoice,
+  item: Doc,
+  i: number,
+  taxBase: TaxBase
+): { off: Money; value: Money; base: Money } {
+  const fyo = invoice.fyo;
+  const amount = money(item.amount, fyo);
+  const off = invoice.discountAfterTax
+    ? zero(fyo)
+    : invoice.getDiscountAmount(item as never).abs();
+  const value = amount.isNegative() ? amount.add(off) : amount.sub(off);
+  const base =
+    taxBase.way === 'spread'
+      ? invoice.lineTaxBase(item as never, taxBase.lines[i])
+      : value;
+  return { off, value, base };
+}
+
+/**
+ * `value` in SGD at the document's stored rate, to the cent, as the
+ * customer-accounting statement's SGD figure is: only for a
+ * foreign-currency document of a company in SGD; null otherwise.
+ */
+function inSgd(
+  fyo: Fyo,
+  invoice: Invoice,
+  currency: string,
+  value: Money
+): Money | null {
+  const rate = Number(invoice.exchangeRate ?? 0);
+  const foreign = companyCurrency(fyo) === 'SGD' && currency !== 'SGD';
+  return foreign && rate > 0 ? roundHalfAwayFromZero(value.mul(rate), 2) : null;
+}
+
 /** The SGD block, or null (see the header). */
 async function sgdOf(
   fyo: Fyo,
@@ -801,11 +892,7 @@ export async function withSgTaxInvoice(
   for (const [i, item] of items.entries()) {
     const template = (item.tax as string | undefined) || '';
     const code = salesCodeOf(template);
-    const amount = money(item.amount, fyo);
-    const off = afterTax
-      ? zero(fyo)
-      : invoice.getDiscountAmount(item as never).abs();
-    const value = amount.isNegative() ? amount.add(off) : amount.sub(off);
+    const { off, value, base } = lineFigures(invoice, item, i, taxBase);
     lines.push({
       line: i + 1,
       code,
@@ -816,9 +903,7 @@ export async function withSgTaxInvoice(
       discount: off.isZero() ? null : moneyToString(signedLike(off, negative)),
     });
     values.push(value);
-    bases.push(
-      spread ? invoice.lineTaxBase(item as never, taxBase.lines[i]) : value
-    );
+    bases.push(base);
   }
 
   // The kinds, only when they mix.
@@ -922,29 +1007,47 @@ export async function withSgTaxInvoice(
           (await fyo.getValue(ModelNameEnum.Party, party, 'taxId')) ?? ''
         ).trim()
       : '') || null;
+  const creditNote = model.returnAgainst
+    ? {
+        invoice: model.returnAgainst,
+        date: dateToISO(
+          await fyo.getValue(
+            ModelNameEnum.SalesInvoice,
+            model.returnAgainst,
+            'date'
+          )
+        ),
+      }
+    : null;
+
   // Customer accounting (any SRCA-S line).
   const ca = lines.filter((l) => l.kind === 'customerAccounting');
   let customerAccounting: SgTaxInvoice['customerAccounting'] = null;
+  /** Sweep 2: the date the rate is read on, when it is before 2019. */
+  let before2019: string | null = null;
   if (ca.length) {
     const value = sum(
       fyo,
       ca.map((l) => bases[l.line - 1])
     );
-    const nineOf = (m: Money) =>
-      roundHalfAwayFromZero(m.mul(SG_GST_RATE).div(100), 2);
-    const rate = Number(invoice.exchangeRate ?? 0);
-    const foreign =
-      companyCurrency(fyo) === 'SGD' && model.currency !== 'SGD' && rate > 0;
-    const sgdValue = foreign ? roundHalfAwayFromZero(value.mul(rate), 2) : null;
+    // Sweep 2 (B1): the rate on the original invoice's date: an invoice's
+    // own, a credit note's original's (its own if that can't be read).
+    const own = dateToISO(invoice.date) ?? '';
+    const rateDate = creditNote ? creditNote.date ?? own : own;
+    const caRate = sgGstRateOn(rateDate);
+    if (caRate === null) before2019 = rateDate;
+    const gstOf = (m: Money) =>
+      caRate === null
+        ? null
+        : moneyToString(roundHalfAwayFromZero(m.mul(caRate).div(100), 2));
+    const sgdValue = inSgd(fyo, invoice, model.currency, value);
     customerAccounting = {
       customerGstRegistrationNumber: customerGst,
       value: moneyToString(value),
-      gst: moneyToString(nineOf(value)),
+      rate: caRate,
+      gst: gstOf(value),
       sgd: sgdValue
-        ? {
-            value: moneyToString(sgdValue),
-            gst: moneyToString(nineOf(sgdValue)),
-          }
+        ? { value: moneyToString(sgdValue), gst: gstOf(sgdValue) }
         : null,
       mixed: ca.length < lines.length,
     };
@@ -960,19 +1063,6 @@ export async function withSgTaxInvoice(
     customerAccounting
       ? grandTotal
       : null;
-
-  const creditNote = model.returnAgainst
-    ? {
-        invoice: model.returnAgainst,
-        date: dateToISO(
-          await fyo.getValue(
-            ModelNameEnum.SalesInvoice,
-            model.returnAgainst,
-            'date'
-          )
-        ),
-      }
-    : null;
 
   // The lacks, in the contract's order.
   const lacks: SgTaxInvoiceLack[] = [];
@@ -1052,6 +1142,19 @@ export async function withSgTaxInvoice(
       lack(
         'SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED',
         customerAccountingMixed(model.name)
+      )
+    );
+  // Sweep 2 (B1): before customer accounting began, no rate is stated;
+  // for the agent only.
+  if (customerAccounting && before2019 !== null)
+    lacks.push(
+      lack(
+        'SG_CUSTOMER_ACCOUNTING_BEFORE_2019',
+        customerAccountingBefore2019(
+          model.name,
+          creditNote?.invoice ?? null,
+          before2019
+        )
       )
     );
 
