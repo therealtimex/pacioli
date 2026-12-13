@@ -20,7 +20,9 @@
  *   with "Unit" draws byte for byte what one storing the word draws.
  * - Sweep-3a (the SG6b-1 verdict's notes): a failed read of the items sold
  *   with no GST code leaves the close preview answering, with no list; an
- *   owner's template at 8.5% prints "8,5" in vi and pl.
+ *   owner's template at 8.5% prints "8,5" in vi and pl; two rates whose
+ *   rounded GST is a cent short of the stored tax (the cent on 9%); the
+ *   refund of a mixed sale through the till's return.
  *
  * The PDF's text is read as the receipt specs read it: the strings the
  * renderer drew, in order (`renderReceipt(…).texts`). The expected words are
@@ -48,7 +50,7 @@ import { amountStyle } from '../print/numberFormat';
 import { ReceiptModel, renderReceipt } from '../print/receipt';
 import type { SgReceipt } from '../print/sgReceipt';
 import { tillReceiptModel } from '../print/tillReceiptModel';
-import { previewClose } from '../till/tillWrites';
+import { previewClose, recordReturn } from '../till/tillWrites';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1218,6 +1220,108 @@ test('S4-4 (sweep-3a): an owner’s template at 8.5% prints its rate with the la
       ],
       [[words[language][0], W.zr], '1.06', '1.06'],
       `${language}: "${words[language][0]}", "${words[language][1]}", "${words[language][2]}"; 0% as before`
+    );
+  }
+  t.end();
+});
+
+test('S4-2 (sweep-3a): two rates whose GST, each rounded, is a cent short of the stored tax: the cent on the larger row, the rows adding up to it', async (t) => {
+  // SR 10.05 × 9% = 0.9045 and 7% of 1.05 = 0.0735: rounded each, 0.90 and
+  // 0.07; the stored tax row (one per account) rounds their sum, 0.978, to
+  // 0.98. The cent left goes on the largest row, 9%.
+  n.twoRatesCent = await sell(
+    [
+      [SR_ITEM, 10.05, 'SR'],
+      [OWN_ITEM, 1.05, OWN_SEVEN],
+    ],
+    20
+  );
+  const { m, texts } = await receipt(n.twoRatesCent);
+  t.deepEqual(
+    [m.taxTotal, m.sg?.gst],
+    [
+      '0.98',
+      [
+        { rate: '9', base: '10.05', amount: '0.91' },
+        { rate: '7', base: '1.05', amount: '0.07' },
+      ],
+    ],
+    'the stored tax 0.98; 9% 0.90 + the cent = 0.91, 7% 0.07'
+  );
+  t.equal(
+    (m.sg?.gst ?? [])
+      .reduce((a, g) => a + Math.round(Number(g.amount) * 100), 0)
+      .toString(),
+    '98',
+    'the rows add up to the stored tax'
+  );
+  t.deepEqual(
+    [after(texts, 'GST 9% on 10.05'), after(texts, 'GST 7% on 1.05')],
+    ['0.91', '0.07'],
+    'on paper: one row a rate, the cent on 9%'
+  );
+  t.end();
+});
+
+test('S4-5 (sweep-3a): the refund of a mixed sale, through the till’s return: each line negative, "GST 9% on -12.50", never the sentence', async (t) => {
+  const sale = invoiceOf([
+    [SR_ITEM, 12.5, 'SR'],
+    [ZR_ITEM, 8, 'ZR'],
+  ]);
+  await sale.runFormulas();
+  await sale.sync();
+  await sale.submit();
+  const out = (await recordReturn(fyo, n.session, {
+    idempotencyKey: k('till-return'),
+    draftedBy: 'Sample Cashier',
+    returnAgainst: sale.name,
+    lines: [
+      { item: SR_ITEM, quantity: 1 },
+      { item: ZR_ITEM, quantity: 1 },
+    ],
+  })) as Any;
+  n.mixedRefund = out.sale.invoice;
+  const { m } = await receipt(n.mixedRefund);
+  t.deepEqual(
+    [
+      m.isReturn,
+      m.lines.map((l) => l.amount),
+      m.sg?.mixed,
+      m.sg?.gst,
+      m.sg?.priceIncludesGst,
+    ],
+    [
+      true,
+      ['-12.50', '-8.00'],
+      true,
+      [{ rate: '9', base: '-12.50', amount: '-1.13' }],
+      false,
+    ],
+    'the model: a refund, each line negative, GST 9% on the SR line’s base, negative; no sentence'
+  );
+  const rows = {
+    en: 'GST 9% on -12.50',
+    vi: 'GST 9% trên -12.50',
+    pl: 'GST 9% od -12.50',
+  };
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.mixedRefund, language);
+    const line = (item: string) =>
+      texts.slice(texts.indexOf(item) + 1, texts.indexOf(item) + 4);
+    t.deepEqual(
+      [
+        line(SR_ITEM),
+        line(ZR_ITEM),
+        after(texts, rows[language]),
+        texts.includes(W.sentence),
+      ],
+      [
+        [`-1 ${W.unit[language]} × 12.50`, W.sr, '-12.50'],
+        [`-1 ${W.unit[language]} × 8.00`, W.zr, '-8.00'],
+        '-1.13',
+        false,
+      ],
+      `${language}: each line negative after its mark; "${rows[language]}" -1.13; never the sentence`
     );
   }
   t.end();
