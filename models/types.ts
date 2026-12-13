@@ -54,6 +54,7 @@ export enum ModelNameEnum {
   CouponCode = 'CouponCode',
   IntegrationErrorLog = 'IntegrationErrorLog',
   AuditRecord = 'AuditRecord',
+  InvoiceNowFile = 'InvoiceNowFile',
   BankStatement = 'BankStatement',
   BankStatementLine = 'BankStatementLine',
   StatementClassification = 'StatementClassification',
