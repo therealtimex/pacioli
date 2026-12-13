@@ -25,8 +25,9 @@
  *    one not found and another schema in postedPartsOf's words.
  * 5. Golden bytes (agent-tools/tests/fixtures/invoicenow/): a sale with
  *    SR, ZR and ES33 lines, a line discount and an invoice discount; a
- *    credit note against it; an individual buyer. Each byte-identical
- *    twice (the lead's test (d)).
+ *    credit note against it; an individual buyer; a sale on SR and SRLVG,
+ *    two codes that charge GST. Each byte-identical twice (the lead's
+ *    test (d)).
  * 6. The F5 tie: for 2026-04, the files' TaxSubtotals summed per code
  *    (credit notes negative) equal get_gst_f5_return's byCode; a 3-line
  *    rounding case needs the residue.
@@ -127,6 +128,7 @@ const OVERSEAS = 'Synthetic Overseas Buyer Inc.';
 const SUPPLIER = 'Synthetic Mapper Supplier Pte. Ltd.';
 const NO_UEN = 'Synthetic Unregistered Buyer';
 const LOYAL = 'Synthetic Loyal Buyer Pte. Ltd.';
+const RETAIL = 'Synthetic Unregistered Retail Pte. Ltd.';
 const WALK_IN = 'Synthetic Till Walk-in';
 const ITEM = 'Synthetic consulting service';
 const HOURLY = 'Synthetic hourly support';
@@ -139,6 +141,7 @@ const UUID = {
   sale: '5a1e0001-0000-4000-8000-000000000001',
   note: '5a1e0001-0000-4000-8000-000000000002',
   person: '5a1e0001-0000-4000-8000-000000000004',
+  srlvg: '5a1e0001-0000-4000-8000-000000000005',
 };
 
 let seq = 0;
@@ -582,6 +585,7 @@ test('setup: a GST-registered Singapore company with the approval gate, parties,
     [SUPPLIER, 'Supplier', { taxId: 'M71234567Z' }],
     [NO_UEN, 'Customer', {}],
     [LOYAL, 'Customer', {}],
+    [RETAIL, 'Customer', {}],
     [WALK_IN, 'Customer', {}],
   ] as [string, string, Row][])
     await run('create_party', { name, role, ...more });
@@ -592,6 +596,7 @@ test('setup: a GST-registered Singapore company with the approval gate, parties,
     [OVERSEAS, 'US-SYN-0001', false],
     [SUPPLIER, '202622222X', false],
     [LOYAL, '202633333Y', false],
+    [RETAIL, '202644444Z', false],
   ] as [string, string | null, boolean][])
     await run('set_party_legal_identity', {
       party,
@@ -628,6 +633,13 @@ test('setup: a GST-registered Singapore company with the approval gate, parties,
     addressLine1: '4 Sample Lane',
     city: 'Singapore',
     postalCode: '000004',
+    country: 'Singapore',
+  });
+  // Not registered for GST, as SRLVG's customer is (regional/sg.ts).
+  await contact(RETAIL, {
+    addressLine1: '6 Sample Lane',
+    city: 'Singapore',
+    postalCode: '000006',
     country: 'Singapore',
   });
   await contact(LOYAL, {
@@ -687,7 +699,7 @@ test('setup: a GST-registered Singapore company with the approval gate, parties,
   t.end();
 });
 
-test('setup: 2026-04, the mapped period: a mixed sale, its credit note, an individual, a rounding case, a note without a reason', async (t) => {
+test('setup: 2026-04, the mapped period: a mixed sale, its credit note, an individual, SR beside SRLVG, a rounding case, a note without a reason', async (t) => {
   // (a) SR, ZR and ES33; a 10% line discount; an invoice discount of 40.
   n.sale = await post(
     BUYER,
@@ -724,6 +736,13 @@ test('setup: 2026-04, the mapped period: a mixed sale, its credit note, an indiv
     { rate: 45.5, tax: 'SR', quantity: 3 },
   ]);
   await fixUuid(n.person, UUID.person);
+  // (d) two codes that both charge GST (verifier S3-3): SR and SRLVG, to a
+  // customer not registered for GST.
+  n.srlvg = await post(RETAIL, '2026-04-15', [
+    { rate: 200, tax: 'SR' },
+    { rate: 25, tax: 'SRLVG', quantity: 2 },
+  ]);
+  await fixUuid(n.srlvg, UUID.srlvg);
   // The 3-line rounding case, posted as before WP1.1 rounded line amounts
   // to the cent (a file of that time keeps them): three SR lines of 1.5 at
   // 6.67 (10.005 each, 30.015 together: the F5 part is 30.02, the lines to
@@ -948,7 +967,7 @@ async function postedRefs(): Promise<InvoiceNowRef[]> {
 
 test('1. 3b-1: the shared loader’s readiness input equals the builder before 3b-1, on every posted document', async (t) => {
   const refs = await postedRefs();
-  t.equal(refs.length, 17, 'every posted document, sales and purchases');
+  t.equal(refs.length, 18, 'every posted document, sales and purchases');
   const ids = await sgIdentifiers(fyo);
   const identity = {
     gstRegistrationNumber: ids?.gstRegistrationNumber ?? null,
@@ -1372,6 +1391,7 @@ const GOLDEN: [string, string][] = [
   ['sale', 'sale-sr-zr-es33-discounts.xml'],
   ['note', 'credit-note.xml'],
   ['person', 'sale-individual.xml'],
+  ['srlvg', 'sale-sr-srlvg.xml'],
 ];
 
 test('5. golden bytes: each file exactly as pinned, byte-identical twice (the lead’s test (d))', async (t) => {
@@ -1404,7 +1424,7 @@ test('5. golden bytes: each file exactly as pinned, byte-identical twice (the le
 /* ------------------------------------------------------------------ */
 
 test('6. the F5 tie: for 2026-04, the files’ TaxSubtotals per code (credit notes negative) equal the F5’s byCode; the rounding case needs the residue', async (t) => {
-  const period = ['sale', 'note', 'person', 'rounding', 'unreasoned'];
+  const period = ['sale', 'note', 'person', 'srlvg', 'rounding', 'unreasoned'];
   const sums: Record<string, { base: Units; gst: Units; invoices: number }> =
     {};
   for (const key of period) {
@@ -1483,10 +1503,12 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
   const sale = readXml((await mapped(n.sale)).xml);
   const note = readXml((await mapped(n.note)).xml);
   const person = readXml((await mapped(n.person)).xml);
+  const srlvg = readXml((await mapped(n.srlvg)).xml);
   for (const [key, root] of [
     ['sale', sale],
     ['note', note],
     ['person', person],
+    ['srlvg', srlvg],
   ] as [string, XNode][])
     t.deepEqual(
       outOfOrder(root),
@@ -1658,6 +1680,37 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     ],
     ['NA', 'NA', 'NA', '7 Sample Street', 'NA', 'SG'],
     'an individual: NA for the endpoint, the name and the UEN, and for the missing postal code (A7)'
+  );
+
+  // S3-3: two codes that both charge GST. The TaxTotal is the sum of the
+  // TaxSubtotals, each its F5 part, as the bytes say.
+  t.deepEqual(
+    kids(kid(srlvg, 'cac:TaxTotal'), 'cac:TaxSubtotal').map((s) => [
+      textAt(s, 'cac:TaxCategory', 'cbc:ID'),
+      textAt(s, 'cac:TaxCategory', 'cbc:Percent'),
+      textAt(s, 'cbc:TaxableAmount'),
+      textAt(s, 'cbc:TaxAmount'),
+    ]),
+    [
+      ['SR', '9', '200.00', '18.00'],
+      ['SRLVG', '9', '50.00', '4.50'],
+    ],
+    'SR and SRLVG: each its own TaxSubtotal at 9%'
+  );
+  t.equal(
+    textAt(srlvg, 'cac:TaxTotal', 'cbc:TaxAmount'),
+    '22.50',
+    'the TaxTotal: 18.00 + 4.50, both subtotals'
+  );
+  t.deepEqual(
+    [
+      'cbc:LineExtensionAmount',
+      'cbc:TaxExclusiveAmount',
+      'cbc:TaxInclusiveAmount',
+      'cbc:PayableAmount',
+    ].map((x) => textAt(srlvg, 'cac:LegalMonetaryTotal', x)),
+    ['250.00', '250.00', '272.50', '272.50'],
+    'the totals: 250.00 before GST, 272.50 with both codes’ GST'
   );
 
   // L16: the customer-accounting statement, a pure function no file
