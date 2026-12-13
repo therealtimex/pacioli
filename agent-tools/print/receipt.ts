@@ -12,9 +12,10 @@
  * - #120 SG6b-1: a GST-registered Singapore company's receipt (its model's
  *   `sg`, sgReceipt.ts) labels its tax ID "UEN: …" in every language and
  *   adds the GST registration number under it, marks each line of a mixed
- *   sale (small, in black, after "qty × price"), names the GST row by rate (with its base on a mixed
- *   sale), and says "Price Payable includes GST" under the total when the
- *   model says so. Every other receipt is drawn as before.
+ *   sale (small, in black, after "qty × price"), names the GST row by rate
+ *   (with its base on a mixed sale), and says "Price Payable includes GST"
+ *   under the total when the model says so. Every other receipt is drawn as
+ *   before.
  * - The core's default unit ("Unit") prints in the receipt's language, as
  *   the screen shows it (`till.unit.Unit`); other units as stored.
  *
@@ -29,7 +30,12 @@ import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
 import { wallClockIn } from 'models/companyTimeZone';
 import { AgentToolError } from '../errors';
 import { PRINT_LANGUAGES, PrintLanguage, printLanguage } from './language';
-import { AmountStyle, formatAmount, formatQuantity } from './numberFormat';
+import {
+  AmountStyle,
+  formatAmount,
+  formatQuantity,
+  rateText,
+} from './numberFormat';
 import type { SgReceipt, SgReceiptLine } from './sgReceipt';
 import {
   BOLD,
@@ -507,13 +513,20 @@ class ReceiptLayout {
   }
 }
 
-/** #120 SG6b-1: a line's GST mark, in the receipt's words. */
-function markOf(line: SgReceiptLine, t: Labels): string {
+/**
+ * #120 SG6b-1: a line's GST mark, in the receipt's words; sweep-3a: its
+ * rate in the paper's number style.
+ */
+function markOf(
+  line: SgReceiptLine,
+  t: Labels,
+  style: AmountStyle
+): string {
   switch (line.kind) {
     case 'standard':
     case 'zero':
       return fill(t.markRated, {
-        rate: line.rate ?? '0',
+        rate: rateText(line.rate ?? '0', style),
         code: line.code ?? '',
       });
     case 'exempt':
@@ -578,7 +591,10 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
         line.unit
       )} × ${amount(line.rate)}`,
       amount(line.amount),
-      { indent: 6, ...(own ? { mark: `· ${markOf(own, t)}` } : {}) }
+      {
+        indent: 6,
+        ...(own ? { mark: `· ${markOf(own, t, m.numberStyle)}` } : {}),
+      }
     );
     if (!isZero(line.discount))
       l.row(t.discount, amount(negate(line.discount)), { indent: 6 });
@@ -593,8 +609,11 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     for (const g of sg.gst)
       l.row(
         g.base === null
-          ? fill(t.gstAlone, { rate: g.rate })
-          : fill(t.gstWithBase, { rate: g.rate, base: amount(g.base) }),
+          ? fill(t.gstAlone, { rate: rateText(g.rate, m.numberStyle) })
+          : fill(t.gstWithBase, {
+              rate: rateText(g.rate, m.numberStyle),
+              base: amount(g.base),
+            }),
         amount(g.amount)
       );
   else if (!isZero(m.taxTotal)) l.row(t.tax, amount(m.taxTotal));

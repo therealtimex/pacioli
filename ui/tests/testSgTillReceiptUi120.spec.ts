@@ -18,6 +18,9 @@
  * 6. the words in en, vi and pl, as the brief's table gives them;
  * 7. S2-1: in the receipt's 80 mm (302 px), a line's amount and its mark
  *    never break inside (whitespace-nowrap): a long mark moves whole.
+ * 8. Sweep-3a, S4-4: a rate of 8.5% in the language's decimal mark ("8,5"
+ *    in vi and pl), in the mark and the GST row; Product/UX S4: a line's
+ *    two cells top-aligned (align-top).
  * The expected words are written out here, from the brief's table, not
  * read from the locale files: a changed word fails this spec.
  */
@@ -513,6 +516,96 @@ for (const lang of LANGS) {
       );
     } finally {
       page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('issue 120 sweep-3a (Product/UX S4): a line’s two cells are top-aligned, so its amount stays on the "qty × price" line when the mark wraps', async (t) => {
+  const page = await mounted(longMark, 'en');
+  try {
+    const cells = page
+      .byTest('till-receipt-line-amount')
+      .map((amount) =>
+        (amount.parent?.children ?? [])
+          .filter((c) => c.kind === 'element' && c.tag === 'td')
+          .map((c) => /\balign-top\b/.test(String(c.props.class)))
+      );
+    t.deepEqual(
+      cells,
+      [
+        [true, true],
+        [true, true],
+      ],
+      'each line’s "qty × price" cell and its amount cell: align-top (not the table’s middle)'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+/** Sweep-3a (S4-4): an SR line whose template stores 8.5%. */
+const eightHalf: Receipt = {
+  ...mixedUncoded,
+  sg: sgOf({
+    ...mixedUncoded.sg,
+    lines: [
+      { code: 'SR', rate: '8.5', kind: 'standard' },
+      { code: 'ZR', rate: '0', kind: 'zero' },
+      { code: 'ES33', rate: '0', kind: 'exempt' },
+      { code: null, rate: null, kind: 'none' },
+    ],
+    gst: [{ rate: '8.5', base: '12.50', amount: '1.06' }],
+  }),
+};
+const EIGHT_HALF = {
+  en: { mark: '· 8.5% SR', withBase: 'GST 8.5% on 12.50', alone: 'GST 8.5%' },
+  vi: {
+    mark: '· 8,5% SR',
+    withBase: 'GST 8,5% trên 12,50',
+    alone: 'GST 8,5%',
+  },
+  pl: { mark: '· 8,5% SR', withBase: 'GST 8,5% od 12,50', alone: 'GST 8,5%' },
+};
+const gstLabels = (page: Awaited<ReturnType<typeof mounted>>) =>
+  rows(page)
+    .filter((x) => x.test === 'till-receipt-gst')
+    .map((x) => x.label);
+
+for (const lang of LANGS) {
+  test(`issue 120 sweep-3a S4-4 ${lang}: a rate of 8.5% with the language’s decimal mark, in the mark and the GST row`, async (t) => {
+    const page = await mounted(eightHalf, lang);
+    try {
+      t.deepEqual(
+        [marksOf(page).slice(0, 2), gstLabels(page)],
+        [
+          [EIGHT_HALF[lang].mark, W.marks[lang][1]],
+          [EIGHT_HALF[lang].withBase],
+        ],
+        `"${EIGHT_HALF[lang].mark}" and "${EIGHT_HALF[lang].withBase}"; 0% as before`
+      );
+    } finally {
+      page.unmount();
+    }
+    const alone = await mounted(
+      {
+        ...allSr,
+        sg: sgOf({
+          lines: [{ code: 'SR', rate: '8.5', kind: 'standard' }],
+          gst: [{ rate: '8.5', base: null, amount: '1.06' }],
+        }),
+      },
+      lang
+    );
+    try {
+      t.deepEqual(
+        gstLabels(alone),
+        [EIGHT_HALF[lang].alone],
+        `"${EIGHT_HALF[lang].alone}"`
+      );
+    } finally {
+      alone.unmount();
     }
     t.end();
   });

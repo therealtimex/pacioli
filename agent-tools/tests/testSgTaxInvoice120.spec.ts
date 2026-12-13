@@ -18,6 +18,11 @@
  *   `simplifiedTaxInvoice`; the simplified paper's file name and each
  *   paper's `warnings`; S4-5, a credit note returning all of an invoice
  *   saved before SG4b lacks nothing, a partial one keeps the lack.
+ * - Sweep-3a: an owner's template at 8.5%, its rate in the paper's number
+ *   style as the amounts are ("8.5" in every language for a Singapore
+ *   company, "8,5" in a comma style); S4-5's
+ *   totals rule, on such an invoice posted before rounding: a note with
+ *   the same lines and quantities but other totals keeps the lack.
  * - Other countries unchanged: a Vietnamese and a United States print, and
  *   United States ones with a line and an invoice discount, in EUR with a
  *   line discount, and that one's credit note, give the model and the PDF
@@ -62,6 +67,7 @@ const SUPPLIER = 'Sample Supplier Pte. Ltd. (synthetic)';
 const ITEM = 'Sample Consulting (synthetic)';
 const OWN_ZERO = 'Zero (owner’s own, synthetic)';
 const OWN_EIGHT = 'Eight (owner’s own, synthetic)';
+const OWN_EIGHT_HALF = 'Eight and a half (owner’s own, synthetic)';
 /** Made-up numbers in the UEN's and the GST registration number's shapes. */
 const UEN = '202612345K';
 const GST_NO = 'M91234567X';
@@ -237,6 +243,29 @@ async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
   } finally {
     settings.countryCode = was;
     proto.taxBaseWay = way;
+  }
+}
+
+/**
+ * As an invoice posted before Pacioli rounded its postings (Spike 02), as
+ * the listings' spec posts one: Invoice.minorUnitDecimals set aside in
+ * memory while `fn` posts, so its amounts keep their fractions of a cent.
+ */
+async function postedBeforeRounding<T>(fn: () => Promise<T>): Promise<T> {
+  let proto = Object.getPrototypeOf(
+    fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {}, false)
+  );
+  while (!Object.prototype.hasOwnProperty.call(proto, 'minorUnitDecimals'))
+    proto = Object.getPrototypeOf(proto);
+  const was = Object.getOwnPropertyDescriptor(proto, 'minorUnitDecimals')!;
+  Object.defineProperty(proto, 'minorUnitDecimals', {
+    configurable: true,
+    get: () => undefined,
+  });
+  try {
+    return await fn();
+  } finally {
+    Object.defineProperty(proto, 'minorUnitDecimals', was);
   }
 }
 
@@ -667,9 +696,12 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
 
   // Verifier S3-1 on SG6b-2: the quantity rule on its own. A free line
   // returned in part keeps the totals but not the quantity: not the whole
-  // invoice, so the lack stays. (The totals rule can't be reached by a
-  // saved note: a return keeps its invoice's prices and discount, so the
-  // same lines and quantities give the same totals.)
+  // invoice, so the lack stays. (On a file Pacioli rounded, the totals rule
+  // can't be reached by a saved note: a return keeps its invoice's prices,
+  // and a note with all its lines and quantities is its completion, which
+  // takes the invoice's amounts, tax rows and discount whatever its own
+  // line discount or template. An invoice posted before rounding has no
+  // completion: sweep-3a's test below.)
   const free = await savedBeforeSg4b(() =>
     invoice(
       '2026-06-08',
@@ -740,6 +772,63 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
       moneyToString(three.grandTotal),
     ],
     'all of a two-line invoice in one note, the same totals negated: no lack'
+  );
+  t.end();
+});
+
+test('S4-5 (sweep-3a): the totals rule, on an old-way invoice posted before rounding: a note with the same lines and quantities and a 10% line discount has other totals, so it keeps GST_BEFORE_DISCOUNT', async (t) => {
+  // Such an invoice has no completion (Invoice.getReturnCompletion: its
+  // amounts aren't whole cents), so its note is computed: its own line
+  // discount stands, and its totals are its own. Its net total differs
+  // through its own rounding alone (−200.01 against 200.008), so the
+  // totals would differ even without the discount; the discount is what
+  // moves its GST and grand total (sweep-3a verifier S4).
+  const legacy = await postedBeforeRounding(() =>
+    savedBeforeSg4b(() =>
+      invoice('2026-06-09', [[100.004, 'SR', 2]], {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(10),
+        discountAfterTax: false,
+      })
+    )
+  );
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    legacy.name!
+  )) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2026-06-20'));
+  await (note.items as Doc[])[0].set('itemDiscountPercent', 10);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  const lines = (d: Invoice) =>
+    ((d.items ?? []) as Doc[]).map((l) => [
+      l.item,
+      Math.abs(Number(l.quantity)),
+    ]);
+  const totals = (d: Invoice) => [
+    moneyToString(d.netTotal),
+    ((d.taxes ?? []) as Doc[]).map((x) => moneyToString(x.amount)),
+    moneyToString(d.grandTotal),
+  ];
+  t.deepEqual(
+    [lines(note), (note.items as Doc[])[0].itemDiscountPercent],
+    [lines(original), 10],
+    'the same lines and quantities, the line 10% off'
+  );
+  t.deepEqual(
+    [totals(original), totals(note)],
+    [
+      ['200.008', ['18.00072'], '208.00872'],
+      ['-200.01', ['-16.20'], '-186.21'],
+    ],
+    'other totals than its invoice’s: the net by its rounding, the GST and the grand total by the discount too'
+  );
+  t.deepEqual(
+    notAddress((await printed(note.name!)).r),
+    ['SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'],
+    'not the whole invoice by its totals, so the lack stays'
   );
   t.end();
 });
@@ -1293,6 +1382,64 @@ test('an owner’s template at another rate: one GST row per rate, each on its o
     [['SG_TAX_INVOICE_UNCODED_LINES', [2]]],
     'its line has no Singapore supply code'
   );
+  t.end();
+});
+
+test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate in the paper’s number style, as its amounts are, in en, vi and pl', async (t) => {
+  await write('create_tax_template', {
+    name: OWN_EIGHT_HALF,
+    details: [{ account: 'GST-Output', rate: '8.5' }],
+  });
+  const doc = await invoice('2026-06-12', [
+    [100, 'SR'],
+    [50, OWN_EIGHT_HALF],
+  ]);
+  const rows = {
+    en: ['GST 9% on 100.00', 'GST 8.5% on 50.00'],
+    vi: ['GST 9% trên 100.00', 'GST 8.5% trên 50.00'],
+    pl: ['GST 9% od 100.00', 'GST 8.5% od 50.00'],
+  };
+  for (const language of ['en', 'vi', 'pl'] as const) {
+    const { m, texts } = await printed(doc.name!, { language });
+    t.deepEqual(
+      [m.sgTaxInvoice.gst[1].rate, rows[language].map((w) => after(texts, w))],
+      [8.5, ['9.00', '4.25']],
+      `${language}: "${rows[language][1]}" (the model keeps 8.5); 9% as before`
+    );
+  }
+  // A line's GST cell shows the rate its SR or ZR template stores: drawn
+  // from a model whose SR line is at 8.5%.
+  const sr = await invoice('2026-06-12', [[100, 'SR']]);
+  for (const [language, cell] of [
+    ['en', '8.5%'],
+    ['vi', '8.5%'],
+    ['pl', '8.5%'],
+  ] as const) {
+    const { m } = await printed(sr.name!, { language });
+    m.sgTaxInvoice.lines[0].rate = 8.5;
+    m.sgTaxInvoice.gst[0].rate = 8.5;
+    const texts = (await getPdfEngine().render(m, { fontDirs: [] })).texts;
+    const at = texts.indexOf('100.00');
+    t.deepEqual(
+      [texts.slice(at, at + 4), texts.filter((x) => /^GST \d/.test(x))],
+      [['100.00', '100.00', cell, 'SR'], [`GST ${cell}`]],
+      `${language}: the line's "${cell}" and "GST ${cell}"`
+    );
+  }
+  // In a comma number style the rate takes the comma, as the amounts do.
+  {
+    const { m } = await printed(sr.name!, { language: 'pl' });
+    m.sgTaxInvoice.lines[0].rate = 8.5;
+    m.sgTaxInvoice.gst[0].rate = 8.5;
+    m.numberStyle = { ...m.numberStyle, locale: 'pl-PL' };
+    const texts = (await getPdfEngine().render(m, { fontDirs: [] })).texts;
+    const at = texts.indexOf('100,00');
+    t.deepEqual(
+      [texts.slice(at, at + 4), texts.filter((x) => /^GST \d/.test(x))],
+      [['100,00', '100,00', '8,5%', 'SR'], ['GST 8,5%']],
+      'a comma number style: the line\'s "8,5%" and "GST 8,5%"'
+    );
+  }
   t.end();
 });
 

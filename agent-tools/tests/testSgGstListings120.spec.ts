@@ -65,6 +65,22 @@
  *   ledgers with fractions of a cent: one keeps its per-code split, one
  *   re-splits, in SGD so with no conversion warning.
  *
+ * Sweep-3a (the SG8c verdict's notes), in 2025 so no figure above moves:
+ * - 2025-01: an SGD invoice saved before SG4b, lines of 100 and −50 and a
+ *   discount of 10: rows 93.33 and −53.33, the discount spread by size.
+ * - 2025-02: a USD invoice saved before SG4b, lines of 100 and −99 and a
+ *   discount of 0.50: its USD cells 99.75 and −99.25, from each line's own.
+ * - 2025-03: an invoice posted after postedBeforeRounding rounds as usual.
+ * - 2025-04 and 2025-05: current USD invoices with an invoice-level
+ *   discount before tax, and one after tax: the line bases already carry
+ *   it, so the USD cells take it once (93.33 and 46.67, adding up to
+ *   140.00), not twice.
+ * - 2025-06: a line with no template and its own 20% discount, in SGD and
+ *   in USD: less it once (40.00), the SR row as posted and in Box 1.
+ * - 2025-07: a USD invoice saved before SG4b with a discount after tax
+ *   and a line discount: the foreign total less both, once (86.07 and
+ *   43.03).
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -220,8 +236,9 @@ async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
  * posts, so its lines, tax row and ledger keep their fractions of a cent.
  */
 async function postedBeforeRounding<T>(fn: () => Promise<T>): Promise<T> {
+  // Not cached (verifier S4-3 on SG8c): only its prototype is read.
   let proto = Object.getPrototypeOf(
-    fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice)
+    fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {}, false)
   );
   while (!Object.prototype.hasOwnProperty.call(proto, 'minorUnitDecimals'))
     proto = Object.getPrototypeOf(proto);
@@ -963,7 +980,7 @@ test('2026-10: an invoice-level discount saved before SG4b: rows at what was pos
   );
   t.equal(
     r.warnings[0].text,
-    `${sale} has an invoice-level discount or a discount after tax. Its rows are at the discounted amount, the discount spread over the lines in proportion to their amounts, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names this invoice too, for the accountant to adjust its boxes.`
+    `${sale} has an invoice-level discount or a discount after tax. Its rows are at the discounted amount, the discount spread over the lines by their size, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names this invoice too, for the accountant to adjust its boxes.`
   );
   t.end();
 });
@@ -1760,6 +1777,311 @@ test('2026-03, last week: a sale posted before rounding that doesn’t add up to
     r.warnings,
     [],
     'no warning: the conversion’s is for foreign-currency documents only'
+  );
+  t.end();
+});
+
+test('2025-01: an invoice saved before SG4b with lines of mixed sign and a discount: each row from its line’s own amount, the discount spread by size, adding up to what was posted (SG8c verifier S4-1)', async (t) => {
+  const sale = (
+    await savedBeforeSg4b(() =>
+      invoice(
+        'sales',
+        CUSTOMER,
+        '2025-01-06',
+        [
+          [100, 'SR'],
+          [50, 'SR', -1],
+        ],
+        {
+          setDiscountAmount: true,
+          discountAmount: fyo.pesa(10),
+          discountAfterTax: false,
+        }
+      )
+    )
+  ).name!;
+  const r = await listings({ period: '2025-01' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[5], row[7]]),
+    [
+      [sale, '93.33', '9.00', 'SR'],
+      [sale, '-53.33', '-4.50', 'SR'],
+    ],
+    'the discount of 10 spread by size, 6.67 off 100 and 3.33 off −50: 93.33 and −53.33 (in proportion, 80.00 and −40.00); the GST as charged'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the rows add up to the ledger'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    ['40.00', '4.50'],
+    'the sale posted 40.00 and GST 4.50'
+  );
+  t.deepEqual(
+    (r.warnings as Any[]).map((x) => [x.code, x.documents]),
+    [['SG_LISTINGS_INVOICE_DISCOUNT', [sale]]]
+  );
+  t.ok(
+    r.warnings[0].text.includes(
+      'the discount spread over the lines by their size'
+    ),
+    'the warning says how the discount is spread'
+  );
+  t.end();
+});
+
+test('2025-02: a USD invoice saved before SG4b with lines that nearly cancel and a discount: each foreign amount from its line’s own, as in SGD (SG8c verifier S4-2)', async (t) => {
+  const usd = (
+    await savedBeforeSg4b(() =>
+      invoice(
+        'sales',
+        USD_CUSTOMER,
+        '2025-02-03',
+        [
+          [100, 'ZR'],
+          [99, 'ZR', -1],
+        ],
+        {
+          exchangeRate: 1.35,
+          setDiscountAmount: true,
+          discountAmount: fyo.pesa(0.5),
+          discountAfterTax: false,
+        }
+      )
+    )
+  ).name!;
+  const r = await listings({ period: '2025-02' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  const inCurrency = SALES_COL['Amount excluding GST in currency'];
+  t.deepEqual(
+    rows.map((row) => [row[1], row[8], row[inCurrency]]),
+    [
+      [usd, 'USD', '99.75'],
+      [usd, 'USD', '-99.25'],
+    ],
+    'USD 100.00 and −99.00, the 0.50 off spread by size: 99.75 and −99.25 (in proportion, 50.00 and −49.50)'
+  );
+  t.equal(
+    asMoney(rows.reduce((a, row) => a + cents(row[inCurrency]), 0)),
+    '0.50',
+    'the USD cells add up to the invoice’s own 0.50 excluding GST'
+  );
+  t.deepEqual(
+    rows.map((row) => row[4]),
+    ['134.66', '-133.99'],
+    'the SGD rows, from 135.00 and −133.65 the same way'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
+  );
+  t.end();
+});
+
+test('2025-03: after postedBeforeRounding, an invoice posts rounded as usual (SG8c verifier S4-3)', async (t) => {
+  const sale = (
+    await invoice('sales', CUSTOMER, '2025-03-02', [[10.004, 'SR']])
+  ).name!;
+  t.deepEqual(
+    await ledgerOf(ModelNameEnum.SalesInvoice, sale, 'GST-Output'),
+    ['0.90'],
+    'GST 0.90036 posts 0.90: the helper put Invoice.minorUnitDecimals back'
+  );
+  t.end();
+});
+
+test('2025-04: a current USD invoice with an invoice-level discount before tax: each foreign amount already less its share, never twice (sweep-3a)', async (t) => {
+  // Since #122 a current invoice's line bases carry its share of an
+  // invoice-level discount before tax, so the USD cells add up to the
+  // discounted total excluding GST, 140.00, as the SGD rows add up to what
+  // was posted.
+  const usd = (
+    await invoice(
+      'sales',
+      USD_CUSTOMER,
+      '2025-04-14',
+      [
+        [100, 'SR'],
+        [50, 'SR'],
+      ],
+      {
+        exchangeRate: 1.35,
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(10),
+        discountAfterTax: false,
+      }
+    )
+  ).name!;
+  const r = await listings({ period: '2025-04' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[8], row[9]]),
+    [
+      [usd, 'USD', '93.33'],
+      [usd, 'USD', '46.67'],
+    ],
+    'USD 100 and 50 less 10 spread by size: 93.33 and 46.67, adding up to 140.00 (they were 86.66 and 43.34, the discount twice)'
+  );
+  t.deepEqual(
+    rows.map((row) => [row[4], row[5]]),
+    [
+      ['126.00', '11.34'],
+      ['63.00', '5.67'],
+    ],
+    'in SGD at 1.35: 126.00 and 63.00, GST 11.34 and 5.67'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
+  );
+  t.end();
+});
+
+test('2025-05: a current USD invoice with a discount after tax: each foreign amount already less its share, never twice (sweep-3a verifier S2-1)', async (t) => {
+  // A discount after tax of 10.90 carries 0.90 of GST; the line bases of a
+  // current invoice carry the other 10.00, so the USD cells add up to
+  // 140.00, as the SGD rows add up to what was posted.
+  const usd = (
+    await invoice(
+      'sales',
+      USD_CUSTOMER,
+      '2025-05-14',
+      [
+        [100, 'SR'],
+        [50, 'SR'],
+      ],
+      {
+        exchangeRate: 1.35,
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(10.9),
+        discountAfterTax: true,
+      }
+    )
+  ).name!;
+  const r = await listings({ period: '2025-05' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[8], row[9]]),
+    [
+      [usd, '126.00', 'USD', '93.33'],
+      [usd, '63.00', 'USD', '46.67'],
+    ],
+    'USD 93.33 and 46.67 (they were 86.66 and 43.34), SGD 126.00 and 63.00'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
+  );
+  t.end();
+});
+
+test('2025-06: a line with no template and its own discount: less it once, its row and the SR row as posted (sweep-3a verifier P-1)', async (t) => {
+  const sgd = (
+    await invoice('sales', CUSTOMER, '2025-06-10', [
+      [100, 'SR'],
+      [50, '', 1, { itemDiscountPercent: 20 }],
+    ])
+  ).name!;
+  const usd = (
+    await invoice(
+      'sales',
+      USD_CUSTOMER,
+      '2025-06-20',
+      [
+        [100, 'SR'],
+        [50, '', 1, { itemDiscountPercent: 20 }],
+      ],
+      { exchangeRate: 1.35 }
+    )
+  ).name!;
+  const r = await listings({ period: '2025-06' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[7], row[8], row[9]]),
+    [
+      [sgd, '100.00', 'SR', 'SGD', ''],
+      [sgd, '40.00', '', 'SGD', ''],
+      [usd, '135.00', 'SR', 'USD', '100.00'],
+      [usd, '54.00', '', 'USD', '40.00'],
+    ],
+    'SGD 100.00 and 40.00 (they were 107.69 and 32.31); USD 100.00 and 40.00 (they were 100.00 and 30.00)'
+  );
+  for (const name of [sgd, usd])
+    t.deepEqual(
+      [
+        sumOf(
+          rows.filter((row) => row[1] === name),
+          4
+        ),
+        sumOf(
+          rows.filter((row) => row[1] === name),
+          5
+        ),
+      ],
+      await postedOf(ModelNameEnum.SalesInvoice, name),
+      `${name}: the rows add up to the ledger`
+    );
+  const ret = await f5({ period: '2025-06' });
+  t.equal(
+    ret.boxes.find((b: Any) => b.box === 1).exact,
+    '235.00',
+    'Box 1 is the SR rows, 100.00 + 135.00'
+  );
+  t.notOk(
+    (r.warnings as Any[]).some(
+      (x) => x.code === 'SG_LISTINGS_CONVERSION_CENT'
+    ),
+    'no conversion warning'
+  );
+  t.end();
+});
+
+test('2025-07: a USD invoice saved before SG4b with a discount after tax: the foreign total less every discount, once (sweep-3a verifier S4-5)', async (t) => {
+  // With the discount after tax, the old way's line bases are before
+  // every discount, so step 3 takes them all off the foreign total
+  // (getTotalDiscount: the line's 10% of its 109.00 with GST, 10.90, and
+  // the invoice's 10.00): USD 150.00 less 20.90, 129.10, split by size, as
+  // the SGD rows are at what was posted.
+  const usd = (
+    await savedBeforeSg4b(() =>
+      invoice(
+        'sales',
+        USD_CUSTOMER,
+        '2025-07-08',
+        [
+          [100, 'SR', 1, { itemDiscountPercent: 10 }],
+          [50, 'SR'],
+        ],
+        {
+          exchangeRate: 1.35,
+          setDiscountAmount: true,
+          discountAmount: fyo.pesa(10),
+          discountAfterTax: true,
+        }
+      )
+    )
+  ).name!;
+  const r = await listings({ period: '2025-07' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  const inCurrency = SALES_COL['Amount excluding GST in currency'];
+  t.deepEqual(
+    rows.map((row) => [row[1], row[8], row[inCurrency]]),
+    [
+      [usd, 'USD', '86.07'],
+      [usd, 'USD', '43.03'],
+    ],
+    'USD 86.07 and 43.03, adding up to 129.10 (with the invoice’s discount alone, 140.00)'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
   );
   t.end();
 });
