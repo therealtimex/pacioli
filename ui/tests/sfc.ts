@@ -91,6 +91,24 @@ export function forgetCompiled(): number {
   return n;
 }
 
+/**
+ * Task set1 (a shard regrouping, 12-13): forget the page mocks and the pages
+ * an earlier spec file left mounted. While `mountsOpen > 0` every relative
+ * import of a mocked module answers with the mock, from any file: a page
+ * testDonors left mounted made testGstF5Page120's sheet import its
+ * `lib/focusHeading` fake (no `focus()`) when a shard put the two together.
+ * tests/harness/isolate.ts calls this before each file, beside
+ * forgetCompiled, so each file starts with the real modules and only its
+ * own mounts' mocks. Returns how many mocks were forgotten.
+ */
+export function forgetPageMocks(): number {
+  const n = pageMocks.size;
+  pageMocks.clear();
+  mountsOpen = 0;
+  liveRoots.clear();
+  return n;
+}
+
 /** The component's HTML for these props (and listeners, as onX props). */
 export async function renderSfc(
   file: string,
