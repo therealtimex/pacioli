@@ -1764,6 +1764,44 @@ test('2026-03, last week: a sale posted before rounding that doesn’t add up to
   t.end();
 });
 
+test('2027-03, SG9a: SRLVG and SRCA-S on the sales listing, ME on the purchase listing, each with its code; an SRCA-S row’s GST 0.00, as a 0% line’s', async (t) => {
+  const lvg = await invoice('sales', CUSTOMER, '2027-03-02', [[100, 'SRLVG']]);
+  const ca = await invoice('sales', CUSTOMER, '2027-03-04', [[1000, 'SRCA-S', 12]]);
+  const me = await invoice('purchase', SUPPLIER, '2027-03-09', [[5000, 'ME']]);
+  const r = await listings({ period: '2027-03' });
+  t.deepEqual(
+    body(r.sales.csv, SALES_HEADER),
+    [
+      ['2027-03-02', lvg.name!, CUSTOMER, ITEM, '100.00', '9.00', '', 'SRLVG', 'SGD', '', ''],
+      ['2027-03-04', ca.name!, CUSTOMER, ITEM, '12000.00', '0.00', '', 'SRCA-S', 'SGD', '', ''],
+    ],
+    'sales: SRLVG with its 9.00, SRCA-S with GST 0.00'
+  );
+  t.deepEqual(
+    body(r.purchases.csv, PURCHASE_HEADER),
+    [
+      ['2027-03-09', me.name!, SUPPLIER, SUPPLIER_GST_NO, ITEM, '5000.00', '0.00', 'ME', 'SGD', '', ''],
+    ],
+    'purchases: ME, GST 0.00'
+  );
+  t.deepEqual(
+    (r.warnings as Any[]).map((w) => w.code),
+    [],
+    'no line without a code: no warning'
+  );
+  const ret = await f5({ period: '2027-03' });
+  t.deepEqual(
+    [
+      ret.byCode.sales.find((c: Any) => c.code === 'SRLVG').base,
+      ret.byCode.sales.find((c: Any) => c.code === 'SRCA-S').base,
+      ret.byCode.purchases.find((c: Any) => c.code === 'ME').base,
+    ],
+    ['100.00', '12000.00', '5000.00'],
+    'each code’s rows add up to the F5’s figure for it'
+  );
+  t.end();
+});
+
 test('refused: a company outside Singapore', async (t) => {
   const settings = fyo.singles.SystemSettings!;
   const country = settings.countryCode;
