@@ -55,9 +55,25 @@ export function taxIdLabel(
   country: string | null | undefined,
   language: PrintLanguage
 ): string {
-  const own = OWN_TAX_ID[(country ?? '').trim().toLowerCase()];
+  const code = (country ?? '').trim().toLowerCase();
+  if (code === 'sg' || code === 'singapore') return 'UEN';
+  const own = OWN_TAX_ID[code];
   if (!own) return TAX_ID[language];
   if (own.language === language) return own.name;
   const word = language === 'en' ? own.en : TAX_ID_WORD[language];
   return `${word} (${own.name})`;
+}
+
+/** InvoiceNow: only a known Singapore address calls a legal number UEN. */
+export function legalRegistrationLabel(
+  country: string | null | undefined,
+  language: PrintLanguage
+): string {
+  if (['singapore', 'sg'].includes((country ?? '').trim().toLowerCase()))
+    return 'UEN';
+  return {
+    en: 'Legal registration number',
+    vi: 'Số đăng ký pháp lý',
+    pl: 'Numer rejestrowy',
+  }[language];
 }

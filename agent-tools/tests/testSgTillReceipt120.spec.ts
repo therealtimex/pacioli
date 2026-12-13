@@ -100,8 +100,8 @@ const W = {
   /** An unregistered company's tax ID line, as before. */
   uen: {
     en: 'UEN: 202612345K',
-    vi: 'Mã số thuế (UEN): 202612345K',
-    pl: 'Numer podatkowy (UEN): 202612345K',
+    vi: 'UEN: 202612345K',
+    pl: 'UEN: 202612345K',
   },
   /** A registered company's: "UEN" in every language (S3-1). */
   uenRegistered: 'UEN: 202612345K',
@@ -286,7 +286,7 @@ const MODELS: Record<string, ReceiptModel> = {
   sgUnregisteredVi: {
     ...sgUnregistered,
     language: 'vi',
-    taxIdLabel: 'Mã số thuế (UEN)',
+    taxIdLabel: 'UEN',
   },
 };
 
@@ -413,7 +413,7 @@ const MASTER: Record<string, { texts: string[]; height: number }> = {
       'Example Pte Ltd (synthetic)',
       '1 Sample Road #01-01',
       'Singapore 000001',
-      'Mã số thuế (UEN): 202612345K',
+      'UEN: 202612345K',
       'Biên nhận bán hàng',
       'Số SINV-1016',
       '2026-12-13 07:15 (Singapore)',

@@ -326,8 +326,8 @@ test('no GST number: "Sales Invoice", no sgTaxInvoice key, warnings []', async (
       uenRows((await printed(zr.name!, { language: 'vi' })).texts),
       uenRows((await printed(zr.name!, { language: 'pl' })).texts),
     ],
-    [[`Mã số thuế (UEN): ${UEN}`], [`Numer podatkowy (UEN): ${UEN}`]],
-    'SG6b-2: no GST number, vi and pl: the UEN labelled as before'
+    [[`UEN: ${UEN}`], [`UEN: ${UEN}`]],
+    'SG6b-2: no GST number, vi and pl: the UEN labelled explicitly in every language'
   );
   // SG6b-2: an unregistered company offers no simplified print.
   const unregistered = await refusal(zr.name!, { simplified: true });
@@ -2617,7 +2617,7 @@ test('SG9a (c): an SRCA-S invoice to a customer with no GST number lacks it, aft
   t.end();
 });
 
-test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId once, as "GST Reg. No.", in en, vi and pl (SR or SRCA-S, an address or none); none, no row; a purchase invoice and an unregistered company keep the party’s label; the From block keeps both', async (t) => {
+test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId once, as "GST Reg. No.", in en, vi and pl (SR or SRCA-S, an address or none); none, no row; a purchase invoice and an unregistered company also label the GST number correctly; the From block keeps both', async (t) => {
   // A Singapore customer (its address in Singapore, so its taxId's label
   // elsewhere is "UEN", r178), and CA_CUSTOMER (no address: "Tax ID").
   const SG_BUYER = 'Sample Singapore Buyer Pte. Ltd. (synthetic)';
@@ -2733,8 +2733,8 @@ test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId
       'sgTaxInvoice' in bought.m,
       bought.texts.filter((x) => x.includes(SG_SELLER_GST)),
     ],
-    [false, [`UEN: ${SG_SELLER_GST}`]],
-    'a purchase invoice: "UEN" as before'
+    [false, [`GST Reg. No.: ${SG_SELLER_GST}`]],
+    'a purchase invoice: GST registration number labelled correctly'
   );
   // An unregistered company's invoice: no tax invoice, the party's label.
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
@@ -2746,8 +2746,8 @@ test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId
         'sgTaxInvoice' in unregistered.m,
         unregistered.texts.filter((x) => x.includes(SG_BUYER_GST)),
       ],
-      [false, [`UEN: ${SG_BUYER_GST}`]],
-      'with no GST registration number: no tax invoice, "UEN" as before'
+      [false, [`GST Reg. No.: ${SG_BUYER_GST}`]],
+      'unregistered company: customer GST registration number labelled correctly'
     );
   } finally {
     await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);

@@ -13,6 +13,19 @@ export default language({
   numbers: { group: ',', decimal: '.', minimumGroupingDigits: 1 },
   dates: 'iso',
   messages: {
+    'field.legalRegistrationNumber': 'UEN or registration number',
+    'field.receivedByPeppol': 'Received through Peppol',
+    'field.supplierDocumentUuid': 'Supplier document UUID',
+    'field.documentUuid': 'Document UUID',
+    'invoiceNow.identityIndividual': 'Individual (NA in the file)',
+    'invoiceNow.identityMissing': 'Not recorded',
+    'invoiceNow.yes': 'Yes',
+    'invoiceNow.no': 'No',
+    'own.refused.invoiceNowPrepared':
+      'This InvoiceNow file has been prepared. You cannot cancel this invoice. Ask your agent to draft a credit note to correct it.',
+    'settings.log.action.confirm_invoicenow_legacy_identity':
+      'Older invoice legal identities confirmed',
+
     'app.title': 'Pacioli',
     'app.subtitle': 'Approvals',
     'app.signOut': 'Sign out',

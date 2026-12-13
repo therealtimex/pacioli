@@ -82,6 +82,11 @@ export function refusalWords(
   details: unknown,
   t: Translate
 ): string | null {
+  if (
+    (details as { coreCode?: unknown } | null)?.coreCode ===
+    'INVOICENOW_PREPARED'
+  )
+    return t('own.refused.invoiceNowPrepared');
   // #95: a viewer's, a named approver's or the owner key's refusals (their
   // codes are core-dev's issue/95-viewers, not yet in the server's list).
   const person = credentialRefusalKey(code);
