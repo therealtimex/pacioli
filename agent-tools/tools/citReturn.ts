@@ -445,8 +445,11 @@ export const getCitReturnTool: ReadTool = {
       year: y,
       annualEstimate: money(e),
       annualFinalised: money(e),
-      ...(chosen.priorYearInQ1 !== undefined
-        ? { priorYearInQ1: chosen.priorYearInQ1 }
+      // task set2b: passed only when the caller passed it; otherwise the
+      // quarters read the same saved amount themselves (and a refusal at
+      // it says it is the saved one).
+      ...(args.priorYearInQ1 !== undefined
+        ? { priorYearInQ1: args.priorYearInQ1 }
         : {}),
       ...(args.citAccount !== undefined ? { citAccount: args.citAccount } : {}),
       ...(args.fctPayments !== undefined
