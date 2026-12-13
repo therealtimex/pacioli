@@ -1108,6 +1108,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Phiếu xuất kho trả lại hàng mua',
     'paymentType.Receive': 'Thu tiền',
     'paymentType.Pay': 'Chi tiền',
+    'page.notFound':
+      'Không tìm thấy mục này: có thể đã bị hủy, hoặc liên kết đã cũ.',
     'docPage.draft': 'Chứng từ nháp: chưa ghi sổ gì.',
     'docPage.cancelled':
       'Đã hủy: các bút toán đã được đảo (gạch ngang bên dưới).',
@@ -3246,7 +3248,7 @@ export default language({
     'quotes.orderDrafted': 'Đã lập nháp đơn hàng:',
     'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
-    'quotes.back': '← Tất cả báo giá',
+    'quotes.back': 'Tất cả báo giá',
     'quotes.heading': 'Báo giá',
     'quotes.neverPosts':
       'Báo giá không bao giờ ghi sổ: không có duyệt và không có bút toán. Hóa đơn lập từ báo giá được duyệt và ghi sổ như mọi hóa đơn.',
@@ -4741,7 +4743,7 @@ export default language({
       '{delivery} hàng trả về, {billing} đã ghi giảm',
     'orders.returned.split.purchase':
       '{delivery} hàng trả lại nhà cung cấp, {billing} đã ghi giảm',
-    'orders.back': '← Đơn hàng',
+    'orders.back': 'Tất cả đơn hàng',
     'orders.neverPosts':
       'Đơn hàng không bao giờ ghi sổ. Những gì lập từ đơn (hóa đơn, phiếu xuất, phiếu nhập) được gửi đến bạn duyệt như mọi chứng từ khác.',
     'orders.ended.closed':
@@ -5478,8 +5480,8 @@ export default language({
     'inbox.posted': 'Đã ghi sổ {posted}/{documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Đóng ca',
-    'inbox.shown': 'Hiển thị {shown}/{total}',
-    'inbox.showMore': 'Xem thêm',
+    'inbox.pager.waiting.other': '{count} yêu cầu đang chờ',
+    'inbox.pager.decided.other': '{count} yêu cầu đã được quyết định',
     'inbox.n.SalesInvoice.other': '{count} hóa đơn bán hàng',
     'inbox.n.SalesInvoice.return.other': '{count} chứng từ hàng bán trả lại',
     'inbox.n.PurchaseInvoice.other': '{count} hóa đơn mua hàng',

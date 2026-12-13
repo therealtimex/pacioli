@@ -1138,6 +1138,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Purchase return',
     'paymentType.Receive': 'Money in',
     'paymentType.Pay': 'Money out',
+    'page.notFound':
+      'This can’t be found: it may have been discarded, or the link is out of date.',
     'docPage.draft': 'A draft: it has posted nothing.',
     'docPage.cancelled':
       'Cancelled: its postings were reversed (struck through below).',
@@ -3288,7 +3290,7 @@ export default language({
     'quotes.orderedMore.one': 'and {count} more',
     'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
-    'quotes.back': '← All quotes',
+    'quotes.back': 'All quotes',
     'quotes.heading': 'Quote',
     'quotes.neverPosts':
       'A quote never posts: it has no approval and no ledger entries. An invoice made from it is approved and posted like any invoice.',
@@ -4814,7 +4816,7 @@ export default language({
     'orders.returned.split.sales': '{delivery} goods back, {billing} credited',
     'orders.returned.split.purchase':
       '{delivery} goods sent back, {billing} debited',
-    'orders.back': '← Orders',
+    'orders.back': 'All orders',
     'orders.neverPosts':
       'An order never posts. What it makes (invoices, shipments, receipts) comes to you for approval like any other document.',
     'orders.ended.closed':
@@ -5561,8 +5563,10 @@ export default language({
     'inbox.posted': 'Posted {posted} of {documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Till closing',
-    'inbox.shown': 'Showing {shown} of {total}',
-    'inbox.showMore': 'Show more',
+    'inbox.pager.waiting.one': '{count} request waiting',
+    'inbox.pager.waiting.other': '{count} requests waiting',
+    'inbox.pager.decided.one': '{count} request decided',
+    'inbox.pager.decided.other': '{count} requests decided',
     'inbox.n.SalesInvoice.one': '{count} sales invoice',
     'inbox.n.SalesInvoice.other': '{count} sales invoices',
     'inbox.n.SalesInvoice.return.one': '{count} credit note',

@@ -1204,6 +1204,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Zwrot do dostawcy',
     'paymentType.Receive': 'Wpływ',
     'paymentType.Pay': 'Wypływ',
+    'page.notFound':
+      'Nie znaleziono: mogło zostać usunięte albo link jest nieaktualny.',
     'docPage.draft': 'Szkic: niczego nie zaksięgował.',
     'docPage.cancelled':
       'Anulowany: jego zapisy wystornowano (przekreślone poniżej).',
@@ -3394,7 +3396,7 @@ export default language({
     'quotes.orderedMore.many': 'i jeszcze {count}',
     'quotes.orderedMore.other': 'i jeszcze {count}',
     'quotes.truncated': 'Pokazano najnowsze: {count}.',
-    'quotes.back': '← Wszystkie oferty',
+    'quotes.back': 'Wszystkie oferty',
     'quotes.heading': 'Oferta',
     'quotes.neverPosts':
       'Oferta nigdy nie jest księgowana: nie ma zatwierdzenia ani zapisów w księdze. Faktura utworzona z oferty jest zatwierdzana i księgowana jak każda faktura.',
@@ -4982,7 +4984,7 @@ export default language({
       '{delivery} towaru zwrócono, {billing} skorygowano',
     'orders.returned.split.purchase':
       '{delivery} towaru odesłano, {billing} skorygowano',
-    'orders.back': '← Zamówienia',
+    'orders.back': 'Wszystkie zamówienia',
     'orders.neverPosts':
       'Zamówienie nigdy nie jest księgowane. To, co z niego powstaje (faktury, wydania, przyjęcia), trafia do Ciebie do zatwierdzenia jak każdy inny dokument.',
     'orders.ended.closed':
@@ -5746,8 +5748,14 @@ export default language({
     'inbox.posted': 'Zaksięgowano {posted} z {documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Zamknięcie zmiany',
-    'inbox.shown': 'Pokazano {shown} z {total}',
-    'inbox.showMore': 'Pokaż więcej',
+    'inbox.pager.waiting.one': '{count} wniosek czeka',
+    'inbox.pager.waiting.few': '{count} wnioski czekają',
+    'inbox.pager.waiting.many': '{count} wniosków czeka',
+    'inbox.pager.waiting.other': '{count} wniosku czeka',
+    'inbox.pager.decided.one': '{count} wniosek rozstrzygnięty',
+    'inbox.pager.decided.few': '{count} wnioski rozstrzygnięte',
+    'inbox.pager.decided.many': '{count} wniosków rozstrzygniętych',
+    'inbox.pager.decided.other': '{count} wniosku rozstrzygniętego',
     'inbox.n.SalesInvoice.one': '{count} faktura sprzedaży',
     'inbox.n.SalesInvoice.few': '{count} faktury sprzedaży',
     'inbox.n.SalesInvoice.many': '{count} faktur sprzedaży',

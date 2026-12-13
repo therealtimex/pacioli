@@ -29,7 +29,12 @@ import {
   rgb,
 } from 'pdf-lib';
 import { AgentToolError } from '../errors';
-import { amountStyle, formatAmount, formatQuantity } from './numberFormat';
+import {
+  amountStyle,
+  formatAmount,
+  formatQuantity,
+  rateText,
+} from './numberFormat';
 import { PrintLanguage } from './language';
 import { PrintModel, PrintParty } from './printModel';
 import type { SgSupplyKind, SgTaxInvoiceLine } from './sgTaxInvoice';
@@ -875,11 +880,14 @@ function sgTotals(
     if (sg.discount?.applies === 'beforeGst')
       rows.push([discount, money(sg.discount.amount), false]);
     rows.push([s.totalExcl, money(sg.totals.excludingGst), false]);
+    // Sweep-3a (SG6b-1 verifier S4-4): the rate in the paper's number
+    // style, as its amounts are and as the till receipt writes it.
+    const rate = (r: number) => rateText(r, m.numberStyle);
     for (const g of sg.gst)
       rows.push([
         mixed && g.rate > 0
-          ? fillIn(s.gstWithBase, { rate: String(g.rate), base: money(g.base) })
-          : fillIn(s.gstAlone, { rate: String(g.rate) }),
+          ? fillIn(s.gstWithBase, { rate: rate(g.rate), base: money(g.base) })
+          : fillIn(s.gstAlone, { rate: rate(g.rate) }),
         money(g.amount),
         false,
       ]);
@@ -1083,7 +1091,7 @@ function draw(
     const gstCell = (sl: SgTaxInvoiceLine, top: number, draw: boolean) => {
       const words =
         sl.code === 'SR' || sl.code === 'ZR'
-          ? `${sl.rate ?? 0}%`
+          ? `${rateText(sl.rate ?? 0, m.numberStyle)}%`
           : sl.code === 'ES33' || sl.code === 'ESN33'
           ? s.exempt
           : sl.code === 'OS'

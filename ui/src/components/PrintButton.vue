@@ -20,7 +20,7 @@
  * the full one, when only the customer's address is lacking, one line
  * points to the second button. Focus returns to the button that printed.
  */
-import { nextTick, ref } from 'vue';
+import { nextTick } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { listNames } from '../lib/companies';
 import { downloadBytes } from '../lib/download';
@@ -34,6 +34,8 @@ import {
   type PrintResult,
   type SgTaxInvoiceLack,
 } from '../lib/print';
+import { printState } from '../lib/printState';
+import type { Paper, PrintState } from '../lib/printState';
 import { session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { pack } from '../locales';
@@ -47,23 +49,19 @@ const props = withDefaults(
     draft: boolean;
     /** issue 120 SG6b-2: offer "Print simplified tax invoice" too. */
     simplified?: boolean;
+    /**
+     * Task ga1 (Product/UX ga1 S3-3): the buttons alone (in PageHeader's
+     * actions), the results alone (full width under the header), or both,
+     * as before. Two parts share one `state`.
+     */
+    part?: 'all' | 'buttons' | 'results';
+    state?: PrintState | null;
   }>(),
-  { simplified: false }
+  { simplified: false, part: 'all', state: null }
 );
-/** issue 120 SG6b-2: the full paper, or the simplified tax invoice. */
-type Paper = 'full' | 'simplified';
-/** The paper being printed; null when none is. */
-const busy = ref<Paper | null>(null);
-const error = ref('');
-const done = ref('');
-/** issue 120 SG6: what the printed tax invoice lacks, in words, in order. */
-const lacks = ref<string[]>([]);
-/** issue 120 SG6: the list leads with "this credit note" for a credit note. */
-const lacksCredit = ref(false);
-/** issue 120 SG6b-2: the paper the list is about (its own lead). */
-const lacksPaper = ref<Paper>('full');
-/** issue 120 SG6b-2: the way out after the full print's list. */
-const wayOut = ref(false);
+const { busy, error, done, lacks, lacksCredit, lacksPaper, wayOut } =
+  // eslint-disable-next-line vue/no-setup-props-destructure
+  props.state ?? printState();
 
 /**
  * issue 120 SG6: one lack in the reader's words, by its code; `credit`: the
@@ -162,9 +160,12 @@ async function print(paper: Paper, event?: Event) {
 </script>
 
 <template>
-  <div class="space-y-2" data-test="print">
+  <div
+    :class="part === 'buttons' ? 'contents' : 'space-y-2'"
+    :data-test="part === 'results' ? 'print-results' : 'print'"
+  >
     <!-- issue 120 SG6b-2: the till's pair, each at its natural width. -->
-    <div class="print-papers flex flex-wrap gap-2">
+    <div v-if="part !== 'results'" class="print-papers flex flex-wrap gap-2">
       <Button
         variant="outline"
         :loading="busy === 'full'"
@@ -182,7 +183,7 @@ async function print(paper: Paper, event?: Event) {
       </Button>
       <Button
         v-if="simplified"
-        variant="ghost"
+        variant="outline"
         :loading="busy === 'simplified'"
         :disabled="busy !== null"
         data-test="print-simplified"
@@ -191,27 +192,31 @@ async function print(paper: Paper, event?: Event) {
         {{ t('print.sgSimplified') }}
       </Button>
     </div>
-    <Alert v-if="done" tone="ok" data-test="print-done">{{ done }}</Alert>
-    <Alert v-if="lacks.length" tone="warn" data-test="print-lacks">
-      <p class="font-semibold">
-        {{
-          lacksPaper === 'simplified'
-            ? t('print.sgLacks.leadSimplified')
-            : lacksCredit
-            ? t('print.sgLacks.leadCredit')
-            : t('print.sgLacks.lead')
-        }}
-      </p>
-      <ul class="mt-1 list-disc pl-5 space-y-0.5">
-        <li v-for="(lack, i) in lacks" :key="i" data-test="print-lack">
-          {{ lack }}
-        </li>
-      </ul>
-      <p v-if="wayOut" class="mt-2" data-test="print-way-out">
-        {{ t('print.sgLacks.simplifiedWayOut') }}
-      </p>
-    </Alert>
-    <Alert v-if="error" tone="error" data-test="print-error">{{ error }}</Alert>
+    <template v-if="part !== 'buttons'">
+      <Alert v-if="done" tone="ok" data-test="print-done">{{ done }}</Alert>
+      <Alert v-if="lacks.length" tone="warn" data-test="print-lacks">
+        <p class="font-semibold">
+          {{
+            lacksPaper === 'simplified'
+              ? t('print.sgLacks.leadSimplified')
+              : lacksCredit
+              ? t('print.sgLacks.leadCredit')
+              : t('print.sgLacks.lead')
+          }}
+        </p>
+        <ul class="mt-1 list-disc pl-5 space-y-0.5">
+          <li v-for="(lack, i) in lacks" :key="i" data-test="print-lack">
+            {{ lack }}
+          </li>
+        </ul>
+        <p v-if="wayOut" class="mt-2" data-test="print-way-out">
+          {{ t('print.sgLacks.simplifiedWayOut') }}
+        </p>
+      </Alert>
+      <Alert v-if="error" tone="error" data-test="print-error">{{
+        error
+      }}</Alert>
+    </template>
   </div>
 </template>
 
@@ -223,5 +228,7 @@ async function print(paper: Paper, event?: Event) {
   white-space: normal;
   height: auto;
   min-height: 2.5rem;
+  /* Task ga1 (Product/UX SG6b-2 S4): a two-line label (pl) in even lines. */
+  text-wrap: balance;
 }
 </style>

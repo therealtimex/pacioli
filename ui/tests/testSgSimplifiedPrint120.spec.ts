@@ -3,7 +3,7 @@
  * page's second print, "Print simplified tax invoice", on synthetic
  * documents only, the views faked:
  * 1. a posted invoice the view offers it on: both buttons in one flex-wrap
- *    row, the outline full print named, the ghost simplified one; offered
+ *    row, the outline full print named, the outline simplified one (task ga1); offered
  *    false, no answer, a draft, a credit note, a purchase invoice: one
  *    button, today's label (a draft's its own); a viewer, none;
  * 2. the labels in en, vi and pl;
@@ -302,10 +302,10 @@ test('issue 120 SG6b-2 1: both buttons in one row where the view offers the simp
       buttonsOf(both),
       {
         labels: [WORDS.en.full, WORDS.en.simplified],
-        variants: ['outline', 'ghost'],
+        variants: ['outline', 'outline'],
         oneRow: true,
       },
-      'a posted invoice the view offers it on: the outline full print, named, then the ghost simplified one, in one flex flex-wrap gap-2 row'
+      'a posted invoice the view offers it on: the outline full print, named, then the simplified one, outline too (task ga1, Product/UX SG6b-2 S3), in one flex flex-wrap gap-2 row'
     );
     t.notOk(
       both.one('print-simplified')?.props.disabled,
