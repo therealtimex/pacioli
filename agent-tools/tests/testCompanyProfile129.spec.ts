@@ -171,11 +171,17 @@ const newCompany = (country: string) =>
     fiscalYearStart: '2026-01-01',
     fiscalYearEnd: '2026-12-31',
   } as NewCompanyOptions);
-async function company(country: string): Promise<Fyo> {
+async function company(
+  country: string,
+  organizationType?: string
+): Promise<Fyo> {
   const f = getTestFyo();
   await setupInstance(
     ':memory:',
-    await resolveSetupWizardOptions(f, newCompany(country)),
+    await resolveSetupWizardOptions(f, {
+      ...newCompany(country),
+      ...(organizationType ? { organizationType } : {}),
+    } as NewCompanyOptions),
     f
   );
   opened.push(f);
@@ -707,6 +713,43 @@ test('Poland: a file made before the NIP field opens with it empty; the owner th
     [agent.before.taxCode, agent.after.taxCode],
     ['1234563218', null],
     'the agent clears it'
+  );
+  // verifier v3 follow-up 1 (M5): the owner's clear, not only the agent's.
+  await settings(pl, 'POST', { companyTaxCode: { value: '1234563218' } });
+  const cleared = await settings(pl, 'POST', {
+    companyTaxCode: { value: null },
+  });
+  t.deepEqual(
+    [
+      cleared.payload.companyTaxCodeRequest.changed,
+      cleared.payload.settings.company.taxCode.value,
+    ],
+    [true, null],
+    'the owner clears it'
+  );
+  t.end();
+});
+
+// verifier v3 follow-up 1 (M3): the agent's taxCode keeps the household rule.
+test('a Vietnamese household business: the agent sets a 12-digit MST, a company may not', async (t) => {
+  const hh = await company('Vietnam', 'household');
+  t.equal(
+    (await settings(hh, 'GET')).payload.settings.company.taxCode.household,
+    true,
+    'a household business'
+  );
+  const out = await run(hh, 'update_accounting_settings', {
+    taxCode: '001234567890',
+  });
+  t.equal(out.after.taxCode, '001234567890', 'the agent sets 12 digits');
+  const co = await company('Vietnam');
+  const bad = await refusal(
+    run(co, 'update_accounting_settings', { taxCode: '001234567890' })
+  );
+  t.deepEqual(
+    [bad?.code, bad?.details?.reason],
+    ['VALIDATION_ERROR', 'TAX_CODE_VN_SHAPE'],
+    'a company: 12 digits refused'
   );
   t.end();
 });

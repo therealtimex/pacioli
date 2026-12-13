@@ -1,8 +1,10 @@
 /**
  * Task set1 (issue 129): Settings' Company group, as the core answers it
  * (GET /api/approvals/settings `company`, agent-tools/companyProfile.ts).
- * The browser keeps no tax code rule of its own: the core checks, and its
- * refusal codes are worded here, in the session's words.
+ * The core checks the tax code and stays the authority; its refusal codes
+ * are worded here, in the session's words. taxCodeIssue mirrors its rule so
+ * a bad value is caught at the field before Save (testCompanyGroupUi129
+ * keeps the two in agreement).
  */
 import type { SgIdentifiers } from './sgIdentifiers';
 
