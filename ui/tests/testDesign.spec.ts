@@ -604,17 +604,11 @@ const PENDING: Record<string, string> = {
   'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
   // issue 100 P5 (ui r162): the partnership's partners card, the same way.
   'PartnersCard.vue': 'issue 100 ui r162 (saves through useApi)',
-  // issue 74 (ui r157): the card clearing switch, the same way.
-  'CardClearingCard.vue': 'issue 74 ui r157 (saves through useApi)',
-  // issue 114 (ui r158): the e-invoice template and series, the same way.
-  'EInvoiceSettingsCard.vue': 'issue 114 ui r158 (saves through useApi)',
   // issue 105 piece 105-7 (task f105): the foundation's owner forms, the same way.
   'FoundationValuesForm.vue': 'issue 105 task f105 (saves through useApi)',
   'FoundationFiguresCard.vue': 'issue 105 task f105 (saves through useApi)',
   // task u104 (issue 104 P6): the late-fee rule in that card, the same way.
   'LateFeeRule.vue': 'issue 104 task u104 (saves through useApi)',
-  // #120 SG5: Singapore's UEN and GST registration number, the same way.
-  'SgIdentifiersCard.vue': '#120 SG5 (saves through useApi)',
   // task k113 (verifier v1 S2-2): a cooperative's charter and members
   // save through useApi, which brings the API client into the gallery.
   'CoopCharterCard.vue': 'issue 113 task k113 (saves through useApi)',
