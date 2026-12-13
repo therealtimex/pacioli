@@ -2730,7 +2730,7 @@ export default language({
     'citReturn.choices.tagSaved': 'Đã lưu',
     'citReturn.choices.tagLink': 'Từ đường liên kết (chưa lưu)',
     'citReturn.choices.tagEdited': 'Đã sửa, chưa lưu',
-    'citReturn.choices.fromLink': 'Lần xem này dùng các lựa chọn từ đường liên kết: {list}. Các lựa chọn đã lưu của bạn không thay đổi.',
+    'citReturn.choices.fromLink': 'Lần xem này dùng các lựa chọn từ đường liên kết: {list}. Các lựa chọn đã lưu không thay đổi.',
     'citReturn.choices.useSaved': 'Dùng các lựa chọn đã lưu',
     'citReturn.choices.notOwner': 'Chỉ chủ doanh nghiệp lưu được các lựa chọn này. Thay đổi của bạn chỉ áp dụng cho lần xem này.',
     'citReturn.choices.saveFailed': 'Chưa lưu được các lựa chọn: {why} Tờ khai bên dưới chỉ dùng chúng cho lần xem này.',

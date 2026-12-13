@@ -154,7 +154,7 @@ export function citReturnQuery(
   else query.year = i.year;
   const rate = rateOf(i.rate);
   if (rate === null) problems.rate = 'citReturn.problem.rate';
-  else if (rate) query.rate = rate;
+  else if (rate || present.includes('rate')) query.rate = rate;
   for (const field of ACCOUNT_LISTS) {
     const codes = [...new Set(i[field].map((c) => c.trim()).filter(Boolean))];
     if (codes.some((c) => c.includes(',') || c.length > 40))
@@ -476,7 +476,10 @@ export interface SavedCitReturnChoices {
 /** The choices the address names (a list may be named empty). */
 export function citLinkKeys(q: Record<string, unknown>): CitChoiceKey[] {
   return CIT_CHOICE_KEYS.filter(
-    (k) => typeof q[k] === 'string' && (isList(k) || (q[k] as string) !== '')
+    (k) =>
+      typeof q[k] === 'string' &&
+      // issue 130: an empty rate is "the general 20%" over a saved one.
+      (isList(k) || k === 'rate' || (q[k] as string) !== '')
   );
 }
 
@@ -571,7 +574,9 @@ export function citViewOnlyQuery(
       out[k] = [...new Set(form[k].map((c) => c.trim()).filter(Boolean))].join(
         ','
       );
-    else out[k] = now || (k === 'rate' ? '20' : '0');
+    // An emptied rate stays empty: the general 20%, unstated (verifier
+    // set2 v1 S3-1; '20' would be a stated rate and drop CIT_RATE_CHECK).
+    else out[k] = now || (k === 'rate' ? '' : '0');
   }
   return out;
 }

@@ -159,6 +159,12 @@ const tagOf = (k: CitChoiceKey) => {
   );
   return tag ? t(`citReturn.choices.tag${cap1(tag)}`) : '';
 };
+/**
+ * Product/UX set2 S4-1: a tag is its field's description, not part of its
+ * name (it changes as the owner types).
+ */
+const describedBy = (k: CitChoiceKey, help: string) =>
+  tagOf(k) ? `${help} cit-return-tag-${k}` : help;
 /** The link's choices, named, for the note above the form. */
 const linkWords = computed(() =>
   linkKeys.value.map((k) => t(`citReturn.choices.name.${k}`)).join(', ')
@@ -380,6 +386,9 @@ async function focusProblem() {
  * for this view only. Or say why not, at the field.
  */
 async function show() {
+  // Product/UX set2 S3-2: the button stays focusable while saving
+  // (aria-disabled), so a second press is ignored here.
+  if (saving.value) return;
   const q = citReturnQuery(form.value);
   if ('problems' in q) {
     problems.value = q.problems;
@@ -424,10 +433,20 @@ async function show() {
 }
 
 /** issue 130: drop the link's choices; the saved ones are used again. */
-function useSaved() {
+async function useSaved() {
+  const first = linkKeys.value[0];
   savedNotice.value = false;
   saveFailed.value = '';
-  void router.replace({ query: { year: fromAddress().year } });
+  await router.replace({ query: { year: fromAddress().year } });
+  // Product/UX set2 S3-2: the button goes with its note; focus moves to the
+  // first field the link had set, now tagged "Saved".
+  await nextTick();
+  if (first)
+    document
+      .querySelector<HTMLElement>(
+        `[data-test=cit-return-form] [data-field=${first}] input`
+      )
+      ?.focus();
 }
 
 /**
@@ -512,16 +531,19 @@ onBeforeUnmount(donePrinting);
       tone="info"
       data-test="cit-return-from-link"
     >
-      <span>{{ t('citReturn.choices.fromLink', { list: linkWords }) }}</span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        class="ms-2"
-        data-test="cit-return-use-saved"
-        @click="useSaved"
-        >{{ t('citReturn.choices.useSaved') }}</Button
-      >
+      <p>{{ t('citReturn.choices.fromLink', { list: linkWords }) }}</p>
+      <!-- Product/UX set2 S3-1: the button on its own line (Tailwind 2
+           builds no ms-2). -->
+      <div class="mt-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-test="cit-return-use-saved"
+          @click="useSaved"
+          >{{ t('citReturn.choices.useSaved') }}</Button
+        >
+      </div>
     </Alert>
 
     <form
@@ -553,15 +575,15 @@ onBeforeUnmount(donePrinting);
         </Select>
       </div>
       <div class="space-y-1" data-field="rate">
-        <Label for="cit-return-rate"
-          >{{ t('citReturn.rate') }}{{ ' '
-          }}<span
-            v-if="tagOf('rate')"
-            class="ms-2 text-xs font-normal text-text-muted"
-            :data-test="`cit-return-tag-${'rate'}`"
-            >{{ tagOf('rate') }}</span
-          ></Label
+        <Label for="cit-return-rate">{{ t('citReturn.rate') }}</Label>
+        <p
+          v-if="tagOf('rate')"
+          id="cit-return-tag-rate"
+          class="text-xs text-text-muted"
+          data-test="cit-return-tag-rate"
         >
+          {{ tagOf('rate') }}
+        </p>
         <Input
           id="cit-return-rate"
           v-model="form.rate"
@@ -569,7 +591,7 @@ onBeforeUnmount(donePrinting);
           autocomplete="off"
           class="max-w-[10rem]"
           :aria-invalid="!!problems.rate"
-          aria-describedby="cit-return-rate-help"
+          :aria-describedby="describedBy('rate', 'cit-return-rate-help')"
           data-test="cit-return-rate"
           @input="problems = { ...problems, rate: undefined }"
         />
@@ -584,18 +606,22 @@ onBeforeUnmount(donePrinting);
         class="space-y-1 sm:col-span-2"
         data-field="nonDeductibleAccounts"
         :aria-invalid="!!problems.nonDeductibleAccounts"
-        aria-describedby="cit-return-accounts-help"
+        :aria-describedby="
+          describedBy('nonDeductibleAccounts', 'cit-return-accounts-help')
+        "
         data-test="cit-return-accounts"
       >
         <legend class="text-sm font-medium">
-          {{ t('citReturn.accounts') }}{{ ' '
-          }}<span
-            v-if="tagOf('nonDeductibleAccounts')"
-            class="ms-2 text-xs font-normal text-text-muted"
-            :data-test="`cit-return-tag-${'nonDeductibleAccounts'}`"
-            >{{ tagOf('nonDeductibleAccounts') }}</span
-          >
+          {{ t('citReturn.accounts') }}
         </legend>
+        <p
+          v-if="tagOf('nonDeductibleAccounts')"
+          id="cit-return-tag-nonDeductibleAccounts"
+          class="text-xs text-text-muted"
+          data-test="cit-return-tag-nonDeductibleAccounts"
+        >
+          {{ tagOf('nonDeductibleAccounts') }}
+        </p>
         <HelpText id="cit-return-accounts-help">{{
           t('citReturn.accountsHelp')
         }}</HelpText>
@@ -684,18 +710,20 @@ onBeforeUnmount(donePrinting);
           class="space-y-1 sm:col-span-2"
           :data-field="l.field"
           :aria-invalid="!!problems[l.field]"
-          :aria-describedby="`cit-return-${l.field}-help`"
+          :aria-describedby="describedBy(l.field, `cit-return-${l.field}-help`)"
           :data-test="`cit-return-${l.field}`"
         >
           <legend class="text-sm font-medium">
-            {{ t(`citReturn.interest.${l.field}`) }}{{ ' '
-            }}<span
-              v-if="tagOf(l.field)"
-              class="ms-2 text-xs font-normal text-text-muted"
-              :data-test="`cit-return-tag-${l.field}`"
-              >{{ tagOf(l.field) }}</span
-            >
+            {{ t(`citReturn.interest.${l.field}`) }}
           </legend>
+          <p
+            v-if="tagOf(l.field)"
+            :id="`cit-return-tag-${l.field}`"
+            class="text-xs text-text-muted"
+            :data-test="`cit-return-tag-${l.field}`"
+          >
+            {{ tagOf(l.field) }}
+          </p>
           <HelpText :id="`cit-return-${l.field}-help`">{{
             t(`citReturn.interest.${l.field}Help`)
           }}</HelpText>
@@ -782,22 +810,26 @@ onBeforeUnmount(donePrinting);
         </fieldset>
       </template>
       <div class="space-y-1" data-field="priorYearInQ1">
-        <Label for="cit-return-priorYearInQ1"
-          >{{ t('citQuarters.priorYearField') }}{{ ' '
-          }}<span
-            v-if="tagOf('priorYearInQ1')"
-            class="ms-2 text-xs font-normal text-text-muted"
-            :data-test="`cit-return-tag-${'priorYearInQ1'}`"
-            >{{ tagOf('priorYearInQ1') }}</span
-          ></Label
+        <Label for="cit-return-priorYearInQ1">{{
+          t('citQuarters.priorYearField')
+        }}</Label>
+        <p
+          v-if="tagOf('priorYearInQ1')"
+          id="cit-return-tag-priorYearInQ1"
+          class="text-xs text-text-muted"
+          data-test="cit-return-tag-priorYearInQ1"
         >
+          {{ tagOf('priorYearInQ1') }}
+        </p>
         <Input
           id="cit-return-priorYearInQ1"
           v-model="form.priorYearInQ1"
           inputmode="numeric"
           autocomplete="off"
           :aria-invalid="!!problems.priorYearInQ1"
-          aria-describedby="cit-return-priorYearInQ1-help"
+          :aria-describedby="
+            describedBy('priorYearInQ1', 'cit-return-priorYearInQ1-help')
+          "
           data-test="cit-return-priorYearInQ1"
           @input="problems = { ...problems, priorYearInQ1: undefined }"
         />
@@ -811,7 +843,7 @@ onBeforeUnmount(donePrinting);
       <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button
           type="button"
-          :disabled="saving"
+          :aria-disabled="saving ? 'true' : undefined"
           data-test="cit-return-show"
           @click="show"
           >{{ t(owner ? 'citReturn.saveAndShow' : 'citReturn.show') }}</Button
@@ -834,13 +866,16 @@ onBeforeUnmount(donePrinting);
       >
         {{ t('citReturn.choices.notOwner') }}
       </p>
+      <!-- verifier set2 v1 S4-2: the live region stays mounted; its text
+           comes and goes, so a screen reader announces it. -->
       <p
-        v-if="savedNotice"
         role="status"
         class="text-sm sm:col-span-2"
-        data-test="cit-return-saved"
+        :class="{ 'sr-only': !savedNotice }"
       >
-        {{ t('citReturn.choices.saved') }}
+        <span v-if="savedNotice" data-test="cit-return-saved">{{
+          t('citReturn.choices.saved')
+        }}</span>
       </p>
       <Alert
         v-if="saveFailed"

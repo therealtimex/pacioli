@@ -133,6 +133,14 @@ const rows = async () =>
     orderBy: 'name',
     order: 'asc',
   })) as Any[];
+async function refusal(tool: string, input: Record<string, unknown>) {
+  try {
+    await run(tool, input);
+    return null;
+  } catch (e) {
+    return e as Any;
+  }
+}
 /** The answer without its `choices` block (the figures only). */
 const figures = (r: Any) => {
   const { choices, ...rest } = r;
@@ -178,8 +186,10 @@ test('setup: tokens; a year with a fine, a related party, interest and Q1', asyn
   );
 });
 
+let noneSaved: Any = null;
 test('nothing saved: every choice is none; the call is as before', async (t) => {
   const r = await run('get_cit_return', { year: 2026 });
+  noneSaved = r;
   t.deepEqual(
     Object.fromEntries(
       [
@@ -350,6 +360,31 @@ test('the same figures from the call and from what is saved (core reading)', asy
     ],
     ['argument', 15, 'saved'],
     'an argument beats the saved one; the rest stay saved'
+  );
+  // verifier set2 v1 S3-1: an empty rate over a saved one is the general
+  // 20%, unstated, as with nothing saved: C7/C7a and the rate check.
+  const general = await run('get_cit_return', {
+    year: 2026,
+    rate: '',
+    nonDeductibleAccounts: [],
+  });
+  const rateRows = (r: Any) =>
+    ['C7', 'C7a', 'C8', 'C8a', 'C9'].map(
+      (id) => r.indicators.find((i: Any) => i.id === id)?.value ?? null
+    );
+  t.deepEqual(
+    [general.choices.rate.from, general.choices.rate.value],
+    ['argument', ''],
+    'an empty rate passed: the argument'
+  );
+  t.deepEqual(
+    rateRows(general),
+    rateRows(noneSaved),
+    'an empty rate over a saved 17%: C7–C9 as with no rate'
+  );
+  t.ok(
+    general.issues.some((i: Any) => i.code === 'CIT_RATE_CHECK'),
+    'an empty rate is unstated: the rate check'
   );
   const view = await call('GET', null, APPROVER_TOKEN, 'settings');
   t.equal(view.status, 200);
@@ -570,6 +605,59 @@ test('nothing signed: approvals stay current, drafts hash the same, the ledger d
     ...approved,
   });
   t.ok(posted, 'the approved draft still posts');
+});
+
+test('a saved code the read refuses: the refusal says it is the saved choice, and the way out', async (t) => {
+  // An account saved, then gone from the chart (written straight to the
+  // table: the save itself refuses an unknown code).
+  const stale = async (choice: string, value: string) =>
+    fyo.doc
+      .getNewDoc(CIT_RETURN_CHOICE, {
+        choice,
+        value,
+        approverId: 'Owner (synthetic)',
+        reason: 'a code since gone (synthetic)',
+      })
+      .sync();
+  await stale('nonDeductibleAccounts', '8119');
+  const saved = await refusal('get_cit_return', { year: 2026 });
+  t.deepEqual(
+    [saved?.code, saved?.details?.field, saved?.details?.savedChoice],
+    ['NOT_FOUND', 'nonDeductibleAccounts[0]', 'nonDeductibleAccounts'],
+    'the code and field kept; the list named'
+  );
+  t.equal(
+    saved?.message,
+    "nonDeductibleAccounts[0]: no account 8119 in this company's chart (the owner’s saved choice on the CIT page; pass nonDeductibleAccounts to use another list, or ask the owner to save a new one)"
+  );
+  const passed = await refusal('get_cit_return', {
+    year: 2026,
+    nonDeductibleAccounts: ['8119'],
+  });
+  t.deepEqual(
+    [passed?.message, passed?.details?.savedChoice],
+    [
+      "nonDeductibleAccounts[0]: no account 8119 in this company's chart",
+      undefined,
+    ],
+    'passed in the call: as before'
+  );
+  await stale('nonDeductibleAccounts', '811');
+  await stale('interestAccounts', '6359');
+  const interest = await refusal('get_cit_return', { year: 2026 });
+  t.deepEqual(
+    [interest?.details?.field, interest?.details?.savedChoice],
+    ['interestAccounts[0]', 'interestAccounts'],
+    'the interest cap’s saved list too'
+  );
+  t.ok(
+    String(interest?.message).endsWith(
+      '(the owner’s saved choice on the CIT page; pass interestAccounts to use another list, or ask the owner to save a new one)'
+    ),
+    String(interest?.message)
+  );
+  await stale('interestAccounts', '635-07');
+  t.ok(await run('get_cit_return', { year: 2026 }), 'saved again: read');
 });
 
 test('a Vietnamese file made before the table: opening makes it, nothing else moves', async (t) => {

@@ -1348,7 +1348,9 @@ const citQuartersQuery = s.object({
 // #109 part 3 (agent r184): 03/TNDN; nonDeductibleAccounts comma-separated.
 const citReturnQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
-  rate: s.optional(s.string({ max: 6 })),
+  // #130 (task set2): empty is the general rate for this view, over the
+  // owner's saved one; absent, the saved rate.
+  rate: s.optional(s.string({ min: 0, max: 6 })),
   // #130 (task set2): empty is "none" for this view (min 0); absent, the
   // owner's saved list.
   nonDeductibleAccounts: s.optional(s.string({ min: 0, max: 1000 })),
@@ -2802,6 +2804,16 @@ const ROUTES: Record<
       citReturnQuery,
       query
     );
+    // #130 (task set2): parse drops an empty value; a choice named empty
+    // in the address (a list, or the rate) is kept as "none for this view",
+    // over the owner's saved one.
+    for (const k of [
+      'rate',
+      'nonDeductibleAccounts',
+      'interestAccounts',
+      'interestIncomeAccounts',
+    ] as const)
+      if (query[k] === '') q[k] = '';
     if (!/^\d{4}$/.test(q.year))
       throw validationError([{ field: 'year', message: 'must be YYYY' }]);
     // #130 (task set2): a list absent is the owner's saved one; present

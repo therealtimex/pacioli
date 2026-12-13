@@ -21,7 +21,7 @@ import {
   savedCitReturnChoices,
   SavedCitReturnChoices,
 } from 'models/regionalModels/vn/citReturnChoices';
-import { fieldError } from './errors';
+import { AgentToolError, fieldError } from './errors';
 import { recordApproverAction } from './selfApproval';
 import { amountArg } from './tools/citQuarters';
 import { checkCodeUnder, INTEREST_WHAT } from './tools/interestCap';
@@ -148,6 +148,32 @@ export async function citReturnChoicesFor(
     } else report[c] = { value: null, from: 'none' };
   }
   return { ...out, report };
+}
+
+/**
+ * A refusal at a list the caller didn't pass says it is the owner's saved
+ * one, and the way out (verifier set2 v1 S3-2): the code, the field and
+ * the details stay; `savedChoice` names the list.
+ */
+export async function sayingSavedChoice<T>(
+  report: Partial<Record<CitChoice, ChoiceReport>>,
+  run: () => Promise<T>
+): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (!(e instanceof AgentToolError)) throw e;
+    const field = typeof e.details?.field === 'string' ? e.details.field : '';
+    const c = CIT_ACCOUNT_CHOICES.find(
+      (k) => field === k || field.startsWith(`${k}[`)
+    );
+    if (!c || report[c]?.from !== 'saved') throw e;
+    throw new AgentToolError(
+      e.code,
+      `${e.message} (the owner’s saved choice on the CIT page; pass ${c} to use another list, or ask the owner to save a new one)`,
+      { ...e.details, savedChoice: c }
+    );
+  }
 }
 
 export interface CitReturnChoicesInput {

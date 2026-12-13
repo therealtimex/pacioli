@@ -8,7 +8,7 @@
  *    back, tagged Saved, and the view is asked only the year; a change is
  *    tagged until applied; "Save and show" saves once, puts only the year
  *    in the address and reads again;
- * 3. a link's choices: said above the form, tagged, read; "Use my saved
+ * 3. a link's choices: said above the form, tagged, read; "Use the saved
  *    choices" drops them;
  * 4. a named approver: "Show", the note that only the owner saves, and
  *    what differs goes in the address, with no save;
@@ -25,6 +25,12 @@ import type { Lang } from '../src/lib/i18n';
 import type {
   CitReturnInputs,
   SavedCitReturnChoices,
+} from '../src/lib/citReturn';
+import {
+  citLinkKeys,
+  citReturnFormOf,
+  citReturnQuery,
+  citViewOnlyQuery,
 } from '../src/lib/citReturn';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
@@ -133,6 +139,8 @@ function server(
 ) {
   const calls: Any[] = [];
   const sent: Any[] = [];
+  /** A save held open until released (to look at the page mid-save). */
+  let gate: Promise<void> | null = null;
   const api = {
     view: async (_tk: string, name: string, q: Any) => {
       calls.push([name, { ...q }]);
@@ -146,6 +154,7 @@ function server(
     },
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
+      if (gate) await gate;
       const c = body.citReturnChoices ?? {};
       for (const k of Object.keys(c)) {
         if (k === 'year') continue;
@@ -169,6 +178,14 @@ function server(
   return {
     calls,
     sent,
+    holdSave: () => {
+      let release = () => {};
+      gate = new Promise<void>((done) => (release = done));
+      return () => {
+        gate = null;
+        release();
+      };
+    },
     reads: () => calls.filter((c) => c[0] === 'cit-return').map((c) => c[1]),
     mocks: {
       'lib/focusHeading': { ...focusHeading },
@@ -228,8 +245,8 @@ test('set2 1: the form is the saved choices with the link laid over; tags; what 
   );
   t.deepEqual(
     c.citLinkKeys({ year: '2026', rate: '' }),
-    [],
-    'an empty rate: not named'
+    ['rate'],
+    'an empty rate: named (the general 20% over a saved rate; verifier v1 S3-1)'
   );
   const linked = c.citReturnFormOf('2026', saved, q);
   t.deepEqual(
@@ -295,9 +312,9 @@ test('set2 1: the form is the saved choices with the link laid over; tags; what 
       year: '2026',
       nonDeductibleAccounts: '',
       interestAccounts: '635-07',
-      rate: '20',
+      rate: '',
     },
-    'a viewer’s Show: what differs, in the address (a rate cleared is 20%)'
+    'a viewer’s Show: what differs, in the address (a rate cleared is empty: the general 20%, unstated)'
   );
   t.deepEqual(
     c.citSaveFieldProblem(
@@ -347,6 +364,23 @@ test('set2 2: the owner: saved choices after leaving and coming back; a change t
       ['Saved', 'Saved', null],
       'tagged Saved; nothing on a choice never saved'
     );
+    // Product/UX set2 S3-1/S4-1: a tag is its own line, the field's
+    // description, not part of its label.
+    t.deepEqual(
+      [
+        page.one('cit-return-tag-rate')?.props.id,
+        page.one('cit-return-rate')?.props['aria-describedby'],
+        page.one('cit-return-accounts')?.props['aria-describedby'],
+        page.one('cit-return-priorYearInQ1')?.props['aria-describedby'],
+      ],
+      [
+        'cit-return-tag-rate',
+        'cit-return-rate-help cit-return-tag-rate',
+        'cit-return-accounts-help cit-return-tag-nonDeductibleAccounts',
+        'cit-return-priorYearInQ1-help',
+      ],
+      'each tag describes its field; none where there is no tag'
+    );
     t.deepEqual(
       srv.reads(),
       [{ year: '2026' }],
@@ -364,9 +398,30 @@ test('set2 2: the owner: saved choices after leaving and coming back; a change t
       'Changed, not saved yet',
       'changed: tagged until applied'
     );
-    await page.click('cit-return-show');
+    // Product/UX set2 S3-2: while saving the button stays focusable
+    // (aria-disabled, never disabled) and a second press is ignored.
+    const release = srv.holdSave();
+    const press = page.one('cit-return-show')!.props.onClick as () => unknown;
+    void press();
+    await settle(2);
+    t.deepEqual(
+      [
+        !!page.one('cit-return-show')?.props.disabled,
+        page.one('cit-return-show')?.props['aria-disabled'],
+      ],
+      [false, 'true'],
+      'mid-save: aria-disabled, not disabled (focus stays on it)'
+    );
+    void press();
+    await settle(2);
+    release();
     await settle(10);
-    t.equal(srv.sent.length, 1, 'one save');
+    t.equal(srv.sent.length, 1, 'one save (a press mid-save ignored)');
+    t.equal(
+      page.one('cit-return-show')?.props['aria-disabled'],
+      undefined,
+      'saved: aria-disabled gone'
+    );
     t.deepEqual(
       srv.sent[0],
       {
@@ -421,7 +476,7 @@ test('set2 2: the owner: saved choices after leaving and coming back; a change t
 
 /* 3. A link ------------------------------------------------------------ */
 
-test('set2 3: a link’s choices: said, tagged, read; "Use my saved choices" drops them', async (t) => {
+test('set2 3: a link’s choices: said, tagged, read; "Use the saved choices" drops them', async (t) => {
   signIn('en');
   const srv = server({ ...NONE, rate: one('17') });
   const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
@@ -435,7 +490,7 @@ test('set2 3: a link’s choices: said, tagged, read; "Use my saved choices" dro
         flat(page.one('cit-return-use-saved')),
         ''
       ),
-      'This view uses choices from the link: the non-deductible accounts, the rate. Your saved choices haven’t changed.'
+      'This view uses choices from the link: the non-deductible accounts, the rate. The saved choices haven’t changed.'
     );
     t.deepEqual(
       [
@@ -449,8 +504,29 @@ test('set2 3: a link’s choices: said, tagged, read; "Use my saved choices" dro
       [{ year: '2026', rate: '15', nonDeductibleAccounts: '811-01' }],
       'the view reads the link’s'
     );
-    await page.click('cit-return-use-saved');
-    await settle(10);
+    // Product/UX set2 S3-2: focus goes to the first field the link set.
+    const g = globalThis as { document?: Record<string, unknown> };
+    const was = g.document;
+    const asked: string[] = [];
+    g.document = {
+      ...(was ?? {}),
+      querySelector: (sel: string) => {
+        asked.push(sel);
+        return null;
+      },
+    };
+    try {
+      await page.click('cit-return-use-saved');
+      await settle(10);
+    } finally {
+      g.document = was;
+    }
+    t.ok(
+      asked.includes(
+        '[data-test=cit-return-form] [data-field=nonDeductibleAccounts] input'
+      ),
+      `focus: the link's first field (${JSON.stringify(asked)})`
+    );
     t.deepEqual(page.router.currentRoute.value.query, { year: '2026' });
     t.equal(page.one('cit-return-rate')?.props.value, '17', 'the saved rate');
     t.notOk(page.one('cit-return-from-link'), 'the note gone');
@@ -573,6 +649,42 @@ test('set2 6: the words in en, vi and pl: each key, the same placeholders, not E
       t.equal(holes(w ?? ''), holes(en ?? ''), `${lang} ${k}: placeholders`);
     }
   }
+  t.end();
+});
+
+test('set2 7: a viewer empties a saved rate: the address and the view say "the general 20%", not a stated 20 (verifier v1 S3-1)', (t) => {
+  const savedRate: SavedCitReturnChoices = {
+    nonDeductibleAccounts: null,
+    interestAccounts: null,
+    interestIncomeAccounts: null,
+    rate: { value: '17', name: '1', actionId: 'APA-1', savedOn: '2026-12-12' },
+    priorYearInQ1: null,
+  };
+  const form = citReturnFormOf('2026', savedRate, { year: '2026' });
+  t.equal(form.rate, '17', 'the form: the saved rate');
+  const address = citViewOnlyQuery({ ...form, rate: '' }, savedRate);
+  t.deepEqual(address, { year: '2026', rate: '' }, 'the address: rate empty');
+  t.deepEqual(
+    citLinkKeys(address),
+    ['rate'],
+    'an empty rate is a link’s choice'
+  );
+  const again = citReturnFormOf('2026', savedRate, address);
+  t.equal(again.rate, '', 'back from the address: empty, over the saved 17');
+  const q = citReturnQuery(again, citLinkKeys(address));
+  t.deepEqual(
+    'query' in q ? q.query : q,
+    { year: '2026', rate: '' },
+    'the view is sent rate= (the general 20%)'
+  );
+  const plain = citReturnQuery(
+    citReturnFormOf('2026', savedRate, { year: '2026' })
+  );
+  t.deepEqual(
+    'query' in plain ? plain.query : plain,
+    { year: '2026', rate: '17' },
+    'with no link: the saved rate as before'
+  );
   t.end();
 });
 
