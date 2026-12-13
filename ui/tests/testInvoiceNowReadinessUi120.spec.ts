@@ -1618,6 +1618,91 @@ test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps i
   t.end();
 });
 
+test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same period goes back to the place, “Show all” still open; a fresh visit or another period starts at the top', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 3322,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const Q2 = '/gst-f5-return?from=2026-05-01&to=2026-07-31';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  try {
+    const first = await visit(Q1);
+    try {
+      t.deepEqual(
+        [details(first).rows.length, scrolled],
+        [10, []],
+        'a fresh visit: ten rows, at the top'
+      );
+      await (showAll(first)!.props.onClick as () => unknown)();
+      await settle();
+      t.equal(details(first).rows.length, 183, 'Show all: 183 rows');
+    } finally {
+      // To a document: the place is kept as the page goes.
+      first.unmount();
+    }
+    g.window.history.state = { forward: '/sinv/SINV-1002' };
+    const back = await visit(Q1);
+    try {
+      t.deepEqual(
+        [
+          scrolled.at(-1),
+          details(back).rows.length,
+          showAll(back)?.props['aria-expanded'],
+        ],
+        [[0, 3322], 183, true],
+        'Back to the same period: the place once the view has loaded, the group still open'
+      );
+    } finally {
+      back.unmount();
+    }
+    g.window.history.state = {};
+    scrolled.length = 0;
+    const fresh = await visit(Q1);
+    try {
+      t.deepEqual(
+        [scrolled, details(fresh).rows.length],
+        [[], 10],
+        'a visit that isn’t Back: at the top, the group closed'
+      );
+      await (showAll(fresh)!.props.onClick as () => unknown)();
+      await settle();
+    } finally {
+      fresh.unmount();
+    }
+    g.window.history.state = { forward: '/sinv/SINV-1002' };
+    const other = await visit(Q2);
+    try {
+      t.deepEqual(
+        [scrolled, details(other).rows.length],
+        [[], 10],
+        'Back to another period: at the top, the group closed'
+      );
+    } finally {
+      other.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+  }
+  t.end();
+});
+
 test('issue 120 InvoiceNow: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();

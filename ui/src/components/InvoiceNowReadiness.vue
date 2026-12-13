@@ -36,6 +36,7 @@ import { day } from '../lib/format';
 import { listNames } from '../lib/companies';
 import { pack } from '../locales';
 import {
+  gstF5Kept,
   INVOICENOW_GROUPS,
   INVOICENOW_ROWS_SHOWN,
   invoiceNowGroups,
@@ -60,12 +61,12 @@ const groups = computed(() => invoiceNowGroups(props.data));
 const shown = computed(() =>
   INVOICENOW_GROUPS.filter((g) => groups.value[g].length > 0)
 );
-/** The groups opened past their first ten rows. */
-const open = reactive<Record<GstF5InvoiceNowGroup, boolean>>({
-  correction: false,
-  customer: false,
-  details: false,
-});
+/**
+ * The groups opened past their first ten rows. Issue 120 sweep-3a2: kept
+ * with the page's place (gstF5Kept), so Back from a document finds them
+ * open; the page closes them on a fresh visit or another period.
+ */
+const open = reactive<Record<GstF5InvoiceNowGroup, boolean>>(gstF5Kept.open);
 const rowsOf = (g: GstF5InvoiceNowGroup) =>
   open[g] ? groups.value[g] : groups.value[g].slice(0, INVOICENOW_ROWS_SHOWN);
 

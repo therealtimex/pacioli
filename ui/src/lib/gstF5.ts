@@ -647,6 +647,22 @@ export function invoiceNowGroups(
   return out;
 }
 
+/**
+ * Issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same
+ * F5 (the same period, `key`) goes back to the place (`y`) with the groups
+ * "Show all" opened still open. Kept across visits in this module, not in
+ * storage, as the approvals list keeps its place (lib/inbox.ts inboxKept).
+ */
+export const gstF5Kept: {
+  key: string;
+  y: number;
+  open: Record<GstF5InvoiceNowGroup, boolean>;
+} = {
+  key: '',
+  y: 0,
+  open: { correction: false, customer: false, details: false },
+};
+
 /** "Need details added" names the details when they are all suppliers' GST numbers. */
 export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>
   docs.length > 0 &&
