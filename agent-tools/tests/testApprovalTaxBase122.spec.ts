@@ -207,4 +207,66 @@ test('#133: approval signs the re-coded credit note own tax rows', async (t) => 
   t.equal(rows['Debtors'], '-1000.00', 'approved credit is 1000');
 });
 
+test('#133: approval and posting preserve an after-tax discount on a re-coded credit', async (t) => {
+  const sale = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Gate Customer',
+    date: parseCalendarDate('2026-09-17'),
+    discountAfterTax: true,
+    items: [
+      {
+        item: 'Gate Service',
+        quantity: 1,
+        rate: fyo.pesa(1000),
+        tax: 'SR',
+        itemDiscountPercent: 10,
+      },
+    ],
+  }) as Invoice;
+  await sale.runFormulas();
+  await sale.sync();
+  await approve('SalesInvoice', sale.name!);
+  await write('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: sale.name,
+  });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  await note.items![0].set('tax', 'ZR');
+  await note.runFormulas();
+  await note.sync();
+  fyo.doc.removeFromCache('SalesInvoice', note.name!);
+  const fresh = (await fyo.doc.getDoc('SalesInvoice', note.name!)) as Invoice;
+  t.equal(
+    fresh.grandTotal!.float,
+    -900,
+    'saved credit keeps the entered 10 percent discount'
+  );
+  const request = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: fresh.name,
+  });
+  const preview = await read('get_approval', { id: request.approval.id });
+  t.notOk(
+    preview.posting.some((row: Any) => row.account === 'GST-Output'),
+    'signed preview has no tax'
+  );
+  await decideApproval(
+    fyo,
+    request.approval.id,
+    { decision: 'approve', ...HUMAN },
+    APPROVER_TOKEN
+  );
+  await write('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: fresh.name,
+  });
+  const rows = await ledger(fresh.name!);
+  t.equal(rows['Debtors'], '-900.00', 'approved credit posts 900');
+  t.notOk(rows['GST-Output'], 'posting has no tax');
+  t.equal(
+    Object.values(rows).reduce((sum, n) => sum.add(n), fyo.pesa(0)).float,
+    0,
+    'posting balances'
+  );
+});
+
 closeTestFyo(fyo, __filename);

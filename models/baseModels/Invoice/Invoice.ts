@@ -1027,6 +1027,16 @@ export abstract class Invoice extends Transactional {
   /** #122: each line's reductions, and the tax the after-tax ones carve. */
   async computeTaxBase(way: TaxBaseState['way']): Promise<TaxBaseState> {
     const items = this.items ?? [];
+    if (this.isReturn && this.discountAfterTax && !this.keepsStoredAmounts) {
+      // A tax edit can leave this cached child total at zero while the
+      // parent formulas run. Derive it from the note's current terms before
+      // reading an after-tax percentage discount.
+      for (const item of items) {
+        item.itemTaxedTotal = (item.rate ?? this.fyo.pesa(0))
+          .mul(item.quantity ?? 1)
+          .mul(1 + (await this.lineTaxRate(item)) / 100);
+      }
+    }
     if (way === 'old') return this.zeroTaxBase();
 
     const dec = this.taxBaseDecimals;
@@ -1664,6 +1674,13 @@ export abstract class Invoice extends Transactional {
    * post. Signed as getTotalDiscount.
    */
   getCarvedTotalDiscount(): Money {
+    if (this.isReturn && this.discountAfterTax) {
+      // Stored totals are authoritative, including a completion's rounding
+      // residue. Draft completions already carry the net-of-tax remainder.
+      if (this.keepsStoredAmounts) return postedDiscount(this).neg();
+      if (this._afterTaxCompletionDiscount)
+        return this._afterTaxCompletionDiscount.neg();
+    }
     const total = this.getTotalDiscount();
     const carve = this.taxBaseState.carve.discount;
     return total.isNegative() ? total.add(carve) : total.sub(carve);
@@ -1684,6 +1701,13 @@ export abstract class Invoice extends Transactional {
       return this.fyo.pesa(0);
     }
 
+    if (
+      this.isReturn &&
+      this.discountAfterTax &&
+      this._afterTaxCompletionDiscount
+    ) {
+      return this._afterTaxCompletionDiscount.neg();
+    }
     const itemDiscountAmount = this.getItemDiscountAmount();
     const invoiceDiscountAmount = this.getInvoiceDiscountAmount();
 
@@ -2247,6 +2271,7 @@ export abstract class Invoice extends Transactional {
     // discounts to one invoice amount, net of the reversed tax. Recognize
     // that equivalent stored representation on later formula passes too.
     const normalizedCompletion =
+      this.keepsStoredAmounts &&
       !!this.discountAfterTax &&
       !!original.discountAfterTax &&
       !!this.setDiscountAmount &&
@@ -2300,13 +2325,17 @@ export abstract class Invoice extends Transactional {
     return [...differences];
   }
 
+  /** Computed posting remainder; never a replacement for entered terms. */
+  _afterTaxCompletionDiscount?: Money;
+
   /**
    * Applies a completion (getReturnCompletion) to this return's lines and
    * discount fields, so the document holds the amounts it posts. The
    * discount is only touched when the computed one differs: the difference
    * goes to the invoice-level discount amount, or, if the line discounts
    * alone exceed what is left, every discount becomes one invoice-level
-   * amount.
+   * amount. After-tax returns keep the entered fields; their computed
+   * discount takes the remaining posted amount instead.
    */
   applyReturnCompletion(completion: ReturnCompletion) {
     (this.items ?? []).forEach((item, j) => {
@@ -2317,6 +2346,12 @@ export abstract class Invoice extends Transactional {
       return;
     }
 
+    if (this.discountAfterTax) {
+      // Keep the owner's input terms available for the next edit and for
+      // subsequent returns. Only the computed posting takes the remainder.
+      this._afterTaxCompletionDiscount = completion.discount;
+      return;
+    }
     const remaining = completion.discount;
     if (remaining.isNegative() || this.getTotalDiscount().abs().eq(remaining)) {
       return;
@@ -2990,6 +3025,7 @@ export abstract class Invoice extends Transactional {
           return undefined;
         }
 
+        this._afterTaxCompletionDiscount = undefined;
         const completion = await this.getReturnCompletion();
         if (completion) {
           this.applyReturnCompletion(completion);
