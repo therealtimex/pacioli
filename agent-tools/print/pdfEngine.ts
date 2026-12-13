@@ -1364,7 +1364,9 @@ function draw(
       for (const [label, value] of [
         [s.totalExcl, d.excludingGst],
         [s.sgdGst, d.gst],
-        ...(ca ? [] : [[fillIn(s.totalIncl, { currency: 'SGD' }), d.includingGst]]),
+        ...(ca
+          ? []
+          : [[fillIn(s.totalIncl, { currency: 'SGD' }), d.includingGst]]),
       ]) {
         l.text(label, cols.rate, { right: true });
         l.text(sgd(value), cols.amount, { right: true });

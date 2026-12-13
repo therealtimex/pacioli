@@ -2197,7 +2197,11 @@ test('SG9a: SRLVG is standard-rated wherever SR is: "9% SRLVG" inline, one kind 
     'inside the right margin'
   );
   t.deepEqual(
-    [m.sgTaxInvoice.kinds, after(texts, 'GST 9%'), texts.includes('Total including GST (SGD)')],
+    [
+      m.sgTaxInvoice.kinds,
+      after(texts, 'GST 9%'),
+      texts.includes('Total including GST (SGD)'),
+    ],
     [[], '9.00', true],
     'one kind: no subtotals, "GST 9%", the total including GST'
   );
@@ -2253,7 +2257,13 @@ test('SG9a: SRLVG is standard-rated wherever SR is: "9% SRLVG" inline, one kind 
 });
 
 test('SG9a: an all-SRCA-S invoice: "Customer accounting" with SRCA-S under it, the customerâ€™s GST Reg. No., Total excluding GST then Amount payable, the statement; no total including GST, no GST row', async (t) => {
-  const ca = await invoice('2026-09-02', [[12000, 'SRCA-S']], {}, false, CA_CUSTOMER);
+  const ca = await invoice(
+    '2026-09-02',
+    [[12000, 'SRCA-S']],
+    {},
+    false,
+    CA_CUSTOMER
+  );
   names.caAll = ca.name!;
   const { r, m, texts, runs } = await rendered(ca.name!);
   t.deepEqual(
@@ -2486,10 +2496,7 @@ test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD 
     ],
     'the SGD block, then the statement with the SGD figure, then Outstanding (SGD)'
   );
-  t.notOk(
-    texts.includes(STATEMENT('90.00')),
-    'never the USD figure'
-  );
+  t.notOk(texts.includes(STATEMENT('90.00')), 'never the USD figure');
   t.end();
 });
 
@@ -2510,12 +2517,7 @@ test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customerâ
   );
   t.deepEqual(
     from(texts, 'Total excluding GST', 4),
-    [
-      'Total excluding GST',
-      '-12,000.00',
-      'Amount payable (SGD)',
-      '-12,000.00',
-    ],
+    ['Total excluding GST', '-12,000.00', 'Amount payable (SGD)', '-12,000.00'],
     'Total excluding GST, then Amount payable'
   );
   t.notOk(
@@ -2530,7 +2532,13 @@ test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customerâ
 });
 
 test('SG9a (c): an SRCA-S invoice to a customer with no GST number lacks it, after the customerâ€™s address; not without an SRCA-S line; no simplified paper', async (t) => {
-  const ca = await invoice('2026-09-05', [[500, 'SRCA-S']], {}, false, NO_GST_CUSTOMER);
+  const ca = await invoice(
+    '2026-09-05',
+    [[500, 'SRCA-S']],
+    {},
+    false,
+    NO_GST_CUSTOMER
+  );
   const { r, texts } = await rendered(ca.name!);
   const lack = (r.warnings as Any[]).find(
     (x) => x.code === 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'
@@ -2550,7 +2558,13 @@ test('SG9a (c): an SRCA-S invoice to a customer with no GST number lacks it, aft
     1,
     'only the companyâ€™s GST Reg. No.: the customer has none'
   );
-  const sr = await invoice('2026-09-05', [[500, 'SR']], {}, false, NO_GST_CUSTOMER);
+  const sr = await invoice(
+    '2026-09-05',
+    [[500, 'SR']],
+    {},
+    false,
+    NO_GST_CUSTOMER
+  );
   t.notOk(
     codes((await rendered(sr.name!)).r).includes(
       'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'
@@ -2582,12 +2596,14 @@ test('SG9a part 2 (the approval page): an open request for a sale whose SRCA-S l
       schemaName: 'SalesInvoice',
       name: inv.name,
     });
-    return (
-      await invokeAgentTool(fyo, 'get_approval', { id: req.approval.id })
-    ).result as Any;
+    return (await invokeAgentTool(fyo, 'get_approval', { id: req.approval.id }))
+      .result as Any;
   };
-  const draft = (lines: Line[], fields: Record<string, unknown> = {}, party = CA_CUSTOMER) =>
-    invoice('2026-09-20', lines, fields, true, party);
+  const draft = (
+    lines: Line[],
+    fields: Record<string, unknown> = {},
+    party = CA_CUSTOMER
+  ) => invoice('2026-09-20', lines, fields, true, party);
   const cases: [string, Invoice, unknown][] = [
     ['SRCA-S 8,000', await draft([[8000, 'SRCA-S']]), { value: '8000.00' }],
     [

@@ -723,9 +723,12 @@ export default language({
       'Yêu cầu đang ở trạng thái {status}; chỉ yêu cầu chờ duyệt mới quyết định được.',
 
     'review.documents': 'Chứng từ',
-    'review.caNotOverThreshold.title': 'Bên mua kê khai với giá trị không quá 10.000 SGD',
-    'review.caNotOverThreshold.fact': 'Các dòng SRCA-S có tổng {value} trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
-    'review.caNotOverThreshold.step': 'Nếu không có thỏa thuận như vậy, hãy hỏi kế toán trước khi phê duyệt.',
+    'review.caNotOverThreshold.title':
+      'Bên mua kê khai với giá trị không quá 10.000 SGD',
+    'review.caNotOverThreshold.fact':
+      'Các dòng SRCA-S có tổng {value} trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
+    'review.caNotOverThreshold.step':
+      'Nếu không có thỏa thuận như vậy, hãy hỏi kế toán trước khi phê duyệt.',
     'review.posts': 'Bút toán ghi vào sổ cái',
     'review.verification': 'Xác minh',
     'review.verificationHint': 'Những gì gắn yêu cầu này với nội dung đã ký: mã băm, chữ ký và kiểm tra.',
@@ -1635,15 +1638,21 @@ export default language({
     'gstF5.state.issues.other': '{count} mục cần xem trước khi nộp tờ khai',
     'gstF5.state.seeIssues.other': 'Xem',
     'gstF5.invoiceNow.title': 'InvoiceNow',
-    'gstF5.invoiceNow.body': 'Công ty đăng ký GST tự nguyện từ ngày 1/4/2026 (công ty mới thành lập: từ ngày 1/11/2025) phải gửi dữ liệu hóa đơn cho IRAS qua InvoiceNow. Pacioli không gửi dữ liệu hóa đơn, nên công ty đó cần dùng một InvoiceNow-Ready Solution bên cạnh Pacioli. Các doanh nghiệp đã đăng ký GST khác sẽ áp dụng từ ngày 1/4/2028 trở đi, tùy theo quy mô.',
+    'gstF5.invoiceNow.body':
+      'Công ty đăng ký GST tự nguyện từ ngày 1/4/2026 (công ty mới thành lập: từ ngày 1/11/2025) phải gửi dữ liệu hóa đơn cho IRAS qua InvoiceNow. Pacioli không gửi dữ liệu hóa đơn, nên công ty đó cần dùng một InvoiceNow-Ready Solution bên cạnh Pacioli. Các doanh nghiệp đã đăng ký GST khác sẽ áp dụng từ ngày 1/4/2028 trở đi, tùy theo quy mô.',
     'gstF5.box17.yesValue': 'Có · {value}',
     'gstF5.box17.yes': 'Có',
     'gstF5.box17.no': 'Không',
-    'gstF5.issue.caNotRegistered': 'Mã SRCA-S (bên mua kê khai), nhưng khách hàng {party} chưa có mã số đăng ký GST.',
-    'gstF5.issue.caNotRegisteredWhy': 'IRAS chỉ áp dụng cơ chế bên mua kê khai khi khách hàng đã đăng ký GST; bán cho người khác thì chịu thuế suất tiêu chuẩn (SR). Hãy kiểm tra mã số của khách hàng, hoặc hỏi kế toán về mã thuế.',
-    'gstF5.issue.caThreshold': 'Các dòng theo cơ chế bên mua kê khai có tổng {value} trước GST: không quá 10.000 SGD.',
-    'gstF5.issue.caThresholdWhy': 'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
-    'gstF5.notFromBooksNote': 'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
+    'gstF5.issue.caNotRegistered':
+      'Mã SRCA-S (bên mua kê khai), nhưng khách hàng {party} chưa có mã số đăng ký GST.',
+    'gstF5.issue.caNotRegisteredWhy':
+      'IRAS chỉ áp dụng cơ chế bên mua kê khai khi khách hàng đã đăng ký GST; bán cho người khác thì chịu thuế suất tiêu chuẩn (SR). Hãy kiểm tra mã số của khách hàng, hoặc hỏi kế toán về mã thuế.',
+    'gstF5.issue.caThreshold':
+      'Các dòng theo cơ chế bên mua kê khai có tổng {value} trước GST: không quá 10.000 SGD.',
+    'gstF5.issue.caThresholdWhy':
+      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
+    'gstF5.notFromBooksNote':
+      'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
     'gstF5.col.box': 'Ô',
     'gstF5.col.toEnter': 'Số cần nhập',
     'gstF5.notFromBooks': 'Không lấy từ sổ sách',
@@ -1674,7 +1683,8 @@ export default language({
     'gstF5.box.21': 'Tổng giá trị hàng nhập khẩu theo chương trình này',
     'gstF5.box13Caveat': 'Gồm mọi tài khoản thu nhập trên sổ sách. IRAS chỉ hỏi doanh thu chính, không gồm thu nhập ngoài hoạt động kinh doanh như lãi thanh lý tài sản và tiền tài trợ: kế toán sẽ loại các khoản này ra.',
     'gstF5.tieTitle': 'Đối chiếu ô 6 và 7 với sổ sách',
-    'gstF5.tieIntro': 'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua.',
+    'gstF5.tieIntro':
+      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua.',
     'gstF5.ties': 'Khớp sổ sách',
     'gstF5.differs': 'Chênh lệch với sổ sách',
     'gstF5.tie.account': 'Tài khoản',

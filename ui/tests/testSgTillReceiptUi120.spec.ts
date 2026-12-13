@@ -972,11 +972,7 @@ for (const lang of LANGS) {
         ['· 9% SRLVG', CA_WORDS.mark[lang]],
         'each line’s mark'
       );
-      t.equal(
-        page.one('till-receipt-price-includes-gst'),
-        null,
-        'no sentence'
-      );
+      t.equal(page.one('till-receipt-price-includes-gst'), null, 'no sentence');
     } finally {
       page.unmount();
     }
@@ -1015,8 +1011,7 @@ for (const lang of LANGS) {
         t.ok(
           /\bmt-1\b/.test(
             String(
-              both.one('till-close-sg-customer-accounting-way-out')?.props
-                .class
+              both.one('till-close-sg-customer-accounting-way-out')?.props.class
             )
           ),
           'the same small gap before its way out'

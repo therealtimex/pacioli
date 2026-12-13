@@ -21,8 +21,8 @@
  * this session with no GST code (`sgUncoded`) are named in the same
  * warning, after them, with the way out; nothing is said during the sale.
  * Issue 120 SG9a: the items sold under customer accounting (the same list's
- * entries with `code` SRCA-S) in a block of their own after them, laid out
- * the same; no refusal.
+ * entries with a `code`) in a block of their own after them, laid out the
+ * same; no refusal. The till still offers no GST code.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -126,9 +126,9 @@ const preview = ref<ClosePreview | null>(null);
 const sgUncoded = computed(() =>
   (preview.value?.sgUncoded ?? []).filter((u) => !u.code)
 );
-/** Issue 120 SG9a: the items sold under customer accounting, SRCA-S. */
+/** Issue 120 SG9a: the items sold under customer accounting (with a code). */
 const sgCustomerAccounting = computed(() =>
-  (preview.value?.sgUncoded ?? []).filter((u) => u.code === 'SRCA-S')
+  (preview.value?.sgUncoded ?? []).filter((u) => !!u.code)
 );
 const warnings = computed(() => preview.value?.warnings ?? []);
 const checking = ref(false);

@@ -1768,9 +1768,27 @@ test('issue 120 SG7b 10: Product/UX’s as-built notes: Boxes 18 to 21, Box 4, b
 const LANGS3 = ['en', 'vi', 'pl'] as const;
 /** The page's amounts in each language, as the sheet formats them. */
 const NUM = {
-  en: { b9: '5,000', b9Books: '5,000.50', b17: '100', b17Books: '100.75', ca: '8,000.00' },
-  vi: { b9: '5.000', b9Books: '5.000,50', b17: '100', b17Books: '100,75', ca: '8.000,00' },
-  pl: { b9: '5000', b9Books: '5000,50', b17: '100', b17Books: '100,75', ca: '8000,00' },
+  en: {
+    b9: '5,000',
+    b9Books: '5,000.50',
+    b17: '100',
+    b17Books: '100.75',
+    ca: '8,000.00',
+  },
+  vi: {
+    b9: '5.000',
+    b9Books: '5.000,50',
+    b17: '100',
+    b17Books: '100,75',
+    ca: '8.000,00',
+  },
+  pl: {
+    b9: '5000',
+    b9Books: '5000,50',
+    b17: '100',
+    b17Books: '100,75',
+    ca: '8000,00',
+  },
 };
 
 test('issue 120 SG9a part 2: Box 9 in whole dollars, the books’ cents under it; Box 17 “Yes · {value}” with the books line, or “No” alone; neither muted; on paper', async (t) => {
@@ -1961,9 +1979,13 @@ test('issue 120 SG9a part 2: the customer-accounting issues: a fact and a why in
       (n) => n.tag === 'li'
     );
     const wordsOf = (li: TestNode) =>
-      flat(allNodes(li).find((x) => x.props['data-test'] === 'gst-f5-issue-words'));
+      flat(
+        allNodes(li).find((x) => x.props['data-test'] === 'gst-f5-issue-words')
+      );
     const docOf = (li: TestNode) =>
-      parts(allNodes(li).find((x) => x.props['data-test'] === 'gst-f5-issue-doc'));
+      parts(
+        allNodes(li).find((x) => x.props['data-test'] === 'gst-f5-issue-doc')
+      );
     t.deepEqual(
       items.map((li) => [li.props['data-code'], wordsOf(li)]),
       [

@@ -872,9 +872,7 @@ export async function withSgTaxInvoice(
     const rate = Number(invoice.exchangeRate ?? 0);
     const foreign =
       companyCurrency(fyo) === 'SGD' && model.currency !== 'SGD' && rate > 0;
-    const sgdValue = foreign
-      ? roundHalfAwayFromZero(value.mul(rate), 2)
-      : null;
+    const sgdValue = foreign ? roundHalfAwayFromZero(value.mul(rate), 2) : null;
     const party = typeof invoice.party === 'string' ? invoice.party : '';
     const taxId = party
       ? String(

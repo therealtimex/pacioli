@@ -791,9 +791,12 @@ export default language({
       'Status tego wniosku: {status}; rozstrzygnąć można tylko oczekujący wniosek.',
 
     'review.documents': 'Dokumenty',
-    'review.caNotOverThreshold.title': 'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
-    'review.caNotOverThreshold.fact': 'Wiersze SRCA-S wynoszą {value} przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
-    'review.caNotOverThreshold.step': 'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
+    'review.caNotOverThreshold.title':
+      'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
+    'review.caNotOverThreshold.fact':
+      'Wiersze SRCA-S wynoszą {value} przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    'review.caNotOverThreshold.step':
+      'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
     'review.verification': 'Weryfikacja',
     'review.verificationHint': 'Co wiąże ten wniosek z tym, co podpisano: skróty, podpisy i kontrole.',
@@ -1734,24 +1737,34 @@ export default language({
     'gstF5.state.uncoded.many': '{count} wierszy nie ma kodu GST, więc pola mogą być niepełne.',
     'gstF5.state.uncoded.other': '{count} wiersza nie ma kodu GST, więc pola mogą być niepełne.',
     'gstF5.state.seeLines': 'Zobacz te wiersze',
-    'gstF5.state.issues.one': '{count} sprawa do sprawdzenia przed złożeniem deklaracji',
-    'gstF5.state.issues.few': '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
-    'gstF5.state.issues.many': '{count} spraw do sprawdzenia przed złożeniem deklaracji',
-    'gstF5.state.issues.other': '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.one':
+      '{count} sprawa do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.few':
+      '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.many':
+      '{count} spraw do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.other':
+      '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
     'gstF5.state.seeIssues.one': 'Zobacz',
     'gstF5.state.seeIssues.few': 'Zobacz',
     'gstF5.state.seeIssues.many': 'Zobacz',
     'gstF5.state.seeIssues.other': 'Zobacz',
     'gstF5.invoiceNow.title': 'InvoiceNow',
-    'gstF5.invoiceNow.body': 'Firma, która dobrowolnie zarejestrowała się jako podatnik GST od 1 kwietnia 2026 r. (nowo założona spółka: od 1 listopada 2025 r.), musi przesyłać dane faktur do IRAS przez InvoiceNow. Pacioli nie wysyła danych faktur, więc taka firma potrzebuje rozwiązania InvoiceNow-Ready obok Pacioli. Pozostali podatnicy GST dołączą od 1 kwietnia 2028 r. lub później, zależnie od wielkości.',
+    'gstF5.invoiceNow.body':
+      'Firma, która dobrowolnie zarejestrowała się jako podatnik GST od 1 kwietnia 2026 r. (nowo założona spółka: od 1 listopada 2025 r.), musi przesyłać dane faktur do IRAS przez InvoiceNow. Pacioli nie wysyła danych faktur, więc taka firma potrzebuje rozwiązania InvoiceNow-Ready obok Pacioli. Pozostali podatnicy GST dołączą od 1 kwietnia 2028 r. lub później, zależnie od wielkości.',
     'gstF5.box17.yesValue': 'Tak · {value}',
     'gstF5.box17.yes': 'Tak',
     'gstF5.box17.no': 'Nie',
-    'gstF5.issue.caNotRegistered': 'Kod SRCA-S (rozliczenie przez nabywcę), ale klient {party} nie ma numeru rejestracyjnego GST.',
-    'gstF5.issue.caNotRegisteredWhy': 'IRAS stosuje rozliczenie przez nabywcę tylko wobec klienta zarejestrowanego jako podatnik GST; sprzedaż komukolwiek innemu podlega stawce podstawowej (SR). Sprawdź numer klienta albo zapytaj księgowego o kod.',
-    'gstF5.issue.caThreshold': 'Wiersze objęte rozliczeniem przez nabywcę wynoszą {value} przed GST: nie więcej niż 10 000 SGD.',
-    'gstF5.issue.caThresholdWhy': 'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
-    'gstF5.notFromBooksNote': 'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    'gstF5.issue.caNotRegistered':
+      'Kod SRCA-S (rozliczenie przez nabywcę), ale klient {party} nie ma numeru rejestracyjnego GST.',
+    'gstF5.issue.caNotRegisteredWhy':
+      'IRAS stosuje rozliczenie przez nabywcę tylko wobec klienta zarejestrowanego jako podatnik GST; sprzedaż komukolwiek innemu podlega stawce podstawowej (SR). Sprawdź numer klienta albo zapytaj księgowego o kod.',
+    'gstF5.issue.caThreshold':
+      'Wiersze objęte rozliczeniem przez nabywcę wynoszą {value} przed GST: nie więcej niż 10 000 SGD.',
+    'gstF5.issue.caThresholdWhy':
+      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
+    'gstF5.notFromBooksNote':
+      'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     'gstF5.col.box': 'Pole',
     'gstF5.col.toEnter': 'Do wpisania',
     'gstF5.notFromBooks': 'Nie z ksiąg',
@@ -1782,7 +1795,8 @@ export default language({
     'gstF5.box.21': 'Łączna wartość towarów importowanych w ramach tego programu',
     'gstF5.box13Caveat': 'Wszystkie konta przychodów, tak jak w księgach. IRAS pyta o przychód podstawowy, bez przychodów pozaoperacyjnych, takich jak zyski ze zbycia aktywów i dotacje: księgowy je odejmuje.',
     'gstF5.tieTitle': 'Jak pola 6 i 7 zgadzają się z księgami',
-    'gstF5.tieIntro': 'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie.',
+    'gstF5.tieIntro':
+      'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie.',
     'gstF5.ties': 'Zgodne z księgami',
     'gstF5.differs': 'Różni się od ksiąg',
     'gstF5.tie.account': 'Konto',

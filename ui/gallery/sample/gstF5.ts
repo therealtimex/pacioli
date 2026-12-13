@@ -344,7 +344,8 @@ export const GST_F5_SG9A: GstF5Return = {
   issues: [
     {
       code: 'SRCA_S_CUSTOMER_NOT_REGISTERED',
-      message: 'SINV-2026-0061 is coded SRCA-S, but its customer has no GST number (sample).',
+      message:
+        'SINV-2026-0061 is coded SRCA-S, but its customer has no GST number (sample).',
       schemaName: 'SalesInvoice',
       name: 'SINV-2026-0061',
       date: '2026-09-04',
@@ -352,7 +353,8 @@ export const GST_F5_SG9A: GstF5Return = {
     },
     {
       code: 'SRCA_S_NOT_OVER_THRESHOLD',
-      message: 'SINV-2026-0064’s customer-accounting lines come to 8000.00 before GST (sample).',
+      message:
+        'SINV-2026-0064’s customer-accounting lines come to 8000.00 before GST (sample).',
       schemaName: 'SalesInvoice',
       name: 'SINV-2026-0064',
       date: '2026-09-18',

@@ -742,9 +742,12 @@ export default language({
       'This request is {status}; only a pending request can be decided.',
 
     'review.documents': 'Documents',
-    'review.caNotOverThreshold.title': 'Customer accounting at S$10,000 or less',
-    'review.caNotOverThreshold.fact': 'The SRCA-S lines come to {value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
-    'review.caNotOverThreshold.step': 'If there’s no such agreement, ask your accountant before you approve.',
+    'review.caNotOverThreshold.title':
+      'Customer accounting at S$10,000 or less',
+    'review.caNotOverThreshold.fact':
+      'The SRCA-S lines come to {value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
+    'review.caNotOverThreshold.step':
+      'If there’s no such agreement, ask your accountant before you approve.',
     'review.posts': 'What posts to the ledger',
     'review.verification': 'Verification',
     'review.verificationHint': 'What ties this request to what was signed: hashes, signatures and checks.',
@@ -2107,15 +2110,21 @@ export default language({
     'gstF5.state.seeIssues.one': 'See it',
     'gstF5.state.seeIssues.other': 'See them',
     'gstF5.invoiceNow.title': 'InvoiceNow',
-    'gstF5.invoiceNow.body': 'A company that registered for GST voluntarily on or after 1 April 2026 (a newly incorporated company: on or after 1 November 2025) must send its invoice data to IRAS through InvoiceNow. Pacioli doesn’t send invoice data, so such a company needs an InvoiceNow-Ready Solution beside Pacioli. Other GST-registered businesses join from 1 April 2028 or later, by size.',
+    'gstF5.invoiceNow.body':
+      'A company that registered for GST voluntarily on or after 1 April 2026 (a newly incorporated company: on or after 1 November 2025) must send its invoice data to IRAS through InvoiceNow. Pacioli doesn’t send invoice data, so such a company needs an InvoiceNow-Ready Solution beside Pacioli. Other GST-registered businesses join from 1 April 2028 or later, by size.',
     'gstF5.box17.yesValue': 'Yes · {value}',
     'gstF5.box17.yes': 'Yes',
     'gstF5.box17.no': 'No',
-    'gstF5.issue.caNotRegistered': 'Coded SRCA-S (customer accounting), but the customer {party} has no GST registration number.',
-    'gstF5.issue.caNotRegisteredWhy': 'IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer’s number, or ask your accountant about the code.',
-    'gstF5.issue.caThreshold': 'Its customer-accounting lines come to {value} before GST: S$10,000 or less.',
-    'gstF5.issue.caThresholdWhy': 'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
-    'gstF5.notFromBooksNote': 'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
+    'gstF5.issue.caNotRegistered':
+      'Coded SRCA-S (customer accounting), but the customer {party} has no GST registration number.',
+    'gstF5.issue.caNotRegisteredWhy':
+      'IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer’s number, or ask your accountant about the code.',
+    'gstF5.issue.caThreshold':
+      'Its customer-accounting lines come to {value} before GST: S$10,000 or less.',
+    'gstF5.issue.caThresholdWhy':
+      'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
+    'gstF5.notFromBooksNote':
+      'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
     'gstF5.col.box': 'Box',
     'gstF5.col.toEnter': 'To enter',
     'gstF5.notFromBooks': 'Not from the books',
@@ -2146,7 +2155,8 @@ export default language({
     'gstF5.box.21': 'Total value of goods imported under this scheme',
     'gstF5.box13Caveat': 'Every income account, as the books have it. IRAS asks for the main revenue, without non-operating income such as gains on disposals and grants: your accountant takes those out.',
     'gstF5.tieTitle': 'How boxes 6 and 7 tie to the books',
-    'gstF5.tieIntro': 'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases.',
+    'gstF5.tieIntro':
+      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases.',
     'gstF5.ties': 'Ties to the books',
     'gstF5.differs': 'Differs from the books',
     'gstF5.tie.account': 'Account',
