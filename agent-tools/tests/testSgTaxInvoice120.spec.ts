@@ -4002,6 +4002,31 @@ test('sweep 2 (A): the earlier credits count: two partial credits crossing toget
   t.end();
 });
 
+test('sweep 2 (A, verifier S3-1): a full credit leaves nothing under customer accounting and doesn’t warn; a partial one leaving S$10,000 or less still does', async (t) => {
+  const whole = await srcaSale('2026-10-12', 12);
+  t.notOk(
+    codes(
+      (await rendered((await srcaCredit(whole.name!, '2026-10-13', 12)).name!))
+        .r
+    ).includes(BELOW_CODE),
+    'the whole 12,000.00 credited in one note: 0.00 left, no warning (the sale is already credited in full)'
+  );
+
+  const inTwo = await srcaSale('2026-10-12', 12);
+  const most = await srcaCredit(inTwo.name!, '2026-10-13', 11);
+  t.equal(
+    warningText((await rendered(most.name!)).r, BELOW_CODE),
+    BELOW(inTwo.name!, '1,000.00'),
+    'a credit of 11,000.00: 1,000.00 left, still warned'
+  );
+  const rest = await srcaCredit(inTwo.name!, '2026-10-14', 1);
+  t.notOk(
+    codes((await rendered(rest.name!)).r).includes(BELOW_CODE),
+    'the last 1,000.00 credited after it: 0.00 left, no warning'
+  );
+  t.end();
+});
+
 test('sweep 2 (A): a USD original is compared in SGD, at its stored rate', async (t) => {
   // 8 × 1,000.00 USD: 8,000.00, never over S$10,000 in USD, but 10,764.80
   // in SGD at 1.3456.

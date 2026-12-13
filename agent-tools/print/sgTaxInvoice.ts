@@ -78,7 +78,8 @@
  * before 1 Jan 2019, when customer accounting began, states nothing
  * (`SG_CUSTOMER_ACCOUNTING_BEFORE_2019`), and the paper states nothing
  * when the GST rounds to 0.00. A credit note that brings its original's
- * SRCA-S value to S$10,000 or less warns the agent
+ * SRCA-S value to S$10,000 or less, but not to 0.00 (the whole sale
+ * credited), warns the agent
  * (`SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, S23 §9.5.3). The
  * simplified paper refuses it: it isn't standard-rated.
  *
@@ -1248,7 +1249,8 @@ export async function withSgTaxInvoice(
   // Sweep 2 (A, the lead's L18): a credit note, a draft being printed or
   // posted (a cancelled one counts for nothing), that leaves its
   // original's SRCA-S value at S$10,000 or less; a warning, never a
-  // refusal, for the agent only.
+  // refusal, for the agent only. Not when nothing is left (0.00 or
+  // less): the whole sale is credited, which is what IRAS asks first.
   if (
     creditNote &&
     caSgd &&
@@ -1257,7 +1259,12 @@ export async function withSgTaxInvoice(
   ) {
     const left = await customerAccountingLeft(fyo, stored, caSgd);
     const threshold = fyo.pesa(SRCA_S_THRESHOLD);
-    if (left && left.original.gt(threshold) && !left.remaining.gt(threshold))
+    if (
+      left &&
+      left.original.gt(threshold) &&
+      !left.remaining.gt(threshold) &&
+      roundHalfAwayFromZero(left.remaining, 2).gt(zero(fyo))
+    )
       lacks.push(
         lack(
           'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD',
