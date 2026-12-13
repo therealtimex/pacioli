@@ -17,7 +17,7 @@
  *    with nothing to approve or post (`batch: null`, `closed`): said here,
  *    with the session's page linked.
  * The preview's warnings (expected cash below zero) are shown as given.
- * #120 SG6b-1 (S3-1): for a registered Singapore company, the items sold
+ * Issue 120 SG6b-1 (S3-1): for a registered Singapore company, the items sold
  * this session with no GST code (`sgUncoded`) are named in the same
  * warning, after them, with the way out; nothing is said during the sale.
  */
@@ -119,7 +119,7 @@ const counted = computed(() =>
 const cashOutAccount = ref('');
 const cashOutAmount = ref('');
 const preview = ref<ClosePreview | null>(null);
-/** #120 SG6b-1: the items sold with no GST code (Singapore only). */
+/** Issue 120 SG6b-1: the items sold with no GST code (Singapore only). */
 const sgUncoded = computed(() => preview.value?.sgUncoded ?? []);
 const warnings = computed(() => preview.value?.warnings ?? []);
 const checking = ref(false);

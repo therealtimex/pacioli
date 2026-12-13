@@ -8,7 +8,7 @@
  * it never claims to be a tax or VAT invoice; in Vietnam the VAT invoice
  * follows separately (`vatInvoiceFollows`). Printing is ReceiptPrint.vue.
  *
- * #120 SG6b-1: a GST-registered Singapore company's receipt (`sg`) adds the
+ * Issue 120 SG6b-1: a GST-registered Singapore company's receipt (`sg`) adds the
  * UEN and the GST registration number under the company, marks each line
  * of a mixed sale (small and grey), names the GST row by rate (with its
  * base on a mixed sale) and says "Price Payable includes GST" under the
@@ -33,18 +33,26 @@ const company = computed(
   () => r.value.company?.name || session.company?.name || ''
 );
 /**
- * The session's words before and after its number, so the number alone
- * is kept whole (`whitespace-nowrap`) inside the receipt's wrap-anywhere.
+ * The session's words in parts, its number one of them, so the number
+ * alone is kept whole (`whitespace-nowrap`) inside the receipt's
+ * wrap-anywhere; the words read as before.
  */
-const sessionWords = computed(() => {
+const sessionParts = computed(() => {
   const mark = '\u0001';
   const words = r.value.till
     ? t('till.receipt.session', { session: mark, till: r.value.till })
     : t('till.receipt.sessionOnly', { session: mark });
-  const at = words.indexOf(mark);
-  return at < 0
-    ? [words, '']
-    : [words.slice(0, at), words.slice(at + mark.length)];
+  return words
+    .split(mark)
+    .flatMap((text, i) =>
+      i === 0
+        ? [{ text, number: false }]
+        : [
+            { text: r.value.session, number: true },
+            { text, number: false },
+          ]
+    )
+    .filter((part) => part.text);
 });
 </script>
 
@@ -79,11 +87,14 @@ const sessionWords = computed(() => {
         {{ t('till.receipt.number', { number: r.number }) }}
       </p>
       <p class="text-xs text-text-muted tnum">
-        {{ when(r.at) }} · {{ sessionWords[0]
-        }}<span class="whitespace-nowrap" data-test="till-receipt-session">{{
-          r.session
-        }}</span
-        >{{ sessionWords[1] }}
+        {{ when(r.at) }} ·
+        <span
+          v-for="(part, i) in sessionParts"
+          :key="i"
+          :class="{ 'whitespace-nowrap': part.number }"
+          :data-test="part.number ? 'till-receipt-session' : undefined"
+          >{{ part.text }}</span
+        >
       </p>
       <p class="text-xs">
         {{ t('till.receipt.customer', { customer: r.customer }) }}

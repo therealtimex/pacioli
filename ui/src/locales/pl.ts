@@ -4549,7 +4549,7 @@ export default language({
     'till.receipt.sessionOnly': 'zmiana {session}',
     'till.receipt.coupon': 'Kupon {code}',
     'till.close.warnings': 'Sprawdź przed zamknięciem:',
-    // #120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
     // the till close’s items sold with no GST code (IRAS’s terms stay
     // English).
     'till.receipt.gstRegNo': 'GST Reg. No.: {number}',

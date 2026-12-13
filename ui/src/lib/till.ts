@@ -381,13 +381,13 @@ export interface Receipt {
   vatInvoiceFollows: boolean;
   status?: 'draft' | 'submitted';
   /**
-   * #120 SG6b-1: a GST-registered Singapore company's receipt only
+   * Issue 120 SG6b-1: a GST-registered Singapore company's receipt only
    * (agent-tools/print/sgReceipt.ts); absent from every other receipt.
    */
   sg?: SgReceipt;
 }
 
-/** #120 SG6b-1: a line's kind of supply, by its code; `none`: no code. */
+/** Issue 120 SG6b-1: a line's kind of supply, by its code; `none`: no code. */
 export type SgReceiptKind =
   | 'standard'
   | 'zero'
@@ -395,7 +395,7 @@ export type SgReceiptKind =
   | 'outOfScope'
   | 'none';
 
-/** #120 SG6b-1: the receipt's Singapore part, as the server gives it. */
+/** Issue 120 SG6b-1: the receipt's Singapore part, as the server gives it. */
 export interface SgReceipt {
   gstRegistrationNumber: string;
   uen: string | null;
@@ -450,7 +450,7 @@ export interface ClosePreview {
   /** Expected cash below zero, said in the server's words. */
   warnings?: string[];
   /**
-   * #120 SG6b-1 (S3-1): a registered Singapore company only: the items
+   * Issue 120 SG6b-1 (S3-1): a registered Singapore company only: the items
    * sold this session with no GST code, each with its number of sales.
    */
   sgUncoded?: { item: string; sales: number }[];
@@ -509,7 +509,7 @@ export function unitLabel(unit: string | null | undefined): string {
   return unit === DEFAULT_UNIT ? t('till.unit.Unit') : unit ?? '';
 }
 
-/** #120 SG6b-1: a receipt line's GST mark, in the viewer's words. */
+/** Issue 120 SG6b-1: a receipt line's GST mark, in the viewer's words. */
 export function sgMark(line: SgReceipt['lines'][number]): string {
   switch (line.kind) {
     case 'standard':
