@@ -1940,7 +1940,7 @@ export default language({
     'gstF5.invoiceNowData.reason.blockedInputTax':
       'podatek naliczony bez prawa do odliczenia',
     'gstF5.invoiceNowData.reason.importPermit': 'pozwolenie importowe',
-    'gstF5.invoiceNowData.reason.other': 'inne',
+    'gstF5.invoiceNowData.reason.unknown': 'inne',
     'gstF5.invoiceNowData.notChecked': 'Niesprawdzone: {parts}.',
     'gstF5.invoiceNowData.drafts.one': '{count} szkic',
     'gstF5.invoiceNowData.drafts.few': '{count} szkice',

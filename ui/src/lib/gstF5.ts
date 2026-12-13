@@ -691,4 +691,4 @@ const REASON_KEYS: Record<string, string> = {
   IMPORT_PERMIT: 'importPermit',
 };
 export const invoiceNowReasonKey = (reason: string) =>
-  `gstF5.invoiceNowData.reason.${REASON_KEYS[reason] ?? 'other'}`;
+  `gstF5.invoiceNowData.reason.${REASON_KEYS[reason] ?? 'unknown'}`;

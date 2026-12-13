@@ -1788,7 +1788,7 @@ export default language({
     'gstF5.invoiceNowData.reason.blockedInputTax':
       'thuế đầu vào không được khấu trừ',
     'gstF5.invoiceNowData.reason.importPermit': 'giấy phép nhập khẩu',
-    'gstF5.invoiceNowData.reason.other': 'lý do khác',
+    'gstF5.invoiceNowData.reason.unknown': 'lý do khác',
     'gstF5.invoiceNowData.notChecked': 'Chưa kiểm tra: {parts}.',
     'gstF5.invoiceNowData.drafts.other': '{count} bản nháp',
     'gstF5.invoiceNowData.cancelled.other': '{count} đã hủy',

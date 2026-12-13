@@ -2270,7 +2270,7 @@ export default language({
       'supplier not registered for GST',
     'gstF5.invoiceNowData.reason.blockedInputTax': 'blocked input tax',
     'gstF5.invoiceNowData.reason.importPermit': 'import permit',
-    'gstF5.invoiceNowData.reason.other': 'other',
+    'gstF5.invoiceNowData.reason.unknown': 'other',
     'gstF5.invoiceNowData.notChecked': 'Not checked: {parts}.',
     'gstF5.invoiceNowData.drafts.one': '{count} draft',
     'gstF5.invoiceNowData.drafts.other': '{count} drafts',

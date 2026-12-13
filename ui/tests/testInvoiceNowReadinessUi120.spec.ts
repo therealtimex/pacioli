@@ -1226,7 +1226,7 @@ test('issue 120 InvoiceNow 11: the words in vi and pl, owner and viewer; every n
       k.startsWith('gstF5.invoiceNowData.') ||
       k.startsWith('gstF5.invoiceNow.status.')
   );
-  // A plural family: en has its .one (reason.other is a reason, not a form).
+  // A plural family: en has its .one.
   const family = (k: string) => {
     const fam = k.replace(/\.(zero|one|two|few|many|other)$/, '');
     return fam !== k && `${fam}.one` in en() ? fam : k;
