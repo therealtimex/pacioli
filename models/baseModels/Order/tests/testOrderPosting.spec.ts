@@ -10,7 +10,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { contentHashOf, postingContent } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { Order } from '../Order';
 import { closeOrder, confirmOrder } from '../orderActions';
 import { draftInvoiceFromOrder } from '../orderDocuments';
@@ -161,7 +161,7 @@ test('at posting: past the order line, refused; a closed order, refused; its ret
     /is closed; only a confirmed order is fulfilled/,
     'a closed order: refused'
   );
-  const note = (await (await inv(a)).getReturnDoc())!;
+  const note = withReturnReason((await (await inv(a)).getReturnDoc())!);
   await note.sync();
   t.equal(
     await outcome(() => note.submit()),

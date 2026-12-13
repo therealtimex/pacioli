@@ -628,6 +628,7 @@ test('set_shipping_bill refusals, on the field', async (t) => {
 test('get_gstr1 csv: exp and cdnur (UR Type); get_gst_register export columns', async (t) => {
   // A credit note on A.
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice: N.A,
     date: '2026-06-20',

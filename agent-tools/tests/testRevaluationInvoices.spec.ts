@@ -317,6 +317,7 @@ test('guards after the revaluation', async (t) => {
     'the same date again: nothing changes'
   );
   const note = await refused('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'PurchaseInvoice',
     invoice: docs.pi,
     date: '2027-01-05',

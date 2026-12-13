@@ -2152,6 +2152,33 @@ test('ui #26: the charts take the views’ own figures', async (t) => {
         ),
       `expenses hatched, not told apart by colour alone; every mark (${marks.length}) has its figure as a tooltip`
     );
+    // G3 S8 (audit finding 1): a month with a loss is drawn in red (the
+    // danger colour), below the line; its figure stays in the table.
+    const netFig = home.byTest('chart-net')[0];
+    const netBars = netFig
+      ? allNodes(netFig).filter((n) => n.props['data-test'] === 'chart-bar')
+      : [];
+    const netRows = netFig
+      ? allNodes(netFig).filter(
+          (n) => n.tag === 'tr' && n.parent?.tag === 'tbody'
+        )
+      : [];
+    const netWant = profitMonths(pl26).net.map((v) => Number(v) < 0);
+    t.deepEqual(
+      [
+        netBars.map((b) => Boolean(b.props['data-loss'])),
+        netBars.map((b) =>
+          String(b.props.class ?? '')
+            .split(/\s+/)
+            .includes('chart-fill-loss')
+        ),
+        netRows.length,
+      ],
+      [netWant, netWant, netWant.length],
+      `net profit: the ${
+        netWant.filter(Boolean).length
+      } months with a loss drawn in the danger colour, the others in the chart's; every month in the table`
+    );
   } finally {
     home.unmount();
   }
@@ -21481,6 +21508,7 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   // 7. A return on the line (verifier-2 r56 note 1): 1 of the 2 billed is
   // credited and posted. Billed is net; what came back is said apart.
   const cn = await agentTool('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: key('r54-cn'),
     invoiceType: 'SalesInvoice',
     invoice: inv1,
@@ -33123,6 +33151,7 @@ test('ui r124 (#69 D1): the invoice page on the suite’s server: payments and c
     // draft payment of 20.00 waiting for its approval.
     const cn = (
       await agentTool('create_draft_credit_note', {
+        returnReason: 'Goods returned (test)',
         idempotencyKey: key('r124-cn'),
         invoiceType: 'SalesInvoice',
         invoice: inv,

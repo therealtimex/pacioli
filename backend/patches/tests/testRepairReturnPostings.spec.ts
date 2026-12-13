@@ -15,6 +15,7 @@ import {
   planReturnRepair,
   planReturnRepairOnConnection,
 } from 'models/posting/returnRepair';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { registerPostingGate } from 'models/posting/gate';
 import { postingContentHash } from 'models/posting/postingContent';
 import { stockValueTie } from 'models/inventory/stockReads';
@@ -32,6 +33,7 @@ import {
 import {
   allowAllPostingGateForTests,
   getTestSetupWizardOptions,
+  withReturnReason,
 } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { Doc } from 'fyo/model/doc';
@@ -113,7 +115,19 @@ async function buildFresh() {
   fyo.store.appVersion = '0.37.0';
   registerPostingGate(fyo, allowAllPostingGateForTests);
   await setupInstance(':memory:', LEGACY_COMPANY, fyo);
-  await buildLegacyReturns(fyo);
+  // The fixture's invoices were posted before #122 (tax on the lines before
+  // an invoice discount): the fresh build posts them the same way, so the
+  // comparison is about the returns' repair, not the tax base.
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const was = proto.taxBaseWay;
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await was.call(this) : 'old';
+  };
+  try {
+    await buildLegacyReturns(fyo);
+  } finally {
+    proto.taxBaseWay = was;
+  }
   return fyo;
 }
 
@@ -738,7 +752,7 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     doc: Doc & { getReturnDoc(): Promise<Doc> },
     day: string
   ) => {
-    const ret = await doc.getReturnDoc();
+    const ret = withReturnReason(await doc.getReturnDoc());
     ret.date = parseCalendarDate(day);
     await ret.sync();
     await ret.submit();
@@ -762,7 +776,7 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
 
   let over = '';
   try {
-    const draft = await prec.getReturnDoc();
+    const draft = withReturnReason(await prec.getReturnDoc());
     draft.date = parseCalendarDate('2026-06-17');
     await (draft.items as Doc[])[0].set('quantity', -3);
     await draft.sync();
@@ -878,7 +892,7 @@ test('repair: a repaired note that still posts to Round Off is recorded', async 
   }) as Doc & { getReturnDoc(): Promise<Doc> };
   await si.sync();
   await si.submit();
-  const note = await si.getReturnDoc();
+  const note = withReturnReason(await si.getReturnDoc());
   note.date = parseCalendarDate('2026-06-16');
   await note.sync();
   await note.submit();

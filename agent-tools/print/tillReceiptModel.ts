@@ -25,8 +25,8 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { companyTimeZone } from 'models/companyTimeZone';
-import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { loadDoc } from '../helpers';
@@ -99,11 +99,15 @@ export async function tillReceiptModel(
 
   // Taxes: the stored rows, added.
   const taxTotal = pm.taxes.reduce((t, x) => t + units(x.amount), ZERO);
-  const discount = (
-    doc as Doc & { getTotalDiscount(): { abs(): unknown } }
-  ).getTotalDiscount();
+  // #122: a discount after tax and the points carry their own tax, which
+  // the tax rows leave out, so both are shown as posted, less that tax: the
+  // parts add up to the total (zero carve on an invoice posted before #122).
+  const sale = doc as Invoice;
+  await sale.loadTaxBase();
+  const discount = sale.getCarvedTotalDiscount();
 
-  // Loyalty: the points redeemed, at the program's conversion factor.
+  // Loyalty: the points redeemed, at the program's conversion factor, less
+  // the tax they carry (#122).
   let loyaltyRedeemed: ReceiptModel['loyaltyRedeemed'] = null;
   const points = Number(doc.loyaltyPoints ?? 0);
   if (
@@ -112,11 +116,7 @@ export async function tillReceiptModel(
     points > 0 &&
     doc.loyaltyProgram
   ) {
-    const amount = await getAddedLPWithGrandTotal(
-      fyo,
-      doc.loyaltyProgram as string,
-      points
-    );
+    const amount = await sale.getPostedLoyaltyValue();
     loyaltyRedeemed = {
       points: String(points),
       amount: norm(moneyToString(amount)),

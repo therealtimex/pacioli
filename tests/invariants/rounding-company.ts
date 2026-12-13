@@ -165,6 +165,8 @@ async function main() {
       // getReturnDoc stamps "now"; pin it for TZ comparisons. Assigned, not
       // set(): set('date') re-prices every line from the item master.
       ret.date = date;
+      // task rsn: a new credit or debit note states its reason.
+      ret.returnReason = 'Goods returned (synthetic run)';
       if (partials && chance(0.5)) {
         // a partial return: half of each line (or drop the line)
         for (const row of ret.items as any[]) await row.set('quantity', chance(0.3) ? 0 : Number(row.quantity) / 2);

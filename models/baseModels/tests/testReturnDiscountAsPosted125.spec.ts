@@ -12,7 +12,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-03-10');
@@ -87,7 +87,7 @@ async function invoice(
 }
 
 async function credit(inv: Invoice, quantity?: number) {
-  const note = (await inv.getReturnDoc())!;
+  const note = (withReturnReason(await inv.getReturnDoc()))!;
   if (quantity !== undefined) {
     await note.items![0].set('quantity', -quantity);
   }
@@ -204,16 +204,17 @@ test('#125: a discount-after-tax invoice, returned after switching off', async (
   await setDiscounting(true);
   const sale = await invoice(SI, { tax: 'SR', discountAfterTax: true });
   const income = sale.items![0].account!;
-  // 1,000 + 90 tax = 1,090, less 10% = 981.
+  // 1,000 + 90 tax = 1,090, less 10% = 981. #122: the 109 carries 9 of
+  // tax: GST 81 on 900, Dr Discounts 100.
   t.equal(sale.grandTotal!.float, 981, 'the sale: 1,090 less 109 = 981');
-  t.equal((await ledger(sale.name!)).Discounts, 109, 'Dr Discounts 109');
+  t.equal((await ledger(sale.name!)).Discounts, 100, 'Dr Discounts 100');
   await setDiscounting(false);
   const note = await credit(sale);
   const l = await ledger(note.name!);
   t.deepEqual(
     l,
-    { [income]: 1000, 'Tax A': 90, Discounts: -109, Debtors: -981 },
-    'the note reverses the discount after tax'
+    { [income]: 1000, 'Tax A': 81, Discounts: -100, Debtors: -981 },
+    'the note reverses the discount after tax, as posted'
   );
   t.equal(await outstanding(SI, sale.name!), 0, 'the sale owes 0');
 });
@@ -285,7 +286,7 @@ test('#125: a note posted before the fix keeps its amounts and cancels', async (
   const income = sale.items![0].account!;
   await setDiscounting(false);
   // Posted as before #125: the setting (off) decides, not the sale.
-  const note = (await sale.getReturnDoc())!;
+  const note = (withReturnReason(await sale.getReturnDoc()))!;
   note.loadPostedDiscounting = async () => {
     note._postedDiscounting = undefined;
   };

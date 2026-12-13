@@ -597,6 +597,12 @@ async function main() {
       invoiceType: doc.schemaName,
       invoice: doc.name,
       date,
+      // task rsn: a note states why it is given (it prints on the note).
+      returnReason: doc.schemaName === 'PurchaseInvoice'
+        ? 'Goods sent back to the supplier (synthetic)'
+        : lines
+          ? 'Part of the goods returned by the customer (synthetic)'
+          : 'The whole order returned by the customer (synthetic)',
       ...(lines ? { lines } : {}),
     });
     const note = draft.result;

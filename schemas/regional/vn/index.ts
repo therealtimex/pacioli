@@ -6,6 +6,7 @@ import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
 import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
+import VndRate from './VndRate.json';
 
 /**
  * Pacioli (Spike 04): e-invoice references (ký hiệu, số, ngày hóa đơn).
@@ -18,6 +19,8 @@ import SalesInvoice from './SalesInvoice.json';
  * journal entry, and the year's filings (AnnualFiling, a whole schema only
  * a Vietnamese company has).
  * #113 C3: a cooperative's indivisible assets and where they came from.
+ * #128 (task v128): a document's VND rate (VndRate), for the Vietnamese
+ * returns of a company keeping its books in another currency.
  */
 export default [
   Invoice,
@@ -27,4 +30,5 @@ export default [
   JournalEntry,
   AnnualFiling,
   FixedAsset,
+  VndRate,
 ] as SchemaStub[];

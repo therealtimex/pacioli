@@ -61,21 +61,16 @@
  *
  * Discounts: IRAS counts a supply at its discounted price ("at net
  * discounted price if discount is given"; Boxes 1 and 6 deduct "Discounts
- * and rebates"). A line discount before tax is already off the line's
- * base. But the core computes GST before an invoice-level discount, and on
- * the undiscounted line when the discount is after tax (models/, not
- * changed here). So such an invoice's boxes include the undiscounted
- * amount: each is named in `issues` (INVOICE_DISCOUNT_GST: document, date,
- * party, the discount), for the accountant to adjust. The boxes aren't
- * adjusted.
- *
- * Loyalty points (the lead, 12-12): a sale that redeems them is charged GST
- * on its full lines. If a business's own points, redeemed on its own
- * supplies, count as a discount, IRAS would want GST on the price after
- * the points; that reading isn't confirmed. Each such sale is named in
- * `issues` (INVOICE_LOYALTY_GST: document, date, party, the points and
- * their value as posted), for the accountant to confirm and adjust Boxes 1
- * and 6 if so. Nothing is adjusted or refused.
+ * and rebates"). Since #122 the core takes every discount, before or after
+ * tax, off the lines' GST base, so the boxes are at the discounted price.
+ * An invoice posted before #122 (read back from its stored rows,
+ * Invoice.storedTaxBaseWay) had GST on the undiscounted amount: it is named
+ * in `issues` (INVOICE_DISCOUNT_GST: document, date, party, the discount),
+ * for the accountant to adjust. Redeemed points stay a way of paying in
+ * Singapore until plan-120 Q10 is answered (lead's L-1, amended): GST is on
+ * the full lines, so every sale redeeming points is named
+ * (INVOICE_LOYALTY_GST: the points and their value as posted). The boxes
+ * aren't adjusted.
  *
  * The tie: Box 6 is checked against the GST on SR lines, and Box 7 against
  * the GST on TX lines, as the invoices computed it. Every document whose
@@ -400,8 +395,11 @@ export async function scanLines(
           gst = gst.add(taxItem.taxAmount);
       }
     } else {
-      base = (item.amount as Money | undefined) ?? fyo.pesa(0);
-      if (invoice.isReturn && base.isPositive()) base = base.neg();
+      // #122: less its share of the invoice's discounts, as a taxed line's.
+      base = invoice.lineTaxBase(
+        item as Parameters<Invoice['lineTaxBase']>[0],
+        invoice.taxBaseState.lines[i]
+      );
     }
     out.push({
       line: i + 1,
@@ -553,10 +551,17 @@ async function invoiceParts(
   }
 
   // The core takes a line discount before tax off the line's base (in
-  // fullAmount above); an invoice-level discount, or any discount after
-  // tax, it doesn't (Invoice.getTaxItems).
+  // fullAmount above). Since #122 it takes every discount and redeemed
+  // points off too: only an invoice posted before that (its stored rows
+  // say so, Invoice.storedTaxBaseWay) has GST on more than the discounted
+  // price, and is named as an issue.
+  const taxBase = await invoice.loadTaxBase();
+  const oldWay = taxBase.way === 'old';
+  const pointsPaid = taxBase.lines.every((l) => l.loyaltyExTax.isZero());
   const afterTax = Boolean(invoice.discountAfterTax);
-  const outside = afterTax
+  const outside = !oldWay
+    ? fyo.pesa(0)
+    : afterTax
     ? invoice.getTotalDiscount()
     : invoice.getInvoiceDiscountAmount();
   const off = abs(roundHalfAwayFromZero(fromMoney(outside.mul(rate)), 2));
@@ -569,7 +574,10 @@ async function invoiceParts(
     parts: list,
     discount:
       off === ZERO ? null : { amount: invoice.isReturn ? -off : off, afterTax },
-    loyalty: await loyaltyOf(fyo, schemaName, invoice),
+    // Points that took nothing off the lines' bases (posted before #122,
+    // or a Singapore sale since: they stay payment until plan-120 Q10)
+    // still have GST on them, and are named (INVOICE_LOYALTY_GST).
+    loyalty: pointsPaid ? await loyaltyOf(fyo, schemaName, invoice) : null,
   };
 }
 

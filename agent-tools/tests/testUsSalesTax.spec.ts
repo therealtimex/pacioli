@@ -296,6 +296,7 @@ test('the sales of June and July, a credit note and a payment of tax', async (t)
   );
   D.C1 = (
     await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType: 'SalesInvoice',
       invoice: D.S1,
       date: '2026-07-20',
@@ -685,6 +686,7 @@ test('the exemption is kept on the invoice: no cascade, out of the hash', async 
   // A credit note takes its invoice's copy, not the customer's flag now.
   D.C2 = (
     await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType: 'SalesInvoice',
       invoice: D.S4,
       date: '2026-08-12',

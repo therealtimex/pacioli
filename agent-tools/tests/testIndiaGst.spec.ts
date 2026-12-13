@@ -25,6 +25,7 @@ import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { gstinCheckCharacter } from 'models/regionalModels/in/gstin';
 import { hsnCodeOf } from 'reports/in/gstRegister';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
@@ -126,6 +127,7 @@ const note = async (
 ) =>
   (
     await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType,
       invoice,
       date,
@@ -1235,7 +1237,8 @@ test('verifier-2 r18: the taxable value is what the tax was charged on', async (
   ).find((a) => a.name === 'Sales Expenses')?.name;
   t.ok(expense, 'the India chart has Sales Expenses');
 
-  // Loyalty points redeemed: a settlement after tax.
+  // Loyalty points redeemed: #122, they come off the value taxed (the
+  // 100 carries 15.25 of IGST), and the customer still owes 1,080.
   await write('create_loyalty_program', {
     name: 'Gst Points',
     fromDate: '2026-01-01',
@@ -1265,8 +1268,8 @@ test('verifier-2 r18: the taxable value is what the tax was charged on', async (
   ).name as string;
   await post([{ schemaName: 'SalesInvoice', name: redeem }]);
 
-  // An invoice-level discount (not after tax): the core still taxes the
-  // lines in full.
+  // An invoice-level discount (not after tax): #122, spread over the lines
+  // by amount (100 and 50), each taxed on what is left.
   await write('update_accounting_settings', {
     enableDiscounting: true,
     discountAccount: expense,
@@ -1297,24 +1300,24 @@ test('verifier-2 r18: the taxable value is what the tax was charged on', async (
       ]);
   t.deepEqual(
     pick(redeem),
-    [[18, '1000.00', '180.00', '0.00', '0.00', '-100.00', '1080.00']],
-    'points redeemed: value 1,000 (taxed), IGST 180, -100 apart; 1,080 owed'
+    [[18, '915.25', '164.75', '0.00', '0.00', '0.00', '1080.00']],
+    'points redeemed (#122): value 1,000 − 84.75, IGST 164.75; 1,080 owed'
   );
   t.deepEqual(
     pick(disc),
     [
-      [18, '1000.00', '0.00', '90.00', '90.00', '-150.00', '1590.00'],
-      [12, '500.00', '0.00', '30.00', '30.00', '0.00', '1590.00'],
+      [18, '900.00', '0.00', '81.00', '81.00', '0.00', '1566.00'],
+      [12, '450.00', '0.00', '27.00', '27.00', '0.00', '1566.00'],
     ],
-    'an invoice-level discount: each rate at the value taxed, -150 apart'
+    'an invoice-level discount (#122): each rate at its value less its share'
   );
   t.deepEqual(
     reg.issues
       .filter((i: Any) => i.code === 'AFTER_TAX_REDUCTION')
       .map((i: Any) => i.invoice)
       .sort(),
-    [redeem, disc].sort(),
-    'both named in issues'
+    [],
+    'neither named in issues: nothing is settled after tax'
   );
   // verifier-2 r19 note 2: the register's total carries the adjustments.
   const rowsAdjustment = reg.rows.reduce(
@@ -1323,8 +1326,8 @@ test('verifier-2 r18: the taxable value is what the tax was charged on', async (
   );
   t.deepEqual(
     [reg.total.afterTaxAdjustment, Math.round(rowsAdjustment * 100) / 100],
-    ['-250.00', -250],
-    "the total's after-tax adjustment: -250.00, the rows' sum"
+    ['0.00', 0],
+    "the total's after-tax adjustment: 0.00, the rows' sum"
   );
 
   // Every taxable row, July to October: its tax is its rate × its value.
@@ -1375,17 +1378,97 @@ test('verifier-2 r18: the taxable value is what the tax was charged on', async (
       .map((r: Any) => [r.invoice, r.rate, r.taxableValue])
       .sort((a: Any, b: Any) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1)),
     [
-      [redeem, 18, '1000.00'],
-      [disc, 12, '500.00'],
-      [disc, 18, '1000.00'],
+      [redeem, 18, '915.25'],
+      [disc, 12, '450.00'],
+      [disc, 18, '900.00'],
     ].sort((a: Any, b: Any) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1)),
     'GSTR-1 B2B: the values taxed'
   );
   const g3 = await read('get_statutory_form', { form: 'IN-GSTR-3B', ...OCT });
   t.equal(
     g3.lines.find((l: Any) => l.code === '3.1.a.tv').amounts.current,
-    '2500.00',
-    'GSTR-3B 3.1(a): 2,500, the values taxed'
+    '2265.25',
+    'GSTR-3B 3.1(a): 2,265.25, the values taxed'
+  );
+  await write('update_accounting_settings', { enableDiscounting: false });
+});
+
+/**
+ * As a company file posted before #122: the points and an invoice-level
+ * discount left the tax base alone (Invoice.taxBaseWay 'old') while `fn`
+ * posts.
+ */
+async function postedBefore122<T>(fn: () => Promise<T>): Promise<T> {
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const was = proto.taxBaseWay;
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await was.call(this) : 'old';
+  };
+  try {
+    return await fn();
+  } finally {
+    proto.taxBaseWay = was;
+  }
+}
+
+test('b122: invoices posted before #122 keep their after-tax adjustment, named in issues', async (t) => {
+  const DEC = { fromDate: '2026-12-01', toDate: '2026-12-31' };
+  await write('update_accounting_settings', { enableDiscounting: true });
+  const { redeem, disc } = await postedBefore122(async () => {
+    const redeem = (
+      await write('create_draft_sales_invoice', {
+        party: 'Gst Buyer Mumbai',
+        date: '2026-12-03',
+        items: [
+          { item: 'Gst Widget', quantity: 1, rate: '1000.00', tax: 'IGST-18' },
+        ],
+        redeemLoyaltyPoints: 100,
+      })
+    ).name as string;
+    await post([{ schemaName: 'SalesInvoice', name: redeem }]);
+    const disc = await sale('Gst Buyer Local', '2026-12-04', [
+      ['Gst Widget', 1, '1000.00', 'GST-18'],
+      ['Gst Paper', 1, '500.00', 'GST-12'],
+    ]);
+    const doc = await fyo.doc.getDoc('SalesInvoice', disc);
+    await doc.set('setDiscountAmount', true);
+    await doc.set('discountAfterTax', false);
+    await doc.set('discountAmount', fyo.pesa('150.00'));
+    await doc.sync();
+    await post([{ schemaName: 'SalesInvoice', name: disc }]);
+    return { redeem, disc };
+  });
+
+  const reg = await read('get_gst_register', { kind: 'sales', ...DEC });
+  const pick = (invoice: string) =>
+    reg.rows
+      .filter((r: Any) => r.invoice === invoice)
+      .map((r: Any) => [r.rate, r.taxableValue, r.afterTaxAdjustment]);
+  t.deepEqual(
+    pick(redeem),
+    [[18, '1000.00', '-100.00']],
+    'points, posted the old way: value 1,000 (as taxed), -100 apart'
+  );
+  t.deepEqual(
+    pick(disc),
+    [
+      [18, '1000.00', '-150.00'],
+      [12, '500.00', '0.00'],
+    ],
+    'an invoice-level discount, posted the old way: -150 apart'
+  );
+  t.deepEqual(
+    reg.issues
+      .filter((i: Any) => i.code === 'AFTER_TAX_REDUCTION')
+      .map((i: Any) => i.invoice)
+      .sort(),
+    [redeem, disc].sort(),
+    'both named in issues'
+  );
+  t.equal(
+    reg.total.afterTaxAdjustment,
+    '-250.00',
+    "the total's after-tax adjustment: -250.00"
   );
   await write('update_accounting_settings', { enableDiscounting: false });
 });

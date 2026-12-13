@@ -901,6 +901,22 @@ function sgTotals(
   return rows;
 }
 
+/**
+ * task rsn (Product/UX PRODUCTUX-1 S3-1): where a fact's lines go. One line
+ * is right-aligned like every fact. A fact that wraps (a note's reason) is a
+ * block in the facts column: each line starts at the column's left edge
+ * (`right - half`), so a sentence reads from one place; it stays under the
+ * invoice it explains.
+ */
+export function factLinePlaces(
+  parts: string[],
+  right: number,
+  half: number
+): { text: string; x: number; right: boolean }[] {
+  if (parts.length <= 1) return parts.map((text) => ({ text, x: right, right: true }));
+  return parts.map((text) => ({ text, x: right - half, right: false }));
+}
+
 function draw(
   m: PrintModel,
   pdf: PDFDocument,
@@ -931,8 +947,9 @@ function draw(
   l.text(t.titles[m.title] ?? m.title, MARGIN, { size: 18, bold: true });
   l.text(m.name, right, { size: 12, bold: true, right: true });
   l.y -= 16;
-  // A null label: the value alone (SG6's "Credits …").
-  const facts: [string | null, string | null][] = [
+  // A null label: the value alone (SG6's "Credits …"). task rsn: 'wrap'
+  // for the owner's own text (a note's reason).
+  const facts: [string | null, string | null, 'wrap'?][] = [
     [t.date, m.date],
     // #45: under the date, only when the invoice has one.
     [t.due, m.dueDate ?? null],
@@ -969,6 +986,8 @@ function draw(
           }),
         ]
       : [t.returns, m.returnAgainst],
+    // task rsn: a note's reason, right under the invoice it returns.
+    [t.reason, m.returnReason ?? null, 'wrap'],
     [t.vatSeries, m.vatInvoice?.series ?? null],
     [t.vatNumber, m.vatInvoice?.number ?? null],
     [t.vatDate, m.vatInvoice?.date ?? null],
@@ -979,13 +998,16 @@ function draw(
         : null,
     ],
   ];
-  for (const [label, value] of facts) {
+  for (const [label, value, wrap] of facts) {
     if (!value) continue;
-    l.text(label === null ? value : `${label}: ${value}`, right, {
-      right: true,
-      color: GREY,
-    });
-    l.y -= 11;
+    const line = label === null ? value : `${label}: ${value}`;
+    // task rsn: a note's reason is the owner's text, maybe long or on
+    // several lines. Other facts are short and print on one line, as before.
+    const parts = wrap ? l.wrap(line, 9, half) : [line];
+    for (const at of factLinePlaces(parts, right, half)) {
+      l.text(at.text, at.x, { right: at.right, color: GREY });
+      l.y -= 11;
+    }
   }
   l.y -= 10;
 

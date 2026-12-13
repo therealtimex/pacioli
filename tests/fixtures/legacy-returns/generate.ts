@@ -175,6 +175,11 @@ export async function buildLegacyReturns(fyo: Fyo) {
   ) => {
     const ret = (await inv.getReturnDoc()) as Invoice;
     ret.date = DATE;
+    // task rsn: today's core refuses a new note without a reason (buildFresh
+    // runs this on the current tree); 6624e829's models have no such field
+    // and ignore it, so the committed fixture is unchanged.
+    (ret as unknown as Record<string, unknown>).returnReason =
+      'Goods returned (test)';
     if (quantities) {
       for (const row of ret.items ?? []) {
         await row.set('quantity', -quantities[row.item as string]);

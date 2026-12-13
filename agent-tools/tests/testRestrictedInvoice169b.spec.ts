@@ -26,7 +26,7 @@ import { postingContent } from 'models/posting/postingContent';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
@@ -598,6 +598,7 @@ test('loyalty: points redeemed on an invoice with a restricted line are refused;
 
 const creditNote = (inv: string, quantity: number, date: string) =>
   write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice: inv,
     date,
@@ -643,6 +644,7 @@ test('(c) a partial return taking more than is left after a release: refused at 
   await postJournals([rel]);
   t.equal((await restriction(GALA)).left, '100.00');
   const e = await refusedTool('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice: galaGift,
     date: '2026-04-25',
@@ -860,6 +862,7 @@ test("the lead's 300 / 100-left split: a 300 return refused with the way out; fo
     ).journalEntry.name as string,
   ]);
   const e = await refusedTool('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice: g,
     date: '2026-07-10',
@@ -874,7 +877,7 @@ test("the lead's 300 / 100-left split: a 300 return refused with the way out; fo
     e.message
   );
   // The way out: 1 × 100 naming it, 2 × 100 on a line without one.
-  const note = (await ((await getDoc(SI, g)) as Any).getReturnDoc()) as Any;
+  const note = withReturnReason(await ((await getDoc(SI, g)) as Any).getReturnDoc()) as Any;
   await note.set('date', '2026-07-10');
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.append('items', {
@@ -917,6 +920,7 @@ test('r169d (core-dev S4, Product/UX words): a credit note with nothing left say
     ).journalEntry.name as string,
   ]);
   const e = await refusedTool('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice: g,
     date: '2026-08-10',

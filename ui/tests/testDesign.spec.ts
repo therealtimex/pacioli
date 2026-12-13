@@ -601,7 +601,6 @@ const PENDING: Record<string, string> = {
   'SignedPosting.vue': 'A2–A3 (review and decide)',
   'TokenWhere.vue': 'A2–A3 (review and decide)',
   'OrderConfirmCard.vue': 'A4 (payment, cancel, order)',
-  'DocumentContent.vue': 'D1 (#69 document)',
   'DocumentLine.vue': 'D1 (#69 document)',
   'SettlesList.vue': 'D1 (#69 document)',
   'StockLinksCard.vue': 'D1 (#69 document)',
@@ -617,7 +616,6 @@ const PENDING: Record<string, string> = {
   // #72 R1: its error words come from lib/useApi, which brings the API
   // client into the gallery's build (check.cjs); due once that moves.
   'CsvButton.vue': 'statements follow-up (errors through useApi)',
-  'ChartSvg.vue': 'R2 (#72 statements)',
   'HomeCharts.vue': 'R2 (#72 statements)',
   'FormTieAlert.vue': 'R2 (#72 statements)',
   'Gstr1Tables.vue': 'R2 (#72 statements)',

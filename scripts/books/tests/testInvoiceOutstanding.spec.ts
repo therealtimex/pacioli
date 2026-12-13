@@ -15,7 +15,7 @@ import os from 'os';
 import path from 'path';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { correctOutstanding, outstandingProblems } from '../invoiceOutstanding';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,7 +73,7 @@ test('a company file: a part-paid invoice, a returned one, a right one', async (
   await pay.sync();
   await pay.submit();
   const returned = await invoice();
-  const note = await returned.getReturnDoc();
+  const note = withReturnReason(await returned.getReturnDoc());
   await note.sync();
   await note.submit();
   const right = await invoice();
@@ -87,7 +87,7 @@ test('a company file: a part-paid invoice, a returned one, a right one', async (
   const refundedIn = async (amount?: number) => {
     const inv = await invoice();
     await payInFull(inv);
-    const credit = await inv.getReturnDoc();
+    const credit = withReturnReason(await inv.getReturnDoc());
     await credit.sync();
     await credit.submit();
     const refund = (await credit.getPayment()) as Any;
