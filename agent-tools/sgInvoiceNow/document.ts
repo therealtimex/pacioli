@@ -16,8 +16,10 @@
  *   (printModel.ts printedAddress).
  * - Strict (`strict: true`), the mapper's: never a live value where a
  *   posted snapshot is missing. A document posted without an address
- *   snapshot gets the check's address lack, fixed (3b plan §5.3, the one
- *   deliberate difference). The F5's per-document parts and line scan are
+ *   snapshot gets the check's lack for an address not recorded at posting
+ *   (COMPANY_ADDRESS_NOT_RECORDED, PARTY_ADDRESS_NOT_RECORDED: the check's
+ *   `addressAsPosted`), fixed (3b plan §5.3, the one deliberate
+ *   difference). The F5's per-document parts and line scan are
  *   read in strict mode only: readiness never maps, and they cost reads
  *   readiness doesn't need.
  *
@@ -501,11 +503,13 @@ async function loadOne(
       ...context.identity,
       address: companyAddress,
       addressFixed: strict || fixed,
+      ...(strict ? { addressAsPosted: true as const } : {}),
     },
     party: {
       name: partyName,
       address: partyAddress,
       addressFixed: strict || fixed,
+      ...(strict ? { addressAsPosted: true as const } : {}),
       gstRegistrationNumber: partyGst,
       legalIdentity,
     },

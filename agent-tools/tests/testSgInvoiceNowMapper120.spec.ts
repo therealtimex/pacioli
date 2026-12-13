@@ -11,8 +11,9 @@
  *    check_invoicenow_readiness had before 3b-1 (copied below as it was at
  *    42beb7de) on every posted document of the company, and a pinned one.
  * 2. Strict mode: a document posted without an address snapshot gets the
- *    fixed address lacks in strict mode and today's address in readiness
- *    mode; the legal identity is the stored snapshot in both.
+ *    lacks of an address not recorded at posting, fixed, in their own
+ *    words, in strict mode, and today's address in readiness mode; the
+ *    legal identity is the stored snapshot in both.
  * 3. L5: a credit note without a reason gets "Credit note for SINV-…",
  *    derived; one with a reason keeps it, signed; the wording is
  *    readiness.ts's invoiceNowDerivedReason.
@@ -1085,17 +1086,31 @@ test('2. strict mode: no address snapshot is a fixed lack, never today’s addre
     [null, null],
     'the mapper input has none either'
   );
-  const lacks = checkInvoiceNowDocument(check).lacks.map((l) => [
-    l.code,
-    l.fixed,
-  ]);
+  const strictLacks = checkInvoiceNowDocument(check).lacks;
   t.deepEqual(
-    lacks,
+    strictLacks.map((l) => [l.code, l.fixed]),
     [
-      ['COMPANY_NO_ADDRESS', true],
-      ['PARTY_NO_ADDRESS', true],
+      ['COMPANY_ADDRESS_NOT_RECORDED', true],
+      ['PARTY_ADDRESS_NOT_RECORDED', true],
     ],
-    'the fixed address lacks'
+    'the lacks of an address not recorded at posting, fixed (S3-1)'
+  );
+  t.deepEqual(
+    strictLacks.map((l) => l.text),
+    [
+      'The address of the company wasn’t recorded with this document when it was posted, and the InvoiceNow file never uses today’s address. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve. The new document records the address as it is then: add it with set_company_contact first if it’s missing.',
+      `The address of the customer ${NO_ADDRESS} wasn’t recorded with this document when it was posted, and the InvoiceNow file never uses today’s address. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve. The new document records the address as it is then: add it with set_party_contact first if it’s missing.`,
+    ],
+    'in their own words, never “keeps the address it was posted with”'
+  );
+  t.deepEqual(
+    [check.company.addressAsPosted, check.party.addressAsPosted],
+    [true, true],
+    'strict: read as posted'
+  );
+  t.notOk(
+    'addressAsPosted' in ready.company || 'addressAsPosted' in ready.party,
+    'readiness: never'
   );
   t.deepEqual(
     file.refusals.map((r) => r.code),
@@ -1104,7 +1119,7 @@ test('2. strict mode: no address snapshot is a fixed lack, never today’s addre
   );
   t.deepEqual(
     file.refusals[0].lacks?.map((l) => l.code),
-    ['COMPANY_NO_ADDRESS', 'PARTY_NO_ADDRESS'],
+    ['COMPANY_ADDRESS_NOT_RECORDED', 'PARTY_ADDRESS_NOT_RECORDED'],
     'which it carries'
   );
   t.deepEqual(
