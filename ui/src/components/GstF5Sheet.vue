@@ -19,6 +19,15 @@
  *   hover only) and linked to its entry, and the settlements left out;
  * - the lines with no GST code, each with its invoice and its way out;
  * - the other issues, in the page's words.
+ * Issue 120 SG9a part 2 (Product/UX on the F5 page ask and the InvoiceNow
+ * note): with the state alerts, a line counting the issues under "To look
+ * at", its button scrolling to their heading and focusing it (S3-2); then,
+ * with a GST registration number, the InvoiceNow note (not printed), the
+ * muted-boxes note and the table. Box 9 in whole dollars, the books' cents
+ * under it; Box 17 "Yes · {value}" with the books line under it, or "No"
+ * (the view's answer, S4-1). The tie's header names the codes compared. The
+ * customer-accounting issues say a fact and a why, never the "no box
+ * changes" fallback (S3-1).
  * The sheet computes no figure: every one is the view's, formatted only.
  * On paper (the page's Print) the preview sentence and the period head it,
  * and the issues and the controls are left off. The uncoded lines print
@@ -47,6 +56,7 @@ import {
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import Notice from './ui/Notice.vue';
 
 const props = defineProps<{ ret: GstF5Return }>();
 
@@ -69,6 +79,13 @@ const dates = computed(() =>
 
 /** The figure to type, as the view gives it: whole dollars, or cents. */
 function figure(b: GstF5Box): string {
+  // Issue 120 SG9a part 2: Box 17 is the view's answer, with its value.
+  if (b.box === 17 && b.fromBooks && b.answer)
+    return b.answer === 'yes' && b.toEnter !== null
+      ? t('gstF5.box17.yesValue', {
+          value: formatAmount(b.toEnter, 0, session.lang),
+        })
+      : t('gstF5.box17.no');
   if (!b.fromBooks || b.toEnter === null) return t('gstF5.notFromBooks');
   if (WHOLE_DOLLAR_BOXES.includes(b.box))
     return formatAmount(b.toEnter, 0, session.lang);
@@ -107,6 +124,9 @@ const boxList = (boxes: unknown) =>
 const issues = computed(() =>
   props.ret.issues.filter((i) => !LINE_ISSUES.includes(i.code))
 );
+/** Issue 120 SG9a part 2: the tie's codes compared, "SR, SRLVG". */
+const tieCodes = (a: GstF5Return['tie'][number]) =>
+  (a.codes?.length ? a.codes : [a.code]).join(', ');
 /** The document an issue is about, linked; null for one about the books. */
 function docOf(i: GstF5Issue) {
   return typeof i.schemaName === 'string' && typeof i.name === 'string'
@@ -129,6 +149,13 @@ function whyAndBoxes(i: GstF5Issue, why: string): string[] {
     ? [t(why), t('gstF5.issue.boxes', { boxes: boxList(boxes) })]
     : [t('gstF5.issue.noBox')];
 }
+/** The boxes an issue names, as a line; none when it names none. */
+function boxesLine(i: GstF5Issue): string[] {
+  const boxes = Array.isArray(i.boxes) ? i.boxes : [];
+  return boxes.length
+    ? [t('gstF5.issue.boxes', { boxes: boxList(boxes) })]
+    : [];
+}
 /** An issue in the page's words (the view's, if new to the page). */
 function issueWords(i: GstF5Issue): string {
   const s = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -149,6 +176,20 @@ function issueWords(i: GstF5Issue): string {
         ...whyAndBoxes(i, 'gstF5.issue.loyaltyWhy'),
       ].join(' ');
     }
+    // Issue 120 SG9a part 2 (S3-1): a fact and a why; a boxes line only
+    // when the view names boxes, never the "no box changes" fallback.
+    case 'SRCA_S_CUSTOMER_NOT_REGISTERED':
+      return [
+        t('gstF5.issue.caNotRegistered', { party: s(i.party) }),
+        t('gstF5.issue.caNotRegisteredWhy'),
+        ...boxesLine(i),
+      ].join(' ');
+    case 'SRCA_S_NOT_OVER_THRESHOLD':
+      return [
+        t('gstF5.issue.caThreshold', { value: money(s(i.value)) }),
+        t('gstF5.issue.caThresholdWhy'),
+        ...boxesLine(i),
+      ].join(' ');
     case 'GST_LEDGER_DIFFERS':
       return t('gstF5.issue.ledgerDiffers');
     case 'BOX_13_NEGATIVE':
@@ -172,6 +213,17 @@ async function toUncoded() {
     .getElementById('gst-f5-uncoded')
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#gst-f5-uncoded');
+}
+/**
+ * Issue 120 SG9a part 2 (S3-2): the issues' state line, its jump to "To
+ * look at": the heading, focused, as toUncoded.
+ */
+async function toIssues() {
+  if (typeof document === 'undefined') return;
+  document
+    .getElementById('gst-f5-issues-title')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#gst-f5-issues-title');
 }
 const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
 /**
@@ -231,6 +283,36 @@ function wayOut(l: GstF5UncodedLine): string {
       >
         {{ t('gstF5.state.seeLines') }}
       </button></Alert
+    >
+    <!-- Issue 120 SG9a part 2 (S3-2): the things to look at, counted; not
+         on paper, as the list it points to. -->
+    <Alert
+      v-if="state !== 'notRegistered' && issues.length"
+      tone="warn"
+      class="gst-f5-no-print"
+      data-test="gst-f5-issues-warning"
+      >{{ tn('gstF5.state.issues', issues.length) }}
+      <button
+        type="button"
+        class="link gst-f5-no-print"
+        data-test="gst-f5-to-issues"
+        @click="toIssues"
+      >
+        {{ tn('gstF5.state.seeIssues', issues.length) }}
+      </button></Alert
+    >
+
+    <!-- Issue 120 SG9a part 2: InvoiceNow, only with a GST number; every
+         period, owner and viewer alike; not printed, no link. -->
+    <Notice
+      v-if="ret.registered"
+      level="note"
+      class="gst-f5-no-print"
+      data-test="gst-f5-invoice-now"
+      ><span class="block font-semibold" data-test="gst-f5-invoice-now-title">{{
+        t('gstF5.invoiceNow.title')
+      }}</span
+      ><span class="block">{{ t('gstF5.invoiceNow.body') }}</span></Notice
     >
 
     <template v-if="state !== 'notRegistered'">
@@ -326,7 +408,7 @@ function wayOut(l: GstF5UncodedLine): string {
                 >
                   <span class="block">{{ a.account }}</span>
                   <span class="block">{{
-                    t('gstF5.tie.boxCode', { box: a.box, code: a.code })
+                    t('gstF5.tie.boxCode', { box: a.box, code: tieCodes(a) })
                   }}</span>
                 </th>
               </tr>
@@ -483,7 +565,9 @@ function wayOut(l: GstF5UncodedLine): string {
         class="gst-f5-no-print space-y-1"
         data-test="gst-f5-issues"
       >
-        <h2 class="text-lg font-semibold">{{ t('gstF5.issuesTitle') }}</h2>
+        <h2 id="gst-f5-issues-title" class="text-lg font-semibold">
+          {{ t('gstF5.issuesTitle') }}
+        </h2>
         <ul class="list-disc space-y-2 pl-5 text-sm">
           <li
             v-for="(i, n) in issues"

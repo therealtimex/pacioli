@@ -371,9 +371,14 @@ test('2026-Q2: each box in whole dollars, the cents dropped and the exact amount
       8: '46.84',
       9: '0',
       13: '1883',
-      17: 'no',
+      17: null,
     },
-    'the figures to enter: 300.50 is 300 and 1883.83 is 1883 (not rounded); Box 4 is 983 + 500 + 300; the draft’s SR 777 in none; no ME (Box 9 0) and no SRLVG (Box 17 no)'
+    'the figures to enter: 300.50 is 300 and 1883.83 is 1883 (not rounded); Box 4 is 983 + 500 + 300; the draft’s SR 777 in none; no ME (Box 9 0) and no SRLVG (Box 17 no, no value)'
+  );
+  t.equal(
+    r.boxes.find((b: Any) => b.box === 17).answer,
+    'no',
+    'Box 17: no SRLVG line, "no"'
   );
   t.deepEqual(
     exacts(r),
@@ -1022,7 +1027,8 @@ test('2027-03, SG9a: SRLVG, SRCA-S and ME posted, and a credit note on an SRCA-S
   });
   names.caBig = big.name!;
   t.equal(big.grandTotal?.float.toFixed(2), '12000.00', 'SRCA-S: no GST charged');
-  // To a customer with no GST registration number, 8,000: both.
+  // To a customer with no GST registration number, 8,000: both would
+  // apply; only "not registered" is raised (SG9a part 2, S4-3).
   names.caSmall = (
     await invoice('sales', '2027-03-05', [[8000, 'SRCA-S']])
   ).name!;
@@ -1067,14 +1073,19 @@ test('2027-03, SG9a: Box 1 has SRLVG and SRCA-S, Box 6 SRLVG’s GST and not SRC
       8: '31.50',
       9: '5000',
       13: '28350',
-      17: 'yes',
+      17: '100',
     },
-    'Box 1: SRLVG 100 + SR 250 + SRCA-S 12,000 + 8,000 + 10,000 − 2,000; Box 6: SRLVG 9.00 + SR 22.50, nothing for SRCA-S; Boxes 5 and 9: ME 5,000.50 in whole dollars; Box 17 yes'
+    'Box 1: SRLVG 100 + SR 250 + SRCA-S 12,000 + 8,000 + 10,000 − 2,000; Box 6: SRLVG 9.00 + SR 22.50, nothing for SRCA-S; Boxes 5 and 9: ME 5,000.50 in whole dollars; Box 17 SRLVG’s 100'
   );
   t.deepEqual(
-    [exacts(r)[5], exacts(r)[9], exacts(r)[17]],
-    ['5000.50', '5000.50', null],
-    'Boxes 5 and 9 to the cent beside; Box 17 has no amount'
+    [
+      exacts(r)[5],
+      exacts(r)[9],
+      exacts(r)[17],
+      r.boxes.find((b: Any) => b.box === 17).answer,
+    ],
+    ['5000.50', '5000.50', '100.00', 'yes'],
+    'Boxes 5 and 9 to the cent beside; Box 17 yes, with the SRLVG value to the cent (SG9a part 2, S29 6.17.1)'
   );
   const row = (c: Any) => `${c.code} ${c.box} ${c.invoices} ${c.base} ${c.gst}`;
   t.deepEqual(
@@ -1095,7 +1106,7 @@ test('2027-03, SG9a: Box 1 has SRLVG and SRCA-S, Box 6 SRLVG’s GST and not SRC
       true,
       'ME lines: the value of goods imported with GST suspended (the Major Exporter Scheme or another approved scheme), excluding GST',
       true,
-      'SRLVG lines: "yes" when a posted SRLVG line falls in the period, else "no"',
+      'SRLVG lines: answer "yes" when a posted SRLVG line falls in the period, else "no"; with yes, their value excluding GST, credit notes negative',
     ],
     'Boxes 9 and 17 from the books, their sources saying so'
   );
@@ -1134,19 +1145,20 @@ test('2027-03, SG9a: the two customer-accounting warnings, never refusals; neith
     pick('SRCA_S_NOT_OVER_THRESHOLD'),
     [
       [
-        names.caSmall,
-        'Sample Customer Pte. Ltd.',
-        '8000.00',
-        `${names.caSmall}'s customer-accounting lines come to 8000.00 before GST, which is S$10,000 or less. IRAS applies customer accounting above S$10,000, unless the supplier and customer have agreed in writing to apply it regardless. Check the code with the owner or their accountant.`,
-      ],
-      [
         names.caEdge,
         CA_CUSTOMER,
         '10000.00',
         `${names.caEdge}'s customer-accounting lines come to 10000.00 before GST, which is S$10,000 or less. IRAS applies customer accounting above S$10,000, unless the supplier and customer have agreed in writing to apply it regardless. Check the code with the owner or their accountant.`,
       ],
     ],
-    'S$10,000 or less: the 8,000 sale, and exactly 10,000 (its SR line not counted)'
+    'S$10,000 or less: exactly 10,000 (its SR line not counted); the 8,000 sale, to an unregistered customer, has only the other issue (S4-3)'
+  );
+  t.deepEqual(
+    (r.issues as Any[])
+      .filter((i) => i.name === names.caSmall)
+      .map((i) => i.code),
+    ['SRCA_S_CUSTOMER_NOT_REGISTERED'],
+    'SG9a part 2, S4-3: one invoice with both: only SRCA_S_CUSTOMER_NOT_REGISTERED'
   );
   const named = (r.issues as Any[])
     .filter((i) => i.code.startsWith('SRCA_S_'))
@@ -1156,13 +1168,84 @@ test('2027-03, SG9a: the two customer-accounting warnings, never refusals; neith
     'neither for the registered customer’s 12,000 sale, nor for its credit note'
   );
   t.deepEqual(
-    issuesOf(r, 'SRCA_S_NOT_OVER_THRESHOLD').map((i: Any) => [i.schemaName, i.date]),
+    (r.issues as Any[])
+      .filter((i) => i.code.startsWith('SRCA_S_'))
+      .map((i: Any) => [i.schemaName, i.date]),
     [
       ['SalesInvoice', '2027-03-05'],
       ['SalesInvoice', '2027-03-06'],
     ],
     'each names its document and date, for the page’s link'
   );
+  t.end();
+});
+
+test('2027-04 and 2027-05, SG9a part 2: an SRLVG sale in April, its credit note alone in May: Box 17 yes in both, May’s value negative', async (t) => {
+  const sale = await invoice('sales', '2027-04-07', [[300.75, 'SRLVG']]);
+  const note = withReturnReason(await sale.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2027-05-11'));
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  const row = (r: Any) => {
+    const b = r.boxes.find((x: Any) => x.box === 17);
+    return [b.answer, b.toEnter, b.exact];
+  };
+  t.deepEqual(
+    row(await f5({ period: '2027-04' })),
+    ['yes', '300', '300.75'],
+    'April: yes, 300 to enter (cents dropped), 300.75 in the books'
+  );
+  t.deepEqual(
+    row(await f5({ period: '2027-05' })),
+    ['yes', '-300', '-300.75'],
+    'May, the credit note alone: still yes, with a negative value (S4-1: an SRLVG line in the period)'
+  );
+  t.end();
+});
+
+test('2027-06, SG9a part 2 (the SG9a verdict’s S4-2): a discounted ME purchase’s issue names Boxes 5 and 9, not 7 or 8', async (t) => {
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  const me = (
+    await savedBeforeSg4b(() =>
+      invoice('purchase', '2027-06-08', [[1000, 'ME']], {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(50),
+        discountAfterTax: false,
+      })
+    )
+  ).name!;
+  const r = await f5({ period: '2027-06' });
+  t.deepEqual(
+    issuesOf(r, 'INVOICE_DISCOUNT_GST')
+      .filter((i: Any) => i.name === me)
+      .map((i: Any) => i.boxes),
+    [[5, 9]],
+    'Box 5 and Box 9 (ME), no GST box'
+  );
+  t.end();
+});
+
+test('SG9a part 2: the InvoiceNow line in the answer only when a GST registration number is stored', async (t) => {
+  const registered = await f5({ period: '2026-Q2' });
+  t.equal(
+    registered.invoiceNow,
+    "InvoiceNow: a company that registered for GST voluntarily on or after 1 April 2026 (a newly incorporated company: on or after 1 November 2025) must send its invoice data to IRAS through an InvoiceNow-Ready Solution from its registration date. Pacioli doesn't send invoice data, so tell the owner. Other GST-registered businesses join from 1 April 2028 or later, by size (IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5).",
+    'registered: the line, for the agent to tell the owner'
+  );
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  try {
+    await settings.setAndSync({ gstRegistrationNumber: ' ' } as DocValueMap);
+    t.notOk(
+      'invoiceNow' in (await f5({ period: '2026-Q2' })),
+      'no GST registration number: no line'
+    );
+  } finally {
+    await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  }
   t.end();
 });
 
@@ -1419,9 +1502,9 @@ test('a Singapore company on the standard chart: zeros, and an issue naming each
         8: '0.00',
         9: '0',
         13: '0',
-        17: 'no',
+        17: null,
       },
-      `${standard}: every box 0, Box 17 no`
+      `${standard}: every box 0, Box 17 no (no value)`
     );
     t.deepEqual(
       issuesOf(r, 'GST_ACCOUNT_MISSING').map((i: Any) => [i.account, i.box]),

@@ -2,8 +2,9 @@
  * issue 120 SG7: synthetic GST F5 returns in the view's shape (agent-tools
  * get_gst_f5_return), for the gallery and ui/tests. Figures in Singapore
  * dollars, the boxes' figures as the tool gives them (whole dollars, the
- * cents dropped, for Boxes 1 to 5 and 13; cents for 6 to 8); the names are
- * made up (shared rule 9).
+ * cents dropped, for Boxes 1 to 5, 9, 13 and 17; cents for 6 to 8); the
+ * names are made up (shared rule 9). Issue 120 SG9a part 2: Box 9 and Box
+ * 17 (its answer) from the books, the tie's codes.
  */
 import type { GstF5Box, GstF5Issue, GstF5Return } from '../../src/lib/gstF5';
 
@@ -36,15 +37,29 @@ export const GST_F5_BOX_LABELS: Record<number, string> = {
 };
 
 /** The boxes Pacioli fills from the books. */
-export const GST_F5_FROM_BOOKS = [1, 2, 3, 4, 5, 6, 7, 8, 13];
+export const GST_F5_FROM_BOOKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 17];
 
-/** The 21 rows, the figures given for the boxes from the books. */
+/**
+ * The 21 rows, the figures given for the boxes from the books; Box 9 0
+ * unless given; Box 17 its answer (no unless given, with no value).
+ */
 function boxes(
-  figures: Record<number, [toEnter: string, exact: string]>
+  figures: Record<number, [toEnter: string, exact: string]>,
+  box17: ['yes', string, string] | ['no'] = ['no']
 ): GstF5Box[] {
   return Array.from({ length: 21 }, (_, i) => {
     const box = i + 1;
-    const f = figures[box];
+    const f = figures[box] ?? (box === 9 ? ['0', '0.00'] : undefined);
+    if (box === 17)
+      return {
+        box,
+        label: GST_F5_BOX_LABELS[box],
+        answer: box17[0],
+        toEnter: box17[0] === 'yes' ? box17[1] : null,
+        exact: box17[0] === 'yes' ? box17[2] : null,
+        fromBooks: true,
+        source: 'SRLVG lines (sample)',
+      };
     return f
       ? {
           box,
@@ -120,6 +135,7 @@ export const GST_F5_QUARTER: GstF5Return = {
       account: 'GST-Output',
       box: 6,
       code: 'SR',
+      codes: ['SR', 'SRLVG'],
       books: '1111.11',
       fromLines: '1098.77',
       difference: '12.34',
@@ -137,6 +153,7 @@ export const GST_F5_QUARTER: GstF5Return = {
       account: 'GST-Input',
       box: 7,
       code: 'TX',
+      codes: ['TX'],
       books: '450.20',
       fromLines: '450.20',
       difference: '0.00',
@@ -296,6 +313,51 @@ export const GST_F5_ISSUES: GstF5Return = {
     {
       code: 'SOMETHING_NEW',
       message: 'A new issue the page doesn’t know yet (sample).',
+    },
+  ],
+};
+
+/**
+ * Issue 120 SG9a part 2: a quarter with an ME purchase (Box 9), SRLVG sales
+ * (Box 17 yes, its value), and the two customer-accounting issues: one
+ * invoice to a customer with no GST number (where both would apply, only
+ * that one), one of S$10,000 or less.
+ */
+export const GST_F5_SG9A: GstF5Return = {
+  ...GST_F5_CLAIMABLE,
+  period: { fromDate: '2026-08-01', toDate: '2026-10-31', ended: true },
+  boxes: boxes(
+    {
+      1: ['21433', '21433.33'],
+      2: ['0', '0.00'],
+      3: ['0', '0.00'],
+      4: ['21433', '21433.33'],
+      5: ['10002', '10002.72'],
+      6: ['129.06', '129.06'],
+      7: ['450.20', '450.20'],
+      8: ['-321.14', '-321.14'],
+      9: ['5000', '5000.50'],
+      13: ['21433', '21433.33'],
+    },
+    ['yes', '100', '100.75']
+  ),
+  issues: [
+    {
+      code: 'SRCA_S_CUSTOMER_NOT_REGISTERED',
+      message: 'SINV-2026-0061 is coded SRCA-S, but its customer has no GST number (sample).',
+      schemaName: 'SalesInvoice',
+      name: 'SINV-2026-0061',
+      date: '2026-09-04',
+      party: 'Sample Phone Retail Pte. Ltd.',
+    },
+    {
+      code: 'SRCA_S_NOT_OVER_THRESHOLD',
+      message: 'SINV-2026-0064’s customer-accounting lines come to 8000.00 before GST (sample).',
+      schemaName: 'SalesInvoice',
+      name: 'SINV-2026-0064',
+      date: '2026-09-18',
+      party: 'Sample Gadget Wholesale Pte. Ltd.',
+      value: '8000.00',
     },
   ],
 };

@@ -28,7 +28,6 @@ import { steady } from '../lib/period';
 import { usePageTitle } from '../lib/usePageTitle';
 import { pack } from '../locales';
 import {
-  asPageShows,
   boxLabel,
   financialYearOf,
   financialYears,
@@ -124,8 +123,7 @@ const view = useLoad<Answer>(async () => {
       'gst-f5',
       { fromDate: period.value.from, toDate: period.value.to }
     );
-    // Issue 120 SG9a: Boxes 9 and 17 as before, until their words come.
-    return { ret: asPageShows(out.gstF5Return) };
+    return { ret: out.gstF5Return };
   } catch (err) {
     // The return's own refusals are said in words, not as an error.
     const refused = gstF5RefusalKey(err);
@@ -159,6 +157,8 @@ function csv(): Promise<string | undefined> {
     labelOf: (b) => boxLabel(b, session.lang, t),
     // Box 8's direction, the sheet's words (Product/UX S4-5 on SG7).
     box8Direction: t(`gstF5.box8.${r.box8Direction}`),
+    // Issue 120 SG9a part 2: Box 17's answer in its label (Product/UX S4-2).
+    box17Answer: { yes: t('gstF5.box17.yes'), no: t('gstF5.box17.no') },
   }));
 }
 /** The browser's print, of the return only (GstF5Sheet's print sheet). */
