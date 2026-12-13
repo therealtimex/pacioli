@@ -33,7 +33,8 @@
  *    rounding case needs the residue.
  * 7. Elements, read back with a minimal reader: the endpoints, C5UID and
  *    NA, the BillingReference, CreditedQuantity, the unit codes, the XSD
- *    order; the customer-accounting statement, a pure function no file
+ *    order; no DueDate on a CreditNote, even given one; the TaxTotal of
+ *    two codes with GST; the customer-accounting statement, a pure function no file
  *    reaches (L16).
  * 8. The SBDH around a real file: DOCUMENT_UUID = cbc:UUID; a credit
  *    note's BillingReference doesn't confuse it; a UBL with two own UUIDs
@@ -1680,6 +1681,24 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     ],
     ['NA', 'NA', 'NA', '7 Sample Street', 'NA', 'SG'],
     'an individual: NA for the endpoint, the name and the UEN, and for the missing postal code (A7)'
+  );
+
+  // S3-4: UBL 2.1's CreditNote has no cbc:DueDate. Pacioli refuses a due
+  // date on a return (Invoice.validateDueDate), so only a document saved
+  // before that rule could carry one: the credit note's input, given one.
+  const noteInput = (await strict(n.note)).file;
+  t.equal(noteInput.dueDate, null, 'the credit note as posted: no due date');
+  const dated = invoiceNowSalesFile(
+    { ...noteInput, dueDate: '2026-05-20' },
+    await pinnedFor(noteInput)
+  );
+  t.notOk(
+    dated.xml.includes('DueDate'),
+    'given one, the CreditNote still has no DueDate'
+  );
+  t.ok(
+    dated.xml.equals((await mapped(n.note)).xml),
+    'its bytes the same as without'
   );
 
   // S3-3: two codes that both charge GST. The TaxTotal is the sum of the
