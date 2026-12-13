@@ -77,6 +77,9 @@ type Any = any;
 const TOOL = 'check_invoicenow_readiness';
 const GST_NO = 'M91234567X';
 const UEN = '202612345K';
+const PEPPOL_ID = '0195:SGUEN202612345K';
+const PARTY_UEN = '202698765B';
+const DOC_UUID = '00000000-0000-4000-8000-000000000120';
 const ITEM = 'Sample Consulting (synthetic)';
 const CUSTOMER = 'Sample Customer Pte. Ltd.';
 const NO_ADDRESS = 'Sample Walk-in (synthetic)';
@@ -101,9 +104,11 @@ function data(over: Partial<InvoiceNowDocument> = {}): InvoiceNowDocument {
     draft: false,
     currency: 'SGD',
     exchangeRate: 1,
+    documentUuid: DOC_UUID,
     company: {
       gstRegistrationNumber: GST_NO,
       uen: UEN,
+      peppolId: PEPPOL_ID,
       address: { ...ADDRESS },
       addressFixed: true,
     },
@@ -112,6 +117,10 @@ function data(over: Partial<InvoiceNowDocument> = {}): InvoiceNowDocument {
       address: { ...ADDRESS },
       addressFixed: true,
       gstRegistrationNumber: null,
+      legalIdentity: {
+        legalRegistrationNumber: PARTY_UEN,
+        isIndividual: false,
+      },
     },
     lines: [
       {
@@ -121,6 +130,8 @@ function data(over: Partial<InvoiceNowDocument> = {}): InvoiceNowDocument {
         code: 'SR',
         price: 100,
         quantity: 1,
+        unit: 'Unit',
+        unitCode: 'C62',
       },
     ],
     customerException: null,
@@ -140,6 +151,8 @@ const line = (
   code,
   price: 100,
   quantity: 1,
+  unit: 'Unit',
+  unitCode: 'C62',
   ...more,
 });
 
@@ -557,6 +570,18 @@ async function invoice(
 const contact = (party: string, address: Record<string, string>) =>
   write('set_party_contact', { party, address });
 
+/** In1c: a party's legal identity, by in2a's setter. */
+const identify = (
+  party: string,
+  legalRegistrationNumber: string | null,
+  isIndividual = false
+) =>
+  write('set_party_legal_identity', {
+    party,
+    legalRegistrationNumber,
+    isIndividual,
+  });
+
 /** Every row of every table, to show the tool writes nothing. */
 async function everything(): Promise<string> {
   const out: Record<string, unknown> = {};
@@ -619,6 +644,9 @@ test('setup: a Singapore company on its own chart, then refused outside Singapor
 
   const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await s.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  // In1c: the company's Peppol ID (in2a's setter), so only the in1c tests
+  // below see it missing.
+  await write('set_company_peppol_id', { peppolId: PEPPOL_ID });
   const backwards = await refusal({ from: '2026-06-30', to: '2026-04-01' });
   t.deepEqual(
     [backwards.code, backwards.details?.field],
@@ -630,6 +658,9 @@ test('setup: a Singapore company on its own chart, then refused outside Singapor
 
 test('setup: parties, an item, templates; two sales before the company has an address', async (t) => {
   await write('create_party', { name: CUSTOMER, role: 'Customer' });
+  // In1c: each party has its UEN before anything is posted, so only the
+  // in1c tests below see one missing.
+  await identify(CUSTOMER, PARTY_UEN);
   await contact(CUSTOMER, {
     addressLine1: '12 Sample Road',
     city: 'Singapore',
@@ -637,11 +668,13 @@ test('setup: parties, an item, templates; two sales before the company has an ad
     country: 'Singapore',
   });
   await write('create_party', { name: NO_ADDRESS, role: 'Customer' });
+  await identify(NO_ADDRESS, '202611111W');
   await write('create_party', {
     name: USD_CUSTOMER,
     role: 'Customer',
     currency: 'USD',
   });
+  await identify(USD_CUSTOMER, 'US-SAMPLE-0001');
   await contact(USD_CUSTOMER, {
     addressLine1: '1 Sample Avenue',
     city: 'Sample City',
@@ -653,6 +686,7 @@ test('setup: parties, an item, templates; two sales before the company has an ad
     role: 'Supplier',
     taxId: 'M81234567Y',
   });
+  await identify(SUPPLIER, '202622222X');
   await contact(SUPPLIER, {
     addressLine1: '3 Sample Lane',
     city: 'Singapore',
@@ -660,6 +694,7 @@ test('setup: parties, an item, templates; two sales before the company has an ad
     country: 'Singapore',
   });
   await write('create_party', { name: UNREGISTERED, role: 'Supplier' });
+  await identify(UNREGISTERED, '202633333Y');
   await contact(UNREGISTERED, {
     addressLine1: '4 Sample Lane',
     city: 'Singapore',
@@ -738,6 +773,7 @@ test('setup: the period’s sales and purchases', async (t) => {
     cashier: 'Sample Cashier',
     openingCount: [{ denomination: 50, count: 1 }],
   });
+  n.session = session.session;
   n.S8 = (
     await invoice('sales', NO_ADDRESS, '2026-04-15', [[1500, 'SR']], {
       tillSession: session.session,
@@ -915,13 +951,8 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
   t.deepEqual(r.notYetInPacioli, INVOICENOW_NOT_YET, 'the "not yet" block');
   t.deepEqual(
     r.notYetInPacioli.map((x: Any) => [x.code, x.slice]),
-    [
-      ['PARTY_UEN', '2'],
-      ['COMPANY_PEPPOL_ID', '3a'],
-      ['DOCUMENT_UUID', '3a'],
-      ['UNIT_CODES', '3a'],
-    ],
-    'each with its slice'
+    [['SUPPLIER_PEPPOL_ID', '3d']],
+    'in1c: the four in2a stores are checked now; only a supplier’s Peppol ID is left'
   );
   t.deepEqual(
     [r.invoiceNow, r.note],

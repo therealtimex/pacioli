@@ -29,10 +29,19 @@
  *   tax invoice is issued [9.7 fn 11], and data from a regular tax invoice
  *   goes per transaction [7.12]; print_document's default is the full Tax
  *   Invoice, and Pacioli doesn't record which paper was issued.
+ * - In1c, in2a's stored data (docs/invoicenow-stored-data.md): the party's
+ *   legal identity and the document UUID as stored on the document's row
+ *   (the snapshot parsed by in2a's parseLegalIdentity, never today's
+ *   party, and never a cached copy); the company's Peppol ID as stored
+ *   now; each line's unit (none: "Unit", the line's default) and that
+ *   unit's UN/ECE code as it is now, so set_company_peppol_id and
+ *   set_unit_unece_code clear their lacks at once.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { parseLegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
+import type { LegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -126,6 +135,43 @@ interface Row {
   party: string | null;
   submitted: boolean;
   cancelled: boolean;
+  documentUuid: string | null;
+  /** The stored snapshot (in2a), unparsed; null: none. */
+  legalSnapshot: unknown;
+}
+
+/**
+ * A posted document's legal identity from its stored snapshot, by in2a's
+ * parser: none stored is null (posted before in2a); one stored that the
+ * parser can't read records no identity, which only a correction mends,
+ * since the owner's confirmation takes documents with no snapshot only.
+ */
+function storedIdentity(snapshot: unknown): LegalIdentity | null {
+  if (snapshot === null || snapshot === undefined || snapshot === '')
+    return null;
+  return (
+    parseLegalIdentity(snapshot) ?? {
+      legalRegistrationNumber: null,
+      isIndividual: false,
+    }
+  );
+}
+
+/** The units' UN/ECE codes by name, as they are now (UOM.uneceCode). */
+async function unitCodes(fyo: Fyo): Promise<Map<string, string | null>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.UOM, {
+    fields: ['name', 'uneceCode'],
+  })) as { name: string; uneceCode?: unknown }[];
+  return new Map(rows.map((r) => [r.name, str(r.uneceCode)]));
+}
+
+/** The company's Peppol ID as stored now (in2a's set_company_peppol_id). */
+async function companyPeppolId(fyo: Fyo): Promise<string | null> {
+  const values = await fyo.db.getSingleValues({
+    parent: 'AccountingSettings',
+    fieldname: 'peppolId',
+  });
+  return str(values[0]?.value);
 }
 
 /** The side's documents dated in the period, by date then name. */
@@ -137,13 +183,23 @@ async function rowsOf(
 ): Promise<Row[]> {
   return (
     (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'date', 'party', 'submitted', 'cancelled'],
+      fields: [
+        'name',
+        'date',
+        'party',
+        'submitted',
+        'cancelled',
+        'documentUuid',
+        'partyLegalRegistrationSnapshot',
+      ],
     })) as {
       name: string;
       date: unknown;
       party?: string | null;
       submitted: unknown;
       cancelled: unknown;
+      documentUuid?: unknown;
+      partyLegalRegistrationSnapshot?: unknown;
     }[]
   )
     .map((r) => ({
@@ -152,6 +208,8 @@ async function rowsOf(
       party: str(r.party),
       submitted: Boolean(r.submitted),
       cancelled: Boolean(r.cancelled),
+      documentUuid: str(r.documentUuid),
+      legalSnapshot: r.partyLegalRegistrationSnapshot ?? null,
     }))
     .filter((r) => r.date >= from && r.date <= to)
     .sort((a, b) =>
@@ -164,11 +222,16 @@ async function documentData(
   fyo: Fyo,
   side: SgGstSide,
   schemaName: string,
-  name: string,
-  ids: { gstRegistrationNumber: string | null; uen: string | null },
-  company: ContactOut
+  row: Row,
+  ids: {
+    gstRegistrationNumber: string | null;
+    uen: string | null;
+    peppolId: string | null;
+  },
+  company: ContactOut,
+  units: Map<string, string | null>
 ): Promise<InvoiceNowDocument> {
-  const doc = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
+  const doc = (await fyo.doc.getDoc(schemaName, row.name)) as Invoice;
   const fixed = keepsIssuedAddresses(doc);
   const partyName = str(doc.party);
   let current: ContactOut | null = null;
@@ -194,24 +257,31 @@ async function documentData(
       doc.exchangeRate === undefined || doc.exchangeRate === null
         ? null
         : Number(doc.exchangeRate),
+    documentUuid: row.documentUuid,
     company: companyData,
     party: {
       name: partyName,
       address: postal(printedAddress(doc, 'party', current).address),
       addressFixed: fixed,
       gstRegistrationNumber: partyGst,
+      legalIdentity: storedIdentity(row.legalSnapshot),
     },
-    lines: ((doc.items ?? []) as Doc[]).map((item, i) => ({
-      line: i + 1,
-      item: str(item.item),
-      description: str(item.description),
-      code: str(item.tax),
-      price: (item.rate as Money | undefined)?.float ?? null,
-      quantity:
-        item.quantity === undefined || item.quantity === null
-          ? null
-          : Number(item.quantity),
-    })),
+    lines: ((doc.items ?? []) as Doc[]).map((item, i) => {
+      const unit = str(item.unit) ?? 'Unit';
+      return {
+        line: i + 1,
+        item: str(item.item),
+        description: str(item.description),
+        code: str(item.tax),
+        price: (item.rate as Money | undefined)?.float ?? null,
+        quantity:
+          item.quantity === undefined || item.quantity === null
+            ? null
+            : Number(item.quantity),
+        unit,
+        unitCode: units.get(unit) ?? null,
+      };
+    }),
     customerException,
   };
 }
@@ -253,8 +323,10 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
   const identity = {
     gstRegistrationNumber: ids.gstRegistrationNumber,
     uen: ids.uen,
+    peppolId: await companyPeppolId(fyo),
   };
   const company = await companyContact(fyo);
+  const units = await unitCodes(fyo);
 
   // The company as it stands now: its lacks are said once, not per document.
   const companyLacks = invoiceNowCompanyLacks({
@@ -289,9 +361,10 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
         fyo,
         side,
         schemaName,
-        row.name,
+        row,
         identity,
-        company
+        company,
+        units
       );
       const { scope, lacks } = checkInvoiceNowDocument(data);
       if (scope.kind === 'out') {
@@ -306,7 +379,8 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
       const own = lacks.filter((l) => l.level !== 'company' || l.fixed);
       // Sweep-3a2 (the slice 1 verifier's S4-1): it waits on the company
       // only for a lack of the company as it stands that it needs, the
-      // check's company lacks not fixed: the UEN, and the address only on a
+      // check's company lacks not fixed: the UEN and (in1c) the Peppol ID,
+      // which every in-scope document needs, and the address only on a
       // document posted without keeping the company's.
       const waits = lacks.some((l) => l.level === 'company' && !l.fixed);
       if (scope.kind === 'uncoded') uncoded++;
@@ -392,7 +466,7 @@ export const checkInvoiceNowReadinessTool: ReadTool = {
   name: NAME,
   kind: 'read',
   description:
-    'Singapore (issue 120, InvoiceNow slice 1): whether a GST-registered company’s posted invoices and purchases dated from..to (inclusive) have the data IRAS’s InvoiceNow requires, read-only. It checks the data only: it sends nothing to IRAS or an Access Point and builds no file. Scope, from IRAS’s e-Tax Guide on the GST InvoiceNow Requirement (3rd ed., 7 Dec 2026, 7.1 to 7.4): submitted, not-cancelled sales and purchase invoices and their credit and debit notes dated in the period (drafts and cancelled ones counted aside in counts.notCounted); in scope by a line’s IRAS code, sales SR, SRLVG, SRCA-S, ZR, ES33, ESN33 and purchases TX, TXCA, ZP, a document with one in-scope line in scope whole (7.4); out of scope OS, reverse charge (SRRC, TXRC-TS), EP, OP, NR, BL and ME (import permits, provisionally until the accountant confirms it); a document with no in-scope line and a line with no code or another template is "uncoded" (its scope can’t be known). Lacks (IRAS rejects data missing a mandatory element), each {code, level, text (English, with the way out), lines, fixed}: company COMPANY_NO_UEN and COMPANY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY; party (the customer on a sale, the supplier on a purchase) PARTY_NO_NAME, PARTY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY (the address the document was posted with, else the party’s now; fixed: posted with it, so a correction is the way out), SUPPLIER_NO_GST_NUMBER on purchases (set_party_gst_registration_number clears it at once); DOCUMENT_NO_EXCHANGE_RATE (a currency other than SGD); LINE_NO_GST_CODE, LINE_NOT_SG_GST_CODE, LINE_NO_ITEM_NAME, LINE_NEGATIVE_ON_INVOICE. The party’s lacks are skipped on till sales, as IRAS allows for point-of-sale sales (9.7), provisionally; every other sale is checked, however small (a simplified tax invoice is exempt only where one is issued, 9.7 footnote 11, and Pacioli doesn’t record whether one was). A credit note without a reason is not a lack. Answer: period {from, to}; ready (no company lacks, none with lacks, none uncoded); counts {documents, inScope, ready, withLacks (its own lacks), waitingOnCompany (none of its own, but the company lacks something this document needs: the UEN, or the address on a document that didn’t keep the company’s when posted), uncoded, outOfScope, outOfScopeByReason [{reason, codes, documents, text}] (a document with two reasons counts under each), notCounted {drafts, cancelled}}; companyLacks (the company as it stands now: said once, not per document); documents (with lacks of their own, or uncoded; by date; at most limit, default 50) [{schemaName, type, name, date, party, scope (in or uncoded), lacks}], documentsListed, documentsToList; customerDetailsNotChecked {till, why}; notYetInPacioli [{code, text, slice}] (the party’s UEN, slice 2; the company’s Peppol ID, the document UUID and unit codes, slice 3a: nothing the owner can fix); scope; invoiceNow (when the company must comply: tell the owner Pacioli doesn’t send invoice data); note. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (INVOICENOW_NOT_SINGAPORE), one with no GST registration number in Settings (INVOICENOW_NO_GST_NUMBER); to before from is VALIDATION_ERROR.',
+    'Singapore (issue 120, InvoiceNow slice 1): whether a GST-registered company’s posted invoices and purchases dated from..to (inclusive) have the data IRAS’s InvoiceNow requires, read-only. It checks the data only: it sends nothing to IRAS or an Access Point and builds no file. Scope, from IRAS’s e-Tax Guide on the GST InvoiceNow Requirement (3rd ed., 7 Dec 2026, 7.1 to 7.4): submitted, not-cancelled sales and purchase invoices and their credit and debit notes dated in the period (drafts and cancelled ones counted aside in counts.notCounted); in scope by a line’s IRAS code, sales SR, SRLVG, SRCA-S, ZR, ES33, ESN33 and purchases TX, TXCA, ZP, a document with one in-scope line in scope whole (7.4); out of scope OS, reverse charge (SRRC, TXRC-TS), EP, OP, NR, BL and ME (import permits, provisionally until the accountant confirms it); a document with no in-scope line and a line with no code or another template is "uncoded" (its scope can’t be known). Lacks (IRAS rejects data missing a mandatory element), each {code, level, text (English, with the way out), lines, fixed}: company COMPANY_NO_UEN, COMPANY_NO_PEPPOL_ID (set_company_peppol_id, its four-digit scheme first, such as 0195:) and COMPANY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY; party (the customer on a sale, the supplier on a purchase) PARTY_NO_NAME, PARTY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY (the address the document was posted with, else the party’s now; fixed: posted with it, so a correction is the way out), SUPPLIER_NO_GST_NUMBER on purchases (set_party_gst_registration_number clears it at once); the party’s UEN from the document’s stored legal identity, never the party now (an individual files NA and lacks nothing; an individual customer’s address isn’t asked for either): PARTY_NO_LEGAL_ID (posted with neither a number nor the individual mark; fixed: a correction), PARTY_LEGAL_ID_NOT_CONFIRMED (posted before Pacioli kept it: only the owner’s one-time confirmation of the original invoice’s identity clears it, not an agent, and it needs no correction); DOCUMENT_NO_EXCHANGE_RATE (a currency other than SGD); DOCUMENT_NO_UUID (a posted document without its UUID: a fault to report; fixed); LINE_NO_GST_CODE, LINE_NOT_SG_GST_CODE, LINE_NO_ITEM_NAME, LINE_NEGATIVE_ON_INVOICE, LINE_NO_UNIT_CODE (the line’s unit, Unit when none, has no UN/ECE code: set_unit_unece_code clears it at once). The party’s lacks are skipped on till sales, as IRAS allows for point-of-sale sales (9.7), provisionally; every other sale is checked, however small (a simplified tax invoice is exempt only where one is issued, 9.7 footnote 11, and Pacioli doesn’t record whether one was). A credit note without a reason is not a lack. Answer: period {from, to}; ready (no company lacks, none with lacks, none uncoded); counts {documents, inScope, ready, withLacks (its own lacks), waitingOnCompany (none of its own, but the company lacks something this document needs: the UEN or the Peppol ID, or the address on a document that didn’t keep the company’s when posted), uncoded, outOfScope, outOfScopeByReason [{reason, codes, documents, text}] (a document with two reasons counts under each), notCounted {drafts, cancelled}}; companyLacks (the company as it stands now: said once, not per document); documents (with lacks of their own, or uncoded; by date; at most limit, default 50) [{schemaName, type, name, date, party, scope (in or uncoded), lacks}], documentsListed, documentsToList; customerDetailsNotChecked {till, why}; notYetInPacioli [{code, text, slice}] (what Pacioli can’t hold yet, so nothing the owner can fix: a supplier’s Peppol ID, for a purchase received through Peppol); scope; invoiceNow (when the company must comply: tell the owner Pacioli doesn’t send invoice data); note. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (INVOICENOW_NOT_SINGAPORE), one with no GST registration number in Settings (INVOICENOW_NO_GST_NUMBER); to before from is VALIDATION_ERROR.',
   input,
   run: (ctx, args: Args) => invoiceNowReadinessOf(ctx, args),
 };
