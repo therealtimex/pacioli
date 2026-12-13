@@ -1417,8 +1417,14 @@ test('in1c: the party’s legal identity, from the posted snapshot, never the pa
       lackOf(r, n.L3, 'PARTY_NO_LEGAL_ID').text.includes('IBT-030') &&
       lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
         'The owner confirms the identity on the original invoice'
+      ) &&
+      lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
+        'POST /api/approvals/settings with invoiceNowLegacyIdentity'
+      ) &&
+      lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
+        'Pacioli has no screen for it yet'
       ),
-    'each cites its rule; L4’s way out is the owner’s'
+    'each cites its rule; L4’s way out is the owner’s endpoint, with no screen for it yet'
   );
   t.deepEqual(
     [

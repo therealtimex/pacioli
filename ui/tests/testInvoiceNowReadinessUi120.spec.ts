@@ -2593,7 +2593,7 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
           'The customer had no address when it was posted.',
           'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
         ],
-        'You confirm it from the original invoice; your agent can’t.',
+        'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
       ],
     ],
     'check the customer: posted without the UEN; an older sale with the owner’s own line'
@@ -2607,7 +2607,10 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
     ],
     [
       'Ask your agent to add the missing details. These documents pick them up at once.',
-      ['You confirm it from the original invoice; your agent can’t.', ''],
+      [
+        'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+        '',
+      ],
       0,
     ],
     'details mixed: the agent’s line for the group, the owner’s on the older sale’s row only; none in the group to correct'
@@ -2692,7 +2695,7 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
       words('en')[`${D}.confirmViewer`],
     ],
     [
-      'You confirm each UEN from the original invoice; your agent can’t.',
+      'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
       'The owner confirms each UEN from the original invoice.',
       'The owner confirms it from the original invoice.',
     ],
@@ -2707,6 +2710,22 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
       )
     ),
     'never an agent’s way out for an older document’s UEN, in any language'
+  );
+  // The lead (12-13): until the owner's form lands, the owner's lines say
+  // there's no screen for it yet; a viewer's lines stay as they were.
+  const NO_SCREEN: Record<Lang, string> = {
+    en: 'Pacioli doesn’t have a screen for this yet.',
+    vi: 'Pacioli chưa có màn hình để xác nhận.',
+    pl: 'Pacioli nie ma jeszcze na to ekranu.',
+  } as Record<Lang, string>;
+  t.deepEqual(
+    LANGS3.map((lang) =>
+      ['confirm', 'wayConfirm', 'confirmViewer', 'wayConfirmViewer'].map((k) =>
+        words(lang)[`${D}.${k}`].endsWith(` ${NO_SCREEN[lang]}`)
+      )
+    ),
+    LANGS3.map(() => [true, true, false, false]),
+    'the owner’s lines end with no screen yet, in en, vi and pl; a viewer’s don’t'
   );
 
   t.ok(

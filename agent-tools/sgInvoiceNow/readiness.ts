@@ -674,12 +674,14 @@ function legalIdLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
   const name = doc.party.name ?? '';
   const identity = doc.party.legalIdentity;
   const rule = LEGAL_ID_RULE[doc.side];
+  // "No screen for it yet": the clause goes when the owner's form for the
+  // legacy confirmation lands (as the screen's own, details.confirm).
   if (identity === null && !doc.draft)
     return [
       lack(
         'PARTY_LEGAL_ID_NOT_CONFIRMED',
         'party',
-        `The document was posted before Pacioli kept the ${role}’s UEN with each invoice, so it doesn’t record ${name}’s, and ${rule}. The owner confirms the identity on the original invoice, once, with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
+        `The document was posted before Pacioli kept the ${role}’s UEN with each invoice, so it doesn’t record ${name}’s, and ${rule}. The owner confirms the identity on the original invoice, once, with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time; Pacioli has no screen for it yet); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
       ),
     ];
   if (identity?.isIndividual || !blank(identity?.legalRegistrationNumber))
