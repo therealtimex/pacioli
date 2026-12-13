@@ -50,6 +50,13 @@ type Args = InferShape<typeof input.shape>;
 
 type PartyGstNumber = { taxId: string | null };
 
+/** Two numbers compared as one: uppercased, without spaces or dashes. */
+function sameNumber(a: string | null, b: string | null): boolean {
+  const plain = (x: string | null) =>
+    x === null ? null : x.toUpperCase().replace(/[\s-]/g, '');
+  return plain(a) === plain(b);
+}
+
 /** The warning for a number that doesn't look like one (saved anyway). */
 export const SG_PARTY_GST_NUMBER_SHAPE = 'SG_PARTY_GST_NUMBER_SHAPE';
 const SHAPE_TEXT =
@@ -59,7 +66,7 @@ export const setPartyGstRegistrationNumber: WriteTool = {
   name: NAME,
   kind: 'write',
   description:
-    "Singapore: set a party's GST registration number (Party.taxId; not the UEN), the number a customer-accounting tax invoice prints as the customer's GST Reg. No. (a separate party UEN field is to come). gstRegistrationNumber: the number, trimmed and uppercased, or null to remove it; an empty string is refused (VALIDATION_ERROR). A number that doesn't look like one (SG5's check: 9 or 10 letters and digits ending in a letter, dashes ignored) is saved, with a `warning` (SG_PARTY_GST_NUMBER_SHAPE), never refused. Adding a number to a party that has none is always allowed, even with posted invoices: a tax invoice reads it as it is now, so a posted SRCA-S invoice then prints it. Changing or removing an existing, different number is refused (BUSINESS_RULE_VIOLATION, with the count in details.postedInvoices) while the party has posted, not cancelled, sales or purchase invoices or notes, since those would print differently; correct one with a credit note and a new invoice, for the owner to approve. With none posted it is allowed. The same number again: changed false and no record. Refused outside a Singapore company (BUSINESS_RULE_VIOLATION). Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after {taxId}. Returns party, before, after, changed, auditRecord and warning ({code, text}, or null).",
+    "Singapore: set a party's GST registration number (Party.taxId; not the UEN), the number a customer-accounting tax invoice prints as the customer's GST Reg. No. (a separate party UEN field is to come). gstRegistrationNumber: the number, trimmed and uppercased, or null to remove it; an empty string is refused (VALIDATION_ERROR). A number that doesn't look like one (SG5's check: 9 or 10 letters and digits ending in a letter, dashes ignored) is saved, with a `warning` (SG_PARTY_GST_NUMBER_SHAPE), never refused. Adding a number to a party that has none is always allowed, even with posted invoices: a tax invoice reads it as it is now, so a posted SRCA-S invoice then prints it. Changing or removing an existing, different number is refused (BUSINESS_RULE_VIOLATION, with the count in details.postedInvoices) while the party has posted, not cancelled, sales or purchase invoices or notes, since those would print differently; correct one with a credit note and a new invoice, for the owner to approve. With none posted it is allowed. The same number again, letter case, spaces and dashes ignored (m2-1234567-k is M21234567K): changed false and no record, and the stored number stays as it was. Refused outside a Singapore company (BUSINESS_RULE_VIOLATION). Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after {taxId}. Returns party, before, after, changed, auditRecord and warning ({code, text}, or null).",
   input,
   async run(ctx, args: Args, call) {
     const { fyo } = ctx;
@@ -113,12 +120,14 @@ export const setPartyGstRegistrationNumber: WriteTool = {
         ? { code: SG_PARTY_GST_NUMBER_SHAPE, text: SHAPE_TEXT }
         : null;
 
-    if (after.taxId === before.taxId) {
+    // Verifier S4-2: the same number however it is written (case, spaces,
+    // dashes) is no change; what is stored stays as it was.
+    if (sameNumber(after.taxId, before.taxId)) {
       return {
         result: {
           party: args.party,
           before,
-          after,
+          after: before,
           changed: false,
           auditRecord: null,
           warning,

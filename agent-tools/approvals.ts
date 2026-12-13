@@ -1367,8 +1367,16 @@ export async function describeApproval(
       open &&
       a.action === 'submit' &&
       a.schemaName === ModelNameEnum.SalesInvoice
-    )
-      customerAccounting = await customerAccountingNotOverThreshold(doc);
+    ) {
+      // #120 SG9a part 2 (verifier S3-1): advice beside the document, so a
+      // failed read gives none, as sgUncodedSold does; never a list or page
+      // that fails to load.
+      try {
+        customerAccounting = await customerAccountingNotOverThreshold(doc);
+      } catch {
+        customerAccounting = null;
+      }
+    }
   }
 
   const token = approverToken();

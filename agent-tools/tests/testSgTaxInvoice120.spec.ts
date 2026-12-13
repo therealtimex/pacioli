@@ -49,6 +49,7 @@ import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
 import { SgSimplifiedCheck, sgSimplifiedCheck } from '../print/sgTaxInvoice';
+import * as sgGstF5Module from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -2499,6 +2500,21 @@ test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD 
 });
 
 test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer’s number, no total including GST, Amount payable) and has no statement', async (t) => {
+  // Verifier S4-3: a credit note on the mixed invoice carries no mixed
+  // warning (the invoice did).
+  const mixedNote = await rendered(
+    (
+      await creditNote(names.caMixed, '2026-09-20')
+    ).name!
+  );
+  t.deepEqual(
+    [
+      mixedNote.m.sgTaxInvoice.customerAccounting?.mixed,
+      codes(mixedNote.r).includes('SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED'),
+    ],
+    [true, false],
+    'a credit note on the mixed invoice: mixed, but no mixed warning'
+  );
   const note = await creditNote(names.caAll, '2026-09-20');
   const { m, texts } = await rendered(note.name!);
   t.deepEqual(
@@ -2804,6 +2820,77 @@ test('SG9a part 2 (A): with posted invoices or notes, changing or removing the n
   t.end();
 });
 
+test('SG9a part 2 (verifier S4-2): the same number however written (case, dashes) is no change, with posted invoices too: no refusal, no record, the stored one kept', async (t) => {
+  const cases: [string, string, string][] = [
+    [
+      'Sample Lowercase Buyer Pte. Ltd. (synthetic)',
+      'm21234567k',
+      'M21234567K',
+    ],
+    ['Sample Dashed Buyer Pte. Ltd. (synthetic)', 'M2-1234567-K', 'M21234567K'],
+  ];
+  for (const [party, stored, given] of cases) {
+    await write('create_party', {
+      name: party,
+      role: 'Customer',
+      taxId: stored,
+    });
+    await invoice('2026-09-10', [[200, 'SRCA-S']], {}, false, party);
+    const r = await write(SET_GST, { party, gstRegistrationNumber: given });
+    t.deepEqual(
+      [
+        r.changed,
+        r.auditRecord,
+        r.before,
+        r.after,
+        await taxIdOf(party),
+        (await gstAudits(party)).length,
+      ],
+      [false, null, { taxId: stored }, { taxId: stored }, stored, 0],
+      `stored ${stored}, given ${given}: changed false, not refused though posted; stored as it was; no record`
+    );
+  }
+  t.end();
+});
+
+test('SG9a part 2 (verifier S4-1): a supplier with only a posted purchase invoice: changing its number is refused, count 1', async (t) => {
+  const supplier = 'Sample GST Supplier Pte. Ltd. (synthetic)';
+  await write('create_party', {
+    name: supplier,
+    role: 'Supplier',
+    taxId: 'M93333333H',
+  });
+  const purchase = fyo.doc.getNewDoc(ModelNameEnum.PurchaseInvoice, {
+    party: supplier,
+    date: parseCalendarDate('2026-09-10'),
+    items: [{ item: ITEM, rate: fyo.pesa(40), quantity: 1, tax: 'TX' }],
+  } as DocValueMap);
+  await purchase.sync();
+  await purchase.submit();
+  const err = await toolRefusal(SET_GST, {
+    party: supplier,
+    gstRegistrationNumber: 'M94444444J',
+  });
+  t.deepEqual(
+    [
+      err.code,
+      err.details?.postedInvoices,
+      err.message,
+      await taxIdOf(supplier),
+      (await gstAudits(supplier)).length,
+    ],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      { sales: 0, purchase: 1, count: 1 },
+      lockedWords(supplier, 1, true),
+      'M93333333H',
+      0,
+    ],
+    'refused: the purchase invoice counts; nothing changed or recorded'
+  );
+  t.end();
+});
+
 test('SG9a part 2 (A): with nothing posted (a draft doesn’t count), a change and a removal are allowed and recorded; a malformed number is saved with a warning; an empty string is refused', async (t) => {
   await write('create_party', {
     name: FRESH_CUSTOMER,
@@ -2908,6 +2995,20 @@ test('SG9a part 2 (the approval page): an open request for a sale whose SRCA-S l
     ],
     ['SR only', await draft([[500, 'SR']]), undefined],
   ];
+  // Verifier S4-3: an open credit note on a posted SRCA-S invoice of
+  // S$8,000 (its SRCA-S value negative) carries nothing.
+  const credited = await invoice(
+    '2026-09-20',
+    [[8000, 'SRCA-S']],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const openNote = withReturnReason(await credited.getReturnDoc()) as Invoice;
+  await openNote.set('date', parseCalendarDate('2026-09-21'));
+  await openNote.runFormulas();
+  await openNote.sync();
+  cases.push(['a credit note on SRCA-S 8,000', openNote, undefined]);
   for (const [what, inv, expected] of cases) {
     const a = await shown(inv);
     t.deepEqual(a.customerAccountingNotOverThreshold, expected, what);
@@ -2917,6 +3018,22 @@ test('SG9a part 2 (the approval page): an open request for a sale whose SRCA-S l
       ),
       `${what}: not in the snapshot or the posting`
     );
+  }
+  // Verifier S3-1: the helper failing leaves the approval (and the list)
+  // readable, without the attention.
+  const helper = sgGstF5Module.customerAccountingNotOverThreshold;
+  (sgGstF5Module as Any).customerAccountingNotOverThreshold = async () => {
+    throw new Error('synthetic failure (S3-1)');
+  };
+  try {
+    const a = await shown(await draft([[8000, 'SRCA-S']]));
+    t.deepEqual(
+      [a.status, a.customerAccountingNotOverThreshold],
+      ['pending', undefined],
+      'the helper throws: the approval still reads, without the attention'
+    );
+  } finally {
+    (sgGstF5Module as Any).customerAccountingNotOverThreshold = helper;
   }
   t.end();
 });
