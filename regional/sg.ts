@@ -46,10 +46,10 @@
  * - ME, "Imports of goods under a Special Scheme", 0% on GST-Input: imports
  *   with GST suspended under the Major Exporter Scheme or another approved
  *   scheme (GST: Major Exporter Scheme, 18th ed., 3 Aug 2026, 2.2).
- * The F5 boxes are S3 Appendix 2's (agent-tools/tools/sgGstF5.ts). SG6's
- * papers still mark only SG4's five supply codes (`SG_SUPPLY_CODES`); a
+ * The F5 boxes are S3 Appendix 2's (agent-tools/tools/sgGstF5.ts). A
  * document takes its side's full list (`SG_GST_SALES_CODES`,
- * `SG_GST_PURCHASE_CODES`).
+ * `SG_GST_PURCHASE_CODES`), and since SG9a's part 2 so do SG6's papers
+ * (agent-tools/print: sgTaxInvoice.ts, sgReceipt.ts).
  */
 import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -64,34 +64,38 @@ export const SG_GST_OUTPUT_ACCOUNT = 'GST-Output';
 export const SG_GST_INPUT_ACCOUNT = 'GST-Input';
 
 /**
- * SG4's supply codes, in IRAS's order. SG6's papers (agent-tools/print:
- * sgTaxInvoice.ts, sgReceipt.ts) mark these only, until SG9a's part 2 adds
- * SRLVG's and SRCA-S's marks. A sales document takes `SG_GST_SALES_CODES`.
- */
-export const SG_SUPPLY_CODES = ['SR', 'ZR', 'ES33', 'ESN33', 'OS'] as const;
-/** SG4's purchase codes, in IRAS's order. */
-export const SG_PURCHASE_CODES = ['TX', 'ZP', 'EP', 'OP', 'NR'] as const;
-
-/**
  * Every code a sales document takes, in the picker's order: SG4's five in
- * IRAS's order, then SG9a's, SRLVG and SRCA-S (Product/UX S4-1 on SG9a:
- * nothing an owner already picks moves, and SRCA-S is never the row under
- * SR).
+ * IRAS's order (SR, ZR, ES33, ESN33, OS), then SG9a's, SRLVG and SRCA-S
+ * (Product/UX S4-1 on SG9a: nothing an owner already picks moves, and
+ * SRCA-S is never the row under SR). SG6's papers mark every one (SG9a's
+ * part 2).
  */
 export const SG_GST_SALES_CODES = [
-  ...SG_SUPPLY_CODES,
+  'SR',
+  'ZR',
+  'ES33',
+  'ESN33',
+  'OS',
   'SRLVG',
   'SRCA-S',
 ] as const;
-/** Every code a purchase document takes: SG4's five, then SG9a's ME. */
-export const SG_GST_PURCHASE_CODES = [...SG_PURCHASE_CODES, 'ME'] as const;
+/**
+ * Every code a purchase document takes: SG4's five in IRAS's order (TX,
+ * ZP, EP, OP, NR), then SG9a's ME.
+ */
+export const SG_GST_PURCHASE_CODES = [
+  'TX',
+  'ZP',
+  'EP',
+  'OP',
+  'NR',
+  'ME',
+] as const;
 
-/** SG4's five supply codes, the ones SG6's papers mark. */
-export type SgSupplyCode = typeof SG_SUPPLY_CODES[number];
-export type SgPurchaseCode = typeof SG_PURCHASE_CODES[number];
-export type SgGstCode =
-  | typeof SG_GST_SALES_CODES[number]
-  | typeof SG_GST_PURCHASE_CODES[number];
+/** A sales document's code, the ones SG6's papers mark. */
+export type SgSalesCode = typeof SG_GST_SALES_CODES[number];
+export type SgPurchaseCode = typeof SG_GST_PURCHASE_CODES[number];
+export type SgGstCode = SgSalesCode | SgPurchaseCode;
 export type SgGstSide = 'sales' | 'purchase';
 
 /** #120 SG9a's three codes. */

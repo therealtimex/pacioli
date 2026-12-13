@@ -1444,7 +1444,7 @@ test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate i
 });
 
 const NOT_SR_LEAD =
-  'A simplified tax invoice is only for standard-rated supplies, because it says the whole price includes GST: IRAS rules out zero-rated and exempt supplies, and an out-of-scope line bears no GST either.';
+  'A simplified tax invoice is only for standard-rated supplies, because it says the whole price includes GST: IRAS rules out zero-rated and exempt supplies, and an out-of-scope or customer-accounting line bears no GST either.';
 
 test('simplified: the paper, each refusal with its code, exactly S$1,000.00 allowed', async (t) => {
   const small = await invoice('2026-06-12', [[100, 'SR']]);

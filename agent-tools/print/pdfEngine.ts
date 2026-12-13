@@ -51,7 +51,8 @@ export interface RenderedPdf {
   texts: string[];
   /**
    * core2 r136b: where each string was drawn (page, x, baseline y, width),
-   * so a check can see that nothing on a line overlaps. Forms only.
+   * so a check can see that nothing on a line overlaps. Forms, and the A4
+   * print (#120 SG9a: a GST cell stays inside the right margin).
    */
   runs?: { text: string; page: number; x: number; y: number; width: number }[];
   /** The fonts used, by file name. */
@@ -218,17 +219,22 @@ interface A4Labels {
 /**
  * #120 SG6 (Product/UX's sketch). IRAS's three terms stay English in every
  * language: "Tax Invoice" (in `titles`), "GST Reg. No." and "Price payable
- * includes GST".
+ * includes GST". #120 SG9a (Product/UX Q2): so does the customer-accounting
+ * statement.
  */
 interface SgLabels {
   gstRegNo: string;
   priceIncludesGst: string;
+  /** SG9a: a customer-accounting invoice's statement, under its totals. */
+  customerAccountingStatement: string;
   description: string;
   unitPrice: string;
   amount: string;
   gst: string;
   exempt: string;
   outOfScope: string;
+  /** SG9a: an SRCA-S line's GST cell, its code under it. */
+  customerAccounting: string;
   kinds: Record<SgSupplyKind, string>;
   totalExcl: string;
   gstWithBase: string;
@@ -246,6 +252,8 @@ interface SgLabels {
 const IRAS_TERMS = {
   gstRegNo: 'GST Reg. No.',
   priceIncludesGst: 'Price payable includes GST',
+  customerAccountingStatement:
+    'Sale made under customer accounting. Customer to account for GST of {amount}.',
 };
 
 export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
@@ -314,11 +322,13 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       gst: 'GST',
       exempt: 'Exempt',
       outOfScope: 'Out of scope',
+      customerAccounting: 'Customer accounting',
       kinds: {
         standard: 'Standard-rated supplies',
         zero: 'Zero-rated supplies',
         exempt: 'Exempt supplies',
         outOfScope: 'Out-of-scope supplies',
+        customerAccounting: 'Supplies under customer accounting',
         none: 'Lines with no GST code',
       },
       totalExcl: 'Total excluding GST',
@@ -402,11 +412,13 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       gst: 'GST',
       exempt: 'Miễn thuế',
       outOfScope: 'Ngoài phạm vi',
+      customerAccounting: 'Bên mua kê khai',
       kinds: {
         standard: 'Hàng hóa, dịch vụ chịu thuế suất chuẩn',
         zero: 'Hàng hóa, dịch vụ thuế suất 0%',
         exempt: 'Hàng hóa, dịch vụ được miễn thuế',
         outOfScope: 'Hàng hóa, dịch vụ ngoài phạm vi GST',
+        customerAccounting: 'Hàng hóa thuộc diện bên mua kê khai',
         none: 'Dòng chưa có mã GST',
       },
       totalExcl: 'Tổng cộng chưa GST',
@@ -490,11 +502,13 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       gst: 'GST',
       exempt: 'Zwolnione',
       outOfScope: 'Poza zakresem',
+      customerAccounting: 'Rozliczenie przez nabywcę',
       kinds: {
         standard: 'Dostawy opodatkowane stawką podstawową',
         zero: 'Dostawy opodatkowane stawką zerową',
         exempt: 'Dostawy zwolnione',
         outOfScope: 'Dostawy poza zakresem GST',
+        customerAccounting: 'Dostawy objęte rozliczeniem przez nabywcę',
         none: 'Pozycje bez kodu GST',
       },
       totalExcl: 'Razem bez GST',
@@ -578,6 +592,10 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
       add(l.otherTemplate, `sgTaxInvoice.lines[${i}].otherTemplate`)
     );
     add(sg.creditNote?.invoice, 'sgTaxInvoice.creditNote.invoice');
+    add(
+      sg.customerAccounting?.customerGstRegistrationNumber,
+      'sgTaxInvoice.customerAccounting.customerGstRegistrationNumber'
+    );
     add(NO_CODE, 'sgTaxInvoice.lines');
   }
   // #59: the labels in its language, so a fallback font must have them too.
@@ -696,6 +714,8 @@ class Layout {
   y = 0;
   pages = 0;
   texts: string[] = [];
+  /** Where each string was drawn (RenderedPdf's `runs`). */
+  runs: NonNullable<RenderedPdf['runs']> = [];
   constructor(
     private pdf: PDFDocument,
     private regular: PDFFont,
@@ -792,15 +812,17 @@ class Layout {
     text = nfc(text);
     this.assertDrawable(text);
     const size = opts.size ?? 9;
-    const w = opts.right ? this.width(text, size, opts.bold) : 0;
+    const w = this.width(text, size, opts.bold);
+    const at = opts.right ? x - w : x;
     this.page.drawText(text, {
-      x: opts.right ? x - w : x,
+      x: at,
       y: this.y,
       size,
       font: opts.bold ? this.bold : this.regular,
       color: opts.color ?? rgb(0, 0, 0),
     });
     this.texts.push(text);
+    this.runs.push({ text, page: this.pages, x: at, y: this.y, width: w });
   }
 
   rule() {
@@ -872,6 +894,10 @@ function sgTotals(
   const s = t.sg;
   const currency = m.currency;
   const discount = fillIn(t.discount, { amount: '' }).trim();
+  // #120 SG9a (Product/UX Q3): a customer-accounting invoice has GST rows
+  // only for what its lines charge, no total including GST, and ends with
+  // the amount payable, in bold.
+  const ca = Boolean(sg.customerAccounting);
   const rows: [string, string, boolean][] = [];
   if (!sg.simplified) {
     const mixed = sg.kinds.length > 0;
@@ -883,7 +909,7 @@ function sgTotals(
     // Sweep-3a (SG6b-1 verifier S4-4): the rate in the paper's number
     // style, as its amounts are and as the till receipt writes it.
     const rate = (r: number) => rateText(r, m.numberStyle);
-    for (const g of sg.gst)
+    for (const g of sg.gst.filter((g) => !ca || g.rate > 0))
       rows.push([
         mixed && g.rate > 0
           ? fillIn(s.gstWithBase, { rate: rate(g.rate), base: money(g.base) })
@@ -892,11 +918,12 @@ function sgTotals(
         false,
       ]);
   }
-  rows.push([
-    fillIn(s.totalIncl, { currency }),
-    money(sg.totals.includingGst),
-    true,
-  ]);
+  if (!ca)
+    rows.push([
+      fillIn(s.totalIncl, { currency }),
+      money(sg.totals.includingGst),
+      true,
+    ]);
   if (sg.discount?.applies === 'afterTax')
     rows.push([discount, money(sg.discount.amount), false]);
   if (sg.loyalty) rows.push([s.loyalty, money(sg.loyalty.amount), false]);
@@ -904,9 +931,30 @@ function sgTotals(
     rows.push([
       fillIn(s.amountPayable, { currency }),
       money(sg.totals.amountPayable),
-      false,
+      ca,
     ]);
   return rows;
+}
+
+/**
+ * #120 SG9a (Product/UX Q2, S2-2): a customer-accounting invoice's
+ * statement, in English in every language; its amount the SGD figure on a
+ * foreign-currency invoice. None on a credit note (Q-SG9c-16) or a
+ * simplified paper.
+ */
+function caStatement(
+  m: PrintModel,
+  t: A4Labels,
+  money: (v: string) => string
+): string | null {
+  const sg = m.sgTaxInvoice;
+  const ca = sg?.customerAccounting;
+  if (!sg || !ca || sg.creditNote || sg.simplified) return null;
+  const amount =
+    sg.sgd && ca.sgd
+      ? formatAmount(ca.sgd.gst, amountStyle(m.numberStyle.locale, 'SGD'))
+      : money(ca.gst);
+  return fillIn(t.sg.customerAccountingStatement, { amount });
 }
 
 /**
@@ -1037,8 +1085,20 @@ function draw(
     t,
     sg ? [[s.gstRegNo, sg.gstRegistrationNumber]] : []
   );
+  // #120 SG9a (Product/UX Q1): a customer-accounting invoice shows the
+  // customer's GST registration number, read live, in the slot the From
+  // block's takes.
+  const customerGst = sg?.customerAccounting?.customerGstRegistrationNumber;
   const h2 = m.party
-    ? partyBlock(l, partyHeading, m.party, MARGIN + half + 20, half, t)
+    ? partyBlock(
+        l,
+        partyHeading,
+        m.party,
+        MARGIN + half + 20,
+        half,
+        t,
+        customerGst ? [[s.gstRegNo, customerGst]] : []
+      )
     : 0;
   l.y -= Math.max(h1, h2) + 10;
 
@@ -1087,31 +1147,47 @@ function draw(
      * scope"), the code after it small and grey; "—" with no code, and the
      * template's name small and grey when it isn't a supply code (under the
      * dash when it doesn't fit). The lines it takes.
+     * #120 SG9a (Product/UX S2-1): the words wrap within the cell (its
+     * 79.3 pt) at word breaks, 9 pt on 11 pt lines; the code stays after
+     * one line of words when it fits ("9% SRLVG"), else goes under them;
+     * an SRCA-S line's ("Customer accounting") always under them. The row
+     * takes the cell's height.
      */
     const gstCell = (sl: SgTaxInvoiceLine, top: number, draw: boolean) => {
       const words =
-        sl.code === 'SR' || sl.code === 'ZR'
+        sl.kind === 'standard' || sl.kind === 'zero'
           ? `${rateText(sl.rate ?? 0, m.numberStyle)}%`
-          : sl.code === 'ES33' || sl.code === 'ESN33'
+          : sl.kind === 'exempt'
           ? s.exempt
-          : sl.code === 'OS'
+          : sl.kind === 'outOfScope'
           ? s.outOfScope
+          : sl.kind === 'customerAccounting'
+          ? s.customerAccounting
           : NO_CODE;
       const tag = sl.code ?? sl.otherTemplate;
-      const after = cols.tax + l.width(words, 9) + 4;
-      const inline = !tag || after + l.width(tag, 7) <= right;
-      const under = tag && !inline ? l.wrap(tag, 7, right - cols.tax) : [];
+      const width = right - cols.tax;
+      const parts = l.wrap(words, 9, width);
+      const after = cols.tax + l.width(parts[parts.length - 1], 9) + 4;
+      const inline =
+        !tag ||
+        (parts.length === 1 &&
+          sl.kind !== 'customerAccounting' &&
+          after + l.width(tag, 7) <= right);
+      const under = tag && !inline ? l.wrap(tag, 7, width) : [];
       if (draw) {
+        parts.forEach((part, i) => {
+          l.y = top - 11 * i;
+          l.text(part, cols.tax);
+        });
         l.y = top;
-        l.text(words, cols.tax);
         if (tag && inline) l.text(tag, after, { size: 7, color: GREY });
         under.forEach((part, i) => {
-          l.y = top - 11 - 8 * i;
+          l.y = top - 11 * parts.length - 8 * i;
           l.text(part, cols.tax, { size: 7, color: GREY });
         });
         l.y = top;
       }
-      return 11 + 8 * under.length;
+      return 11 * parts.length + 8 * under.length;
     };
     header();
     for (const [index, line] of m.lines.entries()) {
@@ -1214,6 +1290,20 @@ function draw(
       !sg && m.totals.outstanding !== null && m.totals.outstandingCurrency
         ? m.totals.outstandingCurrency
         : null;
+    // #120 SG9a (Product/UX Q2): a customer-accounting invoice's
+    // statement, directly under its last total (the amount payable), before
+    // Outstanding; on a foreign-currency invoice under the SGD block.
+    const statement = caStatement(m, t, money);
+    /** 6 pt under the row above, right-aligned on the amount column, in black. */
+    const drawStatement = (text: string) => {
+      l.y -= 6;
+      for (const part of l.wrap(text, 9, cols.amount - MARGIN)) {
+        l.need(14);
+        l.text(part, cols.amount, { right: true });
+        l.y -= 13;
+      }
+    };
+    const statementAfter = statement && !sg?.sgd ? rows.length : -1;
     if (
       m.totals.outstanding !== null &&
       !simplified &&
@@ -1221,11 +1311,12 @@ function draw(
       !outstandingApart
     )
       rows.push([t.outstanding, money(m.totals.outstanding), false]);
-    for (const [label, value, strong] of rows) {
+    for (const [i, [label, value, strong]] of rows.entries()) {
       l.need(14);
       l.text(label, cols.rate, { right: true, bold: strong });
       l.text(value, cols.amount, { right: true, bold: strong });
       l.y -= 13;
+      if (statement && i === statementAfter - 1) drawStatement(statement);
     }
     if (outstandingApart && m.totals.outstanding !== null) {
       l.y -= 10;
@@ -1267,15 +1358,19 @@ function draw(
         { right: true, color: GREY }
       );
       l.y -= 13;
+      // #120 SG9a (Product/UX S2-2): a customer-accounting invoice's block
+      // has no total including GST, and the statement under it.
+      const ca = Boolean(sg.customerAccounting);
       for (const [label, value] of [
         [s.totalExcl, d.excludingGst],
         [s.sgdGst, d.gst],
-        [fillIn(s.totalIncl, { currency: 'SGD' }), d.includingGst],
+        ...(ca ? [] : [[fillIn(s.totalIncl, { currency: 'SGD' }), d.includingGst]]),
       ]) {
         l.text(label, cols.rate, { right: true });
         l.text(sgd(value), cols.amount, { right: true });
         l.y -= 13;
       }
+      if (statement) drawStatement(statement);
       if (outstandingLast && m.totals.outstanding !== null) {
         l.y -= 4;
         l.need(14);
@@ -1358,6 +1453,7 @@ export const pdfLibEngine: PdfEngine = {
       bytes,
       pages: layout.pages,
       texts: layout.texts,
+      runs: layout.runs,
       fonts: [...new Set([regularFile, boldFile])].map((f) => path.basename(f)),
     };
   },

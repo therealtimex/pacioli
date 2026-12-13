@@ -7,12 +7,16 @@
  * sgIdentifiers.ts). Only such a receipt's model carries `sg`; every other
  * receipt's model is unchanged, with no new key.
  *
- * - **The lines.** Each line's Singapore supply code (`SG_SUPPLY_CODES`,
+ * - **The lines.** Each line's Singapore sales code (`SG_GST_SALES_CODES`,
  *   regional/sg.ts) is its template's name, as the A4 tax invoice reads it
  *   (sgTaxInvoice.ts): a line with no template, or another template, has
  *   none (kind `none`). The rate is the one its own template stores.
- * - **Mixed:** the lines are not all SR (a line with no code counts as not
- *   SR). Only a mixed sale's lines are marked on the receipt.
+ *   #120 SG9a: SRLVG is standard-rated, as SR is; SRCA-S (customer
+ *   accounting) has a kind of its own. The till offers neither, but an
+ *   item whose default template is one reaches a till sale.
+ * - **Mixed:** the lines are not all standard-rated (SR or SRLVG; a line
+ *   with no code counts as not). Only a mixed sale's lines are marked on
+ *   the receipt.
  * - **GST** is the stored tax rows: one row per rate the lines' own
  *   templates charge. With one rate (Singapore's codes have only SR's 9%)
  *   the row is the stored tax total. With several, each rate's GST as the
@@ -21,8 +25,9 @@
  *   base: the GST base of the lines at that rate, as the invoice taxed them.
  *   No row when the stored tax is zero (the receipt then does as before).
  * - **"Price Payable includes GST"** (IRAS Record Keeping Guide 5.2.5) shows
- *   on a sale (never a refund) with at least one SR line and no line without
- *   a code.
+ *   on a sale (never a refund) with at least one standard-rated line (SR or
+ *   SRLVG), no line without a code, and no SRCA-S line (#120 SG9a: its GST
+ *   is the customer's to account for).
  *
  * The code→kind table is sgTaxInvoice.ts's, copied (SG6b-2 brings the two
  * together). The model holds stored strings; the renderer (receipt.ts) and
@@ -32,7 +37,11 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { Money } from 'pesa';
-import { isSingaporeCompany, SG_SUPPLY_CODES, SgSupplyCode } from 'regional/sg';
+import {
+  isSingaporeCompany,
+  SG_GST_SALES_CODES,
+  SgSalesCode,
+} from 'regional/sg';
 import { moneyToString } from '../money';
 import { sgIdentifiers } from '../sgIdentifiers';
 
@@ -42,20 +51,23 @@ export type SgReceiptKind =
   | 'zero'
   | 'exempt'
   | 'outOfScope'
+  | 'customerAccounting'
   | 'none';
 
 /** sgTaxInvoice.ts's KIND_OF, copied. */
-const KIND_OF: Record<SgSupplyCode, SgReceiptKind> = {
+const KIND_OF: Record<SgSalesCode, SgReceiptKind> = {
   SR: 'standard',
   ZR: 'zero',
   ES33: 'exempt',
   ESN33: 'exempt',
   OS: 'outOfScope',
+  SRLVG: 'standard',
+  'SRCA-S': 'customerAccounting',
 };
 
 export interface SgReceiptLine {
-  /** The line's Singapore supply code; null with no template or another one. */
-  code: SgSupplyCode | null;
+  /** The line's Singapore sales code; null with no template or another one. */
+  code: SgSalesCode | null;
   /** The rate its own template stores, in percent ("9"); null with no template. */
   rate: string | null;
   kind: SgReceiptKind;
@@ -99,9 +111,9 @@ const asMoney = (fyo: Fyo, v: unknown): Money =>
     ? (v as Money)
     : fyo.pesa(String(v ?? 0));
 
-const codeOf = (template: unknown): SgSupplyCode | null =>
-  (SG_SUPPLY_CODES as readonly string[]).includes(String(template ?? ''))
-    ? (template as SgSupplyCode)
+const codeOf = (template: unknown): SgSalesCode | null =>
+  (SG_GST_SALES_CODES as readonly string[]).includes(String(template ?? ''))
+    ? (template as SgSalesCode)
     : null;
 
 /**
