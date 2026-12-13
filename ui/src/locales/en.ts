@@ -3650,7 +3650,7 @@ export default language({
     'print.sgLacks.leadSimplified':
       'Before you hand it over, this simplified tax invoice lacks what IRAS asks one to show:',
     'print.sgLacks.simplifiedWayOut':
-      "A simplified tax invoice doesn't need the customer's address: Print simplified tax invoice prints one now.",
+      'A simplified tax invoice doesn’t need the customer’s address: Print simplified tax invoice prints one now.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',

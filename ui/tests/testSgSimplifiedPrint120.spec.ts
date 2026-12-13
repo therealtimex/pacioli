@@ -162,7 +162,7 @@ const WORDS: Record<
     leadSimplified:
       'Before you hand it over, this simplified tax invoice lacks what IRAS asks one to show:',
     wayOut:
-      "A simplified tax invoice doesn't need the customer's address: Print simplified tax invoice prints one now.",
+      'A simplified tax invoice doesn’t need the customer’s address: Print simplified tax invoice prints one now.',
     company: 'The company’s address. The agent can add it; then print again.',
     party: `The customer’s address (${PARTY}). The agent can add it; then print again.`,
   },
