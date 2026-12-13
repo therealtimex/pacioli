@@ -361,6 +361,52 @@ test('a rate is never overwritten: the new one keeps the earlier in its history,
   );
 });
 
+test('#122: a discounted VND sale reads its lines and VAT as posted, after the discount (each USD row = its VND row × the rate)', async (t) => {
+  await write(fyo, 'update_accounting_settings', { enableDiscounting: true });
+  // The agent's draft tool takes no invoice discount: drafted on the model.
+  const doc = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Sen Trading (mẫu)',
+    account: acc('131'),
+    date: new Date('2026-08-06T00:00:00Z'),
+    discountPercent: 7,
+    items: [
+      {
+        item: 'Tư vấn (mẫu)',
+        quantity: 3,
+        rate: fyo.pesa(1234567),
+        tax: 'VAT-10-OUT',
+      },
+    ],
+  } as Any);
+  await doc.runFormulas();
+  await doc.set('exchangeRate', 0.00004);
+  await doc.sync();
+  const si = { name: doc.name! };
+  await post([{ schemaName: 'SalesInvoice', name: si.name }]);
+  // As a fresh process reads it (a restart): not from the cache.
+  fyo.doc.removeFromCache('SalesInvoice', si.name);
+  const out = await read(fyo, 'get_vnd_rates', {
+    documents: [{ referenceType: 'SalesInvoice', referenceName: si.name }],
+  });
+  const vnd = out.documents[0].byAccount;
+  // 3,703,701 less 7% (259,259.07) = 3,444,441.93 → 3,444,442; VAT 344,444.
+  t.deepEqual(
+    [vnd[acc('5113')], vnd[acc('33311')], vnd[acc('131')]],
+    ['-3444442', '-344444', '3788886'],
+    'the line and its VAT after the discount, as posted'
+  );
+  const l = await ledger('SalesInvoice', si.name);
+  t.deepEqual(
+    Object.keys(l)
+      .sort()
+      .map((a) => [a, l[a]]),
+    Object.keys(vnd)
+      .sort()
+      .map((a) => [a, Math.round(Number(vnd[a]) * 0.00004 * 100) / 100]),
+    'each USD ledger row is its VND row × 0.00004, to the cent'
+  );
+});
+
 test('set_vnd_rates refuses, saving nothing: a VND document, a rate of 0, a missing document, a document given twice; and books kept in VND', async (t) => {
   const count = async () =>
     ((await fyo.db.getAllRaw('VndRate', { fields: ['name'] })) as Any[]).length;

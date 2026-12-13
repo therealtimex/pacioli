@@ -249,13 +249,17 @@ export async function assertVndRateRow(
  * unit of the invoice's currency), each rounded to the đồng as the posting
  * rounds each row (foreignBaseAmounts). Signed as the invoice is (a return's
  * are negative). `rate` '1' for a VND invoice: its amounts as entered.
+ * #122: the posted amounts read the invoice's tax base state, so it's
+ * loaded first, as the posting loads it (SalesInvoice.buildPosting).
  */
-export function invoiceVnd(doc: Doc, rate: string): InvoiceVnd {
+export async function invoiceVnd(doc: Doc, rate: string): Promise<InvoiceVnd> {
   const fyo = doc.fyo;
   const inv = doc as unknown as {
+    loadTaxBase(): Promise<unknown>;
     getPostedLineAmounts(): { lines: Money[]; discount: Money };
     taxes?: { amount?: Money }[];
   };
+  await inv.loadTaxBase();
   const posted = inv.getPostedLineAmounts();
   return {
     lines: posted.lines.map((m) => toVnd(fyo, m, rate)),
@@ -330,7 +334,7 @@ async function invoiceByAccount(
   const doc = await fyo.doc.getDoc(ref.referenceType, ref.referenceName);
   const sales = ref.referenceType === ModelNameEnum.SalesInvoice;
   const sign = sales ? -1 : 1; // lines and taxes: credit on a sale
-  const vnd = invoiceVnd(doc, rate);
+  const vnd = await invoiceVnd(doc, rate);
   const out: Record<string, Money> = {};
   const items = (doc.get('items') as Doc[] | undefined) ?? [];
   items.forEach((item, i) =>
