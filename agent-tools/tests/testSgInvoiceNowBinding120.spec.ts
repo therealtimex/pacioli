@@ -18,7 +18,8 @@
  *    binds as `confirmed-later` with the confirmation's fields.
  * 6. The lead's test (b): that document with a line amount changed, and
  *    another with a legal number written directly without the owner's
- *    provenance, are refused as mismatched.
+ *    provenance, are refused as mismatched; two owner actions recording
+ *    one document's identity are refused too (the verifier's D-S4-1).
  * 7. The fingerprint names a moved snapshot, Peppol ID and unit code.
  * 8. A US company is refused, as slice 1's tool refuses.
  *
@@ -803,6 +804,31 @@ test('6b. S3-2: the later identity must be the one the owner’s action recorded
     !k.ok && k.code,
     'INVOICENOW_APPROVAL_MISMATCH',
     'a provenance of another kind, even with an action recording it'
+  );
+  t.end();
+});
+
+test('6c. D-S4-1: two owner actions recording one document’s identity are refused, not taken as one', async (t) => {
+  const doubled = await postedBeforeIn2a('260.00');
+  const actionId = await confirmLegacy(doubled.name, '202612345A');
+  t.equal(
+    ((await bind(doubled.name)) as InvoiceNowBound).confirmed?.actionId,
+    actionId,
+    'one owner action: binds, with its id'
+  );
+  // A second row recording exactly that confirmation, written directly.
+  const row = (await fyo.db.get('ApproverAction', actionId)) as Row;
+  await fyo.db.insert('ApproverAction', { ...row, name: 'APA-9001' });
+  const d = await bind(doubled.name);
+  t.equal(
+    !d.ok && d.code,
+    'INVOICENOW_APPROVAL_MISMATCH',
+    'two matching owner actions: refused'
+  );
+  t.match(
+    (!d.ok && d.text) || '',
+    new RegExp(`2 owner actions \\(${actionId}, APA-9001\\) record it`),
+    'naming both'
   );
   t.end();
 });

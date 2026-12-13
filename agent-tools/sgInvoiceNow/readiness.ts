@@ -50,10 +50,17 @@
  * - Not a lack: a credit note without a reason. Task rsn stores it as
  *   `returnReason` (a Text field on the invoice), required when a new
  *   return is first saved and never backfilled, so a note saved before
- *   has none; slice 3 words one from the original invoice's number.
+ *   has none; slice 3 words one from the original invoice's number
+ *   (`invoiceNowDerivedReason`, the lead's L5).
  * - An address taken from the document's snapshot (#50: a posted invoice
  *   keeps the addresses it was posted with) is `fixed`: adding the
  *   address now doesn't reach it, so the way out is a correction.
+ * - The file's strict reading (3b-1, `addressAsPosted`): an address read
+ *   from the posted snapshot only. None there means none was recorded when
+ *   the document was posted (before #50, or posted without it), and
+ *   today's never stands in: COMPANY_ADDRESS_NOT_RECORDED or
+ *   PARTY_ADDRESS_NOT_RECORDED, in their own words, fixed for a posted
+ *   document as any address it keeps. Readiness never sets it.
  *
  * After in2a (slices 2 and 3a store them), in1c checks four more, by IRAS's
  * data specification (TX2 Annex 1.4.3, 7 Dec 2026: every element below is
@@ -156,6 +163,20 @@ export const INVOICENOW_OUT_REASONS: readonly {
   },
 ];
 
+/**
+ * #120 InvoiceNow 3b-1, the lead's L5: the reason a credit note posted
+ * without one (saved before task rsn asked for it) carries in its
+ * InvoiceNow file, worded from the original invoice it credits, its signed
+ * `returnAgainst`. IRAS needs a credit note's note (IBT-022, IRASC5-072,
+ * fatal), so such a note isn't refused. The wording is Pacioli's own, and
+ * English only: IRAS's data isn't localised. It is worded here, beside the
+ * rule that a missing reason is no lack, and only here; the file records
+ * it as derived, not signed (sgInvoiceNow/document.ts).
+ */
+export function invoiceNowDerivedReason(returnAgainst: string): string {
+  return `Credit note for ${returnAgainst}`;
+}
+
 /** Whether a document counts at all: submitted and not cancelled. */
 export function invoiceNowCounted(status: {
   submitted: boolean;
@@ -231,6 +252,11 @@ export interface InvoiceNowCompany {
   address: InvoiceNowAddress | null;
   /** The address is the one a posted document keeps (#50 snapshot). */
   addressFixed: boolean;
+  /**
+   * 3b-1's strict reading (the file's): `address` is the posted snapshot
+   * only, so null means none was recorded at posting. Absent in readiness.
+   */
+  addressAsPosted?: true;
 }
 
 export interface InvoiceNowParty {
@@ -238,6 +264,8 @@ export interface InvoiceNowParty {
   name: string | null;
   address: InvoiceNowAddress | null;
   addressFixed: boolean;
+  /** As InvoiceNowCompany's: the posted snapshot only (3b-1, strict). */
+  addressAsPosted?: true;
   /** Its GST registration number (Party.taxId), as it stands now. */
   gstRegistrationNumber: string | null;
   /**
@@ -296,12 +324,14 @@ export type InvoiceNowLackCode =
   | 'COMPANY_NO_GST_NUMBER'
   | 'COMPANY_NO_UEN'
   | 'COMPANY_NO_ADDRESS'
+  | 'COMPANY_ADDRESS_NOT_RECORDED'
   | 'COMPANY_NO_ADDRESS_LINE'
   | 'COMPANY_NO_POSTAL_CODE'
   | 'COMPANY_NO_COUNTRY'
   | 'COMPANY_NO_PEPPOL_ID'
   | 'PARTY_NO_NAME'
   | 'PARTY_NO_ADDRESS'
+  | 'PARTY_ADDRESS_NOT_RECORDED'
   | 'PARTY_NO_ADDRESS_LINE'
   | 'PARTY_NO_POSTAL_CODE'
   | 'PARTY_NO_COUNTRY'
@@ -380,7 +410,9 @@ const ADDRESS_PARTS: [keyof InvoiceNowAddress, string, string][] = [
 
 /**
  * An address's lacks: one when there is none at all, else one per missing
- * part. `who` words it; `fix` is the tool that adds it.
+ * part. `who` words it; `fix` is the tool that adds it. `asPosted` (the
+ * file's strict reading): none at all is none recorded at posting, in its
+ * own words; `fixed` as for any address a posted document keeps.
  */
 function addressLacks(
   level: 'company' | 'party',
@@ -388,9 +420,25 @@ function addressLacks(
   who: string,
   fix: string,
   fixed: boolean,
-  doc: Pick<InvoiceNowDocument, 'side' | 'isReturn'> | null
+  doc: Pick<InvoiceNowDocument, 'side' | 'isReturn'> | null,
+  asPosted = false
 ): InvoiceNowLack[] {
   const prefix = level === 'company' ? 'COMPANY' : 'PARTY';
+  if (!address && asPosted)
+    return [
+      lack(
+        `${prefix}_ADDRESS_NOT_RECORDED` as InvoiceNowLackCode,
+        level,
+        `The address of ${who} wasn’t recorded with this document when it was posted, and the InvoiceNow file never uses today’s address.${
+          fixed
+            ? ` ${
+                doc ? `${correction(doc)} ` : ''
+              }The new document records the address as it is then: add it with ${fix} first if it’s missing.`
+            : ` Add it with ${fix}.`
+        }`,
+        { fixed }
+      ),
+    ];
   const way = fixed
     ? ` This document keeps the address it was posted with, so adding it now won’t reach it: add it with ${fix} for later documents. ${
         doc ? correction(doc) : ''
@@ -462,7 +510,8 @@ export function invoiceNowCompanyLacks(
       'the company',
       'set_company_contact',
       company.addressFixed,
-      doc
+      doc,
+      company.addressAsPosted === true
     )
   );
   return out;
@@ -508,7 +557,8 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
           `the ${role} ${party.name}`,
           'set_party_contact',
           party.addressFixed,
-          doc
+          doc,
+          party.addressAsPosted === true
         )
       );
     if (!blank(party.name)) out.push(...legalIdLacks(doc));
