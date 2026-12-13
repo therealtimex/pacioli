@@ -1,3 +1,4 @@
+import { confirmInvoiceNowLegacyIdentity } from './invoiceNowLegacy';
 /**
  * Approver surface: the only place an approval can be decided.
  *
@@ -1153,6 +1154,20 @@ const settingsSpec = s.object({
   // #120 SG5: a Singapore company's UEN and GST registration number, the
   // owner's to set. A value that doesn't look like one is saved with a
   // warning (plan Q7 (a)).
+  invoiceNowLegacyIdentity: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 200 }),
+      legalRegistrationNumber: s.nullable(s.string({ min: 1, max: 100 })),
+      isIndividual: s.boolean(),
+      documents: s.array(
+        s.object({
+          schemaName: s.enum(['SalesInvoice', 'PurchaseInvoice'] as const),
+          name: s.string({ min: 1, max: 200 }),
+        }),
+        { min: 1, max: 200 }
+      ),
+    })
+  ),
   sgIdentifiers: s.optional(
     s.object({
       uen: s.optional(
@@ -2294,6 +2309,7 @@ async function handleDrafting(
     input.lateFeeRule === undefined &&
     input.form1120hCount === undefined &&
     input.form990pfFigure === undefined &&
+    input.invoiceNowLegacyIdentity === undefined &&
     input.sgIdentifiers === undefined &&
     input.annualFiling === undefined &&
     input.companyTaxCode === undefined &&
@@ -2512,7 +2528,15 @@ async function handleDrafting(
             ...input.form990pfFigure,
             ...who,
           });
-    // #120 SG5: the owner's UEN and GST registration number (Singapore).
+    // #120: the owner's explicit historical identity confirmation, then company IDs.
+    const legacyIdentity =
+      input.invoiceNowLegacyIdentity === undefined
+        ? null
+        : await confirmInvoiceNowLegacyIdentity(
+            fyo,
+            input.invoiceNowLegacyIdentity,
+            who
+          );
     const sgIds =
       input.sgIdentifiers === undefined
         ? null
@@ -2595,6 +2619,7 @@ async function handleDrafting(
       ...(kind ? { associationKindRequest: kind } : {}),
       ...(lateFee ? { lateFeeRuleRequest: lateFee } : {}),
       ...(sgIds ? { sgIdentifiersRequest: sgIds } : {}),
+      ...(legacyIdentity ? { invoiceNowLegacyIdentityRequest: legacyIdentity } : {}),
       ...(filing ? { annualFilingRequest: filing } : {}),
       ...(taxCode ? { companyTaxCodeRequest: taxCode } : {}),
       ...(contact ? { companyContactRequest: contact } : {}),
@@ -2626,6 +2651,7 @@ async function handleDrafting(
           count?.changed ||
           figure?.changed ||
           sgIds?.changed ||
+          legacyIdentity?.changed ||
           filing?.changed ||
           taxCode?.changed ||
           contact?.changed ||
@@ -2660,6 +2686,7 @@ async function handleDrafting(
         count?.actionId ??
         figure?.actionId ??
         sgIds?.actionId ??
+        legacyIdentity?.actionId ??
         filing?.actionId ??
         taxCode?.actionId ??
         contact?.actionId ??
@@ -2692,6 +2719,7 @@ async function handleDrafting(
         count?.actionId,
         figure?.actionId,
         sgIds?.actionId,
+        legacyIdentity?.actionId,
         filing?.actionId,
         taxCode?.actionId,
         contact?.actionId,

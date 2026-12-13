@@ -17,6 +17,7 @@ import Button from './ui/Button.vue';
 import Skeleton from './ui/Skeleton.vue';
 import Badge from './ui/Badge.vue';
 import Alert from './ui/Alert.vue';
+import Icon from './ui/Icon.vue';
 
 defineProps<{
   /** Signed in and not a cashier: the sidebar, Menu and its panel. */
@@ -80,7 +81,7 @@ defineExpose({ focusMenu });
             data-test="menu-button"
             @click="emit('menu')"
           >
-            {{ t('app.menu')
+            <Icon name="list" />{{ t('app.menu')
             }}<template v-if="menuCount !== null"
               ><Badge
                 variant="info"
@@ -283,6 +284,11 @@ defineExpose({ focusMenu });
 }
 .menu-count {
   margin-left: 0.375rem;
+}
+/* Its icon (the menu's three lines) sits before the word (docs/design.md,
+   Icons). The account's button shares .menu-button and has no icon. */
+.menu-button > .ui-icon {
+  margin-right: 0.375rem;
 }
 .menu-button:hover {
   background: var(--color-chrome-hover);

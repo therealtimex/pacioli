@@ -1,3 +1,10 @@
+import { getReturnTaxAuditTool } from './returnTaxAudit';
+import {
+  setPartyLegalIdentity,
+  setCompanyPeppolId,
+  setUnitUneceCode,
+  getInvoiceNowStoredData,
+} from './tools/invoiceNowStored';
 import {
   draftFundTransferTool,
   listFundsTool,
@@ -392,6 +399,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setPartyForeignContractor,
     // Issue 120 SG9a part 2: a Singapore party's GST registration number.
     setPartyGstRegistrationNumber,
+    setPartyLegalIdentity,
+    setCompanyPeppolId,
+    setUnitUneceCode,
+    getInvoiceNowStoredData,
     // #128: a document's VND rate, for VND returns on books in another currency.
     setVndRates,
     getVndRates,
@@ -565,6 +576,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getProfitAndLossTool,
     getBalanceSheetTool,
     getGeneralLedgerTool,
+    getReturnTaxAuditTool,
     getCashFlowStatementTool,
     getChangesInEquityTool,
     setStatementClassificationTool,

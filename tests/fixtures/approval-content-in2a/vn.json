@@ -1,0 +1,52 @@
+{
+  "base": "bb61d560683bc87027081094e99d02d161958679",
+  "name": "SINV-1001",
+  "approval": "APR-0001",
+  "content": {
+    "schemaName": "SalesInvoice",
+    "name": "SINV-1001",
+    "party": "Synthetic Buyer",
+    "date": "2026-03-10",
+    "account": "131 - Phải thu của khách hàng",
+    "currency": "VND",
+    "exchangeRate": "1",
+    "isReturn": false,
+    "returnAgainst": null,
+    "makeAutoPayment": false,
+    "makeAutoStockTransfer": false,
+    "discountAmount": "0.00",
+    "discountPercent": "0",
+    "discountAfterTax": false,
+    "items": [
+      {
+        "item": "Synthetic service",
+        "description": null,
+        "account": "711 - Thu nhập khác",
+        "quantity": "1",
+        "rate": "100000.00",
+        "amount": "100000.00",
+        "tax": null,
+        "itemDiscountAmount": "0.00",
+        "itemDiscountPercent": "0",
+        "transferUnit": "Unit",
+        "transferQuantity": "1",
+        "unitConversionFactor": "1",
+        "pricingRule": null
+      }
+    ],
+    "taxes": [],
+    "netTotal": "100000.00",
+    "grandTotal": "100000.00",
+    "baseGrandTotal": "100000.00",
+    "partyAddress": null,
+    "companyAddress": null,
+    "coupons": [],
+    "loyaltyProgram": null,
+    "redeemLoyaltyPoints": false,
+    "loyaltyPoints": "0",
+    "discountAccount": null,
+    "loyaltyExpenseAccount": null,
+    "sourceFiles": []
+  },
+  "hash": "69a52135c58b1da74c05c1d7323f1f24e336598510e725fe02ab17b736c91154"
+}

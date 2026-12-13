@@ -49,6 +49,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { AGENT_TOOLS } from '../registry';
@@ -77,6 +78,9 @@ type Any = any;
 const TOOL = 'check_invoicenow_readiness';
 const GST_NO = 'M91234567X';
 const UEN = '202612345K';
+const PEPPOL_ID = '0195:SGUEN202612345K';
+const PARTY_UEN = '202698765B';
+const DOC_UUID = '00000000-0000-4000-8000-000000000120';
 const ITEM = 'Sample Consulting (synthetic)';
 const CUSTOMER = 'Sample Customer Pte. Ltd.';
 const NO_ADDRESS = 'Sample Walk-in (synthetic)';
@@ -101,9 +105,11 @@ function data(over: Partial<InvoiceNowDocument> = {}): InvoiceNowDocument {
     draft: false,
     currency: 'SGD',
     exchangeRate: 1,
+    documentUuid: DOC_UUID,
     company: {
       gstRegistrationNumber: GST_NO,
       uen: UEN,
+      peppolId: PEPPOL_ID,
       address: { ...ADDRESS },
       addressFixed: true,
     },
@@ -112,6 +118,10 @@ function data(over: Partial<InvoiceNowDocument> = {}): InvoiceNowDocument {
       address: { ...ADDRESS },
       addressFixed: true,
       gstRegistrationNumber: null,
+      legalIdentity: {
+        legalRegistrationNumber: PARTY_UEN,
+        isIndividual: false,
+      },
     },
     lines: [
       {
@@ -121,6 +131,8 @@ function data(over: Partial<InvoiceNowDocument> = {}): InvoiceNowDocument {
         code: 'SR',
         price: 100,
         quantity: 1,
+        unit: 'Unit',
+        unitCode: 'C62',
       },
     ],
     customerException: null,
@@ -140,6 +152,8 @@ const line = (
   code,
   price: 100,
   quantity: 1,
+  unit: 'Unit',
+  unitCode: 'C62',
   ...more,
 });
 
@@ -448,7 +462,7 @@ test('pure: the scope by code, a mixed document whole, an uncoded one, the count
   t.end();
 });
 
-test('pure: a till sale or a simplified tax invoice skips the party’s lacks; the company’s stay', (t) => {
+test('pure: a till sale skips the party’s lacks; the company’s stay', (t) => {
   const bare = {
     ...data().party,
     name: null,
@@ -462,7 +476,7 @@ test('pure: a till sale or a simplified tax invoice skips the party’s lacks; t
   t.deepEqual(codesOf(data({ party: { ...bare, name: CUSTOMER } })), [
     'PARTY_NO_ADDRESS',
   ]);
-  for (const customerException of ['till', 'simplified'] as const) {
+  for (const customerException of ['till'] as const) {
     t.deepEqual(
       codesOf(data({ party: { ...bare, name: CUSTOMER }, customerException })),
       [],
@@ -480,6 +494,236 @@ test('pure: a till sale or a simplified tax invoice skips the party’s lacks; t
       `${customerException}: the company’s lacks stay`
     );
   }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* In1c: in2a's stored data, in the pure check                          */
+/* ------------------------------------------------------------------ */
+
+test('pure, in1c: the party’s legal identity from the snapshot: a number, an individual, neither, none', (t) => {
+  const p = data().party;
+  const id = (
+    legalRegistrationNumber: string | null,
+    isIndividual = false
+  ) => ({ legalRegistrationNumber, isIndividual });
+  t.deepEqual(codesOf(data()), [], 'a number: no lack');
+  t.deepEqual(
+    codesOf(data({ party: { ...p, legalIdentity: id('US-SAMPLE-0001') } })),
+    [],
+    'an overseas registration number counts'
+  );
+  t.deepEqual(
+    codesOf(data({ party: { ...p, legalIdentity: id(null, true) } })),
+    [],
+    'an individual files NA: no lack'
+  );
+  t.deepEqual(
+    codesOf(
+      data({ party: { ...p, address: null, legalIdentity: id(null, true) } })
+    ),
+    [],
+    'an individual customer’s address isn’t asked for either [S15 9.7]'
+  );
+  const purchase = (over: Partial<InvoiceNowDocument['party']>) =>
+    data({
+      side: 'purchase',
+      lines: [line(1, 'TX')],
+      party: { ...p, name: SUPPLIER, gstRegistrationNumber: GST_NO, ...over },
+    });
+  t.deepEqual(
+    codesOf(purchase({ address: null, legalIdentity: id(null, true) })),
+    ['PARTY_NO_ADDRESS'],
+    'an individual supplier lacks no UEN, but its address is still asked for'
+  );
+
+  const [neither] = invoiceNowLacks(
+    data({ party: { ...p, legalIdentity: id(null) } })
+  );
+  t.deepEqual(
+    [neither.code, neither.level, neither.fixed, neither.lines],
+    ['PARTY_NO_LEGAL_ID', 'party', true, []],
+    'neither: posted without it, fixed'
+  );
+  t.ok(
+    neither.text.includes('IBT-047, IRASC5-034') &&
+      neither.text.includes('"NA" for an individual') &&
+      neither.text.includes('set_party_legal_identity for later documents') &&
+      neither.text.includes('credit note and a new invoice'),
+    'the buyer’s UEN on a sale, cited; the way out is a correction'
+  );
+  const [supplier] = invoiceNowLacks(purchase({ legalIdentity: id('  ') }));
+  t.ok(
+    supplier.code === 'PARTY_NO_LEGAL_ID' &&
+      supplier.fixed &&
+      supplier.text.includes(`The supplier ${SUPPLIER}`) &&
+      supplier.text.includes('IBT-030') &&
+      supplier.text.includes('debit note and a new purchase invoice'),
+    'the supplier on a purchase (a blank number is none): the seller’s UEN, cited'
+  );
+  const [draft] = invoiceNowLacks(
+    data({ draft: true, party: { ...p, legalIdentity: id(null) } })
+  );
+  t.ok(
+    draft.code === 'PARTY_NO_LEGAL_ID' &&
+      !draft.fixed &&
+      draft.text.endsWith(
+        'Add it with set_party_legal_identity before posting.'
+      ),
+    'a draft: added before posting, not fixed'
+  );
+
+  const [none] = invoiceNowLacks(
+    data({ party: { ...p, legalIdentity: null } })
+  );
+  t.deepEqual(
+    [none.code, none.level, none.fixed],
+    ['PARTY_LEGAL_ID_NOT_CONFIRMED', 'party', false],
+    'no snapshot: not confirmed, not fixed'
+  );
+  t.ok(
+    none.text.includes(
+      'The owner confirms the identity on the original invoice'
+    ) &&
+      none.text.includes('invoiceNowLegacyIdentity') &&
+      none.text.includes('an agent can’t') &&
+      none.text.includes('It needs no correction.') &&
+      !none.text.includes('set_party_legal_identity') &&
+      !none.text.includes('credit note'),
+    'the owner’s one-time confirmation, not an agent’s tool, not a correction'
+  );
+  t.deepEqual(
+    codesOf(
+      data({ party: { ...p, legalIdentity: null }, customerException: 'till' })
+    ),
+    [],
+    'a till sale skips it'
+  );
+  t.deepEqual(
+    codesOf(
+      data({
+        party: { ...p, legalIdentity: id(null) },
+        customerException: 'till',
+      })
+    ),
+    [],
+    'a till sale skips it, posted without one too'
+  );
+  t.deepEqual(
+    codesOf(data({ party: { ...p, name: null, legalIdentity: null } })),
+    ['PARTY_NO_NAME'],
+    'no party named: only that'
+  );
+  t.end();
+});
+
+test('pure, in1c: the company’s Peppol ID, the document UUID, the unit codes', (t) => {
+  const c = data().company;
+  const [peppol] = invoiceNowCompanyLacks({ ...c, peppolId: ' ' });
+  t.deepEqual(
+    [peppol.code, peppol.level, peppol.fixed],
+    ['COMPANY_NO_PEPPOL_ID', 'company', false],
+    'no Peppol ID: a company lack'
+  );
+  t.ok(
+    peppol.text.includes('IBT-034') &&
+      peppol.text.includes('IBT-049') &&
+      peppol.text.includes('set_company_peppol_id') &&
+      peppol.text.includes('0195:SGUEN<UEN>') &&
+      peppol.text.includes('0195:SGUEN202612345A') &&
+      !peppol.text.includes('such as 0195:)'),
+    'both sides need it; the agent sets it, IMDA’s format with an example, not a bare scheme'
+  );
+  t.deepEqual(
+    codesOf(
+      data({
+        side: 'purchase',
+        lines: [line(1, 'TX')],
+        company: { ...c, peppolId: null },
+        party: { ...data().party, gstRegistrationNumber: GST_NO },
+      })
+    ),
+    ['COMPANY_NO_PEPPOL_ID'],
+    'on a purchase too'
+  );
+  t.deepEqual(
+    codesOf(
+      data({ company: { ...c, peppolId: null }, customerException: 'till' })
+    ),
+    ['COMPANY_NO_PEPPOL_ID'],
+    'on a till sale too'
+  );
+
+  const [uuid] = invoiceNowLacks(data({ documentUuid: '' }));
+  t.deepEqual(
+    [uuid.code, uuid.level, uuid.fixed],
+    ['DOCUMENT_NO_UUID', 'document', true],
+    'a posted document without its UUID: fixed'
+  );
+  t.ok(
+    uuid.text.includes('report it as a fault in Pacioli') &&
+      uuid.text.includes('IRASC5-008') &&
+      !uuid.text.includes('credit note'),
+    'it says to report it, not how to fix it'
+  );
+  t.deepEqual(
+    invoiceNowLacks(
+      data({
+        side: 'purchase',
+        lines: [line(1, 'TX')],
+        party: { ...data().party, gstRegistrationNumber: GST_NO },
+        documentUuid: ' ',
+      })
+    ).map((l) => [l.code, l.level, l.fixed]),
+    [['DOCUMENT_NO_UUID', 'document', true]],
+    'a posted purchase without its UUID too (the verifier’s V8)'
+  );
+  t.deepEqual(
+    codesOf(data({ draft: true, documentUuid: null })),
+    [],
+    'a draft has none until it is posted'
+  );
+
+  const units = invoiceNowLacks(
+    data({
+      lines: [
+        line(1, 'SR'),
+        line(2, 'SR', { unit: 'Hour', unitCode: null }),
+        line(3, 'SR', { unit: 'Box', unitCode: '' }),
+        line(4, 'SR', { unit: 'Hour', unitCode: null }),
+      ],
+    })
+  );
+  t.deepEqual(
+    units.map((l) => [l.code, l.level, l.lines, l.fixed]),
+    [['LINE_NO_UNIT_CODE', 'line', [2, 3, 4], false]],
+    'lines whose unit has no code, read live: not fixed'
+  );
+  t.ok(
+    units[0].text.startsWith(
+      'Lines 2, 3 and 4 are in the units "Hour" and "Box", with no UN/ECE unit code'
+    ) &&
+      units[0].text.includes('IBT-130, IRASC5-061') &&
+      units[0].text.includes('set_unit_unece_code'),
+    units[0].text
+  );
+  t.ok(
+    invoiceNowLacks(
+      data({ lines: [line(1, 'SR', { unit: null, unitCode: null })] })
+    )[0].text.startsWith('Line 1 is in the unit "Unit"'),
+    'a line with no unit: "Unit"'
+  );
+  t.deepEqual(
+    codesOf(
+      data({
+        lines: [line(1, 'OS', { unitCode: null })],
+        documentUuid: null,
+        company: { ...c, peppolId: null },
+      })
+    ),
+    [],
+    'out of scope: nothing'
+  );
   t.end();
 });
 
@@ -557,6 +801,18 @@ async function invoice(
 const contact = (party: string, address: Record<string, string>) =>
   write('set_party_contact', { party, address });
 
+/** In1c: a party's legal identity, by in2a's setter. */
+const identify = (
+  party: string,
+  legalRegistrationNumber: string | null,
+  isIndividual = false
+) =>
+  write('set_party_legal_identity', {
+    party,
+    legalRegistrationNumber,
+    isIndividual,
+  });
+
 /** Every row of every table, to show the tool writes nothing. */
 async function everything(): Promise<string> {
   const out: Record<string, unknown> = {};
@@ -619,6 +875,9 @@ test('setup: a Singapore company on its own chart, then refused outside Singapor
 
   const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await s.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  // In1c: the company's Peppol ID (in2a's setter), so only the in1c tests
+  // below see it missing.
+  await write('set_company_peppol_id', { peppolId: PEPPOL_ID });
   const backwards = await refusal({ from: '2026-06-30', to: '2026-04-01' });
   t.deepEqual(
     [backwards.code, backwards.details?.field],
@@ -630,6 +889,9 @@ test('setup: a Singapore company on its own chart, then refused outside Singapor
 
 test('setup: parties, an item, templates; two sales before the company has an address', async (t) => {
   await write('create_party', { name: CUSTOMER, role: 'Customer' });
+  // In1c: each party has its UEN before anything is posted, so only the
+  // in1c tests below see one missing.
+  await identify(CUSTOMER, PARTY_UEN);
   await contact(CUSTOMER, {
     addressLine1: '12 Sample Road',
     city: 'Singapore',
@@ -637,11 +899,13 @@ test('setup: parties, an item, templates; two sales before the company has an ad
     country: 'Singapore',
   });
   await write('create_party', { name: NO_ADDRESS, role: 'Customer' });
+  await identify(NO_ADDRESS, '202611111W');
   await write('create_party', {
     name: USD_CUSTOMER,
     role: 'Customer',
     currency: 'USD',
   });
+  await identify(USD_CUSTOMER, 'US-SAMPLE-0001');
   await contact(USD_CUSTOMER, {
     addressLine1: '1 Sample Avenue',
     city: 'Sample City',
@@ -653,6 +917,7 @@ test('setup: parties, an item, templates; two sales before the company has an ad
     role: 'Supplier',
     taxId: 'M81234567Y',
   });
+  await identify(SUPPLIER, '202622222X');
   await contact(SUPPLIER, {
     addressLine1: '3 Sample Lane',
     city: 'Singapore',
@@ -660,6 +925,7 @@ test('setup: parties, an item, templates; two sales before the company has an ad
     country: 'Singapore',
   });
   await write('create_party', { name: UNREGISTERED, role: 'Supplier' });
+  await identify(UNREGISTERED, '202633333Y');
   await contact(UNREGISTERED, {
     addressLine1: '4 Sample Lane',
     city: 'Singapore',
@@ -738,6 +1004,7 @@ test('setup: the period’s sales and purchases', async (t) => {
     cashier: 'Sample Cashier',
     openingCount: [{ denomination: 50, count: 1 }],
   });
+  n.session = session.session;
   n.S8 = (
     await invoice('sales', NO_ADDRESS, '2026-04-15', [[1500, 'SR']], {
       tillSession: session.session,
@@ -829,14 +1096,14 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
       documents: 23,
       inScope: 15,
       ready: 0,
-      withLacks: 6,
-      waitingOnCompany: 9,
+      withLacks: 7,
+      waitingOnCompany: 8,
       uncoded: 2,
       outOfScope: 6,
       outOfScopeByReason: undefined,
       notCounted: { drafts: 1, cancelled: 1 },
     },
-    'in scope 15 (S0, S0b, S1, S2, S3, S5, S6, S8 to S12, P1 to P3), six with lacks, the other nine waiting on the company’s UEN; uncoded S7 and S13; out S4 and P4 to P8; the draft and the cancelled sale aside'
+    'in scope 15 (S0, S0b, S1, S2, S3, S5, S6, S8 to S12, P1 to P3), seven with lacks, the other eight waiting on the company’s UEN; uncoded S7 and S13; out S4 and P4 to P8; the draft and the cancelled sale aside'
   );
   t.deepEqual(
     r.counts.outOfScopeByReason.map((x: Any) => [
@@ -853,11 +1120,30 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
     ],
     'out by reason, P8 under both of its'
   );
+  const meText = r.counts.outOfScopeByReason.find(
+    (x: Any) => x.reason === 'IMPORT_PERMIT'
+  ).text as string;
   t.ok(
-    r.counts.outOfScopeByReason
-      .find((x: Any) => x.reason === 'IMPORT_PERMIT')
-      .text.includes('Q-IN-A3'),
-    'ME: provisional, pending the accountant'
+    meText.includes('This is provisional until the accountant confirms it;') &&
+      !meText.includes('Q-IN'),
+    'ME: provisional, pending the accountant, with no question ID (sweep-3a2, the verifier’s S4-3)'
+  );
+  t.notOk(
+    AGENT_TOOLS[TOOL].description.includes('Q-IN'),
+    'nor in the tool’s description'
+  );
+  t.deepEqual(
+    [
+      INVOICENOW_CUSTOMER_EXCEPTION_WHY.includes(
+        'IRAS exempts a sale only where a simplified tax invoice is issued [S15 9.7, footnote 11]'
+      ),
+      AGENT_TOOLS[TOOL].description.includes(
+        'a simplified tax invoice is exempt only where one is issued, 9.7 footnote 11,'
+      ),
+      AGENT_TOOLS[TOOL].description.includes('7.12'),
+    ],
+    [true, true, false],
+    'the simplified tax invoice’s exemption cited as S15 9.7 footnote 11, not 7.12 (sweep-3a2, the verifier’s S4-2)'
   );
   t.deepEqual(
     listed(r),
@@ -868,10 +1154,11 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
       [n.S2, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S6, 'in', ['LINE_NO_GST_CODE', [2], false]],
       [n.S7, 'uncoded', ['LINE_NO_GST_CODE', [1], false]],
+      [n.S9, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S10, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S13, 'uncoded', ['LINE_NOT_SG_GST_CODE', [1], false]],
     ],
-    'by date: S0 posted without the company’s address (fixed), S0b read as now (no snapshot), P2’s supplier, S2 and S10 posted without the customer’s address (fixed), S6’s line 2, the uncoded S7 and S13; not S8 (till) or S9 (simplified); the company’s UEN on none'
+    'by date: S0 posted without the company’s address (fixed), S0b read as now (no snapshot), P2’s supplier, S2, S9 and S10 posted without the customer’s address (fixed), S6’s line 2, the uncoded S7 and S13; not S8 (till); the company’s UEN on none'
   );
   const s0 = r.documents[0];
   t.deepEqual(
@@ -884,24 +1171,19 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
   );
   t.deepEqual(
     r.customerDetailsNotChecked,
-    { till: 1, simplified: 1, why: INVOICENOW_CUSTOMER_EXCEPTION_WHY },
-    'S8 at the till, S9 a simplified tax invoice: why, in the answer'
+    { till: 1, why: INVOICENOW_CUSTOMER_EXCEPTION_WHY },
+    'S8 at the till: why, in the answer. Sweep-3a2 (the lead): S9, a non-till S$500 SR sale that could print as a simplified tax invoice, is checked and lacks its customer’s address'
   );
   t.deepEqual(
     [r.documentsListed, r.documentsToList],
-    [8, 8],
-    'all eight listed'
+    [9, 9],
+    'all nine listed'
   );
   t.deepEqual(r.notYetInPacioli, INVOICENOW_NOT_YET, 'the "not yet" block');
   t.deepEqual(
     r.notYetInPacioli.map((x: Any) => [x.code, x.slice]),
-    [
-      ['PARTY_UEN', '2'],
-      ['COMPANY_PEPPOL_ID', '3a'],
-      ['DOCUMENT_UUID', '3a'],
-      ['UNIT_CODES', '3a'],
-    ],
-    'each with its slice'
+    [['SUPPLIER_PEPPOL_ID', '3d']],
+    'in1c: the four in2a stores are checked now; only a supplier’s Peppol ID is left'
   );
   t.deepEqual(
     [r.invoiceNow, r.note],
@@ -917,7 +1199,7 @@ test('limit: the first documents only, the total beside', async (t) => {
   const r = await check({ ...PERIOD, limit: 2 });
   t.deepEqual(
     [r.documents.map((d: Any) => d.name), r.documentsListed, r.documentsToList],
-    [[n.S0, n.S0b], 2, 8]
+    [[n.S0, n.S0b], 2, 9]
   );
   t.end();
 });
@@ -935,14 +1217,14 @@ test('read-only: nothing in the database changes, no record is left', async (t) 
   t.end();
 });
 
-test('with the UEN, the nine are ready', async (t) => {
+test('with the UEN, the eight are ready', async (t) => {
   const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await s.setAndSync({ taxId: UEN } as DocValueMap);
   const r = await check();
   t.deepEqual(r.companyLacks, []);
   t.deepEqual(
     [r.counts.ready, r.counts.withLacks, r.counts.waitingOnCompany, r.ready],
-    [9, 6, 0, false]
+    [8, 7, 0, false]
   );
   t.end();
 });
@@ -957,7 +1239,7 @@ test('set_party_gst_registration_number adds the supplier’s number: its lack g
     r.documents.some((d: Any) => d.name === n.P2),
     'P2 no longer listed'
   );
-  t.deepEqual([r.counts.ready, r.counts.withLacks], [10, 5]);
+  t.deepEqual([r.counts.ready, r.counts.withLacks], [9, 6]);
   t.end();
 });
 
@@ -970,12 +1252,381 @@ test('the snapshot rule: the customer’s address added now reaches only the sal
   });
   const r = await check();
   t.deepEqual(
-    listed(r).filter((x) => [n.S0b, n.S2, n.S10].includes(x[0] as string)),
+    listed(r).filter((x) =>
+      [n.S0b, n.S2, n.S9, n.S10].includes(x[0] as string)
+    ),
     [
       [n.S2, 'in', ['PARTY_NO_ADDRESS', [], true]],
+      [n.S9, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S10, 'in', ['PARTY_NO_ADDRESS', [], true]],
     ],
-    'S0b is clear; S2 and S10 keep the address they were posted with'
+    'S0b is clear; S2, S9 and S10 keep the address they were posted with'
+  );
+  t.end();
+});
+
+test('sweep-3a2: a company lack counts a document as waiting only when it needs it (the verifier’s S4-1)', async (t) => {
+  const before = await check();
+  // The company's address loses a part (its postal code: the street is
+  // required, so the app can't leave it blank). The documents posted with
+  // a complete company address keep it; S0b, posted without keeping any
+  // address, reads the company's as it stands.
+  await write('set_company_contact', {
+    address: {
+      addressLine1: '9 Sample Quay',
+      city: 'Singapore',
+      country: 'Singapore',
+    },
+  });
+  const r = await check();
+  t.deepEqual(
+    r.companyLacks.map((l: Any) => l.code),
+    ['COMPANY_NO_POSTAL_CODE'],
+    'the company lacks its postal code'
+  );
+  t.deepEqual(
+    [r.counts.ready, r.counts.withLacks, r.counts.waitingOnCompany],
+    [before.counts.ready - 1, before.counts.withLacks, 1],
+    'with the UEN set, those posted with a complete company address stay ready; only S0b waits on the company'
+  );
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await s.setAndSync({ taxId: '' } as DocValueMap);
+  const noUen = await check();
+  t.deepEqual(
+    [noUen.counts.ready, noUen.counts.withLacks, noUen.counts.waitingOnCompany],
+    [0, before.counts.withLacks, before.counts.ready],
+    'the UEN cleared too: every document with nothing of its own waits on the company'
+  );
+  await s.setAndSync({ taxId: UEN } as DocValueMap);
+  await write('set_company_contact', {
+    address: {
+      addressLine1: '9 Sample Quay',
+      city: 'Singapore',
+      postalCode: '000009',
+      country: 'Singapore',
+    },
+  });
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* In1c: in2a's stored data, through the tool                           */
+/* ------------------------------------------------------------------ */
+
+const PRIVATE = 'Sample Private Person (synthetic)';
+const NO_UEN = 'Sample No-UEN Customer (synthetic)';
+const NO_UEN_SUPPLIER = 'Sample No-UEN Supplier (synthetic)';
+const HOURLY = 'Sample Hourly Service (synthetic)';
+
+/** The counts tie: each in-scope document counted once, each document once. */
+function ties(t: test.Test, r: Any, label: string) {
+  const c = r.counts;
+  t.deepEqual(
+    [c.inScope, c.documents],
+    [
+      c.ready + c.withLacks + c.waitingOnCompany,
+      c.inScope + c.uncoded + c.outOfScope,
+    ],
+    `${label}: the counts tie`
+  );
+}
+
+/** One listed document as [name, scope, [code, lines, fixed]...], if listed. */
+const row = (r: Any, name: string) => listed(r).find((x) => x[0] === name);
+const lackOf = (r: Any, name: string, code: string) =>
+  (r.documents as Any[])
+    .find((d) => d.name === name)
+    ?.lacks.find((l: Any) => l.code === code);
+
+test('in1c: the party’s legal identity, from the posted snapshot, never the party now; not on a till sale', async (t) => {
+  await write('create_party', { name: PRIVATE, role: 'Customer' });
+  await identify(PRIVATE, null, true);
+  await write('create_party', { name: NO_UEN, role: 'Customer' });
+  await contact(NO_UEN, {
+    addressLine1: '6 Sample Road',
+    city: 'Singapore',
+    postalCode: '000006',
+    country: 'Singapore',
+  });
+  await write('create_party', {
+    name: NO_UEN_SUPPLIER,
+    role: 'Supplier',
+    taxId: 'M61234567W',
+  });
+  await contact(NO_UEN_SUPPLIER, {
+    addressLine1: '7 Sample Lane',
+    city: 'Singapore',
+    postalCode: '000007',
+    country: 'Singapore',
+  });
+  const before = await check();
+  n.L1 = (await invoice('sales', PRIVATE, '2026-06-01', [[100, 'SR']])).name!;
+  n.L2 = (await invoice('sales', NO_UEN, '2026-06-02', [[100, 'SR']])).name!;
+  n.L3 = (
+    await invoice('purchase', NO_UEN_SUPPLIER, '2026-06-03', [[100, 'TX']])
+  ).name!;
+  n.L4 = (await invoice('sales', CUSTOMER, '2026-06-04', [[100, 'SR']])).name!;
+  n.L5 = (
+    await invoice('sales', NO_UEN, '2026-06-05', [[100, 'SR']], {
+      tillSession: n.session,
+      isPOS: true,
+    })
+  ).name!;
+  t.deepEqual(
+    JSON.parse(
+      (await fyo.getValue(
+        ModelNameEnum.SalesInvoice,
+        n.L1,
+        'partyLegalRegistrationSnapshot'
+      )) as string
+    ),
+    { legalRegistrationNumber: null, isIndividual: true },
+    'L1’s snapshot, fixed by posting: an individual'
+  );
+  // L4: as a document posted before in2a, its snapshot blanked directly.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: n.L4,
+    partyLegalRegistrationSnapshot: null,
+  });
+
+  const r = await check();
+  ties(t, r, 'with the five');
+  t.equal(
+    row(r, n.L1),
+    undefined,
+    'L1, to an individual with no address: no lack (NA), the address not asked for'
+  );
+  t.deepEqual(
+    row(r, n.L2),
+    [n.L2, 'in', ['PARTY_NO_LEGAL_ID', [], true]],
+    'L2, posted without the customer’s UEN: fixed'
+  );
+  t.deepEqual(
+    row(r, n.L3),
+    [n.L3, 'in', ['PARTY_NO_LEGAL_ID', [], true]],
+    'L3, the supplier on a purchase'
+  );
+  t.deepEqual(
+    row(r, n.L4),
+    [n.L4, 'in', ['PARTY_LEGAL_ID_NOT_CONFIRMED', [], false]],
+    'L4, no snapshot: not confirmed, though its customer has a UEN now'
+  );
+  t.equal(row(r, n.L5), undefined, 'L5 at the till: not checked');
+  t.ok(
+    lackOf(r, n.L2, 'PARTY_NO_LEGAL_ID').text.includes('IRASC5-034') &&
+      lackOf(r, n.L3, 'PARTY_NO_LEGAL_ID').text.includes('IBT-030') &&
+      lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
+        'The owner confirms the identity on the original invoice'
+      ) &&
+      lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
+        'POST /api/approvals/settings with invoiceNowLegacyIdentity'
+      ) &&
+      lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
+        'Pacioli has no screen for it yet'
+      ),
+    'each cites its rule; L4’s way out is the owner’s endpoint, with no screen for it yet'
+  );
+  t.deepEqual(
+    [
+      r.counts.inScope - before.counts.inScope,
+      r.counts.ready - before.counts.ready,
+      r.counts.withLacks - before.counts.withLacks,
+      r.customerDetailsNotChecked.till,
+    ],
+    [5, 2, 3, 2],
+    'five more in scope: L1 and L5 ready, L2 to L4 with lacks; two till sales'
+  );
+
+  await identify(NO_UEN, '202644444Z');
+  await identify(NO_UEN_SUPPLIER, '202655555Z');
+  const later = await check();
+  t.deepEqual(
+    [row(later, n.L2), row(later, n.L3)],
+    [
+      [n.L2, 'in', ['PARTY_NO_LEGAL_ID', [], true]],
+      [n.L3, 'in', ['PARTY_NO_LEGAL_ID', [], true]],
+    ],
+    'the parties’ UEN added now: posting fixed it, so L2 and L3 still lack it'
+  );
+  t.end();
+});
+
+test('in1c: the owner’s legacy confirmation clears PARTY_LEGAL_ID_NOT_CONFIRMED', async (t) => {
+  const TOKEN = 'synthetic-in1c-approver-0123456789';
+  const old = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  try {
+    const res = await handleApprovalsRequest(
+      {
+        method: 'POST',
+        action: 'settings',
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: {
+          invoiceNowLegacyIdentity: {
+            party: CUSTOMER,
+            legalRegistrationNumber: PARTY_UEN,
+            isIndividual: false,
+            documents: [{ schemaName: 'SalesInvoice', name: n.L4 }],
+          },
+          approverId: 'synthetic-owner',
+          approverKind: 'human',
+          reason: 'Checked the UEN on the original invoice (synthetic)',
+        },
+      },
+      { getFyo: () => fyo }
+    );
+    t.equal(res.status, 200, JSON.stringify(res.payload).slice(0, 200));
+  } finally {
+    if (old === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = old;
+  }
+  const r = await check();
+  ties(t, r, 'confirmed');
+  t.equal(row(r, n.L4), undefined, 'L4 is ready once the owner confirms');
+  t.end();
+});
+
+test('in1c: the company’s Peppol ID, cleared and set again with set_company_peppol_id', async (t) => {
+  const before = await check();
+  t.notOk(
+    before.companyLacks.some((l: Any) => l.code === 'COMPANY_NO_PEPPOL_ID'),
+    'set: no lack'
+  );
+  await write('set_company_peppol_id', { peppolId: null });
+  const r = await check();
+  ties(t, r, 'no Peppol ID');
+  t.deepEqual(
+    r.companyLacks.map((l: Any) => l.code),
+    ['COMPANY_NO_PEPPOL_ID'],
+    'cleared: the company lacks it, said once'
+  );
+  t.notOk(
+    (r.documents as Any[]).some((d) =>
+      d.lacks.some((l: Any) => l.code === 'COMPANY_NO_PEPPOL_ID')
+    ),
+    'on no document'
+  );
+  t.deepEqual(
+    [r.ready, r.counts.ready, r.counts.withLacks, r.counts.waitingOnCompany],
+    [false, 0, before.counts.withLacks, before.counts.ready],
+    'every in-scope document with nothing of its own waits on the company, sales and purchases alike'
+  );
+  await write('set_company_peppol_id', { peppolId: PEPPOL_ID });
+  const back = await check();
+  t.deepEqual(
+    [back.companyLacks, back.counts.ready, back.counts.waitingOnCompany],
+    [[], before.counts.ready, 0],
+    'set again: ready as before'
+  );
+  t.end();
+});
+
+test('in1c: a unit with no UN/ECE code, then coded with set_unit_unece_code; Unit is C62', async (t) => {
+  await write('create_item', {
+    name: HOURLY,
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: 'Sales Income',
+    expenseAccount: 'Legal and Professional Fees',
+    tax: null,
+    unit: 'Hour',
+  });
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: CUSTOMER,
+    date: parseCalendarDate('2026-06-08'),
+    items: [
+      { item: ITEM, rate: fyo.pesa(100), quantity: 1, tax: 'SR' },
+      { item: HOURLY, rate: fyo.pesa(50), quantity: 2, tax: 'SR' },
+    ],
+  } as DocValueMap) as Invoice;
+  await doc.runFormulas();
+  await doc.sync();
+  await doc.submit();
+  n.U1 = doc.name!;
+  t.deepEqual(
+    ((doc.items ?? []) as Doc[]).map((i) => i.unit),
+    ['Unit', 'Hour'],
+    'its lines’ units'
+  );
+  const r = await check();
+  ties(t, r, 'an hourly line');
+  t.deepEqual(
+    row(r, n.U1),
+    [n.U1, 'in', ['LINE_NO_UNIT_CODE', [2], false]],
+    'line 2, in Hour: no code; line 1, in Unit: C62'
+  );
+  t.ok(
+    lackOf(r, n.U1, 'LINE_NO_UNIT_CODE').text.includes('"Hour"'),
+    'names the unit'
+  );
+  await write('set_unit_unece_code', { unit: 'Hour', uneceCode: 'HUR' });
+  t.equal(row(await check(), n.U1), undefined, 'coded: the lack goes at once');
+  t.end();
+});
+
+test('in1c: the document UUID, present on posting, missing only if blanked in the database', async (t) => {
+  const uuid = (await fyo.getValue(
+    ModelNameEnum.SalesInvoice,
+    n.S1,
+    'documentUuid'
+  )) as string;
+  t.ok(/^[0-9a-f-]{36}$/.test(uuid), 'S1 has its UUID from posting');
+  const before = await check();
+  t.notOk(
+    (before.documents as Any[]).some((d) =>
+      d.lacks.some((l: Any) => l.code === 'DOCUMENT_NO_UUID')
+    ),
+    'none lacks one'
+  );
+  n.V1 = (await invoice('sales', CUSTOMER, '2026-06-09', [[100, 'SR']])).name!;
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: n.V1,
+    documentUuid: null,
+  });
+  const r = await check();
+  ties(t, r, 'a blanked UUID');
+  t.deepEqual(
+    row(r, n.V1),
+    [n.V1, 'in', ['DOCUMENT_NO_UUID', [], true]],
+    'blanked directly: DOCUMENT_NO_UUID, fixed'
+  );
+  t.ok(
+    lackOf(r, n.V1, 'DOCUMENT_NO_UUID').text.includes(
+      'report it as a fault in Pacioli'
+    ),
+    'its text says to report it'
+  );
+  n.V2 = (
+    await invoice('purchase', SUPPLIER, '2026-06-10', [[100, 'TX']])
+  ).name!;
+  await fyo.db.update(ModelNameEnum.PurchaseInvoice, {
+    name: n.V2,
+    documentUuid: null,
+  });
+  const p = await check();
+  ties(t, p, 'a purchase’s blanked UUID');
+  t.deepEqual(
+    row(p, n.V2),
+    [n.V2, 'in', ['DOCUMENT_NO_UUID', [], true]],
+    'a purchase blanked directly: DOCUMENT_NO_UUID, fixed (the verifier’s V8)'
+  );
+  t.end();
+});
+
+test('in1c: a snapshot the parser can’t read records no identity: PARTY_NO_LEGAL_ID, fixed, never the owner’s confirmation', async (t) => {
+  n.L6 = (await invoice('sales', CUSTOMER, '2026-06-11', [[100, 'SR']])).name!;
+  // Written raw, as no Pacioli writer would (posting and the legacy route
+  // write JSON only): the verifier's S3-1.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: n.L6,
+    partyLegalRegistrationSnapshot: 'not a snapshot (synthetic)',
+  });
+  const r = await check();
+  ties(t, r, 'an unreadable snapshot');
+  t.deepEqual(
+    row(r, n.L6),
+    [n.L6, 'in', ['PARTY_NO_LEGAL_ID', [], true]],
+    'read as neither a number nor the individual mark: fixed, a correction; not PARTY_LEGAL_ID_NOT_CONFIRMED, though its customer has a UEN now'
   );
   t.end();
 });

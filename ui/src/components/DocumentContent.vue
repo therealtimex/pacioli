@@ -97,6 +97,11 @@ const moneyFields = new Set([
   'field.grandTotal',
 ]);
 function fieldValue(key: string, value: string) {
+  if (key === 'field.legalRegistrationNumber') {
+    if (value === '__INVOICENOW_INDIVIDUAL__') return t('invoiceNow.identityIndividual');
+    if (value === '__INVOICENOW_IDENTITY_MISSING__') return t('invoiceNow.identityMissing');
+  }
+  if (key === 'field.receivedByPeppol') return t(value === '__YES__' ? 'invoiceNow.yes' : 'invoiceNow.no');
   // task rsn: a note's reason is the owner's text, shown as written.
   if (key === 'field.returnReason') return value;
   // r22: a movement's type in words (the view's own name if unknown).

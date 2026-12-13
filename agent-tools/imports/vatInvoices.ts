@@ -367,9 +367,13 @@ export function statedConversion(
 ): { original: string | null; rate: string | null } {
   const d = description.replace(/\s+/g, ' ');
   const cur = currency.replace(/[^A-Z]/g, '');
-  const original = new RegExp(`([\\d.,]+\\s*${cur})\\b`).exec(d)?.[1] ?? null;
+  // Capture the entire amount, even a damaged group. Taking just the last
+  // group would turn "25 432 VND/USD" into a rate of 432.
+  const amount = '[.,]*\\d[\\d.,]*(?: [\\d.,]+)*';
+  const original = new RegExp(`(${amount}\\s*${cur})\\b`).exec(d)?.[1] ?? null;
   const rate =
-    new RegExp(`([\\d.,]+\\s*[A-Z]{3}\\s*/\\s*${cur})\\b`).exec(d)?.[1] ?? null;
+    new RegExp(`(${amount}\\s*[A-Z]{3}\\s*/\\s*${cur})\\b`).exec(d)?.[1] ??
+    null;
   return { original, rate };
 }
 

@@ -1,0 +1,34 @@
+{
+  "name": "Invoice",
+  "fields": [
+    {
+      "fieldname": "partyLegalRegistrationSnapshot",
+      "label": "Legal identity as posted",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "invoiceNowPreparedAt",
+      "label": "InvoiceNow file prepared at",
+      "fieldtype": "Datetime",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "invoiceNowPreparedBy",
+      "label": "InvoiceNow file prepared by",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "invoiceNowGstAtPreparation",
+      "label": "GST registered when file prepared",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true,
+      "hidden": true
+    }
+  ]
+}

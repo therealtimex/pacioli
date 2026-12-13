@@ -8,7 +8,7 @@ export default defineEntry({
   group: 'Shell',
   source: 'ThemeSwitch.vue',
   about:
-    'Dark, light, or like this device (the default), in the account menu. In the gallery the review bar’s Theme sets the page.',
+    'Dark, light, or like this device (the default), in the account menu: a monitor, a sun and a moon in a row, each saying its choice as a tooltip and to screen readers. They are radio buttons, so the arrow keys move between them. In the gallery the review bar’s Theme sets the page.',
   states: [
     {
       id: 'default',
@@ -20,7 +20,7 @@ export default defineEntry({
       id: 'focus',
       kind: 'focus',
       label: 'Focus on the choice',
-      focus: 'select',
+      focus: 'input:checked',
       render: () => h(ThemeSwitch),
     },
   ],
@@ -28,6 +28,6 @@ export default defineEntry({
     disabled: 'always open',
     loading: 'drawn at once',
     error: 'every choice is valid',
-    long: 'three short words in each language',
+    long: 'three icons, the same in every language; the words are tooltips',
   },
 });

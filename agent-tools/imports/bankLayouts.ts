@@ -26,7 +26,7 @@
  */
 import { csvLineIndex } from 'models/bank/csvSource';
 import { BankCsvMapping } from 'models/bank/csv';
-import { invalidDateMessage } from './csvImport';
+import { invalidDateMessage, ungroupSpaces } from './csvImport';
 import { fold } from './vatInvoices';
 import { parseSourceDate } from './nkc';
 
@@ -85,8 +85,8 @@ const RULES: [key: string, test: (h: string) => boolean][] = [
  * statement currency's minor unit, used to read "1,234" (thousands for VND).
  */
 export function parseBankAmount(text: string, decimals: number): string | null {
-  let t = text.replace(/[\s\u00a0]/g, '');
-  t = t.replace(/(\d)(VND|USD|EUR|JPY|GBP|AUD|SGD|CNY)$/i, '$1');
+  let t = text.trim();
+  t = t.replace(/(\d)\s*(VND|USD|EUR|JPY|GBP|AUD|SGD|CNY)$/i, '$1');
   if (!t) return '';
   let negative = false;
   // Parentheses already supply a sign. Leave any second sign for the
@@ -100,6 +100,9 @@ export function parseBankAmount(text: string, decimals: number): string | null {
   } else if (t.startsWith('+')) {
     t = t.slice(1);
   }
+  const digits = ungroupSpaces(t.trim());
+  if (digits === null) return null;
+  t = digits;
   if (!/^[\d.,]+$/.test(t) || !/\d/.test(t)) return null;
   const commas = (t.match(/,/g) ?? []).length;
   const dots = (t.match(/\./g) ?? []).length;

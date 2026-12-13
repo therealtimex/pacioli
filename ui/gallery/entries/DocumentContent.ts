@@ -1,3 +1,4 @@
+import { INVOICE_NOW_PURCHASE } from '../sample/invoiceNow';
 import { h } from 'vue';
 import DocumentContent from '../../src/components/DocumentContent.vue';
 import { as, SIGNED_IN } from '../as';
@@ -24,6 +25,51 @@ export default defineEntry({
   about:
     'What a document says (#69): its fields, its lines and taxes, its references and, with `lines`, the ledger lines it makes. The same on its own page (in a Card) and in an approval.',
   states: [
+    ...(['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      (['business', 'individual', 'missing'] as const).map((identity) => ({
+        id: `invoicenow-${lang}-${identity}`,
+        kind: 'other' as const,
+        alone: true,
+        label: `Singapore purchase: ${identity}, ${lang}`,
+        render: () =>
+          as(
+            {
+              ...SIGNED_IN.owner,
+              lang,
+              companyView: {
+                ...SIGNED_IN.vnOwner.companyView!,
+                currency: 'SGD',
+                currencyDecimals: 2,
+                country: 'Singapore',
+                companyName: 'Synthetic InvoiceNow Pte Ltd',
+              },
+            },
+            () =>
+              h('div', { class: 'ui-card p-4' }, [
+                h(DocumentContent, {
+                  snapshot: {
+                    ...INVOICE_NOW_PURCHASE,
+                    invoiceNow: {
+                      partyLegalIdentity:
+                        identity === 'missing'
+                          ? null
+                          : {
+                              legalRegistrationNumber:
+                                identity === 'business' ? '202612345A' : null,
+                              isIndividual: identity === 'individual',
+                            },
+                      receivedByPeppol: identity === 'business',
+                      supplierDocumentUuid:
+                        identity === 'business'
+                          ? '12345678-1234-4234-8234-123456789abc'
+                          : null,
+                    },
+                  },
+                }),
+              ])
+          ),
+      }))
+    ),
     {
       id: 'default',
       kind: 'default',

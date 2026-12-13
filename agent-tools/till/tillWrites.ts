@@ -31,6 +31,7 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { companyToday } from 'models/companyTimeZone';
+import { isSingaporeCompany, SgSalesCode } from 'regional/sg';
 import {
   describeBatch,
   getBatch,
@@ -116,6 +117,8 @@ export const TILL_CODES: Record<string, [string, number]> = {
   CUSTOMER_REQUIRED: ['CUSTOMER_REQUIRED', 400],
   CUSTOMER_UNKNOWN: ['CUSTOMER_UNKNOWN', 400],
   CUSTOMER_NO_RECEIVABLE: ['CUSTOMER_NO_RECEIVABLE', 409],
+  // #120 L17: a Singapore till sale, price or return with an SRCA-S line.
+  TILL_CUSTOMER_ACCOUNTING: ['TILL_CUSTOMER_ACCOUNTING', 409],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
@@ -502,8 +505,72 @@ async function refuseCustomer(
   }
 }
 
-/** The invoice of a sale, saved (in the caller's transaction). */
-async function draftSaleInvoice(
+/**
+ * #120 L17 (the lead's decision): a Singapore till makes no customer-
+ * accounting supply, in either direction. Goods under customer accounting
+ * (SRCA-S, regional/sg.ts) need a tax invoice that carries the customer's
+ * GST registration number [S15 §11.21; IRAS, GST: Customer Accounting for
+ * Prescribed Goods, 6.2], and a till receipt says it isn't a tax invoice.
+ * Such a sale is made as a sales invoice, and its refund as a credit note
+ * against that invoice, which prints IRAS's statement.
+ *
+ * The code is recognised as the F5 (sgGstF5.ts), the receipt
+ * (sgReceipt.ts) and the tax invoice (sgTaxInvoice.ts) recognise it: the
+ * line's template is named SRCA-S, in a Singapore company
+ * (`isSingaporeCompany`). Any other company is unchanged, a template it
+ * named "SRCA-S" included. Only new writes are refused: a till sale
+ * already recorded on SRCA-S stays as it is.
+ */
+const CUSTOMER_ACCOUNTING: SgSalesCode = 'SRCA-S';
+
+/** The items on SRCA-S lines, once each, in line order; [] outside Singapore. */
+function customerAccountingItems(fyo: Fyo, doc: Doc): string[] {
+  if (!isSingaporeCompany(fyo)) return [];
+  return [
+    ...new Set(
+      ((doc.items as Doc[] | undefined) ?? [])
+        .filter((r) => r.tax === CUSTOMER_ACCOUNTING)
+        .map((r) => String(r.item ?? ''))
+    ),
+  ];
+}
+
+/** "A", "A" and "B", "A", "B" and "C". */
+const quotedList = (names: string[]) => {
+  const q = names.map((x) => `"${x}"`);
+  return q.length < 2
+    ? q.join('')
+    : `${q.slice(0, -1).join(', ')} and ${q.at(-1)}`;
+};
+
+/**
+ * #120 L17: refuses a till sale or return with an SRCA-S line
+ * (TILL_CUSTOMER_ACCOUNTING), naming its items (`details.items`). Called on
+ * the built document, before its first save: the caller has written
+ * nothing yet.
+ */
+function refuseCustomerAccounting(
+  fyo: Fyo,
+  doc: Doc,
+  way: { sale: true } | { returnAgainst: string }
+): void {
+  const items = customerAccountingItems(fyo, doc);
+  if (!items.length) return;
+  const wayOut =
+    'sale' in way
+      ? 'make this sale as a sales invoice'
+      : `make the refund as a credit note against the original invoice, ${way.returnAgainst}`;
+  throw refuse(
+    'TILL_CUSTOMER_ACCOUNTING',
+    `${quotedList(items)} ${
+      items.length === 1 ? 'is' : 'are'
+    } under customer accounting (GST code SRCA-S). Goods under customer accounting need a tax invoice with the customer's GST registration number, which a till receipt isn't: ${wayOut}. Nothing was recorded.`,
+    { field: 'lines', items, code: CUSTOMER_ACCOUNTING }
+  );
+}
+
+/** The invoice of a sale, built, not saved (in the caller's transaction). */
+async function buildSaleInvoice(
   fyo: Fyo,
   session: Row,
   body: Record<string, unknown>,
@@ -541,7 +608,6 @@ async function draftSaleInvoice(
     await inv.set('redeemLoyaltyPoints', true);
     await inv.set('loyaltyPoints', Number(body.redeemLoyaltyPoints));
   }
-  await inv.sync();
   return inv;
 }
 
@@ -608,15 +674,14 @@ export async function priceSale(
 ) {
   return serialized(async () => {
     const s = await sessionRow(fyo, session);
-    const priced = await dryRun(
-      fyo,
-      async () =>
-        await pricedOf(
-          fyo,
-          await draftSaleInvoice(fyo, s, body, actor),
-          body.coupon
-        )
-    );
+    const priced = await dryRun(fyo, async () => {
+      const inv = await buildSaleInvoice(fyo, s, body, actor);
+      // #120 L17: refused as the sale would be, so the cashier is stopped
+      // before taking payment (the sale's own check stays).
+      refuseCustomerAccounting(fyo, inv, { sale: true });
+      await inv.sync();
+      return await pricedOf(fyo, inv, body.coupon);
+    });
     return { priced };
   });
 }
@@ -775,7 +840,12 @@ export async function recordSale(
       const tendered = given !== null ? units(fyo, given) : cashPaid;
       const change = tendered.sub(cashPaid);
       const out = await withDbTransaction(fyo, async () => {
-        const inv = await draftSaleInvoice(fyo, s, body, actor);
+        const inv = await buildSaleInvoice(fyo, s, body, actor);
+        // #120 L17: the lines' codes are known once built, and nothing is
+        // saved yet: the invoice's save is the sale's first write.
+        // Not caught: a pricing rule's free item, added at save (beforeSync).
+        refuseCustomerAccounting(fyo, inv, { sale: true });
+        await inv.sync();
         const total = inv.grandTotal as Money;
         if (
           body.expectedGrandTotal !== undefined &&
@@ -1046,6 +1116,10 @@ export async function recordReturn(
           if (!q) await ret.remove('items', k);
           else await rows[k].set('quantity', -q);
         }
+        // #120 L17: the lines returned, with the codes getReturnDoc copied
+        // from the sale; nothing is saved yet: the credit note's save below
+        // is the return's first write.
+        refuseCustomerAccounting(fyo, ret, { returnAgainst: source });
         await ret.set('tillSession', String(s.name));
         await ret.set('isPOS', true);
         // task rsn (lead Q1 = A): a till return states why, as every new

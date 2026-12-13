@@ -69,6 +69,7 @@ import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError, httpStatusFor } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { AGENT_TOOLS } from '../registry';
 import { GST_F5_PREVIEW_NOTE, gstF5ReturnOf } from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 
@@ -291,7 +292,7 @@ test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two jo
     REMARK
   );
   // June: the credit note, one of the ten returned.
-  const note = (withReturnReason(await big.getReturnDoc())) as Invoice;
+  const note = withReturnReason(await big.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate('2026-06-15'));
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.runFormulas();
@@ -996,7 +997,17 @@ test('2026-09: a sale that redeems loyalty points is an issue; the boxes aren’
       i.value,
       i.boxes,
     ]),
-    [['SalesInvoice', redeemed, '2026-09-10', CUSTOMER, 50, '50.00', [1, 4, 6, 8]]],
+    [
+      [
+        'SalesInvoice',
+        redeemed,
+        '2026-09-10',
+        CUSTOMER,
+        50,
+        '50.00',
+        [1, 4, 6, 8],
+      ],
+    ],
     'the redeeming sale named, with its points and their value as posted; the earning sale not'
   );
   t.notOk(
@@ -1032,7 +1043,11 @@ test('2027-03, SG9a: SRLVG, SRCA-S and ME posted, and a credit note on an SRCA-S
     party: CA_CUSTOMER,
   });
   names.caBig = big.name!;
-  t.equal(big.grandTotal?.float.toFixed(2), '12000.00', 'SRCA-S: no GST charged');
+  t.equal(
+    big.grandTotal?.float.toFixed(2),
+    '12000.00',
+    'SRCA-S: no GST charged'
+  );
   // To a customer with no GST registration number, 8,000: both would
   // apply; only "not registered" is raised (SG9a part 2, S4-3).
   names.caSmall = (
@@ -1059,7 +1074,11 @@ test('2027-03, SG9a: SRLVG, SRCA-S and ME posted, and a credit note on an SRCA-S
   await note.sync();
   await note.submit();
   names.caNote = note.name!;
-  t.equal(note.grandTotal?.float.toFixed(2), '-2000.00', 'the credit note: −2,000, no GST');
+  t.equal(
+    note.grandTotal?.float.toFixed(2),
+    '-2000.00',
+    'the credit note: −2,000, no GST'
+  );
   names.me = (await invoice('purchase', '2027-03-09', [[5000.5, 'ME']])).name!;
   t.end();
 });
@@ -1095,8 +1114,14 @@ test('2027-03, SG9a: Box 1 has SRLVG and SRCA-S, Box 6 SRLVG’s GST and not SRC
   );
   const row = (c: Any) => `${c.code} ${c.box} ${c.invoices} ${c.base} ${c.gst}`;
   t.deepEqual(
-    r.byCode.sales.filter((c: Any) => ['SR', 'SRLVG', 'SRCA-S'].includes(c.code)).map(row),
-    ['SR 1 2 250.00 22.50', 'SRLVG 1 1 100.00 9.00', 'SRCA-S 1 4 28000.00 0.00'],
+    r.byCode.sales
+      .filter((c: Any) => ['SR', 'SRLVG', 'SRCA-S'].includes(c.code))
+      .map(row),
+    [
+      'SR 1 2 250.00 22.50',
+      'SRLVG 1 1 100.00 9.00',
+      'SRCA-S 1 4 28000.00 0.00',
+    ],
     'byCode: SRCA-S on four documents, the credit note negative, no GST'
   );
   t.deepEqual(
@@ -1118,7 +1143,14 @@ test('2027-03, SG9a: Box 1 has SRLVG and SRCA-S, Box 6 SRLVG’s GST and not SRC
   );
   const [output, input] = r.tie;
   t.deepEqual(
-    [output.code, output.codes, output.books, output.fromLines, output.difference, output.differences],
+    [
+      output.code,
+      output.codes,
+      output.books,
+      output.fromLines,
+      output.difference,
+      output.differences,
+    ],
     ['SR', ['SR', 'SRLVG', 'TXCA'], '31.50', '31.50', '0.00', []],
     'the tie: GST-Output against the SR and SRLVG lines’ GST, no difference'
   );
@@ -1127,14 +1159,23 @@ test('2027-03, SG9a: Box 1 has SRLVG and SRCA-S, Box 6 SRLVG’s GST and not SRC
     ['0.00', '0.00', '0.00'],
     'GST-Input: ME claims nothing'
   );
-  t.deepEqual(issuesOf(r, 'GST_LEDGER_DIFFERS'), [], 'so no GST_LEDGER_DIFFERS');
+  t.deepEqual(
+    issuesOf(r, 'GST_LEDGER_DIFFERS'),
+    [],
+    'so no GST_LEDGER_DIFFERS'
+  );
   t.end();
 });
 
 test('2027-03, SG9a: the two customer-accounting warnings, never refusals; neither on a registered customer’s sale over S$10,000, nor on a credit note', async (t) => {
   const r = await f5({ period: '2027-03' });
   const pick = (code: string) =>
-    issuesOf(r, code).map((i: Any) => [i.name, i.party, i.value ?? null, i.message]);
+    issuesOf(r, code).map((i: Any) => [
+      i.name,
+      i.party,
+      i.value ?? null,
+      i.message,
+    ]);
   t.deepEqual(
     pick('SRCA_S_CUSTOMER_NOT_REGISTERED'),
     [
@@ -1210,7 +1251,7 @@ test('2027-04 and 2027-05, SG9a part 2: an SRLVG sale in April, its credit note 
   t.end();
 });
 
-test('2027-06, SG9a part 2 (the SG9a verdict’s S4-2): a discounted ME purchase’s issue names Boxes 5 and 9, not 7 or 8', async (t) => {
+test('2027-06, #133: a historical discounted no-tax ME purchase uses its discounted base', async (t) => {
   await write('update_accounting_settings', {
     enableDiscounting: true,
     discountAccount: 'Other Income',
@@ -1229,9 +1270,11 @@ test('2027-06, SG9a part 2 (the SG9a verdict’s S4-2): a discounted ME purchase
     issuesOf(r, 'INVOICE_DISCOUNT_GST')
       .filter((i: Any) => i.name === me)
       .map((i: Any) => i.boxes),
-    [[5, 9]],
-    'Box 5 and Box 9 (ME), no GST box'
+    [],
+    'no ambiguous no-tax discount warning'
   );
+  t.equal(exacts(r)[5], '950.00', 'Box 5 includes the discount');
+  t.equal(exacts(r)[9], '950.00', 'Box 9 includes the discount');
   t.end();
 });
 
@@ -1480,6 +1523,229 @@ test('the view gst-f5 answers the same as the tool, refusals in the tool’s env
   t.end();
 });
 
+/** Every key anywhere in `v`, nested objects and arrays included. */
+function keysIn(v: unknown, out = new Set<string>()): Set<string> {
+  if (Array.isArray(v)) for (const x of v) keysIn(x, out);
+  else if (v && typeof v === 'object')
+    for (const [key, x] of Object.entries(v)) {
+      out.add(key);
+      keysIn(x, out);
+    }
+  return out;
+}
+
+test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNow, the readiness for its period, without the check’s words; only when registered and the period ends on or after 1 November 2025; never on a refusal', async (t) => {
+  const token = 'test-approver-token-sg-gst-f5-120-0123456';
+  const saved = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  const view = async (query: Record<string, string>) =>
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'gst-f5',
+        params: {},
+        query,
+        headers: { authorization: `Bearer ${token}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+  const NAME = 'check_invoicenow_readiness';
+  const tool = AGENT_TOOLS[NAME];
+  const readiness = async (input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, NAME, input)).result as Any;
+  try {
+    // 2026-Q2: registered, the period ends after 1 November 2025.
+    const q2 = await view({ period: '2026-Q2' });
+    const asked = await readiness({
+      from: '2026-04-01',
+      to: '2026-06-30',
+      limit: 200,
+    });
+    const r = q2.payload.invoiceNow;
+    t.deepEqual(
+      [q2.status, q2.payload.gstF5Return, typeof r],
+      [200, await f5({ period: '2026-Q2' }), 'object'],
+      'registered, the period ending after 1 November 2025: invoiceNow beside the return, the return unchanged'
+    );
+    t.deepEqual(
+      Object.keys(r).sort(),
+      [
+        'companyLacks',
+        'counts',
+        'documents',
+        'documentsListed',
+        'documentsToList',
+        'ready',
+      ],
+      'what the page uses, and nothing else'
+    );
+    t.deepEqual(
+      [r.ready, r.documentsListed, r.documentsToList],
+      [asked.ready, asked.documentsListed, asked.documentsToList],
+      'ready and the listed counts as the check gives them (limit 200)'
+    );
+    t.deepEqual(
+      r.counts,
+      {
+        inScope: asked.counts.inScope,
+        ready: asked.counts.ready,
+        withLacks: asked.counts.withLacks,
+        waitingOnCompany: asked.counts.waitingOnCompany,
+        uncoded: asked.counts.uncoded,
+        outOfScope: asked.counts.outOfScope,
+        outOfScopeByReason: asked.counts.outOfScopeByReason.map((x: Any) => ({
+          reason: x.reason,
+          documents: x.documents,
+        })),
+        notCounted: asked.counts.notCounted,
+      },
+      'the counts, each reason by its code and count only'
+    );
+    t.ok(
+      r.counts.inScope > 0 && r.companyLacks.length > 0 && !r.ready,
+      'not ready: documents in scope, the company lacking (no UEN, no address)'
+    );
+    t.deepEqual(
+      r.companyLacks,
+      asked.companyLacks.map((l: Any) => ({ code: l.code })),
+      'the company’s lacks, by code only'
+    );
+    t.deepEqual(
+      r.documents,
+      asked.documents.map((d: Any) => ({
+        schemaName: d.schemaName,
+        type: d.type,
+        name: d.name,
+        date: d.date,
+        party: d.party,
+        scope: d.scope,
+        isReturn: d.type === 'Credit Note' || d.type === 'Debit Note',
+        side: d.schemaName === 'SalesInvoice' ? 'sales' : 'purchase',
+        lacks: d.lacks.map((l: Any) => ({
+          code: l.code,
+          level: l.level,
+          lines: l.lines,
+          fixed: l.fixed,
+        })),
+      })),
+      'each document: its side from the schema, a note from its type, each lack by code, level, lines and fixed'
+    );
+    const docs = r.documents as Any[];
+    t.ok(
+      docs.some((d) => d.side === 'sales') &&
+        docs.some((d) => d.side === 'purchase') &&
+        docs.some((d) => d.isReturn && d.type === 'Credit Note') &&
+        docs.some((d) => d.lacks.some((l: Any) => l.lines.length > 0)),
+      'sales and purchases, a credit note, a line lack among them'
+    );
+    t.ok(
+      asked.documents.some((d: Any) => d.lacks.some((l: Any) => l.text)) &&
+        asked.companyLacks.every((l: Any) => l.text),
+      'the check itself words each lack (for the agent)'
+    );
+    t.notOk(
+      keysIn(r).has('text') || JSON.stringify(r).includes('"text"'),
+      'no `text` anywhere in invoiceNow (S2-1: the page words each lack from its code)'
+    );
+
+    // The cut-off: 1 November 2025, the earliest any company had to comply.
+    const ends = async (fromDate: string, toDate: string) =>
+      (await view({ fromDate, toDate })).payload;
+    const before = await ends('2025-07-01', '2025-09-30');
+    t.deepEqual(
+      [typeof before.gstF5Return, before.gstF5Return.registered, 'invoiceNow' in before],
+      ['object', true, false],
+      'a quarter ending 30 September 2025: the return, no invoiceNow'
+    );
+    t.notOk(
+      'invoiceNow' in (await ends('2025-10-01', '2025-10-31')),
+      'a period ending 31 October 2025: none'
+    );
+    const first = await ends('2025-10-01', '2025-11-01');
+    t.deepEqual(
+      [first.invoiceNow?.counts.inScope, first.invoiceNow?.ready],
+      [0, false],
+      'a period ending 1 November 2025: invoiceNow (nothing in scope; the company lacks its UEN)'
+    );
+    t.ok(
+      (await ends('2025-11-01', '2026-01-31')).invoiceNow,
+      'a quarter ending 31 January 2026, before 1 April 2026: invoiceNow'
+    );
+    t.ok(
+      (await ends('2026-03-01', '2026-03-31')).invoiceNow,
+      'March 2026: invoiceNow'
+    );
+
+    // Without a GST registration number: the view doesn't ask at all, even
+    // when the check would answer.
+    const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+    let calls = 0;
+    AGENT_TOOLS[NAME] = {
+      ...tool,
+      run: async () => {
+        calls++;
+        return asked;
+      },
+    } as typeof tool;
+    try {
+      await settings.setAndSync({ gstRegistrationNumber: ' ' } as DocValueMap);
+      const unregistered = await view({ period: '2026-Q2' });
+      t.deepEqual(
+        [
+          unregistered.status,
+          unregistered.payload.gstF5Return.registered,
+          'invoiceNow' in unregistered.payload,
+          calls,
+        ],
+        [200, false, false, 0],
+        'no GST registration number: no invoiceNow, the check not asked (stubbed to answer)'
+      );
+    } finally {
+      await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+    }
+    const stubbed = await view({ period: '2026-Q2' });
+    t.deepEqual(
+      [calls, 'invoiceNow' in stubbed.payload],
+      [1, true],
+      'registered again: asked once, answered'
+    );
+
+    // A refusal, or any other error: no invoiceNow, the F5 as ever.
+    for (const [label, err] of [
+      [
+        'a refusal',
+        new AgentToolError('BUSINESS_RULE_VIOLATION', 'refused (synthetic)', {
+          reason: 'INVOICENOW_NO_GST_NUMBER',
+        }),
+      ],
+      ['any other error', new Error('broken (synthetic)')],
+    ] as const) {
+      AGENT_TOOLS[NAME] = {
+        ...tool,
+        run: async () => {
+          throw err;
+        },
+      } as typeof tool;
+      const out = await view({ period: '2026-Q2' });
+      t.deepEqual(
+        [
+          out.status,
+          out.payload.success,
+          out.payload.gstF5Return?.form,
+          'invoiceNow' in out.payload,
+        ],
+        [200, true, 'GST F5', false],
+        `${label}: the return, no invoiceNow`
+      );
+    }
+  } finally {
+    AGENT_TOOLS[NAME] = tool;
+    if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = saved;
+  }
+  t.end();
+});
+
 test('a Singapore company on the standard chart: zeros, and an issue naming each missing account', async (t) => {
   const other = getTestFyo();
   const sg = offeredCountries().find((c) => c.name === 'Singapore');
@@ -1529,6 +1795,163 @@ test('a Singapore company on the standard chart: zeros, and an issue naming each
   } finally {
     await other.close();
   }
+  t.end();
+});
+
+test('#133: past-period no-tax discount lowers F5 base from 150 to 140 without rewriting the sale', async (t) => {
+  const sale = await invoice(
+    'sales',
+    '2025-02-15',
+    [
+      [100, 'ZR'],
+      [50, 'ZR'],
+    ],
+    {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(10),
+      discountAfterTax: false,
+    }
+  );
+  const proto = Invoice.prototype;
+  const was = proto.storedTaxBaseWay;
+  let before: Any;
+  try {
+    proto.storedTaxBaseWay = async () => 'old';
+    before = await f5({ period: '2025-02' });
+  } finally {
+    proto.storedTaxBaseWay = was;
+  }
+  t.equal(
+    exacts(before)[2],
+    '150.00',
+    'previous inference: past Box 2 was 150'
+  );
+  const after = await f5({ period: '2025-02' });
+  t.equal(exacts(after)[2], '140.00', 'past Box 2 now includes the discount');
+  t.deepEqual(
+    issuesOf(after, 'INVOICE_DISCOUNT_GST'),
+    [],
+    'no false discount issue'
+  );
+  const listing = (
+    await invokeAgentTool(fyo, 'get_sg_gst_listings', { period: '2025-02' })
+  ).result as Any;
+  t.equal(
+    listing.sales.totals.amountExcludingGst,
+    '140.00',
+    'listings total 140'
+  );
+  t.ok(
+    listing.sales.csv.includes('93.33') && listing.sales.csv.includes('46.67'),
+    'listing shares 93.33 / 46.67'
+  );
+  t.notOk(
+    listing.warnings.some(
+      (w: Any) => w.code === 'SG_LISTINGS_INVOICE_DISCOUNT'
+    ),
+    'no false listing warning'
+  );
+  t.equal(sale.grandTotal!.float, 140, 'posted total remains unchanged');
+  t.end();
+});
+
+test('#133: SR to ZR full credit has no GST in F5 or listings and leaves 90 outstanding', async (t) => {
+  const sale = await invoice('sales', '2025-03-15', [[1000, 'SR']]);
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  note.date = parseCalendarDate('2025-03-16');
+  await note.items![0].set('tax', 'ZR');
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  t.equal(note.grandTotal!.float, -1000, 'credit is 1000');
+  t.equal(note.taxes!.length, 0, 'no copied 90 GST');
+  const r = await f5({ period: '2025-03' });
+  t.equal(exacts(r)[6], '90.00', 'original GST remains in Box 6');
+  t.equal(exacts(r)[2], '-1000.00', 'credit uses its own zero-rated category');
+  const fresh = (await fyo.doc.getDoc('SalesInvoice', sale.name!)) as Invoice;
+  t.equal(
+    fresh.outstandingAmount!.float,
+    90,
+    'original tax remains outstanding'
+  );
+  const listing = (
+    await invokeAgentTool(fyo, 'get_sg_gst_listings', { period: '2025-03' })
+  ).result as Any;
+  t.equal(listing.sales.totals.gst, '90.00', 'listing keeps original GST');
+  const before = JSON.stringify(
+    await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name', 'grandTotal', 'outstandingAmount'],
+    })
+  );
+  const audit = (await invokeAgentTool(fyo, 'get_return_tax_audit', {}))
+    .result as Any;
+  t.ok(
+    audit.candidates.some(
+      (c: Any) =>
+        c.name === note.name &&
+        c.categories.includes('TAX_TEMPLATE_CHANGED') &&
+        !c.categories.includes('STORED_TAX_DIFFERS')
+    ),
+    'diagnostic labels intentional recoding without claiming a tax mismatch'
+  );
+  t.equal(
+    JSON.stringify(
+      await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['name', 'grandTotal', 'outstandingAmount'],
+      })
+    ),
+    before,
+    'diagnostic makes no invoice writes'
+  );
+  t.end();
+});
+
+test('#133: read-only audit finds a historical note with copied GST after recoding', async (t) => {
+  const sale = await invoice('sales', '2025-04-15', [[1000, 'SR']]);
+  const proto = Invoice.prototype;
+  const was = proto.returnTermsDifferences;
+  let note: Invoice;
+  try {
+    // Reproduce the old completion, before the changed-terms guard existed.
+    proto.returnTermsDifferences = async () => [];
+    note = withReturnReason(await sale.getReturnDoc())!;
+    note.date = parseCalendarDate('2025-04-16');
+    await note.items![0].set('tax', 'ZR');
+    await note.runFormulas();
+    await note.sync();
+    await note.submit();
+  } finally {
+    proto.returnTermsDifferences = was;
+  }
+  const snapshot = async () =>
+    JSON.stringify({
+      notes: await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['name', 'grandTotal', 'outstandingAmount'],
+      }),
+      ledger: await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['*'],
+      }),
+    });
+  const before = await snapshot();
+  const result = (await invokeAgentTool(fyo, 'get_return_tax_audit', {}))
+    .result as Any;
+  const found = result.candidates.find((c: Any) => c.name === note.name!);
+  t.ok(found, 'historical note is named');
+  t.deepEqual(
+    found.categories,
+    ['TAX_TEMPLATE_CHANGED', 'STORED_TAX_DIFFERS'],
+    'changed category and inconsistent posted GST are named'
+  );
+  t.deepEqual(
+    Object.keys(found).sort(),
+    ['categories', 'name', 'returnAgainst', 'schemaName'],
+    'identifiers and categories only'
+  );
+  t.equal(
+    await snapshot(),
+    before,
+    'posted invoices, tax rows and ledger unchanged'
+  );
   t.end();
 });
 

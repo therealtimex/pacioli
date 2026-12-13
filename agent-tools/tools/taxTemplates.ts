@@ -534,6 +534,21 @@ function sgPackTemplate(
   );
 }
 
+/**
+ * #120 sweep-3a2 (the SG9b verifier's S3-2): the two-sided codes (TXCA,
+ * TXRC-TS) whose template the company has in the pack's shape, each read
+ * once, by its name exactly as stored. An own template so named with other
+ * rows (made before SG9b reserved the names) isn't the code: the F5 and the
+ * listings read its lines as uncoded, as they did before SG9b.
+ */
+export async function sgTwoSidedPackCodes(fyo: Fyo): Promise<Set<string>> {
+  const names = [...SG_TWO_SIDED_CODES];
+  const rows = await rowsOf(fyo, names);
+  return new Set(
+    names.filter((n) => sgPackTemplate(fyo, n, rows.get(n) ?? []))
+  );
+}
+
 /** "GST-Input at 9% and GST-Output at -9%": the pack's rows, in words. */
 const rowsInWords = (code: SgGstCode) =>
   sgGstCodeRows(code)

@@ -48,7 +48,11 @@ import { invokeAgentTool } from '../invoke';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
-import { SgSimplifiedCheck, sgSimplifiedCheck } from '../print/sgTaxInvoice';
+import {
+  SgSimplifiedCheck,
+  sgGstRateOn,
+  sgSimplifiedCheck,
+} from '../print/sgTaxInvoice';
 import * as sgGstF5Module from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -326,8 +330,8 @@ test('no GST number: "Sales Invoice", no sgTaxInvoice key, warnings []', async (
       uenRows((await printed(zr.name!, { language: 'vi' })).texts),
       uenRows((await printed(zr.name!, { language: 'pl' })).texts),
     ],
-    [[`Mã số thuế (UEN): ${UEN}`], [`Numer podatkowy (UEN): ${UEN}`]],
-    'SG6b-2: no GST number, vi and pl: the UEN labelled as before'
+    [[`UEN: ${UEN}`], [`UEN: ${UEN}`]],
+    'SG6b-2: no GST number, vi and pl: the UEN labelled explicitly in every language'
   );
   // SG6b-2: an unregistered company offers no simplified print.
   const unregistered = await refusal(zr.name!, { simplified: true });
@@ -2127,6 +2131,16 @@ const CA_GST = 'M98765432Y';
 const CA_USD_GST = 'M97654321Z';
 const STATEMENT = (amount: string) =>
   `Sale made under customer accounting. Customer to account for GST of ${amount}.`;
+/** Print sweep 1: IRAS's statement on a credit note [S23 §9.5.2, §9.5.3(a)]. */
+const CREDIT_STATEMENT = (amount: string) =>
+  `Customer accounting: Customer to account for output tax adjustment of -${amount} to IRAS.`;
+/** Any customer-accounting statement drawn: the invoice's or a credit note's. */
+const statements = (texts: string[]) =>
+  texts.filter(
+    (x) =>
+      x.startsWith('Sale made under customer accounting') ||
+      x.startsWith('Customer accounting:')
+  );
 const MIXED_WARNING = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
 const NO_PARTY_GST = (party: string) =>
@@ -2272,11 +2286,12 @@ test('SG9a: an all-SRCA-S invoice: "Customer accounting" with SRCA-S under it, t
     {
       customerGstRegistrationNumber: CA_GST,
       value: '12000.00',
+      rate: 9,
       gst: '1080.00',
       sgd: null,
       mixed: false,
     },
-    'the model: the customer’s number, the value, 9% of it'
+    'the model: the customer’s number, the value, 9% of it (the rate on its date, 2026)'
   );
   t.deepEqual(
     [m.sgTaxInvoice.lines[0].code, m.sgTaxInvoice.lines[0].kind],
@@ -2473,6 +2488,7 @@ test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD 
     {
       customerGstRegistrationNumber: CA_USD_GST,
       value: '1000.00',
+      rate: 9,
       gst: '90.00',
       sgd: { value: '1345.60', gst: '121.10' },
       mixed: false,
@@ -2512,7 +2528,7 @@ test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD 
   t.end();
 });
 
-test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer’s number, no total including GST, Amount payable) and has no statement', async (t) => {
+test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer’s number, no total including GST, Amount payable); print sweep 1: IRAS’s credit-note statement where the invoice’s goes, never the invoice’s sentence', async (t) => {
   // Verifier S4-3: a credit note on the mixed invoice carries no mixed
   // warning (the invoice did).
   const mixedNote = await rendered(
@@ -2528,8 +2544,15 @@ test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer�
     [true, false],
     'a credit note on the mixed invoice: mixed, but no mixed warning'
   );
+  // Print sweep 1: the GST on the SRCA-S lines' credit only (12,000.00), not
+  // the SR line's, as on the invoice.
+  t.deepEqual(
+    statements(mixedNote.texts),
+    [CREDIT_STATEMENT('1,080.00')],
+    'the mixed note: IRAS’s statement of the GST on its SRCA-S credit, 9% of 12,000.00'
+  );
   const note = await creditNote(names.caAll, '2026-09-20');
-  const { m, texts } = await rendered(note.name!);
+  const { m, texts, runs } = await rendered(note.name!);
   t.deepEqual(
     [
       m.sgTaxInvoice.customerAccounting?.customerGstRegistrationNumber,
@@ -2543,17 +2566,169 @@ test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer�
     'the customer’s GST Reg. No.'
   );
   t.deepEqual(
-    from(texts, 'Total excluding GST', 4),
-    ['Total excluding GST', '-12,000.00', 'Amount payable (SGD)', '-12,000.00'],
-    'Total excluding GST, then Amount payable'
+    from(texts, 'Total excluding GST', 7),
+    [
+      'Total excluding GST',
+      '-12,000.00',
+      'Amount payable (SGD)',
+      '-12,000.00',
+      CREDIT_STATEMENT('1,080.00'),
+      'Outstanding',
+      '0.00',
+    ],
+    'Total excluding GST, then Amount payable, IRAS’s statement directly under it (the GST on the credit, its minus sign the template’s), then Outstanding'
   );
   t.notOk(
     texts.some((x) => x.includes('including GST')),
     'no total including GST'
   );
-  t.notOk(
-    texts.some((x) => x.startsWith('Sale made under customer accounting')),
-    'no statement on a credit note (Q-SG9c-16)'
+  t.deepEqual(
+    statements(texts),
+    [CREDIT_STATEMENT('1,080.00')],
+    'only the credit-note statement: never the invoice’s sentence (Q-SG9c-16)'
+  );
+  // Where the invoice's goes: 6 pt under the amount payable's row, its end
+  // on the amount column (42 + 424), Outstanding 6 pt under it.
+  const payable = runs.find((x) => x.text === 'Amount payable (SGD)');
+  const said = runs.find((x) => x.text === CREDIT_STATEMENT('1,080.00'));
+  const owed = runs.find((x) => x.text === 'Outstanding');
+  const gap = (a?: { y: number }, b?: { y: number }) =>
+    a && b ? Math.round((a.y - b.y) * 100) / 100 : null;
+  t.deepEqual(
+    [
+      gap(payable, said),
+      said ? Math.round((said.x + said.width) * 100) / 100 : null,
+      gap(said, owed),
+    ],
+    [19, 466, 19],
+    'placed as the invoice’s statement: 13 + 6 pt under Amount payable, right-aligned on the amount column, Outstanding 13 + 6 pt under it'
+  );
+  for (const language of ['vi', 'pl'] as const)
+    t.deepEqual(
+      statements((await rendered(note.name!, language)).texts),
+      [CREDIT_STATEMENT('1,080.00')],
+      `${language}: the statement in English, as IRAS words it`
+    );
+  t.end();
+});
+
+/** Print sweep 1: a posted credit note returning `quantity` of `of`'s first line. */
+async function partialCreditNote(
+  of: string,
+  date: string,
+  quantity: number
+): Promise<Invoice> {
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    of
+  )) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  await (note.items as Doc[])[0].set('quantity', -quantity);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  return note;
+}
+
+test('print sweep 1: IRAS’s Example 6, a credit of 1,000.00 on an SRCA-S sale states -90.00; the invoice keeps its own sentence; a USD credit note states the SGD figure under the SGD block; a credit note without SRCA-S and a simplified paper state nothing', async (t) => {
+  // IRAS [S23 §9.5.2, Example 6]: goods returned, a credit of $1,000, the
+  // statement "-$90". Here 12 × 1,000.00 sold, 1 returned.
+  const sale = await invoice(
+    '2026-09-08',
+    [[1000, 'SRCA-S', 12]],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const sold = await rendered(sale.name!);
+  t.deepEqual(
+    statements(sold.texts),
+    [STATEMENT('1,080.00')],
+    'the SRCA-S invoice: its own sentence, never the credit-note statement'
+  );
+  const note = await partialCreditNote(sale.name!, '2026-09-22', 1);
+  const { m, texts } = await rendered(note.name!);
+  t.deepEqual(
+    [
+      m.sgTaxInvoice.customerAccounting?.value,
+      m.sgTaxInvoice.customerAccounting?.gst,
+    ],
+    ['-1000.00', '-90.00'],
+    'the model: a credit of 1,000.00, its GST -90.00'
+  );
+  t.deepEqual(
+    from(texts, 'Amount payable (SGD)', 3),
+    ['Amount payable (SGD)', '-1,000.00', CREDIT_STATEMENT('90.00')],
+    'the statement: "-90.00" in the paper’s amount style, under Amount payable'
+  );
+  for (const language of ['vi', 'pl'] as const)
+    t.deepEqual(
+      statements((await rendered(note.name!, language)).texts),
+      [CREDIT_STATEMENT('90.00')],
+      `${language}: the same words`
+    );
+
+  // A foreign-currency credit note: the SGD figure, under the SGD block, as
+  // the invoice's statement; never the USD one.
+  const usdNote = await rendered(
+    (
+      await creditNote(names.caUsd, '2026-09-22')
+    ).name!
+  );
+  t.deepEqual(
+    [
+      usdNote.m.sgTaxInvoice.customerAccounting?.gst,
+      usdNote.m.sgTaxInvoice.customerAccounting?.sgd,
+    ],
+    ['-90.00', { value: '-1345.60', gst: '-121.10' }],
+    'the USD note’s model: -90.00 in USD, -121.10 in SGD'
+  );
+  t.deepEqual(
+    from(usdNote.texts, 'In SGD at 1 USD = 1.3456 SGD', 5),
+    [
+      'In SGD at 1 USD = 1.3456 SGD',
+      'Total excluding GST',
+      '-1,345.60',
+      CREDIT_STATEMENT('121.10'),
+      'Outstanding (SGD)',
+    ],
+    'the SGD block, then the statement with the SGD figure, then Outstanding (SGD)'
+  );
+  t.deepEqual(
+    statements(usdNote.texts),
+    [CREDIT_STATEMENT('121.10')],
+    'once, never with the USD figure'
+  );
+
+  // No SRCA-S line: no statement on the credit note.
+  const sr = await invoice('2026-09-08', [[100, 'SR']], {}, false, CA_CUSTOMER);
+  const srNote = await rendered(
+    (
+      await creditNote(sr.name!, '2026-09-22')
+    ).name!
+  );
+  t.deepEqual(
+    [srNote.m.sgTaxInvoice.customerAccounting, statements(srNote.texts)],
+    [null, []],
+    'an SR credit note: no customer accounting, no statement'
+  );
+  // A simplified paper: none (an SRCA-S sale or a credit note never prints
+  // one: both are refused; the engine's own rule, on a credit note's model).
+  const simple = await printed(sr.name!, { simplified: true });
+  t.deepEqual(
+    statements(simple.texts),
+    [],
+    'a simplified tax invoice: no statement'
+  );
+  const forced = await getPdfEngine().render(
+    { ...m, sgTaxInvoice: { ...m.sgTaxInvoice, simplified: true } },
+    { fontDirs: [] }
+  );
+  t.deepEqual(
+    statements(forced.texts),
+    [],
+    'a credit note’s model drawn as a simplified paper: no statement'
   );
   t.end();
 });
@@ -2617,7 +2792,7 @@ test('SG9a (c): an SRCA-S invoice to a customer with no GST number lacks it, aft
   t.end();
 });
 
-test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId once, as "GST Reg. No.", in en, vi and pl (SR or SRCA-S, an address or none); none, no row; a purchase invoice and an unregistered company keep the party’s label; the From block keeps both', async (t) => {
+test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId once, as "GST Reg. No.", in en, vi and pl (SR or SRCA-S, an address or none); none, no row; a purchase invoice and an unregistered company also label the GST number correctly; the From block keeps both', async (t) => {
   // A Singapore customer (its address in Singapore, so its taxId's label
   // elsewhere is "UEN", r178), and CA_CUSTOMER (no address: "Tax ID").
   const SG_BUYER = 'Sample Singapore Buyer Pte. Ltd. (synthetic)';
@@ -2733,8 +2908,8 @@ test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId
       'sgTaxInvoice' in bought.m,
       bought.texts.filter((x) => x.includes(SG_SELLER_GST)),
     ],
-    [false, [`UEN: ${SG_SELLER_GST}`]],
-    'a purchase invoice: "UEN" as before'
+    [false, [`GST Reg. No.: ${SG_SELLER_GST}`]],
+    'a purchase invoice: GST registration number labelled correctly'
   );
   // An unregistered company's invoice: no tax invoice, the party's label.
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
@@ -2746,8 +2921,8 @@ test('SG9a S3-2: every tax invoice and credit note prints the customer’s taxId
         'sgTaxInvoice' in unregistered.m,
         unregistered.texts.filter((x) => x.includes(SG_BUYER_GST)),
       ],
-      [false, [`UEN: ${SG_BUYER_GST}`]],
-      'with no GST registration number: no tax invoice, "UEN" as before'
+      [false, [`GST Reg. No.: ${SG_BUYER_GST}`]],
+      'unregistered company: customer GST registration number labelled correctly'
     );
   } finally {
     await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
@@ -3123,6 +3298,774 @@ test('SG9a part 2 (the approval page): an open request for a sale whose SRCA-S l
   } finally {
     (sgGstF5Module as Any).customerAccountingNotOverThreshold = helper;
   }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Print sweep 1: the Receipt's GST Reg. No.                           */
+/* ------------------------------------------------------------------ */
+
+/** The chart's first leaf account of a type (Singapore's chart names its own). */
+async function leafOf(accountType: string): Promise<string> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { accountType, isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  return row.name;
+}
+
+/** A posted payment of 150.00: a Receipt (Receive) from `party`, or a Payment (Pay) to it. */
+async function payment(
+  paymentType: 'Receive' | 'Pay',
+  party: string
+): Promise<string> {
+  const cash = await leafOf('Cash');
+  const side = await leafOf(
+    paymentType === 'Receive' ? 'Receivable' : 'Payable'
+  );
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party,
+    paymentType,
+    date: parseCalendarDate('2026-09-25'),
+    account: paymentType === 'Receive' ? side : cash,
+    paymentAccount: paymentType === 'Receive' ? cash : side,
+    amount: fyo.pesa(150),
+    paymentMethod: 'Cash',
+  } as DocValueMap);
+  await doc.sync();
+  await doc.submit();
+  return doc.name!;
+}
+
+/**
+ * The papers print sweep 1 leaves alone, and the Receipt before it, as
+ * master caef1969's print code draws them: this test run with that code
+ * (agent-tools/print, sgInvoiceNow/mapper.ts, tools/print.ts as at
+ * caef1969) and PS1_DUMP=1.
+ */
+const PS1_MASTER: Record<string, string[]> = {
+  'receipt-en': [
+    'Receipt',
+    'PAY-1001',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Received from',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Amount',
+    '150.00 SGD',
+    'Method',
+    'Cash',
+  ],
+  'receipt-vi': [
+    'Phiếu thu',
+    'PAY-1001',
+    'Ngày: 2026-09-25',
+    'Trạng thái: Đã ghi sổ',
+    'Tiền tệ: SGD',
+    'Đơn vị',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Người nộp',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Thành tiền',
+    '150.00 SGD',
+    'Hình thức',
+    'Cash',
+  ],
+  'receipt-pl': [
+    'Wpłata',
+    'PAY-1001',
+    'Data: 2026-09-25',
+    'Status: Zaksięgowany',
+    'Waluta: SGD',
+    'Od',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'E-mail: books@example.com',
+    'Otrzymano od',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Wartość',
+    '150.00 SGD',
+    'Metoda',
+    'Cash',
+  ],
+  pay: [
+    'Payment',
+    'PAY-1002',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Paid to',
+    'Sample Supplier Pte. Ltd. (synthetic)',
+    'Amount',
+    '150.00 SGD',
+    'Method',
+    'Cash',
+  ],
+  order: [
+    'DRAFT',
+    'Order Confirmation',
+    'SO-1001',
+    'Date: 2026-09-25',
+    'Status: Draft',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Bill to',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Item',
+    'Qty',
+    'Rate',
+    'Amount',
+    'Tax',
+    'Sample Consulting (synthetic)',
+    '1 Unit',
+    '80.00',
+    '80.00',
+    'SR',
+    'Net total',
+    '80.00',
+    'GST-Output 9%',
+    '7.20',
+    'Grand total (SGD)',
+    '87.20',
+  ],
+  purchase: [
+    'Purchase Invoice',
+    'PINV-1004',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Supplier',
+    'Sample Supplier Pte. Ltd. (synthetic)',
+    'Item',
+    'Qty',
+    'Rate',
+    'Amount',
+    'Tax',
+    'Sample Consulting (synthetic)',
+    '1 Unit',
+    '30.00',
+    '30.00',
+    'TX',
+    'Net total',
+    '30.00',
+    'GST-Input 9%',
+    '2.70',
+    'Grand total (SGD)',
+    '32.70',
+    'Outstanding',
+    '32.70',
+  ],
+  unregistered: [
+    'Receipt',
+    'PAY-1001',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Received from',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Amount',
+    '150.00 SGD',
+    'Method',
+    'Cash',
+  ],
+};
+
+/** `texts` with the company's GST Reg. No. row right after its UEN row. */
+const withGstRow = (texts: string[]) => {
+  const i = texts.indexOf(`UEN: ${UEN}`);
+  return i < 0
+    ? texts
+    : [
+        ...texts.slice(0, i + 1),
+        `GST Reg. No.: ${GST_NO}`,
+        ...texts.slice(i + 1),
+      ];
+};
+
+test('print sweep 1: a registered Singapore company’s Receipt prints "GST Reg. No." after its UEN, in en, vi and pl, and nothing else changes; a Payment (Pay), an order, a purchase invoice and the unregistered company’s Receipt print as on master', async (t) => {
+  // A customer with a GST number (its own row, labelled since in1c) and no
+  // address; a supplier.
+  const receipt = await payment('Receive', CA_CUSTOMER);
+  const pay = await payment('Pay', SUPPLIER);
+  const order = fyo.doc.getNewDoc(ModelNameEnum.SalesOrder, {
+    party: CA_CUSTOMER,
+    date: parseCalendarDate('2026-09-25'),
+    items: [{ item: ITEM, rate: fyo.pesa(80), quantity: 1, tax: 'SR' }],
+  } as DocValueMap);
+  await order.sync();
+  const purchase = fyo.doc.getNewDoc(ModelNameEnum.PurchaseInvoice, {
+    party: SUPPLIER,
+    date: parseCalendarDate('2026-09-25'),
+    items: [{ item: ITEM, rate: fyo.pesa(30), quantity: 1, tax: 'TX' }],
+  } as DocValueMap);
+  await purchase.sync();
+  await purchase.submit();
+
+  const out: Record<string, { m: Any; texts: string[] }> = {};
+  for (const language of ['en', 'vi', 'pl'] as const) {
+    const p = await printed(receipt, { language }, 'Payment');
+    out[`receipt-${language}`] = p;
+  }
+  out.pay = await printed(pay, {}, 'Payment');
+  out.order = await printed(order.name!, {}, 'SalesOrder');
+  out.purchase = await printed(purchase.name!, {}, 'PurchaseInvoice');
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await settings.setAndSync({ gstRegistrationNumber: '' } as DocValueMap);
+  try {
+    out.unregistered = await printed(receipt, {}, 'Payment');
+  } finally {
+    await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  }
+  if (process.env.PS1_DUMP)
+    // eslint-disable-next-line no-console
+    console.log(
+      `PS1_DUMP ${JSON.stringify(
+        Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.texts]))
+      )}`
+    );
+
+  // The registered Receipt.
+  const en = out['receipt-en'];
+  t.deepEqual(
+    [en.m.title, en.m.payment.paymentType, en.m.sgPaymentReceipt],
+    ['Receipt', 'Receive', { gstRegistrationNumber: GST_NO }],
+    'the model: a Receipt, with the company’s GST registration number'
+  );
+  t.deepEqual(
+    from(en.texts, 'From', 7),
+    [
+      'From',
+      COMPANY,
+      '12 Sample Road',
+      'Singapore 000000',
+      'Singapore',
+      `UEN: ${UEN}`,
+      `GST Reg. No.: ${GST_NO}`,
+    ],
+    'en: the From block: the name, the address, the UEN on its own row as before, then GST Reg. No.'
+  );
+  for (const language of ['en', 'vi', 'pl'] as const) {
+    const { texts } = out[`receipt-${language}`];
+    t.deepEqual(
+      texts,
+      withGstRow(PS1_MASTER[`receipt-${language}`]),
+      `${language}: as on master, with "GST Reg. No.: ${GST_NO}" right after "UEN: ${UEN}" (IRAS’s term, in English): the Received from block and the rest unchanged`
+    );
+    t.deepEqual(
+      [
+        texts.filter((x) => x === `GST Reg. No.: ${GST_NO}`).length,
+        texts.indexOf(`GST Reg. No.: ${GST_NO}`) - texts.indexOf(`UEN: ${UEN}`),
+        texts.filter((x) =>
+          /^(Tax ID|MST|NIP|Mã số thuế|Numer podatkowy)\b/.test(x)
+        ),
+      ],
+      [1, 1, []],
+      `${language}: the row once, under the UEN; no "Tax ID" (nor MST or NIP) anywhere`
+    );
+  }
+
+  // Unchanged.
+  for (const [key, what] of [
+    ['pay', 'a Payment (Pay)'],
+    ['order', 'a sales order'],
+    ['purchase', 'a purchase invoice'],
+    [
+      'unregistered',
+      'the Receipt of a company with no GST registration number',
+    ],
+  ] as const) {
+    const { m, texts } = out[key];
+    t.deepEqual(
+      ['sgPaymentReceipt' in m, texts.includes(`GST Reg. No.: ${GST_NO}`)],
+      [false, false],
+      `${what}: no sgPaymentReceipt key, no company GST Reg. No. row`
+    );
+    t.deepEqual(texts, PS1_MASTER[key], `${what}: the PDF text as on master`);
+  }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Sweep 2: the customer-accounting statements' rate, and no 0.00      */
+/* ------------------------------------------------------------------ */
+
+/** Sweep 2 (B1): the agent's warning on an SRCA-S document dated before 2019. */
+const BEFORE_2019 = (name: string, date: string) =>
+  `${name} is dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and it prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`;
+const CN_BEFORE_2019 = (name: string, original: string, date: string) =>
+  `${name} credits ${original}, dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and this credit note prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`;
+/** The warning's text, or null when the print has none. */
+const warningText = (r: Any, code: string) =>
+  ((r.warnings as Any[]).find((w) => w.code === code)?.text as string) ?? null;
+
+/** Sweep 2: a credit note returning `quantity` of `of`'s first line; posted unless `draft`. */
+async function srcaCredit(
+  of: string,
+  date: string,
+  quantity: number,
+  draft = false
+): Promise<Invoice> {
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    of
+  )) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  await (note.items as Doc[])[0].set('quantity', -quantity);
+  await note.runFormulas();
+  await note.sync();
+  if (!draft) await note.submit();
+  return note;
+}
+
+test('sweep 2 (B1): the customer-accounting rate follows the original invoice’s date: 7% to 2022, 8% in 2023, 9% from 2024; a 2024 credit note on a 2023 sale states 8%', async (t) => {
+  t.deepEqual(
+    [
+      '2018-12-31',
+      '2019-01-01',
+      '2022-12-31',
+      '2023-01-01',
+      '2023-12-31',
+      '2024-01-01',
+      '2026-12-13',
+    ].map(sgGstRateOn),
+    [null, 7, 7, 8, 8, 9, 9],
+    'sgGstRateOn: none before customer accounting began (1 Jan 2019), then IRAS’s rates by their change dates'
+  );
+  for (const [date, rate, gst, shown] of [
+    ['2022-06-15', 7, '840.00', '840.00'],
+    ['2023-06-15', 8, '960.00', '960.00'],
+    ['2024-06-15', 9, '1080.00', '1,080.00'],
+  ] as const) {
+    const sale = await invoice(
+      date,
+      [[12000, 'SRCA-S']],
+      {},
+      false,
+      CA_CUSTOMER
+    );
+    const { r, m, texts } = await rendered(sale.name!);
+    t.deepEqual(
+      [
+        m.sgTaxInvoice.customerAccounting?.rate,
+        m.sgTaxInvoice.customerAccounting?.gst,
+        statements(texts),
+        codes(r).includes('SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+      ],
+      [rate, gst, [STATEMENT(shown)], false],
+      `an SRCA-S sale of 12,000.00 dated ${date}: ${rate}%, the sentence states ${shown}`
+    );
+  }
+
+  // A credit note in 2024 on a 2023 sale: the GST on the credit at the
+  // original's 8%, not the note's own 9% [S23 §9.5.2].
+  const sold = await invoice(
+    '2023-06-20',
+    [[1000, 'SRCA-S', 12]],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const note = await srcaCredit(sold.name!, '2024-02-10', 1);
+  const { r, m, texts } = await rendered(note.name!);
+  t.deepEqual(
+    [
+      m.sgTaxInvoice.customerAccounting?.rate,
+      m.sgTaxInvoice.customerAccounting?.value,
+      m.sgTaxInvoice.customerAccounting?.gst,
+      m.sgTaxInvoice.creditNote?.date,
+    ],
+    [8, '-1000.00', '-80.00', '2023-06-20'],
+    'the 2024 note’s model: 8%, the rate on its original’s date'
+  );
+  t.deepEqual(
+    statements(texts),
+    [CREDIT_STATEMENT('80.00')],
+    'IRAS’s statement of -80.00, not -90.00'
+  );
+  t.notOk(
+    codes(r).includes('SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+    'no before-2019 warning'
+  );
+
+  // A USD credit note on a 2023 sale: 8% of the SGD value too.
+  const usd = await invoice(
+    '2023-03-01',
+    [[1000, 'SRCA-S']],
+    { exchangeRate: RATE },
+    false,
+    CA_USD_CUSTOMER
+  );
+  const usdNote = await rendered(
+    (
+      await creditNote(usd.name!, '2024-03-01')
+    ).name!
+  );
+  t.deepEqual(
+    [
+      usdNote.m.sgTaxInvoice.customerAccounting?.gst,
+      usdNote.m.sgTaxInvoice.customerAccounting?.sgd,
+      statements(usdNote.texts),
+    ],
+    [
+      '-80.00',
+      { value: '-1345.60', gst: '-107.65' },
+      [CREDIT_STATEMENT('107.65')],
+    ],
+    'a USD note on a 2023 sale: 8% of 1,345.60 SGD is 107.65 (107.648, half away from zero)'
+  );
+  t.end();
+});
+
+test('sweep 2 (B1): an SRCA-S sale dated before 2019, and a credit note on one: no statement, no rate, and the agent’s warning', async (t) => {
+  const old = await invoice(
+    '2018-06-15',
+    [[12000, 'SRCA-S']],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const sold = await rendered(old.name!);
+  t.deepEqual(
+    [
+      sold.m.sgTaxInvoice.customerAccounting?.value,
+      sold.m.sgTaxInvoice.customerAccounting?.rate,
+      sold.m.sgTaxInvoice.customerAccounting?.gst,
+      statements(sold.texts),
+    ],
+    ['12000.00', null, null, []],
+    'the 2018 sale: its value, no rate, no GST, no statement'
+  );
+  t.equal(
+    warningText(sold.r, 'SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+    BEFORE_2019(old.name!, '2018-06-15'),
+    'the warning, naming the sale and its date'
+  );
+  t.ok(
+    from(sold.texts, 'Amount payable (SGD)', 2)[1] === '12,000.00',
+    'its paper still ends with the amount payable'
+  );
+  // A credit note dated 2019 on it: the original's date decides.
+  const note = await srcaCredit(old.name!, '2019-03-01', 1);
+  const credited = await rendered(note.name!);
+  t.deepEqual(
+    [
+      credited.m.sgTaxInvoice.customerAccounting?.rate,
+      credited.m.sgTaxInvoice.customerAccounting?.gst,
+      statements(credited.texts),
+    ],
+    [null, null, []],
+    'its 2019 credit note: no rate, no statement'
+  );
+  t.equal(
+    warningText(credited.r, 'SG_CUSTOMER_ACCOUNTING_BEFORE_2019'),
+    CN_BEFORE_2019(note.name!, old.name!, '2018-06-15'),
+    'the credit note’s warning names its original and that date'
+  );
+  t.notOk(
+    codes(credited.r).includes(
+      'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD'
+    ),
+    'and no threshold warning: customer accounting didn’t apply'
+  );
+  // A USD sale before 2019: no SGD statement either.
+  const usd = await invoice(
+    '2018-09-01',
+    [[1000, 'SRCA-S']],
+    { exchangeRate: RATE },
+    false,
+    CA_USD_CUSTOMER
+  );
+  const u = await rendered(usd.name!);
+  t.deepEqual(
+    [u.m.sgTaxInvoice.customerAccounting?.sgd, statements(u.texts)],
+    [{ value: '1345.60', gst: null }, []],
+    'a USD sale of 2018: the SGD value, no GST, no statement'
+  );
+  t.end();
+});
+
+test('sweep 2 (B2): no statement when the GST rounds to 0.00: neither the invoice’s sentence nor a credit note’s "-0.00"', async (t) => {
+  const tiny = await invoice(
+    '2026-10-01',
+    [[0.05, 'SRCA-S']],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const sold = await rendered(tiny.name!);
+  t.deepEqual(
+    [
+      sold.m.sgTaxInvoice.customerAccounting?.value,
+      sold.m.sgTaxInvoice.customerAccounting?.gst,
+      statements(sold.texts),
+    ],
+    ['0.05', '0.00', []],
+    'a sale of 0.05: 9% is 0.0045, so 0.00, and no sentence'
+  );
+  t.notOk(
+    sold.texts.some((x) => x.includes('GST of 0.00')),
+    'never "Customer to account for GST of 0.00"'
+  );
+  const note = await rendered(
+    (
+      await creditNote(tiny.name!, '2026-10-02')
+    ).name!
+  );
+  t.deepEqual(
+    [
+      note.m.sgTaxInvoice.customerAccounting?.value,
+      Number(note.m.sgTaxInvoice.customerAccounting?.gst),
+      statements(note.texts),
+    ],
+    ['-0.05', 0, []],
+    'its credit note: GST 0.00, and no statement'
+  );
+  t.notOk(
+    note.texts.some((x) => x.includes('-0.00')),
+    'never "-0.00"'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Sweep 2 (A, the lead's L18): a credit that leaves S$10,000 or less  */
+/* ------------------------------------------------------------------ */
+
+const BELOW_CODE = 'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
+/** The agent's warning [S23 §9.5.3], word for word. */
+const BELOW = (original: string, remaining: string) =>
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b), which Pacioli doesn't print), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Check with the owner or their accountant before sending this credit note.`;
+/** An SRCA-S sale of `units` × 1,000.00 to CA_CUSTOMER, posted. */
+const srcaSale = (date: string, units: number) =>
+  invoice(date, [[1000, 'SRCA-S', units]], {}, false, CA_CUSTOMER);
+
+test('sweep 2 (A, L18): a credit note that brings its original’s SRCA-S value from over S$10,000 to S$10,000 or less warns the agent, never on paper; staying over, or an original of S$10,000 or less, doesn’t', async (t) => {
+  const sale = await srcaSale('2026-10-05', 12);
+  const note = await srcaCredit(sale.name!, '2026-10-06', 3);
+  const { r, texts } = await rendered(note.name!);
+  const warning = (r.warnings as Any[]).find((w) => w.code === BELOW_CODE);
+  t.deepEqual(
+    warning,
+    {
+      code: BELOW_CODE,
+      text: BELOW(sale.name!, '9,000.00'),
+      lines: [],
+      party: null,
+      draft: false,
+      fixed: false,
+    },
+    '12,000.00 less a credit of 3,000.00 leaves 9,000.00: the warning names the original, what is left and the threshold'
+  );
+  t.deepEqual(
+    [
+      statements(texts),
+      texts.some((x) => x.includes('threshold') || x.includes('9,000.00')),
+    ],
+    [[CREDIT_STATEMENT('270.00')], false],
+    'the paper: IRAS’s statement as before, the warning never drawn'
+  );
+  t.notOk(
+    codes((await rendered(sale.name!)).r).includes(BELOW_CODE),
+    'the invoice itself: no such warning'
+  );
+
+  const onTheLine = await srcaSale('2026-10-05', 12);
+  t.equal(
+    warningText(
+      (
+        await rendered(
+          (
+            await srcaCredit(onTheLine.name!, '2026-10-06', 2)
+          ).name!
+        )
+      ).r,
+      BELOW_CODE
+    ),
+    BELOW(onTheLine.name!, '10,000.00'),
+    'exactly 10,000.00 left: warned (S$10,000 or less)'
+  );
+  const stays = await srcaSale('2026-10-05', 12);
+  t.notOk(
+    codes(
+      (await rendered((await srcaCredit(stays.name!, '2026-10-06', 1)).name!)).r
+    ).includes(BELOW_CODE),
+    '11,000.00 left: still over, no warning'
+  );
+  const small = await srcaSale('2026-10-05', 10);
+  t.notOk(
+    codes(
+      (await rendered((await srcaCredit(small.name!, '2026-10-06', 5)).name!)).r
+    ).includes(BELOW_CODE),
+    'an original of exactly 10,000.00 was never over: no warning'
+  );
+  t.end();
+});
+
+test('sweep 2 (A): the earlier credits count: two partial credits crossing together warn on the second only; a cancelled credit doesn’t count; a draft being printed counts, another draft doesn’t', async (t) => {
+  const sale = await srcaSale('2026-10-07', 12);
+  const first = await srcaCredit(sale.name!, '2026-10-08', 1);
+  t.notOk(
+    codes((await rendered(first.name!)).r).includes(BELOW_CODE),
+    'the first credit, 1,000.00: 11,000.00 left, no warning'
+  );
+  const second = await srcaCredit(sale.name!, '2026-10-09', 2);
+  t.equal(
+    warningText((await rendered(second.name!)).r, BELOW_CODE),
+    BELOW(sale.name!, '9,000.00'),
+    'the second, 2,000.00: with the first, 9,000.00 left, warned'
+  );
+  t.notOk(
+    codes((await rendered(first.name!)).r).includes(BELOW_CODE),
+    'the first printed again: a later credit doesn’t change it'
+  );
+
+  const withCancelled = await srcaSale('2026-10-07', 12);
+  const cancelled = await srcaCredit(withCancelled.name!, '2026-10-08', 2);
+  await cancelled.cancel();
+  t.notOk(
+    codes((await rendered(cancelled.name!)).r).includes(BELOW_CODE),
+    'a cancelled credit note: no warning on it'
+  );
+  t.notOk(
+    codes(
+      (
+        await rendered(
+          (
+            await srcaCredit(withCancelled.name!, '2026-10-09', 1)
+          ).name!
+        )
+      ).r
+    ).includes(BELOW_CODE),
+    'a credit of 1,000.00 after a cancelled one of 2,000.00: 11,000.00 left, no warning'
+  );
+
+  const withDraft = await srcaSale('2026-10-07', 12);
+  await srcaCredit(withDraft.name!, '2026-10-08', 1);
+  const draft = await srcaCredit(withDraft.name!, '2026-10-09', 1, true);
+  const drafted = await rendered(draft.name!);
+  t.deepEqual(
+    [drafted.m.watermark, warningText(drafted.r, BELOW_CODE)],
+    ['DRAFT', BELOW(withDraft.name!, '10,000.00')],
+    'a draft credit of 1,000.00 being printed, after a posted one of 1,000.00: 10,000.00 left, warned'
+  );
+
+  // Verifier S3-2: only submitted credit notes count; a draft dated
+  // earlier would otherwise count before this posted one.
+  const otherDraft = await srcaSale('2026-10-07', 12);
+  await srcaCredit(otherDraft.name!, '2026-10-08', 2, true);
+  t.notOk(
+    codes(
+      (
+        await rendered(
+          (
+            await srcaCredit(otherDraft.name!, '2026-10-09', 1)
+          ).name!
+        )
+      ).r
+    ).includes(BELOW_CODE),
+    'a posted credit of 1,000.00 after an unsubmitted draft of 2,000.00: the draft doesn’t count, 11,000.00 left, no warning'
+  );
+  t.end();
+});
+
+test('sweep 2 (A, verifier S3-1): a full credit leaves nothing under customer accounting and doesn’t warn; a partial one leaving S$10,000 or less still does', async (t) => {
+  const whole = await srcaSale('2026-10-12', 12);
+  t.notOk(
+    codes(
+      (await rendered((await srcaCredit(whole.name!, '2026-10-13', 12)).name!))
+        .r
+    ).includes(BELOW_CODE),
+    'the whole 12,000.00 credited in one note: 0.00 left, no warning (the sale is already credited in full)'
+  );
+
+  const inTwo = await srcaSale('2026-10-12', 12);
+  const most = await srcaCredit(inTwo.name!, '2026-10-13', 11);
+  t.equal(
+    warningText((await rendered(most.name!)).r, BELOW_CODE),
+    BELOW(inTwo.name!, '1,000.00'),
+    'a credit of 11,000.00: 1,000.00 left, still warned'
+  );
+  const rest = await srcaCredit(inTwo.name!, '2026-10-14', 1);
+  t.notOk(
+    codes((await rendered(rest.name!)).r).includes(BELOW_CODE),
+    'the last 1,000.00 credited after it: 0.00 left, no warning'
+  );
+  t.end();
+});
+
+test('sweep 2 (A): a USD original is compared in SGD, at its stored rate', async (t) => {
+  // 8 × 1,000.00 USD: 8,000.00, never over S$10,000 in USD, but 10,764.80
+  // in SGD at 1.3456.
+  const sale = await invoice(
+    '2026-10-10',
+    [[1000, 'SRCA-S', 8]],
+    { exchangeRate: RATE },
+    false,
+    CA_USD_CUSTOMER
+  );
+  const note = await srcaCredit(sale.name!, '2026-10-11', 1);
+  const { r, m } = await rendered(note.name!);
+  t.deepEqual(
+    m.sgTaxInvoice.customerAccounting?.sgd,
+    { value: '-1345.60', gst: '-121.10' },
+    'the note: 1,000.00 USD is 1,345.60 SGD'
+  );
+  t.equal(
+    warningText(r, BELOW_CODE),
+    BELOW(sale.name!, '9,419.20'),
+    '10,764.80 less 1,345.60 leaves S$9,419.20: warned'
+  );
   t.end();
 });
 

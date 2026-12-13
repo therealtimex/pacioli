@@ -1,0 +1,21 @@
+{
+  "name": "Party",
+  "fields": [
+    {
+      "fieldname": "taxId",
+      "label": "GST registration number",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "legalRegistrationNumber",
+      "label": "UEN or overseas registration number",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "isIndividual",
+      "label": "Individual",
+      "fieldtype": "Check",
+      "default": false
+    }
+  ]
+}

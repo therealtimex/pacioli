@@ -13,6 +13,19 @@ export default language({
   numbers: { group: ',', decimal: '.', minimumGroupingDigits: 1 },
   dates: 'iso',
   messages: {
+    'field.legalRegistrationNumber': 'UEN or registration number',
+    'field.receivedByPeppol': 'Received through Peppol',
+    'field.supplierDocumentUuid': 'Supplier document UUID',
+    'field.documentUuid': 'Document UUID',
+    'invoiceNow.identityIndividual': 'Individual (NA in the file)',
+    'invoiceNow.identityMissing': 'Not recorded',
+    'invoiceNow.yes': 'Yes',
+    'invoiceNow.no': 'No',
+    'own.refused.invoiceNowPrepared':
+      'This InvoiceNow file has been prepared. You cannot cancel this invoice. Ask your agent to draft a credit note to correct it.',
+    'settings.log.action.confirm_invoicenow_legacy_identity':
+      'Older invoice legal identities confirmed',
+
     'app.title': 'Pacioli',
     'app.subtitle': 'Approvals',
     'app.signOut': 'Sign out',
@@ -1554,7 +1567,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
+      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first if the company is registered, or leave the line without a GST code. Nothing was saved.',
     'sgGst.refuse.notRegistered': '{code} charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
@@ -2254,6 +2267,8 @@ export default language({
     'gstF5.uncoded.draft': 'Draft',
     'gstF5.uncoded.posted': 'Posted',
     'gstF5.uncoded.otherTemplate': 'Its tax template, {tax}, isn’t one of the IRAS codes.',
+    'gstF5.uncoded.namedAsCode':
+      'Its tax template, {tax}, has an IRAS code’s name but isn’t set up as that code.',
     'gstF5.uncoded.draftWay': 'A draft isn’t in the return until it is posted: give the line its GST code before posting it.',
     'gstF5.uncoded.draftFact': 'A draft isn’t in the return until it is posted with a GST code.',
     'gstF5.uncoded.leftOutSale': 'It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue).',
@@ -2275,6 +2290,227 @@ export default language({
     'gstF5.issue.accountMissing': 'The chart has no {account} account, where Box {box} is read from, so Box {box} is 0. If the company posts this GST to another account, ask your accountant for Box {box}.',
     'gstF5.csv.label': 'Label',
     'gstF5.csv.inBooks': 'Amount in the books',
+    // Issue 120, InvoiceNow slice 1 (its screen): the readiness on the F5 page.
+    'gstF5.invoiceNow.status.companyAndDocuments':
+      'Not ready: your company’s details and {n} of {documents} lack data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.company':
+      'Not ready: your company’s details lack data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.documents.one':
+      'Not ready: {count} of {documents} lacks data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.documents.other':
+      'Not ready: {count} of {documents} lack data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.documentsTotal.one': '{count} invoice or purchase',
+    'gstF5.invoiceNow.status.documentsTotal.other':
+      '{count} invoices and purchases',
+    'gstF5.invoiceNow.status.uncoded.one':
+      '{count} invoice or purchase has lines with no GST code, so whether it’s in InvoiceNow’s scope isn’t known yet.',
+    'gstF5.invoiceNow.status.uncoded.other':
+      '{count} invoices or purchases have lines with no GST code, so whether they’re in InvoiceNow’s scope isn’t known yet.',
+    'gstF5.invoiceNow.status.ready.one':
+      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+    'gstF5.invoiceNow.status.ready.other':
+      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+    'gstF5.invoiceNow.status.none':
+      'No posted invoices or purchases in this period are in InvoiceNow’s scope.',
+    'gstF5.invoiceNow.status.alsoUncoded.one':
+      '{count} other has lines with no GST code.',
+    'gstF5.invoiceNow.status.alsoUncoded.other':
+      '{count} others have lines with no GST code.',
+    'gstF5.invoiceNow.status.seeMissing': 'See what’s missing',
+    'gstF5.invoiceNow.status.seeDocuments.one': 'See it',
+    'gstF5.invoiceNow.status.seeDocuments.other': 'See them',
+    'gstF5.invoiceNowData.title': 'InvoiceNow data',
+    'gstF5.invoiceNowData.lead':
+      'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
+    'gstF5.invoiceNowData.company.title': 'Your company',
+    'gstF5.invoiceNowData.company.addInSettings': 'Add it in Settings',
+    'gstF5.invoiceNowData.company.askAgent': 'Ask your agent to add it.',
+    'gstF5.invoiceNowData.company.ownerAdds': 'The owner adds it.',
+    'gstF5.invoiceNowData.company.ownerAsksAgent':
+      'The owner asks the agent to add it.',
+    'gstF5.invoiceNowData.company.peppolWay':
+      'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. Ask your agent to add it.',
+    'gstF5.invoiceNowData.company.peppolWayViewer':
+      'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. The owner asks the agent to add it.',
+    'gstF5.invoiceNowData.company.waiting.one':
+      '{count} invoice or purchase waits only on these.',
+    'gstF5.invoiceNowData.company.waiting.other':
+      '{count} invoices and purchases wait only on these.',
+    'gstF5.invoiceNowData.correction.title': 'Need a correction ({count})',
+    'gstF5.invoiceNowData.correction.way':
+      'Posted without it, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayViewer':
+      'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.note':
+      'Ask your accountant how to correct this note.',
+    'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
+    'gstF5.invoiceNowData.customer.notes':
+      'Ask your accountant how to correct these notes.',
+    'gstF5.invoiceNowData.customer.showAll': 'Show all {count} customers',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Show the first {count} customers only',
+    'gstF5.invoiceNowData.customer.way':
+      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.customer.wayViewer':
+      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.customer.wayAlone':
+      'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.customer.wayAloneViewer':
+      'If the customer is a business, the agent can correct each one with a credit note and a new invoice, which the owner approves. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.details.title': 'Need details added ({count})',
+    'gstF5.invoiceNowData.details.way':
+      'Ask your agent to add the missing details. These documents pick them up at once.',
+    'gstF5.invoiceNowData.details.waySupplierGst':
+      'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.',
+    'gstF5.invoiceNowData.details.wayViewer':
+      'The owner asks the agent to add them.',
+    'gstF5.invoiceNowData.details.waySupplierGstViewer':
+      'The owner asks the agent to add each supplier’s GST registration number.',
+    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
+    // confirm.way) goes when the owner's legacy confirmation form lands.
+    'gstF5.invoiceNowData.details.confirm':
+      'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+    'gstF5.invoiceNowData.details.confirmViewer':
+      'The owner confirms it from the original invoice.',
+    // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
+    // whose only lack is the owner's confirmation of the UEN, by party.
+    'gstF5.invoiceNowData.confirm.title': 'Confirm older UENs ({count})',
+    'gstF5.invoiceNowData.confirm.showAll':
+      'Show all {count} customers and suppliers',
+    'gstF5.invoiceNowData.confirm.showFirst':
+      'Show the first {count} customers and suppliers only',
+    'gstF5.invoiceNowData.confirm.suppliers.showAll':
+      'Show all {count} suppliers',
+    'gstF5.invoiceNowData.confirm.suppliers.showFirst':
+      'Show the first {count} suppliers only',
+    'gstF5.invoiceNowData.confirm.way':
+      'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+    'gstF5.invoiceNowData.confirm.wayViewer':
+      'The owner confirms each UEN from the original invoice.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.one':
+      'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.other':
+      'The customer’s UEN isn’t recorded: these documents were posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.one':
+      'The supplier’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.other':
+      'The supplier’s UEN isn’t recorded: these documents were posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.showAll': 'Show all {count}',
+    'gstF5.invoiceNowData.showFirst': 'Show the first {count} only',
+    'gstF5.invoiceNowData.notListed.one':
+      '{count} more isn’t listed here. Your agent can list it.',
+    'gstF5.invoiceNowData.notListed.other':
+      '{count} more aren’t listed here. Your agent can list them.',
+    'gstF5.invoiceNowData.notListedViewer.one':
+      '{count} more isn’t listed here. The agent can list it.',
+    'gstF5.invoiceNowData.notListedViewer.other':
+      '{count} more aren’t listed here. The agent can list them.',
+    'gstF5.invoiceNowData.outOfScope':
+      'Not in InvoiceNow’s scope: {count} ({reasons}).',
+    'gstF5.invoiceNowData.reasonCount': '{reason} {count}',
+    'gstF5.invoiceNowData.reason.outOfScopeSupply': 'out-of-scope supply',
+    'gstF5.invoiceNowData.reason.reverseCharge': 'reverse charge',
+    'gstF5.invoiceNowData.reason.exemptPurchase': 'exempt purchase',
+    'gstF5.invoiceNowData.reason.outOfScopePurchase': 'out-of-scope purchase',
+    'gstF5.invoiceNowData.reason.nonRegisteredSupplier':
+      'supplier not registered for GST',
+    'gstF5.invoiceNowData.reason.blockedInputTax': 'blocked input tax',
+    'gstF5.invoiceNowData.reason.importPermit': 'import permit',
+    'gstF5.invoiceNowData.reason.unknown': 'other',
+    'gstF5.invoiceNowData.notChecked': 'Not checked: {parts}.',
+    'gstF5.invoiceNowData.drafts.one': '{count} draft',
+    'gstF5.invoiceNowData.drafts.other': '{count} drafts',
+    'gstF5.invoiceNowData.cancelled.one': '{count} cancelled',
+    'gstF5.invoiceNowData.cancelled.other': '{count} cancelled',
+    'gstF5.invoiceNowData.lack.companyNoUen': 'Your company has no UEN.',
+    'gstF5.invoiceNowData.lack.companyNoPeppolId':
+      'Your company has no Peppol ID.',
+    'gstF5.invoiceNowData.lack.companyNoAddress':
+      'Your company has no address.',
+    'gstF5.invoiceNowData.lack.companyNoAddressFixed':
+      'Your company had no address when it was posted.',
+    'gstF5.invoiceNowData.lack.companyNoStreet':
+      'Your company’s address has no street line.',
+    'gstF5.invoiceNowData.lack.companyNoStreetFixed':
+      'Your company’s address had no street line when it was posted.',
+    'gstF5.invoiceNowData.lack.companyNoPostalCode':
+      'Your company’s address has no postal code.',
+    'gstF5.invoiceNowData.lack.companyNoPostalCodeFixed':
+      'Your company’s address had no postal code when it was posted.',
+    'gstF5.invoiceNowData.lack.companyNoCountry':
+      'Your company’s address has no country.',
+    'gstF5.invoiceNowData.lack.companyNoCountryFixed':
+      'Your company’s address had no country when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoName.customer': 'It names no customer.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.customer':
+      'The customer has no address.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.customerFixed':
+      'The customer had no address when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.customer':
+      'The customer’s address has no street line.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.customerFixed':
+      'The customer’s address had no street line when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.customer':
+      'The customer’s address has no postal code.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.customerFixed':
+      'The customer’s address had no postal code when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.customer':
+      'The customer’s address has no country.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.customerFixed':
+      'The customer’s address had no country when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoName.supplier': 'It names no supplier.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.supplier':
+      'The supplier has no address.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.supplierFixed':
+      'The supplier had no address when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.supplier':
+      'The supplier’s address has no street line.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.supplierFixed':
+      'The supplier’s address had no street line when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.supplier':
+      'The supplier’s address has no postal code.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.supplierFixed':
+      'The supplier’s address had no postal code when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.supplier':
+      'The supplier’s address has no country.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.supplierFixed':
+      'The supplier’s address had no country when it was posted.',
+    'gstF5.invoiceNowData.lack.supplierNoGstNumber':
+      'The supplier has no GST registration number.',
+    'gstF5.invoiceNowData.lack.noExchangeRate':
+      'It is in another currency with no exchange rate, so its totals in SGD can’t be worked out.',
+    'gstF5.invoiceNowData.lack.lineNoGstCode.one':
+      'Line {lines} has no GST code.',
+    'gstF5.invoiceNowData.lack.lineNoGstCode.other':
+      'Lines {lines} have no GST code.',
+    'gstF5.invoiceNowData.lack.lineNotSgGstCode.one':
+      'Line {lines} has a tax template that isn’t an IRAS GST code.',
+    'gstF5.invoiceNowData.lack.lineNotSgGstCode.other':
+      'Lines {lines} have a tax template that isn’t an IRAS GST code.',
+    'gstF5.invoiceNowData.lack.lineNoItemName.one':
+      'Line {lines} has no item name.',
+    'gstF5.invoiceNowData.lack.lineNoItemName.other':
+      'Lines {lines} have no item name.',
+    'gstF5.invoiceNowData.lack.lineNegative.one':
+      'Line {lines} has a negative price or quantity, which an invoice can’t carry.',
+    'gstF5.invoiceNowData.lack.lineNegative.other':
+      'Lines {lines} have a negative price or quantity, which an invoice can’t carry.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.customer':
+      'The customer had no UEN when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.supplier':
+      'The supplier had no UEN when it was posted.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.customer':
+      'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.supplier':
+      'The supplier’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.lack.noUuid':
+      'It has no document UUID, which every posted invoice should have. Report this as a fault in Pacioli.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.one':
+      'Line {lines} is in a unit with no UN/ECE unit code.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
+      'Lines {lines} are in units with no UN/ECE unit code.',
+    'gstF5.invoiceNowData.lack.unknown':
+      'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
@@ -4628,6 +4864,8 @@ export default language({
     'till.refusal.SALE_POSTED':
       'This sale has posted: return it instead of discarding it.',
     'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
+    'till.refusal.TILL_CUSTOMER_ACCOUNTING':
+      'Goods under customer accounting (SRCA-S) need a tax invoice with the customer’s GST registration number, and a till receipt isn’t one. Nothing was recorded: sell them on a sales invoice or, for a return, make a credit note against the original invoice.',
     'till.refusal.CUSTOMER_REQUIRED':
       'Choose a customer. If this till should have a default one, ask the owner to set it.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':

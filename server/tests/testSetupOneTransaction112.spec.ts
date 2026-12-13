@@ -249,12 +249,16 @@ async function digest(
       .getAllRaw(table, { fields: ['*'] })
       .catch(() => null)) as Record<string, unknown>[] | null;
     if (!rows) continue;
-    const kept =
-      table === 'SingleValue'
-        ? rows.filter(
-            (r) => !['instanceId', 'deviceId'].includes(String(r.fieldname))
-          )
-        : rows;
+    // in2a (#120) adds exactly one named patch record and UOM.uneceCode.
+    // Project only those additions for the historical fingerprints below;
+    // their actual presence/defaults are asserted separately for every case.
+    const kept = rows.filter((r) => {
+      if (
+        table === 'SingleValue' &&
+        ['instanceId', 'deviceId'].includes(String(r.fieldname))
+      ) return false;
+      return !(table === 'PatchRun' && r.name === 'invoiceNowStored120');
+    });
     const lines = kept
       .map((r) => {
         const o: Record<string, unknown> = {};
@@ -262,6 +266,7 @@ async function digest(
           if (
             k !== 'created' &&
             k !== 'modified' &&
+            !(table === 'UOM' && k === 'uneceCode') &&
             !withoutColumns.includes(k) &&
             !(k === 'name' && 'parent' in r)
           )
@@ -512,6 +517,33 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...extra,
     } as NewCompanyOptions);
     await setupInstance(':memory:', options, fyo);
+    t.ok(
+      fyo.getField('SalesInvoice', 'documentUuid'),
+      `${id}: sales UUID schema exists`
+    );
+    t.ok(
+      fyo.getField('PurchaseInvoice', 'documentUuid'),
+      `${id}: purchase UUID schema exists`
+    );
+    t.deepEqual(
+      await fyo.db.getAllRaw('UOM', {
+        fields: ['name', 'uneceCode'], orderBy: 'name', order: 'asc',
+      }),
+      [
+        { name: 'Day', uneceCode: null },
+        { name: 'Gram', uneceCode: null },
+        { name: 'Hour', uneceCode: null },
+        { name: 'Kg', uneceCode: null },
+        { name: 'Meter', uneceCode: null },
+        { name: 'Unit', uneceCode: 'C62' },
+      ],
+      `${id}: exactly Unit defaults to C62; other unit codes remain empty`
+    );
+    const invoiceNowPatch = (await fyo.db.getAllRaw('PatchRun', {
+      fields: ['name', 'failed'], filters: { name: 'invoiceNowStored120' },
+    })) as { name: string; failed: unknown }[];
+    t.equal(invoiceNowPatch.length, 1, `${id}: the new patch ran once`);
+    t.notOk(invoiceNowPatch[0]?.failed, `${id}: the patch succeeded`);
     got[id] = await digest(fyo);
     rP3b[id] = await digest(fyo, [
       ...P123_TABLES,
