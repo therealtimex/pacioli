@@ -8,3 +8,4 @@
   - The messages about a disabled account no longer name the agent's tool.
   - At the till, a return for a sale number that doesn't exist says so in words, without the server's code.
   - The Association setting says in words when the company isn't an association.
+  - A wide table that has to scroll sideways can now be reached with the keyboard and scrolled with the arrow keys, and screen readers name it. This covers GSTR-1's tables and Home's "Show the figures" tables. Home's net profit and cash charts sit side by side only when the page has room, so their figures fit with the menu open.

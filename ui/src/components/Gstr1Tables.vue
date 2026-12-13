@@ -139,7 +139,13 @@ watch(
         >
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey(table)) })"
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -289,7 +295,13 @@ watch(
         >
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey('exp')) })"
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -415,7 +427,15 @@ watch(
         <p v-if="!d.b2cs.length" class="text-sm text-text-muted">
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="
+            t('statement.frame', { title: t(gstr1TableKey('b2cs')) })
+          "
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -484,7 +504,12 @@ watch(
             :file-name="csvFileName('gstr1-nil', from, to)"
           />
         </div>
-        <div class="overflow-x-auto">
+        <div
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey('nil')) })"
+        >
           <table class="tbl tbl-cards" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -551,7 +576,13 @@ watch(
         <p v-if="!d.hsn.length" class="text-sm text-text-muted">
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey('hsn')) })"
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
