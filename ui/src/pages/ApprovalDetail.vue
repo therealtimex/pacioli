@@ -756,7 +756,7 @@ usePageTitle(() =>
           <VerificationDetails :mismatch="mismatch">
             <dl class="space-y-1">
               <div class="flex gap-2 min-w-0">
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('single.hash') }}:
                 </dt>
                 <dd
@@ -782,7 +782,7 @@ usePageTitle(() =>
                 class="flex gap-2"
                 data-test="current-check"
               >
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('single.current') }}:
                 </dt>
                 <dd

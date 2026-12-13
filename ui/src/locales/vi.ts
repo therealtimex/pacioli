@@ -5476,7 +5476,7 @@ export default language({
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Đóng ca',
     'inbox.pager.waiting.other': '{count} yêu cầu đang chờ',
-    'inbox.pager.decided.other': '{count} yêu cầu đã quyết định',
+    'inbox.pager.decided.other': '{count} yêu cầu đã được quyết định',
     'inbox.n.SalesInvoice.other': '{count} hóa đơn bán hàng',
     'inbox.n.SalesInvoice.return.other': '{count} chứng từ hàng bán trả lại',
     'inbox.n.PurchaseInvoice.other': '{count} hóa đơn mua hàng',

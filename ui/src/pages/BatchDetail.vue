@@ -923,7 +923,9 @@ const typeName = (
           <VerificationDetails :mismatch="mismatch">
             <dl class="space-y-1">
               <div class="flex gap-2 min-w-0">
-                <dt class="text-text-muted shrink-0">{{ t('batch.hash') }}:</dt>
+                <dt class="text-text-muted flex-shrink-0">
+                  {{ t('batch.hash') }}:
+                </dt>
                 <dd
                   class="mono text-sm min-w-0 break-all"
                   data-test="batch-hash"
@@ -932,7 +934,7 @@ const typeName = (
                 </dd>
               </div>
               <div class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
+                <dt class="text-text-muted flex-shrink-0">
                   {{ t('batch.integrity') }}:
                 </dt>
                 <dd
@@ -958,7 +960,7 @@ const typeName = (
                 :key="item.position"
                 class="flex gap-2 min-w-0"
               >
-                <span class="shrink-0"
+                <span class="flex-shrink-0"
                   >{{ item.position }}. {{ item.name }}</span
                 >
                 <span

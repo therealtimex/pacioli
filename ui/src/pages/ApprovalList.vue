@@ -29,8 +29,9 @@
  * - A till closing with no sales: each type's own total (S3 4).
  * - S4s: a waiting row's badge only when it says more than Pending; a
  *   changed single's refusal line; the drafter named once; each row's link
- *   named by what, total and who; Back keeps the place; rows 56 rem at most; the error without its code; an age on
- *   requests asked before today.
+ *   named by what, total and who; Back keeps the place; rows 56 rem at
+ *   most; the error without its code; an age on requests asked before
+ *   today.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter, RouterLink } from 'vue-router';
@@ -680,24 +681,13 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                   v-if="decidedBy(r)"
                   class="text-sm text-text-muted"
                   data-test="row-decided-by"
-                  >{{ decidedBy(r)!.words
-
-
-
-
-
-
-
-
-
-                  }}<template v-if="decidedBy(r)!.name"
+                  ><span>{{ decidedBy(r)!.words }}</span
+                  ><template v-if="decidedBy(r)!.name"
                     >{{ ' '
                     }}<span
                       class="whitespace-nowrap"
                       data-test="row-decider"
-                      >{{
-                    decidedBy(r)!.name
-                      }}</span
+                      >{{ decidedBy(r)!.name }}</span
                     ></template
                   ></span
                 >
