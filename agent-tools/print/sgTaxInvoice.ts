@@ -897,6 +897,11 @@ export async function withSgTaxInvoice(
     ...model,
     // IRAS: the words "tax invoice"; a credit note keeps its own title.
     title: model.returnAgainst ? model.title : 'Tax Invoice',
+    // SG6b-2 (Product/UX S3-1): the company's UEN is labelled "UEN" in every
+    // language, as in en. vi's "Mã số thuế (UEN)" and pl's "Numer podatkowy
+    // (UEN)", beside "GST Reg. No.", read as the GST number. Only the tax
+    // invoice's: every other print keeps taxIdLabel's.
+    taxIdLabel: 'UEN',
     sgTaxInvoice,
   };
 }

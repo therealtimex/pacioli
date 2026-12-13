@@ -172,6 +172,10 @@ async function viewOf(
 const docView = async (name: string, schemaName = 'SalesInvoice', on = fyo) =>
   (await viewOf('document', { schemaName, name }, {}, on)).document;
 
+/** SG6b-2: the rows that show the company's UEN, as drawn. */
+const uenRows = (texts: string[]) =>
+  texts.filter((x) => x.endsWith(`: ${UEN}`));
+
 /** The string drawn right after `label` (a total's value). */
 const after = (texts: string[], label: string) => {
   const i = texts.indexOf(label);
@@ -284,6 +288,16 @@ test('no GST number: "Sales Invoice", no sgTaxInvoice key, warnings []', async (
   t.notOk(
     texts.some((x) => x.startsWith('GST Reg. No.')),
     'no GST Reg. No.'
+  );
+  // SG6b-2 (Product/UX S3-1): an unregistered company's invoice keeps the
+  // UEN's label as taxIdLabel gives it, in vi and pl.
+  t.deepEqual(
+    [
+      uenRows((await printed(zr.name!, { language: 'vi' })).texts),
+      uenRows((await printed(zr.name!, { language: 'pl' })).texts),
+    ],
+    [[`Mã số thuế (UEN): ${UEN}`], [`Numer podatkowy (UEN): ${UEN}`]],
+    'SG6b-2: no GST number, vi and pl: the UEN labelled as before'
   );
   // SG6b-2: an unregistered company offers no simplified print.
   const unregistered = await refusal(zr.name!, { simplified: true });
@@ -1508,6 +1522,30 @@ test('vi and pl: IRAS’s three terms in English, the rest translated', async (t
     viSimple.texts.includes('Price payable includes GST'),
     'vi: "Price payable includes GST" in English'
   );
+  // SG6b-2 (Product/UX S3-1): the company's UEN labelled "UEN" in every
+  // language, so "tax code" beside "GST Reg. No." isn't read as the GST
+  // number: the full paper, the simplified one and the credit note.
+  const plSimple = await printed(names.exact, {
+    language: 'pl',
+    simplified: true,
+  });
+  const papers: [string, string[]][] = [
+    ['vi, the full paper', vi.texts],
+    ['pl, the full paper', pl.texts],
+    ['vi, the simplified paper', viSimple.texts],
+    ['pl, the simplified paper', plSimple.texts],
+    ['vi, the credit note', note.texts],
+    ['pl, the credit note', notePl.texts],
+  ];
+  for (const [what, texts] of papers)
+    t.deepEqual(
+      [
+        uenRows(texts),
+        texts.indexOf(`GST Reg. No.: ${GST_NO}`) - texts.indexOf(`UEN: ${UEN}`),
+      ],
+      [[`UEN: ${UEN}`], 1],
+      `SG6b-2, ${what}: "UEN: ${UEN}", with GST Reg. No. right under it`
+    );
   t.end();
 });
 
