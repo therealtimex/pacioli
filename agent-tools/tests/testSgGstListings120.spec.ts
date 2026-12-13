@@ -77,6 +77,8 @@
  *   140.00), not twice.
  * - 2025-06: a line with no template and its own 20% discount, in SGD and
  *   in USD: less it once (40.00), the SR row as posted and in Box 1.
+ * - 2025-07: a USD invoice saved before SG4b with a discount after tax:
+ *   the foreign total less the whole discount, once (93.33 and 46.67).
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -2035,6 +2037,48 @@ test('2025-06: a line with no template and its own discount: less it once, its r
       (x) => x.code === 'SG_LISTINGS_CONVERSION_CENT'
     ),
     'no conversion warning'
+  );
+  t.end();
+});
+
+test('2025-07: a USD invoice saved before SG4b with a discount after tax: the foreign total less every discount, once (sweep-3a verifier S4-5)', async (t) => {
+  // The old way's line bases are before a discount after tax, so step 3
+  // takes the whole discount (getTotalDiscount) off the foreign total:
+  // USD 150.00 less 10.00, 140.00, split by size.
+  const usd = (
+    await savedBeforeSg4b(() =>
+      invoice(
+        'sales',
+        USD_CUSTOMER,
+        '2025-07-08',
+        [
+          [100, 'SR'],
+          [50, 'SR'],
+        ],
+        {
+          exchangeRate: 1.35,
+          setDiscountAmount: true,
+          discountAmount: fyo.pesa(10),
+          discountAfterTax: true,
+        }
+      )
+    )
+  ).name!;
+  const r = await listings({ period: '2025-07' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  const inCurrency = SALES_COL['Amount excluding GST in currency'];
+  t.deepEqual(
+    rows.map((row) => [row[1], row[8], row[inCurrency]]),
+    [
+      [usd, 'USD', '93.33'],
+      [usd, 'USD', '46.67'],
+    ],
+    'USD 93.33 and 46.67, adding up to 140.00 (without the discount, 150.00)'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
   );
   t.end();
 });
