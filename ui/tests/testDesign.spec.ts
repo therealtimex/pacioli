@@ -593,16 +593,12 @@ const STATE_KINDS = [
  * Gallery), and one that gets its entry leaves this list in that change.
  */
 const PENDING: Record<string, string> = {
-  'PdfPrint.vue': 'D1 (#69 document)',
-  'PdfFrame.vue': 'D1 (#69 document)',
-  // #72 R1: its error words come from lib/useApi, which brings the API
-  // client into the gallery's build (check.cjs); due once that moves.
-  'HomeCharts.vue': 'R2 (#72 statements)',
-  'Gstr1Tables.vue': 'R2 (#72 statements)',
-  // #77 G2: their errors come through lib/useApi (the API client), as
-  // CsvButton's do.
-  'till/ReceiptPrint.vue': 'T1 (#73 till; errors through useApi)',
-  'till/ReturnForm.vue': 'T1 (#73 till; errors through useApi)',
+  'PdfPrint.vue': "can't be drawn in the gallery: pdf.js holds a fetch",
+  'PdfFrame.vue': "can't be drawn in the gallery: pdf.js holds a fetch",
+  // G3 S10c: the gallery answers server calls (sampleApi); these three
+  // still can't be drawn there.
+  'till/ReceiptPrint.vue':
+    "can't be drawn in the gallery: its receipt link is an /api/ address (check.cjs), and it prints through PdfPrint",
   // #112 (task 112 v2): the household's tax status form saves through
   // lib/useApi, as the till's forms do; due with task 112b.
   'HouseholdTaxStatusForm.vue': '#112 task 112b (saves through useApi)',

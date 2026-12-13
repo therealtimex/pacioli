@@ -151,26 +151,34 @@ export function clicked(
 }
 
 /**
- * G3 S10c: the state after clicking each of `selectors` in turn, the page
- * redrawn between them (a quick reason, then Approve, then Confirm). A
- * selector not found inside the state is looked for in the whole page
- * (a dialog drawn at its end).
+ * G3 S10c: the state after each step in turn, the page redrawn between
+ * them: a selector is clicked (a quick reason, then Approve, then
+ * Confirm); a [selector, text] pair types the text into that field. A
+ * selector not found inside the state is looked for in the whole page (a
+ * dialog drawn at its end).
  */
 export function steps(
-  selectors: string[],
+  selectors: (string | [string, string])[],
   render: () => VNodeChild
 ): VNodeChild {
   return h(
     defineComponent({
       async mounted() {
         const root = (this.$el as Element | null)?.parentElement;
+        const find = (s: string) =>
+          root?.querySelector<HTMLElement>(s) ??
+          document.querySelector<HTMLElement>(s);
         for (const s of selectors) {
           await nextTick();
           await new Promise((r) => setTimeout(r, 0));
-          (
-            root?.querySelector<HTMLElement>(s) ??
-            document.querySelector<HTMLElement>(s)
-          )?.click();
+          if (typeof s === 'string') {
+            find(s)?.click();
+            continue;
+          }
+          const field = find(s[0]) as HTMLInputElement | null;
+          if (!field) continue;
+          field.value = s[1];
+          field.dispatchEvent(new Event('input', { bubbles: true }));
         }
       },
       render: () => h('div', null, [render()]),
