@@ -43,6 +43,7 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as download from '../src/lib/download';
+import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import type { GstF5Return } from '../src/lib/gstF5';
@@ -180,6 +181,15 @@ function mocks(answer: (query: Record<string, unknown>) => unknown) {
       downloadText: (text: string, fileName: string) =>
         void saved.push({ text, fileName }),
     },
+    // Issue 120: the real focusAfter, on every mount. The harness keeps one
+    // stand-in object per mocked module for the whole process, and an
+    // import made while a page is mounted gets it (sfc.ts installPageMocks).
+    // testDonors leaves its focusAfter there (it looks the target up among
+    // the mounted nodes and never calls the element's focus), so a sheet
+    // first compiled after it bound that one, and "scrolled to and focused"
+    // failed whenever testDonors ran earlier in the same shard. Passing the
+    // real module refills the object each mount.
+    'lib/focusHeading': { ...focusHeading },
   };
 }
 const refusal = () =>
