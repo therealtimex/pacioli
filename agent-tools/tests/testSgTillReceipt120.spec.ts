@@ -38,7 +38,7 @@ import {
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { invokeAgentTool } from '../invoke';
 import { amountStyle } from '../print/numberFormat';
@@ -665,7 +665,8 @@ async function refund(lines: Line[]) {
   await e.runFormulas();
   await e.sync();
   await e.submit();
-  const ret = (await (e as Any).getReturnDoc()) as Doc;
+  // task rsn: a new note states its reason.
+  const ret = withReturnReason((await (e as Any).getReturnDoc()) as Doc);
   await ret.set('date', parseCalendarDate(DAY));
   await ret.set('tillSession', n.session);
   await ret.set('isPOS', true);
