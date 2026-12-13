@@ -665,6 +665,52 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
     'the note returning the rest after it: not the whole invoice, so the lack stays'
   );
 
+  // Verifier S3-1 on SG6b-2: the quantity rule on its own. A free line
+  // returned in part keeps the totals but not the quantity: not the whole
+  // invoice, so the lack stays. (The totals rule can't be reached by a
+  // saved note: a return keeps its invoice's prices and discount, so the
+  // same lines and quantities give the same totals.)
+  const free = await savedBeforeSg4b(() =>
+    invoice(
+      '2026-06-08',
+      [
+        [500, 'SR', 2],
+        [0, 'SR', 2],
+      ],
+      {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(80),
+        discountAfterTax: false,
+      }
+    )
+  );
+  const freeDoc = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    free.name!
+  )) as Invoice;
+  const onlyOne = withReturnReason(await freeDoc.getReturnDoc()) as Invoice;
+  await onlyOne.set('date', parseCalendarDate('2026-06-19'));
+  const freeLine = (onlyOne.items as Doc[]).find((l) =>
+    Boolean((l.rate as Any)?.isZero?.())
+  )!;
+  await freeLine.set('quantity', -1);
+  await onlyOne.runFormulas();
+  await onlyOne.sync();
+  await onlyOne.submit();
+  t.deepEqual(
+    [onlyOne.netTotal, onlyOne.grandTotal].map((x) => moneyToString(x)),
+    [freeDoc.netTotal, freeDoc.grandTotal].map((x) =>
+      moneyToString((x as Any).neg())
+    ),
+    'the same totals as its invoice'
+  );
+  t.ok(
+    codes((await printed(onlyOne.name!)).r).includes(
+      'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
+    ),
+    'a free line returned in part: the same totals, another quantity, so the lack stays'
+  );
+
   // All of a two-line invoice in one note: no lack.
   const three = await savedBeforeSg4b(() =>
     invoice(
@@ -917,7 +963,7 @@ test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", its reaso
   t.ok(codes(old).includes('SG_CREDIT_NOTE_NO_REASON'), 'NO_REASON');
   t.equal(
     old.warnings.find((w: Any) => w.code === 'SG_CREDIT_NOTE_NO_REASON').text,
-    "IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it."
+    'IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.'
   );
   t.deepEqual(
     r.warnings
