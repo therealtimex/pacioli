@@ -980,6 +980,50 @@ test('the snapshot rule: the customer’s address added now reaches only the sal
   t.end();
 });
 
+test('sweep-3a2: a company lack counts a document as waiting only when it needs it (the verifier’s S4-1)', async (t) => {
+  const before = await check();
+  // The company's address loses a part (its postal code: the street is
+  // required, so the app can't leave it blank). The documents posted with
+  // a complete company address keep it; S0b, posted without keeping any
+  // address, reads the company's as it stands.
+  await write('set_company_contact', {
+    address: {
+      addressLine1: '9 Sample Quay',
+      city: 'Singapore',
+      country: 'Singapore',
+    },
+  });
+  const r = await check();
+  t.deepEqual(
+    r.companyLacks.map((l: Any) => l.code),
+    ['COMPANY_NO_POSTAL_CODE'],
+    'the company lacks its postal code'
+  );
+  t.deepEqual(
+    [r.counts.ready, r.counts.withLacks, r.counts.waitingOnCompany],
+    [before.counts.ready - 1, before.counts.withLacks, 1],
+    'with the UEN set, those posted with a complete company address stay ready; only S0b waits on the company'
+  );
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await s.setAndSync({ taxId: '' } as DocValueMap);
+  const noUen = await check();
+  t.deepEqual(
+    [noUen.counts.ready, noUen.counts.withLacks, noUen.counts.waitingOnCompany],
+    [0, before.counts.withLacks, before.counts.ready],
+    'the UEN cleared too: every document with nothing of its own waits on the company'
+  );
+  await s.setAndSync({ taxId: UEN } as DocValueMap);
+  await write('set_company_contact', {
+    address: {
+      addressLine1: '9 Sample Quay',
+      city: 'Singapore',
+      postalCode: '000009',
+      country: 'Singapore',
+    },
+  });
+  t.end();
+});
+
 test('close the company', async (t) => {
   await fyo.close();
   t.end();
