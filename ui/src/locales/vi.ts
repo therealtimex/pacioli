@@ -3590,6 +3590,16 @@ export default language({
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST tính trên giá sau chiết khấu. Hóa đơn được điều chỉnh giảm ở đây được lưu trước khi Pacioli kiểm tra điều này, và GST của nó đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'In Tax Invoice (PDF)',
+    'print.sgSimplified': 'In Tax Invoice rút gọn',
+    'print.sgLacks.leadSimplified':
+      'Trước khi giao: Tax Invoice rút gọn này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.simplifiedWayOut':
+      'Tax Invoice rút gọn không cần địa chỉ khách hàng: nút In Tax Invoice rút gọn in được ngay.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':

@@ -31,7 +31,7 @@ import PrintButton from '../components/PrintButton.vue';
 import SourceFiles from '../components/SourceFiles.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
-import { canPrint } from '../lib/print';
+import { canPrint, offersSimplified } from '../lib/print';
 import { orderOf, orderStatusKey } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
 import { documentTone } from '../lib/statusTone';
@@ -205,11 +205,14 @@ usePageTitle(() =>
           statusWords(d.status)
         }}</Badge>
       </header>
+      <!-- Issue 120 SG6b-2: "Print simplified tax invoice" too, when the
+           view offers it on a posted sales invoice (lib/print). -->
       <PrintButton
         v-if="!reader && canPrint(d.schemaName, state)"
         :schema-name="d.schemaName"
         :name="d.name"
         :draft="state === 'draft'"
+        :simplified="offersSimplified(d, state)"
       />
       <Alert v-if="state === 'draft'" tone="info">{{
         t('docPage.draft')

@@ -3640,6 +3640,16 @@ export default language({
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST on the discounted price. The invoice this credits was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'Print tax invoice (PDF)',
+    'print.sgSimplified': 'Print simplified tax invoice',
+    'print.sgLacks.leadSimplified':
+      'Before you hand it over, this simplified tax invoice lacks what IRAS asks one to show:',
+    'print.sgLacks.simplifiedWayOut':
+      "A simplified tax invoice doesn't need the customer's address: Print simplified tax invoice prints one now.",
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',
