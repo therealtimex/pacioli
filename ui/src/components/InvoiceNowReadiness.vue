@@ -310,20 +310,24 @@ const notChecked = computed(() => {
                   ><span data-test="invoice-now-party">{{ r.party }}</span
                   >:
                 </template>
+                <!-- Issue 120 sweep-3a2 (Product/UX S3-1): a document and its
+                     mark never break; the line breaks after a comma. -->
                 <template
                   v-for="(d, i) in r.docs"
                   :key="`${d.schemaName}/${d.name}`"
                   ><template v-if="i">, </template
-                  ><router-link
-                    :to="{
-                      name: 'document',
-                      params: { schemaName: d.schemaName, name: d.name },
-                    }"
-                    class="link font-medium"
-                    data-test="invoice-now-document"
-                    >{{ d.name }}</router-link
-                  ><span v-if="d.isReturn" data-test="invoice-now-type">
-                    ({{ creditNote }})</span
+                  ><span class="whitespace-nowrap" data-test="invoice-now-item"
+                    ><router-link
+                      :to="{
+                        name: 'document',
+                        params: { schemaName: d.schemaName, name: d.name },
+                      }"
+                      class="link font-medium"
+                      data-test="invoice-now-document"
+                      >{{ d.name }}</router-link
+                    ><span v-if="d.isReturn" data-test="invoice-now-type">
+                      ({{ creditNote }})</span
+                    ></span
                   ></template
                 >
               </p>

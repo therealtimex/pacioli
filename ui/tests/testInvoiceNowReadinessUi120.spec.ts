@@ -2062,6 +2062,63 @@ test('issue 120 sweep-3a2 fix-up (the lead): a customer row with two credit note
   t.end();
 });
 
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each document and its mark are one unbreakable piece, the comma outside, so a line breaks only after a comma; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 3, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted()),
+    ],
+    documentsListed: 3,
+    documentsToList: 3,
+  };
+  const seen: Any[] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      const row = of(group(p, 'customer').block, 'invoice-now-row')[0];
+      const items = of(row, 'invoice-now-item');
+      seen.push([
+        items.map((n) => [
+          n.tag,
+          classes(n).includes('whitespace-nowrap'),
+          of(n, 'invoice-now-document').map(flat),
+          of(n, 'invoice-now-type').length,
+          flat(n),
+        ]),
+        flat(items[0]?.parent),
+      ]);
+    } finally {
+      p.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang)['docType.SalesInvoice.return'];
+      const mark = `SINV-1006 (${
+        w.charAt(0).toLocaleLowerCase(lang) + w.slice(1)
+      })`;
+      return [
+        [
+          ['span', true, ['SINV-1002'], 0, 'SINV-1002'],
+          ['span', true, ['SINV-1006'], 1, mark],
+          ['span', true, ['SINV-1014'], 0, 'SINV-1014'],
+        ],
+        `${A}: SINV-1002, ${mark}, SINV-1014`,
+      ];
+    }),
+    'each document in a nowrap span with its mark, no comma inside; the commas between the spans'
+  );
+  t.end();
+});
+
 test('issue 120 InvoiceNow: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
