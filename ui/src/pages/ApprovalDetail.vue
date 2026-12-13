@@ -31,6 +31,7 @@ import {
 } from '../lib/ownDraft';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
+import Notice from '../components/ui/Notice.vue';
 import { vatSideOwnerWords } from '../lib/vatSide';
 import Badge from '../components/ui/Badge.vue';
 import { useBackLink } from '../lib/backLink';
@@ -66,7 +67,7 @@ import { isCoopCheck } from '../lib/cooperative';
 import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
 import { cancelState, money, quickApproveFor } from '../lib/review';
-import { day } from '../lib/format';
+import { amt, day } from '../lib/format';
 
 const props = defineProps<{ id: string }>();
 
@@ -692,6 +693,29 @@ usePageTitle(() =>
               :transfer="approval.fundTransfer"
               :currency="companyCurrency"
             />
+            <!-- Issue 120 SG9a part 2: a Singapore sale's SRCA-S lines at
+               S$10,000 or less (the view's, display only): beside its lines;
+               the owner's step only for those who approve; Approve stays. -->
+            <Notice
+              v-if="approval.customerAccountingNotOverThreshold"
+              level="attention"
+              :title="t('review.caNotOverThreshold.title')"
+              data-test="ca-not-over-threshold"
+            >
+              <p data-test="ca-not-over-threshold-fact">
+                {{
+                  t('review.caNotOverThreshold.fact', {
+                    value: amt(
+                      approval.customerAccountingNotOverThreshold.value,
+                      'SGD'
+                    ),
+                  })
+                }}
+              </p>
+              <p v-if="!reader" data-test="ca-not-over-threshold-step">
+                {{ t('review.caNotOverThreshold.step') }}
+              </p>
+            </Notice>
             <template v-if="linesOpen">
               <!-- #53: an order's confirmation: the order as signed, its total
                  against the threshold; it posts nothing. -->

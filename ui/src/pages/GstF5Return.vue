@@ -157,6 +157,8 @@ function csv(): Promise<string | undefined> {
     labelOf: (b) => boxLabel(b, session.lang, t),
     // Box 8's direction, the sheet's words (Product/UX S4-5 on SG7).
     box8Direction: t(`gstF5.box8.${r.box8Direction}`),
+    // Issue 120 SG9a part 2: Box 17's answer in its label (Product/UX S4-2).
+    box17Answer: { yes: t('gstF5.box17.yes'), no: t('gstF5.box17.no') },
   }));
 }
 /** The browser's print, of the return only (GstF5Sheet's print sheet). */

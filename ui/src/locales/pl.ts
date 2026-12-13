@@ -791,6 +791,12 @@ export default language({
       'Status tego wniosku: {status}; rozstrzygnąć można tylko oczekujący wniosek.',
 
     'review.documents': 'Dokumenty',
+    'review.caNotOverThreshold.title':
+      'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
+    'review.caNotOverThreshold.fact':
+      'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    'review.caNotOverThreshold.step':
+      'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
     'review.verification': 'Weryfikacja',
     'review.verificationHint': 'Co wiąże ten wniosek z tym, co podpisano: skróty, podpisy i kontrole.',
@@ -1538,8 +1544,11 @@ export default language({
     'sgGst.desc.EP': 'Zakupy zwolnione',
     'sgGst.desc.OP': 'Zakupy poza zakresem GST',
     'sgGst.desc.NR': 'Zakupy od dostawców niezarejestrowanych jako podatnicy GST',
-    'sgGst.refuse.otherSide.sale': '{code} to kod dla zakupów. Na fakturze sprzedaży użyj SR, ZR, ES33, ESN33 lub OS. Nic nie zapisano.',
-    'sgGst.refuse.otherSide.purchase': '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP lub NR. Nic nie zapisano.',
+    'sgGst.desc.SRLVG': 'Importowane towary o niskiej wartości dla nabywców niezarejestrowanych jako podatnicy GST (9%)',
+    'sgGst.desc.SRCA-S': 'Towary objęte rozliczeniem przez nabywcę: GST rozlicza nabywca',
+    'sgGst.desc.ME': 'Import z zawieszonym GST (program MES lub inny zatwierdzony program)',
+    'sgGst.refuse.otherSide.sale': '{code} to kod dla zakupów. Na fakturze sprzedaży użyj SR, ZR, ES33, ESN33, OS, SRLVG lub SRCA-S. Nic nie zapisano.',
+    'sgGst.refuse.otherSide.purchase': '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR lub ME. Nic nie zapisano.',
     'sgGst.refuse.notRegistered': '{code} nalicza GST, a ta firma nie ma numeru rejestracji GST w Ustawieniach. Zostaw wiersz bez kodu GST albo dodaj numer w Ustawieniach, jeśli firma jest zarejestrowana. Nic nie zapisano.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
@@ -1728,7 +1737,34 @@ export default language({
     'gstF5.state.uncoded.many': '{count} wierszy nie ma kodu GST, więc pola mogą być niepełne.',
     'gstF5.state.uncoded.other': '{count} wiersza nie ma kodu GST, więc pola mogą być niepełne.',
     'gstF5.state.seeLines': 'Zobacz te wiersze',
-    'gstF5.notFromBooksNote': 'Pacioli wypełnia z ksiąg pola od 1 do 8 i pole 13. Pól od 9 do 12 i od 14 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    'gstF5.state.issues.one':
+      '{count} sprawa do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.few':
+      '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.many':
+      '{count} spraw do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.other':
+      '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.seeIssues.one': 'Zobacz',
+    'gstF5.state.seeIssues.few': 'Zobacz',
+    'gstF5.state.seeIssues.many': 'Zobacz',
+    'gstF5.state.seeIssues.other': 'Zobacz',
+    'gstF5.invoiceNow.title': 'InvoiceNow',
+    'gstF5.invoiceNow.body':
+      'Firma, która dobrowolnie zarejestrowała się jako podatnik GST od 1 kwietnia 2026 r. (nowo założona spółka: od 1 listopada 2025 r.), musi przesyłać dane faktur do IRAS przez InvoiceNow. Pacioli nie wysyła danych faktur, więc taka firma potrzebuje rozwiązania InvoiceNow-Ready obok Pacioli. Pozostali podatnicy GST dołączą od 1 kwietnia 2028 r. lub później, zależnie od wielkości.',
+    'gstF5.box17.yesValue': 'Tak · {value}',
+    'gstF5.box17.yes': 'Tak',
+    'gstF5.box17.no': 'Nie',
+    'gstF5.issue.caNotRegistered':
+      'Kod SRCA-S (rozliczenie przez nabywcę), ale klient {party} nie ma numeru rejestracyjnego GST.',
+    'gstF5.issue.caNotRegisteredWhy':
+      'IRAS stosuje rozliczenie przez nabywcę tylko wobec klienta zarejestrowanego jako podatnik GST; sprzedaż komukolwiek innemu podlega stawce podstawowej (SR). Sprawdź numer klienta albo zapytaj księgowego o kod.',
+    'gstF5.issue.caThreshold':
+      'Wiersze objęte rozliczeniem przez nabywcę wynoszą {value} przed GST: nie więcej niż 10 000 SGD.',
+    'gstF5.issue.caThresholdWhy':
+      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
+    'gstF5.notFromBooksNote':
+      'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     'gstF5.col.box': 'Pole',
     'gstF5.col.toEnter': 'Do wpisania',
     'gstF5.notFromBooks': 'Nie z ksiąg',
@@ -1759,7 +1795,8 @@ export default language({
     'gstF5.box.21': 'Łączna wartość towarów importowanych w ramach tego programu',
     'gstF5.box13Caveat': 'Wszystkie konta przychodów, tak jak w księgach. IRAS pyta o przychód podstawowy, bez przychodów pozaoperacyjnych, takich jak zyski ze zbycia aktywów i dotacje: księgowy je odejmuje.',
     'gstF5.tieTitle': 'Jak pola 6 i 7 zgadzają się z księgami',
-    'gstF5.tieIntro': 'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur z kodem SR lub TX.',
+    'gstF5.tieIntro':
+      'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie.',
     'gstF5.ties': 'Zgodne z księgami',
     'gstF5.differs': 'Różni się od ksiąg',
     'gstF5.tie.account': 'Konto',
@@ -3760,6 +3797,9 @@ export default language({
       'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
     'print.sgLacks.partyAddressFixedCredit':
       'Adresu klienta ({party}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+    'print.sgLacks.partyGstNumber':
+      'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie.',
     'print.sgLacks.uncodedPosted.one':
       'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.uncodedPosted.few':
@@ -4592,12 +4632,17 @@ export default language({
     'till.receipt.markRated': '{rate}% {code}',
     'till.receipt.markExempt': 'Zwolnione {code}',
     'till.receipt.markOutOfScope': 'Poza zakresem {code}',
+    'till.receipt.markCustomerAccounting': 'Rozliczenie przez nabywcę {code}',
     'till.receipt.markNone': 'bez kodu GST',
     'till.close.sgUncoded.title':
       'Sprzedane w tej zmianie bez kodu GST (liczba sprzedaży):',
     'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
+    'till.close.sgCustomerAccounting.title':
+      'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
+    'till.close.sgCustomerAccounting.wayOut':
+      'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że strony uzgodniły to na piśmie), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',

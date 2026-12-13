@@ -30,7 +30,12 @@
  * and the change, both from the server's own numbers.
  */
 import { ApiError, isTokenRefusal } from './api';
-import { currencyDecimals, toUnits, unitsToString } from './money';
+import {
+  currencyDecimals,
+  formatNumber,
+  toUnits,
+  unitsToString,
+} from './money';
 import { session, t } from './session';
 import { pack } from '../locales';
 import type {
@@ -387,12 +392,16 @@ export interface Receipt {
   sg?: SgReceipt;
 }
 
-/** Issue 120 SG6b-1: a line's kind of supply, by its code; `none`: no code. */
+/**
+ * Issue 120 SG6b-1: a line's kind of supply, by its code; `none`: no code.
+ * Issue 120 SG9a: SRLVG is `standard`; SRCA-S `customerAccounting`.
+ */
 export type SgReceiptKind =
   | 'standard'
   | 'zero'
   | 'exempt'
   | 'outOfScope'
+  | 'customerAccounting'
   | 'none';
 
 /** Issue 120 SG6b-1: the receipt's Singapore part, as the server gives it. */
@@ -452,8 +461,10 @@ export interface ClosePreview {
   /**
    * Issue 120 SG6b-1 (S3-1): a registered Singapore company only: the items
    * sold this session with no GST code, each with its number of sales.
+   * Issue 120 SG9a: then the items sold under customer accounting, each
+   * with `code` SRCA-S (the page lists them apart).
    */
-  sgUncoded?: { item: string; sales: number }[];
+  sgUncoded?: { item: string; sales: number; code?: 'SRCA-S' }[];
   /** What the approval will show; null for an empty session (no batch). */
   section: TillSection | null;
 }
@@ -509,19 +520,26 @@ export function unitLabel(unit: string | null | undefined): string {
   return unit === DEFAULT_UNIT ? t('till.unit.Unit') : unit ?? '';
 }
 
-/** Issue 120 SG6b-1: a receipt line's GST mark, in the viewer's words. */
+/**
+ * Issue 120 SG6b-1: a receipt line's GST mark, in the viewer's words;
+ * sweep-3a: its rate with the language's decimal mark ("8,5" in vi, pl).
+ */
 export function sgMark(line: SgReceipt['lines'][number]): string {
   switch (line.kind) {
     case 'standard':
     case 'zero':
       return t('till.receipt.markRated', {
-        rate: line.rate ?? '0',
+        rate: formatNumber(line.rate ?? '0', session.lang),
         code: line.code ?? '',
       });
     case 'exempt':
       return t('till.receipt.markExempt', { code: line.code ?? '' });
     case 'outOfScope':
       return t('till.receipt.markOutOfScope', { code: line.code ?? '' });
+    case 'customerAccounting':
+      return t('till.receipt.markCustomerAccounting', {
+        code: line.code ?? '',
+      });
     default:
       return t('till.receipt.markNone');
   }

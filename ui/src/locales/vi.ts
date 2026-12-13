@@ -723,6 +723,12 @@ export default language({
       'Yêu cầu đang ở trạng thái {status}; chỉ yêu cầu chờ duyệt mới quyết định được.',
 
     'review.documents': 'Chứng từ',
+    'review.caNotOverThreshold.title':
+      'Bên mua kê khai với giá trị không quá 10.000 SGD',
+    'review.caNotOverThreshold.fact':
+      'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
+    'review.caNotOverThreshold.step':
+      'Nếu không có thỏa thuận như vậy, hãy hỏi kế toán trước khi phê duyệt.',
     'review.posts': 'Bút toán ghi vào sổ cái',
     'review.verification': 'Xác minh',
     'review.verificationHint': 'Những gì gắn yêu cầu này với nội dung đã ký: mã băm, chữ ký và kiểm tra.',
@@ -1439,8 +1445,11 @@ export default language({
     'sgGst.desc.EP': 'Hàng hóa, dịch vụ mua vào được miễn thuế',
     'sgGst.desc.OP': 'Hàng hóa, dịch vụ mua vào ngoài phạm vi GST',
     'sgGst.desc.NR': 'Mua từ nhà cung cấp chưa đăng ký GST',
-    'sgGst.refuse.otherSide.sale': '{code} là mã dành cho hàng mua vào. Trên hóa đơn bán, hãy dùng SR, ZR, ES33, ESN33 hoặc OS. Chưa lưu gì.',
-    'sgGst.refuse.otherSide.purchase': '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP hoặc NR. Chưa lưu gì.',
+    'sgGst.desc.SRLVG': 'Hàng nhập khẩu giá trị thấp bán cho khách hàng chưa đăng ký GST (9%)',
+    'sgGst.desc.SRCA-S': 'Hàng thuộc diện bên mua kê khai: bên mua hạch toán GST',
+    'sgGst.desc.ME': 'Hàng nhập khẩu được tạm hoãn GST (chương trình MES hoặc chương trình được phê duyệt khác)',
+    'sgGst.refuse.otherSide.sale': '{code} là mã dành cho hàng mua vào. Trên hóa đơn bán, hãy dùng SR, ZR, ES33, ESN33, OS, SRLVG hoặc SRCA-S. Chưa lưu gì.',
+    'sgGst.refuse.otherSide.purchase': '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR hoặc ME. Chưa lưu gì.',
     'sgGst.refuse.notRegistered': '{code} có tính GST, nhưng công ty này chưa có số đăng ký GST trong Cài đặt. Hãy bỏ trống mã GST của dòng này, hoặc thêm số đăng ký trong Cài đặt nếu công ty đã đăng ký GST. Chưa lưu gì.',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
@@ -1626,7 +1635,24 @@ export default language({
     'gstF5.state.notEnded': 'Kỳ này kết thúc ngày {date}, nên số liệu còn có thể thay đổi.',
     'gstF5.state.uncoded.other': '{count} dòng chưa có mã GST, nên các ô có thể chưa đầy đủ.',
     'gstF5.state.seeLines': 'Xem các dòng này',
-    'gstF5.notFromBooksNote': 'Pacioli điền ô 1 đến 8 và ô 13 từ sổ sách. Ô 9 đến 12 và 14 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
+    'gstF5.state.issues.other': '{count} mục cần xem trước khi nộp tờ khai',
+    'gstF5.state.seeIssues.other': 'Xem',
+    'gstF5.invoiceNow.title': 'InvoiceNow',
+    'gstF5.invoiceNow.body':
+      'Công ty đăng ký GST tự nguyện từ ngày 1/4/2026 (công ty mới thành lập: từ ngày 1/11/2025) phải gửi dữ liệu hóa đơn cho IRAS qua InvoiceNow. Pacioli không gửi dữ liệu hóa đơn, nên công ty đó cần dùng một InvoiceNow-Ready Solution bên cạnh Pacioli. Các doanh nghiệp đã đăng ký GST khác sẽ áp dụng từ ngày 1/4/2028 trở đi, tùy theo quy mô.',
+    'gstF5.box17.yesValue': 'Có · {value}',
+    'gstF5.box17.yes': 'Có',
+    'gstF5.box17.no': 'Không',
+    'gstF5.issue.caNotRegistered':
+      'Mã SRCA-S (bên mua kê khai), nhưng khách hàng {party} chưa có mã số đăng ký GST.',
+    'gstF5.issue.caNotRegisteredWhy':
+      'IRAS chỉ áp dụng cơ chế bên mua kê khai khi khách hàng đã đăng ký GST; bán cho người khác thì chịu thuế suất tiêu chuẩn (SR). Hãy kiểm tra mã số của khách hàng, hoặc hỏi kế toán về mã thuế.',
+    'gstF5.issue.caThreshold':
+      'Các dòng theo cơ chế bên mua kê khai có tổng {value} trước GST: không quá 10.000 SGD.',
+    'gstF5.issue.caThresholdWhy':
+      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
+    'gstF5.notFromBooksNote':
+      'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
     'gstF5.col.box': 'Ô',
     'gstF5.col.toEnter': 'Số cần nhập',
     'gstF5.notFromBooks': 'Không lấy từ sổ sách',
@@ -1657,7 +1683,8 @@ export default language({
     'gstF5.box.21': 'Tổng giá trị hàng nhập khẩu theo chương trình này',
     'gstF5.box13Caveat': 'Gồm mọi tài khoản thu nhập trên sổ sách. IRAS chỉ hỏi doanh thu chính, không gồm thu nhập ngoài hoạt động kinh doanh như lãi thanh lý tài sản và tiền tài trợ: kế toán sẽ loại các khoản này ra.',
     'gstF5.tieTitle': 'Đối chiếu ô 6 và 7 với sổ sách',
-    'gstF5.tieIntro': 'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng SR hoặc TX của hóa đơn.',
+    'gstF5.tieIntro':
+      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua.',
     'gstF5.ties': 'Khớp sổ sách',
     'gstF5.differs': 'Chênh lệch với sổ sách',
     'gstF5.tie.account': 'Tài khoản',
@@ -3597,6 +3624,9 @@ export default language({
       'Địa chỉ của công ty. Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'print.sgLacks.partyAddressFixedCredit':
       'Địa chỉ của khách hàng ({party}). Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+    'print.sgLacks.partyGstNumber':
+      'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại.',
     'print.sgLacks.uncodedPosted.other':
       'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
     'print.sgLacks.uncodedDraft.other':
@@ -4372,12 +4402,17 @@ export default language({
     'till.receipt.markRated': '{rate}% {code}',
     'till.receipt.markExempt': 'Miễn thuế {code}',
     'till.receipt.markOutOfScope': 'Ngoài phạm vi {code}',
+    'till.receipt.markCustomerAccounting': 'Bên mua kê khai {code}',
     'till.receipt.markNone': 'chưa có mã GST',
     'till.close.sgUncoded.title':
       'Đã bán trong ca này mà chưa có mã GST (số lần bán):',
     'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
+    'till.close.sgCustomerAccounting.title':
+      'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
+    'till.close.sgCustomerAccounting.wayOut':
+      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi hai bên đã thỏa thuận bằng văn bản), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',
