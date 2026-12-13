@@ -22,7 +22,7 @@ import {
 } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
-import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, setupTestFyo, withReturnReason } from 'tests/helpers';
 import { Doc } from 'fyo/model/doc';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 
@@ -196,7 +196,7 @@ test("backdate: a return's take-back still nets into its lot", async (t) => {
   await member('Return Nets');
   const sale = await earn('Return Nets', -26, 800, 2); // 800 points, expiring day +4
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const ret = (await (sale as any).getReturnDoc()) as Doc;
+  const ret = (withReturnReason(await (sale as any).getReturnDoc())) as Doc;
   await ret.set('date', daysFromToday(-20));
   await (ret.items as Doc[])[0].set('quantity', -1);
   await ret.sync();

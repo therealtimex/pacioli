@@ -564,6 +564,7 @@ function harness(fyo: Fyo, prefix: string) {
       'payable and expense at the rate'
     );
     const note = await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType: 'PurchaseInvoice',
       invoice: docs.pi,
       date: '2026-04-05',
@@ -639,6 +640,7 @@ function harness(fyo: Fyo, prefix: string) {
     });
     await post([{ schemaName: 'JournalEntry', name: pay.journalEntry.name }]);
     const err = await refused('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType: 'SalesInvoice',
       invoice: si.name,
       date: '2026-05-06',

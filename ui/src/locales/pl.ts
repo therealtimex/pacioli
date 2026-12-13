@@ -718,6 +718,7 @@ export default language({
     'field.clearanceDate': 'Data rozliczenia',
     'field.writeoff': 'Odpis',
     'field.returnAgainst': 'Zwrot do',
+    'field.returnReason': 'Powód',
     'field.netTotal': 'Razem netto',
     'field.grandTotal': 'Razem brutto',
     'field.baseGrandTotal': 'Razem brutto (waluta firmy)',
@@ -1203,6 +1204,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Zwrot do dostawcy',
     'paymentType.Receive': 'Wpływ',
     'paymentType.Pay': 'Wypływ',
+    'page.notFound':
+      'Nie znaleziono: mogło zostać usunięte albo link jest nieaktualny.',
     'docPage.draft': 'Szkic: niczego nie zaksięgował.',
     'docPage.cancelled':
       'Anulowany: jego zapisy wystornowano (przekreślone poniżej).',
@@ -2746,6 +2749,8 @@ export default language({
     'citQuarters.issue.needsDeadline': '80% ({required}) osiąga się tylko dzięki {after} zapłaconym po 31 grudnia. Liczą się tylko, jeśli zapłacono je w terminie czwartego kwartału, który nie jest potwierdzony: potwierdza go księgowy.',
     'citQuarters.issue.CIT_Q1_MAY_INCLUDE_PRIOR_YEAR': 'Kwota Q1 może zawierać podatek z wcześniejszego roku: jeśli tak, podaj go powyżej, aby pominąć go w 80%.',
     'citQuarters.issue.LEDGER_DIFFERS': 'Część zapisów na 3334 to ani ujęty podatek, ani zapłata: kwartały je pomijają.',
+    'citQuarters.issue.exemptionCheck': 'Księgi nie pokazują przychodów ani wyniku za {prior}. Jeśli spółka powstała w {year}, Dekret 141/2026 art. 2 pkt c bierze pod uwagę jej przewidywane przychody: najwyżej 1 mld đồng w roku zwalnia ją z CIT, chyba że jest spółką zależną lub powiązaną przedsiębiorstwa, które tego warunku nie spełnia. Podatek nie jest tu zmieniany.',
+    'citQuarters.issue.mayBeExempt': 'Przychody ogółem za {prior} w księgach to {total}, najwyżej 1 mld đồng: według Dekretu 141/2026 art. 2 dochód spółki za {year} może być zwolniony z CIT, chyba że jest spółką zależną lub powiązaną przedsiębiorstwa, które tego warunku nie spełnia (wiesz to tylko Ty). Podatek nie jest tu zmieniany: potwierdź to z księgowym.',
     'citReturn.title': 'Roczne zeznanie CIT (03/TNDN)',
     'citReturn.period': 'Od {from} do {to}, w {currency}.',
     'citReturn.notOver': 'Rok jeszcze trwa: to dane z ksiąg do dziś.',
@@ -2796,8 +2801,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Zaznacz konta kosztów finansowych (635), na których są odsetki od pożyczek. Konto obejmuje swoje subkonta.',
     'citReturn.interest.interestIncomeAccounts': 'Konta z odsetkami od lokat i udzielonych pożyczek',
     'citReturn.interest.interestIncomeAccountsHelp': 'Zaznacz konta przychodów finansowych (515), na których są odsetki od lokat i udzielonych pożyczek: odejmuje się je od kosztów odsetek. Pomiń zyski kursowe i dywidendy. Bez zaznaczenia nic nie jest odejmowane.',
-    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także straty kursowe. Jeśli część z tego to nie odsetki od pożyczek, limit poniżej liczy ich za dużo: poproś księgowego o kwotę samych odsetek.',
-    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont, więc liczy się wszystko, co na nim jest, także zyski kursowe i dywidendy. Jeśli część z tego to nie odsetki, limit poniżej odejmuje za dużo: poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestAccounts': 'Konto {code} nie ma subkont. Pacioli pomija straty kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także straty kursowe wpisane ręcznie: jeśli część z tego to nie odsetki od pożyczek, poproś księgowego o kwotę samych odsetek.',
+    'citReturn.interest.singleInterestIncomeAccounts': 'Konto {code} nie ma subkont. Pacioli pomija zyski kursowe, które sam zaksięgował przy płatnościach, przelewach i przeszacowaniu. Wszystko inne na tym koncie się liczy, także dywidendy i zyski kursowe wpisane ręcznie: jeśli część z tego to nie odsetki, poproś księgowego o kwotę samych odsetek.',
     'citReturn.interest.noAccountInterestAccounts': 'Plan kont nie ma konta 635, więc nie ma kosztów odsetek do ograniczenia.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'Plan kont nie ma konta 515, więc nic nie jest odejmowane od kosztów odsetek.',
     'citReturn.priorYearHelp': 'Niedopłata z rozliczenia wcześniejszego roku, ujęta na 3334 w Q1: nie wchodzi do [G2]. Zostaw puste, jeśli jej nie ma.',
@@ -2813,6 +2818,10 @@ export default language({
     'citReturn.cap.help': 'Nie dotyczy instytucji kredytowych, ubezpieczycieli ani pożyczek ODA i preferencyjnych pożyczek rządowych.',
     'citReturn.cap.prompt': 'Zaznacz powyżej konta z odsetkami od pożyczek, aby zobaczyć limit.',
     'citReturn.cap.row.profit': 'Zysk netto z działalności gospodarczej',
+    'citReturn.cap.row.interestAccountsTotal': 'Na zaznaczonych kontach 635',
+    'citReturn.cap.row.exchangeLosses': 'minus straty kursowe zaksięgowane przez Pacioli',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'Na zaznaczonych kontach 515',
+    'citReturn.cap.row.exchangeGains': 'minus zyski kursowe zaksięgowane przez Pacioli',
     'citReturn.cap.row.interestExpense': 'Koszty odsetek',
     'citReturn.cap.row.interestIncome': 'minus odsetki od lokat i udzielonych pożyczek',
     'citReturn.cap.row.netInterest': 'Koszty odsetek netto',
@@ -2824,6 +2833,10 @@ export default language({
     'citReturn.cap.over': 'Zgodnie z prawem {over} ponad limit nie podlega odliczeniu w tym roku; można je przenosić przez maksymalnie 5 lat. Formularz powyżej nadal je odlicza: gdzie wpisać tę kwotę w 03/TNDN, zdecyduje Twój księgowy.',
     'citReturn.cap.baseZero': 'Podstawa wynosi 0 lub mniej, więc limit wynosi 0. Zapytaj księgowego, jak stosuje się art. 16 ust. 3.',
     'citReturn.cap.within': 'Koszty odsetek netto w tym roku mieszczą się w limicie.',
+    'citReturn.cap.exchangeLeftOut.one': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapis: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.few': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisy: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.many': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisów: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
+    'citReturn.cap.exchangeLeftOut.other': 'Różnice kursowe zaksięgowane przez Pacioli przy płatnościach, przelewach i przeszacowaniu ({count} zapisu: {list}) są pominięte: to nie są odsetki. Różnica na pożyczce w walucie obcej może się liczyć jako odsetki: zapytaj księgowego.',
     'citReturn.refused.formNotVerified': 'Rok {year} jest przed 2026: jego zeznanie używa wcześniejszego wzoru, którego Pacioli nie sprawdził, więc nie ma tu dla niego 03/TNDN.',
     'citReturn.chooseYear': 'Wybierz rok od {first}',
     'citReturn.refused.calendarYearOnly': 'Rok obrotowy firmy nie zaczyna się 1 stycznia: 03/TNDN odczytuje tu tylko lata kalendarzowe.',
@@ -3380,7 +3393,7 @@ export default language({
     'quotes.orderedMore.many': 'i jeszcze {count}',
     'quotes.orderedMore.other': 'i jeszcze {count}',
     'quotes.truncated': 'Pokazano najnowsze: {count}.',
-    'quotes.back': '← Wszystkie oferty',
+    'quotes.back': 'Wszystkie oferty',
     'quotes.heading': 'Oferta',
     'quotes.neverPosts':
       'Oferta nigdy nie jest księgowana: nie ma zatwierdzenia ani zapisów w księdze. Faktura utworzona z oferty jest zatwierdzana i księgowana jak każda faktura.',
@@ -3712,6 +3725,59 @@ export default language({
     'print.failed': 'Nie wydrukowano: {message}',
     'print.bad':
       'Nie wydrukowano: otrzymany plik nie jest kompletnym PDF. Spróbuj ponownie.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Zanim ją wyślesz: tej fakturze (Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.leadCredit':
+      'Zanim ją wyślesz: tej fakturze korygującej brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.companyAddress':
+      'Adresu firmy. Agent może go dodać; potem wydrukuj ponownie.',
+    'print.sgLacks.partyAddress':
+      'Adresu klienta ({party}). Agent może go dodać; potem wydrukuj ponownie.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.partyAddressFixed':
+      'Adresu klienta ({party}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'Adresu klienta ({party}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    'print.sgLacks.uncodedPosted.one':
+      'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.few':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.many':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedPosted.other':
+      'Kodu GST w wierszach {lines}, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
+    'print.sgLacks.uncodedDraft.one':
+      'Kodu GST w wierszu {lines}: nadaj go przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.few':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.many':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.uncodedDraft.other':
+      'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
+    'print.sgLacks.reason':
+      'Przyczyny korekty. Ta faktura korygująca została zapisana, zanim Pacioli zaczął o nią pytać, więc podaj ją na fakturze przed wysłaniem.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST od ceny po rabacie. Korygowana faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'Drukuj fakturę (Tax Invoice, PDF)',
+    'print.sgSimplified': 'Drukuj uproszczoną fakturę (Simplified Tax Invoice)',
+    'print.sgLacks.leadSimplified':
+      'Zanim ją przekażesz: tej uproszczonej fakturze (Simplified Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.simplifiedWayOut':
+      'Uproszczona faktura (Simplified Tax Invoice) nie wymaga adresu klienta: przycisk „Drukuj uproszczoną fakturę” wydrukuje ją od razu.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
@@ -4502,6 +4568,23 @@ export default language({
     'till.receipt.sessionOnly': 'zmiana {session}',
     'till.receipt.coupon': 'Kupon {code}',
     'till.close.warnings': 'Sprawdź przed zamknięciem:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% od {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Zwolnione {code}',
+    'till.receipt.markOutOfScope': 'Poza zakresem {code}',
+    'till.receipt.markNone': 'bez kodu GST',
+    'till.close.sgUncoded.title':
+      'Sprzedane w tej zmianie bez kodu GST (liczba sprzedaży):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',
@@ -4900,7 +4983,7 @@ export default language({
       '{delivery} towaru zwrócono, {billing} skorygowano',
     'orders.returned.split.purchase':
       '{delivery} towaru odesłano, {billing} skorygowano',
-    'orders.back': '← Zamówienia',
+    'orders.back': 'Wszystkie zamówienia',
     'orders.neverPosts':
       'Zamówienie nigdy nie jest księgowane. To, co z niego powstaje (faktury, wydania, przyjęcia), trafia do Ciebie do zatwierdzenia jak każdy inny dokument.',
     'orders.ended.closed':
@@ -5664,8 +5747,14 @@ export default language({
     'inbox.posted': 'Zaksięgowano {posted} z {documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Zamknięcie zmiany',
-    'inbox.shown': 'Pokazano {shown} z {total}',
-    'inbox.showMore': 'Pokaż więcej',
+    'inbox.pager.waiting.one': '{count} wniosek czeka',
+    'inbox.pager.waiting.few': '{count} wnioski czekają',
+    'inbox.pager.waiting.many': '{count} wniosków czeka',
+    'inbox.pager.waiting.other': '{count} wniosku czeka',
+    'inbox.pager.decided.one': '{count} wniosek rozstrzygnięty',
+    'inbox.pager.decided.few': '{count} wnioski rozstrzygnięte',
+    'inbox.pager.decided.many': '{count} wniosków rozstrzygniętych',
+    'inbox.pager.decided.other': '{count} wniosku rozstrzygniętego',
     'inbox.n.SalesInvoice.one': '{count} faktura sprzedaży',
     'inbox.n.SalesInvoice.few': '{count} faktury sprzedaży',
     'inbox.n.SalesInvoice.many': '{count} faktur sprzedaży',

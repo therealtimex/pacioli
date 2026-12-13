@@ -896,11 +896,13 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // Approvals: 72 rem until #70's slimmer list lands (Product/UX U1 review
   // S2 2, lead r103); then 56.
   list: '72',
-  // 56 rem: one document.
-  document: '56',
-  einvoice: '56',
-  order: '56',
-  quote: '56',
+  // Task ga1 (G3 area 1, issue 131): the Document template, 72 rem, so
+  // History sits beside the document from 960 px of content.
+  document: '72',
+  einvoice: '72',
+  order: '72',
+  quote: '72',
+  // 56 rem: one record.
   'price-list': '56',
   lead: '56',
   'customer-loyalty': '56',

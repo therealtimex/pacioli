@@ -13,7 +13,7 @@ import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { Invoice } from '../Invoice/Invoice';
 
@@ -132,7 +132,7 @@ test('finding 2: an item on two lines is returned once per line', async (t) => {
     { item: 'Gadget', rate: 50, quantity: 1, tax: 'GST 10' },
     { item: 'Widget', rate: 100, quantity: 3, tax: 'GST 10' },
   ]);
-  const ret = (await si.getReturnDoc())!;
+  const ret = (withReturnReason(await si.getReturnDoc()))!;
   t.deepEqual(
     ret.items!.map((i) => `${i.item!} ${i.quantity!}`),
     ['Widget -2', 'Gadget -1', 'Widget -3'],
@@ -157,7 +157,7 @@ test('finding 2: a partial return, then the rest; same item at two prices', asyn
   ]);
 
   // Return the 80-priced line in full first.
-  const first = (await si.getReturnDoc())!;
+  const first = (withReturnReason(await si.getReturnDoc()))!;
   await first.items![0].set('quantity', 0);
   await submitReturn(first);
   t.deepEqual(
@@ -168,7 +168,7 @@ test('finding 2: a partial return, then the rest; same item at two prices', asyn
     'first return: 3 @ 80'
   );
 
-  const second = (await si.getReturnDoc())!;
+  const second = (withReturnReason(await si.getReturnDoc()))!;
   t.deepEqual(
     second.items!.map((i) => `${i.quantity!} @ ${i.rate!.float}`),
     ['-2 @ 100'],
@@ -180,7 +180,7 @@ test('finding 2: a partial return, then the rest; same item at two prices', asyn
   eq(t, await balance('Sales', refs), 0, 'income nets to 0');
 });
 
-test('finding 3: discount after tax: tax on the undiscounted amount', async (t) => {
+test('finding 3: discount after tax: tax on the discounted price (#122)', async (t) => {
   for (const schemaName of [
     ModelNameEnum.SalesInvoice,
     ModelNameEnum.PurchaseInvoice,
@@ -194,18 +194,20 @@ test('finding 3: discount after tax: tax on the undiscounted amount', async (t) 
     );
 
     t.equal(inv.taxes!.length, 1, `${label}: one tax row (upstream: none)`);
+    // #122: the 20.00 the line's discount takes off 220.00 carries 2.00 of
+    // tax: tax 10% of 180.00, the customer still pays 198.00.
     eq(
       t,
       inv.taxes![0].amount!,
-      20,
-      `${label}: tax 10% of 200.00 (undiscounted)`
+      18,
+      `${label}: tax 10% of 180.00 (was 20.00 on the undiscounted 200.00)`
     );
     eq(t, inv.netTotal!, 200, `${label}: net 200.00`);
     // The 10% discount is taken off the tax-inclusive 220.00.
     eq(t, inv.getTotalDiscount(), 22, `${label}: discount 10% of 220.00`);
-    eq(t, inv.grandTotal!, 198, `${label}: grand = 200 + 20 - 22`);
+    eq(t, inv.grandTotal!, 198, `${label}: grand = 200 + 18 - (22 - 2)`);
 
-    const ret = await submitReturn((await inv.getReturnDoc())!);
+    const ret = await submitReturn((withReturnReason(await inv.getReturnDoc()))!);
     eq(t, ret.grandTotal!, -198, `${label}: credit/debit note grand total`);
     const refs = [inv.name!, ret.name!];
     const party =
@@ -237,24 +239,24 @@ test('finding 6: invoice % discount is taken on the discounted total', async (t)
     'invoice discount 10% of 180.00 (upstream: 2.00)'
   );
   eq(t, si.getTotalDiscount(), 38, 'total discount 38.00');
-  // Tax is on the line after its item discount (180.00); the invoice-level
-  // discount does not reduce it (unchanged upstream behaviour, see notes).
-  eq(t, si.taxes![0].amount!, 18, 'tax 10% of 180.00');
-  eq(t, si.grandTotal!, 180, 'grand = 200 - 38 + 18');
+  // #122: tax is on the line after both discounts (162.00): the
+  // invoice-level discount reduces it too (was 18.00 on 180.00).
+  eq(t, si.taxes![0].amount!, 16.2, 'tax 10% of 162.00');
+  eq(t, si.grandTotal!, 178.2, 'grand = 200 - 38 + 16.20');
 
   const refs = [si.name!];
-  eq(t, await balance('Debtors', refs), 180, 'receivable 180.00');
+  eq(t, await balance('Debtors', refs), 178.2, 'receivable 178.20');
   eq(t, await balance('Discounts', refs), 38, 'discounts 38.00');
   await noRoundOff(t, refs, 'invoice');
 
-  const ret = await submitReturn((await si.getReturnDoc())!);
+  const ret = await submitReturn((withReturnReason(await si.getReturnDoc()))!);
   eq(
     t,
     ret.getTotalDiscount(),
     -38,
     'credit note discount −38.00 (upstream: −2.00)'
   );
-  eq(t, ret.grandTotal!, -180, 'credit note grand total −180.00');
+  eq(t, ret.grandTotal!, -178.2, 'credit note grand total −178.20');
   refs.push(ret.name!);
   for (const account of ['Debtors', 'Sales', 'Tax A', 'Discounts']) {
     eq(

@@ -819,7 +819,7 @@ function netByAccount(rows: { account: string; debit: string; credit: string }[]
 test('WP2.1 credit notes: full and by line, sales and purchase, through the gate', async (t) => {
   const inv = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
   await post('SalesInvoice', inv.name);
-  const cn = (input: Record<string, unknown>) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-10-25', ...input });
+  const cn = (input: Record<string, unknown>) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-10-25', returnReason: 'Goods returned (test)', ...input });
 
   const draftOf = await fails('create_draft_credit_note', cn({ invoice: (await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }))).name }));
   t.equal(draftOf.code, 'CONFLICT', 'a draft invoice cannot be returned');
@@ -881,6 +881,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
     account: 'Debtors',
     date: '2026-10-26',
     returnAgainst: inv.name,
+    returnReason: 'Goods returned (test)',
     items: [{ item: 'Agent Widget', quantity: -1, rate: fyo.pesa('333.33'), tax: 'GST-12' }],
   });
   await extra.sync();
@@ -905,6 +906,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   });
   await post('PurchaseInvoice', bill.name);
   const dn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('dn'), ...who, invoiceType: 'PurchaseInvoice', invoice: bill.name, date: '2026-10-24',
     lines: [{ item: 'Agent Widget', quantity: 2 }],
   });
@@ -961,7 +963,7 @@ test('WP2.1 credit notes: the completing note is exact (verifier r1 F1, lead dec
   }));
   t.equal(inv.grandTotal, '23.72', '20.10 + 1.81 + 1.81');
   await post('SalesInvoice', inv.name);
-  const cn = (input: Record<string, unknown>) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-10-25', ...input });
+  const cn = (input: Record<string, unknown>) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-10-25', returnReason: 'Goods returned (test)', ...input });
 
   const first = await run('create_draft_credit_note', cn({ lines: [{ item: 'Drift Item', quantity: 1 }] }));
   t.equal(first.grandTotal, '-11.85', 'tax rounded on its own line: 0.90 + 0.90');
@@ -990,13 +992,13 @@ test('WP2.1 credit notes: the completing note is exact (verifier r1 F1, lead dec
   });
   await two.sync();
   await post('SalesInvoice', two.name!);
-  const twoCn = (lines: unknown) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: two.name, date: '2026-10-25', lines });
+  const twoCn = (lines: unknown) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: two.name, date: '2026-10-25', returnReason: 'Goods returned (test)', lines });
   t.equal((await fails('create_draft_credit_note', twoCn([{ item: 'Agent Widget', quantity: 1 }]))).details?.field, 'lines[0].line', 'which line must be said');
   t.equal((await fails('create_draft_credit_note', twoCn([{ item: 'Agent Widget', quantity: 2, line: 2 }]))).details?.field, 'lines[0].quantity', 'line 2 has 1');
   const second = await run('create_draft_credit_note', twoCn([{ item: 'Agent Widget', quantity: 1, line: 2 }]));
   t.equal(second.items[0].rate, '120.00', "line 2's rate");
   await post('SalesInvoice', second.name);
-  const restTwo = await run('create_draft_credit_note', { idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: two.name, date: '2026-10-25' });
+  const restTwo = await run('create_draft_credit_note', { returnReason: 'Goods returned (test)', idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: two.name, date: '2026-10-25' });
   t.deepEqual(restTwo.items.map((r: { quantity: number; rate: string }) => [r.quantity, r.rate]), [[-2, '100.00']], 'only line 1 is left (not doubled)');
 });
 

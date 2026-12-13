@@ -21,17 +21,22 @@ import { amt, day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { requesterText } from '../lib/cashierNames';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/ui/Alert.vue';
+import { NUMBER_ONLY, useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import ReviewLayout from '../components/ReviewLayout.vue';
 import Card from '../components/ui/Card.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import PrintButton from '../components/PrintButton.vue';
+import { printHasResults, printState } from '../lib/printState';
 import SourceFiles from '../components/SourceFiles.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
-import { canPrint } from '../lib/print';
+import { canPrint, offersSimplified } from '../lib/print';
 import { orderOf, orderStatusKey } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
 import { documentTone } from '../lib/statusTone';
@@ -178,306 +183,362 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+/**
+ * Task ga1 (G3 area 1): back goes where the document was opened from (the
+ * ledger, a report, a list); a document has no one list of its own.
+ */
+const { back, backClick } = useBackLink(() => null);
+const block = computed(() =>
+  recordState(Boolean(doc.data.value && d.value), doc.error.value)
+);
 usePageTitle(() =>
   d.value ? `${typeName(d.value.schemaName, d.value)} ${d.value.name}` : null
 );
+/** Task ga1: Print's buttons and results, shown apart, one state. */
+const printing = printState();
 </script>
 
 <template>
   <main
-    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
+    class="p-3 sm:p-6 space-y-4"
     data-test="document-page"
+    @click.capture="backClick"
   >
-    <Alert v-if="doc.error.value" tone="error">{{ doc.error.value }}</Alert>
-    <Skeleton
-      v-if="doc.loading.value && !doc.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-
-    <template v-if="doc.data.value && d && state">
-      <header class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl font-semibold break-words">
-          {{ typeName(d.schemaName, d) }}
-          <span class="id whitespace-nowrap">{{ d.name }}</span>
-        </h1>
+    <!-- Task ga1 (G3 area 1, issue 131): the Document template. Type and
+         number come from the address, so the header shows while loading. -->
+    <PageHeader :back="back">
+      <!-- Product/UX ga1 as-built S3-1: an invoice's address can't say
+           whether it is a credit note: its number alone until it loads. -->
+      <template #title
+        ><template v-if="d || !NUMBER_ONLY.has(schemaName)"
+          >{{ typeName(d?.schemaName ?? schemaName, d) }}{{ ' ' }}</template
+        ><span class="id whitespace-nowrap">{{
+          d?.name ?? name
+        }}</span></template
+      >
+      <template v-if="d && state" #status>
         <Badge :variant="statusTone(d.status, state)" data-test="doc-status">{{
           statusWords(d.status)
         }}</Badge>
-      </header>
-      <PrintButton
-        v-if="!reader && canPrint(d.schemaName, state)"
-        :schema-name="d.schemaName"
-        :name="d.name"
-        :draft="state === 'draft'"
-      />
-      <Alert v-if="state === 'draft'" tone="info">{{
-        t('docPage.draft')
-      }}</Alert>
-      <Alert v-if="state === 'cancelled'" tone="warn">{{
-        t('docPage.cancelled')
-      }}</Alert>
-
-      <Card class="p-4">
-        <p
-          v-if="quote || order || priceList || (contactParty && !reader)"
-          class="text-sm mb-3 flex flex-wrap gap-x-4 gap-y-1"
-          data-test="doc-origin"
-        >
-          <span v-if="quote"
-            >{{ t('docPage.fromQuote') }}{{ ' '
-            }}<router-link
-              v-if="!reader"
-              :to="{ name: 'quote', params: { name: quote } }"
-              class="link id"
-              >{{ quote }}</router-link
-            ><span v-else class="id">{{ quote }}</span></span
-          >
-          <span v-if="order"
-            >{{ t('docPage.fromOrder') }}{{ ' '
-            }}<router-link
-              v-if="!reader"
-              :to="{ name: 'order', params: { name: order } }"
-              class="link id"
-              data-test="doc-order"
-              >{{ order }}</router-link
-            ><span v-else class="id" data-test="doc-order">{{
-              order
-            }}</span></span
-          >
-          <span v-if="contactParty && !reader"
-            ><router-link
-              :to="{ name: 'contacts', query: { party: contactParty } }"
-              class="link"
-              data-test="doc-contacts"
-              >{{ t('docPage.contacts', { party: contactParty }) }}</router-link
-            ></span
-          >
-          <span v-if="priceList"
-            >{{ t('quotes.priceList') }}:{{ ' '
-            }}<router-link
-              v-if="!reader"
-              :to="{ name: 'price-list', params: { name: priceList } }"
-              class="link"
-              >{{ priceList }}</router-link
-            ><span v-else>{{ priceList }}</span></span
-          >
-        </p>
-        <DocumentContent
-          :snapshot="d"
-          :lines="
-            d.schemaName === 'JournalEntry' ||
-            (isStockSchema(d.schemaName) && !d.submitted)
-          "
-          :entered="entered"
-          :hide-outstanding="Boolean(pays && showPays)"
-        />
-      </Card>
-
-      <!-- #22: outside the document's card: read from the import record,
-           never signed, never what is approved. -->
-      <ImportSourceNote v-if="d.importSource" :source="d.importSource" />
-
-      <EInvoiceCard v-if="einvoiceShown" :entry="einvoiceShown" />
-
-      <StockLinksCard v-if="links" :links="links" :schema-name="d.schemaName" />
-
-      <SourceFiles
-        v-if="SOURCE_DOCUMENTS.includes(d.schemaName)"
-        :schema-name="d.schemaName"
-        :name="d.name"
-        boxed
-      />
-
-      <PaymentsCredits
-        v-if="pays && showPays"
-        :s="pays"
-        :schema-name="d.schemaName"
-      />
-      <Card
-        v-if="(settledBy !== null && pays === null) || settles.length"
-        class="p-4 sm:p-6 space-y-2"
-        data-test="doc-settlements"
+      </template>
+      <template
+        v-if="d && state && !reader && canPrint(d.schemaName, state)"
+        #actions
       >
-        <h2 class="font-semibold text-lg">{{ t('docPage.settlements') }}</h2>
-        <SettlesList
-          v-if="settles.length"
-          :settles="settles"
-          :entry-party="party"
+        <!-- Issue 120 SG6b-2: "Print simplified tax invoice" too, when the
+             view offers it on a posted sales invoice (lib/print). Task ga1
+             (Product/UX ga1 S3-3): the buttons here, their results under
+             the header. -->
+        <PrintButton
+          part="buttons"
+          :state="printing"
+          :schema-name="d.schemaName"
+          :name="d.name"
+          :draft="state === 'draft'"
+          :simplified="offersSimplified(d, state)"
         />
-        <template v-if="settledBy !== null && pays === null">
-          <p v-if="!settledBy.length" class="text-text-muted">
-            {{ t('docPage.notSettledByJe') }}
-          </p>
-          <ul v-else class="flex flex-wrap gap-x-3 gap-y-1">
-            <li class="text-text-muted">{{ t('docPage.settledBy') }}</li>
-            <li v-for="je in settledBy" :key="je" data-test="settled-by">
-              <router-link
-                :to="{
-                  name: 'document',
-                  params: { schemaName: 'JournalEntry', name: je },
-                }"
-                class="link font-medium"
-                >{{ je }}</router-link
-              >
-            </li>
-          </ul>
-        </template>
-      </Card>
-
-      <Card class="p-4 sm:p-6 space-y-2">
-        <h2 class="font-semibold text-lg">{{ t('docPage.ledger') }}</h2>
-        <p v-if="!entries.length" class="text-text-muted">
-          {{ t('docPage.noLedger') }}
-        </p>
-        <div v-else class="overflow-x-auto">
-          <!-- Below 640 px one card per ledger row, as in DocumentContent
-               (#71, task 71). -->
-          <table
-            class="tbl tbl-cards tbl-cards-wide"
-            role="table"
-            data-test="doc-ledger"
-          >
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader">{{ t('ledger.col.date') }}</th>
-                <th role="columnheader">{{ t('doc.col.account') }}</th>
-                <th role="columnheader">{{ t('doc.col.party') }}</th>
-                <th class="num" role="columnheader">
-                  {{ t('doc.col.debit') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('doc.col.credit') }}
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              <tr
-                v-for="(e, i) in entries"
-                :key="i"
-                role="row"
-                :class="e.reverted ? 'line-through text-text-muted' : ''"
-                :data-reverted="e.reverted"
-              >
-                <td class="whitespace-nowrap" role="cell">{{ day(e.date) }}</td>
-                <td role="cell" :data-label="t('doc.col.account')">
-                  <router-link
-                    :to="{ path: '/ledger', query: { account: e.account } }"
-                    class="link"
-                    >{{ e.account }}</router-link
-                  >
-                </td>
-                <td
-                  class="cell-text"
-                  :class="{ 'cell-none': !e.party }"
-                  role="cell"
-                  :data-label="t('doc.col.party')"
-                >
-                  {{ e.party ?? '' }}
-                </td>
-                <td
-                  class="num"
-                  :class="{ 'cell-none': !amt(e.debit, null, true) }"
-                  role="cell"
-                  :data-label="t('doc.col.debit')"
-                >
-                  {{ amt(e.debit, null, true) }}
-                </td>
-                <td
-                  class="num"
-                  :class="{ 'cell-none': !amt(e.credit, null, true) }"
-                  role="cell"
-                  :data-label="t('doc.col.credit')"
-                >
-                  {{ amt(e.credit, null, true) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p
-            v-if="entries.some((e) => e.reverted)"
-            class="text-sm text-text-muted mt-1"
-          >
-            {{ t('docPage.reverted') }}
-          </p>
-        </div>
-      </Card>
-
-      <DocumentHistory
-        v-if="history"
-        :rows="history"
-        :schema-name="d.schemaName"
-        :name="d.name"
-        :label="`${typeName(d.schemaName, d)} ${d.name}`"
-        :document-status="d.status"
-        :name-of="requesterText"
-      />
-      <Card v-else class="p-4 sm:p-6 space-y-2" data-test="doc-approvals">
-        <h2 class="font-semibold text-lg">{{ t('docPage.approvals') }}</h2>
-        <p
-          v-if="
-            !doc.data.value.approvals.length && !doc.data.value.batches.length
-          "
-          class="text-text-muted"
-        >
-          {{ t('docPage.noApprovals') }}
-        </p>
-        <ul class="divide-y divide-border-subtle">
-          <li
-            v-for="b in doc.data.value.batches"
-            :key="b.id"
-            class="py-2 flex flex-wrap items-center gap-2"
-          >
-            <router-link
-              :to="{ name: 'detail', params: { id: b.id } }"
-              class="font-semibold link"
-              >{{ b.id }}</router-link
-            >
-            <span class="text-sm text-text-muted">{{
-              t('docPage.inBatch', {
-                position: b.position,
-                count: b.itemCount ?? '?',
-              })
-            }}</span>
-            <StatusBadge :status="b.status" />
-            <DeciderLabel v-if="b.decision" :decision="b.decision" />
-            <span v-if="b.decision" class="text-sm text-text-muted">{{
-              when(b.decision.decidedAt)
-            }}</span>
-          </li>
-          <li
-            v-for="a in doc.data.value.approvals"
-            :key="a.id"
-            class="py-2 flex flex-wrap items-center gap-2"
-          >
-            <router-link
-              :to="{ name: 'detail', params: { id: a.id } }"
-              class="font-semibold link"
-              >{{ a.id }}</router-link
-            >
-            <Badge v-if="a.action === 'cancel'" variant="danger">{{
-              t('action.cancel')
-            }}</Badge>
-            <Badge
-              v-else-if="a.action === 'confirm'"
-              variant="info"
-              data-test="doc-approval-confirm"
-              >{{ t('action.confirm') }}</Badge
-            >
-            <span v-else class="text-sm text-text-muted">{{
-              t('action.submit')
-            }}</span>
-            <StatusBadge
-              :status="a.status"
-              :effective-status="a.effectiveStatus"
-            />
-            <DeciderLabel v-if="a.decision" :decision="a.decision" />
-            <span v-if="a.decision" class="text-sm text-text-muted">{{
-              when(a.decision.decidedAt)
-            }}</span>
-          </li>
-        </ul>
-      </Card>
+      </template>
+    </PageHeader>
+    <PrintButton
+      v-if="d && state && printHasResults(printing)"
+      part="results"
+      :state="printing"
+      :schema-name="d.schemaName"
+      :name="d.name"
+      :draft="state === 'draft'"
+      :simplified="offersSimplified(d, state)"
+    />
+    <template v-if="d && state">
+      <Notice v-if="state === 'draft'" level="note">{{
+        t('docPage.draft')
+      }}</Notice>
+      <Notice v-if="state === 'cancelled'" level="note">{{
+        t('docPage.cancelled')
+      }}</Notice>
     </template>
+
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(doc.error.value)"
+      @retry="retryThenFocus(doc.load, () => Boolean(d))"
+    >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
+      <ReviewLayout v-if="doc.data.value && d && state" fit="content">
+        <Card class="p-4">
+          <p
+            v-if="quote || order || priceList || (contactParty && !reader)"
+            class="text-sm mb-3 flex flex-wrap gap-x-4 gap-y-1"
+            data-test="doc-origin"
+          >
+            <span v-if="quote"
+              >{{ t('docPage.fromQuote') }}{{ ' '
+              }}<router-link
+                v-if="!reader"
+                :to="{ name: 'quote', params: { name: quote } }"
+                class="link id"
+                >{{ quote }}</router-link
+              ><span v-else class="id">{{ quote }}</span></span
+            >
+            <span v-if="order"
+              >{{ t('docPage.fromOrder') }}{{ ' '
+              }}<router-link
+                v-if="!reader"
+                :to="{ name: 'order', params: { name: order } }"
+                class="link id"
+                data-test="doc-order"
+                >{{ order }}</router-link
+              ><span v-else class="id" data-test="doc-order">{{
+                order
+              }}</span></span
+            >
+            <span v-if="contactParty && !reader"
+              ><router-link
+                :to="{ name: 'contacts', query: { party: contactParty } }"
+                class="link"
+                data-test="doc-contacts"
+                >{{
+                  t('docPage.contacts', { party: contactParty })
+                }}</router-link
+              ></span
+            >
+            <span v-if="priceList"
+              >{{ t('quotes.priceList') }}:{{ ' '
+              }}<router-link
+                v-if="!reader"
+                :to="{ name: 'price-list', params: { name: priceList } }"
+                class="link"
+                >{{ priceList }}</router-link
+              ><span v-else>{{ priceList }}</span></span
+            >
+          </p>
+          <DocumentContent
+            :snapshot="d"
+            :lines="
+              d.schemaName === 'JournalEntry' ||
+              (isStockSchema(d.schemaName) && !d.submitted)
+            "
+            :entered="entered"
+            :hide-outstanding="Boolean(pays && showPays)"
+          />
+        </Card>
+
+        <!-- #22: outside the document's card: read from the import record,
+           never signed, never what is approved. -->
+        <ImportSourceNote v-if="d.importSource" :source="d.importSource" />
+
+        <EInvoiceCard v-if="einvoiceShown" :entry="einvoiceShown" />
+
+        <StockLinksCard
+          v-if="links"
+          :links="links"
+          :schema-name="d.schemaName"
+        />
+
+        <SourceFiles
+          v-if="SOURCE_DOCUMENTS.includes(d.schemaName)"
+          :schema-name="d.schemaName"
+          :name="d.name"
+          boxed
+        />
+
+        <PaymentsCredits
+          v-if="pays && showPays"
+          :s="pays"
+          :schema-name="d.schemaName"
+        />
+        <Card
+          v-if="(settledBy !== null && pays === null) || settles.length"
+          class="p-4 sm:p-6 space-y-2"
+          data-test="doc-settlements"
+        >
+          <h2 class="font-semibold text-lg">{{ t('docPage.settlements') }}</h2>
+          <SettlesList
+            v-if="settles.length"
+            :settles="settles"
+            :entry-party="party"
+          />
+          <template v-if="settledBy !== null && pays === null">
+            <p v-if="!settledBy.length" class="text-text-muted">
+              {{ t('docPage.notSettledByJe') }}
+            </p>
+            <ul v-else class="flex flex-wrap gap-x-3 gap-y-1">
+              <li class="text-text-muted">{{ t('docPage.settledBy') }}</li>
+              <li v-for="je in settledBy" :key="je" data-test="settled-by">
+                <router-link
+                  :to="{
+                    name: 'document',
+                    params: { schemaName: 'JournalEntry', name: je },
+                  }"
+                  class="link font-medium"
+                  >{{ je }}</router-link
+                >
+              </li>
+            </ul>
+          </template>
+        </Card>
+
+        <Card class="p-4 sm:p-6 space-y-2">
+          <h2 class="font-semibold text-lg">{{ t('docPage.ledger') }}</h2>
+          <p v-if="!entries.length" class="text-text-muted">
+            {{ t('docPage.noLedger') }}
+          </p>
+          <div v-else class="overflow-x-auto">
+            <!-- Below 640 px one card per ledger row, as in DocumentContent
+               (#71, task 71). -->
+            <table
+              class="tbl tbl-cards tbl-cards-wide"
+              role="table"
+              data-test="doc-ledger"
+            >
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('ledger.col.date') }}</th>
+                  <th role="columnheader">{{ t('doc.col.account') }}</th>
+                  <th role="columnheader">{{ t('doc.col.party') }}</th>
+                  <th class="num" role="columnheader">
+                    {{ t('doc.col.debit') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('doc.col.credit') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="(e, i) in entries"
+                  :key="i"
+                  role="row"
+                  :class="e.reverted ? 'line-through text-text-muted' : ''"
+                  :data-reverted="e.reverted"
+                >
+                  <td class="whitespace-nowrap" role="cell">
+                    {{ day(e.date) }}
+                  </td>
+                  <td role="cell" :data-label="t('doc.col.account')">
+                    <router-link
+                      :to="{ path: '/ledger', query: { account: e.account } }"
+                      class="link"
+                      >{{ e.account }}</router-link
+                    >
+                  </td>
+                  <td
+                    class="cell-text"
+                    :class="{ 'cell-none': !e.party }"
+                    role="cell"
+                    :data-label="t('doc.col.party')"
+                  >
+                    {{ e.party ?? '' }}
+                  </td>
+                  <td
+                    class="num"
+                    :class="{ 'cell-none': !amt(e.debit, null, true) }"
+                    role="cell"
+                    :data-label="t('doc.col.debit')"
+                  >
+                    {{ amt(e.debit, null, true) }}
+                  </td>
+                  <td
+                    class="num"
+                    :class="{ 'cell-none': !amt(e.credit, null, true) }"
+                    role="cell"
+                    :data-label="t('doc.col.credit')"
+                  >
+                    {{ amt(e.credit, null, true) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p
+              v-if="entries.some((e) => e.reverted)"
+              class="text-sm text-text-muted mt-1"
+            >
+              {{ t('docPage.reverted') }}
+            </p>
+          </div>
+        </Card>
+
+        <template #aside>
+          <DocumentHistory
+            v-if="history"
+            :rows="history"
+            :schema-name="d.schemaName"
+            :name="d.name"
+            :label="`${typeName(d.schemaName, d)} ${d.name}`"
+            :document-status="d.status"
+            :name-of="requesterText"
+          />
+          <Card v-else class="p-4 sm:p-6 space-y-2" data-test="doc-approvals">
+            <h2 class="font-semibold text-lg">{{ t('docPage.approvals') }}</h2>
+            <p
+              v-if="
+                !doc.data.value.approvals.length &&
+                !doc.data.value.batches.length
+              "
+              class="text-text-muted"
+            >
+              {{ t('docPage.noApprovals') }}
+            </p>
+            <ul class="divide-y divide-border-subtle">
+              <li
+                v-for="b in doc.data.value.batches"
+                :key="b.id"
+                class="py-2 flex flex-wrap items-center gap-2"
+              >
+                <router-link
+                  :to="{ name: 'detail', params: { id: b.id } }"
+                  class="font-semibold link"
+                  >{{ b.id }}</router-link
+                >
+                <span class="text-sm text-text-muted">{{
+                  t('docPage.inBatch', {
+                    position: b.position,
+                    count: b.itemCount ?? '?',
+                  })
+                }}</span>
+                <StatusBadge :status="b.status" />
+                <DeciderLabel v-if="b.decision" :decision="b.decision" />
+                <span v-if="b.decision" class="text-sm text-text-muted">{{
+                  when(b.decision.decidedAt)
+                }}</span>
+              </li>
+              <li
+                v-for="a in doc.data.value.approvals"
+                :key="a.id"
+                class="py-2 flex flex-wrap items-center gap-2"
+              >
+                <router-link
+                  :to="{ name: 'detail', params: { id: a.id } }"
+                  class="font-semibold link"
+                  >{{ a.id }}</router-link
+                >
+                <Badge v-if="a.action === 'cancel'" variant="danger">{{
+                  t('action.cancel')
+                }}</Badge>
+                <Badge
+                  v-else-if="a.action === 'confirm'"
+                  variant="info"
+                  data-test="doc-approval-confirm"
+                  >{{ t('action.confirm') }}</Badge
+                >
+                <span v-else class="text-sm text-text-muted">{{
+                  t('action.submit')
+                }}</span>
+                <StatusBadge
+                  :status="a.status"
+                  :effective-status="a.effectiveStatus"
+                />
+                <DeciderLabel v-if="a.decision" :decision="a.decision" />
+                <span v-if="a.decision" class="text-sm text-text-muted">{{
+                  when(a.decision.decidedAt)
+                }}</span>
+              </li>
+            </ul>
+          </Card>
+        </template>
+      </ReviewLayout>
+    </StateBlock>
   </main>
 </template>

@@ -22,6 +22,7 @@ import {
   printModel,
 } from '../print/printModel';
 import { RECEIPT_LANGUAGES, renderReceipt } from '../print/receipt';
+import { SgTaxInvoiceLack } from '../print/sgTaxInvoice';
 import {
   TillReceipt,
   TillReceiptOptions,
@@ -56,7 +57,7 @@ export const getPrintDataTool: ReadTool = {
   name: 'get_print_data',
   kind: 'read',
   description:
-    "What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values only (lines, taxes, totals at the currency's minor unit; never recomputed), the company's and party's name, tax ID, email, phone and address with its printable lines, and `watermark`: DRAFT for a draft, CANCELLED for a cancelled document, null once submitted. Unknown document NOT_FOUND on name.",
+    "What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values only (lines, taxes, totals at the currency's minor unit; never recomputed), the company's and party's name, tax ID, email, phone and address with its printable lines, and `watermark`: DRAFT for a draft, CANCELLED for a cancelled document, null once submitted. A Singapore GST-registered company's sales invoice or credit note (#120 SG6) is a tax invoice: its title is \"Tax Invoice\" (a credit note keeps \"Credit Note\"), and `sgTaxInvoice` holds what its paper adds (the GST registration number, each line's code and amount excluding GST, the kinds when they mix, GST per rate with its base, the three totals, any discount and where it applies, the SGD totals of a foreign-currency invoice, the credited invoice's number and date) and `lacks`, what it still lacks; every other print has no `sgTaxInvoice`. Unknown document NOT_FOUND on name.",
   input,
   async run(ctx, i: InferShape<typeof input.shape>) {
     return printModel(ctx.fyo, i.schemaName, i.name, 'name', i.language);
@@ -86,6 +87,12 @@ export interface PrintedPdf {
   fonts: string[];
   pdfBase64: string;
   print: PrintModel;
+  /**
+   * issue 120 SG6: what a Singapore tax invoice still lacks, for the paper
+   * printed (a simplified one doesn't need the customer's address); [] for
+   * every other print.
+   */
+  warnings: SgTaxInvoiceLack[];
 }
 
 export async function printPdf(
@@ -94,15 +101,28 @@ export async function printPdf(
   name: string,
   field = 'name',
   fontDirs = dataFontDirs(fyo),
-  language?: PrintLanguage
+  language?: PrintLanguage,
+  options: { simplified?: boolean } = {}
 ): Promise<PrintedPdf> {
-  const model = await printModel(fyo, schemaName, name, field, language);
+  const model = await printModel(
+    fyo,
+    schemaName,
+    name,
+    field,
+    language,
+    options
+  );
   const engine = getPdfEngine();
   const out = await engine.render(model, { fontDirs });
   const buffer = Buffer.from(out.bytes);
   const safe = model.name.replace(/[^A-Za-z0-9._-]+/g, '-');
+  // issue 120 SG6b-2: the simplified paper has its own name, the watermark
+  // after it ("SINV-1001-simplified-DRAFT.pdf"); the full paper's is as before.
+  const paper = model.sgTaxInvoice?.simplified ? '-simplified' : '';
   return {
-    fileName: `${safe}${model.watermark ? `-${model.watermark}` : ''}.pdf`,
+    fileName: `${safe}${paper}${
+      model.watermark ? `-${model.watermark}` : ''
+    }.pdf`,
     contentType: 'application/pdf',
     bytes: buffer.length,
     pages: out.pages,
@@ -112,23 +132,35 @@ export async function printPdf(
     fonts: out.fonts,
     pdfBase64: buffer.toString('base64'),
     print: model,
+    warnings: model.sgTaxInvoice?.lacks ?? [],
   };
 }
+
+/** print_document's input: get_print_data's, and `simplified` (#120 SG6). */
+const printDocumentInput = s.object({
+  ...input.shape,
+  simplified: s.optional(
+    s.boolean(
+      'A Singapore GST-registered company only: a simplified tax invoice (IRAS, for a total of S$1,000 or less including GST), its lines without amounts and "Price payable includes GST" under the total. Default false.'
+    )
+  ),
+});
 
 export const printDocumentTool: ReadTool = {
   name: 'print_document',
   kind: 'read',
   description:
-    'A PDF of a sales invoice, purchase invoice (credit and debit notes included) or payment, drawn from its stored values (get_print_data) and nothing else: base64 in `pdfBase64`, with fileName, bytes, pages and sha256. A draft is watermarked DRAFT and a cancelled document CANCELLED. The labels are in `language` (en, vi or pl), by default the company language (#59). Nothing is stored or posted. Text the bundled font (Noto Sans: Latin, Vietnamese, Greek, Cyrillic) cannot show, such as Japanese, Chinese or Korean, needs a TrueType font in the data folder’s fonts/; without one the document is refused (FONT_MISSING, naming the characters and the font to add), never printed with blank boxes. Unknown document NOT_FOUND on name.',
-  input,
-  async run(ctx, i: InferShape<typeof input.shape>) {
+    'A PDF of a sales invoice, purchase invoice (credit and debit notes included) or payment, drawn from its stored values (get_print_data) and nothing else: base64 in `pdfBase64`, with fileName, bytes, pages and sha256. A draft is watermarked DRAFT and a cancelled document CANCELLED. The labels are in `language` (en, vi or pl), by default the company language (#59). Nothing is stored or posted. Text the bundled font (Noto Sans: Latin, Vietnamese, Greek, Cyrillic) cannot show, such as Japanese, Chinese or Korean, needs a TrueType font in the data folder’s fonts/; without one the document is refused (FONT_MISSING, naming the characters and the font to add), never printed with blank boxes. Unknown document NOT_FOUND on name. A Singapore GST-registered company’s sales invoice prints as a tax invoice (#120 SG6): "Tax Invoice" (a credit note stays "Credit Note" and names the invoice it credits, with its date), "GST Reg. No." under the UEN, each line’s amount excluding GST and its GST treatment and code, the subtotals by kind when kinds mix, GST per rate (with its base when kinds mix), the totals excluding and including GST, and for a foreign-currency invoice the totals in SGD at its stored rate. `simplified: true` prints a simplified tax invoice (lines without amounts, the total including GST and "Price payable includes GST"), saved as `<number>-simplified.pdf` (a draft’s `<number>-simplified-DRAFT.pdf`); refused, with details.printCode, for anything but a Singapore GST-registered company’s sales invoice, for a credit note, or for an invoice in a currency other than SGD, whose tax invoice must show its totals in SGD (SG_SIMPLIFIED_NOT_ALLOWED), a total over S$1,000 including GST (SG_SIMPLIFIED_OVER_LIMIT), a line that isn’t standard-rated, since the paper says the whole price includes GST: ZR, ES33, ESN33 or OS (SG_SIMPLIFIED_NOT_STANDARD_RATED, details.lines [{line, code}]), or a line with no Singapore GST code, no tax or another template (SG_SIMPLIFIED_UNCODED_LINES, details.lines, 1-based); checked in that order, details.reason foreign_currency for the currency. `warnings`: what the paper printed still lacks (a simplified one doesn’t need the customer’s address), never drawn on it (SG_TAX_INVOICE_NO_COMPANY_ADDRESS, SG_TAX_INVOICE_NO_PARTY_ADDRESS (party), SG_TAX_INVOICE_UNCODED_LINES (lines, draft), SG_CREDIT_NOTE_NO_REASON, SG_TAX_INVOICE_GST_BEFORE_DISCOUNT), each with `text` naming the way out and `fixed`: true for an address lack on a posted invoice that keeps the addresses it was posted with, so adding the address won’t change this print (correct it with a credit note and a new invoice); [] for every other print.',
+  input: printDocumentInput,
+  async run(ctx, i: InferShape<typeof printDocumentInput.shape>) {
     return printPdf(
       ctx.fyo,
       i.schemaName,
       i.name,
       'name',
       dataFontDirs(ctx.fyo),
-      i.language
+      i.language,
+      { simplified: i.simplified }
     );
   },
 };

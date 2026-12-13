@@ -53,6 +53,7 @@ import {
 } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { setPartyForeignContractor } from './tools/fctParty';
+import { getVndRates, setVndRates } from './tools/vndRates';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
@@ -213,6 +214,7 @@ import {
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
 import { getGstF5ReturnTool } from './tools/sgGstF5';
+import { getSgGstListingsTool } from './tools/sgGstListings';
 import { createDraftOpeningFromTt200Tool } from './tools/tt200Opening';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getPitFinalisationTool } from './tools/pitFinalisation';
@@ -386,6 +388,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setPartyGst,
     // #111 P4: a Vietnamese party's foreign contractor tax defaults.
     setPartyForeignContractor,
+    // #128: a document's VND rate, for VND returns on books in another currency.
+    setVndRates,
+    getVndRates,
     setShippingBill,
     setParty1099,
     // #99: an account's Schedule C line (master data, posts nothing).
@@ -590,6 +595,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getVatReturnTool,
     // #120 SG7: Singapore's GST F5 return, read-only (preview).
     getGstF5ReturnTool,
+    getSgGstListingsTool,
     getPitReturnTool,
     getPitFinalisationTool,
     getFctReturnTool,

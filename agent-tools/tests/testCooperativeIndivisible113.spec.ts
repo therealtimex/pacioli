@@ -458,6 +458,11 @@ test('C3: a cooperative’s indivisible fund and assets never go to a member; th
       '1121'
     )}, not in the fund.`,
   ]);
+  t.equal(
+    d1.journalEntry.userRemark,
+    'Thanh lý TS-1 (Tài sản TS-1 (synthetic))',
+    'task lr1: a Vietnamese company’s disposal remark is in vi (core B3)'
+  );
   const d2 = await h.write('create_draft_asset_disposal', {
     asset: 'TS-2',
     date: '2026-02-28',

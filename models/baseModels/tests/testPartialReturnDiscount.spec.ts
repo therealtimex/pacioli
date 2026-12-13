@@ -11,7 +11,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-06-15');
@@ -52,7 +52,7 @@ async function draft(schemaName: Kind, extra: Record<string, unknown>) {
 }
 
 async function credit(inv: Invoice, quantity?: number) {
-  const note = (await inv.getReturnDoc())!;
+  const note = (withReturnReason(await inv.getReturnDoc()))!;
   if (quantity !== undefined) {
     await note.items![0].set('quantity', -quantity);
   }
@@ -133,16 +133,16 @@ test('the other kinds, unchanged: invoice percent, the full note', async (t) => 
   const pct = await partial(SI, { discountPercent: 10 });
   t.deepEqual(
     [pct.inv.grandTotal!.float, pct.note.grandTotal!.float],
-    [200, -100],
-    'invoice 10%: one of two units, -100'
+    [198, -99],
+    'invoice 10%: one of two units, -99 (#122: tax on the discounted 180)'
   );
   const inv = await draft(SI, { discountAfterTax: true });
   await inv.submit();
   const full = await credit(inv);
   t.deepEqual(
     [full.grandTotal!.float, discountOf(full)],
-    [-198, 22],
-    'after tax, the full note: -198, discount 22'
+    [-198, 20],
+    'after tax, the full note: -198, the discount as posted: 22 less its 2 of tax (#122)'
   );
 });
 

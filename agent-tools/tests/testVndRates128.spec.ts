@@ -1,0 +1,468 @@
+/**
+ * #128 piece 1 (task v128): each document's VND figures for a company in
+ * Vietnam keeping its books in USD, read from the documents, never by
+ * translating the ledger:
+ * - a VND invoice: its lines, VAT and total as entered, to the đồng;
+ * - a USD invoice: missing until its VND rate is recorded; then each line
+ *   and tax row at round(amount × rate), and the receivable their sum;
+ * - a journal entry with a VND bank line: that line as entered, the others
+ *   at its own rate;
+ * - a rate is never overwritten: a new one keeps the earlier in the
+ *   history, and both the write's answer and the read name it.
+ * The ledger stays in USD, untouched. Synthetic companies only (rule 9).
+ */
+import { Fyo } from 'fyo';
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
+import { decideBatch } from '../batches';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { setupVnTestFyo } from './vnFixture';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const APPROVER_TOKEN = 'test-approver-token-vnd128-0123456789';
+
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+const vndBooks = getTestFyo();
+setupVnTestFyo(vndBooks, `${__filename}-vnd.spec.ts`, { fiscalYear: 2026 });
+
+let seq = 0;
+const read = async (f: Fyo, tool: string, input: Record<string, unknown>) =>
+  (await invokeAgentTool(f, tool, input)).result as Any;
+const write = (f: Fyo, tool: string, input: Record<string, unknown>) =>
+  read(f, tool, {
+    idempotencyKey: `vnd128-${tool}-${++seq}`,
+    agentId: 'vnd-agent',
+    reason: 'VND figures test',
+    ...input,
+  });
+const refusal = async (
+  f: Fyo,
+  tool: string,
+  input: Record<string, unknown>
+): Promise<AgentToolError> => {
+  try {
+    await write(f, tool, input);
+  } catch (e) {
+    if (e instanceof AgentToolError) return e;
+    throw e;
+  }
+  throw new Error(`${tool}: expected a refusal`);
+};
+async function post(documents: { schemaName: string; name: string }[]) {
+  const req = await write(fyo, 'request_batch_approval', { documents });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await write(fyo, 'submit_batch', { batchId: req.batch.id });
+  if (out.posted !== documents.length)
+    throw new Error(JSON.stringify(out).slice(0, 600));
+}
+/** The document's live ledger rows, net by account, as numbers. */
+async function ledger(referenceType: string, referenceName: string) {
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceType, referenceName, reverted: false },
+  })) as Any[];
+  const out: Record<string, number> = {};
+  for (const r of rows)
+    out[r.account] = (out[r.account] ?? 0) + Number(r.debit) - Number(r.credit);
+  return out;
+}
+
+const code = new Map<string, string>();
+const acc = (c: string) => code.get(c)!;
+const docs: Record<string, string> = {};
+
+test('setup: a TT133 company in Vietnam keeping its books in USD', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(fyo, {
+      country: 'Vietnam',
+      companyName: 'Công ty TNHH Đô La Mẫu',
+      currency: 'USD',
+      chartOfAccounts: VN_CHART,
+      fiscalYearStart: '2026-01-01',
+    } as Any),
+    fyo
+  );
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[])
+    if (r.accountNumber) code.set(r.accountNumber, r.name);
+  const bank = await createSubAccount(fyo, {
+    parent: '1121',
+    code: '1121-09',
+    name: 'Ngân hàng Mẫu (VND)',
+    currency: 'VND',
+  });
+  code.set('1121-09', bank.name);
+  await write(fyo, 'create_party', {
+    name: 'Sen Trading (mẫu)',
+    role: 'Customer',
+    currency: 'VND',
+  });
+  await write(fyo, 'create_party', {
+    name: 'Harbor Buyer (synthetic)',
+    role: 'Customer',
+  });
+  await write(fyo, 'create_item', {
+    name: 'Tư vấn (mẫu)',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: acc('5113'),
+    expenseAccount: acc('6422'),
+    tax: null,
+  });
+  t.equal(fyo.singles.SystemSettings?.currency, 'USD', 'books in USD');
+});
+
+test('documents: a VND sale, a USD sale and a journal entry with a VND bank line, posted', async (t) => {
+  const vnd = await write(fyo, 'create_draft_sales_invoice', {
+    party: 'Sen Trading (mẫu)',
+    date: '2026-08-03',
+    receivableAccount: acc('131'),
+    exchangeRate: '0.00004',
+    items: [
+      { item: 'Tư vấn (mẫu)', quantity: 3, rate: '1234567', tax: 'VAT-10-OUT' },
+    ],
+  });
+  docs.vnd = vnd.name;
+  const usd = await write(fyo, 'create_draft_sales_invoice', {
+    party: 'Harbor Buyer (synthetic)',
+    date: '2026-08-04',
+    receivableAccount: acc('131'),
+    items: [
+      { item: 'Tư vấn (mẫu)', quantity: 3, rate: '1234.57', tax: 'VAT-10-OUT' },
+    ],
+  });
+  docs.usd = usd.name;
+  const je = await write(fyo, 'create_draft_journal_entry', {
+    date: '2026-08-05',
+    referenceNumber: 'THU-1',
+    userRemark: 'synthetic other income into the VND bank',
+    lines: [
+      {
+        account: acc('1121-09'),
+        foreignDebit: '10000000',
+        exchangeRate: '0.00004',
+      },
+      { account: acc('711'), credit: '400' },
+    ],
+  });
+  docs.je = je.name;
+  await post([
+    { schemaName: 'SalesInvoice', name: docs.vnd },
+    { schemaName: 'SalesInvoice', name: docs.usd },
+    { schemaName: 'JournalEntry', name: docs.je },
+  ]);
+  // The ledger is in USD: 3,703,701 VND × 0.00004 = 148.15; its VAT 14.81.
+  const l = await ledger('SalesInvoice', docs.vnd);
+  t.deepEqual(
+    [l[acc('5113')], l[acc('33311')]],
+    [-148.15, -14.81],
+    'the VND sale posts USD rows'
+  );
+});
+
+test('get_vnd_rates: the VND sale as entered; the USD sale and its missing rate; the journal entry at its VND line’s rate', async (t) => {
+  const out = await read(fyo, 'get_vnd_rates', {
+    documents: [
+      { referenceType: 'SalesInvoice', referenceName: docs.vnd },
+      { referenceType: 'SalesInvoice', referenceName: docs.usd },
+      { referenceType: 'JournalEntry', referenceName: docs.je },
+    ],
+  });
+  t.equal(out.booksCurrency, 'USD');
+  const [vnd, je] = out.documents;
+  t.deepEqual(
+    [vnd.basis, vnd.rate, vnd.currency],
+    ['asEntered', '1', 'VND'],
+    'the VND sale: as entered'
+  );
+  // 3 × 1,234,567 = 3,703,701; VAT 10% = 370,370 (to the đồng, as entered).
+  t.deepEqual(
+    vnd.byAccount,
+    {
+      [acc('5113')]: '-3703701',
+      [acc('33311')]: '-370370',
+      [acc('131')]: '4074071',
+    },
+    'its lines, VAT and receivable in đồng, as entered'
+  );
+  t.deepEqual(
+    [je.basis, je.rate, je.byAccount],
+    [
+      'lineRate',
+      '25000',
+      { [acc('1121-09')]: '10000000', [acc('711')]: '-10000000' },
+    ],
+    'the journal entry: the VND line as entered, the other at its rate (1 ÷ 0.00004)'
+  );
+  t.equal(out.missing.length, 1, 'one document has no VND figure');
+  t.deepEqual(
+    [
+      out.missing[0].referenceName,
+      out.missing[0].currency,
+      out.missing[0].amount,
+      out.missing[0].date,
+    ],
+    [docs.usd, 'USD', '4074.08', '2026-08-04'],
+    'the USD sale is named, with its currency, amount and date'
+  );
+  t.match(out.words, /set_vnd_rates/, 'and the way out');
+});
+
+test('set_vnd_rates: the USD sale’s rate; each row at round(amount × rate), the receivable their sum', async (t) => {
+  const out = await write(fyo, 'set_vnd_rates', {
+    rates: [
+      {
+        referenceType: 'SalesInvoice',
+        referenceName: docs.usd,
+        rate: '25432.5',
+        source: 'Ngân hàng Mẫu buying rate, 2026-08-04',
+      },
+    ],
+  });
+  t.deepEqual(
+    [out.recorded, out.replaced, out.documents[0].replaced],
+    [1, 0, null],
+    'recorded, nothing replaced'
+  );
+  const got = await read(fyo, 'get_vnd_rates', {
+    documents: [{ referenceType: 'SalesInvoice', referenceName: docs.usd }],
+  });
+  const d = got.documents[0];
+  // 3,703.71 × 25,432.5 = 94,194,604.575 → 94,194,605; VAT 370.37 × 25,432.5 = 9,419,435.025 → 9,419,435.
+  t.deepEqual(
+    [d.basis, d.rate, d.source, d.changed, got.missing.length],
+    ['recorded', '25432.5', 'Ngân hàng Mẫu buying rate, 2026-08-04', false, 0],
+    'at its recorded rate, with its source'
+  );
+  t.deepEqual(
+    d.byAccount,
+    {
+      [acc('5113')]: '-94194605',
+      [acc('33311')]: '-9419435',
+      [acc('131')]: '103614040',
+    },
+    'each row rounded to the đồng; the receivable is their sum'
+  );
+  const l = await ledger('SalesInvoice', docs.usd);
+  t.deepEqual(
+    [l[acc('5113')], l[acc('33311')], l[acc('131')]],
+    [-3703.71, -370.37, 4074.08],
+    'the ledger is untouched, in USD'
+  );
+});
+
+test('a rate is never overwritten: the new one keeps the earlier in its history, and both answers name it', async (t) => {
+  const ref = { referenceType: 'SalesInvoice', referenceName: docs.usd };
+  const same = await write(fyo, 'set_vnd_rates', {
+    rates: [
+      {
+        ...ref,
+        rate: '25432.50',
+        source: 'Ngân hàng Mẫu buying rate, 2026-08-04',
+      },
+    ],
+  });
+  t.deepEqual(
+    [same.recorded, same.documents[0].changed],
+    [0, false],
+    'the same rate and source again: nothing recorded'
+  );
+  const sourceOnly = await write(fyo, 'set_vnd_rates', {
+    rates: [
+      {
+        ...ref,
+        rate: '25432.5',
+        source: 'Ngân hàng Mẫu buying rate (corrected)',
+      },
+    ],
+  });
+  t.deepEqual(
+    [sourceOnly.recorded, sourceOnly.documents[0].replaced?.source],
+    [1, 'Ngân hàng Mẫu buying rate, 2026-08-04'],
+    'the same rate with a new source: recorded, naming the source it replaced'
+  );
+  const out = await write(fyo, 'set_vnd_rates', {
+    rates: [
+      {
+        ...ref,
+        rate: '25440',
+        source: 'Ngân hàng Mẫu transfer rate, 2026-08-04',
+      },
+    ],
+  });
+  t.equal(
+    out.documents[0].words,
+    `SalesInvoice ${docs.usd}: the VND rate was 25432.5 (Ngân hàng Mẫu buying rate (corrected)); it is now 25440 (Ngân hàng Mẫu transfer rate, 2026-08-04).`,
+    'the write names the rate it replaced'
+  );
+  const got = await read(fyo, 'get_vnd_rates', { documents: [ref] });
+  const d = got.documents[0];
+  t.deepEqual(
+    [d.rate, d.changed, d.history.map((h: Any) => h.rate)],
+    ['25440', true, ['25432.5', '25432.5', '25440']],
+    'the read uses the latest and names the change'
+  );
+  const rows = (await fyo.db.getAllRaw('VndRate', {
+    fields: ['name'],
+    filters: { referenceName: docs.usd },
+    orderBy: 'name',
+    order: 'asc',
+  })) as Any[];
+  t.equal(rows.length, 3, 'three rows: nothing overwritten');
+  const rejects = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (e) {
+      return (e as Error).message;
+    }
+    return 'not refused';
+  };
+  const row = await fyo.doc.getDoc('VndRate', rows[0].name);
+  await row.set('rate', '1');
+  t.match(
+    await rejects(row.sync()),
+    /can't be changed/,
+    'a recorded rate can’t be edited'
+  );
+  t.match(
+    await rejects((await fyo.doc.getDoc('VndRate', rows[0].name)).delete()),
+    /can't be deleted/,
+    'nor deleted'
+  );
+  const kept = (await fyo.db.getAllRaw('VndRate', {
+    fields: ['rate'],
+    filters: { name: rows[0].name },
+  })) as Any[];
+  t.deepEqual(
+    kept.map((r) => r.rate),
+    ['25432.5'],
+    'and it is still there, unchanged'
+  );
+});
+
+test('#122: a discounted VND sale reads its lines and VAT as posted, after the discount (each USD row = its VND row × the rate)', async (t) => {
+  await write(fyo, 'update_accounting_settings', { enableDiscounting: true });
+  // The agent's draft tool takes no invoice discount: drafted on the model.
+  const doc = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Sen Trading (mẫu)',
+    account: acc('131'),
+    date: new Date('2026-08-06T00:00:00Z'),
+    discountPercent: 7,
+    items: [
+      {
+        item: 'Tư vấn (mẫu)',
+        quantity: 3,
+        rate: fyo.pesa(1234567),
+        tax: 'VAT-10-OUT',
+      },
+    ],
+  } as Any);
+  await doc.runFormulas();
+  await doc.set('exchangeRate', 0.00004);
+  await doc.sync();
+  const si = { name: doc.name! };
+  await post([{ schemaName: 'SalesInvoice', name: si.name }]);
+  // As a fresh process reads it (a restart): not from the cache.
+  fyo.doc.removeFromCache('SalesInvoice', si.name);
+  const out = await read(fyo, 'get_vnd_rates', {
+    documents: [{ referenceType: 'SalesInvoice', referenceName: si.name }],
+  });
+  const vnd = out.documents[0].byAccount;
+  // 3,703,701 less 7% (259,259.07) = 3,444,441.93 → 3,444,442; VAT 344,444.
+  t.deepEqual(
+    [vnd[acc('5113')], vnd[acc('33311')], vnd[acc('131')]],
+    ['-3444442', '-344444', '3788886'],
+    'the line and its VAT after the discount, as posted'
+  );
+  const l = await ledger('SalesInvoice', si.name);
+  t.deepEqual(
+    Object.keys(l)
+      .sort()
+      .map((a) => [a, l[a]]),
+    Object.keys(vnd)
+      .sort()
+      .map((a) => [a, Math.round(Number(vnd[a]) * 0.00004 * 100) / 100]),
+    'each USD ledger row is its VND row × 0.00004, to the cent'
+  );
+});
+
+test('set_vnd_rates refuses, saving nothing: a VND document, a rate of 0, a missing document, a document given twice; and books kept in VND', async (t) => {
+  const count = async () =>
+    ((await fyo.db.getAllRaw('VndRate', { fields: ['name'] })) as Any[]).length;
+  const before = await count();
+  const ok = {
+    referenceType: 'JournalEntry',
+    referenceName: docs.je,
+    rate: '25000',
+    source: 'bank',
+  };
+  for (const [what, rates, pattern] of [
+    [
+      'a VND invoice',
+      [
+        ok,
+        {
+          referenceType: 'SalesInvoice',
+          referenceName: docs.vnd,
+          rate: '1',
+          source: 'x',
+        },
+      ],
+      /is in VND: its amounts are used as entered/,
+    ],
+    ['a rate of 0', [{ ...ok, rate: '0' }], /a positive number/],
+    [
+      'a missing document',
+      [{ ...ok, referenceName: 'JV-NOPE' }],
+      /doesn't exist/,
+    ],
+    ['given twice', [ok, ok], /given twice/],
+  ] as const) {
+    const e = await refusal(fyo, 'set_vnd_rates', { rates });
+    t.equal(e.code, 'VALIDATION_ERROR', `${what}: VALIDATION_ERROR`);
+    t.match(
+      e.message,
+      pattern as RegExp,
+      `${what}: in words (${e.message.slice(0, 70)}…)`
+    );
+  }
+  t.equal(await count(), before, 'nothing saved by any of them');
+
+  const v = await refusal(vndBooks, 'set_vnd_rates', { rates: [ok] });
+  t.deepEqual(
+    [v.code, v.message],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'rates: This company keeps its books in VND, so its documents need no VND rate.',
+    ],
+    'books in VND: refused in words'
+  );
+});
+
+test('teardown: the approver token', (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
+});
+closeTestFyo(fyo, __filename);
+closeTestFyo(vndBooks, `${__filename}-vnd.spec.ts`);

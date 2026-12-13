@@ -28,7 +28,7 @@ import Observable from 'fyo/utils/observable';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { postUiBatch } from '../approverPost';
 import {
   batchSignatureValid,
@@ -384,12 +384,12 @@ async function paymentFor(
     });
     // R: 1 of the earlier sale back (27,000), its shipment back, refunded.
     const e = await fyo.doc.getDoc('SalesInvoice', n.earlier);
-    const ret = (await (e as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (e as Any).getReturnDoc())) as Doc;
     await ret.set('date', day('2026-11-30'));
     await (ret.items as Doc[])[0].set('quantity', -1);
     await attach(ret, s);
     const eShp = await fyo.doc.getDoc('Shipment', n.earlierShipment);
-    const shpBack = (await (eShp as Any).getReturnDoc()) as Doc;
+    const shpBack = (withReturnReason(await (eShp as Any).getReturnDoc())) as Doc;
     await shpBack.set('date', day('2026-11-30'));
     await (shpBack.items as Doc[])[0].set('quantity', -1);
     await attach(shpBack, s);
@@ -454,6 +454,14 @@ async function paymentFor(
         ['1111', 0, 500000],
       ],
       'Nợ 1381 / Có 1111 1,000 (short); Nợ 1121-02 / Có 1111 500,000 (cash out)'
+    );
+    // Task en1 (lead Q1 A): the remark stays in vi, and its English copy
+    // writes the amounts in en form, as the page's table (never ₫ 1.000,00).
+    t.ok(/1\.000/.test(String(je.userRemark)), `vi: ${String(je.userRemark)}`);
+    t.equal(
+      je.remarkEn,
+      `Till session ${n.session} closing; short 1,000; cash out 500,000 to ${n.bank}`,
+      'en1: the copy, amounts in en form'
     );
   });
 
@@ -2308,7 +2316,7 @@ async function paymentFor(
     session: string
   ) => {
     const inv = await fyo.doc.getDoc('SalesInvoice', invoice);
-    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (inv as Any).getReturnDoc())) as Doc;
     await ret.set('date', day(toCalendarDate(new Date())!));
     await (ret.items as Doc[])[0].set('quantity', -quantity);
     return attach(ret, session);
@@ -2501,7 +2509,7 @@ async function paymentFor(
   test('F: an ordinary batch (no till) with a draft return and its refund: nothing is projected at request; it posts as posting applies the return', async (t) => {
     const p4 = await partlyPaid();
     const inv = await fyo.doc.getDoc('SalesInvoice', p4);
-    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (inv as Any).getReturnDoc())) as Doc;
     await ret.set('date', day('2026-11-21'));
     await (ret.items as Doc[])[0].set('quantity', -2);
     await ret.sync();

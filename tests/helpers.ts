@@ -12,6 +12,24 @@ import { toCalendarDate } from 'utils/dates';
 import { getFiscalYear } from 'utils/misc';
 import { assertBooksSound, noteSpec } from './booksSound';
 
+/**
+ * Pacioli (task rsn): a new credit or debit note needs a reason (the core
+ * refuses one without). Specs that build returns through the core give
+ * this one; a stock return (no such field) is left as it is.
+ */
+export const TEST_RETURN_REASON = 'Goods returned (test)';
+export function withReturnReason<T>(doc: T, reason = TEST_RETURN_REASON): T {
+  const d = doc as unknown as { schemaName?: string; returnReason?: unknown };
+  if (
+    d &&
+    (d.schemaName === 'SalesInvoice' || d.schemaName === 'PurchaseInvoice') &&
+    !d.returnReason
+  ) {
+    d.returnReason = reason;
+  }
+  return doc;
+}
+
 export function getTestSetupWizardOptions(): SetupWizardOptions {
   return {
     logo: null,

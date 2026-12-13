@@ -74,6 +74,14 @@ const creditNoteInput = s.object({
   ),
   invoice: s.string({ max: 200, description: 'The submitted invoice being returned, e.g. "SINV-1001".' }),
   date: s.date('Credit note date, YYYY-MM-DD, on or after the invoice date. Required.'),
+  // task rsn: IRAS (SG GST guide 5.5.2) and Vietnam (Circular 91/2026)
+  // ask a note to state why it is given; the core refuses a new one without.
+  // Not `reason`: that is every write's own audit reason (writeFields).
+  returnReason: s.string({
+    max: 500,
+    description:
+      'Why the credit (or, for a supplier, the debit) is given, in the owner\'s words, e.g. "2 units returned damaged" or "price agreed lower after delivery". Required. It prints on the note under the invoice it returns, and it is part of what is approved.',
+  }),
   lines: s.optional(
     s.array(
       s.object({
@@ -197,8 +205,16 @@ interface PlannedLine {
  * the completing note (getReturnCompletion), whose amounts and discount are
  * the invoice's remaining ones, so those are not recomputed here.
  */
-function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[], exact: boolean): string[] {
+function checkMatches(
+  doc: Doc,
+  invoice: Doc,
+  date: string,
+  lines: PlannedLine[],
+  exact: boolean,
+  reason: string
+): string[] {
   const problems: string[] = [];
+  if (doc.returnReason !== reason) problems.push(`returnReason is ${JSON.stringify(doc.returnReason ?? null)}`);
   const rows = (doc.items as Doc[]) ?? [];
   if (rows.length !== lines.length) problems.push(`expected ${lines.length} lines, document has ${rows.length}`);
   lines.forEach((line, i) => {
@@ -507,7 +523,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Each line repeats the invoice line (rate, tax, account, item discount %), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. To post it: request_approval, wait for the approver, then submit_document. Discounts given as amounts and discount after tax are refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, item discount %), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. To post it: request_approval, wait for the approver, then submit_document. Discounts given as amounts and discount after tax are refused.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;
@@ -523,8 +539,9 @@ export const createDraftCreditNote: WriteTool = {
 
     const { invoice, lines, completes } = await plan(fyo, input);
     const doc = await build(fyo, invoice, input.date, lines);
+    await doc.set('returnReason', input.returnReason);
     const exact = await isExact(doc);
-    const before = checkMatches(doc, invoice, input.date, lines, exact);
+    const before = checkMatches(doc, invoice, input.date, lines, exact, input.returnReason);
     if (before.length) throw coreChanged(before, 'before saving; nothing was saved');
 
     // #90 (agent r220): the core's restriction refusal at save, on the
@@ -542,7 +559,7 @@ export const createDraftCreditNote: WriteTool = {
     await call.attach(schemaName, name);
 
     const saved = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
-    const after = checkMatches(saved, invoice, input.date, lines, exact);
+    const after = checkMatches(saved, invoice, input.date, lines, exact, input.returnReason);
     if (after.length) {
       await withDbTransaction(fyo, async () => {
         await recordNumberSeriesDiscard(saved, {

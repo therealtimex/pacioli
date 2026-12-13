@@ -555,7 +555,7 @@ test('#81: payment and credit-note cleanup explains each number the core changed
       error = await fails(tool, {
         idempotencyKey: key, ...who,
         invoiceType: 'SalesInvoice', invoice: invoice.name, date: '2026-06-03',
-        ...(schemaName === 'Payment' ? { amount: '10.00', cashAccount: cash, paymentMethod: 'Cash' } : {}),
+        ...(schemaName === 'Payment' ? { amount: '10.00', cashAccount: cash, paymentMethod: 'Cash' } : { returnReason: 'Goods returned (test)' }),
       });
     } finally {
       Doc.prototype.sync = sync;

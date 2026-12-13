@@ -575,6 +575,7 @@ test('a credit note after the letter: an adjustment, the letter unchanged (lead 
     filters: { party: 'Donor Gamma' },
   })) as Any[];
   const cn = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: D.gamma50,
     date: '2026-10-01',
@@ -672,6 +673,7 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
     description: 'a dinner seat',
   });
   const cn = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: D.kappa,
     date: '2026-05-10',
@@ -1213,6 +1215,7 @@ test("91b item 6: a later year's credit note against an earlier gift is an adjus
   await post([{ schemaName: 'SalesInvoice', name: inv.name }]);
   await pay(inv.name, '2026-03-01', '400.00');
   const cn = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: inv.name,
     date: '2027-02-01',
@@ -1320,6 +1323,7 @@ test('91b items 3, 4 and v2 S4 1, 3: entries with no donor, what the letter miss
   );
   // v2 S4 3: a letter made for an earlier amount.
   const cn2 = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: D.kappa,
     date: '2026-06-01',

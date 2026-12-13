@@ -14,7 +14,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { postingContent } from 'models/posting/postingContent';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { toCalendarDate } from 'utils/dates';
 import { approvalHash, decideApproval, loadProjected } from '../approvals';
 import { AgentToolError } from '../errors';
@@ -420,7 +420,7 @@ test('posted invoices: no due date, the content hash unchanged; a payment re-syn
   const posted = await fyo.doc.getDoc('SalesInvoice', termed.name!, {
     skipDocumentCache: true,
   });
-  const ret = (await (posted as Any).getReturnDoc()) as Doc;
+  const ret = (withReturnReason(await (posted as Any).getReturnDoc())) as Doc;
   // Saved as made (no edit that would recompute it): nothing is copied.
   await ret.sync();
   t.equal(

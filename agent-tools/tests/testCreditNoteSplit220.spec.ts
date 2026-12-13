@@ -172,9 +172,10 @@ async function gift(
 }
 
 const note = (invoice: string, lines: Any[], date = '2026-05-10') =>
-  write('create_draft_credit_note', { invoiceType: SI, invoice, date, lines });
+  write('create_draft_credit_note', { returnReason: 'Goods returned (test)', invoiceType: SI, invoice, date, lines });
 const refusedNote = (invoice: string, lines: Any[], date = '2026-05-10') =>
   refusedTool('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice,
     date,

@@ -8,6 +8,7 @@
  * Rule 9: synthetic company, customer and item.
  */
 import test from 'tape';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
@@ -157,7 +158,9 @@ test('July: 100,000 + VAT 10,000, 500 of it paid by points: [32] 100,000', async
 test('verifier-2 r123 S2 1: a discount after tax on the points’ account isn’t added back with them', async (t) => {
   // 6421 is TT133's account for both a discount and the program's expense:
   // the ledger merges them into one row, so only the points' value may be
-  // added back. Both sales read §5.1's spread net, 94,500.
+  // added back. #122: the 5,500 discount after tax carries 500 of VAT, so
+  // it posts 5,000 and both sales read 95,000 at VAT 9,500; the points stay
+  // a way of paying in Vietnam (H-122-3).
   await fyo.singles.AccountingSettings?.setAndSync({
     enableDiscounting: true,
     discountAccount: accountName('6421'),
@@ -194,8 +197,8 @@ test('verifier-2 r123 S2 1: a discount after tax on the points’ account isn’
     rows
       .filter((r) => r.account === accountName('6421'))
       .map((r) => String(Math.round(Number(r.debit)))),
-    ['6000'],
-    'the ledger: one 6421 row, 5,500 discount + 500 points'
+    ['5500'],
+    'the ledger: one 6421 row, the 5,000 discount before VAT + 500 points'
   );
   const list = await read('get_vat_invoice_list', {
     kind: 'sales',
@@ -206,14 +209,14 @@ test('verifier-2 r123 S2 1: a discount after tax on the points’ account isn’
     made.map(
       (m) => list.rows.find((r: Any) => r.invoice === m.name)?.net ?? null
     ),
-    ['94500', '94500'],
-    'discount only and discount + points: both 94,500 (the points added back, the discount not)'
+    ['95000', '95000'],
+    'discount only and discount + points: both 95,000 (the points added back, the discount not)'
   );
   const r = await read('get_vat_return', { period: '2026-08' });
   t.deepEqual(
     [ind(r, '32'), ind(r, '33')],
-    ['189000.00', '20000.00'],
-    '[32] 2 × 94,500; [33] 2 × 10,000'
+    ['190000.00', '19000.00'],
+    '[32] 2 × 95,000; [33] 2 × 9,500 (#122: VAT on the discounted price)'
   );
   await fyo.singles.AccountingSettings?.setAndSync({
     enableDiscounting: false,
@@ -222,7 +225,7 @@ test('verifier-2 r123 S2 1: a discount after tax on the points’ account isn’
 
 test('verifier-2 r123b S3 1: a discount on 5111, the points on 6421: only the points added back', async (t) => {
   // TT133's commoner set-up: a sales discount lowers revenue (5111), the
-  // points stay on the program's 6421. Both sales read 94,500.
+  // points stay on the program's 6421. Both sales read 95,000 (#122).
   await fyo.singles.AccountingSettings?.setAndSync({
     enableDiscounting: true,
     discountAccount: accountName('5111'),
@@ -260,8 +263,8 @@ test('verifier-2 r123b S3 1: a discount on 5111, the points on 6421: only the po
     made.map(
       (m) => list.rows.find((r: Any) => r.invoice === m.name)?.net ?? null
     ),
-    ['94500', '94500'],
-    'discount only and discount + points: both 94,500'
+    ['95000', '95000'],
+    'discount only and discount + points: both 95,000'
   );
   await fyo.singles.AccountingSettings?.setAndSync({
     enableDiscounting: false,
@@ -350,6 +353,63 @@ test('verifier-2 r123b S4 (agent r192): a round-off on the points’ account isn
       await writer.update({ name: pts.name, debit: fyo.pesa(500) });
     }
   );
+});
+
+test('b122: H-122-3 open, a Vietnam sale’s points stay a way of paying; an invoice discount still lowers the VAT base', async (t) => {
+  // Lead's L-1, amended 12-12: until the accountant answers H-122-3
+  // (team/lead/questions-vn-accountant.md), points redeemed in Vietnam
+  // leave the VAT base alone (agent r190), unlike every other country.
+  const points = await sale('2026-11-20', { redeemLoyaltyPoints: 500 });
+  const doc = (await fyo.doc.getDoc('SalesInvoice', points.name)) as Invoice;
+  t.deepEqual(
+    [
+      doc.taxes!.map((r) => r.amount!.float),
+      doc.grandTotal!.float,
+      (await doc.loadTaxBase()).carve.loyalty.float,
+    ],
+    [[10000], 109500, 0],
+    'VAT 10,000 on the full 100,000; 109,500 owed; the points carve nothing'
+  );
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit'],
+    filters: { referenceName: points.name, reverted: false },
+  })) as Any[];
+  t.deepEqual(
+    rows
+      .filter((r) => r.account === accountName('6421'))
+      .map((r) => Number(r.debit)),
+    [500],
+    '6421: the whole 500 in points'
+  );
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enableDiscounting: true,
+    discountAccount: accountName('5111'),
+  } as never);
+  const disc = fyo.doc.getNewDoc('SalesInvoice', {
+    party: PARTY,
+    date: '2026-11-21',
+    enableDiscounting: true,
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(10000),
+    loyaltyProgram: 'Chương trình mẫu',
+    redeemLoyaltyPoints: true,
+    loyaltyPoints: 500,
+    items: [
+      { item: ITEM, rate: fyo.pesa(100000), quantity: 1, tax: 'VAT-10-OUT' },
+    ],
+  } as never) as Invoice;
+  await disc.runFormulas();
+  await disc.sync();
+  await post([{ schemaName: 'SalesInvoice', name: disc.name }]);
+  const r = await read('get_vat_return', { period: '2026-11' });
+  t.deepEqual(
+    [disc.grandTotal!.float, ind(r, '32'), ind(r, '33')],
+    [98500, '190000.00', '19000.00'],
+    'a 10,000 invoice discount: VAT 9,000 on 90,000, 98,500 owed; [32] 100,000 + 90,000, [33] 10,000 + 9,000'
+  );
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enableDiscounting: false,
+  } as never);
 });
 
 closeTestFyo(fyo, __filename);

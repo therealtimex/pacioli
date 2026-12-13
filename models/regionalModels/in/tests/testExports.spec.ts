@@ -27,7 +27,7 @@ import {
 } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
-import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, setupTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import {
   assertExportPostable,
@@ -299,7 +299,7 @@ test('a foreign party without gstExport posts (a supply in India); nothing is re
 test("notes: a return carries its invoice's gstExport; a mismatch either way is EXPORT_RETURN_MISMATCH", async (t) => {
   const inv = await draft(FOREIGN, '2026-06-15', 'WOPAY', [{ tax: 'IGST-0' }]);
   await inv.submit();
-  const ret = (await inv.getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await inv.getReturnDoc())) as Invoice;
   t.equal(ret.gstExport, 'WOPAY', 'the return copies gstExport');
   await ret.set('date', parseCalendarDate('2027-05-02'));
   await ret.sync();
@@ -311,7 +311,7 @@ test("notes: a return carries its invoice's gstExport; a mismatch either way is 
 
   const inv2 = await draft(FOREIGN, '2026-06-16', 'WOPAY', [{ tax: 'IGST-0' }]);
   await inv2.submit();
-  const ret2 = (await inv2.getReturnDoc()) as Invoice;
+  const ret2 = (withReturnReason(await inv2.getReturnDoc())) as Invoice;
   await ret2.set('gstExport', null);
   await ret2.sync();
   const r = await refusal(ret2);
@@ -319,7 +319,7 @@ test("notes: a return carries its invoice's gstExport; a mismatch either way is 
 
   const plain = await draft(FOREIGN, '2026-06-16', null, [{ tax: 'IGST-18' }]);
   await plain.submit();
-  const ret3 = (await plain.getReturnDoc()) as Invoice;
+  const ret3 = (withReturnReason(await plain.getReturnDoc())) as Invoice;
   await ret3.set('gstExport', 'WPAY');
   await ret3.sync();
   t.equal(
@@ -523,7 +523,7 @@ test("the bill's invoice: a posted export, not a draft, not a note, not cancelle
 
   const inv = await draft(FOREIGN, '2026-08-02', 'WPAY', [{ tax: 'IGST-18' }]);
   await inv.submit();
-  const ret = (await inv.getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await inv.getReturnDoc())) as Invoice;
   await ret.sync();
   await ret.submit();
   t.equal(

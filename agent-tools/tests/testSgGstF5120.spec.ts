@@ -33,7 +33,9 @@
  * (Box 13 −100, the cents dropped toward zero).
  * 2026-09, on its own: loyalty points. An SR 1000 sale earns them; an SR
  * 200 sale redeems 50, worth 50.00 (INVOICE_LOYALTY_GST; the boxes as
- * charged).
+ * charged: points stay payment in Singapore, lead's L-1 amended).
+ * 2027-02: #122's row 1, an invoice discount of 100 on 1,000: Box 1 900,
+ * Box 6 81.00, no issue.
  * 2026-08 is claimable (Box 8 −15.00), 2024-01 nil.
  *
  * Also: `registered` false with a blank GST number (the boxes the same);
@@ -45,13 +47,13 @@
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import { offeredCountries } from 'server/companySetup';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError, httpStatusFor } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -167,16 +169,34 @@ const issuesOf = (r: Any, code: string) =>
   (r.issues as Any[]).filter((i) => i.code === code);
 
 /**
- * As a company file saved before SG4b (b9c1540c), which now refuses an
- * invoice-level discount before tax and a discount after tax in Singapore:
- * the country is set aside while `fn` saves, as an older file holds it.
+ * As posted before #122: the invoice's tax base isn't reduced by its
+ * discounts or points (Invoice.taxBaseWay 'old') while `fn` posts.
+ */
+async function postedBefore122<T>(fn: () => Promise<T>): Promise<T> {
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const was = proto.taxBaseWay;
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await was.call(this) : 'old';
+  };
+  try {
+    return await fn();
+  } finally {
+    proto.taxBaseWay = was;
+  }
+}
+
+/**
+ * As a company file saved before SG4b (b9c1540c), which refused an
+ * invoice-level discount before tax and a discount after tax in Singapore
+ * until #122: the country is set aside while `fn` saves, as an older file
+ * holds it, and the tax base is the one before #122.
  */
 async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
   const settings = fyo.singles.SystemSettings!;
   const was = settings.countryCode;
   settings.countryCode = 'zz';
   try {
-    return await fn();
+    return await postedBefore122(fn);
   } finally {
     settings.countryCode = was;
   }
@@ -259,7 +279,7 @@ test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two jo
     REMARK
   );
   // June: the credit note, one of the ten returned.
-  const note = (await big.getReturnDoc()) as Invoice;
+  const note = (withReturnReason(await big.getReturnDoc())) as Invoice;
   await note.set('date', parseCalendarDate('2026-06-15'));
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.runFormulas();
@@ -742,8 +762,24 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
       i.boxes,
     ]),
     [
-      ['SalesInvoice', before, '2026-10-05', CUSTOMER, '100.00', false, [1, 4, 6, 8]],
-      ['PurchaseInvoice', after, '2026-10-19', SUPPLIER, '20.00', true, [5, 7, 8]],
+      [
+        'SalesInvoice',
+        before,
+        '2026-10-05',
+        CUSTOMER,
+        '100.00',
+        false,
+        [1, 4, 6, 8],
+      ],
+      [
+        'PurchaseInvoice',
+        after,
+        '2026-10-19',
+        SUPPLIER,
+        '20.00',
+        true,
+        [5, 7, 8],
+      ],
     ],
     'the invoice-level discount and the discount after tax named, with the boxes made from theirs (4 with 1, 8 with 6 or 7); the line discount before tax not'
   );
@@ -762,9 +798,35 @@ test('2026-10: an invoice-level discount, and a discount after tax, are issues; 
   t.end();
 });
 
+test('2027-02, issue 122’s row 1: SGD 1,000 on SR less an invoice discount of 100 is Box 1 900 and Box 6 81.00, with no discount issue', async (t) => {
+  // The review case of issue 122 (fictional), the invoice-level row: the
+  // only transaction of the period. Refused by SG4b before #122.
+  const sale = (
+    await invoice('sales', '2027-02-15', [[1000, 'SR']], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(100),
+      discountAfterTax: false,
+    })
+  ).name!;
+  const r = await f5({ period: '2027-02' });
+  const v = values(r);
+  t.deepEqual(
+    [v[1], v[4], v[6], v[8]],
+    ['900', '900', '81.00', '81.00'],
+    'Box 1 900 and Box 4 900; Box 6 81.00, Box 8 81.00 payable'
+  );
+  t.deepEqual(
+    issuesOf(r, 'INVOICE_DISCOUNT_GST'),
+    [],
+    'an invoice-level discount posted since #122 is no issue'
+  );
+  t.ok(sale, 'the sale');
+  t.end();
+});
+
 test('2026-12, issue 122’s control: SGD 1,000 on SR less a 10% line discount is Box 1 900 and Box 6 81.00, with no discount issue', async (t) => {
-  // The review case of issue 122 (fictional): the only transaction of the
-  // period. Its other row, the invoice-level discount, SG4b now refuses.
+  // The review case of issue 122 (fictional), the line-discount row: the
+  // only transaction of the period.
   const sale = (
     await invoice('sales', '2026-12-15', [
       [1000, 'SR', 1, { itemDiscountPercent: 10 }],

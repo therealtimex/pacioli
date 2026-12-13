@@ -61,21 +61,16 @@
  *
  * Discounts: IRAS counts a supply at its discounted price ("at net
  * discounted price if discount is given"; Boxes 1 and 6 deduct "Discounts
- * and rebates"). A line discount before tax is already off the line's
- * base. But the core computes GST before an invoice-level discount, and on
- * the undiscounted line when the discount is after tax (models/, not
- * changed here). So such an invoice's boxes include the undiscounted
- * amount: each is named in `issues` (INVOICE_DISCOUNT_GST: document, date,
- * party, the discount), for the accountant to adjust. The boxes aren't
- * adjusted.
- *
- * Loyalty points (the lead, 12-12): a sale that redeems them is charged GST
- * on its full lines. If a business's own points, redeemed on its own
- * supplies, count as a discount, IRAS would want GST on the price after
- * the points; that reading isn't confirmed. Each such sale is named in
- * `issues` (INVOICE_LOYALTY_GST: document, date, party, the points and
- * their value as posted), for the accountant to confirm and adjust Boxes 1
- * and 6 if so. Nothing is adjusted or refused.
+ * and rebates"). Since #122 the core takes every discount, before or after
+ * tax, off the lines' GST base, so the boxes are at the discounted price.
+ * An invoice posted before #122 (read back from its stored rows,
+ * Invoice.storedTaxBaseWay) had GST on the undiscounted amount: it is named
+ * in `issues` (INVOICE_DISCOUNT_GST: document, date, party, the discount),
+ * for the accountant to adjust. Redeemed points stay a way of paying in
+ * Singapore until plan-120 Q10 is answered (lead's L-1, amended): GST is on
+ * the full lines, so every sale redeeming points is named
+ * (INVOICE_LOYALTY_GST: the points and their value as posted). The boxes
+ * aren't adjusted.
  *
  * The tie: Box 6 is checked against the GST on SR lines, and Box 7 against
  * the GST on TX lines, as the invoices computed it. Every document whose
@@ -250,7 +245,7 @@ const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 const fromMoney = (m: Money | undefined | null) =>
   m ? parseUnits(m.toString()) ?? ZERO : ZERO;
 
-const gstF5Input = s.object({
+export const gstF5Input = s.object({
   period: s.optional(
     s.string({
       max: 7,
@@ -265,7 +260,7 @@ const gstF5Input = s.object({
     s.date('The period’s last day (inclusive), with fromDate.')
   ),
 });
-type GstF5Args = InferShape<typeof gstF5Input.shape>;
+export type GstF5Args = InferShape<typeof gstF5Input.shape>;
 
 function refuse(reason: string, message: string, field: string) {
   return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
@@ -276,7 +271,7 @@ function refuse(reason: string, message: string, field: string) {
 }
 
 /** The period: exactly one of `period` or `fromDate` and `toDate`. */
-function periodOf(args: GstF5Args): {
+export function periodOf(args: GstF5Args): {
   fromDate: string;
   toDate: string;
   field: string;
@@ -308,7 +303,7 @@ function periodOf(args: GstF5Args): {
   return { fromDate: args.fromDate, toDate: args.toDate, field: 'fromDate' };
 }
 
-interface Part {
+export interface Part {
   key: string;
   code: string | null;
   base: Units;
@@ -318,14 +313,14 @@ interface Part {
 /** Whether a line's invoice is posted (in the boxes) or a draft (never). */
 export type GstF5LineStatus = 'draft' | 'posted';
 
-interface InvoiceRecord {
+export interface InvoiceRecord {
   name: string;
   date: string;
   party?: string | null;
   exchangeRate?: number | null;
 }
 
-interface LineIssue {
+export interface LineIssue {
   code: 'LINE_WITHOUT_GST_CODE' | 'LINE_NOT_SG_GST_CODE';
   schemaName: string;
   name: string;
@@ -339,7 +334,7 @@ interface LineIssue {
   message: string;
 }
 
-interface InvoiceParts {
+export interface InvoiceParts {
   schemaName: string;
   name: string;
   date: string;
@@ -359,7 +354,7 @@ interface InvoiceParts {
   loyalty: { points: number; value: Units | null } | null;
 }
 
-interface ScannedLine {
+export interface ScannedLine {
   /** 1-based. */
   line: number;
   item: string | null;
@@ -375,7 +370,7 @@ interface ScannedLine {
  * computed on (excluding GST, a line discount before tax taken off) and
  * that GST on `account`.
  */
-async function scanLines(
+export async function scanLines(
   invoice: Invoice,
   side: SgGstSide,
   account: string,
@@ -400,8 +395,11 @@ async function scanLines(
           gst = gst.add(taxItem.taxAmount);
       }
     } else {
-      base = (item.amount as Money | undefined) ?? fyo.pesa(0);
-      if (invoice.isReturn && base.isPositive()) base = base.neg();
+      // #122: less its share of the invoice's discounts, as a taxed line's.
+      base = invoice.lineTaxBase(
+        item as Parameters<Invoice['lineTaxBase']>[0],
+        invoice.taxBaseState.lines[i]
+      );
     }
     out.push({
       line: i + 1,
@@ -480,7 +478,7 @@ function lineIssue(
  * refuse otherwise), so a posted invoice is read with discounting on,
  * through a view: the invoice itself, and the setting, are unchanged.
  */
-function asPosted(invoice: Invoice): Invoice {
+export function asPosted(invoice: Invoice): Invoice {
   return Object.create(invoice, {
     enableDiscounting: { get: () => true },
   }) as Invoice;
@@ -553,10 +551,17 @@ async function invoiceParts(
   }
 
   // The core takes a line discount before tax off the line's base (in
-  // fullAmount above); an invoice-level discount, or any discount after
-  // tax, it doesn't (Invoice.getTaxItems).
+  // fullAmount above). Since #122 it takes every discount and redeemed
+  // points off too: only an invoice posted before that (its stored rows
+  // say so, Invoice.storedTaxBaseWay) has GST on more than the discounted
+  // price, and is named as an issue.
+  const taxBase = await invoice.loadTaxBase();
+  const oldWay = taxBase.way === 'old';
+  const pointsPaid = taxBase.lines.every((l) => l.loyaltyExTax.isZero());
   const afterTax = Boolean(invoice.discountAfterTax);
-  const outside = afterTax
+  const outside = !oldWay
+    ? fyo.pesa(0)
+    : afterTax
     ? invoice.getTotalDiscount()
     : invoice.getInvoiceDiscountAmount();
   const off = abs(roundHalfAwayFromZero(fromMoney(outside.mul(rate)), 2));
@@ -569,7 +574,10 @@ async function invoiceParts(
     parts: list,
     discount:
       off === ZERO ? null : { amount: invoice.isReturn ? -off : off, afterTax },
-    loyalty: await loyaltyOf(fyo, schemaName, invoice),
+    // Points that took nothing off the lines' bases (posted before #122,
+    // or a Singapore sale since: they stay payment until plan-120 Q10)
+    // still have GST on them, and are named (INVOICE_LOYALTY_GST).
+    loyalty: pointsPaid ? await loyaltyOf(fyo, schemaName, invoice) : null,
   };
 }
 
@@ -670,7 +678,7 @@ async function recordsOf(
  * part. Drafts dated in the period are read only for their lines without
  * a code: they never count in the boxes.
  */
-async function invoicesOf(
+export async function invoicesOf(
   fyo: Fyo,
   side: SgGstSide,
   fromDate: string,

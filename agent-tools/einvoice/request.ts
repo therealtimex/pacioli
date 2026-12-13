@@ -15,6 +15,7 @@
 import type { Fyo } from 'fyo';
 import { currentEInvoiceBlock } from 'models/einvoice/einvoiceBlock';
 import { einvoiceSymbolFor, einvoiceSymbolOf } from 'models/einvoice/symbol';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { dateToISO, moneyToString, sumMoney } from '../money';
 import { printModel, PrintParty } from '../print/printModel';
@@ -177,21 +178,32 @@ async function buildRequest(
   const m = await printModel(fyo, ModelNameEnum.SalesInvoice, invoice);
   const instanceId = str(fyo.singles.SystemSettings?.instanceId) ?? 'unknown';
   const cache = new Map<string, number | null>();
+  const doc = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, invoice, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  // #122 (lead L-4): each line before VAT as posted, its own discount and
+  // its share of the invoice's netted into it (Invoice.getPostedLineAmounts;
+  // a Vietnam company nets both), and that whole discount beside it. So the
+  // lines add up to the VAT base and, with the VAT rows, to the total.
+  await doc.loadTaxBase();
+  const posted = doc.getPostedLineAmounts().lines;
+  const items = doc.items ?? [];
   const lines = [];
-  for (const l of m.lines)
+  for (const [i, l] of m.lines.entries()) {
+    const gross = items[i]?.amount;
+    const net = posted[i];
+    const off = net && gross ? gross.sub(net).abs() : null;
     lines.push({
       name: l.item,
       description: l.description,
       unit: l.entered?.unit ?? l.unit,
       quantity: l.entered?.quantity ?? l.quantity,
       unitPrice: l.entered?.rate ?? l.rate,
-      discount: l.discount,
-      amount: l.amount,
+      discount: off && !off.isZero() ? moneyToString(off) : l.discount,
+      amount: net ? moneyToString(net) : l.amount,
       vatRate: await rateOf(fyo, l.tax, cache),
     });
-  const doc = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, invoice, {
-    skipDocumentCache: true,
-  });
+  }
   const block = await currentEInvoiceBlock(fyo, doc);
   const seller = partyOf(m.company);
   const buyer = partyOf(m.party);
@@ -232,7 +244,9 @@ async function buildRequest(
     lines,
     vat,
     totals: {
-      beforeVat: m.totals?.netTotal ?? '0.00',
+      beforeVat: posted.length
+        ? moneyToString(sumMoney(fyo, posted))
+        : m.totals?.netTotal ?? '0.00',
       vat: vatTotal,
       total: m.totals?.grandTotal ?? '0.00',
     },

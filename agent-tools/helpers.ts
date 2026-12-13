@@ -1,3 +1,4 @@
+import { returnReasonOf } from 'models/baseModels/Invoice/returnReason';
 import { Fyo } from 'fyo';
 import {
   addressSnapshotOf,
@@ -247,7 +248,14 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
       ? { payableAccount: doc.account as string }
       : { receivableAccount: doc.account as string }),
     currency: (doc.currency as string) ?? companyCurrency(fyo),
-    ...(doc.returnAgainst ? { isReturn: true, returnAgainst: doc.returnAgainst as string } : {}),
+    // task rsn: a return's reason (null: stored before it was asked for).
+    ...(doc.returnAgainst
+      ? {
+          isReturn: true,
+          returnAgainst: doc.returnAgainst as string,
+          returnReason: returnReasonOf(doc),
+        }
+      : {}),
     // #12: an invoice made from a quote names it.
     ...(doc.quote ? { quote: doc.quote as string } : {}),
     // #47 (lead r80, ui-dev's order pages): one made from an order too.
@@ -359,6 +367,8 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
     referenceNumber: (doc.referenceNumber as string) || null,
     referenceDate: dateToISO(doc.referenceDate),
     userRemark: (doc.userRemark as string) || null,
+    // Task en1: Pacioli's English copy of its remark, only when set.
+    ...(doc.remarkEn ? { remarkEn: doc.remarkEn as string } : {}),
     accounts: ((doc.accounts as Doc[]) ?? []).map((row) => ({
       account: row.account as string,
       debit: moneyToString(row.debit),

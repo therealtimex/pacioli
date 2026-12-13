@@ -225,6 +225,7 @@ test('a single: each kind, its total and currency, its party and date, posted 0 
   );
 
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: n.si,
     date: '2026-03-06',
@@ -293,6 +294,7 @@ test('a batch: the total of one type; parties in order; the date range; credit n
   );
 
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: n.si,
     date: '2026-04-06',

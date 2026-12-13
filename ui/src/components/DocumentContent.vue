@@ -60,7 +60,9 @@ const props = withDefaults(
   }
 );
 
-const view = computed(() => documentView(props.snapshot, session.company?.currency ?? null));
+const view = computed(() =>
+  documentView(props.snapshot, session.company?.currency ?? null, session.lang)
+);
 /**
  * The fields shown. Lead r129 (S3.3): an invoice's outstanding amount is
  * in the company currency (the core sets it from baseGrandTotal), so it is
@@ -95,6 +97,8 @@ const moneyFields = new Set([
   'field.grandTotal',
 ]);
 function fieldValue(key: string, value: string) {
+  // task rsn: a note's reason is the owner's text, shown as written.
+  if (key === 'field.returnReason') return value;
   // r22: a movement's type in words (the view's own name if unknown).
   if (key === 'field.movementType') {
     const k = movementTypeKey(value);
@@ -141,6 +145,11 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+/** Task ga1: a field that is a figure (kept whole, tnum). */
+const isFigure = (key: string) =>
+  key.includes('Total') ||
+  key === 'field.amount' ||
+  key === 'field.outstandingAmount';
 </script>
 
 <template>
@@ -166,18 +175,28 @@ const typeName = (
         v-for="[key, value] in fields"
         :key="key"
         class="flex gap-2 min-w-0"
-        :class="{ 'sm:col-span-2': key === 'field.remark' }"
+        :class="{
+          'sm:col-span-2':
+            key === 'field.remark' || key === 'field.returnReason',
+          'flex-wrap': isFigure(key),
+        }"
         data-test="doc-field"
         :data-field="key"
       >
-        <dt class="text-text-muted shrink-0">{{ fieldLabel(key) }}:</dt>
+        <!-- Task ga1 (Product/UX ga1 as-built S3-5): a figure never breaks
+             at its separators ("25,450, / 000" read as two numbers); in a
+             narrow column it moves whole under its label. -->
+        <!-- Task pw1 (lr1 Product/UX S4-1): "Diễn giải:" wrapped beside a
+             long remark. Tailwind 2 builds no `shrink-0`; its name is
+             `flex-shrink-0`. -->
+        <dt class="text-text-muted flex-shrink-0">{{ fieldLabel(key) }}:</dt>
         <dd
           class="min-w-0 break-words"
           :class="
-            key.includes('Total') ||
-            key === 'field.amount' ||
-            key === 'field.outstandingAmount'
-              ? 'tnum'
+            isFigure(key)
+              ? 'tnum whitespace-nowrap'
+              : key === 'field.returnReason'
+              ? 'whitespace-pre-line'
               : ''
           "
         >

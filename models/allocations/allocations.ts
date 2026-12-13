@@ -44,6 +44,8 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { remarkMonth, remarkPair } from 'utils/remarks';
+import { REMARK_WORDS } from 'utils/remarkWords';
 
 export class AllocationError extends ValidationError {
   code: string;
@@ -304,9 +306,18 @@ export async function draftMonthlyAllocations(
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
     date: parseCalendarDate(date),
-    userRemark: `Allocations for ${month} (${lines.length} schedule${
-      lines.length === 1 ? '' : 's'
-    })`,
+    // Task lr1: the remark in the company's language; en1: and its English
+    // copy.
+    ...remarkPair(fyo, (language) =>
+      language === 'en'
+        ? `Allocations for ${month} (${lines.length} schedule${
+            lines.length === 1 ? '' : 's'
+          })`
+        : REMARK_WORDS.allocations[language](
+            remarkMonth(language, month),
+            lines.length
+          )
+    ),
     accounts: rows,
   } as DocValueMap);
   await entry.sync();

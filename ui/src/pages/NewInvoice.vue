@@ -36,6 +36,8 @@ import { pickerOptions, readDimensions } from '../lib/dimensions';
 import { session, t } from '../lib/session';
 import { amt, today as localToday } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
+import { useBackLink } from '../lib/backLink';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -281,20 +283,21 @@ function startAnother() {
   saved.value = null;
   posted.value = false;
 }
+/** Task ga1: back where the form was opened from, else Approvals. */
+const { back, backClick } = useBackLink(() => ({
+  to: { name: 'list' },
+  label: t('app.back'),
+}));
 </script>
 
 <template>
   <main
-    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
+    class="p-3 sm:p-6 space-y-4"
     :data-test="`new-${side}`"
+    @click.capture="backClick"
   >
-    <router-link to="/approvals" class="link"
-      >← {{ t('app.back') }}</router-link
-    >
-    <header class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t(p('title')) }}</h1>
-      <p class="text-text-muted">{{ t('draft.intro') }}</p>
-    </header>
+    <!-- Task ga1 (G3 area 1, issue 131): a form's PageHeader. -->
+    <PageHeader :title="t(p('title'))" :intro="t('draft.intro')" :back="back" />
 
     <!-- Task u126 (Product/UX SG4 S4-4): focus comes here after a save. -->
     <Alert
@@ -469,9 +472,9 @@ function startAnother() {
                 @update:model-value="setTax(i, $event)"
               >
                 <option value="">{{ t('draft.noTax') }}</option>
-                <option v-for="x in taxes" :key="x" :value="x">{{
-                  taxLabel(x)
-                }}</option>
+                <option v-for="x in taxes" :key="x" :value="x">
+                  {{ taxLabel(x) }}
+                </option>
               </Select>
               <!-- Task u126 (Product/UX SG4 S4-3): the error is the
                    field's description, read again on coming back. -->

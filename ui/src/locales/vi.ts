@@ -650,6 +650,7 @@ export default language({
     'field.clearanceDate': 'Ngày thanh toán',
     'field.writeoff': 'Xóa nợ',
     'field.returnAgainst': 'Trả lại cho',
+    'field.returnReason': 'Lý do',
     'field.netTotal': 'Cộng tiền hàng',
     'field.grandTotal': 'Tổng cộng',
     'field.baseGrandTotal': 'Tổng cộng (tiền công ty)',
@@ -1107,6 +1108,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Phiếu xuất kho trả lại hàng mua',
     'paymentType.Receive': 'Thu tiền',
     'paymentType.Pay': 'Chi tiền',
+    'page.notFound':
+      'Không tìm thấy mục này: có thể đã bị hủy, hoặc liên kết đã cũ.',
     'docPage.draft': 'Chứng từ nháp: chưa ghi sổ gì.',
     'docPage.cancelled':
       'Đã hủy: các bút toán đã được đảo (gạch ngang bên dưới).',
@@ -2638,6 +2641,8 @@ export default language({
     'citQuarters.issue.needsDeadline': 'Mức 80% ({required}) chỉ đạt được nhờ {after} nộp sau 31/12. Các khoản đó chỉ được tính nếu nộp trước hạn của quý 4, là hạn chưa được xác nhận: kế toán xác nhận.',
     'citQuarters.issue.CIT_Q1_MAY_INCLUDE_PRIOR_YEAR': 'Số trích lập quý 1 có thể gồm thuế năm trước: nếu có, hãy nhập ở trên để không tính vào 80%.',
     'citQuarters.issue.LEDGER_DIFFERS': 'Một số bút toán trên 3334 không phải trích lập cũng không phải nộp thuế: các quý loại chúng ra.',
+    'citQuarters.issue.exemptionCheck': 'Sổ sách không có doanh thu hay kết quả kinh doanh nào của năm {prior}. Nếu công ty thành lập trong năm {year}, điểm c Điều 2 Nghị định 141/2026 xét theo doanh thu dự kiến: không quá 1 tỷ đồng trong năm thì được miễn thuế TNDN, trừ khi là công ty con hoặc công ty liên kết của doanh nghiệp không đủ điều kiện. Số thuế ở đây không thay đổi.',
+    'citQuarters.issue.mayBeExempt': 'Tổng doanh thu năm {prior} trên sổ sách là {total}, không quá 1 tỷ đồng: theo Điều 2 Nghị định 141/2026, thu nhập năm {year} của công ty có thể được miễn thuế TNDN, trừ khi là công ty con hoặc công ty liên kết của doanh nghiệp không đủ điều kiện (chỉ bạn biết điều này). Số thuế ở đây không thay đổi: hãy xác nhận với kế toán.',
     'citReturn.title': 'Tờ khai quyết toán thuế TNDN (03/TNDN)',
     'citReturn.period': 'Từ {from} đến {to}, đơn vị {currency}.',
     'citReturn.notOver': 'Năm chưa kết thúc: đây là số liệu sổ sách đến nay.',
@@ -2688,8 +2693,8 @@ export default language({
     'citReturn.interest.interestAccountsHelp': 'Đánh dấu các tài khoản chi phí tài chính (635) ghi lãi tiền vay. Tài khoản bao gồm cả các tài khoản con.',
     'citReturn.interest.interestIncomeAccounts': 'Tài khoản ghi lãi tiền gửi và lãi cho vay',
     'citReturn.interest.interestIncomeAccountsHelp': 'Đánh dấu các tài khoản doanh thu hoạt động tài chính (515) ghi lãi tiền gửi và lãi cho vay: khoản này được trừ vào chi phí lãi vay. Không chọn lãi tỷ giá và cổ tức. Không đánh dấu tài khoản nào thì không trừ gì.',
-    'citReturn.interest.singleInterestAccounts': '{code} không có tài khoản con nên toàn bộ số phát sinh đều được tính, kể cả lỗ tỷ giá. Nếu một phần trong đó không phải lãi vay thì chi phí lãi vay ở phần giới hạn bên dưới đang cao hơn thực tế: hãy hỏi kế toán của bạn số lãi vay riêng.',
-    'citReturn.interest.singleInterestIncomeAccounts': '{code} không có tài khoản con nên toàn bộ số phát sinh đều được tính, kể cả lãi tỷ giá và cổ tức. Nếu một phần trong đó không phải lãi tiền gửi hay lãi cho vay thì số được trừ ở phần giới hạn bên dưới đang cao hơn thực tế: hãy hỏi kế toán của bạn số lãi này riêng.',
+    'citReturn.interest.singleInterestAccounts': '{code} không có tài khoản con. Pacioli tự loại ra phần lỗ tỷ giá do chính Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại. Mọi số phát sinh khác trên tài khoản này đều được tính, kể cả lỗ tỷ giá nhập tay: nếu một phần trong đó không phải lãi vay, hãy hỏi kế toán của bạn số lãi vay riêng.',
+    'citReturn.interest.singleInterestIncomeAccounts': '{code} không có tài khoản con. Pacioli tự loại ra phần lãi tỷ giá do chính Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại. Mọi số phát sinh khác trên tài khoản này đều được tính, kể cả cổ tức và lãi tỷ giá nhập tay: nếu một phần trong đó không phải lãi tiền gửi hay lãi cho vay, hãy hỏi kế toán của bạn số lãi này riêng.',
     'citReturn.interest.noAccountInterestAccounts': 'Hệ thống tài khoản không có tài khoản 635, nên không có chi phí lãi vay để giới hạn.',
     'citReturn.interest.noAccountInterestIncomeAccounts': 'Hệ thống tài khoản không có tài khoản 515, nên không có khoản nào được trừ vào chi phí lãi vay.',
     'citReturn.priorYearHelp': 'Số thuế quyết toán còn thiếu của năm trước, hạch toán vào 3334 trong quý 1: không tính vào [G2]. Để trống nếu không có.',
@@ -2729,6 +2734,10 @@ export default language({
     'citReturn.cap.help': 'Không áp dụng cho tổ chức tín dụng, doanh nghiệp bảo hiểm, và các khoản vay ODA, vay ưu đãi của Chính phủ.',
     'citReturn.cap.prompt': 'Đánh dấu các tài khoản ghi chi phí lãi vay ở trên để xem mức trần.',
     'citReturn.cap.row.profit': 'Lợi nhuận thuần từ hoạt động kinh doanh',
+    'citReturn.cap.row.interestAccountsTotal': 'Trên các tài khoản 635 đã chọn',
+    'citReturn.cap.row.exchangeLosses': 'trừ lỗ tỷ giá do Pacioli ghi sổ',
+    'citReturn.cap.row.interestIncomeAccountsTotal': 'Trên các tài khoản 515 đã chọn',
+    'citReturn.cap.row.exchangeGains': 'trừ lãi tỷ giá do Pacioli ghi sổ',
     'citReturn.cap.row.interestExpense': 'Chi phí lãi vay',
     'citReturn.cap.row.interestIncome': 'trừ lãi tiền gửi và lãi cho vay',
     'citReturn.cap.row.netInterest': 'Chi phí lãi vay thuần',
@@ -2740,6 +2749,7 @@ export default language({
     'citReturn.cap.over': 'Theo quy định, {over} vượt mức trần không được trừ trong năm nay và được chuyển sang các kỳ sau, liên tục không quá 5 năm. Tờ khai ở trên vẫn đang trừ khoản này: ghi vào chỉ tiêu nào trên 03/TNDN là do kế toán của bạn quyết định.',
     'citReturn.cap.baseZero': 'Cơ sở bằng 0 hoặc âm nên mức trần bằng 0. Hãy hỏi kế toán của bạn về cách áp dụng khoản 3 Điều 16.',
     'citReturn.cap.within': 'Chi phí lãi vay thuần năm nay nằm trong mức trần.',
+    'citReturn.cap.exchangeLeftOut.other': 'Chênh lệch tỷ giá do Pacioli ghi sổ khi thanh toán, chuyển tiền và đánh giá lại ({count} bút toán: {list}) được loại ra vì không phải tiền lãi. Riêng chênh lệch tỷ giá của khoản vay bằng ngoại tệ có thể được tính là lãi vay: hãy hỏi kế toán của bạn.',
     'citReturn.refused.formNotVerified': 'Năm {year} trước năm 2026: quyết toán năm đó dùng mẫu cũ mà Pacioli chưa đối chiếu, nên ở đây không có 03/TNDN cho năm đó.',
     'citReturn.chooseYear': 'Chọn một năm từ {first}',
     'citReturn.refused.calendarYearOnly': 'Năm tài chính của công ty không bắt đầu từ ngày 1 tháng 1: 03/TNDN ở đây chỉ đọc theo năm dương lịch.',
@@ -3235,7 +3245,7 @@ export default language({
     'quotes.orderDrafted': 'Đã lập nháp đơn hàng:',
     'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
-    'quotes.back': '← Tất cả báo giá',
+    'quotes.back': 'Tất cả báo giá',
     'quotes.heading': 'Báo giá',
     'quotes.neverPosts':
       'Báo giá không bao giờ ghi sổ: không có duyệt và không có bút toán. Hóa đơn lập từ báo giá được duyệt và ghi sổ như mọi hóa đơn.',
@@ -3552,6 +3562,47 @@ export default language({
       'Chưa in: chứng từ có ký tự mà phông chữ sẵn có không hiển thị được ({characters}). Thêm phông {font} vào thư mục {folder} rồi in lại. Không bao giờ tạo PDF có ô trống.',
     'print.failed': 'Chưa in: {message}',
     'print.bad': 'Chưa in: tệp nhận được không phải PDF hoàn chỉnh. Thử lại.',
+    // issue 120 SG6 (Product/UX S2-1): under the done line, what a
+    // Singapore tax invoice still lacks; {lines} as the page lists them.
+    'print.sgLacks.lead':
+      'Trước khi gửi: Tax Invoice này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.leadCredit':
+      'Trước khi gửi: hóa đơn điều chỉnh giảm này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.companyAddress':
+      'Địa chỉ của công ty. Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+    'print.sgLacks.partyAddress':
+      'Địa chỉ của khách hàng ({party}). Agent có thể thêm địa chỉ này; sau đó hãy in lại.',
+    // A posted invoice keeps the addresses it was posted with (issue 50).
+    'print.sgLacks.companyAddressFixed':
+      'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'print.sgLacks.partyAddressFixed':
+      'Địa chỉ của khách hàng ({party}). Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    // A posted credit note keeps them too: corrected through the accountant.
+    'print.sgLacks.companyAddressFixedCredit':
+      'Địa chỉ của công ty. Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'print.sgLacks.partyAddressFixedCredit':
+      'Địa chỉ của khách hàng ({party}). Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'print.sgLacks.uncodedPosted.other':
+      'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
+    'print.sgLacks.uncodedDraft.other':
+      'Mã GST ở dòng {lines}: hãy gán mã trước khi ghi sổ hóa đơn.',
+    'print.sgLacks.reason':
+      'Lý do điều chỉnh giảm. Hóa đơn điều chỉnh giảm này được lưu trước khi Pacioli yêu cầu lý do, nên hãy ghi rõ lý do trên hóa đơn trước khi gửi.',
+    'print.sgLacks.gstBeforeDiscount':
+      'GST tính trên giá sau chiết khấu. Hóa đơn này được lưu trước khi Pacioli kiểm tra điều này, và GST đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+    // A credit note: the invoice it credits was saved before the check.
+    'print.sgLacks.gstBeforeDiscountCredit':
+      'GST tính trên giá sau chiết khấu. Hóa đơn được điều chỉnh giảm ở đây được lưu trước khi Pacioli kiểm tra điều này, và GST của nó đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'In Tax Invoice (PDF)',
+    'print.sgSimplified': 'In Tax Invoice rút gọn',
+    'print.sgLacks.leadSimplified':
+      'Trước khi giao: Tax Invoice rút gọn này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.simplifiedWayOut':
+      'Tax Invoice rút gọn không cần địa chỉ khách hàng: nút In Tax Invoice rút gọn in được ngay.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
@@ -4297,6 +4348,23 @@ export default language({
     'till.receipt.sessionOnly': 'ca {session}',
     'till.receipt.coupon': 'Mã giảm giá {code}',
     'till.close.warnings': 'Kiểm tra trước khi đóng ca:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% trên {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Miễn thuế {code}',
+    'till.receipt.markOutOfScope': 'Ngoài phạm vi {code}',
+    'till.receipt.markNone': 'chưa có mã GST',
+    'till.close.sgUncoded.title':
+      'Đã bán trong ca này mà chưa có mã GST (số lần bán):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',
@@ -4674,7 +4742,7 @@ export default language({
       '{delivery} hàng trả về, {billing} đã ghi giảm',
     'orders.returned.split.purchase':
       '{delivery} hàng trả lại nhà cung cấp, {billing} đã ghi giảm',
-    'orders.back': '← Đơn hàng',
+    'orders.back': 'Tất cả đơn hàng',
     'orders.neverPosts':
       'Đơn hàng không bao giờ ghi sổ. Những gì lập từ đơn (hóa đơn, phiếu xuất, phiếu nhập) được gửi đến bạn duyệt như mọi chứng từ khác.',
     'orders.ended.closed':
@@ -5411,8 +5479,8 @@ export default language({
     'inbox.posted': 'Đã ghi sổ {posted}/{documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Đóng ca',
-    'inbox.shown': 'Hiển thị {shown}/{total}',
-    'inbox.showMore': 'Xem thêm',
+    'inbox.pager.waiting.other': '{count} yêu cầu đang chờ',
+    'inbox.pager.decided.other': '{count} yêu cầu đã được quyết định',
     'inbox.n.SalesInvoice.other': '{count} hóa đơn bán hàng',
     'inbox.n.SalesInvoice.return.other': '{count} chứng từ hàng bán trả lại',
     'inbox.n.PurchaseInvoice.other': '{count} hóa đơn mua hàng',
