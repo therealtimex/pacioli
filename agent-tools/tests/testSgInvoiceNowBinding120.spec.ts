@@ -376,6 +376,56 @@ test('3. not approved, not marked used, and ambiguous', async (t) => {
     'INVOICENOW_APPROVAL_AMBIGUOUS',
     'two used approvals'
   );
+
+  // A consumed approval and a consumed batch item: either kind counts.
+  const mixed = await batchPosted('125.00');
+  await fyo.db.insert('AgentApproval', {
+    ...row,
+    name: 'APR-9002',
+    referenceName: mixed.name,
+  });
+  const m = await bind(mixed.name);
+  t.equal(
+    !m.ok && m.code,
+    'INVOICENOW_APPROVAL_AMBIGUOUS',
+    'a used approval and a used batch item'
+  );
+  t.match((!m.ok && m.text) || '', /APR-9002, APB-/, 'naming both');
+  t.end();
+});
+
+test('3b. refused before the approval is read: cancelled, draft, missing, another schema', async (t) => {
+  const sale = await postedSale('160.00');
+  t.equal((await bind(sale.name)).ok, true, 'binds while posted');
+  const req = await run('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: sale.name,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'synthetic-owner',
+      approverKind: 'human',
+      reason: 'Checked synthetic cancellation',
+    },
+    TOKEN
+  );
+  await run('cancel_document', { schemaName: 'SalesInvoice', name: sale.name });
+  t.ok(
+    ((await fyo.db.get('SalesInvoice', sale.name)) as Row).cancelled,
+    'the sale is cancelled through the gate'
+  );
+  const c = await bind(sale.name);
+  t.equal(!c.ok && c.code, 'INVOICENOW_CANCELLED', 'a cancelled sale');
+  const d = await bind(await draft('170.00'));
+  t.equal(!d.ok && d.code, 'INVOICENOW_NOT_POSTED', 'a draft');
+  const x = await bind('SINV-NOT-THERE');
+  t.equal(!x.ok && x.code, 'INVOICENOW_NOT_FOUND', 'a missing invoice');
+  const j = await bind(sale.name, 'JournalEntry');
+  t.equal(!j.ok && j.code, 'INVOICENOW_NOT_AN_INVOICE', 'another schema');
   t.end();
 });
 
@@ -426,6 +476,121 @@ test('4. tampered: a snapshot not hashing to its hash, an invalid signature, a b
     'a batch item’s snapshot'
   );
   t.match((!bi.ok && bi.text) || '', /does not hash/, 'named as the content');
+
+  // With no approver key set the signature can't be checked, so only the
+  // status check sees a used approval or batch that isn't approved.
+  const pendingBatch = await batchPosted('150.00');
+  await fyo.db.update('AgentApprovalBatch', {
+    name: pendingBatch.batch,
+    status: 'pending',
+  });
+  const rejected = await postedSale('155.00');
+  await fyo.db.update('AgentApproval', {
+    name: rejected.approval,
+    status: 'rejected',
+  });
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  try {
+    const pb = await bind(pendingBatch.name);
+    t.equal(
+      !pb.ok && pb.code,
+      'INVOICENOW_APPROVAL_TAMPERED',
+      'a used batch item whose batch is pending'
+    );
+    t.match((!pb.ok && pb.text) || '', /not approved/, 'named as its status');
+    const ra = await bind(rejected.name);
+    t.equal(
+      !ra.ok && ra.code,
+      'INVOICENOW_APPROVAL_TAMPERED',
+      'a used approval that is rejected'
+    );
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  }
+  t.end();
+});
+
+/** A replaced approver key: one this file never signed with. */
+const ROTATED = 'synthetic-3b3-binding-rotated-0123456789';
+
+/** `fn` run with today's approver key `key` (undefined: none set). */
+async function withKey<T>(key: string | undefined, fn: () => Promise<T>) {
+  if (key === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = key;
+  try {
+    return await fn();
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  }
+}
+
+test('4b. the lead’s signature rule (fail closed): valid and earlier key bind; no key and none available are refused; invalid is tampered', async (t) => {
+  for (const kind of ['approval', 'batch item'] as const) {
+    const post = (rate: string) =>
+      kind === 'approval'
+        ? postedSale(rate).then((p) => ({ name: p.name, row: p.approval }))
+        : batchPosted(rate).then((p) => ({ name: p.name, row: p.batch }));
+    const table = kind === 'approval' ? 'AgentApproval' : 'AgentApprovalBatch';
+    const at = (n: number) => `${kind === 'approval' ? 4 : 5}${n}0.00`;
+
+    const valid = await post(at(1));
+    const v = (await bind(valid.name)) as InvoiceNowBound;
+    t.equal(v.ok && v.signatureCheck, 'valid', `${kind}: valid binds`);
+
+    const earlier = await post(at(2));
+    const e = await withKey(ROTATED, () => bind(earlier.name));
+    t.equal(e.ok, true, `${kind}: an earlier key binds`);
+    t.equal(
+      e.ok && e.signatureCheck,
+      'earlierKey',
+      `${kind}: and is reported as earlierKey`
+    );
+    t.equal(e.ok && e.identitySource, 'signed', `${kind}: as signed`);
+
+    const noKey = await post(at(3));
+    await fyo.db.update(table, { name: noKey.row, keyId: null });
+    t.equal(
+      ((await bind(noKey.name)) as InvoiceNowBound).signatureCheck,
+      'valid',
+      `${kind}: no keyId, but today’s key verifies it: valid`
+    );
+    const n = await withKey(ROTATED, () => bind(noKey.name));
+    t.equal(
+      !n.ok && n.code,
+      'INVOICENOW_APPROVAL_UNVERIFIABLE',
+      `${kind}: noKey is refused`
+    );
+    t.match(
+      (!n.ok && n.text) || '',
+      /records no approver key/,
+      `${kind}: in words`
+    );
+
+    const none = await post(at(4));
+    const z = await withKey(undefined, () => bind(none.name));
+    t.equal(
+      !z.ok && z.code,
+      'INVOICENOW_APPROVAL_UNVERIFIABLE',
+      `${kind}: no approver key available is refused`
+    );
+    t.match(
+      (!z.ok && z.text) || '',
+      /can't check the signature .* because no approver key is available, so it won't prepare a file from it/,
+      `${kind}: in plain words`
+    );
+
+    const invalid = await post(at(5));
+    await fyo.db.update(table, {
+      name: invalid.row,
+      signature: 'f'.repeat(64),
+    });
+    const i = await bind(invalid.name);
+    t.equal(
+      !i.ok && i.code,
+      'INVOICENOW_APPROVAL_TAMPERED',
+      `${kind}: invalid is tampered`
+    );
+  }
   t.end();
 });
 
@@ -479,6 +644,11 @@ test('5. the lead’s test (a): approved and posted before in2a, confirmed later
     reason: 'Confirmed number on original paper',
   });
   t.equal(confirmed.status, 200, 'the owner confirms through the route');
+  t.match(
+    String((confirmed.payload as Row).actionId),
+    /^APA-\d+$/,
+    'and the route records an owner action'
+  );
   const stored = JSON.parse(
     ((await fyo.db.get('SalesInvoice', name)) as Row)
       .partyLegalRegistrationSnapshot
@@ -504,9 +674,10 @@ test('5. the lead’s test (a): approved and posted before in2a, confirmed later
         confirmedAt: stored.provenance.confirmedAt,
         confirmedBy: 'synthetic-owner',
         reason: 'Confirmed number on original paper',
+        actionId: (confirmed.payload as Row).actionId,
       },
     },
-    'after confirmation: confirmed-later, with the confirmation’s fields'
+    'after confirmation: confirmed-later, with the confirmation’s fields and its owner action'
   );
   t.end();
 });
@@ -535,7 +706,95 @@ test('6. the lead’s test (b): the legacy document with any other change is ref
   t.end();
 });
 
-test('7. the fingerprint names a moved snapshot, Peppol ID and unit code', async (t) => {
+/** The owner's real confirmation of a legacy invoice; its action id. */
+async function confirmLegacy(name: string, number: string) {
+  const r = await owner({
+    invoiceNowLegacyIdentity: {
+      party: BUYER,
+      legalRegistrationNumber: number,
+      isIndividual: false,
+      documents: [{ schemaName: 'SalesInvoice', name }],
+    },
+    approverId: 'synthetic-owner',
+    approverKind: 'human',
+    reason: 'Confirmed number on original paper',
+  });
+  if (r.status !== 200) throw new Error('confirmation refused');
+  return (r.payload as Row).actionId as string;
+}
+
+test('6b. S3-2: the later identity must be the one the owner’s action recorded', async (t) => {
+  const forged = await postedBeforeIn2a('230.00');
+  await fyo.db.update('SalesInvoice', {
+    name: forged.name,
+    partyLegalRegistrationSnapshot: JSON.stringify({
+      legalRegistrationNumber: '202612345A',
+      isIndividual: false,
+      provenance: {
+        kind: 'confirmed-later',
+        confirmedAt: '2026-12-01T00:00:00.000Z',
+        confirmedBy: 'synthetic-owner',
+        approverKind: 'human',
+        reason: 'Forged synthetic provenance',
+      },
+    }),
+  });
+  const f = await bind(forged.name);
+  t.equal(
+    !f.ok && f.code,
+    'INVOICENOW_APPROVAL_MISMATCH',
+    'a confirmed-later provenance with no owner action'
+  );
+  t.match((!f.ok && f.text) || '', /no owner action/, 'said so');
+
+  const changed = await postedBeforeIn2a('240.00');
+  const actionId = await confirmLegacy(changed.name, '202612345A');
+  t.equal(
+    ((await bind(changed.name)) as InvoiceNowBound).confirmed?.actionId,
+    actionId,
+    'a real confirmation binds, with its action id'
+  );
+  const raw = ((await fyo.db.get('SalesInvoice', changed.name)) as Row)
+    .partyLegalRegistrationSnapshot as string;
+  await fyo.db.update('SalesInvoice', {
+    name: changed.name,
+    partyLegalRegistrationSnapshot: raw.replace('202612345A', '202600000Z'),
+  });
+  const c = await bind(changed.name);
+  t.equal(
+    !c.ok && c.code,
+    'INVOICENOW_APPROVAL_MISMATCH',
+    'a confirmed number changed directly afterwards: the action’s after-value differs'
+  );
+
+  const kind = await postedBeforeIn2a('250.00');
+  const kindAction = await confirmLegacy(kind.name, '202612345A');
+  const kindRaw = ((await fyo.db.get('SalesInvoice', kind.name)) as Row)
+    .partyLegalRegistrationSnapshot as string;
+  const otherKind = kindRaw.replace('"confirmed-later"', '"signed-at-posting"');
+  const action = (await fyo.db.get('ApproverAction', kindAction)) as Row;
+  const detail = JSON.parse(action.detail);
+  await fyo.db.update('SalesInvoice', {
+    name: kind.name,
+    partyLegalRegistrationSnapshot: otherKind,
+  });
+  await fyo.db.update('ApproverAction', {
+    name: kindAction,
+    detail: JSON.stringify({
+      ...detail,
+      after: { partyLegalRegistrationSnapshot: otherKind },
+    }),
+  });
+  const k = await bind(kind.name);
+  t.equal(
+    !k.ok && k.code,
+    'INVOICENOW_APPROVAL_MISMATCH',
+    'a provenance of another kind, even with an action recording it'
+  );
+  t.end();
+});
+
+test('7. the fingerprint names a moved snapshot, Peppol ID, unit code, flag, UUID and hash', async (t) => {
   const { name } = await postedSale('300.00');
   const binding = (await bind(name)) as InvoiceNowBound;
   const pinned = await pinnedInputsOf(fyo, ['Unit']);
@@ -600,6 +859,10 @@ test('7. the fingerprint names a moved snapshot, Peppol ID and unit code', async
     'the unit code'
   );
   await fyo.db.update('UOM', { name: 'Unit', uneceCode: 'C62' });
+  const approvalRow = (await fyo.db.get(
+    'AgentApproval',
+    binding.approvalRef
+  )) as Row;
   await fyo.db.update('AgentApproval', {
     name: binding.approvalRef,
     consumedAt: '2026-03-11T00:00:00.000Z',
@@ -608,6 +871,46 @@ test('7. the fingerprint names a moved snapshot, Peppol ID and unit code', async
     invoiceNowFingerprintMoves(first, await fp()),
     ['approval.consumedAt'],
     'the approval’s consumedAt'
+  );
+  await fyo.db.update('AgentApproval', {
+    name: binding.approvalRef,
+    consumedAt: approvalRow.consumedAt,
+  });
+  await fyo.db.update('AgentApproval', {
+    name: binding.approvalRef,
+    contentHash: '0'.repeat(64),
+  });
+  t.deepEqual(
+    invoiceNowFingerprintMoves(first, await fp()),
+    ['approval.contentHash'],
+    'the approval’s content hash'
+  );
+  await fyo.db.update('AgentApproval', {
+    name: binding.approvalRef,
+    contentHash: approvalRow.contentHash,
+  });
+  t.deepEqual(invoiceNowFingerprintMoves(first, await fp()), [], 'restored');
+
+  const stored = (await fyo.db.get('SalesInvoice', name)) as Row;
+  for (const [field, value, moved] of [
+    ['cancelled', true, 'cancelled'],
+    ['submitted', false, 'submitted'],
+    ['documentUuid', null, 'documentUuid'],
+  ] as const) {
+    await fyo.db.update('SalesInvoice', { name, [field]: value });
+    t.deepEqual(
+      invoiceNowFingerprintMoves(first, await fp()),
+      [moved],
+      `${field} set directly`
+    );
+    await fyo.db.update('SalesInvoice', { name, [field]: stored[field] });
+  }
+  t.deepEqual(invoiceNowFingerprintMoves(first, await fp()), [], 'restored');
+  await changeLine(name, '301.00');
+  t.deepEqual(
+    invoiceNowFingerprintMoves(first, await fp()),
+    ['documentContentHash'],
+    'a posted line changed: the content hash'
   );
   t.end();
 });

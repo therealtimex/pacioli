@@ -8,18 +8,21 @@
  *    for the document, marked consumed when it posted. Exactly one.
  * 2. That it's authentic, as the approvals view and the posting gate check
  *    it (approvals.ts describeApproval, findCurrentApproval; batches.ts
- *    batchIntegrityProblem): the snapshot hashes to its contentHash, the
- *    decision signature is not `invalid` under today's approver key (an
- *    earlier key, or none recorded, can't be checked: the gate checked it
- *    when the document posted, and the check is returned), and for a batch
- *    item the batch's signature and hash.
+ *    batchIntegrityProblem): the snapshot hashes to its contentHash, and
+ *    for a batch item the batch's hash. Its decision signature (a batch
+ *    item's batch's) must be verified, the lead's rule (12-13, fail
+ *    closed): `valid` binds; `earlierKey` (this company's key before it was
+ *    replaced) binds and is returned for 3b-6 to record; `noKey`, or no
+ *    approver key available, is refused as unverifiable; `invalid` as
+ *    tampered.
  * 3. The content: the document's posting content now, from a fresh load.
  *    - `signed`: contentMatches holds (the core's own rule, older shapes
  *      included).
  *    - `confirmed-later`: the approval was signed before in2a (its snapshot
  *      has no `invoiceNow` block), the stored legal-identity snapshot
  *      carries the owner's later confirmation (provenance kind
- *      `confirmed-later`, invoiceNowLegacy.ts), and the content now without
+ *      `confirmed-later`, invoiceNowLegacy.ts) and is exactly the text the
+ *      one owner action recording it holds, and the content now without
  *      its `invoiceNow` key matches the approval. in2a's only change to
  *      posting content was adding that key (postingContent.ts), so the
  *      content without it is what code before in2a produced.
@@ -55,6 +58,7 @@ import {
   getBatchItem,
   getBatchItems,
 } from '../batches';
+import { APPROVER_ACTION } from '../selfApproval';
 
 export type InvoiceNowSchema = 'SalesInvoice' | 'PurchaseInvoice';
 
@@ -68,6 +72,7 @@ export type InvoiceNowBindingCode =
   | 'INVOICENOW_APPROVAL_NOT_CONSUMED'
   | 'INVOICENOW_APPROVAL_AMBIGUOUS'
   | 'INVOICENOW_APPROVAL_TAMPERED'
+  | 'INVOICENOW_APPROVAL_UNVERIFIABLE'
   | 'INVOICENOW_IDENTITY_NOT_CONFIRMED'
   | 'INVOICENOW_APPROVAL_MISMATCH';
 
@@ -82,13 +87,22 @@ export interface InvoiceNowBound {
   documentContentHash: string;
   identitySource: 'signed' | 'confirmed-later';
   /** The owner's later confirmation, with `confirmed-later` only. */
-  confirmed?: { confirmedAt: string; confirmedBy: string; reason: string };
+  confirmed?: {
+    confirmedAt: string;
+    confirmedBy: string;
+    reason: string;
+    /** The owner’s ApproverAction that recorded it (APA-…). */
+    actionId: string;
+  };
   /**
    * The decision signature under today's approver key (for a batch item,
-   * the batch's): `valid`, or `earlierKey` / `noKey` (can't be checked
-   * today; the gate checked it at posting). Null with no approver key set.
+   * the batch's). The lead's rule (12-13, fail closed): only `valid` or
+   * `earlierKey` binds. `earlierKey` (decided with this company's approver
+   * key before it was replaced, so today's key can't check it) binds, and
+   * 3b-6 records it in the file's provenance and shows it in the manifest.
+   * `noKey`, no approver key available, and `invalid` are refused.
    */
-  signatureCheck: Exclude<SignatureCheck, 'invalid'> | null;
+  signatureCheck: 'valid' | 'earlierKey';
 }
 
 export interface InvoiceNowNotBound {
@@ -115,8 +129,16 @@ export function withoutInvoiceNow(
   return rest;
 }
 
-/** The provenance the owner's later confirmation stored, or null. */
-function confirmedLaterOf(raw: unknown): InvoiceNowBound['confirmed'] | null {
+/** The ApproverAction in2a's legacy route records (invoiceNowLegacy.ts). */
+export const LEGACY_IDENTITY_ACTION = 'confirm_invoicenow_legacy_identity';
+
+/**
+ * The provenance the owner's later confirmation stored: kind
+ * `confirmed-later` only. Null for any other text.
+ */
+function provenanceOf(
+  raw: unknown
+): Omit<NonNullable<InvoiceNowBound['confirmed']>, 'actionId'> | null {
   if (typeof raw !== 'string' || !raw) return null;
   try {
     const parsed = JSON.parse(raw) as { provenance?: Record<string, unknown> };
@@ -130,6 +152,49 @@ function confirmedLaterOf(raw: unknown): InvoiceNowBound['confirmed'] | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The owner's legacy-identity actions that recorded exactly `raw` for this
+ * document: in2a's route writes the snapshot and, in the same transaction,
+ * an ApproverAction whose detail lists the document in `before` and the
+ * snapshot text in `after` (invoiceNowLegacy.ts). The action isn't signed,
+ * so this makes the confirmation auditable, not unforgeable.
+ */
+async function legacyActionsFor(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  party: unknown,
+  raw: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: ['name', 'detail'],
+    filters: { action: LEGACY_IDENTITY_ACTION },
+  })) as { name: string; detail?: unknown }[];
+  const ids: string[] = [];
+  for (const r of rows) {
+    let detail: {
+      party?: unknown;
+      before?: { schemaName?: unknown; name?: unknown }[];
+      after?: { partyLegalRegistrationSnapshot?: unknown };
+    };
+    try {
+      detail = JSON.parse(String(r.detail ?? '')) as typeof detail;
+    } catch {
+      continue;
+    }
+    if (
+      detail?.party === party &&
+      Array.isArray(detail.before) &&
+      detail.before.some(
+        (d) => d?.schemaName === schemaName && d?.name === name
+      ) &&
+      detail.after?.partyLegalRegistrationSnapshot === raw
+    )
+      ids.push(r.name);
+  }
+  return ids.sort();
 }
 
 interface Candidate {
@@ -310,6 +375,22 @@ export async function invoiceNowBindingOf(
     return tampered(
       'has a decision signature that does not verify under the approver key it names'
     );
+  // The lead's rule (12-13): a file for IRAS binds only to an approval
+  // something has verified. An earlier key binds (and is reported); no
+  // key here, or a decision recording none that today's key doesn't
+  // verify, can't be checked at all.
+  if (signatureCheck !== 'valid' && signatureCheck !== 'earlierKey') {
+    const what =
+      found.kind === 'approval'
+        ? `approval ${found.ref}`
+        : `the batch that approved ${found.ref}`;
+    return refuse(
+      'INVOICENOW_APPROVAL_UNVERIFIABLE',
+      signatureCheck === null
+        ? `Pacioli can't check the signature of ${what} for ${schemaName} ${name} here, because no approver key is available, so it won't prepare a file from it.`
+        : `Pacioli can't check the signature of ${what} for ${schemaName} ${name}: the decision records no approver key and today's key doesn't verify it, so it won't prepare a file from it.`
+    );
+  }
 
   // 3. The content.
   const bound = {
@@ -324,10 +405,34 @@ export async function invoiceNowBindingOf(
     return { ...bound, identitySource: 'signed' };
   const signedBeforeIn2a = !has(found.snapshot, 'invoiceNow');
   if (signedBeforeIn2a && contentMatches(found, legacyCurrent)) {
-    const confirmed = confirmedLaterOf(row.partyLegalRegistrationSnapshot);
-    if (confirmed)
-      return { ...bound, identitySource: 'confirmed-later', confirmed };
-    if (!row.partyLegalRegistrationSnapshot)
+    const raw = row.partyLegalRegistrationSnapshot;
+    const provenance = provenanceOf(raw);
+    if (provenance) {
+      const actions = await legacyActionsFor(
+        fyo,
+        schemaName,
+        name,
+        row.party,
+        raw as string
+      );
+      if (actions.length === 1)
+        return {
+          ...bound,
+          identitySource: 'confirmed-later',
+          confirmed: { ...provenance, actionId: actions[0] },
+        };
+      return refuse(
+        'INVOICENOW_APPROVAL_MISMATCH',
+        `${schemaName} ${name}: its legal identity says the owner confirmed it later, but ${
+          actions.length
+            ? `${actions.length} owner actions (${actions.join(
+                ', '
+              )}) record it`
+            : 'no owner action records exactly that identity for it'
+        }, so the identity it carries isn't the one the owner confirmed (written outside Pacioli). No file is prepared.`
+      );
+    }
+    if (!raw)
       return refuse(
         'INVOICENOW_IDENTITY_NOT_CONFIRMED',
         `${schemaName} ${name} was approved before Pacioli kept the customer's legal identity, and it has none recorded. The owner confirms the legal registration number used on it (Settings, older InvoiceNow identities); then prepare the file.`
