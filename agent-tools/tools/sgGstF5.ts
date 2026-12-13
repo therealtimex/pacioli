@@ -203,6 +203,8 @@ import {
   SG_GST_OUTPUT_ACCOUNT,
   SG_GST_PURCHASE_CODES,
   SG_GST_SALES_CODES,
+  SgGstCode,
+  sgGstCodeRows,
   sgGstCodesFor,
   sgGstCodeSide,
   SgGstSide,
@@ -222,6 +224,7 @@ import { sgIdentifiers } from '../sgIdentifiers';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { vatPeriod } from './taxPeriod';
+import { sgTwoSidedPackCodes } from './taxTemplates';
 
 /**
  * #120 SG9a part 2: the interim InvoiceNow line (pacioli-sg
@@ -492,7 +495,10 @@ export interface ScannedLine {
   line: number;
   item: string | null;
   template: string;
-  /** The template is one of this side's IRAS codes. */
+  /**
+   * The template is one of this side's IRAS codes: for TXCA and TXRC-TS,
+   * only in the pack's shape (`packTwoSided`).
+   */
   own: boolean;
   base: Units;
   gst: Units;
@@ -501,13 +507,17 @@ export interface ScannedLine {
 /**
  * Each line of an invoice, in company currency: the base its GST was
  * computed on (excluding GST, a line discount before tax taken off) and
- * that GST on `account`.
+ * that GST on `account`. `packTwoSided`: the two-sided codes whose template
+ * has the pack's shape (sgTwoSidedPackCodes, read once per F5 or listing);
+ * a line on another template so named is uncoded, as before SG9b (#120
+ * sweep-3a2, the SG9b verifier's S3-2).
  */
 export async function scanLines(
   invoice: Invoice,
   side: SgGstSide,
   account: string,
-  rate: number
+  rate: number,
+  packTwoSided: ReadonlySet<string>
 ): Promise<ScannedLine[]> {
   const fyo = invoice.fyo;
   const taxItems = await invoice.getTaxItems();
@@ -538,7 +548,11 @@ export async function scanLines(
       line: i + 1,
       item: (item.item as string | undefined) ?? null,
       template,
-      own: Boolean(template) && sgGstCodeSide(template) === side,
+      own:
+        Boolean(template) &&
+        sgGstCodeSide(template) === side &&
+        (!GST_F5_TWO_SIDED_CODES.includes(template) ||
+          packTwoSided.has(template)),
       base: fromMoney(base.mul(rate)),
       gst: fromMoney(gst.mul(rate)),
     });
@@ -565,8 +579,10 @@ export async function customerAccountingNotOverThreshold(
   const invoice = doc as Invoice;
   if (invoice.isReturn || invoice.returnAgainst) return null;
   const rate = Number(invoice.exchangeRate ?? 0) || 1;
+  // A sale: the two-sided codes are purchase codes, never its own.
+  const noTwoSided = new Set<string>();
   const lines = (
-    await scanLines(invoice, 'sales', SG_GST_OUTPUT_ACCOUNT, rate)
+    await scanLines(invoice, 'sales', SG_GST_OUTPUT_ACCOUNT, rate, noTwoSided)
   ).filter((l) => l.template === 'SRCA-S');
   if (!lines.length) return null;
   const value = roundHalfAwayFromZero(
@@ -594,13 +610,22 @@ function lineIssue(
   const where = `${
     status === 'draft' ? `Draft ${doc}` : sales ? 'Sale' : 'Purchase'
   } ${record.name}, line ${line.line} (${amount})`;
-  const what = line.template
-    ? `is on the tax template "${
+  // #120 sweep-3a2: a purchase line on an own TXCA or TXRC-TS, whose name
+  // is in the list but whose rows aren't the pack's.
+  const twoSidedName = !sales && GST_F5_TWO_SIDED_CODES.includes(line.template);
+  const what = !line.template
+    ? 'has no GST code'
+    : twoSidedName
+    ? `is on the tax template "${line.template}", which isn't the IRAS code ${
+        line.template
+      }: its rows aren't ${sgGstCodeRows(line.template as SgGstCode)
+        .map((r) => `${r.account} at ${r.rate}%`)
+        .join(' and ')}`
+    : `is on the tax template "${
         line.template
       }", which isn't one of the IRAS codes for ${
         sales ? 'sales' : 'purchases'
-      } (${sgGstCodesFor(side).join(', ')})`
-    : 'has no GST code';
+      } (${sgGstCodesFor(side).join(', ')})`;
   const itsCode = line.template
     ? 'its IRAS code (the accountant says which)'
     : `its code (${
@@ -658,19 +683,26 @@ async function invoiceParts(
   record: InvoiceRecord,
   side: SgGstSide,
   account: string,
-  issues: LineIssue[]
+  issues: LineIssue[],
+  packTwoSided: ReadonlySet<string>
 ): Promise<InvoiceParts> {
   const invoice = asPosted(
     (await fyo.doc.getDoc(schemaName, record.name)) as Invoice
   );
   const rate = record.exchangeRate || 1;
   const parts = new Map<string, Part>();
-  const lines = await scanLines(invoice, side, account, rate);
+  const lines = await scanLines(invoice, side, account, rate, packTwoSided);
   // #120 SG9b: on a purchase, what each line's template posts to
   // GST-Output (a TXCA or TXRC-TS line's output row, its tax negative).
   const outLines =
     side === 'purchase'
-      ? await scanLines(invoice, side, SG_GST_OUTPUT_ACCOUNT, rate)
+      ? await scanLines(
+          invoice,
+          side,
+          SG_GST_OUTPUT_ACCOUNT,
+          rate,
+          packTwoSided
+        )
       : null;
   for (const [n, line] of lines.entries()) {
     if (!line.own)
@@ -824,11 +856,18 @@ async function draftLines(
   record: InvoiceRecord,
   side: SgGstSide,
   account: string,
-  issues: LineIssue[]
+  issues: LineIssue[],
+  packTwoSided: ReadonlySet<string>
 ): Promise<void> {
   const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
   const rate = record.exchangeRate || 1;
-  for (const line of await scanLines(invoice, side, account, rate))
+  for (const line of await scanLines(
+    invoice,
+    side,
+    account,
+    rate,
+    packTwoSided
+  ))
     if (!line.own)
       issues.push(lineIssue(side, schemaName, record, line, 'draft'));
 }
@@ -866,14 +905,15 @@ async function recordsOf(
 /**
  * The side's posted invoices (submitted, not cancelled) in the period, by
  * part. Drafts dated in the period are read only for their lines without
- * a code: they never count in the boxes.
+ * a code: they never count in the boxes. `packTwoSided` as scanLines'.
  */
 export async function invoicesOf(
   fyo: Fyo,
   side: SgGstSide,
   fromDate: string,
   toDate: string,
-  issues: LineIssue[]
+  issues: LineIssue[],
+  packTwoSided: ReadonlySet<string>
 ): Promise<InvoiceParts[]> {
   const schemaName =
     side === 'sales'
@@ -884,10 +924,20 @@ export async function invoicesOf(
   const out: InvoiceParts[] = [];
   const posted = { submitted: true, cancelled: false };
   for (const r of await recordsOf(fyo, schemaName, posted, fromDate, toDate))
-    out.push(await invoiceParts(fyo, schemaName, r, side, account, issues));
+    out.push(
+      await invoiceParts(
+        fyo,
+        schemaName,
+        r,
+        side,
+        account,
+        issues,
+        packTwoSided
+      )
+    );
   const drafts = { submitted: false, cancelled: false };
   for (const r of await recordsOf(fyo, schemaName, drafts, fromDate, toDate))
-    await draftLines(fyo, schemaName, r, side, account, issues);
+    await draftLines(fyo, schemaName, r, side, account, issues, packTwoSided);
   return out;
 }
 
@@ -1218,14 +1268,25 @@ export async function gstF5ReturnOf(
   // As SG4's invoice check reads it: a number is stored, once trimmed.
   const registered = Boolean((await sgIdentifiers(fyo))?.gstRegistrationNumber);
 
+  // #120 sweep-3a2: TXCA and TXRC-TS count only in the pack's shape (read
+  // once): the lines, Box 14's gate and the tie's list.
+  const packTwoSided = await sgTwoSidedPackCodes(fyo);
   const lineIssues: LineIssue[] = [];
-  const sales = await invoicesOf(fyo, 'sales', fromDate, toDate, lineIssues);
+  const sales = await invoicesOf(
+    fyo,
+    'sales',
+    fromDate,
+    toDate,
+    lineIssues,
+    packTwoSided
+  );
   const purchases = await invoicesOf(
     fyo,
     'purchase',
     fromDate,
     toDate,
-    lineIssues
+    lineIssues,
+    packTwoSided
   );
   lineIssues.sort((a, b) =>
     a.date !== b.date
@@ -1302,12 +1363,10 @@ export async function gstF5ReturnOf(
     ? 'yes'
     : 'no';
   const e17 = baseOf(salesCodes, GST_F5_BOX_17_CODES);
-  // SG9b: Box 14 from the books only with a TXRC-TS template; then as Box
-  // 17, any posted TXRC-TS line in the period, a debit note's too.
-  const box14FromBooks = await fyo.db.exists(
-    ModelNameEnum.Tax,
-    GST_F5_BOX_14_TEMPLATE
-  );
+  // SG9b: Box 14 from the books only with a TXRC-TS template (sweep-3a2:
+  // in the pack's shape); then as Box 17, any posted TXRC-TS line in the
+  // period, a debit note's too.
+  const box14FromBooks = packTwoSided.has(GST_F5_BOX_14_TEMPLATE);
   const box14 = purchaseCodes.some(
     (c) => GST_F5_BOX_14_CODES.includes(c.code) && c.invoices > 0
   )
@@ -1328,10 +1387,11 @@ export async function gstF5ReturnOf(
   // company has its template, as Box 14 is read (TXRC-TS is added on
   // request; a company made before SG9b has no TXCA until the agent adds
   // it), so the list is the same in every period. Their lines count either
-  // way: without the template no line carries the code.
-  const twoSidedHere: string[] = [];
-  for (const code of GST_F5_TWO_SIDED_CODES)
-    if (await fyo.db.exists(ModelNameEnum.Tax, code)) twoSidedHere.push(code);
+  // way: without the template no line carries the code. Sweep-3a2: the
+  // template in the pack's shape, as a line's code is read.
+  const twoSidedHere = GST_F5_TWO_SIDED_CODES.filter((c) =>
+    packTwoSided.has(c)
+  );
   const gstOn = (inv: InvoiceParts, codes: readonly string[]) =>
     inv.parts
       .filter((p) => p.code !== null && codes.includes(p.code))
@@ -1687,7 +1747,7 @@ export const getGstF5ReturnTool: ReadTool = {
   name: 'get_gst_f5_return',
   kind: 'read',
   description:
-    'Singapore (#120 SG7, preview): the GST F5 return for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate (GST quarters that follow the financial year end), read-only, in the company’s currency, from submitted, not-cancelled sales and purchase invoices posted in the period (credit notes negative) by each line’s IRAS code, and the ledger. Every figure a page shows is in the answer. `period`: {fromDate, toDate, ended} (ended: toDate is before the company’s today). `registered`: a GST registration number is set (the boxes are computed either way). `boxes`: all 21 rows in IRAS’s order, each {box, label, toEnter, exact, fromBooks, source}. From the books: 1 SR + SRCA-S + SRLVG + TXCA + TXRC-TS (the last two are purchases: their output side, IRAS’s SRCA-C and SRRC), 2 ZR, 3 ES33 + ESN33, 4 = 1 + 2 + 3, 5 TX + ZP + ME + TXCA + TXRC-TS (each a line’s base excluding GST), 6 GST-Output’s movement (credit − debit), 7 GST-Input’s (debit − credit) (a TXCA or TXRC-TS line posts its output GST to GST-Output and the same input GST to GST-Input, so it is in both), 8 = 6 − 7, 9 ME (imports with GST suspended under the Major Exporter Scheme or another approved scheme), 13 the income accounts’ movement, closing entries left out (preview; its row adds caveat and closingEntriesLeftOut), 17 `answer` "yes" when a posted SRLVG line falls in the period (a credit note’s too, so the value may be 0 or negative), else "no"; with yes, toEnter is the SRLVG lines’ net value in whole dollars and exact to the cent (IRAS: "indicate ‘Yes’ and include the value"), with no both null; 14 (#120 SG9b, preview), only when the company has a TXRC-TS template (reverse charge, which setup never makes): `answer` "yes" when a posted TXRC-TS line falls in the period (a debit note’s too), else "no"; with yes, toEnter and exact the TXRC-TS lines’ net value as Box 17’s (IRAS: the same value is also in Box 1; it is in Box 5 too); without the template, not from the books. `toEnter` is the figure to type: Boxes 1 to 5, 9, 13, 14 and 17 in whole dollars, the cents dropped (IRAS: "omit the cents"; 300.50 is 300), Box 4 the sum of 1 to 3 as entered; 6 to 8 to the cent. `exact` is the books’ amount to the cent. Boxes 10 to 12, 14 (without a TXRC-TS template), 15, 16 and 18 to 21: fromBooks false, toEnter and exact null, `source` saying why (caller-stated answers are a later follow-up). `box8Direction`: payable (Box 8 above 0), claimable (below) or nil. `settlements`: entries that only settle GST (GST-Output debited and GST-Input credited, against each other or a bank or cash account: the offset, a payment to IRAS, a refund from it), left out of Boxes 6 and 7 (document, date, kind, amount). `byCode`: each code’s base and GST, OS, EP, OP and NR (not reported) included; TXCA and TXRC-TS add outputGst (their output row’s GST) and boxes [1, 5]. `tie`: per account, GST-Output (Box 6) against the SR and SRLVG lines’ GST and the TXCA and TXRC-TS lines’ output GST, and GST-Input (Box 7) against the TX, TXCA and TXRC-TS lines’ GST (`codes` names TXCA and TXRC-TS only when the company has the template, so the list is the same in every period), {account, box, code (SR or TX), codes (the codes compared), books, fromLines, difference, differences: [{schemaName, name, date, amount, label}]}, each other document that differs named (e.g. a journal entry crediting GST-Output; label: its number with its remark or party). `uncodedLines`: each line with no GST code or another template, {schemaName, name, date, party, line, item, tax, amount, status}: "posted" (left out of Boxes 1 to 5) or "draft" (a draft dated in the period; drafts never count in the boxes). `issues`: LINE_WITHOUT_GST_CODE and LINE_NOT_SG_GST_CODE (each uncoded line, with its status and a way out: a draft takes its code; a posted invoice can’t be edited, so the agent corrects it with a credit note and a new invoice, for the owner to approve), INVOICE_DISCOUNT_GST (an invoice with an invoice-level discount, or a discount after tax: IRAS counts a supply at its discounted price, but the GST was computed before the discount, so its boxes include the undiscounted amount; document, date, party, discount, boxes; the boxes aren’t adjusted), INVOICE_LOYALTY_GST (a sale that redeems loyalty points, GST charged on the full lines: if the business’s own points count as a discount, IRAS would want GST on the price after them, a reading not confirmed; document, date, party, points, value as posted, boxes; for the accountant to confirm, the boxes aren’t adjusted), SRCA_S_CUSTOMER_NOT_REGISTERED (a posted sale on SRCA-S, customer accounting, whose customer has no GST registration number, the party’s Tax ID: IRAS applies customer accounting only to a GST-registered customer, so such a sale is standard-rated; a warning, never a refusal; document, date, party), SRCA_S_NOT_OVER_THRESHOLD (a posted sale whose SRCA-S lines come to S$10,000 or less before GST: IRAS applies customer accounting above S$10,000 unless the supplier and customer agreed in writing; document, date, party, value; a credit note is tested for neither; an invoice that would raise both raises only SRCA_S_CUSTOMER_NOT_REGISTERED), GST_LEDGER_DIFFERS, BOX_13_NEGATIVE (IRAS doesn’t accept negative revenue) and GST_ACCOUNT_MISSING (a chart without GST-Output or GST-Input: that box is 0). Labels and rules from IRAS’s "Completing GST returns (F5/F8)" page; the labels of Boxes 9 to 12 and 14 to 17 from a summary of it, those of 19 and 21 from IRAS’s IGDS e-Tax guide, and those of 18 and 20 the IGDS section’s earlier labels, to confirm. `invoiceNow` (only with a GST registration number): the InvoiceNow rule to tell the owner (Pacioli doesn’t send invoice data). `note`: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (GST_F5_NOT_SINGAPORE); a period starting before 2024-01-01 (GST_F5_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
+    'Singapore (#120 SG7, preview): the GST F5 return for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate (GST quarters that follow the financial year end), read-only, in the company’s currency, from submitted, not-cancelled sales and purchase invoices posted in the period (credit notes negative) by each line’s IRAS code, and the ledger. Every figure a page shows is in the answer. `period`: {fromDate, toDate, ended} (ended: toDate is before the company’s today). `registered`: a GST registration number is set (the boxes are computed either way). `boxes`: all 21 rows in IRAS’s order, each {box, label, toEnter, exact, fromBooks, source}. From the books: 1 SR + SRCA-S + SRLVG + TXCA + TXRC-TS (the last two are purchases: their output side, IRAS’s SRCA-C and SRRC), 2 ZR, 3 ES33 + ESN33, 4 = 1 + 2 + 3, 5 TX + ZP + ME + TXCA + TXRC-TS (each a line’s base excluding GST), 6 GST-Output’s movement (credit − debit), 7 GST-Input’s (debit − credit) (a TXCA or TXRC-TS line posts its output GST to GST-Output and the same input GST to GST-Input, so it is in both), 8 = 6 − 7, 9 ME (imports with GST suspended under the Major Exporter Scheme or another approved scheme), 13 the income accounts’ movement, closing entries left out (preview; its row adds caveat and closingEntriesLeftOut), 17 `answer` "yes" when a posted SRLVG line falls in the period (a credit note’s too, so the value may be 0 or negative), else "no"; with yes, toEnter is the SRLVG lines’ net value in whole dollars and exact to the cent (IRAS: "indicate ‘Yes’ and include the value"), with no both null; 14 (#120 SG9b, preview), only when the company has the TXRC-TS template in the pack’s shape, GST-Input at +9% then GST-Output at −9% (reverse charge, which setup never makes): `answer` "yes" when a posted TXRC-TS line falls in the period (a debit note’s too), else "no"; with yes, toEnter and exact the TXRC-TS lines’ net value as Box 17’s (IRAS: the same value is also in Box 1; it is in Box 5 too); without the template, not from the books. `toEnter` is the figure to type: Boxes 1 to 5, 9, 13, 14 and 17 in whole dollars, the cents dropped (IRAS: "omit the cents"; 300.50 is 300), Box 4 the sum of 1 to 3 as entered; 6 to 8 to the cent. `exact` is the books’ amount to the cent. Boxes 10 to 12, 14 (without a TXRC-TS template), 15, 16 and 18 to 21: fromBooks false, toEnter and exact null, `source` saying why (caller-stated answers are a later follow-up). `box8Direction`: payable (Box 8 above 0), claimable (below) or nil. `settlements`: entries that only settle GST (GST-Output debited and GST-Input credited, against each other or a bank or cash account: the offset, a payment to IRAS, a refund from it), left out of Boxes 6 and 7 (document, date, kind, amount). `byCode`: each code’s base and GST, OS, EP, OP and NR (not reported) included; TXCA and TXRC-TS add outputGst (their output row’s GST) and boxes [1, 5]. `tie`: per account, GST-Output (Box 6) against the SR and SRLVG lines’ GST and the TXCA and TXRC-TS lines’ output GST, and GST-Input (Box 7) against the TX, TXCA and TXRC-TS lines’ GST (`codes` names TXCA and TXRC-TS only when the company has the template in the pack’s shape, so the list is the same in every period), {account, box, code (SR or TX), codes (the codes compared), books, fromLines, difference, differences: [{schemaName, name, date, amount, label}]}, each other document that differs named (e.g. a journal entry crediting GST-Output; label: its number with its remark or party). `uncodedLines`: each line with no GST code or another template (an own TXCA or TXRC-TS of another shape too), {schemaName, name, date, party, line, item, tax, amount, status}: "posted" (left out of Boxes 1 to 5) or "draft" (a draft dated in the period; drafts never count in the boxes). `issues`: LINE_WITHOUT_GST_CODE and LINE_NOT_SG_GST_CODE (each uncoded line, with its status and a way out: a draft takes its code; a posted invoice can’t be edited, so the agent corrects it with a credit note and a new invoice, for the owner to approve), INVOICE_DISCOUNT_GST (an invoice with an invoice-level discount, or a discount after tax: IRAS counts a supply at its discounted price, but the GST was computed before the discount, so its boxes include the undiscounted amount; document, date, party, discount, boxes; the boxes aren’t adjusted), INVOICE_LOYALTY_GST (a sale that redeems loyalty points, GST charged on the full lines: if the business’s own points count as a discount, IRAS would want GST on the price after them, a reading not confirmed; document, date, party, points, value as posted, boxes; for the accountant to confirm, the boxes aren’t adjusted), SRCA_S_CUSTOMER_NOT_REGISTERED (a posted sale on SRCA-S, customer accounting, whose customer has no GST registration number, the party’s Tax ID: IRAS applies customer accounting only to a GST-registered customer, so such a sale is standard-rated; a warning, never a refusal; document, date, party), SRCA_S_NOT_OVER_THRESHOLD (a posted sale whose SRCA-S lines come to S$10,000 or less before GST: IRAS applies customer accounting above S$10,000 unless the supplier and customer agreed in writing; document, date, party, value; a credit note is tested for neither; an invoice that would raise both raises only SRCA_S_CUSTOMER_NOT_REGISTERED), GST_LEDGER_DIFFERS, BOX_13_NEGATIVE (IRAS doesn’t accept negative revenue) and GST_ACCOUNT_MISSING (a chart without GST-Output or GST-Input: that box is 0). Labels and rules from IRAS’s "Completing GST returns (F5/F8)" page; the labels of Boxes 9 to 12 and 14 to 17 from a summary of it, those of 19 and 21 from IRAS’s IGDS e-Tax guide, and those of 18 and 20 the IGDS section’s earlier labels, to confirm. `invoiceNow` (only with a GST registration number): the InvoiceNow rule to tell the owner (Pacioli doesn’t send invoice data). `note`: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (GST_F5_NOT_SINGAPORE); a period starting before 2024-01-01 (GST_F5_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
   input: gstF5Input,
   run: (ctx, args: GstF5Args) => gstF5ReturnOf(ctx, args),
 };
