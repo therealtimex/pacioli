@@ -12,9 +12,10 @@
  * - #120 SG6b-1: a GST-registered Singapore company's receipt (its model's
  *   `sg`, sgReceipt.ts) labels its tax ID "UEN: …" in every language and
  *   adds the GST registration number under it, marks each line of a mixed
- *   sale (small, in black, after "qty × price"), names the GST row by rate (with its base on a mixed
- *   sale), and says "Price Payable includes GST" under the total when the
- *   model says so. Every other receipt is drawn as before.
+ *   sale (small, in black, after "qty × price"), names the GST row by rate
+ *   (with its base on a mixed sale), and says "Price Payable includes GST"
+ *   under the total when the model says so. Every other receipt is drawn as
+ *   before.
  * - The core's default unit ("Unit") prints in the receipt's language, as
  *   the screen shows it (`till.unit.Unit`); other units as stored.
  *
