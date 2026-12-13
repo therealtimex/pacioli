@@ -617,8 +617,8 @@ test('a discount saved before SG4b: the rows placed, the stored figures, GST_BEF
   // return follows its invoice), so it reverses no more GST than charged.
   t.deepEqual(
     notAddress(c.r),
-    ['SG_CREDIT_NOTE_NO_REASON'],
-    'S4-5: all of it returned: no GST_BEFORE_DISCOUNT, only the reason'
+    [],
+    'S4-5: all of it returned (its reason stated, task rsn): no GST_BEFORE_DISCOUNT'
   );
   names.oldWayDiscount = before.name!;
   t.end();
@@ -637,7 +637,7 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
     ModelNameEnum.SalesInvoice,
     two.name!
   )) as Invoice;
-  const part = (await original.getReturnDoc()) as Invoice;
+  const part = withReturnReason(await original.getReturnDoc()) as Invoice;
   await part.set('date', parseCalendarDate('2026-06-17'));
   await (part.items as Doc[])[0].set('quantity', -1);
   await part.runFormulas();
@@ -646,10 +646,7 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
   const p = await printed(part.name!);
   t.deepEqual(
     [notAddress(p.r), p.m.sgTaxInvoice.discount?.applies],
-    [
-      ['SG_CREDIT_NOTE_NO_REASON', 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'],
-      'beforeGst',
-    ],
+    [['SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'], 'beforeGst'],
     'a partial return (half the quantity): the lack stays'
   );
   t.equal(
@@ -692,7 +689,7 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
       moneyToString(three.grandTotal),
     ],
     [
-      ['SG_CREDIT_NOTE_NO_REASON'],
+      [],
       `-${moneyToString(three.grandTotal)}`,
       moneyToString(three.grandTotal),
     ],
@@ -920,7 +917,7 @@ test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", its reaso
   t.ok(codes(old).includes('SG_CREDIT_NOTE_NO_REASON'), 'NO_REASON');
   t.equal(
     old.warnings.find((w: Any) => w.code === 'SG_CREDIT_NOTE_NO_REASON').text,
-    "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it."
+    "IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it."
   );
   t.deepEqual(
     r.warnings

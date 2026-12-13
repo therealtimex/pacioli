@@ -301,7 +301,7 @@ const ADDRESS_TEXTS = {
 };
 
 const NO_REASON =
-  "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it.";
+  "IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.";
 /**
  * SG4b allows a credit note returning all of an invoice saved before it:
  * the credit note reverses that invoice's GST.

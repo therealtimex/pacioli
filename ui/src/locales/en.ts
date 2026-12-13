@@ -3635,7 +3635,7 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'A GST code on lines {lines}: give each one before the invoice is posted.',
     'print.sgLacks.reason':
-      'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+      'The reason for the credit. This credit note was saved before Pacioli asked for one, so state it on the credit note before you send it.',
     'print.sgLacks.gstBeforeDiscount':
       'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
     // A credit note: the invoice it credits was saved before the check.

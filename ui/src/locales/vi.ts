@@ -3585,7 +3585,7 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'Mã GST ở dòng {lines}: hãy gán mã trước khi ghi sổ hóa đơn.',
     'print.sgLacks.reason':
-      'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+      'Lý do điều chỉnh giảm. Hóa đơn điều chỉnh giảm này được lưu trước khi Pacioli yêu cầu lý do, nên hãy ghi rõ lý do trên hóa đơn trước khi gửi.',
     'print.sgLacks.gstBeforeDiscount':
       'GST tính trên giá sau chiết khấu. Hóa đơn này được lưu trước khi Pacioli kiểm tra điều này, và GST đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
     // A credit note: the invoice it credits was saved before the check.

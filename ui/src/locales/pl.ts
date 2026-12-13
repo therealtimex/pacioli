@@ -3760,7 +3760,7 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
     'print.sgLacks.reason':
-      'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+      'Przyczyny korekty. Ta faktura korygująca została zapisana, zanim Pacioli zaczął o nią pytać, więc podaj ją na fakturze przed wysłaniem.',
     'print.sgLacks.gstBeforeDiscount':
       'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
     // A credit note: the invoice it credits was saved before the check.
