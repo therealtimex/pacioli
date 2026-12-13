@@ -81,6 +81,7 @@ import {
 import { canPrint, fontMissing, isPdf, pdfBytes } from '../src/lib/print';
 import type { PrintResult } from '../src/lib/print';
 import {
+  attachNote,
   attachedBy,
   dispositionName,
   fileChanged,
@@ -7477,6 +7478,32 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     null,
     'no record for another file'
   );
+  // G3 S10d: the page says who attached it and why, not the tool's name.
+  t.deepEqual(
+    [
+      attachNote('attach_source by agent-1: the supplier PDF'),
+      attachNote('attach_source by books agent: a: b'),
+      attachNote('first version'),
+      attachNote(null),
+      attachNote('attach_source by : nothing'),
+    ],
+    [
+      { who: 'agent-1', reason: 'the supplier PDF' },
+      { who: 'books agent', reason: 'a: b' },
+      null,
+      null,
+      null,
+    ],
+    'a "<tool> by <who>: <reason>" note gives who and why; any other note is shown as it is'
+  );
+  t.equal(
+    translate('en', 'sources.attachedAtBy', {
+      ...attachNote('attach_source by agent-1: the supplier PDF')!,
+      at: '2026-12-11 16:20',
+    }),
+    'Attached 2026-12-11 16:20 by agent-1: the supplier PDF',
+    'the line names who and why, no tool'
+  );
   t.deepEqual(
     [
       signedSources({ items: [], sourceFiles: [f] }),
@@ -12490,12 +12517,12 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     ],
     [
       [],
-      `${translate('en', 'till.return.notFound', {
+      translate('en', 'till.return.notFound', {
         invoice: 'SINV-9',
-      })} (NOT_FOUND)`,
-      `${translate('en', 'till.return.notFound', {
+      }),
+      translate('en', 'till.return.notFound', {
         invoice: 'SINV-9',
-      })} (NOT_FOUND)`,
+      }),
       null,
       null,
       [...till.RETURN_SOURCE_FIELDS].sort(),
@@ -30275,9 +30302,9 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       [
         true,
         nonTill,
-        `${translate('en', 'till.return.notFound', {
+        translate('en', 'till.return.notFound', {
           invoice: String(nonTill),
-        })} (NOT_FOUND)`,
+        }),
       ],
       `cashier A asks to take back ${nonTill}, a posted sale not made at the till: the return form says no till sale of that number, in words (the approver’s lookup finds it)`
     );

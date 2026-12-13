@@ -84,6 +84,23 @@ export default defineEntry({
       render: card({ setApprovalSettings: SAVED }, { act: SAVE }),
     },
     {
+      id: 'refused-not-association',
+      kind: 'other',
+      label:
+        'Refused: this company isn’t an association (in words, not the server’s code)',
+      render: card(
+        {
+          setApprovalSettings: refused(
+            422,
+            'BUSINESS_RULE_VIOLATION',
+            "The kind of association is for a homeowners' or condo association's books; this company isn't one (Settings, Type of organization).",
+            { reason: 'NOT_AN_ASSOCIATION', field: 'associationKind' }
+          ),
+        },
+        { act: SAVE }
+      ),
+    },
+    {
       id: 'refused',
       kind: 'other',
       label: 'Refused: a viewer key (the server’s words)',

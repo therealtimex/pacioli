@@ -3590,6 +3590,8 @@ export default language({
       'Tệp nhận được không khớp mã băm, nên không hiển thị.',
     'sources.attached': 'Đính kèm: {note}',
     'sources.attachedAt': 'Đính kèm lúc {at}: {note}',
+    'sources.attachedBy': 'Đính kèm bởi {who}: {reason}',
+    'sources.attachedAtBy': 'Đính kèm lúc {at} bởi {who}: {reason}',
     'sources.removed': 'Tệp đã gỡ: {count}',
     'sources.size.b': 'byte',
     'sources.size.kb': 'KB',
@@ -4501,11 +4503,11 @@ export default language({
     'disabled.titlePending':
       'Chưa thể phê duyệt: có tài khoản đã ngừng sử dụng',
     'disabled.whatSingle':
-      'Nội dung đã duyệt không thay đổi, nên phê duyệt vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản (set_account_disabled) rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó phê duyệt hết hiệu lực.',
+      'Nội dung đã duyệt không thay đổi, nên phê duyệt vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó phê duyệt hết hiệu lực.',
     'disabled.whatBatch':
-      'Nội dung đã duyệt không thay đổi, nên phê duyệt lô vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản (set_account_disabled) rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
+      'Nội dung đã duyệt không thay đổi, nên phê duyệt lô vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
     'disabled.whatPending':
-      'Không thể phê duyệt khi tài khoản đang ngừng sử dụng. Hãy đề nghị agent mở lại tài khoản (set_account_disabled), hoặc sửa chứng từ nháp.',
+      'Không thể phê duyệt khi tài khoản đang ngừng sử dụng. Hãy đề nghị agent mở lại tài khoản, hoặc sửa chứng từ nháp.',
     'block.postsToDisabled': 'có chứng từ ghi vào tài khoản đã ngừng sử dụng',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Sổ GST',
@@ -5702,6 +5704,8 @@ export default language({
     'settings.association.confirmKind': 'Ô đánh dấu “{old}” của mỗi căn khi đó sẽ có nghĩa là “{new}”. Hãy xem lại các căn sau khi đổi.',
     'settings.association.save': 'Lưu loại hiệp hội',
     'settings.association.done': 'Loại hiệp hội nay là {label}.',
+    'settings.association.refusedNotAssociation':
+      'Loại hiệp hội chỉ dành cho sổ sách của hiệp hội chủ nhà hoặc chung cư; công ty này không phải (Cài đặt, Loại hình tổ chức).',
     'pl.class.withoutDonorRestrictions': 'Không có hạn chế của nhà tài trợ',
     'pl.class.withDonorRestrictions': 'Có hạn chế của nhà tài trợ',
     'pl.groupedNote.netAssetClass':

@@ -3635,6 +3635,8 @@ export default language({
       'The file received does not match its hash, so it is not shown.',
     'sources.attached': 'Attached: {note}',
     'sources.attachedAt': 'Attached {at}: {note}',
+    'sources.attachedBy': 'Attached by {who}: {reason}',
+    'sources.attachedAtBy': 'Attached {at} by {who}: {reason}',
     'sources.removed': 'Files removed: {count}',
     'sources.size.b': 'bytes',
     'sources.size.kb': 'KB',
@@ -4562,11 +4564,11 @@ export default language({
     'disabled.item': '{document} posts to {accounts}, now disabled.',
     'disabled.titlePending': 'It can’t be approved: an account is disabled',
     'disabled.whatSingle':
-      'Nothing approved has changed, so the approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the approval then lapses.',
+      'Nothing approved has changed, so the approval still holds. Ask the agent to enable the account again, then post. Or ask it to discard the draft: the approval then lapses.',
     'disabled.whatBatch':
-      'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
+      'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again, then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
     'disabled.whatPending':
-      'Approving is refused while the account is disabled. Ask the agent to enable it again (set_account_disabled), or to change the draft.',
+      'Approving is refused while the account is disabled. Ask the agent to enable it again, or to change the draft.',
     'block.postsToDisabled': 'a document posts to a disabled account',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'GST register',
@@ -5791,6 +5793,8 @@ export default language({
     'settings.association.confirmKind': 'Each unit’s tick for “{old}” will then mean “{new}”. Review the units after the change.',
     'settings.association.save': 'Save the kind',
     'settings.association.done': 'The kind of association is now {label}.',
+    'settings.association.refusedNotAssociation':
+      'The kind of association is for a homeowners’ or condo association’s books; this company isn’t one (Settings, Type of organization).',
     'pl.class.withoutDonorRestrictions': 'Without donor restrictions',
     'pl.class.withDonorRestrictions': 'With donor restrictions',
     'pl.groupedNote.netAssetClass':

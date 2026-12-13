@@ -5,7 +5,7 @@ import { as, SIGNED_IN } from '../as';
 import { LONG_WORD } from '../demo';
 import { num, when } from '../../src/lib/format';
 import { t } from '../../src/lib/session';
-import { sizeParts } from '../../src/lib/sources';
+import { attachNote, sizeParts } from '../../src/lib/sources';
 import type { SourceFile } from '../../src/lib/sources';
 import {
   ATTACHED_AT,
@@ -27,8 +27,8 @@ const card =
         h(SourceFileCard, {
           file,
           size: `${num(p.value)} ${t(p.unit)}`,
-          who: t('sources.attachedAt', {
-            note: ATTACHED_NOTE,
+          who: t('sources.attachedAtBy', {
+            ...attachNote(ATTACHED_NOTE)!,
             at: when(ATTACHED_AT),
           }),
           busy: false,
