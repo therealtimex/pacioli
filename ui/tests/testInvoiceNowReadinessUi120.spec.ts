@@ -2007,6 +2007,61 @@ test('issue 120 sweep-3a2 fix-up (the verifier’s S4-1): a customer row whose c
   t.end();
 });
 
+test('issue 120 sweep-3a2 fix-up (the lead): a customer row with two credit notes asks the accountant about these notes; a row with one, about this note; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted(), {
+        isReturn: true,
+      }),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const seen: string[][][] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      seen.push(
+        of(group(p, 'customer').block, 'invoice-now-row').map((r) =>
+          of(r, 'invoice-now-note').map(flat)
+        )
+      );
+    } finally {
+      p.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => [
+      [words(lang)['gstF5.invoiceNowData.customer.notes']],
+      [words(lang)['gstF5.invoiceNowData.correction.note']],
+    ]),
+    'two credit notes on a row: these notes; one: this note'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => words(lang)['gstF5.invoiceNowData.customer.notes']),
+    [
+      'Ask your accountant how to correct these notes.',
+      'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
+      'Zapytaj księgowego, jak skorygować te dokumenty korygujące.',
+    ],
+    'the words as given'
+  );
+  t.end();
+});
+
 test('issue 120 InvoiceNow: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();

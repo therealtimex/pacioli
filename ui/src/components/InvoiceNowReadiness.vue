@@ -122,14 +122,16 @@ const noteLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
 /**
  * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer", one row per
  * customer, in the order of its first sale: its sales by date, each reason
- * once, and the accountant's line when one is a credit note.
+ * once, and the accountant's line when one is a credit note (for this
+ * note, or these notes when there are two or more: the sweep-3a2 fix-up).
  */
 interface CustomerRow {
   key: string;
   party: string | null;
   docs: GstF5InvoiceNowDocument[];
   reasons: string[];
-  note: boolean;
+  /** Its credit notes, for the accountant's line. */
+  notes: number;
 }
 const customerRows = computed<CustomerRow[]>(() => {
   const rows = new Map<string, CustomerRow>();
@@ -140,14 +142,14 @@ const customerRows = computed<CustomerRow[]>(() => {
       party: d.party,
       docs: [],
       reasons: [],
-      note: false,
+      notes: 0,
     };
     row.docs.push(d);
     for (const l of d.lacks) {
       const words = lackWords(l, d.side);
       if (!row.reasons.includes(words)) row.reasons.push(words);
     }
-    row.note = row.note || noteLine('customer', d);
+    if (noteLine('customer', d)) row.notes++;
     rows.set(key, row);
   }
   return [...rows.values()];
@@ -329,11 +331,17 @@ const notChecked = computed(() => {
                 {{ w }}
               </p>
               <p
-                v-if="r.note"
+                v-if="r.notes"
                 class="text-text-muted"
                 data-test="invoice-now-note"
               >
-                {{ t('gstF5.invoiceNowData.correction.note') }}
+                {{
+                  t(
+                    r.notes > 1
+                      ? 'gstF5.invoiceNowData.customer.notes'
+                      : 'gstF5.invoiceNowData.correction.note'
+                  )
+                }}
               </p>
             </li>
           </template>

@@ -1773,6 +1773,8 @@ export default language({
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
+    'gstF5.invoiceNowData.customer.notes':
+      'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
     'gstF5.invoiceNowData.customer.way':
       'Nếu khách hàng là doanh nghiệp, hãy điều chỉnh từng hóa đơn như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayViewer':
