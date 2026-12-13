@@ -38,7 +38,7 @@ const typeName = (
   <ul class="space-y-0.5 text-sm" data-test="settles">
     <li
       v-if="view.partyOnce"
-      class="text-text-muted break-words"
+      class="text-text-muted wrap-anywhere"
       data-test="settles-party-once"
     >
       {{ t('settles.party', { party: view.partyOnce }) }}
@@ -46,7 +46,7 @@ const typeName = (
     <li
       v-for="(s, i) in view.rows"
       :key="`${s.invoice.schemaName} ${s.invoice.name} ${i}`"
-      class="flex flex-wrap gap-x-2 break-words"
+      class="flex flex-wrap gap-x-2 wrap-anywhere"
       data-test="settles-line"
     >
       <span class="text-text-muted">{{ t('settles.label') }}</span>
@@ -55,14 +55,17 @@ const typeName = (
           name: 'document',
           params: { schemaName: s.invoice.schemaName, name: s.invoice.name },
         }"
-        class="link font-medium"
+        class="link font-medium wrap-anywhere"
         data-test="settles-invoice"
         >{{ typeName(s.invoice.schemaName) }}
         <span class="id">{{ s.invoice.name }}</span></router-link
       >
-      <span v-if="s.party && s.showParty" data-test="settles-party">{{
-        s.party
-      }}</span>
+      <span
+        v-if="s.party && s.showParty"
+        class="wrap-anywhere"
+        data-test="settles-party"
+        >{{ s.party }}</span
+      >
       <span class="num whitespace-nowrap font-medium" data-test="settles-amount"
         >· {{ amt(s.amount) }}</span
       >

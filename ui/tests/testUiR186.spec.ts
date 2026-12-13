@@ -7,6 +7,7 @@ import { amt } from '../src/lib/format';
 import { translate } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import {
+  associationKindRefusal,
   FUND_ROW_KEYS,
   FUND_TOTAL_COLUMN,
   fundsOf,
@@ -831,6 +832,40 @@ test('ui r186 3d: unit refusals: each reason to its field; another error as it c
     r(new Error('boom'), 'add', { unit: 'U' }),
     null,
     'another error: as it comes'
+  );
+  t.end();
+});
+
+test('g3 S10d: the Association card says "not an association" in the reader’s words, not the server’s code; another error as the app shows it', (t) => {
+  const notOne = new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'x', {
+    reason: 'NOT_AN_ASSOCIATION',
+    field: 'associationKind',
+  });
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) =>
+      associationKindRefusal(notOne, T(l))
+    ),
+    (['en', 'vi', 'pl'] as const).map((l) =>
+      translate(l, 'settings.association.refusedNotAssociation')
+    ),
+    'in each language, its own words'
+  );
+  t.ok(
+    !/BUSINESS_RULE_VIOLATION|NOT_AN_ASSOCIATION/.test(
+      associationKindRefusal(notOne, T('en')) ?? ''
+    ),
+    'no code in what the owner reads'
+  );
+  t.deepEqual(
+    [
+      associationKindRefusal(
+        new ApiError(403, 'FORBIDDEN', 'Only the owner.'),
+        T('en')
+      ),
+      associationKindRefusal(new Error('boom'), T('en')),
+    ],
+    [null, null],
+    'another refusal or error: null, so the card shows it as the app does'
   );
   t.end();
 });

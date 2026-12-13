@@ -9,6 +9,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import type { AssociationKind, AssociationSettings } from '../lib/api';
+import { associationKindRefusal } from '../lib/association';
 import { ownerAct } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { session, t } from '../lib/session';
@@ -74,7 +75,7 @@ async function save() {
     emit('saved');
     await focusAfter('[data-test="association-done"]');
   } catch (err) {
-    refused.value = handleError(err);
+    refused.value = associationKindRefusal(err, t) ?? handleError(err);
     await focusAfter('[data-test="association-refused"]');
   } finally {
     saving.value = false;

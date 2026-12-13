@@ -176,6 +176,7 @@ function load() {
           :state="block"
           :rows="6"
           :error="t('inbox.loadError')"
+          retry-focus="block"
           @retry="load"
         >
           <template #empty>{{

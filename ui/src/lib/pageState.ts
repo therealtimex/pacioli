@@ -9,9 +9,10 @@
  *   is no failure to try again: StateBlock's empty state says so in the
  *   reader's language (`page.notFound`); the back link is the way out.
  * - After Try again loads the page, focus goes to its title (the h1), so a
- *   keyboard user isn't left at the top of the document.
+ *   keyboard user isn't left at the top of the document: StateBlock does it
+ *   for every page (G3, ga1 follow-up 3), so the page's `@retry` is its
+ *   load.
  */
-import { focusAfter } from './focusHeading';
 
 /** The code `handleError` puts in front of a server's message. */
 const CODE = /^[A-Z][A-Z0-9_]*:\s*/;
@@ -30,13 +31,4 @@ export function recordState(
   if (has) return 'ready';
   if (!error) return 'loading';
   return isNotFound(error) ? 'empty' : 'error';
-}
-
-/** Try again: read again, then focus the page's title if it loaded. */
-export async function retryThenFocus(
-  load: () => Promise<unknown>,
-  loaded: () => boolean
-): Promise<void> {
-  await load();
-  if (loaded() && typeof document !== 'undefined') void focusAfter('main h1');
 }

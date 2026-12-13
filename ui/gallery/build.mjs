@@ -9,6 +9,12 @@
  * and the gallery's Tailwind (the app's, plus the gallery's files). Assets
  * are relative (base './'), so the files work from any folder or path.
  * No token, no company data but the sample company, nothing per machine.
+ *
+ * G3 S10c: the one difference from the app's build is swaps.json. Each
+ * module it names (relative to ui/) is replaced, for this build only, by
+ * the gallery's stand-in: useApi by sampleApi.ts, which answers from each
+ * entry's sample data, so a component that calls the server draws here as
+ * it is. The app's build and its config never read swaps.json.
  */
 import autoprefixer from 'autoprefixer';
 import fs from 'node:fs';
@@ -20,6 +26,25 @@ import app from '../vite.config.mjs';
 
 process.env.BROWSERSLIST_IGNORE_OLD_DATA = '1';
 const galleryDir = path.dirname(fileURLToPath(import.meta.url));
+const uiDir = path.dirname(galleryDir);
+const swaps = Object.fromEntries(
+  Object.entries(
+    JSON.parse(fs.readFileSync(path.join(galleryDir, 'swaps.json'), 'utf8'))
+  ).map(([from, to]) => [path.join(uiDir, from), path.join(uiDir, to)])
+);
+/** Resolves each swapped module to its stand-in, wherever it's imported. */
+const swap = {
+  name: 'pacioli-gallery-swaps',
+  enforce: 'pre',
+  async resolveId(source, importer, options) {
+    if (!importer) return null;
+    const r = await this.resolve(source, importer, {
+      ...options,
+      skipSelf: true,
+    });
+    return r && swaps[r.id] ? swaps[r.id] : null;
+  },
+};
 const i = process.argv.indexOf('--out');
 const custom = i !== -1 ? process.argv[i + 1] : undefined;
 if (i !== -1 && !custom) {
@@ -36,6 +61,7 @@ await build({
   ...app,
   root: galleryDir,
   base: './',
+  plugins: [swap, ...app.plugins],
   logLevel: process.argv.includes('--quiet') ? 'warn' : 'info',
   css: {
     postcss: {

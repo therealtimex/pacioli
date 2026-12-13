@@ -3871,6 +3871,8 @@ export default language({
       'Otrzymany plik nie zgadza się ze skrótem, więc nie jest pokazany.',
     'sources.attached': 'Dołączono: {note}',
     'sources.attachedAt': 'Dołączono {at}: {note}',
+    'sources.attachedBy': 'Dołączono przez {who}: {reason}',
+    'sources.attachedAtBy': 'Dołączono {at} przez {who}: {reason}',
     'sources.removed': 'Usunięte pliki: {count}',
     'sources.size.b': 'bajtów',
     'sources.size.kb': 'KB',
@@ -4861,11 +4863,11 @@ export default language({
     'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',
     'disabled.titlePending': 'Nie można zatwierdzić: konto jest wyłączone',
     'disabled.whatSingle':
-      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie nadal obowiązuje. Poproś agenta o ponowne włączenie konta (set_account_disabled), a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: zatwierdzenie wtedy wygasa.',
+      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie nadal obowiązuje. Poproś agenta o ponowne włączenie konta, a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: zatwierdzenie wtedy wygasa.',
     'disabled.whatBatch':
-      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta (set_account_disabled), a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
+      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta, a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
     'disabled.whatPending':
-      'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta (set_account_disabled) albo o zmianę wersji roboczej.',
+      'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta albo o zmianę wersji roboczej.',
     'block.postsToDisabled': 'dokument księguje na wyłączone konto',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Rejestr GST',
@@ -6146,6 +6148,8 @@ export default language({
     'settings.association.confirmKind': 'Zaznaczenie „{old}” przy każdym lokalu będzie wtedy oznaczać „{new}”. Po zmianie przejrzyj lokale.',
     'settings.association.save': 'Zapisz rodzaj',
     'settings.association.done': 'Rodzaj stowarzyszenia to teraz: {label}.',
+    'settings.association.refusedNotAssociation':
+      'Ta firma nie jest ustawiona jako wspólnota ani stowarzyszenie właścicieli, więc nie ma rodzaju stowarzyszenia. Jej rodzaj jest w Ustawieniach, Rodzaj organizacji.',
     'pl.class.withoutDonorRestrictions': 'Bez ograniczeń darczyńców',
     'pl.class.withDonorRestrictions': 'Z ograniczeniami darczyńców',
     'pl.groupedNote.netAssetClass':

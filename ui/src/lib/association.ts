@@ -422,6 +422,19 @@ export interface UnitRefusal {
 }
 
 /**
+ * The association card's refusal in the session's words (G3 S10d): this
+ * company isn't an association. null for another error, which the card
+ * shows as the app does (handleError).
+ */
+export function associationKindRefusal(err: unknown, t: T): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const d = (err.details ?? {}) as Record<string, unknown>;
+  return d.reason === 'NOT_AN_ASSOCIATION'
+    ? t('settings.association.refusedNotAssociation')
+    : null;
+}
+
+/**
  * The owner's two forms' refusals in the session's words, at their field;
  * null for another error (shown as it comes). `form` is the add form or
  * the change-of-owner form; `asked` what was sent.

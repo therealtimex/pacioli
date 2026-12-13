@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Card from './ui/Card.vue';
+import Icon from './ui/Icon.vue';
 /**
  * Bank accounts: the ledger balance, the latest statement's closing balance
  * next to the books on that date, and the difference as the API states it
@@ -22,7 +23,7 @@ const difference = (a: BankAccountView) =>
 
 <template>
   <div>
-    <Card as="div" class="hidden md:block overflow-x-auto box-hug">
+    <Card as="div" class="bank-wide overflow-x-auto box-hug">
       <table class="tbl" data-test="bank-accounts">
         <thead>
           <tr>
@@ -40,7 +41,10 @@ const difference = (a: BankAccountView) =>
             :data-account="a.account"
           >
             <td>
-              <button class="link text-left" @click="emit('pick', a.account)">
+              <button
+                class="link text-left wrap-anywhere"
+                @click="emit('pick', a.account)"
+              >
                 {{ a.account }}
               </button>
               <span v-if="fx(a)" class="ml-1 text-xs text-text-muted">{{
@@ -75,13 +79,13 @@ const difference = (a: BankAccountView) =>
                 class="font-semibold text-status-danger-fg"
                 data-test="bank-differs"
               >
-                ⚠
+                <Icon name="warning-circle" />
                 {{ t('bank.differs', { difference: difference(a) }) }}
               </span>
               <span
                 v-else-if="bankState(a) === 'matches'"
                 class="text-status-success-fg"
-                >✓ {{ t('bank.matches') }}</span
+                ><Icon name="check-circle" /> {{ t('bank.matches') }}</span
               >
               <span
                 v-else-if="bankState(a) === 'noBalances'"
@@ -105,7 +109,7 @@ const difference = (a: BankAccountView) =>
       </table>
     </Card>
 
-    <ul class="md:hidden space-y-2" data-test="bank-cards">
+    <ul class="bank-narrow space-y-2" data-test="bank-cards">
       <Card
         v-for="a in accounts"
         :key="a.account"
@@ -114,7 +118,7 @@ const difference = (a: BankAccountView) =>
         :class="a.account === selected ? 'border-accent' : ''"
       >
         <button
-          class="link text-left font-medium"
+          class="link text-left font-medium wrap-anywhere"
           @click="emit('pick', a.account)"
         >
           {{ a.account }}
@@ -124,14 +128,14 @@ const difference = (a: BankAccountView) =>
           class="font-semibold text-status-danger-fg"
           data-test="bank-differs-card"
         >
-          ⚠
+          <Icon name="warning-circle" />
           {{ t('bank.differs', { difference: difference(a) }) }}
         </p>
         <p
           v-else-if="bankState(a) === 'matches'"
           class="text-status-success-fg"
         >
-          ✓ {{ t('bank.matches') }}
+          <Icon name="check-circle" /> {{ t('bank.matches') }}
         </p>
         <p
           v-else-if="bankState(a) === 'noBalances'"
@@ -163,3 +167,20 @@ const difference = (a: BankAccountView) =>
     </ul>
   </div>
 </template>
+
+<style>
+/* A table from 768 px of the page's content, one card per account below
+   (G3 S10d: by the content's width, not the window's; docs/design.md,
+   Widths). */
+.bank-narrow {
+  display: none;
+}
+@container content (max-width: 767px) {
+  .bank-wide {
+    display: none;
+  }
+  .bank-narrow {
+    display: block;
+  }
+}
+</style>

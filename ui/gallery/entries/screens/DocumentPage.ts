@@ -2,7 +2,6 @@ import { h } from 'vue';
 import DocumentPage from '../../screens/DocumentPage.vue';
 import { SIGNED_IN } from '../../as';
 import type { SampleSession } from '../../as';
-import { VN_PARTIES } from '../../sample/company';
 import {
   LONG_INVOICE,
   LONG_PAYMENT,
@@ -17,10 +16,27 @@ import {
   VN_REQUEST_DECIDED,
 } from '../../sample/documentPage';
 import type { SampleSnapshot } from '../../sample/documentPage';
+import { answered, views } from '../../sampleApi';
 import { inShell } from '../../screenShell';
 import { defineEntry } from '../../types';
 
 type State = 'ready' | 'loading' | 'error';
+
+/** The print view's answer: a small sample PDF (G3 S10c). */
+const printed = (name: string) => {
+  const pdf = '%PDF-1.4\n% sample\n%%EOF\n';
+  return {
+    print: {
+      fileName: `${name}.pdf`,
+      contentType: 'application/pdf',
+      bytes: pdf.length,
+      pages: 1,
+      sha256: '',
+      watermark: null,
+      pdfBase64: btoa(pdf),
+    },
+  };
+};
 
 /** The invoice's page, on its own address (the menu opens Sales). */
 const invoice = (
@@ -34,14 +50,22 @@ const invoice = (
       pageWidth: '72',
     },
     () =>
-      h(DocumentPage, {
-        kind: 'invoice',
-        snapshot,
-        settlements: VN_INVOICE_PAID,
-        entries: VN_INVOICE_ENTRIES,
-        history: VN_INVOICE_HISTORY,
-        state: o.state ?? 'ready',
-      })
+      answered(
+        {
+          view: views({
+            [`print/SalesInvoice/${snapshot.name}`]: printed(snapshot.name),
+          }),
+        },
+        () =>
+          h(DocumentPage, {
+            kind: 'invoice',
+            snapshot,
+            settlements: VN_INVOICE_PAID,
+            entries: VN_INVOICE_ENTRIES,
+            history: VN_INVOICE_HISTORY,
+            state: o.state ?? 'ready',
+          })
+      )
   );
 };
 
@@ -61,18 +85,21 @@ const approval = (
       pageWidth: '72',
     },
     () =>
-      h(DocumentPage, {
-        kind: o.decided ? 'decided' : 'approval',
-        snapshot: o.long ? LONG_PAYMENT : VN_PAYMENT,
-        request: o.decided
-          ? VN_REQUEST_DECIDED
-          : o.long
-          ? LONG_REQUEST
-          : VN_REQUEST,
-        history: o.decided ? VN_PAYMENT_HISTORY : null,
-        decider: VN_PARTIES.owner,
-        state: o.state ?? 'ready',
-      })
+      answered({ decide: { replayed: false } }, () =>
+        h(DocumentPage, {
+          kind: o.decided ? 'decided' : 'approval',
+          snapshot: o.long ? LONG_PAYMENT : VN_PAYMENT,
+          request: o.decided
+            ? VN_REQUEST_DECIDED
+            : o.long
+            ? LONG_REQUEST
+            : VN_REQUEST,
+          history: o.decided ? VN_PAYMENT_HISTORY : null,
+          decidedRequest: VN_REQUEST_DECIDED,
+          decidedHistory: VN_PAYMENT_HISTORY,
+          state: o.state ?? 'ready',
+        })
+      )
   );
 
 export default defineEntry({
@@ -81,7 +108,7 @@ export default defineEntry({
   group: 'Screens',
   source: 'screens/DocumentPage.vue',
   about:
-    'The Document template (G3 S9; docs/design.md, Page templates): one document’s page and one approval’s, from the real parts. PageHeader (type and number, status, back, Print), StateBlock, and ReviewLayout fit="content": what it says (DocumentContent), its payments and ledger entries in the main column; its History, or the decision, beside it from 960 px of content and after it below. Print and the decision call the server, so they are drawn with Button and Card until G3 S10c. A 72 rem page. Screen text is sample English; the components’ own words follow the language.',
+    'The Document template (G3 S9; docs/design.md, Page templates): one document’s page and one approval’s, from the real parts. PageHeader (type and number, status, back, Print), StateBlock, and ReviewLayout fit="content": what it says (DocumentContent), its payments and ledger entries in the main column; its History, or the decision, beside it from 960 px of content and after it below. Print and the decision are the real PrintButton and DecidePanel (G3 S10c), answered from sample data: Print saves a small sample PDF, and approving with a reason moves the page to approved and posted, with its History. A 72 rem page. Screen text is sample English; the components’ own words follow the language.',
   states: [
     {
       id: 'invoice',
@@ -144,6 +171,6 @@ export default defineEntry({
   ],
   notApplicable: {
     disabled:
-      'Nothing is shown turned off: a viewer gets the page without Print or the decision, and Approve and Reject wait while a decision is sent (DecidePanel’s own entry, with G3 S10c)',
+      'Nothing is shown turned off: a viewer gets the page without Print or the decision, and Approve and Reject wait while a decision is sent (DecidePanel’s own entry)',
   },
 });

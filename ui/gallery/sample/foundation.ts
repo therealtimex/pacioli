@@ -4,10 +4,12 @@
  */
 import type {
   DistributionView,
+  ValuesMonth,
   GrantDetail,
   GrantsView,
   ValuesView,
 } from '../../src/lib/foundation';
+import { PARTIES } from './company';
 
 const month = (asOf: string, value: string | null, extra = {}) => ({
   asOf,
@@ -196,4 +198,80 @@ export const FOUNDATION_GRANT_DETAIL: GrantDetail = {
       state: 'waiting',
     },
   ],
+};
+
+// G3 S10e: the values form's and the figures card's own months and year.
+export const FOUNDATION_CUSTODIAN = '1410 - Investments at cost';
+const FUND = '1420 - Money market fund';
+/** A real account's name can be this long (made up). */
+export const FOUNDATION_LONG_ACCOUNT =
+  '1430 - Endowment investment pool held with the community foundation, restricted to scholarships (sample)';
+
+/** March, as the values view gives it: two accounts held, no value yet. */
+export const FOUNDATION_MARCH = (second = FUND): ValuesMonth => ({
+  asOf: '2026-03-31',
+  valued: false,
+  accounts: [
+    {
+      account: FOUNDATION_CUSTODIAN,
+      held: true,
+      fairValue: null,
+      source: null,
+      recordedBy: null,
+    },
+    {
+      account: second,
+      held: true,
+      fairValue: null,
+      source: null,
+      recordedBy: null,
+    },
+  ],
+  total: null,
+  missing: [FOUNDATION_CUSTODIAN, second],
+  noBalance: [],
+});
+/** February, valued: "Change values" opens it with what's recorded. */
+export const FOUNDATION_FEBRUARY: ValuesMonth = {
+  asOf: '2026-02-28',
+  valued: true,
+  accounts: [
+    {
+      account: FOUNDATION_CUSTODIAN,
+      held: true,
+      fairValue: '415500.00',
+      source: 'Custodian A statement, 2026-02 (sample)',
+      recordedBy: PARTIES.owner,
+    },
+    {
+      account: FUND,
+      held: true,
+      fairValue: '38200.00',
+      source: 'Fund B statement, 2026-02 (sample)',
+      recordedBy: PARTIES.owner,
+    },
+  ],
+  total: '453700.00',
+  missing: [],
+  noBalance: [],
+};
+
+/**
+ * A later year: the carry-in comes from Pacioli's own last year (one line,
+ * no field), other assets recorded, debt for investments still to state.
+ */
+export const FOUNDATION_LATER: DistributionView = {
+  ...FOUNDATION_DISTRIBUTION,
+  debtAccounts: ['2710 - Margin loan (sample)'],
+  stated: {
+    openingRecordable: false,
+    opening: null,
+    otherAssets: {
+      amount: '12500.00',
+      excess: [],
+      source: 'Preparer’s worksheet, 2026 return (sample)',
+      recordedBy: PARTIES.owner,
+    },
+    acquisitionDebt: null,
+  },
 };

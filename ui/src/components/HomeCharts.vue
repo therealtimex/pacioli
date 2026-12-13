@@ -138,11 +138,7 @@ const cashSeries = computed<ChartSeries[]>(() => {
       :label="t('app.loading')"
       :lines="3"
     />
-    <EmptyState
-      v-if="empty"
-      icon="folder-open"
-      data-test="charts-empty"
-    >
+    <EmptyState v-if="empty" icon="folder-open" data-test="charts-empty">
       {{ t('chart.empty') }}
       <template #description>
         {{ t('chart.emptyNext') }}
@@ -201,7 +197,14 @@ const cashSeries = computed<ChartSeries[]>(() => {
           <summary class="link cursor-pointer text-sm">
             {{ t('chart.figures') }}
           </summary>
-          <div class="overflow-x-auto mt-2">
+          <div
+            class="overflow-x-auto mt-2"
+            role="region"
+            tabindex="0"
+            :aria-label="
+              t('statement.frame', { title: t('chart.incomeExpense') })
+            "
+          >
             <table
               class="tbl tbl-cards"
               role="table"
@@ -241,7 +244,7 @@ const cashSeries = computed<ChartSeries[]>(() => {
         </details>
       </figure>
 
-      <div class="grid gap-6 lg:grid-cols-2">
+      <div class="grid gap-6 home-chart-pair">
         <!-- 2. Net profit by month. -->
         <figure class="space-y-2 min-w-0" data-test="chart-net">
           <figcaption id="chart-net-caption" class="font-medium">
@@ -260,7 +263,14 @@ const cashSeries = computed<ChartSeries[]>(() => {
             <summary class="link cursor-pointer text-sm">
               {{ t('chart.figures') }}
             </summary>
-            <div class="overflow-x-auto mt-2">
+            <div
+              class="overflow-x-auto mt-2"
+              role="region"
+              tabindex="0"
+              :aria-label="
+                t('statement.frame', { title: t('chart.netByMonth') })
+              "
+            >
               <table
                 class="tbl tbl-cards"
                 role="table"
@@ -321,7 +331,14 @@ const cashSeries = computed<ChartSeries[]>(() => {
               <summary class="link cursor-pointer text-sm">
                 {{ t('chart.figures') }}
               </summary>
-              <div class="overflow-x-auto mt-2">
+              <div
+                class="overflow-x-auto mt-2"
+                role="region"
+                tabindex="0"
+                :aria-label="
+                  t('statement.frame', { title: t('chart.cashByMonth') })
+                "
+              >
                 <table
                   class="tbl tbl-cards"
                   role="table"
@@ -386,6 +403,14 @@ const cashSeries = computed<ChartSeries[]>(() => {
 </template>
 
 <style>
+/* Net profit and cash side by side from 960 px of the page's content, not
+   of the window (G3 S10d; docs/design.md, Widths): at 1024 px with the
+   sidebar open each half was too narrow for the cash table's figures. */
+@container content (min-width: 960px) {
+  .home-chart-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .chart-legend {
   display: flex;
   flex-wrap: wrap;

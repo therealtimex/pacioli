@@ -16,6 +16,22 @@
 
 Pacioli is open-source double-entry accounting for small and medium businesses, built for AI agents to operate. An agent does the day-to-day bookkeeping, such as drafting invoices, recording payments and reconciling, through a small, explicit tool API. A human, or a policy acting for them, approves anything that posts to the ledger. Every write is a draft until it is submitted, repeating a call with the same idempotency key changes nothing, and each change records who made it and why. Pacioli is designed to run locally as a [RealTimeX](https://realtimex.ai) Local App, and your books stay in a SQLite file on your own machine.
 
+## Where Pacioli stops
+
+Pacioli keeps the books of a business. That business can be a company or another organization, or a person or household with a business: a sole proprietor, a freelancer, a Vietnamese household business (hộ kinh doanh) or a landlord who keeps books for their rentals.
+
+- **What it prepares:** your business's figures for your tax return. Examples are the profit or loss for Schedule C in the United States, and a household business's books and revenue in Vietnam.
+- **What it doesn't prepare:** your personal tax return itself. That includes wages from a job, dependants, personal deductions and allowances, investments, and Vietnam's yearly personal income tax finalisation. Your tax preparer or accountant does these, using the business figures from Pacioli.
+- **It never files.** Pacioli sends nothing to a tax authority or a government portal. Every tax figure it gives is a preview until your accountant or tax preparer has checked it.
+
+### Pacioli dừng ở đâu
+
+Pacioli giữ sổ sách cho hoạt động kinh doanh. Đó có thể là một công ty hay tổ chức, hoặc một cá nhân hay hộ gia đình có kinh doanh: chủ doanh nghiệp tư nhân một người, người làm tự do, hộ kinh doanh, hoặc người cho thuê nhà có ghi sổ cho việc cho thuê.
+
+- **Pacioli chuẩn bị:** số liệu kinh doanh để bạn kê khai thuế. Ví dụ: lãi hoặc lỗ cho Schedule C ở Hoa Kỳ, sổ sách và doanh thu của hộ kinh doanh ở Việt Nam.
+- **Pacioli không chuẩn bị:** tờ khai thuế cá nhân của bạn. Gồm tiền lương, tiền công từ nơi làm việc, người phụ thuộc, các khoản giảm trừ cá nhân, đầu tư, và quyết toán thuế thu nhập cá nhân hằng năm. Kế toán hoặc người làm thuế của bạn làm những việc này, dựa trên số liệu kinh doanh từ Pacioli.
+- **Pacioli không bao giờ nộp tờ khai.** Pacioli không gửi gì đến cơ quan thuế hay cổng thông tin của nhà nước. Mọi số liệu thuế Pacioli đưa ra chỉ là bản xem trước, cho đến khi kế toán hoặc người làm thuế của bạn kiểm tra.
+
 ## Status
 
 **Preview, v0.4.18.** Not ready for official books yet: run it beside them (`docs/runbook-parallel-books.md`). [`CHANGELOG.md`](CHANGELOG.md) lists what is in this release and its known limits. To try it, follow [`docs/getting-started.md`](docs/getting-started.md) (about ten minutes). What works today:
