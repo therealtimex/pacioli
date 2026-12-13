@@ -20,7 +20,11 @@
  *   the sale isn't stored, plan section 2) and the session's status. A
  *   session's dates are those of its sales and credit notes in the period,
  *   drafts included, since an unposted session's drafts are what a day
- *   waits on.
+ *   waits on; `allDates` those of all its documents, read from the same
+ *   query whatever their date, so the cross-check skips a session across
+ *   midnight at the period's edge (verifier S3-3).
+ * - Each document's `uncodedTax`: the F5's GST on its parts with no code,
+ *   for the classifier's "if coded" pass (the STI limit).
  * - A session's close totals, for the cross-check: TillSession stores only
  *   its cash counts, so they are read from the signed till section of its
  *   approval batch (batches.ts tillSectionOfBatch), only for a posted
@@ -41,7 +45,7 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { isSingaporeCompany, SG_GST_OUTPUT_ACCOUNT } from 'regional/sg';
 import { getBatch, tillSectionOfBatch } from '../batches';
-import { parseUnits, Units, ZERO } from '../decimal';
+import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { sgIdentifiers } from '../sgIdentifiers';
@@ -202,20 +206,28 @@ export async function aggregateInputs(
     tillRows.map((t) => [String(t.name), str(t.posCustomer)])
   );
 
-  /** An original outside the period: its codes, scanned as the F5 does. */
-  const codesOutside = async (row: SalesRow) => {
+  /**
+   * An original outside the period: its codes, and the GST on its lines
+   * with none, scanned as the F5 does.
+   */
+  const scanOutside = async (row: SalesRow) => {
     const invoice = asPosted(
       (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, row.name)) as Invoice
     );
-    return (
-      await scanLines(
-        invoice,
-        'sales',
-        SG_GST_OUTPUT_ACCOUNT,
-        row.exchangeRate,
-        packTwoSided
-      )
-    ).map((l) => (l.own ? l.template : null));
+    const lines = await scanLines(
+      invoice,
+      'sales',
+      SG_GST_OUTPUT_ACCOUNT,
+      row.exchangeRate,
+      packTwoSided
+    );
+    return {
+      codes: lines.map((l) => (l.own ? l.template : null)),
+      uncodedTax: roundHalfAwayFromZero(
+        lines.filter((l) => !l.own).reduce((a, l) => a + l.gst, ZERO),
+        2
+      ),
+    };
   };
 
   const inputOf = async (
@@ -225,9 +237,14 @@ export async function aggregateInputs(
     const session = row.tillSession ? sessionOf.get(row.tillSession) : null;
     const till = str(session?.till);
     const figure = partsOf.get(row.name);
-    const codes = figure
-      ? figure.parts.map((p) => p.code)
-      : await codesOutside(row);
+    const { codes, uncodedTax } = figure
+      ? {
+          codes: figure.parts.map((p) => p.code),
+          uncodedTax: figure.parts
+            .filter((p) => p.code === null)
+            .reduce((a, p) => a + p.gst, ZERO),
+        }
+      : await scanOutside(row);
     const originalRow =
       row.isReturn && row.returnAgainst && depth === 0
         ? rows.get(row.returnAgainst)
@@ -246,6 +263,7 @@ export async function aggregateInputs(
       baseGrandTotal: row.baseGrandTotal,
       outstandingAmount: row.outstandingAmount,
       codes,
+      uncodedTax,
       original:
         originalRow && originalRow.submitted && !originalRow.cancelled
           ? await inputOf(originalRow, depth + 1)
@@ -263,10 +281,17 @@ export async function aggregateInputs(
     });
   }
 
-  // The sessions holding sales documents of the period, drafts included.
+  // The sessions holding sales documents of the period, drafts included;
+  // and the dates of all their documents, in the period or not (for the
+  // cross-check's single-date test).
   const datesOf = new Map<string, Set<string>>();
+  const allDatesOf = new Map<string, Set<string>>();
   for (const r of rows.values()) {
-    if (!r.tillSession || r.cancelled || r.date < from || r.date > to) continue;
+    if (!r.tillSession || r.cancelled) continue;
+    const all = allDatesOf.get(r.tillSession) ?? new Set<string>();
+    all.add(r.date);
+    allDatesOf.set(r.tillSession, all);
+    if (r.date < from || r.date > to) continue;
     const set = datesOf.get(r.tillSession) ?? new Set<string>();
     set.add(r.date);
     datesOf.set(r.tillSession, set);
@@ -292,6 +317,7 @@ export async function aggregateInputs(
       till: str(s?.till),
       status,
       dates: [...dates].sort(),
+      allDates: [...(allDatesOf.get(name) ?? dates)].sort(),
       totals,
     });
   }

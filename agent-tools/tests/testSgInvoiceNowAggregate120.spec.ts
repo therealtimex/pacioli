@@ -402,12 +402,14 @@ const session = (
   name: string,
   dates: string[],
   status = 'posted',
-  totals: InvoiceNowAggregateSession['totals'] = null
+  totals: InvoiceNowAggregateSession['totals'] = null,
+  allDates = dates
 ): InvoiceNowAggregateSession => ({
   name,
   till: null,
   status,
   dates,
+  allDates,
   totals,
 });
 const agg = (
@@ -566,6 +568,122 @@ test('4b: waiting (an unposted session) and blocked (an uncoded till sale)', (t)
   t.end();
 });
 
+test('4b (verifier S2-1): an uncoded credit note blocks its own date’s returns total, not the sales total', (t) => {
+  const sale = doc({ name: 'S', date: D1 });
+  const ru = note(sale, { name: 'RU', date: D2, codes: ['SR', null] });
+  const out = agg([
+    cls(sale, [sr('100.00')]),
+    cls(ru, [sr('5.00', -1), part(null, '-2.00', '0.00')]),
+  ]);
+  t.deepEqual(brief(out), [
+    'POS-20270401 ready [S] SR@9 100.00/9.00',
+    'POS-R-20270402 blocked [] ',
+  ]);
+  t.deepEqual(out.aggregates[1].blockedBy, ['RU'], 'RU named');
+  t.deepEqual(
+    out.perDocument.map((d) => `${d.name} ${d.kind} ${d.reason}`),
+    ['RU returns UNCODED'],
+    'RU per document, UNCODED'
+  );
+  t.end();
+});
+
+test('4b (verifier S3-1a): a credit note of an uncoded original blocks the returns total it would join', (t) => {
+  const uncoded = doc({ name: 'UO', date: D1, codes: ['SR', null] });
+  const rn = note(uncoded, { name: 'RN', date: D2 });
+  const x = invoiceNowRoute(rn, ALL);
+  t.deepEqual(
+    [x.route, x.reason, x.original],
+    [
+      'document',
+      'ORIGINAL_PER_DOCUMENT',
+      { route: 'document', reason: 'UNCODED' },
+    ],
+    'its route: per document, its original UNCODED'
+  );
+  t.equal(
+    invoiceNowRouteIfCoded(rn, ALL),
+    'pos',
+    'if coded: the original is classified with its uncoded rule skipped too'
+  );
+  const kept = doc({ name: 'K1', date: D2 });
+  const out = agg([
+    cls(uncoded, [sr('100.00'), part(null, '2.00', '0.00')]),
+    cls(rn, [sr('10.00', -1)]),
+    cls(note(doc({ name: 'K0', date: D1 }), { name: 'K2', date: D2 }), [
+      sr('1.00', -1),
+    ]),
+    cls(kept, [sr('20.00')]),
+  ]);
+  t.deepEqual(
+    out.aggregates.map((a) => `${a.number} ${a.status} [${a.blockedBy}]`),
+    [
+      'POS-20270401 blocked [UO]',
+      'POS-20270402 ready []',
+      'POS-R-20270402 blocked [RN]',
+    ],
+    'D2’s POS returns blocked by RN; D2’s sales total ready'
+  );
+  const named = doc({
+    name: 'UN',
+    codes: [null],
+    party: NAMED,
+    baseGrandTotal: U('3000.00'),
+  });
+  t.equal(
+    agg([cls(note(named, { name: 'RX', date: D2 }), [sr('1.00', -1)])])
+      .aggregates.length,
+    0,
+    'a note of an uncoded original that would go per document anyway: nothing blocked'
+  );
+  t.end();
+});
+
+test('4b (verifier S3-1b): the STI limit under "if coded" is the grand total less the uncoded lines’ GST', (t) => {
+  // A S$1,050.00 sale outside the till whose one line is on a 9% template
+  // that isn't an IRAS code; coded ZR it would be S$963.30, within STI.
+  const mis = notTill({
+    name: 'MZ',
+    party: NAMED,
+    codes: [null],
+    baseGrandTotal: U('1050.00'),
+    uncodedTax: U('86.70'),
+  });
+  t.equal(r(mis, ALL), 'document/UNCODED', 'its route: UNCODED');
+  t.equal(invoiceNowRouteIfCoded(mis, ALL), 'sti', 'if coded: within STI');
+  t.equal(
+    invoiceNowRouteIfCoded({ ...mis, uncodedTax: ZERO }, ALL),
+    'document',
+    'without its uncoded GST the grand total is over the limit'
+  );
+  t.equal(
+    invoiceNowRouteIfCoded({ ...mis, baseGrandTotal: U('1200.00') }, ALL),
+    'document',
+    'S$1,200.00 less 86.70 is still over: nothing to hold back'
+  );
+  t.equal(
+    invoiceNowRouteIfCoded(mis, POS),
+    'document',
+    'with STI off: per document'
+  );
+  const s1 = notTill({ name: 'T1', party: NAMED, baseGrandTotal: U('436') });
+  const out = agg([
+    cls(s1, [sr('400.00')]),
+    cls(mis, [part(null, '963.30', '86.70')]),
+  ]);
+  t.deepEqual(
+    out.aggregates.map((a) => `${a.number} ${a.status} [${a.blockedBy}]`),
+    ['STI-20270401 blocked [MZ]'],
+    'the day’s STI total is held back'
+  );
+  t.equal(
+    r(notTill({ baseGrandTotal: U('1050.00'), uncodedTax: U('86.70') }), ALL),
+    'document/OVER_STI_LIMIT',
+    'a coded sale: the limit stays on its grand total'
+  );
+  t.end();
+});
+
 test('4b: numbers and UUIDs: deterministic, different per company', (t) => {
   t.equal(
     uuidV5('www.example.com', '6ba7b810-9dad-11d1-80b4-00c04fd430c8'),
@@ -626,6 +744,19 @@ test('4b: one line per code and rate, in code order', (t) => {
   t.deepEqual(brief(out), [
     'POS-20270401 ready [M1,Z1] SR@9 100.00/9.00; ZR@0 50.00/0.00',
   ]);
+  t.end();
+});
+
+test('4b (verifier S3-5): an out-of-scope line of an in-scope document is flagged with its reason', (t) => {
+  const mixed = doc({ name: 'M2', codes: ['SR', 'OS'] });
+  const out = agg([cls(mixed, [sr('100.00'), part('OS', '30.00', '0.00')])]);
+  t.deepEqual(
+    out.aggregates[0].lines.map(
+      (l) => `${l.code} ${m(l.base)} ${l.outOfScope}`
+    ),
+    ['SR 100.00 null', 'OS 30.00 OUT_OF_SCOPE_SUPPLY'],
+    'SR in scope (null); OS kept, flagged OUT_OF_SCOPE_SUPPLY'
+  );
   t.end();
 });
 
@@ -739,6 +870,12 @@ test('4b: the session cross-check (plan 5.6)', (t) => {
       { session: 'TS-6', checked: false, why: 'NOT_POSTED' },
     ],
     'no readable totals, or not posted: not checked, with why'
+  );
+  t.deepEqual(
+    agg(docs, [session('TS-5', [D1], 'posted', close, ['2027-03-31', D1])])
+      .sessions,
+    [{ session: 'TS-5', checked: false, why: 'ACROSS_DATES' }],
+    'verifier S3-3: a session whose other documents fall before the period is across dates, not checked against half of them'
   );
   t.end();
 });
@@ -1087,6 +1224,11 @@ test('integration: the aggregates, their statuses and the tie-out against the F5
     todayOnly.aggregates.map((a) => a.number),
     [`POS-${d(n.today)}`, `POS-R-${d(n.today)}`, `STI-${d(n.today)}`],
     'today only: the return still follows yesterday’s sale, read outside the period'
+  );
+  t.deepEqual(
+    todayOnly.sessions.find((x) => x.session === n.A),
+    { session: n.A, checked: false, why: 'ACROSS_DATES' },
+    'today only: the front till’s session still spans yesterday (allDates), so it isn’t checked'
   );
   t.end();
 });

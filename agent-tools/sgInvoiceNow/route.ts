@@ -82,7 +82,13 @@
  * _applyReturnToOriginal).
  */
 import { invoiceNowScope, InvoiceNowOutReason } from './readiness';
-import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
+import {
+  abs,
+  parseUnits,
+  roundHalfAwayFromZero,
+  Units,
+  ZERO,
+} from '../decimal';
 
 export type InvoiceNowRoute = 'pos' | 'sti' | 'document' | 'out';
 export type InvoiceNowRouteKind = 'sales' | 'returns';
@@ -167,6 +173,12 @@ export interface InvoiceNowRouteInput {
    * for a line with no code or another template (sgGstF5.ts parts).
    */
   codes: (string | null)[];
+  /**
+   * The GST its uncoded lines carry now (the F5's GST-Output tax on the
+   * parts with no code), in company currency; zero or absent when none.
+   * Only the "if coded" pass reads it (invoiceNowRouteIfCoded).
+   */
+  uncodedTax?: Units;
   /** A credit note's original, read the same way; null otherwise. */
   original: InvoiceNowRouteInput | null;
 }
@@ -219,12 +231,24 @@ function posFailure(doc: InvoiceNowRouteInput): InvoiceNowRouteReason | null {
   return null;
 }
 
-/** STI's conditions: null when it goes in the STI total. */
-function stiFailure(doc: InvoiceNowRouteInput): InvoiceNowRouteReason | null {
+/**
+ * STI's conditions: null when it goes in the STI total. `ifCoded` (the
+ * "if coded" pass, a document with an uncoded line): the limit is tested
+ * on the lowest total a coding could give it, its grand total less the
+ * GST its uncoded lines carry now (coded ZR, ES33 or OS they carry none),
+ * so a total it could join is never missed.
+ */
+function stiFailure(
+  doc: InvoiceNowRouteInput,
+  ifCoded = false
+): InvoiceNowRouteReason | null {
   const shared = sharedFailure(doc);
   if (shared) return shared;
-  if (roundHalfAwayFromZero(doc.baseGrandTotal, 2) > STI_LIMIT)
-    return 'OVER_STI_LIMIT';
+  const lowest =
+    ifCoded && hasUncoded(doc.codes)
+      ? doc.baseGrandTotal - abs(doc.uncodedTax ?? ZERO)
+      : doc.baseGrandTotal;
+  if (roundHalfAwayFromZero(lowest, 2) > STI_LIMIT) return 'OVER_STI_LIMIT';
   return null;
 }
 
@@ -234,7 +258,8 @@ function stiFailure(doc: InvoiceNowRouteInput): InvoiceNowRouteReason | null {
  */
 function totalOrDocument(
   doc: InvoiceNowRouteInput,
-  options: InvoiceNowRouteOptions
+  options: InvoiceNowRouteOptions,
+  ifCoded: boolean
 ): { route: InvoiceNowRoute; reason: InvoiceNowRouteReason } {
   const till = !blank(doc.tillSession);
   let posWhy: InvoiceNowRouteReason | null = null;
@@ -243,7 +268,7 @@ function totalOrDocument(
     if (!posWhy) return { route: 'pos', reason: 'POS_TOTAL' };
   }
   if (options.sti) {
-    const why = stiFailure(doc);
+    const why = stiFailure(doc, ifCoded);
     return why
       ? { route: 'document', reason: why }
       : { route: 'sti', reason: 'STI_TOTAL' };
@@ -264,7 +289,7 @@ function classifySale(
     return { route: 'out', reason: 'OUT_OF_SCOPE', outReasons: scope.reasons };
   if (!skipUncoded && hasUncoded(doc.codes))
     return { route: 'document', reason: 'UNCODED' };
-  return totalOrDocument(doc, options);
+  return totalOrDocument(doc, options, skipUncoded);
 }
 
 /** A credit note's route: its own codes, then its original's. */
@@ -285,7 +310,7 @@ function classifyReturn(
     return { route: 'document', reason: 'NO_ORIGINAL' };
   const theirs = original.isReturn
     ? { route: 'document' as const, reason: 'ORIGINAL_PER_DOCUMENT' as const }
-    : classifySale(original, options, false);
+    : classifySale(original, options, skipUncoded);
   const followed = { route: theirs.route, reason: theirs.reason };
   if (theirs.route === 'pos')
     return { route: 'pos', reason: 'ORIGINAL_POS', original: followed };
@@ -311,11 +336,20 @@ export function invoiceNowRoute(
 }
 
 /**
- * Where an UNCODED document would have gone had its uncoded lines been
- * coded (its route with rule 2 skipped). Coding a line can only keep a
- * document out of a total (SRCA-S, or out of scope), never put one in, so
- * the aggregator holds back exactly the total this names (`pos` or
- * `sti`), and nothing when it names `document` or `out`.
+ * Where a document held back by an uncoded line would have gone had its
+ * lines been coded: its route with rule 2 skipped, on itself and, for a
+ * credit note, on its original too. The aggregator holds back the total
+ * this names (`pos` or `sti`), and nothing when it names `document` or
+ * `out`. It errs towards holding back, never towards missing a total:
+ * - a code decides a route only by keeping a document out of a total
+ *   (SRCA-S, or every line out of scope), so skipping the codes can only
+ *   name a total coding would leave;
+ * - the other way coding counts is the STI limit, through the GST the
+ *   uncoded lines carry: the limit is tested on the grand total less that
+ *   GST (stiFailure), the lowest a coding could give, so a S$1,050.00 sale
+ *   whose mis-templated line becomes ZR (S$963.30) holds back STI;
+ * - not covered: GST an uncoded line's template posts to an account other
+ *   than GST-Output, which the F5 doesn't read either.
  */
 export function invoiceNowRouteIfCoded(
   doc: InvoiceNowRouteInput,

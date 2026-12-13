@@ -19,11 +19,18 @@
  * - `lines`: one per GST code and its rate (regional/sg.ts sgGstCodeRate),
  *   in the codes' order (SG_GST_SALES_CODES), the base and GST summed from
  *   the F5's parts, already rounded per invoice per code, exactly as the
- *   F5 sums them, so the totals tie to the F5's Boxes 1 to 3 and 6. An OS
- *   line of an in-scope document is its own line: slice 1 puts the
- *   document in scope whole [S15 7.4], and whether the accountant wants
- *   OS lines left out is slice 3's open A5, for 4c to apply to both ways
- *   of sending alike.
+ *   F5 sums them, so the totals tie to the F5's Boxes 1 to 3 and 6.
+ * - An out-of-scope line of an in-scope document is kept as its own line,
+ *   flagged `outOfScope` with slice 1's reason (readiness.ts
+ *   invoiceNowLineScope), so 4c can leave it out without working scope
+ *   out again: slice 1 puts the document in scope whole [S15 7.4], and
+ *   whether the accountant wants such lines left out is slice 3's open
+ *   A5, for 4c to apply to both ways of sending alike. Plan 5.2's default
+ *   was to leave them out here. Of slice 1's out-of-scope codes for sales
+ *   (OS, SRRC) only OS is a code Pacioli's sales take: SRRC, and EP, OP
+ *   and NR (purchase codes), are uncoded on a sale as the F5 reads them,
+ *   so such a document is UNCODED and in no aggregate. The flag doesn't
+ *   depend on that.
  * - The sign: the F5 counts a credit note negative. Returns are their own
  *   aggregate (kind `returns`), never netted into sales (plan 5.4: IBT-112
  *   can't be negative, so a day whose returns exceed its sales still
@@ -46,12 +53,16 @@
  *     date, since the session's documents may join any of them;
  *   - `blocked`: a document that would have joined this aggregate has an
  *     uncoded line (plan 5.2: an uncoded line holds back the day), the
- *     documents named. "Would have joined" is the classifier's route with
- *     its uncoded rule skipped (route.ts invoiceNowRouteIfCoded): coding a
- *     line can only keep a document out of a total, so an uncoded till
- *     sale to the default customer blocks its date's POS total, and an
- *     uncoded sale that would go per document anyway blocks nothing. Such
- *     a total is listed even when it has no other document.
+ *     documents named. That is an UNCODED document, or a credit note
+ *     whose original is UNCODED, and "would have joined" is the
+ *     classifier's route with its uncoded rule skipped, on the note and its
+ *     original (route.ts invoiceNowRouteIfCoded), which errs towards
+ *     holding back: an uncoded till sale to the default customer blocks its
+ *     date's POS total, an uncoded credit note of a POS sale its date's POS
+ *     returns, a sale whose uncoded line's GST could bring it within
+ *     S$1,000 its date's STI total; an uncoded sale that would go per
+ *     document whatever its codes blocks nothing. Such a total is listed
+ *     even when it has no other document.
  *   Blocked wins over waiting: posting the session clears waiting, while
  *   blocked needs a correction. Both lists are kept.
  *
@@ -65,7 +76,10 @@
  *   per-document documents; a difference is an issue (TIE_OUT_DIFFERS),
  *   never adjusted;
  * - `sessions`, the cross-check of plan 5.6: for a posted session whose
- *   documents all fall on one date and whose close totals the loader could
+ *   documents all fall on one date (all its documents, not only the
+ *   period's: `allDates`, so a session across midnight at the period's
+ *   edge isn't checked against half its documents) and whose close totals
+ *   the loader could
  *   read (the signed till section of its approval batch: sales and returns
  *   at their grand totals, and the loyalty points redeemed, which a grand
  *   total leaves out while Singapore's GST stays on the full lines), its
@@ -78,7 +92,7 @@
 import { createHash } from 'crypto';
 import { SG_GST_SALES_CODES, sgGstCodeRate, SgGstCode } from 'regional/sg';
 import { formatUnits, Units, ZERO } from '../decimal';
-import type { InvoiceNowOutReason } from './readiness';
+import { InvoiceNowOutReason, invoiceNowLineScope } from './readiness';
 import {
   invoiceNowRouteIfCoded,
   InvoiceNowRouteInput,
@@ -124,6 +138,11 @@ export interface InvoiceNowAggregateSession {
   status: string;
   /** The dates of its sales and credit notes in the period, drafts too. */
   dates: string[];
+  /**
+   * The dates of all its sales and credit notes, in the period or not
+   * (drafts too, not cancelled): the cross-check's single-date test.
+   */
+  allDates: string[];
   /** Its close's totals, or null when none can be read. */
   totals: InvoiceNowSessionTotals | null;
 }
@@ -142,6 +161,11 @@ export interface InvoiceNowAggregateLine {
   rate: number;
   base: Units;
   gst: Units;
+  /**
+   * An out-of-scope code's reason (slice 1's: OS is OUT_OF_SCOPE_SUPPLY),
+   * for 4c to leave the line out if A5 says so; null for an in-scope code.
+   */
+  outOfScope: InvoiceNowOutReason | null;
 }
 
 export type InvoiceNowAggregateStatus = 'ready' | 'waiting' | 'blocked';
@@ -296,6 +320,12 @@ const byCode = <T extends { code: string | null }>(a: T, b: T) =>
   codeRank(a.code) - codeRank(b.code) ||
   String(a.code).localeCompare(String(b.code));
 
+/** A line's out-of-scope reason, as slice 1 reads its code. */
+const outReasonOf = (code: string): InvoiceNowOutReason | null => {
+  const scope = invoiceNowLineScope('sales', code);
+  return scope.kind === 'out' ? scope.reason : null;
+};
+
 const isTotal = (r: InvoiceNowRoute): r is InvoiceNowTotalRoute =>
   r === 'pos' || r === 'sti';
 
@@ -384,7 +414,10 @@ export function invoiceNowAggregate(
       }
     } else if (route === 'document') {
       perDocument.push(d);
-      if (d.route.reason === 'UNCODED') {
+      if (
+        d.route.reason === 'UNCODED' ||
+        d.route.original?.reason === 'UNCODED'
+      ) {
         const would = invoiceNowRouteIfCoded(d.input, args.options);
         if (isTotal(would))
           at(d.input.date, would, kind).blockedBy.push(d.input.name);
@@ -401,6 +434,7 @@ export function invoiceNowAggregate(
           rate: sgGstCodeRate(code as SgGstCode),
           base: s.base * sign,
           gst: s.gst * sign,
+          outOfScope: outReasonOf(code),
         }))
         .sort(byCode);
       const number = invoiceNowAggregateNumber(b.key);
@@ -503,7 +537,7 @@ export function invoiceNowAggregate(
     .map((s): InvoiceNowSessionCheck => {
       if (s.status !== 'posted')
         return { session: s.name, checked: false, why: 'NOT_POSTED' };
-      if (new Set(s.dates).size !== 1)
+      if (new Set(s.allDates).size !== 1 || !s.dates.length)
         return { session: s.name, checked: false, why: 'ACROSS_DATES' };
       if (!s.totals)
         return { session: s.name, checked: false, why: 'NO_TOTALS' };
@@ -523,7 +557,7 @@ export function invoiceNowAggregate(
       return {
         session: s.name,
         checked: true,
-        date: s.dates[0],
+        date: s.allDates[0],
         close,
         books,
         aggregated,
