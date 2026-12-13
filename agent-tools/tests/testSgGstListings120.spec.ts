@@ -77,8 +77,9 @@
  *   140.00), not twice.
  * - 2025-06: a line with no template and its own 20% discount, in SGD and
  *   in USD: less it once (40.00), the SR row as posted and in Box 1.
- * - 2025-07: a USD invoice saved before SG4b with a discount after tax:
- *   the foreign total less the whole discount, once (93.33 and 46.67).
+ * - 2025-07: a USD invoice saved before SG4b with a discount after tax
+ *   and a line discount: the foreign total less both, once (86.07 and
+ *   43.03).
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -2042,9 +2043,11 @@ test('2025-06: a line with no template and its own discount: less it once, its r
 });
 
 test('2025-07: a USD invoice saved before SG4b with a discount after tax: the foreign total less every discount, once (sweep-3a verifier S4-5)', async (t) => {
-  // The old way's line bases are before a discount after tax, so step 3
-  // takes the whole discount (getTotalDiscount) off the foreign total:
-  // USD 150.00 less 10.00, 140.00, split by size.
+  // With the discount after tax, the old way's line bases are before
+  // every discount, so step 3 takes them all off the foreign total
+  // (getTotalDiscount: the line's 10% of its 109.00 with GST, 10.90, and
+  // the invoice's 10.00): USD 150.00 less 20.90, 129.10, split by size, as
+  // the SGD rows are at what was posted.
   const usd = (
     await savedBeforeSg4b(() =>
       invoice(
@@ -2052,7 +2055,7 @@ test('2025-07: a USD invoice saved before SG4b with a discount after tax: the fo
         USD_CUSTOMER,
         '2025-07-08',
         [
-          [100, 'SR'],
+          [100, 'SR', 1, { itemDiscountPercent: 10 }],
           [50, 'SR'],
         ],
         {
@@ -2070,10 +2073,10 @@ test('2025-07: a USD invoice saved before SG4b with a discount after tax: the fo
   t.deepEqual(
     rows.map((row) => [row[1], row[8], row[inCurrency]]),
     [
-      [usd, 'USD', '93.33'],
-      [usd, 'USD', '46.67'],
+      [usd, 'USD', '86.07'],
+      [usd, 'USD', '43.03'],
     ],
-    'USD 93.33 and 46.67, adding up to 140.00 (without the discount, 150.00)'
+    'USD 86.07 and 43.03, adding up to 129.10 (with the invoice’s discount alone, 140.00)'
   );
   t.deepEqual(
     [sumOf(rows, 4), sumOf(rows, 5)],
