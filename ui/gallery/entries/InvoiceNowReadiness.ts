@@ -1,0 +1,101 @@
+import { h } from 'vue';
+import InvoiceNowReadiness from '../../src/components/InvoiceNowReadiness.vue';
+import type { GstF5InvoiceNow } from '../../src/lib/gstF5';
+import { as, SIGNED_IN } from '../as';
+import type { SampleSession } from '../as';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+import {
+  IN_COMPANY_ONLY,
+  IN_DOCUMENTS_ONLY,
+  IN_MANY,
+  IN_NOT_READY,
+} from '../sample/gstF5';
+
+/** The section as the F5 page draws it, signed in as `who`. */
+const section =
+  (data: GstF5InvoiceNow, who: SampleSession = SIGNED_IN.owner) =>
+  () =>
+    as(who, () => h(InvoiceNowReadiness, { data, uncodedListed: true }));
+
+/** Long, unbroken party names: they wrap. */
+const LONG_PARTIES: GstF5InvoiceNow = {
+  ...IN_MANY,
+  documents: IN_MANY.documents.map((d, i) =>
+    i % 7 ? d : { ...d, party: LONG_WORD }
+  ),
+};
+
+export default defineEntry({
+  id: 'invoice-now-readiness',
+  title: 'InvoiceNow data (Singapore)',
+  group: 'Statements',
+  source: 'InvoiceNowReadiness.vue',
+  about:
+    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. Not printed.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label:
+        'Not ready, every block: the company (no UEN, no postal code), to correct (a credit note among them), a customer to check, suppliers’ GST numbers to add',
+      render: section(IN_NOT_READY),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'The heading, focused, as the status line’s link leaves it',
+      render: section(IN_NOT_READY),
+      focus: '#gst-f5-invoice-now-data',
+    },
+    {
+      id: 'company-only',
+      kind: 'other',
+      label:
+        'Only the company lacks (no UEN, no address); nine documents wait on it',
+      render: section(IN_COMPANY_ONLY),
+    },
+    {
+      id: 'documents-only',
+      kind: 'other',
+      label:
+        'Only documents: a foreign-currency sale with no rate, a supplier with no address, one with no GST number (the details named generally)',
+      render: section(IN_DOCUMENTS_ONLY),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label:
+        'A large quarter: more than ten in a group (Show all), 30 not listed, long party names',
+      render: section(LONG_PARTIES),
+    },
+    {
+      id: 'viewer',
+      kind: 'other',
+      label:
+        'A viewer: the same, the owner’s ways out in a viewer’s words, no link',
+      render: section(IN_NOT_READY, SIGNED_IN.viewer),
+      alone: true,
+    },
+    {
+      id: 'vi',
+      kind: 'other',
+      label: 'Vietnamese',
+      render: section(IN_NOT_READY, { ...SIGNED_IN.owner, lang: 'vi' }),
+      alone: true,
+    },
+    {
+      id: 'pl',
+      kind: 'other',
+      label: 'Polish',
+      render: section(IN_NOT_READY, { ...SIGNED_IN.owner, lang: 'pl' }),
+      alone: true,
+    },
+  ],
+  notApplicable: {
+    disabled: 'Nothing to act on but links and Show all.',
+    loading: 'Drawn with the return, once the page has read it.',
+    error:
+      'A refusal or an error leaves the view without invoiceNow, and the page without this section.',
+  },
+});

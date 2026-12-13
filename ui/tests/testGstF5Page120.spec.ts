@@ -27,6 +27,15 @@
  * notes' and the tie's words; the customer-accounting issues' words, never
  * the fallback; the issues counted at the top, the button focusing "To look
  * at"; the InvoiceNow note above the muted note, only with a GST number.
+ * Issue 120 SG9b: Box 14 as Box 17 when the view fills it (a company with
+ * a TXRC-TS template): "Yes · {value}" with the books line, or "No"; not
+ * from the books otherwise; in the CSV its answer in the label and its
+ * value in the figure cell; the muted note without Box 14 when it is
+ * filled; the words in en, vi, pl. The tie (Product/UX on SG9b): its
+ * header names TXCA and TXRC-TS only where the company has the template
+ * (S4-1 A), each code its own unbreakable span joined by ", " and the
+ * account unbreakable, so at 390 px it wraps only after a comma (S3-1);
+ * the intro adds a sentence naming the codes the company has, or none.
  */
 import fs from 'fs';
 import path from 'path';
@@ -34,6 +43,7 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
 import * as download from '../src/lib/download';
+import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import type { GstF5Return } from '../src/lib/gstF5';
@@ -48,6 +58,7 @@ import {
   GST_F5_QUARTER,
   GST_F5_REFUSAL_2024,
   GST_F5_SG9A,
+  GST_F5_SG9B,
   GST_F5_UNREGISTERED,
 } from '../gallery/sample/gstF5';
 import { amt } from '../src/lib/format';
@@ -170,6 +181,15 @@ function mocks(answer: (query: Record<string, unknown>) => unknown) {
       downloadText: (text: string, fileName: string) =>
         void saved.push({ text, fileName }),
     },
+    // Issue 120: the real focusAfter, on every mount. The harness keeps one
+    // stand-in object per mocked module for the whole process, and an
+    // import made while a page is mounted gets it (sfc.ts installPageMocks).
+    // testDonors leaves its focusAfter there (it looks the target up among
+    // the mounted nodes and never calls the element's focus), so a sheet
+    // first compiled after it bound that one, and "scrolled to and focused"
+    // failed whenever testDonors ran earlier in the same shard. Passing the
+    // real module refills the object each mount.
+    'lib/focusHeading': { ...focusHeading },
   };
 }
 const refusal = () =>
@@ -788,8 +808,8 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
     .map((n) => parts(n));
   t.deepEqual(
     tieHeads,
-    ['GST-Output Box 6 · SR, SRLVG', 'GST-Input Box 7 · TX'],
-    'per account: its box and the codes its lines are checked against (issue 120 SG9a: joined by ", ", the same in every period)'
+    ['GST-Output Box 6 · SR, SRLVG, TXCA', 'GST-Input Box 7 · TX, TXCA'],
+    'per account: its box and the codes its lines are checked against (issue 120 SG9a: joined by ", ", the same in every period; SG9b: TXCA, which this company has)'
   );
   const tieRow = (r: string) =>
     allNodes(s.one('gst-f5-tie-table')!)
@@ -2183,6 +2203,296 @@ test('issue 120 SG9a part 2: the F5 page’s new words in en, vi and pl, as the 
       'A company that registered for GST voluntarily on or after 1 April 2026 (a newly incorporated company: on or after 1 November 2025) must send its invoice data to IRAS through InvoiceNow. Pacioli doesn’t send invoice data, so such a company needs an InvoiceNow-Ready Solution beside Pacioli. Other GST-registered businesses join from 1 April 2028 or later, by size.',
       'Công ty đăng ký GST tự nguyện từ ngày 1/4/2026 (công ty mới thành lập: từ ngày 1/11/2025) phải gửi dữ liệu hóa đơn cho IRAS qua InvoiceNow. Pacioli không gửi dữ liệu hóa đơn, nên công ty đó cần dùng một InvoiceNow-Ready Solution bên cạnh Pacioli. Các doanh nghiệp đã đăng ký GST khác sẽ áp dụng từ ngày 1/4/2028 trở đi, tùy theo quy mô.',
       'Firma, która dobrowolnie zarejestrowała się jako podatnik GST od 1 kwietnia 2026 r. (nowo założona spółka: od 1 listopada 2025 r.), musi przesyłać dane faktur do IRAS przez InvoiceNow. Pacioli nie wysyła danych faktur, więc taka firma potrzebuje rozwiązania InvoiceNow-Ready obok Pacioli. Pozostali podatnicy GST dołączą od 1 kwietnia 2028 r. lub później, zależnie od wielkości.',
+    ],
+  };
+  for (const [i, lang] of LANGS3.entries())
+    t.deepEqual(
+      Object.keys(table).map((k) => words(lang)[k]),
+      Object.values(table).map((v) => v[i]),
+      `${lang}: the words as given`
+    );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Issue 120 SG9b: Box 14 (reverse charge), as Box 17                  */
+/* ------------------------------------------------------------------ */
+
+/** Box 14's value in each language, as the sheet formats it. */
+const NUM14 = {
+  en: { b14: '2,000' },
+  vi: { b14: '2.000' },
+  pl: { b14: '2000' },
+};
+/** GST_F5_SG9B with Box 14 "no": the template, no TXRC-TS line. */
+const SG9B_NO: GstF5Return = {
+  ...GST_F5_SG9B,
+  boxes: GST_F5_SG9B.boxes.map((b) =>
+    b.box === 14 ? { ...b, answer: 'no', toEnter: null, exact: null } : b
+  ),
+};
+
+test('issue 120 SG9b: Box 14 “Yes · {value}” with the books line, “No” alone, or not from the books; in en, vi and pl; on paper', async (t) => {
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    const s = await sheet(GST_F5_SG9B, lang);
+    const books = fill(w['gstF5.fromBooks'], {
+      amount: amt('2000.00', 'SGD'),
+    });
+    t.deepEqual(
+      [
+        row(s.root, 14)!.props['data-from-books'],
+        row(s.root, 14)!.props.class || null,
+        cell(s.root, 14, 'figure'),
+        cell(s.root, 14, 'in-books'),
+      ],
+      [
+        'true',
+        null,
+        fill(w['gstF5.box17.yesValue'], { value: NUM14[lang].b14 }),
+        books,
+      ],
+      `${lang}: a TXRC-TS line: Box 14 “${fill(w['gstF5.box17.yesValue'], {
+        value: NUM14[lang].b14,
+      })}”, the books’ line under it, not muted`
+    );
+    t.ok(
+      onPaper(row(s.root, 14)).includes(
+        fill(w['gstF5.box17.yesValue'], { value: NUM14[lang].b14 })
+      ),
+      `${lang}: on paper`
+    );
+    s.unmount();
+    const no = await sheet(SG9B_NO, lang);
+    t.deepEqual(
+      [
+        row(no.root, 14)!.props['data-from-books'],
+        cell(no.root, 14, 'figure'),
+        cell(no.root, 14, 'in-books'),
+      ],
+      ['true', w['gstF5.box17.no'], ''],
+      `${lang}: the template, no TXRC-TS line: “${w['gstF5.box17.no']}”, nothing under it`
+    );
+    no.unmount();
+    const none = await sheet(GST_F5_QUARTER, lang);
+    t.deepEqual(
+      [
+        row(none.root, 14)!.props['data-from-books'],
+        row(none.root, 14)!.props.class,
+        cell(none.root, 14, 'figure'),
+      ],
+      ['false', 'text-text-muted', w['gstF5.notFromBooks']],
+      `${lang}: no TXRC-TS template: Box 14 not from the books, muted`
+    );
+    none.unmount();
+  }
+  // Only a debit note: yes, a negative value, as the view gives it.
+  const debit: GstF5Return = {
+    ...GST_F5_SG9B,
+    boxes: GST_F5_SG9B.boxes.map((b) =>
+      b.box === 14 ? { ...b, toEnter: '-2000', exact: '-2000.00' } : b
+    ),
+  };
+  const d = await sheet(debit);
+  t.deepEqual(
+    [cell(d.root, 14, 'figure'), cell(d.root, 14, 'in-books')],
+    [
+      `Yes · ${formatAmount('-2000', 0, 'en')}`,
+      `from ${amt('-2000.00', 'SGD')} in the books`,
+    ],
+    'only a debit note: “Yes” with its negative value'
+  );
+  d.unmount();
+  t.end();
+});
+
+test('issue 120 SG9b: the muted note leaves Box 14 out when the view fills it, in en, vi and pl; the muted rows the same', async (t) => {
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    for (const [ret, key, muted] of [
+      [
+        GST_F5_SG9B,
+        'gstF5.notFromBooksNote14',
+        [10, 11, 12, 15, 16, 18, 19, 20, 21],
+      ],
+      [
+        SG9B_NO,
+        'gstF5.notFromBooksNote14',
+        [10, 11, 12, 15, 16, 18, 19, 20, 21],
+      ],
+      [
+        GST_F5_QUARTER,
+        'gstF5.notFromBooksNote',
+        [10, 11, 12, 14, 15, 16, 18, 19, 20, 21],
+      ],
+    ] as const) {
+      const s = await sheet(ret, lang);
+      t.deepEqual(
+        [
+          s.text('gst-f5-not-from-books'),
+          rows(s.root)
+            .filter((n) => n.props['data-from-books'] === 'false')
+            .map((n) => n.props['data-box']),
+        ],
+        [w[key], [...muted]],
+        `${lang}, ${
+          ret === GST_F5_QUARTER
+            ? 'no TXRC-TS template'
+            : `Box 14 ${ret === SG9B_NO ? 'no' : 'yes'}`
+        }: ${key}`
+      );
+      s.unmount();
+    }
+  }
+  t.end();
+});
+
+test('issue 120 SG9b: the CSV: Box 14’s answer in words in its label, its value in the figure cell (empty for No); not from the books without the template', async (t) => {
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    const label14 = lang === 'en' ? GST_F5_BOX_LABELS[14] : w['gstF5.box.14'];
+    for (const [ret, expected, what] of [
+      [
+        GST_F5_SG9B,
+        ['14', `${label14} (${w['gstF5.box17.yes']})`, '2000', '2000.00'],
+        'yes',
+      ],
+      [SG9B_NO, ['14', `${label14} (${w['gstF5.box17.no']})`, '', ''], 'no'],
+      [GST_F5_QUARTER, ['14', label14, w['gstF5.notFromBooks'], ''], 'none'],
+    ] as const) {
+      asOwner(lang);
+      saved = [];
+      const page = await mountPage(PAGE, {
+        route: '/gst-f5-return?from=2026-08-01&to=2026-10-31',
+        mocks: mocks(answerWith(ret)),
+      });
+      await page.click('csv');
+      const csv = parseCsv(saved[0]?.text ?? '');
+      t.deepEqual(
+        [csv.find((r) => r[0] === '14'), csv.find((r) => r[0] === '1')],
+        [
+          [...expected],
+          [
+            '1',
+            lang === 'en' ? GST_F5_BOX_LABELS[1] : w['gstF5.box.1'],
+            ret.boxes[0].toEnter,
+            ret.boxes[0].exact,
+          ],
+        ],
+        `${lang}, ${what}: Box 14 (Box 1 beside it, as the view gives it)`
+      );
+      page.unmount();
+    }
+  }
+  asOwner();
+  saved = [];
+  t.end();
+});
+
+test('issue 120 SG9b (Product/UX S3-1): the tie header wraps only after a comma: each code its own unbreakable span, the box before the first, joined by ", "; the account on one line', async (t) => {
+  for (const [ret, heads] of [
+    [
+      GST_F5_SG9B,
+      [
+        ['GST-Output', ['Box 6 · SR', 'SRLVG', 'TXCA', 'TXRC-TS']],
+        ['GST-Input', ['Box 7 · TX', 'TXCA', 'TXRC-TS']],
+      ],
+    ],
+    [
+      GST_F5_SG9A,
+      [
+        ['GST-Output', ['Box 6 · SR', 'SRLVG']],
+        ['GST-Input', ['Box 7 · TX']],
+      ],
+    ],
+  ] as const) {
+    const s = await sheet(ret);
+    const ths = allNodes(s.one('gst-f5-tie-table')!)
+      .filter((n) => n.tag === 'th' && n.props.scope === 'col')
+      .slice(1);
+    for (const [i, th] of ths.entries()) {
+      const [account, codes] = heads[i];
+      const byTest = (id: string) =>
+        allNodes(th).filter((n) => n.props['data-test'] === id);
+      const [acc] = byTest('tie-account');
+      const [line] = byTest('tie-codes');
+      const spans = byTest('tie-code');
+      const classes = (n: TestNode) => String(n.props.class).split(/\s+/);
+      t.deepEqual(
+        [
+          textOf(acc),
+          classes(acc).includes('whitespace-nowrap'),
+          classes(line).includes('whitespace-normal'),
+          spans.map((n) => textOf(n)),
+          spans.every((n) => classes(n).includes('whitespace-nowrap')),
+          line.children
+            .filter((n) => n.kind === 'text' && n.text !== '')
+            .map((n) => n.text),
+          textOf(line),
+        ],
+        [
+          account,
+          true,
+          true,
+          [...codes],
+          true,
+          codes.slice(1).map(() => ', '),
+          codes.join(', '),
+        ],
+        `${account}, ${codes.length} codes: the account unbreakable; the line may wrap (th.num is nowrap), each code not; ", " between`
+      );
+    }
+    s.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG9b (Product/UX S4-1 A): the tie names TXCA and TXRC-TS only as the view does; the intro adds their sentence, naming the codes the company has, in en, vi and pl, or nothing', async (t) => {
+  const BOTH = {
+    en: 'TXCA and TXRC-TS',
+    vi: 'TXCA và TXRC-TS',
+    pl: 'TXCA i TXRC-TS',
+  };
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    for (const [ret, codes, what] of [
+      [GST_F5_SG9B, BOTH[lang], 'both templates'],
+      [GST_F5_QUARTER, 'TXCA', 'TXCA only (set up since SG9b)'],
+      [GST_F5_SG9A, null, 'neither (set up before SG9b)'],
+    ] as const) {
+      const s = await sheet(ret, lang);
+      t.deepEqual(
+        [
+          s.text('gst-f5-tie-intro'),
+          s.byTest('gst-f5-tie-intro-two-sided').length,
+        ],
+        codes
+          ? [
+              `${w['gstF5.tieIntro']} ${fill(w['gstF5.tieIntroTwoSided'], {
+                codes,
+              })}`,
+              1,
+            ]
+          : [w['gstF5.tieIntro'], 0],
+        `${lang}, ${what}`
+      );
+      s.unmount();
+    }
+  }
+  t.end();
+});
+
+test('issue 120 SG9b: the F5 page’s new words in en, vi and pl', (t) => {
+  const table: Record<string, [string, string, string]> = {
+    'gstF5.notFromBooksNote14': [
+      'Pacioli fills Boxes 1 to 9, 13, 14 and 17 from the books. Boxes 10 to 12, 15, 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
+      'Pacioli điền ô 1 đến 9, ô 13, ô 14 và ô 17 từ sổ sách. Ô 10 đến 12, 15, 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
+      'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13, pole 14 i pole 17. Pól od 10 do 12, pól 15 i 16 oraz od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    ],
+    'gstF5.tieIntroTwoSided': [
+      '{codes} purchases are in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
+      'Dòng mua {codes} có ở cả hai: GST phải nộp ở ô 6, cùng số GST được khấu trừ ở ô 7.',
+      'Zakupy na {codes} są w obu: GST do zapłaty w polu 6, ten sam GST do odliczenia w polu 7.',
     ],
   };
   for (const [i, lang] of LANGS3.entries())

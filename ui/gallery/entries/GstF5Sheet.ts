@@ -1,19 +1,41 @@
 import { h } from 'vue';
 import GstF5Sheet from '../../src/components/GstF5Sheet.vue';
-import type { GstF5Return } from '../../src/lib/gstF5';
+import type { GstF5InvoiceNow, GstF5Return } from '../../src/lib/gstF5';
+import { as, SIGNED_IN } from '../as';
+import type { SampleSession } from '../as';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
+  GST_F5_BEFORE_INVOICENOW,
   GST_F5_CLAIMABLE,
   GST_F5_ISSUES,
   GST_F5_NIL,
   GST_F5_OPEN,
   GST_F5_QUARTER,
   GST_F5_SG9A,
+  GST_F5_SG9B,
   GST_F5_UNREGISTERED,
+  IN_COMPANY_ONLY,
+  IN_DOCUMENTS_ONLY,
+  IN_NONE,
+  IN_NOT_READY,
+  IN_READY,
+  IN_UNCODED_ONLY,
 } from '../sample/gstF5';
 
 const sheet = (ret: GstF5Return) => h(GstF5Sheet, { ret });
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): the sheet with the view's
+ * `invoiceNow`, signed in as `who` (drawn alone: one page, one session).
+ */
+const withInvoiceNow =
+  (
+    ret: GstF5Return,
+    invoiceNow: GstF5InvoiceNow,
+    who: SampleSession = SIGNED_IN.owner
+  ) =>
+  () =>
+    as(who, () => h(GstF5Sheet, { ret, invoiceNow }));
 
 /** A long, unbroken entry label and party, and large figures (it wraps). */
 const LONG_RETURN: GstF5Return = {
@@ -44,7 +66,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'GstF5Sheet.vue',
   about:
-    'Singapore’s GST F5 return, a preview (issue 120 SG7; SG9a part 2: Boxes 9 and 17, the InvoiceNow note, the issues counted): the state line, the 21 boxes in IRAS’s order with the figure to type (the books’ exact amount under the whole-dollar boxes, Box 8’s direction in words, the boxes not from the books muted), the tie of Boxes 6 and 7 to the books with each difference linked, the lines with no GST code and their way out, and what to look at.',
+    'Singapore’s GST F5 return, a preview (issue 120 SG7; SG9a part 2: Boxes 9 and 17, the InvoiceNow note, the issues counted; SG9b: Box 14 with a reverse-charge code, TXCA and TXRC-TS in the tie; InvoiceNow slice 1: the readiness in the note, and “InvoiceNow data” at the end when not ready): the state line, the 21 boxes in IRAS’s order with the figure to type (the books’ exact amount under the whole-dollar boxes, Box 8’s direction in words, the boxes not from the books muted), the tie of Boxes 6 and 7 to the books with each difference linked, the lines with no GST code and their way out, and what to look at.',
   states: [
     {
       id: 'default',
@@ -96,8 +118,15 @@ export default defineEntry({
       id: 'sg9a',
       kind: 'other',
       label:
-        'An ME purchase (Box 9), SRLVG sales (Box 17 yes, its value), the two customer-accounting issues and the line counting them; the InvoiceNow note above the muted note',
+        'An ME purchase (Box 9), SRLVG sales (Box 17 yes, its value), the two customer-accounting issues and the line counting them; the InvoiceNow note above the muted note; a company set up before SG9b, so the tie names neither TXCA nor TXRC-TS',
       render: () => sheet(GST_F5_SG9A),
+    },
+    {
+      id: 'sg9b',
+      kind: 'other',
+      label:
+        'A TXCA purchase (IRAS’s Example 1) and a TXRC-TS purchase: Boxes 1 and 5 take both, Box 14 yes with its value, the muted note without Box 14; the tie names both codes, its header wrapping after a comma at 390 px, and its intro adds their sentence',
+      render: () => sheet(GST_F5_SG9B),
     },
     {
       id: 'long',
@@ -105,6 +134,86 @@ export default defineEntry({
       label:
         'A long, unbroken entry label and party, and a large figure (it wraps)',
       render: () => sheet(LONG_RETURN),
+    },
+    {
+      id: 'invoicenow-not-ready',
+      kind: 'other',
+      label:
+        'InvoiceNow, not ready: the company’s details and documents (the status line, then “InvoiceNow data” after “To look at”, every block)',
+      render: withInvoiceNow(GST_F5_QUARTER, IN_NOT_READY),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-company',
+      kind: 'other',
+      label: 'InvoiceNow, not ready: only the company’s details',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_COMPANY_ONLY),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-documents',
+      kind: 'other',
+      label:
+        'InvoiceNow, not ready: only documents, the uncoded one in the status line',
+      render: withInvoiceNow(GST_F5_QUARTER, IN_DOCUMENTS_ONLY),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-uncoded',
+      kind: 'other',
+      label:
+        'InvoiceNow: only a document whose scope isn’t known, the link to the uncoded lines; no section',
+      render: withInvoiceNow(GST_F5_QUARTER, IN_UNCODED_ONLY),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-ready',
+      kind: 'other',
+      label:
+        'InvoiceNow, ready, with what Pacioli can’t record yet; no section',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_READY),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-none',
+      kind: 'other',
+      label: 'InvoiceNow: nothing in scope; no section',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_NONE),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-viewer',
+      kind: 'other',
+      label: 'InvoiceNow, not ready, a viewer',
+      render: withInvoiceNow(GST_F5_QUARTER, IN_NOT_READY, SIGNED_IN.viewer),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-vi',
+      kind: 'other',
+      label: 'InvoiceNow, not ready, in Vietnamese',
+      render: withInvoiceNow(GST_F5_QUARTER, IN_NOT_READY, {
+        ...SIGNED_IN.owner,
+        lang: 'vi',
+      }),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-pl',
+      kind: 'other',
+      label: 'InvoiceNow, not ready, in Polish',
+      render: withInvoiceNow(GST_F5_QUARTER, IN_NOT_READY, {
+        ...SIGNED_IN.owner,
+        lang: 'pl',
+      }),
+      alone: true,
+    },
+    {
+      id: 'before-invoicenow',
+      kind: 'other',
+      label:
+        'A period ending before 1 November 2025: the InvoiceNow note alone, no status line',
+      render: () => sheet(GST_F5_BEFORE_INVOICENOW),
     },
   ],
   notApplicable: {

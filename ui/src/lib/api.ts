@@ -1142,6 +1142,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           uen?: string | null;
           gstRegistrationNumber?: string | null;
         };
+        /**
+         * issue 130 (task set2): the CIT return's choices, saved on the CIT
+         * page; only the keys given change (null or [] clears one).
+         */
+        citReturnChoices?: Record<string, unknown>;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1205,6 +1210,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         einvoiceRequest?: EInvoiceSettingsRequest;
         /** issue 120 SG5: what the UEN and GST number write did. */
         sgIdentifiersRequest?: SgIdentifiersRequest;
+        /** issue 130 (task set2): what saving the CIT return's choices did. */
+        citReturnChoicesRequest?: {
+          year: string;
+          changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */

@@ -68,7 +68,10 @@
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
  *   GET /api/view/gst-f5?period&fromDate&toDate  get_gst_f5_return (#120 SG7,
- *                                                preview)
+ *                                                preview), and beside it
+ *                                                check_invoicenow_readiness
+ *                                                (issue 120, InvoiceNow
+ *                                                slice 1) for its period
  *   POST /api/view/pit-return {period, runs, pitAccount?}
  *                                                get_pit_return (#109; a read
  *                                                with a JSON body: GET refused)
@@ -232,6 +235,7 @@ import {
 } from './tools/statements';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { organizationTypeOn } from 'models/organizationType';
+import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
 import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import type { DimensionFilter } from 'reports/types';
@@ -439,6 +443,8 @@ export const VIEW_ROUTES = [
   'cit-quarters',
   // #109 part 3 (agent r184): 03/TNDN.
   'cit-return',
+  // #130 (task set2): its saved choices.
+  'cit-return-choices',
   // #109 part 4 (task 109q): 05/QTT-TNCN and 01/NTNN, read with a body.
   'pit-finalisation',
   'fct-return',
@@ -1314,6 +1320,108 @@ const gstF5Query = s.object({
     s.string({ max: 10, description: 'YYYY-MM-DD, with fromDate.' })
   ),
 });
+
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): the earliest day any company
+ * had to send its invoice data through InvoiceNow, 1 November 2025, for a
+ * newly incorporated company that registers for GST voluntarily (IRAS
+ * e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5(a),
+ * pacioli-sg S15); every other new voluntary registrant followed from
+ * 1 April 2026. The F5 page shows the readiness only for a period ending on
+ * or after it.
+ */
+const GST_F5_INVOICENOW_FROM = '2025-11-01';
+/** As many documents as the page groups; the rest are counted, not listed. */
+const GST_F5_INVOICENOW_LIMIT = 200;
+
+const countOf = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) ? v : 0;
+const rowsOf = (v: unknown) => (Array.isArray(v) ? (v as Payload[]) : []);
+const textOf = (v: unknown) => (typeof v === 'string' ? v : null);
+
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): check_invoicenow_readiness for
+ * the return's own period, as the F5 page shows it, or null:
+ * - only for a GST-registered company (`registered`, as the return's
+ *   `invoiceNow` line) and a period ending on or after
+ *   GST_F5_INVOICENOW_FROM;
+ * - null on a refusal or any error, so the F5 never fails because of it;
+ * - each lack by its code, level, lines and `fixed`, never the check's
+ *   English `text` (the lane's S2-1: the page words every lack from its
+ *   code); a document's side from its schema, and whether it is a note
+ *   from its type.
+ * The agent's own answer (the tool's) is unchanged.
+ */
+async function gstF5InvoiceNow(
+  fyo: Fyo,
+  ret: Payload
+): Promise<Payload | null> {
+  try {
+    const period = (ret.period ?? {}) as Payload;
+    const from = period.fromDate;
+    const to = period.toDate;
+    if (
+      ret.registered !== true ||
+      typeof from !== 'string' ||
+      typeof to !== 'string' ||
+      to < GST_F5_INVOICENOW_FROM
+    )
+      return null;
+    const r = await read(fyo, 'check_invoicenow_readiness', {
+      from,
+      to,
+      limit: GST_F5_INVOICENOW_LIMIT,
+    });
+    const c = (r.counts ?? {}) as Payload;
+    const notCounted = (c.notCounted ?? {}) as Payload;
+    return {
+      ready: r.ready === true,
+      counts: {
+        inScope: countOf(c.inScope),
+        ready: countOf(c.ready),
+        withLacks: countOf(c.withLacks),
+        waitingOnCompany: countOf(c.waitingOnCompany),
+        uncoded: countOf(c.uncoded),
+        outOfScope: countOf(c.outOfScope),
+        outOfScopeByReason: rowsOf(c.outOfScopeByReason).map((x) => ({
+          reason: String(x.reason),
+          documents: countOf(x.documents),
+        })),
+        notCounted: {
+          drafts: countOf(notCounted.drafts),
+          cancelled: countOf(notCounted.cancelled),
+        },
+      },
+      companyLacks: rowsOf(r.companyLacks).map((l) => ({
+        code: String(l.code),
+      })),
+      documents: rowsOf(r.documents).map((d) => ({
+        schemaName: String(d.schemaName),
+        type: String(d.type),
+        name: String(d.name),
+        date: String(d.date),
+        party: textOf(d.party),
+        scope: d.scope === 'uncoded' ? 'uncoded' : 'in',
+        isReturn:
+          typeof d.isReturn === 'boolean'
+            ? d.isReturn
+            : d.type === 'Credit Note' || d.type === 'Debit Note',
+        side: d.schemaName === 'SalesInvoice' ? 'sales' : 'purchase',
+        lacks: rowsOf(d.lacks).map((l) => ({
+          code: String(l.code),
+          level: String(l.level),
+          lines: Array.isArray(l.lines) ? l.lines.map(Number) : [],
+          fixed: l.fixed === true,
+        })),
+      })),
+      documentsListed: countOf(r.documentsListed),
+      documentsToList: countOf(r.documentsToList),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // agent r186: comma-separated; "none" says there are none (an empty value
 // is dropped, as for every view).
 const fctPaymentsParam = s.optional(
@@ -1345,14 +1453,21 @@ const citQuartersQuery = s.object({
 // #109 part 3 (agent r184): 03/TNDN; nonDeductibleAccounts comma-separated.
 const citReturnQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
-  rate: s.optional(s.string({ max: 6 })),
-  nonDeductibleAccounts: s.optional(s.string({ max: 1000 })),
+  // #130 (task set2): empty is the general rate for this view, over the
+  // owner's saved one; absent, the saved rate.
+  rate: s.optional(s.string({ min: 0, max: 6 })),
+  // #130 (task set2): empty is "none" for this view (min 0); absent, the
+  // owner's saved list.
+  nonDeductibleAccounts: s.optional(s.string({ min: 0, max: 1000 })),
   // #111 P3 (core2 r184): the interest cap's accounts, comma-separated.
-  interestAccounts: s.optional(s.string({ max: 1000 })),
-  interestIncomeAccounts: s.optional(s.string({ max: 1000 })),
+  interestAccounts: s.optional(s.string({ min: 0, max: 1000 })),
+  interestIncomeAccounts: s.optional(s.string({ min: 0, max: 1000 })),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1.'),
   citAccount: s.optional(s.string({ max: 40 })),
   fctPayments: fctPaymentsParam,
+});
+const citReturnChoicesQuery = s.object({
+  year: s.string({ max: 4, description: 'YYYY.' }),
 });
 // #24: India's GST register and GSTR-1.
 const gstRegisterQuery = s.object({
@@ -2705,12 +2820,21 @@ const ROUTES: Record<
   },
 
   // #120 SG7: the tool's answer as it is; a refusal is the tool's envelope,
-  // details.reason with it (e.g. GST_F5_NOT_SINGAPORE).
+  // details.reason with it (e.g. GST_F5_NOT_SINGAPORE). Issue 120,
+  // InvoiceNow slice 1 (its screen): `invoiceNow` beside it, the readiness
+  // for the same period, only when gstF5InvoiceNow gives one.
+  // Measured on a quarter of 500 posted documents (250 sales, 250
+  // purchases, each with a lack), 2026-12-13: get_gst_f5_return about 1.5
+  // to 2.0 s; check_invoicenow_readiness 0.5 s cold, then about 0.15 s;
+  // this view about 2.0 to 2.1 s; the payload about 68 KB, of which
+  // invoiceNow about 60 KB for its 200 listed documents. The check adds
+  // about 0.15 s once warm (under a tenth) and 0.5 s on the first, cold
+  // call, so it loads with the page, not after the boxes.
   async 'gst-f5'(fyo, query) {
     const q = parse<InferShape<typeof gstF5Query.shape>>(gstF5Query, query);
-    return {
-      gstF5Return: await read(fyo, 'get_gst_f5_return', defined(q)),
-    };
+    const gstF5Return = await read(fyo, 'get_gst_f5_return', defined(q));
+    const invoiceNow = await gstF5InvoiceNow(fyo, gstF5Return);
+    return { gstF5Return, ...(invoiceNow ? { invoiceNow } : {}) };
   },
 
   // r183: the input is the JSON body (POST); get_pit_return checks it.
@@ -2794,15 +2918,25 @@ const ROUTES: Record<
       citReturnQuery,
       query
     );
+    // #130 (task set2): parse drops an empty value; a choice named empty
+    // in the address (a list, or the rate) is kept as "none for this view",
+    // over the owner's saved one.
+    for (const k of [
+      'rate',
+      'nonDeductibleAccounts',
+      'interestAccounts',
+      'interestIncomeAccounts',
+    ] as const)
+      if (query[k] === '') q[k] = '';
     if (!/^\d{4}$/.test(q.year))
       throw validationError([{ field: 'year', message: 'must be YYYY' }]);
-    const codes = (v?: string) => {
-      const list = v
+    // #130 (task set2): a list absent is the owner's saved one; present
+    // but empty (`nonDeductibleAccounts=`) is "none" for this view.
+    const codes = (v?: string) =>
+      v
         ?.split(',')
         .map((a) => a.trim())
         .filter(Boolean);
-      return list?.length ? list : undefined;
-    };
     const accounts = codes(q.nonDeductibleAccounts);
     return {
       citReturn: await read(
@@ -2818,6 +2952,18 @@ const ROUTES: Record<
         })
       ),
     };
+  },
+
+  // #130 (task set2): the CIT return's saved choices for a year, so the
+  // page fills its form with them (a viewer reads it too).
+  async 'cit-return-choices'(fyo, query) {
+    const q = parse<InferShape<typeof citReturnChoicesQuery.shape>>(
+      citReturnChoicesQuery,
+      query
+    );
+    if (!/^\d{4}$/.test(q.year))
+      throw validationError([{ field: 'year', message: 'must be YYYY' }]);
+    return { citReturnChoices: await savedCitReturnChoices(fyo, q.year) };
   },
 
   async 'gst-register'(fyo, query) {
