@@ -24,6 +24,60 @@ export default defineEntry({
   about:
     'What a document says (#69): its fields, its lines and taxes, its references and, with `lines`, the ledger lines it makes. The same on its own page (in a Card) and in an approval.',
   states: [
+    ...(['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      (['business', 'individual', 'missing'] as const).map((identity) => ({
+        id: `invoicenow-${lang}-${identity}`,
+        kind: 'other' as const,
+        alone: true,
+        label: `Singapore purchase: ${identity}, ${lang}`,
+        render: () =>
+          as(
+            {
+              ...SIGNED_IN.owner,
+              lang,
+              companyView: {
+                ...SIGNED_IN.vnOwner.companyView!,
+                currency: 'SGD',
+                currencyDecimals: 2,
+                country: 'Singapore',
+                companyName: 'Synthetic InvoiceNow Pte Ltd',
+              },
+            },
+            () =>
+              h('div', { class: 'ui-card p-4' }, [
+                h(DocumentContent, {
+                  snapshot: {
+                    schemaName: 'PurchaseInvoice',
+                    name: 'PINV-SAMPLE-1',
+                    party: 'Synthetic Supplier',
+                    currency: 'SGD',
+                    date: '2026-03-10',
+                    netTotal: '100.00',
+                    grandTotal: '100.00',
+                    baseGrandTotal: '100.00',
+                    items: [],
+                    taxes: [],
+                    invoiceNow: {
+                      partyLegalIdentity:
+                        identity === 'missing'
+                          ? null
+                          : {
+                              legalRegistrationNumber:
+                                identity === 'business' ? '202612345A' : null,
+                              isIndividual: identity === 'individual',
+                            },
+                      receivedByPeppol: identity === 'business',
+                      supplierDocumentUuid:
+                        identity === 'business'
+                          ? '12345678-1234-4234-8234-123456789abc'
+                          : null,
+                    },
+                  },
+                }),
+              ])
+          ),
+      }))
+    ),
     {
       id: 'default',
       kind: 'default',

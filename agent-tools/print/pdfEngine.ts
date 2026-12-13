@@ -1,3 +1,4 @@
+import { identifierRow } from './identifierRow';
 /**
  * The PDF engine (#6): draws a print model (printModel.ts) as an A4 PDF.
  *
@@ -566,6 +567,8 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
     add(p.name, `${field}.name`);
     add(p.taxId, `${field}.taxId`);
     add(p.taxIdLabel, `${field}.taxIdLabel`);
+    add(p.legalRegistrationNumber, `${field}.legalRegistrationNumber`);
+    add(p.legalRegistrationLabel, `${field}.legalRegistrationLabel`);
     add(p.email, `${field}.email`);
     add(p.phone, `${field}.phone`);
     p.address?.lines.forEach((l, i) => add(l, `${field}.address.lines[${i}]`));
@@ -860,6 +863,7 @@ function partyBlock(
   }
   const rows: [string, string | null][] = [
     // r178: the party's label is its own country's; the company's is t's.
+    [p.legalRegistrationLabel ?? 'UEN', p.legalRegistrationNumber ?? null],
     [p.taxIdLabel ?? t.taxId, p.taxId],
     ...afterTaxId,
     [t.email, p.email],
@@ -867,8 +871,12 @@ function partyBlock(
   ];
   for (const [label, value] of rows) {
     if (!value) continue;
-    l.text(`${label}: ${value}`, x, { color: GREY });
-    l.y -= 11;
+    for (const part of identifierRow(label, value, width, (text) =>
+      l.width(text, 9)
+    )) {
+      l.text(part, x, { color: GREY });
+      l.y -= 11;
+    }
   }
   const used = startY - l.y;
   l.y = startY;
@@ -969,7 +977,8 @@ export function factLinePlaces(
   right: number,
   half: number
 ): { text: string; x: number; right: boolean }[] {
-  if (parts.length <= 1) return parts.map((text) => ({ text, x: right, right: true }));
+  if (parts.length <= 1)
+    return parts.map((text) => ({ text, x: right, right: true }));
   return parts.map((text) => ({ text, x: right - half, right: false }));
 }
 

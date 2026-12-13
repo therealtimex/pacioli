@@ -16,6 +16,12 @@
       "placeholder": "M21234567K",
       "description": "#120 SG5: often the same as the UEN; empty when the company isn't GST-registered. The owner sets it in Settings.",
       "section": "Default"
+    },
+    {
+      "fieldname": "peppolId",
+      "label": "Peppol ID",
+      "fieldtype": "Data",
+      "section": "Default"
     }
   ]
 }

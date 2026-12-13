@@ -1,4 +1,5 @@
 import { Patch } from '../database/types';
+import invoiceNowStored from './invoiceNowStored';
 import addUOMs from './addUOMs';
 import createInventoryNumberSeries from './createInventoryNumberSeries';
 import fixRoundOffAccount from './fixRoundOffAccount';
@@ -11,6 +12,12 @@ import createPaymentMethods from './createPaymentMethods';
 import repairReturnPostings from './repairReturnPostings';
 
 export default [
+  {
+    name: 'invoiceNowStored120',
+    version: '0.37.0',
+    priority: -100,
+    patch: invoiceNowStored,
+  },
   { name: 'testPatch', version: '0.5.0-beta.0', patch: testPatch },
   {
     name: 'updateSchemas',

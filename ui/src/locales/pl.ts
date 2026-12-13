@@ -20,6 +20,19 @@ export default language({
   numbers: { group: ' ', decimal: ',', minimumGroupingDigits: 2 },
   dates: 'locale',
   messages: {
+    'field.legalRegistrationNumber': 'UEN lub numer rejestrowy',
+    'field.receivedByPeppol': 'Otrzymano przez Peppol',
+    'field.supplierDocumentUuid': 'UUID dokumentu dostawcy',
+    'field.documentUuid': 'UUID dokumentu',
+    'invoiceNow.identityIndividual': 'Osoba fizyczna (NA w pliku)',
+    'invoiceNow.identityMissing': 'Nie zapisano',
+    'invoiceNow.yes': 'Tak',
+    'invoiceNow.no': 'Nie',
+    'own.refused.invoiceNowPrepared':
+      'Plik InvoiceNow został przygotowany. Nie można anulować tej faktury. Aby ją poprawić, wystaw korektę.',
+    'settings.log.action.confirm_invoicenow_legacy_identity':
+      'Potwierdzono dane rejestracyjne na starszych fakturach',
+
     'app.title': 'Pacioli',
     'app.subtitle': 'Zatwierdzenia',
     'app.signOut': 'Wyloguj',

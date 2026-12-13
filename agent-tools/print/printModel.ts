@@ -1,3 +1,8 @@
+import { isSingaporeCompany } from 'regional/sg';
+import {
+  legalIdentity,
+  parseLegalIdentity,
+} from 'models/baseModels/Invoice/invoiceNow';
 /**
  * What a printed document shows (#6): a sales invoice, purchase invoice
  * (credit and debit notes included) or payment, as its stored values. The
@@ -38,7 +43,12 @@ import {
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
 import { AmountStyle, amountStyle } from './numberFormat';
-import { PrintLanguage, printLanguage, taxIdLabel } from './language';
+import {
+  PrintLanguage,
+  printLanguage,
+  taxIdLabel,
+  legalRegistrationLabel,
+} from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
 import { SgPrintOptions, SgTaxInvoice, withSgTaxInvoice } from './sgTaxInvoice';
@@ -87,6 +97,8 @@ export interface PrintParty {
    * language's word. Set on the party only; the company's is the model's.
    */
   taxIdLabel?: string;
+  legalRegistrationNumber?: string | null;
+  legalRegistrationLabel?: string;
 }
 
 export interface PrintLine {
@@ -324,14 +336,35 @@ async function partyOf(
     string,
     unknown
   >;
+  const sg = isSingaporeCompany(fyo);
+  const posted =
+    (doc.schemaName === 'SalesInvoice' ||
+      doc.schemaName === 'PurchaseInvoice') &&
+    !!doc.submitted;
+  const identity = sg
+    ? posted
+      ? parseLegalIdentity(doc.partyLegalRegistrationSnapshot)
+      : legalIdentity(row)
+    : null;
   return {
     name,
+    ...(sg
+      ? {
+          legalRegistrationNumber: identity?.isIndividual
+            ? null
+            : identity?.legalRegistrationNumber ?? null,
+          legalRegistrationLabel: legalRegistrationLabel(
+            address?.country,
+            language
+          ),
+        }
+      : {}),
     taxId: str(row?.gstin) ?? str(row?.taxId),
     email: contact.email,
     phone: contact.phone,
     address,
     addressSource: source,
-    taxIdLabel: taxIdLabel(address?.country, language),
+    taxIdLabel: sg ? 'GST Reg. No.' : taxIdLabel(address?.country, language),
   };
 }
 
@@ -409,7 +442,9 @@ async function storedModel(
     name: doc.name as string,
     title: titleOf(schemaName, doc),
     language: printLanguage(country, language),
-    taxIdLabel: taxIdLabel(country, printLanguage(country, language)),
+    taxIdLabel: isSingaporeCompany(fyo)
+      ? 'UEN'
+      : taxIdLabel(country, printLanguage(country, language)),
     status,
     watermark:
       status === 'draft'

@@ -1,3 +1,4 @@
+import { confirmInvoiceNowLegacyIdentity } from './invoiceNowLegacy';
 /**
  * Approver surface: the only place an approval can be decided.
  *
@@ -1118,6 +1119,20 @@ const settingsSpec = s.object({
   // #120 SG5: a Singapore company's UEN and GST registration number, the
   // owner's to set. A value that doesn't look like one is saved with a
   // warning (plan Q7 (a)).
+  invoiceNowLegacyIdentity: s.optional(
+    s.object({
+      party: s.string({ min: 1, max: 200 }),
+      legalRegistrationNumber: s.nullable(s.string({ min: 1, max: 100 })),
+      isIndividual: s.boolean(),
+      documents: s.array(
+        s.object({
+          schemaName: s.enum(['SalesInvoice', 'PurchaseInvoice'] as const),
+          name: s.string({ min: 1, max: 200 }),
+        }),
+        { min: 1, max: 200 }
+      ),
+    })
+  ),
   sgIdentifiers: s.optional(
     s.object({
       uen: s.optional(
@@ -2233,6 +2248,7 @@ async function handleDrafting(
     input.lateFeeRule === undefined &&
     input.form1120hCount === undefined &&
     input.form990pfFigure === undefined &&
+    input.invoiceNowLegacyIdentity === undefined &&
     input.sgIdentifiers === undefined &&
     input.annualFiling === undefined
   ) {
@@ -2444,7 +2460,15 @@ async function handleDrafting(
             ...who,
           });
     // #120 SG5: the owner's UEN and GST registration number (Singapore).
-    const sgIds =
+    const legacyIdentity =
+        input.invoiceNowLegacyIdentity === undefined
+          ? null
+          : await confirmInvoiceNowLegacyIdentity(
+              fyo,
+              input.invoiceNowLegacyIdentity,
+              who
+            );
+      const sgIds =
       input.sgIdentifiers === undefined
         ? null
         : await setSgIdentifiers(fyo, input.sgIdentifiers, who);
@@ -2513,6 +2537,7 @@ async function handleDrafting(
       ...(kind ? { associationKindRequest: kind } : {}),
       ...(lateFee ? { lateFeeRuleRequest: lateFee } : {}),
       ...(sgIds ? { sgIdentifiersRequest: sgIds } : {}),
+      ...(legacyIdentity ? { invoiceNowLegacyIdentityRequest: legacyIdentity } : {}),
       ...(filing ? { annualFilingRequest: filing } : {}),
       changed: Boolean(
         second?.changed ||

@@ -6,6 +6,7 @@ const defaultUOMs = [
   {
     name: `Unit`,
     isWhole: true,
+    uneceCode: 'C62',
   },
   {
     name: `Kg`,

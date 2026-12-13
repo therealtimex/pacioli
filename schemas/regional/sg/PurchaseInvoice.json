@@ -1,0 +1,16 @@
+{
+  "name": "PurchaseInvoice",
+  "fields": [
+    {
+      "fieldname": "receivedByPeppol",
+      "label": "Received through Peppol",
+      "fieldtype": "Check",
+      "default": false
+    },
+    {
+      "fieldname": "supplierDocumentUuid",
+      "label": "Supplier document UUID",
+      "fieldtype": "Data"
+    }
+  ]
+}

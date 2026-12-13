@@ -1,3 +1,4 @@
+import { UOM } from './baseModels/UOM';
 import { ModelMap } from 'fyo/model/types';
 import { Account } from './baseModels/Account/Account';
 import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
@@ -75,6 +76,7 @@ import { IntegrationErrorLog } from './baseModels/IntegrationErrorLog/Integratio
 import { ItemEnquiry } from './baseModels/ItemEnquiry/ItemEnquiry';
 
 export const models = {
+  UOM,
   Account,
   AccountingLedgerEntry,
   AccountingSettings,

@@ -12,6 +12,19 @@ export default language({
   numbers: { group: '.', decimal: ',', minimumGroupingDigits: 1 },
   dates: 'iso',
   messages: {
+    'field.legalRegistrationNumber': 'UEN hoặc số đăng ký',
+    'field.receivedByPeppol': 'Nhận qua Peppol',
+    'field.supplierDocumentUuid': 'UUID chứng từ nhà cung cấp',
+    'field.documentUuid': 'UUID chứng từ',
+    'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
+    'invoiceNow.identityMissing': 'Chưa lưu',
+    'invoiceNow.yes': 'Có',
+    'invoiceNow.no': 'Không',
+    'own.refused.invoiceNowPrepared':
+      'Tệp InvoiceNow của hóa đơn này đã được lập. Bạn không thể hủy hóa đơn này. Hãy lập phiếu ghi có để điều chỉnh.',
+    'settings.log.action.confirm_invoicenow_legacy_identity':
+      'Đã xác nhận số đăng ký pháp lý trên hóa đơn cũ',
+
     'app.title': 'Pacioli',
     'app.subtitle': 'Phê duyệt',
     'app.signOut': 'Đăng xuất',

@@ -1,3 +1,4 @@
+import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
 /**
  * Pacioli: the posting-relevant content of a document, and its hash.
  *
@@ -298,6 +299,7 @@ function invoiceContent(doc: Doc): PostingContent {
     // data, only when the invoice has a snapshot (einvoiceBlock.ts). Not a
     // shaped field, so a block set, changed or cleared always shows.
     ...einvoiceOf(doc),
+    ...invoiceNowContent(doc),
   };
 }
 

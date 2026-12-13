@@ -16,6 +16,11 @@
       "label": "Is Whole",
       "fieldtype": "Check",
       "default": false
+    },
+    {
+      "fieldname": "uneceCode",
+      "label": "UN/ECE unit code",
+      "fieldtype": "Data"
     }
   ],
   "quickEditFields": ["isWhole"]
