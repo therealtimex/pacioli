@@ -1620,7 +1620,7 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
       kid(buyer, 'cac:PartyTaxScheme'),
     ],
     [BUYER, BUYER_UEN, undefined],
-    'the buyer: the posted party and its number; no GST number (Q-IN-A10)'
+    'the buyer: the posted party and its number; no GST number (L16)'
   );
   t.deepEqual(
     kids(sale, 'cac:InvoiceLine').map((l) => [

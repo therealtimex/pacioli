@@ -164,7 +164,8 @@ function unitPrice(net: Units, quantity: Units): string {
  * file must carry the customer's GST registration number (IBT-048)
  * [S15 §11.21]. That number will come only from in2a's signed `invoiceNow`
  * block, once pair task gstn adds it, never from Party.taxId or any other
- * live read (L15/L16). When it does, the Note is a credit note's reason,
+ * live read (L15/L16); until then, SRCA-S documents are refused. When it
+ * does, the Note is a credit note's reason,
  * then this statement, in one Note (inferred: IRAS's sample has a credit
  * note's reason only [S15 Annex C]).
  */
