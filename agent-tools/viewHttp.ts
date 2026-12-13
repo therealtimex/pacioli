@@ -2818,7 +2818,8 @@ const ROUTES: Record<
   // to 2.0 s; check_invoicenow_readiness 0.5 s cold, then about 0.15 s;
   // this view about 2.0 to 2.1 s; the payload about 68 KB, of which
   // invoiceNow about 60 KB for its 200 listed documents. The check adds
-  // under 10%, so it loads with the page, not after the boxes.
+  // about 0.15 s once warm (under a tenth) and 0.5 s on the first, cold
+  // call, so it loads with the page, not after the boxes.
   async 'gst-f5'(fyo, query) {
     const q = parse<InferShape<typeof gstF5Query.shape>>(gstF5Query, query);
     const gstF5Return = await read(fyo, 'get_gst_f5_return', defined(q));
