@@ -1008,7 +1008,7 @@ test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s w
       ['SINV-2026-0036', 'PINV-2026-0019', 'SINV-2026-0040'],
       'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs. See what’s missing',
     ],
-    'a viewer: the owner adds it (no link); the owner approves; the customer’s corrected as above (not the owner’s “correct each one”); the owner adds them; the rows and the status line the same'
+    'a viewer: the owner adds the UEN (no link), asks the agent for the address; the owner approves; the customer’s corrected as above (not the owner’s “correct each one”); the owner asks the agent for the suppliers’ GST numbers; the rows and the status line the same'
   );
   t.notOk(
     /\byou approve\b|Ask your agent|Your agent|correct each one as above/.test(
