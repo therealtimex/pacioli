@@ -24,7 +24,7 @@ import { useLoad } from '../lib/useLoad';
 import { NUMBER_ONLY, useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Notice from '../components/ui/Notice.vue';
-import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
+import { errorWords, recordState } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -187,7 +187,7 @@ const typeName = (
  * Task ga1 (G3 area 1): back goes where the document was opened from (the
  * ledger, a report, a list); a document has no one list of its own.
  */
-const { back, backClick } = useBackLink(() => null);
+const { back } = useBackLink(() => null);
 const block = computed(() =>
   recordState(Boolean(doc.data.value && d.value), doc.error.value)
 );
@@ -199,11 +199,7 @@ const printing = printState();
 </script>
 
 <template>
-  <main
-    class="p-3 sm:p-6 space-y-4"
-    data-test="document-page"
-    @click.capture="backClick"
-  >
+  <main class="p-3 sm:p-6 space-y-4" data-test="document-page">
     <!-- Task ga1 (G3 area 1, issue 131): the Document template. Type and
          number come from the address, so the header shows while loading. -->
     <PageHeader :back="back">
@@ -261,7 +257,7 @@ const printing = printState();
       :state="block"
       :rows="8"
       :error="errorWords(doc.error.value)"
-      @retry="retryThenFocus(doc.load, () => Boolean(d))"
+      @retry="doc.load"
     >
       <template #empty
         ><span data-test="not-found">{{ t('page.notFound') }}</span></template

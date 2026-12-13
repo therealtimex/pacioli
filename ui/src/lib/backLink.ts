@@ -93,33 +93,16 @@ export function openedFrom(router: Router, here: string): BackLink | null {
 
 /**
  * The back link for a page: where it was opened from, else `fallback`
- * (its list), else none.
- *
- * Product/UX ga1 as-built S2-1: going back to where the page was opened
- * from is a step back in the history (`router.back()`), never a new page:
- * a push would make the two pages each other's "back" and drop the inbox
- * from the chain. `backClick` goes on the page's `main` (click, capture
- * phase): on the back link, while it is the page it was opened from, it
- * stops the link's own navigation and steps back. The link keeps its href
- * (a new tab still opens it). A fallback link is an ordinary link.
+ * (its list), else none. PageHeader does the rest: when the link goes to
+ * the page before this one in the history it steps back there
+ * (`router.back()`), never pushes (Product/UX ga1 as-built S2-1; lifted
+ * into PageHeader by G3, ga1 follow-up 3).
  */
 export function useBackLink(fallback: () => BackLink | null): {
   back: ComputedRef<BackLink | null>;
-  backClick: (e: Event) => void;
 } {
   const router = useRouter();
   const route = useRoute();
   const from = computed(() => openedFrom(router, route.fullPath));
-  const back = computed(() => from.value ?? fallback());
-  function backClick(e: Event) {
-    const target = e.target as { closest?: (s: string) => unknown } | null;
-    if (!from.value || !target?.closest?.('[data-test="page-back"]')) return;
-    const m = e as MouseEvent;
-    // A new tab or window: the browser's own, as any link.
-    if (m.metaKey || m.ctrlKey || m.shiftKey || m.altKey || m.button > 0)
-      return;
-    e.preventDefault();
-    router.back();
-  }
-  return { back, backClick };
+  return { back: computed(() => from.value ?? fallback()) };
 }

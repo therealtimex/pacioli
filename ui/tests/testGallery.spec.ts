@@ -479,6 +479,79 @@ interface ManifestEntry {
   missing: string[];
 }
 
+test('gallery G3 S10c: the gallery build alone answers server calls from sample data (swaps.json: useApi only); the app build has the real client and none of the stand-in', (t) => {
+  const ui = path.join(root, 'ui');
+  const swaps = JSON.parse(
+    fs.readFileSync(path.join(ui, 'gallery/swaps.json'), 'utf8')
+  ) as Record<string, string>;
+  t.deepEqual(
+    swaps,
+    { 'src/lib/useApi.ts': 'gallery/sampleApi.ts' },
+    'swaps.json names one swap, useApi for the gallery’s sampleApi: a new one is a design decision (docs/design.md, Prototyping in the design gallery)'
+  );
+  const exportsOf = (file: string) =>
+    [
+      ...fs
+        .readFileSync(path.join(ui, file), 'utf8')
+        .matchAll(/^export (?:const|function|async function) (\w+)/gm),
+    ].map((m) => m[1]);
+  const real = exportsOf('src/lib/useApi.ts');
+  const stand = exportsOf('gallery/sampleApi.ts');
+  t.deepEqual(
+    real.filter((n) => !stand.includes(n)),
+    [],
+    `sampleApi exports everything useApi does (${real.join(', ')})`
+  );
+  // Its imports: Vue and pure helpers, never the real client or a router.
+  const sample = fs.readFileSync(path.join(ui, 'gallery/sampleApi.ts'), 'utf8');
+  const imports = [...sample.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
+  t.deepEqual(
+    imports.filter(
+      (i) =>
+        ![
+          'vue',
+          '../src/lib/api',
+          '../src/lib/cashiers',
+          '../src/lib/credentials',
+          '../src/lib/session',
+          '../src/lib/tillWait',
+        ].includes(i)
+    ),
+    [],
+    `sampleApi imports Vue and pure helpers only (${[...new Set(imports)].join(
+      ', '
+    )})`
+  );
+  t.notOk(
+    /\bfetch\s*\(|XMLHttpRequest|createApi\s*\(|\brouter\b/.test(sample),
+    'sampleApi makes no request and moves no page'
+  );
+  // The app's build never reads it.
+  for (const f of ['vite.config.mjs', 'build.mjs'])
+    t.notOk(
+      /swaps\.json|sampleApi|gallery/.test(
+        fs.readFileSync(path.join(ui, f), 'utf8')
+      ),
+      `ui/${f} doesn't name the gallery or its swaps`
+    );
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-'));
+  fs.rmdirSync(app);
+  const built = prebuilt('ui', app);
+  const js = filesIn(built)
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => fs.readFileSync(f, 'utf8'))
+    .join('\n');
+  t.notOk(
+    js.includes('GALLERY_NO_ANSWER'),
+    'the app’s build holds none of the stand-in'
+  );
+  t.ok(
+    /\bfetch\s*\(/.test(js),
+    'the app’s build has the real client (its fetch)'
+  );
+  t.end();
+});
+
 test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes that touch ui/, checks it, and publishes only its build, with Pages and id-token write only, no secret, on Linux', (t) => {
   const file = path.join(root, '.github/workflows/gallery-pages.yml');
   const yml = fs.readFileSync(file, 'utf8');

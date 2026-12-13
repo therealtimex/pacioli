@@ -227,6 +227,20 @@ test('create_tax_template: refusals name the field', async (t) => {
       'details[0].rate',
       'VALIDATION_ERROR',
     ],
+    // #120 SG9b (the verifier's S3-1): a rate below 0 passes only in a
+    // Singapore company's TXCA and TXRC-TS; in this Indian company, never.
+    [
+      'negative rate under TXCA, outside Singapore',
+      { name: 'TXCA', details: [{ account: 'CGST', rate: '-5' }] },
+      'details[0].rate',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'negative rate under txrc-ts, outside Singapore',
+      { name: 'txrc-ts', details: [{ account: 'CGST', rate: '-5' }] },
+      'details[0].rate',
+      'VALIDATION_ERROR',
+    ],
     [
       'unknown account',
       { details: [{ account: 'No Such Account', rate: '5' }] },

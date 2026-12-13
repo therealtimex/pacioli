@@ -5,8 +5,14 @@
  * - the page's one `h1`, its title (the `title` prop, or the `title` slot
  *   when part of it is an id or a figure);
  * - an optional one-line intro under it (`intro`, or the `intro` slot);
- * - an optional link back to the list the page came from (`back`), above
- *   the title;
+ * - an optional link back to where the page was opened from, or its list
+ *   (`back`), above the title. When it goes to the page before this one in
+ *   the history, it steps back there (`router.back()`), never pushes a new
+ *   page: a push would make the two pages each other's "back" and drop the
+ *   page before them from the chain (ga1 as-built S2-1, follow-up 3). It
+ *   keeps its href, so a new tab still opens it. If focus is still on the
+ *   link afterwards (the same page stays on screen, one document to
+ *   another), it moves to the title, and the page keeps its place;
  * - a status beside the title (the `status` slot: a Badge);
  * - the page's actions (the `actions` slot: Print, CSV, then the primary).
  *
@@ -22,28 +28,72 @@
  *
  * It has no words of its own: the page passes them, translated.
  */
+import { useRouter } from 'vue-router';
 import type { RouteLocationRaw } from 'vue-router';
+import { focusAfterIfStill } from '../../lib/focusHeading';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title?: string;
     intro?: string;
-    /** The list the page came from: where the link goes, and its words. */
+    /** Where the page was opened from, or its list: the link and its words. */
     back?: { to: RouteLocationRaw; label: string } | null;
   }>(),
   { title: '', intro: '', back: null }
 );
+
+const router = useRouter();
+
+/** Whether `to` is the page before this one in the router's history. */
+function isStepBack(to: RouteLocationRaw): boolean {
+  const before = (router.options.history.state as { back?: unknown } | null)
+    ?.back;
+  if (typeof before !== 'string' || !before) return false;
+  try {
+    return router.resolve(to).fullPath === router.resolve(before).fullPath;
+  } catch {
+    return false;
+  }
+}
+
+/** Focus still on the link once the page has changed: on to its title. */
+function titleIfStill() {
+  void focusAfterIfStill('main h1', '[data-test="page-back"]', {
+    preventScroll: true,
+  });
+}
+
+function goBack(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>) {
+  // A new tab or window: the browser's own, as any link.
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0) return;
+  if (!props.back || !isStepBack(props.back.to)) {
+    void navigate(e).then(titleIfStill);
+    return;
+  }
+  e.preventDefault();
+  let stop: ReturnType<typeof setTimeout> | undefined;
+  const off = router.afterEach(() => {
+    off();
+    clearTimeout(stop);
+    titleIfStill();
+  });
+  // A step back that never lands (nothing before it) leaves no listener.
+  stop = setTimeout(off, 3000);
+  router.back();
+}
 </script>
 
 <template>
   <div class="ui-page-header">
-    <router-link
-      v-if="back"
-      :to="back.to"
-      class="link ui-page-header-back"
-      data-test="page-back"
-      ><span aria-hidden="true">←</span>{{ ' ' }}{{ back.label }}</router-link
-    >
+    <router-link v-if="back" v-slot="{ href, navigate }" :to="back.to" custom>
+      <a
+        :href="href"
+        class="link ui-page-header-back"
+        data-test="page-back"
+        @click="goBack($event, navigate)"
+        ><span aria-hidden="true">←</span>{{ ' ' }}{{ back.label }}</a
+      >
+    </router-link>
     <div class="ui-page-header-row">
       <div class="ui-page-header-main">
         <div class="ui-page-header-heading">

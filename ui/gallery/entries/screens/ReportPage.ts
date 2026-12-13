@@ -73,7 +73,7 @@ export default defineEntry({
   group: 'Screens',
   source: 'screens/ReportPage.vue',
   about:
-    'The Report template (G3 S9; docs/design.md, Page templates), from the real parts. A statement: PageHeader (back to Reports, Download CSV), StatementBar, and the statement in its own named, focusable box: a table at every width while it has up to four figure columns, the period said once (in the bar and the column heading), each figure opening its ledger; its rows and columns from lib/statements, as on the real page. A ledger: FilterBar (period, account, party) over its lines, 50 a page with Pager, each page brought and carried forward. StateBlock for loading, an empty period and a failure. Download CSV calls the server, so it is drawn with Button until G3 S10c. Signed in as the Vietnamese sample company’s owner (VND); Screen text is sample English.',
+    'The Report template (G3 S9; docs/design.md, Page templates), from the real parts. A statement: PageHeader (back to Reports, Download CSV), StatementBar, and the statement in its own named, focusable box: a table at every width while it has up to four figure columns, the period said once (in the bar and the column heading), each figure opening its ledger; its rows and columns from lib/statements, as on the real page. A ledger: FilterBar (period, account, party) over its lines, 50 a page with Pager, each page brought and carried forward. StateBlock for loading, an empty period and a failure. Download CSV is the real CsvButton (G3 S10c): it saves a CSV of what the Screen shows. Signed in as the Vietnamese sample company’s owner (VND); Screen text is sample English.',
   states: [
     {
       id: 'pl',

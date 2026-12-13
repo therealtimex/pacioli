@@ -16,7 +16,7 @@ import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import { translate } from '../src/lib/i18n';
-import { allNodes, mountPage, textOf, waitFor } from './sfc';
+import { allNodes, forgetCompiled, mountPage, textOf, waitFor } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -71,6 +71,32 @@ function stubApi(mode: 'hold' | 'fail') {
   );
   return { api, calls };
 }
+/**
+ * G3, ga1 follow-up 3: where PageHeader and StateBlock ask focus to go.
+ * lib/focusHeading's focusAfterIfStill decides whether focus is still where
+ * the action left it (its own spec); here each request is recorded.
+ */
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const realFocus =
+  require('../src/lib/focusHeading') as typeof import('../src/lib/focusHeading');
+const focusAsked: unknown[][] = [];
+const focusMock = () => ({
+  'lib/focusHeading': {
+    ...realFocus,
+    focusAfterIfStill: async (...args: unknown[]) => {
+      focusAsked.push(args);
+      return true;
+    },
+  },
+});
+
+// The pages and their parts compile afresh here, bound to the stand-in above
+// (a part compiled by an earlier spec keeps the real module).
+test('setup: the pages and their parts compile afresh, bound to the focus stand-in', (t) => {
+  forgetCompiled();
+  t.end();
+});
+
 const mocks = (api: object) => ({
   'lib/useApi': {
     api,
@@ -78,6 +104,7 @@ const mocks = (api: object) => ({
     handleError: (e: unknown) =>
       e instanceof ApiError ? e.message : String(e),
   },
+  ...focusMock(),
 });
 
 const h1Of = (root: TestNode) =>
@@ -216,6 +243,36 @@ test('task ga1: a failed read is StateBlock’s error, and Try again reads again
         ],
         [p.title(), true, true],
         `${p.file}: the title stays, the failure in words, Try again reads again`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('G3 ga1 follow-up 3: when Try again fails again, StateBlock puts focus on its new Try again (each page’s @retry returns its read)', async (t) => {
+  signIn();
+  for (const p of PAGES.filter((x) => x.reads)) {
+    const { api, calls } = stubApi('fail');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      props: p.props,
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => stateOf(m.root).includes('error'));
+      const block = allNodes(m.root).find(
+        (n) => n.props.class === 'ui-state' && n.props['data-state'] === 'error'
+      )!;
+      const uid = String(block.props.id);
+      focusAsked.length = 0;
+      const before = calls.length;
+      await m.click('state-retry');
+      await waitFor(() => focusAsked.length > 0 && calls.length > before);
+      t.deepEqual(
+        [/^ui-state-\d+$/.test(uid), focusAsked[0].slice(0, 2)],
+        [true, [`#${uid}-retry`, `#${uid}`]],
+        `${p.file}: read again, failed again: focus on the new Try again, while it is still in the block`
       );
     } finally {
       m.unmount();
@@ -436,24 +493,15 @@ test('task ga1 (Product/UX ga1 S3-3): Print’s buttons in the header, its resul
   t.end();
 });
 
-/** The page's `main` capture click, with a stand-in event on `target`. */
+/** A click on PageHeader's back link, with a stand-in event. */
 async function clickBack(
-  m: { root: TestNode },
-  onBack: boolean,
+  m: { byTest: (id: string) => TestNode[] },
   extra: Record<string, unknown> = {}
 ) {
-  const main = allNodes(m.root).find((n) => n.tag === 'main')!;
+  const link = m.byTest('page-back')[0];
   let prevented = false;
-  const e = {
-    target: {
-      closest: (sel: string) =>
-        onBack && sel === '[data-test="page-back"]' ? {} : null,
-    },
-    button: 0,
-    preventDefault: () => (prevented = true),
-    ...extra,
-  };
-  (main.props.onClickCapture as (e: unknown) => void)(e);
+  const e = { button: 0, preventDefault: () => (prevented = true), ...extra };
+  (link.props.onClick as (e: unknown) => void)(e);
   await new Promise((r) => setTimeout(r, 20));
   return prevented;
 }
@@ -476,7 +524,7 @@ test('task ga1 (Product/UX ga1 as-built S2-1): back to where the page was opened
     await m.push('/doc/SalesInvoice/SINV-1034');
     const before = hist.location;
     t.deepEqual(
-      [before, await clickBack(m, true), m.router.currentRoute.value.fullPath],
+      [before, await clickBack(m), m.router.currentRoute.value.fullPath],
       ['/doc/SalesInvoice/SINV-1034', true, '/a/APR-0098'],
       'Back on the document steps back to the approval (no new page)'
     );
@@ -492,7 +540,34 @@ test('task ga1 (Product/UX ga1 as-built S2-1): back to where the page was opened
   }
 });
 
-test('task ga1 (S2-1): a fallback back link, a click elsewhere, or a new-tab click is left to the link', async (t) => {
+test('G3 ga1 follow-up 3 (Product/UX ga1 ask 3 S4): Back from one document to another moves focus to the title, keeping the page where it is', async (t) => {
+  signIn();
+  const { api } = stubApi('hold');
+  const m = await mountPage(path.join(pages, 'DocumentPage.vue'), {
+    route: '/doc/SalesInvoice/SINV-1001',
+    props: { schemaName: 'SalesInvoice', name: 'SINV-1036' },
+    mocks: mocks(api),
+  });
+  const hist = m.router.options.history as Any;
+  try {
+    hist.state = { back: '/doc/SalesInvoice/SINV-1001' };
+    await m.push('/doc/SalesInvoice/SINV-1036');
+    focusAsked.length = 0;
+    t.deepEqual(
+      [await clickBack(m), m.router.currentRoute.value.fullPath, focusAsked],
+      [
+        true,
+        '/doc/SalesInvoice/SINV-1001',
+        [['main h1', '[data-test="page-back"]', { preventScroll: true }]],
+      ],
+      'a step back, then the title, while focus is still on the link (the same page stays on screen)'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga1 (S2-1): a fallback back link is an ordinary link; a new-tab click is left to the browser', async (t) => {
   signIn();
   const { api } = stubApi('hold');
   const m = await mountPage(path.join(pages, 'ApprovalDetail.vue'), {
@@ -501,10 +576,15 @@ test('task ga1 (S2-1): a fallback back link, a click elsewhere, or a new-tab cli
     mocks: mocks(api),
   });
   try {
+    focusAsked.length = 0;
     t.deepEqual(
-      [await clickBack(m, true), m.router.currentRoute.value.fullPath],
-      [false, '/a/APR-0098'],
-      'opened directly: the fallback (Approvals) is an ordinary link'
+      [
+        await clickBack(m),
+        m.router.currentRoute.value.fullPath,
+        focusAsked.length,
+      ],
+      [true, '/approvals', 1],
+      'opened directly: the fallback goes to Approvals as a new page (nothing before it to step back to)'
     );
   } finally {
     m.unmount();
@@ -519,13 +599,13 @@ test('task ga1 (S2-1): a fallback back link, a click elsewhere, or a new-tab cli
     await m2.push('/a/APR-0098');
     t.deepEqual(
       [
-        await clickBack(m2, false),
-        await clickBack(m2, true, { metaKey: true }),
-        await clickBack(m2, true, { button: 1 }),
+        await clickBack(m2, { metaKey: true }),
+        await clickBack(m2, { ctrlKey: true }),
+        await clickBack(m2, { button: 1 }),
         m2.router.currentRoute.value.fullPath,
       ],
       [false, false, false, '/a/APR-0098'],
-      'not on the back link, or ⌘-click / middle click: left alone'
+      '⌘-click, Ctrl-click or a middle click: left to the browser (a new tab)'
     );
   } finally {
     m2.unmount();
@@ -582,6 +662,7 @@ test('task ga1 (Product/UX ga1 as-built S3-4): a record that isn’t there is sa
       route: p.route,
       props: p.props,
       mocks: {
+        ...focusMock(),
         'lib/useApi': {
           api,
           token: () => 'synthetic-token',
@@ -631,9 +712,13 @@ test('task ga1 (Product/UX ga1 as-built S3-2, S3-3, S3-5, S4-1, S4-2): source pi
     'OrderDetail.vue',
     'EInvoice.vue',
   ])
-    t.ok(
-      src(path.join(pages, f)).includes('retryThenFocus('),
-      `${f}: Try again then focus on the title`
+    t.deepEqual(
+      [
+        /<StateBlock[^>]*\s@retry="[\w.]+"/.test(src(path.join(pages, f))),
+        /retryThenFocus|backClick/.test(src(path.join(pages, f))),
+      ],
+      [true, false],
+      `${f}: Try again is the page's load; StateBlock moves focus, PageHeader steps back (G3, ga1 follow-up 3)`
     );
   t.ok(
     src(path.join(comp, 'DocumentContent.vue')).includes(
@@ -654,5 +739,10 @@ test('task ga1 (Product/UX ga1 as-built S3-2, S3-3, S3-5, S4-1, S4-2): source pi
     ),
     'Clear filters moves focus'
   );
+  t.end();
+});
+
+test('teardown: the pages compiled here, bound to the focus stand-in, are forgotten', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
 });

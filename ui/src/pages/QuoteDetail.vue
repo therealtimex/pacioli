@@ -21,7 +21,7 @@ import { useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
-import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
+import { errorWords, recordState } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -42,7 +42,7 @@ onMounted(quote.load);
  * from the address, so it shows while loading; back goes where the quote
  * was opened from, else to the quotes.
  */
-const { back, backClick } = useBackLink(() => ({
+const { back } = useBackLink(() => ({
   to: { name: 'quotes' },
   label: t('quotes.back'),
 }));
@@ -70,11 +70,7 @@ const orderWords = (o: { status: string; state?: string }) => {
 </script>
 
 <template>
-  <main
-    class="p-3 sm:p-6 space-y-4"
-    data-test="quote"
-    @click.capture="backClick"
-  >
+  <main class="p-3 sm:p-6 space-y-4" data-test="quote">
     <PageHeader :back="back">
       <template #title
         >{{ t('quotes.heading') }}{{ ' '
@@ -113,7 +109,7 @@ const orderWords = (o: { status: string; state?: string }) => {
       :state="state"
       :rows="6"
       :error="errorWords(quote.error.value)"
-      @retry="retryThenFocus(quote.load, () => Boolean(quote.data.value))"
+      @retry="quote.load"
     >
       <template #empty
         ><span data-test="not-found">{{ t('page.notFound') }}</span></template

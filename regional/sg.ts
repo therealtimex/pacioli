@@ -21,7 +21,7 @@
  *   and OS for supplies, on GST-Output; TX, ZP, EP, OP and NR for purchases,
  *   on GST-Input. The others (BL, IM, reverse charge, customer accounting and
  *   the rest) need postings a template can't make; they wait for an
- *   accountant.
+ *   accountant. (SG9b, below: a two-row template posts TXCA and TXRC-TS.)
  * - The rate: "Since 1 Jan 2024, the GST rate is 9%" (GST: General Guide for
  *   Businesses, 17th ed., 30 Jan 2026). SR and TX charge it (and SG9a's
  *   SRLVG); the rest are 0.
@@ -50,6 +50,27 @@
  * document takes its side's full list (`SG_GST_SALES_CODES`,
  * `SG_GST_PURCHASE_CODES`), and since SG9a's part 2 so do SG6's papers
  * (agent-tools/print: sgTaxInvoice.ts, sgReceipt.ts).
+ *
+ * #120 SG9b adds two purchase codes that post both output and input tax
+ * (pacioli-sg sg9-design.md, SG9b; the spike showed today's posting and
+ * approvals take them unchanged). Each is one template with two rows,
+ * GST-Input at +9% and GST-Output at -9%: the supplier is owed the net, and
+ * the GST nets to zero in the books. The output row is IRAS's supply code,
+ * which Pacioli doesn't make on its own:
+ * - TXCA, "Standard-rated purchases of prescribed goods subject to customer
+ *   accounting" (S3 App 1, p.17), its output row SRCA-C: a GST-registered
+ *   customer buying prescribed goods over S$10,000 from a GST-registered
+ *   supplier accounts for the GST on the supplier's behalf and claims it
+ *   (GST: Customer Accounting for Prescribed Goods, 10th ed., 30 Jan 2026,
+ *   7.3 and 7.4). Made at setup, as the other codes.
+ * - TXRC-TS, imported services and low-value goods under reverse charge
+ *   (S3 App 1, p.22-23), its output row SRRC: only for a business not
+ *   entitled to full input tax credit, or one that elects it (GST: Reverse
+ *   charge, S22 4.1.2 and 4.5). Not made at setup (`SG_ON_REQUEST_CODES`):
+ *   the agent adds it with create_tax_template when the owner says the
+ *   company is under reverse charge.
+ * Both are only for a GST-registered company, so they are in
+ * `SG_CHARGING_CODES`.
  */
 import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -81,7 +102,7 @@ export const SG_GST_SALES_CODES = [
 ] as const;
 /**
  * Every code a purchase document takes: SG4's five in IRAS's order (TX,
- * ZP, EP, OP, NR), then SG9a's ME.
+ * ZP, EP, OP, NR), then SG9a's ME, then SG9b's TXCA and TXRC-TS.
  */
 export const SG_GST_PURCHASE_CODES = [
   'TX',
@@ -90,6 +111,8 @@ export const SG_GST_PURCHASE_CODES = [
   'OP',
   'NR',
   'ME',
+  'TXCA',
+  'TXRC-TS',
 ] as const;
 
 /** A sales document's code, the ones SG6's papers mark. */
@@ -101,15 +124,34 @@ export type SgGstSide = 'sales' | 'purchase';
 /** #120 SG9a's three codes. */
 export const SG9A_CODES: readonly SgGstCode[] = ['SRLVG', 'SRCA-S', 'ME'];
 
+/**
+ * #120 SG9b: the purchase codes with two rows, GST-Input at +9% and
+ * GST-Output at -9% (`sgGstCodeRows`): customer accounting's buyer's side
+ * and reverse charge.
+ */
+export const SG_TWO_SIDED_CODES: readonly SgGstCode[] = ['TXCA', 'TXRC-TS'];
+
+/**
+ * #120 SG9b: the codes setup doesn't make; the agent adds one with
+ * create_tax_template when the owner says it applies.
+ */
+export const SG_ON_REQUEST_CODES: readonly SgGstCode[] = ['TXRC-TS'];
+
 /** The codes that charge GST: only a GST-registered company uses them. */
-export const SG_CHARGING_CODES: readonly SgGstCode[] = ['SR', 'SRLVG', 'TX'];
+export const SG_CHARGING_CODES: readonly SgGstCode[] = [
+  'SR',
+  'SRLVG',
+  'TX',
+  'TXCA',
+  'TXRC-TS',
+];
 
 /** A Singapore company (SG1's country code). */
 export function isSingaporeCompany(fyo: Fyo): boolean {
   return fyo.singles.SystemSettings?.countryCode === 'sg';
 }
 
-/** The side a name belongs to, if it is one of the 13 codes; else null. */
+/** The side a name belongs to, if it is one of the 15 codes; else null. */
 export function sgGstCodeSide(name: string): SgGstSide | null {
   if ((SG_GST_SALES_CODES as readonly string[]).includes(name)) return 'sales';
   if ((SG_GST_PURCHASE_CODES as readonly string[]).includes(name)) {
@@ -123,8 +165,29 @@ export function sgGstCodesFor(side: SgGstSide): readonly SgGstCode[] {
   return side === 'sales' ? SG_GST_SALES_CODES : SG_GST_PURCHASE_CODES;
 }
 
+/** A one-row code's rate; a two-sided code's GST-Input row's. */
 export function sgGstCodeRate(code: SgGstCode): number {
   return SG_CHARGING_CODES.includes(code) ? SG_GST_RATE : 0;
+}
+
+/**
+ * The template's rows as the pack makes them, in order: one row on the
+ * side's GST account at the code's rate; for a two-sided code (SG9b),
+ * GST-Input at +9% then GST-Output at -9%.
+ */
+export function sgGstCodeRows(
+  code: SgGstCode
+): { account: string; rate: number }[] {
+  if (SG_TWO_SIDED_CODES.includes(code))
+    return [
+      { account: SG_GST_INPUT_ACCOUNT, rate: SG_GST_RATE },
+      { account: SG_GST_OUTPUT_ACCOUNT, rate: -SG_GST_RATE },
+    ];
+  const account =
+    sgGstCodeSide(code) === 'sales'
+      ? SG_GST_OUTPUT_ACCOUNT
+      : SG_GST_INPUT_ACCOUNT;
+  return [{ account, rate: sgGstCodeRate(code) }];
 }
 
 export async function createSingaporeRecords(fyo: Fyo) {
@@ -146,22 +209,21 @@ export async function createSingaporeRecords(fyo: Fyo) {
 }
 
 async function createGstTemplates(fyo: Fyo) {
-  const sides = [
-    [SG_GST_SALES_CODES, SG_GST_OUTPUT_ACCOUNT],
-    [SG_GST_PURCHASE_CODES, SG_GST_INPUT_ACCOUNT],
-  ] as const;
-  for (const [codes, account] of sides) {
-    for (const code of codes) {
-      if (await fyo.db.exists(ModelNameEnum.Tax, code)) {
-        continue;
-      }
-
-      await fyo.doc
-        .getNewDoc(ModelNameEnum.Tax, {
-          name: code,
-          details: [{ account, rate: sgGstCodeRate(code) }],
-        })
-        .sync();
+  for (const code of [...SG_GST_SALES_CODES, ...SG_GST_PURCHASE_CODES]) {
+    // SG9b: TXRC-TS only when the owner says reverse charge applies.
+    if (SG_ON_REQUEST_CODES.includes(code)) {
+      continue;
     }
+
+    if (await fyo.db.exists(ModelNameEnum.Tax, code)) {
+      continue;
+    }
+
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Tax, {
+        name: code,
+        details: sgGstCodeRows(code),
+      })
+      .sync();
   }
 }

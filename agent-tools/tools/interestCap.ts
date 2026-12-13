@@ -69,6 +69,43 @@ export async function hasRelatedParty(fyo: Fyo): Promise<boolean> {
 }
 
 /**
+ * #130 (task set2): one named code, checked as the read checks it: in the
+ * chart, and under `parent` (635 or 515). The CIT page's save checks the
+ * same way, so a saved list can't be one the read refuses.
+ */
+export async function checkCodeUnder(
+  fyo: Fyo,
+  code: string,
+  parent: string,
+  field: string,
+  what: string
+) {
+  const acc = await getAccountByCode(fyo, code);
+  if (!acc)
+    throw fieldError(
+      field,
+      `no account ${code} in this company's chart`,
+      'NOT_FOUND'
+    );
+  if (!code.startsWith(parent)) {
+    const parentAcc = await getAccountByCode(fyo, parent);
+    throw fieldError(
+      field,
+      `${acc.name} isn't under ${
+        parentAcc?.name ?? parent
+      }. Name the ${parent} sub-accounts that hold ${what}.`
+    );
+  }
+  return acc;
+}
+
+/** What each list's accounts hold, for the refusal's way out. */
+export const INTEREST_WHAT = {
+  interestAccounts: 'loan interest',
+  interestIncomeAccounts: 'interest on deposits and loans',
+} as const;
+
+/**
  * The named codes' accounts under `parent` (a code takes its sub-accounts;
  * each account once), refused when a code isn't under it.
  */
@@ -80,22 +117,9 @@ async function under(
   field: string,
   what: string
 ) {
-  const parentAcc = await getAccountByCode(fyo, parent);
-  const parentName = parentAcc?.name ?? parent;
   const counted = new Set<string>();
   for (const [i, code] of codes.entries()) {
-    const acc = await getAccountByCode(fyo, code);
-    if (!acc)
-      throw fieldError(
-        `${field}[${i}]`,
-        `no account ${code} in this company's chart`,
-        'NOT_FOUND'
-      );
-    if (!code.startsWith(parent))
-      throw fieldError(
-        `${field}[${i}]`,
-        `${acc.name} isn't under ${parentName}. Name the ${parent} sub-accounts that hold ${what}.`
-      );
+    await checkCodeUnder(fyo, code, parent, `${field}[${i}]`, what);
     for (const r of rows) {
       const n = String(r.accountNumber ?? '');
       if (n && n.startsWith(code)) counted.add(n);
@@ -211,7 +235,7 @@ export async function interestCapBlock(
     expenseCodes,
     '635',
     'interestAccounts',
-    'loan interest'
+    INTEREST_WHAT.interestAccounts
   );
   const incomeRows = await under(
     fyo,
@@ -219,7 +243,7 @@ export async function interestCapBlock(
     incomeCodes,
     '515',
     'interestIncomeAccounts',
-    'interest on deposits and loans'
+    INTEREST_WHAT.interestIncomeAccounts
   );
   if (!expenseCodes.length) return { ...head, prompt: INTEREST_CAP_TICK };
 

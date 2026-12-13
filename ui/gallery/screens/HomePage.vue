@@ -299,6 +299,7 @@ const title = computed(() => props.companyName || session.company?.name || '');
         :state="needsState"
         :rows="2"
         error="Pacioli couldn’t read what waits for you. Nothing was changed."
+        retry-focus="block"
         @retry="retry"
       >
         <NeedsYou :items="needs" />

@@ -1318,7 +1318,8 @@ export const RETURN_SOURCE_FIELDS: readonly string[] = [
  * The return form only: elsewhere NOT_FOUND keeps the usual text. Lead r87
  * (verifier-2's r74 note 1): only on the invoice's field, so an unknown
  * session (`details.field: 'session'`) reads as before. null for anything
- * else.
+ * else. G3 S10d: the words alone, without the server's code, as the
+ * cashier reads them.
  */
 export function returnNotFoundText(
   err: unknown,
@@ -1330,7 +1331,7 @@ export function returnNotFoundText(
       ? (err.details as { field?: unknown }).field
       : null;
   return typeof field === 'string' && RETURN_SOURCE_FIELDS.includes(field)
-    ? `${t('till.return.notFound', { invoice })} (NOT_FOUND)`
+    ? t('till.return.notFound', { invoice })
     : null;
 }
 

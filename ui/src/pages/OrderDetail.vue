@@ -33,7 +33,7 @@ import { useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
-import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
+import { errorWords, recordState } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import PrintButton from '../components/PrintButton.vue';
@@ -117,7 +117,7 @@ function returnedWords(p: OrderLineProgress | undefined): string | null {
  * Task ga1 (G3 area 1, issue 131): the Document template. Back goes where
  * the order was opened from, else to the orders of its side.
  */
-const { back, backClick } = useBackLink(() => ({
+const { back } = useBackLink(() => ({
   to: { name: 'orders', query: purchase.value ? { side: 'purchase' } : {} },
   label: t('orders.back'),
 }));
@@ -131,11 +131,7 @@ const printing = printState();
 </script>
 
 <template>
-  <main
-    class="p-3 sm:p-6 space-y-4"
-    data-test="order"
-    @click.capture="backClick"
-  >
+  <main class="p-3 sm:p-6 space-y-4" data-test="order">
     <PageHeader :back="back">
       <!-- Task ga1 (lead Q3): the number alone until the order says its
            side; then "Sales order SO-1001". -->
@@ -227,7 +223,7 @@ const printing = printState();
       :state="state"
       :rows="8"
       :error="errorWords(order.error.value)"
-      @retry="retryThenFocus(order.load, () => Boolean(o))"
+      @retry="order.load"
     >
       <template #empty
         ><span data-test="not-found">{{ t('page.notFound') }}</span></template

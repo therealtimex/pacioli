@@ -88,6 +88,22 @@ export function sizeParts(bytes: number): { value: string; unit: string } {
   return { value: (bytes / 1024 / 1024).toFixed(1), unit: 'sources.size.mb' };
 }
 
+/**
+ * Who attached a file and why, from its history note ("attach_source by
+ * <agent>: <reason>"), so the page says it in words and not the tool's
+ * name (G3 S10d). Null for a note written any other way: the page then
+ * shows the note as it is.
+ */
+export function attachNote(
+  note: string | null | undefined
+): { who: string; reason: string } | null {
+  const m = /^\S+ by ([^:]+): (.+)$/s.exec(note ?? '');
+  if (!m) return null;
+  const who = m[1].trim();
+  const reason = m[2].trim();
+  return who && reason ? { who, reason } : null;
+}
+
 /** The record that attached this very file (same name and hash), latest first. */
 export function attachedBy(
   file: SourceFile,

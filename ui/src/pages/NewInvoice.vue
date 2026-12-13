@@ -284,18 +284,14 @@ function startAnother() {
   posted.value = false;
 }
 /** Task ga1: back where the form was opened from, else Approvals. */
-const { back, backClick } = useBackLink(() => ({
+const { back } = useBackLink(() => ({
   to: { name: 'list' },
   label: t('app.back'),
 }));
 </script>
 
 <template>
-  <main
-    class="p-3 sm:p-6 space-y-4"
-    :data-test="`new-${side}`"
-    @click.capture="backClick"
-  >
+  <main class="p-3 sm:p-6 space-y-4" :data-test="`new-${side}`">
     <!-- Task ga1 (G3 area 1, issue 131): a form's PageHeader. -->
     <PageHeader :title="t(p('title'))" :intro="t('draft.intro')" :back="back" />
 
