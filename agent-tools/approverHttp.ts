@@ -2495,16 +2495,16 @@ async function handleDrafting(
             ...input.form990pfFigure,
             ...who,
           });
-    // #120 SG5: the owner's UEN and GST registration number (Singapore).
+    // #120: the owner's explicit historical identity confirmation, then company IDs.
     const legacyIdentity =
-        input.invoiceNowLegacyIdentity === undefined
-          ? null
-          : await confirmInvoiceNowLegacyIdentity(
-              fyo,
-              input.invoiceNowLegacyIdentity,
-              who
-            );
-      const sgIds =
+      input.invoiceNowLegacyIdentity === undefined
+        ? null
+        : await confirmInvoiceNowLegacyIdentity(
+            fyo,
+            input.invoiceNowLegacyIdentity,
+            who
+          );
+    const sgIds =
       input.sgIdentifiers === undefined
         ? null
         : await setSgIdentifiers(fyo, input.sgIdentifiers, who);
@@ -2605,6 +2605,7 @@ async function handleDrafting(
           count?.changed ||
           figure?.changed ||
           sgIds?.changed ||
+          legacyIdentity?.changed ||
           filing?.changed ||
           citChoices?.changed
       ),
@@ -2637,6 +2638,7 @@ async function handleDrafting(
         count?.actionId ??
         figure?.actionId ??
         sgIds?.actionId ??
+        legacyIdentity?.actionId ??
         filing?.actionId ??
         citChoices?.actionId ??
         null,
@@ -2667,6 +2669,7 @@ async function handleDrafting(
         count?.actionId,
         figure?.actionId,
         sgIds?.actionId,
+        legacyIdentity?.actionId,
         filing?.actionId,
         citChoices?.actionId,
       ].filter((id): id is string => Boolean(id)),

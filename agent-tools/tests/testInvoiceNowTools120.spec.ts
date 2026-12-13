@@ -130,10 +130,18 @@ test('master data setters audited and readable; taxId not moved; only Unit defau
   t.equal(units.units.find((u: Row) => u.name === 'Hour').uneceCode, null);
   await run('set_company_peppol_id', { peppolId: null });
   await (await fyo.doc.getDoc('AccountingSettings')).load();
-  t.equal((await run('get_invoicenow_stored_data')).peppolId, null, 'Peppol clear persists after reload');
+  t.equal(
+    (await run('get_invoicenow_stored_data')).peppolId,
+    null,
+    'Peppol clear persists after reload'
+  );
   await run('set_company_peppol_id', { peppolId: '0195:202612345A' });
   await run('set_unit_unece_code', { unit: 'Kg', uneceCode: null });
-  t.equal((await fyo.db.get('UOM', 'Kg') as Row).uneceCode, null, 'non-Unit code can clear');
+  t.equal(
+    ((await fyo.db.get('UOM', 'Kg')) as Row).uneceCode,
+    null,
+    'non-Unit code can clear'
+  );
   await run('set_unit_unece_code', { unit: 'Kg', uneceCode: 'KGM' });
 
   await rejects(
@@ -300,6 +308,21 @@ test('owner-only later confirmation is authenticated, atomic and audited without
   );
   const good = await request(TOKEN);
   t.equal(good.status, 200, JSON.stringify(good.payload).slice(0, 200));
+  const summary = good.payload as Row;
+  const confirmationAction = summary.invoiceNowLegacyIdentityRequest
+    .actionId as string;
+  t.equal(summary.changed, true, 'aggregate says historical identity changed');
+  t.equal(
+    summary.actionId,
+    confirmationAction,
+    'aggregate names the confirmation action'
+  );
+  t.deepEqual(
+    summary.actionIds,
+    [confirmationAction],
+    'aggregate includes the confirmation audit action'
+  );
+
   const row = (await fyo.db.get('SalesInvoice', s.name)) as Row;
   const snapshot = JSON.parse(row.partyLegalRegistrationSnapshot);
   t.equal(snapshot.legalRegistrationNumber, '202612345A');

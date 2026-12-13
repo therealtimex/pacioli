@@ -104,6 +104,12 @@ export async function confirmInvoiceNowLegacyIdentity(
       const doc = await fyo.doc.getDoc(d.schemaName, d.name);
       await doc.load();
     }
-    return { actionId, confirmed: input.documents, identity, confirmedAt };
+    return {
+      changed: true,
+      actionId,
+      confirmed: input.documents,
+      identity,
+      confirmedAt,
+    };
   });
 }
