@@ -38,7 +38,9 @@ import type { GlobalsBefore } from './takeBack';
  * the till offers no code.
  * Issue 120 SG9b: TXCA and TXRC-TS follow ME on a purchase, with their
  * labels in en, vi and pl; the purchase refusal lists them; a company
- * without TXRC-TS (setup doesn't make it) isn't offered it.
+ * without TXRC-TS (setup doesn't make it) isn't offered it; without a GST
+ * registration number they are refused in their own words (the buyer
+ * accounts for the GST: the verifier's S4-4), TX in SG4's.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -482,6 +484,24 @@ test('issue 120 SG9b: TXCA and TXRC-TS after ME on a purchase, never on a sale; 
         `${code} - ${said[lang]}`,
         `${lang} ${code}`
       );
+  const notRegistered: Record<Lang, string> = {
+    en: '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
+    vi: '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
+    pl: '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
+  };
+  t.deepEqual(
+    ['TX', 'SR', 'SRLVG', 'TXCA', 'TXRC-TS'].map(
+      (tax) => sgGstRefusalWords({ reason: 'SG_GST_NOT_REGISTERED', tax })!.key
+    ),
+    [
+      'sgGst.refuse.notRegistered',
+      'sgGst.refuse.notRegistered',
+      'sgGst.refuse.notRegistered',
+      'sgGst.refuse.notRegisteredTwoSided',
+      'sgGst.refuse.notRegisteredTwoSided',
+    ],
+    'no GST registration number: TX, SR and SRLVG “charge GST”; TXCA and TXRC-TS their own words'
+  );
   const purchaseList: Record<Lang, string> = {
     en: 'TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS',
     vi: 'TX, ZP, EP, OP, NR, ME, TXCA hoặc TXRC-TS',
@@ -508,9 +528,10 @@ test('issue 120 SG9b: TXCA and TXRC-TS after ME on a purchase, never on a sale; 
         `${lang}: ${tax} on a sale, the sale’s codes listed: ${onSale}`
       );
       const not = sgGstRefusalWords({ reason: 'SG_GST_NOT_REGISTERED', tax })!;
-      t.ok(
-        translate(lang, not.key, not.params).startsWith(`${tax} `),
-        `${lang}: ${tax} with no GST registration number, in words`
+      t.equal(
+        translate(lang, not.key, not.params),
+        notRegistered[lang].replace('{code}', tax),
+        `${lang}: ${tax} with no GST registration number, in its own words`
       );
     }
   }

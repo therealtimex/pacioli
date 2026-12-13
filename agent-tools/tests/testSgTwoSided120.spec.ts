@@ -27,7 +27,14 @@
  * - The listings: the purchase with its code and input GST in the purchase
  *   listing; its output side (SRCA-C, SRRC) with the output GST in the
  *   sales listing, so the sales listing adds up to Boxes 1 and 6 and the
- *   purchase listing to Boxes 5 and 7.
+ *   purchase listing to Boxes 5 and 7. A TXCA supplier with no Tax ID is
+ *   warned of, as a TX one (the verifier's S4-6); a TXRC-TS one isn't.
+ * - The tie names TXCA and TXRC-TS only where the company has the
+ *   template (Product/UX S4-1 A): TXCA alone after setup, both once TXRC-TS
+ *   is added, neither in a company made before SG9b.
+ * - update_tax_template reads a template stored in another case ("txca",
+ *   before SG9b) as an own template: a rate below 0 is refused (the
+ *   verifier's S4-3).
  *
  * All names, numbers and figures are made up (shared rule 9), except IRAS's
  * Example 1's amounts.
@@ -363,10 +370,10 @@ test('F5, IRAS’s Example 1: Box 1 10,500, Box 6 945, Box 5 10,500, Box 7 945; 
   t.deepEqual(
     r.tie.map((a: Any) => a.codes),
     [
-      ['SR', 'SRLVG', 'TXCA', 'TXRC-TS'],
-      ['TX', 'TXCA', 'TXRC-TS'],
+      ['SR', 'SRLVG', 'TXCA'],
+      ['TX', 'TXCA'],
     ],
-    'the codes each account is checked against'
+    'the codes each account is checked against: TXCA, which setup made; not TXRC-TS, which the company hasn’t'
   );
   t.deepEqual(
     codeRow(r, 'TXCA'),
@@ -497,6 +504,14 @@ test('F5 before TXRC-TS: still not from the books; then create_tax_template make
     [b14.fromBooks, b14.answer, b14.toEnter, b14.exact, b14.source],
     [true, 'no', null, null, BOX_14_FROM_BOOKS],
     'the template, no TXRC-TS line: Box 14 “no”, from the books'
+  );
+  t.deepEqual(
+    r.tie.map((a: Any) => a.codes),
+    [
+      ['SR', 'SRLVG', 'TXCA', 'TXRC-TS'],
+      ['TX', 'TXCA', 'TXRC-TS'],
+    ],
+    'the tie names TXRC-TS now the company has it, in the same period'
   );
   t.deepEqual(
     figures(r, [1, 5, 6, 7]),
@@ -688,6 +703,22 @@ test('the listings: the purchase with its code and input GST; its output side (S
     ],
     'March: TXCA in the purchase listing, its output side SRCA-C in the sales listing, the purchase’s own number and supplier'
   );
+  const noNumber = (l: Any) =>
+    (l.warnings as Any[]).filter(
+      (w) => w.code === 'SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER'
+    );
+  t.deepEqual(
+    noNumber(march),
+    [
+      {
+        code: 'SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER',
+        text: `${SUPPLIER} has customer-accounting (TXCA) purchases in this period but no GST registration number in its Tax ID, so the listing leaves the supplier's GST registration number blank on ${names.txca}. Copy the number from the supplier's tax invoice into the supplier's Tax ID, then ask for the listings again. If a supplier isn't GST-registered, its purchases shouldn't be on TXCA: the accountant says which code.`,
+        documents: [names.txca],
+        parties: [SUPPLIER],
+      },
+    ],
+    'March: a TXCA supplier with no Tax ID is warned of (customer accounting needs a GST-registered supplier)'
+  );
 
   const april = await listings('2026-04');
   const r4 = await f5('2026-04');
@@ -721,6 +752,30 @@ test('the listings: the purchase with its code and input GST; its output side (S
       },
     ],
     'the sales listing adds up to Boxes 1 and 6, the purchase listing to Boxes 5 and 7'
+  );
+
+  t.deepEqual(
+    noNumber(april).map((w: Any) => [w.documents, w.parties]),
+    [[[names.tx], [SUPPLIER]]],
+    'April: the TX purchase’s supplier only; not the overseas TXRC-TS supplier'
+  );
+  t.ok(
+    noNumber(april)[0].text.includes(
+      'has standard-rated (TX) purchases in this period'
+    ) && noNumber(april)[0].text.includes("shouldn't be on TX: the accountant"),
+    'TX alone: SG8’s words'
+  );
+  const q2 = noNumber(await listings('2026-Q2'));
+  t.deepEqual(
+    [
+      q2.map((w: Any) => w.documents),
+      q2[0].text.includes(
+        'have standard-rated (TX) or customer-accounting (TXCA) purchases in this period'
+      ),
+      q2[0].text.includes("shouldn't be on TX or TXCA: the accountant"),
+    ],
+    [[[names.tx, names.usd]], true, true],
+    'April to June: the TX and the USD TXCA purchases, both kinds named; the TXRC-TS purchase and its debit note not'
   );
 
   const may = await listings('2026-05');
@@ -808,6 +863,40 @@ test('through the approval gate: without a GST number TXCA is refused; TXCA adde
 
     // A company made before SG9b: no TXCA.
     await (await gated.doc.getDoc(ModelNameEnum.Tax, 'TXCA')).delete();
+    const older = (
+      await invokeAgentTool(gated, 'get_gst_f5_return', { period: '2026-03' })
+    ).result as Any;
+    t.deepEqual(
+      older.tie.map((a: Any) => a.codes),
+      [['SR', 'SRLVG'], ['TX']],
+      'a company with neither template: the tie names neither'
+    );
+    // Before SG9b an owner could store "txca": an own template, not the
+    // code (the shape and side checks read the name as stored).
+    await gated.doc
+      .getNewDoc(ModelNameEnum.Tax, {
+        name: 'txca',
+        details: [{ account: 'GST-Input', rate: 0 }],
+      })
+      .sync();
+    const legacy = await refused(
+      'update_tax_template',
+      { template: 'txca', details: TWO_ROWS },
+      gated
+    );
+    t.deepEqual(
+      [legacy.code, legacy.details?.field, legacy.message],
+      ['VALIDATION_ERROR', 'details[1].rate', `details[1].rate: ${RATE_HINT}`],
+      'update: "txca" as stored isn’t TXCA, so a rate below 0 is refused'
+    );
+    t.deepEqual(
+      (
+        (await gated.doc.getDoc(ModelNameEnum.Tax, 'txca')).details as Doc[]
+      ).map((d) => `${d.account as string} ${Number(d.rate)}`),
+      ['GST-Input 0'],
+      'nothing was changed'
+    );
+    await (await gated.doc.getDoc(ModelNameEnum.Tax, 'txca')).delete();
     const made = await c('create_tax_template', {
       name: 'TXCA',
       details: TWO_ROWS,

@@ -373,6 +373,12 @@ interface DocumentRows {
   /** Purchases: it has a TX line. */
   tx: boolean;
   /**
+   * #120 SG9b: a TXCA line, whose supplier must be GST-registered (GST:
+   * Customer Accounting for Prescribed Goods, 3.2.1). Not TXRC-TS: an
+   * overseas supplier usually has no Singapore GST number.
+   */
+  txca: boolean;
+  /**
    * A foreign-currency document with no discount: the most by which its
    * rows for a code differ from the F5's figure for it (the conversion's
    * cents). Zero otherwise.
@@ -651,6 +657,7 @@ async function documentRows(
     discount: parts.discount,
     noDestination: rows.some((r) => r.code === 'ZR') && !country,
     tx: rows.some((r) => r.code === 'TX'),
+    txca: rows.some((r) => r.code === 'TXCA'),
     conversion,
   };
 }
@@ -766,19 +773,32 @@ function warningsOf(
     });
   }
 
-  const noNumber = purchases.filter((d) => d.tx && !taxIds.get(d.party));
+  // #120 SG9b: TXCA purchases too (their supplier must be GST-registered);
+  // the words name TXCA only when one of these documents has it.
+  const noNumber = purchases.filter(
+    (d) => (d.tx || d.txca) && !taxIds.get(d.party)
+  );
   if (noNumber.length) {
     const parties = uniq(noNumber.map((d) => d.party));
     const many = parties.length > 1;
+    const tx = noNumber.some((d) => d.tx);
+    const txca = noNumber.some((d) => d.txca);
+    const kinds = [
+      ...(tx ? ['standard-rated (TX)'] : []),
+      ...(txca ? ['customer-accounting (TXCA)'] : []),
+    ].join(' or ');
+    const codes = [...(tx ? ['TX'] : []), ...(txca ? ['TXCA'] : [])].join(
+      ' or '
+    );
     out.push({
       code: 'SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER',
       text: `${listed(parties)} ${
         many ? 'have' : 'has'
-      } standard-rated (TX) purchases in this period but no GST registration number in ${
+      } ${kinds} purchases in this period but no GST registration number in ${
         many ? 'their' : 'its'
       } Tax ID, so the listing leaves the supplier's GST registration number blank on ${listed(
         noNumber.map((d) => d.name)
-      )}. Copy the number from the supplier's tax invoice into the supplier's Tax ID, then ask for the listings again. If a supplier isn't GST-registered, its purchases shouldn't be on TX: the accountant says which code.`,
+      )}. Copy the number from the supplier's tax invoice into the supplier's Tax ID, then ask for the listings again. If a supplier isn't GST-registered, its purchases shouldn't be on ${codes}: the accountant says which code.`,
       documents: noNumber.map((d) => d.name),
       parties,
     });
@@ -951,7 +971,7 @@ export const getSgGstListingsTool: ReadTool = {
   name: 'get_sg_gst_listings',
   kind: 'read',
   description:
-    'Singapore (preview): IRAS’s GST sales listing and purchase listing as two CSVs, for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate, as get_gst_f5_return takes them, read-only. IRAS’s Record Keeping Guide (12th ed., 30 Jan 2026) asks that records can be produced upon request as delimited text (4.6) and sets the listings’ columns (5.11.1, 5.12.1). Sales columns, IRAS’s verbatim and in its order: Invoice date | Invoice number | Name of customer | Description | Invoice amount excluding GST ($) | GST ($), if applicable | Destination of goods (for exports). Purchase columns: Invoice date / Import permit date | Invoice number / Import permit number | Name of supplier | Supplier’s GST registration number | Description | Invoice amount excluding GST ($) / Import CIF value ($) | GST ($). Then four extras on both: GST code (the line’s IRAS code, SR, ZR, ES33, ESN33, OS, SRLVG, SRCA-S on sales, TX, ZP, EP, OP, NR, ME, TXCA, TXRC-TS on purchases; empty for a line with none or another template) | Currency | Amount excluding GST in currency (a foreign-currency invoice only) | Credits (the invoice a credit or debit note returns). One row per line of each submitted, not-cancelled sales and purchase invoice dated in the period (#120 SG9b, preview: a TXCA or TXRC-TS purchase line is also a row of the sales listing, its output side, coded SRCA-C or SRRC, IRAS’s supply codes, with the same value, the output GST it posts to GST-Output, and the purchase’s own date, number and supplier under Name of customer, so the sales listing adds up to Boxes 1 and 6 as the purchase listing does to Boxes 5 and 7; sales and these rows in date order), credit and debit notes on their own date and number with negative amounts; drafts and cancelled ones are left out, as from the F5. IRAS’s amount columns are in the company’s currency (SGD) as posted, as the F5 reads them; each document’s rows add up exactly to what it posted excluding GST and its GST, a document-level difference (a conversion’s rounding, an invoice-level discount or one after tax) spread over its lines by their size; Description is the line’s description, or else the item’s name. Assumed, not recorded: the destination of goods is the country of the customer’s address (as the invoice was posted with it), on ZR lines only, not recorded per shipment, so the owner checks it for exports shipped elsewhere; the supplier’s GST registration number is the party’s Tax ID as it stands; import permits aren’t recorded, so the purchase listing holds invoices only. The general ledger IRAS also lists is get_general_ledger (no CSV here). CSVs: UTF-8 with a BOM, CRLF, RFC 4180 quoting, dates YYYY-MM-DD, amounts with two decimals and a dot, no thousands separator. Answer: period {fromDate, toDate}; sales and purchases, each {csv, rows (the row count), totals {amountExcludingGst, gst}}; warnings [{code, text, documents, parties?}]: SG_LISTINGS_LINE_WITHOUT_GST_CODE, SG_LISTINGS_LINE_NOT_SG_GST_CODE (the lines with an empty code, which the F5 leaves out of Boxes 1 to 5), SG_LISTINGS_NO_DESTINATION (a ZR line whose customer’s address has no country), SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER (suppliers with TX purchases and no Tax ID; the file never says so), SG_LISTINGS_INVOICE_DISCOUNT (rows at the discounted amount, where the F5’s boxes keep the undiscounted one), SG_LISTINGS_CONVERSION_CENT (a foreign-currency document whose rows for a code differ by a cent or more from the F5’s figure, the ledger converting each line to SGD where the F5 converts each code’s total; the rows still add up to what was posted); note: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." with the assumptions above; source. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (SG_LISTINGS_NOT_SINGAPORE), one with no GST registration number (SG_LISTINGS_NO_GST_NUMBER: add it in Settings), a period starting before 2024-01-01 (SG_LISTINGS_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
+    'Singapore (preview): IRAS’s GST sales listing and purchase listing as two CSVs, for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate, as get_gst_f5_return takes them, read-only. IRAS’s Record Keeping Guide (12th ed., 30 Jan 2026) asks that records can be produced upon request as delimited text (4.6) and sets the listings’ columns (5.11.1, 5.12.1). Sales columns, IRAS’s verbatim and in its order: Invoice date | Invoice number | Name of customer | Description | Invoice amount excluding GST ($) | GST ($), if applicable | Destination of goods (for exports). Purchase columns: Invoice date / Import permit date | Invoice number / Import permit number | Name of supplier | Supplier’s GST registration number | Description | Invoice amount excluding GST ($) / Import CIF value ($) | GST ($). Then four extras on both: GST code (the line’s IRAS code, SR, ZR, ES33, ESN33, OS, SRLVG, SRCA-S on sales, TX, ZP, EP, OP, NR, ME, TXCA, TXRC-TS on purchases; empty for a line with none or another template) | Currency | Amount excluding GST in currency (a foreign-currency invoice only) | Credits (the invoice a credit or debit note returns). One row per line of each submitted, not-cancelled sales and purchase invoice dated in the period (#120 SG9b, preview: a TXCA or TXRC-TS purchase line is also a row of the sales listing, its output side, coded SRCA-C or SRRC, IRAS’s supply codes, with the same value, the output GST it posts to GST-Output, and the purchase’s own date, number and supplier under Name of customer, so the sales listing adds up to Boxes 1 and 6 as the purchase listing does to Boxes 5 and 7; sales and these rows in date order), credit and debit notes on their own date and number with negative amounts; drafts and cancelled ones are left out, as from the F5. IRAS’s amount columns are in the company’s currency (SGD) as posted, as the F5 reads them; each document’s rows add up exactly to what it posted excluding GST and its GST, a document-level difference (a conversion’s rounding, an invoice-level discount or one after tax) spread over its lines by their size; Description is the line’s description, or else the item’s name. Assumed, not recorded: the destination of goods is the country of the customer’s address (as the invoice was posted with it), on ZR lines only, not recorded per shipment, so the owner checks it for exports shipped elsewhere; the supplier’s GST registration number is the party’s Tax ID as it stands; import permits aren’t recorded, so the purchase listing holds invoices only. The general ledger IRAS also lists is get_general_ledger (no CSV here). CSVs: UTF-8 with a BOM, CRLF, RFC 4180 quoting, dates YYYY-MM-DD, amounts with two decimals and a dot, no thousands separator. Answer: period {fromDate, toDate}; sales and purchases, each {csv, rows (the row count), totals {amountExcludingGst, gst}}; warnings [{code, text, documents, parties?}]: SG_LISTINGS_LINE_WITHOUT_GST_CODE, SG_LISTINGS_LINE_NOT_SG_GST_CODE (the lines with an empty code, which the F5 leaves out of Boxes 1 to 5), SG_LISTINGS_NO_DESTINATION (a ZR line whose customer’s address has no country), SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER (suppliers with TX or TXCA purchases and no Tax ID, since both need a GST-registered supplier; not TXRC-TS; the file never says so), SG_LISTINGS_INVOICE_DISCOUNT (rows at the discounted amount, where the F5’s boxes keep the undiscounted one), SG_LISTINGS_CONVERSION_CENT (a foreign-currency document whose rows for a code differ by a cent or more from the F5’s figure, the ledger converting each line to SGD where the F5 converts each code’s total; the rows still add up to what was posted); note: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." with the assumptions above; source. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (SG_LISTINGS_NOT_SINGAPORE), one with no GST registration number (SG_LISTINGS_NO_GST_NUMBER: add it in Settings), a period starting before 2024-01-01 (SG_LISTINGS_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
   input: gstF5Input,
   run: (ctx, args: GstF5Args) => sgGstListingsOf(ctx, args),
 };

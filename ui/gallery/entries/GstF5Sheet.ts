@@ -97,14 +97,14 @@ export default defineEntry({
       id: 'sg9a',
       kind: 'other',
       label:
-        'An ME purchase (Box 9), SRLVG sales (Box 17 yes, its value), the two customer-accounting issues and the line counting them; the InvoiceNow note above the muted note',
+        'An ME purchase (Box 9), SRLVG sales (Box 17 yes, its value), the two customer-accounting issues and the line counting them; the InvoiceNow note above the muted note; a company set up before SG9b, so the tie names neither TXCA nor TXRC-TS',
       render: () => sheet(GST_F5_SG9A),
     },
     {
       id: 'sg9b',
       kind: 'other',
       label:
-        'A TXCA purchase (IRAS’s Example 1) and a TXRC-TS purchase: Boxes 1 and 5 take both, Box 14 yes with its value, the muted note without Box 14',
+        'A TXCA purchase (IRAS’s Example 1) and a TXRC-TS purchase: Boxes 1 and 5 take both, Box 14 yes with its value, the muted note without Box 14; the tie names both codes, its header wrapping after a comma at 390 px, and its intro adds their sentence',
       render: () => sheet(GST_F5_SG9B),
     },
     {

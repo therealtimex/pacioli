@@ -1455,6 +1455,8 @@ export default language({
     'sgGst.refuse.otherSide.sale': '{code} là mã dành cho hàng mua vào. Trên hóa đơn bán, hãy dùng SR, ZR, ES33, ESN33, OS, SRLVG hoặc SRCA-S. Chưa lưu gì.',
     'sgGst.refuse.otherSide.purchase':
       '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR, ME, TXCA hoặc TXRC-TS. Chưa lưu gì.',
+    'sgGst.refuse.notRegisteredTwoSided':
+      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
     'sgGst.refuse.notRegistered': '{code} có tính GST, nhưng công ty này chưa có số đăng ký GST trong Cài đặt. Hãy bỏ trống mã GST của dòng này, hoặc thêm số đăng ký trong Cài đặt nếu công ty đã đăng ký GST. Chưa lưu gì.',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
@@ -1691,7 +1693,9 @@ export default language({
     'gstF5.box13Caveat': 'Gồm mọi tài khoản thu nhập trên sổ sách. IRAS chỉ hỏi doanh thu chính, không gồm thu nhập ngoài hoạt động kinh doanh như lãi thanh lý tài sản và tiền tài trợ: kế toán sẽ loại các khoản này ra.',
     'gstF5.tieTitle': 'Đối chiếu ô 6 và 7 với sổ sách',
     'gstF5.tieIntro':
-      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua. Dòng mua TXCA hoặc TXRC-TS có ở cả hai: GST phải nộp ở ô 6, cùng số GST được khấu trừ ở ô 7.',
+      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua.',
+    'gstF5.tieIntroTwoSided':
+      'Dòng mua {codes} có ở cả hai: GST phải nộp ở ô 6, cùng số GST được khấu trừ ở ô 7.',
     'gstF5.ties': 'Khớp sổ sách',
     'gstF5.differs': 'Chênh lệch với sổ sách',
     'gstF5.tie.account': 'Tài khoản',

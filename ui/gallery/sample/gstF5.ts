@@ -5,8 +5,10 @@
  * cents dropped, for Boxes 1 to 5, 9, 13 and 17; cents for 6 to 8); the
  * names are made up (shared rule 9). Issue 120 SG9a part 2: Box 9 and Box
  * 17 (its answer) from the books, the tie's codes. Issue 120 SG9b: the
- * tie's codes with TXCA and TXRC-TS, as the view now gives them; Box 14's
- * answer for a company with a TXRC-TS template (GST_F5_SG9B).
+ * tie names TXCA and TXRC-TS only where the company has the template
+ * (Product/UX S4-1 A): a company set up since SG9b has TXCA (most samples),
+ * one set up before has neither (GST_F5_SG9A), one under reverse charge
+ * both, with Box 14's answer (GST_F5_SG9B).
  */
 import type { GstF5Box, GstF5Issue, GstF5Return } from '../../src/lib/gstF5';
 
@@ -143,7 +145,7 @@ export const GST_F5_QUARTER: GstF5Return = {
       account: 'GST-Output',
       box: 6,
       code: 'SR',
-      codes: ['SR', 'SRLVG', 'TXCA', 'TXRC-TS'],
+      codes: ['SR', 'SRLVG', 'TXCA'],
       books: '1111.11',
       fromLines: '1098.77',
       difference: '12.34',
@@ -161,7 +163,7 @@ export const GST_F5_QUARTER: GstF5Return = {
       account: 'GST-Input',
       box: 7,
       code: 'TX',
-      codes: ['TX', 'TXCA', 'TXRC-TS'],
+      codes: ['TX', 'TXCA'],
       books: '450.20',
       fromLines: '450.20',
       difference: '0.00',
@@ -349,6 +351,11 @@ export const GST_F5_SG9A: GstF5Return = {
     },
     ['yes', '100', '100.75']
   ),
+  // A company set up before SG9b: neither TXCA nor TXRC-TS.
+  tie: GST_F5_CLAIMABLE.tie.map((a) => ({
+    ...a,
+    codes: a.box === 6 ? ['SR', 'SRLVG'] : ['TX'],
+  })),
   issues: [
     {
       code: 'SRCA_S_CUSTOMER_NOT_REGISTERED',
@@ -401,6 +408,7 @@ export const GST_F5_SG9B: GstF5Return = {
   tie: [
     {
       ...GST_F5_QUARTER.tie[0],
+      codes: ['SR', 'SRLVG', 'TXCA', 'TXRC-TS'],
       books: '2925.00',
       fromLines: '2925.00',
       difference: '0.00',
@@ -408,6 +416,7 @@ export const GST_F5_SG9B: GstF5Return = {
     },
     {
       ...GST_F5_QUARTER.tie[1],
+      codes: ['TX', 'TXCA', 'TXRC-TS'],
       books: '1395.00',
       fromLines: '1395.00',
     },

@@ -10,7 +10,9 @@
  *   offers no code: a till line takes its item's template.
  * - Issue 120 SG9b: TXCA and TXRC-TS follow ME on a purchase. TXRC-TS is
  *   offered only where the company has the template (the picker lists the
- *   company's templates; setup doesn't make it).
+ *   company's templates; setup doesn't make it). Without a GST
+ *   registration number either is refused in its own words: the buyer
+ *   accounts for the GST, it isn't charged (the verifier's S4-4).
  * - Each code reads "{code} - {description}" ("SR - Standard-rated supplies
  *   (9%)"), in the chart accounts' "{number} - {name}" style; the template's
  *   name stays the bare code.
@@ -40,6 +42,12 @@ export const SG_PURCHASE_CODES = [
   'TXCA',
   'TXRC-TS',
 ] as const;
+
+/**
+ * Issue 120 SG9b: the purchase codes that post output and input tax
+ * (regional/sg.ts `SG_TWO_SIDED_CODES`).
+ */
+export const SG_TWO_SIDED_CODES: readonly string[] = ['TXCA', 'TXRC-TS'];
 
 type Side = 'sales' | 'purchase';
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -102,7 +110,12 @@ export function sgGstRefusalWords(
     };
   }
   if (d.reason === 'SG_GST_NOT_REGISTERED') {
-    return { key: 'sgGst.refuse.notRegistered', params: { code: d.tax } };
+    return {
+      key: SG_TWO_SIDED_CODES.includes(d.tax)
+        ? 'sgGst.refuse.notRegisteredTwoSided'
+        : 'sgGst.refuse.notRegistered',
+      params: { code: d.tax },
+    };
   }
   return null;
 }

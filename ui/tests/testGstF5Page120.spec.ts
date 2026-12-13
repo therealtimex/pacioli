@@ -31,7 +31,11 @@
  * a TXRC-TS template): "Yes · {value}" with the books line, or "No"; not
  * from the books otherwise; in the CSV its answer in the label and its
  * value in the figure cell; the muted note without Box 14 when it is
- * filled; the tie's header with TXCA and TXRC-TS; the words in en, vi, pl.
+ * filled; the words in en, vi, pl. The tie (Product/UX on SG9b): its
+ * header names TXCA and TXRC-TS only where the company has the template
+ * (S4-1 A), each code its own unbreakable span joined by ", " and the
+ * account unbreakable, so at 390 px it wraps only after a comma (S3-1);
+ * the intro adds a sentence naming the codes the company has, or none.
  */
 import fs from 'fs';
 import path from 'path';
@@ -794,11 +798,8 @@ test('issue 120 SG7 5: under the boxes: the tie, the uncoded lines (draft and po
     .map((n) => parts(n));
   t.deepEqual(
     tieHeads,
-    [
-      'GST-Output Box 6 · SR, SRLVG, TXCA, TXRC-TS',
-      'GST-Input Box 7 · TX, TXCA, TXRC-TS',
-    ],
-    'per account: its box and the codes its lines are checked against (issue 120 SG9a: joined by ", ", the same in every period; SG9b: TXCA and TXRC-TS on both)'
+    ['GST-Output Box 6 · SR, SRLVG, TXCA', 'GST-Input Box 7 · TX, TXCA'],
+    'per account: its box and the codes its lines are checked against (issue 120 SG9a: joined by ", ", the same in every period; SG9b: TXCA, which this company has)'
   );
   const tieRow = (r: string) =>
     allNodes(s.one('gst-f5-tie-table')!)
@@ -2155,11 +2156,10 @@ test('issue 120 SG9a part 2: the F5 page’s new words in en, vi and pl, as the 
       'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
       'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     ],
-    // Issue 120 SG9b: the tie's words with TXCA and TXRC-TS.
     'gstF5.tieIntro': [
-      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases. A TXCA or TXRC-TS purchase is in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
-      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua. Dòng mua TXCA hoặc TXRC-TS có ở cả hai: GST phải nộp ở ô 6, cùng số GST được khấu trừ ở ô 7.',
-      'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie. Zakup na TXCA lub TXRC-TS jest w obu: GST do zapłaty w polu 6, ten sam GST do odliczenia w polu 7.',
+      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases.',
+      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua.',
+      'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie.',
     ],
     'gstF5.tie.boxCode': [
       'Box {box} · {code}',
@@ -2379,12 +2379,110 @@ test('issue 120 SG9b: the CSV: Box 14’s answer in words in its label, its valu
   t.end();
 });
 
+test('issue 120 SG9b (Product/UX S3-1): the tie header wraps only after a comma: each code its own unbreakable span, the box before the first, joined by ", "; the account on one line', async (t) => {
+  for (const [ret, heads] of [
+    [
+      GST_F5_SG9B,
+      [
+        ['GST-Output', ['Box 6 · SR', 'SRLVG', 'TXCA', 'TXRC-TS']],
+        ['GST-Input', ['Box 7 · TX', 'TXCA', 'TXRC-TS']],
+      ],
+    ],
+    [
+      GST_F5_SG9A,
+      [
+        ['GST-Output', ['Box 6 · SR', 'SRLVG']],
+        ['GST-Input', ['Box 7 · TX']],
+      ],
+    ],
+  ] as const) {
+    const s = await sheet(ret);
+    const ths = allNodes(s.one('gst-f5-tie-table')!)
+      .filter((n) => n.tag === 'th' && n.props.scope === 'col')
+      .slice(1);
+    for (const [i, th] of ths.entries()) {
+      const [account, codes] = heads[i];
+      const byTest = (id: string) =>
+        allNodes(th).filter((n) => n.props['data-test'] === id);
+      const [acc] = byTest('tie-account');
+      const [line] = byTest('tie-codes');
+      const spans = byTest('tie-code');
+      const classes = (n: TestNode) => String(n.props.class).split(/\s+/);
+      t.deepEqual(
+        [
+          textOf(acc),
+          classes(acc).includes('whitespace-nowrap'),
+          classes(line).includes('whitespace-normal'),
+          spans.map((n) => textOf(n)),
+          spans.every((n) => classes(n).includes('whitespace-nowrap')),
+          line.children
+            .filter((n) => n.kind === 'text' && n.text !== '')
+            .map((n) => n.text),
+          textOf(line),
+        ],
+        [
+          account,
+          true,
+          true,
+          [...codes],
+          true,
+          codes.slice(1).map(() => ', '),
+          codes.join(', '),
+        ],
+        `${account}, ${codes.length} codes: the account unbreakable; the line may wrap (th.num is nowrap), each code not; ", " between`
+      );
+    }
+    s.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 SG9b (Product/UX S4-1 A): the tie names TXCA and TXRC-TS only as the view does; the intro adds their sentence, naming the codes the company has, in en, vi and pl, or nothing', async (t) => {
+  const BOTH = {
+    en: 'TXCA and TXRC-TS',
+    vi: 'TXCA và TXRC-TS',
+    pl: 'TXCA i TXRC-TS',
+  };
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    for (const [ret, codes, what] of [
+      [GST_F5_SG9B, BOTH[lang], 'both templates'],
+      [GST_F5_QUARTER, 'TXCA', 'TXCA only (set up since SG9b)'],
+      [GST_F5_SG9A, null, 'neither (set up before SG9b)'],
+    ] as const) {
+      const s = await sheet(ret, lang);
+      t.deepEqual(
+        [
+          s.text('gst-f5-tie-intro'),
+          s.byTest('gst-f5-tie-intro-two-sided').length,
+        ],
+        codes
+          ? [
+              `${w['gstF5.tieIntro']} ${fill(w['gstF5.tieIntroTwoSided'], {
+                codes,
+              })}`,
+              1,
+            ]
+          : [w['gstF5.tieIntro'], 0],
+        `${lang}, ${what}`
+      );
+      s.unmount();
+    }
+  }
+  t.end();
+});
+
 test('issue 120 SG9b: the F5 page’s new words in en, vi and pl', (t) => {
   const table: Record<string, [string, string, string]> = {
     'gstF5.notFromBooksNote14': [
       'Pacioli fills Boxes 1 to 9, 13, 14 and 17 from the books. Boxes 10 to 12, 15, 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
       'Pacioli điền ô 1 đến 9, ô 13, ô 14 và ô 17 từ sổ sách. Ô 10 đến 12, 15, 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
       'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13, pole 14 i pole 17. Pól od 10 do 12, pól 15 i 16 oraz od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    ],
+    'gstF5.tieIntroTwoSided': [
+      '{codes} purchases are in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
+      'Dòng mua {codes} có ở cả hai: GST phải nộp ở ô 6, cùng số GST được khấu trừ ở ô 7.',
+      'Zakupy na {codes} są w obu: GST do zapłaty w polu 6, ten sam GST do odliczenia w polu 7.',
     ],
   };
   for (const [i, lang] of LANGS3.entries())

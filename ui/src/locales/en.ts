@@ -1485,6 +1485,8 @@ export default language({
     'sgGst.refuse.otherSide.sale': '{code} is a code for purchases. On a sale, use SR, ZR, ES33, ESN33, OS, SRLVG or SRCA-S. Nothing was saved.',
     'sgGst.refuse.otherSide.purchase':
       '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
+    'sgGst.refuse.notRegisteredTwoSided':
+      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
     'sgGst.refuse.notRegistered': '{code} charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
@@ -2163,7 +2165,9 @@ export default language({
     'gstF5.box13Caveat': 'Every income account, as the books have it. IRAS asks for the main revenue, without non-operating income such as gains on disposals and grants: your accountant takes those out.',
     'gstF5.tieTitle': 'How boxes 6 and 7 tie to the books',
     'gstF5.tieIntro':
-      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases. A TXCA or TXRC-TS purchase is in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
+      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases.',
+    'gstF5.tieIntroTwoSided':
+      '{codes} purchases are in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
     'gstF5.ties': 'Ties to the books',
     'gstF5.differs': 'Differs from the books',
     'gstF5.tie.account': 'Account',

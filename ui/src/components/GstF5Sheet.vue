@@ -31,7 +31,12 @@
  * Issue 120 SG9b: Box 14, when the view fills it (the company has a
  * TXRC-TS template), as Box 17: "Yes · {value}" with the books line under
  * it, or "No"; the muted-boxes note then leaves Box 14 out of its muted
- * list. The tie's header names TXCA and TXRC-TS, as the view does.
+ * list. The tie's header names TXCA and TXRC-TS when the company has
+ * their template, as the view does (Product/UX S4-1 A), and the tie's
+ * intro then adds a sentence naming them. Each code in the header is its
+ * own unbreakable span joined by ", ", the box before the first, so at
+ * 390 px the header wraps only after a comma and the account stays on one
+ * line (Product/UX S3-1).
  * The sheet computes no figure: every one is the view's, formatted only.
  * On paper (the page's Print) the preview sentence and the period head it,
  * and the issues and the controls are left off. The uncoded lines print
@@ -57,6 +62,7 @@ import {
   type GstF5Issue,
   type GstF5Return,
   type GstF5UncodedLine,
+  tieTwoSidedCodes,
 } from '../lib/gstF5';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
@@ -139,9 +145,25 @@ const boxList = (boxes: unknown) =>
 const issues = computed(() =>
   props.ret.issues.filter((i) => !LINE_ISSUES.includes(i.code))
 );
-/** Issue 120 SG9a part 2: the tie's codes compared, "SR, SRLVG". */
+/**
+ * Issue 120 SG9a part 2: the tie's codes compared, "SR, SRLVG". Issue 120
+ * SG9b (Product/UX S3-1): one by one, each its own unbreakable span.
+ */
 const tieCodes = (a: GstF5Return['tie'][number]) =>
-  (a.codes?.length ? a.codes : [a.code]).join(', ');
+  a.codes?.length ? a.codes : [a.code];
+/**
+ * Issue 120 SG9b (Product/UX S4-1 A): the intro's sentence for the
+ * two-sided codes the company has ("TXCA and TXRC-TS purchases are in
+ * both: …", as the view names them in the tie), else empty.
+ */
+const twoSided = computed(() => {
+  const codes = tieTwoSidedCodes(props.ret);
+  return codes.length
+    ? t('gstF5.tieIntroTwoSided', {
+        codes: listNames(codes, pack(session.lang).locale),
+      })
+    : '';
+});
 /** The document an issue is about, linked; null for one about the books. */
 function docOf(i: GstF5Issue) {
   return typeof i.schemaName === 'string' && typeof i.name === 'string'
@@ -398,7 +420,12 @@ function wayOut(l: GstF5UncodedLine): string {
 
       <section class="gst-f5-tie space-y-2" data-test="gst-f5-tie">
         <h2 class="text-lg font-semibold">{{ t('gstF5.tieTitle') }}</h2>
-        <p class="text-sm text-text-muted">{{ t('gstF5.tieIntro') }}</p>
+        <p class="text-sm text-text-muted" data-test="gst-f5-tie-intro">
+          {{ t('gstF5.tieIntro')
+          }}<span v-if="twoSided" data-test="gst-f5-tie-intro-two-sided">{{
+            ` ${twoSided}`
+          }}</span>
+        </p>
         <p class="flex flex-wrap items-center gap-2 text-sm">
           <Badge
             :variant="ties ? 'success' : 'warning'"
@@ -407,7 +434,9 @@ function wayOut(l: GstF5UncodedLine): string {
           >
         </p>
         <Card as="div" class="overflow-x-auto">
-          <!-- Transposed (an account a column): fits 390 px without a scroll. -->
+          <!-- Transposed (an account a column): fits 390 px without a scroll;
+               the account on one line, the codes wrapping only after a
+               comma (Issue 120 SG9b, Product/UX S3-1). -->
           <table class="tbl tbl-statement" data-test="gst-f5-tie-table">
             <thead>
               <tr>
@@ -421,10 +450,22 @@ function wayOut(l: GstF5UncodedLine): string {
                   class="num"
                   :data-account="a.account"
                 >
-                  <span class="block">{{ a.account }}</span>
-                  <span class="block">{{
-                    t('gstF5.tie.boxCode', { box: a.box, code: tieCodes(a) })
-                  }}</span>
+                  <span
+                    class="block whitespace-nowrap"
+                    data-test="tie-account"
+                    >{{ a.account }}</span
+                  >
+                  <!-- th.num is nowrap: the line may wrap, each code not. -->
+                  <span class="block whitespace-normal" data-test="tie-codes"
+                    ><template v-for="(c, i) in tieCodes(a)" :key="c"
+                      ><template v-if="i > 0">, </template
+                      ><span class="whitespace-nowrap" data-test="tie-code">{{
+                        i === 0
+                          ? t('gstF5.tie.boxCode', { box: a.box, code: c })
+                          : c
+                      }}</span></template
+                    ></span
+                  >
                 </th>
               </tr>
             </thead>

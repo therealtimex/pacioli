@@ -12,6 +12,8 @@
  * dates, never "Q1".
  */
 
+import { SG_TWO_SIDED_CODES } from './sgGst';
+
 export { isSingapore } from './sgGst';
 
 /** One of the 21 rows, in IRAS's order. */
@@ -59,7 +61,11 @@ export interface GstF5Tie {
   account: string;
   box: number;
   code: string;
-  /** Issue 120 SG9a: the codes whose GST is compared, the same in every period. */
+  /**
+   * Issue 120 SG9a: the codes whose GST is compared, the same in every
+   * period. Issue 120 SG9b: TXCA and TXRC-TS only where the company has
+   * the template.
+   */
   codes: string[];
   books: string;
   fromLines: string;
@@ -326,6 +332,17 @@ export const ANSWER_BOXES: readonly number[] = [14, 17];
  * (Product/UX S3-2 on SG7).
  */
 export const FIGURE_ONLY_BOXES: readonly number[] = [4];
+
+/**
+ * Issue 120 SG9b (Product/UX S4-1 A): the two-sided codes the view names in
+ * the tie, those whose template the company has, in the view's order
+ * (TXCA, TXRC-TS); none for a company with neither.
+ */
+export function tieTwoSidedCodes(r: Pick<GstF5Return, 'tie'>): string[] {
+  return SG_TWO_SIDED_CODES.filter((c) =>
+    r.tie.some((a) => (a.codes ?? []).includes(c))
+  );
+}
 
 /** A box's own words in vi and pl (IRAS's English label is the view's). */
 export const boxKey = (box: number) => `gstF5.box.${box}`;
