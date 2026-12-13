@@ -60,6 +60,7 @@ export const NAMES = [
   'seal-check',
   'shield',
   'shopping-cart',
+  'sidebar-simple',
   'sun',
   'trend-down',
   'trend-up',

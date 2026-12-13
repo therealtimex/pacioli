@@ -1316,6 +1316,32 @@ export function documentView(
     // member or with others (in the posting content only when set, so what
     // is approved).
     field('field.memberTransaction', c.memberTransaction);
+    const invoiceNow = c.invoiceNow as
+      | Record<string, unknown>
+      | null
+      | undefined;
+    if (invoiceNow) {
+      const identity = invoiceNow.partyLegalIdentity as {
+        legalRegistrationNumber?: string | null;
+        isIndividual?: boolean;
+      } | null;
+      field(
+        'field.legalRegistrationNumber',
+        identity?.isIndividual
+          ? '__INVOICENOW_INDIVIDUAL__'
+          : identity?.legalRegistrationNumber ||
+              '__INVOICENOW_IDENTITY_MISSING__'
+      );
+      if (schemaName === 'PurchaseInvoice') {
+        field(
+          'field.receivedByPeppol',
+          invoiceNow.receivedByPeppol ? '__YES__' : '__NO__'
+        );
+        field('field.supplierDocumentUuid', invoiceNow.supplierDocumentUuid);
+      }
+    }
+    field('field.documentUuid', c.documentUuid);
+
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     // task rsn: a note's reason, as signed (in the content only when set;
     // a note stored before it was asked for has none).

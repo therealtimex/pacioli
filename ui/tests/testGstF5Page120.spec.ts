@@ -2504,6 +2504,48 @@ test('issue 120 SG9b: the F5 page’s new words in en, vi and pl', (t) => {
   t.end();
 });
 
+test('issue 120 sweep-3a2 (the verifier’s S3-3): an own TXCA of another shape: its line says the template has an IRAS code’s name but not its rates and accounts; another template keeps its line; en, vi and pl', async (t) => {
+  const [other, ...rest] = GST_F5_QUARTER.uncodedLines;
+  const ret: GstF5Return = {
+    ...GST_F5_QUARTER,
+    uncodedLines: [
+      other,
+      { ...other, name: 'PINV-2026-0018', tax: 'TXCA', namedAsCode: true },
+      ...rest,
+    ],
+  };
+  const said: string[][] = [];
+  for (const lang of LANGS3) {
+    const root = await sheet(ret, lang);
+    said.push(
+      allNodes(root.root)
+        .filter((n) => n.props['data-test'] === 'gst-f5-other-template')
+        .map(flat)
+    );
+    root.unmount();
+  }
+  t.deepEqual(
+    said,
+    LANGS3.map((lang) => [
+      fill(words(lang)['gstF5.uncoded.otherTemplate'], {
+        tax: 'Own 0% (sample)',
+      }),
+      fill(words(lang)['gstF5.uncoded.namedAsCode'], { tax: 'TXCA' }),
+    ]),
+    'the own TXCA its own line, the other template as before, in each language'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => words(lang)['gstF5.uncoded.namedAsCode']),
+    [
+      'Its tax template, {tax}, has an IRAS code’s name but isn’t set up as that code.',
+      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không được thiết lập như mã đó.',
+      'Jego szablon podatkowy, {tax}, ma nazwę kodu IRAS, ale nie jest ustawiony jak ten kod.',
+    ],
+    'the words as given'
+  );
+  t.end();
+});
+
 test('issue 120 SG7: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();

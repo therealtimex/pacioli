@@ -34,7 +34,13 @@
  *   is added, neither in a company made before SG9b.
  * - update_tax_template reads a template stored in another case ("txca",
  *   before SG9b) as an own template: a rate below 0 is refused (the
- *   verifier's S4-3).
+ *   verifier's S4-3). The F5's tie doesn't name TXCA for it, in any shape
+ *   (sweep-3a2, the delta verifier's S4-c).
+ * - Sweep-3a2 (the SG9b verifier's S3-2): in a company made before SG9b,
+ *   an own "TXCA" or "TXRC-TS" of another shape (one row, GST-Input at 9%)
+ *   isn't the code: its lines are uncoded and named, as before SG9b, out
+ *   of Boxes 1 and 5 and the tie's lines; Box 14 stays out of the books;
+ *   the tie names neither; the listings give them an empty code.
  *
  * All names, numbers and figures are made up (shared rule 9), except IRAS's
  * Example 1's amounts.
@@ -137,10 +143,11 @@ async function invoice(
   party: string,
   date: string,
   lines: Line[],
-  fields: Record<string, unknown> = {}
+  fields: Record<string, unknown> = {},
+  on: Fyo = fyo
 ): Promise<Invoice> {
   const sales = kind === 'sales';
-  const doc = fyo.doc.getNewDoc(
+  const doc = on.doc.getNewDoc(
     sales ? ModelNameEnum.SalesInvoice : ModelNameEnum.PurchaseInvoice,
     {
       party,
@@ -148,7 +155,7 @@ async function invoice(
       ...fields,
       items: lines.map(([rate, tax, quantity]) => ({
         item: ITEM,
-        rate: fyo.pesa(rate),
+        rate: on.pesa(rate),
         quantity: quantity ?? 1,
         tax,
       })),
@@ -896,6 +903,33 @@ test('through the approval gate: without a GST number TXCA is refused; TXCA adde
       ['GST-Input 0'],
       'nothing was changed'
     );
+    // Sweep-3a2 (the delta verifier's S4-c): the F5 reads the names as
+    // stored too, so "txca" is never TXCA, even in the pack's shape.
+    const tieCodes = async () =>
+      (
+        (
+          await invokeAgentTool(gated, 'get_gst_f5_return', {
+            period: '2026-03',
+          })
+        ).result as Any
+      ).tie.map((a: Any) => a.codes);
+    t.deepEqual(
+      await tieCodes(),
+      [['SR', 'SRLVG'], ['TX']],
+      'F5 with an own "txca": the tie names neither'
+    );
+    await (await gated.doc.getDoc(ModelNameEnum.Tax, 'txca')).delete();
+    await gated.doc
+      .getNewDoc(ModelNameEnum.Tax, {
+        name: 'txca',
+        details: TWO_ROWS.map((r) => ({ ...r, rate: Number(r.rate) })),
+      })
+      .sync();
+    t.deepEqual(
+      await tieCodes(),
+      [['SR', 'SRLVG'], ['TX']],
+      'F5 with "txca" in the pack’s two rows: still neither'
+    );
     await (await gated.doc.getDoc(ModelNameEnum.Tax, 'txca')).delete();
     const made = await c('create_tax_template', {
       name: 'TXCA',
@@ -970,6 +1004,139 @@ test('through the approval gate: without a GST number TXCA is refused; TXCA adde
     await gated.close();
     if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
     else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
+  }
+  t.end();
+});
+
+test('sweep-3a2: a company made before SG9b with its own one-row TXCA and TXRC-TS: their lines are uncoded and named, out of Boxes 1, 5 and 14 and the tie’s lines; the tie names neither', async (t) => {
+  const older = getTestFyo();
+  try {
+    await setUp(older, 'Sample Older Own-Codes Pte. Ltd.');
+    await setGstNumber(older, GST_NO);
+    // Before SG9b the names were open: the owner's own TXCA and TXRC-TS,
+    // each one row, GST-Input at 9%.
+    await (await older.doc.getDoc(ModelNameEnum.Tax, 'TXCA')).delete();
+    for (const name of ['TXCA', 'TXRC-TS'])
+      await older.doc
+        .getNewDoc(ModelNameEnum.Tax, {
+          name,
+          details: [{ account: 'GST-Input', rate: 9 }],
+        })
+        .sync();
+    const txca = await invoice(
+      'purchase',
+      SUPPLIER,
+      '2026-05-04',
+      [[1000, 'TXCA']],
+      {},
+      older
+    );
+    const txrc = await invoice(
+      'purchase',
+      OVERSEAS,
+      '2026-05-06',
+      [[2000, 'TXRC-TS']],
+      {},
+      older
+    );
+    const tx = await invoice(
+      'purchase',
+      SUPPLIER,
+      '2026-05-08',
+      [[500, 'TX']],
+      {},
+      older
+    );
+    const r = (
+      await invokeAgentTool(older, 'get_gst_f5_return', { period: '2026-05' })
+    ).result as Any;
+    t.deepEqual(
+      r.uncodedLines.map((l: Any) => [
+        l.name,
+        l.line,
+        l.tax,
+        l.amount,
+        l.status,
+        l.namedAsCode,
+      ]),
+      [
+        [txca.name, 1, 'TXCA', '1000.00', 'posted', true],
+        [txrc.name, 1, 'TXRC-TS', '2000.00', 'posted', true],
+      ],
+      'each own template’s line is uncoded, named with its template, marked as having the code’s name only (the verifier’s S3-3)'
+    );
+    const way =
+      "It is left out of Box 5. A posted invoice can't be edited: the agent can correct it with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.";
+    t.deepEqual(
+      r.issues
+        .filter((i: Any) => i.code === 'LINE_NOT_SG_GST_CODE')
+        .map((i: Any) => i.message),
+      [
+        `Purchase ${txca.name}, line 1 (1000.00) is on the tax template "TXCA", which isn't the IRAS code TXCA: its rows aren't the pack's: GST-Input at 9%, then GST-Output at -9%, with no payment account. ${way}`,
+        `Purchase ${txrc.name}, line 1 (2000.00) is on the tax template "TXRC-TS", which isn't the IRAS code TXRC-TS: its rows aren't the pack's: GST-Input at 9%, then GST-Output at -9%, with no payment account. ${way}`,
+      ],
+      'the issue says the template isn’t the code, and why'
+    );
+    t.deepEqual(
+      figures(r, [1, 5, 6, 7]),
+      [
+        [1, '0'],
+        [5, '500'],
+        [6, '0.00'],
+        [7, '315.00'],
+      ],
+      'Boxes 1 and 5 leave them out; Box 7 is GST-Input’s movement, theirs included, as before SG9b'
+    );
+    t.deepEqual(
+      ['TXCA', 'TXRC-TS'].map((c) => codeRow(r, c).invoices),
+      [0, 0],
+      'byCode: no TXCA or TXRC-TS line'
+    );
+    const b14 = box(r, 14);
+    t.deepEqual(
+      [b14.fromBooks, b14.toEnter, b14.answer, b14.source],
+      [false, null, undefined, BOX_14_NOT_FROM_BOOKS],
+      'an own TXRC-TS: Box 14 stays out of the books'
+    );
+    t.deepEqual(
+      r.tie.map((a: Any) => a.codes),
+      [['SR', 'SRLVG'], ['TX']],
+      'the tie names neither'
+    );
+    t.deepEqual(
+      [tieOf(r), r.tie[1].differences.map((d: Any) => [d.name, d.amount])],
+      [
+        [
+          [
+            ['GST-Output', '0.00', '0.00', '0.00', 0],
+            ['GST-Input', '315.00', '45.00', '270.00', 2],
+          ],
+          true,
+        ],
+        [
+          [txca.name, '90.00'],
+          [txrc.name, '180.00'],
+        ],
+      ],
+      'their input GST isn’t from TX lines: the tie names both documents, as before SG9b'
+    );
+    const l = (
+      await invokeAgentTool(older, 'get_sg_gst_listings', { period: '2026-05' })
+    ).result as Any;
+    t.deepEqual(
+      [parseCsv(l.purchases.csv).map(purchaseCells), l.sales.rows],
+      [
+        [
+          [txca.name, SUPPLIER, '1000.00', '90.00', '', ''],
+          [txrc.name, OVERSEAS, '2000.00', '180.00', '', ''],
+          [tx.name, SUPPLIER, '500.00', '45.00', 'TX', ''],
+        ],
+        0,
+      ],
+      'the listings: an empty code, as the F5 reads them; no output side in the sales listing'
+    );
+  } finally {
+    await older.close();
   }
   t.end();
 });

@@ -485,9 +485,9 @@ test('issue 120 SG9b: TXCA and TXRC-TS after ME on a purchase, never on a sale; 
         `${lang} ${code}`
       );
   const notRegistered: Record<Lang, string> = {
-    en: '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
-    vi: '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
-    pl: '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
+    en: '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first if the company is registered, or leave the line without a GST code. Nothing was saved.',
+    vi: '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước nếu công ty đã đăng ký GST, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
+    pl: '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj, jeśli firma jest zarejestrowana, albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
   };
   t.deepEqual(
     ['TX', 'SR', 'SRLVG', 'TXCA', 'TXRC-TS'].map(

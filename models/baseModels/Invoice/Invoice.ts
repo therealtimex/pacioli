@@ -1,3 +1,9 @@
+import {
+  assertInvoiceNowCancellable,
+  keepInvoiceNowSystemFields,
+  legalSnapshotFormula,
+  INVOICE_NOW_SYSTEM_FIELDS,
+} from './invoiceNow';
 import { assertNoPostedAllocations } from 'models/allocations/allocations';
 import { applyMemberTransaction } from 'models/cooperative/memberTransaction';
 import {
@@ -201,6 +207,13 @@ export abstract class Invoice extends Transactional {
   stockNotTransferred?: number;
   loyaltyProgram?: string;
   // Pacioli (#50): addressSnapshot.ts.
+  documentUuid?: string | null;
+  partyLegalRegistrationSnapshot?: string | null;
+  invoiceNowPreparedAt?: string | null;
+  invoiceNowPreparedBy?: string | null;
+  invoiceNowGstAtPreparation?: boolean;
+  receivedByPeppol?: boolean;
+  supplierDocumentUuid?: string | null;
   partyAddressSnapshot?: string | null;
   companyAddressSnapshot?: string | null;
   /** #114 round 2: the VN e-invoice snapshot (models/einvoice/einvoiceBlock.ts). */
@@ -670,6 +683,15 @@ export abstract class Invoice extends Transactional {
       filters: { name: this.name },
     })) as { submitted?: unknown }[];
     return !!row?.submitted;
+  }
+
+  duplicate(): Doc {
+    const copy = super.duplicate();
+    for (const field of INVOICE_NOW_SYSTEM_FIELDS) {
+      if (copy.fieldMap[field])
+        copy[field] = field === 'invoiceNowGstAtPreparation' ? false : null;
+    }
+    return copy;
   }
 
   async beforeSubmit() {
@@ -2878,6 +2900,9 @@ export abstract class Invoice extends Transactional {
       dependsOn: ['party'],
     },
     // Pacioli (#50): the addresses the invoice posts with (addressSnapshot.ts).
+    partyLegalRegistrationSnapshot: {
+      formula: async () => await legalSnapshotFormula(this),
+    },
     partyAddressSnapshot: {
       formula: async () => await partyAddressSnapshotFormula(this),
     },
@@ -3523,6 +3548,7 @@ export abstract class Invoice extends Transactional {
 
   async beforeSync(): Promise<void> {
     await super.beforeSync();
+    await keepInvoiceNowSystemFields(this);
 
     if (this.pricingRuleDetail?.length) {
       await this.applyProductDiscount();
@@ -3543,6 +3569,7 @@ export abstract class Invoice extends Transactional {
   }
 
   async beforeCancel(): Promise<void> {
+    await assertInvoiceNowCancellable(this);
     await super.beforeCancel();
     await this._validateStockTransferCancelled();
     await this._validateHasLinkedReturnInvoices();

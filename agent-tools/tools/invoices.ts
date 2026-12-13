@@ -268,7 +268,25 @@ const salesFields = {
   ),
 };
 
+const peppolFields = {
+  receivedByPeppol: s.optional(
+    s.boolean(
+      'Singapore purchases: received through Peppol; signed with the invoice.'
+    )
+  ),
+  supplierDocumentUuid: s.optional(
+    s.nullable(
+      s.string({
+        min: 1,
+        max: 36,
+        description:
+          'Singapore purchases: supplier document UUID, distinct from Pacioli documentUuid.',
+      })
+    )
+  ),
+};
 const purchaseFields = {
+  ...peppolFields,
   party: s.string({ max: 200, description: 'Supplier name (role Supplier or Both).' }),
   date: s.date('Bill date, YYYY-MM-DD. Required; there is no "today" default.'),
   items: s.array(lineSpec('purchase', true), { min: 1, max: 200 }),
@@ -312,6 +330,8 @@ const salesInput = s.object({ ...writeFields, ...salesFields });
 const purchaseInput = s.object({ ...writeFields, ...purchaseFields });
 
 export interface InvoiceContent {
+  receivedByPeppol?: boolean;
+  supplierDocumentUuid?: string | null;
   party: string;
   date: string;
   items: {
@@ -374,6 +394,8 @@ export interface LineRate {
 function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>): InvoiceContent {
   const accountField = SIDES[schemaName].accountField;
   return {
+    receivedByPeppol: input.receivedByPeppol as boolean | undefined,
+    supplierDocumentUuid: input.supplierDocumentUuid as string | null | undefined,
     party: input.party as string,
     date: input.date as string,
     items: input.items as InvoiceContent['items'],
@@ -543,7 +565,7 @@ export async function validateContent(
     } else if (raw && !raw.isEnabled) {
       issues.push({
         field,
-        message: `Loyalty program "${program}" is disabled`,
+        message: `Loyalty program "${String(program)}" is disabled`,
       });
     } else if (
       raw &&
@@ -552,9 +574,9 @@ export async function validateContent(
     ) {
       issues.push({
         field,
-        message: `Loyalty program "${program}" runs ${dateToISO(
+        message: `Loyalty program "${String(program)}" runs ${String(dateToISO(
           raw.fromDate
-        )} to ${dateToISO(raw.toDate)}, not on ${date}`,
+        ))} to ${String(dateToISO(raw.toDate))}, not on ${date}`,
       });
     } else if (party && input.redeemLoyaltyPoints > balance) {
       const expired =
@@ -980,6 +1002,15 @@ export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
 }
 
 export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
+  for (const field of ['receivedByPeppol', 'supplierDocumentUuid'] as const) {
+    if (input[field] === undefined) continue;
+    if (doc.schemaName !== 'PurchaseInvoice' || !doc.fieldMap[field])
+      throw fieldError(
+        field,
+        'Peppol receipt fields are for Singapore purchase invoices.'
+      );
+    await doc.set(field, input[field] ?? null);
+  }
   await doc.set('party', input.party);
   // #104 P3a: the unit billed; its owner is checked at save (the core's).
   if (doc.fieldMap.propertyUnit && input.propertyUnit !== undefined) {
@@ -1217,6 +1248,7 @@ export const createDraftSalesInvoice = createDraftTool(SALES_INVOICE);
 export const createDraftPurchaseInvoice = createDraftTool(PURCHASE_INVOICE);
 
 const updateInput = s.object({
+  ...peppolFields,
   ...writeFields,
   schemaName: s.enum([SALES_INVOICE, PURCHASE_INVOICE] as const, 'Type of the draft invoice to change.'),
   name: s.string({ max: 200, description: 'Draft invoice name, e.g. "SINV-1001".' }),

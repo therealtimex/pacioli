@@ -1,3 +1,8 @@
+import { isSingaporeCompany } from 'regional/sg';
+import {
+  legalIdentity,
+  parseLegalIdentity,
+} from 'models/baseModels/Invoice/invoiceNow';
 /**
  * What a printed document shows (#6): a sales invoice, purchase invoice
  * (credit and debit notes included) or payment, as its stored values. The
@@ -38,10 +43,20 @@ import {
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
 import { AmountStyle, amountStyle } from './numberFormat';
-import { PrintLanguage, printLanguage, taxIdLabel } from './language';
+import {
+  PrintLanguage,
+  printLanguage,
+  taxIdLabel,
+  legalRegistrationLabel,
+} from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
-import { SgPrintOptions, SgTaxInvoice, withSgTaxInvoice } from './sgTaxInvoice';
+import {
+  SgPrintOptions,
+  SgTaxInvoice,
+  withSgPaymentReceipt,
+  withSgTaxInvoice,
+} from './sgTaxInvoice';
 import {
   AddressOut,
   ContactOut,
@@ -87,6 +102,8 @@ export interface PrintParty {
    * language's word. Set on the party only; the company's is the model's.
    */
   taxIdLabel?: string;
+  legalRegistrationNumber?: string | null;
+  legalRegistrationLabel?: string;
 }
 
 export interface PrintLine {
@@ -211,6 +228,13 @@ export interface PrintModel {
    * it still lacks. Absent from every other print.
    */
   sgTaxInvoice?: SgTaxInvoice;
+  /**
+   * #120 print sweep 1: a GST-registered Singapore company's Receipt only
+   * (a Payment received): the company's GST registration number, which its
+   * From block prints as "GST Reg. No." after the UEN
+   * (sgTaxInvoice.ts `withSgPaymentReceipt`). Absent from every other print.
+   */
+  sgPaymentReceipt?: { gstRegistrationNumber: string };
 }
 
 /**
@@ -324,14 +348,35 @@ async function partyOf(
     string,
     unknown
   >;
+  const sg = isSingaporeCompany(fyo);
+  const posted =
+    (doc.schemaName === 'SalesInvoice' ||
+      doc.schemaName === 'PurchaseInvoice') &&
+    !!doc.submitted;
+  const identity = sg
+    ? posted
+      ? parseLegalIdentity(doc.partyLegalRegistrationSnapshot)
+      : legalIdentity(row)
+    : null;
   return {
     name,
+    ...(sg
+      ? {
+          legalRegistrationNumber: identity?.isIndividual
+            ? null
+            : identity?.legalRegistrationNumber ?? null,
+          legalRegistrationLabel: legalRegistrationLabel(
+            address?.country,
+            language
+          ),
+        }
+      : {}),
     taxId: str(row?.gstin) ?? str(row?.taxId),
     email: contact.email,
     phone: contact.phone,
     address,
     addressSource: source,
-    taxIdLabel: taxIdLabel(address?.country, language),
+    taxIdLabel: sg ? 'GST Reg. No.' : taxIdLabel(address?.country, language),
   };
 }
 
@@ -370,7 +415,9 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
 /**
  * The print model of one document, by its stored values. #120 SG6: a
  * Singapore tax invoice's carries `sgTaxInvoice` (sgTaxInvoice.ts);
- * `options.simplified` (print_document) asks for a simplified one.
+ * `options.simplified` (print_document) asks for a simplified one. Print
+ * sweep 1: a registered Singapore company's Receipt carries
+ * `sgPaymentReceipt`.
  */
 export async function printModel(
   fyo: Fyo,
@@ -384,7 +431,10 @@ export async function printModel(
   return withSgTaxInvoice(
     fyo,
     doc,
-    await storedModel(fyo, schemaName, doc, language),
+    await withSgPaymentReceipt(
+      fyo,
+      await storedModel(fyo, schemaName, doc, language)
+    ),
     options,
     keepsIssuedAddresses(doc)
   );
@@ -409,7 +459,9 @@ async function storedModel(
     name: doc.name as string,
     title: titleOf(schemaName, doc),
     language: printLanguage(country, language),
-    taxIdLabel: taxIdLabel(country, printLanguage(country, language)),
+    taxIdLabel: isSingaporeCompany(fyo)
+      ? 'UEN'
+      : taxIdLabel(country, printLanguage(country, language)),
     status,
     watermark:
       status === 'draft'

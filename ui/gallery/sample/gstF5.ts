@@ -695,7 +695,8 @@ const day = (n: number) =>
   ).padStart(2, '0')}`;
 /**
  * A large quarter: 230 documents with lacks, the view listing 200 of them:
- * 14 to correct (no item name), 3 customers to check, 183 purchases from
+ * 14 to correct (no item name), one customer's 3 sales to check (one row,
+ * Issue 120 sweep-3a2), 183 purchases from
  * suppliers with no GST registration number.
  */
 export const IN_MANY: GstF5InvoiceNow = {
@@ -730,6 +731,247 @@ export const IN_MANY: GstF5InvoiceNow = {
   documentsListed: 200,
   documentsToList: 230,
 };
+
+/**
+ * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer" at its edges,
+ * synthetic names only. Thirteen customers (so "Show all 13 customers");
+ * Sample Retail Buyer A's credit note between its sales, not last; Sample
+ * Events Customer Pte. Ltd.'s nine documents, a row long enough to wrap,
+ * with a credit note among them; eleven customers with one sale each.
+ */
+export const IN_CUSTOMERS: GstF5InvoiceNow = (() => {
+  const sale = (n: number, d: number, party: string, isReturn = false) =>
+    inDoc(
+      'SalesInvoice',
+      `SINV-2026-${String(n).padStart(4, '0')}`,
+      day(d),
+      party,
+      [inLack('PARTY_NO_ADDRESS', { fixed: true })],
+      { isReturn }
+    );
+  const A = 'Sample Retail Buyer A';
+  const EVENTS = 'Sample Events Customer Pte. Ltd.';
+  const documents = [
+    sale(301, 1, A),
+    sale(302, 2, EVENTS),
+    sale(304, 5, A, true),
+    sale(305, 6, EVENTS),
+    sale(308, 11, A),
+    sale(309, 12, EVENTS),
+    sale(312, 19, A),
+    sale(313, 20, EVENTS),
+    sale(315, 23, EVENTS, true),
+    sale(318, 29, EVENTS),
+    sale(321, 36, EVENTS),
+    sale(324, 43, EVENTS),
+    sale(327, 50, EVENTS),
+    ...Array.from({ length: 11 }, (_, i) =>
+      sale(330 + i, 59 + i, `Sample Retail Buyer ${'CDEFGHIJKLM'[i]}`)
+    ),
+  ];
+  return {
+    ready: false,
+    counts: {
+      ...NO_COUNTS,
+      inScope: 40,
+      ready: 16,
+      withLacks: documents.length,
+    },
+    companyLacks: [],
+    ...listed(documents),
+  };
+})();
+
+/**
+ * Issue 120 in1c: not ready, each of in2a's stored fields lacking. The
+ * company has no Peppol ID (Your company); a sale posted without its
+ * customer's UEN (Check the customer); a purchase posted without its
+ * supplier's and a sale with no UUID (Need a correction); a purchase whose
+ * line's unit has no code (Need details added); an older sale missing its
+ * customer's address as posted too (Check the customer, with the owner's
+ * line); an older sale whose UEN only the owner confirms (Confirm older
+ * UENs, Product/UX's as-built S3-1).
+ */
+export const IN_STORED: GstF5InvoiceNow = {
+  ready: false,
+  counts: {
+    ...NO_COUNTS,
+    inScope: 12,
+    ready: 0,
+    withLacks: 6,
+    waitingOnCompany: 6,
+  },
+  companyLacks: [{ code: 'COMPANY_NO_PEPPOL_ID' }],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0411',
+      '2026-02-04',
+      'Sample Design Studio Pte. Ltd.',
+      [inLack('PARTY_NO_LEGAL_ID', { fixed: true })]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0412',
+      '2026-02-06',
+      'Sample Stationery Supplier LLP',
+      [inLack('PARTY_NO_LEGAL_ID', { fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0413',
+      '2026-02-09',
+      'Sample Customer Pte. Ltd.',
+      [inLack('DOCUMENT_NO_UUID', { fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0414',
+      '2026-02-11',
+      'Sample Older Customer Pte. Ltd.',
+      [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0415',
+      '2026-02-13',
+      'Sample Walk-in Buyer',
+      [
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+        inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+      ]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0416',
+      '2026-02-16',
+      'Sample Timber Supplier Pte. Ltd.',
+      [inLack('LINE_NO_UNIT_CODE', { lines: [2] })]
+    ),
+  ]),
+};
+
+/**
+ * Issue 120 in1c (Product/UX's as-built S3-1 and S4-2): after the upgrade,
+ * 20 older documents from 5 parties (three customers, two suppliers), each
+ * lacking only the owner's confirmation of its UEN: "Confirm older UENs",
+ * five rows, the owner's line once.
+ */
+const IN_OLDER_PARTIES: ['SalesInvoice' | 'PurchaseInvoice', string, number][] =
+  [
+    ['SalesInvoice', 'Sample Harbour Traders Pte. Ltd.', 6],
+    ['SalesInvoice', 'Sample Bayfront Catering LLP', 5],
+    ['SalesInvoice', 'Sample Orchard Florist', 3],
+    ['PurchaseInvoice', 'Sample Marina Logistics Pte. Ltd.', 4],
+    ['PurchaseInvoice', 'Sample Tampines Printers', 2],
+  ];
+const IN_OLDER_DOCS: GstF5InvoiceNowDocument[] = IN_OLDER_PARTIES.flatMap(
+  ([schemaName, party, n], p) =>
+    Array.from({ length: n }, (_, i) =>
+      inDoc(
+        schemaName,
+        `${schemaName === 'SalesInvoice' ? 'SINV' : 'PINV'}-2026-05${p}${i}`,
+        `2026-01-${String(5 + i * 4 + p).padStart(2, '0')}`,
+        party,
+        [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')]
+      )
+    )
+);
+export const IN_OLDER_CONFIRM: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 26, ready: 6, withLacks: 20 },
+  companyLacks: [],
+  ...listed(IN_OLDER_DOCS),
+};
+/**
+ * The same, and one purchase from a supplier with no GST registration
+ * number: "Need details added" (the agent's line, one row) above "Confirm
+ * older UENs" (the owner's), each document in one group.
+ */
+export const IN_OLDER_MIXED: GstF5InvoiceNow = {
+  ...IN_OLDER_CONFIRM,
+  counts: { ...IN_OLDER_CONFIRM.counts, inScope: 27, withLacks: 21 },
+  ...listed([
+    ...IN_OLDER_DOCS,
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0590',
+      '2026-01-20',
+      'Sample Unregistered Joinery',
+      [inLack('SUPPLIER_NO_GST_NUMBER')]
+    ),
+  ]),
+};
+
+/**
+ * Issue 120 in1c (Product/UX's re-check, S4-2): more than ten parties
+ * waiting only on the owner's confirmation, so "Show all" shows: twelve
+ * parties, one of them both a customer and a supplier (two rows), a sale
+ * that is a credit note, a party with a long name; thirteen rows, mixed.
+ */
+const IN_OLDER_MANY_PARTIES: [
+  'SalesInvoice' | 'PurchaseInvoice',
+  string,
+  number
+][] = [
+  ['SalesInvoice', 'Sample Harbour Traders Pte. Ltd.', 2],
+  ['SalesInvoice', 'Sample Two-Way Trading Pte. Ltd.', 2],
+  ['PurchaseInvoice', 'Sample Marina Logistics Pte. Ltd.', 2],
+  ['SalesInvoice', 'Sample Kallang Bakery', 3],
+  [
+    'SalesInvoice',
+    'Sample Northern Precision Engineering and Industrial Supplies Holdings Pte. Ltd.',
+    1,
+  ],
+  ['SalesInvoice', 'Sample Bayfront Catering LLP', 1],
+  ['PurchaseInvoice', 'Sample Two-Way Trading Pte. Ltd.', 1],
+  ['SalesInvoice', 'Sample Jurong Hardware Pte. Ltd.', 2],
+  ['SalesInvoice', 'Sample Clementi Tuition Centre', 1],
+  ['SalesInvoice', 'Sample Bedok Optical', 2],
+  ['SalesInvoice', 'Sample Serangoon Pet Supplies', 1],
+  ['SalesInvoice', 'Sample Tiong Bahru Cafe', 1],
+  ['SalesInvoice', 'Sample Orchard Florist', 3],
+];
+const IN_OLDER_MANY_DOCS: GstF5InvoiceNowDocument[] =
+  IN_OLDER_MANY_PARTIES.flatMap(([schemaName, party, n], p) =>
+    Array.from({ length: n }, (_, i) =>
+      inDoc(
+        schemaName,
+        `${schemaName === 'SalesInvoice' ? 'SINV' : 'PINV'}-2026-06${String(
+          p
+        ).padStart(2, '0')}${i}`,
+        `2026-01-${String(2 + p * 2 + i).padStart(2, '0')}`,
+        party,
+        [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')],
+        // The Kallang Bakery's last: a credit note.
+        { isReturn: p === 3 && i === n - 1 }
+      )
+    )
+  );
+export const IN_OLDER_MANY: GstF5InvoiceNow = {
+  ready: false,
+  counts: {
+    ...NO_COUNTS,
+    inScope: IN_OLDER_MANY_DOCS.length + 4,
+    ready: 4,
+    withLacks: IN_OLDER_MANY_DOCS.length,
+  },
+  companyLacks: [],
+  ...listed(IN_OLDER_MANY_DOCS),
+};
+/** The same parties' sales only: eleven customers, "Show all 11 customers". */
+export const IN_OLDER_MANY_CUSTOMERS: GstF5InvoiceNow = (() => {
+  const documents = IN_OLDER_MANY_DOCS.filter((d) => d.side === 'sales');
+  return {
+    ...IN_OLDER_MANY,
+    counts: {
+      ...IN_OLDER_MANY.counts,
+      inScope: documents.length + 4,
+      withLacks: documents.length,
+    },
+    ...listed(documents),
+  };
+})();
 
 /** A return in a period ending before 1 November 2025: no invoiceNow. */
 export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {

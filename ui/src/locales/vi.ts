@@ -12,6 +12,19 @@ export default language({
   numbers: { group: '.', decimal: ',', minimumGroupingDigits: 1 },
   dates: 'iso',
   messages: {
+    'field.legalRegistrationNumber': 'UEN hoặc số đăng ký',
+    'field.receivedByPeppol': 'Nhận qua Peppol',
+    'field.supplierDocumentUuid': 'UUID chứng từ nhà cung cấp',
+    'field.documentUuid': 'UUID chứng từ',
+    'invoiceNow.identityIndividual': 'Cá nhân (NA trong tệp)',
+    'invoiceNow.identityMissing': 'Chưa lưu',
+    'invoiceNow.yes': 'Có',
+    'invoiceNow.no': 'Không',
+    'own.refused.invoiceNowPrepared':
+      'Tệp InvoiceNow của hóa đơn này đã được lập. Bạn không thể hủy hóa đơn này. Hãy nhờ agent của bạn lập phiếu ghi có để điều chỉnh.',
+    'settings.log.action.confirm_invoicenow_legacy_identity':
+      'Đã xác nhận số đăng ký pháp lý trên hóa đơn cũ',
+
     'app.title': 'Pacioli',
     'app.subtitle': 'Phê duyệt',
     'app.signOut': 'Đăng xuất',
@@ -1456,7 +1469,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR, ME, TXCA hoặc TXRC-TS. Chưa lưu gì.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
+      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước nếu công ty đã đăng ký GST, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
     'sgGst.refuse.notRegistered': '{code} có tính GST, nhưng công ty này chưa có số đăng ký GST trong Cài đặt. Hãy bỏ trống mã GST của dòng này, hoặc thêm số đăng ký trong Cài đặt nếu công ty đã đăng ký GST. Chưa lưu gì.',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
@@ -1724,6 +1737,8 @@ export default language({
     'gstF5.uncoded.draft': 'Nháp',
     'gstF5.uncoded.posted': 'Đã ghi sổ',
     'gstF5.uncoded.otherTemplate': 'Mẫu thuế của dòng này, {tax}, không phải mã của IRAS.',
+    'gstF5.uncoded.namedAsCode':
+      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không được thiết lập như mã đó.',
     'gstF5.uncoded.draftWay': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ: hãy gán mã GST cho dòng này trước khi ghi sổ.',
     'gstF5.uncoded.draftFact': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ với mã GST.',
     'gstF5.uncoded.leftOutSale': 'Dòng này không được tính vào ô 1 đến 4 (ô 13 vẫn tính là doanh thu).',
@@ -1756,7 +1771,7 @@ export default language({
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} hóa đơn bán hoặc mua có dòng chưa có mã GST, nên chưa biết có thuộc phạm vi InvoiceNow hay không.',
     'gstF5.invoiceNow.status.ready.other':
-      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN của khách hàng.',
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
     'gstF5.invoiceNow.status.none':
       'Không có hóa đơn bán hay mua đã ghi sổ nào trong kỳ này thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.other':
@@ -1765,13 +1780,17 @@ export default language({
     'gstF5.invoiceNow.status.seeDocuments.other': 'Xem',
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
-      'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN và mã Peppol của khách hàng.',
+      'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
     'gstF5.invoiceNowData.company.title': 'Công ty của bạn',
     'gstF5.invoiceNowData.company.addInSettings': 'Thêm trong Cài đặt',
     'gstF5.invoiceNowData.company.askAgent': 'Hãy nhờ agent thêm vào.',
     'gstF5.invoiceNowData.company.ownerAdds': 'Chủ sở hữu thêm thông tin này.',
     'gstF5.invoiceNowData.company.ownerAsksAgent':
       'Chủ sở hữu nhờ agent thêm vào.',
+    'gstF5.invoiceNowData.company.peppolWay':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Hãy nhờ agent thêm vào.',
+    'gstF5.invoiceNowData.company.peppolWayViewer':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Chủ sở hữu nhờ agent thêm vào.',
     'gstF5.invoiceNowData.company.waiting.other':
       '{count} hóa đơn bán và mua chỉ còn chờ những thông tin này.',
     'gstF5.invoiceNowData.correction.title': 'Cần điều chỉnh ({count})',
@@ -1782,14 +1801,19 @@ export default language({
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
+    'gstF5.invoiceNowData.customer.notes':
+      'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
+    'gstF5.invoiceNowData.customer.showAll': 'Hiện tất cả {count} khách hàng',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Chỉ hiện {count} khách hàng đầu',
     'gstF5.invoiceNowData.customer.way':
-      'Nếu khách hàng là doanh nghiệp, hãy điều chỉnh từng hóa đơn như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+      'Nếu khách hàng là doanh nghiệp, hãy điều chỉnh từng hóa đơn như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayViewer':
-      'Nếu khách hàng là doanh nghiệp, từng hóa đơn được điều chỉnh như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+      'Nếu khách hàng là doanh nghiệp, từng hóa đơn được điều chỉnh như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayAlone':
-      'Nếu khách hàng là doanh nghiệp, hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để bạn duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+      'Nếu khách hàng là doanh nghiệp, hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để bạn duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayAloneViewer':
-      'Nếu khách hàng là doanh nghiệp, agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+      'Nếu khách hàng là doanh nghiệp, agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.details.title': 'Cần bổ sung thông tin ({count})',
     'gstF5.invoiceNowData.details.way':
       'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ được cập nhật ngay.',
@@ -1799,6 +1823,32 @@ export default language({
       'Chủ sở hữu nhờ agent bổ sung các thông tin này.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Chủ sở hữu nhờ agent thêm số đăng ký GST của từng nhà cung cấp.',
+    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
+    // confirm.way) goes when the owner's legacy confirmation form lands.
+    'gstF5.invoiceNowData.details.confirm':
+      'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
+    'gstF5.invoiceNowData.details.confirmViewer':
+      'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
+    // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
+    // whose only lack is the owner's confirmation of the UEN, by party.
+    'gstF5.invoiceNowData.confirm.title':
+      'Xác nhận UEN của chứng từ cũ ({count})',
+    'gstF5.invoiceNowData.confirm.showAll':
+      'Hiện tất cả {count} khách hàng và nhà cung cấp',
+    'gstF5.invoiceNowData.confirm.showFirst':
+      'Chỉ hiện {count} khách hàng và nhà cung cấp đầu',
+    'gstF5.invoiceNowData.confirm.suppliers.showAll':
+      'Hiện tất cả {count} nhà cung cấp',
+    'gstF5.invoiceNowData.confirm.suppliers.showFirst':
+      'Chỉ hiện {count} nhà cung cấp đầu',
+    'gstF5.invoiceNowData.confirm.way':
+      'Bạn xác nhận từng UEN theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
+    'gstF5.invoiceNowData.confirm.wayViewer':
+      'Chủ sở hữu xác nhận từng UEN theo hóa đơn gốc.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.other':
+      'Chưa có UEN của khách hàng: các chứng từ này được ghi sổ trước khi Pacioli lưu UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.other':
+      'Chưa có UEN của nhà cung cấp: các chứng từ này được ghi sổ trước khi Pacioli lưu UEN.',
     'gstF5.invoiceNowData.showAll': 'Hiện tất cả {count}',
     'gstF5.invoiceNowData.showFirst': 'Chỉ hiện {count} mục đầu',
     'gstF5.invoiceNowData.notListed.other':
@@ -1824,6 +1874,8 @@ export default language({
     'gstF5.invoiceNowData.drafts.other': '{count} bản nháp',
     'gstF5.invoiceNowData.cancelled.other': '{count} đã hủy',
     'gstF5.invoiceNowData.lack.companyNoUen': 'Công ty của bạn chưa có UEN.',
+    'gstF5.invoiceNowData.lack.companyNoPeppolId':
+      'Công ty của bạn chưa có mã Peppol.',
     'gstF5.invoiceNowData.lack.companyNoAddress':
       'Công ty của bạn chưa có địa chỉ.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
@@ -1888,6 +1940,18 @@ export default language({
       'Dòng {lines} chưa có tên mặt hàng.',
     'gstF5.invoiceNowData.lack.lineNegative.other':
       'Dòng {lines} có đơn giá hoặc số lượng âm; hóa đơn không được có dòng âm.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.customer':
+      'Khách hàng chưa có UEN khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.supplier':
+      'Nhà cung cấp chưa có UEN khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.customer':
+      'Chưa có UEN của khách hàng: chứng từ được ghi sổ trước khi Pacioli lưu thông tin này.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.supplier':
+      'Chưa có UEN của nhà cung cấp: chứng từ được ghi sổ trước khi Pacioli lưu thông tin này.',
+    'gstF5.invoiceNowData.lack.noUuid':
+      'Chứng từ chưa có UUID, mã mà mọi hóa đơn đã ghi sổ đều phải có. Hãy báo đây là lỗi của Pacioli.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
+      'Dòng {lines} dùng đơn vị tính chưa có mã đơn vị UN/ECE.',
     'gstF5.invoiceNowData.lack.unknown':
       'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.
@@ -4651,6 +4715,8 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Giao dịch bán này đã ghi sổ: hãy làm trả hàng thay vì hủy.',
     'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
+    'till.refusal.TILL_CUSTOMER_ACCOUNTING':
+      'Hàng thuộc diện bên mua kê khai (SRCA-S) cần Tax Invoice ghi mã số đăng ký GST của khách hàng, mà biên nhận tại quầy không phải là Tax Invoice. Chưa ghi nhận gì: hãy bán hàng này bằng hóa đơn bán hàng hoặc, khi trả hàng, lập hóa đơn điều chỉnh giảm cho hóa đơn gốc.',
     'till.refusal.CUSTOMER_REQUIRED':
       'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':

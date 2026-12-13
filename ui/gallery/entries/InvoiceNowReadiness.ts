@@ -7,9 +7,15 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   IN_COMPANY_ONLY,
+  IN_CUSTOMERS,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NOT_READY,
+  IN_OLDER_CONFIRM,
+  IN_OLDER_MANY,
+  IN_OLDER_MANY_CUSTOMERS,
+  IN_OLDER_MIXED,
+  IN_STORED,
 } from '../sample/gstF5';
 
 /** The section as the F5 page draws it, signed in as `who`. */
@@ -32,7 +38,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'InvoiceNowReadiness.vue',
   about:
-    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. Not printed.',
+    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. Not printed.',
   states: [
     {
       id: 'default',
@@ -68,6 +74,85 @@ export default defineEntry({
       label:
         'A large quarter: more than ten in a group (Show all), 30 not listed, long party names',
       render: section(LONG_PARTIES),
+    },
+    {
+      id: 'customers',
+      kind: 'other',
+      label:
+        '“Check the customer” at its edges (Issue 120 sweep-3a2): thirteen customers, so “Show all 13 customers”; a credit note between a customer’s sales; a row of nine documents that wraps, never inside a number or a mark',
+      render: section(IN_CUSTOMERS),
+    },
+    {
+      id: 'customers-pl',
+      kind: 'other',
+      label:
+        'Polish: the same, with the credit note’s longer mark (“faktura korygująca sprzedaży”)',
+      render: section(IN_CUSTOMERS, { ...SIGNED_IN.owner, lang: 'pl' }),
+      alone: true,
+    },
+    {
+      id: 'stored',
+      kind: 'other',
+      label:
+        'Issue 120 in1c, each stored field lacking: no Peppol ID; UENs posted without (to check, to correct); no UUID (report it); a unit with no code; an older sale’s UEN only the owner confirms (Confirm older UENs)',
+      render: section(IN_STORED),
+    },
+    {
+      id: 'older-confirm',
+      kind: 'other',
+      label:
+        'After the upgrade: 20 older documents from 5 parties, each lacking only the owner’s confirmation of its UEN: one row per party, the owner’s line once',
+      render: section(IN_OLDER_CONFIRM),
+    },
+    {
+      id: 'older-mixed',
+      kind: 'other',
+      label:
+        'The same, and one purchase from a supplier with no GST number: the agent’s row in Need details added, the owner’s rows in Confirm older UENs',
+      render: section(IN_OLDER_MIXED),
+    },
+    {
+      id: 'older-mixed-viewer',
+      kind: 'other',
+      label: 'A viewer: the same, the owner confirms each UEN',
+      render: section(IN_OLDER_MIXED, SIGNED_IN.viewer),
+      alone: true,
+    },
+    {
+      id: 'older-many',
+      kind: 'other',
+      label:
+        'More than ten parties waiting only on the confirmation: one a customer and a supplier (two rows), a credit note, a long name; ten rows, then “Show all 13 customers and suppliers”',
+      render: section(IN_OLDER_MANY),
+    },
+    {
+      id: 'older-many-customers',
+      kind: 'other',
+      label: 'Their sales only: “Show all 11 customers”',
+      render: section(IN_OLDER_MANY_CUSTOMERS),
+      alone: true,
+    },
+    {
+      id: 'stored-viewer',
+      kind: 'other',
+      label:
+        'A viewer: the same, the owner confirms the older sale’s UEN, the owner asks the agent for the rest',
+      render: section(IN_STORED, SIGNED_IN.viewer),
+      alone: true,
+    },
+    {
+      id: 'stored-vi',
+      kind: 'other',
+      label: 'Vietnamese: each stored field lacking',
+      render: section(IN_STORED, { ...SIGNED_IN.owner, lang: 'vi' }),
+      alone: true,
+    },
+    {
+      id: 'stored-pl',
+      kind: 'other',
+      label: 'Polish: each stored field lacking',
+      render: section(IN_STORED, { ...SIGNED_IN.owner, lang: 'pl' }),
+      alone: true,
     },
     {
       id: 'viewer',
