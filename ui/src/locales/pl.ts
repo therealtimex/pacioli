@@ -2110,9 +2110,9 @@ export default language({
     'gstF5.invoiceNowData.lack.partyNoLegalId.supplier':
       'Dostawca nie miał numeru UEN, gdy dokument zaksięgowano.',
     'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.customer':
-      'Brak numeru UEN klienta: dokument zaksięgowano, zanim Pacioli zaczął go zapisywać.',
+      'Brak numeru UEN klienta: dokument zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
     'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.supplier':
-      'Brak numeru UEN dostawcy: dokument zaksięgowano, zanim Pacioli zaczął go zapisywać.',
+      'Brak numeru UEN dostawcy: dokument zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
     'gstF5.invoiceNowData.lack.noUuid':
       'Dokument nie ma identyfikatora UUID, który powinien mieć każdy zaksięgowany dokument. Zgłoś to jako błąd Pacioli.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.one':

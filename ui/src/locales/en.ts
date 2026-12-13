@@ -2411,9 +2411,9 @@ export default language({
     'gstF5.invoiceNowData.lack.partyNoLegalId.supplier':
       'The supplier had no UEN when it was posted.',
     'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.customer':
-      'The customer’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+      'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
     'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.supplier':
-      'The supplier’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+      'The supplier’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
     'gstF5.invoiceNowData.lack.noUuid':
       'It has no document UUID, which every posted invoice should have. Report this as a fault in Pacioli.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.one':

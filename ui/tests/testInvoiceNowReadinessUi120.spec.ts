@@ -2566,7 +2566,7 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
         [
           'SINV-2026-0414',
           [
-            'The customer’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+            'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
           ],
         ],
         ['PINV-2026-0416', ['Line 2 is in a unit with no UN/ECE unit code.']],
@@ -2591,7 +2591,7 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
         'Sample Walk-in Buyer:',
         [
           'The customer had no address when it was posted.',
-          'The customer’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+          'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
         ],
         'You confirm it from the original invoice; your agent can’t.',
       ],
