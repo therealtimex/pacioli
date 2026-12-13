@@ -1406,8 +1406,6 @@ const OWN_H1 = [
   'Loyalty.vue',
   'MemberBusiness.vue',
   'MonthEnd.vue',
-  'NewInvoice.vue',
-  'NewJournalEntry.vue',
   'Orders.vue',
   'Overdue.vue',
   'PartyStatement.vue',
