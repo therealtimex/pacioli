@@ -1715,7 +1715,7 @@ export default language({
     'gstF5.uncoded.posted': 'Đã ghi sổ',
     'gstF5.uncoded.otherTemplate': 'Mẫu thuế của dòng này, {tax}, không phải mã của IRAS.',
     'gstF5.uncoded.namedAsCode':
-      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không có thuế suất và tài khoản của mã đó.',
+      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không được thiết lập như mã đó.',
     'gstF5.uncoded.draftWay': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ: hãy gán mã GST cho dòng này trước khi ghi sổ.',
     'gstF5.uncoded.draftFact': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ với mã GST.',
     'gstF5.uncoded.leftOutSale': 'Dòng này không được tính vào ô 1 đến 4 (ô 13 vẫn tính là doanh thu).',

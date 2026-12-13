@@ -2537,9 +2537,9 @@ test('issue 120 sweep-3a2 (the verifier’s S3-3): an own TXCA of another shape:
   t.deepEqual(
     LANGS3.map((lang) => words(lang)['gstF5.uncoded.namedAsCode']),
     [
-      'Its tax template, {tax}, has an IRAS code’s name but not that code’s rates and accounts.',
-      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không có thuế suất và tài khoản của mã đó.',
-      'Jego szablon podatkowy, {tax}, ma nazwę kodu IRAS, ale nie jego stawki i konta.',
+      'Its tax template, {tax}, has an IRAS code’s name but isn’t set up as that code.',
+      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không được thiết lập như mã đó.',
+      'Jego szablon podatkowy, {tax}, ma nazwę kodu IRAS, ale nie jest ustawiony jak ten kod.',
     ],
     'the words as given'
   );
