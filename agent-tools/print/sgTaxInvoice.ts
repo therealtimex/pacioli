@@ -77,8 +77,10 @@
  * invoice's sentence (Q-SG9c-16). Sweep 2: a document whose rate date is
  * before 1 Jan 2019, when customer accounting began, states nothing
  * (`SG_CUSTOMER_ACCOUNTING_BEFORE_2019`), and the paper states nothing
- * when the GST rounds to 0.00. The simplified paper refuses it: it isn't
- * standard-rated.
+ * when the GST rounds to 0.00. A credit note that brings its original's
+ * SRCA-S value to S$10,000 or less warns the agent
+ * (`SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, S23 §9.5.3). The
+ * simplified paper refuses it: it isn't standard-rated.
  *
  * Print sweep 1: a GST-registered Singapore company's Receipt (a Payment
  * received) carries the company's GST registration number
@@ -86,9 +88,9 @@
  *
  * The lacks are never drawn: print_document returns them as `warnings`,
  * and the page words them itself. SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED,
- * and since sweep 2 SG_CUSTOMER_ACCOUNTING_BEFORE_2019, are the agent's
- * only: the page has no words for them (it leaves out a code it doesn't
- * know).
+ * and since sweep 2 SG_CUSTOMER_ACCOUNTING_BEFORE_2019 and
+ * SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD, are the agent's only:
+ * the page has no words for them (it leaves out a code it doesn't know).
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -107,6 +109,7 @@ import { AgentToolError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
 import { sgIdentifiers } from '../sgIdentifiers';
+import { SRCA_S_THRESHOLD } from '../tools/sgGstF5';
 import { formatAmount } from './numberFormat';
 import type { PrintModel } from './printModel';
 
@@ -118,7 +121,8 @@ export type SgTaxInvoiceLackCode =
   | 'SG_CREDIT_NOTE_NO_REASON'
   | 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
   | 'SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED'
-  | 'SG_CUSTOMER_ACCOUNTING_BEFORE_2019';
+  | 'SG_CUSTOMER_ACCOUNTING_BEFORE_2019'
+  | 'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
 
 export interface SgTaxInvoiceLack {
   code: SgTaxInvoiceLackCode;
@@ -426,6 +430,15 @@ const customerAccountingBefore2019 = (
   original
     ? `${name} credits ${original}, dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and this credit note prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`
     : `${name} is dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and it prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`;
+/**
+ * Sweep 2 (A, the lead's L18): a credit note leaving its original's SRCA-S
+ * value at S$10,000 or less [S23 §9.5.3] (agent words only).
+ */
+const customerAccountingBelowThreshold = (
+  original: string,
+  remaining: string
+) =>
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Check with the owner or their accountant before sending this credit note.`;
 
 const NO_REASON =
   "IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.";
@@ -727,6 +740,78 @@ function inSgd(
   return foreign && rate > 0 ? roundHalfAwayFromZero(value.mul(rate), 2) : null;
 }
 
+/**
+ * Sweep 2 (A): a stored sales invoice's or credit note's SRCA-S value
+ * before GST, in SGD, as its own print's `customerAccounting` reads it:
+ * its SRCA-S lines' GST base (`lineFigures`), in SGD at its stored rate on
+ * a foreign-currency document (`inSgd`). A credit note's is negative; zero
+ * without an SRCA-S line.
+ */
+async function customerAccountingSgd(
+  fyo: Fyo,
+  stored: Invoice
+): Promise<Money> {
+  const invoice =
+    stored.submitted || stored.cancelled ? asPosted(stored) : stored;
+  const taxBase = await invoice.loadTaxBase();
+  let value = zero(fyo);
+  for (const [i, item] of ((invoice.items ?? []) as Doc[]).entries())
+    if (salesCodeOf((item.tax as string | undefined) || '') === 'SRCA-S')
+      value = value.add(lineFigures(invoice, item, i, taxBase).base);
+  const currency =
+    typeof invoice.currency === 'string' && invoice.currency.trim()
+      ? invoice.currency
+      : companyCurrency(fyo);
+  return inSgd(fyo, invoice, currency, value) ?? value;
+}
+
+/**
+ * Sweep 2 (A, the lead's L18): what is left of a credit note's original
+ * under customer accounting, in SGD: the original's SRCA-S value, plus
+ * (they are negative) each earlier credit's and this note's (`own`, as its
+ * print computes it). The earlier credits are read in one query of the
+ * posted rows: the credit notes of the original, submitted and not
+ * cancelled; for a draft being printed, every one (it posts after them);
+ * for a posted note, those before it by date, then number, so a later
+ * credit doesn't change its print. Null when the original can't be read.
+ */
+async function customerAccountingLeft(
+  fyo: Fyo,
+  note: Invoice,
+  own: Money
+): Promise<{ original: Money; remaining: Money } | null> {
+  const against = String(note.returnAgainst ?? '');
+  let original: Invoice;
+  try {
+    original = (await fyo.doc.getDoc(
+      ModelNameEnum.SalesInvoice,
+      against
+    )) as Invoice;
+  } catch {
+    return null;
+  }
+  const originalSgd = await customerAccountingSgd(fyo, original);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'date'],
+    filters: { returnAgainst: against, submitted: true, cancelled: false },
+  })) as { name: string; date: unknown }[];
+  const name = String(note.name ?? '');
+  const date = dateToISO(note.date) ?? '';
+  const posted = Boolean(note.submitted);
+  let remaining = originalSgd.add(own);
+  for (const r of rows) {
+    if (r.name === name) continue;
+    const on = dateToISO(r.date) ?? '';
+    if (posted && (on > date || (on === date && r.name > name))) continue;
+    const earlier = (await fyo.doc.getDoc(
+      ModelNameEnum.SalesInvoice,
+      r.name
+    )) as Invoice;
+    remaining = remaining.add(await customerAccountingSgd(fyo, earlier));
+  }
+  return { original: originalSgd, remaining };
+}
+
 /** The SGD block, or null (see the header). */
 async function sgdOf(
   fyo: Fyo,
@@ -1025,6 +1110,8 @@ export async function withSgTaxInvoice(
   let customerAccounting: SgTaxInvoice['customerAccounting'] = null;
   /** Sweep 2: the date the rate is read on, when it is before 2019. */
   let before2019: string | null = null;
+  /** Sweep 2 (A): this document's SRCA-S value in SGD, as compared. */
+  let caSgd: Money | null = null;
   if (ca.length) {
     const value = sum(
       fyo,
@@ -1041,6 +1128,7 @@ export async function withSgTaxInvoice(
         ? null
         : moneyToString(roundHalfAwayFromZero(m.mul(caRate).div(100), 2));
     const sgdValue = inSgd(fyo, invoice, model.currency, value);
+    caSgd = sgdValue ?? value;
     customerAccounting = {
       customerGstRegistrationNumber: customerGst,
       value: moneyToString(value),
@@ -1157,6 +1245,32 @@ export async function withSgTaxInvoice(
         )
       )
     );
+  // Sweep 2 (A, the lead's L18): a credit note, a draft being printed or
+  // posted (a cancelled one counts for nothing), that leaves its
+  // original's SRCA-S value at S$10,000 or less; a warning, never a
+  // refusal, for the agent only.
+  if (
+    creditNote &&
+    caSgd &&
+    before2019 === null &&
+    model.status !== 'cancelled'
+  ) {
+    const left = await customerAccountingLeft(fyo, stored, caSgd);
+    const threshold = fyo.pesa(SRCA_S_THRESHOLD);
+    if (left && left.original.gt(threshold) && !left.remaining.gt(threshold))
+      lacks.push(
+        lack(
+          'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD',
+          customerAccountingBelowThreshold(
+            creditNote.invoice,
+            formatAmount(moneyToString(left.remaining), {
+              locale: 'en-SG',
+              decimals: 2,
+            })
+          )
+        )
+      );
+  }
 
   const sgTaxInvoice: SgTaxInvoice = {
     gstRegistrationNumber: allowed.number,

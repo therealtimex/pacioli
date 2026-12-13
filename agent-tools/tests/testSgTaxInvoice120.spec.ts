@@ -3878,6 +3878,155 @@ test('sweep 2 (B2): no statement when the GST rounds to 0.00: neither the invoic
   t.end();
 });
 
+/* ------------------------------------------------------------------ */
+/* Sweep 2 (A, the lead's L18): a credit that leaves S$10,000 or less  */
+/* ------------------------------------------------------------------ */
+
+const BELOW_CODE = 'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
+/** The agent's warning [S23 §9.5.3], word for word. */
+const BELOW = (original: string, remaining: string) =>
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Check with the owner or their accountant before sending this credit note.`;
+/** An SRCA-S sale of `units` × 1,000.00 to CA_CUSTOMER, posted. */
+const srcaSale = (date: string, units: number) =>
+  invoice(date, [[1000, 'SRCA-S', units]], {}, false, CA_CUSTOMER);
+
+test('sweep 2 (A, L18): a credit note that brings its original’s SRCA-S value from over S$10,000 to S$10,000 or less warns the agent, never on paper; staying over, or an original of S$10,000 or less, doesn’t', async (t) => {
+  const sale = await srcaSale('2026-10-05', 12);
+  const note = await srcaCredit(sale.name!, '2026-10-06', 3);
+  const { r, texts } = await rendered(note.name!);
+  const warning = (r.warnings as Any[]).find((w) => w.code === BELOW_CODE);
+  t.deepEqual(
+    warning,
+    {
+      code: BELOW_CODE,
+      text: BELOW(sale.name!, '9,000.00'),
+      lines: [],
+      party: null,
+      draft: false,
+      fixed: false,
+    },
+    '12,000.00 less a credit of 3,000.00 leaves 9,000.00: the warning names the original, what is left and the threshold'
+  );
+  t.deepEqual(
+    [
+      statements(texts),
+      texts.some((x) => x.includes('threshold') || x.includes('9,000.00')),
+    ],
+    [[CREDIT_STATEMENT('270.00')], false],
+    'the paper: IRAS’s statement as before, the warning never drawn'
+  );
+  t.notOk(
+    codes((await rendered(sale.name!)).r).includes(BELOW_CODE),
+    'the invoice itself: no such warning'
+  );
+
+  const onTheLine = await srcaSale('2026-10-05', 12);
+  t.equal(
+    warningText(
+      (
+        await rendered(
+          (
+            await srcaCredit(onTheLine.name!, '2026-10-06', 2)
+          ).name!
+        )
+      ).r,
+      BELOW_CODE
+    ),
+    BELOW(onTheLine.name!, '10,000.00'),
+    'exactly 10,000.00 left: warned (S$10,000 or less)'
+  );
+  const stays = await srcaSale('2026-10-05', 12);
+  t.notOk(
+    codes(
+      (await rendered((await srcaCredit(stays.name!, '2026-10-06', 1)).name!)).r
+    ).includes(BELOW_CODE),
+    '11,000.00 left: still over, no warning'
+  );
+  const small = await srcaSale('2026-10-05', 10);
+  t.notOk(
+    codes(
+      (await rendered((await srcaCredit(small.name!, '2026-10-06', 5)).name!)).r
+    ).includes(BELOW_CODE),
+    'an original of exactly 10,000.00 was never over: no warning'
+  );
+  t.end();
+});
+
+test('sweep 2 (A): the earlier credits count: two partial credits crossing together warn on the second only; a cancelled credit doesn’t count; a draft being printed counts', async (t) => {
+  const sale = await srcaSale('2026-10-07', 12);
+  const first = await srcaCredit(sale.name!, '2026-10-08', 1);
+  t.notOk(
+    codes((await rendered(first.name!)).r).includes(BELOW_CODE),
+    'the first credit, 1,000.00: 11,000.00 left, no warning'
+  );
+  const second = await srcaCredit(sale.name!, '2026-10-09', 2);
+  t.equal(
+    warningText((await rendered(second.name!)).r, BELOW_CODE),
+    BELOW(sale.name!, '9,000.00'),
+    'the second, 2,000.00: with the first, 9,000.00 left, warned'
+  );
+  t.notOk(
+    codes((await rendered(first.name!)).r).includes(BELOW_CODE),
+    'the first printed again: a later credit doesn’t change it'
+  );
+
+  const withCancelled = await srcaSale('2026-10-07', 12);
+  const cancelled = await srcaCredit(withCancelled.name!, '2026-10-08', 2);
+  await cancelled.cancel();
+  t.notOk(
+    codes((await rendered(cancelled.name!)).r).includes(BELOW_CODE),
+    'a cancelled credit note: no warning on it'
+  );
+  t.notOk(
+    codes(
+      (
+        await rendered(
+          (
+            await srcaCredit(withCancelled.name!, '2026-10-09', 1)
+          ).name!
+        )
+      ).r
+    ).includes(BELOW_CODE),
+    'a credit of 1,000.00 after a cancelled one of 2,000.00: 11,000.00 left, no warning'
+  );
+
+  const withDraft = await srcaSale('2026-10-07', 12);
+  await srcaCredit(withDraft.name!, '2026-10-08', 1);
+  const draft = await srcaCredit(withDraft.name!, '2026-10-09', 1, true);
+  const drafted = await rendered(draft.name!);
+  t.deepEqual(
+    [drafted.m.watermark, warningText(drafted.r, BELOW_CODE)],
+    ['DRAFT', BELOW(withDraft.name!, '10,000.00')],
+    'a draft credit of 1,000.00 being printed, after a posted one of 1,000.00: 10,000.00 left, warned'
+  );
+  t.end();
+});
+
+test('sweep 2 (A): a USD original is compared in SGD, at its stored rate', async (t) => {
+  // 8 × 1,000.00 USD: 8,000.00, never over S$10,000 in USD, but 10,764.80
+  // in SGD at 1.3456.
+  const sale = await invoice(
+    '2026-10-10',
+    [[1000, 'SRCA-S', 8]],
+    { exchangeRate: RATE },
+    false,
+    CA_USD_CUSTOMER
+  );
+  const note = await srcaCredit(sale.name!, '2026-10-11', 1);
+  const { r, m } = await rendered(note.name!);
+  t.deepEqual(
+    m.sgTaxInvoice.customerAccounting?.sgd,
+    { value: '-1345.60', gst: '-121.10' },
+    'the note: 1,000.00 USD is 1,345.60 SGD'
+  );
+  t.equal(
+    warningText(r, BELOW_CODE),
+    BELOW(sale.name!, '9,419.20'),
+    '10,764.80 less 1,345.60 leaves S$9,419.20: warned'
+  );
+  t.end();
+});
+
 test('SG6b-2 3: the one check (sgSimplifiedCheck) agrees with print_document on every simplified print in this file, printed or refused', async (t) => {
   const seen = new Set<string>();
   for (const a of asked) {
