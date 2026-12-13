@@ -2186,7 +2186,8 @@ export default language({
     'gstF5.uncoded.draft': 'Draft',
     'gstF5.uncoded.posted': 'Posted',
     'gstF5.uncoded.otherTemplate': 'Its tax template, {tax}, isn’t one of the IRAS codes.',
-    'gstF5.uncoded.namedAsCode': 'Its tax template, {tax}, has an IRAS code’s name but not that code’s rates and accounts.',
+    'gstF5.uncoded.namedAsCode':
+      'Its tax template, {tax}, has an IRAS code’s name but not that code’s rates and accounts.',
     'gstF5.uncoded.draftWay': 'A draft isn’t in the return until it is posted: give the line its GST code before posting it.',
     'gstF5.uncoded.draftFact': 'A draft isn’t in the return until it is posted with a GST code.',
     'gstF5.uncoded.leftOutSale': 'It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue).',

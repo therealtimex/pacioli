@@ -1714,7 +1714,8 @@ export default language({
     'gstF5.uncoded.draft': 'Nháp',
     'gstF5.uncoded.posted': 'Đã ghi sổ',
     'gstF5.uncoded.otherTemplate': 'Mẫu thuế của dòng này, {tax}, không phải mã của IRAS.',
-    'gstF5.uncoded.namedAsCode': 'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không có thuế suất và tài khoản của mã đó.',
+    'gstF5.uncoded.namedAsCode':
+      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không có thuế suất và tài khoản của mã đó.',
     'gstF5.uncoded.draftWay': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ: hãy gán mã GST cho dòng này trước khi ghi sổ.',
     'gstF5.uncoded.draftFact': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ với mã GST.',
     'gstF5.uncoded.leftOutSale': 'Dòng này không được tính vào ô 1 đến 4 (ô 13 vẫn tính là doanh thu).',
@@ -1776,7 +1777,8 @@ export default language({
     'gstF5.invoiceNowData.customer.notes':
       'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
     'gstF5.invoiceNowData.customer.showAll': 'Hiện tất cả {count} khách hàng',
-    'gstF5.invoiceNowData.customer.showFirst': 'Chỉ hiện {count} khách hàng đầu',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Chỉ hiện {count} khách hàng đầu',
     'gstF5.invoiceNowData.customer.way':
       'Nếu khách hàng là doanh nghiệp, hãy điều chỉnh từng hóa đơn như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayViewer':
