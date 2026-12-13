@@ -219,6 +219,11 @@ watch(period, (p) => {
   shownKey = periodKey(p);
   closeGroups();
 });
+/**
+ * The page has gone (the delta verifier's S4-D): a load that ends after it
+ * neither scrolls nor listens.
+ */
+let gone = false;
 function onScroll() {
   if (typeof window !== 'undefined') kept.y = window.scrollY ?? 0;
 }
@@ -235,6 +240,7 @@ onMounted(async () => {
   kept.key = shownKey;
   kept.y = 0;
   await view.load();
+  if (gone) return;
   if (y) {
     await nextTick();
     if (typeof window !== 'undefined') window.scrollTo?.(0, y);
@@ -247,6 +253,7 @@ onBeforeUnmount(() => {
   // Issue 120 sweep-3a2 (Product/UX S4-1): the place is the scroll
   // listener's last. By now the address is the next page's and the layout
   // may have changed (the browser clamping scrollY), so it isn't re-read.
+  gone = true;
   kept.key = shownKey;
   if (typeof window !== 'undefined')
     window.removeEventListener?.('scroll', onScroll);

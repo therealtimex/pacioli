@@ -1880,6 +1880,79 @@ test('issue 120 sweep-3a2 delta (the verifier’s S3-A): a section with no page 
   t.end();
 });
 
+test('issue 120 sweep-3a2 delta (the verifier’s S4-D): a page gone before its view has loaded neither scrolls nor listens when the load ends', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  try {
+    signedIn('owner');
+    const first = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => answer),
+    });
+    await settle(4);
+    scrollTo(2500);
+    first.unmount();
+    // Back, and gone again before the view has answered.
+    g.window.history.state = { forward: DOC };
+    let release: () => void = () => undefined;
+    const gate = new Promise((r) => (release = () => r(answer)));
+    signedIn('owner');
+    const slow = await mountPage(PAGE, { route: Q1, mocks: mocks(() => gate) });
+    slow.unmount();
+    release();
+    await settle(4);
+    const keptY = gstF5Kept.y;
+    scrollTo(999);
+    t.deepEqual(
+      [scrolled, listeners.size, gstF5Kept.y === keptY],
+      [[], 0, true],
+      'the load ends after the page has gone: no scroll to the old place, no listener left, the kept place unmoved by the next page'
+    );
+    // A fresh visit, gone before its view has answered.
+    g.window.history.state = {};
+    let release2: () => void = () => undefined;
+    const gate2 = new Promise((r) => (release2 = () => r(answer)));
+    signedIn('owner');
+    const fresh = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => gate2),
+    });
+    fresh.unmount();
+    release2();
+    await settle(4);
+    t.deepEqual(
+      [scrolled, listeners.size],
+      [[], 0],
+      'a fresh visit gone during the load: no listener left either'
+    );
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
 test('issue 120 sweep-3a2 fix-up (Product/UX S4-1): the place kept is the scroll listener’s last, not scrollY re-read as the page goes (the browser may have clamped it to the next page’s layout); a place restored is kept again', async (t) => {
   const g = globalThis as Any;
   const savedWindow = g.window;
