@@ -1968,14 +1968,14 @@ export default language({
       'Właściciel prosi agenta o ich uzupełnienie.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
-    // #120 in1c: the owner's "no screen yet" clause (details.confirm,
+    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
     // confirm.way) goes when the owner's legacy confirmation form lands.
     'gstF5.invoiceNowData.details.confirm':
       'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
-    // #120 in1c (Product/UX's as-built S3-1): the older documents whose only
-    // lack is the owner's confirmation of the UEN, by party.
+    // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
+    // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':
       'Potwierdź starsze numery UEN ({count})',
     'gstF5.invoiceNowData.confirm.showAll':

@@ -2298,14 +2298,14 @@ export default language({
       'The owner asks the agent to add them.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'The owner asks the agent to add each supplier’s GST registration number.',
-    // #120 in1c: the owner's "no screen yet" clause (details.confirm,
+    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
     // confirm.way) goes when the owner's legacy confirmation form lands.
     'gstF5.invoiceNowData.details.confirm':
       'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'The owner confirms it from the original invoice.',
-    // #120 in1c (Product/UX's as-built S3-1): the older documents whose only
-    // lack is the owner's confirmation of the UEN, by party.
+    // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
+    // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title': 'Confirm older UENs ({count})',
     'gstF5.invoiceNowData.confirm.showAll':
       'Show all {count} customers and suppliers',

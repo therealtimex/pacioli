@@ -1813,14 +1813,14 @@ export default language({
       'Chủ sở hữu nhờ agent bổ sung các thông tin này.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Chủ sở hữu nhờ agent thêm số đăng ký GST của từng nhà cung cấp.',
-    // #120 in1c: the owner's "no screen yet" clause (details.confirm,
+    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
     // confirm.way) goes when the owner's legacy confirmation form lands.
     'gstF5.invoiceNowData.details.confirm':
       'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
-    // #120 in1c (Product/UX's as-built S3-1): the older documents whose only
-    // lack is the owner's confirmation of the UEN, by party.
+    // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
+    // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':
       'Xác nhận UEN của chứng từ cũ ({count})',
     'gstF5.invoiceNowData.confirm.showAll':
