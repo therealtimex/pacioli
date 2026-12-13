@@ -554,7 +554,7 @@ onBeforeUnmount(donePrinting);
       </div>
       <div class="space-y-1" data-field="rate">
         <Label for="cit-return-rate"
-          >{{ t('citReturn.rate')
+          >{{ t('citReturn.rate') }}{{ ' '
           }}<span
             v-if="tagOf('rate')"
             class="ms-2 text-xs font-normal text-text-muted"
@@ -588,7 +588,7 @@ onBeforeUnmount(donePrinting);
         data-test="cit-return-accounts"
       >
         <legend class="text-sm font-medium">
-          {{ t('citReturn.accounts')
+          {{ t('citReturn.accounts') }}{{ ' '
           }}<span
             v-if="tagOf('nonDeductibleAccounts')"
             class="ms-2 text-xs font-normal text-text-muted"
@@ -688,7 +688,7 @@ onBeforeUnmount(donePrinting);
           :data-test="`cit-return-${l.field}`"
         >
           <legend class="text-sm font-medium">
-            {{ t(`citReturn.interest.${l.field}`)
+            {{ t(`citReturn.interest.${l.field}`) }}{{ ' '
             }}<span
               v-if="tagOf(l.field)"
               class="ms-2 text-xs font-normal text-text-muted"
@@ -783,7 +783,7 @@ onBeforeUnmount(donePrinting);
       </template>
       <div class="space-y-1" data-field="priorYearInQ1">
         <Label for="cit-return-priorYearInQ1"
-          >{{ t('citQuarters.priorYearField')
+          >{{ t('citQuarters.priorYearField') }}{{ ' '
           }}<span
             v-if="tagOf('priorYearInQ1')"
             class="ms-2 text-xs font-normal text-text-muted"
