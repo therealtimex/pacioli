@@ -599,6 +599,11 @@ const PENDING: Record<string, string> = {
   // still can't be drawn there.
   'till/ReceiptPrint.vue':
     "can't be drawn in the gallery: its receipt link is an /api/ address (check.cjs), and it prints through PdfPrint",
+  // G3 S10c: its wide tables sit in a box with no name or keyboard reach
+  // (no role=region, tabindex, aria-label) and scroll sideways at 1024 with
+  // the sidebar open; a component finding. Its entry is held back.
+  'Gstr1Tables.vue':
+    'G3 S10c: its tables scroll sideways at 1024 in an unnamed box (component finding)',
   // issue 101 part 4a (ui r156): the S corporation card saves through
   // lib/useApi; the settings cards below are owed the same way (G3 S10c).
   'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
