@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import { LONG_WORD } from '../demo';
 import type { VNodeChild } from 'vue';
 import SettlesList from '../../src/components/SettlesList.vue';
 import type { Settlement } from '../../src/lib/view';
@@ -68,13 +69,14 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long party name that wraps between its words, a large amount',
+      label:
+        'A long party name with one word longer than the line, a large amount: it wraps',
       render: list({
         settles: [
           settle(
             'SINV-1351',
             '123456789012',
-            'Công ty Cổ phần Thương mại Dịch vụ Kỹ thuật Nông trại Đồi Thông Xanh và Các Vùng Trồng Cà Phê Tây Nguyên (sample)'
+            `Công ty Cổ phần Thương mại Dịch vụ Kỹ thuật Nông trại Đồi Thông Xanh (sample) ${LONG_WORD}`
           ),
         ],
         entryParty: VN_PARTIES.customer,

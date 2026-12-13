@@ -102,7 +102,7 @@ const to = (d: LinkedDocument) => ({
               role="row"
               data-test="links-not-transferred-row"
             >
-              <td role="cell" class="break-words">
+              <td role="cell" class="wrap-anywhere">
                 {{ r.item }}<LineDimensions :row="r" />
               </td>
               <td role="cell" class="num">{{ num(r.quantity) }}</td>

@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import { LONG_WORD } from '../demo';
 import DeciderLabel from '../../src/components/DeciderLabel.vue';
 import { as, SIGNED_IN } from '../as';
 import { APPROVED, DELEGATE } from '../sample/approvals';
@@ -31,7 +32,7 @@ export default defineEntry({
       id: 'long',
       kind: 'long',
       label:
-        'A long Human name wraps between its words; an id without spaces moves to its own line whole',
+        'A long Human name wraps between its words; an id without spaces moves to its own line whole, and breaks only when longer than a line',
       render: () =>
         h('div', { class: 'flex flex-wrap gap-2' }, [
           label(
@@ -39,6 +40,7 @@ export default defineEntry({
             'Nguyễn Thị Minh Khai Phương Thảo (sample approver, kế toán trưởng)'
           )(),
           label('delegate', 'delegate:supplier-payments-v12')(),
+          label('delegate', `delegate:${LONG_WORD}-supplier-payments`)(),
         ]),
     },
     {

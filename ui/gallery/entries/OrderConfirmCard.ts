@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import { LONG_WORD } from '../demo';
 import type { VNodeChild } from 'vue';
 import OrderConfirmCard from '../../src/components/OrderConfirmCard.vue';
 import { as, SIGNED_IN } from '../as';
@@ -118,14 +119,14 @@ export default defineEntry({
       id: 'long',
       kind: 'long',
       label:
-        'A long item name that wraps between its words (cards below 640 px)',
+        'A long item name with one word longer than the line: it wraps, the table stays in its box (cards below 640 px)',
       render: card(
         {
           ...ORDER,
           items: [
             {
               ...ITEMS[0],
-              item: 'Cà phê nhân Arabica Cầu Đất chế biến ướt, sàng 18, vụ mùa 2026–2027, đóng bao đay 60 kg',
+              item: `Cà phê nhân Arabica Cầu Đất chế biến ướt, sàng 18 ${LONG_WORD}`,
             },
             ITEMS[1],
           ],

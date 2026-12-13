@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import { LONG_WORD } from '../demo';
 import type { VNodeChild } from 'vue';
 import BankAccounts from '../../src/components/BankAccounts.vue';
 import type { BankAccountView } from '../../src/lib/views';
@@ -106,11 +107,11 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long account name that wraps between its words, large balances',
+      label:
+        'A long account name with one word longer than the line, large balances: it wraps',
       render: list([
         account({
-          account:
-            '1121 · Tiền gửi ngân hàng: tài khoản thanh toán VND tại Vietcombank chi nhánh Thủ Đức (sample)',
+          account: `1121 · Tiền gửi ngân hàng: tài khoản thanh toán VND (sample) ${LONG_WORD}`,
           ledgerBalance: '123456789012345',
         }),
       ]),

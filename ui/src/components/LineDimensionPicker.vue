@@ -128,13 +128,14 @@ const f = (name: 'costCenter' | 'project') => `${props.prefix}.${name}`;
 
 <style>
 /* Under the line's other fields, the whole row wide; side by side from
-   640 px. */
+   640 px of the page's content, not of the window (docs/design.md,
+   Widths). */
 .draft-line-pick {
   display: grid;
   gap: 0.75rem;
   grid-column: 1 / -1;
 }
-@media (min-width: 640px) {
+@container content (min-width: 640px) {
   .draft-line-pick {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }

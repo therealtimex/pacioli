@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import { LONG_WORD } from '../demo';
 import type { VNodeChild } from 'vue';
 import ImportSourceNote from '../../src/components/ImportSourceNote.vue';
 import { as, SIGNED_IN } from '../as';
@@ -35,11 +36,11 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long mapping name that wraps at its hyphens',
+      label:
+        'A long mapping name, and one word longer than the line: it breaks inside the word',
       render: note({
         ...FULL,
-        mapping:
-          'Sổ-phụ-Vietcombank-tài-khoản-thanh-toán-VND-chi-nhánh-Thủ-Đức-(sample)',
+        mapping: `Sổ-phụ-Vietcombank-tài-khoản-thanh-toán-VND-chi-nhánh-Thủ-Đức-(sample)-${LONG_WORD}`,
       }),
     },
     {

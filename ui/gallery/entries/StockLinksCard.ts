@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import { LONG_WORD } from '../demo';
 import type { VNodeChild } from 'vue';
 import StockLinksCard from '../../src/components/StockLinksCard.vue';
 import type { StockLinks } from '../../src/lib/stock';
@@ -71,12 +72,13 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long item name that wraps between its words, a large quantity',
+      label:
+        'A long item name with one word longer than the line, a large quantity: it wraps',
       render: card({
         ...PART,
         notTransferred: [
           {
-            item: 'Cà phê nhân Arabica Cầu Đất chế biến ướt, sàng 18, vụ mùa 2026–2027 (kg)',
+            item: `Cà phê nhân Arabica Cầu Đất chế biến ướt (kg) ${LONG_WORD}`,
             quantity: 1234567.5,
           },
         ],
