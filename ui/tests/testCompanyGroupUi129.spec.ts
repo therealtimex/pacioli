@@ -761,6 +761,8 @@ test('issue 129 8 (Product/UX S3-1): the browser’s tax code check and the core
     ['pl', '1234563219', false],
     ['pl', '123456321', false],
     ['pl', '0000000000', false],
+    // The weighted sum leaves 10: no NIP has this (the check can't be 10).
+    ['pl', '1000000160', false],
     ['ch', 'CHE-123.456.789', false],
   ];
   const ui = taxCodeIssue;
@@ -844,6 +846,30 @@ test('issue 129 10 (Product/UX S3-2): a rename that lapses approvals says who ac
     );
   } finally {
     page.unmount();
+  }
+  const srv2 = server(PROFILES.vn, { lapsed: 2 });
+  const page2 = await settingsPage(srv2.mocks);
+  try {
+    await openRow(page2, 'company-address');
+    fill(page2.one('company-address-addressLine1'), '2 Phố Mẫu');
+    fillRowReason(page2, 'company-address', 'Synthetic: moved');
+    await saveRow(page2, 'company-address');
+    await settle(8);
+    t.deepEqual(
+      [
+        savedOf(page2, 'company-address'),
+        rowText(page2, 'company-address').includes(T['company.lapsedSee']),
+      ],
+      [
+        `${T['company.saved']} ${ses().tn('company.lapsed', 2)} ${
+          T['company.lapsedNext']
+        }`,
+        true,
+      ],
+      'an address save that lapses two: who acts, and the link in its row'
+    );
+  } finally {
+    page2.unmount();
   }
   t.end();
 });
