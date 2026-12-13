@@ -2311,10 +2311,22 @@ export default language({
       'Show all {count} customers and suppliers',
     'gstF5.invoiceNowData.confirm.showFirst':
       'Show the first {count} customers and suppliers only',
+    'gstF5.invoiceNowData.confirm.suppliers.showAll':
+      'Show all {count} suppliers',
+    'gstF5.invoiceNowData.confirm.suppliers.showFirst':
+      'Show the first {count} suppliers only',
     'gstF5.invoiceNowData.confirm.way':
       'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'The owner confirms each UEN from the original invoice.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.one':
+      'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.other':
+      'The customer’s UEN isn’t recorded: these documents were posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.one':
+      'The supplier’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.other':
+      'The supplier’s UEN isn’t recorded: these documents were posted before Pacioli kept UENs.',
     'gstF5.invoiceNowData.showAll': 'Show all {count}',
     'gstF5.invoiceNowData.showFirst': 'Show the first {count} only',
     'gstF5.invoiceNowData.notListed.one':

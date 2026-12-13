@@ -12,6 +12,8 @@ import {
   IN_MANY,
   IN_NOT_READY,
   IN_OLDER_CONFIRM,
+  IN_OLDER_MANY,
+  IN_OLDER_MANY_CUSTOMERS,
   IN_OLDER_MIXED,
   IN_STORED,
 } from '../sample/gstF5';
@@ -114,6 +116,20 @@ export default defineEntry({
       kind: 'other',
       label: 'A viewer: the same, the owner confirms each UEN',
       render: section(IN_OLDER_MIXED, SIGNED_IN.viewer),
+      alone: true,
+    },
+    {
+      id: 'older-many',
+      kind: 'other',
+      label:
+        'More than ten parties waiting only on the confirmation: one a customer and a supplier (two rows), a credit note, a long name; ten rows, then “Show all 13 customers and suppliers”',
+      render: section(IN_OLDER_MANY),
+    },
+    {
+      id: 'older-many-customers',
+      kind: 'other',
+      label: 'Their sales only: “Show all 11 customers”',
+      render: section(IN_OLDER_MANY_CUSTOMERS),
       alone: true,
     },
     {

@@ -903,6 +903,76 @@ export const IN_OLDER_MIXED: GstF5InvoiceNow = {
   ]),
 };
 
+/**
+ * Issue 120 in1c (Product/UX's re-check, S4-2): more than ten parties
+ * waiting only on the owner's confirmation, so "Show all" shows: twelve
+ * parties, one of them both a customer and a supplier (two rows), a sale
+ * that is a credit note, a party with a long name; thirteen rows, mixed.
+ */
+const IN_OLDER_MANY_PARTIES: [
+  'SalesInvoice' | 'PurchaseInvoice',
+  string,
+  number
+][] = [
+  ['SalesInvoice', 'Sample Harbour Traders Pte. Ltd.', 2],
+  ['SalesInvoice', 'Sample Two-Way Trading Pte. Ltd.', 2],
+  ['PurchaseInvoice', 'Sample Marina Logistics Pte. Ltd.', 2],
+  ['SalesInvoice', 'Sample Kallang Bakery', 3],
+  [
+    'SalesInvoice',
+    'Sample Northern Precision Engineering and Industrial Supplies Holdings Pte. Ltd.',
+    1,
+  ],
+  ['SalesInvoice', 'Sample Bayfront Catering LLP', 1],
+  ['PurchaseInvoice', 'Sample Two-Way Trading Pte. Ltd.', 1],
+  ['SalesInvoice', 'Sample Jurong Hardware Pte. Ltd.', 2],
+  ['SalesInvoice', 'Sample Clementi Tuition Centre', 1],
+  ['SalesInvoice', 'Sample Bedok Optical', 2],
+  ['SalesInvoice', 'Sample Serangoon Pet Supplies', 1],
+  ['SalesInvoice', 'Sample Tiong Bahru Cafe', 1],
+  ['SalesInvoice', 'Sample Orchard Florist', 3],
+];
+const IN_OLDER_MANY_DOCS: GstF5InvoiceNowDocument[] =
+  IN_OLDER_MANY_PARTIES.flatMap(([schemaName, party, n], p) =>
+    Array.from({ length: n }, (_, i) =>
+      inDoc(
+        schemaName,
+        `${schemaName === 'SalesInvoice' ? 'SINV' : 'PINV'}-2026-06${String(
+          p
+        ).padStart(2, '0')}${i}`,
+        `2026-01-${String(2 + p * 2 + i).padStart(2, '0')}`,
+        party,
+        [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')],
+        // The Kallang Bakery's last: a credit note.
+        { isReturn: p === 3 && i === n - 1 }
+      )
+    )
+  );
+export const IN_OLDER_MANY: GstF5InvoiceNow = {
+  ready: false,
+  counts: {
+    ...NO_COUNTS,
+    inScope: IN_OLDER_MANY_DOCS.length + 4,
+    ready: 4,
+    withLacks: IN_OLDER_MANY_DOCS.length,
+  },
+  companyLacks: [],
+  ...listed(IN_OLDER_MANY_DOCS),
+};
+/** The same parties' sales only: eleven customers, "Show all 11 customers". */
+export const IN_OLDER_MANY_CUSTOMERS: GstF5InvoiceNow = (() => {
+  const documents = IN_OLDER_MANY_DOCS.filter((d) => d.side === 'sales');
+  return {
+    ...IN_OLDER_MANY,
+    counts: {
+      ...IN_OLDER_MANY.counts,
+      inScope: documents.length + 4,
+      withLacks: documents.length,
+    },
+    ...listed(documents),
+  };
+})();
+
 /** A return in a period ending before 1 November 2025: no invoiceNow. */
 export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
   ...GST_F5_CLAIMABLE,

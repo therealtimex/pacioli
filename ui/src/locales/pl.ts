@@ -1982,10 +1982,30 @@ export default language({
       'Pokaż wszystkich klientów i dostawców ({count})',
     'gstF5.invoiceNowData.confirm.showFirst':
       'Pokaż tylko pierwszych {count} klientów i dostawców',
+    'gstF5.invoiceNowData.confirm.suppliers.showAll':
+      'Pokaż wszystkich dostawców ({count})',
+    'gstF5.invoiceNowData.confirm.suppliers.showFirst':
+      'Pokaż tylko pierwszych {count} dostawców',
     'gstF5.invoiceNowData.confirm.way':
       'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'Właściciel potwierdza każdy numer UEN na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.one':
+      'Brak numeru UEN klienta: dokument zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.few':
+      'Brak numeru UEN klienta: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.many':
+      'Brak numeru UEN klienta: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.other':
+      'Brak numeru UEN klienta: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.one':
+      'Brak numeru UEN dostawcy: dokument zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.few':
+      'Brak numeru UEN dostawcy: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.many':
+      'Brak numeru UEN dostawcy: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.other':
+      'Brak numeru UEN dostawcy: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
     'gstF5.invoiceNowData.showAll': 'Pokaż wszystkie ({count})',
     'gstF5.invoiceNowData.showFirst': 'Pokaż tylko pierwsze {count}',
     'gstF5.invoiceNowData.notListed.one':

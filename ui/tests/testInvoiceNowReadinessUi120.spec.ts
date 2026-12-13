@@ -44,6 +44,8 @@ import {
   IN_NONE,
   IN_NOT_READY,
   IN_OLDER_CONFIRM,
+  IN_OLDER_MANY,
+  IN_OLDER_MANY_CUSTOMERS,
   IN_OLDER_MIXED,
   IN_READY,
   IN_STORED,
@@ -2880,6 +2882,10 @@ test('issue 120 in1c (Product/UX’s as-built S3-1): Confirm older UENs, the las
   const L = 'gstF5.invoiceNowData.lack';
   const customerWords = W[`${L}.partyLegalIdNotConfirmed.customer`];
   const supplierWords = W[`${L}.partyLegalIdNotConfirmed.supplier`];
+  // A row of two or more documents says "these documents" (the lead and
+  // the coordinator, 12-13); a one-document row keeps the document's words.
+  const customersMany = W[`${C}.rowLack.customer.other`];
+  const suppliersMany = W[`${C}.rowLack.supplier.other`];
   for (const role of ['owner', 'viewer'] as const) {
     const p = await sheet(IN_OLDER_MIXED, { role });
     const older = group(p, 'confirm');
@@ -2918,27 +2924,27 @@ test('issue 120 in1c (Product/UX’s as-built S3-1): Confirm older UENs, the las
           [
             'Sample Harbour Traders Pte. Ltd.:',
             [0, 1, 2, 3, 4, 5].map((i) => `SINV-2026-050${i}`),
-            [customerWords],
+            [customersMany],
           ],
           [
             'Sample Bayfront Catering LLP:',
             [0, 1, 2, 3, 4].map((i) => `SINV-2026-051${i}`),
-            [customerWords],
+            [customersMany],
           ],
           [
             'Sample Orchard Florist:',
             [0, 1, 2].map((i) => `SINV-2026-052${i}`),
-            [customerWords],
+            [customersMany],
           ],
           [
             'Sample Marina Logistics Pte. Ltd.:',
             [0, 1, 2, 3].map((i) => `PINV-2026-053${i}`),
-            [supplierWords],
+            [suppliersMany],
           ],
           [
             'Sample Tampines Printers:',
             [0, 1].map((i) => `PINV-2026-054${i}`),
-            [supplierWords],
+            [suppliersMany],
           ],
         ],
         0,
@@ -2981,54 +2987,168 @@ test('issue 120 in1c (Product/UX’s as-built S3-1): Confirm older UENs, the las
     [
       'Confirm older UENs (3)',
       [
-        [`${both}:`, ['SINV-2026-0601', 'SINV-2026-0603'], [customerWords]],
+        [`${both}:`, ['SINV-2026-0601', 'SINV-2026-0603'], [customersMany]],
         [`${both}:`, ['PINV-2026-0602'], [supplierWords]],
       ],
     ],
-    'one party on both sides: a customer’s row (its two sales) and a supplier’s row, each in its own words'
+    'one party on both sides: a customer’s row (its two sales, “these documents”) and a supplier’s row (one, the document’s own words), each in its own words'
   );
   two.unmount();
 
-  // "Show all" past ten parties: twelve documents from eleven, then eleven
-  // from two (no "Show all").
-  const parties = (n: number, count: number): GstF5InvoiceNow => ({
+  // The row's line in en, vi and pl: one document, the document's words;
+  // two or more, the count's plural form (pl: 2 and 3 few, 5 and 6 many).
+  const withOne: GstF5InvoiceNow = {
+    ...IN_OLDER_CONFIRM,
+    counts: { ...IN_OLDER_CONFIRM.counts, withLacks: 21 },
+    documents: [
+      ...IN_OLDER_CONFIRM.documents,
+      inDoc('PurchaseInvoice', 'PINV-2026-0599', '2026-01-30', both, [
+        confirm(),
+      ]),
+    ],
+    documentsListed: 21,
+    documentsToList: 21,
+  };
+  const ROW_SIDES: [number, 'customer' | 'supplier'][] = [
+    [6, 'customer'],
+    [5, 'customer'],
+    [3, 'customer'],
+    [4, 'supplier'],
+    [2, 'supplier'],
+    [1, 'supplier'],
+  ];
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    const q = await sheet(withOne, { lang });
+    t.deepEqual(
+      of(group(q, 'confirm').block, 'invoice-now-row').map((r) =>
+        of(r, 'invoice-now-lack').map(flat)
+      ),
+      ROW_SIDES.map(([n, side]) => [
+        n === 1
+          ? w[`${L}.partyLegalIdNotConfirmed.${side}`]
+          : w[`${C}.rowLack.${side}.${new Intl.PluralRules(lang).select(n)}`],
+      ]),
+      `${lang}: rows of 6, 5, 3, 4 and 2 documents in the plural, by the count’s form; a row of one in the document’s own words`
+    );
+    q.unmount();
+  }
+  t.deepEqual(
+    [
+      new Intl.PluralRules('pl').select(3),
+      words('pl')[`${C}.rowLack.customer.few`],
+      words('vi')[`${C}.rowLack.customer.other`],
+      W[`${C}.rowLack.customer.one`],
+    ],
+    [
+      'few',
+      'Brak numeru UEN klienta: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+      'Chưa có UEN của khách hàng: các chứng từ này được ghi sổ trước khi Pacioli lưu UEN.',
+      customerWords,
+    ],
+    'pl’s few (three documents) says “te dokumenty”; vi one form, “các chứng từ này”; en’s one is the document’s own words'
+  );
+
+  // "Show all" past ten parties: twelve documents from eleven, named by
+  // their side (the verifier's S4-a): customers, suppliers or both; then
+  // eleven documents from two (no "Show all").
+  const parties = (
+    n: number,
+    count: number,
+    side: 'sales' | 'purchase' | 'mixed' = 'sales'
+  ): GstF5InvoiceNow => ({
     ...IN_OLDER_CONFIRM,
     counts: { ...IN_OLDER_CONFIRM.counts, withLacks: n },
     documents: Array.from({ length: n }, (_, i) =>
       inDoc(
-        'SalesInvoice',
-        `SINV-2026-07${String(i).padStart(2, '0')}`,
+        side === 'purchase' || (side === 'mixed' && i % 2)
+          ? 'PurchaseInvoice'
+          : 'SalesInvoice',
+        `DOC-2026-07${String(i).padStart(2, '0')}`,
         `2026-01-${String(1 + i).padStart(2, '0')}`,
-        `Sample Older Buyer ${100 + (i % count)}`,
+        `Sample Older Party ${100 + (i % count)}`,
         [confirm()]
       )
     ),
     documentsListed: n,
     documentsToList: n,
   });
-  forgetKept();
-  const eleven = await sheet(parties(12, 11));
-  const button = () =>
-    of(group(eleven, 'confirm').block, 'invoice-now-show-all')[0] ?? null;
-  const before = [
-    group(eleven, 'confirm').title,
-    group(eleven, 'confirm').rows.length,
-    flat(button()),
-  ];
-  await (button()!.props.onClick as () => unknown)();
-  await settle();
+  const shows: string[][] = [];
+  for (const side of ['sales', 'purchase', 'mixed'] as const) {
+    forgetKept();
+    const eleven = await sheet(parties(12, 11, side));
+    const button = () =>
+      of(group(eleven, 'confirm').block, 'invoice-now-show-all')[0] ?? null;
+    const before = [
+      group(eleven, 'confirm').title,
+      String(group(eleven, 'confirm').rows.length),
+      flat(button()),
+    ];
+    await (button()!.props.onClick as () => unknown)();
+    await settle();
+    shows.push([
+      ...before,
+      String(group(eleven, 'confirm').rows.length),
+      flat(button()),
+    ]);
+    eleven.unmount();
+  }
   t.deepEqual(
-    [...before, group(eleven, 'confirm').rows.length, flat(button())],
+    shows,
     [
-      'Confirm older UENs (12)',
-      10,
-      'Show all 11 customers and suppliers',
-      11,
-      'Show the first 10 customers and suppliers only',
+      [
+        'Confirm older UENs (12)',
+        '10',
+        'Show all 11 customers',
+        '11',
+        'Show the first 10 customers only',
+      ],
+      [
+        'Confirm older UENs (12)',
+        '10',
+        'Show all 11 suppliers',
+        '11',
+        'Show the first 10 suppliers only',
+      ],
+      [
+        'Confirm older UENs (12)',
+        '10',
+        'Show all 12 customers and suppliers',
+        '12',
+        'Show the first 10 customers and suppliers only',
+      ],
     ],
-    'eleven parties: ten rows, “Show all 11 customers and suppliers”, then all eleven'
+    'eleven parties: ten rows, then all; “Show all” names customers, suppliers, or both when the rows are mixed (there one party is on both sides, so twelve rows)'
   );
-  eleven.unmount();
+  // The gallery's older-many states (Product/UX's re-check S4-2).
+  const galleryShows: string[][] = [];
+  for (const data of [IN_OLDER_MANY, IN_OLDER_MANY_CUSTOMERS]) {
+    forgetKept();
+    const q = await sheet(data);
+    const older = group(q, 'confirm');
+    galleryShows.push([
+      older.title,
+      String(older.rows.length),
+      flat(of(older.block, 'invoice-now-show-all')[0]),
+      String(of(older.block, 'invoice-now-type').length),
+      String(of(older.block, 'invoice-now-note').length),
+    ]);
+    q.unmount();
+  }
+  t.deepEqual(
+    galleryShows,
+    [
+      [
+        'Confirm older UENs (22)',
+        '10',
+        'Show all 13 customers and suppliers',
+        '1',
+        '0',
+      ],
+      ['Confirm older UENs (19)', '10', 'Show all 11 customers', '1', '0'],
+    ],
+    'the gallery’s older-many: thirteen rows, mixed words; its sales only: eleven customers; the credit note marked, no accountant’s line'
+  );
   forgetKept();
   const fewer = await sheet(parties(11, 2));
   t.deepEqual(

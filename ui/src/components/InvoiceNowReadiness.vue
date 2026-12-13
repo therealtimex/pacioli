@@ -184,6 +184,7 @@ const byParty = (g: GstF5InvoiceNowGroup): g is PartyGroup =>
 interface PartyRow {
   key: string;
   party: string | null;
+  side: GstF5InvoiceNowDocument['side'];
   docs: GstF5InvoiceNowDocument[];
   reasons: string[];
   /** Its credit notes, for the accountant's line. */
@@ -198,6 +199,7 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
     const row = rows.get(key) ?? {
       key,
       party: d.party,
+      side: d.side,
       docs: [],
       reasons: [],
       notes: 0,
@@ -212,6 +214,19 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
     if (confirmLine(g, d)) row.confirm = true;
     rows.set(key, row);
   }
+  // In1c: "Confirm older UENs" says its one lack for the row's documents,
+  // "these documents" when there are two or more; one keeps its own words.
+  if (g === 'confirm')
+    for (const row of rows.values())
+      if (row.docs.length > 1)
+        row.reasons = [
+          tn(
+            `gstF5.invoiceNowData.confirm.rowLack.${
+              row.side === 'sales' ? 'customer' : 'supplier'
+            }`,
+            row.docs.length
+          ),
+        ];
   return [...rows.values()];
 }
 const partyRows = computed<Record<PartyGroup, PartyRow[]>>(() => ({
@@ -227,13 +242,25 @@ const partyRowsShown = (g: GstF5InvoiceNowGroup): PartyRow[] => {
 const rowTotal = (g: GstF5InvoiceNowGroup) =>
   byParty(g) ? partyRows.value[g].length : groups.value[g].length;
 /**
+ * The words "Show all" names its rows by: the key prefix of its showAll
+ * and showFirst. In1c (the verifier's S4-a): "Confirm older UENs" says
+ * customers or suppliers when its rows are all one side, both when mixed.
+ */
+function showOwn(g: GstF5InvoiceNowGroup): string {
+  if (g !== 'confirm') return byParty(g) ? `${g}.` : '';
+  const sides = new Set(partyRows.value.confirm.map((r) => r.side));
+  if (sides.size > 1) return 'confirm.';
+  return sides.has('sales') ? 'customer.' : 'confirm.suppliers.';
+}
+/**
  * The "Show all" button's words. Issue 120 sweep-3a2 (Product/UX S3-2):
  * "Check the customer" names what it counts, its customers (its title
  * counts the documents), as (in1c) "Confirm older UENs" does, its
- * customers and suppliers; the other groups count their rows.
+ * customers, its suppliers, or both (showOwn); the other groups count
+ * their rows.
  */
 function showLabel(g: GstF5InvoiceNowGroup) {
-  const own = byParty(g) ? `${g}.` : '';
+  const own = showOwn(g);
   return open[g]
     ? t(`gstF5.invoiceNowData.${own}showFirst`, {
         count: INVOICENOW_ROWS_SHOWN,

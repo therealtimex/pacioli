@@ -1827,10 +1827,18 @@ export default language({
       'Hiện tất cả {count} khách hàng và nhà cung cấp',
     'gstF5.invoiceNowData.confirm.showFirst':
       'Chỉ hiện {count} khách hàng và nhà cung cấp đầu',
+    'gstF5.invoiceNowData.confirm.suppliers.showAll':
+      'Hiện tất cả {count} nhà cung cấp',
+    'gstF5.invoiceNowData.confirm.suppliers.showFirst':
+      'Chỉ hiện {count} nhà cung cấp đầu',
     'gstF5.invoiceNowData.confirm.way':
       'Bạn xác nhận từng UEN theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'Chủ sở hữu xác nhận từng UEN theo hóa đơn gốc.',
+    'gstF5.invoiceNowData.confirm.rowLack.customer.other':
+      'Chưa có UEN của khách hàng: các chứng từ này được ghi sổ trước khi Pacioli lưu UEN.',
+    'gstF5.invoiceNowData.confirm.rowLack.supplier.other':
+      'Chưa có UEN của nhà cung cấp: các chứng từ này được ghi sổ trước khi Pacioli lưu UEN.',
     'gstF5.invoiceNowData.showAll': 'Hiện tất cả {count}',
     'gstF5.invoiceNowData.showFirst': 'Chỉ hiện {count} mục đầu',
     'gstF5.invoiceNowData.notListed.other':
