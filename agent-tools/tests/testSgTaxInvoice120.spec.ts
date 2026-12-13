@@ -18,6 +18,9 @@
  *   `simplifiedTaxInvoice`; the simplified paper's file name and each
  *   paper's `warnings`; S4-5, a credit note returning all of an invoice
  *   saved before SG4b lacks nothing, a partial one keeps the lack.
+ * - Sweep-3a: an owner's template at 8.5% ("8,5" in vi and pl); S4-5's
+ *   totals rule, on such an invoice posted before rounding: a note with
+ *   the same lines and quantities but other totals keeps the lack.
  * - Other countries unchanged: a Vietnamese and a United States print, and
  *   United States ones with a line and an invoice discount, in EUR with a
  *   line discount, and that one's credit note, give the model and the PDF
@@ -238,6 +241,29 @@ async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
   } finally {
     settings.countryCode = was;
     proto.taxBaseWay = way;
+  }
+}
+
+/**
+ * As an invoice posted before Pacioli rounded its postings (Spike 02), as
+ * the listings' spec posts one: Invoice.minorUnitDecimals set aside in
+ * memory while `fn` posts, so its amounts keep their fractions of a cent.
+ */
+async function postedBeforeRounding<T>(fn: () => Promise<T>): Promise<T> {
+  let proto = Object.getPrototypeOf(
+    fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {}, false)
+  );
+  while (!Object.prototype.hasOwnProperty.call(proto, 'minorUnitDecimals'))
+    proto = Object.getPrototypeOf(proto);
+  const was = Object.getOwnPropertyDescriptor(proto, 'minorUnitDecimals')!;
+  Object.defineProperty(proto, 'minorUnitDecimals', {
+    configurable: true,
+    get: () => undefined,
+  });
+  try {
+    return await fn();
+  } finally {
+    Object.defineProperty(proto, 'minorUnitDecimals', was);
   }
 }
 
@@ -668,9 +694,12 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
 
   // Verifier S3-1 on SG6b-2: the quantity rule on its own. A free line
   // returned in part keeps the totals but not the quantity: not the whole
-  // invoice, so the lack stays. (The totals rule can't be reached by a
-  // saved note: a return keeps its invoice's prices and discount, so the
-  // same lines and quantities give the same totals.)
+  // invoice, so the lack stays. (On a file Pacioli rounded, the totals rule
+  // can't be reached by a saved note: a return keeps its invoice's prices,
+  // and a note with all its lines and quantities is its completion, which
+  // takes the invoice's amounts, tax rows and discount whatever its own
+  // line discount or template. An invoice posted before rounding has no
+  // completion: sweep-3a's test below.)
   const free = await savedBeforeSg4b(() =>
     invoice(
       '2026-06-08',
@@ -741,6 +770,60 @@ test('S4-5: a credit note returning part of an invoice saved before SG4b keeps G
       moneyToString(three.grandTotal),
     ],
     'all of a two-line invoice in one note, the same totals negated: no lack'
+  );
+  t.end();
+});
+
+test('S4-5 (sweep-3a): the totals rule, on an old-way invoice posted before rounding: a note with the same lines and quantities and a 10% line discount has other totals, so it keeps GST_BEFORE_DISCOUNT', async (t) => {
+  // Such an invoice has no completion (Invoice.getReturnCompletion: its
+  // amounts aren't whole cents), so its note is computed: its own line
+  // discount stands, and its totals are its own.
+  const legacy = await postedBeforeRounding(() =>
+    savedBeforeSg4b(() =>
+      invoice('2026-06-09', [[100.004, 'SR', 2]], {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(10),
+        discountAfterTax: false,
+      })
+    )
+  );
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    legacy.name!
+  )) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2026-06-20'));
+  await (note.items as Doc[])[0].set('itemDiscountPercent', 10);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  const lines = (d: Invoice) =>
+    ((d.items ?? []) as Doc[]).map((l) => [
+      l.item,
+      Math.abs(Number(l.quantity)),
+    ]);
+  const totals = (d: Invoice) => [
+    moneyToString(d.netTotal),
+    ((d.taxes ?? []) as Doc[]).map((x) => moneyToString(x.amount)),
+    moneyToString(d.grandTotal),
+  ];
+  t.deepEqual(
+    [lines(note), (note.items as Doc[])[0].itemDiscountPercent],
+    [lines(original), 10],
+    'the same lines and quantities, the line 10% off'
+  );
+  t.deepEqual(
+    [totals(original), totals(note)],
+    [
+      ['200.008', ['18.00072'], '208.00872'],
+      ['-200.01', ['-16.20'], '-186.21'],
+    ],
+    'other totals than its invoice’s'
+  );
+  t.deepEqual(
+    notAddress((await printed(note.name!)).r),
+    ['SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'],
+    'not the whole invoice by its totals, so the lack stays'
   );
   t.end();
 });
