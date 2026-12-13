@@ -31,8 +31,11 @@
  * (the invoice's lines), so a row's tax is its rate × its value
  * (verifier-2 r18); what else the invoice value holds (its movement on the
  * party account, less the values and every tax account's) is
- * `afterTaxAdjustment`: loyalty points redeemed, an invoice-level discount,
- * which the core does not take off the tax base, or the round-off. The India chart has one IGST, one
+ * `afterTaxAdjustment`: the round-off, and on an invoice posted before #122
+ * the loyalty points redeemed or an invoice-level discount, which the core
+ * didn't take off the tax base then (it does since, lead L-1: the part of a
+ * discount after tax or of the points that isn't tax is off the value, and
+ * only what posts beyond it is left here). The India chart has one IGST, one
  * CGST and one SGST account for both output tax and input credit, so the
  * register tells them apart by the invoice: sales invoices are output tax,
  * purchase invoices input tax.
@@ -704,7 +707,8 @@ async function categoryParts(
     sgst: fyo.pesa(0),
     cess: fyo.pesa(0),
   });
-  for (const item of (invoice.items ?? []) as Doc[]) {
+  const state = invoice.taxBaseState;
+  for (const [index, item] of ((invoice.items ?? []) as Doc[]).entries()) {
     const template = item.tax as string | undefined;
     let base = fyo.pesa(0);
     const heads = zeroHeads();
@@ -731,8 +735,11 @@ async function categoryParts(
       }
       supply = gstRate > 0 ? 'taxable' : onHead ? 'nil' : 'exempt';
     } else {
-      base = item.amount as Money;
-      if (invoice.isReturn && base.isPositive()) base = base.neg();
+      // #122: less its share of the invoice's discounts, as a taxed line's.
+      base = invoice.lineTaxBase(
+        item as Parameters<Invoice['lineTaxBase']>[0],
+        state.lines[index]
+      );
     }
     gstRate = Math.round(gstRate * 10000) / 10000;
 

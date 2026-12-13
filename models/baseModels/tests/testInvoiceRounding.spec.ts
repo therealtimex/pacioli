@@ -322,8 +322,8 @@ companyTests('United States', 'USD', 2, (ctx) => {
   });
 
   test('USD: item and invoice discounts', async (t) => {
-    // 10.25 − 12.5% (1.28125 → 1.28) = 8.97; tax 10% = 0.897 → 0.90
-    // invoice discount 3.335 → 3.34
+    // 10.25 − 12.5% (1.28125 → 1.28) = 8.97; invoice discount 3.335 → 3.34
+    // #122: tax 10% of 8.97 − 3.34 = 5.63 → 0.563 → 0.56 (was 0.90 on 8.97)
     const doc = await ctx.submit(S, {
       lines: [
         {
@@ -344,8 +344,8 @@ companyTests('United States', 'USD', 2, (ctx) => {
       '3.3400',
       'stored discountAmount 3.335 → 3.34 (stored == posted)'
     );
-    t.equal(doc.taxes![0].amount!.round(4), '0.9000');
-    t.equal(await ctx.check(t, doc, 'USD discount'), '6.53');
+    t.equal(doc.taxes![0].amount!.round(4), '0.5600');
+    t.equal(await ctx.check(t, doc, 'USD discount'), '6.19');
   });
 
   test('USD: credit note mirrors the invoice', async (t) => {
@@ -582,8 +582,8 @@ companyTests('United States', 'USD', 2, (ctx) => {
     const doc = await ctx.submit(S, legacyInput);
     const before = await storedAmounts(ctx, doc);
     t.ok(
-      before.includes('10.78000000000'),
-      'rounded at submit: 10.26 + 1.03 - 0.51'
+      before.includes('10.73000000000'),
+      'rounded at submit: 10.26 + 0.98 - 0.51 (#122: tax 10% of 9.75 = 0.975 → 0.98)'
     );
     const payment = doc.getPayment()!;
     await payment.sync();
@@ -610,7 +610,9 @@ companyTests('Japan', 'JPY', 0, (ctx) => {
   });
 
   test('JPY: several tax rows and discounts', async (t) => {
-    // 1234 − 12.5% (154.25 → 154) = 1080; A 7.5% = 81; B 2.25% = 24.3 → 24
+    // 1234 − 12.5% (154.25 → 154) = 1080; less 3.3% (35.64 → 36) = 1044
+    // (#122: the invoice discount comes off the tax base too):
+    // A 7.5% = 78.3 → 78; B 2.25% = 23.49 → 23
     const doc = await ctx.submit(S, {
       lines: [
         {
@@ -624,11 +626,11 @@ companyTests('Japan', 'JPY', 0, (ctx) => {
     });
     t.equal(doc.getItemDiscountAmount().round(2), '154.00');
     t.equal(doc.netTotal!.round(2), '1234.00');
-    t.equal(doc.taxes![0].amount!.round(2), '81.00', 'Tax A 7.5% of 1080 = 81');
+    t.equal(doc.taxes![0].amount!.round(2), '78.00', 'Tax A 7.5% of 1044 = 78');
     t.equal(
       doc.taxes![1].amount!.round(2),
-      '24.00',
-      'Tax B 2.25% of 1080 = 24.3 → 24'
+      '23.00',
+      'Tax B 2.25% of 1044 = 23.49 → 23'
     );
     // The invoice-level 3.3% is taken on InvoiceItem.itemDiscountedTotal,
     // which upstream sets to the item's discount (154.25), not its discounted
@@ -642,10 +644,10 @@ companyTests('Japan', 'JPY', 0, (ctx) => {
     t.equal(
       grand,
       ctx.fyo
-        .pesa(1234 + 81 + 24 - 154)
+        .pesa(1234 + 78 + 23 - 154)
         .sub(doc.getInvoiceDiscountAmount())
         .round(0),
-      'grand = 1234 + 81 + 24 − 154 − invoice discount'
+      'grand = 1234 + 78 + 23 − 154 − invoice discount'
     );
   });
 

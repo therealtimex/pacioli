@@ -142,10 +142,11 @@ test('a partial credit note (invoice 10%) leaves the rest of the grand total', a
   // two units: discount 33, not 11): reported to lead apart from #54 item 2.
   const inv = await draft(SI, { discountPercent: 10 });
   await inv.submit();
-  t.equal(inv.grandTotal!.float, 200, 'grand 200');
+  // #122: tax on the discounted 180, so 180 + 18 (was 180 + 20 = 200).
+  t.equal(inv.grandTotal!.float, 198, 'grand 198');
   const note = await credit(inv, 1);
-  t.equal(note.grandTotal!.float, -100, 'the note: one of two, -100');
-  t.equal(await stored(SI, inv.name!), 100, 'outstanding 200 - 100 = 100');
+  t.equal(note.grandTotal!.float, -99, 'the note: one of two, -(90 + 9)');
+  t.equal(await stored(SI, inv.name!), 99, 'outstanding 198 - 99 = 99');
 });
 
 test('cleanup', async () => {
