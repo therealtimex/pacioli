@@ -145,6 +145,11 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+/** Task ga1: a field that is a figure (kept whole, tnum). */
+const isFigure = (key: string) =>
+  key.includes('Total') ||
+  key === 'field.amount' ||
+  key === 'field.outstandingAmount';
 </script>
 
 <template>
@@ -173,10 +178,14 @@ const typeName = (
         :class="{
           'sm:col-span-2':
             key === 'field.remark' || key === 'field.returnReason',
+          'flex-wrap': isFigure(key),
         }"
         data-test="doc-field"
         :data-field="key"
       >
+        <!-- Task ga1 (Product/UX ga1 as-built S3-5): a figure never breaks
+             at its separators ("25,450, / 000" read as two numbers); in a
+             narrow column it moves whole under its label. -->
         <!-- Task pw1 (lr1 Product/UX S4-1): "Diễn giải:" wrapped beside a
              long remark. Tailwind 2 builds no `shrink-0`; its name is
              `flex-shrink-0`. -->
@@ -184,10 +193,8 @@ const typeName = (
         <dd
           class="min-w-0 break-words"
           :class="
-            key.includes('Total') ||
-            key === 'field.amount' ||
-            key === 'field.outstandingAmount'
-              ? 'tnum'
+            isFigure(key)
+              ? 'tnum whitespace-nowrap'
               : key === 'field.returnReason'
               ? 'whitespace-pre-line'
               : ''

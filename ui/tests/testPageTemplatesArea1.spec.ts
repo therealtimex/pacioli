@@ -11,6 +11,7 @@
  *
  * Synthetic only: no server, the API stubbed.
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
@@ -100,7 +101,9 @@ const PAGES: {
     file: 'DocumentPage.vue',
     route: '/doc/SalesInvoice/SINV-1036',
     props: { schemaName: 'SalesInvoice', name: 'SINV-1036' },
-    title: () => `${en('docType.SalesInvoice')} SINV-1036`,
+    // Product/UX ga1 as-built S3-1: an invoice may be a credit note, which
+    // the address can't tell: its number alone until it loads.
+    title: () => 'SINV-1036',
     reads: true,
   },
   {
@@ -244,16 +247,21 @@ test('task ga1 (Product/UX ga1 S2-1): back goes where the page was opened from, 
       '/doc/SalesInvoice/SINV-1036',
       ['/a/APR-0098', '← APR-0098'],
     ],
-    // From another document: that document, by its type and number.
+    // From an invoice (maybe a credit note: S3-1): its number alone.
     [
       'DocumentPage.vue',
       '/doc/SalesInvoice/SINV-1001',
       { schemaName: 'SalesInvoice', name: 'SINV-1036' },
       '/doc/SalesInvoice/SINV-1036',
-      [
-        '/doc/SalesInvoice/SINV-1001',
-        `← ${en('docType.SalesInvoice')} SINV-1001`,
-      ],
+      ['/doc/SalesInvoice/SINV-1001', '← SINV-1001'],
+    ],
+    // From another document: that document, by its type and number.
+    [
+      'DocumentPage.vue',
+      '/doc/JournalEntry/JV-0007',
+      { schemaName: 'SalesInvoice', name: 'SINV-1036' },
+      '/doc/SalesInvoice/SINV-1036',
+      ['/doc/JournalEntry/JV-0007', `← ${en('docType.JournalEntry')} JV-0007`],
     ],
     // From the general ledger: the ledger, by its title, with its query.
     [
@@ -269,10 +277,7 @@ test('task ga1 (Product/UX ga1 S2-1): back goes where the page was opened from, 
       '/doc/SalesInvoice/SINV-1036',
       { id: 'APR-0098' },
       '/a/APR-0098',
-      [
-        '/doc/SalesInvoice/SINV-1036',
-        `← ${en('docType.SalesInvoice')} SINV-1036`,
-      ],
+      ['/doc/SalesInvoice/SINV-1036', '← SINV-1036'],
     ],
     // From the inbox on page 2: back to page 2.
     [
@@ -427,6 +432,227 @@ test('task ga1 (Product/UX ga1 S3-3): Print’s buttons in the header, its resul
       [true, false, true],
     ],
     'the document and order pages: buttons in PageHeader, results after it, sharing `printing`'
+  );
+  t.end();
+});
+
+/** The page's `main` capture click, with a stand-in event on `target`. */
+async function clickBack(
+  m: { root: TestNode },
+  onBack: boolean,
+  extra: Record<string, unknown> = {}
+) {
+  const main = allNodes(m.root).find((n) => n.tag === 'main')!;
+  let prevented = false;
+  const e = {
+    target: {
+      closest: (sel: string) =>
+        onBack && sel === '[data-test="page-back"]' ? {} : null,
+    },
+    button: 0,
+    preventDefault: () => (prevented = true),
+    ...extra,
+  };
+  (main.props.onClickCapture as (e: unknown) => void)(e);
+  await new Promise((r) => setTimeout(r, 20));
+  return prevented;
+}
+
+test('task ga1 (Product/UX ga1 as-built S2-1): back to where the page was opened from steps back in the history', async (t) => {
+  signIn();
+  // inbox page 2 → APR-0098 → its document → Back → APR-0098 → Back → inbox.
+  const { api } = stubApi('hold');
+  const inbox = '/approvals?status=decided&page=2';
+  const m = await mountPage(path.join(pages, 'DocumentPage.vue'), {
+    route: inbox,
+    props: { schemaName: 'SalesInvoice', name: 'SINV-1034' },
+    mocks: mocks(api),
+  });
+  const hist = m.router.options.history as Any;
+  try {
+    hist.state = { back: inbox };
+    await m.push('/a/APR-0098');
+    hist.state = { back: '/a/APR-0098' };
+    await m.push('/doc/SalesInvoice/SINV-1034');
+    const before = hist.location;
+    t.deepEqual(
+      [before, await clickBack(m, true), m.router.currentRoute.value.fullPath],
+      ['/doc/SalesInvoice/SINV-1034', true, '/a/APR-0098'],
+      'Back on the document steps back to the approval (no new page)'
+    );
+    m.router.back();
+    await new Promise((r) => setTimeout(r, 20));
+    t.equal(
+      m.router.currentRoute.value.fullPath,
+      inbox,
+      'and the step before it is the inbox on page 2: the chain is kept'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga1 (S2-1): a fallback back link, a click elsewhere, or a new-tab click is left to the link', async (t) => {
+  signIn();
+  const { api } = stubApi('hold');
+  const m = await mountPage(path.join(pages, 'ApprovalDetail.vue'), {
+    route: '/a/APR-0098',
+    props: { id: 'APR-0098' },
+    mocks: mocks(api),
+  });
+  try {
+    t.deepEqual(
+      [await clickBack(m, true), m.router.currentRoute.value.fullPath],
+      [false, '/a/APR-0098'],
+      'opened directly: the fallback (Approvals) is an ordinary link'
+    );
+  } finally {
+    m.unmount();
+  }
+  const m2 = await mountPage(path.join(pages, 'ApprovalDetail.vue'), {
+    route: '/approvals',
+    props: { id: 'APR-0098' },
+    mocks: mocks(stubApi('hold').api),
+  });
+  try {
+    (m2.router.options.history as Any).state = { back: '/approvals' };
+    await m2.push('/a/APR-0098');
+    t.deepEqual(
+      [
+        await clickBack(m2, false),
+        await clickBack(m2, true, { metaKey: true }),
+        await clickBack(m2, true, { button: 1 }),
+        m2.router.currentRoute.value.fullPath,
+      ],
+      [false, false, false, '/a/APR-0098'],
+      'not on the back link, or ⌘-click / middle click: left alone'
+    );
+  } finally {
+    m2.unmount();
+  }
+});
+
+test('task ga1 (Product/UX ga1 as-built S3-4): a record that isn’t there is said in words, with no Try again; other failures lose their code', async (t) => {
+  signIn();
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const ps =
+    require('../src/lib/pageState') as typeof import('../src/lib/pageState');
+  t.deepEqual(
+    [
+      ps.recordState(
+        false,
+        'NOT_FOUND: name: SalesInvoice "SINV-9999" does not exist'
+      ),
+      ps.recordState(false, 'UNAVAILABLE: The server is busy.'),
+      ps.recordState(false, ''),
+      ps.recordState(true, 'UNAVAILABLE: x'),
+      ps.errorWords('UNAVAILABLE: The server is busy.'),
+      ps.errorWords('Không kết nối được máy chủ.'),
+    ],
+    [
+      'empty',
+      'error',
+      'loading',
+      'ready',
+      'The server is busy.',
+      'Không kết nối được máy chủ.',
+    ],
+    'NOT_FOUND → empty; any other → error without the code'
+  );
+  for (const p of PAGES.filter(
+    (x) => x.reads && x.file !== 'ApprovalList.vue'
+  )) {
+    const api = new Proxy(
+      {},
+      {
+        get: (_t, name) =>
+          name === 'then'
+            ? undefined
+            : () =>
+                Promise.reject(
+                  new ApiError(
+                    404,
+                    'NOT_FOUND',
+                    'name: "X-9999" does not exist'
+                  )
+                ),
+      }
+    );
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      props: p.props,
+      mocks: {
+        'lib/useApi': {
+          api,
+          token: () => 'synthetic-token',
+          handleError: (e: unknown) =>
+            e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+        },
+      },
+    });
+    try {
+      await waitFor(() => stateOf(m.root).includes('empty'));
+      t.deepEqual(
+        [
+          stateOf(m.root),
+          textOf(m.byTest('not-found')[0] ?? m.root).trim(),
+          m.byTest('state-retry').length,
+          textOf(m.root).includes('NOT_FOUND'),
+          h1Of(m.root),
+        ],
+        [['empty'], en('page.notFound'), 0, false, p.title()],
+        `${p.file}: not found in words, no Try again, the title kept`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('task ga1 (Product/UX ga1 as-built S3-2, S3-3, S3-5, S4-1, S4-2): source pins', (t) => {
+  const src = (f: string) => fs.readFileSync(f, 'utf8');
+  const comp = path.resolve(__dirname, '../src/components');
+  const print = src(path.join(comp, 'PrintButton.vue'));
+  t.ok(
+    print.includes(`:class="part === 'buttons' ? 'contents' : 'space-y-2'"`),
+    'Print results are a block with their own spacing (only the buttons are contents)'
+  );
+  for (const f of ['ApprovalDetail.vue', 'BatchDetail.vue'])
+    t.match(
+      src(path.join(pages, f)),
+      /<div v-if="(approval|batch)" class="space-y-4">/,
+      `${f}: blockers and the review 16 px apart`
+    );
+  for (const f of [
+    'ApprovalDetail.vue',
+    'BatchDetail.vue',
+    'DocumentPage.vue',
+    'QuoteDetail.vue',
+    'OrderDetail.vue',
+    'EInvoice.vue',
+  ])
+    t.ok(
+      src(path.join(pages, f)).includes('retryThenFocus('),
+      `${f}: Try again then focus on the title`
+    );
+  t.ok(
+    src(path.join(comp, 'DocumentContent.vue')).includes(
+      "'tnum whitespace-nowrap'"
+    ),
+    'a figure in the facts never breaks at its separators'
+  );
+  const order = src(path.join(pages, 'OrderDetail.vue'));
+  t.ok(
+    /class="overflow-x-auto"\s+role="region"\s+tabindex="0"\s+:aria-label="t\('doc.items'\)"/.test(
+      order
+    ),
+    'the order lines box is named and takes focus'
+  );
+  t.ok(
+    /async function clearFilters\(\)[\s\S]*?\.focus\(\)/.test(
+      src(path.join(pages, 'ApprovalList.vue'))
+    ),
+    'Clear filters moves focus'
   );
   t.end();
 });

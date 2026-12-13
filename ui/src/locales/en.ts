@@ -1138,6 +1138,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Purchase return',
     'paymentType.Receive': 'Money in',
     'paymentType.Pay': 'Money out',
+    'page.notFound':
+      'This can’t be found: it may have been discarded, or the link is out of date.',
     'docPage.draft': 'A draft: it has posted nothing.',
     'docPage.cancelled':
       'Cancelled: its postings were reversed (struck through below).',

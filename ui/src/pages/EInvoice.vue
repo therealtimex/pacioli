@@ -25,6 +25,7 @@ import {
 } from '../lib/einvoices';
 import { useBackLink } from '../lib/backLink';
 import Alert from '../components/ui/Alert.vue';
+import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import EInvoiceDetail from '../components/EInvoiceDetail.vue';
@@ -43,7 +44,7 @@ const one = computed(() => view.data.value ?? null);
 const on = computed(() => one.value?.einvoicing.on === true);
 usePageTitle(() => `${t('einv.title')} ${props.invoice}`);
 /** Task ga1 (G3 area 1): the Document template's header and states. */
-const back = useBackLink(() => ({
+const { back, backClick } = useBackLink(() => ({
   to: { name: 'einvoices' },
   label: t('einv.back'),
 }));
@@ -52,9 +53,7 @@ const state = computed(() =>
     ? on.value
       ? 'ready'
       : 'empty'
-    : view.error.value
-    ? 'error'
-    : 'loading'
+    : recordState(false, view.error.value)
 );
 
 const retrying = ref(false);
@@ -122,7 +121,11 @@ watch(
 </script>
 
 <template>
-  <main class="p-3 sm:p-6 space-y-4" data-test="einvoice">
+  <main
+    class="p-3 sm:p-6 space-y-4"
+    data-test="einvoice"
+    @click.capture="backClick"
+  >
     <PageHeader :back="back">
       <template #title
         >{{ t('einv.heading') }}{{ ' '
@@ -131,16 +134,19 @@ watch(
     </PageHeader>
     <!-- A read after a retry that failed: the e-invoice stays shown. -->
     <Alert v-if="view.error.value && one" tone="error">{{
-      view.error.value
+      errorWords(view.error.value)
     }}</Alert>
     <StateBlock
       :state="state"
       :rows="4"
-      :error="view.error.value"
-      @retry="view.load()"
+      :error="errorWords(view.error.value)"
+      @retry="retryThenFocus(view.load, () => Boolean(one))"
     >
       <template #empty
-        ><span data-test="einvoices-off">{{ t('einv.off') }}</span></template
+        ><span v-if="one" data-test="einvoices-off">{{ t('einv.off') }}</span
+        ><span v-else data-test="not-found">{{
+          t('page.notFound')
+        }}</span></template
       >
       <EInvoiceDetail
         v-if="one"

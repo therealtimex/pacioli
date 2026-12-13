@@ -21,6 +21,7 @@ import { useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
+import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -41,12 +42,12 @@ onMounted(quote.load);
  * from the address, so it shows while loading; back goes where the quote
  * was opened from, else to the quotes.
  */
-const back = useBackLink(() => ({
+const { back, backClick } = useBackLink(() => ({
   to: { name: 'quotes' },
   label: t('quotes.back'),
 }));
 const state = computed(() =>
-  quote.data.value ? 'ready' : quote.error.value ? 'error' : 'loading'
+  recordState(Boolean(quote.data.value), quote.error.value)
 );
 watch(
   () => props.name,
@@ -69,7 +70,11 @@ const orderWords = (o: { status: string; state?: string }) => {
 </script>
 
 <template>
-  <main class="p-3 sm:p-6 space-y-4" data-test="quote">
+  <main
+    class="p-3 sm:p-6 space-y-4"
+    data-test="quote"
+    @click.capture="backClick"
+  >
     <PageHeader :back="back">
       <template #title
         >{{ t('quotes.heading') }}{{ ' '
@@ -107,9 +112,12 @@ const orderWords = (o: { status: string; state?: string }) => {
     <StateBlock
       :state="state"
       :rows="6"
-      :error="quote.error.value"
-      @retry="quote.load()"
+      :error="errorWords(quote.error.value)"
+      @retry="retryThenFocus(quote.load, () => Boolean(quote.data.value))"
     >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
       <ReviewLayout v-if="quote.data.value" fit="content">
         <Card class="p-4 space-y-3">
           <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">

@@ -30,11 +30,23 @@ export type BackLink = { to: RouteLocationRaw; label: string };
  */
 const RECORD_TITLES: Record<string, (p: Record<string, string>) => string> = {
   detail: (p) => p.id,
-  document: (p) => `${documentTypeName(t, p.schemaName)} ${p.name}`,
+  // Product/UX ga1 as-built S3-1: an invoice's address can't say whether
+  // it is a credit note, so an invoice is its number alone.
+  document: (p) =>
+    NUMBER_ONLY.has(p.schemaName)
+      ? p.name
+      : `${documentTypeName(t, p.schemaName)} ${p.name}`,
   quote: (p) => `${t('quotes.heading')} ${p.name}`,
   order: (p) => p.name,
   einvoice: (p) => `${t('einv.heading')} ${p.invoice}`,
 };
+
+/**
+ * Documents whose type the address can't tell for sure (a sales or
+ * purchase invoice may be a credit or debit note): named by number alone,
+ * here and in their page's title while it loads.
+ */
+export const NUMBER_ONLY = new Set(['SalesInvoice', 'PurchaseInvoice']);
 
 /**
  * Pages never gone back to by this link: sign-in, the forms, and records
@@ -82,11 +94,32 @@ export function openedFrom(router: Router, here: string): BackLink | null {
 /**
  * The back link for a page: where it was opened from, else `fallback`
  * (its list), else none.
+ *
+ * Product/UX ga1 as-built S2-1: going back to where the page was opened
+ * from is a step back in the history (`router.back()`), never a new page:
+ * a push would make the two pages each other's "back" and drop the inbox
+ * from the chain. `backClick` goes on the page's `main` (click, capture
+ * phase): on the back link, while it is the page it was opened from, it
+ * stops the link's own navigation and steps back. The link keeps its href
+ * (a new tab still opens it). A fallback link is an ordinary link.
  */
-export function useBackLink(
-  fallback: () => BackLink | null
-): ComputedRef<BackLink | null> {
+export function useBackLink(fallback: () => BackLink | null): {
+  back: ComputedRef<BackLink | null>;
+  backClick: (e: Event) => void;
+} {
   const router = useRouter();
   const route = useRoute();
-  return computed(() => openedFrom(router, route.fullPath) ?? fallback());
+  const from = computed(() => openedFrom(router, route.fullPath));
+  const back = computed(() => from.value ?? fallback());
+  function backClick(e: Event) {
+    const target = e.target as { closest?: (s: string) => unknown } | null;
+    if (!from.value || !target?.closest?.('[data-test="page-back"]')) return;
+    const m = e as MouseEvent;
+    // A new tab or window: the browser's own, as any link.
+    if (m.metaKey || m.ctrlKey || m.shiftKey || m.altKey || m.button > 0)
+      return;
+    e.preventDefault();
+    router.back();
+  }
+  return { back, backClick };
 }

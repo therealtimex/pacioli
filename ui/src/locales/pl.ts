@@ -1204,6 +1204,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Zwrot do dostawcy',
     'paymentType.Receive': 'Wpływ',
     'paymentType.Pay': 'Wypływ',
+    'page.notFound':
+      'Nie znaleziono: mogło zostać usunięte albo link jest nieaktualny.',
     'docPage.draft': 'Szkic: niczego nie zaksięgował.',
     'docPage.cancelled':
       'Anulowany: jego zapisy wystornowano (przekreślone poniżej).',

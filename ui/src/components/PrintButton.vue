@@ -161,7 +161,7 @@ async function print(paper: Paper, event?: Event) {
 
 <template>
   <div
-    :class="part === 'all' ? 'space-y-2' : 'contents'"
+    :class="part === 'buttons' ? 'contents' : 'space-y-2'"
     :data-test="part === 'results' ? 'print-results' : 'print'"
   >
     <!-- issue 120 SG6b-2: the till's pair, each at its natural width. -->

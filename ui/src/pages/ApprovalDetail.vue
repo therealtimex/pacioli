@@ -34,6 +34,7 @@ import Alert from '../components/ui/Alert.vue';
 import { vatSideOwnerWords } from '../lib/vatSide';
 import Badge from '../components/ui/Badge.vue';
 import { useBackLink } from '../lib/backLink';
+import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
@@ -400,11 +401,9 @@ const typeName = (
  * Task ga1 (Product/UX ga1 1): back where it was opened from (a document's
  * History, the inbox on its tab and page), else Approvals.
  */
-const back = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
+const { back, backClick } = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
 /** Task ga1: loading, failed (nothing read yet), or the request. */
-const block = computed(() =>
-  approval.value ? 'ready' : error.value ? 'error' : 'loading'
-);
+const block = computed(() => recordState(Boolean(approval.value), error.value));
 usePageTitle(() =>
   approval.value
     ? `${typeName(approval.value.schemaName, contentOf(approval.value.snapshot))} ${approval.value.name}`
@@ -413,7 +412,7 @@ usePageTitle(() =>
 </script>
 
 <template>
-  <main class="p-3 sm:p-6 space-y-4">
+  <main class="p-3 sm:p-6 space-y-4" @click.capture="backClick">
     <!-- Task ga1 (G3 area 1, issue 131): the Document template. The title
          is the request's id from the address, so it shows while loading. -->
     <PageHeader
@@ -444,10 +443,20 @@ usePageTitle(() =>
       </template>
     </PageHeader>
     <!-- A read again after a decision that failed: the request stays. -->
-    <Alert v-if="error && approval" tone="error">{{ error }}</Alert>
+    <Alert v-if="error && approval" tone="error">{{ errorWords(error) }}</Alert>
 
-    <StateBlock :state="block" :rows="8" :error="error" @retry="load">
-      <template v-if="approval">
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(error)"
+      @retry="retryThenFocus(load, () => Boolean(approval))"
+    >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
+      <!-- Product/UX ga1 as-built S3-2: the blockers and the review 16 px
+           apart, as when they were main's own. -->
+      <div v-if="approval" class="space-y-4">
         <LapsedNote
           :lapsed="approval.lapsed"
           :refusals="approval.submitRefusals ?? []"
@@ -850,7 +859,7 @@ usePageTitle(() =>
             />
           </template>
         </ReviewLayout>
-      </template>
+      </div>
     </StateBlock>
   </main>
 </template>

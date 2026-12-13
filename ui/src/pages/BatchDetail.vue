@@ -46,6 +46,7 @@ import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import { useBackLink } from '../lib/backLink';
+import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
@@ -145,11 +146,9 @@ const checking = ref(false);
  * Task ga1 (Product/UX ga1 1): back where it was opened from (a document's
  * History, the inbox on its tab and page), else Approvals.
  */
-const back = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
+const { back, backClick } = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
 /** Task ga1: loading, failed (nothing read yet), or the batch. */
-const block = computed(() =>
-  batch.value ? 'ready' : error.value ? 'error' : 'loading'
-);
+const block = computed(() => recordState(Boolean(batch.value), error.value));
 
 async function load() {
   loading.value = true;
@@ -473,7 +472,7 @@ const typeName = (
 </script>
 
 <template>
-  <main class="p-3 sm:p-6 space-y-4">
+  <main class="p-3 sm:p-6 space-y-4" @click.capture="backClick">
     <!-- Task ga1 (G3 area 1, issue 131): the Document template. The title
          is the batch's id from the address, so it shows while loading. -->
     <PageHeader :title="t('batch.title', { id: batch?.id ?? id })" :back="back">
@@ -486,10 +485,20 @@ const typeName = (
       </template>
     </PageHeader>
     <!-- A read again after a decision that failed: the batch stays. -->
-    <Alert v-if="error && batch" tone="error">{{ error }}</Alert>
+    <Alert v-if="error && batch" tone="error">{{ errorWords(error) }}</Alert>
 
-    <StateBlock :state="block" :rows="8" :error="error" @retry="load">
-      <template v-if="batch">
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(error)"
+      @retry="retryThenFocus(load, () => Boolean(batch))"
+    >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
+      <!-- Product/UX ga1 as-built S3-2: the blockers and the review 16 px
+           apart, as when they were main's own. -->
+      <div v-if="batch" class="space-y-4">
         <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
           askedAgainText
         }}</Alert>
@@ -1035,7 +1044,7 @@ const typeName = (
             />
           </template>
         </ReviewLayout>
-      </template>
+      </div>
     </StateBlock>
   </main>
 </template>

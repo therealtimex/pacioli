@@ -299,8 +299,20 @@ const activeFilters = computed(
     (tab.value === 'decided' && filter.value !== 'decided' ? 1 : 0) +
     (actionFilter.value !== 'all' ? 1 : 0)
 );
-function clearFilters() {
+async function clearFilters() {
   go({ filter: 'decided', action: 'all' });
+  // Product/UX ga1 S4-1: Clear filters removes itself; focus goes to the
+  // first filter, or to the Filters button when the fields are folded.
+  await nextTick();
+  if (typeof document === 'undefined') return;
+  const first =
+    document.getElementById?.('list-decided') ??
+    document.getElementById?.('list-action');
+  if (first?.offsetParent) first.focus();
+  else
+    document
+      .querySelector?.<HTMLElement>('[data-test="filters-toggle"]')
+      ?.focus();
 }
 
 const money = (amount: string, currency: string) =>

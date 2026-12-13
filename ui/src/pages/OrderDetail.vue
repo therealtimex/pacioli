@@ -33,6 +33,7 @@ import { useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
+import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import PrintButton from '../components/PrintButton.vue';
@@ -116,12 +117,12 @@ function returnedWords(p: OrderLineProgress | undefined): string | null {
  * Task ga1 (G3 area 1, issue 131): the Document template. Back goes where
  * the order was opened from, else to the orders of its side.
  */
-const back = useBackLink(() => ({
+const { back, backClick } = useBackLink(() => ({
   to: { name: 'orders', query: purchase.value ? { side: 'purchase' } : {} },
   label: t('orders.back'),
 }));
 const state = computed(() =>
-  o.value ? 'ready' : order.error.value ? 'error' : 'loading'
+  recordState(Boolean(o.value), order.error.value)
 );
 const madeStatus = (s: string) =>
   ['draft', 'posted', 'cancelled'].includes(s) ? t(`orders.made.${s}`) : s;
@@ -130,7 +131,11 @@ const printing = printState();
 </script>
 
 <template>
-  <main class="p-3 sm:p-6 space-y-4" data-test="order">
+  <main
+    class="p-3 sm:p-6 space-y-4"
+    data-test="order"
+    @click.capture="backClick"
+  >
     <PageHeader :back="back">
       <!-- Task ga1 (lead Q3): the number alone until the order says its
            side; then "Sales order SO-1001". -->
@@ -221,9 +226,12 @@ const printing = printState();
     <StateBlock
       :state="state"
       :rows="8"
-      :error="order.error.value"
-      @retry="order.load()"
+      :error="errorWords(order.error.value)"
+      @retry="retryThenFocus(order.load, () => Boolean(o))"
     >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
       <!-- Task ga1: one column. Beside a side panel the line table (eight
            columns, cards up to 767 px) scrolled at 1280 px even in vi, so
            the documents made from the order come after it. -->
@@ -292,7 +300,15 @@ const printing = printState();
 
           <!-- Cards up to 767 px, and it scrolls in its own box above that:
              Polish column names need about 800 px (verifier-2's r66 note 2). -->
-          <div class="overflow-x-auto">
+          <!-- Task ga1 (Product/UX ga1 S4-2): a box that scrolls is named
+               and takes focus (the keyboard scrolls it). -->
+          <div
+            class="overflow-x-auto"
+            role="region"
+            tabindex="0"
+            :aria-label="t('doc.items')"
+            data-test="order-lines-box"
+          >
             <table
               class="tbl tbl-cards tbl-cards-md"
               role="table"

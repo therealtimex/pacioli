@@ -1108,6 +1108,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Phiếu xuất kho trả lại hàng mua',
     'paymentType.Receive': 'Thu tiền',
     'paymentType.Pay': 'Chi tiền',
+    'page.notFound':
+      'Không tìm thấy mục này: có thể đã bị hủy, hoặc liên kết đã cũ.',
     'docPage.draft': 'Chứng từ nháp: chưa ghi sổ gì.',
     'docPage.cancelled':
       'Đã hủy: các bút toán đã được đảo (gạch ngang bên dưới).',

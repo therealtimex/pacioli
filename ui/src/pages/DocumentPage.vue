@@ -21,9 +21,10 @@ import { amt, day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { requesterText } from '../lib/cashierNames';
 import { useLoad } from '../lib/useLoad';
-import { useBackLink } from '../lib/backLink';
+import { NUMBER_ONLY, useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Notice from '../components/ui/Notice.vue';
+import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import ReviewLayout from '../components/ReviewLayout.vue';
@@ -186,13 +187,9 @@ const typeName = (
  * Task ga1 (G3 area 1): back goes where the document was opened from (the
  * ledger, a report, a list); a document has no one list of its own.
  */
-const back = useBackLink(() => null);
+const { back, backClick } = useBackLink(() => null);
 const block = computed(() =>
-  doc.data.value && d.value
-    ? 'ready'
-    : doc.error.value
-    ? 'error'
-    : 'loading'
+  recordState(Boolean(doc.data.value && d.value), doc.error.value)
 );
 usePageTitle(() =>
   d.value ? `${typeName(d.value.schemaName, d.value)} ${d.value.name}` : null
@@ -202,13 +199,20 @@ const printing = printState();
 </script>
 
 <template>
-  <main class="p-3 sm:p-6 space-y-4" data-test="document-page">
+  <main
+    class="p-3 sm:p-6 space-y-4"
+    data-test="document-page"
+    @click.capture="backClick"
+  >
     <!-- Task ga1 (G3 area 1, issue 131): the Document template. Type and
          number come from the address, so the header shows while loading. -->
     <PageHeader :back="back">
+      <!-- Product/UX ga1 as-built S3-1: an invoice's address can't say
+           whether it is a credit note: its number alone until it loads. -->
       <template #title
-        >{{ typeName(d?.schemaName ?? schemaName, d) }}{{ ' '
-        }}<span class="id whitespace-nowrap">{{
+        ><template v-if="d || !NUMBER_ONLY.has(schemaName)"
+          >{{ typeName(d?.schemaName ?? schemaName, d) }}{{ ' ' }}</template
+        ><span class="id whitespace-nowrap">{{
           d?.name ?? name
         }}</span></template
       >
@@ -256,9 +260,12 @@ const printing = printState();
     <StateBlock
       :state="block"
       :rows="8"
-      :error="doc.error.value"
-      @retry="doc.load()"
+      :error="errorWords(doc.error.value)"
+      @retry="retryThenFocus(doc.load, () => Boolean(d))"
     >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
       <ReviewLayout v-if="doc.data.value && d && state" fit="content">
         <Card class="p-4">
           <p

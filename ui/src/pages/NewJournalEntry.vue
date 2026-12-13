@@ -220,14 +220,18 @@ const associationPack = computed(
   () => session.companyView?.reportingPack === 'us-hoa'
 );
 /** Task ga1: back where the form was opened from, else Approvals. */
-const back = useBackLink(() => ({
+const { back, backClick } = useBackLink(() => ({
   to: { name: 'list' },
   label: t('app.back'),
 }));
 </script>
 
 <template>
-  <main class="p-3 sm:p-6 space-y-4" data-test="new-je">
+  <main
+    class="p-3 sm:p-6 space-y-4"
+    data-test="new-je"
+    @click.capture="backClick"
+  >
     <!-- Task ga1 (G3 area 1, issue 131): a form's PageHeader. -->
     <PageHeader
       :title="t('draft.title.journalEntry')"
