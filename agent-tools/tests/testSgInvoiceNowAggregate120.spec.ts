@@ -54,7 +54,12 @@ import {
   InvoiceNowRouteOptions,
 } from '../sgInvoiceNow/route';
 import { recordReturn, recordSale } from '../till/tillWrites';
-import { decideBatch, requestTillSessionBatch } from '../batches';
+import {
+  decideBatch,
+  getBatch,
+  requestTillSessionBatch,
+  tillSectionOfBatch,
+} from '../batches';
 import { postUiBatch } from '../approverPost';
 import { approvalsPostingGate } from '../postingGate';
 import { recordClosingCount } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -1441,6 +1446,189 @@ test('integration (verifier S3-4): a single-date session closed through the real
     ],
     [true, '327.00', '327.00', '0.00', '0.00', '0.00'],
     'read from the batch’s till section: sales 327.00, no returns, no points; in the totals 109.00 (POS) + 218.00 (STI); difference 0'
+  );
+  t.notOk(
+    out.issues.some((i) => i.code === 'SESSION_TOTAL_DIFFERS'),
+    'no SESSION_TOTAL_DIFFERS'
+  );
+  t.end();
+});
+
+/**
+ * Sweep 2 C2 (slice 4 verifier's S4 note): the batch mapping of the close's
+ * returns and points (aggregateData.ts: `returns.total`,
+ * `loyaltyRedeemed.amount`) pinned by a real close and approval, on the
+ * same company: a session with a return and a sale that redeems points.
+ */
+test('integration (sweep 2 C2): a session with a return and a sale that redeems points, closed through the real close and approval: its returns and points read from the batch, the close tying', async (t) => {
+  t.equal(
+    process.env.PACIOLI_APPROVER_TOKEN,
+    undefined,
+    'C3: the test before took its approver token with it'
+  );
+  const token = 'test-approver-token-sg-aggregate-c2-0123456789';
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  t.teardown(() => {
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+  });
+  const put = (tool: string, input: Record<string, unknown>) =>
+    invokeAgentTool(gated, tool, { idempotencyKey: k(tool), ...who, ...input });
+  const SIDE = 'Side Till (synthetic)';
+  const POINTS = 'Sample Side Points (synthetic)';
+  await put('create_loyalty_program', {
+    name: POINTS,
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 1,
+    expiryDays: 365,
+    expenseAccount: 'General Expenses',
+  });
+  await put('set_customer_loyalty_program', { party: NAMED, program: POINTS });
+  const today = await companyToday(gated);
+  const sell = async (
+    session: string,
+    customer: string,
+    quantity: number,
+    paid: string,
+    redeemLoyaltyPoints?: number
+  ) =>
+    (
+      (await recordSale(gated, session, {
+        idempotencyKey: k('sale'),
+        draftedBy: CASHIER,
+        customer,
+        lines: [{ item: SR_ITEM, quantity, rate: '100' }],
+        payments: [{ method: 'Cash', amount: paid }],
+        ...(redeemLoyaltyPoints ? { redeemLoyaltyPoints } : {}),
+      })) as Any
+    ).sale.invoice as string;
+  /** Counts, closes, approves and posts a session: its batch. */
+  const close = async (session: string, cash: number) => {
+    await recordClosingCount(gated, {
+      session,
+      closingCount: [{ denomination: 1, count: cash }],
+      by: CASHIER,
+    });
+    const req = await requestTillSessionBatch(gated, {
+      session,
+      draftedBy: CASHIER,
+      key: k('close'),
+    });
+    await decideBatch(
+      gated,
+      req.batch!.id,
+      {
+        decision: 'approve',
+        approverId: 'Sample Owner',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      token
+    );
+    const posted = await postUiBatch(gated, req.batch!.id, 'Sample Owner');
+    t.ok(
+      posted.result.complete,
+      `${session} posted ${posted.result.posted}: ${JSON.stringify(
+        posted.result.stoppedAt
+      )}`
+    );
+    return req.batch!.id;
+  };
+
+  // The first session: the named buyer earns points (S$109.00), the
+  // walk-in buys two (S$218.00, one returned later).
+  const p = await openTillSession(gated, {
+    till: SIDE,
+    cashier: CASHIER,
+    openingCount: [],
+  });
+  await sell(p.session, NAMED, 1, '109.00');
+  const sold = await sell(p.session, WALK_IN, 2, '218.00');
+  await close(p.session, 327);
+
+  // The second: a walk-in sale of three (S$327.00), the named buyer's sale
+  // redeeming 10 points (S$109.00 less S$10.00: S$99.00 paid), and one of
+  // the first session's walk-in items back (S$109.00 refunded).
+  const q = await openTillSession(gated, {
+    till: SIDE,
+    cashier: CASHIER,
+    openingCount: [],
+  });
+  await sell(q.session, WALK_IN, 3, '327.00');
+  const redeemed = await sell(q.session, NAMED, 1, '99.00', 10);
+  const back = (
+    (await recordReturn(gated, q.session, {
+      idempotencyKey: k('return'),
+      draftedBy: CASHIER,
+      returnAgainst: sold,
+      lines: [{ item: SR_ITEM, quantity: 1 }],
+    })) as Any
+  ).sale.invoice as string;
+  const batchId = await close(q.session, 327 + 99 - 109);
+  t.deepEqual(
+    (
+      (await gated.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+        fields: ['name', 'grandTotal', 'loyaltyPoints'],
+        filters: { name: ['in', [redeemed, back]] },
+        orderBy: 'name',
+        order: 'asc',
+      })) as Any[]
+    ).map(
+      (r) =>
+        `${r.name} ${gated.pesa(r.grandTotal).float} ${r.loyaltyPoints ?? 0}`
+    ),
+    [`${redeemed} 99 10`, `${back} -109 0`].sort(),
+    'posted: the sale at S$99.00 after 10 points, the return at -S$109.00'
+  );
+
+  // What the batch signs, and what the loader reads from it.
+  const section = await tillSectionOfBatch(
+    gated,
+    (await getBatch(gated, batchId))!
+  );
+  t.deepEqual(
+    [
+      section?.sales.total,
+      section?.returns.total,
+      section?.loyaltyRedeemed.amount,
+    ],
+    ['426.00', '109.00', '10.00'],
+    'the batch’s till section: sales 327.00 + 99.00, returns 109.00, points worth 10.00'
+  );
+  const inputs = await aggregateInputs(gated, {
+    from: today,
+    to: today,
+    options: ALL,
+  });
+  const totals = inputs.sessions.find((x) => x.name === q.session)?.totals;
+  t.deepEqual(
+    totals && {
+      sales: m(totals.sales),
+      returns: m(totals.returns),
+      loyaltyRedeemed: m(totals.loyaltyRedeemed),
+    },
+    { sales: '426.00', returns: '109.00', loyaltyRedeemed: '10.00' },
+    'the loader: sales, returns and points, each from its own field of the section'
+  );
+
+  const out = await aggregatePeriod(gated, {
+    from: today,
+    to: today,
+    options: ALL,
+  });
+  const check = out.sessions.find((x) => x.session === q.session) as Any;
+  t.deepEqual(
+    [
+      check?.checked,
+      m(check?.close ?? ZERO),
+      m(check?.aggregated ?? ZERO),
+      m(check?.perDocument ?? ZERO),
+      m(check?.out ?? ZERO),
+      m(check?.difference ?? ZERO),
+    ],
+    [true, '327.00', '327.00', '0.00', '0.00', '0.00'],
+    'the cross-check: 426.00 − 109.00 + 10.00 = 327.00 = 327.00 (POS) + 109.00 (STI, the named sale at its full F5 figure) − 109.00 (POS returns); difference 0'
   );
   t.notOk(
     out.issues.some((i) => i.code === 'SESSION_TOTAL_DIFFERS'),
