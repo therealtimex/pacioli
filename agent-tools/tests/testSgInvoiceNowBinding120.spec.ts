@@ -109,6 +109,32 @@ async function postedSale(rate = '100.00') {
   return { name, approval };
 }
 
+/** A sales invoice posted under a one-document batch approval. */
+async function batchPosted(rate: string) {
+  const name = await draft(rate);
+  const req = await run('request_batch_approval', {
+    documents: [{ schemaName: 'SalesInvoice', name }],
+  });
+  const decided = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: req.batch.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'synthetic-owner',
+        approverKind: 'human',
+        reason: 'Checked synthetic batch',
+      },
+      headers: { authorization: `Bearer ${TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  if (decided.status !== 200) throw new Error('batch not approved');
+  await run('submit_document', { schemaName: 'SalesInvoice', name });
+  return { name, batch: req.batch.id as string };
+}
+
 const bind = (name: string, schemaName = 'SalesInvoice') =>
   invoiceNowBindingOf(fyo, schemaName, name);
 
@@ -372,32 +398,34 @@ test('4. tampered: a snapshot not hashing to its hash, an invalid signature, a b
   t.equal(!g.ok && g.code, 'INVOICENOW_APPROVAL_TAMPERED', 'signature invalid');
   t.match((!g.ok && g.text) || '', /signature/, 'named as the signature');
 
-  const batched = await draft('130.00');
-  const req = await run('request_batch_approval', {
-    documents: [{ schemaName: 'SalesInvoice', name: batched }],
-  });
-  await handleApprovalsRequest(
-    {
-      method: 'POST',
-      id: req.batch.id,
-      action: 'decide',
-      body: {
-        decision: 'approve',
-        approverId: 'synthetic-owner',
-        approverKind: 'human',
-        reason: 'Checked synthetic batch',
-      },
-      headers: { authorization: `Bearer ${TOKEN}` },
-    },
-    { getFyo: () => fyo }
-  );
-  await run('submit_document', { schemaName: 'SalesInvoice', name: batched });
+  const hash = await batchPosted('130.00');
   await fyo.db.update('AgentApprovalBatch', {
-    name: req.batch.id,
+    name: hash.batch,
     batchHash: '0'.repeat(64),
   });
-  const bb = await bind(batched);
+  const bb = await bind(hash.name);
   t.equal(!bb.ok && bb.code, 'INVOICENOW_APPROVAL_TAMPERED', 'batch hash');
+
+  // The batch's signature covers its hash, not an item's snapshot: only
+  // the batch's integrity check sees this one.
+  const item = await batchPosted('140.00');
+  const row = (
+    (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+      fields: ['name', 'snapshot'],
+      filters: { batch: item.batch },
+    })) as Row[]
+  )[0];
+  await fyo.db.update('AgentApprovalBatchItem', {
+    name: row.name,
+    snapshot: JSON.stringify({ ...JSON.parse(row.snapshot), netTotal: '1.00' }),
+  });
+  const bi = await bind(item.name);
+  t.equal(
+    !bi.ok && bi.code,
+    'INVOICENOW_APPROVAL_TAMPERED',
+    'a batch item’s snapshot'
+  );
+  t.match((!bi.ok && bi.text) || '', /does not hash/, 'named as the content');
   t.end();
 });
 
