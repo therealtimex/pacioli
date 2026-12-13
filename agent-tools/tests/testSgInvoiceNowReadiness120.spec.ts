@@ -665,6 +665,18 @@ test('pure, in1c: the company’s Peppol ID, the document UUID, the unit codes',
     'it says to report it, not how to fix it'
   );
   t.deepEqual(
+    invoiceNowLacks(
+      data({
+        side: 'purchase',
+        lines: [line(1, 'TX')],
+        party: { ...data().party, gstRegistrationNumber: GST_NO },
+        documentUuid: ' ',
+      })
+    ).map((l) => [l.code, l.level, l.fixed]),
+    [['DOCUMENT_NO_UUID', 'document', true]],
+    'a posted purchase without its UUID too (the verifier’s V8)'
+  );
+  t.deepEqual(
     codesOf(data({ draft: true, documentUuid: null })),
     [],
     'a draft has none until it is posted'
@@ -1575,6 +1587,38 @@ test('in1c: the document UUID, present on posting, missing only if blanked in th
       'report it as a fault in Pacioli'
     ),
     'its text says to report it'
+  );
+  n.V2 = (
+    await invoice('purchase', SUPPLIER, '2026-06-10', [[100, 'TX']])
+  ).name!;
+  await fyo.db.update(ModelNameEnum.PurchaseInvoice, {
+    name: n.V2,
+    documentUuid: null,
+  });
+  const p = await check();
+  ties(t, p, 'a purchase’s blanked UUID');
+  t.deepEqual(
+    row(p, n.V2),
+    [n.V2, 'in', ['DOCUMENT_NO_UUID', [], true]],
+    'a purchase blanked directly: DOCUMENT_NO_UUID, fixed (the verifier’s V8)'
+  );
+  t.end();
+});
+
+test('in1c: a snapshot the parser can’t read records no identity: PARTY_NO_LEGAL_ID, fixed, never the owner’s confirmation', async (t) => {
+  n.L6 = (await invoice('sales', CUSTOMER, '2026-06-11', [[100, 'SR']])).name!;
+  // Written raw, as no Pacioli writer would (posting and the legacy route
+  // write JSON only): the verifier's S3-1.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: n.L6,
+    partyLegalRegistrationSnapshot: 'not a snapshot (synthetic)',
+  });
+  const r = await check();
+  ties(t, r, 'an unreadable snapshot');
+  t.deepEqual(
+    row(r, n.L6),
+    [n.L6, 'in', ['PARTY_NO_LEGAL_ID', [], true]],
+    'read as neither a number nor the individual mark: fixed, a correction; not PARTY_LEGAL_ID_NOT_CONFIRMED, though its customer has a UEN now'
   );
   t.end();
 });
