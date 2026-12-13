@@ -129,6 +129,7 @@ import {
   periodOf,
   scanLines,
 } from './sgGstF5';
+import { sgTwoSidedPackCodes } from './taxTemplates';
 
 /** IRAS 5.11.1's columns, verbatim and in its order, then the extras. */
 export const SG_SALES_LISTING_COLUMNS = [
@@ -440,12 +441,16 @@ async function customerCountry(fyo: Fyo, invoice: Invoice): Promise<string> {
   return String(country ?? '').trim();
 }
 
-/** One posted invoice's rows (see the header for the split). */
+/**
+ * One posted invoice's rows (see the header for the split). `packTwoSided`
+ * as the F5's (sgGstF5.ts scanLines), so the lines' codes are its parts'.
+ */
 async function documentRows(
   fyo: Fyo,
   side: SgGstSide,
   parts: InvoiceParts,
-  companyCurrency: string
+  companyCurrency: string,
+  packTwoSided: ReadonlySet<string>
 ): Promise<DocumentRows> {
   const gstAccount =
     side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT;
@@ -456,9 +461,9 @@ async function documentRows(
   const currency = (invoice.currency as string) || companyCurrency;
   const foreign = Boolean(currency) && currency !== companyCurrency;
   const items = (invoice.items ?? []) as Doc[];
-  const lines = await scanLines(invoice, side, gstAccount, rate);
+  const lines = await scanLines(invoice, side, gstAccount, rate, packTwoSided);
   const inCurrency = foreign
-    ? await scanLines(invoice, side, gstAccount, 1)
+    ? await scanLines(invoice, side, gstAccount, 1, packTwoSided)
     : lines;
 
   // Each line's base as scanLines reads it: since #122 a line with no
@@ -588,7 +593,8 @@ async function documentRows(
       invoice,
       side,
       SG_GST_OUTPUT_ACCOUNT,
-      rate
+      rate,
+      packTwoSided
     );
     for (const [key, idx] of byKey) {
       if (!GST_F5_TWO_SIDED_CODES.includes(key)) continue;
@@ -877,6 +883,9 @@ export async function sgGstListingsOf(ctx: ToolContext, args: GstF5Args) {
     (fyo.singles.SystemSettings?.currency as string) || '';
 
   const lineIssues: LineIssue[] = [];
+  // #120 sweep-3a2: TXCA and TXRC-TS count only in the pack's shape, as in
+  // the F5 (read once).
+  const packTwoSided = await sgTwoSidedPackCodes(fyo);
   const read = async (side: SgGstSide) => {
     const out: DocumentRows[] = [];
     for (const parts of await invoicesOf(
@@ -884,9 +893,12 @@ export async function sgGstListingsOf(ctx: ToolContext, args: GstF5Args) {
       side,
       fromDate,
       toDate,
-      lineIssues
+      lineIssues,
+      packTwoSided
     ))
-      out.push(await documentRows(fyo, side, parts, companyCurrency));
+      out.push(
+        await documentRows(fyo, side, parts, companyCurrency, packTwoSided)
+      );
     return out;
   };
   const sales = await read('sales');

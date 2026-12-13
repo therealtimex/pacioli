@@ -31,6 +31,7 @@ import type {
   GstF5InvoiceNowDocument,
   GstF5Return,
 } from '../src/lib/gstF5';
+import { gstF5Kept } from '../src/lib/gstF5';
 import {
   GST_F5_BEFORE_INVOICENOW,
   GST_F5_CLAIMABLE,
@@ -169,6 +170,13 @@ async function sheet(
 }
 type Page = Awaited<ReturnType<typeof sheet>>;
 
+/** #120 sweep-3a2 (the verifier's S4-5): no later test inherits a kept place. */
+function forgetKept() {
+  gstF5Kept.key = '';
+  gstF5Kept.y = 0;
+  for (const k of Object.keys(gstF5Kept.open))
+    gstF5Kept.open[k as keyof typeof gstF5Kept.open] = false;
+}
 /** A group's block, its heading, way-out line and rows. */
 function group(p: Page, g: string) {
   const block = p
@@ -1112,8 +1120,8 @@ test('issue 120 InvoiceNow 8: ten rows, then “Show all” (aria-expanded, the 
       group(p, 'customer').rows.length,
       of(group(p, 'customer').block, 'invoice-now-show-all').length,
     ],
-    [10, 'Show all 14', 3, 0],
-    'each group its own: 10 of 14 with its button; 3 with none'
+    [10, 'Show all 14', 1, 0],
+    'each group its own: 10 of 14 with its button; one customer’s 3 sales, one row, with none'
   );
   t.equal(
     p.text('invoice-now-not-listed'),
@@ -1524,13 +1532,21 @@ test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps i
     documentsListed: 2,
     documentsToList: 2,
   });
+  // Sweep-3a2 (Product/UX S4-3): the same customer's sale and credit note
+  // are one row; the credit note is marked, its accountant line once.
+  const customerRows = of(group(c, 'customer').block, 'invoice-now-row');
   t.deepEqual(
-    group(c, 'customer').rows.map((r) => [r.name, r.note]),
     [
-      ['SINV-2026-0034', ''],
-      ['SINV-2026-0050', 'Ask your accountant how to correct this note.'],
+      group(c, 'customer').rows.map((r) => [r.name, r.note]),
+      customerRows.map((r) => of(r, 'invoice-now-document').map(flat)),
+      customerRows.map((r) => flat(of(r, 'invoice-now-type')[0])),
     ],
-    'the customer group: a sale has no note line; a credit note its accountant line'
+    [
+      [['SINV-2026-0034', 'Ask your accountant how to correct this note.']],
+      [['SINV-2026-0034', 'SINV-2026-0050']],
+      ['(credit note)'],
+    ],
+    'the customer group: one row for the customer’s sale and credit note, the note marked, its accountant line'
   );
   c.unmount();
 
@@ -1614,6 +1630,834 @@ test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps i
       'Niegotowe: w danych Twojej firmy oraz w 3 z 22 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
     ],
     'en: “1 of 1 invoice or purchase lacks”, “1 of 14 … lacks”; pl: “z 1 faktury” but “z 14 faktur”, “z 22 faktur”'
+  );
+  t.end();
+});
+
+test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same period goes back to the place, “Show all” still open; a fresh visit or another period starts at the top', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  /** The reader scrolls: the window's y, then its scroll listeners. */
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const Q2 = '/gst-f5-return?from=2026-05-01&to=2026-07-31';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  try {
+    const first = await visit(Q1);
+    try {
+      t.deepEqual(
+        [details(first).rows.length, scrolled],
+        [10, []],
+        'a fresh visit: ten rows, at the top'
+      );
+      await (showAll(first)!.props.onClick as () => unknown)();
+      await settle();
+      t.equal(details(first).rows.length, 183, 'Show all: 183 rows');
+      scrollTo(3322);
+    } finally {
+      // To a document: the place is kept as the page goes.
+      first.unmount();
+    }
+    g.window.history.state = { forward: '/sinv/SINV-1002' };
+    const back = await visit(Q1);
+    try {
+      t.deepEqual(
+        [
+          scrolled.at(-1),
+          details(back).rows.length,
+          showAll(back)?.props['aria-expanded'],
+        ],
+        [[0, 3322], 183, true],
+        'Back to the same period: the place once the view has loaded, the group still open'
+      );
+    } finally {
+      back.unmount();
+    }
+    g.window.history.state = {};
+    scrolled.length = 0;
+    const fresh = await visit(Q1);
+    try {
+      t.deepEqual(
+        [scrolled, details(fresh).rows.length],
+        [[], 10],
+        'a visit that isn’t Back: at the top, the group closed'
+      );
+      await (showAll(fresh)!.props.onClick as () => unknown)();
+      await settle();
+    } finally {
+      fresh.unmount();
+    }
+    g.window.history.state = { forward: '/sinv/SINV-1002' };
+    const other = await visit(Q2);
+    try {
+      t.deepEqual(
+        [scrolled, details(other).rows.length],
+        [[], 10],
+        'Back to another period: at the top, the group closed'
+      );
+    } finally {
+      other.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (the verifier’s S3-4): a period chosen on the page is the one kept; leaving for a document keeps the period shown, not the next route’s; the scroll listener goes with the page', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  /** The reader scrolls: the window's y, then its scroll listeners. */
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const Q2 = '/gst-f5-return?from=2026-05-01&to=2026-07-31';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  const openAll = async (p: Page) => {
+    await (showAll(p)!.props.onClick as () => unknown)();
+    await settle();
+  };
+  const placeOf = (p: Page) => [
+    scrolled.at(-1) ?? null,
+    details(p).rows.length,
+    showAll(p)?.props['aria-expanded'],
+  ];
+  try {
+    // M8: another period chosen on the page (the address changes, as the
+    // period select's replace does), then a document, then Back.
+    const first = await visit(Q1);
+    try {
+      await openAll(first);
+      await first.push(Q2);
+      await settle(4);
+      t.equal(
+        details(first).rows.length,
+        10,
+        'another period chosen on the page: the group closed'
+      );
+      await openAll(first);
+      scrollTo(2100);
+    } finally {
+      first.unmount();
+    }
+    g.window.history.state = { forward: DOC };
+    const back = await visit(Q2);
+    try {
+      t.deepEqual(
+        placeOf(back),
+        [[0, 2100], 183, true],
+        'Back to the period chosen on the page: its place, its group still open'
+      );
+    } finally {
+      back.unmount();
+    }
+    // M9: on the way to a document the address is the document's before the
+    // page goes, so its period isn't the one shown.
+    g.window.history.state = {};
+    scrolled.length = 0;
+    const leaving = await visit(Q1);
+    try {
+      await openAll(leaving);
+      scrollTo(1500);
+      t.equal(gstF5Kept.y, 1500, 'while the page is up, a scroll is kept');
+      await leaving.push(DOC);
+      await settle(4);
+    } finally {
+      leaving.unmount();
+    }
+    // M11: the scroll listener went with the page.
+    t.equal(listeners.size, 0, 'no scroll listener once the page has gone');
+    scrollTo(4444);
+    t.equal(
+      gstF5Kept.y,
+      1500,
+      'a scroll on the next page doesn’t move the kept place'
+    );
+    g.window.history.state = { forward: DOC };
+    const back2 = await visit(Q1);
+    try {
+      t.deepEqual(
+        placeOf(back2),
+        [[0, 1500], 183, true],
+        'Back from the document: the period that was shown, its place, its group still open'
+      );
+    } finally {
+      back2.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 delta (the verifier’s S3-A): a section with no page above it starts closed whatever the page’s kept groups say, and its Show all leaves them alone', async (t) => {
+  // As an earlier spec file could leave them: every group kept open.
+  for (const k of Object.keys(gstF5Kept.open))
+    gstF5Kept.open[k as keyof typeof gstF5Kept.open] = true;
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  try {
+    const p = await sheet(IN_MANY);
+    try {
+      t.deepEqual(
+        [details(p).rows.length, showAll(p)?.props['aria-expanded']],
+        [10, false],
+        'kept open by the page: the section on its own starts closed'
+      );
+    } finally {
+      p.unmount();
+    }
+    const q = await sheet(IN_MANY);
+    try {
+      await (showAll(q)!.props.onClick as () => unknown)();
+      await settle();
+      t.deepEqual(
+        [details(q).rows.length, { ...gstF5Kept.open }],
+        [183, { correction: true, customer: true, details: true }],
+        'its own Show all opens its own group and leaves the page’s kept ones as they were'
+      );
+    } finally {
+      q.unmount();
+    }
+  } finally {
+    forgetKept(); // tidiness only: no test depends on it
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 delta (the verifier’s S4-D): a page gone before its view has loaded neither scrolls nor listens when the load ends', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  try {
+    signedIn('owner');
+    const first = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => answer),
+    });
+    await settle(4);
+    scrollTo(2500);
+    first.unmount();
+    // Back, and gone again before the view has answered.
+    g.window.history.state = { forward: DOC };
+    let release: () => void = () => undefined;
+    const gate = new Promise((r) => (release = () => r(answer)));
+    signedIn('owner');
+    const slow = await mountPage(PAGE, { route: Q1, mocks: mocks(() => gate) });
+    slow.unmount();
+    release();
+    await settle(4);
+    const keptY = gstF5Kept.y;
+    scrollTo(999);
+    t.deepEqual(
+      [scrolled, listeners.size, gstF5Kept.y === keptY],
+      [[], 0, true],
+      'the load ends after the page has gone: no scroll to the old place, no listener left, the kept place unmoved by the next page'
+    );
+    // A fresh visit, gone before its view has answered.
+    g.window.history.state = {};
+    let release2: () => void = () => undefined;
+    const gate2 = new Promise((r) => (release2 = () => r(answer)));
+    signedIn('owner');
+    const fresh = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => gate2),
+    });
+    fresh.unmount();
+    release2();
+    await settle(4);
+    t.deepEqual(
+      [scrolled, listeners.size],
+      [[], 0],
+      'a fresh visit gone during the load: no listener left either'
+    );
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 delta (the verifier’s S4-E, mutation I): a fresh visit left without scrolling, then Back: the top, not an older visit’s place', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async () => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => answer),
+    });
+    await settle(4);
+    return page;
+  };
+  try {
+    // An earlier visit, scrolled down.
+    const earlier = await visit();
+    scrollTo(2700);
+    earlier.unmount();
+    // A fresh visit (not Back) to the same period, left without a scroll.
+    g.window.scrollY = 0;
+    const fresh = await visit();
+    fresh.unmount();
+    g.window.history.state = { forward: DOC };
+    const back = await visit();
+    try {
+      t.deepEqual(
+        scrolled,
+        [],
+        'Back to the fresh visit: at the top, not the earlier visit’s 2700'
+      );
+    } finally {
+      back.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S4-1): the place kept is the scroll listener’s last, not scrollY re-read as the page goes (the browser may have clamped it to the next page’s layout); a place restored is kept again', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  try {
+    const first = await visit(Q1);
+    try {
+      scrollTo(4100);
+      await first.push(DOC);
+      // The next page's layout, wider: the browser clamps scrollY, with no
+      // scroll event before the page goes.
+      g.window.scrollY = 3948;
+    } finally {
+      first.unmount();
+    }
+    g.window.history.state = { forward: DOC };
+    const back = await visit(Q1);
+    try {
+      t.deepEqual(
+        scrolled.at(-1),
+        [0, 4100],
+        'Back: the listener’s place, 4100, not the clamped 3948'
+      );
+    } finally {
+      // To the document again without scrolling: the restored place stays.
+      back.unmount();
+    }
+    const again = await visit(Q1);
+    try {
+      t.deepEqual(
+        scrolled.slice(-2),
+        [
+          [0, 4100],
+          [0, 4100],
+        ],
+        'Back again, with no scroll in between: the same place'
+      );
+    } finally {
+      again.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 (Product/UX S4-3): “Check the customer”, one row per customer: its sales linked inline by date, a credit note marked, the reason once; the title still counts the documents; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted(), {
+        isReturn: true,
+      }),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const seen: Any[] = [];
+  const lines: string[] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    const c = group(p, 'customer');
+    const rows = of(c.block, 'invoice-now-row');
+    seen.push([
+      c.title,
+      rows.map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map((d) => d.props.href),
+        flat(of(r, 'invoice-now-type')[0]),
+        of(r, 'invoice-now-lack').map(flat),
+        flat(of(r, 'invoice-now-note')[0]),
+      ]),
+    ]);
+    lines.push(flat(allNodes(rows[0]).find((n) => n.tag === 'p')));
+    p.unmount();
+  }
+  const doc = (n: string) => `/doc/SalesInvoice/${n}`;
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      const note = w['docType.SalesInvoice.return'];
+      return [
+        fill(w['gstF5.invoiceNowData.customer.title'], { count: 4 }),
+        [
+          [
+            `${A}:`,
+            [doc('SINV-1002'), doc('SINV-1006'), doc('SINV-1014')],
+            `(${note.charAt(0).toLowerCase()}${note.slice(1)})`,
+            [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
+            w['gstF5.invoiceNowData.correction.note'],
+          ],
+          [
+            `${B}:`,
+            [doc('SINV-1004')],
+            '',
+            [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
+            '',
+          ],
+        ],
+      ];
+    }),
+    'two customers, three sales and one: two rows, four links, each its own document; the credit note marked; the reason once; the title counts the four documents'
+  );
+  t.deepEqual(
+    lines,
+    [
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (credit note)',
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (chứng từ hàng bán trả lại)',
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (faktura korygująca sprzedaży)',
+    ],
+    'the row as read, in en, vi and pl'
+  );
+  const many = await sheet(IN_MANY);
+  t.deepEqual(
+    [
+      group(many, 'customer').title,
+      group(many, 'customer').rows.length,
+      of(group(many, 'customer').block, 'invoice-now-document').length,
+      of(group(many, 'customer').block, 'invoice-now-show-all').length,
+    ],
+    ['Check the customer (3)', 1, 3, 0],
+    'one customer’s three sales: one row, three links'
+  );
+  many.unmount();
+  // "Show all" counts customer rows: twelve sales from eleven customers,
+  // then eleven sales from two.
+  const sales = (n: number, customers: number): GstF5InvoiceNow => ({
+    ...data,
+    counts: { ...data.counts, withLacks: n },
+    documents: Array.from({ length: n }, (_, i) =>
+      inDoc(
+        'SalesInvoice',
+        `SINV-${2000 + i}`,
+        `2026-02-${String(1 + i).padStart(2, '0')}`,
+        `Sample Retail Buyer ${100 + (i % customers)}`,
+        posted()
+      )
+    ),
+    documentsListed: n,
+    documentsToList: n,
+  });
+  const eleven = await sheet(sales(12, 11));
+  const button = () =>
+    of(group(eleven, 'customer').block, 'invoice-now-show-all')[0] ?? null;
+  const before = [
+    group(eleven, 'customer').title,
+    group(eleven, 'customer').rows.length,
+    flat(button()),
+  ];
+  await (button()!.props.onClick as () => unknown)();
+  await settle();
+  t.deepEqual(
+    [...before, group(eleven, 'customer').rows.length],
+    ['Check the customer (12)', 10, 'Show all 11 customers', 11],
+    'eleven customers: ten rows, “Show all 11 customers”, then all eleven'
+  );
+  eleven.unmount();
+  forgetKept();
+  const two = await sheet(sales(11, 2));
+  t.deepEqual(
+    [
+      group(two, 'customer').rows.length,
+      of(group(two, 'customer').block, 'invoice-now-show-all').length,
+    ],
+    [2, 0],
+    'eleven sales from two customers: two rows, no “Show all”'
+  );
+  two.unmount();
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (the verifier’s S4-1): a customer row whose credit note isn’t its last document still has the accountant’s line; a row with none has none', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1003', '2026-02-04', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const p = await sheet(data);
+  try {
+    t.deepEqual(
+      of(group(p, 'customer').block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map(flat),
+        of(r, 'invoice-now-note').map(flat),
+      ]),
+      [
+        [
+          `${A}:`,
+          ['SINV-1002', 'SINV-1003', 'SINV-1006'],
+          [words('en')['gstF5.invoiceNowData.correction.note']],
+        ],
+        [`${B}:`, ['SINV-1004'], []],
+      ],
+      'the credit note second of three: the row has the accountant’s line; the row without one has none'
+    );
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (the lead): a customer row with two credit notes asks the accountant about these notes; a row with one, about this note; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted(), {
+        isReturn: true,
+      }),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const seen: string[][][] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      seen.push(
+        of(group(p, 'customer').block, 'invoice-now-row').map((r) =>
+          of(r, 'invoice-now-note').map(flat)
+        )
+      );
+    } finally {
+      p.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => [
+      [words(lang)['gstF5.invoiceNowData.customer.notes']],
+      [words(lang)['gstF5.invoiceNowData.correction.note']],
+    ]),
+    'two credit notes on a row: these notes; one: this note'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => words(lang)['gstF5.invoiceNowData.customer.notes']),
+    [
+      'Ask your accountant how to correct these notes.',
+      'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
+      'Zapytaj księgowego, jak skorygować te dokumenty korygujące.',
+    ],
+    'the words as given'
+  );
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each document and its mark are one unbreakable piece, the comma outside, so a line breaks only after a comma; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 3, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted()),
+    ],
+    documentsListed: 3,
+    documentsToList: 3,
+  };
+  const seen: Any[] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      const row = of(group(p, 'customer').block, 'invoice-now-row')[0];
+      const items = of(row, 'invoice-now-item');
+      seen.push([
+        items.map((n) => [
+          n.tag,
+          classes(n).includes('whitespace-nowrap'),
+          of(n, 'invoice-now-document').map(flat),
+          of(n, 'invoice-now-type').length,
+          flat(n),
+        ]),
+        flat(items[0]?.parent),
+      ]);
+    } finally {
+      p.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang)['docType.SalesInvoice.return'];
+      const mark = `SINV-1006 (${
+        w.charAt(0).toLocaleLowerCase(lang) + w.slice(1)
+      })`;
+      return [
+        [
+          ['span', true, ['SINV-1002'], 0, 'SINV-1002'],
+          ['span', true, ['SINV-1006'], 1, mark],
+          ['span', true, ['SINV-1014'], 0, 'SINV-1014'],
+        ],
+        `${A}: SINV-1002, ${mark}, SINV-1014`,
+      ];
+    }),
+    'each document in a nowrap span with its mark, no comma inside; the commas between the spans'
+  );
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-2): “Check the customer”’s button names its customers, both ways; its title still counts the documents; another group’s button as before; en, vi and pl', async (t) => {
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  // Twelve sales from eleven customers, and eleven purchases to correct.
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 23, uncoded: 0 },
+    documents: [
+      ...Array.from({ length: 12 }, (_, i) =>
+        inDoc(
+          'SalesInvoice',
+          `SINV-${2000 + i}`,
+          `2026-02-${String(1 + i).padStart(2, '0')}`,
+          `Sample Retail Buyer ${100 + (i % 11)}`,
+          posted()
+        )
+      ),
+      ...Array.from({ length: 11 }, (_, i) =>
+        inDoc(
+          'PurchaseInvoice',
+          `PINV-${3000 + i}`,
+          '2026-03-02',
+          'Harbour Supplies (sample)',
+          [inLack('SUPPLIER_NO_GST_NUMBER')]
+        )
+      ),
+    ],
+    documentsListed: 23,
+    documentsToList: 23,
+  };
+  const seen: Any[] = [];
+  forgetKept();
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      const button = (g: string) =>
+        of(group(p, g).block, 'invoice-now-show-all')[0] ?? null;
+      const shut = [
+        group(p, 'customer').title,
+        flat(button('customer')),
+        flat(button('details')),
+      ];
+      await (button('customer')!.props.onClick as () => unknown)();
+      await (button('details')!.props.onClick as () => unknown)();
+      await settle();
+      seen.push([
+        ...shut,
+        flat(button('customer')),
+        flat(button('details')),
+        group(p, 'customer').rows.length,
+      ]);
+    } finally {
+      p.unmount();
+      forgetKept();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      const D = 'gstF5.invoiceNowData';
+      return [
+        fill(w[`${D}.customer.title`], { count: 12 }),
+        fill(w[`${D}.customer.showAll`], { count: 11 }),
+        fill(w[`${D}.showAll`], { count: 11 }),
+        fill(w[`${D}.customer.showFirst`], { count: 10 }),
+        fill(w[`${D}.showFirst`], { count: 10 }),
+        11,
+      ];
+    }),
+    'the customer group’s button: all eleven customers, then the first ten customers; the other group’s as before'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => [
+      words(lang)['gstF5.invoiceNowData.customer.showAll'],
+      words(lang)['gstF5.invoiceNowData.customer.showFirst'],
+    ]),
+    [
+      ['Show all {count} customers', 'Show the first {count} customers only'],
+      ['Hiện tất cả {count} khách hàng', 'Chỉ hiện {count} khách hàng đầu'],
+      [
+        'Pokaż wszystkich klientów ({count})',
+        'Pokaż tylko pierwszych {count} klientów',
+      ],
+    ],
+    'the words as given'
   );
   t.end();
 });

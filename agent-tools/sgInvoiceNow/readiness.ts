@@ -38,9 +38,11 @@
  * - The party (the customer on a sale, the supplier on a purchase): its
  *   name, address line, postal code and country [9.2, 9.7]; on a purchase,
  *   the supplier's GST registration number (the seller's is mandatory).
- *   Not for a till sale or a sale that would print as a simplified tax
- *   invoice (S$1,000 or less): IRAS doesn't ask for the customer's details
- *   there [9.7, footnote 11]. The caller says which applies.
+ *   Not for a till sale: IRAS doesn't ask for the customer's details on a
+ *   point-of-sale sale [9.7, footnote 11]. The caller says when it
+ *   applies. Sweep-3a2: no longer for a sale that would print as a
+ *   simplified tax invoice, which is exempt only where one is issued
+ *   [9.7, footnote 11].
  * - Each line: a GST code of its side, an item name, and on an invoice (not
  *   a return) no negative price or quantity.
  * - A document in a currency other than SGD needs its exchange rate, for
@@ -126,7 +128,7 @@ export const INVOICENOW_OUT_REASONS: readonly {
   },
   {
     reason: 'IMPORT_PERMIT',
-    text: 'ME: imports under the Major Exporter Scheme or another approved scheme are counted as import permits, which IRAS excludes [S15 7.3]. This is provisional until the accountant confirms it (question Q-IN-A3); if not, they will be in scope.',
+    text: 'ME: imports under the Major Exporter Scheme or another approved scheme are counted as import permits, which IRAS excludes [S15 7.3]. This is provisional until the accountant confirms it; if not, they will be in scope.',
   },
 ];
 
@@ -227,7 +229,7 @@ export interface InvoiceNowLine {
 }
 
 /** Why the customer's details aren't needed on a sale [S15 9.7 fn 11]. */
-export type InvoiceNowCustomerException = 'till' | 'simplified';
+export type InvoiceNowCustomerException = 'till';
 
 export interface InvoiceNowDocument {
   side: SgGstSide;
@@ -421,7 +423,7 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
   const sales = doc.side === 'sales';
   const out = invoiceNowCompanyLacks(doc.company, doc);
 
-  // The party: not for a till sale or a simplified tax invoice [9.7 fn 11].
+  // The party: not for a till sale [9.7 fn 11].
   const role = sales ? 'customer' : 'supplier';
   const party = doc.party;
   if (!(sales && doc.customerException)) {

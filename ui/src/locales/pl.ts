@@ -1555,7 +1555,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR, ME, TXCA lub TXRC-TS. Nic nie zapisano.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
+      '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj, jeśli firma jest zarejestrowana, albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
     'sgGst.refuse.notRegistered': '{code} nalicza GST, a ta firma nie ma numeru rejestracji GST w Ustawieniach. Zostaw wiersz bez kodu GST albo dodaj numer w Ustawieniach, jeśli firma jest zarejestrowana. Nic nie zapisano.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
@@ -1826,6 +1826,8 @@ export default language({
     'gstF5.uncoded.draft': 'Szkic',
     'gstF5.uncoded.posted': 'Zaksięgowana',
     'gstF5.uncoded.otherTemplate': 'Jego szablon podatkowy, {tax}, nie jest kodem IRAS.',
+    'gstF5.uncoded.namedAsCode':
+      'Jego szablon podatkowy, {tax}, ma nazwę kodu IRAS, ale nie jest ustawiony jak ten kod.',
     'gstF5.uncoded.draftWay': 'Szkic nie wchodzi do deklaracji, dopóki nie zostanie zaksięgowany: nadaj wierszowi kod GST przed zaksięgowaniem.',
     'gstF5.uncoded.draftFact': 'Szkic nie wchodzi do deklaracji, dopóki nie zostanie zaksięgowany z kodem GST.',
     'gstF5.uncoded.leftOutSale': 'Jest pominięty w polach od 1 do 4 (pole 13 nadal liczy go jako przychód).',
@@ -1926,6 +1928,12 @@ export default language({
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
+    'gstF5.invoiceNowData.customer.notes':
+      'Zapytaj księgowego, jak skorygować te dokumenty korygujące.',
+    'gstF5.invoiceNowData.customer.showAll':
+      'Pokaż wszystkich klientów ({count})',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Pokaż tylko pierwszych {count} klientów',
     'gstF5.invoiceNowData.customer.way':
       'Jeśli klient jest firmą, skoryguj każdą z nich jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.customer.wayViewer':

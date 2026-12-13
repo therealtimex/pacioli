@@ -21,7 +21,16 @@
  * Issue 120, InvoiceNow slice 1 (its screen): the view's `invoiceNow`, the
  * readiness for the same period, goes to the sheet with the return.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, t, tn } from '../lib/session';
 import { dateRange, today } from '../lib/format';
@@ -37,10 +46,13 @@ import {
   fiscalMonths,
   fiscalQuarters,
   fiscalStartOf,
+  GST_F5_KEPT_OPEN,
   gstF5Csv,
   gstF5FileName,
+  gstF5Kept,
   gstF5PeriodOf,
   gstF5RefusalKey,
+  INVOICENOW_GROUPS,
   lastEndedQuarter,
   monthLabel,
   periodKey,
@@ -184,7 +196,68 @@ function print() {
 }
 onBeforeUnmount(donePrinting);
 
-onMounted(() => void view.load());
+/*
+ * Issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same
+ * period goes back to the place once the view has loaded, with the groups
+ * "Show all" opened still open (gstF5Kept), as the approvals list does
+ * (window.history.state.forward tells Back from a fresh visit). A fresh
+ * visit, or another period, starts at the top with them closed. Focus is
+ * the app's: the heading, taken without scrolling (lib/focusHeading), as
+ * on the approvals list's Back.
+ */
+const kept = gstF5Kept;
+const open = reactive(kept.open);
+provide(GST_F5_KEPT_OPEN, open);
+const closeGroups = () => {
+  for (const g of INVOICENOW_GROUPS) open[g] = false;
+};
+/** The period shown, kept while the page is: at unmount the route is the next page's. */
+const pagePath = route.path;
+let shownKey = periodKey(period.value);
+watch(period, (p) => {
+  if (route.path !== pagePath) return;
+  shownKey = periodKey(p);
+  closeGroups();
+});
+/**
+ * The page has gone (the delta verifier's S4-D): a load that ends after it
+ * neither scrolls nor listens.
+ */
+let gone = false;
+function onScroll() {
+  if (typeof window !== 'undefined') kept.y = window.scrollY ?? 0;
+}
+onMounted(async () => {
+  const back =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window.history?.state as { forward?: unknown } | null | undefined)
+        ?.forward
+    );
+  const same = back && kept.key === shownKey;
+  const y = same ? kept.y : 0;
+  if (!same) closeGroups();
+  kept.key = shownKey;
+  kept.y = 0;
+  await view.load();
+  if (gone) return;
+  if (y) {
+    await nextTick();
+    if (typeof window !== 'undefined') window.scrollTo?.(0, y);
+    kept.y = y;
+  }
+  if (typeof window !== 'undefined')
+    window.addEventListener?.('scroll', onScroll, { passive: true });
+});
+onBeforeUnmount(() => {
+  // Issue 120 sweep-3a2 (Product/UX S4-1): the place is the scroll
+  // listener's last. By now the address is the next page's and the layout
+  // may have changed (the browser clamping scrollY), so it isn't re-read.
+  gone = true;
+  kept.key = shownKey;
+  if (typeof window !== 'undefined')
+    window.removeEventListener?.('scroll', onScroll);
+});
 watch(period, () => void view.load());
 </script>
 
