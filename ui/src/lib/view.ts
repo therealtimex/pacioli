@@ -363,6 +363,12 @@ export interface Approval {
    * (lib/vatSide.ts): approving is refused; the status stays as it was.
    */
   vatWrongSide?: VatWrongSideMark;
+  /**
+   * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to
+   * S$10,000 or less excluding GST (SGD), for the review's attention;
+   * display only (not hashed or signed).
+   */
+  customerAccountingNotOverThreshold?: { value: string };
   /** core2 r169 (#90 P5): a release's page: what it does, read live. */
   restrictionRelease?: RestrictionReleaseFacts;
   /** issue 104 P2 (core2 r178): a transfer between an association's funds. */
@@ -1311,6 +1317,9 @@ export function documentView(
     // is approved).
     field('field.memberTransaction', c.memberTransaction);
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
+    // task rsn: a note's reason, as signed (in the content only when set;
+    // a note stored before it was asked for has none).
+    if (c.isReturn) field('field.returnReason', c.returnReason);
     // #52 (India): an export, and (the document view only, not signed
     // content) its shipping bill: number|date|port, or none recorded yet.
     if (c.gstExport) {

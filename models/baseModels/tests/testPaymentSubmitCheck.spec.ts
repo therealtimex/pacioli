@@ -10,7 +10,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import test, { Test } from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { setupVietnam } from 'tests/vietnam';
 import { parseCalendarDate } from 'utils/dates';
 
@@ -262,6 +262,7 @@ test('a refund against a return: the second refund is refused', async (t) => {
       skipDocumentCache: true,
     })) as Invoice
   ).getReturnDoc()) as Invoice;
+  withReturnReason(ret);
   await ret.runFormulas();
   await ret.sync();
   await ret.submit();

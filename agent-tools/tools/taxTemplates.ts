@@ -29,6 +29,14 @@
  * boxes, are read from the name. Only the pack's own template is kept, so a
  * Singapore company that has none (made before SG4, or on another chart)
  * may make the codes itself. Elsewhere a template may well be called TX.
+ *
+ * #120 SG9a: SRLVG, SRCA-S and ME are reserved the same way. SG4 makes
+ * templates only at setup, so a Singapore company made before SG9a lacks
+ * them, and the agent adds each with create_tax_template. Under those three
+ * names only the pack's own is made, or kept by update_tax_template: the
+ * code as spelled, one row on its side's GST account at its rate, with no
+ * payment account (`sg9aShapeRefusal`). SG4's ten keep verifier S2-1's rule
+ * above: a name the company lacks is open to the owner's own.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -37,6 +45,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
 import {
+  SG9A_CODES,
   SG_GST_INPUT_ACCOUNT,
   SG_GST_OUTPUT_ACCOUNT,
   SgGstCode,
@@ -515,6 +524,49 @@ async function sgPackTemplateNamed(fyo: Fyo, name: string) {
   return sgPackTemplate(fyo, code, details) ? code : null;
 }
 
+/**
+ * #120 SG9a (brief point 3): in a Singapore company, a template named
+ * SRLVG, SRCA-S or ME is made, or changed, only as the pack makes it: the
+ * code as spelled, one row on its side's GST account at its rate, no
+ * payment account. The side check and the F5 read the code from the name,
+ * so any other shape under it is refused; a new template in another case
+ * ("srlvg") too, as SG4's reserved names are compared. A template stored
+ * in another case before SG9a isn't read as the code, and is changed like
+ * any other. Null when the rows are the pack's, or the name isn't one of
+ * the three.
+ */
+function sg9aShapeRefusal(
+  fyo: Fyo,
+  name: string,
+  rows: RowResolved[],
+  field: string,
+  done: 'saved' | 'changed'
+) {
+  const code = (
+    done === 'saved' ? name.trim().toUpperCase() : name
+  ) as SgGstCode;
+  if (!isSingaporeCompany(fyo) || !SG9A_CODES.includes(code)) return null;
+  const asStored: TaxRowOut[] = rows.map((r) => ({
+    account: r.account,
+    accountNumber: null,
+    paymentAccount: r.payment_account,
+    rate: r.rate,
+  }));
+  if (name === code && sgPackTemplate(fyo, code, asStored)) return null;
+  const account =
+    sgGstCodeSide(code) === 'sales'
+      ? SG_GST_OUTPUT_ACCOUNT
+      : SG_GST_INPUT_ACCOUNT;
+  return fieldError(
+    field,
+    `${code} is one of the Singapore GST codes. Pacioli reads which side, and which GST return box, a line goes to from that name, so a template called ${code} is kept as setup makes it: named ${code}, with one row on ${account} at ${sgGstCodeRate(
+      code
+    )}% and no payment account. Give it that row, or give yours another name. Nothing was ${done}.`,
+    'VALIDATION_ERROR',
+    { taxCode: 'RESERVED_NAME' }
+  );
+}
+
 /** The code as the pack spells it. */
 function sgReservedName(code: string, field: string) {
   return fieldError(
@@ -566,7 +618,7 @@ export const createTaxTemplateTool: WriteTool = {
   name: 'create_tax_template',
   kind: 'write',
   description:
-    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a Singapore GST code whose template the company has as setup makes it (RESERVED_NAME), a rate over 100, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
+    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a Singapore GST code whose template the company has as setup makes it (RESERVED_NAME), in a Singapore company a template named SRLVG, SRCA-S or ME (any case) that is not as setup makes it (RESERVED_NAME), a rate over 100, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Singapore (#120 SG9a): a company made before SG9a lacks the GST codes SRLVG (imported low-value goods, 9%), SRCA-S (customer accounting, the supplier\'s side, no GST) and ME (imports with GST suspended, 0%); add each here as setup makes it, named by the code with one row and no payment account: SRLVG on GST-Output at 9, SRCA-S on GST-Output at 0, ME on GST-Input at 0. Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -604,6 +656,8 @@ export const createTaxTemplateTool: WriteTool = {
       );
     }
     const rows = await resolveRows(fyo, input.details);
+    const shape = sg9aShapeRefusal(fyo, name, rows, 'name', 'saved');
+    if (shape) throw shape;
 
     const auditRecord = await withDbTransaction(fyo, async () => {
       const doc = fyo.doc.getNewDoc(TAX, {
@@ -654,7 +708,7 @@ export const updateTaxTemplateTool: WriteTool = {
   name: 'update_tax_template',
   kind: 'write',
   description:
-    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates, and a Singapore company\'s GST code templates as setup makes them, are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
+    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates, and a Singapore company\'s GST code templates as setup makes them, are not changed here; in a Singapore company a template named SRLVG, SRCA-S or ME takes only setup\'s row (RESERVED_NAME). The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -681,6 +735,8 @@ export const updateTaxTemplateTool: WriteTool = {
       );
     }
     const rows = await resolveRows(fyo, input.details);
+    const shape = sg9aShapeRefusal(fyo, name, rows, 'template', 'changed');
+    if (shape) throw shape;
     const change = rowChange(fyo, before.details, rows);
     if (change === 'same') {
       return {

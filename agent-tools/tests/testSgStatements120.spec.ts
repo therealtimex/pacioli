@@ -16,6 +16,11 @@
  * - No other chart changes, except that the UAE chart's Share Capital is
  *   now Capital (it was Other equity): it is the one name the charts share.
  *
+ * - #120 SG3a: a new company's chart spells CUP Receivable, Bank Overdraft
+ *   Account and Temporary Accounts right. A file set up before keeps the
+ *   old spellings, and its overdraft is still placed: the cash flow goes by
+ *   the group (Loans-Current), not the account's own name.
+ *
  * All names and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -143,7 +148,7 @@ test('every balance-sheet account is placed', async (t) => {
     ['Shareholder Funds', ['financing/ownerContributions', 'capital/contributions']],
     ['Secured Loans', ['financing/borrowings', null]],
     ['Amount Owing to Directors', ['financing/borrowings', null]],
-    ['Bank Overdaft Account', ['financing/borrowings', null]],
+    ['Bank Overdraft Account', ['financing/borrowings', null]],
     ['Loans-Non Current', ['financing/borrowings', null]],
     ['Shares-Quoted', ['investing/investments', null]],
     ['Goodwill', ['investing/investments', null]],
@@ -170,7 +175,7 @@ test('a year of entries: nothing unclassified, the cash flow reconciles', async 
   await entry('2026-01-10', [
     ['Petty Cash', 5300, 0],
     ['Secured Loans', 0, 5000],
-    ['Bank Overdaft Account', 0, 300],
+    ['Bank Overdraft Account', 0, 300],
   ]);
   await entry('2026-02-01', [
     ['Shares-Quoted', 2000, 0],
@@ -214,7 +219,7 @@ test('a year of entries: nothing unclassified, the cash flow reconciles', async 
   for (const [account, line] of [
     ['Share Capital', 'financing/ownerContributions'],
     ['Secured Loans', 'financing/borrowings'],
-    ['Bank Overdaft Account', 'financing/borrowings'],
+    ['Bank Overdraft Account', 'financing/borrowings'],
     ['Proposed Dividends', 'financing/distributions'],
     ['Shares-Quoted', 'investing/investments'],
     ['Goodwill', 'investing/investments'],
@@ -246,6 +251,49 @@ test('a year of entries: nothing unclassified, the cash flow reconciles', async 
     [row('Proposed Dividends')?.component, row('Proposed Dividends')?.movement],
     ['retainedEarnings', 'distributions'],
     'Proposed Dividends are distributions from retained earnings'
+  );
+  t.end();
+});
+
+test('SG3a: a new company gets the chart\'s names spelled right; an older file\'s misspelt overdraft is still placed', async (t) => {
+  const names = new Set(
+    (
+      (await fyo.db.getAll('Account', { fields: ['name'] })) as {
+        name: string;
+      }[]
+    ).map((a) => a.name)
+  );
+  for (const name of [
+    'CUP Receivable',
+    'Bank Overdraft Account',
+    'Temporary Accounts',
+  ]) {
+    t.ok(names.has(name), `${name} is in a new company's chart`);
+  }
+  for (const name of [
+    'CUP Receivale',
+    'Bank Overdaft Account',
+    'Temporary Accunts',
+  ]) {
+    t.notOk(names.has(name), `${name} (the old spelling) is not`);
+  }
+
+  // A company set up before SG3a keeps the old spelling, under the same
+  // group.
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Bank Overdaft Account',
+      parentAccount: 'Loans-Current',
+      rootType: 'Liability',
+      isGroup: false,
+    })
+    .sync();
+  const c = await loadClassification(fyo);
+  const old = c.accounts.get('Bank Overdaft Account');
+  t.equal(
+    old?.cashFlow ? `${old.cashFlow.section}/${old.cashFlow.line}` : null,
+    'financing/borrowings',
+    'the old spelling, under Loans-Current, is still financing/borrowings'
   );
   t.end();
 });

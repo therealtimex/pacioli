@@ -31,6 +31,7 @@ import { isStoredSubmitted } from './addressSnapshot';
 
 interface InvoiceLike extends Doc {
   getPostedLineAmounts(): { lines: Money[]; discount: Money };
+  loadTaxBase(): Promise<unknown>;
 }
 
 export async function discountAccountFormula(
@@ -39,6 +40,11 @@ export async function discountAccountFormula(
   if (await isStoredSubmitted(doc)) {
     return undefined;
   }
+  // #122: the posted discount reads the tax base (Vietnam nets an invoice
+  // discount's shares into the lines), so load it first: else the account
+  // follows whichever state an earlier formula left, and an approved draft
+  // went stale at submit with nothing edited.
+  await doc.loadTaxBase();
   if (doc.getPostedLineAmounts().discount.isZero()) {
     return null;
   }

@@ -6,7 +6,7 @@
  * stored. One page draws one session, so a state that signs in someone
  * other than its entry's default is `alone` (drawn on its own).
  */
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import type { VNodeChild } from 'vue';
 import { session } from '../src/lib/session';
@@ -146,6 +146,76 @@ export function clicked(
           ?.click();
       },
       render: () => h('div', null, [render()]),
+    })
+  );
+}
+
+/**
+ * G3 S10c: the state after each step in turn, the page redrawn between
+ * them: a selector is clicked (a quick reason, then Approve, then
+ * Confirm); a [selector, text] pair types the text into that field. A
+ * selector not found inside the state is looked for in the whole page (a
+ * dialog drawn at its end). A select takes its value the same way.
+ */
+export function steps(
+  selectors: (string | [string, string])[],
+  render: () => VNodeChild
+): VNodeChild {
+  return h(
+    defineComponent({
+      async mounted() {
+        const root = (this.$el as Element | null)?.parentElement;
+        const find = (s: string) =>
+          root?.querySelector<HTMLElement>(s) ??
+          document.querySelector<HTMLElement>(s);
+        for (const s of selectors) {
+          await nextTick();
+          await new Promise((r) => setTimeout(r, 0));
+          if (typeof s === 'string') {
+            find(s)?.click();
+            continue;
+          }
+          const field = find(s[0]) as HTMLInputElement | null;
+          if (!field) continue;
+          field.value = s[1];
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      },
+      render: () => h('div', null, [render()]),
+    })
+  );
+}
+
+/**
+ * G3 S10c: a settings form that only tells its page it saved (the page
+ * reloads): the gallery says so under it, as a status line.
+ */
+export function savedLine(
+  draw: (onSaved: () => void) => VNodeChild
+): VNodeChild {
+  return h(
+    defineComponent({
+      setup() {
+        const done = ref(false);
+        return () =>
+          h('div', { class: 'space-y-2' }, [
+            draw(() => {
+              done.value = true;
+            }),
+            done.value
+              ? h(
+                  'p',
+                  {
+                    class: 'text-sm',
+                    role: 'status',
+                    'data-test': 'gallery-saved',
+                  },
+                  'Saved. Here the page reloads its settings.'
+                )
+              : null,
+          ]);
+      },
     })
   );
 }

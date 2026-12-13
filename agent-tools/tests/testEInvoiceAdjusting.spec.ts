@@ -164,6 +164,7 @@ async function invoice(date: string): Promise<string> {
  */
 async function creditNote(of: string, date: string): Promise<string> {
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',
@@ -194,6 +195,7 @@ const row = async (name: string) =>
  */
 async function signedCreditNote(of: string, date: string): Promise<string> {
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',

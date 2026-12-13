@@ -11,7 +11,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-06-15');
@@ -52,7 +52,7 @@ async function draft(schemaName: Kind, extra: Record<string, unknown>) {
 }
 
 async function credit(inv: Invoice, quantity?: number) {
-  const note = (await inv.getReturnDoc())!;
+  const note = (withReturnReason(await inv.getReturnDoc()))!;
   if (quantity !== undefined) {
     await note.items![0].set('quantity', -quantity);
   }
@@ -142,10 +142,11 @@ test('a partial credit note (invoice 10%) leaves the rest of the grand total', a
   // two units: discount 33, not 11): reported to lead apart from #54 item 2.
   const inv = await draft(SI, { discountPercent: 10 });
   await inv.submit();
-  t.equal(inv.grandTotal!.float, 200, 'grand 200');
+  // #122: tax on the discounted 180, so 180 + 18 (was 180 + 20 = 200).
+  t.equal(inv.grandTotal!.float, 198, 'grand 198');
   const note = await credit(inv, 1);
-  t.equal(note.grandTotal!.float, -100, 'the note: one of two, -100');
-  t.equal(await stored(SI, inv.name!), 100, 'outstanding 200 - 100 = 100');
+  t.equal(note.grandTotal!.float, -99, 'the note: one of two, -(90 + 9)');
+  t.equal(await stored(SI, inv.name!), 99, 'outstanding 198 - 99 = 99');
 });
 
 test('cleanup', async () => {

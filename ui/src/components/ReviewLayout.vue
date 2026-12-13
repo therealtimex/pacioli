@@ -4,11 +4,20 @@
  * approval. The review (summary, documents, what posts, Verification) in the
  * main column; the decision in a side panel, sticky from 1024 px up and last
  * below that (it comes after the review in the page's order).
+ *
+ * G3 S9 (the Document template; the acked direction prototype v2):
+ * `fit="content"` puts the side panel beside the review only when the
+ * page's content box (the shell's `content` container) is 960 px or wider,
+ * not the window: at 1024 px with the sidebar open the review keeps its
+ * width and the panel goes after it. Unsaid, as before (the window).
  */
+withDefaults(defineProps<{ fit?: 'viewport' | 'content' }>(), {
+  fit: 'viewport',
+});
 </script>
 
 <template>
-  <div class="review-layout" data-test="review-layout">
+  <div class="review-layout" :data-fit="fit" data-test="review-layout">
     <div class="review-main min-w-0 space-y-4" data-test="review-main">
       <slot />
     </div>
@@ -25,11 +34,23 @@
   grid-template-columns: minmax(0, 1fr);
 }
 @media (min-width: 1024px) {
-  .review-layout {
+  .review-layout:not([data-fit='content']) {
     grid-template-columns: minmax(0, 1fr) 22rem;
     align-items: start;
   }
-  .review-aside {
+  .review-layout:not([data-fit='content']) .review-aside {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+}
+@container content (min-width: 960px) {
+  .review-layout[data-fit='content'] {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: start;
+  }
+  .review-layout[data-fit='content'] .review-aside {
     position: sticky;
     top: 1rem;
     max-height: calc(100vh - 2rem);

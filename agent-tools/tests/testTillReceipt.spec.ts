@@ -185,7 +185,10 @@ test('a US till sale: en, USD, no VAT line', async (t) => {
   t.ok(out.texts.includes('Receipt'), 'titled a receipt');
   t.ok(out.texts.includes('No. SINV-2001'));
   t.ok(out.texts.includes('session TS-0003, Front counter'));
-  t.ok(out.texts.includes('3 Unit × 12.50'), 'US grouping and cents');
+  t.ok(
+    out.texts.includes('3 pcs × 12.50'),
+    'US grouping and cents; the default unit in words (#120 SG6b-1)'
+  );
   t.ok(out.texts.includes('1,250.00'), 'thousands grouped');
   t.ok(out.texts.includes('-3.75'), 'the line discount');
   t.ok(out.texts.includes('-128.38'), 'the discount total');

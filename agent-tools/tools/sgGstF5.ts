@@ -32,10 +32,16 @@
  *   invoice's rounding residue against what it posted there goes to its
  *   largest part, as there too, so an invoice's parts add up to its
  *   posting.
- * - Box 1 SR; Box 2 ZR; Box 3 ES33 and ESN33; Box 4 = 1 + 2 + 3.
- * - Box 5 TX and ZP (the page, read by the verifier): standard-rated
- *   purchases on which GST is claimed, and zero-rated purchases, excluding
- *   GST, less credit notes received. EP, OP and NR are not in it.
+ * - Box 1 SR, SRCA-S and SRLVG; Box 2 ZR; Box 3 ES33 and ESN33; Box 4 =
+ *   1 + 2 + 3.
+ * - Box 5 TX, ZP and ME (the page, read by the verifier, for TX and ZP):
+ *   standard-rated purchases on which GST is claimed, and zero-rated
+ *   purchases, excluding GST, less credit notes received. EP, OP and NR
+ *   are not in it.
+ * - Box 9 ME: the value of goods imported with GST suspended.
+ * - Box 17 `answer` "yes" when a posted SRLVG line falls in the period,
+ *   else "no"; with yes, the SRLVG lines' net value in whole dollars
+ *   (toEnter) and to the cent (exact) [S29 6.17.1].
  * - Box 6 output tax: GST-Output's movement in the period (credit − debit).
  *   Box 7 input tax: GST-Input's (debit − credit). Box 8 = 6 − 7.
  *   Entries that only settle GST are left out of both and listed in
@@ -53,7 +59,7 @@
  * Whole dollars: "For all other boxes, omit the cents and report
  * whole-dollar amounts" (the page, quoted by the verifier):
  * - Boxes 6, 7 and 8 to the cent.
- * - Boxes 1 to 5 and 13 in whole dollars, the cents dropped (toward zero:
+ * - Boxes 1 to 5, 9 and 13 in whole dollars, the cents dropped (toward zero:
  *   300.50 is 300, −100.75 is −100), each with its exact amount to the cent
  *   beside it (`exact`).
  * - Box 4 is the sum of Boxes 1 to 3 as entered, each already without its
@@ -61,27 +67,58 @@
  *
  * Discounts: IRAS counts a supply at its discounted price ("at net
  * discounted price if discount is given"; Boxes 1 and 6 deduct "Discounts
- * and rebates"). A line discount before tax is already off the line's
- * base. But the core computes GST before an invoice-level discount, and on
- * the undiscounted line when the discount is after tax (models/, not
- * changed here). So such an invoice's boxes include the undiscounted
- * amount: each is named in `issues` (INVOICE_DISCOUNT_GST: document, date,
- * party, the discount), for the accountant to adjust. The boxes aren't
- * adjusted.
+ * and rebates"). Since #122 the core takes every discount, before or after
+ * tax, off the lines' GST base, so the boxes are at the discounted price.
+ * An invoice posted before #122 (read back from its stored rows,
+ * Invoice.storedTaxBaseWay) had GST on the undiscounted amount: it is named
+ * in `issues` (INVOICE_DISCOUNT_GST: document, date, party, the discount),
+ * for the accountant to adjust. Redeemed points stay a way of paying in
+ * Singapore until plan-120 Q10 is answered (lead's L-1, amended): GST is on
+ * the full lines, so every sale redeeming points is named
+ * (INVOICE_LOYALTY_GST: the points and their value as posted). The boxes
+ * aren't adjusted.
  *
- * Loyalty points (the lead, 12-12): a sale that redeems them is charged GST
- * on its full lines. If a business's own points, redeemed on its own
- * supplies, count as a discount, IRAS would want GST on the price after
- * the points; that reading isn't confirmed. Each such sale is named in
- * `issues` (INVOICE_LOYALTY_GST: document, date, party, the points and
- * their value as posted), for the accountant to confirm and adjust Boxes 1
- * and 6 if so. Nothing is adjusted or refused.
+ * The tie: Box 6 is checked against the GST on SR and SRLVG lines, and
+ * Box 7 against the GST on TX lines, as the invoices computed it. Every
+ * document whose movement on the account isn't that GST is named, never
+ * hidden: a journal entry posting GST-Output that isn't a settlement, or a
+ * line with another template on the account. The tie's `code` stays SR on
+ * GST-Output (the page's label); `codes` lists every code it counts.
  *
- * The tie: Box 6 is checked against the GST on SR lines, and Box 7 against
- * the GST on TX lines, as the invoices computed it. Every document whose
- * movement on the account isn't its SR (TX) GST is named, never hidden: a
- * journal entry posting GST-Output that isn't a settlement, or a line with
- * another template on the account.
+ * #120 SG9a: three more codes (regional/sg.ts). Their boxes are those of
+ * IRAS's Guide on Recommended Digital Products/Features for ASR+ (4th ed.,
+ * 30 Jan 2026, Appendix 2):
+ * - SRLVG: Box 1 its value, Box 6 its GST (posted to GST-Output, so in the
+ *   account's movement and in the tie with SR's), Box 17 "yes". A
+ *   GST-registered local supplier charges GST "on his direct sales of LVG
+ *   to customers who are not GST-registered in Singapore" (GST: Taxing
+ *   imported low-value goods by way of the overseas vendor registration
+ *   regime, 5th ed., 30 Jan 2026, 5.5.3). IRAS's "How do I prepare my GST
+ *   return?" (11th ed., 30 Jan 2026, 6.17.1) also asks for the value in
+ *   Box 17: "indicate 'Yes' and include the value of the low-value goods
+ *   subject to GST in Box 17". The row's `answer` is yes or no; with yes,
+ *   its toEnter is the SRLVG lines' net value in whole dollars and its
+ *   exact that value to the cent (part 2; Product/UX S4-1 on the F5 page:
+ *   yes whenever the period has an SRLVG line, even when the value nets to
+ *   zero or below, as a period with only a credit note does).
+ * - SRCA-S: Box 1 only. The supplier "must not report output tax under Box
+ *   6" (S3 p.12; GST: Customer Accounting for Prescribed Goods, 10th ed.,
+ *   30 Jan 2026, 6.5 and 6.6). Two warnings, never refusals, in `issues`,
+ *   for a posted sale (a credit note is tested for neither: the threshold
+ *   is tested on the invoice, when the supply is made, 9.3.1):
+ *   SRCA_S_CUSTOMER_NOT_REGISTERED, its customer has no GST registration
+ *   number (the party's Tax ID, as it stands), since a sale to "a
+ *   non-GST-registered customer ... will continue to be standard-rated"
+ *   (4.2); SRCA_S_NOT_OVER_THRESHOLD, its SRCA-S lines come to S$10,000 or
+ *   less before GST, since customer accounting applies when the
+ *   GST-exclusive value "exceeds $10,000" (3.2.1), unless the supplier and
+ *   customer agree in writing to apply it regardless (9.3.3). An invoice
+ *   that would raise both raises only SRCA_S_CUSTOMER_NOT_REGISTERED
+ *   (Product/UX S4-3 on the F5 page): without a GST-registered customer the
+ *   threshold doesn't arise.
+ * - ME: Box 5 and Box 9 its value, nothing in Box 7: "As there is no import
+ *   GST payable, there is no input tax credit to be made in Box 7" (GST:
+ *   Major Exporter Scheme, 18th ed., 3 Aug 2026, Appendix B (a)).
  *
  * Refused:
  * - a company outside Singapore (GST_F5_NOT_SINGAPORE);
@@ -99,12 +136,14 @@
  *   SG4's invoice check reads it. The boxes are computed either way: the
  *   page decides what to show.
  * - `boxes`: all 21 rows in IRAS's order, each {box, label, toEnter, exact,
- *   fromBooks, source}. Boxes 9 to 12 and 14 to 21 aren't from the books
- *   (toEnter and exact null, the reason in source). Caller-stated answers
- *   for them are a later follow-up.
+ *   fromBooks, source}. Box 17 adds `answer`, "yes" or "no"; with no, its
+ *   toEnter and exact are null.
+ *   Boxes 10 to 12, 14 to 16 and 18 to 21 aren't from the books (toEnter
+ *   and exact null, the reason in source). Caller-stated answers for them
+ *   are a later follow-up.
  * - `box8Direction`: payable, claimable or nil.
- * - `tie`: per account, its books, its SR (TX) lines' GST, and each other
- *   document that differs, with a short label.
+ * - `tie`: per account, its books, its SR and SRLVG (TX) lines' GST, and
+ *   each other document that differs, with a short label.
  * - `uncodedLines`: each line with no GST code, or with a template that
  *   isn't this side's IRAS code, with its status. A posted invoice's are
  *   left out of Boxes 1 to 5. A draft dated in the period is listed too
@@ -126,8 +165,9 @@ import {
   isSingaporeCompany,
   SG_GST_INPUT_ACCOUNT,
   SG_GST_OUTPUT_ACCOUNT,
-  SG_PURCHASE_CODES,
-  SG_SUPPLY_CODES,
+  SG_GST_PURCHASE_CODES,
+  SG_GST_SALES_CODES,
+  sgGstCodesFor,
   sgGstCodeSide,
   SgGstSide,
 } from 'regional/sg';
@@ -141,10 +181,19 @@ import {
   ZERO,
 } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
 import { sgIdentifiers } from '../sgIdentifiers';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { vatPeriod } from './taxPeriod';
+
+/**
+ * #120 SG9a part 2: the interim InvoiceNow line (pacioli-sg
+ * invoicenow-interim-note.md, the lead's "doesn't send"), in the answer
+ * when a GST registration number is stored [IRAS S15 5.5].
+ */
+export const GST_F5_INVOICENOW =
+  "InvoiceNow: a company that registered for GST voluntarily on or after 1 April 2026 (a newly incorporated company: on or after 1 November 2025) must send its invoice data to IRAS through an InvoiceNow-Ready Solution from its registration date. Pacioli doesn't send invoice data, so tell the owner. Other GST-registered businesses join from 1 April 2028 or later, by size (IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5).";
 
 export const GST_F5_PREVIEW_NOTE =
   'Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return.';
@@ -157,6 +206,7 @@ export const GST_F5_SOURCE = {
   read: 'Read on IRAS\'s "Completing GST returns (F5/F8)" page itself (the verifier, SG7 second round): the whole-dollar rule ("For all other boxes, omit the cents and report whole-dollar amounts"), Box 4\'s label, Box 5 (TX and ZP), the discount rule, and the labels of Boxes 1 to 8 and 13. The labels of Boxes 9 to 12 and 14 to 17 are from an earlier summary of the page, to confirm. The IGDS boxes: 19 ("Deferred import GST payable") and 21 ("Total value of goods imported under this scheme") as IRAS\'s e-Tax guide "GST: Import GST Deferment Scheme" (11th ed., 30 Jan 2026, Appendix D) names them; 18 and 20 weren\'t read (the page covers 18 to 21 together, for businesses approved under IGDS only), labelled as the section\'s earlier boxes, to confirm.',
   codes:
     'IRAS tax codes with effect from 1 Jan 2024 and their F5 boxes: Guide on Recommended Digital Products/Features for ASR+, 4th ed., 30 Jan 2026, Appendices 1 and 2 (plan-120 S3, SG4).',
+  sg9a: 'SRLVG, SRCA-S and ME (SG9a): their boxes from the same Appendix 2; IRAS\'s e-Tax guides "GST: Taxing imported low-value goods by way of the overseas vendor registration regime" (5th ed., 30 Jan 2026), "GST: Customer Accounting for Prescribed Goods" (10th ed., 30 Jan 2026; the warnings, 3.2.1, 4.2 and 9.3.3) and "GST: Major Exporter Scheme" (18th ed., 3 Aug 2026).',
 };
 
 /**
@@ -189,26 +239,38 @@ export const GST_F5_LABELS: Record<number, string> = {
   21: 'Total value of goods imported under this scheme',
 };
 
-/** Each code's box, as plan-120 maps S3's codes; null: not reported. */
+/**
+ * Each code's value box, as plan-120 maps S3's codes; null: not reported.
+ * SG9a's: SRCA-S and SRLVG in Box 1, ME in Box 5 (and Box 9, below).
+ */
 export const GST_F5_CODE_BOX: Record<string, number | null> = {
   SR: 1,
   ZR: 2,
   ES33: 3,
   ESN33: 3,
   OS: null,
+  SRLVG: 1,
+  'SRCA-S': 1,
   TX: 5,
   ZP: 5,
   EP: null,
   OP: null,
   NR: null,
+  ME: 5,
 };
+
+/** The codes whose GST Box 6 (output tax) and Box 7 (input tax) tie to. */
+export const GST_F5_OUTPUT_TAX_CODES: readonly string[] = ['SR', 'SRLVG'];
+export const GST_F5_INPUT_TAX_CODES: readonly string[] = ['TX'];
+/** Box 9: imports with GST suspended (MES, A3PL or another approved scheme). */
+export const GST_F5_BOX_9_CODES: readonly string[] = ['ME'];
+/** Box 17: "yes" when one of these lines falls in the period. */
+export const GST_F5_BOX_17_CODES: readonly string[] = ['SRLVG'];
+/** Customer accounting applies above this GST-exclusive value [S23 3.2.1]. */
+export const SRCA_S_THRESHOLD = '10000.00';
 
 /** Why the books don't tell each box Pacioli doesn't fill (its row's source). */
 const NOT_FROM_BOOKS_WHY: [number[], string][] = [
-  [
-    [9],
-    'Imports under the MES, A3PL or another approved scheme: the books don’t mark them.',
-  ],
   [
     [10],
     'Tourist refunds (the Tourist Refund Scheme): the books don’t record them.',
@@ -226,8 +288,8 @@ const NOT_FROM_BOOKS_WHY: [number[], string][] = [
     'Reverse charge on imported services and low-value goods: no reverse-charge code is made.',
   ],
   [
-    [15, 16, 17],
-    'Electronic marketplaces, redeliverers and imported low-value goods: no code for them is made.',
+    [15, 16],
+    'Electronic marketplaces and redeliverers: no code for them is made.',
   ],
   [
     [18, 19, 20, 21],
@@ -400,8 +462,11 @@ export async function scanLines(
           gst = gst.add(taxItem.taxAmount);
       }
     } else {
-      base = (item.amount as Money | undefined) ?? fyo.pesa(0);
-      if (invoice.isReturn && base.isPositive()) base = base.neg();
+      // #122: less its share of the invoice's discounts, as a taxed line's.
+      base = invoice.lineTaxBase(
+        item as Parameters<Invoice['lineTaxBase']>[0],
+        invoice.taxBaseState.lines[i]
+      );
     }
     out.push({
       line: i + 1,
@@ -413,6 +478,36 @@ export async function scanLines(
     });
   }
   return out;
+}
+
+/**
+ * #120 SG9a part 2 (the approval page, display only): a Singapore sale's
+ * SRCA-S lines' value excluding GST, in SGD (at the invoice's exchange
+ * rate), when it comes to S$10,000 or less: SRCA_S_NOT_OVER_THRESHOLD's
+ * test [S23 3.2.1, 9.3.3], read on the draft an approval is about. Null for
+ * no SRCA-S line, a value over S$10,000, a credit note, another country or
+ * a company whose currency isn't SGD. describeApproval carries it beside
+ * the document; it is neither hashed nor signed.
+ */
+export async function customerAccountingNotOverThreshold(
+  doc: Doc
+): Promise<{ value: string } | null> {
+  const fyo = doc.fyo;
+  if (doc.schemaName !== ModelNameEnum.SalesInvoice) return null;
+  if (!isSingaporeCompany(fyo)) return null;
+  if (companyCurrency(fyo) !== 'SGD') return null;
+  const invoice = doc as Invoice;
+  if (invoice.isReturn || invoice.returnAgainst) return null;
+  const rate = Number(invoice.exchangeRate ?? 0) || 1;
+  const lines = (
+    await scanLines(invoice, 'sales', SG_GST_OUTPUT_ACCOUNT, rate)
+  ).filter((l) => l.template === 'SRCA-S');
+  if (!lines.length) return null;
+  const value = roundHalfAwayFromZero(
+    lines.reduce((a, l) => a + l.base, ZERO),
+    2
+  );
+  return value <= u(SRCA_S_THRESHOLD) ? { value: money(value) } : null;
 }
 
 /**
@@ -438,7 +533,7 @@ function lineIssue(
         line.template
       }", which isn't one of the IRAS codes for ${
         sales ? 'sales' : 'purchases'
-      } (${(sales ? SG_SUPPLY_CODES : SG_PURCHASE_CODES).join(', ')})`
+      } (${sgGstCodesFor(side).join(', ')})`
     : 'has no GST code';
   const itsCode = line.template
     ? 'its IRAS code (the accountant says which)'
@@ -553,10 +648,17 @@ async function invoiceParts(
   }
 
   // The core takes a line discount before tax off the line's base (in
-  // fullAmount above); an invoice-level discount, or any discount after
-  // tax, it doesn't (Invoice.getTaxItems).
+  // fullAmount above). Since #122 it takes every discount and redeemed
+  // points off too: only an invoice posted before that (its stored rows
+  // say so, Invoice.storedTaxBaseWay) has GST on more than the discounted
+  // price, and is named as an issue.
+  const taxBase = await invoice.loadTaxBase();
+  const oldWay = taxBase.way === 'old';
+  const pointsPaid = taxBase.lines.every((l) => l.loyaltyExTax.isZero());
   const afterTax = Boolean(invoice.discountAfterTax);
-  const outside = afterTax
+  const outside = !oldWay
+    ? fyo.pesa(0)
+    : afterTax
     ? invoice.getTotalDiscount()
     : invoice.getInvoiceDiscountAmount();
   const off = abs(roundHalfAwayFromZero(fromMoney(outside.mul(rate)), 2));
@@ -569,7 +671,10 @@ async function invoiceParts(
     parts: list,
     discount:
       off === ZERO ? null : { amount: invoice.isReturn ? -off : off, afterTax },
-    loyalty: await loyaltyOf(fyo, schemaName, invoice),
+    // Points that took nothing off the lines' bases (posted before #122,
+    // or a Singapore sale since: they stay payment until plan-120 Q10)
+    // still have GST on them, and are named (INVOICE_LOYALTY_GST).
+    loyalty: pointsPaid ? await loyaltyOf(fyo, schemaName, invoice) : null,
   };
 }
 
@@ -821,12 +926,12 @@ async function findSettlements(
   return { settlements, settled };
 }
 
-/** A document on a GST account other than its SR (TX) lines' GST. */
+/** A document on a GST account other than its SR and SRLVG (TX) lines' GST. */
 interface TieDifference {
   schemaName: string;
   name: string;
   date: string;
-  /** Its movement on the account less its SR (TX) lines' GST. */
+  /** Its movement on the account less its SR and SRLVG (TX) lines' GST. */
   amount: string;
   /** A short name: the number, with the entry's remark or party. */
   label: string;
@@ -853,7 +958,10 @@ async function entryLabel(
   return extra ? `${name} (${extra})` : name;
 }
 
-/** One GST account's movement against its SR (TX) GST, by document. */
+/**
+ * One GST account's movement against its codes' GST (SR and SRLVG on
+ * GST-Output, TX on GST-Input), by document. `code` is the page's label.
+ */
 async function tie(
   fyo: Fyo,
   account: string,
@@ -861,14 +969,15 @@ async function tie(
   rows: LedgerRow[],
   sign: 1n | -1n,
   invoices: InvoiceParts[],
-  code: 'SR' | 'TX'
+  code: 'SR' | 'TX',
+  codes: readonly string[]
 ) {
   const declared = new Map<string, Units>();
   const known = new Map<string, InvoiceParts>();
   let fromLines = ZERO;
   for (const inv of invoices) {
     const gst = inv.parts
-      .filter((p) => p.code === code)
+      .filter((p) => p.code !== null && codes.includes(p.code))
       .reduce((a, p) => a + p.gst, ZERO);
     fromLines += gst;
     const key = docKey({
@@ -916,6 +1025,7 @@ async function tie(
     account,
     box,
     code,
+    codes: [...codes],
     books: money(books),
     fromLines: money(fromLines),
     difference: money(books - fromLines),
@@ -924,19 +1034,20 @@ async function tie(
 }
 
 /**
- * The boxes an invoice's undiscounted lines are in: each code's box, and
- * Box 6 (7) for SR (TX), whose GST was computed before the discount. With
- * them the boxes made from them: Box 4 (1 + 2 + 3) and Box 8 (6 − 7), which
- * move too (the SG7 verifier's S4-5).
+ * The boxes an invoice's undiscounted lines are in: each code's box, Box 9
+ * for ME, and Box 6 (7) for SR and SRLVG (TX), whose GST was computed
+ * before the discount. With them the boxes made from them: Box 4 (1 + 2 +
+ * 3) and Box 8 (6 − 7), which move too (the SG7 verifier's S4-5).
  */
 function discountBoxes(inv: InvoiceParts): number[] {
   const boxes = new Set<number>();
   for (const p of inv.parts) {
     const box = p.code ? GST_F5_CODE_BOX[p.code] : null;
-    if (!box) continue;
+    if (!p.code || !box) continue;
     boxes.add(box);
-    if (p.code === 'SR') boxes.add(6);
-    if (p.code === 'TX') boxes.add(7);
+    if (GST_F5_BOX_9_CODES.includes(p.code)) boxes.add(9);
+    if (GST_F5_OUTPUT_TAX_CODES.includes(p.code)) boxes.add(6);
+    if (GST_F5_INPUT_TAX_CODES.includes(p.code)) boxes.add(7);
   }
   if (boxes.has(1) || boxes.has(2) || boxes.has(3)) boxes.add(4);
   if (boxes.has(6) || boxes.has(7)) boxes.add(8);
@@ -955,7 +1066,10 @@ function boxWords(boxes: number[]): string {
 export interface GstF5Box {
   box: number;
   label: string;
-  /** The figure to type: whole dollars (1–5, 13) or cents (6–8); null when not from the books. */
+  /**
+   * The figure to type: whole dollars (1–5, 9, 13) or cents (6–8); "yes" or
+   * "no" (17); null when not from the books.
+   */
   toEnter: string | null;
   /** The books' amount to the cent; null when not from the books. */
   exact: string | null;
@@ -1042,22 +1156,38 @@ export async function gstF5ReturnOf(
           }
       return { code, box: GST_F5_CODE_BOX[code], invoices: count, base, gst };
     });
-  const salesCodes = byCode(sales, SG_SUPPLY_CODES);
-  const purchaseCodes = byCode(purchases, SG_PURCHASE_CODES);
-  const baseOf = (list: { code: string; base: Units }[], codes: string[]) =>
+  const salesCodes = byCode(sales, SG_GST_SALES_CODES);
+  const purchaseCodes = byCode(purchases, SG_GST_PURCHASE_CODES);
+  const baseOf = (
+    list: { code: string; base: Units }[],
+    codes: readonly string[]
+  ) =>
     list
       .filter((c) => codes.includes(c.code))
       .reduce((a, c) => a + c.base, ZERO);
+  /** The codes whose value is in `box`. */
+  const inBox = (box: number) =>
+    Object.keys(GST_F5_CODE_BOX).filter((c) => GST_F5_CODE_BOX[c] === box);
 
-  const e1 = baseOf(salesCodes, ['SR']);
-  const e2 = baseOf(salesCodes, ['ZR']);
-  const e3 = baseOf(salesCodes, ['ES33', 'ESN33']);
-  const e5 = baseOf(purchaseCodes, ['TX', 'ZP']);
+  const e1 = baseOf(salesCodes, inBox(1));
+  const e2 = baseOf(salesCodes, inBox(2));
+  const e3 = baseOf(salesCodes, inBox(3));
+  const e5 = baseOf(purchaseCodes, inBox(5));
+  const e9 = baseOf(purchaseCodes, GST_F5_BOX_9_CODES);
   const v1 = dropCents(e1);
   const v2 = dropCents(e2);
   const v3 = dropCents(e3);
   const v4 = v1 + v2 + v3;
   const v5 = dropCents(e5);
+  const v9 = dropCents(e9);
+  // Box 17: any posted line on SRLVG in the period, a credit note's too;
+  // with yes, their net value (negative with only a credit note).
+  const box17 = salesCodes.some(
+    (c) => GST_F5_BOX_17_CODES.includes(c.code) && c.invoices > 0
+  )
+    ? 'yes'
+    : 'no';
+  const e17 = baseOf(salesCodes, GST_F5_BOX_17_CODES);
 
   // Boxes 6 and 7: the GST accounts, entries that only settle GST apart.
   const gstRows = await periodRows(
@@ -1075,7 +1205,8 @@ export async function gstF5ReturnOf(
     kept.filter((r) => r.account === SG_GST_OUTPUT_ACCOUNT),
     -1n,
     sales,
-    'SR'
+    'SR',
+    GST_F5_OUTPUT_TAX_CODES
   );
   const inputTie = await tie(
     fyo,
@@ -1084,7 +1215,8 @@ export async function gstF5ReturnOf(
     kept.filter((r) => r.account === SG_GST_INPUT_ACCOUNT),
     1n,
     purchases,
-    'TX'
+    'TX',
+    GST_F5_INPUT_TAX_CODES
   );
   const v6 = u(outputTie.books);
   const v7 = u(inputTie.books);
@@ -1133,11 +1265,11 @@ export async function gstF5ReturnOf(
     source,
   });
   const filled: Record<number, GstF5Box> = {
-    1: dollars(1, v1, e1, 'SR lines: the base excluding GST'),
+    1: dollars(1, v1, e1, 'SR, SRCA-S and SRLVG lines: the base excluding GST'),
     2: dollars(2, v2, e2, 'ZR lines'),
     3: dollars(3, v3, e3, 'ES33 and ESN33 lines'),
     4: dollars(4, v4, e1 + e2 + e3, 'Boxes 1 + 2 + 3 as entered'),
-    5: dollars(5, v5, e5, 'TX and ZP lines: the base excluding GST'),
+    5: dollars(5, v5, e5, 'TX, ZP and ME lines: the base excluding GST'),
     6: cents(
       6,
       v6,
@@ -1149,6 +1281,12 @@ export async function gstF5ReturnOf(
       `${SG_GST_INPUT_ACCOUNT}: the period's movement, debit − credit, settlements left out`
     ),
     8: cents(8, v8, 'Box 6 − Box 7'),
+    9: dollars(
+      9,
+      v9,
+      e9,
+      'ME lines: the value of goods imported with GST suspended (the Major Exporter Scheme or another approved scheme), excluding GST'
+    ),
     13: dollars(
       13,
       v13,
@@ -1161,6 +1299,16 @@ export async function gstF5ReturnOf(
         closingEntriesLeftOut: [...closingLeftOut].sort(),
       }
     ),
+    17: {
+      box: 17,
+      label: GST_F5_LABELS[17],
+      answer: box17,
+      toEnter: box17 === 'yes' ? whole(dropCents(e17)) : null,
+      exact: box17 === 'yes' ? money(e17) : null,
+      fromBooks: true,
+      source:
+        'SRLVG lines: answer "yes" when a posted SRLVG line falls in the period, else "no"; with yes, their value excluding GST, credit notes negative',
+    },
   };
   const boxes: GstF5Box[] = Array.from({ length: 21 }, (_, i) => {
     const box = i + 1;
@@ -1248,6 +1396,45 @@ export async function gstF5ReturnOf(
       }. Pacioli doesn't adjust the boxes.`,
     });
   }
+  // #120 SG9a: customer accounting's two warnings, never refusals [S23].
+  // A credit note is tested for neither (the header).
+  const threshold = u(SRCA_S_THRESHOLD);
+  for (const inv of sales) {
+    if (inv.isReturn) continue;
+    const parts = inv.parts.filter((p) => p.code === 'SRCA-S');
+    if (!parts.length) continue;
+    const party = inv.party ?? '';
+    const taxId = party
+      ? String(
+          (await fyo.getValue(ModelNameEnum.Party, party, 'taxId')) ?? ''
+        ).trim()
+      : '';
+    const about = {
+      schemaName: inv.schemaName,
+      name: inv.name,
+      date: inv.date,
+      party: inv.party,
+    };
+    // Product/UX S4-3 on the F5 page: both would apply: only this one.
+    if (!taxId) {
+      issues.push({
+        code: 'SRCA_S_CUSTOMER_NOT_REGISTERED',
+        ...about,
+        message: `${inv.name} is coded SRCA-S (customer accounting), but its customer ${party} has no GST registration number. IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer's number or the code. A missing number can be added with set_party_gst_registration_number.`,
+      });
+      continue;
+    }
+    const value = parts.reduce((a, p) => a + p.base, ZERO);
+    if (value <= threshold)
+      issues.push({
+        code: 'SRCA_S_NOT_OVER_THRESHOLD',
+        ...about,
+        value: money(value),
+        message: `${inv.name}'s customer-accounting lines come to ${money(
+          value
+        )} before GST, which is S$10,000 or less. IRAS applies customer accounting above S$10,000, unless the supplier and customer have agreed in writing to apply it regardless. Check the code with the owner or their accountant.`,
+      });
+  }
   const differences = [...outputTie.differences, ...inputTie.differences];
   if (u(outputTie.difference) !== ZERO || u(inputTie.difference) !== ZERO)
     issues.push({
@@ -1258,7 +1445,7 @@ export async function gstF5ReturnOf(
       })),
       message: `The GST accounts don't match the invoices' GST: ${SG_GST_OUTPUT_ACCOUNT} moved ${
         outputTie.books
-      } against the SR lines' ${outputTie.fromLines}, ${SG_GST_INPUT_ACCOUNT} ${
+      } against the SR and SRLVG lines' ${outputTie.fromLines}, ${SG_GST_INPUT_ACCOUNT} ${
         inputTie.books
       } against the TX lines' ${
         inputTie.fromLines
@@ -1314,6 +1501,8 @@ export async function gstF5ReturnOf(
       status: x.status,
     })),
     issues,
+    // #120 SG9a part 2: for the agent to tell the owner, with a GST number.
+    ...(registered ? { invoiceNow: GST_F5_INVOICENOW } : {}),
     note: GST_F5_PREVIEW_NOTE,
   };
 }
@@ -1322,7 +1511,7 @@ export const getGstF5ReturnTool: ReadTool = {
   name: 'get_gst_f5_return',
   kind: 'read',
   description:
-    'Singapore (#120 SG7, preview): the GST F5 return for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate (GST quarters that follow the financial year end), read-only, in the company’s currency, from submitted, not-cancelled sales and purchase invoices posted in the period (credit notes negative) by each line’s IRAS code, and the ledger. Every figure a page shows is in the answer. `period`: {fromDate, toDate, ended} (ended: toDate is before the company’s today). `registered`: a GST registration number is set (the boxes are computed either way). `boxes`: all 21 rows in IRAS’s order, each {box, label, toEnter, exact, fromBooks, source}. From the books: 1 SR, 2 ZR, 3 ES33 + ESN33, 4 = 1 + 2 + 3, 5 TX + ZP (each a line’s base excluding GST), 6 GST-Output’s movement (credit − debit), 7 GST-Input’s (debit − credit), 8 = 6 − 7, 13 the income accounts’ movement, closing entries left out (preview; its row adds caveat and closingEntriesLeftOut). `toEnter` is the figure to type: Boxes 1 to 5 and 13 in whole dollars, the cents dropped (IRAS: "omit the cents"; 300.50 is 300), Box 4 the sum of 1 to 3 as entered; 6 to 8 to the cent. `exact` is the books’ amount to the cent. Boxes 9 to 12 and 14 to 21: fromBooks false, toEnter and exact null, `source` saying why (caller-stated answers are a later follow-up). `box8Direction`: payable (Box 8 above 0), claimable (below) or nil. `settlements`: entries that only settle GST (GST-Output debited and GST-Input credited, against each other or a bank or cash account: the offset, a payment to IRAS, a refund from it), left out of Boxes 6 and 7 (document, date, kind, amount). `byCode`: each code’s base and GST, OS, EP, OP and NR (not reported) included. `tie`: per account, GST-Output (Box 6) against the SR lines’ GST and GST-Input (Box 7) against the TX lines’, {account, box, code, books, fromLines, difference, differences: [{schemaName, name, date, amount, label}]}, each other document that differs named (e.g. a journal entry crediting GST-Output; label: its number with its remark or party). `uncodedLines`: each line with no GST code or another template, {schemaName, name, date, party, line, item, tax, amount, status}: "posted" (left out of Boxes 1 to 5) or "draft" (a draft dated in the period; drafts never count in the boxes). `issues`: LINE_WITHOUT_GST_CODE and LINE_NOT_SG_GST_CODE (each uncoded line, with its status and a way out: a draft takes its code; a posted invoice can’t be edited, so the agent corrects it with a credit note and a new invoice, for the owner to approve), INVOICE_DISCOUNT_GST (an invoice with an invoice-level discount, or a discount after tax: IRAS counts a supply at its discounted price, but the GST was computed before the discount, so its boxes include the undiscounted amount; document, date, party, discount, boxes; the boxes aren’t adjusted), INVOICE_LOYALTY_GST (a sale that redeems loyalty points, GST charged on the full lines: if the business’s own points count as a discount, IRAS would want GST on the price after them, a reading not confirmed; document, date, party, points, value as posted, boxes; for the accountant to confirm, the boxes aren’t adjusted), GST_LEDGER_DIFFERS, BOX_13_NEGATIVE (IRAS doesn’t accept negative revenue) and GST_ACCOUNT_MISSING (a chart without GST-Output or GST-Input: that box is 0). Labels and rules from IRAS’s "Completing GST returns (F5/F8)" page; the labels of Boxes 9 to 12 and 14 to 17 from a summary of it, those of 19 and 21 from IRAS’s IGDS e-Tax guide, and those of 18 and 20 the IGDS section’s earlier labels, to confirm. `note`: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (GST_F5_NOT_SINGAPORE); a period starting before 2024-01-01 (GST_F5_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
+    'Singapore (#120 SG7, preview): the GST F5 return for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate (GST quarters that follow the financial year end), read-only, in the company’s currency, from submitted, not-cancelled sales and purchase invoices posted in the period (credit notes negative) by each line’s IRAS code, and the ledger. Every figure a page shows is in the answer. `period`: {fromDate, toDate, ended} (ended: toDate is before the company’s today). `registered`: a GST registration number is set (the boxes are computed either way). `boxes`: all 21 rows in IRAS’s order, each {box, label, toEnter, exact, fromBooks, source}. From the books: 1 SR + SRCA-S + SRLVG, 2 ZR, 3 ES33 + ESN33, 4 = 1 + 2 + 3, 5 TX + ZP + ME (each a line’s base excluding GST), 6 GST-Output’s movement (credit − debit), 7 GST-Input’s (debit − credit), 8 = 6 − 7, 9 ME (imports with GST suspended under the Major Exporter Scheme or another approved scheme), 13 the income accounts’ movement, closing entries left out (preview; its row adds caveat and closingEntriesLeftOut), 17 `answer` "yes" when a posted SRLVG line falls in the period (a credit note’s too, so the value may be 0 or negative), else "no"; with yes, toEnter is the SRLVG lines’ net value in whole dollars and exact to the cent (IRAS: "indicate ‘Yes’ and include the value"), with no both null. `toEnter` is the figure to type: Boxes 1 to 5, 9, 13 and 17 in whole dollars, the cents dropped (IRAS: "omit the cents"; 300.50 is 300), Box 4 the sum of 1 to 3 as entered; 6 to 8 to the cent. `exact` is the books’ amount to the cent. Boxes 10 to 12, 14 to 16 and 18 to 21: fromBooks false, toEnter and exact null, `source` saying why (caller-stated answers are a later follow-up). `box8Direction`: payable (Box 8 above 0), claimable (below) or nil. `settlements`: entries that only settle GST (GST-Output debited and GST-Input credited, against each other or a bank or cash account: the offset, a payment to IRAS, a refund from it), left out of Boxes 6 and 7 (document, date, kind, amount). `byCode`: each code’s base and GST, OS, EP, OP and NR (not reported) included. `tie`: per account, GST-Output (Box 6) against the SR and SRLVG lines’ GST and GST-Input (Box 7) against the TX lines’, {account, box, code (SR or TX), codes (every code counted), books, fromLines, difference, differences: [{schemaName, name, date, amount, label}]}, each other document that differs named (e.g. a journal entry crediting GST-Output; label: its number with its remark or party). `uncodedLines`: each line with no GST code or another template, {schemaName, name, date, party, line, item, tax, amount, status}: "posted" (left out of Boxes 1 to 5) or "draft" (a draft dated in the period; drafts never count in the boxes). `issues`: LINE_WITHOUT_GST_CODE and LINE_NOT_SG_GST_CODE (each uncoded line, with its status and a way out: a draft takes its code; a posted invoice can’t be edited, so the agent corrects it with a credit note and a new invoice, for the owner to approve), INVOICE_DISCOUNT_GST (an invoice with an invoice-level discount, or a discount after tax: IRAS counts a supply at its discounted price, but the GST was computed before the discount, so its boxes include the undiscounted amount; document, date, party, discount, boxes; the boxes aren’t adjusted), INVOICE_LOYALTY_GST (a sale that redeems loyalty points, GST charged on the full lines: if the business’s own points count as a discount, IRAS would want GST on the price after them, a reading not confirmed; document, date, party, points, value as posted, boxes; for the accountant to confirm, the boxes aren’t adjusted), SRCA_S_CUSTOMER_NOT_REGISTERED (a posted sale on SRCA-S, customer accounting, whose customer has no GST registration number, the party’s Tax ID: IRAS applies customer accounting only to a GST-registered customer, so such a sale is standard-rated; a warning, never a refusal; document, date, party), SRCA_S_NOT_OVER_THRESHOLD (a posted sale whose SRCA-S lines come to S$10,000 or less before GST: IRAS applies customer accounting above S$10,000 unless the supplier and customer agreed in writing; document, date, party, value; a credit note is tested for neither; an invoice that would raise both raises only SRCA_S_CUSTOMER_NOT_REGISTERED), GST_LEDGER_DIFFERS, BOX_13_NEGATIVE (IRAS doesn’t accept negative revenue) and GST_ACCOUNT_MISSING (a chart without GST-Output or GST-Input: that box is 0). Labels and rules from IRAS’s "Completing GST returns (F5/F8)" page; the labels of Boxes 9 to 12 and 14 to 17 from a summary of it, those of 19 and 21 from IRAS’s IGDS e-Tax guide, and those of 18 and 20 the IGDS section’s earlier labels, to confirm. `invoiceNow` (only with a GST registration number): the InvoiceNow rule to tell the owner (Pacioli doesn’t send invoice data). `note`: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (GST_F5_NOT_SINGAPORE); a period starting before 2024-01-01 (GST_F5_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
   input: gstF5Input,
   run: (ctx, args: GstF5Args) => gstF5ReturnOf(ctx, args),
 };

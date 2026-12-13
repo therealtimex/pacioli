@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
@@ -32,6 +33,9 @@ import type { GlobalsBefore } from './takeBack';
  *    SG_GST_NOT_REGISTERED; the code in details.tax) is said in the
  *    owner's words; the English is Product/UX's, as the server says it.
  * 5. The page: the options and their words; a refusal at the line's tax.
+ * Issue 120 SG9a: SRLVG and SRCA-S come last on a sale, ME last on a
+ * purchase (Product/UX S4-1), with the brief's labels in en, vi and pl;
+ * the till offers no code.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,7 +46,7 @@ const TOKEN = 'synthetic-owner-key';
 const LANGS: Lang[] = ['en', 'vi', 'pl'];
 const OTHER = 'Sample other tax (synthetic)';
 // Scrambled, both sides, with a template that isn't a GST code.
-const TEMPLATES = ['OS', 'TX', OTHER, 'NR', 'SR', 'EP', 'ESN33', 'ZP', 'ZR', 'OP', 'ES33'];
+const TEMPLATES = ['OS', 'SRCA-S', 'TX', OTHER, 'NR', 'ME', 'SR', 'EP', 'ESN33', 'ZP', 'SRLVG', 'ZR', 'OP', 'ES33'];
 
 let shared: typeof import('../src/lib/session') | null = null;
 let before: GlobalsBefore | null = null;
@@ -136,20 +140,20 @@ const setValue = async (n: TestNode | undefined, v: string) => {
 };
 
 test('issue 120 SG4 1: the page’s code lists are regional/sg.ts’s', (t) => {
-  t.deepEqual([...SG_SUPPLY_CODES], [...server.SG_SUPPLY_CODES], 'supplies');
-  t.deepEqual([...SG_PURCHASE_CODES], [...server.SG_PURCHASE_CODES], 'purchases');
+  t.deepEqual([...SG_SUPPLY_CODES], [...server.SG_GST_SALES_CODES], 'supplies');
+  t.deepEqual([...SG_PURCHASE_CODES], [...server.SG_GST_PURCHASE_CODES], 'purchases');
   t.end();
 });
 
 test('issue 120 SG4 2: a sale offers the supply codes, a purchase the purchase codes, in IRAS’s order; the rest as given; another country untouched', (t) => {
   t.deepEqual(
     taxesForSide(TEMPLATES, 'sales', 'Singapore'),
-    ['SR', 'ZR', 'ES33', 'ESN33', 'OS', OTHER],
+    ['SR', 'ZR', 'ES33', 'ESN33', 'OS', 'SRLVG', 'SRCA-S', OTHER],
     'a sale'
   );
   t.deepEqual(
     taxesForSide(TEMPLATES, 'purchase', 'Singapore'),
-    ['TX', 'ZP', 'EP', 'OP', 'NR', OTHER],
+    ['TX', 'ZP', 'EP', 'OP', 'NR', 'ME', OTHER],
     'a purchase'
   );
   t.deepEqual(
@@ -177,11 +181,14 @@ test('issue 120 SG4 3: each code reads “{code} - {description}” in en, vi an
       'ES33 - Exempt supplies under Regulation 33',
       'ESN33 - Exempt supplies not under Regulation 33',
       'OS - Out-of-scope supplies',
+      'SRLVG - Imported low-value goods to customers not registered for GST (9%)',
+      'SRCA-S - Goods under customer accounting: the customer accounts for the GST',
       'TX - Standard-rated purchases (9%), for taxable supplies',
       'ZP - Zero-rated purchases from GST-registered suppliers',
       'EP - Exempt purchases',
       'OP - Out-of-scope purchases',
       'NR - Purchases from suppliers not registered for GST',
+      'ME - Imports with GST suspended (Major Exporter Scheme or another approved scheme)',
     ],
     'en: in IRAS’s sense (TX for taxable supplies, ZP from a registered supplier)'
   );
@@ -207,12 +214,12 @@ test('issue 120 SG4 4: the server’s refusal of a line’s code, in the owner�
     r ? translate('en', r.key, r.params) : null;
   t.equal(
     en(sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE', tax: 'TX' })),
-    'TX is a code for purchases. On a sale, use SR, ZR, ES33, ESN33 or OS. Nothing was saved.',
+    'TX is a code for purchases. On a sale, use SR, ZR, ES33, ESN33, OS, SRLVG or SRCA-S. Nothing was saved.',
     'a purchase code on a sale (the server’s own sentence)'
   );
   t.equal(
     en(sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE', tax: 'SR' })),
-    'SR is a code for sales. On a purchase, use TX, ZP, EP, OP or NR. Nothing was saved.',
+    'SR is a code for sales. On a purchase, use TX, ZP, EP, OP, NR or ME. Nothing was saved.',
     'a supply code on a purchase'
   );
   t.equal(
@@ -325,6 +332,90 @@ test('issue 120 SG4 5: the page: each side’s codes in words; a refusal at the 
     refuseWith = null;
     p.unmount();
   }
+  t.end();
+});
+
+test('issue 120 SG9a: SRLVG and SRCA-S last on a sale, ME last on a purchase; the brief’s labels in en, vi and pl; the till offers no code', (t) => {
+  t.deepEqual(
+    [...SG_SUPPLY_CODES],
+    ['SR', 'ZR', 'ES33', 'ESN33', 'OS', 'SRLVG', 'SRCA-S'],
+    'sales: SG4’s five in IRAS’s order, then SRLVG and SRCA-S (Product/UX S4-1)'
+  );
+  t.deepEqual(
+    [...SG_PURCHASE_CODES],
+    ['TX', 'ZP', 'EP', 'OP', 'NR', 'ME'],
+    'purchases: SG4’s five, then ME'
+  );
+  const sale = taxesForSide(TEMPLATES, 'sales', 'Singapore');
+  const purchase = taxesForSide(TEMPLATES, 'purchase', 'Singapore');
+  t.deepEqual(
+    [sale.slice(5, 7), purchase.slice(5, 6)],
+    [['SRLVG', 'SRCA-S'], ['ME']],
+    'the picker: the new codes after the existing ones, before any other template'
+  );
+  t.notEqual(sale[sale.indexOf('SR') + 1], 'SRCA-S', 'SRCA-S is never the row under SR');
+  t.deepEqual(
+    [sale.includes('ME'), purchase.includes('SRLVG'), purchase.includes('SRCA-S')],
+    [false, false, false],
+    'each new code on its own side only'
+  );
+  const brief: Record<string, Record<Lang, string>> = {
+    SRLVG: {
+      en: 'Imported low-value goods to customers not registered for GST (9%)',
+      vi: 'Hàng nhập khẩu giá trị thấp bán cho khách hàng chưa đăng ký GST (9%)',
+      pl: 'Importowane towary o niskiej wartości dla nabywców niezarejestrowanych jako podatnicy GST (9%)',
+    },
+    'SRCA-S': {
+      en: 'Goods under customer accounting: the customer accounts for the GST',
+      vi: 'Hàng thuộc diện bên mua kê khai: bên mua hạch toán GST',
+      pl: 'Towary objęte rozliczeniem przez nabywcę: GST rozlicza nabywca',
+    },
+    ME: {
+      en: 'Imports with GST suspended (Major Exporter Scheme or another approved scheme)',
+      vi: 'Hàng nhập khẩu được tạm hoãn GST (chương trình MES hoặc chương trình được phê duyệt khác)',
+      pl: 'Import z zawieszonym GST (program MES lub inny zatwierdzony program)',
+    },
+  };
+  for (const lang of LANGS)
+    for (const [code, words] of Object.entries(brief))
+      t.equal(
+        sgGstLabel(code, (k, p) => translate(lang, k, p)),
+        `${code} - ${words[lang]}`,
+        `${lang} ${code}: the key sgGst.desc.${code} holds the hyphen as is`
+      );
+  for (const lang of LANGS) {
+    const r = sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE', tax: 'ME' })!;
+    const said = translate(lang, r.key, r.params);
+    t.ok(
+      said.startsWith('ME ') && said.includes('OS, SRLVG') && said.includes('SRCA-S'),
+      `${lang}: ME on a sale, the sale’s codes listed: ${said}`
+    );
+    const back = sgGstRefusalWords({ reason: 'SG_GST_CODE_OTHER_SIDE', tax: 'SRCA-S' })!;
+    t.ok(
+      translate(lang, back.key, back.params).includes('NR'),
+      `${lang}: SRCA-S on a purchase, the purchase codes listed`
+    );
+  }
+  // The till has no code picker: a till line takes its item's template
+  // (agent-tools/till/tillWrites.ts sets only the item, quantity and rate).
+  const tillFiles = [
+    path.join(pages, 'Till.vue'),
+    path.join(pages, 'TillSession.vue'),
+    path.join(pages, 'TillClose.vue'),
+    ...fs
+      .readdirSync(path.resolve(pages, '../components/till'))
+      .filter((f) => f.endsWith('.vue'))
+      .map((f) => path.resolve(pages, '../components/till', f)),
+  ];
+  t.deepEqual(
+    tillFiles.filter((f) =>
+      /sgGst|taxesForSide|inv-tax|SRLVG|SRCA-S|taxTemplates/.test(
+        fs.readFileSync(f, 'utf8')
+      )
+    ),
+    [],
+    `the till offers no GST code (${tillFiles.length} files read)`
+  );
   t.end();
 });
 

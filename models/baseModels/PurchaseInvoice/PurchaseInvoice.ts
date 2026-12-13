@@ -59,6 +59,8 @@ export class PurchaseInvoice extends Invoice {
 
     // Pacioli (Spike 04 r2, lead decision 4): a Vietnam company's line
     // discounts reduce the line's amount (Invoice.getPostedLineAmounts).
+    // #122: the tax base state the posted amounts read (taxBase.ts).
+    await this.loadTaxBase();
     const posted = this.getPostedLineAmounts();
     // Pacioli (#5): a foreign invoice posts each row at round(amount × rate),
     // and baseGrandTotal is their sum (foreignInvoice.ts).

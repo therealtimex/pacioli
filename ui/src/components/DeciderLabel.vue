@@ -43,16 +43,20 @@ const split = computed(() => {
     data-test="decider-label"
   >
     <Icon :name="delegate ? 'shield' : 'user'" />
-    <span v-if="split"
+    <span v-if="split" class="min-w-0"
       >{{ split.before }} <span class="decider-id">{{ split.id }}</span></span
     >
-    <span v-else>{{ full }}</span>
+    <span v-else class="min-w-0 wrap-anywhere">{{ full }}</span>
   </Badge>
 </template>
 
 <style>
-/* Product/UX U1 review S2 2: an id without spaces never breaks. */
+/* Product/UX U1 review S2 2: an id without spaces moves to a line of its
+   own whole, and breaks only when it is longer than a line (G3 S10d), so
+   it never pushes the page sideways at 390 px. */
 .decider-id {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 </style>

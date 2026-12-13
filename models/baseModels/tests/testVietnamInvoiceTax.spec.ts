@@ -4,8 +4,9 @@
  *   đồng per line; never recomputed on re-sync (a payment).
  * - Addendum: a stated VAT with a foreign basis (an invoice priced in EUR
  *   or JPY): the net and the VAT each within one đồng of the basis.
- * - An invoice-level discount before tax is refused; line discounts reduce
- *   the line's account (no discount row).
+ * - An invoice-level discount before tax is spread into the lines' VAT base
+ *   and netted into their account (#122; it was refused); line discounts
+ *   reduce the line's account (no discount row).
  * - A credit note does not copy the e-invoice series and number, nor the
  *   stated VAT.
  * Synthetic company and figures (rule 9).
@@ -18,7 +19,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import test, { Test } from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { setupVietnam } from 'tests/vietnam';
 import { parseCalendarDate } from 'utils/dates';
 
@@ -336,7 +337,7 @@ test('9: a credit note has its own series and number, and no stated VAT', async 
       taxes: [{ account: OUT, rate: 10, statedAmount: fyo.pesa(123456) }],
     })
   );
-  const ret = (await inv.getReturnDoc())!;
+  const ret = (withReturnReason(await inv.getReturnDoc()))!;
   t.notOk(ret.invoiceSeries, 'no series copied');
   t.notOk(ret.invoiceNumber, 'no number copied');
   ret.date = parseCalendarDate('2026-03-20');
@@ -359,25 +360,43 @@ test('9: a credit note has its own series and number, and no stated VAT', async 
   );
 });
 
-test('2: an invoice-level discount before tax is refused', async (t) => {
+test('2 (#122): an invoice-level discount before tax is spread into the VAT base and the lines', async (t) => {
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await settings.setAndSync({ enableDiscounting: true });
-  await refused(
-    t,
-    draft('sales', [{ rate: 1000000, tax: 'VAT-10-OUT' }], {
-      discountPercent: 10,
-    }),
-    'VN_INVOICE_DISCOUNT_BEFORE_TAX',
-    '10% off the invoice'
+  const sale = await submit(
+    draft(
+      'sales',
+      [
+        { rate: 1000000, tax: 'VAT-10-OUT' },
+        { item: 'Phần mềm', rate: 3000000, tax: 'VAT-8-OUT' },
+      ],
+      { discountPercent: 10 }
+    )
   );
-  await refused(
-    t,
+  t.deepEqual(
+    taxes(sale),
+    [
+      ['33311', 10, '90000', null],
+      ['33311', 8, '216000', null],
+    ],
+    '10% off the invoice: VAT on 900,000 at 10% and 2,700,000 at 8%'
+  );
+  t.deepEqual(
+    await ledger(sale.name!),
+    ['131 3906000', '33311 -306000', '5113 -3600000'],
+    'the shares are netted into 5113, as line discounts are: no discount row'
+  );
+
+  const amount = await submit(
     draft('sales', [{ rate: 1000000, tax: 'VAT-10-OUT' }], {
       setDiscountAmount: true,
       discountAmount: fyo.pesa(50000),
-    }),
-    'VN_INVOICE_DISCOUNT_BEFORE_TAX',
-    '50,000 off the invoice'
+    })
+  );
+  t.deepEqual(
+    await ledger(amount.name!),
+    ['131 1045000', '33311 -95000', '5113 -950000'],
+    '50,000 off the invoice: VAT on 950,000'
   );
 });
 
@@ -616,7 +635,7 @@ test('3b addendum: an incomplete or wrong basis is refused', async (t) => {
 
 test('3b addendum: a credit note does not copy the basis', async (t) => {
   const inv = await submit(eurInvoice(22697, EUR()));
-  const ret = (await inv.getReturnDoc())!;
+  const ret = (withReturnReason(await inv.getReturnDoc()))!;
   ret.date = parseCalendarDate('2026-03-20');
   await ret.runFormulas();
   const row = (ret.taxes as Doc[])[0];
@@ -639,7 +658,7 @@ test('3b addendum: a credit note does not copy the basis', async (t) => {
   // A full credit note with its own printed VAT and basis (positive, as
   // printed): kept on the row; it must be exactly what the return takes back.
   const inv2 = await submit(eurInvoice(22697, EUR()));
-  const off = (await inv2.getReturnDoc())!;
+  const off = (withReturnReason(await inv2.getReturnDoc()))!;
   off.date = parseCalendarDate('2026-03-21');
   await off.set('taxes', [EUR({ statedAmount: fyo.pesa(2187) })]);
   await refused(
@@ -649,7 +668,7 @@ test('3b addendum: a credit note does not copy the basis', async (t) => {
     'a full return stating 2,187 of the remaining 2,188'
   );
 
-  const own = (await inv2.getReturnDoc())!;
+  const own = (withReturnReason(await inv2.getReturnDoc()))!;
   own.date = parseCalendarDate('2026-03-21');
   await own.set('taxes', [EUR()]);
   await submit(own);

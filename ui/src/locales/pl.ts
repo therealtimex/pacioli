@@ -718,6 +718,7 @@ export default language({
     'field.clearanceDate': 'Data rozliczenia',
     'field.writeoff': 'Odpis',
     'field.returnAgainst': 'Zwrot do',
+    'field.returnReason': 'Powód',
     'field.netTotal': 'Razem netto',
     'field.grandTotal': 'Razem brutto',
     'field.baseGrandTotal': 'Razem brutto (waluta firmy)',
@@ -790,6 +791,12 @@ export default language({
       'Status tego wniosku: {status}; rozstrzygnąć można tylko oczekujący wniosek.',
 
     'review.documents': 'Dokumenty',
+    'review.caNotOverThreshold.title':
+      'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
+    'review.caNotOverThreshold.fact':
+      'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    'review.caNotOverThreshold.step':
+      'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
     'review.verification': 'Weryfikacja',
     'review.verificationHint': 'Co wiąże ten wniosek z tym, co podpisano: skróty, podpisy i kontrole.',
@@ -996,7 +1003,7 @@ export default language({
     'chart.figures': 'Pokaż liczby',
     'chart.month': 'Miesiąc',
     'chart.netByMonth': 'Wynik netto według miesięcy',
-    'chart.netHint': 'Nad linią: zysk. Pod linią: strata.',
+    'chart.netHint': 'Nad linią: zysk. Pod linią, na czerwono: strata.',
     'chart.net': 'Wynik netto',
     'chart.cashByMonth': 'Środki na kontach bankowych na koniec miesiąca',
     'chart.cashHint':
@@ -1120,6 +1127,10 @@ export default language({
     'company.orgType.pickAnother': 'Wybierz formę inną niż obecna forma firmy.',
     'company.log.change': '{what}: {before} → {after}',
     'company.log.noChange': 'Dane firmy: bez zmian',
+    'needsYou.heading': 'Czeka na Ciebie',
+    'needsYou.none': 'Teraz nic na Ciebie nie czeka.',
+    'needsYou.actionName': '{action}: {title}',
+    'statusBand.label': 'Stan Twoich ksiąg',
     'nav.bank': 'Bank',
     'nav.vat': 'Rejestry VAT',
     'nav.activity': 'Działania agenta',
@@ -1277,6 +1288,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Zwrot do dostawcy',
     'paymentType.Receive': 'Wpływ',
     'paymentType.Pay': 'Wypływ',
+    'page.notFound':
+      'Nie znaleziono: mogło zostać usunięte albo link jest nieaktualny.',
     'docPage.draft': 'Szkic: niczego nie zaksięgował.',
     'docPage.cancelled':
       'Anulowany: jego zapisy wystornowano (przekreślone poniżej).',
@@ -1609,8 +1622,11 @@ export default language({
     'sgGst.desc.EP': 'Zakupy zwolnione',
     'sgGst.desc.OP': 'Zakupy poza zakresem GST',
     'sgGst.desc.NR': 'Zakupy od dostawców niezarejestrowanych jako podatnicy GST',
-    'sgGst.refuse.otherSide.sale': '{code} to kod dla zakupów. Na fakturze sprzedaży użyj SR, ZR, ES33, ESN33 lub OS. Nic nie zapisano.',
-    'sgGst.refuse.otherSide.purchase': '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP lub NR. Nic nie zapisano.',
+    'sgGst.desc.SRLVG': 'Importowane towary o niskiej wartości dla nabywców niezarejestrowanych jako podatnicy GST (9%)',
+    'sgGst.desc.SRCA-S': 'Towary objęte rozliczeniem przez nabywcę: GST rozlicza nabywca',
+    'sgGst.desc.ME': 'Import z zawieszonym GST (program MES lub inny zatwierdzony program)',
+    'sgGst.refuse.otherSide.sale': '{code} to kod dla zakupów. Na fakturze sprzedaży użyj SR, ZR, ES33, ESN33, OS, SRLVG lub SRCA-S. Nic nie zapisano.',
+    'sgGst.refuse.otherSide.purchase': '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR lub ME. Nic nie zapisano.',
     'sgGst.refuse.notRegistered': '{code} nalicza GST, a ta firma nie ma numeru rejestracji GST w Ustawieniach. Zostaw wiersz bez kodu GST albo dodaj numer w Ustawieniach, jeśli firma jest zarejestrowana. Nic nie zapisano.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
@@ -1799,7 +1815,34 @@ export default language({
     'gstF5.state.uncoded.many': '{count} wierszy nie ma kodu GST, więc pola mogą być niepełne.',
     'gstF5.state.uncoded.other': '{count} wiersza nie ma kodu GST, więc pola mogą być niepełne.',
     'gstF5.state.seeLines': 'Zobacz te wiersze',
-    'gstF5.notFromBooksNote': 'Pacioli wypełnia z ksiąg pola od 1 do 8 i pole 13. Pól od 9 do 12 i od 14 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    'gstF5.state.issues.one':
+      '{count} sprawa do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.few':
+      '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.many':
+      '{count} spraw do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.issues.other':
+      '{count} sprawy do sprawdzenia przed złożeniem deklaracji',
+    'gstF5.state.seeIssues.one': 'Zobacz',
+    'gstF5.state.seeIssues.few': 'Zobacz',
+    'gstF5.state.seeIssues.many': 'Zobacz',
+    'gstF5.state.seeIssues.other': 'Zobacz',
+    'gstF5.invoiceNow.title': 'InvoiceNow',
+    'gstF5.invoiceNow.body':
+      'Firma, która dobrowolnie zarejestrowała się jako podatnik GST od 1 kwietnia 2026 r. (nowo założona spółka: od 1 listopada 2025 r.), musi przesyłać dane faktur do IRAS przez InvoiceNow. Pacioli nie wysyła danych faktur, więc taka firma potrzebuje rozwiązania InvoiceNow-Ready obok Pacioli. Pozostali podatnicy GST dołączą od 1 kwietnia 2028 r. lub później, zależnie od wielkości.',
+    'gstF5.box17.yesValue': 'Tak · {value}',
+    'gstF5.box17.yes': 'Tak',
+    'gstF5.box17.no': 'Nie',
+    'gstF5.issue.caNotRegistered':
+      'Kod SRCA-S (rozliczenie przez nabywcę), ale klient {party} nie ma numeru rejestracyjnego GST.',
+    'gstF5.issue.caNotRegisteredWhy':
+      'IRAS stosuje rozliczenie przez nabywcę tylko wobec klienta zarejestrowanego jako podatnik GST; sprzedaż komukolwiek innemu podlega stawce podstawowej (SR). Sprawdź numer klienta albo zapytaj księgowego o kod.',
+    'gstF5.issue.caThreshold':
+      'Wiersze objęte rozliczeniem przez nabywcę wynoszą {value} przed GST: nie więcej niż 10 000 SGD.',
+    'gstF5.issue.caThresholdWhy':
+      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
+    'gstF5.notFromBooksNote':
+      'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     'gstF5.col.box': 'Pole',
     'gstF5.col.toEnter': 'Do wpisania',
     'gstF5.notFromBooks': 'Nie z ksiąg',
@@ -1830,7 +1873,8 @@ export default language({
     'gstF5.box.21': 'Łączna wartość towarów importowanych w ramach tego programu',
     'gstF5.box13Caveat': 'Wszystkie konta przychodów, tak jak w księgach. IRAS pyta o przychód podstawowy, bez przychodów pozaoperacyjnych, takich jak zyski ze zbycia aktywów i dotacje: księgowy je odejmuje.',
     'gstF5.tieTitle': 'Jak pola 6 i 7 zgadzają się z księgami',
-    'gstF5.tieIntro': 'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur z kodem SR lub TX.',
+    'gstF5.tieIntro':
+      'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie.',
     'gstF5.ties': 'Zgodne z księgami',
     'gstF5.differs': 'Różni się od ksiąg',
     'gstF5.tie.account': 'Konto',
@@ -3463,7 +3507,7 @@ export default language({
     'quotes.orderedMore.many': 'i jeszcze {count}',
     'quotes.orderedMore.other': 'i jeszcze {count}',
     'quotes.truncated': 'Pokazano najnowsze: {count}.',
-    'quotes.back': '← Wszystkie oferty',
+    'quotes.back': 'Wszystkie oferty',
     'quotes.heading': 'Oferta',
     'quotes.neverPosts':
       'Oferta nigdy nie jest księgowana: nie ma zatwierdzenia ani zapisów w księdze. Faktura utworzona z oferty jest zatwierdzana i księgowana jak każda faktura.',
@@ -3815,6 +3859,9 @@ export default language({
       'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
     'print.sgLacks.partyAddressFixedCredit':
       'Adresu klienta ({party}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+    'print.sgLacks.partyGstNumber':
+      'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie.',
     'print.sgLacks.uncodedPosted.one':
       'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.uncodedPosted.few':
@@ -3832,12 +3879,22 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
     'print.sgLacks.reason':
-      'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+      'Przyczyny korekty. Ta faktura korygująca została zapisana, zanim Pacioli zaczął o nią pytać, więc podaj ją na fakturze przed wysłaniem.',
     'print.sgLacks.gstBeforeDiscount':
       'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST od ceny po rabacie. Korygowana faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'Drukuj fakturę (Tax Invoice, PDF)',
+    'print.sgSimplified': 'Drukuj uproszczoną fakturę (Simplified Tax Invoice)',
+    'print.sgLacks.leadSimplified':
+      'Zanim ją przekażesz: tej uproszczonej fakturze (Simplified Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.simplifiedWayOut':
+      'Uproszczona faktura (Simplified Tax Invoice) nie wymaga adresu klienta: przycisk „Drukuj uproszczoną fakturę” wydrukuje ją od razu.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
@@ -3876,6 +3933,8 @@ export default language({
       'Otrzymany plik nie zgadza się ze skrótem, więc nie jest pokazany.',
     'sources.attached': 'Dołączono: {note}',
     'sources.attachedAt': 'Dołączono {at}: {note}',
+    'sources.attachedBy': 'Dołączono przez {who}: {reason}',
+    'sources.attachedAtBy': 'Dołączono {at} przez {who}: {reason}',
     'sources.removed': 'Usunięte pliki: {count}',
     'sources.size.b': 'bajtów',
     'sources.size.kb': 'KB',
@@ -4626,6 +4685,28 @@ export default language({
     'till.receipt.sessionOnly': 'zmiana {session}',
     'till.receipt.coupon': 'Kupon {code}',
     'till.close.warnings': 'Sprawdź przed zamknięciem:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% od {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Zwolnione {code}',
+    'till.receipt.markOutOfScope': 'Poza zakresem {code}',
+    'till.receipt.markCustomerAccounting': 'Rozliczenie przez nabywcę {code}',
+    'till.receipt.markNone': 'bez kodu GST',
+    'till.close.sgUncoded.title':
+      'Sprzedane w tej zmianie bez kodu GST (liczba sprzedaży):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
+    'till.close.sgCustomerAccounting.title':
+      'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
+    'till.close.sgCustomerAccounting.wayOut':
+      'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że strony uzgodniły to na piśmie), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',
@@ -4844,11 +4925,11 @@ export default language({
     'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',
     'disabled.titlePending': 'Nie można zatwierdzić: konto jest wyłączone',
     'disabled.whatSingle':
-      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie nadal obowiązuje. Poproś agenta o ponowne włączenie konta (set_account_disabled), a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: zatwierdzenie wtedy wygasa.',
+      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie nadal obowiązuje. Poproś agenta o ponowne włączenie konta, a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: zatwierdzenie wtedy wygasa.',
     'disabled.whatBatch':
-      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta (set_account_disabled), a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
+      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta, a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
     'disabled.whatPending':
-      'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta (set_account_disabled) albo o zmianę wersji roboczej.',
+      'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta albo o zmianę wersji roboczej.',
     'block.postsToDisabled': 'dokument księguje na wyłączone konto',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Rejestr GST',
@@ -5024,7 +5105,7 @@ export default language({
       '{delivery} towaru zwrócono, {billing} skorygowano',
     'orders.returned.split.purchase':
       '{delivery} towaru odesłano, {billing} skorygowano',
-    'orders.back': '← Zamówienia',
+    'orders.back': 'Wszystkie zamówienia',
     'orders.neverPosts':
       'Zamówienie nigdy nie jest księgowane. To, co z niego powstaje (faktury, wydania, przyjęcia), trafia do Ciebie do zatwierdzenia jak każdy inny dokument.',
     'orders.ended.closed':
@@ -5788,8 +5869,14 @@ export default language({
     'inbox.posted': 'Zaksięgowano {posted} z {documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Zamknięcie zmiany',
-    'inbox.shown': 'Pokazano {shown} z {total}',
-    'inbox.showMore': 'Pokaż więcej',
+    'inbox.pager.waiting.one': '{count} wniosek czeka',
+    'inbox.pager.waiting.few': '{count} wnioski czekają',
+    'inbox.pager.waiting.many': '{count} wniosków czeka',
+    'inbox.pager.waiting.other': '{count} wniosku czeka',
+    'inbox.pager.decided.one': '{count} wniosek rozstrzygnięty',
+    'inbox.pager.decided.few': '{count} wnioski rozstrzygnięte',
+    'inbox.pager.decided.many': '{count} wniosków rozstrzygniętych',
+    'inbox.pager.decided.other': '{count} wniosku rozstrzygniętego',
     'inbox.n.SalesInvoice.one': '{count} faktura sprzedaży',
     'inbox.n.SalesInvoice.few': '{count} faktury sprzedaży',
     'inbox.n.SalesInvoice.many': '{count} faktur sprzedaży',
@@ -6122,6 +6209,8 @@ export default language({
     'settings.association.confirmKind': 'Zaznaczenie „{old}” przy każdym lokalu będzie wtedy oznaczać „{new}”. Po zmianie przejrzyj lokale.',
     'settings.association.save': 'Zapisz rodzaj',
     'settings.association.done': 'Rodzaj stowarzyszenia to teraz: {label}.',
+    'settings.association.refusedNotAssociation':
+      'Ta firma nie jest ustawiona jako wspólnota ani stowarzyszenie właścicieli, więc nie ma rodzaju stowarzyszenia. Jej rodzaj jest w Ustawieniach, Rodzaj organizacji.',
     'pl.class.withoutDonorRestrictions': 'Bez ograniczeń darczyńców',
     'pl.class.withDonorRestrictions': 'Z ograniczeniami darczyńców',
     'pl.groupedNote.netAssetClass':

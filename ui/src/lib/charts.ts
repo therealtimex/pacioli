@@ -140,6 +140,13 @@ export interface ChartSeries {
   /** --color-chart-<tone> */
   tone: 1 | 2 | 3;
   hatch?: boolean;
+  /**
+   * G3 S8 (audit finding 1): a bar below zero in the danger colour
+   * (--color-status-danger-fg) instead of the series' tone, so a loss is
+   * never drawn green. It stays below the zero line too, so the colour is
+   * never the only sign. Bars only.
+   */
+  lossTone?: 'danger';
   /** One per category; '' when there is none. */
   values: string[];
 }

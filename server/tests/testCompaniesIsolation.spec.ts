@@ -345,6 +345,9 @@ const KEY_TOOLS = [
   'list_agent_actions',
 ];
 const UNREACHED_TOOLS = [
+  // #128: documents to read, and only a Vietnamese company keeping its books
+  // in another currency has VND rates; neither company here is one.
+  'get_vnd_rates (documents)',
   // #104 P3a: a unit exists only on an association's books, and neither
   // company here is one.
   'get_unit_ledger (unit)',

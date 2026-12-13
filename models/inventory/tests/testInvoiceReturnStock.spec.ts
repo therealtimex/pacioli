@@ -39,7 +39,7 @@ import { stockValueTie } from 'models/inventory/stockReads';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,7 +107,7 @@ function books(fyo: Fyo) {
   };
   /** A credit / debit note returning `quantity` of the invoice's first line. */
   const note = async (inv: Invoice, date: string, quantity: number) => {
-    const ret = (await inv.getReturnDoc())!;
+    const ret = (withReturnReason(await inv.getReturnDoc()))!;
     for (const [i, row] of (ret.items ?? []).entries()) {
       await row.set('quantity', i === 0 ? -quantity : 0);
     }
@@ -448,7 +448,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
       [0, null],
       'received: nothing left to receive, no receipt to make'
     );
-    const hand = (await (r as Any).getReturnDoc()) as Any;
+    const hand = (withReturnReason(await (r as Any).getReturnDoc())) as Any;
     await hand.set('date', day('04-12'));
     await hand.items[0].set('quantity', -1);
     await hand.sync();
@@ -618,7 +618,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
       [0, null],
       'shipped: nothing left to ship, no shipment to make'
     );
-    const hand = (await (s as Any).getReturnDoc()) as Any;
+    const hand = (withReturnReason(await (s as Any).getReturnDoc())) as Any;
     await hand.set('date', day('07-03'));
     await hand.items[0].set('quantity', -2);
     await hand.sync();

@@ -20,9 +20,11 @@
  * - IRAS's amount columns are in the company's currency (SGD), as the F5
  *   reads them: each line's base excluding GST and its GST on the side's GST
  *   account (sgGstF5.ts scanLines on asPosted, reused).
- * - GST code: the line's IRAS code as SG4 makes them (regional/sg.ts). A
- *   line with no code, or on another template, is listed with an empty code
- *   and named in a warning, as the F5 names it.
+ * - GST code: the line's IRAS code as SG4 and SG9a make them
+ *   (regional/sg.ts): SRLVG and SRCA-S on the sales listing, ME on the
+ *   purchase listing, as any other code; an SRCA-S row's GST is 0.00, as a
+ *   0% line's. A line with no code, or on another template, is listed with
+ *   an empty code and named in a warning, as the F5 names it.
  * - Destination of goods: on a ZR sales line, the country of the customer's
  *   address as the invoice was posted with it (its snapshot, #50), or the
  *   customer's address now for an invoice posted before snapshots. It is
@@ -38,33 +40,45 @@
  *    code's base and GST to the cent and puts the GST's residue against
  *    what the invoice posted on the GST account on its largest part. Each
  *    part's base and GST are apportioned over its own lines in proportion
- *    to their unrounded amounts, the cent left over on the part's largest
- *    line (the same rule). So a code's rows add up to the F5's figure for
- *    it, and the GST column to what the invoice posted on the GST account.
- *    Lines with no IRAS code aren't in a box: their own amounts, rounded.
+ *    to their unrounded amounts, by largest remainder (`apportion`: each
+ *    line's exact share truncated to the cent, the cents left over to the
+ *    largest remainders, so no row goes against its line's sign when a
+ *    document's lines all have its total's sign). Lines of mixed sign (a
+ *    negative line on an invoice) aren't split in proportion, which blows
+ *    the shares up when they nearly cancel: each row starts from its
+ *    line's own amount rounded to the cent, and only the difference is
+ *    apportioned, over the lines' sizes (`splitOverLines`). So a code's
+ *    rows add up to the F5's figure for it, and the GST column to what
+ *    the invoice posted on the GST account. Lines with no IRAS code aren't
+ *    in a box: their own amounts, rounded.
  * 2. The document: what it posted excluding GST is the party account's
  *    movement less every tax row it posted, plus loyalty points redeemed:
  *    the line the GST was charged on, as the F5 counts it (whether the
- *    points count as a discount is the accountant's to confirm; the F5
- *    names such a sale). When the rows of step 1 don't add up
- *    to it (a conversion's per-row rounding, an invoice-level discount or
- *    one after tax, which the core takes off after computing GST), that
- *    amount is apportioned over all its lines instead, in proportion to
- *    their unrounded amounts, the cent left over on the largest line, as
- *    invoiceParts places a residue. Such a document's rows then differ
- *    from the F5's boxes, which keep the amount the GST was computed on: a
- *    discount is named in a warning (and in the F5's INVOICE_DISCOUNT_GST);
- *    a conversion differs by cents. The GST column always adds up to what
- *    the invoice posted on the GST account (step 1; a leftover, if any, on
- *    its largest GST line).
+ *    points count as a discount is the accountant's to confirm; the F5 names
+ *    such a sale). When the rows of step 1 don't add up to it, rounded to
+ *    the cent as the F5 prints it (a conversion's per-row rounding, or on an
+ *    invoice saved before #122 an invoice-level discount or one after tax,
+ *    which the core then took off after computing GST; since #122 GST is on
+ *    the discounted lines and points stay payment in Singapore until
+ *    plan-120 Q10), that amount is apportioned over all its lines instead,
+ *    by the same rule (`toPosted`). Rounded, so a ledger with a fraction of
+ *    a cent (an invoice posted before Pacioli rounded its postings) keeps
+ *    step 1's per-code split when it adds up. Such a document's rows then
+ *    differ from the F5's boxes, which keep the amount the GST was computed
+ *    on: a discount is named in a warning (and in the F5's
+ *    INVOICE_DISCOUNT_GST); so is a conversion's rounding, when a
+ *    foreign-currency document's rows for a code differ from the F5's figure
+ *    for it (SG_LISTINGS_CONVERSION_CENT). The GST column always adds up to
+ *    what the invoice posted on the GST account, to the cent (step 1; were
+ *    it ever to differ, the posted GST would be apportioned over the lines'
+ *    GST by the same rule).
  * 3. The foreign amount: each line's base in the invoice's currency, the
  *    same discount off, apportioned to the invoice's own total excluding
- *    GST, at its currency's decimals.
+ *    GST, at its currency's decimals, by the same rule in its minor unit.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -80,6 +94,7 @@ import {
   formatUnits,
   parseUnits,
   roundHalfAwayFromZero,
+  SCALE,
   Units,
   ZERO,
 } from '../decimal';
@@ -154,7 +169,7 @@ function csvOf(header: readonly string[], rows: string[][]): string {
   const lines = [header, ...rows].map((r) =>
     r.map((c) => csvCell(c)).join(',')
   );
-  return `﻿${lines.join('\r\n')}\r\n`;
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
 }
 
 function refuse(reason: string, message: string, field: string) {
@@ -165,31 +180,135 @@ function refuse(reason: string, message: string, field: string) {
   });
 }
 
-/** The index of the largest weight by size (the first of equals). */
-function largestIndex(weights: Units[]): number {
-  let best = 0;
-  for (let i = 1; i < weights.length; i++)
-    if (abs(weights[i]) > abs(weights[best])) best = i;
-  return best;
+/**
+ * `target`, first rounded half away from zero to `decimals` (a ledger
+ * amount can carry a fraction of a cent: an invoice posted before Pacioli
+ * rounded its postings), over `weights` in proportion, by largest remainder in minor units (verifier
+ * S3-1). Each share is its exact share, target × weight / total, truncated
+ * toward zero to the minor unit; the units left over go one at a time to
+ * the largest fractional remainders (toward the leftover's sign), ties to
+ * the larger weight by size, then the earlier line. When the weights add
+ * up to nothing there is no proportion: they are split by size, and
+ * equally when every weight is zero.
+ *
+ * What it guarantees:
+ * - the shares add up exactly to `target` so rounded;
+ * - each share is its exact share rounded down or up to a minor unit, so
+ *   none is a whole unit or more from it;
+ * - so no share has the opposite sign of its exact share: when `target`
+ *   and every weight share a sign, no share has the opposite one.
+ *
+ * Weights of mixed sign (a negative line on an invoice): the shares still
+ * add up exactly, and each is still within a unit of its exact share, with
+ * that share's sign. That sign is the weight's own when `target` has the
+ * sign of the weights' total; an exact share may then be larger than
+ * `target` itself (a line of 100 and one of -10 split 90 as 100 and -10).
+ * The listing's rows don't split mixed signs this way: see splitOverLines.
+ */
+export function apportion(
+  target: Units,
+  weights: Units[],
+  decimals = 2
+): Units[] {
+  if (!weights.length) return [];
+  const step = 10n ** BigInt(SCALE - decimals);
+  const sum = (ws: Units[]) => ws.reduce((a, w) => a + w, ZERO);
+  let ws = weights;
+  if (sum(ws) === ZERO) ws = ws.map((w) => abs(w));
+  if (sum(ws) === ZERO) ws = ws.map(() => 1n);
+  let total = sum(ws);
+  // Rounded first, so a fraction of a cent isn't dropped (verifier S3-1 on
+  // SG8b): the rows then add up to the posted amount to the cent.
+  const units = roundHalfAwayFromZero(target, decimals) / step;
+  // Exact share i = units × ws[i] / total minor units; total made positive
+  // so a remainder carries its share's sign.
+  const sign = total < ZERO ? -1n : 1n;
+  total *= sign;
+  const nums = ws.map((w) => units * w * sign);
+  const out = nums.map((n) => n / total);
+  const rest = nums.map((n) => n % total);
+  let left = out.reduce((a, x) => a - x, units);
+  const by = left > ZERO ? 1n : -1n;
+  const order = ws
+    .map((_, i) => i)
+    .sort((a, b) => {
+      const r = by * (rest[b] - rest[a]);
+      if (r !== ZERO) return r > ZERO ? 1 : -1;
+      const w = abs(ws[b]) - abs(ws[a]);
+      if (w !== ZERO) return w > ZERO ? 1 : -1;
+      return a - b;
+    });
+  for (let j = 0; left !== ZERO; j++, left -= by) out[order[j]] += by;
+  return out.map((x) => x * step);
 }
 
 /**
- * `target` (already rounded to `decimals`) over `weights` in proportion,
- * each share rounded, the residue on the largest weight; all of it there
- * when the weights add up to nothing. The shares add up to `target`.
+ * `target` over lines whose own amounts are `own`, as a listing's rows
+ * (verifier S3-2 on SG8b). When no two lines have opposite signs, it is
+ * `apportion(target, own)`, unchanged. When they do, a split in proportion
+ * blows the shares up as the lines nearly cancel (100, -100 and 0.0054
+ * split 0.01 as 16.66, -16.66 and 0.01), so each row starts from its
+ * line's own amount rounded half away from zero to the minor unit, and
+ * only the difference between `target` (so rounded) and those rows' sum is
+ * apportioned, over the lines' sizes (|own|), in the difference's
+ * direction: 100, -100 and 0.0054 split 0.01 as 9.00, -9.00 and 0.01.
+ *
+ * `by`: the weights instead when every own amount is zero (the GST of
+ * lines that charged none, split by their bases); on mixed signs the rows
+ * then start from zero and the difference is the whole `target`.
+ *
+ * What it guarantees:
+ * - every split still adds up exactly to `target` rounded to the minor
+ *   unit;
+ * - when the weights share a sign, `apportion`'s guarantees: no row a
+ *   whole unit or more from its exact share, none against its line's
+ *   sign when `target` has it too;
+ * - on mixed signs, no row differs from its line's own rounded amount by
+ *   more than its share of that difference: the difference × its size /
+ *   the sizes' sum, rounded to the minor unit by largest remainder, so
+ *   less than a unit above it, and every row moves in the difference's
+ *   direction. Where the rows already add up, every row is its line's own
+ *   rounded amount.
  */
-function apportion(target: Units, weights: Units[], decimals = 2): Units[] {
-  if (!weights.length) return [];
-  const total = weights.reduce((a, w) => a + w, ZERO);
-  const out =
-    total === ZERO
-      ? weights.map(() => ZERO)
-      : weights.map((w) =>
-          roundHalfAwayFromZero((target * w) / total, decimals)
-        );
-  const residue = out.reduce((a, x) => a - x, target);
-  if (residue !== ZERO) out[largestIndex(weights)] += residue;
-  return out;
+export function splitOverLines(
+  target: Units,
+  own: Units[],
+  decimals = 2,
+  by: Units[] = own
+): Units[] {
+  const weights = own.some((w) => w !== ZERO) ? own : by;
+  const mixed = weights.some((w) => w > ZERO) && weights.some((w) => w < ZERO);
+  if (!mixed) return apportion(target, weights, decimals);
+  const start = own.map((w) => roundHalfAwayFromZero(w, decimals));
+  const difference = start.reduce(
+    (a, x) => a - x,
+    roundHalfAwayFromZero(target, decimals)
+  );
+  return apportion(
+    difference,
+    weights.map((w) => abs(w)),
+    decimals
+  ).map((x, i) => start[i] + x);
+}
+
+/**
+ * Step 2's check, of the base and the GST (verifier S4-5 on SG8b): `rows`
+ * as they are when they add up to `posted` rounded half away from zero to
+ * the cent, as the F5 prints it; else `posted` so rounded, split over the
+ * lines (splitOverLines, `own` and `by` as there). So a document whose ledger
+ * carries a fraction of a cent (an invoice posted before Pacioli rounded
+ * its postings) keeps step 1's per-code split when it already adds up to
+ * its posting to the cent, and no cent moves between its codes.
+ */
+export function toPosted(
+  rows: Units[],
+  posted: Units,
+  own: Units[],
+  by: Units[] = own
+): Units[] {
+  const rounded = roundHalfAwayFromZero(posted, 2);
+  if (rows.reduce((a, x) => a + x, ZERO) === rounded) return rows;
+  return splitOverLines(rounded, own, 2, by);
 }
 
 interface Row {
@@ -222,6 +341,12 @@ interface DocumentRows {
   noDestination: boolean;
   /** Purchases: it has a TX line. */
   tx: boolean;
+  /**
+   * A foreign-currency document with no discount: the most by which its
+   * rows for a code differ from the F5's figure for it (the conversion's
+   * cents). Zero otherwise.
+   */
+  conversion: Units;
 }
 
 /** What `invoice` posted, excluding GST and its GST (see the header, 2). */
@@ -299,23 +424,12 @@ async function documentRows(
     ? await scanLines(invoice, side, gstAccount, 1)
     : lines;
 
-  // A line with no template: scanLines reads its amount; a line discount
-  // before tax comes off it as getTaxItems takes it off a taxed line's.
-  const untaxedOff = (i: number): Money | null => {
-    const item = items[i];
-    if (item.tax || invoice.discountAfterTax) return null;
-    const off = invoice.getDiscountAmount(item as InvoiceItem).abs();
-    if (off.isZero()) return null;
-    return invoice.isReturn ? off.neg() : off;
-  };
-  const weight = lines.map((l, i) => {
-    const off = untaxedOff(i);
-    return off ? l.base - fromMoney(off.mul(rate)) : l.base;
-  });
-  const fxWeight = inCurrency.map((l, i) => {
-    const off = untaxedOff(i);
-    return off ? l.base - fromMoney(off) : l.base;
-  });
+  // Each line's base as scanLines reads it: since #122 a line with no
+  // template is less its own discount before tax, as a taxed line is
+  // (Invoice.lineTaxBase), so nothing more comes off it here (sweep-3a: it
+  // came off twice).
+  const weight = lines.map((l) => l.base);
+  const fxWeight = inCurrency.map((l) => l.base);
 
   // 1. The F5's parts over their lines.
   const keyOf = (i: number) => {
@@ -343,11 +457,12 @@ async function documentRows(
         idx.reduce((a, i) => a + lines[i].gst, ZERO),
         2
       );
-    const bases = apportion(baseTarget, ownBase);
-    const gstWeights = idx.map((i) => lines[i].gst);
-    const gsts = apportion(
+    const bases = splitOverLines(baseTarget, ownBase);
+    const gsts = splitOverLines(
       gstTarget,
-      gstWeights.some((g) => g !== ZERO) ? gstWeights : ownBase
+      idx.map((i) => lines[i].gst),
+      2,
+      ownBase
     );
     idx.forEach((i, j) => {
       base[i] = bases[j];
@@ -363,26 +478,65 @@ async function documentRows(
     gstAccount,
     parts.loyalty?.value ?? ZERO
   );
-  if (base.reduce((a, b) => a + b, ZERO) !== posted.base)
-    apportion(posted.base, weight).forEach((x, i) => (base[i] = x));
-  const gstLeft = gst.reduce((a, g) => a - g, posted.gst);
-  if (gstLeft !== ZERO && gst.length)
-    gst[largestIndex(gst.some((g) => g !== ZERO) ? gst : base)] += gstLeft;
+  // Each compared with the posting rounded to the cent (toPosted).
+  toPosted(base, posted.base, weight).forEach((x, i) => (base[i] = x));
+  // Step 1's GST targets are the F5's parts, which add up to what the
+  // invoice posted on the GST account (invoiceParts places its residue
+  // against it), so step 1's rows add up to it rounded to the cent, even
+  // for an invoice posted with a fraction of a cent: this doesn't happen.
+  // Were it ever to, the posted GST, rounded to the cent, would be split
+  // over the lines' GST by the same rule, never left on one line.
+  toPosted(
+    gst,
+    posted.gst,
+    lines.map((l) => l.gst),
+    weight
+  ).forEach((x, i) => (gst[i] = x));
+
+  // SG_LISTINGS_CONVERSION_CENT: the ledger converts each line to the
+  // company's currency, the F5 each code's total, so a foreign-currency
+  // document's rows for a code can differ from the F5's figure for it. A
+  // discount is named in its own warning instead.
+  let conversion = ZERO;
+  if (foreign && !parts.discount)
+    for (const part of parts.parts) {
+      const idx = part.code ? byKey.get(part.key) ?? [] : [];
+      if (!idx.length) continue;
+      for (const [xs, figure] of [
+        [base, part.base],
+        [gst, part.gst],
+      ] as const) {
+        const off = abs(
+          idx.reduce((a, i) => a + xs[i], ZERO) -
+            roundHalfAwayFromZero(figure, 2)
+        );
+        if (off > conversion) conversion = off;
+      }
+    }
 
   // 3. The foreign amount, to the invoice's own total excluding GST.
   let fx: Units[] | null = null;
   if (foreign) {
     const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
-    const outside = invoice.discountAfterTax
+    // #122: on an invoice posted since, every discount is already in the
+    // line bases, each line's share as its GST was computed (an
+    // invoice-level discount before tax; a discount after tax, less its
+    // GST), so nothing more comes off (sweep-3a: both came off twice). On
+    // one posted the old way the line bases are before the invoice-level
+    // discount, and with the discount after tax before every discount.
+    const spread = (await invoice.loadTaxBase()).way === 'spread';
+    const outside = spread
+      ? null
+      : invoice.discountAfterTax
       ? invoice.getTotalDiscount()
       : invoice.getInvoiceDiscountAmount();
-    const off = abs(fromMoney(outside));
+    const off = outside ? abs(fromMoney(outside)) : ZERO;
     const total = fxWeight.reduce((a, w) => a + w, ZERO);
     const target = roundHalfAwayFromZero(
       total - (invoice.isReturn ? -off : off),
       decimals
     );
-    fx = apportion(target, fxWeight, decimals);
+    fx = splitOverLines(target, fxWeight, decimals);
   }
 
   const country =
@@ -422,6 +576,7 @@ async function documentRows(
     discount: parts.discount,
     noDestination: rows.some((r) => r.code === 'ZR') && !country,
     tx: rows.some((r) => r.code === 'TX'),
+    conversion,
   };
 }
 
@@ -477,6 +632,35 @@ function warningsOf(
     const what = listed(
       other.map((x) => `line ${x.line} of ${doc(x)} ("${x.tax ?? ''}")`)
     );
+    // Boxes 6 and 7 are GST-Output's and GST-Input's movements (sgGstF5.ts),
+    // so such a line's GST still counts there: one sentence for the side
+    // named, or one naming each side when both are (verifier S4-2 on SG8b).
+    const sold = other.filter(
+      (x) => x.schemaName === ModelNameEnum.SalesInvoice
+    ).length;
+    const bought = other.length - sold;
+    const its = (n: number) =>
+      n > 1 ? 'their templates post' : 'its template posts';
+    const sides = (n: number, doc: string) =>
+      n > 1
+        ? `the ${doc} lines' templates post`
+        : `the ${doc} line's template posts`;
+    const stillCounts =
+      sold && bought
+        ? ` Any GST ${sides(
+            sold,
+            'sale'
+          )} to ${SG_GST_OUTPUT_ACCOUNT} still counts in Box 6, and any GST ${sides(
+            bought,
+            'purchase'
+          )} to ${SG_GST_INPUT_ACCOUNT} still counts in Box 7.`
+        : sold
+        ? ` Any GST ${its(
+            sold
+          )} to ${SG_GST_OUTPUT_ACCOUNT} still counts in Box 6.`
+        : ` Any GST ${its(
+            bought
+          )} to ${SG_GST_INPUT_ACCOUNT} still counts in Box 7.`;
     out.push({
       code: 'SG_LISTINGS_LINE_NOT_SG_GST_CODE',
       text: `${what[0].toUpperCase()}${what.slice(1)} ${
@@ -487,7 +671,7 @@ function warningsOf(
         many ? 'their' : 'its'
       } GST code is empty in the listing, and the F5 leaves ${
         many ? 'them' : 'it'
-      } out of Boxes 1 to 5. A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`,
+      } out of Boxes 1 to 5.${stillCounts} A posted invoice can't be edited: the agent can correct one with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.`,
       documents: uniq(other.map((x) => x.name)),
     });
   }
@@ -534,10 +718,31 @@ function warningsOf(
         many ? 'have' : 'has'
       } an invoice-level discount or a discount after tax. ${
         many ? 'Their' : 'Its'
-      } rows are at the discounted amount, the discount spread over the lines in proportion to their amounts, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names ${
+      } rows are at the discounted amount, the discount spread over the lines by their size, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names ${
         many ? 'these invoices' : 'this invoice'
       } too, for the accountant to adjust its boxes.`,
       documents: discounted.map((d) => d.name),
+    });
+  }
+
+  const converted = [...sales, ...purchases].filter(
+    (d) => d.conversion !== ZERO
+  );
+  if (converted.length) {
+    const many = converted.length > 1;
+    const cents =
+      converted.reduce((a, d) => (d.conversion > a ? d.conversion : a), ZERO) /
+      10n ** BigInt(SCALE - 2);
+    out.push({
+      code: 'SG_LISTINGS_CONVERSION_CENT',
+      text: `${listed(converted.map((d) => d.name))} ${
+        many ? 'are' : 'is'
+      } in a foreign currency, and the ledger converted ${
+        many ? 'their' : 'its'
+      } lines to SGD one by one, so ${many ? 'their' : 'its'} rows differ by ${
+        cents === 1n ? 'a cent' : `up to ${cents} cents`
+      } from the F5's boxes, which convert each code's total. The rows add up to what was posted; the F5's figures are in get_gst_f5_return, for the accountant.`,
+      documents: converted.map((d) => d.name),
     });
   }
   return out;
@@ -651,7 +856,7 @@ export const getSgGstListingsTool: ReadTool = {
   name: 'get_sg_gst_listings',
   kind: 'read',
   description:
-    'Singapore (preview): IRAS’s GST sales listing and purchase listing as two CSVs, for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate, as get_gst_f5_return takes them, read-only. IRAS’s Record Keeping Guide (12th ed., 30 Jan 2026) asks that records can be produced upon request as delimited text (4.6) and sets the listings’ columns (5.11.1, 5.12.1). Sales columns, IRAS’s verbatim and in its order: Invoice date | Invoice number | Name of customer | Description | Invoice amount excluding GST ($) | GST ($), if applicable | Destination of goods (for exports). Purchase columns: Invoice date / Import permit date | Invoice number / Import permit number | Name of supplier | Supplier’s GST registration number | Description | Invoice amount excluding GST ($) / Import CIF value ($) | GST ($). Then four extras on both: GST code (the line’s IRAS code, SR, ZR, ES33, ESN33, OS on sales, TX, ZP, EP, OP, NR on purchases; empty for a line with none or another template) | Currency | Amount excluding GST in currency (a foreign-currency invoice only) | Credits (the invoice a credit or debit note returns). One row per line of each submitted, not-cancelled sales and purchase invoice dated in the period, credit and debit notes on their own date and number with negative amounts; drafts and cancelled ones are left out, as from the F5. IRAS’s amount columns are in the company’s currency (SGD) as posted, as the F5 reads them; each document’s rows add up exactly to what it posted excluding GST and its GST, a document-level difference (a conversion’s rounding, an invoice-level discount or one after tax) spread over its lines in proportion; Description is the line’s description, or else the item’s name. Assumed, not recorded: the destination of goods is the country of the customer’s address (as the invoice was posted with it), on ZR lines only, not recorded per shipment, so the owner checks it for exports shipped elsewhere; the supplier’s GST registration number is the party’s Tax ID as it stands; import permits aren’t recorded, so the purchase listing holds invoices only. The general ledger IRAS also lists is get_general_ledger (no CSV here). CSVs: UTF-8 with a BOM, CRLF, RFC 4180 quoting, dates YYYY-MM-DD, amounts with two decimals and a dot, no thousands separator. Answer: period {fromDate, toDate}; sales and purchases, each {csv, rows (the row count), totals {amountExcludingGst, gst}}; warnings [{code, text, documents, parties?}]: SG_LISTINGS_LINE_WITHOUT_GST_CODE, SG_LISTINGS_LINE_NOT_SG_GST_CODE (the lines with an empty code, which the F5 leaves out of Boxes 1 to 5), SG_LISTINGS_NO_DESTINATION (a ZR line whose customer’s address has no country), SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER (suppliers with TX purchases and no Tax ID; the file never says so), SG_LISTINGS_INVOICE_DISCOUNT (rows at the discounted amount, where the F5’s boxes keep the undiscounted one); note: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." with the assumptions above; source. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (SG_LISTINGS_NOT_SINGAPORE), one with no GST registration number (SG_LISTINGS_NO_GST_NUMBER: add it in Settings), a period starting before 2024-01-01 (SG_LISTINGS_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
+    'Singapore (preview): IRAS’s GST sales listing and purchase listing as two CSVs, for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate, as get_gst_f5_return takes them, read-only. IRAS’s Record Keeping Guide (12th ed., 30 Jan 2026) asks that records can be produced upon request as delimited text (4.6) and sets the listings’ columns (5.11.1, 5.12.1). Sales columns, IRAS’s verbatim and in its order: Invoice date | Invoice number | Name of customer | Description | Invoice amount excluding GST ($) | GST ($), if applicable | Destination of goods (for exports). Purchase columns: Invoice date / Import permit date | Invoice number / Import permit number | Name of supplier | Supplier’s GST registration number | Description | Invoice amount excluding GST ($) / Import CIF value ($) | GST ($). Then four extras on both: GST code (the line’s IRAS code, SR, ZR, ES33, ESN33, OS, SRLVG, SRCA-S on sales, TX, ZP, EP, OP, NR, ME on purchases; empty for a line with none or another template) | Currency | Amount excluding GST in currency (a foreign-currency invoice only) | Credits (the invoice a credit or debit note returns). One row per line of each submitted, not-cancelled sales and purchase invoice dated in the period, credit and debit notes on their own date and number with negative amounts; drafts and cancelled ones are left out, as from the F5. IRAS’s amount columns are in the company’s currency (SGD) as posted, as the F5 reads them; each document’s rows add up exactly to what it posted excluding GST and its GST, a document-level difference (a conversion’s rounding, an invoice-level discount or one after tax) spread over its lines by their size; Description is the line’s description, or else the item’s name. Assumed, not recorded: the destination of goods is the country of the customer’s address (as the invoice was posted with it), on ZR lines only, not recorded per shipment, so the owner checks it for exports shipped elsewhere; the supplier’s GST registration number is the party’s Tax ID as it stands; import permits aren’t recorded, so the purchase listing holds invoices only. The general ledger IRAS also lists is get_general_ledger (no CSV here). CSVs: UTF-8 with a BOM, CRLF, RFC 4180 quoting, dates YYYY-MM-DD, amounts with two decimals and a dot, no thousands separator. Answer: period {fromDate, toDate}; sales and purchases, each {csv, rows (the row count), totals {amountExcludingGst, gst}}; warnings [{code, text, documents, parties?}]: SG_LISTINGS_LINE_WITHOUT_GST_CODE, SG_LISTINGS_LINE_NOT_SG_GST_CODE (the lines with an empty code, which the F5 leaves out of Boxes 1 to 5), SG_LISTINGS_NO_DESTINATION (a ZR line whose customer’s address has no country), SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER (suppliers with TX purchases and no Tax ID; the file never says so), SG_LISTINGS_INVOICE_DISCOUNT (rows at the discounted amount, where the F5’s boxes keep the undiscounted one), SG_LISTINGS_CONVERSION_CENT (a foreign-currency document whose rows for a code differ by a cent or more from the F5’s figure, the ledger converting each line to SGD where the F5 converts each code’s total; the rows still add up to what was posted); note: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." with the assumptions above; source. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (SG_LISTINGS_NOT_SINGAPORE), one with no GST registration number (SG_LISTINGS_NO_GST_NUMBER: add it in Settings), a period starting before 2024-01-01 (SG_LISTINGS_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
   input: gstF5Input,
   run: (ctx, args: GstF5Args) => sgGstListingsOf(ctx, args),
 };

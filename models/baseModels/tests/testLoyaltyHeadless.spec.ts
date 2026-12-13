@@ -21,7 +21,7 @@
 import { redeemableLoyaltyPoints } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
-import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, setupTestFyo, withReturnReason } from 'tests/helpers';
 import { Doc } from 'fyo/model/doc';
 import { toCalendarDate } from 'utils/dates';
 
@@ -270,7 +270,7 @@ async function postedSale(party: string, quantity: number, rate: number) {
   return sinv;
 }
 async function returnOf(sinv: Doc, quantity?: number) {
-  const ret = (await (sinv as Any).getReturnDoc()) as Doc;
+  const ret = (withReturnReason(await (sinv as Any).getReturnDoc())) as Doc;
   if (quantity !== undefined) {
     await (ret.items as Doc[])[0].set('quantity', -quantity);
   }

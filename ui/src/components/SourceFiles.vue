@@ -23,6 +23,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { downloadBytes } from '../lib/download';
 import {
+  attachNote,
   attachedBy,
   fileChanged,
   sameFiles,
@@ -205,6 +206,12 @@ const errorOf = (f: SourceFile) =>
 const who = (f: SourceFile) => {
   const h = attachedBy(f, history.value);
   if (!h) return '';
+  // Who and why, in words: not the tool's name (G3 S10d).
+  const by = attachNote(h.note);
+  if (by)
+    return h.at
+      ? t('sources.attachedAtBy', { ...by, at: when(h.at) })
+      : t('sources.attachedBy', by);
   return h.at
     ? t('sources.attachedAt', { note: h.note ?? h.tool, at: when(h.at) })
     : t('sources.attached', { note: h.note ?? h.tool });

@@ -241,6 +241,7 @@ test('on from einvoiceFrom: only posted originals dated from it', async (t) => {
   // (testEInvoiceAdjustingCore.spec.ts), so it reduces `before`, which Pacioli
   // never issued: it posts with no block.
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',
@@ -1148,6 +1149,7 @@ test('r156: a credit note approved with no series: held; its invoice’s e-invoi
     'the invoice is issued'
   );
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',
@@ -1375,6 +1377,7 @@ test('r156c (Product/UX): a credit note signed before r113 for another year: hel
   const original = await invoice('2026-06-15');
   await sweepAndRun();
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',
@@ -1536,6 +1539,7 @@ test('core r118 (Product/UX S4-3): a credit note signed with 1X26TAA: held, with
   const original = await invoice('2026-06-15');
   await sweepAndRun();
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',
