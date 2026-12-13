@@ -107,8 +107,11 @@ const sessionParts = computed(() => {
           <tr>
             <td colspan="2" class="pt-1">{{ l.itemName }}</td>
           </tr>
+          <!-- Issue 120 sweep-3a (Product/UX S4): both cells top-aligned, so
+               the amount stays on the "qty × price" line when the mark
+               wraps under it, as on paper. -->
           <tr>
-            <td class="tnum text-text-muted">
+            <td class="tnum text-text-muted align-top">
               {{ l.quantity }} {{ unitLabel(l.unit) }} × {{ amt(l.rate, cur) }}
               <template v-if="!isZero(l.discount)">
                 − {{ amt(l.discount, cur) }}</template
@@ -121,7 +124,7 @@ const sessionParts = computed(() => {
               >
             </td>
             <td
-              class="tnum text-right whitespace-nowrap"
+              class="tnum text-right whitespace-nowrap align-top"
               data-test="till-receipt-line-amount"
             >
               {{ amt(l.amount, cur) }}

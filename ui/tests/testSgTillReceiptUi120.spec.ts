@@ -19,7 +19,8 @@
  * 7. S2-1: in the receipt's 80 mm (302 px), a line's amount and its mark
  *    never break inside (whitespace-nowrap): a long mark moves whole.
  * 8. Sweep-3a, S4-4: a rate of 8.5% in the language's decimal mark ("8,5"
- *    in vi and pl), in the mark and the GST row.
+ *    in vi and pl), in the mark and the GST row; Product/UX S4: a line's
+ *    two cells top-aligned (align-top).
  * The expected words are written out here, from the brief's table, not
  * read from the locale files: a changed word fails this spec.
  */
@@ -519,6 +520,30 @@ for (const lang of LANGS) {
     t.end();
   });
 }
+
+test('issue 120 sweep-3a (Product/UX S4): a line’s two cells are top-aligned, so its amount stays on the "qty × price" line when the mark wraps', async (t) => {
+  const page = await mounted(longMark, 'en');
+  try {
+    const cells = page
+      .byTest('till-receipt-line-amount')
+      .map((amount) =>
+        (amount.parent?.children ?? [])
+          .filter((c) => c.kind === 'element' && c.tag === 'td')
+          .map((c) => /\balign-top\b/.test(String(c.props.class)))
+      );
+    t.deepEqual(
+      cells,
+      [
+        [true, true],
+        [true, true],
+      ],
+      'each line’s "qty × price" cell and its amount cell: align-top (not the table’s middle)'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
 
 /** Sweep-3a (S4-4): an SR line whose template stores 8.5%. */
 const eightHalf: Receipt = {
