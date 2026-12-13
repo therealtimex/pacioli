@@ -3609,6 +3609,9 @@ export default language({
       'Địa chỉ của công ty. Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'print.sgLacks.partyAddressFixedCredit':
       'Địa chỉ của khách hàng ({party}). Hóa đơn điều chỉnh giảm này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các chứng từ sau; hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+    'print.sgLacks.partyGstNumber':
+      'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại.',
     'print.sgLacks.uncodedPosted.other':
       'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
     'print.sgLacks.uncodedDraft.other':

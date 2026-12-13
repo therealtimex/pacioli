@@ -3782,6 +3782,9 @@ export default language({
       'Adresu firmy. Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
     'print.sgLacks.partyAddressFixedCredit':
       'Adresu klienta ({party}). Ta faktura korygująca została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych dokumentów; zapytaj księgowego, jak poprawić tę fakturę korygującą.',
+    // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+    'print.sgLacks.partyGstNumber':
+      'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie.',
     'print.sgLacks.uncodedPosted.one':
       'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.uncodedPosted.few':

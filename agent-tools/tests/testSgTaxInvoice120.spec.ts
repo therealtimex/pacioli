@@ -2129,7 +2129,7 @@ const STATEMENT = (amount: string) =>
 const MIXED_WARNING = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
 const NO_PARTY_GST = (party: string) =>
-  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. No agent tool sets it on an existing customer (create_party takes taxId only when it creates one), so tell the owner it is missing; once it is on the customer, print again.`;
+  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. Add it with set_party_gst_registration_number, then print again.`;
 /** The A4's right margin (595.28 − 42) and its GST column (42 + 432). */
 const RIGHT_MARGIN = 553.28;
 const GST_COLUMN = 474;
@@ -2588,6 +2588,288 @@ test('SG9a (c): an SRCA-S invoice to a customer with no GST number lacks it, aft
   t.end();
 });
 
+test('SG9a part 2 (D): a customer-accounting invoice’s Bill to shows the customer’s taxId once, as "GST Reg. No.", no "UEN" row; an SR invoice to the same customer keeps "UEN"; the From block keeps both', async (t) => {
+  // A Singapore customer (its address in Singapore, so its taxId's label is
+  // "UEN", r178), and CA_CUSTOMER (no address: "Tax ID").
+  const SG_BUYER = 'Sample Singapore Buyer Pte. Ltd. (synthetic)';
+  const SG_BUYER_GST = '201912345B';
+  await write('create_party', {
+    name: SG_BUYER,
+    role: 'Customer',
+    taxId: SG_BUYER_GST,
+  });
+  await write('set_party_contact', {
+    party: SG_BUYER,
+    address: { ...COMPANY_ADDRESS, addressLine1: '78 Sample Close' },
+  });
+  const ca = await invoice(
+    '2026-09-06',
+    [[15000, 'SRCA-S']],
+    {},
+    false,
+    SG_BUYER
+  );
+  const sr = await invoice('2026-09-06', [[100, 'SR']], {}, false, SG_BUYER);
+  /** Every row naming the number, and the From block's two. */
+  const rows = (texts: string[], number: string) => [
+    texts.filter((x) => x.includes(number)),
+    texts.includes(`UEN: ${UEN}`),
+    texts.includes(`GST Reg. No.: ${GST_NO}`),
+  ];
+  t.deepEqual(
+    rows((await printed(ca.name!)).texts, SG_BUYER_GST),
+    [[`GST Reg. No.: ${SG_BUYER_GST}`], true, true],
+    'the SRCA-S invoice: the customer’s number once, as "GST Reg. No.", no "UEN" row for it; the company’s UEN and GST Reg. No. as they are'
+  );
+  t.deepEqual(
+    rows((await printed(sr.name!)).texts, SG_BUYER_GST),
+    [[`UEN: ${SG_BUYER_GST}`], true, true],
+    'an SR invoice to the same customer: its "UEN" row as today, no customer GST Reg. No.'
+  );
+  const note = (
+    await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      fields: ['name'],
+      filters: { returnAgainst: names.caAll, submitted: true },
+    })
+  )[0].name as string;
+  const plain = await invoice(
+    '2026-09-06',
+    [[100, 'SR']],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  t.deepEqual(
+    [
+      rows((await printed(names.caAll)).texts, CA_GST)[0],
+      rows((await printed(note)).texts, CA_GST)[0],
+      rows((await printed(plain.name!)).texts, CA_GST)[0],
+    ],
+    [
+      [`GST Reg. No.: ${CA_GST}`],
+      [`GST Reg. No.: ${CA_GST}`],
+      [`Tax ID: ${CA_GST}`],
+    ],
+    'a customer with no address: its "Tax ID" row gone on the SRCA-S invoice and its credit note, kept on an SR invoice'
+  );
+  t.end();
+});
+
+/* SG9a part 2 (A): set_party_gst_registration_number                    */
+
+const LATE_CUSTOMER = 'Sample Late Registrant Pte. Ltd. (synthetic)';
+const FRESH_CUSTOMER = 'Sample New Buyer Pte. Ltd. (synthetic)';
+const LATE_GST = 'M95555555K';
+const SET_GST = 'set_party_gst_registration_number';
+async function toolRefusal(
+  tool: string,
+  input: Record<string, unknown>,
+  on = fyo
+): Promise<AgentToolError> {
+  try {
+    await write(tool, input, on);
+  } catch (err) {
+    if (err instanceof AgentToolError) return err;
+    throw err;
+  }
+  throw new Error(`${tool} was not refused`);
+}
+async function gstAudits(party: string, on = fyo) {
+  return (await on.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name', 'source', 'kind', 'before', 'after'],
+    filters: { kind: 'PartyGstChanged', targetName: party },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Any[];
+}
+const taxIdOf = async (party: string, on = fyo) =>
+  (await on.getValue(ModelNameEnum.Party, party, 'taxId')) || null;
+const lockedWords = (party: string, count: number, one: boolean) =>
+  `gstRegistrationNumber: ${party} has ${count} posted ${
+    one ? 'invoice or note' : 'invoices or notes'
+  }, and a Singapore tax invoice prints the customer's GST registration number as it is now, so changing or removing it would change how those print. To correct one of them, issue a credit note and a new invoice, for the owner to approve.`;
+
+test('SG9a part 2 (A): adding a number to a party with none, after a posted SRCA-S invoice: saved, one PartyGstChanged record; the posted invoice’s A4 then shows it and loses the lack', async (t) => {
+  await write('create_party', { name: LATE_CUSTOMER, role: 'Customer' });
+  const ca = await invoice(
+    '2026-09-07',
+    [[800, 'SRCA-S']],
+    {},
+    false,
+    LATE_CUSTOMER
+  );
+  names.late = ca.name!;
+  const first = await rendered(ca.name!);
+  t.ok(
+    codes(first.r).includes('SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'),
+    'before: the posted invoice lacks the customer’s number'
+  );
+  const r = await write(SET_GST, {
+    party: LATE_CUSTOMER,
+    gstRegistrationNumber: `  ${LATE_GST.toLowerCase()} `,
+  });
+  const audits = await gstAudits(LATE_CUSTOMER);
+  t.deepEqual(
+    [
+      r.party,
+      r.before,
+      r.after,
+      r.changed,
+      r.auditRecord === audits[0]?.name,
+      r.warning,
+      await taxIdOf(LATE_CUSTOMER),
+    ],
+    [
+      LATE_CUSTOMER,
+      { taxId: null },
+      { taxId: LATE_GST },
+      true,
+      true,
+      null,
+      LATE_GST,
+    ],
+    'added, trimmed and uppercased, though the party has a posted invoice; no warning'
+  );
+  t.deepEqual(
+    audits.map((a) => [
+      a.source,
+      a.kind,
+      JSON.parse(a.before),
+      JSON.parse(a.after),
+    ]),
+    [[SET_GST, 'PartyGstChanged', { taxId: null }, { taxId: LATE_GST }]],
+    'one PartyGstChanged record, before and after {taxId}'
+  );
+  const again = await rendered(ca.name!);
+  t.deepEqual(
+    [
+      again.m.sgTaxInvoice.customerAccounting.customerGstRegistrationNumber,
+      again.texts.includes(`GST Reg. No.: ${LATE_GST}`),
+      again.texts.includes(`UEN: ${LATE_GST}`),
+      codes(again.r).includes('SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'),
+    ],
+    [LATE_GST, true, false, false],
+    'the same posted invoice, printed again: the number in the Bill to block (read live), once; the lack gone'
+  );
+  t.end();
+});
+
+test('SG9a part 2 (A): with posted invoices or notes, changing or removing the number is refused, with the count; the same number is a no-op', async (t) => {
+  const tries: [string, string | null][] = [
+    ['a different number', 'M96666666L'],
+    ['null', null],
+  ];
+  for (const [what, value] of tries) {
+    const err = await toolRefusal(SET_GST, {
+      party: LATE_CUSTOMER,
+      gstRegistrationNumber: value,
+    });
+    t.deepEqual(
+      [err.code, err.details?.field, err.details?.postedInvoices, err.message],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'gstRegistrationNumber',
+        { sales: 1, purchase: 0, count: 1 },
+        lockedWords(LATE_CUSTOMER, 1, true),
+      ],
+      `${what}: refused, one posted invoice`
+    );
+  }
+  await creditNote(names.late, '2026-09-08');
+  const two = await toolRefusal(SET_GST, {
+    party: LATE_CUSTOMER,
+    gstRegistrationNumber: 'M96666666L',
+  });
+  t.deepEqual(
+    [two.details?.postedInvoices, two.message],
+    [{ sales: 2, purchase: 0, count: 2 }, lockedWords(LATE_CUSTOMER, 2, false)],
+    'a credit note counts: 2 posted invoices or notes, the words verbatim'
+  );
+  const same = await write(SET_GST, {
+    party: LATE_CUSTOMER,
+    gstRegistrationNumber: LATE_GST,
+  });
+  t.deepEqual(
+    [
+      same.changed,
+      same.auditRecord,
+      same.before,
+      same.after,
+      await taxIdOf(LATE_CUSTOMER),
+      (await gstAudits(LATE_CUSTOMER)).length,
+    ],
+    [false, null, { taxId: LATE_GST }, { taxId: LATE_GST }, LATE_GST, 1],
+    'the same number: changed false, no record; the refusals changed nothing'
+  );
+  t.end();
+});
+
+test('SG9a part 2 (A): with nothing posted (a draft doesn’t count), a change and a removal are allowed and recorded; a malformed number is saved with a warning; an empty string is refused', async (t) => {
+  await write('create_party', {
+    name: FRESH_CUSTOMER,
+    role: 'Customer',
+    taxId: 'M97777777M',
+  });
+  await invoice('2026-09-09', [[300, 'SRCA-S']], {}, true, FRESH_CUSTOMER);
+  const changed = await write(SET_GST, {
+    party: FRESH_CUSTOMER,
+    gstRegistrationNumber: 'm2-7777777-n',
+  });
+  t.deepEqual(
+    [changed.changed, changed.before, changed.after, changed.warning],
+    [true, { taxId: 'M97777777M' }, { taxId: 'M2-7777777-N' }, null],
+    'changed with only a draft: saved uppercased; IRAS’s dashed form passes SG5’s check, no warning'
+  );
+  const odd = await write(SET_GST, {
+    party: FRESH_CUSTOMER,
+    gstRegistrationNumber: ' gst 123 ',
+  });
+  t.deepEqual(
+    [odd.changed, odd.after, odd.warning, await taxIdOf(FRESH_CUSTOMER)],
+    [
+      true,
+      { taxId: 'GST 123' },
+      {
+        code: 'SG_PARTY_GST_NUMBER_SHAPE',
+        text: "Saved, but this doesn't look like a GST registration number: it is usually the party's UEN, or a number such as M21234567K. Check it against the party's GST registration.",
+      },
+      'GST 123',
+    ],
+    'a number that doesn’t look like one: saved, with a warning, never refused'
+  );
+  const removed = await write(SET_GST, {
+    party: FRESH_CUSTOMER,
+    gstRegistrationNumber: null,
+  });
+  t.deepEqual(
+    [removed.changed, removed.after, await taxIdOf(FRESH_CUSTOMER)],
+    [true, { taxId: null }, null],
+    'null removes it, with nothing posted'
+  );
+  t.deepEqual(
+    (await gstAudits(FRESH_CUSTOMER)).map((a) => [
+      JSON.parse(a.before).taxId,
+      JSON.parse(a.after).taxId,
+    ]),
+    [
+      ['M97777777M', 'M2-7777777-N'],
+      ['M2-7777777-N', 'GST 123'],
+      ['GST 123', null],
+    ],
+    'each change one PartyGstChanged record'
+  );
+  const empty = await toolRefusal(SET_GST, {
+    party: FRESH_CUSTOMER,
+    gstRegistrationNumber: '   ',
+  });
+  t.deepEqual(
+    [empty.code, empty.details?.field],
+    ['VALIDATION_ERROR', 'gstRegistrationNumber'],
+    'an empty string is a field error (null removes)'
+  );
+  t.end();
+});
+
 test('SG9a part 2 (the approval page): an open request for a sale whose SRCA-S lines come to S$10,000 or less carries their SGD value; over it, a credit note or no SRCA-S line, nothing; never in what is signed', async (t) => {
   const shown = async (inv: Invoice) => {
     const req = await write('request_approval', {
@@ -2947,6 +3229,34 @@ test('other countries: a Vietnamese and a United States print, as on master', as
     t.deepEqual(v.texts, MORE_US[k].texts, `${k}: the PDF text as on master`);
     t.equal(v.hash, MORE_US[k].hash, `${k}: the model as on master`);
   }
+  t.end();
+});
+
+test('SG9a part 2 (A): set_party_gst_registration_number is refused outside Singapore, saying it is Singapore’s; nothing saved or recorded', async (t) => {
+  const party = 'Sample Vietnamese Buyer (synthetic)';
+  await write('create_party', { name: party, role: 'Customer' }, vnFyo);
+  const err = await toolRefusal(
+    SET_GST,
+    { party, gstRegistrationNumber: 'M21234567K' },
+    vnFyo
+  );
+  t.deepEqual(
+    [
+      err.code,
+      err.details?.field,
+      err.message,
+      await taxIdOf(party, vnFyo),
+      (await gstAudits(party, vnFyo)).length,
+    ],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'party',
+      "party: set_party_gst_registration_number is Singapore's: it sets a party's GST registration number for a company in Singapore. (India's party GSTIN is set_party_gst.)",
+      null,
+      0,
+    ],
+    'Vietnam: refused on party, the tool named as Singapore’s; the party unchanged, no record'
+  );
   t.end();
 });
 

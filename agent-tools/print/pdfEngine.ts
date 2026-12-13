@@ -1087,13 +1087,14 @@ function draw(
   );
   // #120 SG9a (Product/UX Q1): a customer-accounting invoice shows the
   // customer's GST registration number, read live, in the slot the From
-  // block's takes.
+  // block's takes. Its taxId shows once, as that (the lead's addendum D):
+  // no "UEN" row for the customer. Every other invoice keeps it.
   const customerGst = sg?.customerAccounting?.customerGstRegistrationNumber;
   const h2 = m.party
     ? partyBlock(
         l,
         partyHeading,
-        m.party,
+        sg?.customerAccounting ? { ...m.party, taxId: null } : m.party,
         MARGIN + half + 20,
         half,
         t,

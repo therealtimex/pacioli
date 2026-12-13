@@ -3657,6 +3657,9 @@ export default language({
       'The company’s address. This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
     'print.sgLacks.partyAddressFixedCredit':
       'The customer’s address ({party}). This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
+    // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+    'print.sgLacks.partyGstNumber':
+      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.',
     'print.sgLacks.uncodedPosted.one':
       'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
     'print.sgLacks.uncodedPosted.other':

@@ -1420,7 +1420,7 @@ export async function gstF5ReturnOf(
       issues.push({
         code: 'SRCA_S_CUSTOMER_NOT_REGISTERED',
         ...about,
-        message: `${inv.name} is coded SRCA-S (customer accounting), but its customer ${party} has no GST registration number. IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer's number or the code.`,
+        message: `${inv.name} is coded SRCA-S (customer accounting), but its customer ${party} has no GST registration number. IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer's number or the code. A missing number can be added with set_party_gst_registration_number.`,
       });
       continue;
     }

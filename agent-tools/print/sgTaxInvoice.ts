@@ -357,11 +357,11 @@ const ADDRESS_TEXTS = {
 
 /**
  * #120 SG9a (c): an SRCA-S invoice's customer has no GST registration
- * number. No agent tool sets an existing party's Tax ID: create_party takes
- * it only when it creates the party.
+ * number (Party.taxId). set_party_gst_registration_number adds it (SG9a part
+ * 2); the print reads it live, so a posted invoice then prints it.
  */
 const noPartyGstNumber = (party: string) =>
-  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. No agent tool sets it on an existing customer (create_party takes taxId only when it creates one), so tell the owner it is missing; once it is on the customer, print again.`;
+  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. Add it with set_party_gst_registration_number, then print again.`;
 /** #120 SG9a: an invoice mixing SRCA-S lines with others (agent words only). */
 const customerAccountingMixed = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;

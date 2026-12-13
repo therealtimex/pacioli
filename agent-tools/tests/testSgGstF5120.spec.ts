@@ -1136,7 +1136,7 @@ test('2027-03, SG9a: the two customer-accounting warnings, never refusals; neith
         names.caSmall,
         'Sample Customer Pte. Ltd.',
         null,
-        `${names.caSmall} is coded SRCA-S (customer accounting), but its customer Sample Customer Pte. Ltd. has no GST registration number. IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer's number or the code.`,
+        `${names.caSmall} is coded SRCA-S (customer accounting), but its customer Sample Customer Pte. Ltd. has no GST registration number. IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer's number or the code. A missing number can be added with set_party_gst_registration_number.`,
       ],
     ],
     'a customer with no GST registration number: the 8,000 sale only'

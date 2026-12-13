@@ -40,6 +40,8 @@ export interface PrintResult {
 export const SG_TAX_INVOICE_LACKS = [
   'SG_TAX_INVOICE_NO_COMPANY_ADDRESS',
   'SG_TAX_INVOICE_NO_PARTY_ADDRESS',
+  // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+  'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER',
   'SG_TAX_INVOICE_UNCODED_LINES',
   'SG_CREDIT_NOTE_NO_REASON',
   'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT',
@@ -53,7 +55,7 @@ export interface SgTaxInvoiceLack {
   text: string;
   /** SG_TAX_INVOICE_UNCODED_LINES: the lines' numbers, 1-based, in order. */
   lines: number[];
-  /** SG_TAX_INVOICE_NO_PARTY_ADDRESS: the party's name; null otherwise. */
+  /** NO_PARTY_ADDRESS and NO_PARTY_GST_NUMBER: the party's name; else null. */
   party: string | null;
   /** SG_TAX_INVOICE_UNCODED_LINES: a draft (the way out differs). */
   draft: boolean;
