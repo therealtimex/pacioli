@@ -88,7 +88,6 @@ export function sizeParts(bytes: number): { value: string; unit: string } {
   return { value: (bytes / 1024 / 1024).toFixed(1), unit: 'sources.size.mb' };
 }
 
-/** The record that attached this very file (same name and hash), latest first. */
 /**
  * Who attached a file and why, from its history note ("attach_source by
  * <agent>: <reason>"), so the page says it in words and not the tool's
@@ -105,6 +104,7 @@ export function attachNote(
   return who && reason ? { who, reason } : null;
 }
 
+/** The record that attached this very file (same name and hash), latest first. */
 export function attachedBy(
   file: SourceFile,
   history: SourceHistory[]
