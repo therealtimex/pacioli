@@ -70,7 +70,11 @@ import CardClearingCard from '../components/CardClearingCard.vue';
 import AssociationCard from '../components/AssociationCard.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
-import SgIdentifiersCard from '../components/SgIdentifiersCard.vue';
+import CompanyGroup from '../components/CompanyGroup.vue';
+import SettingsRow from '../components/ui/SettingsRow.vue';
+import { provideSettingsRows } from '../lib/settingsRows';
+import { companyLogWords } from '../lib/companyProfile';
+import type { CompanyProfile } from '../lib/companyProfile';
 import { sgLogWords } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { groupWordsIn } from '../lib/accountingBooks';
@@ -215,6 +219,66 @@ const cooperative = ref<CooperativeSettings | null>(null);
 const einvoice = ref<EInvoiceSettings | null>(null);
 /** issue 120 SG5: a Singapore company's UEN and GST number; null otherwise. */
 const sgIds = ref<SgIdentifiers | null>(null);
+/** task set1 (issue 129): what the company is (null from an older server). */
+const company = ref<CompanyProfile | null>(null);
+/** The page's rows open one at a time, across its groups (G3 S7). */
+provideSettingsRows();
+const companyGroup = ref<{ openTax(): void } | null>(null);
+const zoneRow = ref<{ start(): void } | null>(null);
+const typeRow = ref<{ start(): void } | null>(null);
+/** task set1: the time zone row's "the country's zone" choice. */
+const tzUseCountry = ref(false);
+/** A row's error: its own check's, or the confirmation's refusal. */
+const rowChecks = ref<{ zone: string; orgType: string }>({
+  zone: '',
+  orgType: '',
+});
+function rowError(kind: 'zone' | 'orgType'): string {
+  if (rowChecks.value[kind]) return rowChecks.value[kind];
+  return pending.value.kind === kind ? sendError.value : '';
+}
+function openZoneRow() {
+  tzName.value = '';
+  tzIssue.value = '';
+  tzRefused.value = '';
+  tzUseCountry.value = false;
+  rowChecks.value.zone = '';
+  if (pending.value.kind === 'zone') sendError.value = '';
+}
+function chooseCountryZone() {
+  tzUseCountry.value = true;
+  tzName.value = '';
+  tzIssue.value = '';
+  tzRefused.value = '';
+}
+/** The row's Save: its reason, then the card's own check and confirmation. */
+async function saveZoneRow(reason: string) {
+  rowChecks.value.zone = '';
+  tzReason.value = reason;
+  // A name the list doesn't have is said at the field, which takes focus.
+  await askZone(tzUseCountry.value);
+}
+function openTypeRow() {
+  otNew.value = orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
+  otSFrom.value = '';
+  otSFromMissing.value = false;
+  rowChecks.value.orgType = '';
+  if (pending.value.kind === 'orgType') sendError.value = '';
+}
+async function saveTypeRow(reason: string) {
+  rowChecks.value.orgType = '';
+  otReason.value = reason;
+  if (!otNew.value || (otNew.value === orgType.value && !otHeld.value)) {
+    rowChecks.value.orgType = t('company.orgType.pickAnother');
+    return;
+  }
+  if (otSElectionHeld.value) {
+    rowChecks.value.orgType = otWhat.value;
+    return;
+  }
+  // A missing "from" day is said at its field, which takes focus.
+  await askType();
+}
 const sCorpCard = computed(
   () =>
     orgType.value === S_CORP ||
@@ -552,6 +616,7 @@ async function load() {
     einvoice.value = s.settings.einvoice ?? null;
     association.value = s.settings.association ?? null;
     sgIds.value = s.settings.sgIdentifiers ?? null;
+    company.value = s.settings.company ?? null;
     orgTypes.value = availableFirst(s.settings.organizationTypes ?? []);
     otNew.value =
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
@@ -674,8 +739,10 @@ async function focusPartners() {
 async function focusGstNumber() {
   await nextTick();
   document
-    .querySelector<HTMLElement>('[data-test=sg-ids-card]')
+    .querySelector<HTMLElement>('[data-row=company-tax]')
     ?.scrollIntoView?.({ block: 'start' });
+  // task set1: the number is a row of the Company group now: open it.
+  if (isOwnerSignIn()) companyGroup.value?.openTax();
   await focusAfter('#sg-ids-gst');
 }
 /**
@@ -691,12 +758,13 @@ async function focusCoopCharter() {
     isOwnerSignIn() ? '#coop-charter-open' : '#coop-charter-heading'
   );
 }
-/** ui r135 (S3 4): the Time zone card in view, focus on its field. */
+/** ui r135 (S3 4): the Time zone row in view, open, focus on its field. */
 async function focusZone() {
   await nextTick();
   document
-    .querySelector<HTMLElement>('[data-test=time-zone]')
+    .querySelector<HTMLElement>('[data-row=time-zone]')
     ?.scrollIntoView?.({ block: 'start' });
+  if (isOwnerSignIn()) zoneRow.value?.start();
   await focusAfter('#zone-name');
 }
 
@@ -1158,10 +1226,12 @@ function groupChange(a: ApproverAction): string {
   });
 }
 /** ui r135 (S3 5.1): this computer's zone into the field, then the confirmation. */
+/** task set1: in the row, this computer's zone fills the field; Save sends it. */
 function useComputer() {
   tzName.value = computer;
   tzRefused.value = '';
-  void askZone(false);
+  tzIssue.value = '';
+  tzUseCountry.value = false;
 }
 /**
  * #84: the zone the server now gives, into the session's company and its
@@ -1404,6 +1474,347 @@ function zoneChange(a: ApproverAction): string {
       :lines="3"
     />
 
+    <!-- task set1 (issue 129): what the company is, at the top. -->
+    <CompanyGroup
+      v-if="current !== null"
+      ref="companyGroup"
+      :company="company"
+      :sg-ids="sgIds"
+      :owner="isOwnerSignIn()"
+      :company-id="session.company?.id ?? null"
+      :reload="reloadSettings"
+    >
+      <!-- #84: the company's time zone (task set1: a row of the Company
+           group; the same call, through the same confirmation). -->
+      <SettingsRow
+        v-if="tz"
+        ref="zoneRow"
+        kind="change"
+        id-base="zone"
+        :label="t('settings.zone.title')"
+        :read-only="!isOwnerSignIn()"
+        :dirty="tzName.trim() !== '' || tzUseCountry"
+        :saving="sending && pending.kind === 'zone'"
+        :error="rowError('zone')"
+        data-row="time-zone"
+        :data-zone="tz.timeZone"
+        :data-source="tz.timeZoneSource"
+        @open="openZoneRow"
+        @save="saveZoneRow"
+      >
+        <template #value
+          ><span data-test="zone-state">{{
+            t('settings.zone.state', {
+              zone:
+                tz.timeZoneSource === 'fallback'
+                  ? 'UTC'
+                  : zoneWords(tz.timeZone, session.lang),
+            })
+          }}</span></template
+        >
+        <template #help
+          ><span>{{ t('settings.zone.what') }}</span
+          >{{ ' '
+          }}<span data-test="zone-source">{{
+            tz.timeZoneSource === 'fallback'
+              ? fallbackWhy
+              : t(`settings.zone.source.${tz.timeZoneSource}`)
+          }}</span></template
+        >
+        <div class="space-y-1" data-field="timeZone">
+          <Label for="zone-name">{{ t('settings.zone.field') }}</Label>
+          <Input
+            id="zone-name"
+            v-model="tzName"
+            list="zone-choices"
+            autocomplete="off"
+            spellcheck="false"
+            class="w-full max-w-sm"
+            :aria-invalid="!!tzIssue || !!tzRefused"
+            :aria-describedby="
+              tzIssue
+                ? 'zone-help zone-issue'
+                : tzRefused
+                ? 'zone-help zone-refused'
+                : 'zone-help'
+            "
+            data-test="zone-name"
+            @update:model-value="
+              (tzRefused = ''), (tzIssue = ''), (tzUseCountry = false)
+            "
+          />
+          <datalist id="zone-choices">
+            <option v-for="z in tzChoices" :key="z" :value="z" />
+          </datalist>
+          <HelpText id="zone-help">{{ t('settings.zone.help') }}</HelpText>
+          <FieldError v-if="tzIssue" id="zone-issue" field="timeZone">{{
+            tzIssue
+          }}</FieldError>
+          <!-- ui r135 (S3 3): the server's refusal stays here after Go back. -->
+          <FieldError
+            v-else-if="tzRefused"
+            id="zone-refused"
+            field="timeZone"
+            data-test="zone-refused"
+            >{{ tzRefused }}</FieldError
+          >
+          <button
+            v-if="offerComputer"
+            type="button"
+            class="link block text-left text-sm"
+            data-test="zone-computer"
+            :data-zone="computer"
+            @click="useComputer"
+          >
+            {{
+              t('settings.zone.useComputer', {
+                zone: zoneWords(computer, session.lang),
+              })
+            }}
+          </button>
+        </div>
+        <div v-if="offerCountry" class="space-y-1">
+          <Button
+            variant="outline"
+            size="sm"
+            :aria-pressed="tzUseCountry"
+            data-test="zone-country"
+            :data-utc="backToUtc || undefined"
+            @click="chooseCountryZone"
+          >
+            {{
+              t(
+                backToUtc
+                  ? 'settings.zone.backToUtc'
+                  : 'settings.zone.useCountry'
+              )
+            }}
+          </Button>
+          <p
+            v-if="tzUseCountry"
+            class="text-sm"
+            data-test="zone-country-chosen"
+          >
+            {{
+              t(
+                backToUtc
+                  ? 'company.zone.utcChosen'
+                  : 'company.zone.countryChosen'
+              )
+            }}
+          </p>
+        </div>
+      </SettingsRow>
+
+      <!-- issue 107/98 (core r95): the organization's type; it decides the
+           chart (task set1: a row of the Company group; the same call). -->
+      <SettingsRow
+        v-if="orgTypes.length"
+        ref="typeRow"
+        kind="change"
+        id-base="org-type"
+        :label="t('settings.orgType.title')"
+        :read-only="!isOwnerSignIn() || !otCanChange"
+        :dirty="otNew !== (orgType ?? '') || !!otSFrom"
+        :saving="sending && pending.kind === 'orgType'"
+        :error="rowError('orgType')"
+        data-row="org-type"
+        @open="openTypeRow"
+        @save="saveTypeRow"
+      >
+        <template #value>
+          <span data-test="org-type-state">
+            {{
+              t('settings.orgType.state', {
+                type: orgType
+                  ? typeWords(
+                      orgType,
+                      t,
+                      orgTypes.find((x) => x.value === orgType)?.label
+                    )
+                  : t('settings.orgType.none'),
+              })
+            }}
+          </span>
+        </template>
+        <template #help>
+          <span class="block" aria-live="polite" data-test="org-type-what">{{
+            otWhat
+          }}</span>
+          <span
+            v-if="otHeld"
+            class="block font-semibold"
+            data-test="org-type-held"
+          >
+            {{
+              t('settings.orgType.held', {
+                date: otHeld.effectiveFrom,
+                type: typeLabel(otHeld.value),
+              })
+            }}
+          </span>
+          <span
+            v-if="otHeld"
+            class="block text-sm text-text-muted"
+            data-test="org-type-held-why"
+          >
+            {{
+              otHeld.value === PRIVATE_FOUNDATION ||
+              orgType === PRIVATE_FOUNDATION
+                ? t('settings.orgType.heldWhyFoundation', {
+                    date: otHeld.effectiveFrom,
+                    now: typeInSentence(orgType, t),
+                  })
+                : t(
+                    otHeld.value === S_CORP
+                      ? 'settings.orgType.heldWhySElection'
+                      : 'settings.orgType.heldWhy'
+                  )
+            }}
+          </span>
+          <span
+            v-if="otNotCoveredState"
+            class="block text-sm"
+            data-test="org-type-not-covered"
+          >
+            {{ t('orgType.foundationNotCovered') }}
+          </span>
+          <span
+            v-if="!otCanChange && otLater"
+            class="block"
+            data-test="org-type-later"
+            >{{ otLater }}</span
+          >
+        </template>
+        <div v-if="otCanChange" class="space-y-1" data-field="organizationType">
+          <Label for="org-type-new">{{ t('settings.orgType.new') }}</Label>
+          <Select
+            id="org-type-new"
+            v-model="otNew"
+            class="w-full max-w-md"
+            :aria-describedby="otDescribedBy"
+            data-test="org-type-new"
+          >
+            <option
+              v-for="o in orgTypes"
+              :key="o.value"
+              :value="o.value"
+              :disabled="!o.available"
+            >
+              {{ typeOptionText(o, t) }}
+            </option>
+          </Select>
+          <HelpText
+            v-if="otChart"
+            id="org-type-chart"
+            data-test="org-type-chart"
+            >{{ t('setup.chartOfType', { chart: otChart }) }}</HelpText
+          >
+          <HelpText
+            v-if="otBrings"
+            id="org-type-brings"
+            data-test="org-type-brings"
+            >{{ otBrings }}</HelpText
+          >
+          <HelpText
+            v-if="otNotCoveredHere"
+            id="org-type-not-covered"
+            data-test="org-type-not-covered"
+            >{{ t('orgType.foundationNotCovered') }}</HelpText
+          >
+          <HelpText
+            v-if="otTakesBack && otHeld"
+            id="org-type-take-back"
+            data-test="org-type-take-back"
+            >{{
+              t('settings.orgType.takeBackHelp', {
+                date: otHeld.effectiveFrom,
+                type: typeInSentence(otHeld.value, t, typeLabel(otHeld.value)),
+              })
+            }}</HelpText
+          >
+        </div>
+        <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
+        <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
+           this fiscal year's start or the next's; the late-election line
+           under this year's only. -->
+        <fieldset
+          v-if="otSElection && otYearDays"
+          class="space-y-2"
+          data-test="org-type-s-from"
+        >
+          <legend class="text-sm font-medium mb-1">
+            {{
+              t(
+                foundationTo(otNew)
+                  ? 'settings.orgType.foundationFrom'
+                  : 'settings.orgType.sElectionFrom'
+              )
+            }}
+          </legend>
+          <label class="radio flex flex-wrap items-center gap-2 break-words">
+            <input
+              id="org-type-s-from-this"
+              type="radio"
+              class="h-4 w-4"
+              name="org-type-s-from"
+              value="thisFiscalYear"
+              :checked="otSFrom === 'thisFiscalYear'"
+              aria-describedby="org-type-s-late"
+              autocomplete="off"
+              data-test="org-type-s-from-this"
+              @change="pickSFrom('thisFiscalYear')"
+            />
+            <span class="min-w-0 flex-1" data-test="radio-words">{{
+              t('settings.orgType.sElectionThisYear', {
+                date: otYearDays.thisFiscalYear,
+              })
+            }}</span>
+          </label>
+          <!-- ui r181 (issue 105): a foundation's change has the preparer's
+             line instead (Product/UX words-105 A2, 105-1 S3 the way back). -->
+          <HelpText id="org-type-s-late" data-test="org-type-s-late">{{
+            t(
+              foundationTo(otNew) === 'into'
+                ? 'settings.orgType.foundationPreparerInto'
+                : foundationTo(otNew) === 'out'
+                ? 'settings.orgType.foundationPreparerOut'
+                : 'settings.orgType.sElectionLate'
+            )
+          }}</HelpText>
+          <label class="radio flex flex-wrap items-center gap-2 break-words">
+            <input
+              type="radio"
+              class="h-4 w-4"
+              name="org-type-s-from"
+              value="nextFiscalYear"
+              :checked="otSFrom === 'nextFiscalYear'"
+              autocomplete="off"
+              data-test="org-type-s-from-next"
+              @change="pickSFrom('nextFiscalYear')"
+            />
+            <span class="min-w-0 flex-1" data-test="radio-words">{{
+              t('settings.orgType.sElectionNextYear', {
+                date: otYearDays.nextFiscalYear,
+              })
+            }}</span>
+          </label>
+          <FieldError
+            v-if="otSFromMissing"
+            field="organizationTypeFrom"
+            data-test="org-type-s-from-missing"
+            >{{
+              t(
+                foundationTo(otNew)
+                  ? 'settings.orgType.foundationFromMissing'
+                  : 'settings.orgType.sElectionMissing'
+              )
+            }}</FieldError
+          >
+        </fieldset>
+      </SettingsRow>
+    </CompanyGroup>
+
     <Card
       v-if="current !== null"
       class="p-4 sm:p-6 space-y-4"
@@ -1502,346 +1913,10 @@ function zoneChange(a: ApproverAction): string {
       </div>
     </Card>
 
-    <!-- #84: the company's time zone. -->
-    <Card
-      v-if="current !== null && tz"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="time-zone"
-      :data-zone="tz.timeZone"
-      :data-source="tz.timeZoneSource"
-    >
-      <div class="space-y-1">
-        <h2 class="font-semibold text-lg">{{ t('settings.zone.title') }}</h2>
-        <p>{{ t('settings.zone.what') }}</p>
-        <p class="font-semibold" data-test="zone-state">
-          {{
-            t('settings.zone.state', {
-              zone:
-                tz.timeZoneSource === 'fallback'
-                  ? 'UTC'
-                  : zoneWords(tz.timeZone, session.lang),
-            })
-          }}
-        </p>
-        <p data-test="zone-source">
-          {{
-            tz.timeZoneSource === 'fallback'
-              ? fallbackWhy
-              : t(`settings.zone.source.${tz.timeZoneSource}`)
-          }}
-        </p>
-      </div>
-      <div class="space-y-1" data-field="timeZone">
-        <Label for="zone-name">{{ t('settings.zone.field') }}</Label>
-        <Input
-          id="zone-name"
-          v-model="tzName"
-          list="zone-choices"
-          autocomplete="off"
-          spellcheck="false"
-          class="w-full max-w-sm"
-          :aria-invalid="!!tzIssue || !!tzRefused"
-          :aria-describedby="
-            tzIssue
-              ? 'zone-help zone-issue'
-              : tzRefused
-              ? 'zone-help zone-refused'
-              : 'zone-help'
-          "
-          data-test="zone-name"
-          @update:model-value="(tzRefused = ''), (tzIssue = '')"
-        />
-        <datalist id="zone-choices">
-          <option v-for="z in tzChoices" :key="z" :value="z" />
-        </datalist>
-        <HelpText id="zone-help">{{ t('settings.zone.help') }}</HelpText>
-        <FieldError v-if="tzIssue" id="zone-issue" field="timeZone">{{
-          tzIssue
-        }}</FieldError>
-        <!-- ui r135 (S3 3): the server's refusal stays here after Go back. -->
-        <FieldError
-          v-else-if="tzRefused"
-          id="zone-refused"
-          field="timeZone"
-          data-test="zone-refused"
-          >{{ tzRefused }}</FieldError
-        >
-        <button
-          v-if="offerComputer"
-          type="button"
-          class="link block text-left text-sm"
-          data-test="zone-computer"
-          :data-zone="computer"
-          @click="useComputer"
-        >
-          {{
-            t('settings.zone.useComputer', {
-              zone: zoneWords(computer, session.lang),
-            })
-          }}
-        </button>
-      </div>
-      <div class="space-y-2">
-        <Label for="zone-reason">{{ t('settings.reason') }}</Label>
-        <Textarea
-          id="zone-reason"
-          v-model="tzReason"
-          rows="2"
-          maxlength="2000"
-          :aria-invalid="tzReasonMissing"
-          data-test="zone-reason"
-          @input="tzReasonMissing = false"
-        />
-        <FieldError v-if="tzReasonMissing" field="zoneReason">{{
-          t('decide.needReason')
-        }}</FieldError>
-        <HelpText>{{
-          t('settings.reasonHelp', { name: session.name })
-        }}</HelpText>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <Button data-test="zone-set" @click="askZone(false)">
-          {{ t('settings.zone.set') }}
-        </Button>
-        <Button
-          v-if="offerCountry"
-          variant="outline"
-          data-test="zone-country"
-          :data-utc="backToUtc || undefined"
-          @click="askZone(true)"
-        >
-          {{
-            t(
-              backToUtc ? 'settings.zone.backToUtc' : 'settings.zone.useCountry'
-            )
-          }}
-        </Button>
-      </div>
-    </Card>
-
-    <!-- issue 107/98 (core r95): the organization's type; it decides the chart. -->
-    <Card
-      v-if="current !== null && orgTypes.length"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="org-type"
-    >
-      <div class="space-y-1">
-        <h2 class="font-semibold text-lg">
-          {{ t('settings.orgType.title') }}
-        </h2>
-        <p aria-live="polite" data-test="org-type-what">{{ otWhat }}</p>
-        <p class="font-semibold" data-test="org-type-state">
-          {{
-            t('settings.orgType.state', {
-              type: orgType
-                ? typeWords(
-                    orgType,
-                    t,
-                    orgTypes.find((x) => x.value === orgType)?.label
-                  )
-                : t('settings.orgType.none'),
-            })
-          }}
-        </p>
-        <p v-if="otHeld" class="font-semibold" data-test="org-type-held">
-          {{
-            t('settings.orgType.held', {
-              date: otHeld.effectiveFrom,
-              type: typeLabel(otHeld.value),
-            })
-          }}
-        </p>
-        <p
-          v-if="otHeld"
-          class="text-sm text-text-muted"
-          data-test="org-type-held-why"
-        >
-          {{
-            otHeld.value === PRIVATE_FOUNDATION ||
-            orgType === PRIVATE_FOUNDATION
-              ? t('settings.orgType.heldWhyFoundation', {
-                  date: otHeld.effectiveFrom,
-                  now: typeInSentence(orgType, t),
-                })
-              : t(
-                  otHeld.value === S_CORP
-                    ? 'settings.orgType.heldWhySElection'
-                    : 'settings.orgType.heldWhy'
-                )
-          }}
-        </p>
-        <p
-          v-if="otNotCoveredState"
-          class="text-sm"
-          data-test="org-type-not-covered"
-        >
-          {{ t('orgType.foundationNotCovered') }}
-        </p>
-      </div>
-      <p v-if="!otCanChange && otLater" data-test="org-type-later">
-        {{ otLater }}
-      </p>
-      <div v-if="otCanChange" class="space-y-1" data-field="organizationType">
-        <Label for="org-type-new">{{ t('settings.orgType.new') }}</Label>
-        <Select
-          id="org-type-new"
-          v-model="otNew"
-          class="w-full max-w-md"
-          :aria-describedby="otDescribedBy"
-          data-test="org-type-new"
-        >
-          <option
-            v-for="o in orgTypes"
-            :key="o.value"
-            :value="o.value"
-            :disabled="!o.available"
-          >
-            {{ typeOptionText(o, t) }}
-          </option>
-        </Select>
-        <HelpText
-          v-if="otChart"
-          id="org-type-chart"
-          data-test="org-type-chart"
-          >{{ t('setup.chartOfType', { chart: otChart }) }}</HelpText
-        >
-        <HelpText
-          v-if="otBrings"
-          id="org-type-brings"
-          data-test="org-type-brings"
-          >{{ otBrings }}</HelpText
-        >
-        <HelpText
-          v-if="otNotCoveredHere"
-          id="org-type-not-covered"
-          data-test="org-type-not-covered"
-          >{{ t('orgType.foundationNotCovered') }}</HelpText
-        >
-        <HelpText
-          v-if="otTakesBack && otHeld"
-          id="org-type-take-back"
-          data-test="org-type-take-back"
-          >{{
-            t('settings.orgType.takeBackHelp', {
-              date: otHeld.effectiveFrom,
-              type: typeInSentence(otHeld.value, t, typeLabel(otHeld.value)),
-            })
-          }}</HelpText
-        >
-      </div>
-      <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
-      <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
-           this fiscal year's start or the next's; the late-election line
-           under this year's only. -->
-      <fieldset
-        v-if="otSElection && otYearDays"
-        class="space-y-2"
-        data-test="org-type-s-from"
-      >
-        <legend class="text-sm font-medium mb-1">
-          {{
-            t(
-              foundationTo(otNew)
-                ? 'settings.orgType.foundationFrom'
-                : 'settings.orgType.sElectionFrom'
-            )
-          }}
-        </legend>
-        <label class="radio flex flex-wrap items-center gap-2 break-words">
-          <input
-            id="org-type-s-from-this"
-            type="radio"
-            class="h-4 w-4"
-            name="org-type-s-from"
-            value="thisFiscalYear"
-            :checked="otSFrom === 'thisFiscalYear'"
-            aria-describedby="org-type-s-late"
-            autocomplete="off"
-            data-test="org-type-s-from-this"
-            @change="pickSFrom('thisFiscalYear')"
-          />
-          <span class="min-w-0 flex-1" data-test="radio-words">{{
-            t('settings.orgType.sElectionThisYear', {
-              date: otYearDays.thisFiscalYear,
-            })
-          }}</span>
-        </label>
-        <!-- ui r181 (issue 105): a foundation's change has the preparer's
-             line instead (Product/UX words-105 A2, 105-1 S3 the way back). -->
-        <HelpText id="org-type-s-late" data-test="org-type-s-late">{{
-          t(
-            foundationTo(otNew) === 'into'
-              ? 'settings.orgType.foundationPreparerInto'
-              : foundationTo(otNew) === 'out'
-              ? 'settings.orgType.foundationPreparerOut'
-              : 'settings.orgType.sElectionLate'
-          )
-        }}</HelpText>
-        <label class="radio flex flex-wrap items-center gap-2 break-words">
-          <input
-            type="radio"
-            class="h-4 w-4"
-            name="org-type-s-from"
-            value="nextFiscalYear"
-            :checked="otSFrom === 'nextFiscalYear'"
-            autocomplete="off"
-            data-test="org-type-s-from-next"
-            @change="pickSFrom('nextFiscalYear')"
-          />
-          <span class="min-w-0 flex-1" data-test="radio-words">{{
-            t('settings.orgType.sElectionNextYear', {
-              date: otYearDays.nextFiscalYear,
-            })
-          }}</span>
-        </label>
-        <FieldError
-          v-if="otSFromMissing"
-          field="organizationTypeFrom"
-          data-test="org-type-s-from-missing"
-          >{{
-            t(
-              foundationTo(otNew)
-                ? 'settings.orgType.foundationFromMissing'
-                : 'settings.orgType.sElectionMissing'
-            )
-          }}</FieldError
-        >
-      </fieldset>
-      <div v-if="otCanChange" class="space-y-2">
-        <Label for="org-type-reason">{{ t('settings.reason') }}</Label>
-        <Textarea
-          id="org-type-reason"
-          v-model="otReason"
-          rows="2"
-          maxlength="2000"
-          :aria-invalid="otReasonMissing"
-          data-test="org-type-reason"
-          @input="otReasonMissing = false"
-        />
-        <FieldError
-          v-if="otReasonMissing"
-          field="orgTypeReason"
-          data-test="org-type-reason-missing"
-          >{{ t('decide.needReason') }}</FieldError
-        >
-        <HelpText>{{
-          t('settings.reasonHelp', { name: session.name })
-        }}</HelpText>
-      </div>
-      <Button
-        v-if="otCanChange"
-        :disabled="!otNew || (otNew === orgType && !otHeld) || otSElectionHeld"
-        data-test="org-type-change"
-        @click="askType"
-      >
-        {{ t('settings.orgType.change') }}
-      </Button>
-      <!-- tools r144b: a micro-enterprise's tax group, set here by the owner. -->
-      <section
-        v-if="microGroup"
-        class="space-y-2 border-t border-border pt-3"
-        data-test="micro-tax-group"
-      >
+    <!-- tools r144b: a micro-enterprise's tax group, set here by the owner
+         (task set1: its own card, where the organization type's was). -->
+    <Card v-if="current !== null && microGroup" class="p-4 sm:p-6 space-y-4">
+      <section class="space-y-2" data-test="micro-tax-group">
         <h3 class="font-semibold">{{ t('settings.microGroup.title') }}</h3>
         <p class="text-sm text-text-muted">
           {{ t('settings.microGroup.what') }}
@@ -1960,21 +2035,6 @@ function zoneChange(a: ApproverAction): string {
       />
     </Card>
 
-    <!-- issue 120 SG5: a Singapore company's UEN and GST registration number,
-         the owner's to set. -->
-    <Card
-      v-if="current !== null && sgIds"
-      class="p-4 sm:p-6 space-y-3"
-      data-test="sg-ids-card"
-    >
-      <h2 class="font-semibold text-lg">{{ t('sgIds.title') }}</h2>
-      <SgIdentifiersCard
-        :settings="sgIds"
-        :owner="isOwnerSignIn()"
-        :reload="reloadSettings"
-      />
-    </Card>
-
     <!-- #95: who else signs in: named approvers and viewers (their page). -->
     <Card class="p-4 sm:p-6 space-y-2" data-test="settings-sign-ins">
       <h2 class="font-semibold text-lg">{{ t('settings.signIns.title') }}</h2>
@@ -2049,6 +2109,9 @@ function zoneChange(a: ApproverAction): string {
                   ? groupChange(a)
                   : a.action === 'set_sg_identifiers'
                   ? sgLogWords(a.detail, t)
+                  : a.action === 'set_company_tax_code' ||
+                    a.action === 'set_company_contact'
+                  ? companyLogWords(a.action, a.detail, t)
                   : actionWords(a)
               }}
             </td>

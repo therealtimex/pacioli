@@ -49,10 +49,7 @@ import {
   sgIdentifiersAvailable,
 } from './sgIdentifiers';
 import type { SgIdentifiersResult } from './sgIdentifiers';
-import {
-  companyContact,
-  writeCompanyContact,
-} from './tools/contacts';
+import { companyContact, writeCompanyContact } from './tools/contacts';
 import type { ContactIn, ContactOut } from './tools/contacts';
 
 /** The tax code's name by country (what prints and the row's label). */
@@ -89,7 +86,8 @@ export function countryCodeOf(fyo: Fyo): string {
 
 /** The field the company's tax code is stored in; null when it has none. */
 export function taxCodeField(fyo: Fyo): 'taxId' | 'gstin' | null {
-  if (countryCodeOf(fyo) === 'in') return fieldOf(fyo, 'gstin') ? 'gstin' : null;
+  if (countryCodeOf(fyo) === 'in')
+    return fieldOf(fyo, 'gstin') ? 'gstin' : null;
   return fieldOf(fyo, 'taxId') ? 'taxId' : null;
 }
 
@@ -160,7 +158,11 @@ export function checkTaxCode(
       );
     return digits;
   }
-  if (!v) throw refuse(TAX_CODE_REASON.none, `the tax code is empty (null clears it). ${NOTHING}`);
+  if (!v)
+    throw refuse(
+      TAX_CODE_REASON.none,
+      `the tax code is empty (null clears it). ${NOTHING}`
+    );
   return v;
 }
 
@@ -281,8 +283,11 @@ export async function companyProfile(fyo: Fyo): Promise<CompanyProfile> {
   }
   return {
     name:
-      (await singleValue(fyo, ModelNameEnum.AccountingSettings, 'companyName')) ??
-      contact.companyName,
+      (await singleValue(
+        fyo,
+        ModelNameEnum.AccountingSettings,
+        'companyName'
+      )) ?? contact.companyName,
     country: (fyo.singles.AccountingSettings?.country as string) || null,
     countryCode: countryCodeOf(fyo),
     currency: (fyo.singles.SystemSettings?.currency as string) || null,
@@ -369,9 +374,15 @@ export async function setCompanyTaxCode(
   const household =
     country === 'vn' && (await storedOrganizationType(fyo)) === 'household';
   const next =
-    input.value === null ? null : checkTaxCode(country, input.value, { household });
+    input.value === null
+      ? null
+      : checkTaxCode(country, input.value, { household });
   const label = TAX_CODE_LABEL[country] ?? 'tax code';
-  const before = await singleValue(fyo, ModelNameEnum.AccountingSettings, field);
+  const before = await singleValue(
+    fyo,
+    ModelNameEnum.AccountingSettings,
+    field
+  );
   if (before === next)
     return {
       changed: false,
@@ -419,7 +430,9 @@ export async function setCompanyContactByOwner(
   fyo: Fyo,
   input: ContactIn,
   by: By
-): Promise<CompanyChangeResult & { contact: ContactOut; changedFields: string[] }> {
+): Promise<
+  CompanyChangeResult & { contact: ContactOut; changedFields: string[] }
+> {
   const lapses = await companyChangeLapses(fyo);
   const done = await writeCompanyContact(fyo, input, (before, after) =>
     recordApproverAction(fyo, {
@@ -428,8 +441,16 @@ export async function setCompanyContactByOwner(
       approverKind: by.approverKind,
       reason: by.reason,
       detail: {
-        before: { email: before.email, phone: before.phone, address: before.address?.formatted ?? null },
-        after: { email: after.email, phone: after.phone, address: after.address?.formatted ?? null },
+        before: {
+          email: before.email,
+          phone: before.phone,
+          address: before.address?.formatted ?? null,
+        },
+        after: {
+          email: after.email,
+          phone: after.phone,
+          address: after.address?.formatted ?? null,
+        },
       },
     })
   );

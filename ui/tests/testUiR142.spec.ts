@@ -24,6 +24,12 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -501,6 +507,8 @@ for (const lang of LANGS) {
       m['settings.orgType.state'].replace('{type}', m['orgType.c-corp']),
       'the type now, in words'
     );
+    // task set1: the type is a row of the Company group; Change opens it.
+    await openRow(page, 'org-type');
     // ui r143 (Product/UX S4-1): the available first; "not available yet".
     t.deepEqual(
       options(page.root, 'org-type-new').map((o) => [o.value, o.disabled]),
@@ -513,15 +521,17 @@ for (const lang of LANGS) {
       options(page.root, 'org-type-new')[4].text.includes(m['orgType.s-corp']),
       'one without a pack says so'
     );
+    await openRow(page, 'org-type');
     await choose(page.root, 'org-type-new', 'nonprofit');
-    await page.click('org-type-change');
+    await saveRow(page, 'org-type');
     t.equal(sent.length, 0, 'no reason: nothing asked or sent');
-    t.ok(
-      page.one('org-type-reason-missing'),
-      'the reason asked for at its field'
+    t.equal(
+      page.where('id', 'org-type-reason')[0]?.props['aria-invalid'],
+      true,
+      'the reason asked for at its field (the row’s)'
     );
-    fill(page.one('org-type-reason'), 'We are a nonprofit, synthetic');
-    await page.click('org-type-change');
+    fillRowReason(page, 'org-type', 'We are a nonprofit, synthetic');
+    await saveRow(page, 'org-type');
     t.ok(
       flat(page.one('settings-confirm')).includes(
         // ui r181 (Product/UX 105-1 Q1): the sentence name in a sentence.
@@ -619,9 +629,10 @@ test('ui r142 1e: Settings: the refusals in words, no codes', async (t) => {
         mocks: settingsMocks(sent, { refuse: err }),
       });
       await settle(6);
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', 'nonprofit');
-      fill(page.one('org-type-reason'), 'Synthetic reason');
-      await page.click('org-type-change');
+      fillRowReason(page, 'org-type', 'Synthetic reason');
+      await saveRow(page, 'org-type');
       await page.click('settings-send');
       const said = flat(page.one('settings-error'));
       const key = `settings.orgType.refused.${reason}`;
@@ -688,7 +699,7 @@ test('ui r142 1f: Settings: the log says a type change; no card for a country wi
     mocks: settingsMocks([], { type: null, types: [] }),
   });
   await settle(6);
-  t.notOk(india.one('org-type'), 'India: no type card');
+  t.notOk((india.where('data-row', 'org-type')[0] ?? null), 'India: no type card');
   india.unmount();
 
   asOwner('en', 'Vietnam');

@@ -21,6 +21,12 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -546,7 +552,10 @@ test('ui r144 1g: Settings in Vietnam with one type to have: the type and the ty
     t.ok(page.one('org-type-state'), 'the type now');
     t.notOk(page.one('org-type-new'), 'no list with nothing to choose');
     t.notOk(page.one('org-type-reason'), 'no reason');
-    t.notOk(page.one('org-type-change'), 'no Change');
+    t.notOk(
+      page.where('id', 'org-type-change')[0],
+      'no Change (task set1: the row offers none)'
+    );
     const later = flat(page.one('org-type-later'));
     t.ok(
       ['110', '112', '113', '116'].every((n) => later.includes(n)) &&
@@ -562,9 +571,10 @@ test('ui r144 1g: Settings in Vietnam with one type to have: the type and the ty
   });
   try {
     await settle(6);
+    await openRow(us, 'org-type');
     t.ok(
-      us.one('org-type-new') && us.one('org-type-change'),
-      'the United States: a type to change to, the form'
+      us.one('org-type-new') && rowOpen(us, 'org-type'),
+      'the United States: a type to change to, the form (the row, open)'
     );
   } finally {
     us.unmount();
@@ -595,9 +605,10 @@ test('ui r144 1h: Settings: a refusal shows alone in the confirmation, with Go b
     });
     try {
       await settle(6);
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', 'nonprofit');
-      fill(page.one('org-type-reason'), 'We are a nonprofit, synthetic');
-      await page.click('org-type-change');
+      fillRowReason(page, 'org-type', 'We are a nonprofit, synthetic');
+      await saveRow(page, 'org-type');
       await page.click('settings-send');
       await settle(4);
       t.ok(page.one('settings-error'), `${name}: said`);

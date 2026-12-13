@@ -203,11 +203,30 @@ test('setup', async (t) => {
 });
 
 test('checkTaxCode: Vietnam', (t) => {
-  t.equal(checkTaxCode('vn', ' 0101234567 '), '0101234567', '10 digits, trimmed');
-  t.equal(checkTaxCode('vn', '0101234567-001'), '0101234567-001', 'a dependent unit');
-  t.equal(checkTaxCode('vn', '0101234567001'), '0101234567-001', 'without the hyphen: stored with it');
+  t.equal(
+    checkTaxCode('vn', ' 0101234567 '),
+    '0101234567',
+    '10 digits, trimmed'
+  );
+  t.equal(
+    checkTaxCode('vn', '0101234567-001'),
+    '0101234567-001',
+    'a dependent unit'
+  );
+  t.equal(
+    checkTaxCode('vn', '0101234567001'),
+    '0101234567-001',
+    'without the hyphen: stored with it'
+  );
   t.equal(checkTaxCode('vn', '0101 234 567'), '0101234567', 'spaces dropped');
-  for (const bad of ['010123456', '01012345678', '0101234567-000', '0101234567-01', 'O101234567', ''])
+  for (const bad of [
+    '010123456',
+    '01012345678',
+    '0101234567-000',
+    '0101234567-01',
+    'O101234567',
+    '',
+  ])
     t.deepEqual(
       codeOf(() => checkTaxCode('vn', bad))?.slice(0, 2),
       ['VALIDATION_ERROR', 'TAX_CODE_VN_SHAPE'],
@@ -224,7 +243,10 @@ test('checkTaxCode: Vietnam', (t) => {
     '12 digits: a household business (a personal identification number)'
   );
   t.deepEqual(
-    codeOf(() => checkTaxCode('vn', '00123456789', { household: true }))?.slice(0, 2),
+    codeOf(() => checkTaxCode('vn', '00123456789', { household: true }))?.slice(
+      0,
+      2
+    ),
     ['VALIDATION_ERROR', 'TAX_CODE_VN_HOUSEHOLD_SHAPE'],
     "a household's refusal names the 12 digits too"
   );
@@ -237,7 +259,11 @@ test('checkTaxCode: Vietnam', (t) => {
 });
 
 test('checkTaxCode: the US, India, Poland, others', (t) => {
-  t.equal(checkTaxCode('us', '123456789'), '12-3456789', 'EIN: stored with the hyphen');
+  t.equal(
+    checkTaxCode('us', '123456789'),
+    '12-3456789',
+    'EIN: stored with the hyphen'
+  );
   t.deepEqual(
     codeOf(() => checkTaxCode('us', '12-345678', { field: 'ein' })),
     [
@@ -247,18 +273,36 @@ test('checkTaxCode: the US, India, Poland, others', (t) => {
     ],
     "EIN: #91's words, on the field asked"
   );
-  t.equal(checkTaxCode('in', '27aapfu0939f1zv'), '27AAPFU0939F1ZV', 'GSTIN: upper case');
+  t.equal(
+    checkTaxCode('in', '27aapfu0939f1zv'),
+    '27AAPFU0939F1ZV',
+    'GSTIN: upper case'
+  );
   t.equal(
     codeOf(() => checkTaxCode('in', '27AAPFU0939F1ZX'))?.[1],
     'TAX_CODE_GSTIN_SHAPE',
     'GSTIN: a wrong check character refused'
   );
-  t.ok(nipCheckDigitOk('1234563218'), 'NIP: 6·1+5·2+7·3+2·4+3·5+4·6+5·3+6·2+7·1 = 118, mod 11 = 8');
+  t.ok(
+    nipCheckDigitOk('1234563218'),
+    'NIP: 6·1+5·2+7·3+2·4+3·5+4·6+5·3+6·2+7·1 = 118, mod 11 = 8'
+  );
   t.notOk(nipCheckDigitOk('1234563219'), 'NIP: another last digit fails');
   for (const last of '0123456789')
-    t.notOk(nipCheckDigitOk(`020000000${last}`), `NIP: a sum of 10 mod 11 (5·2) checks no last digit (${last})`);
-  t.equal(checkTaxCode('pl', '123-456-32-18'), '1234563218', 'NIP: hyphens dropped');
-  t.equal(checkTaxCode('pl', '123 456 32 18'), '1234563218', 'NIP: spaces dropped');
+    t.notOk(
+      nipCheckDigitOk(`020000000${last}`),
+      `NIP: a sum of 10 mod 11 (5·2) checks no last digit (${last})`
+    );
+  t.equal(
+    checkTaxCode('pl', '123-456-32-18'),
+    '1234563218',
+    'NIP: hyphens dropped'
+  );
+  t.equal(
+    checkTaxCode('pl', '123 456 32 18'),
+    '1234563218',
+    'NIP: spaces dropped'
+  );
   t.deepEqual(
     codeOf(() => checkTaxCode('pl', '1234563219'))?.slice(0, 2),
     ['VALIDATION_ERROR', 'TAX_CODE_NIP_CHECK'],
@@ -269,7 +313,11 @@ test('checkTaxCode: the US, India, Poland, others', (t) => {
     ['VALIDATION_ERROR', 'TAX_CODE_NIP_SHAPE'],
     'NIP: not 10 digits refused'
   );
-  t.equal(checkTaxCode('ch', ' CHE-123.456.789 '), 'CHE-123.456.789', 'another country: trimmed, no check');
+  t.equal(
+    checkTaxCode('ch', ' CHE-123.456.789 '),
+    'CHE-123.456.789',
+    'another country: trimmed, no check'
+  );
   t.end();
 });
 
@@ -279,22 +327,35 @@ test('GET company: what the company is', async (t) => {
   t.equal(out.status, 200);
   t.equal(c.countryCode, 'vn', 'Vietnam');
   t.equal(c.currency, 'VND', 'the currency');
-  t.deepEqual(c.fiscalYear, { start: '2026-01-01', end: '2026-12-31' }, 'the fiscal year today is in');
+  t.deepEqual(
+    c.fiscalYear,
+    { start: '2026-01-01', end: '2026-12-31' },
+    'the fiscal year today is in'
+  );
   t.deepEqual(
     [c.taxCode.label, c.taxCode.value, c.taxCode.household],
     ['MST', null, false],
     'the tax code, labelled MST, not yet set'
   );
-  t.deepEqual(c.lapses, { address: 0, taxCode: 0, email: 0, name: 0 }, 'nothing approved yet');
+  t.deepEqual(
+    c.lapses,
+    { address: 0, taxCode: 0, email: 0, name: 0 },
+    'nothing approved yet'
+  );
   t.ok(typeof c.name === 'string' && c.name, 'the name');
   t.end();
 });
 
 test('the owner sets the MST: stored, recorded; the same again changes nothing; a bad one refused', async (t) => {
-  const out = await settings(fyo, 'POST', { companyTaxCode: { value: '0109999999' } });
+  const out = await settings(fyo, 'POST', {
+    companyTaxCode: { value: '0109999999' },
+  });
   t.equal(out.status, 200);
   t.deepEqual(
-    [out.payload.companyTaxCodeRequest.changed, out.payload.settings.company.taxCode.value],
+    [
+      out.payload.companyTaxCodeRequest.changed,
+      out.payload.settings.company.taxCode.value,
+    ],
     [true, '0109999999'],
     'saved'
   );
@@ -305,10 +366,22 @@ test('the owner sets the MST: stored, recorded; the same again changes nothing; 
     { field: 'taxId', label: 'MST', before: null, after: '0109999999' },
     'before and after'
   );
-  const again = await settings(fyo, 'POST', { companyTaxCode: { value: '0109999999' } });
-  t.equal(again.payload.companyTaxCodeRequest.changed, false, 'the same again: nothing');
-  t.equal((await actions(fyo, 'set_company_tax_code')).length, 1, 'no second record');
-  const bad = await settings(fyo, 'POST', { companyTaxCode: { value: '010999999' } });
+  const again = await settings(fyo, 'POST', {
+    companyTaxCode: { value: '0109999999' },
+  });
+  t.equal(
+    again.payload.companyTaxCodeRequest.changed,
+    false,
+    'the same again: nothing'
+  );
+  t.equal(
+    (await actions(fyo, 'set_company_tax_code')).length,
+    1,
+    'no second record'
+  );
+  const bad = await settings(fyo, 'POST', {
+    companyTaxCode: { value: '010999999' },
+  });
   t.deepEqual(
     [bad.status, bad.payload.code, bad.payload.details?.reason],
     [400, 'VALIDATION_ERROR', 'TAX_CODE_VN_SHAPE'],
@@ -323,16 +396,27 @@ test('the owner sets the MST: stored, recorded; the same again changes nothing; 
 });
 
 test('the agent sets the MST with the same rule (update_accounting_settings taxCode)', async (t) => {
-  const bad = await refusal(run(fyo, 'update_accounting_settings', { taxCode: '0101234567-000' }));
-  t.deepEqual([bad?.code, bad?.details?.reason], ['VALIDATION_ERROR', 'TAX_CODE_VN_SHAPE'], 'the same refusal');
-  const out = await run(fyo, 'update_accounting_settings', { taxCode: '0109999999001' });
+  const bad = await refusal(
+    run(fyo, 'update_accounting_settings', { taxCode: '0101234567-000' })
+  );
+  t.deepEqual(
+    [bad?.code, bad?.details?.reason],
+    ['VALIDATION_ERROR', 'TAX_CODE_VN_SHAPE'],
+    'the same refusal'
+  );
+  const out = await run(fyo, 'update_accounting_settings', {
+    taxCode: '0109999999001',
+  });
   t.deepEqual(
     [out.before.taxCode, out.after.taxCode],
     ['0109999999', '0109999999-001'],
     'stored as the owner would store it'
   );
   const both = await refusal(
-    run(fyo, 'update_accounting_settings', { taxCode: '0109999999', ein: '12-3456789' })
+    run(fyo, 'update_accounting_settings', {
+      taxCode: '0109999999',
+      ein: '12-3456789',
+    })
   );
   t.equal(both?.details?.field, 'taxCode', 'taxCode with ein: refused');
   await run(fyo, 'update_accounting_settings', { taxCode: '0109999999' });
@@ -341,7 +425,10 @@ test('the agent sets the MST with the same rule (update_accounting_settings taxC
 
 let a1 = '';
 test('the address is signed: the count before Save is what goes stale', async (t) => {
-  await run(fyo, 'set_company_contact', { address: ADDRESS, email: 'ketoan@example.vn' });
+  await run(fyo, 'set_company_contact', {
+    address: ADDRESS,
+    email: 'ketoan@example.vn',
+  });
   a1 = await draft('2026-04-03');
   await approve(a1);
   const posted = await draft('2026-04-04');
@@ -356,21 +443,40 @@ test('the address is signed: the count before Save is what goes stale', async (t
     )[0].companyAddressSnapshot;
   const postedSnapshot = await snapshotOf(posted);
   const before = (await settings(fyo, 'GET')).payload.settings.company.lapses;
-  t.deepEqual(before, { address: 1, taxCode: 0, email: 0, name: 0 }, 'one approved, unposted invoice; e-invoicing off');
+  t.deepEqual(
+    before,
+    { address: 1, taxCode: 0, email: 0, name: 0 },
+    'one approved, unposted invoice; e-invoicing off'
+  );
   const out = await settings(fyo, 'POST', {
     companyContact: { address: { ...ADDRESS, addressLine1: 'Số 2 Đường Mẫu' } },
   });
   t.deepEqual(
-    [out.payload.companyContactRequest.changed, out.payload.companyContactRequest.lapsed],
+    [
+      out.payload.companyContactRequest.changed,
+      out.payload.companyContactRequest.lapsed,
+    ],
     [true, 1],
     'saved; 1 lapsed'
   );
-  t.match(out.payload.companyContactRequest.words, /1 approved invoice now needs approval again\./, 'said in words');
-  t.equal((await actions(fyo, 'set_company_contact')).length, 1, "the owner's action");
+  t.match(
+    out.payload.companyContactRequest.words,
+    /1 approved invoice now needs approval again\./,
+    'said in words'
+  );
+  t.equal(
+    (await actions(fyo, 'set_company_contact')).length,
+    1,
+    "the owner's action"
+  );
   const e = await refusal(submit(a1));
   t.equal(e?.code, 'APPROVAL_STALE', `refused at posting: ${e?.message}`);
   t.equal(await submitted(a1), 0, 'not posted');
-  t.equal(await snapshotOf(posted), postedSnapshot, 'the posted invoice keeps the address it was posted with');
+  t.equal(
+    await snapshotOf(posted),
+    postedSnapshot,
+    'the posted invoice keeps the address it was posted with'
+  );
   t.deepEqual(
     (await settings(fyo, 'GET')).payload.settings.company.lapses.address,
     0,
@@ -381,20 +487,35 @@ test('the address is signed: the count before Save is what goes stale', async (t
 
 test("the agent's address change stales the same way", async (t) => {
   await approve(a1);
-  t.equal((await companyChangeLapses(fyo)).address, 1, 'approved again: 1 to lapse');
-  await run(fyo, 'set_company_contact', { address: { ...ADDRESS, addressLine1: 'Số 3 Đường Mẫu' } });
+  t.equal(
+    (await companyChangeLapses(fyo)).address,
+    1,
+    'approved again: 1 to lapse'
+  );
+  await run(fyo, 'set_company_contact', {
+    address: { ...ADDRESS, addressLine1: 'Số 3 Đường Mẫu' },
+  });
   const e = await refusal(submit(a1));
   t.equal(e?.code, 'APPROVAL_STALE', 'refused at posting');
   const same = await settings(fyo, 'POST', {
     companyContact: { address: { ...ADDRESS, addressLine1: 'Số 3 Đường Mẫu' } },
   });
   t.deepEqual(
-    [same.payload.companyContactRequest.changed, same.payload.companyContactRequest.lapsed],
+    [
+      same.payload.companyContactRequest.changed,
+      same.payload.companyContactRequest.lapsed,
+    ],
     [false, 0],
     'the owner giving the same address: nothing changes, nothing lapses'
   );
-  const bad = await settings(fyo, 'POST', { companyContact: { email: 'not-an-email' } });
-  t.equal(bad.payload.code, 'VALIDATION_ERROR', "a bad email refused, as the agent's is");
+  const bad = await settings(fyo, 'POST', {
+    companyContact: { email: 'not-an-email' },
+  });
+  t.equal(
+    bad.payload.code,
+    'VALIDATION_ERROR',
+    "a bad email refused, as the agent's is"
+  );
   await approve(a1);
   await submit(a1);
   t.equal(await submitted(a1), 1, 'approved again: posted');
@@ -419,7 +540,9 @@ test('Vietnam with e-invoicing on: the tax code and email are signed too', async
     { address: 1, taxCode: 1, email: 1, name: 0 },
     'the e-invoice block signs the tax code and email; the seller name is the print name here, so a rename stales nothing'
   );
-  const ps = await fyo.doc.getDoc('PrintSettings', 'PrintSettings', { skipDocumentCache: true });
+  const ps = await fyo.doc.getDoc('PrintSettings', 'PrintSettings', {
+    skipDocumentCache: true,
+  });
   const printName = ps.companyName;
   await ps.setAndSync({ companyName: null } as never);
   await fyo.db.delete('PrintSettings', 'companyName');
@@ -430,19 +553,44 @@ test('Vietnam with e-invoicing on: the tax code and email are signed too', async
   );
   await ps.setAndSync({ companyName: printName } as never);
   await approve(d);
-  const out = await settings(fyo, 'POST', { companyTaxCode: { value: '0108888888' } });
-  t.equal(out.payload.companyTaxCodeRequest.lapsed, 1, 'the MST change: 1 lapsed');
-  t.equal((await refusal(submit(d)))?.code, 'APPROVAL_STALE', 'refused at posting');
+  const out = await settings(fyo, 'POST', {
+    companyTaxCode: { value: '0108888888' },
+  });
+  t.equal(
+    out.payload.companyTaxCodeRequest.lapsed,
+    1,
+    'the MST change: 1 lapsed'
+  );
+  t.equal(
+    (await refusal(submit(d)))?.code,
+    'APPROVAL_STALE',
+    'refused at posting'
+  );
   await approve(d);
-  const mail = await settings(fyo, 'POST', { companyContact: { email: 'ketoan2@example.vn' } });
+  const mail = await settings(fyo, 'POST', {
+    companyContact: { email: 'ketoan2@example.vn' },
+  });
   t.deepEqual(
-    [mail.payload.companyContactRequest.changedFields, mail.payload.companyContactRequest.lapsed],
+    [
+      mail.payload.companyContactRequest.changedFields,
+      mail.payload.companyContactRequest.lapsed,
+    ],
     [['email'], 1],
     'the email change: 1 lapsed'
   );
-  t.equal((await refusal(submit(d)))?.code, 'APPROVAL_STALE', 'refused at posting');
-  const phone = await settings(fyo, 'POST', { companyContact: { phone: '+84 24 0000 0000' } });
-  t.equal(phone.payload.companyContactRequest.lapsed, 0, 'the phone is signed by nothing');
+  t.equal(
+    (await refusal(submit(d)))?.code,
+    'APPROVAL_STALE',
+    'refused at posting'
+  );
+  const phone = await settings(fyo, 'POST', {
+    companyContact: { phone: '+84 24 0000 0000' },
+  });
+  t.equal(
+    phone.payload.companyContactRequest.lapsed,
+    0,
+    'the phone is signed by nothing'
+  );
   t.end();
 });
 
@@ -455,7 +603,10 @@ test('Singapore: the owner sets the UEN here too; the agent’s taxCode is refus
     'the UEN and GST registration number'
   );
   const out = await settings(sg, 'POST', {
-    companyTaxCode: { value: '201888888a', gstRegistrationNumber: 'M2-1234567-K' },
+    companyTaxCode: {
+      value: '201888888a',
+      gstRegistrationNumber: 'M2-1234567-K',
+    },
   });
   t.deepEqual(
     [
@@ -467,7 +618,9 @@ test('Singapore: the owner sets the UEN here too; the agent’s taxCode is refus
     [true, '201888888A', 'M21234567K', 1],
     "SG5's rule and record, unchanged"
   );
-  const e = await refusal(run(sg, 'update_accounting_settings', { taxCode: '201999999B' }));
+  const e = await refusal(
+    run(sg, 'update_accounting_settings', { taxCode: '201999999B' })
+  );
   t.deepEqual(
     [e?.code, e?.details?.reason],
     ['BUSINESS_RULE_VIOLATION', 'TAX_CODE_SG_OWNER_ONLY'],
@@ -478,11 +631,27 @@ test('Singapore: the owner sets the UEN here too; the agent’s taxCode is refus
 
 test('the US: taxCode is the EIN', async (t) => {
   const us = await company('United States');
-  t.equal((await settings(us, 'GET')).payload.settings.company.taxCode.label, 'EIN', 'labelled EIN');
-  const out = await run(us, 'update_accounting_settings', { taxCode: '123456789' });
-  t.deepEqual([out.after.taxCode, out.after.ein], ['12-3456789', '12-3456789'], 'the same value as ein');
-  const owner = await settings(us, 'POST', { companyTaxCode: { value: '1234' } });
-  t.equal(owner.payload.details?.reason, 'TAX_CODE_EIN_SHAPE', "the owner's refusal, the same rule");
+  t.equal(
+    (await settings(us, 'GET')).payload.settings.company.taxCode.label,
+    'EIN',
+    'labelled EIN'
+  );
+  const out = await run(us, 'update_accounting_settings', {
+    taxCode: '123456789',
+  });
+  t.deepEqual(
+    [out.after.taxCode, out.after.ein],
+    ['12-3456789', '12-3456789'],
+    'the same value as ein'
+  );
+  const owner = await settings(us, 'POST', {
+    companyTaxCode: { value: '1234' },
+  });
+  t.equal(
+    owner.payload.details?.reason,
+    'TAX_CODE_EIN_SHAPE',
+    "the owner's refusal, the same rule"
+  );
   t.end();
 });
 
@@ -493,7 +662,9 @@ test('Poland: a file made before the NIP field opens with it empty; the owner th
   try {
     const made = await openCompanyFyo(file, newCompany('Poland'));
     t.notOk(
-      made.schemaMap.AccountingSettings?.fields.some((f) => f.fieldname === 'taxId'),
+      made.schemaMap.AccountingSettings?.fields.some(
+        (f) => f.fieldname === 'taxId'
+      ),
       'made without the field'
     );
     await made.close();
@@ -503,13 +674,33 @@ test('Poland: a file made before the NIP field opens with it empty; the owner th
   const pl = await openCompanyFyo(file);
   opened.push(pl);
   const c = (await settings(pl, 'GET')).payload.settings.company;
-  t.deepEqual([c.taxCode.label, c.taxCode.value], ['NIP', null], 'reopened: NIP, empty');
-  const bad = await settings(pl, 'POST', { companyTaxCode: { value: '1234563219' } });
-  t.equal(bad.payload.details?.reason, 'TAX_CODE_NIP_CHECK', 'a wrong check digit refused');
-  const out = await settings(pl, 'POST', { companyTaxCode: { value: '123-456-32-18' } });
-  t.equal(out.payload.settings.company.taxCode.value, '1234563218', 'saved as 10 digits');
+  t.deepEqual(
+    [c.taxCode.label, c.taxCode.value],
+    ['NIP', null],
+    'reopened: NIP, empty'
+  );
+  const bad = await settings(pl, 'POST', {
+    companyTaxCode: { value: '1234563219' },
+  });
+  t.equal(
+    bad.payload.details?.reason,
+    'TAX_CODE_NIP_CHECK',
+    'a wrong check digit refused'
+  );
+  const out = await settings(pl, 'POST', {
+    companyTaxCode: { value: '123-456-32-18' },
+  });
+  t.equal(
+    out.payload.settings.company.taxCode.value,
+    '1234563218',
+    'saved as 10 digits'
+  );
   const agent = await run(pl, 'update_accounting_settings', { taxCode: null });
-  t.deepEqual([agent.before.taxCode, agent.after.taxCode], ['1234563218', null], 'the agent clears it');
+  t.deepEqual(
+    [agent.before.taxCode, agent.after.taxCode],
+    ['1234563218', null],
+    'the agent clears it'
+  );
   t.end();
 });
 
