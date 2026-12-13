@@ -232,6 +232,7 @@ import {
 } from './tools/statements';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { organizationTypeOn } from 'models/organizationType';
+import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
 import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import type { DimensionFilter } from 'reports/types';
@@ -439,6 +440,8 @@ export const VIEW_ROUTES = [
   'cit-quarters',
   // #109 part 3 (agent r184): 03/TNDN.
   'cit-return',
+  // #130 (task set2): its saved choices.
+  'cit-return-choices',
   // #109 part 4 (task 109q): 05/QTT-TNCN and 01/NTNN, read with a body.
   'pit-finalisation',
   'fct-return',
@@ -1345,14 +1348,21 @@ const citQuartersQuery = s.object({
 // #109 part 3 (agent r184): 03/TNDN; nonDeductibleAccounts comma-separated.
 const citReturnQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
-  rate: s.optional(s.string({ max: 6 })),
-  nonDeductibleAccounts: s.optional(s.string({ max: 1000 })),
+  // #130 (task set2): empty is the general rate for this view, over the
+  // owner's saved one; absent, the saved rate.
+  rate: s.optional(s.string({ min: 0, max: 6 })),
+  // #130 (task set2): empty is "none" for this view (min 0); absent, the
+  // owner's saved list.
+  nonDeductibleAccounts: s.optional(s.string({ min: 0, max: 1000 })),
   // #111 P3 (core2 r184): the interest cap's accounts, comma-separated.
-  interestAccounts: s.optional(s.string({ max: 1000 })),
-  interestIncomeAccounts: s.optional(s.string({ max: 1000 })),
+  interestAccounts: s.optional(s.string({ min: 0, max: 1000 })),
+  interestIncomeAccounts: s.optional(s.string({ min: 0, max: 1000 })),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1.'),
   citAccount: s.optional(s.string({ max: 40 })),
   fctPayments: fctPaymentsParam,
+});
+const citReturnChoicesQuery = s.object({
+  year: s.string({ max: 4, description: 'YYYY.' }),
 });
 // #24: India's GST register and GSTR-1.
 const gstRegisterQuery = s.object({
@@ -2794,15 +2804,25 @@ const ROUTES: Record<
       citReturnQuery,
       query
     );
+    // #130 (task set2): parse drops an empty value; a choice named empty
+    // in the address (a list, or the rate) is kept as "none for this view",
+    // over the owner's saved one.
+    for (const k of [
+      'rate',
+      'nonDeductibleAccounts',
+      'interestAccounts',
+      'interestIncomeAccounts',
+    ] as const)
+      if (query[k] === '') q[k] = '';
     if (!/^\d{4}$/.test(q.year))
       throw validationError([{ field: 'year', message: 'must be YYYY' }]);
-    const codes = (v?: string) => {
-      const list = v
+    // #130 (task set2): a list absent is the owner's saved one; present
+    // but empty (`nonDeductibleAccounts=`) is "none" for this view.
+    const codes = (v?: string) =>
+      v
         ?.split(',')
         .map((a) => a.trim())
         .filter(Boolean);
-      return list?.length ? list : undefined;
-    };
     const accounts = codes(q.nonDeductibleAccounts);
     return {
       citReturn: await read(
@@ -2818,6 +2838,18 @@ const ROUTES: Record<
         })
       ),
     };
+  },
+
+  // #130 (task set2): the CIT return's saved choices for a year, so the
+  // page fills its form with them (a viewer reads it too).
+  async 'cit-return-choices'(fyo, query) {
+    const q = parse<InferShape<typeof citReturnChoicesQuery.shape>>(
+      citReturnChoicesQuery,
+      query
+    );
+    if (!/^\d{4}$/.test(q.year))
+      throw validationError([{ field: 'year', message: 'must be YYYY' }]);
+    return { citReturnChoices: await savedCitReturnChoices(fyo, q.year) };
   },
 
   async 'gst-register'(fyo, query) {

@@ -365,6 +365,8 @@ const VIEWER_ALLOWED = new Set([
     'pit-return',
     'cit-quarters',
     'cit-return',
+    // #130 (task set2): its saved choices, for the form.
+    'cit-return-choices',
     // #109 part 4 (task 109q).
     'pit-finalisation',
     'fct-return',

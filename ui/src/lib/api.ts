@@ -1155,6 +1155,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           phone?: string | null;
           address?: CompanyAddressInput | null;
         };
+        /**
+         * issue 130 (task set2): the CIT return's choices, saved on the CIT
+         * page; only the keys given change (null or [] clears one).
+         */
+        citReturnChoices?: Record<string, unknown>;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1222,6 +1227,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         companyTaxCodeRequest?: CompanyChangeRequest;
         companyContactRequest?: CompanyChangeRequest & {
           changedFields: string[];
+        };
+        /** issue 130 (task set2): what saving the CIT return's choices did. */
+        citReturnChoicesRequest?: {
+          year: string;
+          changed: boolean;
+          actionId: string | null;
+          words: string;
         };
       }>(token, 'POST', 'api/approvals/settings', body),
 

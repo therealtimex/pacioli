@@ -938,7 +938,10 @@ for (const lang of LANGS) {
 }
 
 test('ui r144 2c: the 03/TNDN page: the expense accounts ticked, a stated rate, Show: the question in the address, one more read', async (t) => {
-  asOwner('en');
+  // issue 130 (task set2): the owner's Show now saves (ui/tests/
+  // testUiSet2.spec.ts); a named approver's still puts the question in the
+  // address, as here.
+  asOwner('en').credential = 'APC-0002';
   const calls: Any[] = [];
   const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
     route: '/cit-return?year=2026',

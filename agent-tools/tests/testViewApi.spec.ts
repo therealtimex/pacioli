@@ -1017,6 +1017,27 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
     }),
     'cit-return = get_cit_return, the accounts split on commas'
   );
+  // #130 (task set2, verifier v1 S3-1): an empty rate is the general 20%
+  // for this view, as get_cit_return takes it.
+  const retGeneral = await api('/api/view/cit-return?year=2026&rate=');
+  t.equal(retGeneral.status, 200, 'cit-return: an empty rate is read');
+  t.deepEqual(
+    retGeneral.body.citReturn,
+    await run('get_cit_return', { year: 2026, rate: '' }),
+    'cit-return: an empty rate = get_cit_return with rate ""'
+  );
+  const retNone = await api(
+    '/api/view/cit-return?year=2026&nonDeductibleAccounts=&interestAccounts='
+  );
+  t.deepEqual(
+    [
+      retNone.status,
+      retNone.body.citReturn?.choices?.nonDeductibleAccounts,
+      retNone.body.citReturn?.choices?.interestAccounts,
+    ],
+    [200, { value: [], from: 'argument' }, { value: [], from: 'argument' }],
+    'cit-return: a list named empty is "none" for this view (passed as [])'
+  );
   const retEarly = await api('/api/view/cit-return?year=2025');
   t.deepEqual(
     [retEarly.status, retEarly.body.details.reason],

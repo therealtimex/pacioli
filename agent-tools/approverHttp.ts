@@ -134,6 +134,10 @@ import {
 } from './partnershipAllocation';
 import { annualFilingSettings, setAnnualFiling } from './annualFiling';
 import {
+  citReturnChoiceSettings,
+  setCitReturnChoices,
+} from './citReturnChoices';
+import {
   form990pfFigureSettings,
   PREPARER_KINDS,
   setForm990pfFigure,
@@ -798,6 +802,28 @@ const settingsSpec = s.object({
       }),
       filing: s.enum(['citFinalization', 'auditedStatements'] as const),
       filedOn: s.date('The day it was filed.'),
+    })
+  ),
+  // #130 (task set2): the CIT return's choices, saved by the owner on the
+  // CIT page (agent-tools/citReturnChoices.ts); only the keys given
+  // change, null or empty clears one.
+  citReturnChoices: s.optional(
+    s.object({
+      year: s.string({
+        max: 4,
+        description: 'The tax year the rate and Q1 amount are for, YYYY.',
+      }),
+      nonDeductibleAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 40 }), { max: 50 }))
+      ),
+      interestAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 40 }), { max: 50 }))
+      ),
+      interestIncomeAccounts: s.optional(
+        s.nullable(s.array(s.string({ max: 40 }), { max: 50 }))
+      ),
+      rate: s.optional(s.nullable(s.string({ max: 6 }))),
+      priorYearInQ1: s.optional(s.nullable(s.string({ max: 40 }))),
     })
   ),
   // #105-3a (tools): a private foundation's investment value at a month
@@ -1534,6 +1560,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'pit-return',
   'cit-quarters',
   'cit-return',
+  // #130 (task set2): the CIT return's saved choices, for its form.
+  'cit-return-choices',
   // #109 part 4 (task 109q): read with a body, as pit-return.
   'pit-finalisation',
   'fct-return',
@@ -2216,6 +2244,8 @@ async function handleDrafting(
           ...(await annualFilingSettings(fyo)),
           // task set1 (#129): what the company is, for the Company group.
           ...(await companyProfileSettings(fyo)),
+          // #130 (task set2): the CIT return's saved choices (Vietnam only).
+          ...(await citReturnChoiceSettings(fyo)),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -2267,11 +2297,12 @@ async function handleDrafting(
     input.sgIdentifiers === undefined &&
     input.annualFiling === undefined &&
     input.companyTaxCode === undefined &&
-    input.companyContact === undefined
+    input.companyContact === undefined &&
+    input.citReturnChoices === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2449,6 +2480,11 @@ async function handleDrafting(
       input.annualFiling === undefined
         ? null
         : await setAnnualFiling(fyo, { ...input.annualFiling, ...who });
+    // #130 (task set2): the CIT return's choices.
+    const citChoices =
+      input.citReturnChoices === undefined
+        ? null
+        : await setCitReturnChoices(fyo, { ...input.citReturnChoices, ...who });
     // core r138 (#104 P6): the owner's association kind.
     const kind =
       input.associationKind === undefined
@@ -2515,6 +2551,8 @@ async function handleDrafting(
         ...(await annualFilingSettings(fyo)),
         // task set1 (#129): what the company is.
         ...(await companyProfileSettings(fyo)),
+        // #130 (task set2): Vietnam only.
+        ...(await citReturnChoiceSettings(fyo)),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -2560,6 +2598,7 @@ async function handleDrafting(
       ...(filing ? { annualFilingRequest: filing } : {}),
       ...(taxCode ? { companyTaxCodeRequest: taxCode } : {}),
       ...(contact ? { companyContactRequest: contact } : {}),
+      ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -2589,7 +2628,8 @@ async function handleDrafting(
           sgIds?.changed ||
           filing?.changed ||
           taxCode?.changed ||
-          contact?.changed
+          contact?.changed ||
+          citChoices?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2623,6 +2663,7 @@ async function handleDrafting(
         filing?.actionId ??
         taxCode?.actionId ??
         contact?.actionId ??
+        citChoices?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2654,6 +2695,7 @@ async function handleDrafting(
         filing?.actionId,
         taxCode?.actionId,
         contact?.actionId,
+        citChoices?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

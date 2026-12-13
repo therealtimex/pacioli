@@ -126,7 +126,10 @@ const cit = s.object({
 });
 type CitArgs = InferShape<typeof cit.shape>;
 
-function amountArg(field: string, value: string | undefined): Units | null {
+export function amountArg(
+  field: string,
+  value: string | undefined
+): Units | null {
   if (value === undefined) return null;
   const v = parseUnits(value);
   if (v === null || v < ZERO)

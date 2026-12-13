@@ -336,6 +336,13 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
         },
         // #111 P5 (core2 r185b): a Vietnam company's year filings, none yet.
         annualFilings: {},
+        // set2 (#130): the CIT return's saved choices; none saved here.
+        citReturnChoices: {
+          nonDeductibleAccounts: [],
+          interestAccounts: [],
+          interestIncomeAccounts: [],
+          years: {},
+        },
       },
     ],
     'GET: both settings and the time zone (#84)'
