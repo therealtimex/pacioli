@@ -28,7 +28,14 @@
  *   as its amounts ("8.5" beside "12.50" in every language for a Singapore
  *   company; "8,5" beside "12,50" in a comma style); two rates whose
  *   rounded GST is a cent short of the stored tax (the cent on 9%); the
- *   refund of a mixed sale through the till's return.
+ *   refund of a mixed sale through the till’s return.
+ * - #120 L17 (the lead's decision): the till refuses customer-accounting
+ *   (SRCA-S) lines, on a registered Singapore company of its own with
+ *   stock at the till's place: a sale with one, alone or beside SR, and the
+ *   return of a posted sale's SRCA-S line, each refused with nothing stored
+ *   and the same key refused again; an SR sale and return as before; and a
+ *   United States company (no Singapore pack) selling and returning on a
+ *   template it named "SRCA-S", as before.
  *
  * The PDF's text is read as the receipt specs read it: the strings the
  * renderer drew, in order (`renderReceipt(…).texts`). The expected words are
@@ -38,6 +45,7 @@
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
+import { companyToday } from 'models/companyTimeZone';
 import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import {
@@ -56,7 +64,12 @@ import { amountStyle } from '../print/numberFormat';
 import { ReceiptModel, renderReceipt } from '../print/receipt';
 import type { SgReceipt } from '../print/sgReceipt';
 import { tillReceiptModel } from '../print/tillReceiptModel';
-import { previewClose, recordReturn } from '../till/tillWrites';
+import {
+  previewClose,
+  recordReturn,
+  recordSale,
+  tillError,
+} from '../till/tillWrites';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1493,5 +1506,512 @@ test('S4-5 (sweep-3a): the refund of a mixed sale, through the till’s return: 
   }
   t.end();
 });
+
+/* ------------------------------------------------------------------ */
+/* #120 L17: the till refuses customer-accounting (SRCA-S) lines        */
+/* ------------------------------------------------------------------ */
+
+const L17 = {
+  company: 'Sample Prescribed Goods Pte Ltd (synthetic)',
+  customer: 'Sample Counter Buyer (synthetic)',
+  supplier: 'Sample Wholesaler (synthetic)',
+  place: 'Sample Shop Floor (synthetic)',
+  cashier: 'Sample Cashier',
+  /** Stocked, on SRCA-S, 1,500.00. */
+  phone: 'Sample Prescribed Phone (synthetic)',
+  /** Not stocked, on SRCA-S, 40.00. */
+  card: 'Sample Prescribed Memory Card (synthetic)',
+  /** Stocked, on SR, 20.00 (GST 1.80). */
+  cover: 'Sample Phone Cover (synthetic)',
+};
+
+/** The refusals' words (tillWrites.ts refuseCustomerAccounting), written out. */
+const L17_SALE = (named: string) =>
+  `${named} under customer accounting (GST code SRCA-S). Goods under customer accounting need a tax invoice with the customer's GST registration number, which a till receipt isn't: make this sale as a sales invoice. Nothing was recorded.`;
+const L17_RETURN = (named: string, invoice: string) =>
+  `${named} under customer accounting (GST code SRCA-S). Goods under customer accounting need a tax invoice with the customer's GST registration number, which a till receipt isn't: make the refund as a credit note against the original invoice, ${invoice}. Nothing was recorded.`;
+
+/** What a till write threw; null when it recorded. */
+async function thrown(write: Promise<unknown>): Promise<Any> {
+  try {
+    await write;
+  } catch (e) {
+    return e;
+  }
+  return null;
+}
+
+{
+  const ca: Fyo = getTestFyo();
+  const c: Record<string, string> = {};
+  let caSeq = 0;
+  const caKey = (s: string) => `sg-till-l17-${s}-${++caSeq}`;
+  type Lines = [string, number][];
+  const asked = (lines: Lines) =>
+    lines.map(([item, quantity]) => ({ item, quantity }));
+  const sale = (lines: Lines, paid: string) => ({
+    idempotencyKey: caKey('sale'),
+    draftedBy: L17.cashier,
+    customer: L17.customer,
+    lines: asked(lines),
+    payments: [{ method: 'Cash', amount: paid }],
+  });
+  const giveBack = (returnAgainst: string, lines: Lines) => ({
+    idempotencyKey: caKey('return'),
+    draftedBy: L17.cashier,
+    returnAgainst,
+    lines: asked(lines),
+  });
+
+  /** The rows a till write leaves, and the session's own row. */
+  async function stored() {
+    const count = async (schemaName: string) =>
+      (await ca.db.getAllRaw(schemaName, { fields: ['name'] })).length;
+    const [session] = await ca.db.getAllRaw(ModelNameEnum.TillSession, {
+      fields: ['name', 'status', 'closedAt', 'batch', 'modified'],
+      filters: { name: c.session },
+    });
+    return {
+      invoices: await count(ModelNameEnum.SalesInvoice),
+      payments: await count(ModelNameEnum.Payment),
+      shipments: await count(ModelNameEnum.Shipment),
+      sessions: await count(ModelNameEnum.TillSession),
+      session: JSON.stringify(session),
+    };
+  }
+
+  /** The items and codes of an invoice's lines, in order. */
+  const linesOf = async (invoice: string) =>
+    (
+      (await ca.db.getAllRaw('SalesInvoiceItem', {
+        fields: ['item', 'tax'],
+        filters: { parent: invoice },
+        orderBy: 'idx',
+        order: 'asc',
+      })) as { item: string; tax: string }[]
+    ).map((r) => `${r.item} ${r.tax}`);
+
+  /**
+   * A sale posted as a sales invoice outside the till (as older data is
+   * built), its stocked lines shipped and posted: unpaid, so its return
+   * refunds nothing.
+   */
+  async function postedSale(lines: Lines) {
+    const date = parseCalendarDate(c.today)!;
+    const inv = ca.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: L17.customer,
+      date,
+    });
+    for (const [item, quantity] of lines) {
+      await inv.append('items', {});
+      const row = (inv.items as Doc[]).at(-1)!;
+      await row.set('item', item);
+      await row.set('quantity', quantity);
+    }
+    await inv.sync();
+    await inv.submit();
+    const shp = ca.doc.getNewDoc(ModelNameEnum.Shipment, {
+      party: L17.customer,
+      date,
+      backReference: inv.name,
+    });
+    for (const r of inv.items as Doc[]) {
+      if (r.item === L17.card) continue;
+      await shp.append('items', {
+        item: r.item as string,
+        location: L17.place,
+        quantity: r.quantity as number,
+        rate: r.rate as Any,
+      });
+    }
+    await shp.sync();
+    await shp.submit();
+    return inv.name!;
+  }
+
+  test("L17 setup: a registered Singapore company, stock at the till's place, a session open there", async (t) => {
+    const year = new Date().getFullYear();
+    const options = await resolveSetupWizardOptions(ca, {
+      country: 'Singapore',
+      companyName: L17.company,
+      bankName: 'Sample Bank',
+      fiscalYearStart: `${year}-01-01`,
+      fiscalYearEnd: `${year}-12-31`,
+    });
+    await setupInstance(':memory:', options, ca);
+    const settings = await ca.doc.getDoc(ModelNameEnum.AccountingSettings);
+    await settings.setAndSync({
+      taxId: UEN,
+      gstRegistrationNumber: GST_NO,
+    } as DocValueMap);
+    for (const [name, role] of [
+      [L17.customer, 'Customer'],
+      [L17.supplier, 'Supplier'],
+    ])
+      await invokeAgentTool(ca, 'create_party', {
+        idempotencyKey: caKey('party'),
+        ...who,
+        name,
+        role,
+      });
+    const [cash] = (await ca.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountType: 'Cash', isGroup: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    await (
+      await ca.doc.getDoc('PaymentMethod', 'Cash')
+    ).setAndSync('account', cash.name);
+    await ca.doc.getNewDoc('Location', { name: L17.place }).sync();
+    await ca.db.update('POSSettings', { inventory: L17.place });
+    await ca.singles.POSSettings!.load();
+    for (const [name, rate, tax, trackItem] of [
+      [L17.phone, 1500, 'SRCA-S', true],
+      [L17.card, 40, 'SRCA-S', false],
+      [L17.cover, 20, 'SR', true],
+    ] as [string, number, string, boolean][])
+      await ca.doc
+        .getNewDoc('Item', {
+          name,
+          rate: ca.pesa(rate),
+          for: 'Both',
+          trackItem,
+          tax,
+          incomeAccount: 'Sales Income',
+        })
+        .sync();
+    c.today = await companyToday(ca);
+    const received = ca.doc.getNewDoc('PurchaseReceipt', {
+      party: L17.supplier,
+      date: parseCalendarDate(c.today),
+    });
+    for (const item of [L17.phone, L17.cover])
+      await received.append('items', {
+        item,
+        location: L17.place,
+        quantity: 10,
+        rate: ca.pesa(5),
+      });
+    await received.sync();
+    await received.submit();
+    const opened = await openTillSession(ca, {
+      cashier: L17.cashier,
+      openingCount: [{ denomination: 50, count: 1 }],
+    });
+    c.session = opened.session;
+    t.deepEqual(
+      [
+        await ca.getValue(ModelNameEnum.TillSession, c.session, 'location'),
+        await ca.getValue('Item', L17.phone, 'tax'),
+      ],
+      [L17.place, 'SRCA-S'],
+      `session ${c.session} open at the shop floor; the phone's template SRCA-S`
+    );
+    t.end();
+  });
+
+  test('L17 unchanged: an SR sale, and the return of a posted SR sale, go through the till as before', async (t) => {
+    const sold = (await recordSale(
+      ca,
+      c.session,
+      sale([[L17.cover, 1]], '21.80')
+    )) as Any;
+    t.deepEqual(
+      [
+        sold.replayed,
+        await linesOf(sold.sale.invoice),
+        Boolean(sold.sale.shipment),
+        sold.sale.payments.map((p: Any) => p.amount),
+      ],
+      [false, [`${L17.cover} SR`], true, ['21.80']],
+      'the SR sale: recorded, with its shipment and its payment'
+    );
+    c.srSale = await postedSale([[L17.cover, 2]]);
+    const back = (await recordReturn(
+      ca,
+      c.session,
+      giveBack(c.srSale, [[L17.cover, 1]])
+    )) as Any;
+    t.deepEqual(
+      [
+        back.replayed,
+        back.sale.isReturn,
+        await linesOf(back.sale.invoice),
+        Boolean(back.sale.shipment),
+      ],
+      [false, true, [`${L17.cover} SR`], true],
+      'its return: the credit note on SR and the goods back'
+    );
+    t.end();
+  });
+
+  test('L17: a till sale with an SRCA-S line is refused, naming it; nothing is stored; the same key is refused again, never replayed', async (t) => {
+    const before = await stored();
+    const body = sale([[L17.phone, 1]], '1500.00');
+    const e = await thrown(recordSale(ca, c.session, body));
+    t.deepEqual(
+      [
+        e?.code,
+        e?.details?.reason,
+        e?.details?.field,
+        e?.details?.items,
+        e?.details?.code,
+      ],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'TILL_CUSTOMER_ACCOUNTING',
+        'lines',
+        [L17.phone],
+        'SRCA-S',
+      ],
+      'refused: TILL_CUSTOMER_ACCOUNTING, on the lines, the phone named'
+    );
+    t.equal(
+      e?.message,
+      L17_SALE(`"${L17.phone}" is`),
+      'its words: the item, why, and the way out (a sales invoice)'
+    );
+    const answer = tillError(e);
+    t.deepEqual(
+      [answer.status, answer.code, answer.details.coreCode, answer.message],
+      [400, 'BUSINESS_RULE_VIOLATION', 'TILL_CUSTOMER_ACCOUNTING', e?.message],
+      "the route's answer: 400, the reason kept as coreCode, the words as they are"
+    );
+    t.deepEqual(
+      await stored(),
+      before,
+      'nothing stored: no invoice, payment or shipment; the session as it was'
+    );
+    const again = await thrown(recordSale(ca, c.session, body));
+    t.deepEqual(
+      [again?.details?.reason, again?.message],
+      ['TILL_CUSTOMER_ACCOUNTING', e?.message],
+      'the same key and body again: refused the same way, not replayed'
+    );
+    const [call] = (await ca.db.getAllRaw('AgentToolCall', {
+      fields: ['status', 'attempts', 'referenceName'],
+      filters: { name: body.idempotencyKey },
+    })) as Any[];
+    t.deepEqual(
+      [call?.status, call?.attempts, call?.referenceName ?? null],
+      ['failed', 2, null],
+      'its call record: failed, after two attempts, with no document: no success to replay'
+    );
+    t.deepEqual(await stored(), before, 'still nothing stored');
+    t.end();
+  });
+
+  test('L17: a mixed sale (SR and SRCA-S) is refused too, naming each SRCA-S item once, in line order; nothing stored', async (t) => {
+    const before = await stored();
+    // 21.80 (SR, with GST) + 2 × 1,500.00 + 2 × 40.00 (SRCA-S, no GST).
+    const e = await thrown(
+      recordSale(
+        ca,
+        c.session,
+        sale(
+          [
+            [L17.cover, 1],
+            [L17.phone, 1],
+            [L17.card, 2],
+            [L17.phone, 1],
+          ],
+          '3101.80'
+        )
+      )
+    );
+    t.deepEqual(
+      [e?.details?.reason, e?.details?.items, e?.message],
+      [
+        'TILL_CUSTOMER_ACCOUNTING',
+        [L17.phone, L17.card],
+        L17_SALE(`"${L17.phone}" and "${L17.card}" are`),
+      ],
+      'refused, naming the phone and the card, not the SR cover'
+    );
+    t.deepEqual(await stored(), before, 'nothing stored');
+    t.end();
+  });
+
+  test('L17: the return of a posted sale is refused when a line it returns is on SRCA-S, nothing stored; its SR line alone still returns', async (t) => {
+    c.caSale = await postedSale([
+      [L17.phone, 2],
+      [L17.cover, 1],
+      [L17.card, 1],
+    ]);
+    t.deepEqual(
+      await linesOf(c.caSale),
+      [`${L17.phone} SRCA-S`, `${L17.cover} SR`, `${L17.card} SRCA-S`],
+      'the sale posted outside the till, on SRCA-S and SR'
+    );
+    const before = await stored();
+    const e = await thrown(
+      recordReturn(ca, c.session, giveBack(c.caSale, [[L17.phone, 1]]))
+    );
+    t.deepEqual(
+      [e?.code, e?.details?.reason, e?.details?.field, e?.details?.items],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'TILL_CUSTOMER_ACCOUNTING',
+        'lines',
+        [L17.phone],
+      ],
+      'a phone back: refused, the phone named'
+    );
+    t.equal(
+      e?.message,
+      L17_RETURN(`"${L17.phone}" is`, c.caSale),
+      'its words: the way out is a credit note against the original invoice'
+    );
+    t.deepEqual(
+      await stored(),
+      before,
+      'nothing stored: no credit note, refund or goods back; the session as it was'
+    );
+    const all = await thrown(
+      recordReturn(
+        ca,
+        c.session,
+        giveBack(c.caSale, [
+          [L17.cover, 1],
+          [L17.card, 1],
+          [L17.phone, 2],
+        ])
+      )
+    );
+    t.deepEqual(
+      [all?.details?.items, all?.message],
+      [
+        [L17.phone, L17.card],
+        L17_RETURN(`"${L17.phone}" and "${L17.card}" are`, c.caSale),
+      ],
+      "everything back: refused, the phone and the card named in the sale's line order"
+    );
+    t.deepEqual(await stored(), before, 'nothing stored');
+    const cover = (await recordReturn(
+      ca,
+      c.session,
+      giveBack(c.caSale, [[L17.cover, 1]])
+    )) as Any;
+    t.deepEqual(
+      [
+        cover.replayed,
+        await linesOf(cover.sale.invoice),
+        Boolean(cover.sale.shipment),
+      ],
+      [false, [`${L17.cover} SR`], true],
+      'the SR cover alone: its credit note, on SR only, and its goods back'
+    );
+    t.end();
+  });
+
+  closeTestFyo(ca, __filename);
+}
+
+{
+  const us: Fyo = getTestFyo();
+  let usSeq = 0;
+  const usKey = (s: string) => `sg-till-l17-us-${s}-${++usSeq}`;
+  const BUYER = 'Sample US Walk-in (synthetic)';
+  const GADGET = 'Sample US Gadget (synthetic)';
+  const OWN_TAX = 'Sample Tax Payable (synthetic)';
+  const CASHIER = 'Sample US Cashier';
+
+  test('L17, the lead\'s required test: a company without the Singapore pack sells and returns at the till on a template it named "SRCA-S", as before', async (t) => {
+    const year = new Date().getFullYear();
+    const options = await resolveSetupWizardOptions(us, {
+      country: 'United States',
+      companyName: 'Sample Corner Store LLC (synthetic)',
+      fiscalYearStart: `${year}-01-01`,
+      fiscalYearEnd: `${year}-12-31`,
+    });
+    await setupInstance(':memory:', options, us);
+    await us.doc
+      .getNewDoc('Account', {
+        name: OWN_TAX,
+        parentAccount: 'Duties and Taxes',
+        rootType: 'Liability',
+        accountType: 'Tax',
+        isGroup: false,
+      })
+      .sync();
+    await us.doc
+      .getNewDoc('Tax', {
+        name: 'SRCA-S',
+        details: [{ account: OWN_TAX, rate: 5 }],
+      })
+      .sync();
+    const [income] = (await us.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { rootType: 'Income', isGroup: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    await us.doc
+      .getNewDoc('Item', {
+        name: GADGET,
+        rate: us.pesa(12),
+        for: 'Both',
+        incomeAccount: income.name,
+        tax: 'SRCA-S',
+      })
+      .sync();
+    await us.doc
+      .getNewDoc('Party', {
+        name: BUYER,
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    const { session } = await openTillSession(us, {
+      cashier: CASHIER,
+      openingCount: [{ denomination: 10, count: 5 }],
+    });
+    const taxesOf = async (invoice: string) =>
+      (
+        (await us.db.getAllRaw('SalesInvoiceItem', {
+          fields: ['tax'],
+          filters: { parent: invoice },
+        })) as { tax: string }[]
+      ).map((r) => r.tax);
+    // 2 × 12.00 + 5% = 25.20.
+    const sold = (await recordSale(us, session, {
+      idempotencyKey: usKey('sale'),
+      draftedBy: CASHIER,
+      customer: BUYER,
+      lines: [{ item: GADGET, quantity: 2 }],
+      payments: [{ method: 'Cash', amount: '25.20' }],
+    })) as Any;
+    t.deepEqual(
+      [sold.replayed, await taxesOf(sold.sale.invoice)],
+      [false, ['SRCA-S']],
+      'a till sale on its own "SRCA-S": recorded, its line on that template'
+    );
+    const posted = us.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: BUYER,
+      date: parseCalendarDate(await companyToday(us)),
+    });
+    await posted.append('items', {});
+    const row = (posted.items as Doc[]).at(-1)!;
+    await row.set('item', GADGET);
+    await row.set('quantity', 2);
+    await posted.sync();
+    await posted.submit();
+    const back = (await recordReturn(us, session, {
+      idempotencyKey: usKey('return'),
+      draftedBy: CASHIER,
+      returnAgainst: posted.name,
+      lines: [{ item: GADGET, quantity: 1 }],
+    })) as Any;
+    t.deepEqual(
+      [back.replayed, back.sale.isReturn, await taxesOf(back.sale.invoice)],
+      [false, true, ['SRCA-S']],
+      'the return of a posted sale on it, through the till: recorded'
+    );
+    t.end();
+  });
+
+  closeTestFyo(us, __filename);
+}
 
 closeTestFyo(fyo, __filename);
