@@ -17,7 +17,8 @@ import type { GlobalsBefore } from './takeBack';
  * S$10,000 or less (the view's `customerAccountingNotOverThreshold`).
  * - ApprovalDetail shows an attention Notice in the review's documents
  *   card, beside the lines: the title, the fact with the value in the
- *   reader's number format, and for those who approve the owner's step;
+ *   reader's number format with its currency, as the title writes the
+ *   limit (Product/UX S4-2: S$8,000.00, 8.000,00 SGD, 8000,00 SGD), and for those who approve the owner's step;
  *   Approve stays.
  * - A viewer reads the title and the fact only.
  * - Without the mark, no Notice.
@@ -43,9 +44,9 @@ const WORDS = {
     pl: 'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
   },
   fact: {
-    en: 'The SRCA-S lines come to {value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
-    vi: 'Các dòng SRCA-S có tổng {value} trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
-    pl: 'Wiersze SRCA-S wynoszą {value} przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    en: 'The SRCA-S lines come to S${value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
+    vi: 'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
+    pl: 'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
   },
   step: {
     en: 'If there’s no such agreement, ask your accountant before you approve.',

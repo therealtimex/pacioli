@@ -459,7 +459,13 @@ async function close() {
             <ul v-if="warnings.length" class="list-disc pl-5">
               <li v-for="(w, i) in warnings" :key="i">{{ w }}</li>
             </ul>
-            <div v-if="sgUncoded.length" data-test="till-close-sg-uncoded">
+            <!-- Issue 120 SG9a (Product/UX S3-1): 12 px above each Singapore
+                 block, so two read as two. -->
+            <div
+              v-if="sgUncoded.length"
+              class="mt-3"
+              data-test="till-close-sg-uncoded"
+            >
               <p>{{ t('till.close.sgUncoded.title') }}</p>
               <ul class="list-disc pl-5">
                 <li v-for="(u, i) in sgUncoded" :key="i">
@@ -477,6 +483,7 @@ async function close() {
             </div>
             <div
               v-if="sgCustomerAccounting.length"
+              class="mt-3"
               data-test="till-close-sg-customer-accounting"
             >
               <p>{{ t('till.close.sgCustomerAccounting.title') }}</p>

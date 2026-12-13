@@ -593,8 +593,8 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
     );
     add(sg.creditNote?.invoice, 'sgTaxInvoice.creditNote.invoice');
     add(
-      sg.customerAccounting?.customerGstRegistrationNumber,
-      'sgTaxInvoice.customerAccounting.customerGstRegistrationNumber'
+      sg.customerGstRegistrationNumber,
+      'sgTaxInvoice.customerGstRegistrationNumber'
     );
     add(NO_CODE, 'sgTaxInvoice.lines');
   }
@@ -1085,16 +1085,16 @@ function draw(
     t,
     sg ? [[s.gstRegNo, sg.gstRegistrationNumber]] : []
   );
-  // #120 SG9a (Product/UX Q1): a customer-accounting invoice shows the
+  // #120 SG9a (Product/UX Q1, S3-2): a tax invoice or credit note shows the
   // customer's GST registration number, read live, in the slot the From
-  // block's takes. Its taxId shows once, as that (the lead's addendum D):
-  // no "UEN" row for the customer. Every other invoice keeps it.
-  const customerGst = sg?.customerAccounting?.customerGstRegistrationNumber;
+  // block's takes. Its taxId shows once, as that: no "UEN" or "Tax ID" row
+  // for the customer. Every other paper keeps the party's row.
+  const customerGst = sg?.customerGstRegistrationNumber;
   const h2 = m.party
     ? partyBlock(
         l,
         partyHeading,
-        sg?.customerAccounting ? { ...m.party, taxId: null } : m.party,
+        sg ? { ...m.party, taxId: null } : m.party,
         MARGIN + half + 20,
         half,
         t,
@@ -1295,7 +1295,10 @@ function draw(
     // statement, directly under its last total (the amount payable), before
     // Outstanding; on a foreign-currency invoice under the SGD block.
     const statement = caStatement(m, t, money);
-    /** 6 pt under the row above, right-aligned on the amount column, in black. */
+    /**
+     * 6 pt under the row above, right-aligned on the amount column, in
+     * black, and 6 pt under it before what follows (Product/UX S4-1).
+     */
     const drawStatement = (text: string) => {
       l.y -= 6;
       for (const part of l.wrap(text, 9, cols.amount - MARGIN)) {
@@ -1303,6 +1306,7 @@ function draw(
         l.text(part, cols.amount, { right: true });
         l.y -= 13;
       }
+      l.y -= 6;
     };
     const statementAfter = statement && !sg?.sgd ? rows.length : -1;
     if (
@@ -1377,7 +1381,8 @@ function draw(
       }
       if (statement) drawStatement(statement);
       if (outstandingLast && m.totals.outstanding !== null) {
-        l.y -= 4;
+        // 4 pt under the block; under the statement, its own 6.
+        if (!statement) l.y -= 4;
         l.need(14);
         l.text(fillIn(s.outstandingIn, { currency: 'SGD' }), cols.rate, {
           right: true,

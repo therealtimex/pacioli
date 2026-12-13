@@ -1,8 +1,8 @@
 /**
  * Issue 120 SG9a part 2 (the lead's second addendum, A): a Singapore
  * party's GST registration number after the party was created. It is
- * Party.taxId, which a customer-accounting tax invoice prints as the
- * customer's "GST Reg. No." and the F5 reads (SRCA_S_CUSTOMER_NOT_REGISTERED).
+ * Party.taxId, which a tax invoice prints as the customer's "GST Reg. No."
+ * (Product/UX S3-2) and the F5 reads (SRCA_S_CUSTOMER_NOT_REGISTERED).
  * For a Singapore party, taxId is the GST registration number everywhere it
  * is named: a separate party UEN field is queued (InvoiceNow slice 2).
  *
@@ -66,7 +66,7 @@ export const setPartyGstRegistrationNumber: WriteTool = {
   name: NAME,
   kind: 'write',
   description:
-    "Singapore: set a party's GST registration number (Party.taxId; not the UEN), the number a customer-accounting tax invoice prints as the customer's GST Reg. No. (a separate party UEN field is to come). gstRegistrationNumber: the number, trimmed and uppercased, or null to remove it; an empty string is refused (VALIDATION_ERROR). A number that doesn't look like one (SG5's check: 9 or 10 letters and digits ending in a letter, dashes ignored) is saved, with a `warning` (SG_PARTY_GST_NUMBER_SHAPE), never refused. Adding a number to a party that has none is always allowed, even with posted invoices: a tax invoice reads it as it is now, so a posted SRCA-S invoice then prints it. Changing or removing an existing, different number is refused (BUSINESS_RULE_VIOLATION, with the count in details.postedInvoices) while the party has posted, not cancelled, sales or purchase invoices or notes, since those would print differently; correct one with a credit note and a new invoice, for the owner to approve. With none posted it is allowed. The same number again, letter case, spaces and dashes ignored (m2-1234567-k is M21234567K): changed false and no record, and the stored number stays as it was. Refused outside a Singapore company (BUSINESS_RULE_VIOLATION). Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after {taxId}. Returns party, before, after, changed, auditRecord and warning ({code, text}, or null).",
+    "Singapore: set a party's GST registration number (Party.taxId; not the UEN), the number a tax invoice prints as the customer's GST Reg. No. (a separate party UEN field is to come). gstRegistrationNumber: the number, trimmed and uppercased, or null to remove it; an empty string is refused (VALIDATION_ERROR). A number that doesn't look like one (SG5's check: 9 or 10 letters and digits ending in a letter, dashes ignored) is saved, with a `warning` (SG_PARTY_GST_NUMBER_SHAPE), never refused. Adding a number to a party that has none is always allowed, even with posted invoices: a tax invoice reads it as it is now, so a posted SRCA-S invoice then prints it. Changing or removing an existing, different number is refused (BUSINESS_RULE_VIOLATION, with the count in details.postedInvoices) while the party has posted, not cancelled, sales or purchase invoices or notes, since those would print differently; correct one with a credit note and a new invoice, for the owner to approve. With none posted it is allowed. The same number again, letter case, spaces and dashes ignored (m2-1234567-k is M21234567K): changed false and no record, and the stored number stays as it was. Refused outside a Singapore company (BUSINESS_RULE_VIOLATION). Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after {taxId}. Returns party, before, after, changed, auditRecord and warning ({code, text}, or null; null when nothing changed).",
   input,
   async run(ctx, args: Args, call) {
     const { fyo } = ctx;
@@ -121,7 +121,8 @@ export const setPartyGstRegistrationNumber: WriteTool = {
         : null;
 
     // Verifier S4-2: the same number however it is written (case, spaces,
-    // dashes) is no change; what is stored stays as it was.
+    // dashes) is no change; what is stored stays as it was. Nothing is
+    // saved, so no "Saved, but…" warning (delta verifier, note 1).
     if (sameNumber(after.taxId, before.taxId)) {
       return {
         result: {
@@ -130,7 +131,7 @@ export const setPartyGstRegistrationNumber: WriteTool = {
           after: before,
           changed: false,
           auditRecord: null,
-          warning,
+          warning: null,
         },
         reference: { schemaName: 'Party', name: args.party },
       };

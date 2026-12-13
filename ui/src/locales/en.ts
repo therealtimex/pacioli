@@ -745,7 +745,7 @@ export default language({
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
     'review.caNotOverThreshold.fact':
-      'The SRCA-S lines come to {value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
+      'The SRCA-S lines come to S${value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
     'review.caNotOverThreshold.step':
       'If there’s no such agreement, ask your accountant before you approve.',
     'review.posts': 'What posts to the ledger',

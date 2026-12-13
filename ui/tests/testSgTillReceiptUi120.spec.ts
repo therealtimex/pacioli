@@ -1016,6 +1016,14 @@ for (const lang of LANGS) {
           ),
           'the same small gap before its way out'
         );
+        // Product/UX S3-1: 12 px (mt-3) above each block, so two read as two.
+        t.deepEqual(
+          ['till-close-sg-uncoded', 'till-close-sg-customer-accounting'].map(
+            (id) => /\bmt-3\b/.test(String(both.one(id)?.props.class))
+          ),
+          [true, true],
+          '12 px above each Singapore block'
+        );
       } finally {
         both.unmount();
       }

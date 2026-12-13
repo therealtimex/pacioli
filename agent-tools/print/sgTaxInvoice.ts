@@ -184,6 +184,13 @@ export interface SgTaxInvoiceLine {
 export interface SgTaxInvoice {
   /** The company's GST registration number, as stored (SG5). */
   gstRegistrationNumber: string;
+  /**
+   * #120 SG9a (Product/UX S3-2): the customer's GST registration number,
+   * its Party Tax ID read live, trimmed; null when none. The Bill to block
+   * prints it as "GST Reg. No." on every tax invoice and credit note, with
+   * no other tax id row for the customer.
+   */
+  customerGstRegistrationNumber: string | null;
   /** print_document's `simplified`: a simplified tax invoice (IRAS 5.1.4). */
   simplified: boolean;
   lines: SgTaxInvoiceLine[];
@@ -858,8 +865,17 @@ export async function withSgTaxInvoice(
   const redeems =
     !model.returnAgainst && Boolean(invoice.redeemLoyaltyPoints) && points > 0;
   const pointsOff = redeems ? including.sub(after).sub(grandTotal) : zero(fyo);
-  // #120 SG9a: customer accounting (any SRCA-S line). The customer's GST
-  // number read live from the party, as the F5's warning reads it.
+  // #120 SG9a: the customer's GST number read live from the party, as the
+  // F5's warning reads it; the Bill to prints it on every tax invoice
+  // (Product/UX S3-2).
+  const party = typeof invoice.party === 'string' ? invoice.party : '';
+  const customerGst =
+    (party
+      ? String(
+          (await fyo.getValue(ModelNameEnum.Party, party, 'taxId')) ?? ''
+        ).trim()
+      : '') || null;
+  // Customer accounting (any SRCA-S line).
   const ca = lines.filter((l) => l.kind === 'customerAccounting');
   let customerAccounting: SgTaxInvoice['customerAccounting'] = null;
   if (ca.length) {
@@ -873,14 +889,8 @@ export async function withSgTaxInvoice(
     const foreign =
       companyCurrency(fyo) === 'SGD' && model.currency !== 'SGD' && rate > 0;
     const sgdValue = foreign ? roundHalfAwayFromZero(value.mul(rate), 2) : null;
-    const party = typeof invoice.party === 'string' ? invoice.party : '';
-    const taxId = party
-      ? String(
-          (await fyo.getValue(ModelNameEnum.Party, party, 'taxId')) ?? ''
-        ).trim()
-      : '';
     customerAccounting = {
-      customerGstRegistrationNumber: taxId || null,
+      customerGstRegistrationNumber: customerGst,
       value: moneyToString(value),
       gst: moneyToString(nineOf(value)),
       sgd: sgdValue
@@ -1000,6 +1010,7 @@ export async function withSgTaxInvoice(
 
   const sgTaxInvoice: SgTaxInvoice = {
     gstRegistrationNumber: allowed.number,
+    customerGstRegistrationNumber: customerGst,
     simplified,
     lines,
     kinds,
