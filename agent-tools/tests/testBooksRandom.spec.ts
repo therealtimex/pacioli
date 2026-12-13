@@ -276,6 +276,7 @@ function sequence(method: 'FIFO' | 'MovingAverage') {
           if (!sold.length) return null;
           const inv = sold[between(0, sold.length - 1)];
           const note = await write('create_draft_credit_note', {
+            returnReason: 'Goods returned (test)',
             invoiceType: 'SalesInvoice',
             invoice: inv.name,
             date: later(day(), dateOf(inv.date)),

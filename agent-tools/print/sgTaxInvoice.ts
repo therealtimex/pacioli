@@ -854,7 +854,9 @@ export async function withSgTaxInvoice(
       })
     );
   }
-  if (creditNote) lacks.push(lack('SG_CREDIT_NOTE_NO_REASON', NO_REASON));
+  // task rsn: only a note stored without a reason still lacks one.
+  if (creditNote && !model.returnReason)
+    lacks.push(lack('SG_CREDIT_NOTE_NO_REASON', NO_REASON));
   // Only an invoice saved before #122 charged GST before its discounts.
   // S4-5: a credit note returning all of such an invoice reverses exactly
   // the GST it charged (the two net to zero), so it lacks nothing here; a

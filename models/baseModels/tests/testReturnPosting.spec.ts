@@ -13,7 +13,7 @@ import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason, TEST_RETURN_REASON } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { Invoice } from '../Invoice/Invoice';
 import { Payment } from '../Payment/Payment';
@@ -107,7 +107,7 @@ async function invoice(
 
 /** Return of `inv`; `quantities` (by item) makes it partial. */
 async function returnOf(inv: Invoice, quantities?: Record<string, number>) {
-  const ret = (await inv.getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await inv.getReturnDoc())) as Invoice;
   ret.date = DATE;
   if (quantities) {
     for (const row of ret.items ?? []) {
@@ -282,7 +282,7 @@ test('a return line keeps the invoice rate when its quantity or date changes', a
     eq(t, inv.grandTotal!, 997.92, `${label}: invoice 4 x 226.80 + 10%`);
 
     // Partial, as documented for agent-dev: set the quantity, then the date.
-    const partial = (await inv.getReturnDoc()) as Invoice;
+    const partial = (withReturnReason(await inv.getReturnDoc())) as Invoice;
     await partial.items![0].set('quantity', -1);
     await partial.set('date', later);
     await partial.runFormulas();
@@ -300,7 +300,7 @@ test('a return line keeps the invoice rate when its quantity or date changes', a
     );
 
     // The rest, with the date set on the return.
-    const rest = (await inv.getReturnDoc()) as Invoice;
+    const rest = (withReturnReason(await inv.getReturnDoc())) as Invoice;
     await rest.set('date', later);
     await rest.runFormulas();
     await rest.sync();
@@ -427,7 +427,7 @@ test('over-return is refused on every path that submits', async (t) => {
     }
   };
 
-  const tooMany = (await si.getReturnDoc()) as Invoice;
+  const tooMany = (withReturnReason(await si.getReturnDoc())) as Invoice;
   tooMany.date = DATE;
   await tooMany.items![0].set('quantity', -3);
   await tooMany.runFormulas();
@@ -452,6 +452,7 @@ test('over-return is refused on every path that submits', async (t) => {
     account: 'Debtors',
     date: DATE,
     returnAgainst: si.name,
+    returnReason: TEST_RETURN_REASON,
     items: [
       { item: 'Widget', rate: fyo.pesa(100), quantity: -1, tax: 'GST 10' },
     ],
@@ -485,7 +486,7 @@ test('over-return is refused per invoice line: same item at another rate', async
     { rate: 12.4, quantity: 2, tax: 'GST 10' },
   ]);
 
-  const note = (await si.getReturnDoc()) as Invoice;
+  const note = (withReturnReason(await si.getReturnDoc())) as Invoice;
   note.date = DATE;
   t.deepEqual(
     note.items!.map((r) => `${r.quantity} x ${r.rate!.round(2)}`),
@@ -519,13 +520,13 @@ test('over-return is refused per invoice line: same item at another rate', async
 
   // 2 at 10.05 and 1 at 12.40, then the completing note: 1 at 12.40, whose
   // line is 12.40 x -1 (the verifier's r3 repro had -14.75 here).
-  const partial = (await si.getReturnDoc()) as Invoice;
+  const partial = (withReturnReason(await si.getReturnDoc())) as Invoice;
   partial.date = DATE;
   await partial.items![1].set('quantity', -1);
   await partial.runFormulas();
   await partial.sync();
   await partial.submit();
-  const last = (await si.getReturnDoc()) as Invoice;
+  const last = (withReturnReason(await si.getReturnDoc())) as Invoice;
   last.date = DATE;
   await last.runFormulas();
   await last.sync();
@@ -852,7 +853,7 @@ test('a return that redeems loyalty points is refused (not supported yet)', asyn
   const si = await invoice(ModelNameEnum.SalesInvoice, 'Acme', [
     { rate: 100, quantity: 1 },
   ]);
-  const ret = (await si.getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await si.getReturnDoc())) as Invoice;
   ret.date = DATE;
   await ret.runFormulas();
   await ret.sync();
@@ -905,7 +906,7 @@ test('stock: receipt, shipment and their returns net to 0', async (t) => {
 
   const prec = await transfer(ModelNameEnum.PurchaseReceipt, 4, '2026-06-15');
   const shpm = await transfer(ModelNameEnum.Shipment, 2, '2026-06-16');
-  const shpmReturn = await shpm.getReturnDoc();
+  const shpmReturn = withReturnReason(await shpm.getReturnDoc());
   shpmReturn.date = parseCalendarDate('2026-06-17');
   await shpmReturn.sync();
   await shpmReturn.submit();
@@ -913,7 +914,7 @@ test('stock: receipt, shipment and their returns net to 0', async (t) => {
   // receipt's lot (the shipment recorded the lot it took), so all 4 go back
   // to the supplier against the receipt.
   const returnOfPrec = async (quantity: number) => {
-    const ret = await prec.getReturnDoc();
+    const ret = withReturnReason(await prec.getReturnDoc());
     ret.date = parseCalendarDate('2026-06-18');
     await (ret.items as Doc[])[0].set('quantity', -quantity);
     await ret.sync();

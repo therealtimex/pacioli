@@ -650,6 +650,7 @@ export default language({
     'field.clearanceDate': 'Ngày thanh toán',
     'field.writeoff': 'Xóa nợ',
     'field.returnAgainst': 'Trả lại cho',
+    'field.returnReason': 'Lý do',
     'field.netTotal': 'Cộng tiền hàng',
     'field.grandTotal': 'Tổng cộng',
     'field.baseGrandTotal': 'Tổng cộng (tiền công ty)',

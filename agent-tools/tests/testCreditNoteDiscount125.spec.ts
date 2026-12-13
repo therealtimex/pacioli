@@ -112,6 +112,7 @@ test('#125: a credit note made after discounting is switched off credits what wa
 
   await write('update_accounting_settings', { enableDiscounting: false });
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: inv.name,
     date: '2026-03-20',

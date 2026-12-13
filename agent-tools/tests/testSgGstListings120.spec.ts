@@ -75,7 +75,7 @@ import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { formatUnits, parseUnits, roundHalfAwayFromZero } from '../decimal';
 import { AgentToolError } from '../errors';
@@ -460,7 +460,7 @@ test('2026-Q2: invoices, a credit note, a cancelled sale and a draft posted', as
   ]);
   await cancelled.cancel();
   names.cancelled = cancelled.name!;
-  const note = (await first.getReturnDoc()) as Invoice;
+  const note = withReturnReason(await first.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate('2026-06-15'));
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.runFormulas();
@@ -1220,7 +1220,7 @@ test('2026-11: a debit note, negative on its own date and number, Credits naming
   const bought = await invoice('purchase', SUPPLIER, '2026-11-03', [
     [150, 'TX', 2],
   ]);
-  const note = (await bought.getReturnDoc()) as Invoice;
+  const note = withReturnReason(await bought.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate('2026-11-20'));
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.runFormulas();

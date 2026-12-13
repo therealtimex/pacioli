@@ -20,7 +20,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { toAgentToolError } from 'agent-tools/errors';
 
@@ -288,7 +288,7 @@ test('#122: a partial credit note of a discounted invoice saves, its GST on its 
     ModelNameEnum.SalesInvoice,
     sale.name!
   )) as Invoice;
-  const partial = (await stored.getReturnDoc())!;
+  const partial = withReturnReason((await stored.getReturnDoc())!);
   partial.items![0].quantity = -1;
   await save(partial);
   await partial.submit();
@@ -298,7 +298,7 @@ test('#122: a partial credit note of a discounted invoice saves, its GST on its 
     'one of the two back: 9% of 90.00'
   );
 
-  const rest = (await stored.getReturnDoc())!;
+  const rest = withReturnReason((await stored.getReturnDoc())!);
   await save(rest);
   await rest.submit();
   t.equal(

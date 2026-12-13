@@ -170,7 +170,9 @@ export async function getRegionalModels(
   if (countryCode === 'vn') {
     // #111 P2: a party's related-party fields checked on save.
     const { Party } = await import('./regionalModels/vn/Party');
-    return { Party };
+    // #128 (task v128): a document's VND rate, never changed once recorded.
+    const { VndRate } = await import('./regionalModels/vn/VndRate');
+    return { Party, VndRate };
   }
   if (countryCode !== 'in') {
     return {};

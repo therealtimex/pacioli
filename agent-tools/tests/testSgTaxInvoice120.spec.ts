@@ -36,7 +36,7 @@ import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -850,7 +850,7 @@ async function creditNote(of: string, date: string): Promise<Invoice> {
     ModelNameEnum.SalesInvoice,
     of
   )) as Invoice;
-  const note = (await original.getReturnDoc()) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate(date));
   await note.runFormulas();
   await note.sync();
@@ -858,12 +858,12 @@ async function creditNote(of: string, date: string): Promise<Invoice> {
   return note;
 }
 
-test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", the same blocks, NO_REASON', async (t) => {
+test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", its reason under it, the same blocks; NO_REASON only on a note stored without one', async (t) => {
   const original = (await fyo.doc.getDoc(
     ModelNameEnum.SalesInvoice,
     names.sr
   )) as Invoice;
-  const note = (await original.getReturnDoc()) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate('2026-06-15'));
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.runFormulas();
@@ -898,9 +898,28 @@ test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", the same 
     invoice: names.sr,
     date: '2026-06-01',
   });
-  t.ok(codes(r).includes('SG_CREDIT_NOTE_NO_REASON'), 'NO_REASON');
+  // task rsn: the note states its reason, under the invoice it credits,
+  // so IRAS's reason for the credit is there and nothing lacks it.
   t.equal(
-    r.warnings.find((w: Any) => w.code === 'SG_CREDIT_NOTE_NO_REASON').text,
+    texts[texts.indexOf(credits) + 1],
+    'Reason: Goods returned (test)',
+    'its reason, right under "Credits …"'
+  );
+  t.notOk(codes(r).includes('SG_CREDIT_NOTE_NO_REASON'), 'no NO_REASON');
+  // A note stored before the reason was asked for still lacks it.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: note.name!,
+    returnReason: null,
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, note.name!);
+  const { r: old, texts: oldTexts } = await printed(note.name!);
+  t.notOk(
+    oldTexts.some((x) => x.startsWith('Reason:')),
+    'stored without one: no Reason line'
+  );
+  t.ok(codes(old).includes('SG_CREDIT_NOTE_NO_REASON'), 'NO_REASON');
+  t.equal(
+    old.warnings.find((w: Any) => w.code === 'SG_CREDIT_NOTE_NO_REASON').text,
     "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it."
   );
   t.deepEqual(
@@ -2147,12 +2166,19 @@ test('other countries: a Vietnamese and a United States print, as on master', as
     ModelNameEnum.SalesInvoice,
     foreign.name!
   )) as Invoice;
-  const note = (await original.getReturnDoc()) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate('2026-03-05'));
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.runFormulas();
   await note.sync();
   await note.submit();
+  // task rsn: a new note states its reason, which prints. Cleared here, it
+  // is a note stored before the reason was asked for: printed as on master.
+  await usFyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: note.name!,
+    returnReason: null,
+  });
+  usFyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, note.name!);
   const more = {
     discount: await snapshot(usFyo, discounted.name!),
     foreign: await snapshot(usFyo, foreign.name!),

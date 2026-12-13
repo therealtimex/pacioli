@@ -19,7 +19,7 @@ import test from 'tape';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, TEST_RETURN_REASON } from 'tests/helpers';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { AgentToolError } from 'agent-tools/errors';
 import { closeCore, resolveSetupWizardOptions } from 'server/core';
@@ -5773,7 +5773,7 @@ test('#102 r159 (verifier-2’s r158 probe W1–W7): tradeRoles by an old invoic
     PI,
     W.cnIn,
     '2025-02-01',
-    { returnAgainst: cnInBill, isReturn: true },
+    { returnAgainst: cnInBill, isReturn: true, returnReason: TEST_RETURN_REASON },
     -1
   );
   const cnBeforeBill = await inv(PI, W.cnBefore, '2024-03-01');
@@ -5781,7 +5781,7 @@ test('#102 r159 (verifier-2’s r158 probe W1–W7): tradeRoles by an old invoic
     PI,
     W.cnBefore,
     '2024-06-01',
-    { returnAgainst: cnBeforeBill, isReturn: true },
+    { returnAgainst: cnBeforeBill, isReturn: true, returnReason: TEST_RETURN_REASON },
     -1
   );
   await payFor(

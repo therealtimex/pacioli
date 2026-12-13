@@ -18,7 +18,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { ledgerDateToISO } from '../money';
 import { invokeAgentTool } from '../invoke';
 import { handleViewRequest } from '../viewHttp';
@@ -145,7 +145,7 @@ test('setup: a US company, Acme (customer), Parts Co (supplier), EuroCo (EUR cus
   docs.INV4 = await invoice('SalesInvoice', 'Acme', '2026-02-01', 2.5);
   await (docs.INV4 as Any).cancel();
   docs.PAY1 = await payment('Acme', 'Receive', '2026-02-15', 600, docs.INV1);
-  const ret = (await (docs.INV2 as Invoice).getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await (docs.INV2 as Invoice).getReturnDoc())) as Invoice;
   await ret.set('date', day('2026-02-20'));
   await (ret.items as Doc[])[0].set('quantity', -1);
   await ret.runFormulas();

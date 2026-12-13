@@ -297,6 +297,7 @@ test('which invoices: none before einvoiceFrom, no credit note, none with a seri
   );
   t.notOk('einvoice' in (await contentOf(own)), 'and no key');
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice: offPending,
     date: '2026-04-07',

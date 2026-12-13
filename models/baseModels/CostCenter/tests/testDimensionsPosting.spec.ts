@@ -41,7 +41,7 @@ import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -573,7 +573,7 @@ test("a shipment's cost of sales splits by its lines' centres, adding up; its st
     [[0, 1000000]],
     'stock in hand: one row, 1,000,000 = the parts'
   );
-  const back = (await (s as Any).getReturnDoc()) as Any;
+  const back = (withReturnReason(await (s as Any).getReturnDoc())) as Any;
   await back.set('date', day('02-09'));
   await back.sync();
   await back.submit();
@@ -714,7 +714,7 @@ test("verifier-2 r75: a credit note's goods return carries the shipment line's c
     skipDocumentCache: true,
   });
   await s.submit();
-  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  const credit = (withReturnReason(await (inv as Any).getReturnDoc())) as Any;
   credit.date = day('04-02');
   await credit.runFormulas();
   await credit.sync();
@@ -773,7 +773,7 @@ test('verifier-2 r76: one item on two lines (CN Hà Nội, CN Sài Gòn), only t
     'the shipment carries both lines'
   );
   await s.submit();
-  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  const credit = (withReturnReason(await (inv as Any).getReturnDoc())) as Any;
   credit.remove('items', 1);
   credit.date = day('04-07');
   await credit.runFormulas();
@@ -838,7 +838,7 @@ test("verifier-2 r77 note 1: no shipment line has the note line's dimensions (it
     name: (s.items as Doc[])[0].name!,
     costCenter: 'CN Sài Gòn',
   });
-  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  const credit = (withReturnReason(await (inv as Any).getReturnDoc())) as Any;
   credit.date = day('04-09');
   await credit.runFormulas();
   await credit.sync();
@@ -882,7 +882,7 @@ test("verifier-2 r77 note 2: a note's earlier return comes off its own line's di
   };
   const s1 = await ship('04-10', 2, 'CN Hà Nội');
   const s2 = await ship('04-11', 1, 'CN Sài Gòn');
-  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  const credit = (withReturnReason(await (inv as Any).getReturnDoc())) as Any;
   await (credit.items as Doc[])[1].set('quantity', -1);
   credit.date = day('04-12');
   await credit.runFormulas();
@@ -965,10 +965,10 @@ test("a return of a line posted without dimensions stays without them after its 
   await (
     await fyo.doc.getDoc('Item', plain)
   ).setAndSync('defaultCostCenter', 'CN Hà Nội');
-  const sBack = (await (s as Any).getReturnDoc()) as Any;
+  const sBack = (withReturnReason(await (s as Any).getReturnDoc())) as Any;
   await sBack.set('date', day('04-05'));
   await sBack.sync();
-  const iBack = (await (inv as Any).getReturnDoc()) as Any;
+  const iBack = (withReturnReason(await (inv as Any).getReturnDoc())) as Any;
   iBack.date = day('04-05');
   await iBack.runFormulas();
   await iBack.sync();

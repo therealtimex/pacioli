@@ -18,7 +18,7 @@ import { PDFDocument } from 'pdf-lib';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -350,7 +350,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     // the session, with its refund paid in cash, as core-dev-2's VN session
     // does it (the return synced into the session before the payment).
     const e = await fyo.doc.getDoc('SalesInvoice', n.earlier);
-    const ret = (await (e as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (e as Any).getReturnDoc())) as Doc;
     await ret.set('date', day('2026-11-30'));
     await (ret.items as Doc[])[0].set('quantity', -1);
     await ret.set('tillSession', n.session);

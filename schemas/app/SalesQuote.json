@@ -66,6 +66,7 @@
     "backReference",
     "makeAutoStockTransfer",
     "returnAgainst",
+    "returnReason",
     "isReturned"
   ]
 }

@@ -27,7 +27,7 @@ import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
 import {
   discardTillSale,
@@ -377,7 +377,7 @@ const meta = () => ({
   test('expected per method: opening + payments in − refunds out', async (t) => {
     // A return of an earlier posted sale, and its refund, in the session.
     const old = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, s.old);
-    const ret = (await (old as Any).getReturnDoc()) as Doc;
+    const ret = (withReturnReason(await (old as Any).getReturnDoc())) as Doc;
     await ret.set('date', day('2026-05-04'));
     await ret.set('tillSession', s.one);
     await (ret.items as Doc[])[0].set('quantity', -1);

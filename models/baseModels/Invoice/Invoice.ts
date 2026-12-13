@@ -115,6 +115,7 @@ import {
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
+import { validateReturnReason } from './returnReason';
 import {
   lineTaxBases,
   moneyUnits,
@@ -217,6 +218,8 @@ export abstract class Invoice extends Transactional {
 
   isReturned?: boolean;
   returnAgainst?: string;
+  /** Pacioli (task rsn): why a credit or debit note is given. */
+  returnReason?: string;
   isFullyReturned?: boolean;
 
   pricingRuleDetail?: PricingRuleDetail[];
@@ -497,6 +500,7 @@ export abstract class Invoice extends Transactional {
     await validateBatch(this);
     await this._validatePricingRule();
     if (!(await this.isStoredAsSubmitted())) this.validateDueDate();
+    validateReturnReason(this);
     if (
       this.isReturn &&
       this.submitted &&
@@ -3070,6 +3074,8 @@ export abstract class Invoice extends Transactional {
     // task u104 (#104 P6, d104's S4): only draft_late_fees sets it, on an
     // association's books; empty (every other company), it isn't shown.
     lateFeeFor: () => !this.get('lateFeeFor'),
+    // task rsn: only a credit or debit note has a reason.
+    returnReason: () => !this.isReturn,
     loyaltyProgram: () => !this.loyaltyProgram,
     availableLoyaltyPoints: () => !this.loyaltyProgram || this.isReturn,
     loyaltyPoints: () => !this.redeemLoyaltyPoints || this.isReturn,

@@ -34,7 +34,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const fyo = getTestFyo();
@@ -453,7 +453,7 @@ test('credit notes of a discounted invoice: GST on their share, and the invoice 
     ModelNameEnum.SalesInvoice,
     inv.name!
   )) as Invoice;
-  const part = (await stored.getReturnDoc())!;
+  const part = withReturnReason((await stored.getReturnDoc())!);
   part.items = [part.items![0]];
   await part.runFormulas();
   await part.sync();
@@ -467,7 +467,7 @@ test('credit notes of a discounted invoice: GST on their share, and the invoice 
     'the part credit note takes back 40.50 of GST'
   );
 
-  const rest = (await stored.getReturnDoc())!;
+  const rest = withReturnReason((await stored.getReturnDoc())!);
   await rest.runFormulas();
   await rest.sync();
   await rest.submit();
@@ -503,7 +503,7 @@ test('credit notes of an invoice posted before #122 reverse the GST it charged, 
     ModelNameEnum.SalesInvoice,
     inv.name!
   )) as Invoice;
-  const part = (await stored.getReturnDoc())!;
+  const part = withReturnReason((await stored.getReturnDoc())!);
   part.items = [part.items![0]];
   await part.runFormulas();
   await part.sync();
@@ -511,7 +511,7 @@ test('credit notes of an invoice posted before #122 reverse the GST it charged, 
   t.equal(tax(part), '-45.00', 'one line back: the 45.00 it was charged');
   balances(t, await ledger(part.name!), 'part');
 
-  const rest = (await stored.getReturnDoc())!;
+  const rest = withReturnReason((await stored.getReturnDoc())!);
   await rest.runFormulas();
   await rest.sync();
   await rest.submit();

@@ -12,7 +12,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-03-10');
@@ -87,7 +87,7 @@ async function invoice(
 }
 
 async function credit(inv: Invoice, quantity?: number) {
-  const note = (await inv.getReturnDoc())!;
+  const note = (withReturnReason(await inv.getReturnDoc()))!;
   if (quantity !== undefined) {
     await note.items![0].set('quantity', -quantity);
   }
@@ -286,7 +286,7 @@ test('#125: a note posted before the fix keeps its amounts and cancels', async (
   const income = sale.items![0].account!;
   await setDiscounting(false);
   // Posted as before #125: the setting (off) decides, not the sale.
-  const note = (await sale.getReturnDoc())!;
+  const note = (withReturnReason(await sale.getReturnDoc()))!;
   note.loadPostedDiscounting = async () => {
     note._postedDiscounting = undefined;
   };

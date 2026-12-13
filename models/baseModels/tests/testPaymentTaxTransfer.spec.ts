@@ -20,7 +20,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import test from 'tape';
-import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, setupTestFyo, withReturnReason } from 'tests/helpers';
 
 const fyo = getTestFyo();
 setupTestFyo(fyo, __filename);
@@ -197,7 +197,7 @@ async function purchase(rate: number, quantity: number) {
 }
 
 async function returnOf(doc: Invoice) {
-  const ret = (await doc.getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await doc.getReturnDoc())) as Invoice;
   await ret.runFormulas();
   await ret.sync();
   await ret.submit();

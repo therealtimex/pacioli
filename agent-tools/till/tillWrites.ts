@@ -39,6 +39,7 @@ import {
 } from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
 import { tillReceiptModel } from '../print/tillReceiptModel';
+import { printLanguage, type PrintLanguage } from '../print/language';
 import { lastCloseView, tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
@@ -925,6 +926,28 @@ export async function discardSale(
   );
 }
 
+/** task rsn: a till return's reason when the cashier gives none. */
+export const TILL_RETURN_REASON: Record<PrintLanguage, string> = {
+  en: 'Returned at the till',
+  vi: 'Trả hàng tại quầy',
+  pl: 'Zwrot przy kasie',
+};
+
+/** The cashier's reason (trimmed, at most 500 characters), else the till's own. */
+export function tillReturnReason(fyo: Fyo, given: unknown): string {
+  const own = typeof given === 'string' ? given.normalize('NFC').trim() : '';
+  if (own.length > 500) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      'returnReason: must be at most 500 characters',
+      { field: 'returnReason' }
+    );
+  }
+  if (own) return own;
+  const country = fyo.singles.AccountingSettings?.country;
+  return TILL_RETURN_REASON[printLanguage(typeof country === 'string' ? country : null)];
+}
+
 export async function recordReturn(
   fyo: Fyo,
   session: string,
@@ -1024,6 +1047,10 @@ export async function recordReturn(
         }
         await ret.set('tillSession', String(s.name));
         await ret.set('isPOS', true);
+        // task rsn (lead Q1 = A): a till return states why, as every new
+        // note does: the cashier's own reason, else "Returned at the till"
+        // in the company's print language.
+        await ret.set('returnReason', tillReturnReason(fyo, body.returnReason));
         await ret.sync();
         // The goods back: the shipment's return, for the stock lines.
         let back: Doc | null = null;

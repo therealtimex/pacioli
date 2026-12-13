@@ -21508,6 +21508,7 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   // 7. A return on the line (verifier-2 r56 note 1): 1 of the 2 billed is
   // credited and posted. Billed is net; what came back is said apart.
   const cn = await agentTool('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: key('r54-cn'),
     invoiceType: 'SalesInvoice',
     invoice: inv1,
@@ -33150,6 +33151,7 @@ test('ui r124 (#69 D1): the invoice page on the suite’s server: payments and c
     // draft payment of 20.00 waiting for its approval.
     const cn = (
       await agentTool('create_draft_credit_note', {
+        returnReason: 'Goods returned (test)',
         idempotencyKey: key('r124-cn'),
         invoiceType: 'SalesInvoice',
         invoice: inv,
