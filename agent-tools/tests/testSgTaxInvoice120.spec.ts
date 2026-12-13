@@ -3885,7 +3885,7 @@ test('sweep 2 (B2): no statement when the GST rounds to 0.00: neither the invoic
 const BELOW_CODE = 'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
 /** The agent's warning [S23 §9.5.3], word for word. */
 const BELOW = (original: string, remaining: string) =>
-  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Check with the owner or their accountant before sending this credit note.`;
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b), which Pacioli doesn't print), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Check with the owner or their accountant before sending this credit note.`;
 /** An SRCA-S sale of `units` × 1,000.00 to CA_CUSTOMER, posted. */
 const srcaSale = (date: string, units: number) =>
   invoice(date, [[1000, 'SRCA-S', units]], {}, false, CA_CUSTOMER);
