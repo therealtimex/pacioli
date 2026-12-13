@@ -1555,7 +1555,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR, ME, TXCA lub TXRC-TS. Nic nie zapisano.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
+      '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj, jeśli firma jest zarejestrowana, albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
     'sgGst.refuse.notRegistered': '{code} nalicza GST, a ta firma nie ma numeru rejestracji GST w Ustawieniach. Zostaw wiersz bez kodu GST albo dodaj numer w Ustawieniach, jeśli firma jest zarejestrowana. Nic nie zapisano.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',

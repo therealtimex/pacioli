@@ -1456,7 +1456,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR, ME, TXCA hoặc TXRC-TS. Chưa lưu gì.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
+      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước nếu công ty đã đăng ký GST, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
     'sgGst.refuse.notRegistered': '{code} có tính GST, nhưng công ty này chưa có số đăng ký GST trong Cài đặt. Hãy bỏ trống mã GST của dòng này, hoặc thêm số đăng ký trong Cài đặt nếu công ty đã đăng ký GST. Chưa lưu gì.',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',

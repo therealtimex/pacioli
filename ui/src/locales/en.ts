@@ -1486,7 +1486,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
+      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first if the company is registered, or leave the line without a GST code. Nothing was saved.',
     'sgGst.refuse.notRegistered': '{code} charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
