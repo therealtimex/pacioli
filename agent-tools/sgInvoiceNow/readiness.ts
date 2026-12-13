@@ -50,7 +50,8 @@
  * - Not a lack: a credit note without a reason. Task rsn stores it as
  *   `returnReason` (a Text field on the invoice), required when a new
  *   return is first saved and never backfilled, so a note saved before
- *   has none; slice 3 words one from the original invoice's number.
+ *   has none; slice 3 words one from the original invoice's number
+ *   (`invoiceNowDerivedReason`, the lead's L5).
  * - An address taken from the document's snapshot (#50: a posted invoice
  *   keeps the addresses it was posted with) is `fixed`: adding the
  *   address now doesn't reach it, so the way out is a correction.
@@ -155,6 +156,20 @@ export const INVOICENOW_OUT_REASONS: readonly {
     text: 'ME: imports under the Major Exporter Scheme or another approved scheme are counted as import permits, which IRAS excludes [S15 7.3]. This is provisional until the accountant confirms it; if not, they will be in scope.',
   },
 ];
+
+/**
+ * #120 InvoiceNow 3b-1, the lead's L5: the reason a credit note posted
+ * without one (saved before task rsn asked for it) carries in its
+ * InvoiceNow file, worded from the original invoice it credits, its signed
+ * `returnAgainst`. IRAS needs a credit note's note (IBT-022, IRASC5-072,
+ * fatal), so such a note isn't refused. The wording is Pacioli's own, and
+ * English only: IRAS's data isn't localised. The one place it is worded,
+ * so the readiness check and the file builder can't disagree; the file
+ * records it as derived, not signed (sgInvoiceNow/document.ts).
+ */
+export function invoiceNowDerivedReason(returnAgainst: string): string {
+  return `Credit note for ${returnAgainst}`;
+}
 
 /** Whether a document counts at all: submitted and not cancelled. */
 export function invoiceNowCounted(status: {

@@ -6,8 +6,10 @@
  * nothing anywhere.
  *
  * The rule is the shared, pure check (agent-tools/sgInvoiceNow/readiness.ts:
- * the scope by code [S15 7.1 to 7.4] and the lacks). This tool loads each
- * document for it:
+ * the scope by code [S15 7.1 to 7.4] and the lacks). #120 InvoiceNow 3b-1:
+ * each document is loaded for it by the loader the InvoiceNow file builder
+ * shares (agent-tools/sgInvoiceNow/document.ts, in its readiness mode),
+ * so the two read the same data:
  * - The documents: sales and purchase invoices, credit and debit notes,
  *   dated in the period (by document date, as the F5). Drafts and
  *   cancelled ones are counted aside and never checked.
@@ -32,32 +34,28 @@
  * - In1c, in2a's stored data (docs/invoicenow-stored-data.md): the party's
  *   legal identity and the document UUID as stored on the document's row
  *   (the snapshot parsed by in2a's parseLegalIdentity, never today's
- *   party, and never a cached copy); the company's Peppol ID as stored
+ *   party, and never a cached copy; the loader reads the period's stored
+ *   rows once per side); the company's Peppol ID as stored
  *   now; each line's unit (none: "Unit", the line's default) and that
  *   unit's UN/ECE code as it is now, so set_company_peppol_id and
  *   set_unit_unece_code clear their lacks at once.
  */
 import type { Fyo } from 'fyo';
-import type { Doc } from 'fyo/model/doc';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { parseLegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
-import type { LegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
-import type { Money } from 'pesa';
 import { isSingaporeCompany, SgGstSide } from 'regional/sg';
 import { AgentToolError, fieldError } from '../errors';
-import { companyCurrency } from '../helpers';
-import { keepsIssuedAddresses, printedAddress } from '../print/printModel';
 import { sgIdentifiers } from '../sgIdentifiers';
 import {
+  invoiceNowCompanyPeppolId,
+  invoiceNowDocumentsOf,
+  invoiceNowPostal,
+  invoiceNowUnitCodes,
+} from '../sgInvoiceNow/document';
+import {
   checkInvoiceNowDocument,
-  InvoiceNowAddress,
-  InvoiceNowCompany,
   invoiceNowCompanyLacks,
   invoiceNowCounted,
-  InvoiceNowCustomerException,
-  InvoiceNowDocument,
   InvoiceNowLack,
   InvoiceNowOutReason,
   INVOICENOW_IN_SCOPE,
@@ -68,12 +66,7 @@ import {
 } from '../sgInvoiceNow/readiness';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
-import {
-  AddressOut,
-  companyContact,
-  ContactOut,
-  partyContact,
-} from './contacts';
+import { companyContact } from './contacts';
 import { GST_F5_INVOICENOW } from './sgGstF5';
 
 const NAME = 'check_invoicenow_readiness';
@@ -114,15 +107,6 @@ const SIDES: [SgGstSide, string][] = [
 const str = (v: unknown) =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 
-const postal = (a: AddressOut | null): InvoiceNowAddress | null =>
-  a
-    ? {
-        addressLine1: str(a.addressLine1),
-        postalCode: str(a.postalCode),
-        country: str(a.country),
-      }
-    : null;
-
 /** The document's title, as its print names it. */
 function typeOf(side: SgGstSide, isReturn: boolean): string {
   if (side === 'sales') return isReturn ? 'Credit Note' : 'Sales Invoice';
@@ -135,43 +119,6 @@ interface Row {
   party: string | null;
   submitted: boolean;
   cancelled: boolean;
-  documentUuid: string | null;
-  /** The stored snapshot (in2a), unparsed; null: none. */
-  legalSnapshot: unknown;
-}
-
-/**
- * A posted document's legal identity from its stored snapshot, by in2a's
- * parser: none stored is null (posted before in2a); one stored that the
- * parser can't read records no identity, which only a correction mends,
- * since the owner's confirmation takes documents with no snapshot only.
- */
-function storedIdentity(snapshot: unknown): LegalIdentity | null {
-  if (snapshot === null || snapshot === undefined || snapshot === '')
-    return null;
-  return (
-    parseLegalIdentity(snapshot) ?? {
-      legalRegistrationNumber: null,
-      isIndividual: false,
-    }
-  );
-}
-
-/** The units' UN/ECE codes by name, as they are now (UOM.uneceCode). */
-async function unitCodes(fyo: Fyo): Promise<Map<string, string | null>> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.UOM, {
-    fields: ['name', 'uneceCode'],
-  })) as { name: string; uneceCode?: unknown }[];
-  return new Map(rows.map((r) => [r.name, str(r.uneceCode)]));
-}
-
-/** The company's Peppol ID as stored now (in2a's set_company_peppol_id). */
-async function companyPeppolId(fyo: Fyo): Promise<string | null> {
-  const values = await fyo.db.getSingleValues({
-    parent: 'AccountingSettings',
-    fieldname: 'peppolId',
-  });
-  return str(values[0]?.value);
 }
 
 /** The side's documents dated in the period, by date then name. */
@@ -183,23 +130,13 @@ async function rowsOf(
 ): Promise<Row[]> {
   return (
     (await fyo.db.getAllRaw(schemaName, {
-      fields: [
-        'name',
-        'date',
-        'party',
-        'submitted',
-        'cancelled',
-        'documentUuid',
-        'partyLegalRegistrationSnapshot',
-      ],
+      fields: ['name', 'date', 'party', 'submitted', 'cancelled'],
     })) as {
       name: string;
       date: unknown;
       party?: string | null;
       submitted: unknown;
       cancelled: unknown;
-      documentUuid?: unknown;
-      partyLegalRegistrationSnapshot?: unknown;
     }[]
   )
     .map((r) => ({
@@ -208,82 +145,11 @@ async function rowsOf(
       party: str(r.party),
       submitted: Boolean(r.submitted),
       cancelled: Boolean(r.cancelled),
-      documentUuid: str(r.documentUuid),
-      legalSnapshot: r.partyLegalRegistrationSnapshot ?? null,
     }))
     .filter((r) => r.date >= from && r.date <= to)
     .sort((a, b) =>
       a.date === b.date ? (a.name < b.name ? -1 : 1) : a.date < b.date ? -1 : 1
     );
-}
-
-/** One posted document's data for the pure check. */
-async function documentData(
-  fyo: Fyo,
-  side: SgGstSide,
-  schemaName: string,
-  row: Row,
-  ids: {
-    gstRegistrationNumber: string | null;
-    uen: string | null;
-    peppolId: string | null;
-  },
-  company: ContactOut,
-  units: Map<string, string | null>
-): Promise<InvoiceNowDocument> {
-  const doc = (await fyo.doc.getDoc(schemaName, row.name)) as Invoice;
-  const fixed = keepsIssuedAddresses(doc);
-  const partyName = str(doc.party);
-  let current: ContactOut | null = null;
-  let partyGst: string | null = null;
-  if (partyName && (await fyo.db.exists(ModelNameEnum.Party, partyName))) {
-    current = await partyContact(fyo, partyName);
-    partyGst = str(await fyo.getValue(ModelNameEnum.Party, partyName, 'taxId'));
-  }
-  const isReturn = Boolean(str(doc.returnAgainst));
-  const customerException: InvoiceNowCustomerException | null =
-    side === 'sales' && str(doc.tillSession) ? 'till' : null;
-  const companyData: InvoiceNowCompany = {
-    ...ids,
-    address: postal(printedAddress(doc, 'company', company).address),
-    addressFixed: fixed,
-  };
-  return {
-    side,
-    isReturn,
-    draft: !doc.submitted,
-    currency: str(doc.currency) ?? companyCurrency(fyo),
-    exchangeRate:
-      doc.exchangeRate === undefined || doc.exchangeRate === null
-        ? null
-        : Number(doc.exchangeRate),
-    documentUuid: row.documentUuid,
-    company: companyData,
-    party: {
-      name: partyName,
-      address: postal(printedAddress(doc, 'party', current).address),
-      addressFixed: fixed,
-      gstRegistrationNumber: partyGst,
-      legalIdentity: storedIdentity(row.legalSnapshot),
-    },
-    lines: ((doc.items ?? []) as Doc[]).map((item, i) => {
-      const unit = str(item.unit) ?? 'Unit';
-      return {
-        line: i + 1,
-        item: str(item.item),
-        description: str(item.description),
-        code: str(item.tax),
-        price: (item.rate as Money | undefined)?.float ?? null,
-        quantity:
-          item.quantity === undefined || item.quantity === null
-            ? null
-            : Number(item.quantity),
-        unit,
-        unitCode: units.get(unit) ?? null,
-      };
-    }),
-    customerException,
-  };
 }
 
 interface Listed {
@@ -323,15 +189,15 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
   const identity = {
     gstRegistrationNumber: ids.gstRegistrationNumber,
     uen: ids.uen,
-    peppolId: await companyPeppolId(fyo),
+    peppolId: await invoiceNowCompanyPeppolId(fyo),
   };
   const company = await companyContact(fyo);
-  const units = await unitCodes(fyo);
+  const units = await invoiceNowUnitCodes(fyo);
 
   // The company as it stands now: its lacks are said once, not per document.
   const companyLacks = invoiceNowCompanyLacks({
     ...identity,
-    address: postal(company.address),
+    address: invoiceNowPostal(company.address),
     addressFixed: false,
   });
 
@@ -347,25 +213,27 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
   const listed: Listed[] = [];
 
   for (const [side, schemaName] of SIDES) {
+    const counted: Row[] = [];
     for (const row of await rowsOf(fyo, schemaName, args.from, args.to)) {
-      const counted = invoiceNowCounted(row);
-      if (counted === 'draft') {
+      const status = invoiceNowCounted(row);
+      if (status === 'draft') {
         notCounted.drafts++;
         continue;
       }
-      if (counted === 'cancelled') {
+      if (status === 'cancelled') {
         notCounted.cancelled++;
         continue;
       }
-      const data = await documentData(
-        fyo,
-        side,
-        schemaName,
-        row,
-        identity,
-        company,
-        units
-      );
+      counted.push(row);
+    }
+    // 3b-1: the shared loader, in readiness mode, with this answer's reads.
+    const loaded = await invoiceNowDocumentsOf(
+      fyo,
+      counted.map((row) => ({ schemaName, name: row.name })),
+      { strict: false, context: { identity, company, units } }
+    );
+    for (const [i, row] of counted.entries()) {
+      const data = loaded[i].check;
       const { scope, lacks } = checkInvoiceNowDocument(data);
       if (scope.kind === 'out') {
         outOfScope++;
