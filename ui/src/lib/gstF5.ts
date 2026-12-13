@@ -111,6 +111,67 @@ export interface GstF5Return {
   note: string;
 }
 
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): one thing a document or the
+ * company lacks for InvoiceNow, by its code. The view never sends the
+ * check's English words (the lane's S2-1): the page words it from `code`.
+ */
+export interface GstF5InvoiceNowLack {
+  code: string;
+  level: string;
+  /** The lines' numbers for a line lack, in order; [] otherwise. */
+  lines: number[];
+  /**
+   * An address the document kept from when it was posted: adding it now
+   * won't reach this document.
+   */
+  fixed: boolean;
+}
+
+/** A document with lacks of its own, or whose scope isn't known (uncoded). */
+export interface GstF5InvoiceNowDocument {
+  schemaName: string;
+  /** Its title as its print names it (Sales Invoice, Credit Note, …). */
+  type: string;
+  name: string;
+  date: string;
+  party: string | null;
+  scope: 'in' | 'uncoded';
+  /** A credit note (sales) or debit note (purchases). */
+  isReturn: boolean;
+  side: 'sales' | 'purchase';
+  lacks: GstF5InvoiceNowLack[];
+}
+
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): `GET /api/view/gst-f5`'s
+ * `invoiceNow`, beside the return, from check_invoicenow_readiness for the
+ * same period: only for a GST-registered company and a period ending on
+ * or after 1 November 2025, never on a refusal.
+ */
+export interface GstF5InvoiceNow {
+  ready: boolean;
+  counts: {
+    inScope: number;
+    ready: number;
+    /** In scope, with lacks of their own. */
+    withLacks: number;
+    /** In scope, none of their own, but the company lacks something. */
+    waitingOnCompany: number;
+    uncoded: number;
+    outOfScope: number;
+    /** A document with two reasons counts under each. */
+    outOfScopeByReason: { reason: string; documents: number }[];
+    notCounted: { drafts: number; cancelled: number };
+  };
+  /** The company as it stands now: said once, not per document. */
+  companyLacks: { code: string }[];
+  /** At most 200, by date. */
+  documents: GstF5InvoiceNowDocument[];
+  documentsListed: number;
+  documentsToList: number;
+}
+
 /** A period by its first and last day (YYYY-MM-DD, inclusive). */
 export interface GstF5Period {
   from: string;

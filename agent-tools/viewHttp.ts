@@ -68,7 +68,10 @@
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
  *   GET /api/view/gst-f5?period&fromDate&toDate  get_gst_f5_return (#120 SG7,
- *                                                preview)
+ *                                                preview), and beside it
+ *                                                check_invoicenow_readiness
+ *                                                (issue 120, InvoiceNow
+ *                                                slice 1) for its period
  *   POST /api/view/pit-return {period, runs, pitAccount?}
  *                                                get_pit_return (#109; a read
  *                                                with a JSON body: GET refused)
@@ -1314,6 +1317,108 @@ const gstF5Query = s.object({
     s.string({ max: 10, description: 'YYYY-MM-DD, with fromDate.' })
   ),
 });
+
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): the earliest day any company
+ * had to send its invoice data through InvoiceNow, 1 November 2025, for a
+ * newly incorporated company that registers for GST voluntarily (IRAS
+ * e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5(a),
+ * pacioli-sg S15); every other new voluntary registrant followed from
+ * 1 April 2026. The F5 page shows the readiness only for a period ending on
+ * or after it.
+ */
+const GST_F5_INVOICENOW_FROM = '2025-11-01';
+/** As many documents as the page groups; the rest are counted, not listed. */
+const GST_F5_INVOICENOW_LIMIT = 200;
+
+const countOf = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) ? v : 0;
+const rowsOf = (v: unknown) => (Array.isArray(v) ? (v as Payload[]) : []);
+const textOf = (v: unknown) => (typeof v === 'string' ? v : null);
+
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): check_invoicenow_readiness for
+ * the return's own period, as the F5 page shows it, or null:
+ * - only for a GST-registered company (`registered`, as the return's
+ *   `invoiceNow` line) and a period ending on or after
+ *   GST_F5_INVOICENOW_FROM;
+ * - null on a refusal or any error, so the F5 never fails because of it;
+ * - each lack by its code, level, lines and `fixed`, never the check's
+ *   English `text` (the lane's S2-1: the page words every lack from its
+ *   code); a document's side from its schema, and whether it is a note
+ *   from its type.
+ * The agent's own answer (the tool's) is unchanged.
+ */
+async function gstF5InvoiceNow(
+  fyo: Fyo,
+  ret: Payload
+): Promise<Payload | null> {
+  try {
+    const period = (ret.period ?? {}) as Payload;
+    const from = period.fromDate;
+    const to = period.toDate;
+    if (
+      ret.registered !== true ||
+      typeof from !== 'string' ||
+      typeof to !== 'string' ||
+      to < GST_F5_INVOICENOW_FROM
+    )
+      return null;
+    const r = await read(fyo, 'check_invoicenow_readiness', {
+      from,
+      to,
+      limit: GST_F5_INVOICENOW_LIMIT,
+    });
+    const c = (r.counts ?? {}) as Payload;
+    const notCounted = (c.notCounted ?? {}) as Payload;
+    return {
+      ready: r.ready === true,
+      counts: {
+        inScope: countOf(c.inScope),
+        ready: countOf(c.ready),
+        withLacks: countOf(c.withLacks),
+        waitingOnCompany: countOf(c.waitingOnCompany),
+        uncoded: countOf(c.uncoded),
+        outOfScope: countOf(c.outOfScope),
+        outOfScopeByReason: rowsOf(c.outOfScopeByReason).map((x) => ({
+          reason: String(x.reason),
+          documents: countOf(x.documents),
+        })),
+        notCounted: {
+          drafts: countOf(notCounted.drafts),
+          cancelled: countOf(notCounted.cancelled),
+        },
+      },
+      companyLacks: rowsOf(r.companyLacks).map((l) => ({
+        code: String(l.code),
+      })),
+      documents: rowsOf(r.documents).map((d) => ({
+        schemaName: String(d.schemaName),
+        type: String(d.type),
+        name: String(d.name),
+        date: String(d.date),
+        party: textOf(d.party),
+        scope: d.scope === 'uncoded' ? 'uncoded' : 'in',
+        isReturn:
+          typeof d.isReturn === 'boolean'
+            ? d.isReturn
+            : d.type === 'Credit Note' || d.type === 'Debit Note',
+        side: d.schemaName === 'SalesInvoice' ? 'sales' : 'purchase',
+        lacks: rowsOf(d.lacks).map((l) => ({
+          code: String(l.code),
+          level: String(l.level),
+          lines: Array.isArray(l.lines) ? l.lines.map(Number) : [],
+          fixed: l.fixed === true,
+        })),
+      })),
+      documentsListed: countOf(r.documentsListed),
+      documentsToList: countOf(r.documentsToList),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // agent r186: comma-separated; "none" says there are none (an empty value
 // is dropped, as for every view).
 const fctPaymentsParam = s.optional(
@@ -2705,12 +2810,14 @@ const ROUTES: Record<
   },
 
   // #120 SG7: the tool's answer as it is; a refusal is the tool's envelope,
-  // details.reason with it (e.g. GST_F5_NOT_SINGAPORE).
+  // details.reason with it (e.g. GST_F5_NOT_SINGAPORE). Issue 120,
+  // InvoiceNow slice 1 (its screen): `invoiceNow` beside it, the readiness
+  // for the same period, only when gstF5InvoiceNow gives one.
   async 'gst-f5'(fyo, query) {
     const q = parse<InferShape<typeof gstF5Query.shape>>(gstF5Query, query);
-    return {
-      gstF5Return: await read(fyo, 'get_gst_f5_return', defined(q)),
-    };
+    const gstF5Return = await read(fyo, 'get_gst_f5_return', defined(q));
+    const invoiceNow = await gstF5InvoiceNow(fyo, gstF5Return);
+    return { gstF5Return, ...(invoiceNow ? { invoiceNow } : {}) };
   },
 
   // r183: the input is the JSON body (POST); get_pit_return checks it.
