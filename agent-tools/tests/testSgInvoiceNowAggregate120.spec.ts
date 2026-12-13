@@ -1327,6 +1327,10 @@ const gated: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
 test('integration (verifier S3-4): a single-date session closed through the real close and approval: its close totals tie', async (t) => {
   const token = 'test-approver-token-sg-aggregate-0123456789';
   process.env.PACIOLI_APPROVER_TOKEN = token;
+  // Sweep 2 C3: the token goes when this test ends, pass or fail.
+  t.teardown(() => {
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+  });
   const options = await resolveSetupWizardOptions(gated, {
     country: 'Singapore',
     companyName: 'Sample Side Shop Pte. Ltd.',
