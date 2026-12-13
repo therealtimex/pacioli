@@ -159,11 +159,7 @@ function cellMinor(
 ): { units: bigint; explicitPlus: boolean } | null {
   const raw = (text ?? '').trim();
   const explicitPlus = /^\+/.test(raw);
-  const cleaned = raw
-    .replace(/[$€£¥₫]/g, '')
-    .replace(/\b[A-Z]{3}\b/g, '')
-    .replace(/^([+-])\s+/, '$1')
-    .replace(/\s+/g, '');
+  const cleaned = raw.replace(/[$€£¥₫]/g, '').replace(/\b[A-Z]{3}\b/g, '');
   const parsed = parseBankAmount(cleaned, decimals);
   if (parsed === null) return null;
   if (parsed === '') return { units: 0n, explicitPlus };
