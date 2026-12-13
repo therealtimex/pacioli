@@ -61,9 +61,13 @@
  * - The party's legal identity, from the posted document's snapshot
  *   (`partyLegalRegistrationSnapshot`), never today's party: the buyer's
  *   UEN on a sale (IBT-047, IRASC5-034, fatal), the seller's on a purchase
- *   (IBT-030). An overseas registration number counts; an individual files
- *   "NA" [S15 9.7], so a snapshot marked individual lacks nothing, and an
- *   individual customer's address isn't asked for either [S15 9.7]. A
+ *   (IBT-030). An overseas registration number counts. A snapshot marked
+ *   individual lacks nothing: an individual customer files "NA" [S15 9.7],
+ *   and its address isn't asked for either [S15 9.7]; a sole
+ *   proprietor supplier with no sole-proprietorship UEN gives its GST
+ *   registration number as the supplier ID [S15 11.19], which
+ *   SUPPLIER_NO_GST_NUMBER checks on every purchase (Pacioli's individual
+ *   mark doesn't tell whether it has a business UEN). A
  *   snapshot with neither is `PARTY_NO_LEGAL_ID`, fixed by posting (a
  *   correction); no snapshot at all (posted before in2a) is
  *   `PARTY_LEGAL_ID_NOT_CONFIRMED`, which the owner's one-time legacy
@@ -240,7 +244,10 @@ export interface InvoiceNowParty {
    * Its legal identity as the document carries it: a posted document's
    * snapshot (partyLegalRegistrationSnapshot, parsed), never the party as
    * it is now; null when a posted document has none (posted before in2a,
-   * until the owner confirms it). A draft gives the party's identity now.
+   * until the owner confirms it). The tool checks posted documents only
+   * (drafts are counted aside, never checked) and passes the snapshot; a
+   * draft here is for a later caller, with the party's identity as it is
+   * now, and is never PARTY_LEGAL_ID_NOT_CONFIRMED.
    */
   legalIdentity: LegalIdentity | null;
 }
@@ -659,7 +666,7 @@ const LEGAL_ID_RULE = {
   sales:
     'IRAS needs the buyer’s UEN in sales data (IBT-047, IRASC5-034): an overseas registration number for a foreign entity, "NA" for an individual [S15 9.7]',
   purchase:
-    'IRAS needs the seller’s UEN in purchase data (IBT-030, mandatory in IRAS’s data specification): an overseas registration number for a foreign entity',
+    'IRAS needs the seller’s UEN in purchase data (IBT-030, mandatory in IRAS’s data specification): an overseas registration number for a foreign entity, the GST registration number for a sole proprietor with no UEN [S15 11.19]',
 };
 
 /**
@@ -684,6 +691,8 @@ function legalIdLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
         `The document was posted before Pacioli kept the ${role}’s UEN with each invoice, so it doesn’t record ${name}’s, and ${rule}. The owner confirms the identity on the original invoice, once, with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time; Pacioli has no screen for it yet); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
       ),
     ];
+  // An individual: a customer files "NA" [S15 9.7]; a sole proprietor
+  // supplier with no UEN gives its GST number [S15 11.19], checked apart.
   if (identity?.isIndividual || !blank(identity?.legalRegistrationNumber))
     return [];
   return [
