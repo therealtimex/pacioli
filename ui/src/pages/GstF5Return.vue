@@ -235,16 +235,18 @@ onMounted(async () => {
   if (y) {
     await nextTick();
     if (typeof window !== 'undefined') window.scrollTo?.(0, y);
+    kept.y = y;
   }
   if (typeof window !== 'undefined')
     window.addEventListener?.('scroll', onScroll, { passive: true });
 });
 onBeforeUnmount(() => {
+  // Issue 120 sweep-3a2 (Product/UX S4-1): the place is the scroll
+  // listener's last. By now the address is the next page's and the layout
+  // may have changed (the browser clamping scrollY), so it isn't re-read.
   kept.key = shownKey;
-  if (typeof window !== 'undefined') {
-    onScroll();
+  if (typeof window !== 'undefined')
     window.removeEventListener?.('scroll', onScroll);
-  }
 });
 watch(period, () => void view.load());
 </script>

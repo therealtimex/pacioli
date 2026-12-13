@@ -1638,13 +1638,23 @@ test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same pe
   const g = globalThis as Any;
   const savedWindow = g.window;
   const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
   g.window = {
     ...(savedWindow ?? {}),
     history: { state: {} },
-    scrollY: 3322,
+    scrollY: 0,
     scrollTo: (x: number, y: number) => scrolled.push([x, y]),
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  /** The reader scrolls: the window's y, then its scroll listeners. */
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
   };
   const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
   const Q2 = '/gst-f5-return?from=2026-05-01&to=2026-07-31';
@@ -1669,6 +1679,7 @@ test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same pe
       await (showAll(first)!.props.onClick as () => unknown)();
       await settle();
       t.equal(details(first).rows.length, 183, 'Show all: 183 rows');
+      scrollTo(3322);
     } finally {
       // To a document: the place is kept as the page goes.
       first.unmount();
@@ -1825,6 +1836,79 @@ test('issue 120 sweep-3a2 fix-up (the verifier’s S3-4): a period chosen on the
       );
     } finally {
       back2.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S4-1): the place kept is the scroll listener’s last, not scrollY re-read as the page goes (the browser may have clamped it to the next page’s layout); a place restored is kept again', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  try {
+    const first = await visit(Q1);
+    try {
+      scrollTo(4100);
+      await first.push(DOC);
+      // The next page's layout, wider: the browser clamps scrollY, with no
+      // scroll event before the page goes.
+      g.window.scrollY = 3948;
+    } finally {
+      first.unmount();
+    }
+    g.window.history.state = { forward: DOC };
+    const back = await visit(Q1);
+    try {
+      t.deepEqual(
+        scrolled.at(-1),
+        [0, 4100],
+        'Back: the listener’s place, 4100, not the clamped 3948'
+      );
+    } finally {
+      // To the document again without scrolling: the restored place stays.
+      back.unmount();
+    }
+    const again = await visit(Q1);
+    try {
+      t.deepEqual(
+        scrolled.slice(-2),
+        [
+          [0, 4100],
+          [0, 4100],
+        ],
+        'Back again, with no scroll in between: the same place'
+      );
+    } finally {
+      again.unmount();
     }
   } finally {
     g.window = savedWindow;
