@@ -45,6 +45,7 @@ import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
+import { useBackLink } from '../lib/backLink';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
@@ -140,6 +141,11 @@ watch(
 const open = ref<Set<number>>(new Set());
 const checking = ref(false);
 
+/**
+ * Task ga1 (Product/UX ga1 1): back where it was opened from (a document's
+ * History, the inbox on its tab and page), else Approvals.
+ */
+const back = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
 /** Task ga1: loading, failed (nothing read yet), or the batch. */
 const block = computed(() =>
   batch.value ? 'ready' : error.value ? 'error' : 'loading'
@@ -470,10 +476,7 @@ const typeName = (
   <main class="p-3 sm:p-6 space-y-4">
     <!-- Task ga1 (G3 area 1, issue 131): the Document template. The title
          is the batch's id from the address, so it shows while loading. -->
-    <PageHeader
-      :title="t('batch.title', { id: batch?.id ?? id })"
-      :back="{ to: '/approvals', label: t('app.back') }"
-    >
+    <PageHeader :title="t('batch.title', { id: batch?.id ?? id })" :back="back">
       <template v-if="batch" #status>
         <StatusBadge
           :status="batch.status"

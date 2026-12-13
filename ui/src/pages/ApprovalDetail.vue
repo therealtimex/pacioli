@@ -33,6 +33,7 @@ import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import { vatSideOwnerWords } from '../lib/vatSide';
 import Badge from '../components/ui/Badge.vue';
+import { useBackLink } from '../lib/backLink';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
@@ -395,6 +396,11 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+/**
+ * Task ga1 (Product/UX ga1 1): back where it was opened from (a document's
+ * History, the inbox on its tab and page), else Approvals.
+ */
+const back = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
 /** Task ga1: loading, failed (nothing read yet), or the request. */
 const block = computed(() =>
   approval.value ? 'ready' : error.value ? 'error' : 'loading'
@@ -412,7 +418,7 @@ usePageTitle(() =>
          is the request's id from the address, so it shows while loading. -->
     <PageHeader
       :title="t('single.title', { id: approval?.id ?? id })"
-      :back="{ to: '/approvals', label: t('app.back') }"
+      :back="back"
     >
       <template v-if="approval" #status>
         <StatusBadge

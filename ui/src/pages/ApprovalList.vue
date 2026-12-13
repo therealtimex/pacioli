@@ -12,7 +12,10 @@
  *   from the server's `overview` (the signed snapshots).
  * - **The primary action is Review the oldest.** New journal entry and the
  *   new invoices are secondary.
- * - **Paging:** 100 rows, then Show more by 100.
+ * - **Paging** (task ga1, lead Q1; Product/UX ga1 4): 25 a page, the
+ *   page in the address (`?page=`), so Back lands on it. A new tab or
+ *   filter starts at page 1; Refresh keeps the page; a page past the end
+ *   shows the last page that has rows.
  *
  * Task 70 v2 (Product/UX on v1, lead's v2 items):
  * - A decided row names the decision ("Approved by …"), not the badge's
@@ -20,14 +23,13 @@
  *   only on a posted row, and a superseded one names its replacement (S3 5).
  * - Below 640 px, Review the oldest has a row of its own and the three
  *   New … actions are in one New disclosure (S3 2).
- * - Focus: Show more → the first new row; Refresh and Try again stay
+ * - Focus: a new page → the list; Refresh and Try again stay
  *   focusable while loading (aria-busy); See what was decided → the
  *   Decided tab (S3 3).
  * - A till closing with no sales: each type's own total (S3 4).
  * - S4s: a waiting row's badge only when it says more than Pending; a
  *   changed single's refusal line; the drafter named once; each row's link
- *   named by what, total and who; Back after Show more keeps the rows and
- *   the place; rows 56 rem at most; the error without its code; an age on
+ *   named by what, total and who; Back keeps the place; rows 56 rem at most; the error without its code; an age on
  *   requests asked before today.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -35,7 +37,6 @@ import { useRoute, useRouter, RouterLink } from 'vue-router';
 import { APPROVAL_ACTIONS } from '../lib/view';
 import {
   DECIDED_FILTERS,
-  INBOX_PAGE,
   decidedByKey,
   filterKey,
   inboxPlace,
@@ -58,10 +59,14 @@ import { isCashierWho, requesterText } from '../lib/cashierNames';
 import { amt, day, daysAgo, whenParts } from '../lib/format';
 import { focusAfter } from '../lib/focusHeading';
 import { api, handleError, token } from '../lib/useApi';
+import { PAGE_SIZE, pageCount, pageQuery } from '../lib/paging';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
+import Label from '../components/ui/Label.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
@@ -75,13 +80,35 @@ const total = ref(0);
 const waitingCount = ref<number | null>(null);
 /** The oldest request waiting, whatever the tab and filter. */
 const oldest = ref<string | null>(null);
-const loading = ref(false);
-const more = ref(false);
+// Loading from the start: the list is asked for at mount.
+const loading = ref(true);
 const failed = ref('');
 
 const place = computed(() => inboxPlace(route.query.status));
 const tab = computed<InboxTab>(() => place.value.tab);
 const filter = computed<DecidedFilter>(() => place.value.filter);
+/**
+ * The page the address asks for (`?page=`): a whole number, else 1. Past
+ * the end is found once the server says how many there are (load).
+ */
+const page = computed(() => {
+  const raw = Array.isArray(route.query.page)
+    ? route.query.page[0]
+    : route.query.page;
+  return typeof raw === 'string' && /^[1-9]\d{0,8}$/.test(raw)
+    ? Number(raw)
+    : 1;
+});
+/** StateBlock's state: rows shown win; else failed, loading or empty. */
+const block = computed(() =>
+  rows.value.length
+    ? 'ready'
+    : failed.value
+    ? 'error'
+    : loading.value
+    ? 'loading'
+    : 'empty'
+);
 
 // #53: a filter by action (post, cancel, confirm an order), kept in the
 // address beside the status.
@@ -99,7 +126,7 @@ const actionFilter = computed<ActionFilter>(() => {
 // another tab's rows (#11).
 let latest = 0;
 
-// S4 (Back after Show more): lib/inbox.ts inboxKept, kept across visits.
+// S4 (Back keeps the place): lib/inbox.ts inboxKept, kept across visits.
 const kept = inboxKept;
 /**
  * Task 70 v3 (Product/UX S3 1 on v2): the list's own address, kept while
@@ -123,57 +150,48 @@ function keep() {
 function onScroll() {
   if (typeof window !== 'undefined') kept.y = window.scrollY ?? 0;
 }
-async function load(append = false, size = INBOX_PAGE) {
-  // One Show more at a time: a second would ask for the same rows again.
-  if (append && more.value) return;
+async function load() {
   const seq = ++latest;
-  if (append) more.value = true;
-  else loading.value = true;
+  loading.value = true;
   // S3 3: the error and its Try again stay until the answer, so the focused
   // button isn't removed under the person.
   try {
     const tk = token();
-    const [page, first] = await Promise.all([
+    const at = page.value;
+    const [got, first] = await Promise.all([
       api.listInbox(
         tk,
         inboxQuery(
           tab.value,
           filter.value,
           actionFilter.value,
-          append ? rows.value.length : 0,
-          append ? INBOX_PAGE : size
+          (at - 1) * PAGE_SIZE,
+          PAGE_SIZE
         )
       ),
       // Review the oldest: the oldest waiting request of any action.
-      append
-        ? null
-        : api.listInbox(tk, inboxQuery('waiting', 'decided', 'all', 0, 1)),
+      api.listInbox(tk, inboxQuery('waiting', 'decided', 'all', 0, 1)),
     ]);
     if (seq !== latest) return;
-    const got = page.requests.map(inboxRow);
-    // Verifier v1 note 2: a request decided while paging shifts the
-    // offset; a row already shown isn't added twice.
-    const seen = new Set(rows.value.map((r) => r.id));
-    rows.value = append
-      ? [...rows.value, ...got.filter((r) => !seen.has(r.id))]
-      : got;
+    total.value = got.total;
+    waitingCount.value = got.waitingCount;
+    oldest.value = first.requests[0]?.id ?? null;
+    // Product/UX ga1 4: a page past the end (decisions emptied it, an old
+    // link) shows the last page that has rows, never "nothing waits".
+    const last = pageCount(got.total, PAGE_SIZE);
+    if (!got.requests.length && got.total > 0 && at > last) {
+      void router.replace({ query: pageQuery(route.query, last) });
+      return;
+    }
+    rows.value = got.requests.map(inboxRow);
     failed.value = '';
-    // S3 3: after Show more, focus the first new row.
-    const firstNew = append ? got.find((r) => !seen.has(r.id)) : undefined;
-    if (firstNew) void focusAfter(`#${rowLinkId(firstNew.id)}`);
-    total.value = page.total;
-    waitingCount.value = page.waitingCount;
     keep();
-    if (first) oldest.value = first.requests[0]?.id ?? null;
   } catch (err) {
     // S4: the words only, not the code before them ("UNAVAILABLE: …").
     const message = handleError(err).replace(/^[A-Z][A-Z0-9_]*:\s*/, '');
     if (seq === latest) failed.value = message;
   } finally {
-    if (seq === latest) {
-      loading.value = false;
-      more.value = false;
-    }
+    if (seq === latest) loading.value = false;
   }
 }
 
@@ -206,17 +224,14 @@ onMounted(async () => {
       (window.history?.state as { forward?: unknown } | null | undefined)
         ?.forward
     );
-  const restore =
-    back && kept.path === listAddress && kept.count > INBOX_PAGE
-      ? { count: kept.count, y: kept.y }
-      : null;
-  if (restore) {
-    await load(false, Math.min(500, restore.count));
+  // Task ga1: the page is in the address, so Back asks for the same page;
+  // only the place on it is kept.
+  const y = back && kept.path === listAddress ? kept.y : 0;
+  kept.y = 0;
+  await load();
+  if (y) {
     await nextTick();
-    if (typeof window !== 'undefined') window.scrollTo?.(0, restore.y);
-  } else {
-    kept.y = 0;
-    await load();
+    if (typeof window !== 'undefined') window.scrollTo?.(0, y);
   }
   if (typeof window !== 'undefined')
     window.addEventListener?.('scroll', onScroll, { passive: true });
@@ -263,19 +278,29 @@ watch(newOpen, (open) => {
   if (open) document.addEventListener?.('pointerdown', newOutside);
   else document.removeEventListener?.('pointerdown', newOutside);
 });
-// A new tab or filter starts empty (loading), never under the last one's rows.
+// A new tab, filter or page starts empty (loading), never under the last
+// one's rows. A new page (Pager) moves focus to the list.
 watch(
-  () => [tab.value, filter.value, actionFilter.value],
-  () => {
+  () => [tab.value, filter.value, actionFilter.value, page.value] as const,
+  async (now, before) => {
     // v3 (S3 1): opening a request changes the route while the list is
-    // still mounted; that isn't a new tab or filter, and reloading here
-    // would lose the rows Back needs.
+    // still mounted; that isn't a new tab or filter.
     if (route.path !== listRoutePath) return;
+    const onlyPage = now.slice(0, 3).every((v, i) => v === before[i]);
     rows.value = [];
-    total.value = 0;
-    void load();
+    await load();
+    if (onlyPage && rows.value.length) void focusAfter('#approvals-panel');
   }
 );
+/** FilterBar: how many filters are set, and Clear filters. */
+const activeFilters = computed(
+  () =>
+    (tab.value === 'decided' && filter.value !== 'decided' ? 1 : 0) +
+    (actionFilter.value !== 'all' ? 1 : 0)
+);
+function clearFilters() {
+  go({ filter: 'decided', action: 'all' });
+}
 
 const money = (amount: string, currency: string) =>
   `${amt(amount, currency)} ${currency}`;
@@ -356,80 +381,82 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
-    <div class="flex flex-wrap items-center gap-3 justify-between">
-      <h1 class="text-2xl font-semibold">{{ t('list.title') }}</h1>
-      <!-- S3 2: below 640 px Review the oldest has a row of its own, and the
+  <main class="p-3 sm:p-6 space-y-4">
+    <!-- Task ga1 (G3 area 1, issue 131): the List template. -->
+    <PageHeader :title="t('list.title')">
+      <template #actions>
+        <!-- S3 2: below 640 px Review the oldest has a row of its own, and the
            New … actions are in one New disclosure (ordinary links inside,
            no menu role, as Companies' Actions); from 640 px they're in the
            row as before. -->
-      <div class="inbox-actions flex flex-wrap gap-2" data-test="new-links">
-        <Button
-          v-if="oldest"
-          :to="{ name: 'detail', params: { id: oldest } }"
-          class="inbox-oldest"
-          data-test="review-oldest"
-        >
-          {{ t('inbox.reviewOldest') }}
-        </Button>
-        <!-- #95: a viewer drafts nothing: no New at all. -->
-        <div
-          v-if="session.role !== 'viewer'"
-          class="inbox-new"
-          data-test="new-box"
-          @keydown="onNewKey"
-          @focusout="onNewFocusOut"
-        >
+        <div class="inbox-actions flex flex-wrap gap-2" data-test="new-links">
           <Button
-            id="inbox-new-toggle"
-            variant="outline"
-            class="inbox-new-toggle"
-            :aria-expanded="newOpen ? 'true' : 'false'"
-            aria-controls="inbox-new-panel"
-            data-test="new-toggle"
-            @click="newOpen = !newOpen"
-            >{{ t('inbox.new') }}</Button
+            v-if="oldest"
+            :to="{ name: 'detail', params: { id: oldest } }"
+            class="inbox-oldest"
+            data-test="review-oldest"
           >
+            {{ t('inbox.reviewOldest') }}
+          </Button>
+          <!-- #95: a viewer drafts nothing: no New at all. -->
           <div
-            id="inbox-new-panel"
-            class="inbox-new-panel"
-            :class="newOpen ? 'inbox-new-open' : 'inbox-new-closed'"
-            data-test="new-panel"
+            v-if="session.role !== 'viewer'"
+            class="inbox-new"
+            data-test="new-box"
+            @keydown="onNewKey"
+            @focusout="onNewFocusOut"
           >
             <Button
+              id="inbox-new-toggle"
               variant="outline"
-              :to="{ name: 'new-journal-entry' }"
-              data-test="new-je-link"
+              class="inbox-new-toggle"
+              :aria-expanded="newOpen ? 'true' : 'false'"
+              aria-controls="inbox-new-panel"
+              data-test="new-toggle"
+              @click="newOpen = !newOpen"
+              >{{ t('inbox.new') }}</Button
             >
-              {{ t('new.journalEntry') }}
-            </Button>
-            <Button
-              variant="outline"
-              :to="{ name: 'new-sales-invoice' }"
-              data-test="new-sales-link"
+            <div
+              id="inbox-new-panel"
+              class="inbox-new-panel"
+              :class="newOpen ? 'inbox-new-open' : 'inbox-new-closed'"
+              data-test="new-panel"
             >
-              {{ t('new.salesInvoice') }}
-            </Button>
-            <Button
-              variant="outline"
-              :to="{ name: 'new-purchase-invoice' }"
-              data-test="new-purchase-link"
-            >
-              {{ t('new.purchaseInvoice') }}
-            </Button>
+              <Button
+                variant="outline"
+                :to="{ name: 'new-journal-entry' }"
+                data-test="new-je-link"
+              >
+                {{ t('new.journalEntry') }}
+              </Button>
+              <Button
+                variant="outline"
+                :to="{ name: 'new-sales-invoice' }"
+                data-test="new-sales-link"
+              >
+                {{ t('new.salesInvoice') }}
+              </Button>
+              <Button
+                variant="outline"
+                :to="{ name: 'new-purchase-invoice' }"
+                data-test="new-purchase-link"
+              >
+                {{ t('new.purchaseInvoice') }}
+              </Button>
+            </div>
           </div>
+          <!-- S3 3: never disabled while it loads, so it keeps the focus. -->
+          <Button
+            variant="ghost"
+            :aria-busy="loading ? 'true' : undefined"
+            data-test="refresh"
+            @click="loading || load()"
+          >
+            {{ t('list.refresh') }}
+          </Button>
         </div>
-        <!-- S3 3: never disabled while it loads, so it keeps the focus. -->
-        <Button
-          variant="ghost"
-          :aria-busy="loading ? 'true' : undefined"
-          data-test="refresh"
-          @click="loading || load()"
-        >
-          {{ t('list.refresh') }}
-        </Button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <Tabs
       :model-value="tab"
@@ -441,11 +468,13 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
       @update:model-value="(v) => go({ tab: v as InboxTab })"
     />
 
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div v-if="tab === 'decided'" class="flex items-center gap-2">
-        <label for="list-decided" class="text-sm text-text-muted">{{
-          t('inbox.filter.label')
-        }}</label>
+    <FilterBar
+      :active="activeFilters"
+      id-base="inbox-filters"
+      @clear="clearFilters"
+    >
+      <div v-if="tab === 'decided'" class="space-y-1">
+        <Label for="list-decided">{{ t('inbox.filter.label') }}</Label>
         <Select
           id="list-decided"
           :model-value="filter"
@@ -458,10 +487,8 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           </option>
         </Select>
       </div>
-      <div class="flex items-center gap-2">
-        <label for="list-action" class="text-sm text-text-muted">{{
-          t('list.actionFilter')
-        }}</label>
+      <div class="space-y-1">
+        <Label for="list-action">{{ t('list.actionFilter') }}</Label>
         <Select
           id="list-action"
           :model-value="actionFilter"
@@ -474,7 +501,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           </option>
         </Select>
       </div>
-    </div>
+    </FilterBar>
 
     <div
       id="approvals-panel"
@@ -483,7 +510,8 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
       :aria-labelledby="`inbox-${tab}`"
       class="space-y-3"
     >
-      <Alert v-if="failed" tone="error" data-test="load-error">
+      <!-- A refresh that failed keeps the rows shown and says so. -->
+      <Alert v-if="failed && rows.length" tone="error" data-test="load-error">
         <p>{{ t('inbox.loadError') }}</p>
         <p class="text-sm mt-1 break-words">{{ failed }}</p>
         <Button
@@ -496,26 +524,25 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           >{{ t('inbox.retry') }}</Button
         >
       </Alert>
-      <Skeleton
-        v-if="loading && !rows.length && !failed"
-        :label="t('app.loading')"
-        :lines="4"
-      />
-      <EmptyState
-        v-else-if="!loading && !failed && !rows.length"
-        :icon="tab === 'waiting' ? 'check-circle' : 'folder-open'"
-        data-test="empty"
+      <StateBlock
+        :state="block"
+        :rows="6"
+        :error="`${t('inbox.loadError')} ${failed}`"
+        :empty-icon="tab === 'waiting' ? 'check-circle' : 'folder-open'"
+        @retry="loading || retry()"
       >
-        {{
-          tab === 'waiting'
-            ? actionFilter === 'all'
-              ? t('inbox.empty.waiting')
-              : t('inbox.empty.waitingAction')
-            : filter === 'decided' && actionFilter === 'all'
-            ? t('inbox.empty.decided')
-            : t('inbox.empty.decidedFilter')
-        }}
-        <template v-if="tab === 'waiting'" #description>
+        <template #empty
+          ><span data-test="empty">{{
+            tab === 'waiting'
+              ? actionFilter === 'all'
+                ? t('inbox.empty.waiting')
+                : t('inbox.empty.waitingAction')
+              : filter === 'decided' && actionFilter === 'all'
+              ? t('inbox.empty.decided')
+              : t('inbox.empty.decidedFilter')
+          }}</span></template
+        >
+        <template v-if="tab === 'waiting'" #empty-description>
           <RouterLink
             :to="{
               name: 'list',
@@ -530,234 +557,238 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
             >{{ t('inbox.toDecided') }}</RouterLink
           >
         </template>
-      </EmptyState>
 
-      <!-- S4: rows 56 rem at most, so a total stays near what it's for. -->
-      <ul v-if="rows.length" class="space-y-2 max-w-4xl" data-test="list">
-        <li v-for="r in rows" :key="r.id" :data-id="r.id" data-test="row">
-          <!-- S4: the link is named by what, the total and who, not the
+        <!-- S4: rows 56 rem at most, so a total stays near what it's for. -->
+        <ul v-if="rows.length" class="space-y-2 max-w-4xl" data-test="list">
+          <li v-for="r in rows" :key="r.id" :data-id="r.id" data-test="row">
+            <!-- S4: the link is named by what, the total and who, not the
                whole card with its note. -->
-          <Card
-            :id="rowLinkId(r.id)"
-            :as="RouterLink"
-            :to="{ name: 'detail', params: { id: r.id } }"
-            :aria-labelledby="`${rowLinkId(r.id)}-what ${rowLinkId(
-              r.id
-            )}-total ${rowLinkId(r.id)}-who`"
-            class="inbox-row block p-3 sm:p-4 hover:bg-hover"
-            :class="
-              r.status === 'pending' && !r.supersededBy ? 'inbox-waits' : ''
-            "
-          >
-            <div
-              class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1"
+            <Card
+              :id="rowLinkId(r.id)"
+              :as="RouterLink"
+              :to="{ name: 'detail', params: { id: r.id } }"
+              :aria-labelledby="`${rowLinkId(r.id)}-what ${rowLinkId(
+                r.id
+              )}-total ${rowLinkId(r.id)}-who`"
+              class="inbox-row block p-3 sm:p-4 hover:bg-hover"
+              :class="
+                r.status === 'pending' && !r.supersededBy ? 'inbox-waits' : ''
+              "
             >
-              <p
-                :id="`${rowLinkId(r.id)}-what`"
-                class="font-semibold min-w-0 break-words"
-                data-test="row-what"
+              <div
+                class="
+                  flex flex-wrap
+                  items-start
+                  justify-between
+                  gap-x-4 gap-y-1
+                "
               >
+                <p
+                  :id="`${rowLinkId(r.id)}-what`"
+                  class="font-semibold min-w-0 break-words"
+                  data-test="row-what"
+                >
+                  <span
+                    v-if="r.overview.kind === 'tillSession'"
+                    class="text-text-muted font-medium"
+                    >{{ t('inbox.tillSession') }} ·
+                  </span>
+                  {{ what(r) }}
+                  <Badge
+                    v-if="r.action === 'cancel'"
+                    variant="danger"
+                    class="ml-1"
+                    data-test="row-cancel"
+                    >{{ t('action.cancel') }}</Badge
+                  >
+                  <Badge
+                    v-else-if="r.action === 'confirm'"
+                    variant="info"
+                    class="ml-1"
+                    data-test="row-confirm"
+                    >{{ t('action.confirm') }}</Badge
+                  >
+                </p>
+                <p
+                  v-if="totalOf(r)"
+                  :id="`${rowLinkId(r.id)}-total`"
+                  class="font-semibold tabular-nums whitespace-nowrap"
+                  data-test="row-total"
+                >
+                  {{ totalOf(r) }}
+                </p>
+              </div>
+              <p class="text-sm text-text-muted mt-1 break-words">
                 <span
-                  v-if="r.overview.kind === 'tillSession'"
-                  class="text-text-muted font-medium"
-                  >{{ t('inbox.tillSession') }} ·
+                  v-if="who(r)"
+                  :id="`${rowLinkId(r.id)}-who`"
+                  data-test="row-who"
+                  >{{ who(r) }} ·
                 </span>
-                {{ what(r) }}
-                <Badge
-                  v-if="r.action === 'cancel'"
-                  variant="danger"
-                  class="ml-1"
-                  data-test="row-cancel"
-                  >{{ t('action.cancel') }}</Badge
-                >
-                <Badge
-                  v-else-if="r.action === 'confirm'"
-                  variant="info"
-                  class="ml-1"
-                  data-test="row-confirm"
-                  >{{ t('action.confirm') }}</Badge
-                >
-              </p>
-              <p
-                v-if="totalOf(r)"
-                :id="`${rowLinkId(r.id)}-total`"
-                class="font-semibold tabular-nums whitespace-nowrap"
-                data-test="row-total"
-              >
-                {{ totalOf(r) }}
-              </p>
-            </div>
-            <p class="text-sm text-text-muted mt-1 break-words">
-              <span
-                v-if="who(r)"
-                :id="`${rowLinkId(r.id)}-who`"
-                data-test="row-who"
-                >{{ who(r) }} ·
-              </span>
-              <!-- Each date and the time asked are kept whole (Product/UX
+                <!-- Each date and the time asked are kept whole (Product/UX
                    U1 review S2 2); the words around them and a range's dash
                    wrap, so nothing is wider than a phone. -->
-              <span v-if="r.dateFrom" data-test="row-dates"
-                ><span class="whitespace-nowrap" data-test="row-day">{{
-                  day(r.dateFrom)
-                }}</span
-                ><template v-if="r.dateTo && r.dateTo !== r.dateFrom">
-                  –
-                  <span class="whitespace-nowrap" data-test="row-day">{{
-                    day(r.dateTo)
-                  }}</span></template
-                >
-                ·
-              </span>
-              <!-- ui r185 (the bookkeeper's v0.4.16 check): the space
+                <span v-if="r.dateFrom" data-test="row-dates"
+                  ><span class="whitespace-nowrap" data-test="row-day">{{
+                    day(r.dateFrom)
+                  }}</span
+                  ><template v-if="r.dateTo && r.dateTo !== r.dateFrom">
+                    –
+                    <span class="whitespace-nowrap" data-test="row-day">{{
+                      day(r.dateTo)
+                    }}</span></template
+                  >
+                  ·
+                </span>
+                <!-- ui r185 (the bookkeeper's v0.4.16 check): the space
                    before the zone ends the time's own text node ("06:54 "),
                    so the accessibility tree keeps it; a text node of a lone
                    space was read as "06:54(Ho Chi Minh)". The break between
                    them stays: row-asked wraps. -->
-              <span data-test="row-asked"
-                >{{ askedWords }}
-                <span class="whitespace-nowrap" data-test="row-asked-at"
-                  >{{ whenParts(r.requestedAt).time }}{{ ' ' }}</span
-                ><span
-                  v-if="whenParts(r.requestedAt).zone"
-                  class="whitespace-nowrap"
-                  data-test="row-zone"
-                  >{{ whenParts(r.requestedAt).zone }}</span
-                ><!-- v3 (Product/UX S4 on v2): the age after the time, in
-                     every language. --><template v-if="ageOf(r)">
-                  ·
-                  <span class="whitespace-nowrap" data-test="row-age">{{
-                    ageOf(r)
-                  }}</span></template
-                ></span
-              >
-              · <span class="id whitespace-nowrap">{{ r.id }}</span>
-              <span v-if="r.draftedBy" data-test="row-drafted-in-ui">
-                · {{ requesterText(r.draftedBy) }}, {{ draftedWords(r) }}</span
-              >
-            </p>
-            <div class="flex flex-wrap items-center gap-2 mt-2">
-              <StatusBadge
-                v-if="badgeShown(r)"
-                :status="r.status"
-                :effective-status="r.effectiveStatus"
-                :asked-again-as="r.askedAgainAs"
-                :out-of-date="r.outOfDate"
-              />
-              <span
-                v-if="decidedBy(r)"
-                class="text-sm text-text-muted"
-                data-test="row-decided-by"
-                >{{ decidedBy(r)!.words
-
-
-
-
-
-
-
-
-                }}<template v-if="decidedBy(r)!.name"
-                  >{{ ' '
-                  }}<span
+                <span data-test="row-asked"
+                  >{{ askedWords }}
+                  <span class="whitespace-nowrap" data-test="row-asked-at"
+                    >{{ whenParts(r.requestedAt).time }}{{ ' ' }}</span
+                  ><span
+                    v-if="whenParts(r.requestedAt).zone"
                     class="whitespace-nowrap"
-                    data-test="row-decider"
-                    >{{
+                    data-test="row-zone"
+                    >{{ whenParts(r.requestedAt).zone }}</span
+                  ><!-- v3 (Product/UX S4 on v2): the age after the time, in
+                     every language. --><template v-if="ageOf(r)">
+                    ·
+                    <span class="whitespace-nowrap" data-test="row-age">{{
+                      ageOf(r)
+                    }}</span></template
+                  ></span
+                >
+                · <span class="id whitespace-nowrap">{{ r.id }}</span>
+                <span v-if="r.draftedBy" data-test="row-drafted-in-ui">
+                  · {{ requesterText(r.draftedBy) }},
+                  {{ draftedWords(r) }}</span
+                >
+              </p>
+              <div class="flex flex-wrap items-center gap-2 mt-2">
+                <StatusBadge
+                  v-if="badgeShown(r)"
+                  :status="r.status"
+                  :effective-status="r.effectiveStatus"
+                  :asked-again-as="r.askedAgainAs"
+                  :out-of-date="r.outOfDate"
+                />
+                <span
+                  v-if="decidedBy(r)"
+                  class="text-sm text-text-muted"
+                  data-test="row-decided-by"
+                  >{{ decidedBy(r)!.words
+
+
+
+
+
+
+
+
+
+                  }}<template v-if="decidedBy(r)!.name"
+                    >{{ ' '
+                    }}<span
+                      class="whitespace-nowrap"
+                      data-test="row-decider"
+                      >{{
                     decidedBy(r)!.name
-                    }}</span
-                  ></template
-                ></span
+                      }}</span
+                    ></template
+                  ></span
+                >
+                <Badge
+                  v-if="r.selfApproved"
+                  variant="outline"
+                  data-test="row-self-approved"
+                  >{{ t('decision.selfBadge') }}</Badge
+                >
+                <span
+                  v-if="postedOf(r)"
+                  class="text-sm text-text-muted"
+                  data-test="row-posted"
+                  >{{ postedOf(r) }}</span
+                >
+                <span
+                  v-if="replacedBy(r)"
+                  class="text-sm text-text-muted"
+                  data-test="row-replaced"
+                  >{{ t('inbox.replacedBy', { id: replacedBy(r)! }) }}</span
+                >
+              </div>
+              <p
+                v-for="f in r.flags"
+                :key="f"
+                class="text-sm font-semibold text-status-danger-fg mt-1"
+                data-test="row-flag"
               >
-              <Badge
-                v-if="r.selfApproved"
-                variant="outline"
-                data-test="row-self-approved"
-                >{{ t('decision.selfBadge') }}</Badge
+                ⚠ {{ t(f) }}
+              </p>
+              <p
+                v-if="r.notCurrent || changedSingle(r)"
+                class="text-sm font-semibold text-status-danger-fg mt-1"
+                data-test="row-not-current"
               >
-              <span
-                v-if="postedOf(r)"
-                class="text-sm text-text-muted"
-                data-test="row-posted"
-                >{{ postedOf(r) }}</span
+                ⚠
+                {{
+                  changedSingle(r)
+                    ? t('inbox.changedSingle')
+                    : t('batch.notCurrent', { count: r.notCurrent })
+                }}
+              </p>
+              <p
+                v-if="r.closesStale"
+                class="text-sm font-semibold text-status-danger-fg mt-1"
+                data-test="row-closes-stale"
               >
-              <span
-                v-if="replacedBy(r)"
-                class="text-sm text-text-muted"
-                data-test="row-replaced"
-                >{{ t('inbox.replacedBy', { id: replacedBy(r)! }) }}</span
+                ⚠
+                {{
+                  r.kind === 'single'
+                    ? t('signedPosting.closingTitle')
+                    : t('batch.closesStale', { count: r.closesStale })
+                }}
+              </p>
+              <p
+                v-if="r.lapsed"
+                class="text-sm font-semibold text-status-danger-fg mt-1"
+                data-test="row-lapsed"
               >
-            </div>
-            <p
-              v-for="f in r.flags"
-              :key="f"
-              class="text-sm font-semibold text-status-danger-fg mt-1"
-              data-test="row-flag"
-            >
-              ⚠ {{ t(f) }}
-            </p>
-            <p
-              v-if="r.notCurrent || changedSingle(r)"
-              class="text-sm font-semibold text-status-danger-fg mt-1"
-              data-test="row-not-current"
-            >
-              ⚠
-              {{
-                changedSingle(r)
-                  ? t('inbox.changedSingle')
-                  : t('batch.notCurrent', { count: r.notCurrent })
-              }}
-            </p>
-            <p
-              v-if="r.closesStale"
-              class="text-sm font-semibold text-status-danger-fg mt-1"
-              data-test="row-closes-stale"
-            >
-              ⚠
-              {{
-                r.kind === 'single'
-                  ? t('signedPosting.closingTitle')
-                  : t('batch.closesStale', { count: r.closesStale })
-              }}
-            </p>
-            <p
-              v-if="r.lapsed"
-              class="text-sm font-semibold text-status-danger-fg mt-1"
-              data-test="row-lapsed"
-            >
-              ⚠ {{ t('lapsed.short') }}
-            </p>
-            <!-- A person's draft (#11, #65): their note, not the agent's. -->
-            <p
-              v-if="noteText(r.reason, r.draftedBy)"
-              class="text-sm mt-2 inbox-note"
-              :class="r.draftedBy ? 'text-text-muted' : 'inbox-agent'"
-              data-test="row-note"
-            >
-              <span v-if="!r.draftedBy" class="font-semibold not-italic">{{
-                t('inbox.agentNote')
-              }}</span>
-              {{ noteText(r.reason, r.draftedBy) }}
-            </p>
-          </Card>
-        </li>
-      </ul>
-      <div
-        v-if="rows.length"
-        class="flex flex-wrap items-center gap-3 text-sm text-text-muted"
-      >
-        <span data-test="shown">{{
-          t('inbox.shown', { shown: rows.length, total })
-        }}</span>
-        <Button
-          v-if="rows.length < total"
-          variant="outline"
-          size="sm"
-          :disabled="more"
-          data-test="show-more"
-          @click="load(true)"
-          >{{ t('inbox.showMore') }}</Button
-        >
-      </div>
+                ⚠ {{ t('lapsed.short') }}
+              </p>
+              <!-- A person's draft (#11, #65): their note, not the agent's. -->
+              <p
+                v-if="noteText(r.reason, r.draftedBy)"
+                class="text-sm mt-2 inbox-note"
+                :class="r.draftedBy ? 'text-text-muted' : 'inbox-agent'"
+                data-test="row-note"
+              >
+                <span v-if="!r.draftedBy" class="font-semibold not-italic">{{
+                  t('inbox.agentNote')
+                }}</span>
+                {{ noteText(r.reason, r.draftedBy) }}
+              </p>
+            </Card>
+          </li>
+        </ul>
+        <!-- Task ga1 (lead Q1, Product/UX ga1 4): 25 a page, the page in
+             the address, so Back lands on it. -->
+        <Pager :total="total" :page="page" class="mt-4">
+          <template #count
+            ><span data-test="shown">{{
+              tn(
+                tab === 'waiting'
+                  ? 'inbox.pager.waiting'
+                  : 'inbox.pager.decided',
+                total
+              )
+            }}</span></template
+          >
+        </Pager>
+      </StateBlock>
     </div>
   </main>
 </template>

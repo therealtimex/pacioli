@@ -1366,7 +1366,6 @@ const OWN_H1 = [
   'AccountingBooks.vue',
   'Activity.vue',
   'AgentKey.vue',
-  'ApprovalList.vue',
   'Assessments.vue',
   'BalanceSheet.vue',
   'Bank.vue',

@@ -1,0 +1,402 @@
+/**
+ * Task ga1 (G3 area 1, issue 131): the approvals and documents pages on
+ * their templates (docs/design.md, Page templates).
+ *
+ * - The title is PageHeader's h1, from the address, so it shows while the
+ *   page loads (an order: its number alone, lead Q3).
+ * - Loading and a failed read are StateBlock's; Try again reads again.
+ * - Back goes where the page was opened from, named by that page, or by
+ *   the record for one record (Product/UX ga1 S2-1); else the page's list.
+ * - The document, quote, order and e-invoice pages are 72 rem.
+ *
+ * Synthetic only: no server, the API stubbed.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import { translate } from '../src/lib/i18n';
+import { allNodes, mountPage, textOf, waitFor } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const pages = path.resolve(__dirname, '../src/pages');
+const en = (k: string, p?: Record<string, unknown>) => translate('en', k, p);
+
+let session: typeof import('../src/lib/session') | null = null;
+function signIn() {
+  if (!session) {
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    session =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  Object.assign(session.session, {
+    role: 'owner',
+    name: 'Lan Sample',
+    cashier: null,
+    lang: 'en',
+    companyView: null,
+    company: { id: 'sample', name: 'Sample Roasters', currency: 'USD' },
+  });
+}
+
+/**
+ * An API whose every call waits forever (`hold`) or fails (`fail`), and
+ * counts the calls.
+ */
+function stubApi(mode: 'hold' | 'fail') {
+  const calls: string[] = [];
+  const api = new Proxy(
+    {},
+    {
+      get: (_t, name) => {
+        if (name === 'then') return undefined;
+        return (...args: unknown[]) => {
+          calls.push(`${String(name)} ${String(args[1] ?? '')}`);
+          return mode === 'hold'
+            ? new Promise(() => undefined)
+            : Promise.reject(
+                new ApiError(503, 'UNAVAILABLE', 'The server is busy.')
+              );
+        };
+      },
+    }
+  );
+  return { api, calls };
+}
+const mocks = (api: object) => ({
+  'lib/useApi': {
+    api,
+    token: () => 'synthetic-token',
+    handleError: (e: unknown) =>
+      e instanceof ApiError ? e.message : String(e),
+  },
+});
+
+const h1Of = (root: TestNode) =>
+  textOf(allNodes(root).find((n) => n.tag === 'h1') ?? root)
+    .replace(/\s+/g, ' ')
+    .trim();
+const stateOf = (root: TestNode) =>
+  allNodes(root)
+    .filter((n) => n.props.class === 'ui-state')
+    .map((n) => String(n.props['data-state']));
+
+/** Each page, its address and props, and its title from the address. */
+const PAGES: {
+  file: string;
+  route: string;
+  props: Record<string, unknown>;
+  title: () => string;
+  reads: boolean;
+}[] = [
+  {
+    file: 'DocumentPage.vue',
+    route: '/doc/SalesInvoice/SINV-1036',
+    props: { schemaName: 'SalesInvoice', name: 'SINV-1036' },
+    title: () => `${en('docType.SalesInvoice')} SINV-1036`,
+    reads: true,
+  },
+  {
+    file: 'QuoteDetail.vue',
+    route: '/quotes/SQUOT-1001',
+    props: { name: 'SQUOT-1001' },
+    title: () => `${en('quotes.heading')} SQUOT-1001`,
+    reads: true,
+  },
+  {
+    file: 'OrderDetail.vue',
+    route: '/orders/SO-1001',
+    props: { name: 'SO-1001' },
+    title: () => 'SO-1001',
+    reads: true,
+  },
+  {
+    file: 'EInvoice.vue',
+    route: '/einvoices/SINV-1001',
+    props: { invoice: 'SINV-1001' },
+    title: () => `${en('einv.heading')} SINV-1001`,
+    reads: true,
+  },
+  {
+    file: 'ApprovalDetail.vue',
+    route: '/a/APR-0098',
+    props: { id: 'APR-0098' },
+    title: () => en('single.title', { id: 'APR-0098' }),
+    reads: true,
+  },
+  {
+    file: 'BatchDetail.vue',
+    route: '/a/APB-0001',
+    props: { id: 'APB-0001' },
+    title: () => en('batch.title', { id: 'APB-0001' }),
+    reads: true,
+  },
+  {
+    file: 'ApprovalList.vue',
+    route: '/approvals',
+    props: {},
+    title: () => en('list.title'),
+    reads: true,
+  },
+  {
+    file: 'NewInvoice.vue',
+    route: '/new/sales-invoice',
+    props: { side: 'sales' },
+    title: () => en('draft.sales.title'),
+    reads: false,
+  },
+  {
+    file: 'NewJournalEntry.vue',
+    route: '/new/journal-entry',
+    props: {},
+    title: () => en('draft.title.journalEntry'),
+    reads: false,
+  },
+];
+
+test('task ga1: each page’s title is PageHeader’s h1, from the address, while it loads', async (t) => {
+  signIn();
+  for (const p of PAGES) {
+    const { api } = stubApi('hold');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      props: p.props,
+      mocks: mocks(api),
+    });
+    try {
+      t.deepEqual(
+        [
+          h1Of(m.root),
+          allNodes(m.root).filter((n) => n.tag === 'h1').length,
+          p.reads ? stateOf(m.root) : [],
+        ],
+        [p.title(), 1, p.reads ? ['loading'] : []],
+        `${p.file}: "${p.title()}" while loading${
+          p.reads ? ', StateBlock loading' : ''
+        }`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('task ga1: a failed read is StateBlock’s error, and Try again reads again', async (t) => {
+  signIn();
+  for (const p of PAGES.filter((x) => x.reads)) {
+    const { api, calls } = stubApi('fail');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      props: p.props,
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => stateOf(m.root).includes('error'));
+      const before = calls.length;
+      const words = textOf(
+        allNodes(m.root).find((n) => n.props['data-state'] === 'error')!
+      );
+      await m.click('state-retry');
+      await waitFor(() => calls.length > before);
+      t.deepEqual(
+        [
+          h1Of(m.root),
+          words.includes('The server is busy.'),
+          calls.length > before,
+        ],
+        [p.title(), true, true],
+        `${p.file}: the title stays, the failure in words, Try again reads again`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('task ga1 (Product/UX ga1 S2-1): back goes where the page was opened from, named by that page or record; else its list', async (t) => {
+  signIn();
+  const backOf = (m: { byTest: (id: string) => TestNode[] }) => {
+    const link = m.byTest('page-back')[0];
+    if (!link) return null;
+    const href =
+      allNodes(link).find((n) => n.props.href)?.props.href ?? link.props.href;
+    return [String(href), textOf(link).replace(/\s+/g, ' ').trim()];
+  };
+  const cases: [
+    string,
+    string,
+    Record<string, unknown>,
+    string,
+    string[] | null
+  ][] = [
+    // From an approval: the approval, by its id.
+    [
+      'DocumentPage.vue',
+      '/a/APR-0098',
+      { schemaName: 'SalesInvoice', name: 'SINV-1036' },
+      '/doc/SalesInvoice/SINV-1036',
+      ['/a/APR-0098', '← APR-0098'],
+    ],
+    // From another document: that document, by its type and number.
+    [
+      'DocumentPage.vue',
+      '/doc/SalesInvoice/SINV-1001',
+      { schemaName: 'SalesInvoice', name: 'SINV-1036' },
+      '/doc/SalesInvoice/SINV-1036',
+      [
+        '/doc/SalesInvoice/SINV-1001',
+        `← ${en('docType.SalesInvoice')} SINV-1001`,
+      ],
+    ],
+    // From the general ledger: the ledger, by its title, with its query.
+    [
+      'DocumentPage.vue',
+      '/gl?account=1100',
+      { schemaName: 'SalesInvoice', name: 'SINV-1036' },
+      '/doc/SalesInvoice/SINV-1036',
+      ['/gl?account=1100', `← ${en('gl.title')}`],
+    ],
+    // From a document's History: the approval goes back to it.
+    [
+      'ApprovalDetail.vue',
+      '/doc/SalesInvoice/SINV-1036',
+      { id: 'APR-0098' },
+      '/a/APR-0098',
+      [
+        '/doc/SalesInvoice/SINV-1036',
+        `← ${en('docType.SalesInvoice')} SINV-1036`,
+      ],
+    ],
+    // From the inbox on page 2: back to page 2.
+    [
+      'BatchDetail.vue',
+      '/approvals?status=decided&page=2',
+      { id: 'APB-0001' },
+      '/a/APB-0001',
+      ['/approvals?status=decided&page=2', `← ${en('list.title')}`],
+    ],
+    // From an order: its number alone.
+    [
+      'QuoteDetail.vue',
+      '/orders/SO-1001',
+      { name: 'SQUOT-1001' },
+      '/quotes/SQUOT-1001',
+      ['/orders/SO-1001', '← SO-1001'],
+    ],
+    // From a form: never back to the form; the quote's list instead.
+    [
+      'QuoteDetail.vue',
+      '/new/sales-invoice',
+      { name: 'SQUOT-1001' },
+      '/quotes/SQUOT-1001',
+      ['/quotes', `← ${en('quotes.back')}`],
+    ],
+    // Opened directly: the list (an approval: Approvals), or none.
+    [
+      'ApprovalDetail.vue',
+      '/a/APR-0098',
+      { id: 'APR-0098' },
+      '',
+      ['/approvals', `← ${en('app.back')}`],
+    ],
+    [
+      'EInvoice.vue',
+      '/einvoices/SINV-1',
+      { invoice: 'SINV-1' },
+      '',
+      ['/einvoices', `← ${en('einv.back')}`],
+    ],
+    [
+      'OrderDetail.vue',
+      '/orders/SO-1001',
+      { name: 'SO-1001' },
+      '',
+      ['/orders', `← ${en('orders.back')}`],
+    ],
+    [
+      'DocumentPage.vue',
+      '/doc/SalesInvoice/SINV-1',
+      { schemaName: 'SalesInvoice', name: 'SINV-1' },
+      '',
+      null,
+    ],
+  ];
+  for (const [file, from, props, to, want] of cases) {
+    const { api } = stubApi('hold');
+    const m = await mountPage(path.join(pages, file), {
+      route: from,
+      props,
+      mocks: mocks(api),
+    });
+    try {
+      if (to) {
+        // The app's hash history keeps the previous address as `back`; the
+        // tests' memory history keeps no state, so it is set as the hash
+        // history would.
+        (m.router.options.history as Any).state = { back: from };
+        await m.push(to);
+      }
+      t.deepEqual(
+        backOf(m),
+        want,
+        `${file} opened from ${to ? from : 'outside'}: ${JSON.stringify(want)}`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+  t.deepEqual(
+    [en('quotes.back'), en('orders.back')].map((w) => w.startsWith('←')),
+    [false, false],
+    'the back words carry no arrow: PageHeader draws it'
+  );
+});
+
+test('task ga1: the document, quote, order and e-invoice pages are 72 rem (the Document template)', (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const nav = require('../src/lib/nav') as typeof import('../src/lib/nav');
+  const w = nav.PAGE_WIDTHS as Record<string, string>;
+  t.deepEqual(
+    [
+      w.document,
+      w.quote,
+      w.order,
+      w.einvoice,
+      w.detail,
+      w.list,
+      w['new-journal-entry'],
+      w['new-sales-invoice'],
+    ],
+    ['72', '72', '72', '72', '72', '72', '48', '48']
+  );
+  t.end();
+});
+
+test('task ga1: quote and order "never posts" are notes (no box), and the approval pages’ decision sits beside only from 960 px of content', async (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fs = require('fs') as typeof import('fs');
+  const src = (f: string) => fs.readFileSync(path.join(pages, f), 'utf8');
+  t.deepEqual(
+    [
+      /<Notice\s+level="note"\s+data-test="quote-never-posts"/.test(
+        src('QuoteDetail.vue')
+      ),
+      /<Notice\s+level="note"\s+data-test="order-never-posts"/.test(
+        src('OrderDetail.vue')
+      ),
+      /<ReviewLayout fit="content">/.test(src('ApprovalDetail.vue')),
+      /<ReviewLayout fit="content">/.test(src('BatchDetail.vue')),
+      /<ReviewLayout/.test(src('OrderDetail.vue')),
+      /<ReviewLayout/.test(src('EInvoice.vue')),
+    ],
+    [true, true, true, true, false, false],
+    'notes for never-posts; fit=content on approvals; no side grid on pages with no aside (Product/UX ga1 S3-1)'
+  );
+  t.end();
+});

@@ -451,15 +451,24 @@ function mountApp(
 }
 
 /**
- * Task 70: the inbox shows 100 rows, then Show more by 100. Wait for the
- * row with this id, asking for more until it's there or there is no more.
+ * Task ga1 (was task 70's Show more): the inbox shows 25 a page, the page
+ * in the address. Wait for the row with this id, going to the next page
+ * until it's there or there is no next page.
  */
 async function showRow(
   m: Awaited<ReturnType<typeof mountApp>>,
   id: string
 ): Promise<boolean> {
   for (let i = 0; i < 200 && !m.where('data-id', id).length; i++) {
-    if (m.byTest('show-more').length) await m.click('show-more');
+    const next = m.byTest('pager-next')[0];
+    if (next && !next.props.disabled && m.byTest('row').length) {
+      const r = m.route();
+      const query = new URLSearchParams(
+        Object.entries(r.query).map(([k, v]) => [k, String(v)])
+      );
+      query.set('page', String(Number(r.query.page ?? 1) + 1));
+      await m.push(`${r.path}?${query}`);
+    }
     await settle(2);
   }
   return m.where('data-id', id).length > 0;
@@ -26383,6 +26392,14 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
       badge: flat(m.byTest('order-sign-off')[0]),
       state: flat(m.byTest('order-sign-off-state')[0]),
       used: flat(m.byTest('order-sign-off-used')[0]),
+      // Task ga1: opened directly, back goes to the purchase orders.
+      back: [
+        String(
+          allNodes(m.byTest('page-back')[0]!).find((n) => n.props.href)?.props
+            .href ?? m.byTest('page-back')[0]?.props.href
+        ),
+        flat(m.byTest('page-back')[0]),
+      ],
       links: allNodes(m.root)
         .filter((n) => n.tag === 'a')
         .map((n) => String(n.props.href))
@@ -26392,6 +26409,11 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     return out;
   };
   const draftPage = await orderPage();
+  t.deepEqual(
+    draftPage.back,
+    ['/orders?side=purchase', `← ${translate('en', 'orders.back')}`],
+    'task ga1: a purchase order opened directly goes back to the purchase orders'
+  );
   t.deepEqual(
     [draftPage.badge, draftPage.state, draftPage.used, draftPage.links],
     [
