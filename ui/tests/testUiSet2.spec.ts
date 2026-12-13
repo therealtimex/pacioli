@@ -505,7 +505,7 @@ test('set2 3: a link’s choices: said, tagged, read; "Use the saved choices" dr
       'the view reads the link’s'
     );
     // Product/UX set2 S3-2: focus goes to the first field the link set.
-    const g = globalThis as { document?: Record<string, unknown> };
+    const g = globalThis as unknown as { document?: Record<string, unknown> };
     const was = g.document;
     const asked: string[] = [];
     g.document = {
