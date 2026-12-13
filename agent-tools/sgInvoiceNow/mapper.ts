@@ -175,6 +175,7 @@ export function invoiceNowCustomerAccountingStatement(
   type: 'invoice' | 'credit-note',
   srcaSBase: Units
 ): string {
+  // Once SRCA-S files are allowed (after gstn), the rate must follow sgGstRateOn on the original's date.
   const gst = `${CURRENCY} ${money(
     (abs(srcaSBase) * BigInt(SG_GST_RATE)) / 100n
   )}`;
