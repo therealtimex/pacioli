@@ -21,12 +21,14 @@
  *   its GST registration number (Party.taxId) live, so
  *   set_party_gst_registration_number clears that lack at once.
  * - Till sales: a sales invoice or return with a `tillSession` (the till
- *   sets it, with `isPOS`, on every sale and return it records). A sale
- *   that would print as a simplified tax invoice: SG6b-2's own check
- *   (sgSimplifiedCheck: SGD, S$1,000 or less including GST, every line SR
- *   or SRLVG, not a credit note). For both, IRAS doesn't ask for the
- *   customer's details [S15 9.7 fn 11], so the party's lacks are skipped
- *   and the answer says why.
+ *   sets it, with `isPOS`, on every sale and return it records). IRAS
+ *   doesn't ask for the customer's details on point-of-sale sales [S15 9.7
+ *   fn 11], so the party's lacks are skipped, provisionally (slice 4), and
+ *   the answer says why. Sweep-3a2 (the lead, 12-13): every other sale is
+ *   checked, a small one too. IRAS exempts a simplified tax invoice only
+ *   where one is issued, and data from a regular tax invoice goes per
+ *   transaction [7.12]; print_document's default is the full Tax Invoice,
+ *   and Pacioli doesn't record which paper was issued.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -38,7 +40,6 @@ import { isSingaporeCompany, SgGstSide } from 'regional/sg';
 import { AgentToolError, fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { keepsIssuedAddresses, printedAddress } from '../print/printModel';
-import { sgSimplifiedCheck } from '../print/sgTaxInvoice';
 import { sgIdentifiers } from '../sgIdentifiers';
 import {
   checkInvoiceNowDocument,
@@ -74,7 +75,7 @@ export const INVOICENOW_READINESS_NOTE =
 
 /** Why the customer's details are skipped, for the agent [S15 9.7]. */
 export const INVOICENOW_CUSTOMER_EXCEPTION_WHY =
-  "IRAS doesn't ask for the customer's name, address or UEN on point-of-sale sales or on simplified tax invoices of S$1,000 or less [S15 9.7, footnote 11], so the customer's details aren't checked on till sales or on sales that would print as a simplified tax invoice. IRAS lets those be sent as totals instead; Pacioli's handling of that, and whether its till meets IRAS's three point-of-sale indicators [S15 7.10], come in InvoiceNow slice 4.";
+  "IRAS doesn't ask for the customer's name, address or UEN on point-of-sale sales [S15 9.7, footnote 11], so the customer's details aren't checked on till sales, provisionally. They are checked on every other sale, however small: IRAS exempts a simplified tax invoice only where one is issued and wants a regular tax invoice's data per transaction [S15 7.12], and Pacioli doesn't record which paper was issued. IRAS lets point-of-sale sales be sent as totals instead; Pacioli's handling of that, and whether its till meets IRAS's three point-of-sale indicators [S15 7.10], come in InvoiceNow slice 4.";
 
 const input = s.object({
   from: s.date('The period’s first day (by document date, as the GST F5).'),
@@ -177,12 +178,8 @@ async function documentData(
     partyGst = str(await fyo.getValue(ModelNameEnum.Party, partyName, 'taxId'));
   }
   const isReturn = Boolean(str(doc.returnAgainst));
-  let customerException: InvoiceNowCustomerException | null = null;
-  if (side === 'sales') {
-    if (str(doc.tillSession)) customerException = 'till';
-    else if ((await sgSimplifiedCheck(fyo, doc)).allowed)
-      customerException = 'simplified';
-  }
+  const customerException: InvoiceNowCustomerException | null =
+    side === 'sales' && str(doc.tillSession) ? 'till' : null;
   const companyData: InvoiceNowCompany = {
     ...ids,
     address: postal(printedAddress(doc, 'company', company).address),
@@ -274,7 +271,7 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
   let withLacks = 0;
   let waitingOnCompany = 0;
   let uncoded = 0;
-  const exceptions = { till: 0, simplified: 0 };
+  const exceptions = { till: 0 };
   const listed: Listed[] = [];
 
   for (const [side, schemaName] of SIDES) {
@@ -377,7 +374,6 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
     documentsToList: listed.length,
     customerDetailsNotChecked: {
       till: exceptions.till,
-      simplified: exceptions.simplified,
       why: INVOICENOW_CUSTOMER_EXCEPTION_WHY,
     },
     notYetInPacioli: INVOICENOW_NOT_YET,
@@ -396,7 +392,7 @@ export const checkInvoiceNowReadinessTool: ReadTool = {
   name: NAME,
   kind: 'read',
   description:
-    'Singapore (issue 120, InvoiceNow slice 1): whether a GST-registered company’s posted invoices and purchases dated from..to (inclusive) have the data IRAS’s InvoiceNow requires, read-only. It checks the data only: it sends nothing to IRAS or an Access Point and builds no file. Scope, from IRAS’s e-Tax Guide on the GST InvoiceNow Requirement (3rd ed., 7 Dec 2026, 7.1 to 7.4): submitted, not-cancelled sales and purchase invoices and their credit and debit notes dated in the period (drafts and cancelled ones counted aside in counts.notCounted); in scope by a line’s IRAS code, sales SR, SRLVG, SRCA-S, ZR, ES33, ESN33 and purchases TX, TXCA, ZP, a document with one in-scope line in scope whole (7.4); out of scope OS, reverse charge (SRRC, TXRC-TS), EP, OP, NR, BL and ME (import permits, provisionally until the accountant confirms it); a document with no in-scope line and a line with no code or another template is "uncoded" (its scope can’t be known). Lacks (IRAS rejects data missing a mandatory element), each {code, level, text (English, with the way out), lines, fixed}: company COMPANY_NO_UEN and COMPANY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY; party (the customer on a sale, the supplier on a purchase) PARTY_NO_NAME, PARTY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY (the address the document was posted with, else the party’s now; fixed: posted with it, so a correction is the way out), SUPPLIER_NO_GST_NUMBER on purchases (set_party_gst_registration_number clears it at once); DOCUMENT_NO_EXCHANGE_RATE (a currency other than SGD); LINE_NO_GST_CODE, LINE_NOT_SG_GST_CODE, LINE_NO_ITEM_NAME, LINE_NEGATIVE_ON_INVOICE. The party’s lacks are skipped on till sales and on sales that would print as a simplified tax invoice (S$1,000 or less), as IRAS allows (9.7). A credit note without a reason is not a lack. Answer: period {from, to}; ready (no company lacks, none with lacks, none uncoded); counts {documents, inScope, ready, withLacks (its own lacks), waitingOnCompany (none of its own, but the company lacks something this document needs: the UEN, or the address on a document that didn’t keep the company’s when posted), uncoded, outOfScope, outOfScopeByReason [{reason, codes, documents, text}] (a document with two reasons counts under each), notCounted {drafts, cancelled}}; companyLacks (the company as it stands now: said once, not per document); documents (with lacks of their own, or uncoded; by date; at most limit, default 50) [{schemaName, type, name, date, party, scope (in or uncoded), lacks}], documentsListed, documentsToList; customerDetailsNotChecked {till, simplified, why}; notYetInPacioli [{code, text, slice}] (the party’s UEN, slice 2; the company’s Peppol ID, the document UUID and unit codes, slice 3a: nothing the owner can fix); scope; invoiceNow (when the company must comply: tell the owner Pacioli doesn’t send invoice data); note. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (INVOICENOW_NOT_SINGAPORE), one with no GST registration number in Settings (INVOICENOW_NO_GST_NUMBER); to before from is VALIDATION_ERROR.',
+    'Singapore (issue 120, InvoiceNow slice 1): whether a GST-registered company’s posted invoices and purchases dated from..to (inclusive) have the data IRAS’s InvoiceNow requires, read-only. It checks the data only: it sends nothing to IRAS or an Access Point and builds no file. Scope, from IRAS’s e-Tax Guide on the GST InvoiceNow Requirement (3rd ed., 7 Dec 2026, 7.1 to 7.4): submitted, not-cancelled sales and purchase invoices and their credit and debit notes dated in the period (drafts and cancelled ones counted aside in counts.notCounted); in scope by a line’s IRAS code, sales SR, SRLVG, SRCA-S, ZR, ES33, ESN33 and purchases TX, TXCA, ZP, a document with one in-scope line in scope whole (7.4); out of scope OS, reverse charge (SRRC, TXRC-TS), EP, OP, NR, BL and ME (import permits, provisionally until the accountant confirms it); a document with no in-scope line and a line with no code or another template is "uncoded" (its scope can’t be known). Lacks (IRAS rejects data missing a mandatory element), each {code, level, text (English, with the way out), lines, fixed}: company COMPANY_NO_UEN and COMPANY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY; party (the customer on a sale, the supplier on a purchase) PARTY_NO_NAME, PARTY_NO_ADDRESS / _ADDRESS_LINE / _POSTAL_CODE / _COUNTRY (the address the document was posted with, else the party’s now; fixed: posted with it, so a correction is the way out), SUPPLIER_NO_GST_NUMBER on purchases (set_party_gst_registration_number clears it at once); DOCUMENT_NO_EXCHANGE_RATE (a currency other than SGD); LINE_NO_GST_CODE, LINE_NOT_SG_GST_CODE, LINE_NO_ITEM_NAME, LINE_NEGATIVE_ON_INVOICE. The party’s lacks are skipped on till sales, as IRAS allows for point-of-sale sales (9.7), provisionally; every other sale is checked, however small (Pacioli doesn’t record whether a simplified tax invoice was issued, 7.12). A credit note without a reason is not a lack. Answer: period {from, to}; ready (no company lacks, none with lacks, none uncoded); counts {documents, inScope, ready, withLacks (its own lacks), waitingOnCompany (none of its own, but the company lacks something this document needs: the UEN, or the address on a document that didn’t keep the company’s when posted), uncoded, outOfScope, outOfScopeByReason [{reason, codes, documents, text}] (a document with two reasons counts under each), notCounted {drafts, cancelled}}; companyLacks (the company as it stands now: said once, not per document); documents (with lacks of their own, or uncoded; by date; at most limit, default 50) [{schemaName, type, name, date, party, scope (in or uncoded), lacks}], documentsListed, documentsToList; customerDetailsNotChecked {till, why}; notYetInPacioli [{code, text, slice}] (the party’s UEN, slice 2; the company’s Peppol ID, the document UUID and unit codes, slice 3a: nothing the owner can fix); scope; invoiceNow (when the company must comply: tell the owner Pacioli doesn’t send invoice data); note. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (INVOICENOW_NOT_SINGAPORE), one with no GST registration number in Settings (INVOICENOW_NO_GST_NUMBER); to before from is VALIDATION_ERROR.',
   input,
   run: (ctx, args: Args) => invoiceNowReadinessOf(ctx, args),
 };

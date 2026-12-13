@@ -448,7 +448,7 @@ test('pure: the scope by code, a mixed document whole, an uncoded one, the count
   t.end();
 });
 
-test('pure: a till sale or a simplified tax invoice skips the party’s lacks; the company’s stay', (t) => {
+test('pure: a till sale skips the party’s lacks; the company’s stay', (t) => {
   const bare = {
     ...data().party,
     name: null,
@@ -462,7 +462,7 @@ test('pure: a till sale or a simplified tax invoice skips the party’s lacks; t
   t.deepEqual(codesOf(data({ party: { ...bare, name: CUSTOMER } })), [
     'PARTY_NO_ADDRESS',
   ]);
-  for (const customerException of ['till', 'simplified'] as const) {
+  for (const customerException of ['till'] as const) {
     t.deepEqual(
       codesOf(data({ party: { ...bare, name: CUSTOMER }, customerException })),
       [],
@@ -829,14 +829,14 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
       documents: 23,
       inScope: 15,
       ready: 0,
-      withLacks: 6,
-      waitingOnCompany: 9,
+      withLacks: 7,
+      waitingOnCompany: 8,
       uncoded: 2,
       outOfScope: 6,
       outOfScopeByReason: undefined,
       notCounted: { drafts: 1, cancelled: 1 },
     },
-    'in scope 15 (S0, S0b, S1, S2, S3, S5, S6, S8 to S12, P1 to P3), six with lacks, the other nine waiting on the company’s UEN; uncoded S7 and S13; out S4 and P4 to P8; the draft and the cancelled sale aside'
+    'in scope 15 (S0, S0b, S1, S2, S3, S5, S6, S8 to S12, P1 to P3), seven with lacks, the other eight waiting on the company’s UEN; uncoded S7 and S13; out S4 and P4 to P8; the draft and the cancelled sale aside'
   );
   t.deepEqual(
     r.counts.outOfScopeByReason.map((x: Any) => [
@@ -874,10 +874,11 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
       [n.S2, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S6, 'in', ['LINE_NO_GST_CODE', [2], false]],
       [n.S7, 'uncoded', ['LINE_NO_GST_CODE', [1], false]],
+      [n.S9, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S10, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S13, 'uncoded', ['LINE_NOT_SG_GST_CODE', [1], false]],
     ],
-    'by date: S0 posted without the company’s address (fixed), S0b read as now (no snapshot), P2’s supplier, S2 and S10 posted without the customer’s address (fixed), S6’s line 2, the uncoded S7 and S13; not S8 (till) or S9 (simplified); the company’s UEN on none'
+    'by date: S0 posted without the company’s address (fixed), S0b read as now (no snapshot), P2’s supplier, S2, S9 and S10 posted without the customer’s address (fixed), S6’s line 2, the uncoded S7 and S13; not S8 (till); the company’s UEN on none'
   );
   const s0 = r.documents[0];
   t.deepEqual(
@@ -890,13 +891,13 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
   );
   t.deepEqual(
     r.customerDetailsNotChecked,
-    { till: 1, simplified: 1, why: INVOICENOW_CUSTOMER_EXCEPTION_WHY },
-    'S8 at the till, S9 a simplified tax invoice: why, in the answer'
+    { till: 1, why: INVOICENOW_CUSTOMER_EXCEPTION_WHY },
+    'S8 at the till: why, in the answer. Sweep-3a2 (the lead): S9, a non-till S$500 SR sale that could print as a simplified tax invoice, is checked and lacks its customer’s address'
   );
   t.deepEqual(
     [r.documentsListed, r.documentsToList],
-    [8, 8],
-    'all eight listed'
+    [9, 9],
+    'all nine listed'
   );
   t.deepEqual(r.notYetInPacioli, INVOICENOW_NOT_YET, 'the "not yet" block');
   t.deepEqual(
@@ -923,7 +924,7 @@ test('limit: the first documents only, the total beside', async (t) => {
   const r = await check({ ...PERIOD, limit: 2 });
   t.deepEqual(
     [r.documents.map((d: Any) => d.name), r.documentsListed, r.documentsToList],
-    [[n.S0, n.S0b], 2, 8]
+    [[n.S0, n.S0b], 2, 9]
   );
   t.end();
 });
@@ -941,14 +942,14 @@ test('read-only: nothing in the database changes, no record is left', async (t) 
   t.end();
 });
 
-test('with the UEN, the nine are ready', async (t) => {
+test('with the UEN, the eight are ready', async (t) => {
   const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await s.setAndSync({ taxId: UEN } as DocValueMap);
   const r = await check();
   t.deepEqual(r.companyLacks, []);
   t.deepEqual(
     [r.counts.ready, r.counts.withLacks, r.counts.waitingOnCompany, r.ready],
-    [9, 6, 0, false]
+    [8, 7, 0, false]
   );
   t.end();
 });
@@ -963,7 +964,7 @@ test('set_party_gst_registration_number adds the supplier’s number: its lack g
     r.documents.some((d: Any) => d.name === n.P2),
     'P2 no longer listed'
   );
-  t.deepEqual([r.counts.ready, r.counts.withLacks], [10, 5]);
+  t.deepEqual([r.counts.ready, r.counts.withLacks], [9, 6]);
   t.end();
 });
 
@@ -976,12 +977,15 @@ test('the snapshot rule: the customer’s address added now reaches only the sal
   });
   const r = await check();
   t.deepEqual(
-    listed(r).filter((x) => [n.S0b, n.S2, n.S10].includes(x[0] as string)),
+    listed(r).filter((x) =>
+      [n.S0b, n.S2, n.S9, n.S10].includes(x[0] as string)
+    ),
     [
       [n.S2, 'in', ['PARTY_NO_ADDRESS', [], true]],
+      [n.S9, 'in', ['PARTY_NO_ADDRESS', [], true]],
       [n.S10, 'in', ['PARTY_NO_ADDRESS', [], true]],
     ],
-    'S0b is clear; S2 and S10 keep the address they were posted with'
+    'S0b is clear; S2, S9 and S10 keep the address they were posted with'
   );
   t.end();
 });
