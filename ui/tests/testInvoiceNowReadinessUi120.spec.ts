@@ -43,6 +43,7 @@ import {
   IN_NONE,
   IN_NOT_READY,
   IN_READY,
+  IN_STORED,
   IN_UNCODED_ONLY,
   inDoc,
   inLack,
@@ -436,6 +437,12 @@ test('issue 120 InvoiceNow 3: every lack worded from its code (S2-1) in en, vi a
     'LINE_NOT_SG_GST_CODE',
     'LINE_NO_ITEM_NAME',
     'LINE_NEGATIVE_ON_INVOICE',
+    // Issue 120 in1c.
+    'COMPANY_NO_PEPPOL_ID',
+    'PARTY_NO_LEGAL_ID',
+    'PARTY_LEGAL_ID_NOT_CONFIRMED',
+    'DOCUMENT_NO_UUID',
+    'LINE_NO_UNIT_CODE',
   ];
   const unknown = 'gstF5.invoiceNowData.lack.unknown';
   const missing: string[] = [];
@@ -626,9 +633,9 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
       'See the lines',
     ],
     [
-      'ready, with what Pacioli can’t record yet',
+      'ready, with what Pacioli doesn’t do yet (Issue 120 in1c)',
       IN_READY,
-      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
       '',
     ],
     [
@@ -687,14 +694,34 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
     `the 3 lines as a length: ${g.INVOICENOW_STATUS_MAX_CHARS} characters with the link`
   );
   t.ok(
-    w[`${S}.ready.one`].includes(
-      'Pacioli can’t record everything InvoiceNow needs yet'
+    w[`${S}.ready.one`].endsWith(
+      'Pacioli doesn’t build or send the InvoiceNow file yet.'
     ) &&
-      w[`${S}.ready.other`].includes(
-        'Pacioli can’t record everything InvoiceNow needs yet'
+      w[`${S}.ready.other`].endsWith(
+        'Pacioli doesn’t build or send the InvoiceNow file yet.'
       ),
-    'ready never stands alone: its not-yet clause, one or many (Product/UX Q5)'
+    'ready never stands alone: its clause, one or many (Product/UX Q5); Issue 120 in1c: what is still true, Pacioli builds and sends no file'
   );
+  // Issue 120 in1c: Pacioli records the UEN, the Peppol ID, the UUID and
+  // unit codes now, so no language says it can't record them yet.
+  for (const lang of LANGS3) {
+    const m = words(lang);
+    const said = Object.entries(m)
+      .filter(
+        ([k]) =>
+          k.startsWith(`${S}.ready.`) ||
+          k === 'gstF5.invoiceNowData.lead' ||
+          k.startsWith('gstF5.invoiceNowData.customer.way')
+      )
+      .map(([, v]) => v)
+      .join(' | ');
+    t.notOk(
+      /record everything|can’t yet record|chưa ghi nhận|nie zapisuje jeszcze/.test(
+        said
+      ),
+      `${lang}: the “can’t record yet” clauses are gone`
+    );
+  }
   t.end();
 });
 
@@ -784,7 +811,7 @@ test('issue 120 InvoiceNow 6: the section: only when not ready, after “To look
   );
   t.equal(
     w['gstF5.invoiceNowData.lead'],
-    'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS. It can’t record everything InvoiceNow needs yet, such as your customers’ UEN and Peppol IDs.',
+    'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
     'its words'
   );
   const company = p.one('invoice-now-company')!;
@@ -862,7 +889,7 @@ test('issue 120 InvoiceNow 6: the section: only when not ready, after “To look
     ],
     [
       'Check the customer (1)',
-      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
       [
         [
           'SINV-2026-0034',
@@ -961,7 +988,7 @@ test('issue 120 InvoiceNow 6: the section: only when not ready, after “To look
   const a = await sheet(alone);
   t.equal(
     group(a, 'customer').way,
-    'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+    'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
     'the customer group alone: its own way out (no “as above” with nothing above)'
   );
   a.unmount();
@@ -1018,7 +1045,7 @@ test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s w
       ],
       null,
       'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
-      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
       'The owner asks the agent to add each supplier’s GST registration number.',
       ['SINV-2026-0036', 'PINV-2026-0019', 'SINV-2026-0040'],
       'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs. See what’s missing',
@@ -1038,7 +1065,7 @@ test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s w
   );
   t.equal(
     group(va, 'customer').way,
-    'If the customer is a business, the agent can correct each one with a credit note and a new invoice, which the owner approves. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+    'If the customer is a business, the agent can correct each one with a credit note and a new invoice, which the owner approves. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
     'a viewer, the customer group alone: which the owner approves'
   );
   va.unmount();
@@ -1567,12 +1594,12 @@ test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps i
   t.deepEqual(
     ready,
     [
-      'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
-      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
-      '1 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN của khách hàng.',
-      '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN của khách hàng.',
-      '1 faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
-      '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
+      'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      '1 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
+      '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
+      '1 faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+      '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
     ],
     'ready, one or many: the clause in en, vi and pl'
   );
@@ -2459,6 +2486,237 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-2): “Check the customer”’s
     ],
     'the words as given'
   );
+  t.end();
+});
+
+test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group and words in en, vi and pl; the owner confirms an older document’s UEN, a viewer reads that the owner does', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const sale = (lacks: Any[], more: Partial<GstF5InvoiceNowDocument> = {}) =>
+    inDoc('SalesInvoice', 'S', '2026-03-01', 'Sample Customer', lacks, more);
+  const purchase = (lacks: Any[]) =>
+    inDoc('PurchaseInvoice', 'P', '2026-03-01', 'Sample Supplier', lacks);
+  const fixed = (code: string) => inLack(code, { fixed: true });
+  const confirm = () => inLack('PARTY_LEGAL_ID_NOT_CONFIRMED');
+  const unit = () => inLack('LINE_NO_UNIT_CODE', { lines: [2] });
+  t.deepEqual(
+    [
+      sale([fixed('PARTY_NO_LEGAL_ID')]),
+      sale([fixed('PARTY_NO_LEGAL_ID'), fixed('PARTY_NO_POSTAL_CODE')]),
+      sale([fixed('PARTY_NO_LEGAL_ID')], { isReturn: true }),
+      sale([
+        fixed('PARTY_NO_LEGAL_ID'),
+        inLack('LINE_NO_GST_CODE', { lines: [1] }),
+      ]),
+      purchase([fixed('PARTY_NO_LEGAL_ID')]),
+      sale([confirm()]),
+      purchase([confirm()]),
+      sale([confirm(), fixed('PARTY_NO_ADDRESS')]),
+      sale([confirm(), inLack('LINE_NO_ITEM_NAME', { lines: [1] })]),
+      purchase([unit()]),
+      sale([unit(), inLack('SUPPLIER_NO_GST_NUMBER')]),
+      sale([fixed('DOCUMENT_NO_UUID')]),
+      purchase([fixed('DOCUMENT_NO_UUID'), unit()]),
+    ].map((d) => g.invoiceNowGroup(d)),
+    [
+      'customer',
+      'customer',
+      'customer',
+      'correction',
+      'correction',
+      'details',
+      'details',
+      'customer',
+      'correction',
+      'details',
+      'details',
+      'correction',
+      'correction',
+    ],
+    'posted without a UEN: a sale with the customers to check (alone or with its posted address), with anything else to correct, and a purchase to correct; an older document’s UEN and a unit code: details; no UUID: to correct'
+  );
+
+  // The words, as the section says them, owner, en.
+  const p = await sheet(IN_STORED);
+  t.deepEqual(
+    p.byTest('invoice-now-company-lack').map(flat),
+    ['Your company has no Peppol ID. Ask your agent to add it.'],
+    'Your company: no Peppol ID, the agent adds it'
+  );
+  const rows = (gr: string) => group(p, gr).rows.map((r) => [r.name, r.lacks]);
+  t.deepEqual(
+    [
+      rows('correction'),
+      group(p, 'customer').block ? true : false,
+      rows('details'),
+    ],
+    [
+      [
+        ['PINV-2026-0412', ['The supplier had no UEN when it was posted.']],
+        [
+          'SINV-2026-0413',
+          [
+            'It has no document UUID, which every posted invoice should have. Report this as a fault in Pacioli.',
+          ],
+        ],
+      ],
+      true,
+      [
+        [
+          'SINV-2026-0414',
+          [
+            'The customer’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+          ],
+        ],
+        ['PINV-2026-0416', ['Line 2 is in a unit with no UN/ECE unit code.']],
+      ],
+    ],
+    'to correct: the supplier’s UEN, the UUID (report it); details: the older sale’s UEN, the unit code'
+  );
+  const customer = of(group(p, 'customer').block, 'invoice-now-row');
+  t.deepEqual(
+    customer.map((r) => [
+      flat(of(r, 'invoice-now-party')[0]),
+      of(r, 'invoice-now-lack').map(flat),
+      flat(of(r, 'invoice-now-confirm')[0]),
+    ]),
+    [
+      [
+        'Sample Design Studio Pte. Ltd.:',
+        ['The customer had no UEN when it was posted.'],
+        '',
+      ],
+      [
+        'Sample Walk-in Buyer:',
+        [
+          'The customer had no address when it was posted.',
+          'The customer’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+        ],
+        'You confirm it from the original invoice; your agent can’t.',
+      ],
+    ],
+    'check the customer: posted without the UEN; an older sale with the owner’s own line'
+  );
+  const details = of(group(p, 'details').block, 'invoice-now-row');
+  t.deepEqual(
+    [
+      group(p, 'details').way,
+      details.map((r) => flat(of(r, 'invoice-now-confirm')[0])),
+      of(group(p, 'correction').block, 'invoice-now-confirm').length,
+    ],
+    [
+      'Ask your agent to add the missing details. These documents pick them up at once.',
+      ['You confirm it from the original invoice; your agent can’t.', ''],
+      0,
+    ],
+    'details mixed: the agent’s line for the group, the owner’s on the older sale’s row only; none in the group to correct'
+  );
+  p.unmount();
+
+  // Every row in "Need details added" an older document's UEN: the group's
+  // line is the owner's, its rows need none.
+  const onlyConfirm: GstF5InvoiceNow = {
+    ...IN_STORED,
+    companyLacks: [],
+    documents: IN_STORED.documents.filter((d) => d.name === 'SINV-2026-0414'),
+    documentsListed: 1,
+    documentsToList: 1,
+  };
+  const said: string[][] = [];
+  for (const role of ['owner', 'viewer'] as const)
+    for (const lang of LANGS3) {
+      const q = await sheet(onlyConfirm, { role, lang });
+      said.push([
+        group(q, 'details').way,
+        String(q.byTest('invoice-now-confirm').length),
+      ]);
+      q.unmount();
+    }
+  const D = 'gstF5.invoiceNowData.details';
+  t.deepEqual(
+    said,
+    [
+      [words('en')[`${D}.wayConfirm`], '0'],
+      [words('vi')[`${D}.wayConfirm`], '0'],
+      [words('pl')[`${D}.wayConfirm`], '0'],
+      [words('en')[`${D}.wayConfirmViewer`], '0'],
+      [words('vi')[`${D}.wayConfirmViewer`], '0'],
+      [words('pl')[`${D}.wayConfirmViewer`], '0'],
+    ],
+    'only older documents’ UENs: the owner’s line, owner or viewer, in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      words('en')[`${D}.wayConfirm`],
+      words('en')[`${D}.wayConfirmViewer`],
+      words('en')[`${D}.confirmViewer`],
+    ],
+    [
+      'You confirm each UEN from the original invoice; your agent can’t.',
+      'The owner confirms each UEN from the original invoice.',
+      'The owner confirms it from the original invoice.',
+    ],
+    'the owner confirms it; a viewer reads that the owner does'
+  );
+  t.notOk(
+    LANGS3.some((lang) =>
+      ['confirm', 'confirmViewer', 'wayConfirm', 'wayConfirmViewer'].some((k) =>
+        /Ask your agent|asks the agent|Hãy nhờ agent|nhờ agent|Poproś agenta|prosi agenta/.test(
+          words(lang)[`${D}.${k}`]
+        )
+      )
+    ),
+    'never an agent’s way out for an older document’s UEN, in any language'
+  );
+
+  // A viewer and vi and pl, the stored sample: each new code's words.
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      const q = await sheet(IN_STORED, { role, lang });
+      const w = words(lang);
+      const L = 'gstF5.invoiceNowData.lack';
+      const lines = (n: number) =>
+        fill(
+          w[`${L}.lineNoUnitCode.${new Intl.PluralRules(lang).select(n)}`] ??
+            w[`${L}.lineNoUnitCode.other`],
+          { lines: '2' }
+        );
+      t.deepEqual(
+        [
+          q.byTest('invoice-now-company-lack').map(flat),
+          group(q, 'correction').rows.map((r) => r.lacks),
+          group(q, 'details').rows.map((r) => r.lacks),
+          q.byTest('invoice-now-confirm').map(flat),
+        ],
+        [
+          [
+            `${w[`${L}.companyNoPeppolId`]} ${
+              w[
+                `gstF5.invoiceNowData.company.${
+                  role === 'owner' ? 'askAgent' : 'ownerAsksAgent'
+                }`
+              ]
+            }`,
+          ],
+          [[w[`${L}.partyNoLegalId.supplier`]], [w[`${L}.noUuid`]]],
+          [[w[`${L}.partyLegalIdNotConfirmed.customer`]], [lines(1)]],
+          [
+            w[`${D}.${role === 'owner' ? 'confirm' : 'confirmViewer'}`],
+            w[`${D}.${role === 'owner' ? 'confirm' : 'confirmViewer'}`],
+          ],
+        ],
+        `${lang}, ${role}: the Peppol ID (${
+          role === 'owner' ? 'the agent adds it' : 'the owner asks the agent'
+        }), the UENs, the UUID, the unit code; the owner’s line twice (details, the customer)`
+      );
+      t.ok(
+        [
+          w[`${L}.partyNoLegalId.customer`],
+          w[`${L}.partyLegalIdNotConfirmed.supplier`],
+        ].every((x) => typeof x === 'string' && x.length > 0),
+        `${lang}: the other side’s words too`
+      );
+      q.unmount();
+    }
   t.end();
 });
 
