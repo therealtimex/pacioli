@@ -1462,34 +1462,51 @@ test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still 
 /**
  * G3 S9, verdict v11 follow-up: ReviewLayout's default is still the
  * window's layout (the decision beside the review from 1024 px of window),
- * as before S9. `fit="content"` is the Document template's and opt-in: no
- * page under ui/src asks for it until area 1 of the migration moves the
- * approval and document pages to that template (docs/design.md, Page
- * templates). The gallery's Screens may.
+ * as before S9. `fit="content"` is the Document template's and opt-in.
+ * Area 1 of the migration (task ga1, docs/design.md, Page templates) moved
+ * the approval and document pages to that template, so exactly those pages
+ * ask for it, each with the plain attribute. A page that moves to the
+ * Document template later joins the list. The gallery's Screens may ask too.
  */
-test('design #77 G3 S9: ReviewLayout keeps the window-width layout by default, and no page passes fit="content" before area 1 migrates', (t) => {
+const REVIEW_LAYOUT_FIT_CONTENT = [
+  'src/pages/ApprovalDetail.vue',
+  'src/pages/BatchDetail.vue',
+  'src/pages/DocumentPage.vue',
+  'src/pages/QuoteDetail.vue',
+];
+
+test('design #77 G3 S9: ReviewLayout keeps the window-width layout by default, and only the Document template\'s pages pass fit="content"', (t) => {
   const file = path.join(components, 'ReviewLayout.vue');
   const m = mountSfc(file, {});
   t.equal(
     m.byTest('review-layout')?.props['data-fit'],
     'viewport',
-    'ReviewLayout without `fit` lays out by the window (data-fit="viewport"), as before S9; the content-box layout is asked for with fit="content". Changing the default moves every approval page at once: area 1 of docs/design.md, Page templates, moves them, and its migration updates this test.'
+    'ReviewLayout without `fit` lays out by the window (data-fit="viewport"), as before S9; the content-box layout is asked for with fit="content". Changing the default moves every page that uses ReviewLayout without `fit` at once.'
   );
   m.unmount();
-  const asks = files(src)
-    .filter((f) => f !== file)
-    .flatMap((f) => {
-      const text = fs.readFileSync(f, 'utf8');
-      const tags = [...text.matchAll(/<ReviewLayout\b[^>]*>/g)].filter((x) =>
-        /(?:^|\s)(?::|v-bind:)?fit\b/.test(x[0])
-      );
-      const calls = /\bh\(\s*ReviewLayout\s*,\s*\{[^}]*\bfit\s*:/.test(text);
-      return tags.length || calls ? [path.relative(ui, f)] : [];
-    });
+  const asks: string[] = [];
+  const notContent: string[] = [];
+  for (const f of files(src).filter((x) => x !== file)) {
+    const text = fs.readFileSync(f, 'utf8');
+    const tags = [...text.matchAll(/<ReviewLayout\b[^>]*>/g)]
+      .map((x) => x[0])
+      .filter((x) => /(?:^|\s)(?::|v-bind:)?fit\b/.test(x));
+    const calls = /\bh\(\s*ReviewLayout\s*,\s*\{[^}]*\bfit\s*:/.test(text);
+    if (!tags.length && !calls) continue;
+    const rel = path.relative(ui, f);
+    asks.push(rel);
+    if (calls || tags.some((x) => !/(?:^|\s)fit="content"/.test(x)))
+      notContent.push(rel);
+  }
   t.deepEqual(
-    asks,
+    asks.sort(),
+    REVIEW_LAYOUT_FIT_CONTENT,
+    'only the pages area 1 moved to the Document template (docs/design.md, Page templates) pass `fit` to ReviewLayout; a page that moves to that template later is added to REVIEW_LAYOUT_FIT_CONTENT'
+  );
+  t.deepEqual(
+    notContent,
     [],
-    'no page under ui/src passes `fit` to ReviewLayout yet: area 1 of docs/design.md, Page templates (Approvals and documents), moves the approval and document pages to the Document template; its migration takes this item off the list and updates this test'
+    'each of those pages passes the plain attribute fit="content", not a bound value or a render-function prop'
   );
   t.end();
 });
