@@ -55,15 +55,39 @@
  *   keeps the addresses it was posted with) is `fixed`: adding the
  *   address now doesn't reach it, so the way out is a correction.
  *
- * Not checked here, because Pacioli can't hold them yet: the party's UEN
- * (slice 2), the company's Peppol ID, the document UUID and unit codes
- * (slice 3a). `INVOICENOW_NOT_YET` names them.
+ * After in2a (slices 2 and 3a store them), in1c checks four more, by IRAS's
+ * data specification (TX2 Annex 1.4.3, 7 Dec 2026: every element below is
+ * "M") and its validation rules (Schematron v0.4, IRASC5):
+ * - The party's legal identity, from the posted document's snapshot
+ *   (`partyLegalRegistrationSnapshot`), never today's party: the buyer's
+ *   UEN on a sale (IBT-047, IRASC5-034, fatal), the seller's on a purchase
+ *   (IBT-030). An overseas registration number counts. A snapshot marked
+ *   individual lacks nothing: an individual customer files "NA" [S15 9.7],
+ *   and its address isn't asked for either [S15 9.7]; a sole
+ *   proprietor supplier with no sole-proprietorship UEN gives its GST
+ *   registration number as the supplier ID [S15 11.19], which
+ *   SUPPLIER_NO_GST_NUMBER checks on every purchase (Pacioli's individual
+ *   mark doesn't tell whether it has a business UEN). A
+ *   snapshot with neither is `PARTY_NO_LEGAL_ID`, fixed by posting (a
+ *   correction); no snapshot at all (posted before in2a) is
+ *   `PARTY_LEGAL_ID_NOT_CONFIRMED`, which the owner's one-time legacy
+ *   confirmation clears. Not on a till sale, like the party's other lacks.
+ * - The company's Peppol ID: the seller's electronic address on a sale
+ *   (IBT-034) and the buyer's on a purchase (IBT-049, IRASC5-027, fatal),
+ *   so every in-scope document needs it.
+ * - The document UUID (BT-SG-003, IRASC5-008, fatal): Pacioli sets it on
+ *   posting, so a posted document without one is a fault to report.
+ * - Each line's unit code (IBT-130, IRASC5-061, fatal; presence only): the
+ *   unit's UN/ECE code, read live. A line with no unit is in "Unit", the
+ *   line's default, which defaults to C62.
+ * `INVOICENOW_NOT_YET` names what Pacioli still can't hold.
  */
+import type { LegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
 import type { SgGstSide } from 'regional/sg';
 
 /** The scope's source, as the answer cites it. */
 export const INVOICENOW_SCOPE_SOURCE =
-  'IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026: 7.1 to 7.4 (scope), 9.2 and 9.7 (the mandatory data), 11.16 (foreign currency); its FAQ (26 Oct 2026) 4.5: data missing a mandatory element is rejected.';
+  'IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026: 7.1 to 7.4 (scope), 9.2 and 9.7 (the mandatory data), 11.16 (foreign currency); its FAQ (26 Oct 2026) 4.5: data missing a mandatory element is rejected. IRAS’s data specification, TX2 Annex 1.4.3 (7 Dec 2026), and its validation rules (Schematron v0.4, IRASC5): the party’s UEN, the Peppol IDs, the document UUID and unit codes.';
 
 /** The codes whose documents go to IRAS, by side [S15 7.1 to 7.3]. */
 export const INVOICENOW_IN_SCOPE: Record<SgGstSide, readonly string[]> = {
@@ -201,6 +225,8 @@ export interface InvoiceNowAddress {
 export interface InvoiceNowCompany {
   gstRegistrationNumber: string | null;
   uen: string | null;
+  /** Its Peppol ID (AccountingSettings.peppolId), as stored now. */
+  peppolId: string | null;
   /** As the document carries it; null when it has none. */
   address: InvoiceNowAddress | null;
   /** The address is the one a posted document keeps (#50 snapshot). */
@@ -214,6 +240,16 @@ export interface InvoiceNowParty {
   addressFixed: boolean;
   /** Its GST registration number (Party.taxId), as it stands now. */
   gstRegistrationNumber: string | null;
+  /**
+   * Its legal identity as the document carries it: a posted document's
+   * snapshot (partyLegalRegistrationSnapshot, parsed), never the party as
+   * it is now; null when a posted document has none (posted before in2a,
+   * until the owner confirms it). The tool checks posted documents only
+   * (drafts are counted aside, never checked) and passes the snapshot; a
+   * draft here is for a later caller, with the party's identity as it is
+   * now, and is never PARTY_LEGAL_ID_NOT_CONFIRMED.
+   */
+  legalIdentity: LegalIdentity | null;
 }
 
 export interface InvoiceNowLine {
@@ -226,6 +262,10 @@ export interface InvoiceNowLine {
   /** The unit price, in the document's currency. */
   price: number | null;
   quantity: number | null;
+  /** Its unit (UOM); a line with none is in "Unit", the line's default. */
+  unit: string | null;
+  /** That unit's UN/ECE code (UOM.uneceCode), as it is now; null: none. */
+  unitCode: string | null;
 }
 
 /** Why the customer's details aren't needed on a sale [S15 9.7 fn 11]. */
@@ -239,6 +279,8 @@ export interface InvoiceNowDocument {
   draft: boolean;
   currency: string | null;
   exchangeRate: number | null;
+  /** The UUID Pacioli gives a document when it is posted; null: none. */
+  documentUuid: string | null;
   company: InvoiceNowCompany;
   party: InvoiceNowParty;
   lines: InvoiceNowLine[];
@@ -257,17 +299,22 @@ export type InvoiceNowLackCode =
   | 'COMPANY_NO_ADDRESS_LINE'
   | 'COMPANY_NO_POSTAL_CODE'
   | 'COMPANY_NO_COUNTRY'
+  | 'COMPANY_NO_PEPPOL_ID'
   | 'PARTY_NO_NAME'
   | 'PARTY_NO_ADDRESS'
   | 'PARTY_NO_ADDRESS_LINE'
   | 'PARTY_NO_POSTAL_CODE'
   | 'PARTY_NO_COUNTRY'
+  | 'PARTY_NO_LEGAL_ID'
+  | 'PARTY_LEGAL_ID_NOT_CONFIRMED'
   | 'SUPPLIER_NO_GST_NUMBER'
   | 'DOCUMENT_NO_EXCHANGE_RATE'
+  | 'DOCUMENT_NO_UUID'
   | 'LINE_NO_GST_CODE'
   | 'LINE_NOT_SG_GST_CODE'
   | 'LINE_NO_ITEM_NAME'
-  | 'LINE_NEGATIVE_ON_INVOICE';
+  | 'LINE_NEGATIVE_ON_INVOICE'
+  | 'LINE_NO_UNIT_CODE';
 
 export type InvoiceNowLackLevel = 'company' | 'party' | 'document' | 'line';
 
@@ -279,8 +326,9 @@ export interface InvoiceNowLack {
   /** The lines' numbers for a line lack, in order; [] otherwise. */
   lines: number[];
   /**
-   * An address lack read from the document's snapshot (#50): adding the
-   * address now won't reach this document. False otherwise.
+   * Read from what posting fixed: an address from the document's snapshot
+   * (#50), a legal identity posted without a number, a missing UUID.
+   * Adding the data now won't reach this document. False otherwise.
    */
   fixed: boolean;
 }
@@ -372,8 +420,9 @@ function addressLacks(
 
 /**
  * The company's lacks: its GST registration number and UEN (the owner's,
- * in Settings, SG5) and its address (set_company_contact). `doc` words the
- * correction of a fixed address; null for the company as it stands.
+ * in Settings, SG5), its Peppol ID (set_company_peppol_id, in2a) and its
+ * address (set_company_contact). `doc` words the correction of a fixed
+ * address; null for the company as it stands.
  */
 export function invoiceNowCompanyLacks(
   company: InvoiceNowCompany,
@@ -394,6 +443,16 @@ export function invoiceNowCompanyLacks(
         'COMPANY_NO_UEN',
         'company',
         'The company has no UEN in Settings, and IRAS needs it in every invoice’s data. The owner adds it in Settings, beside the GST registration number.'
+      )
+    );
+  // The ID's format: IMDA, InvoiceNow Technical Playbook, "InvoiceNow
+  // Peppol ID Registration": SGUEN for a business with a UEN.
+  if (blank(company.peppolId))
+    out.push(
+      lack(
+        'COMPANY_NO_PEPPOL_ID',
+        'company',
+        'The company has no Peppol ID, and IRAS needs it in every invoice’s data: the seller’s electronic address on a sale (IBT-034) and the buyer’s on a purchase (IBT-049, IRASC5-027). It’s the ID the company’s InvoiceNow Access Point registers for it: for a business with a UEN, IMDA’s format is 0195:SGUEN<UEN>, such as 0195:SGUEN202612345A. The agent sets it with set_company_peppol_id, as the Access Point gives it.'
       )
     );
   out.push(
@@ -426,6 +485,9 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
   // The party: not for a till sale [9.7 fn 11].
   const role = sales ? 'customer' : 'supplier';
   const party = doc.party;
+  const identity = party.legalIdentity;
+  // An individual customer files "NA" for its UEN, name and address [9.7].
+  const individualCustomer = sales && identity?.isIndividual === true;
   if (!(sales && doc.customerException)) {
     if (blank(party.name))
       out.push(
@@ -438,7 +500,7 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
           )}`
         )
       );
-    else
+    else if (!individualCustomer)
       out.push(
         ...addressLacks(
           'party',
@@ -449,6 +511,7 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
           doc
         )
       );
+    if (!blank(party.name)) out.push(...legalIdLacks(doc));
   }
   // The seller's GST registration number is mandatory: on a purchase, the
   // supplier's. Read live, so adding it reaches posted documents too.
@@ -478,6 +541,18 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
           doc,
           `Give its exchangeRate (the SGD amount of one ${doc.currency}) before posting.`
         )}`
+      )
+    );
+
+  // Pacioli gives a document its UUID when posting it (in2a), and IRAS
+  // needs one in every invoice's data (BT-SG-003, IRASC5-008).
+  if (!doc.draft && blank(doc.documentUuid))
+    out.push(
+      lack(
+        'DOCUMENT_NO_UUID',
+        'document',
+        'The document has no UUID, which Pacioli gives every invoice and note when it is posted, and IRAS needs one in every invoice’s data (BT-SG-003, IRASC5-008). This shouldn’t happen: report it as a fault in Pacioli, with the document’s number.',
+        { fixed: true }
       )
     );
 
@@ -565,7 +640,73 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
         )
       );
   }
+  // Each line's unit code (IBT-130, IRASC5-061): its unit's UN/ECE code,
+  // master data read as it is now, so setting it reaches this document.
+  const noUnit = doc.lines.filter((l) => blank(l.unitCode));
+  if (noUnit.length) {
+    const units = [...new Set(noUnit.map((l) => `"${l.unit ?? 'Unit'}"`))];
+    out.push(
+      lack(
+        'LINE_NO_UNIT_CODE',
+        'line',
+        `${linesWords(noUnit.map((l) => l.line))} ${
+          noUnit.length === 1 ? 'is' : 'are'
+        } in ${units.length === 1 ? 'the unit' : 'the units'} ${andList(
+          units
+        )}, with no UN/ECE unit code, and IRAS needs each line’s unit code (IBT-130, IRASC5-061). The agent sets it with set_unit_unece_code (such as C62 for one, KGM for a kilogram); this document reads it as it is then.`,
+        { lines: noUnit.map((l) => l.line) }
+      )
+    );
+  }
   return out;
+}
+
+/** The legal identity's words for each side, with IRAS's rule. */
+const LEGAL_ID_RULE = {
+  sales:
+    'IRAS needs the buyer’s UEN in sales data (IBT-047, IRASC5-034): an overseas registration number for a foreign entity, "NA" for an individual [S15 9.7]',
+  purchase:
+    'IRAS needs the seller’s UEN in purchase data (IBT-030, mandatory in IRAS’s data specification): an overseas registration number for a foreign entity, the GST registration number for a sole proprietor with no UEN [S15 11.19]',
+};
+
+/**
+ * The party's legal identity (in1c), as the document carries it. A posted
+ * document's snapshot is fixed by posting, so a later party edit doesn't
+ * reach it; a posted document with no snapshot waits on the owner's
+ * one-time confirmation, never on the party as it is now.
+ */
+function legalIdLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
+  const sales = doc.side === 'sales';
+  const role = sales ? 'customer' : 'supplier';
+  const name = doc.party.name ?? '';
+  const identity = doc.party.legalIdentity;
+  const rule = LEGAL_ID_RULE[doc.side];
+  // "No screen for it yet": the clause goes when the owner's form for the
+  // legacy confirmation lands (as the screen's own, details.confirm).
+  if (identity === null && !doc.draft)
+    return [
+      lack(
+        'PARTY_LEGAL_ID_NOT_CONFIRMED',
+        'party',
+        `The document was posted before Pacioli kept the ${role}’s UEN with each invoice, so it doesn’t record ${name}’s, and ${rule}. The owner confirms the identity on the original invoice, once, with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time; Pacioli has no screen for it yet); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
+      ),
+    ];
+  // An individual: a customer files "NA" [S15 9.7]; a sole proprietor
+  // supplier with no UEN gives its GST number [S15 11.19], checked apart.
+  if (identity?.isIndividual || !blank(identity?.legalRegistrationNumber))
+    return [];
+  return [
+    lack(
+      'PARTY_NO_LEGAL_ID',
+      'party',
+      doc.draft
+        ? `The ${role} ${name} has no UEN and isn’t marked as an individual, and ${rule}. Add it with set_party_legal_identity before posting.`
+        : `The ${role} ${name} had no UEN when the document was posted and wasn’t marked as an individual, and ${rule}. Posting fixed it, so adding it now won’t reach this document: add it with set_party_legal_identity for later documents. ${correction(
+            doc
+          )}`,
+      { fixed: !doc.draft }
+    ),
+  ];
 }
 
 /** A document's scope and its lacks. */
@@ -584,7 +725,9 @@ export function checkInvoiceNowDocument(doc: InvoiceNowDocument): {
 
 /**
  * What InvoiceNow needs that Pacioli can't hold yet, so no owner can fix
- * it: each with the slice that adds it.
+ * it: each with the slice that needs it. In1c: the party's UEN, the
+ * company's Peppol ID, the document UUID and unit codes are stored now
+ * (in2a) and checked above; a supplier's Peppol ID is left.
  */
 export const INVOICENOW_NOT_YET: readonly {
   code: string;
@@ -592,23 +735,8 @@ export const INVOICENOW_NOT_YET: readonly {
   slice: string;
 }[] = [
   {
-    code: 'PARTY_UEN',
-    text: 'The customer’s or supplier’s UEN (for a foreign entity its overseas registration number, or "NA" for an individual, whose name and address may then be "NA" too) [S15 9.7]. Pacioli has no field for it yet, so a private person’s missing address is listed like anyone’s. InvoiceNow slice 2 adds it.',
-    slice: '2',
-  },
-  {
-    code: 'COMPANY_PEPPOL_ID',
-    text: 'The company’s Peppol ID, its address on the InvoiceNow network. Pacioli has no setting for it yet. InvoiceNow slice 3a adds it.',
-    slice: '3a',
-  },
-  {
-    code: 'DOCUMENT_UUID',
-    text: 'The document UUID IRAS asks of every invoice and credit note, kept the same across revisions [S15 11.10]. Pacioli doesn’t assign one yet. InvoiceNow slice 3a adds it.',
-    slice: '3a',
-  },
-  {
-    code: 'UNIT_CODES',
-    text: 'A standard code for each unit of measure (such as "H87" for a piece); Pacioli’s units are free names. InvoiceNow slice 3a adds them.',
-    slice: '3a',
+    code: 'SUPPLIER_PEPPOL_ID',
+    text: 'A supplier’s Peppol ID, which IRAS’s data for a purchase received through Peppol (its Type 1B) carries as the seller’s electronic address (IBT-034) [TX2 1.4.3 2.10; IRAS’s example D_invoice_purchase.xml]. Pacioli records that a purchase came through Peppol, but not the supplier’s Peppol ID, so it can’t check it. A purchase received outside the network carries the supplier’s UEN there instead, which Pacioli checks. InvoiceNow slice 3d (purchases) needs it.',
+    slice: '3d',
   },
 ];
