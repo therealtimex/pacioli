@@ -7,6 +7,7 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   IN_COMPANY_ONLY,
+  IN_CUSTOMERS,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NOT_READY,
@@ -68,6 +69,21 @@ export default defineEntry({
       label:
         'A large quarter: more than ten in a group (Show all), 30 not listed, long party names',
       render: section(LONG_PARTIES),
+    },
+    {
+      id: 'customers',
+      kind: 'other',
+      label:
+        '“Check the customer” at its edges (Issue 120 sweep-3a2): thirteen customers, so “Show all 13 customers”; a credit note between a customer’s sales; a row of nine documents that wraps, never inside a number or a mark',
+      render: section(IN_CUSTOMERS),
+    },
+    {
+      id: 'customers-pl',
+      kind: 'other',
+      label:
+        'Polish: the same, with the credit note’s longer mark (“faktura korygująca sprzedaży”)',
+      render: section(IN_CUSTOMERS, { ...SIGNED_IN.owner, lang: 'pl' }),
+      alone: true,
     },
     {
       id: 'viewer',

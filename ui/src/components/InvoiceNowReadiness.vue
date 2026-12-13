@@ -23,19 +23,25 @@
  *   document's name linked to its page, its date, its party, and each lack
  *   on its own line, worded from its code (S2-1: never the check's
  *   English); a note in a group to correct says to ask the accountant. Ten
- *   rows, then "Show all" (aria-expanded; focus stays on it). The groups
+ *   rows, then "Show all" (aria-expanded; focus stays on it). Issue 120
+ *   sweep-3a2 (Product/UX S4-3): "Check the customer" is one row per
+ *   customer (the owner's check is whether it is a business or a private
+ *   person): the party, then its sales linked inline by date, joined by
+ *   ", " as the page's other lists are, a credit note marked with its type
+ *   in words; each reason once; its count still the documents'. The groups
  *   are 24 px apart and from the block above (their own space-y-6 and
  *   pt-3 under the section's 12 px), the rows 12 px (Product/UX S4-1);
  * - how many more the view didn't list, then, muted: the documents whose
  *   scope isn't known (to the page's own uncoded lines), those out of
  *   scope by reason, and the drafts and cancelled ones not checked.
  */
-import { computed, reactive } from 'vue';
+import { computed, inject, reactive } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { day } from '../lib/format';
 import { listNames } from '../lib/companies';
 import { pack } from '../locales';
 import {
+  GST_F5_KEPT_OPEN,
   INVOICENOW_GROUPS,
   INVOICENOW_ROWS_SHOWN,
   invoiceNowGroups,
@@ -60,12 +66,22 @@ const groups = computed(() => invoiceNowGroups(props.data));
 const shown = computed(() =>
   INVOICENOW_GROUPS.filter((g) => groups.value[g].length > 0)
 );
-/** The groups opened past their first ten rows. */
-const open = reactive<Record<GstF5InvoiceNowGroup, boolean>>({
-  correction: false,
-  customer: false,
-  details: false,
-});
+/**
+ * The groups opened past their first ten rows. Issue 120 sweep-3a2: under
+ * the page, kept with its place (gstF5Kept, which the page provides), so
+ * Back from a document finds them open; the page closes them on a fresh
+ * visit or another period. Drawn with no page above it, its own, closed.
+ */
+const open = inject(
+  GST_F5_KEPT_OPEN,
+  () =>
+    reactive<Record<GstF5InvoiceNowGroup, boolean>>({
+      correction: false,
+      customer: false,
+      details: false,
+    }),
+  true
+);
 const rowsOf = (g: GstF5InvoiceNowGroup) =>
   open[g] ? groups.value[g] : groups.value[g].slice(0, INVOICENOW_ROWS_SHOWN);
 
@@ -112,6 +128,76 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
 /** A note in a group to correct: the accountant says how. */
 const noteLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
   d.isReturn && g !== 'details';
+
+/**
+ * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer", one row per
+ * customer, in the order of its first sale: its sales by date, each reason
+ * once, and the accountant's line when one is a credit note (for this
+ * note, or these notes when there are two or more: the sweep-3a2 fix-up).
+ */
+interface CustomerRow {
+  key: string;
+  party: string | null;
+  docs: GstF5InvoiceNowDocument[];
+  reasons: string[];
+  /** Its credit notes, for the accountant's line. */
+  notes: number;
+}
+const customerRows = computed<CustomerRow[]>(() => {
+  const rows = new Map<string, CustomerRow>();
+  for (const d of groups.value.customer) {
+    const key = d.party ?? '';
+    const row = rows.get(key) ?? {
+      key,
+      party: d.party,
+      docs: [],
+      reasons: [],
+      notes: 0,
+    };
+    row.docs.push(d);
+    for (const l of d.lacks) {
+      const words = lackWords(l, d.side);
+      if (!row.reasons.includes(words)) row.reasons.push(words);
+    }
+    if (noteLine('customer', d)) row.notes++;
+    rows.set(key, row);
+  }
+  return [...rows.values()];
+});
+const customerRowsShown = computed(() =>
+  open.customer
+    ? customerRows.value
+    : customerRows.value.slice(0, INVOICENOW_ROWS_SHOWN)
+);
+/** The rows "Show all" counts: the customers in "Check the customer". */
+const rowTotal = (g: GstF5InvoiceNowGroup) =>
+  g === 'customer' ? customerRows.value.length : groups.value[g].length;
+/**
+ * The "Show all" button's words. Issue 120 sweep-3a2 (Product/UX S3-2):
+ * "Check the customer" names what it counts, its customers (its title
+ * counts the documents); the other groups count their rows.
+ */
+function showLabel(g: GstF5InvoiceNowGroup) {
+  const customers = g === 'customer';
+  return open[g]
+    ? t(
+        customers
+          ? 'gstF5.invoiceNowData.customer.showFirst'
+          : 'gstF5.invoiceNowData.showFirst',
+        { count: INVOICENOW_ROWS_SHOWN }
+      )
+    : t(
+        customers
+          ? 'gstF5.invoiceNowData.customer.showAll'
+          : 'gstF5.invoiceNowData.showAll',
+        { count: rowTotal(g) }
+      );
+}
+/** "credit note", the document type's words, inside a sentence. */
+const creditNote = computed(() => {
+  const w = t('docType.SalesInvoice.return');
+  return w.charAt(0).toLocaleLowerCase(pack(session.lang).locale) + w.slice(1);
+});
 
 /** More documents than the view listed (it lists at most 200). */
 const notListed = computed(() =>
@@ -243,8 +329,61 @@ const notChecked = computed(() => {
           {{ wayOf(g) }}
         </p>
         <ul :id="`gst-f5-invoice-now-${g}`" class="space-y-3 text-sm">
+          <template v-if="g === 'customer'">
+            <li
+              v-for="r in customerRowsShown"
+              :key="r.key"
+              class="space-y-1"
+              data-test="invoice-now-row"
+            >
+              <p class="wrap-anywhere">
+                <!-- The colon in the name's own text, so a screen reader
+                     reads "name:" as one piece (testDesign's spacing rule). -->
+                <template v-if="r.party"
+                  ><span data-test="invoice-now-party">{{ r.party }}:</span
+                  >{{ ' ' }}</template
+                >
+                <!-- Issue 120 sweep-3a2 (Product/UX S3-1): a document and its
+                     mark never break; the line breaks after a comma. -->
+                <template
+                  v-for="(d, i) in r.docs"
+                  :key="`${d.schemaName}/${d.name}`"
+                  ><template v-if="i">, </template
+                  ><span class="whitespace-nowrap" data-test="invoice-now-item"
+                    ><router-link
+                      :to="{
+                        name: 'document',
+                        params: { schemaName: d.schemaName, name: d.name },
+                      }"
+                      class="link font-medium"
+                      data-test="invoice-now-document"
+                      >{{ d.name }}</router-link
+                    ><span v-if="d.isReturn" data-test="invoice-now-type">
+                      ({{ creditNote }})</span
+                    ></span
+                  ></template
+                >
+              </p>
+              <p v-for="w in r.reasons" :key="w" data-test="invoice-now-lack">
+                {{ w }}
+              </p>
+              <p
+                v-if="r.notes"
+                class="text-text-muted"
+                data-test="invoice-now-note"
+              >
+                {{
+                  t(
+                    r.notes > 1
+                      ? 'gstF5.invoiceNowData.customer.notes'
+                      : 'gstF5.invoiceNowData.correction.note'
+                  )
+                }}
+              </p>
+            </li>
+          </template>
           <li
-            v-for="d in rowsOf(g)"
+            v-for="d in g === 'customer' ? [] : rowsOf(g)"
             :key="`${d.schemaName}/${d.name}`"
             class="space-y-1"
             data-test="invoice-now-row"
@@ -285,7 +424,7 @@ const notChecked = computed(() => {
           </li>
         </ul>
         <button
-          v-if="groups[g].length > INVOICENOW_ROWS_SHOWN"
+          v-if="rowTotal(g) > INVOICENOW_ROWS_SHOWN"
           type="button"
           class="link text-sm"
           :aria-controls="`gst-f5-invoice-now-${g}`"
@@ -293,13 +432,7 @@ const notChecked = computed(() => {
           data-test="invoice-now-show-all"
           @click="open[g] = !open[g]"
         >
-          {{
-            open[g]
-              ? t('gstF5.invoiceNowData.showFirst', {
-                  count: INVOICENOW_ROWS_SHOWN,
-                })
-              : t('gstF5.invoiceNowData.showAll', { count: groups[g].length })
-          }}
+          {{ showLabel(g) }}
         </button>
       </div>
     </div>

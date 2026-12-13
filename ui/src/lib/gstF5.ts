@@ -12,6 +12,7 @@
  * dates, never "Q1".
  */
 
+import type { InjectionKey } from 'vue';
 import { SG_TWO_SIDED_CODES } from './sgGst';
 
 export { isSingapore } from './sgGst';
@@ -83,6 +84,11 @@ export interface GstF5UncodedLine {
   tax: string | null;
   amount: string;
   status: 'draft' | 'posted';
+  /**
+   * Issue 120 sweep-3a2 (S3-3): an own TXCA or TXRC-TS of another shape, a
+   * template with an IRAS code's name that isn't set up as that code.
+   */
+  namedAsCode?: boolean;
 }
 
 export interface GstF5Settlement {
@@ -646,6 +652,31 @@ export function invoiceNowGroups(
       .map((x) => x.d);
   return out;
 }
+
+/**
+ * Issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same
+ * F5 (the same period, `key`) goes back to the place (`y`) with the groups
+ * "Show all" opened still open. Kept across visits in this module, not in
+ * storage, as the approvals list keeps its place (lib/inbox.ts inboxKept).
+ */
+export const gstF5Kept: {
+  key: string;
+  y: number;
+  open: Record<GstF5InvoiceNowGroup, boolean>;
+} = {
+  key: '',
+  y: 0,
+  open: { correction: false, customer: false, details: false },
+};
+
+/**
+ * The page's kept open groups, provided to its InvoiceNow section (the
+ * delta verifier's S3-A): a section with no page above it, drawn on its
+ * own, keeps its own, starting closed, never what an earlier visit left.
+ */
+export const GST_F5_KEPT_OPEN: InjectionKey<
+  Record<GstF5InvoiceNowGroup, boolean>
+> = Symbol('gstF5KeptOpen');
 
 /** "Need details added" names the details when they are all suppliers' GST numbers. */
 export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>

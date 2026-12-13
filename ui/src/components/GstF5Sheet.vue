@@ -714,7 +714,14 @@ function wayOut(l: GstF5UncodedLine): string {
               class="gst-f5-no-print text-text-muted wrap-anywhere"
               data-test="gst-f5-other-template"
             >
-              {{ t('gstF5.uncoded.otherTemplate', { tax: l.tax }) }}
+              {{
+                t(
+                  l.namedAsCode
+                    ? 'gstF5.uncoded.namedAsCode'
+                    : 'gstF5.uncoded.otherTemplate',
+                  { tax: l.tax }
+                )
+              }}
             </p>
             <p class="gst-f5-no-print" data-test="gst-f5-way-out">
               {{ wayOut(l) }}

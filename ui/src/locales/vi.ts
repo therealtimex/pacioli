@@ -1469,7 +1469,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR, ME, TXCA hoặc TXRC-TS. Chưa lưu gì.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
+      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước nếu công ty đã đăng ký GST, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
     'sgGst.refuse.notRegistered': '{code} có tính GST, nhưng công ty này chưa có số đăng ký GST trong Cài đặt. Hãy bỏ trống mã GST của dòng này, hoặc thêm số đăng ký trong Cài đặt nếu công ty đã đăng ký GST. Chưa lưu gì.',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
@@ -1727,6 +1727,8 @@ export default language({
     'gstF5.uncoded.draft': 'Nháp',
     'gstF5.uncoded.posted': 'Đã ghi sổ',
     'gstF5.uncoded.otherTemplate': 'Mẫu thuế của dòng này, {tax}, không phải mã của IRAS.',
+    'gstF5.uncoded.namedAsCode':
+      'Mẫu thuế của dòng này, {tax}, mang tên một mã của IRAS nhưng không được thiết lập như mã đó.',
     'gstF5.uncoded.draftWay': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ: hãy gán mã GST cho dòng này trước khi ghi sổ.',
     'gstF5.uncoded.draftFact': 'Hóa đơn nháp chưa tính vào tờ khai cho đến khi được ghi sổ với mã GST.',
     'gstF5.uncoded.leftOutSale': 'Dòng này không được tính vào ô 1 đến 4 (ô 13 vẫn tính là doanh thu).',
@@ -1785,6 +1787,11 @@ export default language({
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
+    'gstF5.invoiceNowData.customer.notes':
+      'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
+    'gstF5.invoiceNowData.customer.showAll': 'Hiện tất cả {count} khách hàng',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Chỉ hiện {count} khách hàng đầu',
     'gstF5.invoiceNowData.customer.way':
       'Nếu khách hàng là doanh nghiệp, hãy điều chỉnh từng hóa đơn như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
     'gstF5.invoiceNowData.customer.wayViewer':

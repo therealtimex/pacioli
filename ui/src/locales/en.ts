@@ -1499,7 +1499,7 @@ export default language({
     'sgGst.refuse.otherSide.purchase':
       '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
     'sgGst.refuse.notRegisteredTwoSided':
-      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
+      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first if the company is registered, or leave the line without a GST code. Nothing was saved.',
     'sgGst.refuse.notRegistered': '{code} charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
@@ -2199,6 +2199,8 @@ export default language({
     'gstF5.uncoded.draft': 'Draft',
     'gstF5.uncoded.posted': 'Posted',
     'gstF5.uncoded.otherTemplate': 'Its tax template, {tax}, isn’t one of the IRAS codes.',
+    'gstF5.uncoded.namedAsCode':
+      'Its tax template, {tax}, has an IRAS code’s name but isn’t set up as that code.',
     'gstF5.uncoded.draftWay': 'A draft isn’t in the return until it is posted: give the line its GST code before posting it.',
     'gstF5.uncoded.draftFact': 'A draft isn’t in the return until it is posted with a GST code.',
     'gstF5.uncoded.leftOutSale': 'It is left out of Boxes 1 to 4 (Box 13 still counts it as revenue).',
@@ -2270,6 +2272,11 @@ export default language({
     'gstF5.invoiceNowData.correction.note':
       'Ask your accountant how to correct this note.',
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
+    'gstF5.invoiceNowData.customer.notes':
+      'Ask your accountant how to correct these notes.',
+    'gstF5.invoiceNowData.customer.showAll': 'Show all {count} customers',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Show the first {count} customers only',
     'gstF5.invoiceNowData.customer.way':
       'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.customer.wayViewer':
