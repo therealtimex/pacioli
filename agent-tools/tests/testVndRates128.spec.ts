@@ -578,6 +578,66 @@ test('VAT purchase: its VND rate feeds [23]/[24], and its posted USD VAT ties', 
   t.equal(ret.ledger.ties, true);
 });
 
+test('VAT: one refusal names all 35 sales and 17 purchases; recording them opens the return', async (t) => {
+  const refs: { referenceType: string; referenceName: string }[] = [];
+  for (const [kind, count] of [
+    ['sales', 35],
+    ['purchase', 17],
+  ] as const) {
+    for (let i = 0; i < count; i++) {
+      const sale = kind === 'sales';
+      const doc = await write(
+        fyo,
+        sale ? 'create_draft_sales_invoice' : 'create_draft_purchase_invoice',
+        {
+          party: sale ? 'Harbor Buyer (synthetic)' : 'Sample USD Supplier',
+          date: '2026-09-04',
+          ...(sale
+            ? { receivableAccount: acc('131') }
+            : { payableAccount: acc('331') }),
+          items: [
+            {
+              item: 'Tư vấn (mẫu)',
+              quantity: 1,
+              rate: sale ? '120' : '50',
+              tax: sale ? 'VAT-10-OUT' : 'VAT-8-IN',
+            },
+          ],
+        }
+      );
+      refs.push({
+        referenceType: sale ? 'SalesInvoice' : 'PurchaseInvoice',
+        referenceName: doc.name,
+      });
+    }
+  }
+  await post(
+    refs.map((d) => ({ schemaName: d.referenceType, name: d.referenceName }))
+  );
+  const error = await readRefusal('get_vat_return', { period: '2026-09' });
+  t.equal(error.details?.count, 52, 'total includes both sides');
+  const documents = error.details?.documents as Any[];
+  t.deepEqual(
+    documents.map((d) => ({
+      referenceType: d.referenceType,
+      referenceName: d.referenceName,
+    })),
+    refs,
+    'all 52 documents, sales first then purchases, without truncating the correction'
+  );
+  await write(fyo, 'set_vnd_rates', {
+    rates: documents.map((d) => ({
+      referenceType: d.referenceType,
+      referenceName: d.referenceName,
+      rate: '25000',
+      source: 'Sample bank transaction rate',
+    })),
+  });
+  const ret = await read(fyo, 'get_vat_return', { period: '2026-09' });
+  t.equal(ret.currency, 'VND');
+  t.equal(ret.ledger.ties, true, 'one correction opens the complete return');
+});
+
 test('teardown: the approver token', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();

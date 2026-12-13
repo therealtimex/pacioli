@@ -10,7 +10,7 @@
  */
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
-import { amt, day, today } from '../lib/format';
+import { amt, day, today, num } from '../lib/format';
 import {
   accountCode,
   bracketIds,
@@ -39,7 +39,6 @@ const translated = (i: VatReturnIndicator) =>
   session.lang === 'vi' ? '' : t(indicatorKey(i.id));
 /** A source worth saying: [22] from the ledger or stated, [37]–[42] stated. */
 function sourceWords(i: VatReturnIndicator) {
-  if (i.id === '22' && i.source === 'not stated: 0') return t('vatReturn.notFilled.22');
   if (i.source === 'ledger') return t('vatReturn.source.ledger');
   if (i.source === 'stated')
     return i.fromLedger !== undefined
@@ -113,9 +112,9 @@ function issueWords(i: VatReturnIssue) {
         {{
           t('vatReturn.rateChanged', {
             document: d.referenceName,
-            old: d.history[0].rate,
+            old: num(d.history[0].rate),
             oldSource: d.history[0].source,
-            rate: d.rate,
+            rate: num(d.rate),
             source: d.source ?? '',
           })
         }}
@@ -282,10 +281,10 @@ function issueWords(i: VatReturnIssue) {
                 }}
               </th>
               <td class="num">
-                {{ amt(ret.ledger.outputVat.declared28, ret.currency) }}
+                {{ amt(ret.ledger.outputVat.declared28, ledgerCurrency) }}
               </td>
               <td class="num">
-                {{ amt(ret.ledger.inputVat.declared24, ret.currency) }}
+                {{ amt(ret.ledger.inputVat.declared24, ledgerCurrency) }}
               </td>
             </tr>
             <tr data-row="difference">

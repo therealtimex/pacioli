@@ -1,6 +1,5 @@
 import { h } from 'vue';
-import Alert from '../../src/components/ui/Alert.vue';
-import { t } from '../../src/lib/session';
+import MissingVndRates from '../../src/components/MissingVndRates.vue';
 import VatReturnSheet from '../../src/components/VatReturnSheet.vue';
 import type { VatReturn } from '../../src/lib/vatReturn';
 import { LONG_WORD } from '../demo';
@@ -44,12 +43,20 @@ export default defineEntry({
       kind: 'other',
       label: 'Missing invoice VND rates: no partial return',
       render: () =>
-        h(Alert, { tone: 'info' }, () =>
-          t('vatReturn.refused.missingRates', {
-            count: '2',
-            documents: 'SINV-SAMPLE-USD-1001, PINV-SAMPLE-USD-1002',
-          })
-        ),
+        h(MissingVndRates, {
+          owner: true,
+          count: 52,
+          documents: [
+            ...Array.from({ length: 35 }, (_, i) => ({
+              referenceType: 'SalesInvoice',
+              referenceName: `SINV-SAMPLE-USD-${1001 + i}`,
+            })),
+            ...Array.from({ length: 17 }, (_, i) => ({
+              referenceType: 'PurchaseInvoice',
+              referenceName: `PINV-SAMPLE-USD-${1001 + i}`,
+            })),
+          ],
+        }),
     },
     {
       id: 'usd-books',
@@ -58,6 +65,26 @@ export default defineEntry({
       render: () =>
         sheet({
           ...VAT_RETURN_OCTOBER,
+          indicators: VAT_RETURN_OCTOBER.indicators.map((i) => {
+            if (i.id === '22')
+              return {
+                ...i,
+                value: '0.00',
+                source: 'not stated: 0',
+                fromLedger: undefined,
+              };
+            if (i.id === '40a' || i.id === '40')
+              return { ...i, value: '5100000.00' };
+            return i;
+          }),
+          notFilled: [
+            { ids: ['22'], why: 'The prior filed VND return is needed.' },
+            {
+              ids: ['23', '24'],
+              why: 'FCT input is not included on foreign-currency books yet.',
+            },
+            ...VAT_RETURN_OCTOBER.notFilled,
+          ],
           vndFrom: {
             asEntered: 2,
             converted: 1,
@@ -77,7 +104,27 @@ export default defineEntry({
               },
             ],
           },
-          ledger: { ...VAT_RETURN_OCTOBER.ledger, currency: 'USD' },
+          ledger: {
+            ...VAT_RETURN_OCTOBER.ledger,
+            currency: 'USD',
+            outputVat: {
+              ...VAT_RETURN_OCTOBER.ledger.outputVat,
+              ledger: '409.45',
+              declared28: '397.64',
+              difference: '11.81',
+            },
+            inputVat: {
+              ...VAT_RETURN_OCTOBER.ledger.inputVat,
+              ledger: '196.85',
+              declared24: '196.85',
+              difference: '0.00',
+            },
+            differences: VAT_RETURN_OCTOBER.ledger.differences.map((d) => ({
+              ...d,
+              outputVat: '11.81',
+              inputVat: '0.00',
+            })),
+          },
         }),
     },
     {

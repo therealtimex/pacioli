@@ -79,7 +79,7 @@ async function core<T>(f: () => Promise<T>): Promise<T> {
     if (e instanceof VatVndMissingError)
       throw new AgentToolError('VALIDATION_ERROR', e.message, {
         reason: 'VND_RATE_MISSING',
-        documents: e.documents.slice(0, 50),
+        documents: e.documents,
         count: e.documents.length,
       });
     if (e instanceof ValidationError) throw fieldError('fromDate', e.message);

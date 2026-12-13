@@ -388,21 +388,39 @@ export const getVatReturnTool: ReadTool = {
     };
 
     const range = { fromDate: p.fromDate, toDate: p.toDate };
-    const readList = async (kind: 'sales' | 'purchase', books = false) => {
-      try {
-        return await getVatInvoiceList(fyo, { kind, ...range, books });
-      } catch (e) {
-        if (e instanceof VatVndMissingError)
-          throw new AgentToolError('VALIDATION_ERROR', e.message, {
-            reason: 'VND_RATE_MISSING',
-            documents: e.documents.slice(0, 50),
-            count: e.documents.length,
-          });
-        throw e;
-      }
-    };
-    const sales = await readList('sales');
-    const purchases = await readList('purchase');
+    const readList = (kind: 'sales' | 'purchase', books = false) =>
+      getVatInvoiceList(fyo, { kind, ...range, books });
+    // Read both sides before refusing: one correction must complete the return.
+    const lists = await Promise.allSettled([
+      readList('sales'),
+      readList('purchase'),
+    ]);
+    const missing = lists.flatMap((result) =>
+      result.status === 'rejected' &&
+      result.reason instanceof VatVndMissingError
+        ? result.reason.documents
+        : []
+    );
+    // Preserve unrelated failures rather than presenting an incomplete diagnosis.
+    for (const result of lists) {
+      if (
+        result.status === 'rejected' &&
+        !(result.reason instanceof VatVndMissingError)
+      )
+        throw result.reason;
+    }
+    if (missing.length) {
+      const error = new VatVndMissingError(missing);
+      throw new AgentToolError('VALIDATION_ERROR', error.message, {
+        reason: 'VND_RATE_MISSING',
+        documents: missing,
+        count: missing.length,
+      });
+    }
+    const [sales, purchases] = lists.map((result) => {
+      if (result.status === 'rejected') throw result.reason;
+      return result.value;
+    });
     const bookSales = foreignBooks ? await readList('sales', true) : sales;
     const bookPurchases = foreignBooks
       ? await readList('purchase', true)

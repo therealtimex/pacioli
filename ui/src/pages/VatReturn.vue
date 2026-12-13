@@ -12,7 +12,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, t } from '../lib/session';
+import { session, t, isOwnerSignIn } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -38,6 +38,7 @@ import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
+import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
 
 const route = useRoute();
@@ -72,7 +73,7 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn } | { refused: string; documents: string; count: number };
+type Answer = { ret: VatReturn } | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
     const out = await api.view<{ vatReturn: VatReturn }>(
@@ -85,8 +86,8 @@ const view = useLoad<Answer>(async () => {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
     if (refused) {
-      const details = (err as { details?: { documents?: { referenceName: string }[]; count?: number } }).details;
-      return { refused, documents: (details?.documents ?? []).map(d => d.referenceName).join(', '), count: details?.count ?? 0 };
+      const details = (err as { details?: { documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
+      return { refused, documents: details?.documents ?? [], count: details?.count ?? 0 };
     }
     throw err;
   }
@@ -237,17 +238,18 @@ watch(period, () => {
     </div>
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="vat-return-refused">{{
+    <MissingVndRates
+      v-if="
+        view.data.value &&
+        'refused' in view.data.value &&
+        refused === 'vatReturn.refused.missingRates'
+      "
+      :documents="view.data.value.documents"
+      :count="view.data.value.count"
+      :owner="isOwnerSignIn()"
+    />
+    <Alert v-else-if="refused" tone="info" data-test="vat-return-refused">{{
       t(refused, {
-        documents:
-          view.data.value && 'refused' in view.data.value
-            ? view.data.value.documents
-            : '',
-        count: String(
-          view.data.value && 'refused' in view.data.value
-            ? view.data.value.count
-            : 0
-        ),
         currency:
           session.companyView?.currency ?? session.company?.currency ?? '',
       })
