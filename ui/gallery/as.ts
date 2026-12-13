@@ -6,7 +6,7 @@
  * stored. One page draws one session, so a state that signs in someone
  * other than its entry's default is `alone` (drawn on its own).
  */
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import type { VNodeChild } from 'vue';
 import { session } from '../src/lib/session';
@@ -144,6 +144,34 @@ export function clicked(
         (this.$el as Element | null)?.parentElement
           ?.querySelector<HTMLElement>(selector)
           ?.click();
+      },
+      render: () => h('div', null, [render()]),
+    })
+  );
+}
+
+/**
+ * G3 S10c: the state after clicking each of `selectors` in turn, the page
+ * redrawn between them (a quick reason, then Approve, then Confirm). A
+ * selector not found inside the state is looked for in the whole page
+ * (a dialog drawn at its end).
+ */
+export function steps(
+  selectors: string[],
+  render: () => VNodeChild
+): VNodeChild {
+  return h(
+    defineComponent({
+      async mounted() {
+        const root = (this.$el as Element | null)?.parentElement;
+        for (const s of selectors) {
+          await nextTick();
+          await new Promise((r) => setTimeout(r, 0));
+          (
+            root?.querySelector<HTMLElement>(s) ??
+            document.querySelector<HTMLElement>(s)
+          )?.click();
+        }
       },
       render: () => h('div', null, [render()]),
     })

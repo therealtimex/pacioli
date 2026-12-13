@@ -593,17 +593,10 @@ const STATE_KINDS = [
  * Gallery), and one that gets its entry leaves this list in that change.
  */
 const PENDING: Record<string, string> = {
-  'DecidePanel.vue': 'A2–A3 (review and decide)',
-  'DecisionRecord.vue': 'A2–A3 (review and decide)',
-  'OwnDraftActions.vue': 'A2–A3 (review and decide)',
-  'TokenWhere.vue': 'A2–A3 (review and decide)',
-  'PrintButton.vue': 'D1 (#69 document)',
   'PdfPrint.vue': 'D1 (#69 document)',
   'PdfFrame.vue': 'D1 (#69 document)',
-  'SourceFiles.vue': 'D1 (#69 document)',
   // #72 R1: its error words come from lib/useApi, which brings the API
   // client into the gallery's build (check.cjs); due once that moves.
-  'CsvButton.vue': 'statements follow-up (errors through useApi)',
   'HomeCharts.vue': 'R2 (#72 statements)',
   'Gstr1Tables.vue': 'R2 (#72 statements)',
   // #77 G2: their errors come through lib/useApi (the API client), as
