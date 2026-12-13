@@ -21,7 +21,8 @@ import type { TestNode } from './sfc';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const pages = path.resolve(__dirname, '../src/pages');
-const en = (k: string, p?: Record<string, unknown>) => translate('en', k, p);
+const en = (k: string, p?: Record<string, string | number>) =>
+  translate('en', k, p);
 
 let session: typeof import('../src/lib/session') | null = null;
 function signIn() {
