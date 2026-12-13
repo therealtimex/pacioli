@@ -42,7 +42,7 @@
  *   point-of-sale sale [9.7, footnote 11]. The caller says when it
  *   applies. Sweep-3a2: no longer for a sale that would print as a
  *   simplified tax invoice, which is exempt only where one is issued
- *   [7.12].
+ *   [9.7, footnote 11].
  * - Each line: a GST code of its side, an item name, and on an invoice (not
  *   a return) no negative price or quantity.
  * - A document in a currency other than SGD needs its exchange rate, for

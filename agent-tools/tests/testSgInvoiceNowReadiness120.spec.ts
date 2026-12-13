@@ -866,6 +866,19 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
     'nor in the tool’s description'
   );
   t.deepEqual(
+    [
+      INVOICENOW_CUSTOMER_EXCEPTION_WHY.includes(
+        'IRAS exempts a sale only where a simplified tax invoice is issued [S15 9.7, footnote 11]'
+      ),
+      AGENT_TOOLS[TOOL].description.includes(
+        'a simplified tax invoice is exempt only where one is issued, 9.7 footnote 11,'
+      ),
+      AGENT_TOOLS[TOOL].description.includes('7.12'),
+    ],
+    [true, true, false],
+    'the simplified tax invoice’s exemption cited as S15 9.7 footnote 11, not 7.12 (sweep-3a2, the verifier’s S4-2)'
+  );
+  t.deepEqual(
     listed(r),
     [
       [n.S0, 'in', ['COMPANY_NO_ADDRESS', [], true]],
