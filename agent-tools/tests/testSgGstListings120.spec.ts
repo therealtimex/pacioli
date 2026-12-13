@@ -68,6 +68,9 @@
  * Sweep-3a (the SG8c verdict's notes), in 2025 so no figure above moves:
  * - 2025-01: an SGD invoice saved before SG4b, lines of 100 and −50 and a
  *   discount of 10: rows 93.33 and −53.33, the discount spread by size.
+ * - 2025-02: a USD invoice saved before SG4b, lines of 100 and −99 and a
+ *   discount of 0.50: its USD cells 99.75 and −99.25, from each line's own.
+ * - 2025-03: an invoice posted after postedBeforeRounding rounds as usual.
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -224,8 +227,9 @@ async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
  * posts, so its lines, tax row and ledger keep their fractions of a cent.
  */
 async function postedBeforeRounding<T>(fn: () => Promise<T>): Promise<T> {
+  // Not cached (verifier S4-3 on SG8c): only its prototype is read.
   let proto = Object.getPrototypeOf(
-    fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice)
+    fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {}, false)
   );
   while (!Object.prototype.hasOwnProperty.call(proto, 'minorUnitDecimals'))
     proto = Object.getPrototypeOf(proto);
@@ -1816,6 +1820,67 @@ test('2025-01: an invoice saved before SG4b with lines of mixed sign and a disco
       'the discount spread over the lines by their size'
     ),
     'the warning says how the discount is spread'
+  );
+  t.end();
+});
+
+test('2025-02: a USD invoice saved before SG4b with lines that nearly cancel and a discount: each foreign amount from its line’s own, as in SGD (SG8c verifier S4-2)', async (t) => {
+  const usd = (
+    await savedBeforeSg4b(() =>
+      invoice(
+        'sales',
+        USD_CUSTOMER,
+        '2025-02-03',
+        [
+          [100, 'ZR'],
+          [99, 'ZR', -1],
+        ],
+        {
+          exchangeRate: 1.35,
+          setDiscountAmount: true,
+          discountAmount: fyo.pesa(0.5),
+          discountAfterTax: false,
+        }
+      )
+    )
+  ).name!;
+  const r = await listings({ period: '2025-02' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  const inCurrency = SALES_COL['Amount excluding GST in currency'];
+  t.deepEqual(
+    rows.map((row) => [row[1], row[8], row[inCurrency]]),
+    [
+      [usd, 'USD', '99.75'],
+      [usd, 'USD', '-99.25'],
+    ],
+    'USD 100.00 and −99.00, the 0.50 off spread by size: 99.75 and −99.25 (in proportion, 50.00 and −49.50)'
+  );
+  t.equal(
+    asMoney(rows.reduce((a, row) => a + cents(row[inCurrency]), 0)),
+    '0.50',
+    'the USD cells add up to the invoice’s own 0.50 excluding GST'
+  );
+  t.deepEqual(
+    rows.map((row) => row[4]),
+    ['134.66', '-133.99'],
+    'the SGD rows, from 135.00 and −133.65 the same way'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
+  );
+  t.end();
+});
+
+test('2025-03: after postedBeforeRounding, an invoice posts rounded as usual (SG8c verifier S4-3)', async (t) => {
+  const sale = (
+    await invoice('sales', CUSTOMER, '2025-03-02', [[10.004, 'SR']])
+  ).name!;
+  t.deepEqual(
+    await ledgerOf(ModelNameEnum.SalesInvoice, sale, 'GST-Output'),
+    ['0.90'],
+    'GST 0.90036 posts 0.90: the helper put Invoice.minorUnitDecimals back'
   );
   t.end();
 });
