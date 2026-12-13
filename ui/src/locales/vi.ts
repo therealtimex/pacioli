@@ -1658,6 +1658,8 @@ export default language({
       'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
     'gstF5.notFromBooksNote':
       'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
+    'gstF5.notFromBooksNote14':
+      'Pacioli điền ô 1 đến 9, ô 13, ô 14 và ô 17 từ sổ sách. Ô 10 đến 12, 15, 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
     'gstF5.col.box': 'Ô',
     'gstF5.col.toEnter': 'Số cần nhập',
     'gstF5.notFromBooks': 'Không lấy từ sổ sách',
@@ -1689,7 +1691,7 @@ export default language({
     'gstF5.box13Caveat': 'Gồm mọi tài khoản thu nhập trên sổ sách. IRAS chỉ hỏi doanh thu chính, không gồm thu nhập ngoài hoạt động kinh doanh như lãi thanh lý tài sản và tiền tài trợ: kế toán sẽ loại các khoản này ra.',
     'gstF5.tieTitle': 'Đối chiếu ô 6 và 7 với sổ sách',
     'gstF5.tieIntro':
-      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua.',
+      'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua. Dòng mua TXCA hoặc TXRC-TS có ở cả hai: GST phải nộp ở ô 6, cùng số GST được khấu trừ ở ô 7.',
     'gstF5.ties': 'Khớp sổ sách',
     'gstF5.differs': 'Chênh lệch với sổ sách',
     'gstF5.tie.account': 'Tài khoản',

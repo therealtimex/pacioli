@@ -1770,6 +1770,8 @@ export default language({
       'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
     'gstF5.notFromBooksNote':
       'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    'gstF5.notFromBooksNote14':
+      'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13, pole 14 i pole 17. Pól od 10 do 12, pól 15 i 16 oraz od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     'gstF5.col.box': 'Pole',
     'gstF5.col.toEnter': 'Do wpisania',
     'gstF5.notFromBooks': 'Nie z ksiąg',
@@ -1801,7 +1803,7 @@ export default language({
     'gstF5.box13Caveat': 'Wszystkie konta przychodów, tak jak w księgach. IRAS pyta o przychód podstawowy, bez przychodów pozaoperacyjnych, takich jak zyski ze zbycia aktywów i dotacje: księgowy je odejmuje.',
     'gstF5.tieTitle': 'Jak pola 6 i 7 zgadzają się z księgami',
     'gstF5.tieIntro':
-      'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie.',
+      'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie. Zakup na TXCA lub TXRC-TS jest w obu: GST do zapłaty w polu 6, ten sam GST do odliczenia w polu 7.',
     'gstF5.ties': 'Zgodne z księgami',
     'gstF5.differs': 'Różni się od ksiąg',
     'gstF5.tie.account': 'Konto',

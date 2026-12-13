@@ -20,8 +20,9 @@ export interface GstF5Box {
   /** IRAS's English label. */
   label: string;
   /**
-   * The figure to type: whole dollars (1–5, 9, 13, 17) or cents (6–8); null
-   * when not from the books, and Box 17's when its answer is no.
+   * The figure to type: whole dollars (1–5, 9, 13, 14, 17) or cents (6–8);
+   * null when not from the books, and Box 14's or 17's when its answer is
+   * no.
    */
   toEnter: string | null;
   /** The books' amount to the cent; null when not from the books (or Box 17's no). */
@@ -29,7 +30,9 @@ export interface GstF5Box {
   /**
    * Issue 120 SG9a part 2: Box 17's answer, yes whenever the period has an
    * SRLVG line (even at zero or below), else no; the page only words it
-   * (Product/UX S4-1).
+   * (Product/UX S4-1). Issue 120 SG9b: Box 14's the same way for TXRC-TS
+   * lines, only when the company has a TXRC-TS template (else Box 14 isn't
+   * from the books).
    */
   answer?: 'yes' | 'no';
   fromBooks: boolean;
@@ -302,9 +305,19 @@ export function gstF5State(r: GstF5Return): GstF5State {
 /**
  * The boxes Pacioli fills with whole dollars, the books' cents beside.
  * Issue 120 SG9a part 2: Box 9 (the ME lines' value), and Box 17's value
- * under a yes (Product/UX on the F5 page ask).
+ * under a yes (Product/UX on the F5 page ask). Issue 120 SG9b: Box 14's
+ * value under a yes, as Box 17's.
  */
-export const WHOLE_DOLLAR_BOXES: readonly number[] = [1, 2, 3, 4, 5, 9, 13, 17];
+export const WHOLE_DOLLAR_BOXES: readonly number[] = [
+  1, 2, 3, 4, 5, 9, 13, 14, 17,
+];
+
+/**
+ * The yes-or-no boxes, shown as the view's answer with the value under a
+ * yes: Box 17 (Issue 120 SG9a part 2) and Box 14 (Issue 120 SG9b), in the
+ * same words.
+ */
+export const ANSWER_BOXES: readonly number[] = [14, 17];
 
 /**
  * The boxes shown with their figure only, never the books' amount (on the
@@ -363,7 +376,10 @@ export interface GstF5CsvWords {
    * null when it shows none (Product/UX S4-5 on SG7).
    */
   box8Direction: string | null;
-  /** Issue 120 SG9a part 2: Box 17's answer in words ("Yes", "No"). */
+  /**
+   * Issue 120 SG9a part 2: Box 17's answer in words ("Yes", "No"); since
+   * SG9b Box 14's too.
+   */
   box17Answer: { yes: string; no: string };
 }
 
@@ -376,7 +392,8 @@ export interface GstF5CsvWords {
  * words, the figure its sign; Box 4 has no amount in the books (S3-2).
  * Issue 120 SG9a part 2 (Product/UX S4-2): Box 17's label carries its
  * answer in words, as Box 8's its direction; its figure is the value
- * alone, empty for no.
+ * alone, empty for no. Issue 120 SG9b: Box 14 the same, when from the
+ * books.
  */
 export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
   const rows: string[][] = [
@@ -386,7 +403,7 @@ export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
       String(b.box),
       b.box === 8 && b.fromBooks && words.box8Direction
         ? `${words.labelOf(b)} (${words.box8Direction})`
-        : b.box === 17 && b.fromBooks && b.answer
+        : ANSWER_BOXES.includes(b.box) && b.fromBooks && b.answer
         ? `${words.labelOf(b)} (${words.box17Answer[b.answer]})`
         : words.labelOf(b),
       b.fromBooks ? b.toEnter ?? '' : words.notFromBooks,

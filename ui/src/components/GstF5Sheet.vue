@@ -28,6 +28,10 @@
  * (the view's answer, S4-1). The tie's header names the codes compared. The
  * customer-accounting issues say a fact and a why, never the "no box
  * changes" fallback (S3-1).
+ * Issue 120 SG9b: Box 14, when the view fills it (the company has a
+ * TXRC-TS template), as Box 17: "Yes · {value}" with the books line under
+ * it, or "No"; the muted-boxes note then leaves Box 14 out of its muted
+ * list. The tie's header names TXCA and TXRC-TS, as the view does.
  * The sheet computes no figure: every one is the view's, formatted only.
  * On paper (the page's Print) the preview sentence and the period head it,
  * and the issues and the controls are left off. The uncoded lines print
@@ -42,6 +46,7 @@ import { listNames } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { pack } from '../locales';
 import {
+  ANSWER_BOXES,
   boxLabel,
   FIGURE_ONLY_BOXES,
   gstF5State,
@@ -79,8 +84,9 @@ const dates = computed(() =>
 
 /** The figure to type, as the view gives it: whole dollars, or cents. */
 function figure(b: GstF5Box): string {
-  // Issue 120 SG9a part 2: Box 17 is the view's answer, with its value.
-  if (b.box === 17 && b.fromBooks && b.answer)
+  // Issue 120 SG9a part 2: Box 17 is the view's answer, with its value;
+  // SG9b: Box 14 too, in the same words.
+  if (ANSWER_BOXES.includes(b.box) && b.fromBooks && b.answer)
     return b.answer === 'yes' && b.toEnter !== null
       ? t('gstF5.box17.yesValue', {
           value: formatAmount(b.toEnter, 0, session.lang),
@@ -102,6 +108,15 @@ const booksLine = (b: GstF5Box) =>
     : '';
 const direction = computed(() =>
   t(`gstF5.box8.${props.ret.box8Direction}`)
+);
+/**
+ * Issue 120 SG9b: the muted-boxes note, without Box 14 when the view fills
+ * it (a company with a TXRC-TS template).
+ */
+const notFromBooksNote = computed(() =>
+  props.ret.boxes.some((b) => b.box === 14 && b.fromBooks)
+    ? t('gstF5.notFromBooksNote14')
+    : t('gstF5.notFromBooksNote')
 );
 
 /** The tie: the books against the invoice lines (the tool's own check). */
@@ -318,7 +333,7 @@ function wayOut(l: GstF5UncodedLine): string {
     <template v-if="state !== 'notRegistered'">
       <section class="space-y-2" data-test="gst-f5-boxes">
         <p class="text-sm text-text-muted" data-test="gst-f5-not-from-books">
-          {{ t('gstF5.notFromBooksNote') }}
+          {{ notFromBooksNote }}
         </p>
         <Card as="div" class="overflow-x-auto">
           <table class="tbl tbl-statement tbl-cards gst-f5-boxes">

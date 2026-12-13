@@ -2130,6 +2130,8 @@ export default language({
       'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
     'gstF5.notFromBooksNote':
       'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
+    'gstF5.notFromBooksNote14':
+      'Pacioli fills Boxes 1 to 9, 13, 14 and 17 from the books. Boxes 10 to 12, 15, 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
     'gstF5.col.box': 'Box',
     'gstF5.col.toEnter': 'To enter',
     'gstF5.notFromBooks': 'Not from the books',
@@ -2161,7 +2163,7 @@ export default language({
     'gstF5.box13Caveat': 'Every income account, as the books have it. IRAS asks for the main revenue, without non-operating income such as gains on disposals and grants: your accountant takes those out.',
     'gstF5.tieTitle': 'How boxes 6 and 7 tie to the books',
     'gstF5.tieIntro':
-      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases.',
+      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases. A TXCA or TXRC-TS purchase is in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
     'gstF5.ties': 'Ties to the books',
     'gstF5.differs': 'Differs from the books',
     'gstF5.tie.account': 'Account',
