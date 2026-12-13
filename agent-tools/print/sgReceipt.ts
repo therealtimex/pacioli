@@ -1,0 +1,306 @@
+/**
+ * #120 SG6b-1: the till receipt of a GST-registered Singapore company, and
+ * the till close's list of items sold with no GST code.
+ *
+ * A receipt is "registered" when the company is Singapore's
+ * (`isSingaporeCompany`) and has a GST registration number (SG5,
+ * sgIdentifiers.ts). Only such a receipt's model carries `sg`; every other
+ * receipt's model is unchanged, with no new key.
+ *
+ * - **The lines.** Each line's Singapore supply code (`SG_SUPPLY_CODES`,
+ *   regional/sg.ts) is its template's name, as the A4 tax invoice reads it
+ *   (sgTaxInvoice.ts): a line with no template, or another template, has
+ *   none (kind `none`). The rate is the one its own template stores.
+ * - **Mixed:** the lines are not all SR (a line with no code counts as not
+ *   SR). Only a mixed sale's lines are marked on the receipt.
+ * - **GST** is the stored tax rows: one row per rate the lines' own
+ *   templates charge. With one rate (Singapore's codes have only SR's 9%)
+ *   the row is the stored tax total. With several, each rate's GST as the
+ *   invoice computed it (`getTaxItems`), rounded, the residue against the
+ *   stored total on the largest, as the A4 does. A mixed sale's row gives its
+ *   base: the GST base of the lines at that rate, as the invoice taxed them.
+ *   No row when the stored tax is zero (the receipt then does as before).
+ * - **"Price Payable includes GST"** (IRAS Record Keeping Guide 5.2.5) shows
+ *   on a sale (never a refund) with at least one SR line and no line without
+ *   a code.
+ *
+ * The code→kind table is sgTaxInvoice.ts's, copied (SG6b-2 brings the two
+ * together). The model holds stored strings; the renderer (receipt.ts) and
+ * the screen (TillReceipt.vue) only choose words.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { Money } from 'pesa';
+import { isSingaporeCompany, SG_SUPPLY_CODES, SgSupplyCode } from 'regional/sg';
+import { moneyToString } from '../money';
+import { sgIdentifiers } from '../sgIdentifiers';
+
+/** A line's kind of supply, by its code; `none`: no Singapore supply code. */
+export type SgReceiptKind =
+  | 'standard'
+  | 'zero'
+  | 'exempt'
+  | 'outOfScope'
+  | 'none';
+
+/** sgTaxInvoice.ts's KIND_OF, copied. */
+const KIND_OF: Record<SgSupplyCode, SgReceiptKind> = {
+  SR: 'standard',
+  ZR: 'zero',
+  ES33: 'exempt',
+  ESN33: 'exempt',
+  OS: 'outOfScope',
+};
+
+export interface SgReceiptLine {
+  /** The line's Singapore supply code; null with no template or another one. */
+  code: SgSupplyCode | null;
+  /** The rate its own template stores, in percent ("9"); null with no template. */
+  rate: string | null;
+  kind: SgReceiptKind;
+}
+
+export interface SgReceipt {
+  /** The company's GST registration number, as stored (SG5). */
+  gstRegistrationNumber: string;
+  /** The company's UEN, as stored (SG5); null when not recorded. */
+  uen: string | null;
+  /** One per line of the receipt, in order. */
+  lines: SgReceiptLine[];
+  /**
+   * GST per rate, from the stored tax rows; `base` only on a mixed sale.
+   * Empty when the stored tax is zero.
+   */
+  gst: { rate: string; base: string | null; amount: string }[];
+  /** The lines are not all SR. */
+  mixed: boolean;
+  /** Every line is SR. */
+  allStandardRated: boolean;
+  /** A line has no Singapore supply code (none, or another template). */
+  anyUncoded: boolean;
+  /** "Price Payable includes GST" shows. */
+  priceIncludesGst: boolean;
+}
+
+/** A registered Singapore company's UEN and GST number; null otherwise. */
+async function registered(
+  fyo: Fyo
+): Promise<{ gstRegistrationNumber: string; uen: string | null } | null> {
+  if (!isSingaporeCompany(fyo)) return null;
+  const ids = await sgIdentifiers(fyo);
+  return ids?.gstRegistrationNumber
+    ? { gstRegistrationNumber: ids.gstRegistrationNumber, uen: ids.uen }
+    : null;
+}
+
+const asMoney = (fyo: Fyo, v: unknown): Money =>
+  v && typeof (v as Money).add === 'function'
+    ? (v as Money)
+    : fyo.pesa(String(v ?? 0));
+
+const codeOf = (template: unknown): SgSupplyCode | null =>
+  (SG_SUPPLY_CODES as readonly string[]).includes(String(template ?? ''))
+    ? (template as SgSupplyCode)
+    : null;
+
+/**
+ * As sgTaxInvoice.ts's `asPosted`: a posted invoice read with discounting
+ * on, as it posted (its discount getters return 0 while it is off).
+ */
+function asPosted(invoice: Invoice): Invoice {
+  return Object.create(invoice, {
+    enableDiscounting: { get: () => true },
+  }) as Invoice;
+}
+
+/** The template's stored rate (its details summed); null when unreadable. */
+async function templateRate(
+  invoice: Invoice,
+  template: string
+): Promise<number | null> {
+  try {
+    const tax = await invoice.getTax(template);
+    return ((tax.details as Doc[] | undefined) ?? []).reduce(
+      (a, d) => a + Number(d.rate ?? 0),
+      0
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Each line's GST base and GST as the invoice computed them (getTaxItems,
+ * in order); a line without a template has neither.
+ */
+async function lineTaxes(
+  invoice: Invoice
+): Promise<{ base: Money | null; gst: Money }[]> {
+  const fyo = invoice.fyo;
+  const items = await invoice.getTaxItems();
+  const out: { base: Money | null; gst: Money }[] = [];
+  let next = 0;
+  for (const item of (invoice.items ?? []) as Doc[]) {
+    const template = (item.tax as string | undefined) || '';
+    let base: Money | null = null;
+    let gst = fyo.pesa(0);
+    if (template) {
+      const count = (
+        ((await invoice.getTax(template)).details as Doc[] | undefined) ?? []
+      ).length;
+      for (let d = 0; d < count; d++) {
+        const taxed = items[next++];
+        base ??= taxed.fullAmount;
+        gst = gst.add(taxed.taxAmount);
+      }
+    }
+    out.push({ base, gst });
+  }
+  return out;
+}
+
+/**
+ * The receipt's Singapore part, or null when it isn't registered (another
+ * country, or no GST registration number). `norm` writes a stored amount at
+ * the currency's minor unit, as the rest of the receipt does.
+ */
+export async function sgReceiptOf(
+  fyo: Fyo,
+  doc: Doc,
+  norm: (v: string) => string,
+  isReturn: boolean
+): Promise<SgReceipt | null> {
+  const ids = await registered(fyo);
+  if (!ids) return null;
+  const stored = doc as Invoice;
+  const invoice = stored.isSubmitted ? asPosted(stored) : stored;
+  const items = (invoice.items ?? []) as Doc[];
+
+  const lines: SgReceiptLine[] = [];
+  const rates: (number | null)[] = [];
+  for (const item of items) {
+    const template = (item.tax as string | undefined) || '';
+    const code = codeOf(template);
+    const rate = template ? await templateRate(invoice, template) : null;
+    rates.push(rate);
+    lines.push({
+      code,
+      rate: rate === null ? null : String(rate),
+      kind: code ? KIND_OF[code] : 'none',
+    });
+  }
+  const allStandardRated =
+    lines.length > 0 && lines.every((l) => l.code === 'SR');
+  const mixed = lines.length > 0 && !allStandardRated;
+  const anyUncoded = lines.some((l) => l.code === null);
+
+  // GST: the stored tax rows, by the rate of the lines' own templates.
+  const zero = fyo.pesa(0);
+  const sum = (values: Money[]) => values.reduce((a, b) => a.add(b), zero);
+  const total = sum(
+    ((invoice.taxes ?? []) as Doc[]).map((t) => asMoney(fyo, t.amount))
+  );
+  const show = (m: Money) => norm(moneyToString(m));
+  let gst: SgReceipt['gst'] = [];
+  if (!total.isZero()) {
+    const charged = [
+      ...new Set(rates.filter((r): r is number => (r ?? 0) > 0)),
+    ].sort((a, b) => b - a);
+    const taxed = await lineTaxes(invoice);
+    const baseAt = (rate: number) =>
+      sum(
+        taxed
+          .filter((x, i) => rates[i] === rate && x.base)
+          .map((x) => x.base as Money)
+      );
+    if (!charged.length) {
+      // GST stored with no line charging it: the rows as stored.
+      gst = ((invoice.taxes ?? []) as Doc[]).map((t) => ({
+        rate: String(Number(t.rate ?? 0)),
+        base: null,
+        amount: show(asMoney(fyo, t.amount)),
+      }));
+    } else if (charged.length === 1) {
+      gst = [
+        {
+          rate: String(charged[0]),
+          base: mixed ? show(baseAt(charged[0])) : null,
+          amount: show(total),
+        },
+      ];
+    } else {
+      const parts = charged.map((rate) => ({
+        rate,
+        amount: invoice.roundToMinorUnit(
+          sum(taxed.filter((_, i) => rates[i] === rate).map((x) => x.gst))
+        ),
+      }));
+      const residue = total.sub(sum(parts.map((p) => p.amount)));
+      const largest = parts.reduce((a, p) =>
+        p.amount.abs().gt(a.amount.abs()) ? p : a
+      );
+      largest.amount = largest.amount.add(residue);
+      gst = parts.map((p) => ({
+        rate: String(p.rate),
+        base: mixed ? show(baseAt(p.rate)) : null,
+        amount: show(p.amount),
+      }));
+    }
+  }
+
+  return {
+    gstRegistrationNumber: ids.gstRegistrationNumber,
+    uen: ids.uen,
+    lines,
+    gst,
+    mixed,
+    allStandardRated,
+    anyUncoded,
+    priceIncludesGst:
+      !isReturn && lines.some((l) => l.code === 'SR') && !anyUncoded,
+  };
+}
+
+/** An item sold in a till session on lines with no GST code. */
+export interface SgUncodedItem {
+  item: string;
+  /** How many of the session's sales have it on such a line. */
+  sales: number;
+}
+
+/**
+ * S3-1 (the till close): the items a registered Singapore company sold in
+ * `session` on lines with no Singapore supply code (none, or another
+ * template), each with its number of sales, by name. Returns and cancelled
+ * sales are left out. Null for any other company (the preview then has no
+ * such field).
+ */
+export async function sgUncodedSold(
+  fyo: Fyo,
+  session: string
+): Promise<SgUncodedItem[] | null> {
+  if (!(await registered(fyo))) return null;
+  const invoices = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['name', 'returnAgainst', 'cancelled'],
+    filters: { tillSession: session },
+  })) as { name: string; returnAgainst: string | null; cancelled: unknown }[];
+  const sales = invoices
+    .filter((i) => !i.cancelled && !i.returnAgainst)
+    .map((i) => i.name);
+  if (!sales.length) return [];
+  const rows = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+    fields: ['parent', 'item', 'tax'],
+    filters: { parent: ['in', sales] },
+  })) as { parent: string; item: string | null; tax: string | null }[];
+  const byItem = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (codeOf(r.tax) || !r.item) continue;
+    const seen = byItem.get(r.item) ?? new Set<string>();
+    seen.add(r.parent);
+    byItem.set(r.item, seen);
+  }
+  return [...byItem]
+    .map(([item, seen]) => ({ item, sales: seen.size }))
+    .sort((a, b) => a.item.localeCompare(b.item));
+}

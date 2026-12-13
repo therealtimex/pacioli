@@ -4554,6 +4554,23 @@ export default language({
     'till.receipt.sessionOnly': 'zmiana {session}',
     'till.receipt.coupon': 'Kupon {code}',
     'till.close.warnings': 'Sprawdź przed zamknięciem:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% od {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Zwolnione {code}',
+    'till.receipt.markOutOfScope': 'Poza zakresem {code}',
+    'till.receipt.markNone': 'bez kodu GST',
+    'till.close.sgUncoded.title':
+      'Sprzedane w tej zmianie bez kodu GST (liczba sprzedaży):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',
