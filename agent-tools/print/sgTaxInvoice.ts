@@ -70,8 +70,14 @@
  * customer accounts for: 9% of the SRCA-S lines' GST base (less their share
  * of any discount, as an SR line's GST row base is), to the cent, in SGD on
  * a foreign-currency invoice [S23 6.2]. A credit note shows the number and
- * no total including GST, but no statement (an accountant question,
- * Q-SG9c-16). The simplified paper refuses it: it isn't standard-rated.
+ * no total including GST, and (print sweep 1) IRAS's own statement for a
+ * credit given, of the GST on the credit [S23 §9.5.2, §9.5.3(a)], never
+ * the invoice's (Q-SG9c-16). The simplified paper refuses it: it isn't
+ * standard-rated.
+ *
+ * Print sweep 1: a GST-registered Singapore company's Receipt (a Payment
+ * received) carries the company's GST registration number
+ * (`withSgPaymentReceipt`), by the same check as the tax invoice.
  *
  * The lacks are never drawn: print_document returns them as `warnings`,
  * and the page words them itself. SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED
@@ -235,7 +241,8 @@ export interface SgTaxInvoice {
    * #120 SG9a: an invoice or credit note with an SRCA-S line (customer
    * accounting, IRAS S23); null otherwise. Its paper has no "Total including
    * GST" row; an invoice's ends with the statement of `gst` (`sgd.gst` on a
-   * foreign-currency invoice).
+   * foreign-currency invoice), a credit note's (print sweep 1) with IRAS's
+   * statement of the same figure, negative there, as its magnitude.
    */
   customerAccounting: {
     /** The customer's GST registration number: its Party Tax ID, read live, trimmed; null when none. */
@@ -685,10 +692,14 @@ async function sgdOf(
   };
 }
 
-/** Whether this print is a Singapore tax invoice, and why not when it isn't. */
-async function eligibility(
-  fyo: Fyo,
-  schemaName: string
+/**
+ * Whether the company is a GST-registered Singapore company (SG5: Singapore's,
+ * with a GST registration number in Settings), and why not when it isn't.
+ * The one check of the tax invoice (`eligibility`) and, since print sweep 1,
+ * of the Receipt's GST Reg. No. row (`withSgPaymentReceipt`).
+ */
+async function registration(
+  fyo: Fyo
 ): Promise<{ number: string } | { why: string }> {
   if (!isSingaporeCompany(fyo)) {
     const country = String(fyo.singles.AccountingSettings?.country ?? '');
@@ -703,11 +714,47 @@ async function eligibility(
     return {
       why: 'A simplified tax invoice is for a GST-registered business, and this company has no GST registration number in Settings.',
     };
+  return { number };
+}
+
+/** Whether this print is a Singapore tax invoice, and why not when it isn't. */
+async function eligibility(
+  fyo: Fyo,
+  schemaName: string
+): Promise<{ number: string } | { why: string }> {
+  const registered = await registration(fyo);
+  if ('why' in registered) return registered;
+  const { number } = registered;
   if (schemaName !== ModelNameEnum.SalesInvoice)
     return {
       why: `A simplified tax invoice is a sales invoice, and this is a ${schemaName}.`,
     };
   return { number };
+}
+
+/**
+ * #120 print sweep 1 (the lead's judgement on S4-5): a GST-registered
+ * Singapore company's Receipt (a Payment received, printModel's `titleOf`
+ * 'Receipt') carries the company's GST registration number, which the From
+ * block prints as "GST Reg. No." after the UEN, as on the tax invoice. IRAS
+ * lets a business issue a receipt instead of a tax invoice to a customer
+ * who isn't GST-registered [S2 §7.3.1–7.3.2]; the row isn't strictly
+ * required. Registered as for the tax invoice (`registration`). Every other
+ * print's model is unchanged, with no new key: a Payment (Pay), another
+ * document, an unregistered or a non-Singapore company.
+ */
+export async function withSgPaymentReceipt(
+  fyo: Fyo,
+  model: PrintModel
+): Promise<PrintModel> {
+  if (model.schemaName !== ModelNameEnum.Payment || model.title !== 'Receipt')
+    return model;
+  const registered = await registration(fyo);
+  if ('why' in registered) return model;
+  return {
+    ...model,
+    sgPaymentReceipt: { gstRegistrationNumber: registered.number },
+  };
 }
 
 /**

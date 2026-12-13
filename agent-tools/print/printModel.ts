@@ -51,7 +51,12 @@ import {
 } from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
-import { SgPrintOptions, SgTaxInvoice, withSgTaxInvoice } from './sgTaxInvoice';
+import {
+  SgPrintOptions,
+  SgTaxInvoice,
+  withSgPaymentReceipt,
+  withSgTaxInvoice,
+} from './sgTaxInvoice';
 import {
   AddressOut,
   ContactOut,
@@ -223,6 +228,13 @@ export interface PrintModel {
    * it still lacks. Absent from every other print.
    */
   sgTaxInvoice?: SgTaxInvoice;
+  /**
+   * #120 print sweep 1: a GST-registered Singapore company's Receipt only
+   * (a Payment received): the company's GST registration number, which its
+   * From block prints as "GST Reg. No." after the UEN
+   * (sgTaxInvoice.ts `withSgPaymentReceipt`). Absent from every other print.
+   */
+  sgPaymentReceipt?: { gstRegistrationNumber: string };
 }
 
 /**
@@ -403,7 +415,9 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
 /**
  * The print model of one document, by its stored values. #120 SG6: a
  * Singapore tax invoice's carries `sgTaxInvoice` (sgTaxInvoice.ts);
- * `options.simplified` (print_document) asks for a simplified one.
+ * `options.simplified` (print_document) asks for a simplified one. Print
+ * sweep 1: a registered Singapore company's Receipt carries
+ * `sgPaymentReceipt`.
  */
 export async function printModel(
   fyo: Fyo,
@@ -417,7 +431,10 @@ export async function printModel(
   return withSgTaxInvoice(
     fyo,
     doc,
-    await storedModel(fyo, schemaName, doc, language),
+    await withSgPaymentReceipt(
+      fyo,
+      await storedModel(fyo, schemaName, doc, language)
+    ),
     options,
     keepsIssuedAddresses(doc)
   );

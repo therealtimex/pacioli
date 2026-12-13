@@ -221,13 +221,18 @@ interface A4Labels {
  * #120 SG6 (Product/UX's sketch). IRAS's three terms stay English in every
  * language: "Tax Invoice" (in `titles`), "GST Reg. No." and "Price payable
  * includes GST". #120 SG9a (Product/UX Q2): so does the customer-accounting
- * statement.
+ * statement, and (print sweep 1) a credit note's.
  */
 interface SgLabels {
   gstRegNo: string;
   priceIncludesGst: string;
   /** SG9a: a customer-accounting invoice's statement, under its totals. */
   customerAccountingStatement: string;
+  /**
+   * Print sweep 1: a customer-accounting credit note's statement, IRAS's
+   * words [S23 §9.5.2, §9.5.3(a)], where the invoice's goes.
+   */
+  customerAccountingCreditStatement: string;
   description: string;
   unitPrice: string;
   amount: string;
@@ -255,6 +260,11 @@ const IRAS_TERMS = {
   priceIncludesGst: 'Price payable includes GST',
   customerAccountingStatement:
     'Sale made under customer accounting. Customer to account for GST of {amount}.',
+  // Print sweep 1: IRAS's statement for a credit given [S23 §9.5.2, its
+  // Example 6: a credit of $1,000 states -$90]: {amount} the GST on the
+  // credit, its magnitude; the minus sign is IRAS's, here.
+  customerAccountingCreditStatement:
+    'Customer accounting: Customer to account for output tax adjustment of -{amount} to IRAS.',
 };
 
 export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
@@ -588,6 +598,14 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
   add(m.vatInvoice?.series, 'vatInvoice.series');
   add(m.vatInvoice?.number, 'vatInvoice.number');
   add(m.terms, 'terms');
+  // Print sweep 1: a registered Singapore company's Receipt, its row.
+  if (m.sgPaymentReceipt) {
+    add(
+      m.sgPaymentReceipt.gstRegistrationNumber,
+      'sgPaymentReceipt.gstRegistrationNumber'
+    );
+    add(labelsOf(m).sg.gstRegNo, 'labels');
+  }
   const sg = m.sgTaxInvoice;
   if (sg) {
     add(sg.gstRegistrationNumber, 'sgTaxInvoice.gstRegistrationNumber');
@@ -947,8 +965,16 @@ function sgTotals(
 /**
  * #120 SG9a (Product/UX Q2, S2-2): a customer-accounting invoice's
  * statement, in English in every language; its amount the SGD figure on a
- * foreign-currency invoice. None on a credit note (Q-SG9c-16) or a
- * simplified paper.
+ * foreign-currency invoice. None on a simplified paper.
+ *
+ * Print sweep 1: a credit note with an SRCA-S line states instead what IRAS
+ * asks of one [S23 §9.5.2, §9.5.3(a)]: "Customer accounting: Customer to
+ * account for output tax adjustment of -$X to IRAS.", X the GST on the
+ * credit given. That is `customerAccounting.gst` (`sgd.gst` on a
+ * foreign-currency credit note), negative on a credit note, so its
+ * magnitude, formatted as the invoice's amount is; the minus sign is the
+ * template's. The invoice's sentence never prints on a credit note
+ * (Q-SG9c-16 was about that sentence).
  */
 function caStatement(
   m: PrintModel,
@@ -957,12 +983,20 @@ function caStatement(
 ): string | null {
   const sg = m.sgTaxInvoice;
   const ca = sg?.customerAccounting;
-  if (!sg || !ca || sg.creditNote || sg.simplified) return null;
-  const amount =
-    sg.sgd && ca.sgd
-      ? formatAmount(ca.sgd.gst, amountStyle(m.numberStyle.locale, 'SGD'))
-      : money(ca.gst);
-  return fillIn(t.sg.customerAccountingStatement, { amount });
+  if (!sg || !ca || sg.simplified) return null;
+  const credit = Boolean(sg.creditNote);
+  const sgd = Boolean(sg.sgd && ca.sgd);
+  const stored = sgd ? ca.sgd!.gst : ca.gst;
+  const value = credit ? stored.replace(/^-/, '') : stored;
+  const amount = sgd
+    ? formatAmount(value, amountStyle(m.numberStyle.locale, 'SGD'))
+    : money(value);
+  return fillIn(
+    credit
+      ? t.sg.customerAccountingCreditStatement
+      : t.sg.customerAccountingStatement,
+    { amount }
+  );
 }
 
 /**
@@ -1085,6 +1119,12 @@ function draw(
       : m.schemaName === 'PurchaseInvoice' || m.schemaName === 'PurchaseOrder'
       ? t.supplier
       : t.billTo;
+  // Print sweep 1: a registered Singapore company's Receipt takes the tax
+  // invoice's row, after the UEN.
+  const companyGst =
+    sg?.gstRegistrationNumber ??
+    m.sgPaymentReceipt?.gstRegistrationNumber ??
+    null;
   const h1 = partyBlock(
     l,
     t.from,
@@ -1092,7 +1132,7 @@ function draw(
     MARGIN,
     half,
     t,
-    sg ? [[s.gstRegNo, sg.gstRegistrationNumber]] : []
+    companyGst ? [[s.gstRegNo, companyGst]] : []
   );
   // #120 SG9a (Product/UX Q1, S3-2): a tax invoice or credit note shows the
   // customer's GST registration number, read live, in the slot the From

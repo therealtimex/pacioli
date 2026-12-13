@@ -155,9 +155,11 @@ function unitPrice(net: Units, quantity: Units): string {
  * - An invoice: SG9a's paper sentence, imported, not copied (pdfEngine.ts,
  *   the words sgTaxInvoice.ts's model prints) [S15 §11.21]: "Sale made
  *   under customer accounting. Customer to account for GST of SGD x."
- * - A credit note: IRAS's statement for a credit given [S23 §9.5.2]:
- *   "Customer accounting: Customer to account for output tax adjustment of
- *   -SGD x to IRAS.", x the GST on the credit.
+ * - A credit note: IRAS's statement for a credit given [S23 §9.5.2], the
+ *   words a credit note's paper prints since print sweep 1, imported too
+ *   (pdfEngine.ts), so print and file can't drift apart: "Customer
+ *   accounting: Customer to account for output tax adjustment of -SGD x to
+ *   IRAS.", x the GST on the credit.
  *
  * Not reachable through a file (the lead's L16): the mapper refuses every
  * document with an SRCA-S part (INVOICENOW_CUSTOMER_ACCOUNTING), since its
@@ -178,7 +180,9 @@ export function invoiceNowCustomerAccountingStatement(
   )}`;
   return type === 'invoice'
     ? A4_LABELS.en.sg.customerAccountingStatement.split('{amount}').join(gst)
-    : `Customer accounting: Customer to account for output tax adjustment of -${gst} to IRAS.`;
+    : A4_LABELS.en.sg.customerAccountingCreditStatement
+        .split('{amount}')
+        .join(gst);
 }
 
 /**
