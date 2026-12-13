@@ -420,6 +420,44 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
   );
   t.equal(r100?.reason, 'basis-missing', r100?.message);
 
+  t.deepEqual(
+    statedConversion('1 234,50 USD * Tỷ giá 25 432 VND/USD', 'USD'),
+    { original: '1 234,50 USD', rate: '25 432 VND/USD' },
+    'keep all digits of a grouped amount and rate'
+  );
+  const spaced = await run(
+    'import_purchase_invoices',
+    purchase({
+      content: LIST.replace('25.432 VND/USD', '25 432 VND/USD'),
+      dryRun: true,
+    })
+  );
+  t.deepEqual(spaced.conflicts, [], 'the same exchange rate in space groups');
+  t.equal(spaced.convertedOnList[0]?.rate, '25 432 VND/USD');
+  for (const stated of [
+    '.56 USD * Tỷ giá 25.432 VND/USD',
+    '0,5 6 USD * Tỷ giá 25.432 VND/USD',
+    '0,56 USD * Tỷ giá 2 5432 VND/USD',
+  ]) {
+    const malformed = await run(
+      'import_purchase_invoices',
+      purchase({
+        content: LIST.replace(
+          '0,56 USD * Tỷ giá 25.432 VND/USD',
+          stated
+        ).replace('C26EEE,100,', 'C26EEE,1000,'),
+        dryRun: true,
+      })
+    );
+    t.ok(
+      malformed.refused.some(
+        (r: { number: string; reason: string }) =>
+          r.number === '1000' && r.reason === 'basis-missing'
+      ),
+      stated
+    );
+  }
+
   // A list declared in another currency is not booked at all.
   const inUsd = await run(
     'import_purchase_invoices',

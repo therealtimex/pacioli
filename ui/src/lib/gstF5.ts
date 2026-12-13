@@ -12,6 +12,9 @@
  * dates, never "Q1".
  */
 
+import type { InjectionKey } from 'vue';
+import { SG_TWO_SIDED_CODES } from './sgGst';
+
 export { isSingapore } from './sgGst';
 
 /** One of the 21 rows, in IRAS's order. */
@@ -20,8 +23,9 @@ export interface GstF5Box {
   /** IRAS's English label. */
   label: string;
   /**
-   * The figure to type: whole dollars (1–5, 9, 13, 17) or cents (6–8); null
-   * when not from the books, and Box 17's when its answer is no.
+   * The figure to type: whole dollars (1–5, 9, 13, 14, 17) or cents (6–8);
+   * null when not from the books, and Box 14's or 17's when its answer is
+   * no.
    */
   toEnter: string | null;
   /** The books' amount to the cent; null when not from the books (or Box 17's no). */
@@ -29,7 +33,9 @@ export interface GstF5Box {
   /**
    * Issue 120 SG9a part 2: Box 17's answer, yes whenever the period has an
    * SRLVG line (even at zero or below), else no; the page only words it
-   * (Product/UX S4-1).
+   * (Product/UX S4-1). Issue 120 SG9b: Box 14's the same way for TXRC-TS
+   * lines, only when the company has a TXRC-TS template (else Box 14 isn't
+   * from the books).
    */
   answer?: 'yes' | 'no';
   fromBooks: boolean;
@@ -56,7 +62,11 @@ export interface GstF5Tie {
   account: string;
   box: number;
   code: string;
-  /** Issue 120 SG9a: the codes whose GST is compared, the same in every period. */
+  /**
+   * Issue 120 SG9a: the codes whose GST is compared, the same in every
+   * period. Issue 120 SG9b: TXCA and TXRC-TS only where the company has
+   * the template.
+   */
   codes: string[];
   books: string;
   fromLines: string;
@@ -74,6 +84,11 @@ export interface GstF5UncodedLine {
   tax: string | null;
   amount: string;
   status: 'draft' | 'posted';
+  /**
+   * Issue 120 sweep-3a2 (S3-3): an own TXCA or TXRC-TS of another shape, a
+   * template with an IRAS code's name that isn't set up as that code.
+   */
+  namedAsCode?: boolean;
 }
 
 export interface GstF5Settlement {
@@ -109,6 +124,67 @@ export interface GstF5Return {
   /** Issue 120 SG9a part 2: the agent's InvoiceNow line, with a GST number. */
   invoiceNow?: string;
   note: string;
+}
+
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): one thing a document or the
+ * company lacks for InvoiceNow, by its code. The view never sends the
+ * check's English words (the lane's S2-1): the page words it from `code`.
+ */
+export interface GstF5InvoiceNowLack {
+  code: string;
+  level: string;
+  /** The lines' numbers for a line lack, in order; [] otherwise. */
+  lines: number[];
+  /**
+   * An address the document kept from when it was posted: adding it now
+   * won't reach this document.
+   */
+  fixed: boolean;
+}
+
+/** A document with lacks of its own, or whose scope isn't known (uncoded). */
+export interface GstF5InvoiceNowDocument {
+  schemaName: string;
+  /** Its title as its print names it (Sales Invoice, Credit Note, …). */
+  type: string;
+  name: string;
+  date: string;
+  party: string | null;
+  scope: 'in' | 'uncoded';
+  /** A credit note (sales) or debit note (purchases). */
+  isReturn: boolean;
+  side: 'sales' | 'purchase';
+  lacks: GstF5InvoiceNowLack[];
+}
+
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): `GET /api/view/gst-f5`'s
+ * `invoiceNow`, beside the return, from check_invoicenow_readiness for the
+ * same period: only for a GST-registered company and a period ending on
+ * or after 1 November 2025, never on a refusal.
+ */
+export interface GstF5InvoiceNow {
+  ready: boolean;
+  counts: {
+    inScope: number;
+    ready: number;
+    /** In scope, with lacks of their own. */
+    withLacks: number;
+    /** In scope, none of their own, but the company lacks something. */
+    waitingOnCompany: number;
+    uncoded: number;
+    outOfScope: number;
+    /** A document with two reasons counts under each. */
+    outOfScopeByReason: { reason: string; documents: number }[];
+    notCounted: { drafts: number; cancelled: number };
+  };
+  /** The company as it stands now: said once, not per document. */
+  companyLacks: { code: string }[];
+  /** At most 200, by date. */
+  documents: GstF5InvoiceNowDocument[];
+  documentsListed: number;
+  documentsToList: number;
 }
 
 /** A period by its first and last day (YYYY-MM-DD, inclusive). */
@@ -302,9 +378,19 @@ export function gstF5State(r: GstF5Return): GstF5State {
 /**
  * The boxes Pacioli fills with whole dollars, the books' cents beside.
  * Issue 120 SG9a part 2: Box 9 (the ME lines' value), and Box 17's value
- * under a yes (Product/UX on the F5 page ask).
+ * under a yes (Product/UX on the F5 page ask). Issue 120 SG9b: Box 14's
+ * value under a yes, as Box 17's.
  */
-export const WHOLE_DOLLAR_BOXES: readonly number[] = [1, 2, 3, 4, 5, 9, 13, 17];
+export const WHOLE_DOLLAR_BOXES: readonly number[] = [
+  1, 2, 3, 4, 5, 9, 13, 14, 17,
+];
+
+/**
+ * The yes-or-no boxes, shown as the view's answer with the value under a
+ * yes: Box 17 (Issue 120 SG9a part 2) and Box 14 (Issue 120 SG9b), in the
+ * same words.
+ */
+export const ANSWER_BOXES: readonly number[] = [14, 17];
 
 /**
  * The boxes shown with their figure only, never the books' amount (on the
@@ -313,6 +399,17 @@ export const WHOLE_DOLLAR_BOXES: readonly number[] = [1, 2, 3, 4, 5, 9, 13, 17];
  * (Product/UX S3-2 on SG7).
  */
 export const FIGURE_ONLY_BOXES: readonly number[] = [4];
+
+/**
+ * Issue 120 SG9b (Product/UX S4-1 A): the two-sided codes the view names in
+ * the tie, those whose template the company has, in the view's order
+ * (TXCA, TXRC-TS); none for a company with neither.
+ */
+export function tieTwoSidedCodes(r: Pick<GstF5Return, 'tie'>): string[] {
+  return SG_TWO_SIDED_CODES.filter((c) =>
+    r.tie.some((a) => (a.codes ?? []).includes(c))
+  );
+}
 
 /** A box's own words in vi and pl (IRAS's English label is the view's). */
 export const boxKey = (box: number) => `gstF5.box.${box}`;
@@ -363,7 +460,10 @@ export interface GstF5CsvWords {
    * null when it shows none (Product/UX S4-5 on SG7).
    */
   box8Direction: string | null;
-  /** Issue 120 SG9a part 2: Box 17's answer in words ("Yes", "No"). */
+  /**
+   * Issue 120 SG9a part 2: Box 17's answer in words ("Yes", "No"); since
+   * SG9b Box 14's too.
+   */
   box17Answer: { yes: string; no: string };
 }
 
@@ -376,7 +476,8 @@ export interface GstF5CsvWords {
  * words, the figure its sign; Box 4 has no amount in the books (S3-2).
  * Issue 120 SG9a part 2 (Product/UX S4-2): Box 17's label carries its
  * answer in words, as Box 8's its direction; its figure is the value
- * alone, empty for no.
+ * alone, empty for no. Issue 120 SG9b: Box 14 the same, when from the
+ * books.
  */
 export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
   const rows: string[][] = [
@@ -386,7 +487,7 @@ export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
       String(b.box),
       b.box === 8 && b.fromBooks && words.box8Direction
         ? `${words.labelOf(b)} (${words.box8Direction})`
-        : b.box === 17 && b.fromBooks && b.answer
+        : ANSWER_BOXES.includes(b.box) && b.fromBooks && b.answer
         ? `${words.labelOf(b)} (${words.box17Answer[b.answer]})`
         : words.labelOf(b),
       b.fromBooks ? b.toEnter ?? '' : words.notFromBooks,
@@ -399,3 +500,313 @@ export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
 /** The CSV's file name: "GST-F5-2026-02-01-2026-04-30.csv". */
 export const gstF5FileName = (r: GstF5Return) =>
   `GST-F5-${r.period.fromDate}-${r.period.toDate}.csv`;
+
+/* ------------------------------------------------------------------ */
+/* Issue 120, InvoiceNow slice 1 (its screen): the readiness           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The status line in the InvoiceNow note: the first that applies (the
+ * lane's brief, section 2):
+ * - `companyAndDocuments`: the company lacks something and documents
+ *   lack data of their own;
+ * - `company`: only the company lacks something (its documents wait on it);
+ * - `documents`: documents lack data of their own;
+ * - `uncoded`: none of those, but documents whose scope isn't known;
+ * - `ready`: documents in scope, none lacking;
+ * - `none`: nothing in scope.
+ * The first three are "not ready", with the section at the page's end.
+ */
+export type GstF5InvoiceNowState =
+  | 'companyAndDocuments'
+  | 'company'
+  | 'documents'
+  | 'uncoded'
+  | 'ready'
+  | 'none';
+
+export interface GstF5InvoiceNowStatus {
+  state: GstF5InvoiceNowState;
+  /**
+   * In scope with lacks of their own ("{n} of {total}"): the documents that
+   * wait only on the company aren't counted here, the company's own words
+   * cover them (Product/UX's sketch: "your company's address and 5 of 14").
+   */
+  n: number;
+  /** In scope. */
+  total: number;
+  /** Their scope not known (a line with no GST code). */
+  uncoded: number;
+}
+
+export function invoiceNowStatus(r: GstF5InvoiceNow): GstF5InvoiceNowStatus {
+  const c = r.counts;
+  const company = r.companyLacks.length > 0;
+  const n = c.withLacks;
+  const state: GstF5InvoiceNowState =
+    company && c.withLacks > 0
+      ? 'companyAndDocuments'
+      : company
+      ? 'company'
+      : n > 0
+      ? 'documents'
+      : c.uncoded > 0
+      ? 'uncoded'
+      : c.inScope > 0
+      ? 'ready'
+      : 'none';
+  return { state, n, total: c.inScope, uncoded: c.uncoded };
+}
+
+/** The states that are "not ready": the section shows only with them. */
+export const INVOICENOW_NOT_READY: readonly GstF5InvoiceNowState[] = [
+  'companyAndDocuments',
+  'company',
+  'documents',
+];
+
+/**
+ * The status line is at most 3 lines at 390 px (Product/UX S4): the
+ * uncoded count goes in it as one more sentence only while the whole line,
+ * its link included, has at most this many characters; otherwise the
+ * section says it. Measured in Chromium at 390 px in the gallery (the line
+ * 336 px wide, 14 px system-ui) in en, vi and pl: the longest line on 3
+ * lines had 142 characters, the shortest on 4 had 139, so 130 leaves room
+ * for a wider font.
+ */
+export const INVOICENOW_STATUS_MAX_CHARS = 130;
+
+/** Whether `parts`, joined by spaces, fit the status line's 3 lines. */
+export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
+  parts.join(' ').length <= INVOICENOW_STATUS_MAX_CHARS;
+
+/**
+ * The groups of documents with lacks of their own (in scope), in the
+ * section's order:
+ * - `correction`: a lack in the document itself, which a posted document
+ *   can't change (a line, the rate, no party, an address it was posted
+ *   with), so a correction is the way out;
+ * - `customer` (the lane's S2-2): a sale whose only such lacks are the
+ *   customer's address as it was posted or (Issue 120 in1c) its UEN as it
+ *   was posted (PARTY_NO_LEGAL_ID). A sale to a private person needs no
+ *   correction for now, so it isn't sent to be replaced; a sale with any
+ *   other such lack is in `correction`, since the new invoice carries
+ *   everything, and so is a purchase posted without its supplier's UEN;
+ * - `details`: every lack is cleared by data outside the document, which
+ *   it reads as it is now (the supplier's GST registration number, a
+ *   party's address not kept from posting, in1c's unit codes), or by the
+ *   owner's one-time confirmation of an older document's UEN
+ *   (PARTY_LEGAL_ID_NOT_CONFIRMED, which an agent can't do) next to one
+ *   of those;
+ * - `confirm` (Issue 120 in1c, Product/UX's as-built S3-1), the last: a
+ *   document whose only lack is that confirmation, so the owner's work
+ *   per party isn't listed under the agent's line, one row per party.
+ * Each document is in one group. In1c's DOCUMENT_NO_UUID is in
+ * `correction`, its words saying to report it.
+ */
+export type GstF5InvoiceNowGroup =
+  | 'correction'
+  | 'customer'
+  | 'details'
+  | 'confirm';
+export const INVOICENOW_GROUPS: readonly GstF5InvoiceNowGroup[] = [
+  'correction',
+  'customer',
+  'details',
+  'confirm',
+];
+
+/** The party's address lacks (the whole address, or one part of it). */
+export const INVOICENOW_PARTY_ADDRESS: readonly string[] = [
+  'PARTY_NO_ADDRESS',
+  'PARTY_NO_ADDRESS_LINE',
+  'PARTY_NO_POSTAL_CODE',
+  'PARTY_NO_COUNTRY',
+];
+
+/**
+ * Issue 120 in1c: an older document's UEN, which only the owner's one-time
+ * confirmation of the original invoice adds (no agent tool).
+ */
+export const INVOICENOW_OWNER_CONFIRMS = 'PARTY_LEGAL_ID_NOT_CONFIRMED';
+
+/** A lack that data outside the document clears, reaching it at once. */
+export const clearedOutside = (l: GstF5InvoiceNowLack) =>
+  l.code === 'SUPPLIER_NO_GST_NUMBER' ||
+  l.code === 'LINE_NO_UNIT_CODE' ||
+  l.code === INVOICENOW_OWNER_CONFIRMS ||
+  (INVOICENOW_PARTY_ADDRESS.includes(l.code) && !l.fixed);
+
+/**
+ * A sale's lack the owner checks against the customer (a business is
+ * corrected, a private person needs no correction for now): its address
+ * or (in1c) its UEN, as it was posted.
+ */
+const customerCheck = (l: GstF5InvoiceNowLack) =>
+  (INVOICENOW_PARTY_ADDRESS.includes(l.code) && l.fixed) ||
+  l.code === 'PARTY_NO_LEGAL_ID';
+
+/** A document's group; null for one that isn't a row (uncoded, or none). */
+export function invoiceNowGroup(
+  d: GstF5InvoiceNowDocument
+): GstF5InvoiceNowGroup | null {
+  if (d.scope !== 'in' || !d.lacks.length) return null;
+  const toCorrect = d.lacks.filter((l) => !clearedOutside(l));
+  if (!toCorrect.length)
+    return d.lacks.every((l) => l.code === INVOICENOW_OWNER_CONFIRMS)
+      ? 'confirm'
+      : 'details';
+  if (d.side === 'sales' && toCorrect.every(customerCheck)) return 'customer';
+  return 'correction';
+}
+
+/** The rows, by group, each by date (the view's order within a day). */
+export function invoiceNowGroups(
+  r: GstF5InvoiceNow
+): Record<GstF5InvoiceNowGroup, GstF5InvoiceNowDocument[]> {
+  const out: Record<GstF5InvoiceNowGroup, GstF5InvoiceNowDocument[]> = {
+    correction: [],
+    customer: [],
+    details: [],
+    confirm: [],
+  };
+  for (const d of r.documents) {
+    const g = invoiceNowGroup(d);
+    if (g) out[g].push(d);
+  }
+  for (const g of INVOICENOW_GROUPS)
+    out[g] = out[g]
+      .map((d, i) => ({ d, i }))
+      .sort((a, b) =>
+        a.d.date === b.d.date ? a.i - b.i : a.d.date < b.d.date ? -1 : 1
+      )
+      .map((x) => x.d);
+  return out;
+}
+
+/**
+ * Issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same
+ * F5 (the same period, `key`) goes back to the place (`y`) with the groups
+ * "Show all" opened still open. Kept across visits in this module, not in
+ * storage, as the approvals list keeps its place (lib/inbox.ts inboxKept).
+ */
+export const gstF5Kept: {
+  key: string;
+  y: number;
+  open: Record<GstF5InvoiceNowGroup, boolean>;
+} = {
+  key: '',
+  y: 0,
+  open: { correction: false, customer: false, details: false, confirm: false },
+};
+
+/**
+ * The page's kept open groups, provided to its InvoiceNow section (the
+ * delta verifier's S3-A): a section with no page above it, drawn on its
+ * own, keeps its own, starting closed, never what an earlier visit left.
+ */
+export const GST_F5_KEPT_OPEN: InjectionKey<
+  Record<GstF5InvoiceNowGroup, boolean>
+> = Symbol('gstF5KeptOpen');
+
+/** "Need details added" names the details when they are all suppliers' GST numbers. */
+export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>
+  docs.length > 0 &&
+  docs.every((d) => d.lacks.every((l) => l.code === 'SUPPLIER_NO_GST_NUMBER'));
+
+/**
+ * Issue 120 in1c: a document the owner confirms the UEN of, next to other
+ * lacks: its row gets the owner's line ("Check the customer", "Need
+ * details added"; `confirm` says it once, for the group).
+ */
+export const ownerConfirms = (d: GstF5InvoiceNowDocument) =>
+  d.lacks.some((l) => l.code === INVOICENOW_OWNER_CONFIRMS);
+
+/** Rows shown in a group before its "Show all". */
+export const INVOICENOW_ROWS_SHOWN = 10;
+
+const LACK = 'gstF5.invoiceNowData.lack';
+
+/** The company's lacks and the party's address parts, by code: their words' key. */
+const COMPANY_LACK_KEYS: Record<string, string> = {
+  COMPANY_NO_UEN: 'companyNoUen',
+  COMPANY_NO_PEPPOL_ID: 'companyNoPeppolId',
+  COMPANY_NO_ADDRESS: 'companyNoAddress',
+  COMPANY_NO_ADDRESS_LINE: 'companyNoStreet',
+  COMPANY_NO_POSTAL_CODE: 'companyNoPostalCode',
+  COMPANY_NO_COUNTRY: 'companyNoCountry',
+};
+const PARTY_LACK_KEYS: Record<string, string> = {
+  PARTY_NO_NAME: 'partyNoName',
+  PARTY_NO_ADDRESS: 'partyNoAddress',
+  PARTY_NO_ADDRESS_LINE: 'partyNoStreet',
+  PARTY_NO_POSTAL_CODE: 'partyNoPostalCode',
+  PARTY_NO_COUNTRY: 'partyNoCountry',
+  PARTY_NO_LEGAL_ID: 'partyNoLegalId',
+  PARTY_LEGAL_ID_NOT_CONFIRMED: 'partyLegalIdNotConfirmed',
+};
+/** Issue 120 in1c: lacks said in one tense, never "Fixed". */
+const ONE_TENSE: readonly string[] = [
+  'COMPANY_NO_UEN',
+  'COMPANY_NO_PEPPOL_ID',
+  'PARTY_NO_NAME',
+  'PARTY_NO_LEGAL_ID',
+  'PARTY_LEGAL_ID_NOT_CONFIRMED',
+];
+const LINE_LACK_KEYS: Record<string, string> = {
+  LINE_NO_GST_CODE: 'lineNoGstCode',
+  LINE_NOT_SG_GST_CODE: 'lineNotSgGstCode',
+  LINE_NO_ITEM_NAME: 'lineNoItemName',
+  LINE_NEGATIVE_ON_INVOICE: 'lineNegative',
+  LINE_NO_UNIT_CODE: 'lineNoUnitCode',
+};
+
+/**
+ * A lack's words, as an i18n key (the lane's S2-1: never the check's
+ * English): `plural` for a line lack, said with `tn` by its lines' count
+ * and `{lines}` their numbers. A fixed address (kept from posting) in the
+ * past tense, else the present; customer or supplier by the document's
+ * side. An unknown code, or a line lack naming no line, gets the generic
+ * line.
+ */
+export function invoiceNowLackKey(
+  l: GstF5InvoiceNowLack,
+  side: 'sales' | 'purchase' | null
+): { key: string; plural: boolean } {
+  const unknown = { key: `${LACK}.unknown`, plural: false };
+  const fixed = l.fixed && !ONE_TENSE.includes(l.code) ? 'Fixed' : '';
+  if (COMPANY_LACK_KEYS[l.code])
+    return {
+      key: `${LACK}.${COMPANY_LACK_KEYS[l.code]}${fixed}`,
+      plural: false,
+    };
+  if (PARTY_LACK_KEYS[l.code] && side) {
+    const who = side === 'sales' ? 'customer' : 'supplier';
+    return {
+      key: `${LACK}.${PARTY_LACK_KEYS[l.code]}.${who}${fixed}`,
+      plural: false,
+    };
+  }
+  if (l.code === 'SUPPLIER_NO_GST_NUMBER')
+    return { key: `${LACK}.supplierNoGstNumber`, plural: false };
+  if (l.code === 'DOCUMENT_NO_EXCHANGE_RATE')
+    return { key: `${LACK}.noExchangeRate`, plural: false };
+  if (l.code === 'DOCUMENT_NO_UUID')
+    return { key: `${LACK}.noUuid`, plural: false };
+  if (LINE_LACK_KEYS[l.code] && l.lines.length)
+    return { key: `${LACK}.${LINE_LACK_KEYS[l.code]}`, plural: true };
+  return unknown;
+}
+
+/** Why documents are out of InvoiceNow's scope, by the check's reason: their words' key. */
+const REASON_KEYS: Record<string, string> = {
+  OUT_OF_SCOPE_SUPPLY: 'outOfScopeSupply',
+  REVERSE_CHARGE: 'reverseCharge',
+  EXEMPT_PURCHASE: 'exemptPurchase',
+  OUT_OF_SCOPE_PURCHASE: 'outOfScopePurchase',
+  NON_REGISTERED_SUPPLIER: 'nonRegisteredSupplier',
+  BLOCKED_INPUT_TAX: 'blockedInputTax',
+  IMPORT_PERMIT: 'importPermit',
+};
+export const invoiceNowReasonKey = (reason: string) =>
+  `gstF5.invoiceNowData.reason.${REASON_KEYS[reason] ?? 'unknown'}`;

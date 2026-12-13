@@ -3,13 +3,14 @@
  * #71 (ui r94): what the sidebar (from 1024 px) and the Menu's panel (below
  * it) hold: Pacioli and the company, the navigation (NavBar), and at the
  * foot the account (name and role), which opens the theme, the language and
- * Sign out. The sidebar adds Hide (the page gets the full width); the panel
- * has its own Close, in MenuDrawer.
+ * Sign out. The sidebar adds Hide menu, with a sidebar icon (the page gets
+ * the full width); the panel has its own Close, in MenuDrawer.
  */
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import AccountMenu from './AccountMenu.vue';
 import NavBar from './NavBar.vue';
+import Icon from './ui/Icon.vue';
 
 defineProps<{ mode: 'side' | 'panel' }>();
 const emit = defineEmits<{
@@ -57,7 +58,7 @@ const role = computed(() =>
         data-test="sidebar-hide"
         @click="emit('hide')"
       >
-        {{ t('app.hideMenu') }}
+        <Icon name="sidebar-simple" />{{ t('app.hideMenu') }}
       </button>
     </div>
   </div>
@@ -92,6 +93,10 @@ const role = computed(() =>
   padding: 0.25rem 0.75rem;
   font-size: 0.875rem;
   color: var(--color-text-muted);
+}
+/* Its icon (a sidebar) sits before the word (docs/design.md, Icons). */
+.shell-hide > .ui-icon {
+  margin-right: 0.5rem;
 }
 .shell-hide:hover {
   color: var(--color-text);

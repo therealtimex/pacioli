@@ -99,10 +99,10 @@ export const listUnitsTool: ReadTool = {
   input: s.object({}),
   async run(ctx) {
     const rows = (await ctx.fyo.db.getAllRaw(UOM, {
-      fields: ['name', 'isWhole'],
+      fields: ['name', 'isWhole', 'uneceCode'],
       orderBy: 'name',
       order: 'asc',
-    })) as { name: string; isWhole: unknown }[];
+    })) as { name: string; isWhole: unknown; uneceCode?: string }[];
     const conversions = (await ctx.fyo.db.getAllRaw('UOMConversionItem', {
       fields: ['parent', 'uom', 'conversionFactor'],
       orderBy: 'parent',
@@ -120,7 +120,11 @@ export const listUnitsTool: ReadTool = {
     }
     return {
       count: rows.length,
-      units: rows.map((r) => ({ name: r.name, whole: Boolean(r.isWhole) })),
+      units: rows.map((r) => ({
+        name: r.name,
+        whole: Boolean(r.isWhole),
+        uneceCode: r.uneceCode || null,
+      })),
       conversions: items,
     };
   },

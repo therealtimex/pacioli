@@ -1,0 +1,52 @@
+{
+  "base": "bb61d560683bc87027081094e99d02d161958679",
+  "name": "SINV-1001",
+  "approval": "APR-0001",
+  "content": {
+    "schemaName": "SalesInvoice",
+    "name": "SINV-1001",
+    "party": "Synthetic Buyer",
+    "date": "2026-03-10",
+    "account": "Debtors",
+    "currency": "USD",
+    "exchangeRate": "1",
+    "isReturn": false,
+    "returnAgainst": null,
+    "makeAutoPayment": false,
+    "makeAutoStockTransfer": false,
+    "discountAmount": "0.00",
+    "discountPercent": "0",
+    "discountAfterTax": false,
+    "items": [
+      {
+        "item": "Synthetic service",
+        "description": null,
+        "account": "Discounts",
+        "quantity": "1",
+        "rate": "100.00",
+        "amount": "100.00",
+        "tax": null,
+        "itemDiscountAmount": "0.00",
+        "itemDiscountPercent": "0",
+        "transferUnit": "Unit",
+        "transferQuantity": "1",
+        "unitConversionFactor": "1",
+        "pricingRule": null
+      }
+    ],
+    "taxes": [],
+    "netTotal": "100.00",
+    "grandTotal": "100.00",
+    "baseGrandTotal": "100.00",
+    "partyAddress": null,
+    "companyAddress": null,
+    "coupons": [],
+    "loyaltyProgram": null,
+    "redeemLoyaltyPoints": false,
+    "loyaltyPoints": "0",
+    "discountAccount": null,
+    "loyaltyExpenseAccount": null,
+    "sourceFiles": []
+  },
+  "hash": "fded5f7854b88990e1113f96f34d94bbd4e2a2aa2b8df1867cd1011736b169a7"
+}

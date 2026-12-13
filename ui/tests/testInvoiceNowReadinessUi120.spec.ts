@@ -1,0 +1,3168 @@
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): the InvoiceNow readiness on
+ * the GST F5 page (components/GstF5Sheet.vue, components/InvoiceNowReadiness.vue,
+ * lib/gstF5.ts), from the view's `invoiceNow` beside the return, on
+ * synthetic samples only (ui/gallery/sample/gstF5.ts). The lane's brief
+ * and Product/UX's sketch:
+ * - the status line in the InvoiceNow note, muted and not announced, the
+ *   first state that applies (the company's details and documents, the
+ *   company only, documents only, uncoded only, ready with what Pacioli
+ *   can't record yet, nothing in scope), each with its link;
+ * - "InvoiceNow data" after "To look at", only when not ready: the
+ *   company's lacks and their way out, then the groups (correction, the
+ *   customer to check, details to add) by the rules, each lack worded from
+ *   its code (never the check's English), the owner's or a viewer's ways
+ *   out, ten rows then Show all, the "more aren't listed" line, the
+ *   closing counts;
+ * - not printed, not in the CSV, not counted in "To look at";
+ * - nothing without invoiceNow (a period before 1 November 2025, a company
+ *   without a GST registration number), and the page passes it through;
+ * - the words in en, vi and pl.
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import type {
+  GstF5InvoiceNow,
+  GstF5InvoiceNowDocument,
+  GstF5InvoiceNowLack,
+  GstF5Return,
+} from '../src/lib/gstF5';
+import { gstF5Kept } from '../src/lib/gstF5';
+import {
+  GST_F5_BEFORE_INVOICENOW,
+  GST_F5_CLAIMABLE,
+  GST_F5_QUARTER,
+  GST_F5_UNREGISTERED,
+  IN_COMPANY_ONLY,
+  IN_DOCUMENTS_ONLY,
+  IN_MANY,
+  IN_NONE,
+  IN_NOT_READY,
+  IN_OLDER_CONFIRM,
+  IN_OLDER_MANY,
+  IN_OLDER_MANY_CUSTOMERS,
+  IN_OLDER_MIXED,
+  IN_READY,
+  IN_STORED,
+  IN_UNCODED_ONLY,
+  inDoc,
+  inLack,
+} from '../gallery/sample/gstF5';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+import { globalsNow, takeBack } from './takeBack';
+import type { GlobalsBefore } from './takeBack';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const src = path.resolve(__dirname, '../src');
+const PAGE = path.join(src, 'pages/GstF5Return.vue');
+const SHEET = path.join(src, 'components/GstF5Sheet.vue');
+const SECTION = path.join(src, 'components/InvoiceNowReadiness.vue');
+const LIB = path.join(src, 'lib/gstF5.ts');
+const LANGS3 = ['en', 'vi', 'pl'] as const;
+
+let shared: typeof import('../src/lib/session') | null = null;
+let before: GlobalsBefore | null = null;
+function ses() {
+  if (!shared) {
+    before = globalsNow();
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    before.lang = shared.session.lang;
+  }
+  return shared;
+}
+function signedIn(role: 'owner' | 'viewer', lang: Lang = 'en') {
+  const s = ses();
+  if (role === 'owner')
+    s.signIn('synthetic-owner-key', 'Sample Owner', 'approver', null, 'owner');
+  else
+    s.signIn(
+      'synthetic-viewer-key',
+      'Sample Viewer',
+      'viewer',
+      null,
+      'APC-0001'
+    );
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample-sg',
+      name: 'Sample SG (sample)',
+      currency: 'SGD',
+      timeZone: 'Asia/Singapore',
+    },
+    companyView: {
+      companyName: 'Sample SG',
+      currency: 'SGD',
+      currencyDecimals: 2,
+      country: 'Singapore',
+      fiscalYearStart: '2026-02-01',
+      fiscalYearEnd: '2027-01-31',
+    },
+  });
+}
+
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const en = () => words('en');
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const fill = (s: string, p: Record<string, string | number>) =>
+  s.replace(/\{(\w+)\}/g, (m, k: string) => (k in p ? String(p[k]) : m));
+const of = (n: TestNode | null | undefined, test: string) =>
+  n ? allNodes(n).filter((x) => x.props['data-test'] === test) : [];
+const classes = (n: TestNode | null | undefined) =>
+  String(n?.props.class ?? '').split(/\s+/);
+
+/** The text the print sheet puts on paper: without what it hides. */
+const onPaper = (n: TestNode | null | undefined): string =>
+  !n
+    ? ''
+    : n.kind === 'text'
+    ? n.text
+    : classes(n).includes('gst-f5-no-print')
+    ? ''
+    : n.children
+        .map((c) => onPaper(c))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+const mocks = (answer: () => unknown = () => ({})) => ({
+  'lib/build': { ...build, checkBuild: async () => false },
+  'lib/useApi': {
+    api: { view: async () => answer() },
+    token: () => 'synthetic-owner-key',
+    handleError: (e: unknown) => String(e),
+  },
+  // The real focusAfter, on every mount: the harness keeps one stand-in
+  // object per mocked module for the whole process, and an import made
+  // while a page is mounted gets it (sfc.ts installPageMocks). Without
+  // this, a sheet first compiled after testDonors in the same shard binds
+  // testDonors' focusAfter, which never calls the element's focus.
+  'lib/focusHeading': { ...focusHeading },
+});
+
+async function sheet(
+  invoiceNow: GstF5InvoiceNow | null,
+  o: { ret?: GstF5Return; role?: 'owner' | 'viewer'; lang?: Lang } = {}
+) {
+  signedIn(o.role ?? 'owner', o.lang ?? 'en');
+  return mountPage(SHEET, {
+    props: { ret: o.ret ?? GST_F5_QUARTER, invoiceNow },
+    mocks: mocks(),
+  });
+}
+type Page = Awaited<ReturnType<typeof sheet>>;
+
+/** #120 sweep-3a2 (the verifier's S4-5): no later test inherits a kept place. */
+function forgetKept() {
+  gstF5Kept.key = '';
+  gstF5Kept.y = 0;
+  for (const k of Object.keys(gstF5Kept.open))
+    gstF5Kept.open[k as keyof typeof gstF5Kept.open] = false;
+}
+/** A group's block, its heading, way-out line and rows. */
+function group(p: Page, g: string) {
+  const block = p
+    .byTest('invoice-now-group')
+    .find((n) => n.props['data-group'] === g);
+  return {
+    block,
+    title: flat(of(block, 'invoice-now-group-title')[0]),
+    way: flat(of(block, 'invoice-now-group-way')[0]),
+    rows: of(block, 'invoice-now-row').map((r) => ({
+      name: flat(of(r, 'invoice-now-document')[0]),
+      href: of(r, 'invoice-now-document')[0]?.props.href,
+      date: flat(of(r, 'invoice-now-date')[0]),
+      party: flat(of(r, 'invoice-now-party')[0]),
+      partyTag: of(r, 'invoice-now-party')[0]?.tag,
+      lacks: of(r, 'invoice-now-lack').map(flat),
+      note: flat(of(r, 'invoice-now-note')[0]),
+    })),
+  };
+}
+
+/** A fake document for the scroll and focus of a link (no DOM in Node). */
+async function followed(click: () => unknown, id: string) {
+  const g = globalThis as Any;
+  const was = g.document;
+  const calls: string[] = [];
+  const attrs: Record<string, string> = {};
+  const fake = {
+    tagName: 'H2',
+    hasAttribute: (k: string) => k in attrs,
+    setAttribute: (k: string, v: string) => void (attrs[k] = v),
+    focus: () => void calls.push('focus'),
+    scrollIntoView: (o: Any) => void calls.push(`scroll ${o?.block}`),
+  };
+  g.document = {
+    ...(was ?? {}),
+    getElementById: (x: string) => (x === id ? fake : null),
+    querySelector: (sel: string) => (sel === `#${id}` ? fake : null),
+  };
+  try {
+    await click();
+    await new Promise((r) => setTimeout(r, 5));
+  } finally {
+    g.document = was;
+  }
+  return { calls, tabindex: attrs.tabindex };
+}
+
+test('issue 120 InvoiceNow 1: the state, the first that applies (pure)', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const st = (r: GstF5InvoiceNow) => g.invoiceNowStatus(r);
+  t.deepEqual(
+    [
+      st(IN_NOT_READY),
+      st(IN_COMPANY_ONLY),
+      st(IN_DOCUMENTS_ONLY),
+      st(IN_UNCODED_ONLY),
+      st(IN_READY),
+      st(IN_NONE),
+    ],
+    [
+      { state: 'companyAndDocuments', n: 6, total: 14, uncoded: 1 },
+      { state: 'company', n: 0, total: 9, uncoded: 0 },
+      { state: 'documents', n: 3, total: 14, uncoded: 1 },
+      { state: 'uncoded', n: 0, total: 5, uncoded: 1 },
+      { state: 'ready', n: 0, total: 14, uncoded: 0 },
+      { state: 'none', n: 0, total: 0, uncoded: 0 },
+    ],
+    'each sample its state; n is withLacks (not those waiting only on the company), total inScope'
+  );
+  t.equal(
+    st({
+      ...IN_COMPANY_ONLY,
+      counts: {
+        ...IN_COMPANY_ONLY.counts,
+        inScope: 0,
+        waitingOnCompany: 0,
+        uncoded: 3,
+      },
+    }).state,
+    'company',
+    'the company lacking comes before the uncoded'
+  );
+  t.equal(
+    st({
+      ...IN_DOCUMENTS_ONLY,
+      counts: { ...IN_DOCUMENTS_ONLY.counts, uncoded: 4 },
+    }).state,
+    'documents',
+    'documents with lacks come before the uncoded'
+  );
+  t.deepEqual(
+    [...g.INVOICENOW_NOT_READY],
+    ['companyAndDocuments', 'company', 'documents'],
+    'the three not-ready states have the section'
+  );
+  t.end();
+});
+
+test('issue 120 InvoiceNow 2: the groups: correction, the customer to check (S2-2), details; a mixed sale in correction; uncoded not a row; by date (pure)', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const sale = (lacks: Any[], more: Partial<GstF5InvoiceNowDocument> = {}) =>
+    inDoc(
+      'SalesInvoice',
+      'S',
+      '2026-03-01',
+      'Sample Customer (sample)',
+      lacks,
+      more
+    );
+  const purchase = (
+    lacks: Any[],
+    more: Partial<GstF5InvoiceNowDocument> = {}
+  ) =>
+    inDoc(
+      'PurchaseInvoice',
+      'P',
+      '2026-03-01',
+      'Sample Supplier (sample)',
+      lacks,
+      more
+    );
+  const fixed = (code: string) => inLack(code, { fixed: true });
+  const cases: [string, GstF5InvoiceNowDocument, string | null][] = [
+    [
+      'a sale, its customer’s postal code missing as posted',
+      sale([fixed('PARTY_NO_POSTAL_CODE')]),
+      'customer',
+    ],
+    [
+      'a sale, its customer’s whole address and street missing as posted',
+      sale([fixed('PARTY_NO_ADDRESS')]),
+      'customer',
+    ],
+    [
+      'a credit note, its customer’s country missing as posted',
+      sale([fixed('PARTY_NO_COUNTRY')], { isReturn: true }),
+      'customer',
+    ],
+    [
+      'a sale, the customer’s address as posted and a line with no item name',
+      sale([
+        fixed('PARTY_NO_ADDRESS_LINE'),
+        inLack('LINE_NO_ITEM_NAME', { lines: [2] }),
+      ]),
+      'correction',
+    ],
+    [
+      'a sale, the customer’s address as posted and the company’s as posted',
+      sale([fixed('COMPANY_NO_POSTAL_CODE'), fixed('PARTY_NO_POSTAL_CODE')]),
+      'correction',
+    ],
+    [
+      'a sale with no rate',
+      sale([inLack('DOCUMENT_NO_EXCHANGE_RATE')]),
+      'correction',
+    ],
+    [
+      'a sale naming no customer',
+      sale([inLack('PARTY_NO_NAME')]),
+      'correction',
+    ],
+    [
+      'a sale, its customer’s address read now',
+      sale([inLack('PARTY_NO_POSTAL_CODE')]),
+      'details',
+    ],
+    [
+      'a purchase, its supplier’s address missing as posted',
+      purchase([fixed('PARTY_NO_COUNTRY')]),
+      'correction',
+    ],
+    [
+      'a purchase, its supplier with no GST number',
+      purchase([inLack('SUPPLIER_NO_GST_NUMBER')]),
+      'details',
+    ],
+    [
+      'a purchase, no GST number and the supplier’s address read now',
+      purchase([inLack('SUPPLIER_NO_GST_NUMBER'), inLack('PARTY_NO_ADDRESS')]),
+      'details',
+    ],
+    [
+      'a purchase, no GST number and a negative line',
+      purchase([
+        inLack('SUPPLIER_NO_GST_NUMBER'),
+        inLack('LINE_NEGATIVE_ON_INVOICE', { lines: [1] }),
+      ]),
+      'correction',
+    ],
+    [
+      'a code new to the page',
+      purchase([inLack('SOMETHING_NEW')]),
+      'correction',
+    ],
+    [
+      'uncoded',
+      purchase([inLack('LINE_NO_GST_CODE', { lines: [1] })], {
+        scope: 'uncoded',
+      }),
+      null,
+    ],
+    ['nothing lacking', sale([]), null],
+  ];
+  for (const [label, d, want] of cases)
+    t.equal(g.invoiceNowGroup(d), want, `${label}: ${want ?? 'not a row'}`);
+  const groups = g.invoiceNowGroups(IN_NOT_READY);
+  t.deepEqual(
+    {
+      correction: groups.correction.map((d) => d.name),
+      customer: groups.customer.map((d) => d.name),
+      details: groups.details.map((d) => d.name),
+    },
+    {
+      correction: ['SINV-2026-0036', 'PINV-2026-0019', 'SINV-2026-0040'],
+      customer: ['SINV-2026-0034'],
+      details: ['PINV-2026-0011', 'PINV-2026-0012'],
+    },
+    'the not-ready sample: each in its group, by date; the uncoded purchase is not a row'
+  );
+  const shuffled = g.invoiceNowGroups({
+    ...IN_NOT_READY,
+    documents: [...IN_NOT_READY.documents].reverse(),
+  });
+  t.deepEqual(
+    shuffled.correction.map((d) => d.date),
+    ['2026-03-18', '2026-04-02', '2026-04-15'],
+    'by date within a group, whatever the order given'
+  );
+  t.deepEqual(
+    [
+      g.onlySupplierGst(groups.details),
+      g.onlySupplierGst(g.invoiceNowGroups(IN_DOCUMENTS_ONLY).details),
+    ],
+    [true, false],
+    'the details named as suppliers’ GST numbers only when they all are'
+  );
+  t.end();
+});
+
+test('issue 120 InvoiceNow 3: every lack worded from its code (S2-1) in en, vi and pl; an unknown code’s generic line', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const CODES = [
+    'COMPANY_NO_UEN',
+    'COMPANY_NO_ADDRESS',
+    'COMPANY_NO_ADDRESS_LINE',
+    'COMPANY_NO_POSTAL_CODE',
+    'COMPANY_NO_COUNTRY',
+    'PARTY_NO_NAME',
+    'PARTY_NO_ADDRESS',
+    'PARTY_NO_ADDRESS_LINE',
+    'PARTY_NO_POSTAL_CODE',
+    'PARTY_NO_COUNTRY',
+    'SUPPLIER_NO_GST_NUMBER',
+    'DOCUMENT_NO_EXCHANGE_RATE',
+    'LINE_NO_GST_CODE',
+    'LINE_NOT_SG_GST_CODE',
+    'LINE_NO_ITEM_NAME',
+    'LINE_NEGATIVE_ON_INVOICE',
+    // Issue 120 in1c.
+    'COMPANY_NO_PEPPOL_ID',
+    'PARTY_NO_LEGAL_ID',
+    'PARTY_LEGAL_ID_NOT_CONFIRMED',
+    'DOCUMENT_NO_UUID',
+    'LINE_NO_UNIT_CODE',
+  ];
+  const unknown = 'gstF5.invoiceNowData.lack.unknown';
+  const missing: string[] = [];
+  for (const code of CODES)
+    for (const side of ['sales', 'purchase'] as const)
+      for (const fixed of [false, true]) {
+        const { key, plural } = g.invoiceNowLackKey(
+          inLack(code, { fixed, lines: code.startsWith('LINE') ? [2] : [] }),
+          side
+        );
+        if (key === unknown) missing.push(`${code} ${side} ${fixed}`);
+        for (const lang of LANGS3) {
+          const w = words(lang);
+          const has = plural
+            ? Object.keys(w).some((k) => k.startsWith(`${key}.`))
+            : key in w;
+          if (!has) missing.push(`${lang} ${key}`);
+        }
+      }
+  t.deepEqual(
+    missing,
+    [],
+    'each code has its own words, in every language, either side, fixed or not'
+  );
+  t.deepEqual(
+    [
+      g.invoiceNowLackKey(inLack('SOMETHING_NEW'), 'sales').key,
+      g.invoiceNowLackKey(inLack('LINE_NO_GST_CODE', { lines: [] }), 'sales')
+        .key,
+      g.invoiceNowLackKey(inLack('PARTY_NO_ADDRESS'), null).key,
+    ],
+    [unknown, unknown, unknown],
+    'an unknown code, a line lack naming no line, a party lack with no side: the generic line'
+  );
+  t.equal(
+    en()[unknown],
+    'Something InvoiceNow needs is missing.',
+    'the generic line'
+  );
+
+  // As the section says them, owner, en.
+  const docs = [
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0201',
+      '2026-02-02',
+      'Sample Customer (sample)',
+      [
+        inLack('PARTY_NO_NAME'),
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+        inLack('PARTY_NO_POSTAL_CODE', { fixed: true }),
+        inLack('COMPANY_NO_ADDRESS_LINE', { fixed: true }),
+        inLack('DOCUMENT_NO_EXCHANGE_RATE'),
+        inLack('LINE_NO_GST_CODE', { lines: [2, 4] }),
+        inLack('LINE_NOT_SG_GST_CODE', { lines: [3] }),
+        inLack('LINE_NO_ITEM_NAME', { lines: [1, 5, 6] }),
+        inLack('LINE_NEGATIVE_ON_INVOICE', { lines: [7] }),
+        inLack('SOMETHING_NEW'),
+      ]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0202',
+      '2026-02-03',
+      'Sample Supplier (sample)',
+      [
+        inLack('SUPPLIER_NO_GST_NUMBER'),
+        inLack('PARTY_NO_ADDRESS'),
+        inLack('PARTY_NO_COUNTRY'),
+      ]
+    ),
+  ];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    companyLacks: [
+      { code: 'COMPANY_NO_UEN' },
+      { code: 'COMPANY_NO_ADDRESS' },
+      { code: 'COMPANY_NO_COUNTRY' },
+      { code: 'SOMETHING_NEW' },
+    ],
+    documents: docs,
+    documentsListed: 2,
+    documentsToList: 2,
+  };
+  const p = await sheet(data);
+  t.deepEqual(
+    p
+      .byTest('invoice-now-company-lack')
+      .map((n) => flat(of(n, 'invoice-now-lack')[0])),
+    [
+      'Your company has no UEN.',
+      'Your company has no address.',
+      'Your company’s address has no country.',
+      'Something InvoiceNow needs is missing.',
+    ],
+    'the company as it stands: the present tense; an unknown code generic'
+  );
+  t.deepEqual(
+    group(p, 'correction').rows[0].lacks,
+    [
+      'It names no customer.',
+      'The customer had no address when it was posted.',
+      'The customer’s address had no postal code when it was posted.',
+      'Your company’s address had no street line when it was posted.',
+      'It is in another currency with no exchange rate, so its totals in SGD can’t be worked out.',
+      'Lines 2 and 4 have no GST code.',
+      'Line 3 has a tax template that isn’t an IRAS GST code.',
+      'Lines 1, 5, and 6 have no item name.',
+      'Line 7 has a negative price or quantity, which an invoice can’t carry.',
+      'Something InvoiceNow needs is missing.',
+    ],
+    'a sale’s lacks, each on its line: fixed in the past tense, the lines named and joined with the locale’s “and”'
+  );
+  t.deepEqual(
+    group(p, 'details').rows[0].lacks,
+    [
+      'The supplier has no GST registration number.',
+      'The supplier has no address.',
+      'The supplier’s address has no country.',
+    ],
+    'a purchase’s: the supplier, in the present tense (read now)'
+  );
+  p.unmount();
+  const pl = await sheet(data, { lang: 'pl' });
+  t.deepEqual(
+    group(pl, 'correction').rows[0].lacks.slice(5, 8),
+    [
+      'Wiersze 2 i 4 nie mają kodu GST.',
+      'Wiersz 3 ma szablon podatkowy, który nie jest kodem GST IRAS.',
+      'Wiersze 1, 5 i 6 nie mają nazwy pozycji.',
+    ],
+    'pl: the lines joined with “i”, its plural forms'
+  );
+  pl.unmount();
+  const vi = await sheet(data, { lang: 'vi' });
+  t.deepEqual(
+    [
+      group(vi, 'correction').rows[0].lacks[5],
+      group(vi, 'correction').rows[0].lacks[8],
+      group(vi, 'details').way,
+    ],
+    [
+      'Dòng 2 và 4 chưa có mã GST.',
+      'Dòng 7 có đơn giá hoặc số lượng âm; hóa đơn không được có dòng âm.',
+      'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ được cập nhật ngay.',
+    ],
+    'vi: joined with “và”; a negative line; the details picked up'
+  );
+  vi.unmount();
+  t.end();
+});
+
+test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in the note, muted, not announced, not on paper', async (t) => {
+  const S = 'gstF5.invoiceNow.status';
+  const w = en();
+  const cases: [string, GstF5InvoiceNow, string, string][] = [
+    [
+      'the company’s details and documents',
+      IN_NOT_READY,
+      'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs.',
+      'See what’s missing',
+    ],
+    [
+      'the company only',
+      IN_COMPANY_ONLY,
+      w[`${S}.company`],
+      'See what’s missing',
+    ],
+    [
+      'documents only, the uncoded one beside (it fits)',
+      IN_DOCUMENTS_ONLY,
+      'Not ready: 3 of 14 invoices and purchases lack data InvoiceNow needs. 1 other has lines with no GST code.',
+      'See them',
+    ],
+    [
+      'one document only',
+      {
+        ...IN_DOCUMENTS_ONLY,
+        counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 1, uncoded: 0 },
+      },
+      'Not ready: 1 of 14 invoices and purchases lacks data InvoiceNow needs.',
+      'See it',
+    ],
+    [
+      'uncoded only',
+      IN_UNCODED_ONLY,
+      '1 invoice or purchase has lines with no GST code, so whether it’s in InvoiceNow’s scope isn’t known yet.',
+      'See the lines',
+    ],
+    [
+      'ready, with what Pacioli doesn’t do yet (Issue 120 in1c)',
+      IN_READY,
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      '',
+    ],
+    [
+      'nothing in scope',
+      IN_NONE,
+      'No posted invoices or purchases in this period are in InvoiceNow’s scope.',
+      '',
+    ],
+  ];
+  t.equal(
+    cases[0][2],
+    'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs.',
+    'the company and documents: n counts the documents with lacks of their own, not those waiting only on the company'
+  );
+  for (const [label, data, line, link] of cases) {
+    const p = await sheet(data, {
+      ret: data === IN_UNCODED_ONLY ? GST_F5_QUARTER : GST_F5_CLAIMABLE,
+    });
+    const status = p.one('gst-f5-invoice-now-status');
+    t.deepEqual(
+      [flat(status), p.text('gst-f5-to-invoice-now')],
+      [link ? `${line} ${link}` : line, link],
+      `${label}: “${line}”${link ? `, “${link}”` : ', no link'}`
+    );
+    const note = p.one('gst-f5-invoice-now')!;
+    t.ok(
+      allNodes(note).includes(status!) &&
+        classes(status).includes('mt-2') &&
+        classes(status).includes('block') &&
+        classes(status).includes('text-text-muted') &&
+        note.props['data-level'] === 'note' &&
+        !allNodes(note).some(
+          (n) =>
+            n.props.role !== undefined || n.props['aria-live'] !== undefined
+        ),
+      `${label}: a second paragraph of the note, muted, not announced (no role, no live region)`
+    );
+    t.equal(onPaper(note), '', `${label}: not on paper`);
+    p.unmount();
+  }
+  // The uncoded count beside a long line: not in it (the section says it).
+  const long = await sheet(IN_NOT_READY);
+  t.notOk(
+    /GST code/.test(long.text('gst-f5-invoice-now-status')),
+    'the company and documents: the uncoded sentence would pass 3 lines, so the section carries it'
+  );
+  t.ok(long.one('invoice-now-uncoded'), '…and the section says it');
+  long.unmount();
+  const g = await import('../src/lib/gstF5');
+  t.deepEqual(
+    [
+      g.fitsInvoiceNowStatus(['x'.repeat(g.INVOICENOW_STATUS_MAX_CHARS)]),
+      g.fitsInvoiceNowStatus(['x'.repeat(g.INVOICENOW_STATUS_MAX_CHARS + 1)]),
+    ],
+    [true, false],
+    `the 3 lines as a length: ${g.INVOICENOW_STATUS_MAX_CHARS} characters with the link`
+  );
+  t.ok(
+    w[`${S}.ready.one`].endsWith(
+      'Pacioli doesn’t build or send the InvoiceNow file yet.'
+    ) &&
+      w[`${S}.ready.other`].endsWith(
+        'Pacioli doesn’t build or send the InvoiceNow file yet.'
+      ),
+    'ready never stands alone: its clause, one or many (Product/UX Q5); Issue 120 in1c: what is still true, Pacioli builds and sends no file'
+  );
+  // Issue 120 in1c: Pacioli records the UEN, the Peppol ID, the UUID and
+  // unit codes now, so no language says it can't record them yet.
+  for (const lang of LANGS3) {
+    const m = words(lang);
+    const said = Object.entries(m)
+      .filter(
+        ([k]) =>
+          k.startsWith(`${S}.ready.`) ||
+          k === 'gstF5.invoiceNowData.lead' ||
+          k.startsWith('gstF5.invoiceNowData.customer.way')
+      )
+      .map(([, v]) => v)
+      .join(' | ');
+    t.notOk(
+      /record everything|can’t yet record|chưa ghi nhận|nie zapisuje jeszcze/.test(
+        said
+      ),
+      `${lang}: the “can’t record yet” clauses are gone`
+    );
+  }
+  t.end();
+});
+
+test('issue 120 InvoiceNow 5: the links: “See what’s missing” and “See them” scroll to “InvoiceNow data” and focus it; “See the lines” to the uncoded lines', async (t) => {
+  for (const data of [IN_NOT_READY, IN_COMPANY_ONLY, IN_DOCUMENTS_ONLY]) {
+    const p = await sheet(data);
+    const h2 = allNodes(p.root).find(
+      (n) => n.tag === 'h2' && n.props.id === 'gst-f5-invoice-now-data'
+    );
+    t.deepEqual(
+      [flat(h2), h2?.props.tabindex],
+      ['InvoiceNow data', '-1'],
+      'the h2 is the focus target (tabindex -1)'
+    );
+    const r = await followed(
+      () => (p.one('gst-f5-to-invoice-now')!.props.onClick as () => unknown)(),
+      'gst-f5-invoice-now-data'
+    );
+    t.deepEqual(
+      r.calls,
+      ['scroll start', 'focus'],
+      `${p.text('gst-f5-to-invoice-now')}: scrolled to and focused`
+    );
+    t.ok(
+      p.before('gst-f5-issues', 'gst-f5-invoice-now-data') ||
+        !p.one('gst-f5-issues'),
+      'the section comes after “To look at”'
+    );
+    p.unmount();
+  }
+  const u = await sheet(IN_UNCODED_ONLY);
+  const r = await followed(
+    () => (u.one('gst-f5-to-invoice-now')!.props.onClick as () => unknown)(),
+    'gst-f5-uncoded'
+  );
+  t.deepEqual(
+    r.calls,
+    ['scroll start', 'focus'],
+    'uncoded only: to the page’s own uncoded lines'
+  );
+  t.equal(u.one('gst-f5-invoice-now-data'), null, 'uncoded only: no section');
+  u.unmount();
+  const n = await sheet(IN_NOT_READY);
+  const c = await followed(
+    () => (n.one('invoice-now-to-uncoded')!.props.onClick as () => unknown)(),
+    'gst-f5-uncoded'
+  );
+  t.deepEqual(
+    c.calls,
+    ['scroll start', 'focus'],
+    'the section’s “See the lines”: to the uncoded lines too'
+  );
+  n.unmount();
+  const noLines = await sheet(IN_UNCODED_ONLY, { ret: GST_F5_CLAIMABLE });
+  t.deepEqual(
+    [
+      noLines.one('gst-f5-to-invoice-now'),
+      noLines.text('gst-f5-invoice-now-status').length > 0,
+    ],
+    [null, true],
+    'a page listing no uncoded lines: the line, with no link to nowhere'
+  );
+  noLines.unmount();
+  t.end();
+});
+
+test('issue 120 InvoiceNow 6: the section: only when not ready, after “To look at”; the company, the three groups and their rows, the closing lines (owner, en)', async (t) => {
+  for (const data of [IN_UNCODED_ONLY, IN_READY, IN_NONE]) {
+    const p = await sheet(data);
+    t.equal(
+      p.one('gst-f5-invoice-now-data'),
+      null,
+      'not shown when not “not ready”'
+    );
+    p.unmount();
+  }
+  const p = await sheet(IN_NOT_READY);
+  const w = en();
+  t.ok(
+    p.before('gst-f5-issues', 'gst-f5-invoice-now-data'),
+    'after “To look at”'
+  );
+  t.equal(
+    p.text('invoice-now-lead'),
+    w['gstF5.invoiceNowData.lead'],
+    'the lead'
+  );
+  t.equal(
+    w['gstF5.invoiceNowData.lead'],
+    'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
+    'its words'
+  );
+  const company = p.one('invoice-now-company')!;
+  t.deepEqual(
+    [
+      flat(allNodes(company).find((n) => n.tag === 'h3')),
+      allNodes(company).some((n) => n.tag === 'ul'),
+      p.byTest('invoice-now-company-lack').map(flat),
+      p.one('invoice-now-settings')?.props.href,
+      p.text('invoice-now-waiting'),
+    ],
+    [
+      'Your company',
+      true,
+      [
+        'Your company has no UEN. Add it in Settings',
+        'Your company’s address has no postal code. Ask your agent to add it.',
+      ],
+      '/settings?focus=gst-number',
+      '8 invoices and purchases wait only on these.',
+    ],
+    'your company: each lack and its way out (the UEN in the Settings GST card, the address through the agent), then those waiting only on it'
+  );
+  const correction = group(p, 'correction');
+  t.deepEqual(
+    [correction.title, correction.way],
+    [
+      'Need a correction (3)',
+      'Posted without it, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    ],
+    'need a correction: its count, the owner’s way out'
+  );
+  t.deepEqual(
+    correction.rows,
+    [
+      {
+        name: 'SINV-2026-0036',
+        href: '/doc/SalesInvoice/SINV-2026-0036',
+        date: '2026-03-18',
+        party: 'Tan Bakery (sample)',
+        partyTag: 'span',
+        lacks: [
+          'The customer’s address had no street line when it was posted.',
+          'Line 2 has no item name.',
+        ],
+        note: '',
+      },
+      {
+        name: 'PINV-2026-0019',
+        href: '/doc/PurchaseInvoice/PINV-2026-0019',
+        date: '2026-04-02',
+        party: 'Sample Kopi Supplies LLP',
+        partyTag: 'span',
+        lacks: ['The supplier’s address had no country when it was posted.'],
+        note: '',
+      },
+      {
+        name: 'SINV-2026-0040',
+        href: '/doc/SalesInvoice/SINV-2026-0040',
+        date: '2026-04-15',
+        party: 'Tan Bakery (sample)',
+        partyTag: 'span',
+        lacks: ['Lines 1 and 3 have no GST code.'],
+        note: 'Ask your accountant how to correct this note.',
+      },
+    ],
+    'its rows by date: the name linked to its page, the date, the party not linked, each lack on its line; a mixed sale here, not with the customers; the credit note’s own line'
+  );
+  const customer = group(p, 'customer');
+  t.deepEqual(
+    [
+      customer.title,
+      customer.way,
+      customer.rows.map((r) => [r.name, r.lacks, r.note]),
+    ],
+    [
+      'Check the customer (1)',
+      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+      [
+        [
+          'SINV-2026-0034',
+          ['The customer’s address had no postal code when it was posted.'],
+          '',
+        ],
+      ],
+    ],
+    'check the customer (S2-2): a sale lacking only its customer’s address as posted'
+  );
+  const details = group(p, 'details');
+  t.deepEqual(
+    [details.title, details.way, details.rows.map((r) => [r.name, r.lacks])],
+    [
+      'Need details added (2)',
+      'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.',
+      [
+        ['PINV-2026-0011', ['The supplier has no GST registration number.']],
+        ['PINV-2026-0012', ['The supplier has no GST registration number.']],
+      ],
+    ],
+    'need details added: only suppliers’ GST numbers, so named; not in correction'
+  );
+  t.deepEqual(
+    p.byTest('invoice-now-group').map((n) => n.props['data-group']),
+    ['correction', 'customer', 'details'],
+    'the groups in order'
+  );
+  t.ok(
+    p
+      .byTest('invoice-now-group')
+      .every(
+        (n) =>
+          allNodes(n).some((x) => x.tag === 'h3') &&
+          allNodes(n).some((x) => x.tag === 'ul')
+      ),
+    'each group an h3 with its count and a list (ul)'
+  );
+  t.notOk(
+    p.byTest('invoice-now-document').some((n) => flat(n) === 'PINV-2026-0017'),
+    'the uncoded purchase is not a row'
+  );
+  t.deepEqual(
+    [
+      p.text('invoice-now-uncoded'),
+      p.text('invoice-now-out-of-scope'),
+      p.text('invoice-now-not-checked'),
+      classes(p.one('invoice-now-closing')).includes('text-text-muted'),
+      p.one('invoice-now-not-listed'),
+    ],
+    [
+      '1 invoice or purchase has lines with no GST code, so whether it’s in InvoiceNow’s scope isn’t known yet. See the lines',
+      'Not in InvoiceNow’s scope: 2 (reverse charge 1, exempt purchase 1).',
+      'Not checked: 1 draft, 1 cancelled.',
+      true,
+      null,
+    ],
+    'the closing lines, muted; nothing more to list'
+  );
+  p.unmount();
+
+  // Documents only: the details named generally; no company block.
+  const d = await sheet(IN_DOCUMENTS_ONLY);
+  t.deepEqual(
+    [
+      d.one('invoice-now-company'),
+      group(d, 'details').way,
+      group(d, 'details').rows.map((r) => r.lacks),
+      group(d, 'correction').rows.map((r) => r.lacks),
+      d.text('invoice-now-out-of-scope'),
+      d.one('invoice-now-not-checked'),
+    ],
+    [
+      null,
+      'Ask your agent to add the missing details. These documents pick them up at once.',
+      [
+        ['The supplier has no address.'],
+        ['The supplier has no GST registration number.'],
+      ],
+      [
+        [
+          'It is in another currency with no exchange rate, so its totals in SGD can’t be worked out.',
+        ],
+      ],
+      'Not in InvoiceNow’s scope: 1 (supplier not registered for GST 1).',
+      null,
+    ],
+    'documents only: no company block; the details generally; each part of the closing only when there is one'
+  );
+  d.unmount();
+  // A customer group without a correction group above it: its own way.
+  const alone: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    documents: [IN_NOT_READY.documents[3]],
+  };
+  const a = await sheet(alone);
+  t.equal(
+    group(a, 'customer').way,
+    'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+    'the customer group alone: its own way out (no “as above” with nothing above)'
+  );
+  a.unmount();
+  const reasons = await sheet({
+    ...IN_NONE,
+    companyLacks: [{ code: 'COMPANY_NO_UEN' }],
+    counts: {
+      ...IN_NONE.counts,
+      outOfScope: 9,
+      outOfScopeByReason: [
+        { reason: 'OUT_OF_SCOPE_SUPPLY', documents: 1 },
+        { reason: 'REVERSE_CHARGE', documents: 1 },
+        { reason: 'EXEMPT_PURCHASE', documents: 1 },
+        { reason: 'OUT_OF_SCOPE_PURCHASE', documents: 1 },
+        { reason: 'NON_REGISTERED_SUPPLIER', documents: 1 },
+        { reason: 'BLOCKED_INPUT_TAX', documents: 1 },
+        { reason: 'IMPORT_PERMIT', documents: 2 },
+        { reason: 'SOMETHING_NEW', documents: 1 },
+      ],
+      notCounted: { drafts: 2, cancelled: 0 },
+    },
+  });
+  t.deepEqual(
+    [
+      reasons.text('invoice-now-out-of-scope'),
+      reasons.text('invoice-now-not-checked'),
+    ],
+    [
+      'Not in InvoiceNow’s scope: 9 (out-of-scope supply 1, reverse charge 1, exempt purchase 1, out-of-scope purchase 1, supplier not registered for GST 1, blocked input tax 1, import permit 2, other 1).',
+      'Not checked: 2 drafts.',
+    ],
+    'every reason in words, a new one as “other”, never its code; the drafts alone'
+  );
+  reasons.unmount();
+  t.end();
+});
+
+test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s words, no Settings link', async (t) => {
+  const v = await sheet(IN_NOT_READY, { role: 'viewer' });
+  t.deepEqual(
+    [
+      v.byTest('invoice-now-company-lack').map(flat),
+      v.one('invoice-now-settings'),
+      group(v, 'correction').way,
+      group(v, 'customer').way,
+      group(v, 'details').way,
+      group(v, 'correction').rows.map((r) => r.name),
+      v.text('gst-f5-invoice-now-status'),
+    ],
+    [
+      [
+        'Your company has no UEN. The owner adds it.',
+        'Your company’s address has no postal code. The owner asks the agent to add it.',
+      ],
+      null,
+      'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+      'The owner asks the agent to add each supplier’s GST registration number.',
+      ['SINV-2026-0036', 'PINV-2026-0019', 'SINV-2026-0040'],
+      'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs. See what’s missing',
+    ],
+    'a viewer: the owner adds the UEN (no link), asks the agent for the address; the owner approves; the customer’s corrected as above (not the owner’s “correct each one”); the owner asks the agent for the suppliers’ GST numbers; the rows and the status line the same'
+  );
+  t.notOk(
+    /\byou approve\b|Ask your agent|Your agent|correct each one as above/.test(
+      flat(v.one('gst-f5-invoice-now-data'))
+    ),
+    'no step only the owner takes'
+  );
+  v.unmount();
+  const va = await sheet(
+    { ...IN_DOCUMENTS_ONLY, documents: [IN_NOT_READY.documents[3]] },
+    { role: 'viewer' }
+  );
+  t.equal(
+    group(va, 'customer').way,
+    'If the customer is a business, the agent can correct each one with a credit note and a new invoice, which the owner approves. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
+    'a viewer, the customer group alone: which the owner approves'
+  );
+  va.unmount();
+  // vi and pl: the viewer's own words under a correction group (S4-1).
+  for (const lang of ['vi', 'pl'] as const) {
+    const w = words(lang);
+    // One at a time: the session is shared, and a sheet follows it.
+    const o = await sheet(IN_NOT_READY, { lang });
+    const ownerWay = group(o, 'customer').way;
+    o.unmount();
+    const vw = await sheet(IN_NOT_READY, { lang, role: 'viewer' });
+    const viewerWay = group(vw, 'customer').way;
+    vw.unmount();
+    t.deepEqual(
+      [ownerWay, viewerWay],
+      [
+        w['gstF5.invoiceNowData.customer.way'],
+        w['gstF5.invoiceNowData.customer.wayViewer'],
+      ],
+      `${lang}: the owner corrects as above; a viewer reads its own words`
+    );
+    t.notEqual(
+      w['gstF5.invoiceNowData.customer.way'],
+      w['gstF5.invoiceNowData.customer.wayViewer'],
+      `${lang}: and they differ`
+    );
+  }
+  t.end();
+});
+
+test('issue 120 InvoiceNow 8: ten rows, then “Show all” (aria-expanded, the same button: focus stays); the “more aren’t listed” line', async (t) => {
+  const p = await sheet(IN_MANY);
+  const details = () => group(p, 'details');
+  const button = () => of(details().block, 'invoice-now-show-all')[0] ?? null;
+  const ul = allNodes(details().block!).find((n) => n.tag === 'ul');
+  const before = button();
+  t.deepEqual(
+    [
+      details().title,
+      details().rows.length,
+      flat(before),
+      before?.props['aria-expanded'],
+      before?.props['aria-controls'],
+      ul?.props.id,
+    ],
+    [
+      'Need details added (183)',
+      10,
+      'Show all 183',
+      false,
+      'gst-f5-invoice-now-details',
+      'gst-f5-invoice-now-details',
+    ],
+    'ten of 183, then “Show all 183”, controlling its list'
+  );
+  await (before!.props.onClick as () => unknown)();
+  await settle();
+  t.deepEqual(
+    [
+      details().rows.length,
+      flat(button()),
+      button()?.props['aria-expanded'],
+      button() === before,
+    ],
+    [183, 'Show the first 10 only', true, true],
+    'all 183 shown; the same button, expanded (focus stays on it)'
+  );
+  await (button()!.props.onClick as () => unknown)();
+  await settle();
+  t.deepEqual(
+    [details().rows.length, button()?.props['aria-expanded']],
+    [10, false],
+    'and back to ten'
+  );
+  t.deepEqual(
+    [
+      group(p, 'correction').rows.length,
+      flat(of(group(p, 'correction').block, 'invoice-now-show-all')[0]),
+      group(p, 'customer').rows.length,
+      of(group(p, 'customer').block, 'invoice-now-show-all').length,
+    ],
+    [10, 'Show all 14', 1, 0],
+    'each group its own: 10 of 14 with its button; one customer’s 3 sales, one row, with none'
+  );
+  t.equal(
+    p.text('invoice-now-not-listed'),
+    '30 more aren’t listed here. Your agent can list them.',
+    'more to list than the view listed: the line'
+  );
+  p.unmount();
+  const one = await sheet({ ...IN_MANY, documentsToList: 201 });
+  t.equal(
+    one.text('invoice-now-not-listed'),
+    '1 more isn’t listed here. Your agent can list it.',
+    'one more'
+  );
+  one.unmount();
+
+  // A viewer: "The agent can list them." (S4-2), one or many, in each
+  // language.
+  const viewerLines: string[] = [];
+  for (const lang of LANGS3)
+    for (const toList of [201, 230]) {
+      const v = await sheet(
+        { ...IN_MANY, documentsToList: toList },
+        { role: 'viewer', lang }
+      );
+      viewerLines.push(v.text('invoice-now-not-listed'));
+      v.unmount();
+    }
+  t.deepEqual(
+    viewerLines,
+    [
+      '1 more isn’t listed here. The agent can list it.',
+      '30 more aren’t listed here. The agent can list them.',
+      'Còn 1 chứng từ chưa được liệt kê ở đây. Agent có thể liệt kê.',
+      'Còn 30 chứng từ chưa được liệt kê ở đây. Agent có thể liệt kê.',
+      'Jeszcze 1 dokument nie jest tu wymieniony. Agent może go wymienić.',
+      'Jeszcze 30 dokumentów nie jest tu wymienionych. Agent może je wymienić.',
+    ],
+    'a viewer: the agent can list them, not “your agent”'
+  );
+
+  // The boundary: a group of exactly ten has no button; eleven has one.
+  const purchases = (k: number) =>
+    Array.from({ length: k }, (_, i) =>
+      inDoc(
+        'PurchaseInvoice',
+        `PINV-2026-${String(300 + i).padStart(4, '0')}`,
+        '2026-03-02',
+        'Harbour Supplies (sample)',
+        [inLack('SUPPLIER_NO_GST_NUMBER')]
+      )
+    );
+  const sized: [number, number, string | null][] = [];
+  for (const k of [10, 11]) {
+    const b = await sheet({
+      ...IN_DOCUMENTS_ONLY,
+      counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: k, uncoded: 0 },
+      documents: purchases(k),
+      documentsListed: k,
+      documentsToList: k,
+    });
+    const show = of(group(b, 'details').block, 'invoice-now-show-all')[0];
+    sized.push([k, group(b, 'details').rows.length, show ? flat(show) : null]);
+    b.unmount();
+  }
+  t.deepEqual(
+    sized,
+    [
+      [10, 10, null],
+      [11, 10, 'Show all 11'],
+    ],
+    'ten rows: all shown, no button; eleven: ten shown, then “Show all 11”'
+  );
+  t.end();
+});
+
+test('issue 120 InvoiceNow 9: the check’s English never shows; nothing printed; not counted in “To look at”; not in the CSV', async (t) => {
+  const SHOULD_NOT = 'SHOULD NOT SHOW';
+  const withText: GstF5InvoiceNow = {
+    ...IN_NOT_READY,
+    companyLacks: IN_NOT_READY.companyLacks.map((l) => ({
+      ...l,
+      text: SHOULD_NOT,
+    })) as Any,
+    documents: IN_NOT_READY.documents.map((d) => ({
+      ...d,
+      lacks: d.lacks.map((l) => ({ ...l, text: SHOULD_NOT })),
+    })) as Any,
+  };
+  for (const role of ['owner', 'viewer'] as const)
+    for (const lang of LANGS3) {
+      const p = await sheet(withText, { role, lang });
+      t.notOk(
+        flat(p.root).includes(SHOULD_NOT),
+        `${role}, ${lang}: a lack’s text never renders`
+      );
+      p.unmount();
+    }
+  t.notOk(
+    /\.text\b/.test(
+      fs.readFileSync(SECTION, 'utf8').replace(/inLine\.text/g, '')
+    ),
+    'the section reads no lack’s text'
+  );
+
+  const p = await sheet(IN_NOT_READY);
+  const section = p.one('gst-f5-invoice-now-data')!;
+  t.deepEqual(
+    [
+      classes(section).includes('gst-f5-no-print'),
+      onPaper(section),
+      onPaper(p.one('gst-f5-invoice-now')),
+    ],
+    [true, '', ''],
+    'the section and the status line: not on paper (the sheet’s gst-f5-no-print)'
+  );
+  t.ok(
+    /body\.gst-f5-printing \.gst-f5-sheet \.gst-f5-no-print \{\s*display: none;/.test(
+      fs.readFileSync(SHEET, 'utf8')
+    ),
+    'the print sheet hides what is marked'
+  );
+  t.equal(
+    p.text('gst-f5-issues-warning'),
+    '2 things to look at before you file See them',
+    '“To look at” counts as without it'
+  );
+  p.unmount();
+  const without = await sheet(null);
+  t.equal(
+    without.text('gst-f5-issues-warning'),
+    '2 things to look at before you file See them',
+    '(the same without invoiceNow)'
+  );
+  without.unmount();
+  const page = fs.readFileSync(PAGE, 'utf8');
+  const csv = page.slice(
+    page.indexOf('function csv('),
+    page.indexOf('/** The browser')
+  );
+  t.ok(
+    csv.includes('gstF5Csv(r,') && !/invoiceNow/i.test(csv),
+    'the CSV is the return’s alone'
+  );
+  t.end();
+});
+
+test('issue 120 InvoiceNow 10: nothing new without invoiceNow (a period before 1 November 2025, a company without a GST number); the page passes it through', async (t) => {
+  for (const [label, ret] of [
+    ['a period ending before 1 November 2025', GST_F5_BEFORE_INVOICENOW],
+    ['the default sample', GST_F5_QUARTER],
+  ] as const) {
+    const p = await sheet(null, { ret });
+    t.deepEqual(
+      [
+        !!p.one('gst-f5-invoice-now'),
+        p.one('gst-f5-invoice-now-status'),
+        p.one('gst-f5-invoice-now-data'),
+      ],
+      [true, null, null],
+      `${label}: the note as today, no status line, no section`
+    );
+    p.unmount();
+  }
+  const u = await sheet(null, { ret: GST_F5_UNREGISTERED });
+  t.deepEqual(
+    [
+      u.one('gst-f5-invoice-now'),
+      u.one('gst-f5-invoice-now-status'),
+      u.one('gst-f5-invoice-now-data'),
+    ],
+    [null, null, null],
+    'not registered: today’s page, nothing new'
+  );
+  u.unmount();
+  for (const [label, answer, shown] of [
+    [
+      'with invoiceNow',
+      { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_NOT_READY },
+      true,
+    ],
+    ['without', { gstF5Return: GST_F5_QUARTER }, false],
+  ] as const) {
+    signedIn('owner');
+    const page = await mountPage(PAGE, {
+      route: '/gst-f5-return?from=2026-02-01&to=2026-04-30',
+      mocks: mocks(() => answer),
+    });
+    await settle(4);
+    t.deepEqual(
+      [
+        !!page.one('gst-f5-invoice-now-status'),
+        !!page.one('gst-f5-invoice-now-data'),
+      ],
+      [shown, shown],
+      `the page, ${label}: ${
+        shown ? 'the status line and the section' : 'neither'
+      }`
+    );
+    page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 InvoiceNow 11: the words in vi and pl, owner and viewer; every new key in en, vi and pl', async (t) => {
+  const keys = Object.keys(en()).filter(
+    (k) =>
+      k.startsWith('gstF5.invoiceNowData.') ||
+      k.startsWith('gstF5.invoiceNow.status.')
+  );
+  // A plural family: en has its .one.
+  const family = (k: string) => {
+    const fam = k.replace(/\.(zero|one|two|few|many|other)$/, '');
+    return fam !== k && `${fam}.one` in en() ? fam : k;
+  };
+  const ph = (s: string) =>
+    [...s.matchAll(/\{(\w+)\}/g)]
+      .map((m) => m[1])
+      .sort()
+      .join(',');
+  const problems: string[] = [];
+  for (const lang of ['vi', 'pl'] as const) {
+    const w = words(lang);
+    const forms = new Intl.PluralRules(lang).resolvedOptions()
+      .pluralCategories as string[];
+    for (const k of keys) {
+      const fam = family(k);
+      if (fam !== k) {
+        for (const f of forms)
+          if (!(`${fam}.${f}` in w)) problems.push(`${lang} ${fam}.${f}`);
+          else if (ph(w[`${fam}.${f}`]) !== ph(en()[`${fam}.other`]))
+            problems.push(`${lang} placeholders ${fam}.${f}`);
+      } else if (!(k in w)) problems.push(`${lang} ${k}`);
+      else if (ph(w[k]) !== ph(en()[k]))
+        problems.push(`${lang} placeholders ${k}`);
+    }
+  }
+  t.deepEqual(
+    problems,
+    [],
+    `${keys.length} new English keys: each in vi and pl, its plural forms, the same placeholders`
+  );
+  t.notOk(
+    keys.some((k) =>
+      /#\d/.test(en()[k] + (words('vi')[k] ?? '') + (words('pl')[k] ?? ''))
+    ) ||
+      [SHEET, SECTION, LIB].some((f) => /#\d/.test(fs.readFileSync(f, 'utf8'))),
+    'no “#” before a number in the words or the sources (the theme check reads it as a colour)'
+  );
+  t.notOk(
+    keys.some((k) =>
+      /\b(check_invoicenow|set_party|set_company|tool|[A-Z]+_[A-Z_]+)\b/.test(
+        en()[k]
+      )
+    ),
+    'no tool, no code in the words'
+  );
+
+  const vi = await sheet(IN_NOT_READY, { lang: 'vi' });
+  t.deepEqual(
+    [
+      vi.text('gst-f5-invoice-now-status'),
+      group(vi, 'correction').title,
+      group(vi, 'details').way,
+      vi.byTest('invoice-now-company-lack').map(flat)[0],
+    ],
+    [
+      'Chưa sẵn sàng: thông tin công ty bạn và 6 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần. Xem còn thiếu gì',
+      'Cần điều chỉnh (3)',
+      'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ được cập nhật ngay.',
+      'Công ty của bạn chưa có UEN. Thêm trong Cài đặt',
+    ],
+    'vi, owner'
+  );
+  vi.unmount();
+  const pl = await sheet(IN_NOT_READY, { lang: 'pl', role: 'viewer' });
+  t.deepEqual(
+    [
+      pl.text('gst-f5-invoice-now-status'),
+      group(pl, 'customer').title,
+      group(pl, 'details').way,
+      pl.byTest('invoice-now-company-lack').map(flat)[0],
+      pl.text('invoice-now-not-checked'),
+    ],
+    [
+      'Niegotowe: w danych Twojej firmy oraz w 6 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow. Zobacz, czego brakuje',
+      'Sprawdź klienta (1)',
+      'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
+      'Twoja firma nie ma numeru UEN. Uzupełnia to właściciel.',
+      'Niesprawdzone: 1 szkic, 1 anulowana.',
+    ],
+    'pl, a viewer'
+  );
+  pl.unmount();
+  t.end();
+});
+
+test('issue 120 InvoiceNow 13: a viewer reads who acts: the owner adds the UEN, asks the agent for the address and the details (en, vi, pl); the groups 24 px apart, the rows 12 px', async (t) => {
+  // The company: no UEN, an address with no country; the details: a
+  // supplier with no address (general) and one with no GST number.
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    companyLacks: [{ code: 'COMPANY_NO_UEN' }, { code: 'COMPANY_NO_COUNTRY' }],
+  };
+  const gstOnly: GstF5InvoiceNow = {
+    ...IN_NOT_READY,
+    documents: IN_NOT_READY.documents.filter(
+      (d) => d.party === 'Harbour Supplies (sample)' && d.scope === 'in'
+    ),
+  };
+  const seen: Record<string, string[]> = {};
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      const p = await sheet(data, { lang, role });
+      const ways = p.byTest('invoice-now-way').map(flat);
+      const details = group(p, 'details').way;
+      p.unmount();
+      const q = await sheet(gstOnly, { lang, role });
+      seen[`${lang} ${role}`] = [...ways, details, group(q, 'details').way];
+      q.unmount();
+    }
+  t.deepEqual(
+    seen,
+    {
+      'en owner': [
+        'Ask your agent to add it.',
+        'Ask your agent to add the missing details. These documents pick them up at once.',
+        'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.',
+      ],
+      'en viewer': [
+        'The owner adds it.',
+        'The owner asks the agent to add it.',
+        'The owner asks the agent to add them.',
+        'The owner asks the agent to add each supplier’s GST registration number.',
+      ],
+      'vi owner': [
+        'Hãy nhờ agent thêm vào.',
+        'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ được cập nhật ngay.',
+        'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ được cập nhật ngay.',
+      ],
+      'vi viewer': [
+        'Chủ sở hữu thêm thông tin này.',
+        'Chủ sở hữu nhờ agent thêm vào.',
+        'Chủ sở hữu nhờ agent bổ sung các thông tin này.',
+        'Chủ sở hữu nhờ agent thêm số đăng ký GST của từng nhà cung cấp.',
+      ],
+      'pl owner': [
+        'Poproś agenta o uzupełnienie.',
+        'Poproś agenta o uzupełnienie brakujących danych. Te dokumenty od razu je uwzględnią.',
+        'Poproś agenta o dodanie numeru rejestracji GST każdego dostawcy. Te dokumenty od razu go uwzględnią.',
+      ],
+      'pl viewer': [
+        'Uzupełnia to właściciel.',
+        'Właściciel prosi agenta o uzupełnienie.',
+        'Właściciel prosi agenta o ich uzupełnienie.',
+        'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
+      ],
+    },
+    'the owner: the UEN in Settings (its link, not a way line), the rest through the agent; a viewer: the owner adds the UEN, the owner asks the agent for the address and the details (general, or suppliers’ GST numbers)'
+  );
+
+  // Spacing (Product/UX S4-1): the section's children 12 px apart; the
+  // groups in their own block, 24 px apart and 24 px below the block above
+  // (12 px of the section's and its own pt-3); the rows 12 px apart.
+  const p = await sheet(IN_NOT_READY);
+  const section = p.one('gst-f5-invoice-now-data')!;
+  const block = p.one('invoice-now-groups');
+  const groups = p.byTest('invoice-now-group');
+  t.deepEqual(
+    [
+      classes(section).includes('space-y-3'),
+      block?.parent === section,
+      ['space-y-6', 'pt-3'].every((c) => classes(block).includes(c)),
+      groups.length,
+      groups.every((g) => g.parent === block),
+      groups.map((g) =>
+        classes(allNodes(g).find((n) => n.tag === 'ul')).includes('space-y-3')
+      ),
+      groups.every((g) => !classes(g).some((c) => /^(m|p)[ytb]?-/.test(c))),
+    ],
+    [true, true, true, 3, true, [true, true, true], true],
+    'the groups in a space-y-6 pt-3 block of their own, a direct child of the section (space-y-3); each group’s rows space-y-3; no margin of their own that the section would override'
+  );
+  p.unmount();
+  const c = await sheet(IN_COMPANY_ONLY);
+  t.equal(
+    c.one('invoice-now-groups'),
+    null,
+    'no group: no empty block (no stray 24 px)'
+  );
+  c.unmount();
+  t.end();
+});
+
+test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps its accountant line; the ready line’s clause in vi and pl; “{n} of {total}” follows the total (S4-4)', async (t) => {
+  // A credit note whose customer had no postal code when it was posted.
+  const note = inDoc(
+    'SalesInvoice',
+    'SINV-2026-0050',
+    '2026-03-20',
+    'Sample Lantern Trading Pte. Ltd.',
+    [inLack('PARTY_NO_POSTAL_CODE', { fixed: true })],
+    { isReturn: true }
+  );
+  const c = await sheet({
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 2, uncoded: 0 },
+    documents: [IN_NOT_READY.documents[3], note],
+    documentsListed: 2,
+    documentsToList: 2,
+  });
+  // Sweep-3a2 (Product/UX S4-3): the same customer's sale and credit note
+  // are one row; the credit note is marked, its accountant line once.
+  const customerRows = of(group(c, 'customer').block, 'invoice-now-row');
+  t.deepEqual(
+    [
+      group(c, 'customer').rows.map((r) => [r.name, r.note]),
+      customerRows.map((r) => of(r, 'invoice-now-document').map(flat)),
+      customerRows.map((r) => flat(of(r, 'invoice-now-type')[0])),
+    ],
+    [
+      [['SINV-2026-0034', 'Ask your accountant how to correct this note.']],
+      [['SINV-2026-0034', 'SINV-2026-0050']],
+      ['(credit note)'],
+    ],
+    'the customer group: one row for the customer’s sale and credit note, the note marked, its accountant line'
+  );
+  c.unmount();
+
+  // The ready line never without "can't record yet", in every language.
+  const ready: string[] = [];
+  for (const lang of LANGS3)
+    for (const total of [1, 14]) {
+      const p = await sheet(
+        {
+          ...IN_READY,
+          counts: { ...IN_READY.counts, inScope: total, ready: total },
+        },
+        { lang, ret: GST_F5_CLAIMABLE }
+      );
+      ready.push(p.text('gst-f5-invoice-now-status'));
+      p.unmount();
+    }
+  t.deepEqual(
+    ready,
+    [
+      'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      '1 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
+      '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
+      '1 faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+      '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+    ],
+    'ready, one or many: the clause in en, vi and pl'
+  );
+
+  // "6 of 14", "1 of 1", "3 of 22": the noun by the total, the verb by n.
+  const said: string[] = [];
+  for (const lang of LANGS3)
+    for (const [base, n, total] of [
+      [IN_DOCUMENTS_ONLY, 6, 14],
+      [IN_DOCUMENTS_ONLY, 1, 1],
+      [IN_DOCUMENTS_ONLY, 3, 22],
+      [IN_DOCUMENTS_ONLY, 1, 14],
+      [IN_NOT_READY, 6, 14],
+      [IN_NOT_READY, 1, 1],
+      [IN_NOT_READY, 3, 22],
+    ] as const) {
+      const p = await sheet(
+        {
+          ...base,
+          counts: { ...base.counts, inScope: total, withLacks: n, uncoded: 0 },
+        },
+        { lang, ret: GST_F5_CLAIMABLE }
+      );
+      const line = p.text('gst-f5-invoice-now-status');
+      said.push(
+        line
+          .slice(0, line.length - p.text('gst-f5-to-invoice-now').length)
+          .trim()
+      );
+      p.unmount();
+    }
+  t.deepEqual(
+    said,
+    [
+      'Not ready: 6 of 14 invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: 1 of 1 invoice or purchase lacks data InvoiceNow needs.',
+      'Not ready: 3 of 22 invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: 1 of 14 invoices and purchases lacks data InvoiceNow needs.',
+      'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs.',
+      'Not ready: your company’s details and 1 of 1 invoice or purchase lack data InvoiceNow needs.',
+      'Not ready: your company’s details and 3 of 22 invoices and purchases lack data InvoiceNow needs.',
+      'Chưa sẵn sàng: 6 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: 1 trên 1 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: 3 trên 22 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: 1 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: thông tin công ty bạn và 6 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: thông tin công ty bạn và 1 trên 1 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Chưa sẵn sàng: thông tin công ty bạn và 3 trên 22 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+      'Niegotowe: w 6 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w 1 z 1 faktury sprzedaży lub zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w 3 z 22 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w 1 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w 6 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w 1 z 1 faktury sprzedaży lub zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w 3 z 22 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+    ],
+    'en: “1 of 1 invoice or purchase lacks”, “1 of 14 … lacks”; pl: “z 1 faktury” but “z 14 faktur”, “z 22 faktur”'
+  );
+  t.end();
+});
+
+test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same period goes back to the place, “Show all” still open; a fresh visit or another period starts at the top', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  /** The reader scrolls: the window's y, then its scroll listeners. */
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const Q2 = '/gst-f5-return?from=2026-05-01&to=2026-07-31';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  try {
+    const first = await visit(Q1);
+    try {
+      t.deepEqual(
+        [details(first).rows.length, scrolled],
+        [10, []],
+        'a fresh visit: ten rows, at the top'
+      );
+      await (showAll(first)!.props.onClick as () => unknown)();
+      await settle();
+      t.equal(details(first).rows.length, 183, 'Show all: 183 rows');
+      scrollTo(3322);
+    } finally {
+      // To a document: the place is kept as the page goes.
+      first.unmount();
+    }
+    g.window.history.state = { forward: '/sinv/SINV-1002' };
+    const back = await visit(Q1);
+    try {
+      t.deepEqual(
+        [
+          scrolled.at(-1),
+          details(back).rows.length,
+          showAll(back)?.props['aria-expanded'],
+        ],
+        [[0, 3322], 183, true],
+        'Back to the same period: the place once the view has loaded, the group still open'
+      );
+    } finally {
+      back.unmount();
+    }
+    g.window.history.state = {};
+    scrolled.length = 0;
+    const fresh = await visit(Q1);
+    try {
+      t.deepEqual(
+        [scrolled, details(fresh).rows.length],
+        [[], 10],
+        'a visit that isn’t Back: at the top, the group closed'
+      );
+      await (showAll(fresh)!.props.onClick as () => unknown)();
+      await settle();
+    } finally {
+      fresh.unmount();
+    }
+    g.window.history.state = { forward: '/sinv/SINV-1002' };
+    const other = await visit(Q2);
+    try {
+      t.deepEqual(
+        [scrolled, details(other).rows.length],
+        [[], 10],
+        'Back to another period: at the top, the group closed'
+      );
+    } finally {
+      other.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (the verifier’s S3-4): a period chosen on the page is the one kept; leaving for a document keeps the period shown, not the next route’s; the scroll listener goes with the page', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  /** The reader scrolls: the window's y, then its scroll listeners. */
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const Q2 = '/gst-f5-return?from=2026-05-01&to=2026-07-31';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  const openAll = async (p: Page) => {
+    await (showAll(p)!.props.onClick as () => unknown)();
+    await settle();
+  };
+  const placeOf = (p: Page) => [
+    scrolled.at(-1) ?? null,
+    details(p).rows.length,
+    showAll(p)?.props['aria-expanded'],
+  ];
+  try {
+    // M8: another period chosen on the page (the address changes, as the
+    // period select's replace does), then a document, then Back.
+    const first = await visit(Q1);
+    try {
+      await openAll(first);
+      await first.push(Q2);
+      await settle(4);
+      t.equal(
+        details(first).rows.length,
+        10,
+        'another period chosen on the page: the group closed'
+      );
+      await openAll(first);
+      scrollTo(2100);
+    } finally {
+      first.unmount();
+    }
+    g.window.history.state = { forward: DOC };
+    const back = await visit(Q2);
+    try {
+      t.deepEqual(
+        placeOf(back),
+        [[0, 2100], 183, true],
+        'Back to the period chosen on the page: its place, its group still open'
+      );
+    } finally {
+      back.unmount();
+    }
+    // M9: on the way to a document the address is the document's before the
+    // page goes, so its period isn't the one shown.
+    g.window.history.state = {};
+    scrolled.length = 0;
+    const leaving = await visit(Q1);
+    try {
+      await openAll(leaving);
+      scrollTo(1500);
+      t.equal(gstF5Kept.y, 1500, 'while the page is up, a scroll is kept');
+      await leaving.push(DOC);
+      await settle(4);
+    } finally {
+      leaving.unmount();
+    }
+    // M11: the scroll listener went with the page.
+    t.equal(listeners.size, 0, 'no scroll listener once the page has gone');
+    scrollTo(4444);
+    t.equal(
+      gstF5Kept.y,
+      1500,
+      'a scroll on the next page doesn’t move the kept place'
+    );
+    g.window.history.state = { forward: DOC };
+    const back2 = await visit(Q1);
+    try {
+      t.deepEqual(
+        placeOf(back2),
+        [[0, 1500], 183, true],
+        'Back from the document: the period that was shown, its place, its group still open'
+      );
+    } finally {
+      back2.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 delta (the verifier’s S3-A): a section with no page above it starts closed whatever the page’s kept groups say, and its Show all leaves them alone', async (t) => {
+  // As an earlier spec file could leave them: every group kept open.
+  for (const k of Object.keys(gstF5Kept.open))
+    gstF5Kept.open[k as keyof typeof gstF5Kept.open] = true;
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  try {
+    const p = await sheet(IN_MANY);
+    try {
+      t.deepEqual(
+        [details(p).rows.length, showAll(p)?.props['aria-expanded']],
+        [10, false],
+        'kept open by the page: the section on its own starts closed'
+      );
+    } finally {
+      p.unmount();
+    }
+    const q = await sheet(IN_MANY);
+    try {
+      await (showAll(q)!.props.onClick as () => unknown)();
+      await settle();
+      t.deepEqual(
+        [details(q).rows.length, { ...gstF5Kept.open }],
+        [
+          183,
+          { correction: true, customer: true, details: true, confirm: true },
+        ],
+        'its own Show all opens its own group and leaves the page’s kept ones as they were'
+      );
+    } finally {
+      q.unmount();
+    }
+  } finally {
+    forgetKept(); // tidiness only: no test depends on it
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 delta (the verifier’s S4-D): a page gone before its view has loaded neither scrolls nor listens when the load ends', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  try {
+    signedIn('owner');
+    const first = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => answer),
+    });
+    await settle(4);
+    scrollTo(2500);
+    first.unmount();
+    // Back, and gone again before the view has answered.
+    g.window.history.state = { forward: DOC };
+    let release: () => void = () => undefined;
+    const gate = new Promise((r) => (release = () => r(answer)));
+    signedIn('owner');
+    const slow = await mountPage(PAGE, { route: Q1, mocks: mocks(() => gate) });
+    slow.unmount();
+    release();
+    await settle(4);
+    const keptY = gstF5Kept.y;
+    scrollTo(999);
+    t.deepEqual(
+      [scrolled, listeners.size, gstF5Kept.y === keptY],
+      [[], 0, true],
+      'the load ends after the page has gone: no scroll to the old place, no listener left, the kept place unmoved by the next page'
+    );
+    // A fresh visit, gone before its view has answered.
+    g.window.history.state = {};
+    let release2: () => void = () => undefined;
+    const gate2 = new Promise((r) => (release2 = () => r(answer)));
+    signedIn('owner');
+    const fresh = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => gate2),
+    });
+    fresh.unmount();
+    release2();
+    await settle(4);
+    t.deepEqual(
+      [scrolled, listeners.size],
+      [[], 0],
+      'a fresh visit gone during the load: no listener left either'
+    );
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 delta (the verifier’s S4-E, mutation I): a fresh visit left without scrolling, then Back: the top, not an older visit’s place', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async () => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => answer),
+    });
+    await settle(4);
+    return page;
+  };
+  try {
+    // An earlier visit, scrolled down.
+    const earlier = await visit();
+    scrollTo(2700);
+    earlier.unmount();
+    // A fresh visit (not Back) to the same period, left without a scroll.
+    g.window.scrollY = 0;
+    const fresh = await visit();
+    fresh.unmount();
+    g.window.history.state = { forward: DOC };
+    const back = await visit();
+    try {
+      t.deepEqual(
+        scrolled,
+        [],
+        'Back to the fresh visit: at the top, not the earlier visit’s 2700'
+      );
+    } finally {
+      back.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S4-1): the place kept is the scroll listener’s last, not scrollY re-read as the page goes (the browser may have clamped it to the next page’s layout); a place restored is kept again', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  try {
+    const first = await visit(Q1);
+    try {
+      scrollTo(4100);
+      await first.push(DOC);
+      // The next page's layout, wider: the browser clamps scrollY, with no
+      // scroll event before the page goes.
+      g.window.scrollY = 3948;
+    } finally {
+      first.unmount();
+    }
+    g.window.history.state = { forward: DOC };
+    const back = await visit(Q1);
+    try {
+      t.deepEqual(
+        scrolled.at(-1),
+        [0, 4100],
+        'Back: the listener’s place, 4100, not the clamped 3948'
+      );
+    } finally {
+      // To the document again without scrolling: the restored place stays.
+      back.unmount();
+    }
+    const again = await visit(Q1);
+    try {
+      t.deepEqual(
+        scrolled.slice(-2),
+        [
+          [0, 4100],
+          [0, 4100],
+        ],
+        'Back again, with no scroll in between: the same place'
+      );
+    } finally {
+      again.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 (Product/UX S4-3): “Check the customer”, one row per customer: its sales linked inline by date, a credit note marked, the reason once; the title still counts the documents; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted(), {
+        isReturn: true,
+      }),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const seen: Any[] = [];
+  const lines: string[] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    const c = group(p, 'customer');
+    const rows = of(c.block, 'invoice-now-row');
+    seen.push([
+      c.title,
+      rows.map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map((d) => d.props.href),
+        flat(of(r, 'invoice-now-type')[0]),
+        of(r, 'invoice-now-lack').map(flat),
+        flat(of(r, 'invoice-now-note')[0]),
+      ]),
+    ]);
+    lines.push(flat(allNodes(rows[0]).find((n) => n.tag === 'p')));
+    p.unmount();
+  }
+  const doc = (n: string) => `/doc/SalesInvoice/${n}`;
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      const note = w['docType.SalesInvoice.return'];
+      return [
+        fill(w['gstF5.invoiceNowData.customer.title'], { count: 4 }),
+        [
+          [
+            `${A}:`,
+            [doc('SINV-1002'), doc('SINV-1006'), doc('SINV-1014')],
+            `(${note.charAt(0).toLowerCase()}${note.slice(1)})`,
+            [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
+            w['gstF5.invoiceNowData.correction.note'],
+          ],
+          [
+            `${B}:`,
+            [doc('SINV-1004')],
+            '',
+            [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
+            '',
+          ],
+        ],
+      ];
+    }),
+    'two customers, three sales and one: two rows, four links, each its own document; the credit note marked; the reason once; the title counts the four documents'
+  );
+  t.deepEqual(
+    lines,
+    [
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (credit note)',
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (chứng từ hàng bán trả lại)',
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (faktura korygująca sprzedaży)',
+    ],
+    'the row as read, in en, vi and pl'
+  );
+  const many = await sheet(IN_MANY);
+  t.deepEqual(
+    [
+      group(many, 'customer').title,
+      group(many, 'customer').rows.length,
+      of(group(many, 'customer').block, 'invoice-now-document').length,
+      of(group(many, 'customer').block, 'invoice-now-show-all').length,
+    ],
+    ['Check the customer (3)', 1, 3, 0],
+    'one customer’s three sales: one row, three links'
+  );
+  many.unmount();
+  // "Show all" counts customer rows: twelve sales from eleven customers,
+  // then eleven sales from two.
+  const sales = (n: number, customers: number): GstF5InvoiceNow => ({
+    ...data,
+    counts: { ...data.counts, withLacks: n },
+    documents: Array.from({ length: n }, (_, i) =>
+      inDoc(
+        'SalesInvoice',
+        `SINV-${2000 + i}`,
+        `2026-02-${String(1 + i).padStart(2, '0')}`,
+        `Sample Retail Buyer ${100 + (i % customers)}`,
+        posted()
+      )
+    ),
+    documentsListed: n,
+    documentsToList: n,
+  });
+  const eleven = await sheet(sales(12, 11));
+  const button = () =>
+    of(group(eleven, 'customer').block, 'invoice-now-show-all')[0] ?? null;
+  const before = [
+    group(eleven, 'customer').title,
+    group(eleven, 'customer').rows.length,
+    flat(button()),
+  ];
+  await (button()!.props.onClick as () => unknown)();
+  await settle();
+  t.deepEqual(
+    [...before, group(eleven, 'customer').rows.length],
+    ['Check the customer (12)', 10, 'Show all 11 customers', 11],
+    'eleven customers: ten rows, “Show all 11 customers”, then all eleven'
+  );
+  eleven.unmount();
+  forgetKept();
+  const two = await sheet(sales(11, 2));
+  t.deepEqual(
+    [
+      group(two, 'customer').rows.length,
+      of(group(two, 'customer').block, 'invoice-now-show-all').length,
+    ],
+    [2, 0],
+    'eleven sales from two customers: two rows, no “Show all”'
+  );
+  two.unmount();
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (the verifier’s S4-1): a customer row whose credit note isn’t its last document still has the accountant’s line; a row with none has none', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1003', '2026-02-04', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const p = await sheet(data);
+  try {
+    t.deepEqual(
+      of(group(p, 'customer').block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map(flat),
+        of(r, 'invoice-now-note').map(flat),
+      ]),
+      [
+        [
+          `${A}:`,
+          ['SINV-1002', 'SINV-1003', 'SINV-1006'],
+          [words('en')['gstF5.invoiceNowData.correction.note']],
+        ],
+        [`${B}:`, ['SINV-1004'], []],
+      ],
+      'the credit note second of three: the row has the accountant’s line; the row without one has none'
+    );
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (the lead): a customer row with two credit notes asks the accountant about these notes; a row with one, about this note; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted(), {
+        isReturn: true,
+      }),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const seen: string[][][] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      seen.push(
+        of(group(p, 'customer').block, 'invoice-now-row').map((r) =>
+          of(r, 'invoice-now-note').map(flat)
+        )
+      );
+    } finally {
+      p.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => [
+      [words(lang)['gstF5.invoiceNowData.customer.notes']],
+      [words(lang)['gstF5.invoiceNowData.correction.note']],
+    ]),
+    'two credit notes on a row: these notes; one: this note'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => words(lang)['gstF5.invoiceNowData.customer.notes']),
+    [
+      'Ask your accountant how to correct these notes.',
+      'Hãy hỏi kế toán cách điều chỉnh các chứng từ này.',
+      'Zapytaj księgowego, jak skorygować te dokumenty korygujące.',
+    ],
+    'the words as given'
+  );
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each document and its mark are one unbreakable piece, the comma outside, so a line breaks only after a comma; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 3, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted()),
+    ],
+    documentsListed: 3,
+    documentsToList: 3,
+  };
+  const seen: Any[] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      const row = of(group(p, 'customer').block, 'invoice-now-row')[0];
+      const items = of(row, 'invoice-now-item');
+      seen.push([
+        items.map((n) => [
+          n.tag,
+          classes(n).includes('whitespace-nowrap'),
+          of(n, 'invoice-now-document').map(flat),
+          of(n, 'invoice-now-type').length,
+          flat(n),
+        ]),
+        flat(items[0]?.parent),
+      ]);
+    } finally {
+      p.unmount();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang)['docType.SalesInvoice.return'];
+      const mark = `SINV-1006 (${
+        w.charAt(0).toLocaleLowerCase(lang) + w.slice(1)
+      })`;
+      return [
+        [
+          ['span', true, ['SINV-1002'], 0, 'SINV-1002'],
+          ['span', true, ['SINV-1006'], 1, mark],
+          ['span', true, ['SINV-1014'], 0, 'SINV-1014'],
+        ],
+        `${A}: SINV-1002, ${mark}, SINV-1014`,
+      ];
+    }),
+    'each document in a nowrap span with its mark, no comma inside; the commas between the spans'
+  );
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-2): “Check the customer”’s button names its customers, both ways; its title still counts the documents; another group’s button as before; en, vi and pl', async (t) => {
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  // Twelve sales from eleven customers, and eleven purchases to correct.
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 23, uncoded: 0 },
+    documents: [
+      ...Array.from({ length: 12 }, (_, i) =>
+        inDoc(
+          'SalesInvoice',
+          `SINV-${2000 + i}`,
+          `2026-02-${String(1 + i).padStart(2, '0')}`,
+          `Sample Retail Buyer ${100 + (i % 11)}`,
+          posted()
+        )
+      ),
+      ...Array.from({ length: 11 }, (_, i) =>
+        inDoc(
+          'PurchaseInvoice',
+          `PINV-${3000 + i}`,
+          '2026-03-02',
+          'Harbour Supplies (sample)',
+          [inLack('SUPPLIER_NO_GST_NUMBER')]
+        )
+      ),
+    ],
+    documentsListed: 23,
+    documentsToList: 23,
+  };
+  const seen: Any[] = [];
+  forgetKept();
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      const button = (g: string) =>
+        of(group(p, g).block, 'invoice-now-show-all')[0] ?? null;
+      const shut = [
+        group(p, 'customer').title,
+        flat(button('customer')),
+        flat(button('details')),
+      ];
+      await (button('customer')!.props.onClick as () => unknown)();
+      await (button('details')!.props.onClick as () => unknown)();
+      await settle();
+      seen.push([
+        ...shut,
+        flat(button('customer')),
+        flat(button('details')),
+        group(p, 'customer').rows.length,
+      ]);
+    } finally {
+      p.unmount();
+      forgetKept();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      const D = 'gstF5.invoiceNowData';
+      return [
+        fill(w[`${D}.customer.title`], { count: 12 }),
+        fill(w[`${D}.customer.showAll`], { count: 11 }),
+        fill(w[`${D}.showAll`], { count: 11 }),
+        fill(w[`${D}.customer.showFirst`], { count: 10 }),
+        fill(w[`${D}.showFirst`], { count: 10 }),
+        11,
+      ];
+    }),
+    'the customer group’s button: all eleven customers, then the first ten customers; the other group’s as before'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => [
+      words(lang)['gstF5.invoiceNowData.customer.showAll'],
+      words(lang)['gstF5.invoiceNowData.customer.showFirst'],
+    ]),
+    [
+      ['Show all {count} customers', 'Show the first {count} customers only'],
+      ['Hiện tất cả {count} khách hàng', 'Chỉ hiện {count} khách hàng đầu'],
+      [
+        'Pokaż wszystkich klientów ({count})',
+        'Pokaż tylko pierwszych {count} klientów',
+      ],
+    ],
+    'the words as given'
+  );
+  t.end();
+});
+
+test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group and words in en, vi and pl; the owner confirms an older document’s UEN, a viewer reads that the owner does', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const sale = (lacks: Any[], more: Partial<GstF5InvoiceNowDocument> = {}) =>
+    inDoc('SalesInvoice', 'S', '2026-03-01', 'Sample Customer', lacks, more);
+  const purchase = (lacks: Any[]) =>
+    inDoc('PurchaseInvoice', 'P', '2026-03-01', 'Sample Supplier', lacks);
+  const fixed = (code: string) => inLack(code, { fixed: true });
+  const confirm = () => inLack('PARTY_LEGAL_ID_NOT_CONFIRMED');
+  const unit = () => inLack('LINE_NO_UNIT_CODE', { lines: [2] });
+  t.deepEqual(
+    [
+      sale([fixed('PARTY_NO_LEGAL_ID')]),
+      sale([fixed('PARTY_NO_LEGAL_ID'), fixed('PARTY_NO_POSTAL_CODE')]),
+      sale([fixed('PARTY_NO_LEGAL_ID')], { isReturn: true }),
+      sale([
+        fixed('PARTY_NO_LEGAL_ID'),
+        inLack('LINE_NO_GST_CODE', { lines: [1] }),
+      ]),
+      purchase([fixed('PARTY_NO_LEGAL_ID')]),
+      sale([confirm()]),
+      purchase([confirm()]),
+      sale([confirm(), fixed('PARTY_NO_ADDRESS')]),
+      sale([confirm(), inLack('LINE_NO_ITEM_NAME', { lines: [1] })]),
+      purchase([unit()]),
+      sale([unit(), inLack('SUPPLIER_NO_GST_NUMBER')]),
+      sale([fixed('DOCUMENT_NO_UUID')]),
+      purchase([fixed('DOCUMENT_NO_UUID'), unit()]),
+    ].map((d) => g.invoiceNowGroup(d)),
+    [
+      'customer',
+      'customer',
+      'customer',
+      'correction',
+      'correction',
+      'confirm',
+      'confirm',
+      'customer',
+      'correction',
+      'details',
+      'details',
+      'correction',
+      'correction',
+    ],
+    'posted without a UEN: a sale with the customers to check (alone or with its posted address), with anything else to correct, and a purchase to correct; an older document’s UEN alone: to confirm (Product/UX’s as-built S3-1); a unit code: details; no UUID: to correct'
+  );
+
+  // The words, as the section says them, owner, en.
+  const p = await sheet(IN_STORED);
+  t.deepEqual(
+    p.byTest('invoice-now-company-lack').map(flat),
+    [
+      'Your company has no Peppol ID. It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. Ask your agent to add it.',
+    ],
+    'Your company: no Peppol ID, what it is, the agent adds it'
+  );
+  const rows = (gr: string) => group(p, gr).rows.map((r) => [r.name, r.lacks]);
+  t.deepEqual(
+    [
+      rows('correction'),
+      group(p, 'customer').block ? true : false,
+      rows('details'),
+      p.byTest('invoice-now-group').map((b) => b.props['data-group']),
+    ],
+    [
+      [
+        ['PINV-2026-0412', ['The supplier had no UEN when it was posted.']],
+        [
+          'SINV-2026-0413',
+          [
+            'It has no document UUID, which every posted invoice should have. Report this as a fault in Pacioli.',
+          ],
+        ],
+      ],
+      true,
+      [['PINV-2026-0416', ['Line 2 is in a unit with no UN/ECE unit code.']]],
+      ['correction', 'customer', 'details', 'confirm'],
+    ],
+    'to correct: the supplier’s UEN, the UUID (report it); details: the unit code; the older sale’s UEN in the last group'
+  );
+  const customer = of(group(p, 'customer').block, 'invoice-now-row');
+  t.deepEqual(
+    customer.map((r) => [
+      flat(of(r, 'invoice-now-party')[0]),
+      of(r, 'invoice-now-lack').map(flat),
+      flat(of(r, 'invoice-now-confirm')[0]),
+    ]),
+    [
+      [
+        'Sample Design Studio Pte. Ltd.:',
+        ['The customer had no UEN when it was posted.'],
+        '',
+      ],
+      [
+        'Sample Walk-in Buyer:',
+        [
+          'The customer had no address when it was posted.',
+          'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+        ],
+        'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+      ],
+    ],
+    'check the customer: posted without the UEN; an older sale with the owner’s own line'
+  );
+  const details = of(group(p, 'details').block, 'invoice-now-row');
+  const older = group(p, 'confirm');
+  t.deepEqual(
+    [
+      group(p, 'details').way,
+      details.map((r) => flat(of(r, 'invoice-now-confirm')[0])),
+      of(group(p, 'correction').block, 'invoice-now-confirm').length,
+      older.title,
+      older.way,
+      of(older.block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map(flat),
+        of(r, 'invoice-now-lack').map(flat),
+        of(r, 'invoice-now-confirm').length,
+      ]),
+    ],
+    [
+      'Ask your agent to add the missing details. These documents pick them up at once.',
+      [''],
+      0,
+      'Confirm older UENs (1)',
+      'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+      [
+        [
+          'Sample Older Customer Pte. Ltd.:',
+          ['SINV-2026-0414'],
+          [
+            'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+          ],
+          0,
+        ],
+      ],
+    ],
+    'details: the agent’s line, no owner’s line; none in the group to correct; the older sale alone in Confirm older UENs, by party, the owner’s line once for the group'
+  );
+  p.unmount();
+
+  // The verifier's S2-1: an older document with something else to correct
+  // is in "Need a correction", where its row never gets the owner's line
+  // (the new invoice carries the UEN), owner or viewer; the owner's lines
+  // in the other groups stay.
+  const olderToCorrect = inDoc(
+    'SalesInvoice',
+    'SINV-2026-0417',
+    '2026-02-18',
+    'Sample Older Retailer Pte. Ltd.',
+    [
+      inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+      inLack('LINE_NO_ITEM_NAME', { lines: [1] }),
+    ]
+  );
+  const withOlderToCorrect: GstF5InvoiceNow = {
+    ...IN_STORED,
+    documents: [...IN_STORED.documents, olderToCorrect],
+    documentsListed: IN_STORED.documents.length + 1,
+    documentsToList: IN_STORED.documents.length + 1,
+  };
+  const L1 = 'gstF5.invoiceNowData.lack';
+  for (const role of ['owner', 'viewer'] as const) {
+    const q = await sheet(withOlderToCorrect, { role });
+    const correction = group(q, 'correction');
+    const row = correction.rows.find((r) => r.name === 'SINV-2026-0417');
+    t.deepEqual(
+      [
+        correction.rows.map((r) => r.name),
+        row?.lacks.length,
+        row?.lacks.includes(en()[`${L1}.partyLegalIdNotConfirmed.customer`]),
+        of(correction.block, 'invoice-now-confirm').length,
+        q.byTest('invoice-now-confirm').length,
+      ],
+      [['PINV-2026-0412', 'SINV-2026-0413', 'SINV-2026-0417'], 2, true, 0, 1],
+      `${role}: an older sale with an item name to correct is in the group to correct, its UEN said, no owner’s line there; the owner’s line on the customer’s row stays`
+    );
+    q.unmount();
+  }
+
+  // Only an older document's UEN: "Confirm older UENs" alone, the owner's
+  // line for the group, none on its rows.
+  const onlyConfirm: GstF5InvoiceNow = {
+    ...IN_STORED,
+    companyLacks: [],
+    documents: IN_STORED.documents.filter((d) => d.name === 'SINV-2026-0414'),
+    documentsListed: 1,
+    documentsToList: 1,
+  };
+  const said: string[][] = [];
+  for (const role of ['owner', 'viewer'] as const)
+    for (const lang of LANGS3) {
+      const q = await sheet(onlyConfirm, { role, lang });
+      said.push([
+        group(q, 'confirm').way,
+        String(q.byTest('invoice-now-confirm').length),
+        q
+          .byTest('invoice-now-group')
+          .map((b) => b.props['data-group'])
+          .join(),
+      ]);
+      q.unmount();
+    }
+  const D = 'gstF5.invoiceNowData.details';
+  const C = 'gstF5.invoiceNowData.confirm';
+  t.deepEqual(
+    said,
+    [
+      [words('en')[`${C}.way`], '0', 'confirm'],
+      [words('vi')[`${C}.way`], '0', 'confirm'],
+      [words('pl')[`${C}.way`], '0', 'confirm'],
+      [words('en')[`${C}.wayViewer`], '0', 'confirm'],
+      [words('vi')[`${C}.wayViewer`], '0', 'confirm'],
+      [words('pl')[`${C}.wayViewer`], '0', 'confirm'],
+    ],
+    'only older documents’ UENs: Confirm older UENs alone, the owner’s line, owner or viewer, in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      words('en')[`${C}.way`],
+      words('en')[`${C}.wayViewer`],
+      words('en')[`${D}.confirmViewer`],
+    ],
+    [
+      'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+      'The owner confirms each UEN from the original invoice.',
+      'The owner confirms it from the original invoice.',
+    ],
+    'the owner confirms it; a viewer reads that the owner does'
+  );
+  t.notOk(
+    LANGS3.some((lang) =>
+      [`${D}.confirm`, `${D}.confirmViewer`, `${C}.way`, `${C}.wayViewer`].some(
+        (k) =>
+          /Ask your agent|asks the agent|Hãy nhờ agent|nhờ agent|Poproś agenta|prosi agenta/.test(
+            words(lang)[k]
+          )
+      )
+    ),
+    'never an agent’s way out for an older document’s UEN, in any language'
+  );
+  // The lead (12-13): until the owner's form lands, the owner's lines say
+  // there's no screen for it yet; a viewer's lines stay as they were.
+  const NO_SCREEN: Record<Lang, string> = {
+    en: 'Pacioli doesn’t have a screen for this yet.',
+    vi: 'Pacioli chưa có màn hình để xác nhận.',
+    pl: 'Pacioli nie ma jeszcze na to ekranu.',
+  } as Record<Lang, string>;
+  t.deepEqual(
+    LANGS3.map((lang) =>
+      [`${D}.confirm`, `${C}.way`, `${D}.confirmViewer`, `${C}.wayViewer`].map(
+        (k) => words(lang)[k].endsWith(` ${NO_SCREEN[lang]}`)
+      )
+    ),
+    LANGS3.map(() => [true, true, false, false]),
+    'the owner’s lines end with no screen yet, in en, vi and pl; a viewer’s don’t'
+  );
+
+  t.ok(
+    LANGS3.every((lang) =>
+      ['peppolWay', 'peppolWayViewer'].every((k) =>
+        words(lang)[`gstF5.invoiceNowData.company.${k}`].includes('0195:SGUEN')
+      )
+    ),
+    'the Peppol ID’s way out keeps 0195:SGUEN as it is, in en, vi and pl'
+  );
+
+  // A viewer and vi and pl, the stored sample: each new code's words.
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      const q = await sheet(IN_STORED, { role, lang });
+      const w = words(lang);
+      const L = 'gstF5.invoiceNowData.lack';
+      const lines = (n: number) =>
+        fill(
+          w[`${L}.lineNoUnitCode.${new Intl.PluralRules(lang).select(n)}`] ??
+            w[`${L}.lineNoUnitCode.other`],
+          { lines: '2' }
+        );
+      t.deepEqual(
+        [
+          q.byTest('invoice-now-company-lack').map(flat),
+          group(q, 'correction').rows.map((r) => r.lacks),
+          group(q, 'details').rows.map((r) => r.lacks),
+          of(group(q, 'confirm').block, 'invoice-now-lack').map(flat),
+          group(q, 'confirm').way,
+          q.byTest('invoice-now-confirm').map(flat),
+        ],
+        [
+          [
+            `${w[`${L}.companyNoPeppolId`]} ${
+              w[
+                `gstF5.invoiceNowData.company.${
+                  role === 'owner' ? 'peppolWay' : 'peppolWayViewer'
+                }`
+              ]
+            }`,
+          ],
+          [[w[`${L}.partyNoLegalId.supplier`]], [w[`${L}.noUuid`]]],
+          [[lines(1)]],
+          [w[`${L}.partyLegalIdNotConfirmed.customer`]],
+          w[`${C}.${role === 'owner' ? 'way' : 'wayViewer'}`],
+          [w[`${D}.${role === 'owner' ? 'confirm' : 'confirmViewer'}`]],
+        ],
+        `${lang}, ${role}: the Peppol ID (${
+          role === 'owner' ? 'the agent adds it' : 'the owner asks the agent'
+        }), the UENs, the UUID, the unit code; the older sale in Confirm older UENs with the group’s line; the owner’s line on the customer’s row`
+      );
+      t.ok(
+        [
+          w[`${L}.partyNoLegalId.customer`],
+          w[`${L}.partyLegalIdNotConfirmed.supplier`],
+        ].every((x) => typeof x === 'string' && x.length > 0),
+        `${lang}: the other side’s words too`
+      );
+      q.unmount();
+    }
+  t.end();
+});
+
+test('issue 120 InvoiceNow: teardown', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
+
+test('issue 120 in1c (Product/UX’s as-built S3-1): Confirm older UENs, the last group: a document whose only lack is the owner’s confirmation, one row per party and side, the owner’s line once; each document in one group', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const confirm = () => inLack('PARTY_LEGAL_ID_NOT_CONFIRMED');
+  const doc = (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    name: string,
+    lacks: GstF5InvoiceNowLack[]
+  ) => inDoc(schemaName, name, '2026-01-10', 'Sample Party', lacks);
+  // The rule (lib/gstF5): only a document whose every lack is the owner's
+  // confirmation moves; one that also needs the agent's details stays.
+  t.deepEqual(
+    [
+      doc('SalesInvoice', 'A', [confirm()]),
+      doc('PurchaseInvoice', 'B', [confirm()]),
+      doc('PurchaseInvoice', 'C', [
+        confirm(),
+        inLack('LINE_NO_UNIT_CODE', { lines: [1] }),
+      ]),
+      doc('PurchaseInvoice', 'D', [
+        confirm(),
+        inLack('SUPPLIER_NO_GST_NUMBER'),
+      ]),
+      doc('SalesInvoice', 'E', [confirm(), inLack('PARTY_NO_ADDRESS')]),
+      doc('SalesInvoice', 'F', [
+        confirm(),
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+      ]),
+      doc('SalesInvoice', 'G', [confirm(), inLack('LINE_NO_GST_CODE')]),
+    ].map((d) => g.invoiceNowGroup(d)),
+    [
+      'confirm',
+      'confirm',
+      'details',
+      'details',
+      'details',
+      'customer',
+      'correction',
+    ],
+    'the confirmation alone: Confirm older UENs (a sale or a purchase); with a unit code, a supplier’s GST number or an address read now: details; with its posted address: the customer; with a line to correct: correction'
+  );
+  // Each document in one group: the counts tie.
+  for (const [label, data] of [
+    ['all-confirm', IN_OLDER_CONFIRM],
+    ['mixed', IN_OLDER_MIXED],
+    ['stored', IN_STORED],
+  ] as const) {
+    const gs = g.invoiceNowGroups(data);
+    const all = g.INVOICENOW_GROUPS.flatMap((k) => gs[k].map((d) => d.name));
+    t.deepEqual(
+      [all.length, new Set(all).size, data.counts.withLacks],
+      [data.documents.length, data.documents.length, data.documents.length],
+      `${label}: every document with lacks in exactly one group, as many as withLacks`
+    );
+  }
+
+  // The mixed state, rendered: the agent's row, then the owner's rows.
+  const W = en();
+  const C = 'gstF5.invoiceNowData.confirm';
+  const L = 'gstF5.invoiceNowData.lack';
+  const customerWords = W[`${L}.partyLegalIdNotConfirmed.customer`];
+  const supplierWords = W[`${L}.partyLegalIdNotConfirmed.supplier`];
+  // A row of two or more documents says "these documents" (the lead and
+  // the coordinator, 12-13); a one-document row keeps the document's words.
+  const customersMany = W[`${C}.rowLack.customer.other`];
+  const suppliersMany = W[`${C}.rowLack.supplier.other`];
+  for (const role of ['owner', 'viewer'] as const) {
+    const p = await sheet(IN_OLDER_MIXED, { role });
+    const older = group(p, 'confirm');
+    const rows = of(older.block, 'invoice-now-row');
+    t.deepEqual(
+      [
+        p.byTest('invoice-now-group').map((b) => b.props['data-group']),
+        group(p, 'details').way,
+        group(p, 'details').rows.map((r) => r.name),
+        of(group(p, 'details').block, 'invoice-now-confirm').length,
+        older.title,
+        older.way,
+        rows.map((r) => [
+          flat(of(r, 'invoice-now-party')[0]),
+          of(r, 'invoice-now-document').map(flat),
+          of(r, 'invoice-now-lack').map(flat),
+        ]),
+        of(older.block, 'invoice-now-confirm').length,
+        of(older.block, 'invoice-now-note').length,
+        of(older.block, 'invoice-now-date').length,
+        of(older.block, 'invoice-now-item').every((i) =>
+          classes(i).includes('whitespace-nowrap')
+        ),
+        of(older.block, 'invoice-now-show-all').length,
+      ],
+      [
+        ['details', 'confirm'],
+        role === 'owner'
+          ? 'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.'
+          : 'The owner asks the agent to add each supplier’s GST registration number.',
+        ['PINV-2026-0590'],
+        0,
+        'Confirm older UENs (20)',
+        W[`${C}.${role === 'owner' ? 'way' : 'wayViewer'}`],
+        [
+          [
+            'Sample Harbour Traders Pte. Ltd.:',
+            [0, 1, 2, 3, 4, 5].map((i) => `SINV-2026-050${i}`),
+            [customersMany],
+          ],
+          [
+            'Sample Bayfront Catering LLP:',
+            [0, 1, 2, 3, 4].map((i) => `SINV-2026-051${i}`),
+            [customersMany],
+          ],
+          [
+            'Sample Orchard Florist:',
+            [0, 1, 2].map((i) => `SINV-2026-052${i}`),
+            [customersMany],
+          ],
+          [
+            'Sample Marina Logistics Pte. Ltd.:',
+            [0, 1, 2, 3].map((i) => `PINV-2026-053${i}`),
+            [suppliersMany],
+          ],
+          [
+            'Sample Tampines Printers:',
+            [0, 1].map((i) => `PINV-2026-054${i}`),
+            [suppliersMany],
+          ],
+        ],
+        0,
+        0,
+        0,
+        true,
+        0,
+      ],
+      `${role}: Need details added with the agent’s line and its one row, no owner’s line; then Confirm older UENs (20): the owner’s line once, five rows, one per party, each party’s documents inline, nowrap, its lack once, nothing else on a row`
+    );
+    p.unmount();
+  }
+
+  // One row per party and side: the same name as a customer and a supplier
+  // is two rows, each in its side's words.
+  const both = 'Sample Two-Way Trading Pte. Ltd.';
+  const twoSides: GstF5InvoiceNow = {
+    ...IN_OLDER_CONFIRM,
+    counts: { ...IN_OLDER_CONFIRM.counts, withLacks: 3 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-2026-0601', '2026-01-02', both, [confirm()]),
+      inDoc('PurchaseInvoice', 'PINV-2026-0602', '2026-01-03', both, [
+        confirm(),
+      ]),
+      inDoc('SalesInvoice', 'SINV-2026-0603', '2026-01-04', both, [confirm()]),
+    ],
+    documentsListed: 3,
+    documentsToList: 3,
+  };
+  const two = await sheet(twoSides);
+  t.deepEqual(
+    [
+      group(two, 'confirm').title,
+      of(group(two, 'confirm').block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map(flat),
+        of(r, 'invoice-now-lack').map(flat),
+      ]),
+    ],
+    [
+      'Confirm older UENs (3)',
+      [
+        [`${both}:`, ['SINV-2026-0601', 'SINV-2026-0603'], [customersMany]],
+        [`${both}:`, ['PINV-2026-0602'], [supplierWords]],
+      ],
+    ],
+    'one party on both sides: a customer’s row (its two sales, “these documents”) and a supplier’s row (one, the document’s own words), each in its own words'
+  );
+  two.unmount();
+
+  // The row's line in en, vi and pl: one document, the document's words;
+  // two or more, the count's plural form (pl: 2 and 3 few, 5 and 6 many).
+  const withOne: GstF5InvoiceNow = {
+    ...IN_OLDER_CONFIRM,
+    counts: { ...IN_OLDER_CONFIRM.counts, withLacks: 21 },
+    documents: [
+      ...IN_OLDER_CONFIRM.documents,
+      inDoc('PurchaseInvoice', 'PINV-2026-0599', '2026-01-30', both, [
+        confirm(),
+      ]),
+    ],
+    documentsListed: 21,
+    documentsToList: 21,
+  };
+  const ROW_SIDES: [number, 'customer' | 'supplier'][] = [
+    [6, 'customer'],
+    [5, 'customer'],
+    [3, 'customer'],
+    [4, 'supplier'],
+    [2, 'supplier'],
+    [1, 'supplier'],
+  ];
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    const q = await sheet(withOne, { lang });
+    t.deepEqual(
+      of(group(q, 'confirm').block, 'invoice-now-row').map((r) =>
+        of(r, 'invoice-now-lack').map(flat)
+      ),
+      ROW_SIDES.map(([n, side]) => [
+        n === 1
+          ? w[`${L}.partyLegalIdNotConfirmed.${side}`]
+          : w[`${C}.rowLack.${side}.${new Intl.PluralRules(lang).select(n)}`],
+      ]),
+      `${lang}: rows of 6, 5, 3, 4 and 2 documents in the plural, by the count’s form; a row of one in the document’s own words`
+    );
+    q.unmount();
+  }
+  t.deepEqual(
+    [
+      new Intl.PluralRules('pl').select(3),
+      words('pl')[`${C}.rowLack.customer.few`],
+      words('vi')[`${C}.rowLack.customer.other`],
+      W[`${C}.rowLack.customer.one`],
+    ],
+    [
+      'few',
+      'Brak numeru UEN klienta: te dokumenty zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
+      'Chưa có UEN của khách hàng: các chứng từ này được ghi sổ trước khi Pacioli lưu UEN.',
+      customerWords,
+    ],
+    'pl’s few (three documents) says “te dokumenty”; vi one form, “các chứng từ này”; en’s one is the document’s own words'
+  );
+
+  // "Show all" past ten parties: twelve documents from eleven, named by
+  // their side (the verifier's S4-a): customers, suppliers or both; then
+  // eleven documents from two (no "Show all").
+  const parties = (
+    n: number,
+    count: number,
+    side: 'sales' | 'purchase' | 'mixed' = 'sales'
+  ): GstF5InvoiceNow => ({
+    ...IN_OLDER_CONFIRM,
+    counts: { ...IN_OLDER_CONFIRM.counts, withLacks: n },
+    documents: Array.from({ length: n }, (_, i) =>
+      inDoc(
+        side === 'purchase' || (side === 'mixed' && i % 2)
+          ? 'PurchaseInvoice'
+          : 'SalesInvoice',
+        `DOC-2026-07${String(i).padStart(2, '0')}`,
+        `2026-01-${String(1 + i).padStart(2, '0')}`,
+        `Sample Older Party ${100 + (i % count)}`,
+        [confirm()]
+      )
+    ),
+    documentsListed: n,
+    documentsToList: n,
+  });
+  const shows: string[][] = [];
+  for (const side of ['sales', 'purchase', 'mixed'] as const) {
+    forgetKept();
+    const eleven = await sheet(parties(12, 11, side));
+    const button = () =>
+      of(group(eleven, 'confirm').block, 'invoice-now-show-all')[0] ?? null;
+    const before = [
+      group(eleven, 'confirm').title,
+      String(group(eleven, 'confirm').rows.length),
+      flat(button()),
+    ];
+    await (button()!.props.onClick as () => unknown)();
+    await settle();
+    shows.push([
+      ...before,
+      String(group(eleven, 'confirm').rows.length),
+      flat(button()),
+    ]);
+    eleven.unmount();
+  }
+  t.deepEqual(
+    shows,
+    [
+      [
+        'Confirm older UENs (12)',
+        '10',
+        'Show all 11 customers',
+        '11',
+        'Show the first 10 customers only',
+      ],
+      [
+        'Confirm older UENs (12)',
+        '10',
+        'Show all 11 suppliers',
+        '11',
+        'Show the first 10 suppliers only',
+      ],
+      [
+        'Confirm older UENs (12)',
+        '10',
+        'Show all 12 customers and suppliers',
+        '12',
+        'Show the first 10 customers and suppliers only',
+      ],
+    ],
+    'eleven parties: ten rows, then all; “Show all” names customers, suppliers, or both when the rows are mixed (there one party is on both sides, so twelve rows)'
+  );
+  // The gallery's older-many states (Product/UX's re-check S4-2).
+  const galleryShows: string[][] = [];
+  for (const data of [IN_OLDER_MANY, IN_OLDER_MANY_CUSTOMERS]) {
+    forgetKept();
+    const q = await sheet(data);
+    const older = group(q, 'confirm');
+    galleryShows.push([
+      older.title,
+      String(older.rows.length),
+      flat(of(older.block, 'invoice-now-show-all')[0]),
+      String(of(older.block, 'invoice-now-type').length),
+      String(of(older.block, 'invoice-now-note').length),
+    ]);
+    q.unmount();
+  }
+  t.deepEqual(
+    galleryShows,
+    [
+      [
+        'Confirm older UENs (22)',
+        '10',
+        'Show all 13 customers and suppliers',
+        '1',
+        '0',
+      ],
+      ['Confirm older UENs (19)', '10', 'Show all 11 customers', '1', '0'],
+    ],
+    'the gallery’s older-many: thirteen rows, mixed words; its sales only: eleven customers; the credit note marked, no accountant’s line'
+  );
+  forgetKept();
+  const fewer = await sheet(parties(11, 2));
+  t.deepEqual(
+    [
+      group(fewer, 'confirm').rows.length,
+      of(group(fewer, 'confirm').block, 'invoice-now-show-all').length,
+    ],
+    [2, 0],
+    'eleven documents from two parties: two rows, no “Show all”'
+  );
+  fewer.unmount();
+  forgetKept();
+  t.end();
+});
+
+test('cleanup: signed out; the globals this spec added taken back', (t) =>
+  takeBack(t, before, shared));

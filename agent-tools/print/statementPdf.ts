@@ -1,3 +1,7 @@
+import { legalIdentity } from 'models/baseModels/Invoice/invoiceNow';
+import { legalRegistrationLabel } from './language';
+import { identifierRow } from './identifierRow';
+import { isSingaporeCompany } from 'regional/sg';
 /**
  * A party's statement as a PDF (#45, lead tools-task r12): agent-dev's
  * `partyStatement()` (tools/partyStatement.ts), unchanged, drawn on A4:
@@ -57,6 +61,8 @@ export interface StatementPrintModel {
     address: string[];
     taxId: string | null;
     taxIdLabel?: string;
+    legalRegistrationNumber?: string | null;
+    legalRegistrationLabel?: string;
   };
   side: Side;
   currency: string;
@@ -293,7 +299,9 @@ export async function statementPrintModel(
     );
   return {
     language: receiptLanguage(country, input.language),
-    taxIdLabel: taxIdLabel(country, receiptLanguage(country, input.language)),
+    taxIdLabel: isSingaporeCompany(fyo)
+      ? 'UEN'
+      : taxIdLabel(country, receiptLanguage(country, input.language)),
     company: {
       name: company.companyName ?? '',
       address: company.address?.lines ?? [],
@@ -304,11 +312,24 @@ export async function statementPrintModel(
     party: {
       name: st.party,
       address: party.address?.lines ?? [],
+      ...(isSingaporeCompany(fyo)
+        ? {
+            legalRegistrationNumber: legalIdentity(partyRow).isIndividual
+              ? null
+              : legalIdentity(partyRow).legalRegistrationNumber,
+            legalRegistrationLabel: legalRegistrationLabel(
+              party.address?.country,
+              receiptLanguage(country, input.language)
+            ),
+          }
+        : {}),
       taxId: str(partyRow.gstin) ?? str(partyRow.taxId),
-      taxIdLabel: taxIdLabel(
-        party.address?.country,
-        receiptLanguage(country, input.language)
-      ),
+      taxIdLabel: isSingaporeCompany(fyo)
+        ? 'GST Reg. No.'
+        : taxIdLabel(
+            party.address?.country,
+            receiptLanguage(country, input.language)
+          ),
     },
     side: st.side,
     currency: st.currency,
@@ -504,6 +525,8 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
       address: string[];
       taxId: string | null;
       taxIdLabel?: string;
+      legalRegistrationNumber?: string | null;
+      legalRegistrationLabel?: string;
     },
     x: number,
     width: number
@@ -520,17 +543,19 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
         l.text(part, x);
         l.y -= 10.5;
       }
-    if (p.taxId)
-      for (const part of l.wrap(
-        p.taxIdLabel ?? m.taxIdLabel
-          ? `${p.taxIdLabel ?? m.taxIdLabel}: ${p.taxId}`
-          : fill(t.taxId, { taxId: p.taxId }),
-        8.5,
-        width
+    const identifierRows: [string, string | null | undefined][] = [
+      [p.legalRegistrationLabel ?? 'UEN', p.legalRegistrationNumber],
+      [p.taxIdLabel ?? m.taxIdLabel ?? 'Tax ID', p.taxId],
+    ];
+    for (const [label, value] of identifierRows) {
+      if (!value) continue;
+      for (const part of identifierRow(label, value, width, (text) =>
+        l.width(text, 8.5)
       )) {
         l.text(part, x);
         l.y -= 10.5;
       }
+    }
     const bottom = l.y;
     l.y = top;
     return bottom;
@@ -698,6 +723,14 @@ function statementTexts(m: StatementPrintModel) {
     // 91b/r178: the tax-id labels, so a fallback font must have them too.
     { text: m.taxIdLabel ?? '', field: 'taxIdLabel' },
     { text: m.party.taxIdLabel ?? '', field: 'party.taxIdLabel' },
+    {
+      text: m.party.legalRegistrationNumber ?? '',
+      field: 'party.legalRegistrationNumber',
+    },
+    {
+      text: m.party.legalRegistrationLabel ?? '',
+      field: 'party.legalRegistrationLabel',
+    },
     ...m.lines.flatMap((l, i) => [
       { text: l.document, field: `lines[${i}].document` },
       { text: l.against ?? '', field: `lines[${i}].against` },

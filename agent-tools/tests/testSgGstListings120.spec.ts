@@ -1604,11 +1604,11 @@ test('2026-03, first week: a JPY invoice with an invoice-level discount saved be
   t.deepEqual(
     rows.map((row) => [row[1], row[8], row[inCurrency]]),
     [
+      [sale, 'JPY', '933'],
+      [sale, 'JPY', '933'],
       [sale, 'JPY', '934'],
-      [sale, 'JPY', '933'],
-      [sale, 'JPY', '933'],
     ],
-    '¥2800 over three lines of ¥1000: 933.33 each, the leftover yen to the first line'
+    '¥2800 follows the discounted tax bases, including their rounding residue'
   );
   t.deepEqual(
     [
@@ -1627,8 +1627,8 @@ test('2026-03, first week: a JPY invoice with an invoice-level discount saved be
   );
   t.deepEqual(
     (r.warnings as Any[]).map((x) => [x.code, x.documents]),
-    [['SG_LISTINGS_INVOICE_DISCOUNT', [sale]]],
-    'the discount named; no conversion warning, the discount’s own explains the rows'
+    [],
+    '#133: no false discount warning for the no-tax invoice'
   );
   t.end();
 });
@@ -1783,21 +1783,59 @@ test('2026-03, last week: a sale posted before rounding that doesn’t add up to
 
 test('2027-03, SG9a: SRLVG and SRCA-S on the sales listing, ME on the purchase listing, each with its code; an SRCA-S row’s GST 0.00, as a 0% line’s', async (t) => {
   const lvg = await invoice('sales', CUSTOMER, '2027-03-02', [[100, 'SRLVG']]);
-  const ca = await invoice('sales', CUSTOMER, '2027-03-04', [[1000, 'SRCA-S', 12]]);
+  const ca = await invoice('sales', CUSTOMER, '2027-03-04', [
+    [1000, 'SRCA-S', 12],
+  ]);
   const me = await invoice('purchase', SUPPLIER, '2027-03-09', [[5000, 'ME']]);
   const r = await listings({ period: '2027-03' });
   t.deepEqual(
     body(r.sales.csv, SALES_HEADER),
     [
-      ['2027-03-02', lvg.name!, CUSTOMER, ITEM, '100.00', '9.00', '', 'SRLVG', 'SGD', '', ''],
-      ['2027-03-04', ca.name!, CUSTOMER, ITEM, '12000.00', '0.00', '', 'SRCA-S', 'SGD', '', ''],
+      [
+        '2027-03-02',
+        lvg.name!,
+        CUSTOMER,
+        ITEM,
+        '100.00',
+        '9.00',
+        '',
+        'SRLVG',
+        'SGD',
+        '',
+        '',
+      ],
+      [
+        '2027-03-04',
+        ca.name!,
+        CUSTOMER,
+        ITEM,
+        '12000.00',
+        '0.00',
+        '',
+        'SRCA-S',
+        'SGD',
+        '',
+        '',
+      ],
     ],
     'sales: SRLVG with its 9.00, SRCA-S with GST 0.00'
   );
   t.deepEqual(
     body(r.purchases.csv, PURCHASE_HEADER),
     [
-      ['2027-03-09', me.name!, SUPPLIER, SUPPLIER_GST_NO, ITEM, '5000.00', '0.00', 'ME', 'SGD', '', ''],
+      [
+        '2027-03-09',
+        me.name!,
+        SUPPLIER,
+        SUPPLIER_GST_NO,
+        ITEM,
+        '5000.00',
+        '0.00',
+        'ME',
+        'SGD',
+        '',
+        '',
+      ],
     ],
     'purchases: ME, GST 0.00'
   );
@@ -1897,10 +1935,10 @@ test('2025-02: a USD invoice saved before SG4b with lines that nearly cancel and
   t.deepEqual(
     rows.map((row) => [row[1], row[8], row[inCurrency]]),
     [
-      [usd, 'USD', '99.75'],
-      [usd, 'USD', '-99.25'],
+      [usd, 'USD', '50.00'],
+      [usd, 'USD', '-49.50'],
     ],
-    'USD 100.00 and −99.00, the 0.50 off spread by size: 99.75 and −99.25 (in proportion, 50.00 and −49.50)'
+    '#133: no-tax lines follow the same discounted bases as the F5'
   );
   t.equal(
     asMoney(rows.reduce((a, row) => a + cents(row[inCurrency]), 0)),
@@ -1909,8 +1947,8 @@ test('2025-02: a USD invoice saved before SG4b with lines that nearly cancel and
   );
   t.deepEqual(
     rows.map((row) => row[4]),
-    ['134.66', '-133.99'],
-    'the SGD rows, from 135.00 and −133.65 the same way'
+    ['67.50', '-66.83'],
+    'the SGD rows follow the discounted bases and still tie to the ledger'
   );
   t.deepEqual(
     [sumOf(rows, 4), sumOf(rows, 5)],
@@ -2072,9 +2110,7 @@ test('2025-06: a line with no template and its own discount: less it once, its r
     'Box 1 is the SR rows, 100.00 + 135.00'
   );
   t.notOk(
-    (r.warnings as Any[]).some(
-      (x) => x.code === 'SG_LISTINGS_CONVERSION_CENT'
-    ),
+    (r.warnings as Any[]).some((x) => x.code === 'SG_LISTINGS_CONVERSION_CENT'),
     'no conversion warning'
   );
   t.end();

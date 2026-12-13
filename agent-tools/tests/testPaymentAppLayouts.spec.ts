@@ -15,6 +15,7 @@ import { AgentToolError } from '../errors';
 import { parseCsv } from 'models/bank/csv';
 import {
   parseAppDate,
+  parsePaymentApp,
   parsePaypal,
   zelleCounterparty,
 } from '../imports/paymentApps';
@@ -96,6 +97,25 @@ async function account(
     })
     .sync();
 }
+
+test('payment app amounts keep spaces until grouping is checked', (t) => {
+  for (const [layout, content, line] of [
+    ['paypal', PAYPAL, 2],
+    ['venmo', VENMO, 5],
+    ['eventbrite', EVENTBRITE, 2],
+  ] as const) {
+    const grid = parseCsv(content.replace('60.00', '6 0.00'));
+    const result = parsePaymentApp(layout, grid, {
+      currency: 'USD',
+      decimals: 2,
+    });
+    t.ok(
+      'error' in result && result.error.includes('row ' + line + ':'),
+      layout
+    );
+  }
+  t.end();
+});
 
 test('setup: United States company, app and bank accounts', async (t) => {
   const options = await resolveSetupWizardOptions(fyo, {

@@ -374,9 +374,17 @@ test('the country decides, not a field name: a company whose schema has gstRegis
       ),
       'the field is still in the schema'
     );
-    t.equal(sgIdentifiersAvailable(sg), false, 'another country code: not available');
+    t.equal(
+      sgIdentifiersAvailable(sg),
+      false,
+      'another country code: not available'
+    );
     const got = await settings(sg, 'GET');
-    t.equal(got.payload.settings?.sgIdentifiers, undefined, 'GET: no sgIdentifiers');
+    t.equal(
+      got.payload.settings?.sgIdentifiers,
+      undefined,
+      'GET: no sgIdentifiers'
+    );
     const out = await settings(sg, 'POST', {
       sgIdentifiers: { gstRegistrationNumber: 'M21234567K' },
     });
@@ -434,7 +442,7 @@ test('printed, the company’s tax id is labelled UEN', (t) => {
       taxIdLabel('Singapore', 'vi'),
       taxIdLabel('Singapore', 'pl'),
     ],
-    ['UEN', 'UEN', 'Mã số thuế (UEN)', 'Numer podatkowy (UEN)'],
+    ['UEN', 'UEN', 'UEN', 'UEN'],
     'UEN in English; the language’s word with UEN in brackets otherwise'
   );
   t.end();

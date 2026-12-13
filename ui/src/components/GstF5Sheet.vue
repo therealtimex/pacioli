@@ -28,11 +28,28 @@
  * (the view's answer, S4-1). The tie's header names the codes compared. The
  * customer-accounting issues say a fact and a why, never the "no box
  * changes" fallback (S3-1).
+ * Issue 120 SG9b: Box 14, when the view fills it (the company has a
+ * TXRC-TS template), as Box 17: "Yes · {value}" with the books line under
+ * it, or "No"; the muted-boxes note then leaves Box 14 out of its muted
+ * list. The tie's header names TXCA and TXRC-TS when the company has
+ * their template, as the view does (Product/UX S4-1 A), and the tie's
+ * intro then adds a sentence naming them. Each code in the header is its
+ * own unbreakable span joined by ", ", the box before the first, so at
+ * 390 px the header wraps only after a comma and the account stays on one
+ * line (Product/UX S3-1).
  * The sheet computes no figure: every one is the view's, formatted only.
  * On paper (the page's Print) the preview sentence and the period head it,
  * and the issues and the controls are left off. The uncoded lines print
  * without their way-out words (Product/UX S4-3 on SG7), and the tie is kept
  * on one page (S4-4).
+ * Issue 120, InvoiceNow slice 1 (its screen; the lane's brief and
+ * Product/UX's sketch): with the view's `invoiceNow` (a GST-registered
+ * company, a period ending on or after 1 November 2025), a status line in
+ * the InvoiceNow note, muted and not announced: the first state that
+ * applies (lib/gstF5: invoiceNowStatus), its link to "InvoiceNow data" or
+ * to the uncoded lines. Not ready, "InvoiceNow data" (InvoiceNowReadiness)
+ * closes the page after "To look at": not printed, not in the CSV, not
+ * counted with the things to look at.
  */
 import { computed } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -42,23 +59,34 @@ import { listNames } from '../lib/companies';
 import { focusAfter } from '../lib/focusHeading';
 import { pack } from '../locales';
 import {
+  ANSWER_BOXES,
   boxLabel,
   FIGURE_ONLY_BOXES,
+  fitsInvoiceNowStatus,
   gstF5State,
+  INVOICENOW_NOT_READY,
+  invoiceNowStatus,
   LINE_ISSUES,
   unsigned,
   WHOLE_DOLLAR_BOXES,
   type GstF5Box,
+  type GstF5InvoiceNow,
   type GstF5Issue,
   type GstF5Return,
   type GstF5UncodedLine,
+  tieTwoSidedCodes,
 } from '../lib/gstF5';
 import Alert from './ui/Alert.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import Notice from './ui/Notice.vue';
+import InvoiceNowReadiness from './InvoiceNowReadiness.vue';
 
-const props = defineProps<{ ret: GstF5Return }>();
+const props = defineProps<{
+  ret: GstF5Return;
+  /** Issue 120: the view's InvoiceNow readiness for the period, if any. */
+  invoiceNow?: GstF5InvoiceNow | null;
+}>();
 
 const state = computed(() => gstF5State(props.ret));
 /**
@@ -79,8 +107,9 @@ const dates = computed(() =>
 
 /** The figure to type, as the view gives it: whole dollars, or cents. */
 function figure(b: GstF5Box): string {
-  // Issue 120 SG9a part 2: Box 17 is the view's answer, with its value.
-  if (b.box === 17 && b.fromBooks && b.answer)
+  // Issue 120 SG9a part 2: Box 17 is the view's answer, with its value;
+  // SG9b: Box 14 too, in the same words.
+  if (ANSWER_BOXES.includes(b.box) && b.fromBooks && b.answer)
     return b.answer === 'yes' && b.toEnter !== null
       ? t('gstF5.box17.yesValue', {
           value: formatAmount(b.toEnter, 0, session.lang),
@@ -103,6 +132,15 @@ const booksLine = (b: GstF5Box) =>
 const direction = computed(() =>
   t(`gstF5.box8.${props.ret.box8Direction}`)
 );
+/**
+ * Issue 120 SG9b: the muted-boxes note, without Box 14 when the view fills
+ * it (a company with a TXRC-TS template).
+ */
+const notFromBooksNote = computed(() =>
+  props.ret.boxes.some((b) => b.box === 14 && b.fromBooks)
+    ? t('gstF5.notFromBooksNote14')
+    : t('gstF5.notFromBooksNote')
+);
 
 /** The tie: the books against the invoice lines (the tool's own check). */
 const ties = computed(
@@ -124,9 +162,25 @@ const boxList = (boxes: unknown) =>
 const issues = computed(() =>
   props.ret.issues.filter((i) => !LINE_ISSUES.includes(i.code))
 );
-/** Issue 120 SG9a part 2: the tie's codes compared, "SR, SRLVG". */
+/**
+ * Issue 120 SG9a part 2: the tie's codes compared, "SR, SRLVG". Issue 120
+ * SG9b (Product/UX S3-1): one by one, each its own unbreakable span.
+ */
 const tieCodes = (a: GstF5Return['tie'][number]) =>
-  (a.codes?.length ? a.codes : [a.code]).join(', ');
+  a.codes?.length ? a.codes : [a.code];
+/**
+ * Issue 120 SG9b (Product/UX S4-1 A): the intro's sentence for the
+ * two-sided codes the company has ("TXCA and TXRC-TS purchases are in
+ * both: …", as the view names them in the tie), else empty.
+ */
+const twoSided = computed(() => {
+  const codes = tieTwoSidedCodes(props.ret);
+  return codes.length
+    ? t('gstF5.tieIntroTwoSided', {
+        codes: listNames(codes, pack(session.lang).locale),
+      })
+    : '';
+});
 /** The document an issue is about, linked; null for one about the books. */
 function docOf(i: GstF5Issue) {
   return typeof i.schemaName === 'string' && typeof i.name === 'string'
@@ -225,6 +279,79 @@ async function toIssues() {
     ?.scrollIntoView?.({ block: 'start' });
   await focusAfter('#gst-f5-issues-title');
 }
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): the status line's state, and
+ * whether it is "not ready" (the section shows).
+ */
+const inStatus = computed(() =>
+  props.invoiceNow ? invoiceNowStatus(props.invoiceNow) : null
+);
+const inNotReady = computed(
+  () => !!inStatus.value && INVOICENOW_NOT_READY.includes(inStatus.value.state)
+);
+/**
+ * The status line's words and its link (Product/UX S4: at most 3 lines at
+ * 390 px). Not ready, the uncoded count joins it as one more sentence only
+ * when it still fits; the section says it otherwise. Ready always carries
+ * what Pacioli can't record yet (Product/UX Q5).
+ */
+const inLine = computed(() => {
+  const s = inStatus.value;
+  if (!s) return null;
+  const S = 'gstF5.invoiceNow.status';
+  // "{n} of {documents}": the noun follows the total ("1 of 1 invoice or
+  // purchase", in pl "z 1 faktury" but "z 14 faktur"), the verb follows n.
+  const documents = tn(`${S}.documentsTotal`, s.total);
+  const toSection = (text: string, link: string) => {
+    const also = s.uncoded ? tn(`${S}.alsoUncoded`, s.uncoded) : '';
+    return {
+      text:
+        also && fitsInvoiceNowStatus([text, also, link])
+          ? `${text} ${also}`
+          : text,
+      link,
+      to: 'section' as const,
+    };
+  };
+  switch (s.state) {
+    case 'companyAndDocuments':
+      return toSection(
+        t(`${S}.companyAndDocuments`, { n: s.n, documents }),
+        t(`${S}.seeMissing`)
+      );
+    case 'company':
+      return toSection(t(`${S}.company`), t(`${S}.seeMissing`));
+    case 'documents':
+      return toSection(
+        tn(`${S}.documents`, s.n, { documents }),
+        tn(`${S}.seeDocuments`, s.n)
+      );
+    case 'uncoded':
+      return {
+        text: tn(`${S}.uncoded`, s.uncoded),
+        // To the page's own uncoded lines, when it lists them.
+        link: props.ret.uncodedLines.length ? t('gstF5.state.seeLines') : '',
+        to: 'uncoded' as const,
+      };
+    case 'ready':
+      return { text: tn(`${S}.ready`, s.total), link: '', to: null };
+    default:
+      return { text: t(`${S}.none`), link: '', to: null };
+  }
+});
+/** The status line's link: "InvoiceNow data", scrolled to and focused. */
+async function toInvoiceNow() {
+  if (typeof document === 'undefined') return;
+  document
+    .getElementById('gst-f5-invoice-now-data')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#gst-f5-invoice-now-data');
+}
+function followStatus() {
+  if (inLine.value?.to === 'uncoded') void toUncoded();
+  else void toInvoiceNow();
+}
+
 const isSale = (schemaName: string) => schemaName === 'SalesInvoice';
 /**
  * An uncoded line's way out. Here, not in the template: no `{{ … }}` reads
@@ -312,13 +439,30 @@ function wayOut(l: GstF5UncodedLine): string {
       ><span class="block font-semibold" data-test="gst-f5-invoice-now-title">{{
         t('gstF5.invoiceNow.title')
       }}</span
-      ><span class="block">{{ t('gstF5.invoiceNow.body') }}</span></Notice
+      ><span class="block">{{ t('gstF5.invoiceNow.body') }}</span
+      ><span
+        v-if="inLine"
+        class="mt-2 block text-text-muted"
+        data-test="gst-f5-invoice-now-status"
+        >{{ inLine.text
+        }}<template v-if="inLine.link"
+          >{{ ' '
+          }}<button
+            type="button"
+            class="link"
+            data-test="gst-f5-to-invoice-now"
+            @click="followStatus"
+          >
+            {{ inLine.link }}
+          </button></template
+        ></span
+      ></Notice
     >
 
     <template v-if="state !== 'notRegistered'">
       <section class="space-y-2" data-test="gst-f5-boxes">
         <p class="text-sm text-text-muted" data-test="gst-f5-not-from-books">
-          {{ t('gstF5.notFromBooksNote') }}
+          {{ notFromBooksNote }}
         </p>
         <Card as="div" class="overflow-x-auto">
           <table class="tbl tbl-statement tbl-cards gst-f5-boxes">
@@ -383,7 +527,12 @@ function wayOut(l: GstF5UncodedLine): string {
 
       <section class="gst-f5-tie space-y-2" data-test="gst-f5-tie">
         <h2 class="text-lg font-semibold">{{ t('gstF5.tieTitle') }}</h2>
-        <p class="text-sm text-text-muted">{{ t('gstF5.tieIntro') }}</p>
+        <p class="text-sm text-text-muted" data-test="gst-f5-tie-intro">
+          {{ t('gstF5.tieIntro')
+          }}<span v-if="twoSided" data-test="gst-f5-tie-intro-two-sided"
+            >{{ ' ' }}{{ twoSided }}</span
+          >
+        </p>
         <p class="flex flex-wrap items-center gap-2 text-sm">
           <Badge
             :variant="ties ? 'success' : 'warning'"
@@ -392,7 +541,9 @@ function wayOut(l: GstF5UncodedLine): string {
           >
         </p>
         <Card as="div" class="overflow-x-auto">
-          <!-- Transposed (an account a column): fits 390 px without a scroll. -->
+          <!-- Transposed (an account a column): fits 390 px without a scroll;
+               the account on one line, the codes wrapping only after a
+               comma (Issue 120 SG9b, Product/UX S3-1). -->
           <table class="tbl tbl-statement" data-test="gst-f5-tie-table">
             <thead>
               <tr>
@@ -406,10 +557,22 @@ function wayOut(l: GstF5UncodedLine): string {
                   class="num"
                   :data-account="a.account"
                 >
-                  <span class="block">{{ a.account }}</span>
-                  <span class="block">{{
-                    t('gstF5.tie.boxCode', { box: a.box, code: tieCodes(a) })
-                  }}</span>
+                  <span
+                    class="block whitespace-nowrap"
+                    data-test="tie-account"
+                    >{{ a.account }}</span
+                  >
+                  <!-- th.num is nowrap: the line may wrap, each code not. -->
+                  <span class="block whitespace-normal" data-test="tie-codes"
+                    ><template v-for="(c, i) in tieCodes(a)" :key="c"
+                      ><template v-if="i > 0">, </template
+                      ><span class="whitespace-nowrap" data-test="tie-code">{{
+                        i === 0
+                          ? t('gstF5.tie.boxCode', { box: a.box, code: c })
+                          : c
+                      }}</span></template
+                    ></span
+                  >
                 </th>
               </tr>
             </thead>
@@ -551,7 +714,14 @@ function wayOut(l: GstF5UncodedLine): string {
               class="gst-f5-no-print text-text-muted wrap-anywhere"
               data-test="gst-f5-other-template"
             >
-              {{ t('gstF5.uncoded.otherTemplate', { tax: l.tax }) }}
+              {{
+                t(
+                  l.namedAsCode
+                    ? 'gstF5.uncoded.namedAsCode'
+                    : 'gstF5.uncoded.otherTemplate',
+                  { tax: l.tax }
+                )
+              }}
             </p>
             <p class="gst-f5-no-print" data-test="gst-f5-way-out">
               {{ wayOut(l) }}
@@ -601,6 +771,15 @@ function wayOut(l: GstF5UncodedLine): string {
           </li>
         </ul>
       </section>
+
+      <!-- Issue 120, InvoiceNow slice 1: not ready, the readiness closes the
+           page; not printed, not in "To look at". -->
+      <InvoiceNowReadiness
+        v-if="invoiceNow && inNotReady"
+        :data="invoiceNow"
+        :uncoded-listed="ret.uncodedLines.length > 0"
+        @uncoded="toUncoded"
+      />
     </template>
   </div>
 </template>

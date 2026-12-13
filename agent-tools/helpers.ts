@@ -1,3 +1,4 @@
+import { invoiceNowContent } from 'models/baseModels/Invoice/invoiceNow';
 import { returnReasonOf } from 'models/baseModels/Invoice/returnReason';
 import { Fyo } from 'fyo';
 import {
@@ -41,7 +42,11 @@ export async function loadDoc(
 ): Promise<Doc> {
   const exists = await fyo.db.exists(schemaName, name);
   if (!exists) {
-    throw fieldError(field, `${schemaName} "${name}" does not exist`, 'NOT_FOUND');
+    throw fieldError(
+      field,
+      `${schemaName} "${name}" does not exist`,
+      'NOT_FOUND'
+    );
   }
 
   return fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
@@ -61,7 +66,8 @@ export async function loadRaw(
 
 /** A line amount as the model computes it: rounded to the minor unit (WP1.1). */
 export function roundLine(doc: Doc, amount: Money): Money {
-  const round = (doc as Doc & { roundToMinorUnit?: (m: Money) => Money }).roundToMinorUnit;
+  const round = (doc as Doc & { roundToMinorUnit?: (m: Money) => Money })
+    .roundToMinorUnit;
   return typeof round === 'function' ? round.call(doc, amount) : amount;
 }
 
@@ -75,7 +81,9 @@ export function docStatus(doc: Doc | Record<string, unknown>): string {
     return !owed || owed.isZero() ? 'Applied' : 'RefundDue';
   }
   const outstanding = doc.outstandingAmount as Money | undefined;
-  const grandTotal = (doc.baseGrandTotal ?? doc.grandTotal) as Money | undefined;
+  const grandTotal = (doc.baseGrandTotal ?? doc.grandTotal) as
+    | Money
+    | undefined;
   if (!outstanding || outstanding.isZero()) return 'Paid';
   if (grandTotal && outstanding.eq(grandTotal)) return 'Unpaid';
   return 'PartlyPaid';
@@ -118,9 +126,10 @@ export async function ledgerEntriesFor(
  * #42 P4 (lead r113): a line's or ledger row's cost centre and project,
  * each only when set, as the signed content has them.
  */
-export function dimensionsOfRow(
-  row: Doc | Record<string, unknown>
-): { costCenter?: string; project?: string } {
+export function dimensionsOfRow(row: Doc | Record<string, unknown>): {
+  costCenter?: string;
+  project?: string;
+} {
   return {
     ...(row.costCenter ? { costCenter: String(row.costCenter) } : {}),
     ...(row.project ? { project: String(row.project) } : {}),
@@ -217,7 +226,9 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     // included), only when set.
     ...dimensionsOfRow(row),
     // #90 (agent r219): a sales line's donor restriction, only when set.
-    ...(row.donorRestriction ? { donorRestriction: String(row.donorRestriction) } : {}),
+    ...(row.donorRestriction
+      ? { donorRestriction: String(row.donorRestriction) }
+      : {}),
   }));
 
   const taxes = ((doc.taxes as Doc[]) ?? []).map((row) => ({
@@ -236,6 +247,23 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     name: doc.name as string,
     status: docStatus(doc),
     submitted,
+    documentUuid: (doc.documentUuid as string) || null,
+    ...invoiceNowContent(doc),
+    ...(doc.fieldMap.partyLegalRegistrationSnapshot
+      ? {
+          partyLegalRegistrationSnapshot:
+            (doc.partyLegalRegistrationSnapshot as string) || null,
+          invoiceNowPreparedAt: doc.invoiceNowPreparedAt ?? null,
+          invoiceNowPreparedBy: doc.invoiceNowPreparedBy ?? null,
+          invoiceNowGstAtPreparation: !!doc.invoiceNowGstAtPreparation,
+          ...(doc.schemaName === 'PurchaseInvoice'
+            ? {
+                receivedByPeppol: !!doc.receivedByPeppol,
+                supplierDocumentUuid: doc.supplierDocumentUuid ?? null,
+              }
+            : {}),
+        }
+      : {}),
     cancelled: Boolean(doc.cancelled),
     party: doc.party as string,
     date: dateToISO(doc.date),
@@ -421,7 +449,9 @@ export function assertCompanyCurrency(
   if (partyCurrency && partyCurrency !== company) {
     throw fieldError(
       field,
-      `party currency ${String(partyCurrency)} differs from company currency ${company}; multi-currency documents are not supported by agent tools yet`,
+      `party currency ${String(
+        partyCurrency
+      )} differs from company currency ${company}; multi-currency documents are not supported by agent tools yet`,
       'BUSINESS_RULE_VIOLATION'
     );
   }

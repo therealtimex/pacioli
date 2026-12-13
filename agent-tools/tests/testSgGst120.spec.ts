@@ -25,6 +25,10 @@
  * tools and the CSV import. A company made before SG9a gets each through
  * create_tax_template, only as setup makes it.
  *
+ * #120 SG9b: setup also makes TXCA, two rows (GST-Input 9, GST-Output -9),
+ * so fourteen templates; TXRC-TS isn't made (testSgTwoSided120 covers the
+ * two codes). The purchase side's words list both.
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -160,7 +164,7 @@ test('setup: a Singapore company on its own chart, a customer, a supplier and an
   t.end();
 });
 
-test('setup made the thirteen GST templates, each on its side\'s account at its rate', async (t) => {
+test("setup made the fourteen GST templates, each on its side's account at its rate (SG9b: TXCA's two rows; no TXRC-TS)", async (t) => {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
     fields: ['parent', 'account', 'rate'],
     orderBy: 'parent',
@@ -180,10 +184,12 @@ test('setup made the thirteen GST templates, each on its side\'s account at its 
       'SRCA-S GST-Output 0',
       'SRLVG GST-Output 9',
       'TX GST-Input 9',
+      'TXCA GST-Input 9',
+      'TXCA GST-Output -9',
       'ZP GST-Input 0',
       'ZR GST-Output 0',
     ],
-    'SR, ZR, ES33, ESN33, OS, SRLVG and SRCA-S on GST-Output; TX, ZP, EP, OP, NR and ME on GST-Input; SR, SRLVG and TX at 9%; one row each'
+    'SR, ZR, ES33, ESN33, OS, SRLVG and SRCA-S on GST-Output; TX, ZP, EP, OP, NR and ME on GST-Input; SR, SRLVG and TX at 9%; one row each; TXCA two rows, GST-Input 9 and GST-Output -9; no TXRC-TS'
   );
   const listed = await read('get_tax_templates');
   t.deepEqual(
@@ -203,10 +209,11 @@ test('setup made the thirteen GST templates, each on its side\'s account at its 
       'SRCA-S',
       'SRLVG',
       'TX',
+      'TXCA',
       'ZP',
       'ZR',
     ],
-    'all thirteen read as reserved'
+    'all fourteen read as reserved'
   );
   t.end();
 });
@@ -267,7 +274,7 @@ test('a code from the other side is refused on its line, in Product/UX\'s words'
     [
       'SG_GST_CODE_OTHER_SIDE',
       'items[0].tax',
-      'SR is a code for sales. On a purchase, use TX, ZP, EP, OP, NR or ME. Nothing was saved.',
+      'SR is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
     ],
     'a purchase with SR'
   );
@@ -590,7 +597,7 @@ test('SG9a: a sale takes SRLVG and SRCA-S, a purchase ME; the other side refuses
     [
       'SG_GST_CODE_OTHER_SIDE',
       'items[0].tax',
-      'SRLVG is a code for sales. On a purchase, use TX, ZP, EP, OP, NR or ME. Nothing was saved.',
+      'SRLVG is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
     ],
     'a purchase with SRLVG'
   );
@@ -700,8 +707,9 @@ test('SG9a: a Singapore company made before SG9a gets SRLVG, SRCA-S and ME throu
       chartOfAccounts: SG_CHART,
     });
     await setupInstance(':memory:', options, older);
-    // A file made after SG4 and before SG9a: SG4's ten, not the three.
-    for (const code of ['SRLVG', 'SRCA-S', 'ME'])
+    // A file made after SG4 and before SG9a: SG4's ten, not the three
+    // (nor SG9b's TXCA).
+    for (const code of ['SRLVG', 'SRCA-S', 'ME', 'TXCA'])
       await (await older.doc.getDoc(ModelNameEnum.Tax, code)).delete();
     const ten = await taxes();
     t.equal(ten.length, 10, 'SG4\'s ten templates');

@@ -1294,7 +1294,7 @@ function foreignBasis(
     ? parseBankAmount(c.original.replace(/[A-Za-z]/g, ''), minor)
     : null;
   const rate = c.rate
-    ? parseBankAmount(c.rate.replace(/[A-Za-z/\s]/g, ''), 0)
+    ? parseBankAmount(c.rate.replace(/[A-Za-z/]/g, ''), 0)
     : null;
   if (!original || !rate || !(Number(original) > 0) || !(Number(rate) > 0)) {
     return {

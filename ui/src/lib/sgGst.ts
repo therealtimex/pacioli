@@ -8,6 +8,11 @@
  * - Issue 120 SG9a: SRLVG and SRCA-S follow on a sale, ME on a purchase
  *   (Product/UX S4-1: nothing an owner already picks moves). The till
  *   offers no code: a till line takes its item's template.
+ * - Issue 120 SG9b: TXCA and TXRC-TS follow ME on a purchase. TXRC-TS is
+ *   offered only where the company has the template (the picker lists the
+ *   company's templates; setup doesn't make it). Without a GST
+ *   registration number either is refused in its own words: the buyer
+ *   accounts for the GST, it isn't charged (the verifier's S4-4).
  * - Each code reads "{code} - {description}" ("SR - Standard-rated supplies
  *   (9%)"), in the chart accounts' "{number} - {name}" style; the template's
  *   name stays the bare code.
@@ -27,7 +32,22 @@ export const SG_SUPPLY_CODES = [
   'SRLVG',
   'SRCA-S',
 ] as const;
-export const SG_PURCHASE_CODES = ['TX', 'ZP', 'EP', 'OP', 'NR', 'ME'] as const;
+export const SG_PURCHASE_CODES = [
+  'TX',
+  'ZP',
+  'EP',
+  'OP',
+  'NR',
+  'ME',
+  'TXCA',
+  'TXRC-TS',
+] as const;
+
+/**
+ * Issue 120 SG9b: the purchase codes that post output and input tax
+ * (regional/sg.ts `SG_TWO_SIDED_CODES`).
+ */
+export const SG_TWO_SIDED_CODES: readonly string[] = ['TXCA', 'TXRC-TS'];
 
 type Side = 'sales' | 'purchase';
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -35,7 +55,7 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 export const isSingapore = (country: string | null | undefined) =>
   country === 'Singapore';
 
-/** The side a name belongs to, if it is one of the 13 codes; else null. */
+/** The side a name belongs to, if it is one of the 15 codes; else null. */
 export function sgGstSide(name: string): Side | null {
   if ((SG_SUPPLY_CODES as readonly string[]).includes(name)) return 'sales';
   if ((SG_PURCHASE_CODES as readonly string[]).includes(name)) {
@@ -90,7 +110,12 @@ export function sgGstRefusalWords(
     };
   }
   if (d.reason === 'SG_GST_NOT_REGISTERED') {
-    return { key: 'sgGst.refuse.notRegistered', params: { code: d.tax } };
+    return {
+      key: SG_TWO_SIDED_CODES.includes(d.tax)
+        ? 'sgGst.refuse.notRegisteredTwoSided'
+        : 'sgGst.refuse.notRegistered',
+      params: { code: d.tax },
+    };
   }
   return null;
 }
