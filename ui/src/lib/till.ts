@@ -1221,6 +1221,7 @@ export const TILL_REFUSAL_CODES = [
   'SESSION_OPEN',
   'SESSION_POSTED',
   'SUPERSEDED',
+  'TILL_CUSTOMER_ACCOUNTING',
   'TILL_NOT_FOUND',
 ] as const;
 /** Codes whose server message names the particulars, shown with the words. */
@@ -1233,6 +1234,7 @@ export const TILL_REFUSAL_DETAIL: readonly string[] = [
   'PRICE_CHANGED',
   'RETURN_EXCEEDS_SOLD',
   'SESSION_DOCUMENTS',
+  'TILL_CUSTOMER_ACCOUNTING',
 ];
 export function tillRefusalKey(code: unknown): string | null {
   return typeof code === 'string' &&

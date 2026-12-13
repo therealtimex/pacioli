@@ -4797,6 +4797,8 @@ export default language({
     'till.refusal.SALE_POSTED':
       'This sale has posted: return it instead of discarding it.',
     'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
+    'till.refusal.TILL_CUSTOMER_ACCOUNTING':
+      'Goods under customer accounting (SRCA-S) need a tax invoice with the customer’s GST registration number, and a till receipt isn’t one. Nothing was recorded: sell them on a sales invoice or, for a return, make a credit note against the original invoice.',
     'till.refusal.CUSTOMER_REQUIRED':
       'Choose a customer. If this till should have a default one, ask the owner to set it.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':

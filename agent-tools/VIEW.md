@@ -351,6 +351,7 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 | `COUNT_RECORDED` | 409 | A re-request with another count: the recorded count stands |
 | `RETURN_SOURCE_NOT_POSTED` | 409 | A return of a sale not posted: discard it instead |
 | `RETURN_EXCEEDS_SOLD` | 409 | More asked back than is left to return (`details.returnable`) |
+| `TILL_CUSTOMER_ACCOUNTING` | 409 | Singapore (#120 L17): a price, sale or return with a line on SRCA-S (customer accounting), which needs a tax invoice with the customer's GST registration number. `details.items` names the items (`field: "lines"`, `code: "SRCA-S"`); the message gives the way out: a sales invoice, or for a return a credit note against the original invoice. Nothing is recorded |
 | `ACCOUNT_DISABLED` | 409 | At the close: a session document, or the closing entry's cash out, posts to a disabled account (`details.accounts`). Nothing is recorded; close again with another account, or enable it |
 | `CASH_TENDERED_NOT_CASH`, `CASH_TENDERED_SHORT` | 400 | `cashTendered` with no cash payment, or below the cash part of the sale |
 | `HUMAN_ONLY` | 403 | A Delegate deciding a till batch |

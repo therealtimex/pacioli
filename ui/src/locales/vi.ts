@@ -4705,6 +4705,8 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Giao dịch bán này đã ghi sổ: hãy làm trả hàng thay vì hủy.',
     'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
+    'till.refusal.TILL_CUSTOMER_ACCOUNTING':
+      'Hàng thuộc diện bên mua kê khai (SRCA-S) cần Tax Invoice ghi mã số đăng ký GST của khách hàng, mà biên nhận tại quầy không phải là Tax Invoice. Chưa ghi nhận gì: hãy bán hàng này bằng hóa đơn bán hàng hoặc, khi trả hàng, lập hóa đơn điều chỉnh giảm cho hóa đơn gốc.',
     'till.refusal.CUSTOMER_REQUIRED':
       'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
     'till.refusal.CUSTOMER_REQUIRED_OWNER':
