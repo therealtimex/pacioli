@@ -4563,7 +4563,7 @@ export default language({
     'till.receipt.markNone': 'bez kodu GST',
     'till.close.sgUncoded.title':
       'Sprzedane w tej zmianie bez kodu GST (liczba sprzedaży):',
-    'till.close.sgUncoded.item': '{item} ({count})',
+    'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
     'till.close.nothing':

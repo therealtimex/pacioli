@@ -7,18 +7,21 @@
  *    GST" directly under the total;
  * 2. mixed with a line with no code: every line marked (small), "GST 9% on
  *    12.50", no sentence; mixed with every line coded: the sentence; a
- *    refund: no sentence; a zero tax: the tax row as before;
+ *    refund: no sentence; a zero tax: no tax row, as the paper (S4-1);
  * 3. another country's receipt (no `sg`): none of it, the tax row as
- *    before, its text as master drew it;
+ *    before (also at zero), its text as master drew it;
  * 4. the session number never breaks (whitespace-nowrap), the words around
  *    it as before;
  * 5. the close: the items in the till-close-warnings Alert, after the
- *    existing list (title, one item each, the way out), also when they are
- *    the only thing to say; none without them;
- * 6. the words in en, vi and pl, as the brief's table gives them.
+ *    existing list (title, "item: count" each, the way out after a small
+ *    gap), also when they are the only thing to say; none without them;
+ * 6. the words in en, vi and pl, as the brief's table gives them;
+ * 7. S2-1: in the receipt's 80 mm (302 px), a line's amount and its mark
+ *    never break inside (whitespace-nowrap): a long mark moves whole.
  * The expected words are written out here, from the brief's table, not
  * read from the locale files: a changed word fails this spec.
  */
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 // Loaded with the file, before any test mounts a page: the real helper.
@@ -373,8 +376,8 @@ for (const lang of LANGS) {
           zero.one('till-receipt-gst'),
           rows(zero).some((x) => x.label === W.tax[lang]),
         ],
-        [null, true],
-        'a zero tax: the tax row as before'
+        [null, false],
+        'a zero tax: no tax row, as the paper (S4-1)'
       );
     } finally {
       zero.unmount();
@@ -403,6 +406,21 @@ for (const lang of LANGS) {
         rows(other).some((x) => x.label === W.tax[lang]),
         'the tax row as before'
       );
+      const zero = await mounted(
+        { ...base, currency: 'USD', taxTotal: '0', grandTotal: '12.50' },
+        lang
+      );
+      try {
+        t.deepEqual(
+          rows(zero)
+            .filter((x) => x.label === W.tax[lang])
+            .map((x) => x.amount),
+          [lang === 'en' ? '0.00' : '0,00'],
+          'a zero tax: "Tax 0.00" as today'
+        );
+      } finally {
+        zero.unmount();
+      }
       const s = other.one('till-receipt-session');
       t.deepEqual(
         [
@@ -426,6 +444,75 @@ for (const lang of LANGS) {
       );
     } finally {
       sg.unmount();
+    }
+    t.end();
+  });
+}
+
+/** A mixed sale: an SR line and 3 × 1,234.50 out of scope (S2-1). */
+const longMark: Receipt = {
+  ...base,
+  lines: [
+    line('Sample Consulting (synthetic)', '12.50'),
+    {
+      ...line('Sample Overseas Fee (synthetic)', '1234.50'),
+      quantity: '3',
+      amount: '3703.50',
+    },
+  ],
+  netTotal: '3716.00',
+  grandTotal: '3717.13',
+  sg: sgOf({
+    lines: [
+      { code: 'SR', rate: '9', kind: 'standard' },
+      { code: 'OS', rate: '0', kind: 'outOfScope' },
+    ],
+    gst: [{ rate: '9', base: '12.50', amount: '1.13' }],
+    mixed: true,
+    allStandardRated: false,
+  }),
+};
+const AMOUNT = { en: '3,703.50', vi: '3.703,50', pl: '3703,50' };
+
+test('issue 120 SG6b-1 S2-1: the receipt is 80 mm wide, 302 px on screen', (t) => {
+  const sfc = fs.readFileSync(RECEIPT, 'utf8');
+  const width = /\.till-receipt\s*\{[^}]*max-width:\s*(\d+)mm/.exec(sfc)?.[1];
+  t.deepEqual(
+    [width, Math.floor((Number(width) / 25.4) * 96)],
+    ['80', 302],
+    'max-width 80mm: 302 CSS px, less 12 px padding each side, for the lines'
+  );
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`issue 120 SG6b-1 S2-1 ${lang}: a 4-digit amount and a long mark never break inside`, async (t) => {
+    const page = await mounted(longMark, lang);
+    try {
+      const amounts = page.byTest('till-receipt-line-amount');
+      t.deepEqual(
+        amounts.map((n) => [
+          flat(n),
+          /\bwhitespace-nowrap\b/.test(String(n.props.class)),
+        ]),
+        [
+          [lang === 'en' ? '12.50' : '12,50', true],
+          [AMOUNT[lang], true],
+        ],
+        `each line's amount kept whole ("${AMOUNT[lang]}")`
+      );
+      const mark = page.byTest('till-receipt-mark')[1];
+      t.deepEqual(
+        [
+          flat(mark),
+          /\bwhitespace-nowrap\b/.test(String(mark?.props.class)),
+          /\btext-xs\b/.test(String(mark?.props.class)),
+        ],
+        [W.markOs[lang], true, true],
+        'the long mark kept whole: it moves to the next line in its cell'
+      );
+    } finally {
+      page.unmount();
     }
     t.end();
   });
@@ -592,20 +679,26 @@ for (const lang of LANGS) {
           [
             W.close.title[lang],
             [
-              'Sample Own-Rate Extra (synthetic) (1)',
-              'Sample Uncoded Extra (synthetic) (2)',
+              'Sample Own-Rate Extra (synthetic): 1',
+              'Sample Uncoded Extra (synthetic): 2',
             ],
             W.close.wayOut[lang],
           ],
-          'the title, one item each with its number of sales, the way out'
+          'the title, "item: count" each (a name may end in brackets), the way out'
+        );
+        t.ok(
+          /\bmt-1\b/.test(
+            String(only.one('till-close-sg-uncoded-way-out')?.props.class)
+          ),
+          'a small gap before the way out'
         );
         t.deepEqual(
           blocks(only.one('till-close-warnings')),
           [
             W.close.lead[lang],
             W.close.title[lang],
-            'Sample Own-Rate Extra (synthetic) (1)',
-            'Sample Uncoded Extra (synthetic) (2)',
+            'Sample Own-Rate Extra (synthetic): 1',
+            'Sample Uncoded Extra (synthetic): 2',
             W.close.wayOut[lang],
           ],
           'under the Alert’s lead, no empty list'
@@ -624,8 +717,8 @@ for (const lang of LANGS) {
             W.close.lead[lang],
             NEGATIVE,
             W.close.title[lang],
-            'Sample Own-Rate Extra (synthetic) (1)',
-            'Sample Uncoded Extra (synthetic) (2)',
+            'Sample Own-Rate Extra (synthetic): 1',
+            'Sample Uncoded Extra (synthetic): 2',
             W.close.wayOut[lang],
           ],
           'after the existing list, in the same Alert'
@@ -715,9 +808,9 @@ test('issue 120 SG6b-1: the words in en, vi and pl, as the brief gives them', as
       W.close.title.pl,
     ],
     'till.close.sgUncoded.item': [
-      '{item} ({count})',
-      '{item} ({count})',
-      '{item} ({count})',
+      '{item}: {count}',
+      '{item}: {count}',
+      '{item}: {count}',
     ],
     'till.close.sgUncoded.wayOut': [
       W.close.wayOut.en,

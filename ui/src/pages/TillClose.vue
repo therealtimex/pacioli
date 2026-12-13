@@ -460,7 +460,9 @@ async function close() {
                   }}
                 </li>
               </ul>
-              <p>{{ t('till.close.sgUncoded.wayOut') }}</p>
+              <p class="mt-1" data-test="till-close-sg-uncoded-way-out">
+                {{ t('till.close.sgUncoded.wayOut') }}
+              </p>
             </div>
           </Alert>
           <TillSectionCard

@@ -4406,7 +4406,7 @@ export default language({
     'till.receipt.markNone': 'no GST code',
     'till.close.sgUncoded.title':
       'Sold this session with no GST code (number of sales):',
-    'till.close.sgUncoded.item': '{item} ({count})',
+    'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
     'till.close.nothing':

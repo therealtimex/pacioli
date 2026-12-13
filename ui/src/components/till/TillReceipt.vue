@@ -10,10 +10,11 @@
  *
  * Issue 120 SG6b-1: a GST-registered Singapore company's receipt (`sg`) adds the
  * UEN and the GST registration number under the company, marks each line
- * of a mixed sale (small and grey), names the GST row by rate (with its
- * base on a mixed sale) and says "Price Payable includes GST" under the
- * total when the model says so; the page computes none of it. The session
- * number never breaks (Product/UX S4).
+ * of a mixed sale (small and grey, kept whole), names the GST row by rate
+ * (with its base on a mixed sale), has no tax row when the tax is zero (as
+ * the paper), and says "Price Payable includes GST" under the total when
+ * the model says so; the page computes none of it. The session number and
+ * a line's amount never break (Product/UX S4, S2-1).
  */
 import { computed } from 'vue';
 import {
@@ -114,12 +115,17 @@ const sessionParts = computed(() => {
               >
               <span
                 v-if="r.sg?.mixed && r.sg.lines[i]"
-                class="text-xs"
+                class="text-xs whitespace-nowrap"
                 data-test="till-receipt-mark"
                 >· {{ sgMark(r.sg.lines[i]) }}</span
               >
             </td>
-            <td class="tnum text-right">{{ amt(l.amount, cur) }}</td>
+            <td
+              class="tnum text-right whitespace-nowrap"
+              data-test="till-receipt-line-amount"
+            >
+              {{ amt(l.amount, cur) }}
+            </td>
           </tr>
         </template>
       </tbody>
@@ -159,7 +165,10 @@ const sessionParts = computed(() => {
           <dd>{{ amt(g.amount, cur) }}</dd>
         </div>
       </template>
-      <div v-else class="flex justify-between">
+      <div
+        v-else-if="!r.sg || !isZero(r.taxTotal)"
+        class="flex justify-between"
+      >
         <dt>{{ t('till.receipt.tax') }}</dt>
         <dd>{{ amt(r.taxTotal, cur) }}</dd>
       </div>

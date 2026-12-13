@@ -4343,7 +4343,7 @@ export default language({
     'till.receipt.markNone': 'chưa có mã GST',
     'till.close.sgUncoded.title':
       'Đã bán trong ca này mà chưa có mã GST (số lần bán):',
-    'till.close.sgUncoded.item': '{item} ({count})',
+    'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.nothing':
