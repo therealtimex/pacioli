@@ -1929,6 +1929,9 @@ export default language({
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
     'gstF5.invoiceNowData.customer.notes':
       'Zapytaj księgowego, jak skorygować te dokumenty korygujące.',
+    'gstF5.invoiceNowData.customer.showAll': 'Pokaż wszystkich klientów ({count})',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Pokaż tylko pierwszych {count} klientów',
     'gstF5.invoiceNowData.customer.way':
       'Jeśli klient jest firmą, skoryguj każdą z nich jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.customer.wayViewer':

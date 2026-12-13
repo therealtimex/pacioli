@@ -1948,10 +1948,11 @@ test('issue 120 sweep-3a2 (Product/UX S4-3): “Check the customer”, one row p
   await settle();
   t.deepEqual(
     [...before, group(eleven, 'customer').rows.length],
-    ['Check the customer (12)', 10, 'Show all 11', 11],
-    'eleven customers: ten rows, “Show all 11”, then all eleven'
+    ['Check the customer (12)', 10, 'Show all 11 customers', 11],
+    'eleven customers: ten rows, “Show all 11 customers”, then all eleven'
   );
   eleven.unmount();
+  forgetKept();
   const two = await sheet(sales(11, 2));
   t.deepEqual(
     [
@@ -2115,6 +2116,95 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each docum
       ];
     }),
     'each document in a nowrap span with its mark, no comma inside; the commas between the spans'
+  );
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-2): “Check the customer”’s button names its customers, both ways; its title still counts the documents; another group’s button as before; en, vi and pl', async (t) => {
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  // Twelve sales from eleven customers, and eleven purchases to correct.
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 23, uncoded: 0 },
+    documents: [
+      ...Array.from({ length: 12 }, (_, i) =>
+        inDoc(
+          'SalesInvoice',
+          `SINV-${2000 + i}`,
+          `2026-02-${String(1 + i).padStart(2, '0')}`,
+          `Sample Retail Buyer ${100 + (i % 11)}`,
+          posted()
+        )
+      ),
+      ...Array.from({ length: 11 }, (_, i) =>
+        inDoc(
+          'PurchaseInvoice',
+          `PINV-${3000 + i}`,
+          '2026-03-02',
+          'Harbour Supplies (sample)',
+          [inLack('SUPPLIER_NO_GST_NUMBER')]
+        )
+      ),
+    ],
+    documentsListed: 23,
+    documentsToList: 23,
+  };
+  const seen: Any[] = [];
+  forgetKept();
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    try {
+      const button = (g: string) =>
+        of(group(p, g).block, 'invoice-now-show-all')[0] ?? null;
+      const shut = [
+        group(p, 'customer').title,
+        flat(button('customer')),
+        flat(button('details')),
+      ];
+      await (button('customer')!.props.onClick as () => unknown)();
+      await (button('details')!.props.onClick as () => unknown)();
+      await settle();
+      seen.push([
+        ...shut,
+        flat(button('customer')),
+        flat(button('details')),
+        group(p, 'customer').rows.length,
+      ]);
+    } finally {
+      p.unmount();
+      forgetKept();
+    }
+  }
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      const D = 'gstF5.invoiceNowData';
+      return [
+        fill(w[`${D}.customer.title`], { count: 12 }),
+        fill(w[`${D}.customer.showAll`], { count: 11 }),
+        fill(w[`${D}.showAll`], { count: 11 }),
+        fill(w[`${D}.customer.showFirst`], { count: 10 }),
+        fill(w[`${D}.showFirst`], { count: 10 }),
+        11,
+      ];
+    }),
+    'the customer group’s button: all eleven customers, then the first ten customers; the other group’s as before'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => [
+      words(lang)['gstF5.invoiceNowData.customer.showAll'],
+      words(lang)['gstF5.invoiceNowData.customer.showFirst'],
+    ]),
+    [
+      ['Show all {count} customers', 'Show the first {count} customers only'],
+      ['Hiện tất cả {count} khách hàng', 'Chỉ hiện {count} khách hàng đầu'],
+      [
+        'Pokaż wszystkich klientów ({count})',
+        'Pokaż tylko pierwszych {count} klientów',
+      ],
+    ],
+    'the words as given'
   );
   t.end();
 });

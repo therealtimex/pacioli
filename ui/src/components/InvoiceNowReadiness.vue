@@ -162,6 +162,27 @@ const customerRowsShown = computed(() =>
 /** The rows "Show all" counts: the customers in "Check the customer". */
 const rowTotal = (g: GstF5InvoiceNowGroup) =>
   g === 'customer' ? customerRows.value.length : groups.value[g].length;
+/**
+ * The "Show all" button's words. Issue 120 sweep-3a2 (Product/UX S3-2):
+ * "Check the customer" names what it counts, its customers (its title
+ * counts the documents); the other groups count their rows.
+ */
+function showLabel(g: GstF5InvoiceNowGroup) {
+  const customers = g === 'customer';
+  return open[g]
+    ? t(
+        customers
+          ? 'gstF5.invoiceNowData.customer.showFirst'
+          : 'gstF5.invoiceNowData.showFirst',
+        { count: INVOICENOW_ROWS_SHOWN }
+      )
+    : t(
+        customers
+          ? 'gstF5.invoiceNowData.customer.showAll'
+          : 'gstF5.invoiceNowData.showAll',
+        { count: rowTotal(g) }
+      );
+}
 /** "credit note", the document type's words, inside a sentence. */
 const creditNote = computed(() => {
   const w = t('docType.SalesInvoice.return');
@@ -399,13 +420,7 @@ const notChecked = computed(() => {
           data-test="invoice-now-show-all"
           @click="open[g] = !open[g]"
         >
-          {{
-            open[g]
-              ? t('gstF5.invoiceNowData.showFirst', {
-                  count: INVOICENOW_ROWS_SHOWN,
-                })
-              : t('gstF5.invoiceNowData.showAll', { count: rowTotal(g) })
-          }}
+          {{ showLabel(g) }}
         </button>
       </div>
     </div>

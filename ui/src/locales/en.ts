@@ -2260,6 +2260,9 @@ export default language({
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
     'gstF5.invoiceNowData.customer.notes':
       'Ask your accountant how to correct these notes.',
+    'gstF5.invoiceNowData.customer.showAll': 'Show all {count} customers',
+    'gstF5.invoiceNowData.customer.showFirst':
+      'Show the first {count} customers only',
     'gstF5.invoiceNowData.customer.way':
       'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.customer.wayViewer':
