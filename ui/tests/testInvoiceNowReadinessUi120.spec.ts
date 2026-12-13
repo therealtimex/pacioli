@@ -1953,6 +1953,66 @@ test('issue 120 sweep-3a2 delta (the verifier’s S4-D): a page gone before its 
   t.end();
 });
 
+test('issue 120 sweep-3a2 delta (the verifier’s S4-E, mutation I): a fresh visit left without scrolling, then Back: the top, not an older visit’s place', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async () => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, {
+      route: Q1,
+      mocks: mocks(() => answer),
+    });
+    await settle(4);
+    return page;
+  };
+  try {
+    // An earlier visit, scrolled down.
+    const earlier = await visit();
+    scrollTo(2700);
+    earlier.unmount();
+    // A fresh visit (not Back) to the same period, left without a scroll.
+    g.window.scrollY = 0;
+    const fresh = await visit();
+    fresh.unmount();
+    g.window.history.state = { forward: DOC };
+    const back = await visit();
+    try {
+      t.deepEqual(
+        scrolled,
+        [],
+        'Back to the fresh visit: at the top, not the earlier visit’s 2700'
+      );
+    } finally {
+      back.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
+  }
+  t.end();
+});
+
 test('issue 120 sweep-3a2 fix-up (Product/UX S4-1): the place kept is the scroll listener’s last, not scrollY re-read as the page goes (the browser may have clamped it to the next page’s layout); a place restored is kept again', async (t) => {
   const g = globalThis as Any;
   const savedWindow = g.window;
