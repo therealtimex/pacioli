@@ -2576,6 +2576,55 @@ test('SG9a (c): an SRCA-S invoice to a customer with no GST number lacks it, aft
   t.end();
 });
 
+test('SG9a part 2 (the approval page): an open request for a sale whose SRCA-S lines come to S$10,000 or less carries their SGD value; over it, a credit note or no SRCA-S line, nothing; never in what is signed', async (t) => {
+  const shown = async (inv: Invoice) => {
+    const req = await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+    return (
+      await invokeAgentTool(fyo, 'get_approval', { id: req.approval.id })
+    ).result as Any;
+  };
+  const draft = (lines: Line[], fields: Record<string, unknown> = {}, party = CA_CUSTOMER) =>
+    invoice('2026-09-20', lines, fields, true, party);
+  const cases: [string, Invoice, unknown][] = [
+    ['SRCA-S 8,000', await draft([[8000, 'SRCA-S']]), { value: '8000.00' }],
+    [
+      'SRCA-S exactly 10,000 beside an SR line (“or less”; the SR line not counted)',
+      await draft([
+        [6000, 'SRCA-S'],
+        [4000, 'SRCA-S'],
+        [50, 'SR'],
+      ]),
+      { value: '10000.00' },
+    ],
+    ['SRCA-S 12,000', await draft([[12000, 'SRCA-S']]), undefined],
+    [
+      'USD 7,000 on SRCA-S at 1.3456: S$9,419.20',
+      await draft([[7000, 'SRCA-S']], { exchangeRate: RATE }, CA_USD_CUSTOMER),
+      { value: '9419.20' },
+    ],
+    [
+      'USD 8,000 on SRCA-S at 1.3456: S$10,764.80, over',
+      await draft([[8000, 'SRCA-S']], { exchangeRate: RATE }, CA_USD_CUSTOMER),
+      undefined,
+    ],
+    ['SR only', await draft([[500, 'SR']]), undefined],
+  ];
+  for (const [what, inv, expected] of cases) {
+    const a = await shown(inv);
+    t.deepEqual(a.customerAccountingNotOverThreshold, expected, what);
+    t.notOk(
+      JSON.stringify([a.snapshot, a.posting]).includes(
+        'customerAccountingNotOverThreshold'
+      ),
+      `${what}: not in the snapshot or the posting`
+    );
+  }
+  t.end();
+});
+
 test('SG6b-2 3: the one check (sgSimplifiedCheck) agrees with print_document on every simplified print in this file, printed or refused', async (t) => {
   const seen = new Set<string>();
   for (const a of asked) {

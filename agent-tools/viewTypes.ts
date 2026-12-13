@@ -497,6 +497,14 @@ export interface ApprovalView {
   settles?: PaymentSettleView[];
   /** #96: an expense claim's receipt lines (the detail only). */
   claimReceipts?: ClaimReceiptsView | null;
+  /**
+   * #120 SG9a part 2: a Singapore sale under review (an open submit) whose
+   * SRCA-S lines come to S$10,000 or less excluding GST, in SGD
+   * (tools/sgGstF5.ts customerAccountingNotOverThreshold), for the page's
+   * attention. Display only: not in contentHash, the snapshot, the posting
+   * or the signature. Absent otherwise.
+   */
+  customerAccountingNotOverThreshold?: { value: string };
 }
 
 /**

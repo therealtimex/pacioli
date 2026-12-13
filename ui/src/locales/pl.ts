@@ -791,6 +791,9 @@ export default language({
       'Status tego wniosku: {status}; rozstrzygnąć można tylko oczekujący wniosek.',
 
     'review.documents': 'Dokumenty',
+    'review.caNotOverThreshold.title': 'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
+    'review.caNotOverThreshold.fact': 'Wiersze SRCA-S wynoszą {value} przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    'review.caNotOverThreshold.step': 'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
     'review.verification': 'Weryfikacja',
     'review.verificationHint': 'Co wiąże ten wniosek z tym, co podpisano: skróty, podpisy i kontrole.',

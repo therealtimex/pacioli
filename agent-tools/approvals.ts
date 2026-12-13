@@ -102,6 +102,7 @@ import {
   pricingDrift,
   pricingDriftFacts,
 } from './tools/pricingApply';
+import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
 import {
   documentFacts,
   overviewOf,
@@ -1307,6 +1308,9 @@ export async function describeApproval(
     remittancePaidEarly: null,
     remittanceNote: null,
   };
+  // #120 SG9a part 2: a Singapore sale's SRCA-S lines at S$10,000 or less,
+  // for the page's attention (display only: neither hashed nor signed).
+  let customerAccounting: { value: string } | null = null;
   // #114 round 2 (D): the signed e-invoice block, and what moved since.
   const signedEInvoice = (documentContentOf(a.snapshot ?? {})?.einvoice ?? null) as Record<string, unknown> | null;
   let einvoiceMoved: string[] = [];
@@ -1359,6 +1363,12 @@ export async function describeApproval(
       a.schemaName === ModelNameEnum.JournalEntry
     )
       remittance = await remittanceMarks(doc);
+    if (
+      open &&
+      a.action === 'submit' &&
+      a.schemaName === ModelNameEnum.SalesInvoice
+    )
+      customerAccounting = await customerAccountingNotOverThreshold(doc);
   }
 
   const token = approverToken();
@@ -1467,6 +1477,9 @@ export async function describeApproval(
       : {}),
     ...(remittance.remittanceNote
       ? { remittanceNote: remittance.remittanceNote }
+      : {}),
+    ...(customerAccounting
+      ? { customerAccountingNotOverThreshold: customerAccounting }
       : {}),
     unused,
     // #114 round 2 (D): only for an invoice issued as an e-invoice (signed

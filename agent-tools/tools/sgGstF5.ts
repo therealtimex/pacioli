@@ -181,6 +181,7 @@ import {
   ZERO,
 } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
 import { sgIdentifiers } from '../sgIdentifiers';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
@@ -477,6 +478,36 @@ export async function scanLines(
     });
   }
   return out;
+}
+
+/**
+ * #120 SG9a part 2 (the approval page, display only): a Singapore sale's
+ * SRCA-S lines' value excluding GST, in SGD (at the invoice's exchange
+ * rate), when it comes to S$10,000 or less: SRCA_S_NOT_OVER_THRESHOLD's
+ * test [S23 3.2.1, 9.3.3], read on the draft an approval is about. Null for
+ * no SRCA-S line, a value over S$10,000, a credit note, another country or
+ * a company whose currency isn't SGD. describeApproval carries it beside
+ * the document; it is neither hashed nor signed.
+ */
+export async function customerAccountingNotOverThreshold(
+  doc: Doc
+): Promise<{ value: string } | null> {
+  const fyo = doc.fyo;
+  if (doc.schemaName !== ModelNameEnum.SalesInvoice) return null;
+  if (!isSingaporeCompany(fyo)) return null;
+  if (companyCurrency(fyo) !== 'SGD') return null;
+  const invoice = doc as Invoice;
+  if (invoice.isReturn || invoice.returnAgainst) return null;
+  const rate = Number(invoice.exchangeRate ?? 0) || 1;
+  const lines = (
+    await scanLines(invoice, 'sales', SG_GST_OUTPUT_ACCOUNT, rate)
+  ).filter((l) => l.template === 'SRCA-S');
+  if (!lines.length) return null;
+  const value = roundHalfAwayFromZero(
+    lines.reduce((a, l) => a + l.base, ZERO),
+    2
+  );
+  return value <= u(SRCA_S_THRESHOLD) ? { value: money(value) } : null;
 }
 
 /**

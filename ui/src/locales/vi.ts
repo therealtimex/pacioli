@@ -723,6 +723,9 @@ export default language({
       'Yêu cầu đang ở trạng thái {status}; chỉ yêu cầu chờ duyệt mới quyết định được.',
 
     'review.documents': 'Chứng từ',
+    'review.caNotOverThreshold.title': 'Bên mua kê khai với giá trị không quá 10.000 SGD',
+    'review.caNotOverThreshold.fact': 'Các dòng SRCA-S có tổng {value} trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
+    'review.caNotOverThreshold.step': 'Nếu không có thỏa thuận như vậy, hãy hỏi kế toán trước khi phê duyệt.',
     'review.posts': 'Bút toán ghi vào sổ cái',
     'review.verification': 'Xác minh',
     'review.verificationHint': 'Những gì gắn yêu cầu này với nội dung đã ký: mã băm, chữ ký và kiểm tra.',
