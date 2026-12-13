@@ -54,6 +54,10 @@ import {
   InvoiceNowRouteOptions,
 } from '../sgInvoiceNow/route';
 import { recordReturn, recordSale } from '../till/tillWrites';
+import { decideBatch, requestTillSessionBatch } from '../batches';
+import { postUiBatch } from '../approverPost';
+import { approvalsPostingGate } from '../postingGate';
+import { recordClosingCount } from 'models/inventory/Point of Sale/tillSessionCore';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1234,3 +1238,134 @@ test('integration: the aggregates, their statuses and the tie-out against the F5
 });
 
 closeTestFyo(fyo, __filename);
+
+/**
+ * Verifier S3-4: the cross-check's batch path, on its own company with the
+ * real posting gate (a till batch posts only with its approval), as the
+ * till close specs (testTillSessionBatch) run it: the closing count, the
+ * close asking for approval, a Human's approval, the posting.
+ */
+const gated: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+
+test('integration (verifier S3-4): a single-date session closed through the real close and approval: its close totals tie', async (t) => {
+  const token = 'test-approver-token-sg-aggregate-0123456789';
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  const options = await resolveSetupWizardOptions(gated, {
+    country: 'Singapore',
+    companyName: 'Sample Side Shop Pte. Ltd.',
+    bankName: 'Sample Bank',
+    fiscalYearStart: `${new Date().getFullYear()}-01-01`,
+    fiscalYearEnd: `${new Date().getFullYear()}-12-31`,
+  });
+  await setupInstance(':memory:', options, gated);
+  const s = await gated.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await s.setAndSync({
+    taxId: UEN,
+    gstRegistrationNumber: GST_NO,
+  } as DocValueMap);
+  const put = (tool: string, input: Record<string, unknown>) =>
+    invokeAgentTool(gated, tool, { idempotencyKey: k(tool), ...who, ...input });
+  await put('create_party', { name: WALK_IN, role: 'Customer' });
+  await put('create_party', { name: NAMED, role: 'Customer' });
+  await put('create_item', {
+    name: SR_ITEM,
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: 'Sales Income',
+    expenseAccount: 'Legal and Professional Fees',
+    tax: 'SR',
+  });
+  const [cash] = (await gated.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Cash', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await (
+    await gated.doc.getDoc('PaymentMethod', 'Cash')
+  ).setAndSync('account', cash.name);
+  await put('create_location', { name: 'Sample Side Floor (synthetic)' });
+  const SIDE = 'Side Till (synthetic)';
+  await put('set_till_settings', {
+    till: SIDE,
+    customer: WALK_IN,
+    location: 'Sample Side Floor (synthetic)',
+  });
+  const today = await companyToday(gated);
+  const sell = async (customer: string, quantity: number, paid: string) =>
+    (
+      (await recordSale(gated, n.C, {
+        idempotencyKey: k('sale'),
+        draftedBy: CASHIER,
+        customer,
+        lines: [{ item: SR_ITEM, quantity, rate: '100' }],
+        payments: [{ method: 'Cash', amount: paid }],
+      })) as Any
+    ).sale.invoice as string;
+  const c = await openTillSession(gated, {
+    till: SIDE,
+    cashier: CASHIER,
+    openingCount: [],
+  });
+  n.C = c.session;
+  await sell(WALK_IN, 1, '109.00');
+  await sell(NAMED, 2, '218.00');
+  await recordClosingCount(gated, {
+    session: n.C,
+    closingCount: [{ denomination: 1, count: 327 }],
+    by: CASHIER,
+  });
+  const req = await requestTillSessionBatch(gated, {
+    session: n.C,
+    draftedBy: CASHIER,
+    key: k('close'),
+  });
+  t.ok(req.batch, 'the close asked for approval');
+  await decideBatch(
+    gated,
+    req.batch!.id,
+    {
+      decision: 'approve',
+      approverId: 'Sample Owner',
+      approverKind: 'human',
+      reason: 'counted',
+    },
+    token
+  );
+  const posted = await postUiBatch(gated, req.batch!.id, 'Sample Owner');
+  t.ok(
+    posted.result.complete,
+    `posted ${posted.result.posted}: ${JSON.stringify(posted.result.stoppedAt)}`
+  );
+  t.equal(
+    await gated.getValue(ModelNameEnum.TillSession, n.C, 'status'),
+    'posted',
+    'the session is posted, through its batch'
+  );
+
+  const out = await aggregatePeriod(gated, {
+    from: today,
+    to: today,
+    options: ALL,
+  });
+  const check = out.sessions.find((x) => x.session === n.C) as Any;
+  t.deepEqual(
+    [
+      check.checked,
+      m(check.close),
+      m(check.aggregated),
+      m(check.perDocument),
+      m(check.out),
+      m(check.difference),
+    ],
+    [true, '327.00', '327.00', '0.00', '0.00', '0.00'],
+    'read from the batch’s till section: sales 327.00, no returns, no points; in the totals 109.00 (POS) + 218.00 (STI); difference 0'
+  );
+  t.notOk(
+    out.issues.some((i) => i.code === 'SESSION_TOTAL_DIFFERS'),
+    'no SESSION_TOTAL_DIFFERS'
+  );
+  t.end();
+});
+
+closeTestFyo(gated, __filename);

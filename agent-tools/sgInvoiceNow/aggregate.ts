@@ -87,7 +87,13 @@
  *   (base plus GST): its part of the date's totals, its per-document sales
  *   and its out-of-scope ones. A difference is an issue
  *   (SESSION_TOTAL_DIFFERS); a session across dates, unposted, or with no
- *   readable totals is listed as not checked, with why.
+ *   readable totals is listed as not checked, with why. The spec runs it
+ *   on a session closed through the real close and approval (its batch's
+ *   till section read back, difference 0). It is advisory, never a figure
+ *   or a route: a return of a sale that redeemed points (the till section
+ *   counts points on sales only), a cash rounding in a grand total, or a
+ *   document cancelled after the close can show a difference that isn't
+ *   an error.
  */
 import { createHash } from 'crypto';
 import { SG_GST_SALES_CODES, sgGstCodeRate, SgGstCode } from 'regional/sg';
