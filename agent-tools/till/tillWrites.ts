@@ -40,6 +40,7 @@ import {
 import { AgentToolError, toAgentToolError } from '../errors';
 import { tillReceiptModel } from '../print/tillReceiptModel';
 import { printLanguage, type PrintLanguage } from '../print/language';
+import { sgUncodedSold } from '../print/sgReceipt';
 import { lastCloseView, tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
@@ -1274,6 +1275,9 @@ async function closeInTransaction(
     by,
   });
   const expected = await expectedPerMethod(fyo, session);
+  // #120 SG6b-1 (S3-1): a registered Singapore company's items sold with
+  // no GST code; null for any other company.
+  const sgUncoded = await sgUncodedSold(fyo, session);
   // #65 P2 (lead r121 item 3): a cashier's session's batch is drafted by
   // that cashier, whoever closes it; #11's self-approval check reads it.
   const login = (s.cashierLogin as string) || null;
@@ -1300,6 +1304,7 @@ async function closeInTransaction(
       batch: null,
       section: null,
       closed: out.closed,
+      sgUncoded,
     };
   }
   const batch = (await getBatch(fyo, out.batch.id))!;
@@ -1311,6 +1316,7 @@ async function closeInTransaction(
     section: (shown.summary as { till?: TillSection }).till ?? null,
     counted,
     closed: null,
+    sgUncoded,
   };
 }
 
@@ -1345,6 +1351,9 @@ function previewOf(
           )}, below zero: refunds exceed what was taken plus the float. Check the returns before closing.`
       ),
     section,
+    // #120 SG6b-1 (S3-1): a registered Singapore company only, [] when
+    // none; the page words it.
+    ...(out.sgUncoded ? { sgUncoded: out.sgUncoded } : {}),
   };
 }
 
