@@ -35643,7 +35643,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
       [
         {
           source: 'fallback',
-          state: 'Now: UTC',
+          state: 'UTC',
           from: settingsFallbackWords,
           country: 0,
         },
@@ -35651,7 +35651,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         false,
         'Etc/GMT+7',
       ],
-      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name is shown as it is (never "GMT+7", whose sign reads the wrong way), and (ui r136) typed, it opens no confirmation'
+      'Settings, fallback: "UTC" (no "Now:", task set1) and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name is shown as it is (never "GMT+7", whose sign reads the wrong way), and (ui r136) typed, it opens no confirmation'
     );
     t.deepEqual(
       refused,
@@ -35677,7 +35677,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh). Recorded as APA-….',
         {
           source: 'set',
-          state: 'Now: Ho Chi Minh (Asia/Ho_Chi_Minh)',
+          state: 'Ho Chi Minh (Asia/Ho_Chi_Minh)',
           from: 'Picked for this company.',
           country: 1,
         },
@@ -35736,7 +35736,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         true,
         {
           source: 'fallback',
-          state: 'Now: UTC',
+          state: 'UTC',
           from: settingsFallbackWords,
           country: 0,
         },

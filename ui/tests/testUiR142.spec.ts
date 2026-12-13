@@ -24,12 +24,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
-import {
-  fillRowReason,
-  openRow,
-  rowOpen,
-  saveRow,
-} from './settingsRowDriver';
+import { fillRowReason, openRow, rowOpen, saveRow } from './settingsRowDriver';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -504,8 +499,8 @@ for (const lang of LANGS) {
     await settle(6);
     t.equal(
       flat(page.one('org-type-state')),
-      m['settings.orgType.state'].replace('{type}', m['orgType.c-corp']),
-      'the type now, in words'
+      m['orgType.c-corp'],
+      'the type now, in words (task set1: no "Now:", as every row)'
     );
     // task set1: the type is a row of the Company group; Change opens it.
     await openRow(page, 'org-type');
@@ -699,7 +694,10 @@ test('ui r142 1f: Settings: the log says a type change; no card for a country wi
     mocks: settingsMocks([], { type: null, types: [] }),
   });
   await settle(6);
-  t.notOk((india.where('data-row', 'org-type')[0] ?? null), 'India: no type card');
+  t.notOk(
+    india.where('data-row', 'org-type')[0] ?? null,
+    'India: no type card'
+  );
   india.unmount();
 
   asOwner('en', 'Vietnam');
@@ -710,7 +708,7 @@ test('ui r142 1f: Settings: the log says a type change; no card for a country wi
   await settle(6);
   t.equal(
     flat(none.one('org-type-state')),
-    m['settings.orgType.state'].replace('{type}', m['settings.orgType.none']),
+    m['settings.orgType.none'],
     'Vietnam on its own chart: none yet, said'
   );
   none.unmount();

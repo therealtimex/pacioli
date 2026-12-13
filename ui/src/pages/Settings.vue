@@ -1503,13 +1503,11 @@ function zoneChange(a: ApproverAction): string {
         @save="saveZoneRow"
       >
         <template #value
-          ><span data-test="zone-state">{{
-            t('settings.zone.state', {
-              zone:
-                tz.timeZoneSource === 'fallback'
-                  ? 'UTC'
-                  : zoneWords(tz.timeZone, session.lang),
-            })
+          ><!-- Product/UX set1 S4-2: a row's value is what it is now, with
+               no "Now:" (the old card's). --><span data-test="zone-state">{{
+            tz.timeZoneSource === 'fallback'
+              ? 'UTC'
+              : zoneWords(tz.timeZone, session.lang)
           }}</span></template
         >
         <template #help
@@ -1625,15 +1623,13 @@ function zoneChange(a: ApproverAction): string {
         <template #value>
           <span data-test="org-type-state">
             {{
-              t('settings.orgType.state', {
-                type: orgType
-                  ? typeWords(
-                      orgType,
-                      t,
-                      orgTypes.find((x) => x.value === orgType)?.label
-                    )
-                  : t('settings.orgType.none'),
-              })
+              orgType
+                ? typeWords(
+                    orgType,
+                    t,
+                    orgTypes.find((x) => x.value === orgType)?.label
+                  )
+                : t('settings.orgType.none')
             }}
           </span>
         </template>

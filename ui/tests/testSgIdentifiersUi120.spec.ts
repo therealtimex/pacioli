@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
@@ -383,15 +384,15 @@ test('#120 SG5 3: the owner’s row: the stored numbers, a reason first, the bod
           s.sent.at(-1).sgIdentifiers,
           savedOf(page),
           page.byTest('sg-ids-stored-warning').map(flat),
+          page.byTest('sg-ids-stored-warning').map((n) => n.props.class),
         ],
         [
           { uen: '1234', gstRegistrationNumber: null },
-          `${T('sgIds.saved').replace('{id}', 'APA-0120')} ${T(
-            'sgIds.warn.SG_UEN_SHAPE'
-          )}`,
+          T('sgIds.saved').replace('{id}', 'APA-0120'),
           [T('sgIds.warn.SG_UEN_SHAPE')],
+          ['company-warn'],
         ],
-        `${lang}: an empty field clears (null); the warning said with “Saved.” and under the row`
+        `${lang}: an empty field clears (null); “Saved.” alone, the warning once, under the row in the warning style (task set1, Product/UX S3-3)`
       );
       await openRow(page, ROW);
       t.deepEqual(
@@ -415,12 +416,10 @@ test('#120 SG5 3: the owner’s row: the stored numbers, a reason first, the bod
         [s.sent.at(-1).sgIdentifiers, savedOf(page), s.focus.at(-1)],
         [
           { uen: '1234', gstRegistrationNumber: 'M21234567K' },
-          `${T('sgIds.saved').replace('{id}', 'APA-0120')} ${T(
-            'sgIds.warn.SG_UEN_SHAPE'
-          )}`,
+          T('sgIds.saved').replace('{id}', 'APA-0120'),
           `#${ROW}-change`,
         ],
-        `${lang}: a warning at a field left as it was doesn't hide “Saved.”`
+        `${lang}: a warning at a field left as it was doesn't hide “Saved.” (said once, under the row)`
       );
 
       await openRow(page, ROW);
@@ -493,12 +492,7 @@ test('#120 SG5 3c: the row waits for the page’s read: if it fails, “Saved.�
         savedOf(page),
         warned(),
       ],
-      [
-        1,
-        0,
-        T('company.savedReadFailed').replace('{saved}', said),
-        0,
-      ],
+      [1, 0, T('company.savedReadFailed').replace('{saved}', said), 0],
       'saved; the read failed: “Saved.” says so, the page shows the old read'
     );
     // Another card's save reads the settings again: the warning shows
@@ -525,7 +519,9 @@ test('#120 SG5 3c: the row waits for the page’s read: if it fails, “Saved.�
 
 test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear, at its field, focused; nothing sent (Product/UX on the sweep)', async (t) => {
   t.deepEqual(
-    ['---', '   ', ' - ', '', '201888888A', ' M2-1234567-K '].map(sgIdentifierBlank),
+    ['---', '   ', ' - ', '', '201888888A', ' M2-1234567-K '].map(
+      sgIdentifierBlank
+    ),
     [true, true, true, false, false, false],
     'only dashes or spaces: blank; empty (it clears) and a number: not'
   );
@@ -670,7 +666,11 @@ test('#120 SG5 8: a saved value’s warning shows only while the field holds tha
     const T = tr(lang);
     signIn(lang);
     const s = server({
-      ids: { uen: '12345', gstRegistrationNumber: null, warnings: [UEN_WARNING] },
+      ids: {
+        uen: '12345',
+        gstRegistrationNumber: null,
+        warnings: [UEN_WARNING],
+      },
     });
     const page = await settingsPage(s.mocks);
     const shown = () => [
@@ -697,7 +697,11 @@ test('#120 SG5 8: a saved value’s warning shows only while the field holds tha
       );
       fill(page.one('sg-ids-uen'), '201888888A');
       await settle(2);
-      t.deepEqual(shown(), [0, 'sg-ids-uen-help'], `${lang}: a valid number typed: no old warning`);
+      t.deepEqual(
+        shown(),
+        [0, 'sg-ids-uen-help'],
+        `${lang}: a valid number typed: no old warning`
+      );
       fill(page.one('sg-ids-uen'), '12345');
       await settle(2);
       t.deepEqual(
@@ -709,6 +713,27 @@ test('#120 SG5 8: a saved value’s warning shows only while the field holds tha
       page.unmount();
     }
   }
+  t.end();
+});
+
+test('#120 SG5 3d (task set1, Product/UX S3-3): open, the stored warning is the field’s Alert only; the closed row’s copy hides', (t) => {
+  // The renderer here applies no CSS, so the rule is read from the source:
+  // SettingsRow marks an open row data-open, and the closed row's copy
+  // (class company-warn) is hidden under it.
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'components', 'CompanyGroup.vue'),
+    'utf8'
+  );
+  t.ok(
+    /\.ui-setting\[data-open\]\s+\.company-warn\s*\{\s*display:\s*none;/.test(
+      src
+    ),
+    'the closed row’s warning is hidden while the row is open'
+  );
+  t.ok(
+    /\.company-warn\s*\{[^}]*color:\s*var\(--color-status-warn-fg\)/.test(src),
+    'closed, it is in the warning colour (a theme token)'
+  );
   t.end();
 });
 

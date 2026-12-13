@@ -972,6 +972,8 @@ export default language({
     'company.unchanged': 'Không có gì thay đổi: đây là thông tin đã lưu.',
     'company.savedReadFailed': '{saved} Trang chưa đọc lại được phần cài đặt: hãy tải lại trang để xem.',
     'company.lapsed.other': '{count} hóa đơn đã duyệt giờ cần duyệt lại.',
+    'company.lapsedNext': 'Hãy yêu cầu agent gửi duyệt lại các hóa đơn này.',
+    'company.lapsedSee': 'Xem trong Phê duyệt, mục “Đã thay đổi sau yêu cầu”',
     'company.lapse.address.other': 'Hóa đơn đã duyệt nhưng chưa ghi sổ mang địa chỉ của công ty. Lưu địa chỉ mới thì {count} hóa đơn đã duyệt sẽ cần duyệt lại.',
     'company.lapse.taxCode.other': 'Hóa đơn đã duyệt đang chờ ghi sổ in mã số thuế này trên hóa đơn điện tử. Lưu mã mới thì {count} hóa đơn đã duyệt sẽ cần duyệt lại.',
     'company.lapse.email.other': 'Hóa đơn đã duyệt đang chờ ghi sổ in email này trên hóa đơn điện tử. Lưu email mới thì {count} hóa đơn đã duyệt sẽ cần duyệt lại.',
@@ -2232,7 +2234,6 @@ export default language({
     'settings.orgType.whatToday':
       'Thay đổi có hiệu lực từ hôm nay.',
     'settings.orgType.householdToday': 'Thay đổi này có hiệu lực từ hôm nay: sổ sách và biểu mẫu theo Thông tư 133 không còn áp dụng cho công ty này, thay vào đó công ty ghi sổ hộ kinh doanh theo Thông tư 152.',
-    'settings.orgType.state': 'Hiện tại: {type}',
     'settings.orgType.none': 'chưa đặt',
     'settings.orgType.new': 'Loại hình',
     'settings.orgType.change': 'Đổi loại hình',
@@ -5526,7 +5527,6 @@ export default language({
     'settings.zone.title': 'Múi giờ',
     'settings.zone.what':
       'Thời điểm trên các trang của công ty này (phê duyệt, lịch sử, quầy thu ngân, cảnh báo) hiển thị theo múi giờ này, bất kể trình duyệt đặt múi giờ nào. Ngày hạch toán và ngày đến hạn là ngày theo lịch: không thay đổi. Tác tử không thể thay đổi.',
-    'settings.zone.state': 'Hiện tại: {zone}',
     'settings.zone.source.set': 'Đã chọn cho công ty này.',
     'settings.zone.source.country': 'Múi giờ của quốc gia.',
     'settings.zone.source.fallback':

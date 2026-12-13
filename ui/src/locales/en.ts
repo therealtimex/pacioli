@@ -995,6 +995,8 @@ export default language({
     'company.savedReadFailed': '{saved} The page couldn’t read the settings again: reload it to see them.',
     'company.lapsed.one': '{count} approved invoice now needs approval again.',
     'company.lapsed.other': '{count} approved invoices now need approval again.',
+    'company.lapsedNext': 'Ask your agent to request approval for them again.',
+    'company.lapsedSee': 'See them in Approvals, under “Changed since request”',
     'company.lapse.address.one': 'Approved invoices that aren’t posted yet carry the company’s address. Saving a new one means {count} approved invoice will need approval again.',
     'company.lapse.address.other': 'Approved invoices that aren’t posted yet carry the company’s address. Saving a new one means {count} approved invoices will need approval again.',
     'company.lapse.taxCode.one': 'Approved invoices waiting to be posted print this tax code on their e-invoice. Saving a new one means {count} approved invoice will need approval again.',
@@ -2269,7 +2271,6 @@ export default language({
     'settings.orgType.whatToday':
       'The change takes effect today.',
     'settings.orgType.householdToday': 'This takes effect today: from today Circular 133’s books and forms stop for this company, and it keeps Circular 152’s household books instead.',
-    'settings.orgType.state': 'Now: {type}',
     'settings.orgType.none': 'none set',
     'settings.orgType.new': 'Type',
     'settings.orgType.change': 'Change the type',
@@ -5626,7 +5627,6 @@ export default language({
     'settings.zone.title': 'Time zone',
     'settings.zone.what':
       'The times on this company’s pages (approvals, history, the till, alerts) are shown in this zone, whatever the browser’s is. Posting and due dates are calendar dates: they don’t change. Agents can’t change this.',
-    'settings.zone.state': 'Now: {zone}',
     'settings.zone.source.set': 'Picked for this company.',
     'settings.zone.source.country': 'The country’s time zone.',
     'settings.zone.source.fallback':

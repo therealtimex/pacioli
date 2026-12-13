@@ -5,7 +5,9 @@ import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
+import { countryWords, taxCodeIssue } from '../src/lib/companyProfile';
 import type { CompanyProfile } from '../src/lib/companyProfile';
+import { checkTaxCode } from '../../agent-tools/companyProfile';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import {
@@ -425,8 +427,17 @@ test('issue 129 2: the tax code: the body, “Saved.” with the approvals it la
       );
       t.equal(
         savedOf(page, 'company-tax'),
-        `${T['company.saved']} ${ses().tn('company.lapsed', 2)}`,
-        `${lang}: saved, with the two approvals it lapsed`
+        `${T['company.saved']} ${ses().tn('company.lapsed', 2)} ${
+          T['company.lapsedNext']
+        }`,
+        `${lang}: saved, with the two approvals it lapsed and who acts on them (Product/UX S3-2)`
+      );
+      const link = page.one('company-lapsed-link');
+      const to = JSON.stringify(link?.props.to ?? link?.props.href ?? '');
+      t.deepEqual(
+        [flat(link), to.includes('/approvals'), to.includes('stale')],
+        [T['company.lapsedSee'], true, true],
+        `${lang}: the closed row links them: Approvals, “Changed since request”`
       );
       t.ok(
         rowText(page, 'company-tax').includes('0101234567-001'),
@@ -436,28 +447,74 @@ test('issue 129 2: the tax code: the body, “Saved.” with the approvals it la
     } finally {
       page.unmount();
     }
-    const refused = server(PROFILES.vn, {
-      refuse: {
-        code: 'VALIDATION_ERROR',
-        details: { field: 'taxCode', reason: 'TAX_CODE_VN_SHAPE' },
-      },
-    });
-    const page2 = await settingsPage(refused.mocks);
+    // Product/UX S3-1: a wrong MST is said at its field, which takes
+    // focus; nothing is sent and the row stays open.
+    const wrong = server(PROFILES.vn);
+    const page2 = await settingsPage(wrong.mocks);
     try {
       await openRow(page2, 'company-tax');
       fill(page2.one('company-tax-value'), '12345');
       fillRowReason(page2, 'company-tax', 'Synthetic: a slip');
       await saveRow(page2, 'company-tax');
       await settle(8);
-      const said = errorOf(page2, 'company-tax');
-      t.ok(
-        said.endsWith(T['company.tax.refused.TAX_CODE_VN_SHAPE']) &&
-          !said.includes('TAX_CODE') &&
-          refused.focus.at(-1) === '#company-tax-error',
-        `${lang}: the refusal in words, focused; no code shown (${said})`
+      const input = page2.one('company-tax-value');
+      t.deepEqual(
+        [
+          wrong.sent.length,
+          page2.byTest('field-error').map(flat),
+          input?.props['aria-invalid'],
+          input?.props['aria-describedby'],
+          wrong.focus.at(-1),
+          errorOf(page2, 'company-tax'),
+          page2.byTest('setting-edit').length,
+        ],
+        [
+          0,
+          [T['company.tax.refused.TAX_CODE_VN_SHAPE']],
+          true,
+          'company-tax-format company-tax-issue',
+          '#company-tax-value',
+          '',
+          1,
+        ],
+        `${lang}: a wrong MST at its field, described by it and focused; nothing sent, no row error, still open`
+      );
+      fill(page2.one('company-tax-value'), '0101234567');
+      await settle(2);
+      t.equal(
+        page2.byTest('field-error').length,
+        0,
+        `${lang}: typed right, the field's words go`
       );
     } finally {
       page2.unmount();
+    }
+    // What the browser lets through and the core refuses (India's GSTIN is
+    // the core's alone) is said in the row, in words.
+    signIn(lang, 'in');
+    const refused = server(PROFILES.in, {
+      refuse: {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'taxCode', reason: 'TAX_CODE_GSTIN_SHAPE' },
+      },
+    });
+    const page3 = await settingsPage(refused.mocks);
+    try {
+      await openRow(page3, 'company-tax');
+      fill(page3.one('company-tax-value'), '27AAPFU0939F1ZX');
+      fillRowReason(page3, 'company-tax', 'Synthetic: a slip');
+      await saveRow(page3, 'company-tax');
+      await settle(8);
+      const said = errorOf(page3, 'company-tax');
+      t.ok(
+        refused.sent.length === 1 &&
+          said.endsWith(T['company.tax.refused.TAX_CODE_GSTIN_SHAPE']) &&
+          !said.includes('TAX_CODE') &&
+          refused.focus.at(-1) === '#company-tax-error',
+        `${lang}: the core's refusal in words, in the row, focused; no code shown (${said})`
+      );
+    } finally {
+      page3.unmount();
     }
   }
   t.end();
@@ -674,6 +731,119 @@ test('issue 129 7: every company.* word in en, vi and pl; plurals by each langua
       [],
       `${lang}: every word there`
     );
+  }
+  t.end();
+});
+
+test('issue 129 8 (Product/UX S3-1): the browser’s tax code check and the core’s agree, over one table', (t) => {
+  // The core stays the authority; the browser only says a wrong format at
+  // the field before anything is sent. Each case: refused by both (with
+  // the same reason) or by neither. India is the core's alone.
+  const CASES: [string, string, boolean][] = [
+    ['vn', '0101234567', false],
+    ['vn', '0101234567-001', false],
+    ['vn', '0101234567001', false],
+    ['vn', ' 0101234567 ', false],
+    ['vn', '0101234567-000', false],
+    ['vn', '010123456', false],
+    ['vn', '01012345678', false],
+    ['vn', '012345678901', false],
+    ['vn', '012345678901', true],
+    ['vn', '0101234567-01', true],
+    ['vn', 'MST0101234567', false],
+    ['us', '12-3456789', false],
+    ['us', '123456789', false],
+    ['us', '12-345678', false],
+    ['us', '1-23456789', false],
+    ['pl', '123-456-32-18', false],
+    ['pl', '1234563218', false],
+    ['pl', '123 456 32 18', false],
+    ['pl', '1234563219', false],
+    ['pl', '123456321', false],
+    ['pl', '0000000000', false],
+    ['ch', 'CHE-123.456.789', false],
+  ];
+  const ui = taxCodeIssue;
+  for (const [cc, raw, household] of CASES) {
+    let core: string | null = null;
+    try {
+      checkTaxCode(cc, raw, { household });
+    } catch (e) {
+      core = `company.tax.refused.${
+        (e as { details?: { reason?: string } }).details?.reason ?? '?'
+      }`;
+    }
+    t.equal(
+      ui(cc, raw, household),
+      core,
+      `${cc} ${JSON.stringify(raw)}${household ? ' (household)' : ''}: ${
+        core ?? 'accepted'
+      } by both`
+    );
+  }
+  t.equal(ui('vn', '   '), null, 'empty: no issue (it clears)');
+  t.equal(ui('in', 'not a gstin'), null, 'India: left to the core');
+  t.end();
+});
+
+test('issue 129 9 (Product/UX S4-1): the country in the reader’s language, from its code', async (t) => {
+  const want: Record<string, string> = {
+    en: 'Vietnam',
+    vi: 'Việt Nam',
+    pl: 'Wietnam',
+  };
+  for (const lang of LANGS) {
+    signIn(lang, 'vn');
+    const srv = server({ ...PROFILES.vn, country: 'Stored name (sample)' });
+    const page = await settingsPage(srv.mocks);
+    try {
+      const row = rowText(page, 'company-country');
+      t.ok(
+        row.includes(want[lang]) && !row.includes('Stored name'),
+        `${lang}: ${want[lang]} (${row})`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.equal(
+    countryWords('zz9', 'Somewhere (sample)', 'en'),
+    'Somewhere (sample)',
+    'a code that is no region: the stored name'
+  );
+  t.equal(countryWords(null, null, 'en'), null, 'neither: none');
+  t.end();
+});
+
+test('issue 129 10 (Product/UX S3-2): a rename that lapses approvals says who acts and links them', async (t) => {
+  const T = words('en');
+  signIn('en', 'vn');
+  const srv = server({
+    ...PROFILES.vn,
+    lapses: { ...PROFILES.vn.lapses, name: 1 },
+  });
+  const page = await settingsPage(srv.mocks);
+  try {
+    await openRow(page, 'company-name');
+    fill(page.one('company-name-new'), 'Sông Hồng Synthetic 3 (sample)');
+    fillRowReason(page, 'company-name', 'Synthetic: renamed');
+    await saveRow(page, 'company-name');
+    await settle(8);
+    t.deepEqual(
+      [
+        savedOf(page, 'company-name'),
+        page.byTest('company-lapsed-link').length,
+      ],
+      [
+        `${T['company.saved']} ${ses().tn('company.lapsed', 1)} ${
+          T['company.lapsedNext']
+        }`,
+        1,
+      ],
+      'the count said before Save is what the saved line says, with who acts and the link'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });

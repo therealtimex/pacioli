@@ -27,8 +27,10 @@ import { focusAfter } from '../lib/focusHeading';
 import {
   addressInput,
   addressIssue,
+  countryWords,
   sgPairOf,
   taxCodeHelpKey,
+  taxCodeIssue,
   taxCodeLabelKey,
   taxRefusalKey,
   typedOrNull,
@@ -45,6 +47,7 @@ import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
 import FieldError from './ui/FieldError.vue';
 import HelpText from './ui/HelpText.vue';
+import Icon from './ui/Icon.vue';
 import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
 import Notice from './ui/Notice.vue';
@@ -64,10 +67,22 @@ const props = defineProps<{
   reload: () => Promise<boolean>;
 }>();
 
-type RowState = { saving: boolean; error: string; saved: string };
+/** `lapsed`: the approvals the last save lapsed (the closed row links them). */
+type RowState = {
+  saving: boolean;
+  error: string;
+  saved: string;
+  lapsed: number;
+};
 const state = ref<Record<string, RowState>>({});
 const st = (id: string): RowState =>
-  (state.value[id] ??= { saving: false, error: '', saved: '' });
+  (state.value[id] ??= { saving: false, error: '', saved: '', lapsed: 0 });
+
+/**
+ * Product/UX S3-2: where the lapsed approvals are (Approvals, Decided,
+ * "Changed since request"), linked from the closed row after the save.
+ */
+const LAPSED_TO = { path: '/approvals', query: { status: 'stale' } };
 
 const notSet = () => t('company.notSet');
 const cc = computed(() => props.company?.countryCode ?? '');
@@ -88,15 +103,29 @@ function refusalWords(err: unknown): string {
   return handleError(err);
 }
 
-async function run(id: string, work: () => Promise<string>): Promise<void> {
+/**
+ * What a save says: the words, or (`unread`) longer ones for when the page
+ * can't read the settings again and so can't show what the row would.
+ */
+type Said = string | { words: string; unread: string };
+
+async function run(id: string, work: () => Promise<Said>): Promise<void> {
   const s = st(id);
   s.saving = true;
   s.error = '';
   s.saved = '';
+  s.lapsed = 0;
   try {
-    const words = await work();
+    const said = await work();
     const read = await props.reload();
-    s.saved = read ? words : t('company.savedReadFailed', { saved: words });
+    s.saved =
+      typeof said === 'string'
+        ? read
+          ? said
+          : t('company.savedReadFailed', { saved: said })
+        : read
+        ? said.words
+        : t('company.savedReadFailed', { saved: said.unread });
   } catch (err) {
     s.error = refusalWords(err);
   } finally {
@@ -104,11 +133,17 @@ async function run(id: string, work: () => Promise<string>): Promise<void> {
   }
 }
 
-/** "Saved", with the approvals it lapsed when there were some. */
-function savedWords(lapsed: number, changed: boolean): string {
+/**
+ * "Saved", with the approvals it lapsed when there were some and who acts
+ * on them (Product/UX S3-2): the row keeps the count for its link.
+ */
+function savedWords(id: string, lapsed: number, changed: boolean): string {
   if (!changed) return t('company.unchanged');
+  st(id).lapsed = lapsed;
   return lapsed > 0
-    ? `${t('company.saved')} ${tn('company.lapsed', lapsed)}`
+    ? `${t('company.saved')} ${tn('company.lapsed', lapsed)} ${t(
+        'company.lapsedNext'
+      )}`
     : t('company.saved');
 }
 
@@ -134,13 +169,20 @@ function saveName(reason: string) {
   }
   st('company-name').error = '';
   const id = props.companyId;
+  // The rename's reply has no count: the one said before Save is what
+  // lapses (the same content rule; testCompanyProfile129).
+  const lapsing = props.company?.lapses?.name ?? 0;
   void run('company-name', async () => {
     const out = await api.renameCompany(token(), id, {
       companyName: nameTyped.value.trim(),
       ...ownerAct(session.name, reason),
     });
     if (session.company) session.company.name = out.after;
-    return savedWords(0, (out.before ?? '') !== out.after);
+    return savedWords(
+      'company-name',
+      lapsing,
+      (out.before ?? '') !== out.after
+    );
   });
 }
 
@@ -148,6 +190,20 @@ function saveName(reason: string) {
 /* Tax code                                                            */
 /* ------------------------------------------------------------------ */
 const taxTyped = ref('');
+/**
+ * Product/UX S3-1: a wrong format is said at the field, which takes focus,
+ * before anything is sent (from the first Save on, as the name's).
+ */
+const taxTried = ref(false);
+const taxIssue = computed(() =>
+  taxTried.value
+    ? taxCodeIssue(
+        cc.value,
+        taxTyped.value,
+        !!props.company?.taxCode?.household
+      )
+    : null
+);
 const sg = computed(() =>
   props.company
     ? sgPairOf(props.company, props.sgIds)
@@ -214,6 +270,7 @@ const taxDirty = computed(() =>
 );
 function openTax() {
   taxTyped.value = props.company?.taxCode?.value ?? '';
+  taxTried.value = false;
   sgTyped.value = {
     uen: sg.value.uen ?? '',
     gstRegistrationNumber: sg.value.gstRegistrationNumber ?? '',
@@ -245,18 +302,31 @@ function saveTax(reason: string) {
       });
       const req = out.sgIdentifiersRequest;
       if (!req?.changed) return t('sgIds.unchanged');
+      // Product/UX S3-3: a stored warning is said once, under the closed
+      // row in the warning style, not again in the saved line; unless the
+      // page can't read the settings again (the row can't show it then).
+      const saved = t('sgIds.saved', { id: req.actionId ?? '' });
       const warn = req.warnings.map((w) => sgWarningWords(w, t));
-      return [t('sgIds.saved', { id: req.actionId ?? '' }), ...warn].join(' ');
+      return { words: saved, unread: [saved, ...warn].join(' ') };
     });
     return;
   }
+  taxTried.value = true;
+  if (
+    taxCodeIssue(cc.value, taxTyped.value, !!props.company?.taxCode?.household)
+  ) {
+    s.error = '';
+    void focusAfter('#company-tax-value');
+    return;
+  }
+  s.error = '';
   void run('company-tax', async () => {
     const out = await api.setApprovalSettings(token(), {
       companyTaxCode: { value: typedOrNull(taxTyped.value) },
       ...ownerAct(session.name, reason),
     });
     const req = out.companyTaxCodeRequest;
-    return savedWords(req?.lapsed ?? 0, !!req?.changed);
+    return savedWords('company-tax', req?.lapsed ?? 0, !!req?.changed);
   });
 }
 
@@ -326,7 +396,7 @@ function saveAddress(reason: string) {
       ...ownerAct(session.name, reason),
     });
     const req = out.companyContactRequest;
-    return savedWords(req?.lapsed ?? 0, !!req?.changed);
+    return savedWords('company-address', req?.lapsed ?? 0, !!req?.changed);
   });
 }
 
@@ -346,7 +416,7 @@ function saveContact(field: 'email' | 'phone', reason: string) {
       ...ownerAct(session.name, reason),
     });
     const req = out.companyContactRequest;
-    return savedWords(req?.lapsed ?? 0, !!req?.changed);
+    return savedWords(`company-${field}`, req?.lapsed ?? 0, !!req?.changed);
   });
 }
 
@@ -391,6 +461,15 @@ const taxRow = ref<{ start(): void } | null>(null);
         @open="openName"
         @save="saveName"
       >
+        <template v-if="st('company-name').lapsed" #help
+          >{{ t('company.name.help') }}{{ ' '
+          }}<router-link
+            :to="LAPSED_TO"
+            class="link"
+            data-test="company-lapsed-link"
+            >{{ t('company.lapsedSee') }}</router-link
+          ></template
+        >
         <div class="ui-setting-field">
           <Label for="company-name-new">{{ t('company.name.field') }}</Label>
           <Input
@@ -434,11 +513,28 @@ const taxRow = ref<{ start(): void } | null>(null);
         @open="openTax"
         @save="saveTax"
       >
-        <template v-if="sgStoredWarnings.length" #help>
-          <span data-test="sg-ids-stored-warning">{{
-            sgStoredWarnings.join(' ')
-          }}</span>
-        </template>
+        <template
+          v-if="sgStoredWarnings.length || st('company-tax').lapsed"
+          #help
+          >{{ t(isSg ? 'company.tax.whatSg' : 'company.tax.what')
+          }}<template v-if="st('company-tax').lapsed"
+            >{{ ' '
+            }}<router-link
+              :to="LAPSED_TO"
+              class="link"
+              data-test="company-lapsed-link"
+              >{{ t('company.lapsedSee') }}</router-link
+            ></template
+          ><!-- Product/UX S3-3: the stored warning once, closed only (open,
+               the field's Alert says it). -->
+          <span
+            v-if="sgStoredWarnings.length"
+            class="company-warn"
+            data-test="sg-ids-stored-warning"
+            ><Icon name="warning" class="company-warn-icon" />{{ ' '
+            }}{{ sgStoredWarnings.join(' ') }}</span
+          ></template
+        >
         <template v-if="isSg">
           <div v-for="f in SG_FIELDS" :key="f" class="ui-setting-field">
             <Label :for="SG_ID[f]">{{ t(SG_LABEL[f]) }}</Label>
@@ -475,9 +571,23 @@ const taxRow = ref<{ start(): void } | null>(null);
             maxlength="30"
             autocomplete="off"
             spellcheck="false"
-            :aria-describedby="taxHelp ? 'company-tax-format' : undefined"
+            :aria-invalid="!!taxIssue || undefined"
+            :aria-describedby="
+              [
+                taxHelp ? 'company-tax-format' : '',
+                taxIssue ? 'company-tax-issue' : '',
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined
+            "
             data-test="company-tax-value"
           />
+          <FieldError
+            v-if="taxIssue"
+            id="company-tax-issue"
+            field="company-tax-value"
+            >{{ t(taxIssue) }}</FieldError
+          >
           <HelpText v-if="taxHelp" id="company-tax-format">{{
             taxHelp
           }}</HelpText>
@@ -506,6 +616,15 @@ const taxRow = ref<{ start(): void } | null>(null);
         @open="openAddress"
         @save="saveAddress"
       >
+        <template v-if="st('company-address').lapsed" #help
+          >{{ t('company.address.help') }}{{ ' '
+          }}<router-link
+            :to="LAPSED_TO"
+            class="link"
+            data-test="company-lapsed-link"
+            >{{ t('company.lapsedSee') }}</router-link
+          ></template
+        >
         <div v-for="f in ADDRESS_FIELDS" :key="f" class="ui-setting-field">
           <Label :for="`company-address-${f}`">{{
             t(`company.address.${f}`)
@@ -566,6 +685,15 @@ const taxRow = ref<{ start(): void } | null>(null);
         @open="openEmail"
         @save="(r) => saveContact('email', r)"
       >
+        <template v-if="st('company-email').lapsed" #help
+          >{{ t('company.email.help') }}{{ ' '
+          }}<router-link
+            :to="LAPSED_TO"
+            class="link"
+            data-test="company-lapsed-link"
+            >{{ t('company.lapsedSee') }}</router-link
+          ></template
+        >
         <div class="ui-setting-field">
           <Label for="company-email-new">{{ t('company.email.label') }}</Label>
           <Input
@@ -619,7 +747,10 @@ const taxRow = ref<{ start(): void } | null>(null);
         kind="fixed"
         id-base="company-country"
         :label="t('company.country.label')"
-        :value="company.country ?? notSet()"
+        :value="
+          countryWords(company.countryCode, company.country, session.lang) ??
+          notSet()
+        "
         :why="t('company.fixedWhy')"
         data-row="company-country"
       />
@@ -652,3 +783,19 @@ const taxRow = ref<{ start(): void } | null>(null);
     <slot />
   </SettingsGroup>
 </template>
+
+<style>
+/* Product/UX S3-3: Singapore's stored warning under the closed tax row, in
+   the warning colour; the open row leaves it to the field's Alert. */
+.company-warn {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-status-warn-fg);
+}
+.company-warn-icon {
+  vertical-align: -0.125em;
+}
+.ui-setting[data-open] .company-warn {
+  display: none;
+}
+</style>

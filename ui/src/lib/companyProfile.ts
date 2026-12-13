@@ -105,6 +105,65 @@ export function taxRefusalKey(details: unknown): string | null {
     : null;
 }
 
+/**
+ * Task set1 (Product/UX S3-1): a typed tax code's format, checked before
+ * Save so a wrong one is said at its field (the row can't stay open on a
+ * refusal the server sends without its error box). The refusal key, or
+ * null when it's fine or empty (empty clears).
+ *
+ * The same rules and reasons as the core's `checkTaxCode`
+ * (agent-tools/companyProfile.ts), which stays the authority: anything it
+ * still refuses is said in the row, and testCompanyGroupUi129 runs both
+ * over one table. India's GSTIN is left to the core (its state codes and
+ * check character live there).
+ */
+export function taxCodeIssue(
+  countryCode: string,
+  typed: string,
+  household = false
+): string | null {
+  const v = typed.trim();
+  if (!v) return null;
+  const key = (reason: string) => `company.tax.refused.${reason}`;
+  if (countryCode === 'vn') {
+    const compact = v.replace(/\s+/g, '');
+    const m = /^(\d{10})(?:-?(\d{3}))?$/.exec(compact);
+    if (m && m[2] !== '000') return null;
+    if (household && /^\d{12}$/.test(compact)) return null;
+    return key(household ? 'TAX_CODE_VN_HOUSEHOLD_SHAPE' : 'TAX_CODE_VN_SHAPE');
+  }
+  if (countryCode === 'us')
+    return /^\d{2}-?\d{7}$/.test(v) ? null : key('TAX_CODE_EIN_SHAPE');
+  if (countryCode === 'pl') {
+    const d = v.replace(/[\s-]/g, '');
+    if (!/^\d{10}$/.test(d)) return key('TAX_CODE_NIP_SHAPE');
+    const w = [6, 5, 7, 2, 3, 4, 5, 6, 7];
+    const check = w.reduce((s, k, i) => s + k * Number(d[i]), 0) % 11;
+    return check !== 10 && check === Number(d[9])
+      ? null
+      : key('TAX_CODE_NIP_CHECK');
+  }
+  return null;
+}
+
+/**
+ * Task set1 (Product/UX S4-1): the company's country in the reader's
+ * language ("Việt Nam", "Wietnam"), from its code; the stored name when
+ * the code isn't a region the browser knows.
+ */
+export function countryWords(
+  countryCode: string | null | undefined,
+  stored: string | null | undefined,
+  lang: string
+): string | null {
+  const code = (countryCode ?? '').toUpperCase();
+  if (/^[A-Z]{2}$/.test(code)) {
+    const name = new Intl.DisplayNames([lang], { type: 'region' }).of(code);
+    if (name && name !== code) return name;
+  }
+  return stored ?? null;
+}
+
 /** A typed value as sent: empty clears (null). */
 export const typedOrNull = (typed: string): string | null =>
   typed.trim() ? typed.trim() : null;

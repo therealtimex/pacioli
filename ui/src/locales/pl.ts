@@ -1051,6 +1051,8 @@ export default language({
     'company.lapsed.few': '{count} zatwierdzone faktury wymagają teraz ponownego zatwierdzenia.',
     'company.lapsed.many': '{count} zatwierdzonych faktur wymaga teraz ponownego zatwierdzenia.',
     'company.lapsed.other': '{count} zatwierdzonej faktury wymaga teraz ponownego zatwierdzenia.',
+    'company.lapsedNext': 'Poproś agenta o ponowny wniosek o ich zatwierdzenie.',
+    'company.lapsedSee': 'Zobacz je w Zatwierdzeniach, w filtrze „Zmienione od wniosku”',
     'company.lapse.address.one': 'Zatwierdzone, jeszcze niezaksięgowane faktury zawierają adres firmy. Po zapisaniu nowego {count} zatwierdzona faktura będzie wymagać ponownego zatwierdzenia.',
     'company.lapse.address.few': 'Zatwierdzone, jeszcze niezaksięgowane faktury zawierają adres firmy. Po zapisaniu nowego {count} zatwierdzone faktury będą wymagać ponownego zatwierdzenia.',
     'company.lapse.address.many': 'Zatwierdzone, jeszcze niezaksięgowane faktury zawierają adres firmy. Po zapisaniu nowego {count} zatwierdzonych faktur będzie wymagać ponownego zatwierdzenia.',
@@ -2352,7 +2354,6 @@ export default language({
     'settings.orgType.whatToday':
       'Zmiana obowiązuje od dziś.',
     'settings.orgType.householdToday': 'Zmiana obowiązuje od dziś: księgi i formularze okólnika 133 przestają dotyczyć tej firmy, a zamiast nich prowadzi ona księgi działalności gospodarstwa domowego okólnika 152.',
-    'settings.orgType.state': 'Teraz: {type}',
     'settings.orgType.none': 'nie ustawiono',
     'settings.orgType.new': 'Rodzaj',
     'settings.orgType.change': 'Zmień rodzaj',
@@ -5849,7 +5850,6 @@ export default language({
     'settings.zone.title': 'Strefa czasowa',
     'settings.zone.what':
       'Godziny na stronach tej firmy (zatwierdzenia, historia, kasa, alerty) są pokazywane w tej strefie, niezależnie od strefy przeglądarki. Daty księgowania i terminy płatności to daty kalendarzowe: nie zmieniają się. Agenci nie mogą tego zmienić.',
-    'settings.zone.state': 'Teraz: {zone}',
     'settings.zone.source.set': 'Wybrana dla tej firmy.',
     'settings.zone.source.country': 'Strefa czasowa kraju firmy.',
     'settings.zone.source.fallback':
