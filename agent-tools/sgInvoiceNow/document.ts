@@ -58,9 +58,19 @@ import type { Money } from 'pesa';
 import {
   SG_GST_INPUT_ACCOUNT,
   SG_GST_OUTPUT_ACCOUNT,
+  SgGstCode,
+  sgGstCodeRate,
+  sgGstCodeSide,
   SgGstSide,
 } from 'regional/sg';
-import { abs, formatUnits, parseUnits, Units } from '../decimal';
+import {
+  abs,
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+  Units,
+  WHOLE,
+} from '../decimal';
 import { fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { keepsIssuedAddresses, printedAddress } from '../print/printModel';
@@ -194,6 +204,7 @@ export type InvoiceNowRefusalCode =
   | 'INVOICENOW_LOYALTY'
   | 'INVOICENOW_OLD_DISCOUNT'
   | 'INVOICENOW_CUSTOMER_ACCOUNTING'
+  | 'INVOICENOW_RATE_MISMATCH'
   | 'INVOICENOW_OUT_OF_SCOPE'
   | 'INVOICENOW_UNCODED'
   | 'INVOICENOW_LACKS';
@@ -226,6 +237,8 @@ export interface InvoiceNowFileLine {
    * in company currency, signed as posted and not rounded.
    */
   base: Units;
+  /** The same scan's GST on the side's GST account, not rounded. */
+  gst: Units;
 }
 
 /** (b) The mapper's input: plain data, read from the posted document. */
@@ -307,13 +320,77 @@ export const INVOICENOW_CUSTOMER_ACCOUNTING_CODE = 'SRCA-S';
 export const invoiceNowCustomerAccountingText = (name: string) =>
   `${name} is a customer-accounting sale (a line on SRCA-S). Its InvoiceNow file must carry the customer’s GST registration number (IBT-048) [S15 §11.21], and Pacioli doesn’t record that number with the posted document yet, so no file is made from it.`;
 
+/**
+ * #120 3b fix round (the verifier's S4 on Percent): a line whose posted GST
+ * isn't its code's rate (regional/sg.ts sgGstCodeRate) on its base, so the
+ * file's Percent would disagree with its amounts. It can happen: the pack's
+ * templates are kept as setup makes them by the agent's tools only
+ * (taxTemplates.ts), so an unused one may take another rate in the Tax
+ * form or an import, and a company without the pack's templates (made
+ * before SG4, or on another chart) may make its own under the codes' names
+ * at any rate; the F5 reads a one-row code from the name alone. A template
+ * a document uses can't change after (Tax.validate, TAX_TEMPLATE_IN_USE),
+ * so the scan reads the rate the document was posted at. Compared to a
+ * millionth of the currency: the scan isn't rounded, so a different rate
+ * on any base of a cent or more shows.
+ */
+export interface InvoiceNowRateMismatch {
+  line: number;
+  code: string;
+  /** The code's rate, in percent. */
+  rate: number;
+  base: Units;
+  gst: Units;
+}
+
+const RATE_TOLERANCE = WHOLE / 1_000_000n;
+
+/** Each SG-coded line posted at another rate than its code's. */
+export function invoiceNowRateMismatches(
+  lines: readonly InvoiceNowFileLine[]
+): InvoiceNowRateMismatch[] {
+  const out: InvoiceNowRateMismatch[] = [];
+  for (const l of lines) {
+    if (!l.code || !sgGstCodeSide(l.code)) continue;
+    const rate = sgGstCodeRate(l.code as SgGstCode);
+    const expected = (l.base * BigInt(rate)) / 100n;
+    if (abs(l.gst - expected) > RATE_TOLERANCE)
+      out.push({ line: l.line, code: l.code, rate, base: l.base, gst: l.gst });
+  }
+  return out;
+}
+
+/** INVOICENOW_RATE_MISMATCH's words, for the loader and the mapper. */
+export function invoiceNowRateMismatchText(
+  name: string,
+  off: readonly InvoiceNowRateMismatch[]
+): string {
+  const cents = (u: Units) => formatUnits(roundHalfAwayFromZero(abs(u), 2), 2);
+  const each = off.map((m) => {
+    const posted =
+      m.base === 0n
+        ? ''
+        : ` (${formatUnits(
+            roundHalfAwayFromZero((abs(m.gst) * 100n * WHOLE) / abs(m.base), 2),
+            0
+          )}%)`;
+    return `line ${m.line} on ${m.code}, which is ${
+      m.rate
+    }% GST, posted with GST of ${cents(m.gst)} on ${cents(m.base)}${posted}`;
+  });
+  return `${name} has ${each.join(
+    '; '
+  )}. Its file would state the code’s rate beside amounts at another, so no file is made from it. The line’s GST template doesn’t have its code’s rate: ask the accountant how to correct the document.`;
+}
+
 /** The refusals the mapper input carries (strict mode). */
 function refusalsOf(
   name: string,
   side: SgGstSide,
   check: InvoiceNowDocument,
   parts: InvoiceParts,
-  redeemsPoints: boolean
+  redeemsPoints: boolean,
+  lines: readonly InvoiceNowFileLine[]
 ): InvoiceNowRefusal[] {
   const out: InvoiceNowRefusal[] = [];
   if (side === 'purchase')
@@ -350,6 +427,12 @@ function refusalsOf(
     out.push({
       code: 'INVOICENOW_CUSTOMER_ACCOUNTING',
       text: invoiceNowCustomerAccountingText(name),
+    });
+  const off = invoiceNowRateMismatches(lines);
+  if (off.length)
+    out.push({
+      code: 'INVOICENOW_RATE_MISMATCH',
+      text: invoiceNowRateMismatchText(name, off),
     });
   const { scope, lacks } = checkInvoiceNowDocument(check);
   if (scope.kind === 'out')
@@ -573,6 +656,17 @@ async function loadOne(
     side === 'sales' &&
     Boolean(doc.redeemLoyaltyPoints) &&
     Number(doc.loyaltyPoints ?? 0) > 0;
+  const lines: InvoiceNowFileLine[] = items.map((item, i) => ({
+    line: i + 1,
+    item: str(item.item),
+    description: str(item.description),
+    quantity: check.lines[i].quantity,
+    unit: unitOf(item),
+    code: str(item.tax),
+    rate: moneyText(item.rate as Money | undefined),
+    base: scanned[i].base,
+    gst: scanned[i].gst,
+  }));
   const file: InvoiceNowFileInput = {
     schemaName,
     name,
@@ -587,18 +681,9 @@ async function loadOne(
     partyAddress,
     legalIdentity,
     party: partyName,
-    lines: items.map((item, i) => ({
-      line: i + 1,
-      item: str(item.item),
-      description: str(item.description),
-      quantity: check.lines[i].quantity,
-      unit: unitOf(item),
-      code: str(item.tax),
-      rate: moneyText(item.rate as Money | undefined),
-      base: scanned[i].base,
-    })),
+    lines,
     parts,
-    refusals: refusalsOf(name, side, check, parts, redeemsPoints),
+    refusals: refusalsOf(name, side, check, parts, redeemsPoints, lines),
   };
   return { ref, check, file };
 }

@@ -68,6 +68,8 @@ import type { InvoiceNowPinnedInputs } from './binding';
 import {
   INVOICENOW_CUSTOMER_ACCOUNTING_CODE,
   invoiceNowCustomerAccountingText,
+  invoiceNowRateMismatches,
+  invoiceNowRateMismatchText,
 } from './document';
 import type {
   InvoiceNowFileInput,
@@ -178,7 +180,11 @@ export function invoiceNowCustomerAccountingStatement(
     : `Customer accounting: Customer to account for output tax adjustment of -${gst} to IRAS.`;
 }
 
-/** A rate in percent as IRAS's examples write it: 9, 0. */
+/**
+ * A rate in percent as IRAS's examples write it: 9, 0. The code's rate
+ * (regional/sg.ts: one rate per code, 9% since 2024, no history); a line
+ * posted at another rate is refused before this (INVOICENOW_RATE_MISMATCH).
+ */
 const percent = (code: string) => String(sgGstCodeRate(code as SgGstCode));
 
 /** IRAS's code order for the TaxSubtotals; any other code after, by name. */
@@ -308,6 +314,15 @@ export function invoiceNowSalesFile(
     throw new InvoiceNowMapError(
       'INVOICENOW_CUSTOMER_ACCOUNTING',
       invoiceNowCustomerAccountingText(input.name)
+    );
+  // The verifier's S4: Percent is the code's rate, so a line posted at
+  // another (document.ts invoiceNowRateMismatches) is refused, never
+  // written beside amounts that disagree with it.
+  const off = invoiceNowRateMismatches(input.lines);
+  if (off.length)
+    throw new InvoiceNowMapError(
+      'INVOICENOW_RATE_MISMATCH',
+      invoiceNowRateMismatchText(input.name, off)
     );
   const unmappable = (why: string) =>
     new InvoiceNowMapError(

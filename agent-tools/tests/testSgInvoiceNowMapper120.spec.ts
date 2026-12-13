@@ -20,7 +20,8 @@
  * 4. Refusals, each with its code: foreign currency, purchase, till sale,
  *    loyalty, an invoice posted the old way with a discount, customer
  *    accounting (an SRCA-S sale, and one with SR beside SRCA-S: the
- *    lead's L16, refused by the loader and the mapper alone), OS-only,
+ *    lead's L16, refused by the loader and the mapper alone), a code
+ *    posted at another rate than its own (the verifier's S4), OS-only,
  *    uncoded, a lack in strict mode; and a draft, a cancelled document,
  *    one not found and another schema in postedPartsOf's words.
  * 5. Golden bytes (agent-tools/tests/fixtures/invoicenow/): a sale with
@@ -81,6 +82,7 @@ import { pinnedInputsOf } from '../sgInvoiceNow/binding';
 import {
   invoiceNowDocumentOf,
   invoiceNowDocumentsOf,
+  invoiceNowRateMismatches,
   InvoiceNowFileInput,
   InvoiceNowRef,
   InvoiceNowStrictLoaded,
@@ -793,7 +795,7 @@ test('setup: 2026-04, the mapped period: a mixed sale, its credit note, an indiv
   t.end();
 });
 
-test('setup: 2026-05, the refused: foreign currency, a purchase, loyalty, the old way, customer accounting, OS-only, uncoded, a lack; a draft and a cancelled sale', async (t) => {
+test('setup: 2026-05, the refused: foreign currency, a purchase, loyalty, the old way, customer accounting, OS-only, uncoded, a lack, a code posted at another rate; a draft and a cancelled sale', async (t) => {
   n.usd = await post(OVERSEAS, '2026-05-04', [{ rate: 100, tax: 'SR' }], {
     exchangeRate: 1.35,
   });
@@ -843,6 +845,17 @@ test('setup: 2026-05, the refused: foreign currency, a purchase, loyalty, the ol
   n.osOnly = await post(BUYER, '2026-05-11', [{ rate: 70, tax: 'OS' }]);
   n.uncoded = await post(BUYER, '2026-05-12', [{ rate: 30, tax: null }]);
   n.noUen = await post(NO_UEN, '2026-05-13', [{ rate: 100, tax: 'SR' }]);
+  // The verifier's S4 on Percent: the pack's ESN33, still unused, given 9%
+  // as the Tax form would (only the agent's tools keep the pack's rates;
+  // the model freezes a template once a document uses it), then a sale on
+  // it: GST at 9% on a code that is 0%.
+  const esn33 = await fyo.doc.getDoc(ModelNameEnum.Tax, 'ESN33');
+  await (esn33.details as Doc[])[0].set('rate', 9);
+  await esn33.sync();
+  n.rateOff = await post(BUYER, '2026-05-19', [
+    { rate: 100, tax: 'SR' },
+    { rate: 300, tax: 'ESN33' },
+  ]);
   n.cancelled = await post(BUYER, '2026-05-14', [{ rate: 400, tax: 'SR' }]);
   const req = await run('request_approval', {
     schemaName: ModelNameEnum.SalesInvoice,
@@ -968,7 +981,7 @@ async function postedRefs(): Promise<InvoiceNowRef[]> {
 
 test('1. 3b-1: the shared loader’s readiness input equals the builder before 3b-1, on every posted document', async (t) => {
   const refs = await postedRefs();
-  t.equal(refs.length, 18, 'every posted document, sales and purchases');
+  t.equal(refs.length, 19, 'every posted document, sales and purchases');
   const ids = await sgIdentifiers(fyo);
   const identity = {
     gstRegistrationNumber: ids?.gstRegistrationNumber ?? null,
@@ -1238,6 +1251,7 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
     ['oldWay', 'SalesInvoice', ['INVOICENOW_OLD_DISCOUNT']],
     ['srcaS', 'SalesInvoice', ['INVOICENOW_CUSTOMER_ACCOUNTING']],
     ['srcaMixed', 'SalesInvoice', ['INVOICENOW_CUSTOMER_ACCOUNTING']],
+    ['rateOff', 'SalesInvoice', ['INVOICENOW_RATE_MISMATCH']],
     ['osOnly', 'SalesInvoice', ['INVOICENOW_OUT_OF_SCOPE']],
     ['uncoded', 'SalesInvoice', ['INVOICENOW_UNCODED', 'INVOICENOW_LACKS']],
     ['noUen', 'SalesInvoice', ['INVOICENOW_LACKS']],
@@ -1286,6 +1300,31 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
       `${key}: the mapper refuses it on its own, its input’s refusals cleared`
     );
   }
+  // The verifier's S4: a code posted at another rate than its own, refused
+  // by the loader and by the mapper on its own, never a Percent beside
+  // amounts that disagree with it.
+  const rateOff = (await strict(n.rateOff)).file;
+  t.equal(
+    rateOff.refusals[0].text,
+    `${n.rateOff} has line 2 on ESN33, which is 0% GST, posted with GST of 27.00 on 300.00 (9%). Its file would state the code’s rate beside amounts at another, so no file is made from it. The line’s GST template doesn’t have its code’s rate: ask the accountant how to correct the document.`,
+    'rate mismatch: the line, its code’s rate and what it was posted at'
+  );
+  let rateCode: string | null = null;
+  try {
+    invoiceNowSalesFile({ ...rateOff, refusals: [] }, await pinnedFor(rateOff));
+  } catch (err) {
+    rateCode = err instanceof InvoiceNowMapError ? err.code : String(err);
+  }
+  t.equal(
+    rateCode,
+    'INVOICENOW_RATE_MISMATCH',
+    'the mapper refuses it on its own, its input’s refusals cleared'
+  );
+  t.deepEqual(
+    invoiceNowRateMismatches((await strict(n.sale)).file.lines),
+    [],
+    'the mixed sale: every line at its code’s rate'
+  );
   t.deepEqual(
     (await strict(n.srcaMixed)).file.parts.parts.map((p) => p.code),
     ['SR', 'SRCA-S'],
