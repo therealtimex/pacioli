@@ -1826,6 +1826,7 @@ export default language({
     'gstF5.uncoded.draft': 'Szkic',
     'gstF5.uncoded.posted': 'Zaksięgowana',
     'gstF5.uncoded.otherTemplate': 'Jego szablon podatkowy, {tax}, nie jest kodem IRAS.',
+    'gstF5.uncoded.namedAsCode': 'Jego szablon podatkowy, {tax}, ma nazwę kodu IRAS, ale nie jego stawki i konta.',
     'gstF5.uncoded.draftWay': 'Szkic nie wchodzi do deklaracji, dopóki nie zostanie zaksięgowany: nadaj wierszowi kod GST przed zaksięgowaniem.',
     'gstF5.uncoded.draftFact': 'Szkic nie wchodzi do deklaracji, dopóki nie zostanie zaksięgowany z kodem GST.',
     'gstF5.uncoded.leftOutSale': 'Jest pominięty w polach od 1 do 4 (pole 13 nadal liczy go jako przychód).',

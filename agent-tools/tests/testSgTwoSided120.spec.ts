@@ -1057,12 +1057,13 @@ test('sweep-3a2: a company made before SG9b with its own one-row TXCA and TXRC-T
         l.tax,
         l.amount,
         l.status,
+        l.namedAsCode,
       ]),
       [
-        [txca.name, 1, 'TXCA', '1000.00', 'posted'],
-        [txrc.name, 1, 'TXRC-TS', '2000.00', 'posted'],
+        [txca.name, 1, 'TXCA', '1000.00', 'posted', true],
+        [txrc.name, 1, 'TXRC-TS', '2000.00', 'posted', true],
       ],
-      'each own template’s line is uncoded, named with its template'
+      'each own template’s line is uncoded, named with its template, marked as having the code’s name only (the verifier’s S3-3)'
     );
     const way =
       "It is left out of Box 5. A posted invoice can't be edited: the agent can correct it with a credit note and a new invoice that gives the line its IRAS code (the accountant says which), for the owner to approve.";

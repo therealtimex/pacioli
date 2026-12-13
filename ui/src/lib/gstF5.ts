@@ -83,6 +83,11 @@ export interface GstF5UncodedLine {
   tax: string | null;
   amount: string;
   status: 'draft' | 'posted';
+  /**
+   * Issue 120 sweep-3a2 (S3-3): an own TXCA or TXRC-TS of another shape, a
+   * template with an IRAS code's name but not its rows.
+   */
+  namedAsCode?: boolean;
 }
 
 export interface GstF5Settlement {
