@@ -111,6 +111,20 @@ const companyLackWords = (code: string) =>
 /** The company lack's way out, for the owner: the UEN has its link. */
 const inSettings = (code: string) => code === 'COMPANY_NO_UEN';
 
+/**
+ * The company lack's way out in words, the owner's or a viewer's: the UEN
+ * the owner adds; the rest the agent adds (Settings has no field for
+ * them). Issue 120 in1c (the lead's words): the Peppol ID says what it is,
+ * the ID the company's Access Point registers, IMDA's 0195:SGUEN<UEN>.
+ */
+function companyWay(code: string): string {
+  const C = 'gstF5.invoiceNowData.company';
+  if (code === 'COMPANY_NO_PEPPOL_ID')
+    return t(`${C}.${owner.value ? 'peppolWay' : 'peppolWayViewer'}`);
+  if (owner.value) return t(`${C}.askAgent`);
+  return t(inSettings(code) ? `${C}.ownerAdds` : `${C}.ownerAsksAgent`);
+}
+
 /** A group's heading, with its count. */
 const titleOf = (g: GstF5InvoiceNowGroup) =>
   t(`gstF5.invoiceNowData.${g}.title`, { count: groups.value[g].length });
@@ -309,15 +323,8 @@ const notChecked = computed(() => {
               data-test="invoice-now-settings"
               >{{ t('gstF5.invoiceNowData.company.addInSettings') }}</RouterLink
             ></template
-          ><span v-else-if="owner" data-test="invoice-now-way">{{
-            t('gstF5.invoiceNowData.company.askAgent')
-          }}</span
           ><span v-else data-test="invoice-now-way">{{
-            t(
-              inSettings(l.code)
-                ? 'gstF5.invoiceNowData.company.ownerAdds'
-                : 'gstF5.invoiceNowData.company.ownerAsksAgent'
-            )
+            companyWay(l.code)
           }}</span>
         </li>
       </ul>

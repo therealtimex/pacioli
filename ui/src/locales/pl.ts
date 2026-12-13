@@ -1925,6 +1925,10 @@ export default language({
     'gstF5.invoiceNowData.company.ownerAdds': 'Uzupełnia to właściciel.',
     'gstF5.invoiceNowData.company.ownerAsksAgent':
       'Właściciel prosi agenta o uzupełnienie.',
+    'gstF5.invoiceNowData.company.peppolWay':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Poproś agenta o uzupełnienie.',
+    'gstF5.invoiceNowData.company.peppolWayViewer':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Właściciel prosi agenta o uzupełnienie.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} faktura sprzedaży lub zakupu czeka tylko na te dane.',
     'gstF5.invoiceNowData.company.waiting.few':

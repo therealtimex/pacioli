@@ -2260,6 +2260,10 @@ export default language({
     'gstF5.invoiceNowData.company.ownerAdds': 'The owner adds it.',
     'gstF5.invoiceNowData.company.ownerAsksAgent':
       'The owner asks the agent to add it.',
+    'gstF5.invoiceNowData.company.peppolWay':
+      'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. Ask your agent to add it.',
+    'gstF5.invoiceNowData.company.peppolWayViewer':
+      'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. The owner asks the agent to add it.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} invoice or purchase waits only on these.',
     'gstF5.invoiceNowData.company.waiting.other':

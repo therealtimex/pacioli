@@ -438,12 +438,14 @@ export function invoiceNowCompanyLacks(
         'The company has no UEN in Settings, and IRAS needs it in every invoice’s data. The owner adds it in Settings, beside the GST registration number.'
       )
     );
+  // The ID's format: IMDA, InvoiceNow Technical Playbook, "InvoiceNow
+  // Peppol ID Registration": SGUEN for a business with a UEN.
   if (blank(company.peppolId))
     out.push(
       lack(
         'COMPANY_NO_PEPPOL_ID',
         'company',
-        'The company has no Peppol ID, and IRAS needs it in every invoice’s data: the seller’s electronic address on a sale (IBT-034) and the buyer’s on a purchase (IBT-049, IRASC5-027). The agent sets it with set_company_peppol_id, its four-digit scheme first (such as 0195:), then the ID.'
+        'The company has no Peppol ID, and IRAS needs it in every invoice’s data: the seller’s electronic address on a sale (IBT-034) and the buyer’s on a purchase (IBT-049, IRASC5-027). It’s the ID the company’s InvoiceNow Access Point registers for it: for a business with a UEN, IMDA’s format is 0195:SGUEN<UEN>, such as 0195:SGUEN202612345A. The agent sets it with set_company_peppol_id, as the Access Point gives it.'
       )
     );
   out.push(

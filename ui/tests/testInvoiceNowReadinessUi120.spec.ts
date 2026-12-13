@@ -2539,8 +2539,10 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
   const p = await sheet(IN_STORED);
   t.deepEqual(
     p.byTest('invoice-now-company-lack').map(flat),
-    ['Your company has no Peppol ID. Ask your agent to add it.'],
-    'Your company: no Peppol ID, the agent adds it'
+    [
+      'Your company has no Peppol ID. It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. Ask your agent to add it.',
+    ],
+    'Your company: no Peppol ID, what it is, the agent adds it'
   );
   const rows = (gr: string) => group(p, gr).rows.map((r) => [r.name, r.lacks]);
   t.deepEqual(
@@ -2707,6 +2709,15 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
     'never an agent’s way out for an older document’s UEN, in any language'
   );
 
+  t.ok(
+    LANGS3.every((lang) =>
+      ['peppolWay', 'peppolWayViewer'].every((k) =>
+        words(lang)[`gstF5.invoiceNowData.company.${k}`].includes('0195:SGUEN')
+      )
+    ),
+    'the Peppol ID’s way out keeps 0195:SGUEN as it is, in en, vi and pl'
+  );
+
   // A viewer and vi and pl, the stored sample: each new code's words.
   for (const lang of LANGS3)
     for (const role of ['owner', 'viewer'] as const) {
@@ -2731,7 +2742,7 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
             `${w[`${L}.companyNoPeppolId`]} ${
               w[
                 `gstF5.invoiceNowData.company.${
-                  role === 'owner' ? 'askAgent' : 'ownerAsksAgent'
+                  role === 'owner' ? 'peppolWay' : 'peppolWayViewer'
                 }`
               ]
             }`,

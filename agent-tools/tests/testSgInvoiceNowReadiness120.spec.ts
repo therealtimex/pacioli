@@ -629,8 +629,10 @@ test('pure, in1c: the company’s Peppol ID, the document UUID, the unit codes',
     peppol.text.includes('IBT-034') &&
       peppol.text.includes('IBT-049') &&
       peppol.text.includes('set_company_peppol_id') &&
-      peppol.text.includes('0195:'),
-    'both sides need it; the agent sets it with its scheme'
+      peppol.text.includes('0195:SGUEN<UEN>') &&
+      peppol.text.includes('0195:SGUEN202612345A') &&
+      !peppol.text.includes('such as 0195:)'),
+    'both sides need it; the agent sets it, IMDA’s format with an example, not a bare scheme'
   );
   t.deepEqual(
     codesOf(

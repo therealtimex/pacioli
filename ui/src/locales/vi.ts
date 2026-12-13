@@ -1777,6 +1777,10 @@ export default language({
     'gstF5.invoiceNowData.company.ownerAdds': 'Chủ sở hữu thêm thông tin này.',
     'gstF5.invoiceNowData.company.ownerAsksAgent':
       'Chủ sở hữu nhờ agent thêm vào.',
+    'gstF5.invoiceNowData.company.peppolWay':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Hãy nhờ agent thêm vào.',
+    'gstF5.invoiceNowData.company.peppolWayViewer':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Chủ sở hữu nhờ agent thêm vào.',
     'gstF5.invoiceNowData.company.waiting.other':
       '{count} hóa đơn bán và mua chỉ còn chờ những thông tin này.',
     'gstF5.invoiceNowData.correction.title': 'Cần điều chỉnh ({count})',
