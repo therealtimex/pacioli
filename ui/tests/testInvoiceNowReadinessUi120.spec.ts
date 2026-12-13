@@ -23,6 +23,7 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import type {
@@ -148,6 +149,12 @@ const mocks = (answer: () => unknown = () => ({})) => ({
     token: () => 'synthetic-owner-key',
     handleError: (e: unknown) => String(e),
   },
+  // The real focusAfter, on every mount: the harness keeps one stand-in
+  // object per mocked module for the whole process, and an import made
+  // while a page is mounted gets it (sfc.ts installPageMocks). Without
+  // this, a sheet first compiled after testDonors in the same shard binds
+  // testDonors' focusAfter, which never calls the element's focus.
+  'lib/focusHeading': { ...focusHeading },
 });
 
 async function sheet(
