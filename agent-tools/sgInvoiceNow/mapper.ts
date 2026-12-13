@@ -65,6 +65,10 @@ import {
 } from '../decimal';
 import { A4_LABELS } from '../print/pdfEngine';
 import type { InvoiceNowPinnedInputs } from './binding';
+import {
+  INVOICENOW_CUSTOMER_ACCOUNTING_CODE,
+  invoiceNowCustomerAccountingText,
+} from './document';
 import type {
   InvoiceNowFileInput,
   InvoiceNowFileLine,
@@ -139,6 +143,39 @@ const amount = (name: string, u: Units) =>
 function unitPrice(net: Units, quantity: Units): string {
   const exact = (net * WHOLE * 2n + quantity) / (2n * quantity);
   return formatUnits(roundHalfAwayFromZero(exact, 6), 2);
+}
+
+/**
+ * The customer-accounting statement for an SRCA-S document's Note
+ * (IBT-022), from the SRCA-S part's base (its magnitude is used). The GST
+ * is that base at Singapore's rate, to the cent, written "SGD 1080.00": a
+ * file has no locale (inferred).
+ * - An invoice: SG9a's paper sentence, imported, not copied (pdfEngine.ts,
+ *   the words sgTaxInvoice.ts's model prints) [S15 §11.21]: "Sale made
+ *   under customer accounting. Customer to account for GST of SGD x."
+ * - A credit note: IRAS's statement for a credit given [S23 §9.5.2]:
+ *   "Customer accounting: Customer to account for output tax adjustment of
+ *   -SGD x to IRAS.", x the GST on the credit.
+ *
+ * Not reachable through a file (the lead's L16): the mapper refuses every
+ * document with an SRCA-S part (INVOICENOW_CUSTOMER_ACCOUNTING), since its
+ * file must carry the customer's GST registration number (IBT-048)
+ * [S15 §11.21]. That number will come only from in2a's signed `invoiceNow`
+ * block, once pair task gstn adds it, never from Party.taxId or any other
+ * live read (L15/L16). When it does, the Note is a credit note's reason,
+ * then this statement, in one Note (inferred: IRAS's sample has a credit
+ * note's reason only [S15 Annex C]).
+ */
+export function invoiceNowCustomerAccountingStatement(
+  type: 'invoice' | 'credit-note',
+  srcaSBase: Units
+): string {
+  const gst = `${CURRENCY} ${money(
+    (abs(srcaSBase) * BigInt(SG_GST_RATE)) / 100n
+  )}`;
+  return type === 'invoice'
+    ? A4_LABELS.en.sg.customerAccountingStatement.split('{amount}').join(gst)
+    : `Customer accounting: Customer to account for output tax adjustment of -${gst} to IRAS.`;
 }
 
 /** A rate in percent as IRAS's examples write it: 9, 0. */
@@ -260,6 +297,17 @@ export function invoiceNowSalesFile(
     throw new InvoiceNowMapError(
       input.refusals[0].code,
       input.refusals.map((r) => r.text).join(' ')
+    );
+  // L16: a customer-accounting document is refused here too, whatever
+  // refusals its input carries (invoiceNowCustomerAccountingStatement).
+  if (
+    input.parts.parts.some(
+      (p) => p.code === INVOICENOW_CUSTOMER_ACCOUNTING_CODE
+    )
+  )
+    throw new InvoiceNowMapError(
+      'INVOICENOW_CUSTOMER_ACCOUNTING',
+      invoiceNowCustomerAccountingText(input.name)
     );
   const unmappable = (why: string) =>
     new InvoiceNowMapError(
@@ -407,10 +455,9 @@ export function invoiceNowSalesFile(
   };
   tieToF5(input, sign, subtotals, lines, totals);
 
-  // The Note (IBT-022): a credit note's reason, signed or derived (L5); an
-  // SRCA-S document's customer-accounting sentence [S15 §11.21]; both in
-  // one Note, the reason first. Both in one Note is inferred (3b plan
-  // §5.1): IRAS's sample has a credit note's reason only [S15 Annex C].
+  // The Note (IBT-022): a credit note's reason, signed or derived (L5). An
+  // SRCA-S document is refused above (L16), so no customer-accounting
+  // statement (invoiceNowCustomerAccountingStatement) is ever written.
   if (credit && !input.returnReason)
     throw unmappable('the credit note has no reason (IRASC5-072)');
   if (credit && input.reasonSource === 'derived')
@@ -420,23 +467,7 @@ export function invoiceNowSalesFile(
         input.returnReason ?? ''
       }". It is not signed by the approval.`,
     });
-  const srcaS = subtotals.find((s) => s.code === 'SRCA-S');
-  // The sentence as SG9a's paper states it, imported, not copied: "Sale
-  // made under customer accounting. Customer to account for GST of
-  // {amount}." (pdfEngine.ts, the words sgTaxInvoice.ts's model prints;
-  // IRAS's terms stay English). The amount is 9% of the SRCA-S part's
-  // base, to the cent, as the paper's (sgTaxInvoice.ts), written "SGD
-  // 1080.00": a file has no locale (inferred).
-  const statement = srcaS
-    ? A4_LABELS.en.sg.customerAccountingStatement
-        .split('{amount}')
-        .join(
-          `${CURRENCY} ${money((srcaS.taxable * BigInt(SG_GST_RATE)) / 100n)}`
-        )
-    : null;
-  const note = [credit ? input.returnReason : null, statement]
-    .filter((x): x is string => !!x)
-    .join('\n');
+  const note = credit ? input.returnReason : null;
   // A5 (provisional): an OS line inside an in-scope document stays a line,
   // with its own TaxSubtotal: the document is in scope whole [S15 7.4].
   const osLines = lines.filter((l) => l.code === 'OS').map((l) => l.line.line);
@@ -532,9 +563,11 @@ export function invoiceNowSalesFile(
           ),
         ]),
       ]),
-      // No PartyTaxScheme: the buyer's GST number (IBT-048) is optional on
-      // sales [R9 Annex B] and read live, so it is left out (3b plan §2.1;
-      // Q-IN-A10 open).
+      // No PartyTaxScheme: nothing is written to the buyer's GST number
+      // (IBT-048). It is optional on sales [R9 Annex B] except customer
+      // accounting [S15 §11.21], which is refused (L16). It will come only
+      // from in2a's signed `invoiceNow` block, once pair task gstn adds it,
+      // never from Party.taxId or any other live read (L15/L16).
       // IBT-044 and IBT-047 (slice-3 plan §1.2 buyer name and UEN rows;
       // IRASC5-033/034): the posted party and the snapshot's number, or
       // NA and NA for an individual [R9 change log 1.4.2] (A7).

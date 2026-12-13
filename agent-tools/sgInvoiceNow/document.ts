@@ -30,8 +30,12 @@
  *   unit's UN/ECE code, are read as they are now: they have no posted
  *   snapshot (the lead's L8: read live, pinned per file version by 3b-6).
  * - The party's GST registration number (Party.taxId) is read live, as
- *   slice 1 reads it for the supplier's lack. The mapper doesn't take it:
- *   the buyer's GST number is left out of sales files (Q-IN-A10 open).
+ *   slice 1 reads it for the supplier's lack. The mapper never takes it:
+ *   a sales file carries no buyer GST number (IBT-048). One comes only
+ *   from in2a's signed `invoiceNow` block, once pair task gstn adds it,
+ *   never from Party.taxId or any other live read (the lead's L15/L16);
+ *   until then a customer-accounting document, whose file must carry it,
+ *   is refused (INVOICENOW_CUSTOMER_ACCOUNTING).
  * - A draft, a cancelled document, one not found, and any schema but the
  *   two invoices are refused as postedPartsOf (sgGstF5.ts) refuses them,
  *   in its words (VALIDATION_ERROR).
@@ -187,6 +191,7 @@ export type InvoiceNowRefusalCode =
   | 'INVOICENOW_TILL_SALE'
   | 'INVOICENOW_LOYALTY'
   | 'INVOICENOW_OLD_DISCOUNT'
+  | 'INVOICENOW_CUSTOMER_ACCOUNTING'
   | 'INVOICENOW_OUT_OF_SCOPE'
   | 'INVOICENOW_UNCODED'
   | 'INVOICENOW_LACKS';
@@ -285,6 +290,21 @@ const outOfScopeText = (name: string, reasons: InvoiceNowOutReason[]) =>
       ' '
     )} Whether IRAS wants a document with only out-of-scope (OS) lines is the accountant’s question A5: provisional.`;
 
+/**
+ * #120 3b fix round (the lead's L16): a customer-accounting document (an
+ * SRCA-S line) is refused. IRAS: the supplier "must send to IRAS the tax
+ * invoice issued with: Customer GSTN (IBT-048)" [S15 §11.21]. That number
+ * will come only from in2a's signed `invoiceNow` block, once pair task
+ * gstn adds it, and never from Party.taxId or any other live read (the
+ * lead's L15/L16); until then no file is made from such a document. The
+ * loader (strict mode) and the mapper both refuse it, in these words.
+ */
+export const INVOICENOW_CUSTOMER_ACCOUNTING_CODE = 'SRCA-S';
+
+/** INVOICENOW_CUSTOMER_ACCOUNTING's words, for the loader and the mapper. */
+export const invoiceNowCustomerAccountingText = (name: string) =>
+  `${name} is a customer-accounting sale (a line on SRCA-S). Its InvoiceNow file must carry the customer’s GST registration number (IBT-048) [S15 §11.21], and Pacioli doesn’t record that number with the posted document yet, so no file is made from it.`;
+
 /** The refusals the mapper input carries (strict mode). */
 function refusalsOf(
   name: string,
@@ -323,6 +343,11 @@ function refusalsOf(
         abs(parts.discount.amount),
         2
       )} outside it, as the GST F5 names it. Its file would need a document-level allowance with its own tax category, which Pacioli doesn’t write: ask the accountant how to correct it.`,
+    });
+  if (parts.parts.some((p) => p.code === INVOICENOW_CUSTOMER_ACCOUNTING_CODE))
+    out.push({
+      code: 'INVOICENOW_CUSTOMER_ACCOUNTING',
+      text: invoiceNowCustomerAccountingText(name),
     });
   const { scope, lacks } = checkInvoiceNowDocument(check);
   if (scope.kind === 'out')
