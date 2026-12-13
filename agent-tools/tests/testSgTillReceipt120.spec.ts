@@ -44,7 +44,7 @@
  */
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
-import type { Doc } from 'fyo/model/doc';
+import { Doc } from 'fyo/model/doc';
 import { companyToday } from 'models/companyTimeZone';
 import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
@@ -1580,6 +1580,25 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
     };
   }
 
+  /**
+   * What a till write threw, and the documents saved while it ran (the
+   * call store's own AgentToolCall left out): a refusal before the first
+   * save leaves none, not even inside the transaction it rolls back.
+   */
+  async function savedDuring(write: () => Promise<unknown>) {
+    const saved: string[] = [];
+    const sync = Doc.prototype.sync;
+    Doc.prototype.sync = async function (this: Doc) {
+      if (this.schemaName !== 'AgentToolCall') saved.push(this.schemaName);
+      return sync.call(this);
+    };
+    try {
+      return { e: await thrown(write()), saved };
+    } finally {
+      Doc.prototype.sync = sync;
+    }
+  }
+
   /** The items and codes of an invoice's lines, in order. */
   const linesOf = async (invoice: string) =>
     (
@@ -1749,7 +1768,9 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
   test('L17: a till sale with an SRCA-S line is refused, naming it; nothing is stored; the same key is refused again, never replayed', async (t) => {
     const before = await stored();
     const body = sale([[L17.phone, 1]], '1500.00');
-    const e = await thrown(recordSale(ca, c.session, body));
+    const { e, saved } = await savedDuring(() =>
+      recordSale(ca, c.session, body)
+    );
     t.deepEqual(
       [
         e?.code,
@@ -1777,6 +1798,11 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
       [answer.status, answer.code, answer.details.coreCode, answer.message],
       [400, 'BUSINESS_RULE_VIOLATION', 'TILL_CUSTOMER_ACCOUNTING', e?.message],
       "the route's answer: 400, the reason kept as coreCode, the words as they are"
+    );
+    t.deepEqual(
+      saved,
+      [],
+      'refused before the first save: no document saved, even inside the transaction'
     );
     t.deepEqual(
       await stored(),
@@ -1845,7 +1871,7 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
       'the sale posted outside the till, on SRCA-S and SR'
     );
     const before = await stored();
-    const e = await thrown(
+    const { e, saved } = await savedDuring(() =>
       recordReturn(ca, c.session, giveBack(c.caSale, [[L17.phone, 1]]))
     );
     t.deepEqual(
@@ -1862,6 +1888,11 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
       e?.message,
       L17_RETURN(`"${L17.phone}" is`, c.caSale),
       'its words: the way out is a credit note against the original invoice'
+    );
+    t.deepEqual(
+      saved,
+      [],
+      'refused before the first save: no document saved, even inside the transaction'
     );
     t.deepEqual(
       await stored(),
