@@ -9,7 +9,7 @@ import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { draftStockTransferFromInvoice } from 'models/inventory/stockLinks';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { Order } from '../Order';
 import {
   amendOrder,
@@ -241,7 +241,7 @@ test('a sales order: invoice 10 of 10; its shipment carries the order', async (t
 
 test('lead r28: return 3 → billed 7, returned 3, 3 more billable (a replacement)', async (t) => {
   const source = await getDoc<Invoice>(ModelNameEnum.SalesInvoice, inv);
-  const note = (await source.getReturnDoc())!;
+  const note = (withReturnReason(await source.getReturnDoc()))!;
   await note.items![0].set('quantity', -3);
   await note.sync();
   t.deepEqual(

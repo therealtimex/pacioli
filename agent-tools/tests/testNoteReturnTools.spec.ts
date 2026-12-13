@@ -140,6 +140,7 @@ let note = '';
 test('a credit note for 5 of 10 shipped 6 then 4: two draft returns, latest first, and they post', async (t) => {
   sales = await deliveredInTwo('sales', '03-01');
   const n = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: sales.invoice,
     date: '2026-03-20',
@@ -203,6 +204,7 @@ test('resumed after a redraft: latest source first, not by name (verifier-2 r85 
   // order would put the 1 first, latest-first puts the 4 first.
   const d = await deliveredInTwo('sales', '03-01');
   const n = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: d.invoice,
     date: '2026-03-22',
@@ -257,6 +259,7 @@ test('refusals: an unknown note, a draft note, an invoice that is no note, a ser
     'unknown: NOT_FOUND'
   );
   const draftNote = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: sales.invoice,
     date: '2026-03-21',
@@ -282,6 +285,7 @@ test('refusals: an unknown note, a draft note, an invoice that is no note, a ser
   });
   await post('SalesInvoice', svc.name);
   const svcNote = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: svc.name,
     date: '2026-04-02',
@@ -313,6 +317,7 @@ test('shipped 1 of 4, credited 3: 1 drafted, 2 in notReturned with its words', a
   });
   await post('Shipment', sh.name);
   const n = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: inv.name,
     date: '2026-05-03',
@@ -369,6 +374,7 @@ test('a return made by hand against a source: drafted, with OTHER_RETURNS naming
   await hand.items[0].set('quantity', -1);
   await hand.sync();
   const n = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: inv.name,
     date: '2026-06-04',
@@ -388,6 +394,7 @@ test('a return made by hand against a source: drafted, with OTHER_RETURNS naming
 test('a debit note for 5 of 10 received 6 then 4: receipt returns, latest first', async (t) => {
   const purchase = await deliveredInTwo('purchase', '03-02');
   const n = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'PurchaseInvoice',
     invoice: purchase.invoice,
     date: '2026-03-25',
@@ -443,6 +450,7 @@ test('resumed: the source date first, then entered (verifier-2 r86 note)', async
     shipped.push(s.name);
   }
   const n = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: inv.name,
     date: '2026-09-20',

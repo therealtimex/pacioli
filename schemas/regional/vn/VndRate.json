@@ -1,0 +1,68 @@
+{
+  "name": "VndRate",
+  "label": "VND Rate",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "referenceType",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Document",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "rate",
+      "label": "VND Rate",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true,
+      "description": "Đồng for one unit of the document's currency, as a decimal string, as the owner recorded it."
+    },
+    {
+      "fieldname": "source",
+      "label": "Source",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true,
+      "description": "Where the rate comes from, in the owner's words (for example a bank's buying rate on the day)."
+    },
+    {
+      "fieldname": "recordedBy",
+      "label": "Recorded By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "recordedAt",
+      "label": "Recorded At",
+      "fieldtype": "Datetime",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "callKey",
+      "label": "Agent Call",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["referenceType", "referenceName", "rate", "source", "recordedBy"]
+}

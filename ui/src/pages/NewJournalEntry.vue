@@ -35,6 +35,8 @@ import { session, t } from '../lib/session';
 import { amt, today as localToday } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { currencyDecimals } from '../lib/money';
+import { useBackLink } from '../lib/backLink';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -217,19 +219,25 @@ function startAnother() {
 const associationPack = computed(
   () => session.companyView?.reportingPack === 'us-hoa'
 );
+/** Task ga1: back where the form was opened from, else Approvals. */
+const { back, backClick } = useBackLink(() => ({
+  to: { name: 'list' },
+  label: t('app.back'),
+}));
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="new-je">
-    <router-link to="/approvals" class="link"
-      >← {{ t('app.back') }}</router-link
-    >
-    <header class="space-y-1">
-      <h1 class="text-2xl font-semibold">
-        {{ t('draft.title.journalEntry') }}
-      </h1>
-      <p class="text-text-muted">{{ t('draft.intro') }}</p>
-    </header>
+  <main
+    class="p-3 sm:p-6 space-y-4"
+    data-test="new-je"
+    @click.capture="backClick"
+  >
+    <!-- Task ga1 (G3 area 1, issue 131): a form's PageHeader. -->
+    <PageHeader
+      :title="t('draft.title.journalEntry')"
+      :intro="t('draft.intro')"
+      :back="back"
+    />
 
     <Alert v-if="saved && !posted" tone="info" data-test="draft-saved">
       {{ t('draft.saved', { name: saved.name }) }}

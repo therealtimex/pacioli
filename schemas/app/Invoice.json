@@ -252,6 +252,13 @@
       "abstract": true,
       "fieldname": "returnAgainst",
       "section": "References"
+    },
+    {
+      "fieldname": "returnReason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "section": "References",
+      "description": "Pacioli (task rsn): on a credit or debit note, why the credit (or debit) is given. Required when a new note is saved; a note stored before has none. It prints on the note and is part of what is approved."
     }
   ],
   "keywordFields": ["name", "party"]

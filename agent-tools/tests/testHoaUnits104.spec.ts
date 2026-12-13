@@ -326,6 +326,7 @@ test("the unit's ledger: both owners after the sale; the tie to 1110", async (t)
   // A credit note after the sale keeps the owner it credits (Jordan
   // Price), though Avery Lane owns the unit by then.
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: names[1],
     date: '2026-03-10',
@@ -918,6 +919,7 @@ test("core r140 (#104's follow-up): the tie words when the figures don't tie; th
   const before = await sell('Avery Lane', '2026-03-02');
   const credited = await sell('Jordan Price', '2026-07-01');
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: credited,
     date: '2026-07-15',

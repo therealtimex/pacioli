@@ -12,7 +12,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { relatedPartySummary } from 'models/regionalModels/vn/relatedParties';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, TEST_RETURN_REASON } from 'tests/helpers';
 import { setupVietnam } from 'tests/vietnam';
 import { parseCalendarDate } from 'utils/dates';
 
@@ -183,6 +183,7 @@ test('the summary: before VAT, returns netted, loans, related days only; ties to
     date: parseCalendarDate('2026-02-20'),
     isReturn: true,
     returnAgainst: sale.name,
+    returnReason: TEST_RETURN_REASON,
     items: [
       {
         item: 'Dịch vụ',

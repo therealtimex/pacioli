@@ -298,6 +298,7 @@ test('setup: an association, five units, January to April assessed and partly pa
     { schemaName: 'Payment', name: both.name! },
   ]);
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: assessment('Unit 105', '03'),
     date: '2026-03-05',
@@ -896,6 +897,7 @@ test('draft_late_fees: once per overdue assessment, the owner on the day, one ba
   });
   await post([{ schemaName: 'SalesInvoice', name: key.name }]);
   const feeNote = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: first.drafted[0].name,
     date: '2026-05-01',

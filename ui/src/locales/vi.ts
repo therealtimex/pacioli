@@ -650,6 +650,7 @@ export default language({
     'field.clearanceDate': 'Ngày thanh toán',
     'field.writeoff': 'Xóa nợ',
     'field.returnAgainst': 'Trả lại cho',
+    'field.returnReason': 'Lý do',
     'field.netTotal': 'Cộng tiền hàng',
     'field.grandTotal': 'Tổng cộng',
     'field.baseGrandTotal': 'Tổng cộng (tiền công ty)',
@@ -1107,6 +1108,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Phiếu xuất kho trả lại hàng mua',
     'paymentType.Receive': 'Thu tiền',
     'paymentType.Pay': 'Chi tiền',
+    'page.notFound':
+      'Không tìm thấy mục này: có thể đã bị hủy, hoặc liên kết đã cũ.',
     'docPage.draft': 'Chứng từ nháp: chưa ghi sổ gì.',
     'docPage.cancelled':
       'Đã hủy: các bút toán đã được đảo (gạch ngang bên dưới).',
@@ -3257,7 +3260,7 @@ export default language({
     'quotes.orderDrafted': 'Đã lập nháp đơn hàng:',
     'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
-    'quotes.back': '← Tất cả báo giá',
+    'quotes.back': 'Tất cả báo giá',
     'quotes.heading': 'Báo giá',
     'quotes.neverPosts':
       'Báo giá không bao giờ ghi sổ: không có duyệt và không có bút toán. Hóa đơn lập từ báo giá được duyệt và ghi sổ như mọi hóa đơn.',
@@ -3599,12 +3602,22 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'Mã GST ở dòng {lines}: hãy gán mã trước khi ghi sổ hóa đơn.',
     'print.sgLacks.reason':
-      'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+      'Lý do điều chỉnh giảm. Hóa đơn điều chỉnh giảm này được lưu trước khi Pacioli yêu cầu lý do, nên hãy ghi rõ lý do trên hóa đơn trước khi gửi.',
     'print.sgLacks.gstBeforeDiscount':
       'GST tính trên giá sau chiết khấu. Hóa đơn này được lưu trước khi Pacioli kiểm tra điều này, và GST đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST tính trên giá sau chiết khấu. Hóa đơn được điều chỉnh giảm ở đây được lưu trước khi Pacioli kiểm tra điều này, và GST của nó đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'In Tax Invoice (PDF)',
+    'print.sgSimplified': 'In Tax Invoice rút gọn',
+    'print.sgLacks.leadSimplified':
+      'Trước khi giao: Tax Invoice rút gọn này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.simplifiedWayOut':
+      'Tax Invoice rút gọn không cần địa chỉ khách hàng: nút In Tax Invoice rút gọn in được ngay.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
@@ -4348,6 +4361,23 @@ export default language({
     'till.receipt.sessionOnly': 'ca {session}',
     'till.receipt.coupon': 'Mã giảm giá {code}',
     'till.close.warnings': 'Kiểm tra trước khi đóng ca:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% trên {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Miễn thuế {code}',
+    'till.receipt.markOutOfScope': 'Ngoài phạm vi {code}',
+    'till.receipt.markNone': 'chưa có mã GST',
+    'till.close.sgUncoded.title':
+      'Đã bán trong ca này mà chưa có mã GST (số lần bán):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',
@@ -4725,7 +4755,7 @@ export default language({
       '{delivery} hàng trả về, {billing} đã ghi giảm',
     'orders.returned.split.purchase':
       '{delivery} hàng trả lại nhà cung cấp, {billing} đã ghi giảm',
-    'orders.back': '← Đơn hàng',
+    'orders.back': 'Tất cả đơn hàng',
     'orders.neverPosts':
       'Đơn hàng không bao giờ ghi sổ. Những gì lập từ đơn (hóa đơn, phiếu xuất, phiếu nhập) được gửi đến bạn duyệt như mọi chứng từ khác.',
     'orders.ended.closed':
@@ -5462,8 +5492,8 @@ export default language({
     'inbox.posted': 'Đã ghi sổ {posted}/{documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Đóng ca',
-    'inbox.shown': 'Hiển thị {shown}/{total}',
-    'inbox.showMore': 'Xem thêm',
+    'inbox.pager.waiting.other': '{count} yêu cầu đang chờ',
+    'inbox.pager.decided.other': '{count} yêu cầu đã được quyết định',
     'inbox.n.SalesInvoice.other': '{count} hóa đơn bán hàng',
     'inbox.n.SalesInvoice.return.other': '{count} chứng từ hàng bán trả lại',
     'inbox.n.PurchaseInvoice.other': '{count} hóa đơn mua hàng',

@@ -668,6 +668,7 @@ export default language({
     'field.clearanceDate': 'Clearance date',
     'field.writeoff': 'Write-off',
     'field.returnAgainst': 'Return against',
+    'field.returnReason': 'Reason',
     'field.netTotal': 'Net total',
     'field.grandTotal': 'Grand total',
     'field.baseGrandTotal': 'Grand total (company currency)',
@@ -1137,6 +1138,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Purchase return',
     'paymentType.Receive': 'Money in',
     'paymentType.Pay': 'Money out',
+    'page.notFound':
+      'This can’t be found: it may have been discarded, or the link is out of date.',
     'docPage.draft': 'A draft: it has posted nothing.',
     'docPage.cancelled':
       'Cancelled: its postings were reversed (struck through below).',
@@ -3299,7 +3302,7 @@ export default language({
     'quotes.orderedMore.one': 'and {count} more',
     'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
-    'quotes.back': '← All quotes',
+    'quotes.back': 'All quotes',
     'quotes.heading': 'Quote',
     'quotes.neverPosts':
       'A quote never posts: it has no approval and no ledger entries. An invoice made from it is approved and posted like any invoice.',
@@ -3649,12 +3652,22 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'A GST code on lines {lines}: give each one before the invoice is posted.',
     'print.sgLacks.reason':
-      'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+      'The reason for the credit. This credit note was saved before Pacioli asked for one, so state it on the credit note before you send it.',
     'print.sgLacks.gstBeforeDiscount':
       'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST on the discounted price. The invoice this credits was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'Print tax invoice (PDF)',
+    'print.sgSimplified': 'Print simplified tax invoice',
+    'print.sgLacks.leadSimplified':
+      'Before you hand it over, this simplified tax invoice lacks what IRAS asks one to show:',
+    'print.sgLacks.simplifiedWayOut':
+      'A simplified tax invoice doesn’t need the customer’s address: Print simplified tax invoice prints one now.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',
@@ -4411,6 +4424,23 @@ export default language({
     'till.receipt.sessionOnly': 'session {session}',
     'till.receipt.coupon': 'Coupon {code}',
     'till.close.warnings': 'Check before closing:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% on {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Exempt {code}',
+    'till.receipt.markOutOfScope': 'Out of scope {code}',
+    'till.receipt.markNone': 'no GST code',
+    'till.close.sgUncoded.title':
+      'Sold this session with no GST code (number of sales):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',
@@ -4798,7 +4828,7 @@ export default language({
     'orders.returned.split.sales': '{delivery} goods back, {billing} credited',
     'orders.returned.split.purchase':
       '{delivery} goods sent back, {billing} debited',
-    'orders.back': '← Orders',
+    'orders.back': 'All orders',
     'orders.neverPosts':
       'An order never posts. What it makes (invoices, shipments, receipts) comes to you for approval like any other document.',
     'orders.ended.closed':
@@ -5545,8 +5575,10 @@ export default language({
     'inbox.posted': 'Posted {posted} of {documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Till closing',
-    'inbox.shown': 'Showing {shown} of {total}',
-    'inbox.showMore': 'Show more',
+    'inbox.pager.waiting.one': '{count} request waiting',
+    'inbox.pager.waiting.other': '{count} requests waiting',
+    'inbox.pager.decided.one': '{count} request decided',
+    'inbox.pager.decided.other': '{count} requests decided',
     'inbox.n.SalesInvoice.one': '{count} sales invoice',
     'inbox.n.SalesInvoice.other': '{count} sales invoices',
     'inbox.n.SalesInvoice.return.one': '{count} credit note',

@@ -108,6 +108,7 @@ async function creditNote(invoice: string, date: string): Promise<string> {
     // One unit each (1,500,000 + 150,000 VAT), so several notes fit.
     (
       await run('create_draft_credit_note', {
+        returnReason: 'Goods returned (test)',
         invoiceType: SI,
         invoice,
         date,

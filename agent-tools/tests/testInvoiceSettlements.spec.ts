@@ -116,6 +116,7 @@ const pay = async (
 const note = async (invoice: string, date: string, quantity: number) =>
   (
     await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType: 'SalesInvoice',
       invoice,
       date,
@@ -506,6 +507,7 @@ test('a foreign invoice: journal lines and notes in its currency, as foreignInvo
   // any settlement.
   const cn = (
     await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType: 'SalesInvoice',
       invoice: inv,
       date: '2026-03-04',
@@ -614,6 +616,7 @@ test("lead r146: a foreign invoice's waiting rows give foreignAmount; posted, th
   await post('SalesInvoice', inv);
   const cn = (
     await write('create_draft_credit_note', {
+      returnReason: 'Goods returned (test)',
       invoiceType: 'SalesInvoice',
       invoice: inv,
       date: '2026-06-04',

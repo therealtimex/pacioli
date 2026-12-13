@@ -53,7 +53,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import { offeredCountries } from 'server/companySetup';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError, httpStatusFor } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -279,7 +279,7 @@ test('2026-Q2: invoices, a credit note, a cancelled sale, a July sale and two jo
     REMARK
   );
   // June: the credit note, one of the ten returned.
-  const note = (await big.getReturnDoc()) as Invoice;
+  const note = (withReturnReason(await big.getReturnDoc())) as Invoice;
   await note.set('date', parseCalendarDate('2026-06-15'));
   await (note.items as Doc[])[0].set('quantity', -1);
   await note.runFormulas();
