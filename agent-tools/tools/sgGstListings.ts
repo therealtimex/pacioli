@@ -530,14 +530,19 @@ async function documentRows(
     const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
     // #122: a discount after tax carries its own GST; on an invoice posted
     // since, only what it posted (less that GST) is off the amount
-    // excluding GST.
+    // excluding GST. An invoice-level discount before tax is already in
+    // the line bases of an invoice posted since (each line's share, as its
+    // GST was computed), so only one posted the old way takes it off here
+    // (sweep-3a: it came off twice).
     const spread = (await invoice.loadTaxBase()).way === 'spread';
     const outside = invoice.discountAfterTax
       ? spread
         ? invoice.getCarvedTotalDiscount()
         : invoice.getTotalDiscount()
+      : spread
+      ? null
       : invoice.getInvoiceDiscountAmount();
-    const off = abs(fromMoney(outside));
+    const off = outside ? abs(fromMoney(outside)) : ZERO;
     const total = fxWeight.reduce((a, w) => a + w, ZERO);
     const target = roundHalfAwayFromZero(
       total - (invoice.isReturn ? -off : off),

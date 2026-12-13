@@ -1885,6 +1885,54 @@ test('2025-03: after postedBeforeRounding, an invoice posts rounded as usual (SG
   t.end();
 });
 
+test('2025-04: a current USD invoice with an invoice-level discount before tax: each foreign amount already less its share, never twice (sweep-3a)', async (t) => {
+  // Since #122 a current invoice's line bases carry its share of an
+  // invoice-level discount before tax, so the USD cells add up to the
+  // discounted total excluding GST, 140.00, as the SGD rows add up to what
+  // was posted.
+  const usd = (
+    await invoice(
+      'sales',
+      USD_CUSTOMER,
+      '2025-04-14',
+      [
+        [100, 'SR'],
+        [50, 'SR'],
+      ],
+      {
+        exchangeRate: 1.35,
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(10),
+        discountAfterTax: false,
+      }
+    )
+  ).name!;
+  const r = await listings({ period: '2025-04' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[8], row[9]]),
+    [
+      [usd, 'USD', '93.33'],
+      [usd, 'USD', '46.67'],
+    ],
+    'USD 100 and 50 less 10 spread by size: 93.33 and 46.67, adding up to 140.00 (they were 86.66 and 43.34, the discount twice)'
+  );
+  t.deepEqual(
+    rows.map((row) => [row[4], row[5]]),
+    [
+      ['126.00', '11.34'],
+      ['63.00', '5.67'],
+    ],
+    'in SGD at 1.35: 126.00 and 63.00, GST 11.34 and 5.67'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, usd),
+    'the SGD rows add up to the ledger'
+  );
+  t.end();
+});
+
 test('refused: a company outside Singapore', async (t) => {
   const settings = fyo.singles.SystemSettings!;
   const country = settings.countryCode;
