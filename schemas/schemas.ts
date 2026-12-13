@@ -113,6 +113,7 @@ import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
 import AgentApprovalEvent from './app/AgentApprovalEvent.json';
 import AuditRecord from './app/AuditRecord.json';
+import InvoiceNowFile from './app/InvoiceNowFile.json';
 import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
 import StatementClassification from './app/StatementClassification.json';
@@ -306,6 +307,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AgentApprovalEvent as Schema,
 
   AuditRecord as Schema,
+  // #120 (task inf0): one row per prepared InvoiceNow file; insert-only,
+  // written by server code (models/baseModels/InvoiceNowFile).
+  InvoiceNowFile as Schema,
 
   BankStatement as Schema,
   BankStatementLine as Schema,

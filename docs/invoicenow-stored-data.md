@@ -44,7 +44,7 @@ The stored snapshot adds `provenance: {kind: 'confirmed-later', confirmedAt, con
 
 ## Other master data
 
-- `AccountingSettings.peppolId` (Singapore): `set_company_peppol_id {peppolId, ...writeFields}`; include the four-digit scheme, e.g. `0195:202612345A`, or null to clear.
+- `AccountingSettings.peppolId` (Singapore): `set_company_peppol_id {peppolId, ...writeFields}`; give the ID as the company's InvoiceNow Access Point registered it, in IMDA's form: scheme `0195`, then `SGUEN`, `SGUXN` or `SGGST` and the number, e.g. `0195:SGUEN202612345A` for a business with a UEN (IRAS SBDH Sender, TX2 §5.5); or null to clear. It's stored in capitals. A bare UEN, with or without `0195:`, is refused, and the refusal gives the right form.
 - `UOM.uneceCode`: `set_unit_unece_code {unit, uneceCode, ...writeFields}` and `list_units`. Two or three letters/digits are accepted; that is a shape check, not validation against the official list. Only Unit defaults to C62. Other units stay empty until explicitly coded. Existing nonempty codes are preserved.
 
 Both setters record audited master-data changes without posting.
@@ -71,6 +71,41 @@ Call only after successful file preparation, inside the mapper's transaction tha
 There is no public agent setter. Repeated calls preserve the first preparation timestamp and preparer. File regeneration/versioning is for 3b; this marker alone is not an export audit log.
 
 Any stored marker component counts as prepared. The core refuses cancellation if the company is Singapore and GST registered now **or** was GST registered at preparation. A later GST-settings edit, an in-memory marker edit, or direct cancelled-flag save cannot reopen cancellation. Before preparation, cancellation keeps its existing behavior.
+
+## Stored files: `InvoiceNowFile` (task inf0)
+
+One row per prepared InvoiceNow XML file (`schemas/app/InvoiceNowFile.json`, `models/baseModels/InvoiceNowFile/InvoiceNowFile.ts`). Rows are insert-only: every update, rename and delete through `fyo.db` (a doc's sync or delete included) is refused with `INVOICENOW_FILE_IMMUTABLE`, and so is any insert that doesn't come from the helper below (a new doc's sync, a bare `fyo.db.insert`). No agent tool or route writes the table; the list view has `create: false`. Reads are open.
+
+Server code (the sg lane's 3b-6) stores a file with:
+
+```ts
+insertInvoiceNowFile(fyo, {
+  kind, // 'document' (default) | 'aggregate'
+  schemaName, // 'SalesInvoice' | 'PurchaseInvoice'
+  document, documentUuid, covers, // covers: an aggregate's [{schemaName, name}]
+  version, revisionReasons, // version optional: refused unless latest + 1
+  fileType, xml, sha256, // xml: the UTF-8 Buffer or its text; sha256 optional
+  preparedAt, preparedBy, preparedByKind, // 'agent' | 'human' | 'delegate' | 'system'
+  idempotencyKey, exportRun,
+  approvalRef, approvalKind, approvalContentHash, approvalSignatureCheck,
+  documentContentHash, identitySource,
+  sellerIdentity, unitCodes, validation, // stored as JSON
+  mapperVersion,
+}); // → { name, version, sha256 }
+```
+
+Call it inside the one transaction per document (L13), with `markInvoiceNowPrepared`; it writes the row only and doesn't check the binding. It derives what can be derived: the name `INF-<document>-v<version>`, the version (the latest plus one), `supersedes` (the latest version's name), and `sha256` and `size` from the XML's bytes. The text is stored as given, so `Buffer.from(row.xml, 'utf8')` gives the bytes back exactly, a byte order mark included; bytes that aren't UTF-8 are refused. `latestInvoiceNowFile(fyo, schemaName, document)` gives the latest `{name, version, sha256}` for the re-verify fingerprint.
+
+The document's schema is stored in the column `documentSchema` (a field named `schemaName` would shadow every Doc's own); the helper takes `schemaName`.
+
+Refused, nothing written (`InvoiceNowFileError`, `code`):
+
+- `INVOICENOW_FILE_INVALID`: a missing or malformed field. One document needs `approvalRef`, `approvalKind`, `approvalContentHash`, `approvalSignatureCheck` (`valid` or `earlierKey`), `documentContentHash` and `identitySource`, and covers nothing; an aggregate lists what it covers. Version 2 on needs `revisionReasons`; version 1 has none.
+- `INVOICENOW_FILE_NOT_UTF8`, `INVOICENOW_FILE_HASH_MISMATCH` (a given `sha256` that isn't the bytes').
+- `INVOICENOW_FILE_DOCUMENT`: one document that isn't posted, is cancelled, or has another UUID.
+- `INVOICENOW_FILE_VERSION_TAKEN`: a given version that isn't next (another preparation got there first).
+- `INVOICENOW_FILE_UNCHANGED`: the same bytes as the latest version (a new version only when the bytes change).
+- `INVOICENOW_FILE_NAME_TAKEN`: the name is already used (the same document name in the other schema).
 
 ## Printing
 
