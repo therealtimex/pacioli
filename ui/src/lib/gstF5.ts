@@ -596,14 +596,24 @@ export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
  *   it reads as it is now (the supplier's GST registration number, a
  *   party's address not kept from posting, in1c's unit codes), or by the
  *   owner's one-time confirmation of an older document's UEN
- *   (PARTY_LEGAL_ID_NOT_CONFIRMED, which an agent can't do).
- * In1c's DOCUMENT_NO_UUID is in `correction`, its words saying to report it.
+ *   (PARTY_LEGAL_ID_NOT_CONFIRMED, which an agent can't do) next to one
+ *   of those;
+ * - `confirm` (Issue 120 in1c, Product/UX's as-built S3-1), the last: a
+ *   document whose only lack is that confirmation, so the owner's work
+ *   per party isn't listed under the agent's line, one row per party.
+ * Each document is in one group. In1c's DOCUMENT_NO_UUID is in
+ * `correction`, its words saying to report it.
  */
-export type GstF5InvoiceNowGroup = 'correction' | 'customer' | 'details';
+export type GstF5InvoiceNowGroup =
+  | 'correction'
+  | 'customer'
+  | 'details'
+  | 'confirm';
 export const INVOICENOW_GROUPS: readonly GstF5InvoiceNowGroup[] = [
   'correction',
   'customer',
   'details',
+  'confirm',
 ];
 
 /** The party's address lacks (the whole address, or one part of it). */
@@ -642,7 +652,10 @@ export function invoiceNowGroup(
 ): GstF5InvoiceNowGroup | null {
   if (d.scope !== 'in' || !d.lacks.length) return null;
   const toCorrect = d.lacks.filter((l) => !clearedOutside(l));
-  if (!toCorrect.length) return 'details';
+  if (!toCorrect.length)
+    return d.lacks.every((l) => l.code === INVOICENOW_OWNER_CONFIRMS)
+      ? 'confirm'
+      : 'details';
   if (d.side === 'sales' && toCorrect.every(customerCheck)) return 'customer';
   return 'correction';
 }
@@ -655,6 +668,7 @@ export function invoiceNowGroups(
     correction: [],
     customer: [],
     details: [],
+    confirm: [],
   };
   for (const d of r.documents) {
     const g = invoiceNowGroup(d);
@@ -683,7 +697,7 @@ export const gstF5Kept: {
 } = {
   key: '',
   y: 0,
-  open: { correction: false, customer: false, details: false },
+  open: { correction: false, customer: false, details: false, confirm: false },
 };
 
 /**
@@ -701,15 +715,10 @@ export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>
   docs.every((d) => d.lacks.every((l) => l.code === 'SUPPLIER_NO_GST_NUMBER'));
 
 /**
- * Issue 120 in1c: "Need details added" when every lack is an older
- * document's UEN for the owner to confirm: its way-out line is the owner's
- * (no agent can), and its rows need no line of their own.
+ * Issue 120 in1c: a document the owner confirms the UEN of, next to other
+ * lacks: its row gets the owner's line ("Check the customer", "Need
+ * details added"; `confirm` says it once, for the group).
  */
-export const onlyOwnerConfirms = (docs: readonly GstF5InvoiceNowDocument[]) =>
-  docs.length > 0 &&
-  docs.every((d) => d.lacks.every((l) => l.code === INVOICENOW_OWNER_CONFIRMS));
-
-/** Issue 120 in1c: a document the owner confirms the UEN of, in its row. */
 export const ownerConfirms = (d: GstF5InvoiceNowDocument) =>
   d.lacks.some((l) => l.code === INVOICENOW_OWNER_CONFIRMS);
 

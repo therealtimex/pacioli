@@ -18,17 +18,20 @@
  *   documents wait only on these;
  * - the documents with lacks of their own, by group (lib/gstF5:
  *   invoiceNowGroups): "Need a correction", "Check the customer" (the
- *   lane's S2-2: a sale lacking only its customer's address as posted) and
- *   "Need details added", each heading with its count, one way-out line
+ *   lane's S2-2: a sale lacking only its customer's address as posted),
+ *   "Need details added" and (in1c) "Confirm older UENs", each heading
+ *   with its count, one way-out line
  *   (the owner's or a viewer's words), then the rows by date: the
  *   document's name linked to its page, its date, its party, and each lack
  *   on its own line, worded from its code (S2-1: never the check's
  *   English); a note in a group to correct says to ask the accountant. Ten
  *   rows, then "Show all" (aria-expanded; focus stays on it). In1c: an
  *   older document whose UEN only the owner can confirm (no agent tool)
- *   gets its own muted line saying so, in "Need details added" and "Check
- *   the customer"; when every row in "Need details added" is one, the
- *   group's way-out line says it instead. Issue 120
+ *   is in "Confirm older UENs" when that is its only lack (Product/UX's
+ *   as-built S3-1: one row per party and side, laid out as "Check the
+ *   customer", the group's line the owner's), else it gets its own muted
+ *   line saying so, in "Need details added" and "Check the customer".
+ *   Issue 120
  *   sweep-3a2 (Product/UX S4-3): "Check the customer" is one row per
  *   customer (the owner's check is whether it is a business or a private
  *   person): the party, then its sales linked inline by date, joined by
@@ -52,7 +55,6 @@ import {
   invoiceNowGroups,
   invoiceNowLackKey,
   invoiceNowReasonKey,
-  onlyOwnerConfirms,
   onlySupplierGst,
   ownerConfirms,
   type GstF5InvoiceNow,
@@ -86,6 +88,7 @@ const open = inject(
       correction: false,
       customer: false,
       details: false,
+      confirm: false,
     }),
   true
 );
@@ -139,11 +142,10 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
     return groups.value.correction.length
       ? t(`${D}.customer.${owner.value ? 'way' : 'wayViewer'}`)
       : t(`${D}.customer.${owner.value ? 'wayAlone' : 'wayAloneViewer'}`);
-  // A viewer reads who acts: the owner asks the agent.
+  // A viewer reads who acts: the owner asks the agent, or (in1c) confirms
+  // an older document's UEN, which no agent can.
   const viewer = owner.value ? '' : 'Viewer';
-  // In1c: only the owner confirms an older document's UEN, never the agent.
-  if (onlyOwnerConfirms(groups.value.details))
-    return t(`${D}.details.wayConfirm${viewer}`);
+  if (g === 'confirm') return t(`${D}.confirm.way${viewer}`);
   return onlySupplierGst(groups.value.details)
     ? t(`${D}.details.waySupplierGst${viewer}`)
     : t(`${D}.details.way${viewer}`);
@@ -151,17 +153,15 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
 
 /** A note in a group to correct: the accountant says how. */
 const noteLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
-  d.isReturn && g !== 'details';
+  d.isReturn && (g === 'correction' || g === 'customer');
 
 /**
  * Issue 120 in1c: the owner's own way out, on a row whose UEN only the
  * owner confirms: not in a group to correct (the new invoice carries it),
- * nor when "Need details added" already says it for every row.
+ * nor in "Confirm older UENs", whose line says it once for the group.
  */
 const confirmLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
-  ownerConfirms(d) &&
-  (g === 'customer' ||
-    (g === 'details' && !onlyOwnerConfirms(groups.value.details)));
+  ownerConfirms(d) && (g === 'customer' || g === 'details');
 const confirmWords = computed(() =>
   t(
     `gstF5.invoiceNowData.details.${owner.value ? 'confirm' : 'confirmViewer'}`
@@ -173,8 +173,15 @@ const confirmWords = computed(() =>
  * customer, in the order of its first sale: its sales by date, each reason
  * once, and the accountant's line when one is a credit note (for this
  * note, or these notes when there are two or more: the sweep-3a2 fix-up).
+ * Issue 120 in1c (Product/UX's as-built S3-1): "Confirm older UENs" is
+ * laid out the same, one row per party and side (a customer's words and a
+ * supplier's stay apart), its reason once, no line of its own on a row.
  */
-interface CustomerRow {
+type PartyGroup = 'customer' | 'confirm';
+const PARTY_GROUPS: readonly GstF5InvoiceNowGroup[] = ['customer', 'confirm'];
+const byParty = (g: GstF5InvoiceNowGroup): g is PartyGroup =>
+  PARTY_GROUPS.includes(g);
+interface PartyRow {
   key: string;
   party: string | null;
   docs: GstF5InvoiceNowDocument[];
@@ -184,10 +191,10 @@ interface CustomerRow {
   /** In1c: a sale whose UEN only the owner confirms, for the owner's line. */
   confirm: boolean;
 }
-const customerRows = computed<CustomerRow[]>(() => {
-  const rows = new Map<string, CustomerRow>();
-  for (const d of groups.value.customer) {
-    const key = d.party ?? '';
+function partyRowsOf(g: PartyGroup): PartyRow[] {
+  const rows = new Map<string, PartyRow>();
+  for (const d of groups.value[g]) {
+    const key = `${d.side}/${d.party ?? ''}`;
     const row = rows.get(key) ?? {
       key,
       party: d.party,
@@ -201,40 +208,37 @@ const customerRows = computed<CustomerRow[]>(() => {
       const words = lackWords(l, d.side);
       if (!row.reasons.includes(words)) row.reasons.push(words);
     }
-    if (noteLine('customer', d)) row.notes++;
-    if (confirmLine('customer', d)) row.confirm = true;
+    if (noteLine(g, d)) row.notes++;
+    if (confirmLine(g, d)) row.confirm = true;
     rows.set(key, row);
   }
   return [...rows.values()];
-});
-const customerRowsShown = computed(() =>
-  open.customer
-    ? customerRows.value
-    : customerRows.value.slice(0, INVOICENOW_ROWS_SHOWN)
-);
-/** The rows "Show all" counts: the customers in "Check the customer". */
+}
+const partyRows = computed<Record<PartyGroup, PartyRow[]>>(() => ({
+  customer: partyRowsOf('customer'),
+  confirm: partyRowsOf('confirm'),
+}));
+const partyRowsShown = (g: GstF5InvoiceNowGroup): PartyRow[] => {
+  if (!byParty(g)) return [];
+  const rows = partyRows.value[g];
+  return open[g] ? rows : rows.slice(0, INVOICENOW_ROWS_SHOWN);
+};
+/** The rows "Show all" counts: the parties in a group by party. */
 const rowTotal = (g: GstF5InvoiceNowGroup) =>
-  g === 'customer' ? customerRows.value.length : groups.value[g].length;
+  byParty(g) ? partyRows.value[g].length : groups.value[g].length;
 /**
  * The "Show all" button's words. Issue 120 sweep-3a2 (Product/UX S3-2):
  * "Check the customer" names what it counts, its customers (its title
- * counts the documents); the other groups count their rows.
+ * counts the documents), as (in1c) "Confirm older UENs" does, its
+ * customers and suppliers; the other groups count their rows.
  */
 function showLabel(g: GstF5InvoiceNowGroup) {
-  const customers = g === 'customer';
+  const own = byParty(g) ? `${g}.` : '';
   return open[g]
-    ? t(
-        customers
-          ? 'gstF5.invoiceNowData.customer.showFirst'
-          : 'gstF5.invoiceNowData.showFirst',
-        { count: INVOICENOW_ROWS_SHOWN }
-      )
-    : t(
-        customers
-          ? 'gstF5.invoiceNowData.customer.showAll'
-          : 'gstF5.invoiceNowData.showAll',
-        { count: rowTotal(g) }
-      );
+    ? t(`gstF5.invoiceNowData.${own}showFirst`, {
+        count: INVOICENOW_ROWS_SHOWN,
+      })
+    : t(`gstF5.invoiceNowData.${own}showAll`, { count: rowTotal(g) });
 }
 /** "credit note", the document type's words, inside a sentence. */
 const creditNote = computed(() => {
@@ -365,9 +369,9 @@ const notChecked = computed(() => {
           {{ wayOf(g) }}
         </p>
         <ul :id="`gst-f5-invoice-now-${g}`" class="space-y-3 text-sm">
-          <template v-if="g === 'customer'">
+          <template v-if="byParty(g)">
             <li
-              v-for="r in customerRowsShown"
+              v-for="r in partyRowsShown(g)"
               :key="r.key"
               class="space-y-1"
               data-test="invoice-now-row"
@@ -426,7 +430,7 @@ const notChecked = computed(() => {
             </li>
           </template>
           <li
-            v-for="d in g === 'customer' ? [] : rowsOf(g)"
+            v-for="d in byParty(g) ? [] : rowsOf(g)"
             :key="`${d.schemaName}/${d.name}`"
             class="space-y-1"
             data-test="invoice-now-row"

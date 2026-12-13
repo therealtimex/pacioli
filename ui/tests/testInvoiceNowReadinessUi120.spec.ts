@@ -29,6 +29,7 @@ import { LANGUAGES } from '../src/locales';
 import type {
   GstF5InvoiceNow,
   GstF5InvoiceNowDocument,
+  GstF5InvoiceNowLack,
   GstF5Return,
 } from '../src/lib/gstF5';
 import { gstF5Kept } from '../src/lib/gstF5';
@@ -42,6 +43,8 @@ import {
   IN_MANY,
   IN_NONE,
   IN_NOT_READY,
+  IN_OLDER_CONFIRM,
+  IN_OLDER_MIXED,
   IN_READY,
   IN_STORED,
   IN_UNCODED_ONLY,
@@ -1895,7 +1898,10 @@ test('issue 120 sweep-3a2 delta (the verifier’s S3-A): a section with no page 
       await settle();
       t.deepEqual(
         [details(q).rows.length, { ...gstF5Kept.open }],
-        [183, { correction: true, customer: true, details: true }],
+        [
+          183,
+          { correction: true, customer: true, details: true, confirm: true },
+        ],
         'its own Show all opens its own group and leaves the page’s kept ones as they were'
       );
     } finally {
@@ -2523,8 +2529,8 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
       'customer',
       'correction',
       'correction',
-      'details',
-      'details',
+      'confirm',
+      'confirm',
       'customer',
       'correction',
       'details',
@@ -2532,7 +2538,7 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
       'correction',
       'correction',
     ],
-    'posted without a UEN: a sale with the customers to check (alone or with its posted address), with anything else to correct, and a purchase to correct; an older document’s UEN and a unit code: details; no UUID: to correct'
+    'posted without a UEN: a sale with the customers to check (alone or with its posted address), with anything else to correct, and a purchase to correct; an older document’s UEN alone: to confirm (Product/UX’s as-built S3-1); a unit code: details; no UUID: to correct'
   );
 
   // The words, as the section says them, owner, en.
@@ -2550,6 +2556,7 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
       rows('correction'),
       group(p, 'customer').block ? true : false,
       rows('details'),
+      p.byTest('invoice-now-group').map((b) => b.props['data-group']),
     ],
     [
       [
@@ -2562,17 +2569,10 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
         ],
       ],
       true,
-      [
-        [
-          'SINV-2026-0414',
-          [
-            'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
-          ],
-        ],
-        ['PINV-2026-0416', ['Line 2 is in a unit with no UN/ECE unit code.']],
-      ],
+      [['PINV-2026-0416', ['Line 2 is in a unit with no UN/ECE unit code.']]],
+      ['correction', 'customer', 'details', 'confirm'],
     ],
-    'to correct: the supplier’s UEN, the UUID (report it); details: the older sale’s UEN, the unit code'
+    'to correct: the supplier’s UEN, the UUID (report it); details: the unit code; the older sale’s UEN in the last group'
   );
   const customer = of(group(p, 'customer').block, 'invoice-now-row');
   t.deepEqual(
@@ -2599,21 +2599,39 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
     'check the customer: posted without the UEN; an older sale with the owner’s own line'
   );
   const details = of(group(p, 'details').block, 'invoice-now-row');
+  const older = group(p, 'confirm');
   t.deepEqual(
     [
       group(p, 'details').way,
       details.map((r) => flat(of(r, 'invoice-now-confirm')[0])),
       of(group(p, 'correction').block, 'invoice-now-confirm').length,
+      older.title,
+      older.way,
+      of(older.block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map(flat),
+        of(r, 'invoice-now-lack').map(flat),
+        of(r, 'invoice-now-confirm').length,
+      ]),
     ],
     [
       'Ask your agent to add the missing details. These documents pick them up at once.',
-      [
-        'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
-        '',
-      ],
+      [''],
       0,
+      'Confirm older UENs (1)',
+      'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+      [
+        [
+          'Sample Older Customer Pte. Ltd.:',
+          ['SINV-2026-0414'],
+          [
+            'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
+          ],
+          0,
+        ],
+      ],
     ],
-    'details mixed: the agent’s line for the group, the owner’s on the older sale’s row only; none in the group to correct'
+    'details: the agent’s line, no owner’s line; none in the group to correct; the older sale alone in Confirm older UENs, by party, the owner’s line once for the group'
   );
   p.unmount();
 
@@ -2650,14 +2668,14 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
         of(correction.block, 'invoice-now-confirm').length,
         q.byTest('invoice-now-confirm').length,
       ],
-      [['PINV-2026-0412', 'SINV-2026-0413', 'SINV-2026-0417'], 2, true, 0, 2],
-      `${role}: an older sale with an item name to correct is in the group to correct, its UEN said, no owner’s line there; the owner’s lines on the other groups’ rows stay`
+      [['PINV-2026-0412', 'SINV-2026-0413', 'SINV-2026-0417'], 2, true, 0, 1],
+      `${role}: an older sale with an item name to correct is in the group to correct, its UEN said, no owner’s line there; the owner’s line on the customer’s row stays`
     );
     q.unmount();
   }
 
-  // Every row in "Need details added" an older document's UEN: the group's
-  // line is the owner's, its rows need none.
+  // Only an older document's UEN: "Confirm older UENs" alone, the owner's
+  // line for the group, none on its rows.
   const onlyConfirm: GstF5InvoiceNow = {
     ...IN_STORED,
     companyLacks: [],
@@ -2670,28 +2688,33 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
     for (const lang of LANGS3) {
       const q = await sheet(onlyConfirm, { role, lang });
       said.push([
-        group(q, 'details').way,
+        group(q, 'confirm').way,
         String(q.byTest('invoice-now-confirm').length),
+        q
+          .byTest('invoice-now-group')
+          .map((b) => b.props['data-group'])
+          .join(),
       ]);
       q.unmount();
     }
   const D = 'gstF5.invoiceNowData.details';
+  const C = 'gstF5.invoiceNowData.confirm';
   t.deepEqual(
     said,
     [
-      [words('en')[`${D}.wayConfirm`], '0'],
-      [words('vi')[`${D}.wayConfirm`], '0'],
-      [words('pl')[`${D}.wayConfirm`], '0'],
-      [words('en')[`${D}.wayConfirmViewer`], '0'],
-      [words('vi')[`${D}.wayConfirmViewer`], '0'],
-      [words('pl')[`${D}.wayConfirmViewer`], '0'],
+      [words('en')[`${C}.way`], '0', 'confirm'],
+      [words('vi')[`${C}.way`], '0', 'confirm'],
+      [words('pl')[`${C}.way`], '0', 'confirm'],
+      [words('en')[`${C}.wayViewer`], '0', 'confirm'],
+      [words('vi')[`${C}.wayViewer`], '0', 'confirm'],
+      [words('pl')[`${C}.wayViewer`], '0', 'confirm'],
     ],
-    'only older documents’ UENs: the owner’s line, owner or viewer, in en, vi and pl'
+    'only older documents’ UENs: Confirm older UENs alone, the owner’s line, owner or viewer, in en, vi and pl'
   );
   t.deepEqual(
     [
-      words('en')[`${D}.wayConfirm`],
-      words('en')[`${D}.wayConfirmViewer`],
+      words('en')[`${C}.way`],
+      words('en')[`${C}.wayViewer`],
       words('en')[`${D}.confirmViewer`],
     ],
     [
@@ -2703,10 +2726,11 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
   );
   t.notOk(
     LANGS3.some((lang) =>
-      ['confirm', 'confirmViewer', 'wayConfirm', 'wayConfirmViewer'].some((k) =>
-        /Ask your agent|asks the agent|Hãy nhờ agent|nhờ agent|Poproś agenta|prosi agenta/.test(
-          words(lang)[`${D}.${k}`]
-        )
+      [`${D}.confirm`, `${D}.confirmViewer`, `${C}.way`, `${C}.wayViewer`].some(
+        (k) =>
+          /Ask your agent|asks the agent|Hãy nhờ agent|nhờ agent|Poproś agenta|prosi agenta/.test(
+            words(lang)[k]
+          )
       )
     ),
     'never an agent’s way out for an older document’s UEN, in any language'
@@ -2720,8 +2744,8 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
   } as Record<Lang, string>;
   t.deepEqual(
     LANGS3.map((lang) =>
-      ['confirm', 'wayConfirm', 'confirmViewer', 'wayConfirmViewer'].map((k) =>
-        words(lang)[`${D}.${k}`].endsWith(` ${NO_SCREEN[lang]}`)
+      [`${D}.confirm`, `${C}.way`, `${D}.confirmViewer`, `${C}.wayViewer`].map(
+        (k) => words(lang)[k].endsWith(` ${NO_SCREEN[lang]}`)
       )
     ),
     LANGS3.map(() => [true, true, false, false]),
@@ -2754,6 +2778,8 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
           q.byTest('invoice-now-company-lack').map(flat),
           group(q, 'correction').rows.map((r) => r.lacks),
           group(q, 'details').rows.map((r) => r.lacks),
+          of(group(q, 'confirm').block, 'invoice-now-lack').map(flat),
+          group(q, 'confirm').way,
           q.byTest('invoice-now-confirm').map(flat),
         ],
         [
@@ -2767,15 +2793,14 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
             }`,
           ],
           [[w[`${L}.partyNoLegalId.supplier`]], [w[`${L}.noUuid`]]],
-          [[w[`${L}.partyLegalIdNotConfirmed.customer`]], [lines(1)]],
-          [
-            w[`${D}.${role === 'owner' ? 'confirm' : 'confirmViewer'}`],
-            w[`${D}.${role === 'owner' ? 'confirm' : 'confirmViewer'}`],
-          ],
+          [[lines(1)]],
+          [w[`${L}.partyLegalIdNotConfirmed.customer`]],
+          w[`${C}.${role === 'owner' ? 'way' : 'wayViewer'}`],
+          [w[`${D}.${role === 'owner' ? 'confirm' : 'confirmViewer'}`]],
         ],
         `${lang}, ${role}: the Peppol ID (${
           role === 'owner' ? 'the agent adds it' : 'the owner asks the agent'
-        }), the UENs, the UUID, the unit code; the owner’s line twice (details, the customer)`
+        }), the UENs, the UUID, the unit code; the older sale in Confirm older UENs with the group’s line; the owner’s line on the customer’s row`
       );
       t.ok(
         [
@@ -2791,6 +2816,231 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
 
 test('issue 120 InvoiceNow: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
+
+test('issue 120 in1c (Product/UX’s as-built S3-1): Confirm older UENs, the last group: a document whose only lack is the owner’s confirmation, one row per party and side, the owner’s line once; each document in one group', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const confirm = () => inLack('PARTY_LEGAL_ID_NOT_CONFIRMED');
+  const doc = (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    name: string,
+    lacks: GstF5InvoiceNowLack[]
+  ) => inDoc(schemaName, name, '2026-01-10', 'Sample Party', lacks);
+  // The rule (lib/gstF5): only a document whose every lack is the owner's
+  // confirmation moves; one that also needs the agent's details stays.
+  t.deepEqual(
+    [
+      doc('SalesInvoice', 'A', [confirm()]),
+      doc('PurchaseInvoice', 'B', [confirm()]),
+      doc('PurchaseInvoice', 'C', [
+        confirm(),
+        inLack('LINE_NO_UNIT_CODE', { lines: [1] }),
+      ]),
+      doc('PurchaseInvoice', 'D', [
+        confirm(),
+        inLack('SUPPLIER_NO_GST_NUMBER'),
+      ]),
+      doc('SalesInvoice', 'E', [confirm(), inLack('PARTY_NO_ADDRESS')]),
+      doc('SalesInvoice', 'F', [
+        confirm(),
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+      ]),
+      doc('SalesInvoice', 'G', [confirm(), inLack('LINE_NO_GST_CODE')]),
+    ].map((d) => g.invoiceNowGroup(d)),
+    [
+      'confirm',
+      'confirm',
+      'details',
+      'details',
+      'details',
+      'customer',
+      'correction',
+    ],
+    'the confirmation alone: Confirm older UENs (a sale or a purchase); with a unit code, a supplier’s GST number or an address read now: details; with its posted address: the customer; with a line to correct: correction'
+  );
+  // Each document in one group: the counts tie.
+  for (const [label, data] of [
+    ['all-confirm', IN_OLDER_CONFIRM],
+    ['mixed', IN_OLDER_MIXED],
+    ['stored', IN_STORED],
+  ] as const) {
+    const gs = g.invoiceNowGroups(data);
+    const all = g.INVOICENOW_GROUPS.flatMap((k) => gs[k].map((d) => d.name));
+    t.deepEqual(
+      [all.length, new Set(all).size, data.counts.withLacks],
+      [data.documents.length, data.documents.length, data.documents.length],
+      `${label}: every document with lacks in exactly one group, as many as withLacks`
+    );
+  }
+
+  // The mixed state, rendered: the agent's row, then the owner's rows.
+  const W = en();
+  const C = 'gstF5.invoiceNowData.confirm';
+  const L = 'gstF5.invoiceNowData.lack';
+  const customerWords = W[`${L}.partyLegalIdNotConfirmed.customer`];
+  const supplierWords = W[`${L}.partyLegalIdNotConfirmed.supplier`];
+  for (const role of ['owner', 'viewer'] as const) {
+    const p = await sheet(IN_OLDER_MIXED, { role });
+    const older = group(p, 'confirm');
+    const rows = of(older.block, 'invoice-now-row');
+    t.deepEqual(
+      [
+        p.byTest('invoice-now-group').map((b) => b.props['data-group']),
+        group(p, 'details').way,
+        group(p, 'details').rows.map((r) => r.name),
+        of(group(p, 'details').block, 'invoice-now-confirm').length,
+        older.title,
+        older.way,
+        rows.map((r) => [
+          flat(of(r, 'invoice-now-party')[0]),
+          of(r, 'invoice-now-document').map(flat),
+          of(r, 'invoice-now-lack').map(flat),
+        ]),
+        of(older.block, 'invoice-now-confirm').length,
+        of(older.block, 'invoice-now-note').length,
+        of(older.block, 'invoice-now-date').length,
+        of(older.block, 'invoice-now-item').every((i) =>
+          classes(i).includes('whitespace-nowrap')
+        ),
+        of(older.block, 'invoice-now-show-all').length,
+      ],
+      [
+        ['details', 'confirm'],
+        role === 'owner'
+          ? 'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.'
+          : 'The owner asks the agent to add each supplier’s GST registration number.',
+        ['PINV-2026-0590'],
+        0,
+        'Confirm older UENs (20)',
+        W[`${C}.${role === 'owner' ? 'way' : 'wayViewer'}`],
+        [
+          [
+            'Sample Harbour Traders Pte. Ltd.:',
+            [0, 1, 2, 3, 4, 5].map((i) => `SINV-2026-050${i}`),
+            [customerWords],
+          ],
+          [
+            'Sample Bayfront Catering LLP:',
+            [0, 1, 2, 3, 4].map((i) => `SINV-2026-051${i}`),
+            [customerWords],
+          ],
+          [
+            'Sample Orchard Florist:',
+            [0, 1, 2].map((i) => `SINV-2026-052${i}`),
+            [customerWords],
+          ],
+          [
+            'Sample Marina Logistics Pte. Ltd.:',
+            [0, 1, 2, 3].map((i) => `PINV-2026-053${i}`),
+            [supplierWords],
+          ],
+          [
+            'Sample Tampines Printers:',
+            [0, 1].map((i) => `PINV-2026-054${i}`),
+            [supplierWords],
+          ],
+        ],
+        0,
+        0,
+        0,
+        true,
+        0,
+      ],
+      `${role}: Need details added with the agent’s line and its one row, no owner’s line; then Confirm older UENs (20): the owner’s line once, five rows, one per party, each party’s documents inline, nowrap, its lack once, nothing else on a row`
+    );
+    p.unmount();
+  }
+
+  // One row per party and side: the same name as a customer and a supplier
+  // is two rows, each in its side's words.
+  const both = 'Sample Two-Way Trading Pte. Ltd.';
+  const twoSides: GstF5InvoiceNow = {
+    ...IN_OLDER_CONFIRM,
+    counts: { ...IN_OLDER_CONFIRM.counts, withLacks: 3 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-2026-0601', '2026-01-02', both, [confirm()]),
+      inDoc('PurchaseInvoice', 'PINV-2026-0602', '2026-01-03', both, [
+        confirm(),
+      ]),
+      inDoc('SalesInvoice', 'SINV-2026-0603', '2026-01-04', both, [confirm()]),
+    ],
+    documentsListed: 3,
+    documentsToList: 3,
+  };
+  const two = await sheet(twoSides);
+  t.deepEqual(
+    [
+      group(two, 'confirm').title,
+      of(group(two, 'confirm').block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map(flat),
+        of(r, 'invoice-now-lack').map(flat),
+      ]),
+    ],
+    [
+      'Confirm older UENs (3)',
+      [
+        [`${both}:`, ['SINV-2026-0601', 'SINV-2026-0603'], [customerWords]],
+        [`${both}:`, ['PINV-2026-0602'], [supplierWords]],
+      ],
+    ],
+    'one party on both sides: a customer’s row (its two sales) and a supplier’s row, each in its own words'
+  );
+  two.unmount();
+
+  // "Show all" past ten parties: twelve documents from eleven, then eleven
+  // from two (no "Show all").
+  const parties = (n: number, count: number): GstF5InvoiceNow => ({
+    ...IN_OLDER_CONFIRM,
+    counts: { ...IN_OLDER_CONFIRM.counts, withLacks: n },
+    documents: Array.from({ length: n }, (_, i) =>
+      inDoc(
+        'SalesInvoice',
+        `SINV-2026-07${String(i).padStart(2, '0')}`,
+        `2026-01-${String(1 + i).padStart(2, '0')}`,
+        `Sample Older Buyer ${100 + (i % count)}`,
+        [confirm()]
+      )
+    ),
+    documentsListed: n,
+    documentsToList: n,
+  });
+  forgetKept();
+  const eleven = await sheet(parties(12, 11));
+  const button = () =>
+    of(group(eleven, 'confirm').block, 'invoice-now-show-all')[0] ?? null;
+  const before = [
+    group(eleven, 'confirm').title,
+    group(eleven, 'confirm').rows.length,
+    flat(button()),
+  ];
+  await (button()!.props.onClick as () => unknown)();
+  await settle();
+  t.deepEqual(
+    [...before, group(eleven, 'confirm').rows.length, flat(button())],
+    [
+      'Confirm older UENs (12)',
+      10,
+      'Show all 11 customers and suppliers',
+      11,
+      'Show the first 10 customers and suppliers only',
+    ],
+    'eleven parties: ten rows, “Show all 11 customers and suppliers”, then all eleven'
+  );
+  eleven.unmount();
+  forgetKept();
+  const fewer = await sheet(parties(11, 2));
+  t.deepEqual(
+    [
+      group(fewer, 'confirm').rows.length,
+      of(group(fewer, 'confirm').block, 'invoice-now-show-all').length,
+    ],
+    [2, 0],
+    'eleven documents from two parties: two rows, no “Show all”'
+  );
+  fewer.unmount();
+  forgetKept();
   t.end();
 });
 

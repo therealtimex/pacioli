@@ -1813,15 +1813,23 @@ export default language({
       'Chủ sở hữu nhờ agent bổ sung các thông tin này.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Chủ sở hữu nhờ agent thêm số đăng ký GST của từng nhà cung cấp.',
-    // #120 in1c: the owner's "no screen yet" clause (confirm, wayConfirm) goes
-    // when the owner's form for the legacy confirmation lands.
+    // #120 in1c: the owner's "no screen yet" clause (details.confirm,
+    // confirm.way) goes when the owner's legacy confirmation form lands.
     'gstF5.invoiceNowData.details.confirm':
       'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
-    'gstF5.invoiceNowData.details.wayConfirm':
+    // #120 in1c (Product/UX's as-built S3-1): the older documents whose only
+    // lack is the owner's confirmation of the UEN, by party.
+    'gstF5.invoiceNowData.confirm.title':
+      'Xác nhận UEN của chứng từ cũ ({count})',
+    'gstF5.invoiceNowData.confirm.showAll':
+      'Hiện tất cả {count} khách hàng và nhà cung cấp',
+    'gstF5.invoiceNowData.confirm.showFirst':
+      'Chỉ hiện {count} khách hàng và nhà cung cấp đầu',
+    'gstF5.invoiceNowData.confirm.way':
       'Bạn xác nhận từng UEN theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
-    'gstF5.invoiceNowData.details.wayConfirmViewer':
+    'gstF5.invoiceNowData.confirm.wayViewer':
       'Chủ sở hữu xác nhận từng UEN theo hóa đơn gốc.',
     'gstF5.invoiceNowData.showAll': 'Hiện tất cả {count}',
     'gstF5.invoiceNowData.showFirst': 'Chỉ hiện {count} mục đầu',

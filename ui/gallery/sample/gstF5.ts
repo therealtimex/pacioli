@@ -786,11 +786,11 @@ export const IN_CUSTOMERS: GstF5InvoiceNow = (() => {
  * Issue 120 in1c: not ready, each of in2a's stored fields lacking. The
  * company has no Peppol ID (Your company); a sale posted without its
  * customer's UEN (Check the customer); a purchase posted without its
- * supplier's and a sale with no UUID (Need a correction); an older sale
- * whose UEN only the owner confirms and a purchase whose line's unit has
- * no code (Need details added: the owner's line on the older sale's row
- * only); an older sale missing its customer's address as posted too
- * (Check the customer, with the owner's line).
+ * supplier's and a sale with no UUID (Need a correction); a purchase whose
+ * line's unit has no code (Need details added); an older sale missing its
+ * customer's address as posted too (Check the customer, with the owner's
+ * line); an older sale whose UEN only the owner confirms (Confirm older
+ * UENs, Product/UX's as-built S3-1).
  */
 export const IN_STORED: GstF5InvoiceNow = {
   ready: false,
@@ -847,6 +847,58 @@ export const IN_STORED: GstF5InvoiceNow = {
       '2026-02-16',
       'Sample Timber Supplier Pte. Ltd.',
       [inLack('LINE_NO_UNIT_CODE', { lines: [2] })]
+    ),
+  ]),
+};
+
+/**
+ * Issue 120 in1c (Product/UX's as-built S3-1 and S4-2): after the upgrade,
+ * 20 older documents from 5 parties (three customers, two suppliers), each
+ * lacking only the owner's confirmation of its UEN: "Confirm older UENs",
+ * five rows, the owner's line once.
+ */
+const IN_OLDER_PARTIES: ['SalesInvoice' | 'PurchaseInvoice', string, number][] =
+  [
+    ['SalesInvoice', 'Sample Harbour Traders Pte. Ltd.', 6],
+    ['SalesInvoice', 'Sample Bayfront Catering LLP', 5],
+    ['SalesInvoice', 'Sample Orchard Florist', 3],
+    ['PurchaseInvoice', 'Sample Marina Logistics Pte. Ltd.', 4],
+    ['PurchaseInvoice', 'Sample Tampines Printers', 2],
+  ];
+const IN_OLDER_DOCS: GstF5InvoiceNowDocument[] = IN_OLDER_PARTIES.flatMap(
+  ([schemaName, party, n], p) =>
+    Array.from({ length: n }, (_, i) =>
+      inDoc(
+        schemaName,
+        `${schemaName === 'SalesInvoice' ? 'SINV' : 'PINV'}-2026-05${p}${i}`,
+        `2026-01-${String(5 + i * 4 + p).padStart(2, '0')}`,
+        party,
+        [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')]
+      )
+    )
+);
+export const IN_OLDER_CONFIRM: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 26, ready: 6, withLacks: 20 },
+  companyLacks: [],
+  ...listed(IN_OLDER_DOCS),
+};
+/**
+ * The same, and one purchase from a supplier with no GST registration
+ * number: "Need details added" (the agent's line, one row) above "Confirm
+ * older UENs" (the owner's), each document in one group.
+ */
+export const IN_OLDER_MIXED: GstF5InvoiceNow = {
+  ...IN_OLDER_CONFIRM,
+  counts: { ...IN_OLDER_CONFIRM.counts, inScope: 27, withLacks: 21 },
+  ...listed([
+    ...IN_OLDER_DOCS,
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0590',
+      '2026-01-20',
+      'Sample Unregistered Joinery',
+      [inLack('SUPPLIER_NO_GST_NUMBER')]
     ),
   ]),
 };

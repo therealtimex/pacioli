@@ -1968,15 +1968,23 @@ export default language({
       'Właściciel prosi agenta o ich uzupełnienie.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
-    // #120 in1c: the owner's "no screen yet" clause (confirm, wayConfirm) goes
-    // when the owner's form for the legacy confirmation lands.
+    // #120 in1c: the owner's "no screen yet" clause (details.confirm,
+    // confirm.way) goes when the owner's legacy confirmation form lands.
     'gstF5.invoiceNowData.details.confirm':
       'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
-    'gstF5.invoiceNowData.details.wayConfirm':
+    // #120 in1c (Product/UX's as-built S3-1): the older documents whose only
+    // lack is the owner's confirmation of the UEN, by party.
+    'gstF5.invoiceNowData.confirm.title':
+      'Potwierdź starsze numery UEN ({count})',
+    'gstF5.invoiceNowData.confirm.showAll':
+      'Pokaż wszystkich klientów i dostawców ({count})',
+    'gstF5.invoiceNowData.confirm.showFirst':
+      'Pokaż tylko pierwszych {count} klientów i dostawców',
+    'gstF5.invoiceNowData.confirm.way':
       'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
-    'gstF5.invoiceNowData.details.wayConfirmViewer':
+    'gstF5.invoiceNowData.confirm.wayViewer':
       'Właściciel potwierdza każdy numer UEN na podstawie oryginalnej faktury.',
     'gstF5.invoiceNowData.showAll': 'Pokaż wszystkie ({count})',
     'gstF5.invoiceNowData.showFirst': 'Pokaż tylko pierwsze {count}',

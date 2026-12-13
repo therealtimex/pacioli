@@ -11,6 +11,8 @@ import {
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NOT_READY,
+  IN_OLDER_CONFIRM,
+  IN_OLDER_MIXED,
   IN_STORED,
 } from '../sample/gstF5';
 
@@ -34,7 +36,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'InvoiceNowReadiness.vue',
   about:
-    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out. Not printed.',
+    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. Not printed.',
   states: [
     {
       id: 'default',
@@ -90,8 +92,29 @@ export default defineEntry({
       id: 'stored',
       kind: 'other',
       label:
-        'Issue 120 in1c, each stored field lacking: no Peppol ID; UENs posted without (to check, to correct); no UUID (report it); an older sale’s UEN only the owner confirms; a unit with no code',
+        'Issue 120 in1c, each stored field lacking: no Peppol ID; UENs posted without (to check, to correct); no UUID (report it); a unit with no code; an older sale’s UEN only the owner confirms (Confirm older UENs)',
       render: section(IN_STORED),
+    },
+    {
+      id: 'older-confirm',
+      kind: 'other',
+      label:
+        'After the upgrade: 20 older documents from 5 parties, each lacking only the owner’s confirmation of its UEN: one row per party, the owner’s line once',
+      render: section(IN_OLDER_CONFIRM),
+    },
+    {
+      id: 'older-mixed',
+      kind: 'other',
+      label:
+        'The same, and one purchase from a supplier with no GST number: the agent’s row in Need details added, the owner’s rows in Confirm older UENs',
+      render: section(IN_OLDER_MIXED),
+    },
+    {
+      id: 'older-mixed-viewer',
+      kind: 'other',
+      label: 'A viewer: the same, the owner confirms each UEN',
+      render: section(IN_OLDER_MIXED, SIGNED_IN.viewer),
+      alone: true,
     },
     {
       id: 'stored-viewer',
