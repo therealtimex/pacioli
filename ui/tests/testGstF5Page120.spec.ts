@@ -1742,6 +1742,100 @@ test('issue 120 SG7b 10: Product/UX’s as-built notes: Boxes 18 to 21, Box 4, b
   t.end();
 });
 
+test('issue 120 SG9a: the tool’s Boxes 9 and 17 are shown as before (not from the books) until their words come; the customer-accounting warnings in the tool’s words', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  // The return as the tool answers after SG9a: Box 9 and Box 17 from the books.
+  const sg9a: GstF5Return = {
+    ...GST_F5_QUARTER,
+    boxes: GST_F5_QUARTER.boxes.map((b) =>
+      b.box === 9
+        ? { ...b, toEnter: '5000', exact: '5000.50', fromBooks: true, source: 'ME lines (sample).' }
+        : b.box === 17
+          ? { ...b, toEnter: 'yes', exact: null, fromBooks: true, source: 'SRLVG lines (sample).' }
+          : b
+    ),
+    issues: [
+      {
+        code: 'SRCA_S_NOT_OVER_THRESHOLD',
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2026-0040',
+        date: '2026-03-25',
+        party: 'Sample Phone Retail Pte. Ltd.',
+        value: '8000.00',
+        message: 'SINV-2026-0040’s customer-accounting lines come to 8000.00 before GST (sample).',
+      },
+    ],
+  };
+  const shown = g.asPageShows(sg9a);
+  t.deepEqual(
+    shown.boxes
+      .filter((b) => [9, 17].includes(b.box))
+      .map((b) => [b.box, b.toEnter, b.exact, b.fromBooks]),
+    [
+      [9, null, null, false],
+      [17, null, null, false],
+    ],
+    'asPageShows: Boxes 9 and 17 as not from the books'
+  );
+  t.deepEqual(
+    shown.boxes.filter((b) => ![9, 17].includes(b.box)),
+    sg9a.boxes.filter((b) => ![9, 17].includes(b.box)),
+    'every other box as the tool gave it'
+  );
+  t.deepEqual(
+    g.asPageShows(GST_F5_QUARTER),
+    GST_F5_QUARTER,
+    'a return with Boxes 9 and 17 not from the books: unchanged'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    asOwner(lang);
+    saved = [];
+    const page = await mountPage(PAGE, {
+      route: '/gst-f5-return?from=2026-02-01&to=2026-04-30',
+      mocks: mocks(answerWith(sg9a)),
+    });
+    const w = words(lang);
+    t.deepEqual(
+      [9, 17].map((n) => [
+        row(page.root, n)?.props['data-from-books'],
+        cell(page.root, n, 'figure'),
+      ]),
+      [
+        ['false', w['gstF5.notFromBooks']],
+        ['false', w['gstF5.notFromBooks']],
+      ],
+      `${lang}: Boxes 9 and 17 muted, “${w['gstF5.notFromBooks']}”, no raw “yes”`
+    );
+    await page.click('csv');
+    const csv = parseCsv(saved[0]?.text ?? '');
+    const box = (n: number) => csv.find((r) => r[0] === String(n));
+    t.deepEqual(
+      [box(9)?.[2], box(17)?.[2]],
+      [w['gstF5.notFromBooks'], w['gstF5.notFromBooks']],
+      `${lang}: the CSV the same`
+    );
+    const issue = allNodes(page.one('gst-f5-issues')!).find(
+      (n) => n.tag === 'li' && n.props['data-code'] === 'SRCA_S_NOT_OVER_THRESHOLD'
+    );
+    t.equal(
+      flat(allNodes(issue!).find((x) => x.props['data-test'] === 'gst-f5-issue-words')),
+      sg9a.issues[0].message,
+      `${lang}: the warning in the tool’s English words (no page words yet)`
+    );
+    const doc = parts(
+      allNodes(issue!).find((x) => x.props['data-test'] === 'gst-f5-issue-doc')
+    );
+    t.ok(
+      doc.startsWith('SINV-2026-0040 ') && doc.includes('Sample Phone Retail Pte. Ltd.'),
+      `${lang}: its invoice linked, with its date and party: ${doc}`
+    );
+    page.unmount();
+  }
+  asOwner();
+  saved = [];
+  t.end();
+});
+
 test('issue 120 SG7: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
