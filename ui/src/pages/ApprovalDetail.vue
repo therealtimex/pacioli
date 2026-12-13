@@ -31,9 +31,13 @@ import {
 } from '../lib/ownDraft';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
+import Notice from '../components/ui/Notice.vue';
 import { vatSideOwnerWords } from '../lib/vatSide';
 import Badge from '../components/ui/Badge.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import { useBackLink } from '../lib/backLink';
+import { errorWords, recordState } from '../lib/pageState';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
 import DecidePanel from '../components/DecidePanel.vue';
@@ -63,7 +67,7 @@ import { isCoopCheck } from '../lib/cooperative';
 import CancelCompare from '../components/CancelCompare.vue';
 import { checkBuild } from '../lib/build';
 import { cancelState, money, quickApproveFor } from '../lib/review';
-import { day } from '../lib/format';
+import { amt, day } from '../lib/format';
 
 const props = defineProps<{ id: string }>();
 
@@ -394,6 +398,13 @@ const typeName = (
   s: unknown,
   c?: Record<string, unknown> | null
 ) => documentTypeName(t, s, c);
+/**
+ * Task ga1 (Product/UX ga1 1): back where it was opened from (a document's
+ * History, the inbox on its tab and page), else Approvals.
+ */
+const { back } = useBackLink(() => ({ to: '/approvals', label: t('app.back') }));
+/** Task ga1: loading, failed (nothing read yet), or the request. */
+const block = computed(() => recordState(Boolean(approval.value), error.value));
 usePageTitle(() =>
   approval.value
     ? `${typeName(approval.value.schemaName, contentOf(approval.value.snapshot))} ${approval.value.name}`
@@ -402,446 +413,477 @@ usePageTitle(() =>
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
-    <router-link to="/approvals" class="link"
-      >← {{ t('app.back') }}</router-link
+  <main class="p-3 sm:p-6 space-y-4">
+    <!-- Task ga1 (G3 area 1, issue 131): the Document template. The title
+         is the request's id from the address, so it shows while loading. -->
+    <PageHeader
+      :title="t('single.title', { id: approval?.id ?? id })"
+      :back="back"
     >
-    <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <Skeleton
-      v-if="loading && !approval"
-      :label="t('app.loading')"
-      :lines="4"
-    />
+      <template v-if="approval" #status>
+        <StatusBadge
+          :status="approval.status"
+          :effective-status="badgeEffective"
+          :asked-again-as="newerRequest"
+          :out-of-date="approvalOutOfDate(approval)"
+        />{{ ' '
+        }}<Badge
+          v-if="approval.action === 'cancel'"
+          variant="danger"
+          data-test="action-cancel"
+        >
+          {{ t('action.cancelRequest') }}
+        </Badge>
+        <Badge
+          v-else-if="approval.action === 'confirm'"
+          variant="info"
+          data-test="action-confirm"
+        >
+          {{ t('action.confirm') }}
+        </Badge>
+      </template>
+    </PageHeader>
+    <!-- A read again after a decision that failed: the request stays. -->
+    <Alert v-if="error && approval" tone="error">{{ errorWords(error) }}</Alert>
 
-    <template v-if="approval">
-      <header class="space-y-2">
-        <div class="flex flex-wrap items-center gap-3">
-          <h1 class="text-2xl font-semibold">
-            {{ t('single.title', { id: approval.id }) }}
-          </h1>
-          <StatusBadge
-            :status="approval.status"
-            :effective-status="badgeEffective"
-            :asked-again-as="newerRequest"
-            :out-of-date="approvalOutOfDate(approval)"
-          />
-          <Badge
-            v-if="approval.action === 'cancel'"
-            variant="danger"
-            data-test="action-cancel"
-          >
-            {{ t('action.cancelRequest') }}
-          </Badge>
-          <Badge
-            v-else-if="approval.action === 'confirm'"
-            variant="info"
-            data-test="action-confirm"
-          >
-            {{ t('action.confirm') }}
-          </Badge>
-        </div>
-      </header>
-
-      <LapsedNote
-        :lapsed="approval.lapsed"
-        :refusals="approval.submitRefusals ?? []"
-      />
-      <!-- r52 (agent-dev r59, master 4ca54636): the single approval's
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(error)"
+      @retry="load"
+    >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
+      <!-- Product/UX ga1 as-built S3-2: the blockers and the review 16 px
+           apart, as when they were main's own. -->
+      <div v-if="approval" class="space-y-4">
+        <LapsedNote
+          :lapsed="approval.lapsed"
+          :refusals="approval.submitRefusals ?? []"
+        />
+        <!-- r52 (agent-dev r59, master 4ca54636): the single approval's
            postsToDisabled, as on a batch (r45): before Post or the
            decision, by its effective state; Post stays. -->
-      <PostsToDisabled :record="approval" :items="approval.postsToDisabled" />
-      <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an older
+        <PostsToDisabled :record="approval" :items="approval.postsToDisabled" />
+        <!-- core2 r183 (Product/UX words-core2-r183, words-vatws): an older
            draft on the other side's VAT template: what's wrong and the way
            out, in the reader's words; Approve is withheld (blockers). -->
-      <Alert
-        v-if="approval.vatWrongSide"
-        tone="error"
-        data-test="vat-wrong-side"
-        >{{ vatSideWords }}</Alert
-      >
-      <!-- r39: approved, never used: it authorises nothing now. -->
-      <Alert v-if="unused" tone="info" data-test="unused">
-        {{ t(unused.key, { document: unusedDoc, by: unused.by ?? '' }) }}
-        {{ ' ' }}{{ t('unused.nothing') }}
-        <template v-if="unused.by">
-          {{ ' ' }}
-          <router-link
-            class="link"
-            :to="{ name: 'detail', params: { id: unused.by } }"
-            data-test="unused-by"
-            >{{ t('unused.open', { id: unused.by }) }}</router-link
-          >
-        </template>
-      </Alert>
-
-      <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
-        notice
-      }}</Alert>
-      <Alert v-if="ownPost" tone="info" data-test="own-post">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span>{{ t('own.readyToPost') }}</span>
-          <Button
-            size="sm"
-            :loading="postingOwn"
-            data-test="own-post-send"
-            @click="postOwn"
-          >
-            {{ t('own.postNow') }}
-          </Button>
-        </div>
-      </Alert>
-      <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
-        askedAgainText
-      }}</Alert>
-      <Alert
-        v-if="ownAgain && !newerRequest"
-        tone="warn"
-        data-test="own-request-again"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span>{{ t('own.requestAgainText') }}</span>
-          <Button
-            size="sm"
-            :loading="askingAgain"
-            data-test="own-request-again-send"
-            @click="requestOwnAgain"
-          >
-            {{ t('own.requestAgain') }}
-          </Button>
-        </div>
-      </Alert>
-      <Alert
-        v-if="newerRequest"
-        :tone="askedAgain ? 'ok' : 'info'"
-        tabindex="-1"
-        data-test="own-requested-again"
-      >
-        {{ t('own.requestedAgain') }}
-        <RouterLink
-          :to="{ name: 'detail', params: { id: newerRequest } }"
-          class="underline"
-          data-test="own-requested-again-link"
-          >{{ newerRequest }}</RouterLink
+        <Alert
+          v-if="approval.vatWrongSide"
+          tone="error"
+          data-test="vat-wrong-side"
+          >{{ vatSideWords }}</Alert
         >
-      </Alert>
-      <Alert
-        v-if="askAgainError"
-        tone="error"
-        data-test="own-request-again-error"
-        >{{ askAgainError }}</Alert
-      >
-      <Alert v-if="postError" tone="error" data-test="own-post-error">{{
-        postError
-      }}</Alert>
-      <Alert
-        v-if="approval.snapshotValid === false"
-        tone="error"
-        data-test="integrity-bad"
-      >
-        <strong>{{ t('single.integrityBad') }}</strong>
-      </Alert>
-
-      <!-- Task 70b (#70): summary, document, what posts, Verification; the
-           decision beside them (ReviewLayout, as a batch's page). -->
-      <ReviewLayout>
-        <Card class="p-4 sm:p-6 space-y-2" data-test="review-summary">
-          <p class="text-lg font-medium">
-            {{ typeName(approval.schemaName, contentOf(approval.snapshot)) }}
-            <span class="id whitespace-nowrap">{{ approval.name }}</span>
-          </p>
-          <!-- v2 (Product/UX S3 5): a cancel's words are its panel's. ui
-               r185 (Product/UX's v0.4.16 check): an out-of-date close
-               can't be approved, so no "Approving posts …" line. -->
-          <p
-            v-if="
-              approval.action !== 'cancel' &&
-              !approvalOutOfDate(approval) &&
-              !approval.vatWrongSide
-            "
-            class="font-medium"
-            data-test="approving-posts"
-          >
-            {{
-              approval.action === 'confirm' ? t('doc.confirm') : t('doc.post')
-            }}
-          </p>
-          <p class="text-text-muted" data-test="requested">
-            {{
-              t('batch.requested', {
-                who: approval.requestedBy,
-                at: when(approval.requestedAt),
-              })
-            }}
-          </p>
-          <p
-            v-if="approval.draftedBy"
-            class="font-medium"
-            data-test="drafted-by"
-          >
-            {{ t('own.draftedBy', { name: approval.draftedBy }) }}
-          </p>
-          <p
-            v-if="draftedFor"
-            class="text-text-muted"
-            :data-for="approval.draftedFor ?? ''"
-            data-test="drafted-for"
-          >
-            {{ t(draftedFor.key, draftedFor.params) }}
-          </p>
-          <p class="break-words">
-            <span class="text-text-muted"
-              >{{
-                t(approval.draftedBy ? 'own.reasonLabel' : 'batch.reason')
-              }}:</span
-            >
-            {{ approval.requestReason }}
-          </p>
-          <!-- #70 S2-5: a cancel: the danger panel and the replacement. -->
-          <CancelCompare
-            v-if="cancelStands && approval.cancels"
-            :cancels="approval.cancels"
-            :replacement="approval.replacement ?? null"
-            :state="cancelStands"
-            :waiting="!approval.decision && approval.status === 'pending'"
-          />
-        </Card>
-
-        <Card class="p-4 sm:p-6 space-y-3" data-test="review-documents">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-semibold text-lg">{{ t('review.documents') }}</h2>
-          </div>
-          <div
-            class="flex flex-wrap items-center gap-x-3 gap-y-1"
-            data-test="review-doc"
-          >
-            <span class="font-medium"
-              >{{
-                typeName(approval.schemaName, contentOf(approval.snapshot))
-              }}
-              <router-link
-                class="link id whitespace-nowrap"
-                :to="{
-                  name: 'document',
-                  params: {
-                    schemaName: approval.schemaName,
-                    name: approval.name,
-                  },
-                }"
-                data-test="doc-number"
-                >{{ approval.name }}</router-link
-              ></span
-            >
-            <span
-              v-if="facts?.date"
-              class="whitespace-nowrap text-text-muted tnum"
-              data-test="doc-date"
-              >{{ day(facts.date) }}</span
-            >
-            <span
-              v-if="facts?.party"
-              class="min-w-0 break-words"
-              data-test="doc-party"
-              >{{ facts.party }}</span
-            >
-            <span
-              v-if="facts?.amount"
-              class="ml-auto num whitespace-nowrap font-medium"
-              data-test="doc-amount"
-              >{{ facts.amount }}</span
-            >
-            <Button
-              variant="link"
-              size="sm"
-              :aria-expanded="linesOpen"
-              data-test="doc-toggle"
-              @click="linesOpen = !linesOpen"
-              >{{
-                linesOpen ? t('review.hideLines') : t('review.showLines')
-              }}</Button
-            >
-          </div>
-          <!-- #70 B: a payment's invoices, owed now and after. -->
-          <PaymentSettlesCard
-            v-if="approval.settles?.length"
-            :settles="approval.settles"
-          />
-          <!-- ui r172 (core2 r169, #90 P5): a release, what it does. -->
-          <RestrictionReleaseCard
-            v-if="approval.restrictionRelease"
-            :release="approval.restrictionRelease"
-            :currency="companyCurrency"
-          />
-          <!-- ui r184 (issue 104 P2): a transfer between the association's funds. -->
-          <FundTransferCard
-            v-if="approval.fundTransfer"
-            :transfer="approval.fundTransfer"
-            :currency="companyCurrency"
-          />
-          <template v-if="linesOpen">
-            <!-- #53: an order's confirmation: the order as signed, its total
-                 against the threshold; it posts nothing. -->
-            <OrderConfirmCard
-              v-if="approval.action === 'confirm'"
-              :approval="approval"
-              :threshold="threshold"
-              :company-currency="companyCurrency"
-            />
-            <!-- S3-1: the ledger lines once: as signed (What posts to the
-                 ledger), else derived here. -->
-            <DocumentContent
-              v-else
-              :snapshot="approval.snapshot"
-              :warning="imbalance"
-              :entered="entered"
-              :lines="!approval.posting?.length"
-              :cancel-note="false"
-              entered-on-approval
-            >
-              <!-- #96 (Product/UX r175 S3 1): just under the Remark it points
-                   to; outside what is signed. -->
-              <template #after-fields>
-                <ClaimReceiptsNote :claim="approval.claimReceipts" />
-              </template>
-            </DocumentContent>
-          </template>
-          <!-- #36: the files the draft was made from; part of what is
-               approved when the snapshot signed them. -->
-          <SourceFiles
-            v-if="SOURCE_DOCUMENTS.includes(approval.schemaName)"
-            :schema-name="approval.schemaName"
-            :name="approval.name"
-            :signed="signedSources(approval.snapshot)"
-            on-approval
-          />
-        </Card>
-
-        <!-- r36: what it posts, as signed; checked against the draft now. -->
-        <div class="space-y-4" data-test="review-posts">
-          <p v-if="distributionYear" data-test="distribution-link">
+        <!-- r39: approved, never used: it authorises nothing now. -->
+        <Alert v-if="unused" tone="info" data-test="unused">
+          {{ t(unused.key, { document: unusedDoc, by: unused.by ?? '' }) }}
+          {{ ' ' }}{{ t('unused.nothing') }}
+          <template v-if="unused.by">
+            {{ ' ' }}
             <router-link
               class="link"
-              :to="{
-                name: 'income-distribution',
-                query: { year: distributionYear },
-              }"
-              >{{
-                t('dist.approval.link', { year: distributionYear })
-              }}</router-link
+              :to="{ name: 'detail', params: { id: unused.by } }"
+              data-test="unused-by"
+              >{{ t('unused.open', { id: unused.by }) }}</router-link
             >
-          </p>
-          <SignedPosting :approval="approval" />
-          <!-- issue 101 part 3 (Product/UX r203b S3-2): a shareholder
-               distribution's checks, under the ledger rows. -->
-          <DistributionChecks
-            v-if="otherChecks.length"
-            :checks="otherChecks"
-            :currency="companyCurrency"
-          />
-          <!-- task k113 (issue 113 C7): a cooperative's checks, in the same
-               display-only column, under the ledger rows. -->
-          <CoopChecks
-            v-if="coopChecks.length"
-            :checks="coopChecks"
-            :currency="companyCurrency"
-          />
-        </div>
+          </template>
+        </Alert>
 
-        <!-- S3-2: the hash, the checks and the signature, out of the flow. -->
-        <VerificationDetails :mismatch="mismatch">
-          <dl class="space-y-1">
-            <div class="flex gap-2 min-w-0">
-              <dt class="text-text-muted shrink-0">{{ t('single.hash') }}:</dt>
-              <dd
-                class="mono text-sm min-w-0 break-all"
-                data-test="content-hash"
-              >
-                {{ approval.contentHash }}
-              </dd>
-            </div>
-            <div
-              v-if="approval.snapshotValid !== false"
-              class="text-status-success-fg"
+        <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
+          notice
+        }}</Alert>
+        <Alert v-if="ownPost" tone="info" data-test="own-post">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span>{{ t('own.readyToPost') }}</span>
+            <Button
+              size="sm"
+              :loading="postingOwn"
+              data-test="own-post-send"
+              @click="postOwn"
             >
-              ✓ {{ t('single.integrityOk') }}
-            </div>
-            <!-- r39: not for an unused approval (it is not live). -->
-            <div
+              {{ t('own.postNow') }}
+            </Button>
+          </div>
+        </Alert>
+        <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
+          askedAgainText
+        }}</Alert>
+        <Alert
+          v-if="ownAgain && !newerRequest"
+          tone="warn"
+          data-test="own-request-again"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span>{{ t('own.requestAgainText') }}</span>
+            <Button
+              size="sm"
+              :loading="askingAgain"
+              data-test="own-request-again-send"
+              @click="requestOwnAgain"
+            >
+              {{ t('own.requestAgain') }}
+            </Button>
+          </div>
+        </Alert>
+        <Alert
+          v-if="newerRequest"
+          :tone="askedAgain ? 'ok' : 'info'"
+          tabindex="-1"
+          data-test="own-requested-again"
+        >
+          {{ t('own.requestedAgain') }}
+          <RouterLink
+            :to="{ name: 'detail', params: { id: newerRequest } }"
+            class="underline"
+            data-test="own-requested-again-link"
+            >{{ newerRequest }}</RouterLink
+          >
+        </Alert>
+        <Alert
+          v-if="askAgainError"
+          tone="error"
+          data-test="own-request-again-error"
+          >{{ askAgainError }}</Alert
+        >
+        <Alert v-if="postError" tone="error" data-test="own-post-error">{{
+          postError
+        }}</Alert>
+        <Alert
+          v-if="approval.snapshotValid === false"
+          tone="error"
+          data-test="integrity-bad"
+        >
+          <strong>{{ t('single.integrityBad') }}</strong>
+        </Alert>
+
+        <!-- Task 70b (#70): summary, document, what posts, Verification; the
+           decision beside them (ReviewLayout, as a batch's page). -->
+        <ReviewLayout fit="content">
+          <Card class="p-4 sm:p-6 space-y-2" data-test="review-summary">
+            <p class="text-lg font-medium">
+              {{ typeName(approval.schemaName, contentOf(approval.snapshot)) }}
+              <span class="id whitespace-nowrap">{{ approval.name }}</span>
+            </p>
+            <!-- v2 (Product/UX S3 5): a cancel's words are its panel's. ui
+               r185 (Product/UX's v0.4.16 check): an out-of-date close
+               can't be approved, so no "Approving posts …" line. -->
+            <p
               v-if="
-                (approval.status === 'pending' ||
-                  approval.status === 'approved') &&
-                approval.effectiveStatus !== 'unused'
+                approval.action !== 'cancel' &&
+                !approvalOutOfDate(approval) &&
+                !approval.vatWrongSide
               "
-              class="flex gap-2"
-              data-test="current-check"
+              class="font-medium"
+              data-test="approving-posts"
             >
-              <dt class="text-text-muted shrink-0">
-                {{ t('single.current') }}:
-              </dt>
-              <dd
-                v-if="approval.documentStatus === null"
-                class="text-status-danger-fg font-semibold"
+              {{
+                approval.action === 'confirm' ? t('doc.confirm') : t('doc.post')
+              }}
+            </p>
+            <p class="text-text-muted" data-test="requested">
+              {{
+                t('batch.requested', {
+                  who: approval.requestedBy,
+                  at: when(approval.requestedAt),
+                })
+              }}
+            </p>
+            <p
+              v-if="approval.draftedBy"
+              class="font-medium"
+              data-test="drafted-by"
+            >
+              {{ t('own.draftedBy', { name: approval.draftedBy }) }}
+            </p>
+            <p
+              v-if="draftedFor"
+              class="text-text-muted"
+              :data-for="approval.draftedFor ?? ''"
+              data-test="drafted-for"
+            >
+              {{ t(draftedFor.key, draftedFor.params) }}
+            </p>
+            <p class="break-words">
+              <span class="text-text-muted"
+                >{{
+                  t(approval.draftedBy ? 'own.reasonLabel' : 'batch.reason')
+                }}:</span
               >
-                {{ t('single.currentMissing') }}
-              </dd>
-              <dd v-else-if="approval.current">
-                {{
-                  t('single.currentSame', { status: approval.documentStatus })
+              {{ approval.requestReason }}
+            </p>
+            <!-- #70 S2-5: a cancel: the danger panel and the replacement. -->
+            <CancelCompare
+              v-if="cancelStands && approval.cancels"
+              :cancels="approval.cancels"
+              :replacement="approval.replacement ?? null"
+              :state="cancelStands"
+              :waiting="!approval.decision && approval.status === 'pending'"
+            />
+          </Card>
+
+          <Card class="p-4 sm:p-6 space-y-3" data-test="review-documents">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-semibold text-lg">{{ t('review.documents') }}</h2>
+            </div>
+            <div
+              class="flex flex-wrap items-center gap-x-3 gap-y-1"
+              data-test="review-doc"
+            >
+              <span class="font-medium"
+                >{{
+                  typeName(approval.schemaName, contentOf(approval.snapshot))
                 }}
-              </dd>
-              <dd v-else class="text-status-danger-fg font-semibold">
+                <router-link
+                  class="link id whitespace-nowrap"
+                  :to="{
+                    name: 'document',
+                    params: {
+                      schemaName: approval.schemaName,
+                      name: approval.name,
+                    },
+                  }"
+                  data-test="doc-number"
+                  >{{ approval.name }}</router-link
+                ></span
+              >
+              <span
+                v-if="facts?.date"
+                class="whitespace-nowrap text-text-muted tnum"
+                data-test="doc-date"
+                >{{ day(facts.date) }}</span
+              >
+              <span
+                v-if="facts?.party"
+                class="min-w-0 break-words"
+                data-test="doc-party"
+                >{{ facts.party }}</span
+              >
+              <span
+                v-if="facts?.amount"
+                class="ml-auto num whitespace-nowrap font-medium"
+                data-test="doc-amount"
+                >{{ facts.amount }}</span
+              >
+              <Button
+                variant="link"
+                size="sm"
+                :aria-expanded="linesOpen"
+                data-test="doc-toggle"
+                @click="linesOpen = !linesOpen"
+                >{{
+                  linesOpen ? t('review.hideLines') : t('review.showLines')
+                }}</Button
+              >
+            </div>
+            <!-- #70 B: a payment's invoices, owed now and after. -->
+            <PaymentSettlesCard
+              v-if="approval.settles?.length"
+              :settles="approval.settles"
+            />
+            <!-- ui r172 (core2 r169, #90 P5): a release, what it does. -->
+            <RestrictionReleaseCard
+              v-if="approval.restrictionRelease"
+              :release="approval.restrictionRelease"
+              :currency="companyCurrency"
+            />
+            <!-- ui r184 (issue 104 P2): a transfer between the association's funds. -->
+            <FundTransferCard
+              v-if="approval.fundTransfer"
+              :transfer="approval.fundTransfer"
+              :currency="companyCurrency"
+            />
+            <!-- Issue 120 SG9a part 2: a Singapore sale's SRCA-S lines at
+               S$10,000 or less (the view's, display only): beside its lines;
+               the owner's step only for those who approve; Approve stays. -->
+            <Notice
+              v-if="approval.customerAccountingNotOverThreshold"
+              level="attention"
+              :title="t('review.caNotOverThreshold.title')"
+              data-test="ca-not-over-threshold"
+            >
+              <p data-test="ca-not-over-threshold-fact">
                 {{
-                  t('single.currentChanged', {
-                    status: approval.documentStatus,
+                  t('review.caNotOverThreshold.fact', {
+                    value: amt(
+                      approval.customerAccountingNotOverThreshold.value,
+                      'SGD'
+                    ),
                   })
                 }}
-              </dd>
-            </div>
-          </dl>
-          <DecisionRecord
-            v-if="approval.decision"
-            :decision="approval.decision"
-            :posted="approval.posted"
-            :drafted-by="approval.draftedBy"
-            :effective-status="approval.effectiveStatus"
-            :again-via="approvalAgainVia(approval)"
-            :newer="newerRequest"
-          />
-        </VerificationDetails>
+              </p>
+              <p v-if="!reader" data-test="ca-not-over-threshold-step">
+                {{ t('review.caNotOverThreshold.step') }}
+              </p>
+            </Notice>
+            <template v-if="linesOpen">
+              <!-- #53: an order's confirmation: the order as signed, its total
+                 against the threshold; it posts nothing. -->
+              <OrderConfirmCard
+                v-if="approval.action === 'confirm'"
+                :approval="approval"
+                :threshold="threshold"
+                :company-currency="companyCurrency"
+              />
+              <!-- S3-1: the ledger lines once: as signed (What posts to the
+                 ledger), else derived here. -->
+              <DocumentContent
+                v-else
+                :snapshot="approval.snapshot"
+                :warning="imbalance"
+                :entered="entered"
+                :lines="!approval.posting?.length"
+                :cancel-note="false"
+                entered-on-approval
+              >
+                <!-- #96 (Product/UX r175 S3 1): just under the Remark it points
+                   to; outside what is signed. -->
+                <template #after-fields>
+                  <ClaimReceiptsNote :claim="approval.claimReceipts" />
+                </template>
+              </DocumentContent>
+            </template>
+            <!-- #36: the files the draft was made from; part of what is
+               approved when the snapshot signed them. -->
+            <SourceFiles
+              v-if="SOURCE_DOCUMENTS.includes(approval.schemaName)"
+              :schema-name="approval.schemaName"
+              :name="approval.name"
+              :signed="signedSources(approval.snapshot)"
+              on-approval
+            />
+          </Card>
 
-        <template #aside>
-          <AfterDecision
-            v-if="approval.decision"
-            :id="approval.id"
-            :decision="approval.decision"
-            :action="approval.action"
-            :batch="false"
-            :posted="approval.posted ? 1 : 0"
-            :documents="1"
-            :effective-status="approval.effectiveStatus"
-            :drafted-by="approval.draftedBy"
-            :cant-post="!!approval.vatWrongSide"
-            :replayed="replayed"
-            :next="next"
-          />
-          <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
-          <DecidePanel
-            v-else-if="!reader"
-            :id="approval.id"
-            :status="approval.status"
-            :blockers="blockers"
-            :drafted-by="approval.draftedBy"
-            :cancel="approval.action === 'cancel'"
-            :quick-reasons="quickReasons"
-            :confirm="{
-              kind: 'single',
-              schemaName: approval.schemaName,
-              name: approval.name,
-              content: contentOf(approval.snapshot),
-            }"
-            @decided="decided"
-          />
-        </template>
-      </ReviewLayout>
-    </template>
+          <!-- r36: what it posts, as signed; checked against the draft now. -->
+          <div class="space-y-4" data-test="review-posts">
+            <p v-if="distributionYear" data-test="distribution-link">
+              <router-link
+                class="link"
+                :to="{
+                  name: 'income-distribution',
+                  query: { year: distributionYear },
+                }"
+                >{{
+                  t('dist.approval.link', { year: distributionYear })
+                }}</router-link
+              >
+            </p>
+            <SignedPosting :approval="approval" />
+            <!-- issue 101 part 3 (Product/UX r203b S3-2): a shareholder
+               distribution's checks, under the ledger rows. -->
+            <DistributionChecks
+              v-if="otherChecks.length"
+              :checks="otherChecks"
+              :currency="companyCurrency"
+            />
+            <!-- task k113 (issue 113 C7): a cooperative's checks, in the same
+               display-only column, under the ledger rows. -->
+            <CoopChecks
+              v-if="coopChecks.length"
+              :checks="coopChecks"
+              :currency="companyCurrency"
+            />
+          </div>
+
+          <!-- S3-2: the hash, the checks and the signature, out of the flow. -->
+          <VerificationDetails :mismatch="mismatch">
+            <dl class="space-y-1">
+              <div class="flex gap-2 min-w-0">
+                <dt class="text-text-muted flex-shrink-0">
+                  {{ t('single.hash') }}:
+                </dt>
+                <dd
+                  class="mono text-sm min-w-0 break-all"
+                  data-test="content-hash"
+                >
+                  {{ approval.contentHash }}
+                </dd>
+              </div>
+              <div
+                v-if="approval.snapshotValid !== false"
+                class="text-status-success-fg"
+              >
+                ✓ {{ t('single.integrityOk') }}
+              </div>
+              <!-- r39: not for an unused approval (it is not live). -->
+              <div
+                v-if="
+                  (approval.status === 'pending' ||
+                    approval.status === 'approved') &&
+                  approval.effectiveStatus !== 'unused'
+                "
+                class="flex gap-2"
+                data-test="current-check"
+              >
+                <dt class="text-text-muted flex-shrink-0">
+                  {{ t('single.current') }}:
+                </dt>
+                <dd
+                  v-if="approval.documentStatus === null"
+                  class="text-status-danger-fg font-semibold"
+                >
+                  {{ t('single.currentMissing') }}
+                </dd>
+                <dd v-else-if="approval.current">
+                  {{
+                    t('single.currentSame', { status: approval.documentStatus })
+                  }}
+                </dd>
+                <dd v-else class="text-status-danger-fg font-semibold">
+                  {{
+                    t('single.currentChanged', {
+                      status: approval.documentStatus,
+                    })
+                  }}
+                </dd>
+              </div>
+            </dl>
+            <DecisionRecord
+              v-if="approval.decision"
+              :decision="approval.decision"
+              :posted="approval.posted"
+              :drafted-by="approval.draftedBy"
+              :effective-status="approval.effectiveStatus"
+              :again-via="approvalAgainVia(approval)"
+              :newer="newerRequest"
+            />
+          </VerificationDetails>
+
+          <template #aside>
+            <AfterDecision
+              v-if="approval.decision"
+              :id="approval.id"
+              :decision="approval.decision"
+              :action="approval.action"
+              :batch="false"
+              :posted="approval.posted ? 1 : 0"
+              :documents="1"
+              :effective-status="approval.effectiveStatus"
+              :drafted-by="approval.draftedBy"
+              :cant-post="!!approval.vatWrongSide"
+              :replayed="replayed"
+              :next="next"
+            />
+            <!-- #95: a viewer reads; no decide panel (absent, not disabled). -->
+            <DecidePanel
+              v-else-if="!reader"
+              :id="approval.id"
+              :status="approval.status"
+              :blockers="blockers"
+              :drafted-by="approval.draftedBy"
+              :cancel="approval.action === 'cancel'"
+              :quick-reasons="quickReasons"
+              :confirm="{
+                kind: 'single',
+                schemaName: approval.schemaName,
+                name: approval.name,
+                content: contentOf(approval.snapshot),
+              }"
+              @decided="decided"
+            />
+          </template>
+        </ReviewLayout>
+      </div>
+    </StateBlock>
   </main>
 </template>

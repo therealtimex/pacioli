@@ -9,6 +9,16 @@
  *   wording, en/vi/pl). In Vietnam a line says the VAT invoice (e-invoice)
  *   is issued separately.
  * - Amounts in the company's number format (numberFormat.ts), Latin digits.
+ * - #120 SG6b-1: a GST-registered Singapore company's receipt (its model's
+ *   `sg`, sgReceipt.ts) labels its tax ID "UEN: …" in every language and
+ *   adds the GST registration number under it, marks each line of a mixed
+ *   sale (small, in black, after "qty × price"; #120 SG9a: "9% SRLVG",
+ *   "Customer accounting SRCA-S"), names the GST row by rate
+ *   (with its base on a mixed sale), and says "Price Payable includes GST"
+ *   under the total when the model says so. Every other receipt is drawn as
+ *   before.
+ * - The core's default unit ("Unit") prints in the receipt's language, as
+ *   the screen shows it (`till.unit.Unit`); other units as stored.
  *
  * The model holds stored strings only, as the print model does; the
  * renderer lays them out on one continuous 80 mm page as tall as the
@@ -21,7 +31,13 @@ import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
 import { wallClockIn } from 'models/companyTimeZone';
 import { AgentToolError } from '../errors';
 import { PRINT_LANGUAGES, PrintLanguage, printLanguage } from './language';
-import { AmountStyle, formatAmount, formatQuantity } from './numberFormat';
+import {
+  AmountStyle,
+  formatAmount,
+  formatQuantity,
+  rateText,
+} from './numberFormat';
+import type { SgReceipt, SgReceiptLine } from './sgReceipt';
 import {
   BOLD,
   BUNDLED_FONT_DIR,
@@ -85,6 +101,11 @@ export interface ReceiptModel {
   /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
   vatInvoiceFollows: boolean;
   numberStyle: AmountStyle;
+  /**
+   * #120 SG6b-1: a GST-registered Singapore company's receipt only
+   * (sgReceipt.ts); absent from every other receipt.
+   */
+  sg?: SgReceipt;
 }
 
 type Labels = {
@@ -105,11 +126,27 @@ type Labels = {
   notInvoice: string;
   vatFollows: string;
   thanks: string;
+  /** The core's default unit ("Unit"), as the screen words it. */
+  unit: string;
+  gstRegNo: string;
+  uen: string;
+  priceIncludesGst: string;
+  gstAlone: string;
+  gstWithBase: string;
+  markRated: string;
+  markExempt: string;
+  markOutOfScope: string;
+  /** #120 SG9a: an SRCA-S line's mark. */
+  markCustomerAccounting: string;
+  markNone: string;
 };
 
 /**
  * ui-dev's wording (spike/ui-21 9b9248ae, `till.receipt.*`), the agreed
- * one; `taxId` and `coupon` are added here.
+ * one; `taxId` and `coupon` are added here. #120 SG6b-1: `unit` is the
+ * screen's `till.unit.Unit`; the GST words are the Singapore lane's (IRAS's
+ * terms stay English in every language; the kind words are the A4 tax
+ * invoice's, pdfEngine.ts A4_LABELS `sg`).
  */
 export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
   en: {
@@ -130,6 +167,17 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     notInvoice: 'This receipt is not a tax invoice.',
     vatFollows: 'The VAT invoice (e-invoice) is issued separately.',
     thanks: 'Thank you.',
+    unit: 'pcs',
+    gstRegNo: 'GST Reg. No.: {number}',
+    uen: 'UEN: {uen}',
+    priceIncludesGst: 'Price Payable includes GST',
+    gstAlone: 'GST {rate}%',
+    gstWithBase: 'GST {rate}% on {base}',
+    markRated: '{rate}% {code}',
+    markExempt: 'Exempt {code}',
+    markOutOfScope: 'Out of scope {code}',
+    markCustomerAccounting: 'Customer accounting {code}',
+    markNone: 'no GST code',
   },
   vi: {
     title: 'Biên nhận bán hàng',
@@ -149,6 +197,17 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     notInvoice: 'Biên nhận này không phải là hóa đơn.',
     vatFollows: 'Hóa đơn GTGT (hóa đơn điện tử) được xuất riêng.',
     thanks: 'Cảm ơn quý khách.',
+    unit: 'cái',
+    gstRegNo: 'GST Reg. No.: {number}',
+    uen: 'UEN: {uen}',
+    priceIncludesGst: 'Price Payable includes GST',
+    gstAlone: 'GST {rate}%',
+    gstWithBase: 'GST {rate}% trên {base}',
+    markRated: '{rate}% {code}',
+    markExempt: 'Miễn thuế {code}',
+    markOutOfScope: 'Ngoài phạm vi {code}',
+    markCustomerAccounting: 'Bên mua kê khai {code}',
+    markNone: 'chưa có mã GST',
   },
   pl: {
     title: 'Potwierdzenie sprzedaży',
@@ -169,11 +228,28 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
       'To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym.',
     vatFollows: 'Faktura VAT (e-faktura) jest wystawiana osobno.',
     thanks: 'Dziękujemy.',
+    unit: 'szt.',
+    gstRegNo: 'GST Reg. No.: {number}',
+    uen: 'UEN: {uen}',
+    priceIncludesGst: 'Price Payable includes GST',
+    gstAlone: 'GST {rate}%',
+    gstWithBase: 'GST {rate}% od {base}',
+    markRated: '{rate}% {code}',
+    markExempt: 'Zwolnione {code}',
+    markOutOfScope: 'Poza zakresem {code}',
+    markCustomerAccounting: 'Rozliczenie przez nabywcę {code}',
+    markNone: 'bez kodu GST',
   },
 };
 
 /** The receipt's language: the one asked for, else the company country's. */
 export const receiptLanguage = printLanguage;
+
+/**
+ * The core's default item unit (schemas/app/Item.json): printed in the
+ * receipt's words (`unit`), as ui/src/lib/till.ts `unitLabel` shows it.
+ */
+export const DEFAULT_UNIT = 'Unit';
 
 const fill = (template: string, values: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
@@ -284,6 +360,11 @@ export const RECEIPT_WIDTH = (80 / 25.4) * 72;
 const MARGIN = 10;
 const CONTENT = RECEIPT_WIDTH - 2 * MARGIN;
 const GREY = rgb(0.35, 0.35, 0.35);
+/**
+ * #120 SG6b-1: a line's GST mark, smaller than its row's (8); in black,
+ * as an 80 mm printer may dither grey and print it faint.
+ */
+const MARK_SIZE = 7;
 
 type Op =
   | {
@@ -353,7 +434,15 @@ class ReceiptLayout {
   ) {
     text = nfc(text);
     this.check(text);
-    this.ops.push({ kind: 'text', text, x, y: this.y, size, bold, grey });
+    this.ops.push({
+      kind: 'text',
+      text,
+      x,
+      y: this.y,
+      size,
+      bold,
+      grey,
+    });
     this.texts.push(text);
   }
 
@@ -381,23 +470,42 @@ class ReceiptLayout {
     }
   }
 
-  /** A label on the left and an amount on the right, on one line. */
+  /**
+   * A label on the left and an amount on the right, on one line. #120
+   * SG6b-1: `mark`, small, after the label's last line (on a line
+   * of its own under it when it doesn't fit), so the amounts stay in one
+   * right-hand column.
+   */
   row(
     left: string,
     right: string,
-    opts: { size?: number; bold?: boolean; indent?: number } = {}
+    opts: { size?: number; bold?: boolean; indent?: number; mark?: string } = {}
   ) {
     const size = opts.size ?? 8;
     const bold = Boolean(opts.bold);
     const indent = opts.indent ?? 0;
     const rw = this.width(right, size, bold);
-    const parts = this.wrap(left, size, CONTENT - indent - rw - 6, bold);
+    const max = CONTENT - indent - rw - 6;
+    const parts = this.wrap(left, size, max, bold);
+    let markBelow = false;
     parts.forEach((part, i) => {
       this.y += size + 2;
       this.put(part, MARGIN + indent, size, bold);
-      if (i === parts.length - 1)
+      if (i === parts.length - 1) {
+        if (opts.mark) {
+          const x = MARGIN + indent + this.width(`${part} `, size, bold);
+          if (x + this.width(opts.mark, MARK_SIZE) <= MARGIN + indent + max)
+            this.put(opts.mark, x, MARK_SIZE, false);
+          else markBelow = true;
+        }
         this.put(right, MARGIN + CONTENT - rw, size, bold);
+      }
     });
+    if (opts.mark && markBelow)
+      for (const part of this.wrap(opts.mark, MARK_SIZE, max)) {
+        this.y += MARK_SIZE + 2;
+        this.put(part, MARGIN + indent, MARK_SIZE, false);
+      }
   }
 
   gap(points = 4) {
@@ -411,20 +519,57 @@ class ReceiptLayout {
   }
 }
 
+/**
+ * #120 SG6b-1: a line's GST mark, in the receipt's words; sweep-3a: its
+ * rate in the paper's number style.
+ */
+function markOf(
+  line: SgReceiptLine,
+  t: Labels,
+  style: AmountStyle
+): string {
+  switch (line.kind) {
+    case 'standard':
+    case 'zero':
+      return fill(t.markRated, {
+        rate: rateText(line.rate ?? '0', style),
+        code: line.code ?? '',
+      });
+    case 'exempt':
+      return fill(t.markExempt, { code: line.code ?? '' });
+    case 'outOfScope':
+      return fill(t.markOutOfScope, { code: line.code ?? '' });
+    case 'customerAccounting':
+      return fill(t.markCustomerAccounting, { code: line.code ?? '' });
+    default:
+      return t.markNone;
+  }
+}
+
 function lay(m: ReceiptModel, l: ReceiptLayout) {
   const t = RECEIPT_LABELS[m.language];
   const amount = (v: string) => formatAmount(v, m.numberStyle);
+  const unit = (u: string) => (u === DEFAULT_UNIT ? t.unit : u);
+  const sg = m.sg ?? null;
 
   for (const part of [m.company.name])
     l.para(part, { size: 10, bold: true, center: true });
   for (const line of m.company.address) l.para(line, { center: true });
+  // #120 SG6b-1: a GST-registered Singapore company's tax ID is "UEN: …"
+  // in every language, so it isn't read as the GST number under it.
   if (m.company.taxId)
     l.para(
-      m.taxIdLabel
+      sg
+        ? fill(t.uen, { uen: m.company.taxId })
+        : m.taxIdLabel
         ? `${m.taxIdLabel}: ${m.company.taxId}`
         : fill(t.taxId, { taxId: m.company.taxId }),
       { center: true }
     );
+  if (sg)
+    l.para(fill(t.gstRegNo, { number: sg.gstRegistrationNumber }), {
+      center: true,
+    });
   l.gap(6);
   l.para(m.isReturn ? t.returnTitle : t.title, {
     size: 11,
@@ -446,25 +591,40 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
   l.para(fill(t.customer, { customer: m.customer }));
   l.rule();
 
-  for (const line of m.lines) {
+  m.lines.forEach((line, i) => {
     l.para(line.itemName, { bold: true });
+    const own = sg?.mixed ? sg.lines[i] : undefined;
     l.row(
-      `${formatQuantity(Number(line.quantity), m.numberStyle)} ${
+      `${formatQuantity(Number(line.quantity), m.numberStyle)} ${unit(
         line.unit
-      } × ${amount(line.rate)}`,
+      )} × ${amount(line.rate)}`,
       amount(line.amount),
-      { indent: 6 }
+      {
+        indent: 6,
+        ...(own ? { mark: `· ${markOf(own, t, m.numberStyle)}` } : {}),
+      }
     );
     if (!isZero(line.discount))
       l.row(t.discount, amount(negate(line.discount)), { indent: 6 });
-  }
+  });
   l.rule();
 
   l.row(t.net, amount(m.netTotal));
   if (!isZero(m.discountTotal))
     l.row(t.discount, amount(negate(m.discountTotal)));
   if (m.coupon) l.row(fill(t.coupon, { code: m.coupon.code }), '');
-  if (!isZero(m.taxTotal)) l.row(t.tax, amount(m.taxTotal));
+  if (sg && sg.gst.length)
+    for (const g of sg.gst)
+      l.row(
+        g.base === null
+          ? fill(t.gstAlone, { rate: rateText(g.rate, m.numberStyle) })
+          : fill(t.gstWithBase, {
+              rate: rateText(g.rate, m.numberStyle),
+              base: amount(g.base),
+            }),
+        amount(g.amount)
+      );
+  else if (!isZero(m.taxTotal)) l.row(t.tax, amount(m.taxTotal));
   if (m.loyaltyRedeemed)
     l.row(
       fill(t.loyalty, { points: m.loyaltyRedeemed.points }),
@@ -475,6 +635,7 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     size: 10,
     bold: true,
   });
+  if (sg?.priceIncludesGst) l.para(t.priceIncludesGst);
   l.gap(2);
   for (const p of m.payments) l.row(p.method, amount(p.amount));
   if (!isZero(m.change)) l.row(t.change, amount(m.change));
@@ -496,6 +657,10 @@ function receiptTexts(m: ReceiptModel) {
       field: `company.address[${i}]`,
     })),
     { text: m.company.taxId ?? '', field: 'company.taxId' },
+    {
+      text: m.sg?.gstRegistrationNumber ?? '',
+      field: 'sg.gstRegistrationNumber',
+    },
     { text: m.number, field: 'number' },
     { text: m.session, field: 'session' },
     { text: m.till, field: 'till' },

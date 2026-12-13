@@ -318,6 +318,7 @@ test("a credit note's adjusting e-invoice with no series: refused, as a credit n
   await runWorker(fyo, deps);
   t.equal((await issueOf(fyo, si))?.status, 'issued', 'the original issued');
   const cn = await run('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     idempotencyKey: k('cn'),
     ...who,
     invoiceType: 'SalesInvoice',

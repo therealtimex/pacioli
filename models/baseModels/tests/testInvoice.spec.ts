@@ -1,5 +1,5 @@
 import test from 'tape';
-import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, setupTestFyo, withReturnReason } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import { SalesInvoice } from '../SalesInvoice/SalesInvoice';
 import { Payment } from '../Payment/Payment';
@@ -98,7 +98,7 @@ test('create SINV return for one qty', async (t) => {
     'SINV-1001'
   )) as SalesInvoice;
 
-  let returnDoc = (await sinvDoc?.getReturnDoc()) as SalesInvoice;
+  let returnDoc = (withReturnReason(await sinvDoc?.getReturnDoc())) as SalesInvoice;
 
   returnDoc.items = [];
   returnDoc.append('items', {
@@ -164,7 +164,7 @@ test('create SINV return for balance qty', async (t) => {
     'SINV-1001'
   )) as SalesInvoice;
 
-  const returnDoc = (await sinvDoc?.getReturnDoc()) as SalesInvoice;
+  const returnDoc = (withReturnReason(await sinvDoc?.getReturnDoc())) as SalesInvoice;
   t.equals(
     Object.values(returnDoc.items!)[0].quantity,
     -1,
@@ -243,7 +243,7 @@ test('creating PINV return when invoice is not paid', async (t) => {
 
   t.equals(pinvDoc.name, 'PINV-1001', `${pinvDoc.name} is submitted`);
 
-  const returnDoc = (await pinvDoc.getReturnDoc()) as PurchaseInvoice;
+  const returnDoc = (withReturnReason(await pinvDoc.getReturnDoc())) as PurchaseInvoice;
   await returnDoc.sync();
   await returnDoc.submit();
 

@@ -33,7 +33,7 @@ const text = computed(() =>
 <template>
   <p
     v-if="s"
-    class="import-source text-sm text-text-muted"
+    class="import-source wrap-anywhere text-sm text-text-muted"
     data-test="import-source"
     :data-mapping="s.mapping ?? undefined"
   >

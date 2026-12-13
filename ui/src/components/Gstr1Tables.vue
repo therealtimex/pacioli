@@ -139,7 +139,13 @@ watch(
         >
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey(table)) })"
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -173,15 +179,16 @@ watch(
                 role="row"
                 data-test="gstr1-row"
               >
-                <td role="cell">
+                <td role="cell" class="cell-doc">
                   <router-link
                     class="link id"
                     :to="gstDocTo('sales', row.invoice)"
                     >{{ row.invoice }}</router-link
                   >
-                  <span class="block text-xs text-text-muted tnum">{{
-                    day(row.date)
-                  }}</span>
+                  <span
+                    class="block text-xs text-text-muted tnum whitespace-nowrap"
+                    >{{ day(row.date) }}</span
+                  >
                   <span v-if="row.against" class="block text-xs">{{
                     t('gst.creditNote', { against: row.against })
                   }}</span>
@@ -192,9 +199,10 @@ watch(
                   :data-label="t('gst.col.party')"
                 >
                   {{ row.party }}
-                  <span class="block text-xs text-text-muted mono">{{
-                    row.gstin ?? t('gst.unregistered')
-                  }}</span>
+                  <span
+                    class="block text-xs text-text-muted mono whitespace-nowrap"
+                    >{{ row.gstin ?? t('gst.unregistered') }}</span
+                  >
                 </td>
                 <td role="cell" :data-label="t('gst.col.placeOfSupply')">
                   {{ row.placeOfSupply ?? t('gst.none') }}
@@ -289,7 +297,13 @@ watch(
         >
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey('exp')) })"
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -316,15 +330,16 @@ watch(
                 role="row"
                 data-test="gstr1-exp-row"
               >
-                <td role="cell">
+                <td role="cell" class="cell-doc">
                   <router-link
                     class="link id"
                     :to="gstDocTo('sales', row.invoice)"
                     >{{ row.invoice }}</router-link
                   >
-                  <span class="block text-xs text-text-muted tnum">{{
-                    day(row.date)
-                  }}</span>
+                  <span
+                    class="block text-xs text-text-muted tnum whitespace-nowrap"
+                    >{{ day(row.date) }}</span
+                  >
                 </td>
                 <td role="cell" :data-label="t('gstr1.col.exportType')">
                   {{ exportWords(row.exportType) }}
@@ -415,7 +430,15 @@ watch(
         <p v-if="!d.b2cs.length" class="text-sm text-text-muted">
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="
+            t('statement.frame', { title: t(gstr1TableKey('b2cs')) })
+          "
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -484,7 +507,12 @@ watch(
             :file-name="csvFileName('gstr1-nil', from, to)"
           />
         </div>
-        <div class="overflow-x-auto">
+        <div
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey('nil')) })"
+        >
           <table class="tbl tbl-cards" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -551,7 +579,13 @@ watch(
         <p v-if="!d.hsn.length" class="text-sm text-text-muted">
           {{ t('gstr1.empty') }}
         </p>
-        <div v-else class="overflow-x-auto">
+        <div
+          v-else
+          class="overflow-x-auto"
+          role="region"
+          tabindex="0"
+          :aria-label="t('statement.frame', { title: t(gstr1TableKey('hsn')) })"
+        >
           <table class="tbl tbl-cards tbl-cards-wide" role="table">
             <thead role="rowgroup">
               <tr role="row">
@@ -583,7 +617,9 @@ watch(
                 :data-hsn="row.hsnCode ?? ''"
               >
                 <td role="cell" class="mono">
-                  <span v-if="row.hsnCode">{{ row.hsnCode }}</span>
+                  <span v-if="row.hsnCode" class="whitespace-nowrap">{{
+                    row.hsnCode
+                  }}</span>
                   <span
                     v-else
                     class="text-status-warn-fg"

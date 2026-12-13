@@ -240,6 +240,7 @@ test('VN sales order: billed in parts, a return, billed again; the stock line sh
   );
   await V.postAll([b.draft]);
   const cn = await V.write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: 'SalesInvoice',
     invoice: a.draft.name,
     date: '2026-04-14',

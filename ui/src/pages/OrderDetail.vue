@@ -29,11 +29,15 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import { documentTone, orderStateTone } from '../lib/statusTone';
-import Alert from '../components/ui/Alert.vue';
+import { useBackLink } from '../lib/backLink';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import { errorWords, recordState } from '../lib/pageState';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import PrintButton from '../components/PrintButton.vue';
+import { printHasResults, printState } from '../lib/printState';
 import LineDimensions from '../components/LineDimensions.vue';
 
 const props = defineProps<{ name: string }>();
@@ -109,52 +113,75 @@ function returnedWords(p: OrderLineProgress | undefined): string | null {
         { delivery: num(r.delivery), billing: num(r.billing) }
       );
 }
+/**
+ * Task ga1 (G3 area 1, issue 131): the Document template. Back goes where
+ * the order was opened from, else to the orders of its side.
+ */
+const { back } = useBackLink(() => ({
+  to: { name: 'orders', query: purchase.value ? { side: 'purchase' } : {} },
+  label: t('orders.back'),
+}));
+const state = computed(() =>
+  recordState(Boolean(o.value), order.error.value)
+);
 const madeStatus = (s: string) =>
   ['draft', 'posted', 'cancelled'].includes(s) ? t(`orders.made.${s}`) : s;
+/** Task ga1: Print's buttons and results, shown apart, one state. */
+const printing = printState();
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="order">
-    <router-link
-      :to="{
-        name: 'orders',
-        query: purchase ? { side: 'purchase' } : {},
-      }"
-      class="link"
-      >{{ t('orders.back') }}</router-link
-    >
-    <Alert v-if="order.error.value" tone="error">{{ order.error.value }}</Alert>
-    <Skeleton
-      v-if="order.loading.value && !o"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-    <template v-if="o">
-      <header class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl font-semibold break-words">
-          {{ documentTypeName(t, o.schemaName) }}
-          <span class="id whitespace-nowrap">{{ o.name }}</span>
-        </h1>
+  <main class="p-3 sm:p-6 space-y-4" data-test="order">
+    <PageHeader :back="back">
+      <!-- Task ga1 (lead Q3): the number alone until the order says its
+           side; then "Sales order SO-1001". -->
+      <template #title
+        ><template v-if="o"
+          >{{ documentTypeName(t, o.schemaName) }}{{ ' ' }}</template
+        ><span class="id whitespace-nowrap">{{ name }}</span></template
+      >
+      <template v-if="o" #status>
         <Badge
           v-if="statusWords"
           :variant="statusTone"
           data-test="order-status"
           >{{ statusWords }}</Badge
-        >
-        <Badge
+        >{{ ' '
+        }}<Badge
           v-if="stateWords"
           :variant="orderStateTone(o.progress.state)"
           data-test="order-progress-state"
           >{{ stateWords }}</Badge
-        >
-        <Badge
+        >{{ ' '
+        }}<Badge
           v-if="needsSignOff"
           variant="warning"
           data-test="order-sign-off"
           >{{ t('orders.signOff.needed') }}</Badge
         >
-      </header>
-      <p v-if="needsSignOff" class="text-sm" data-test="order-sign-off-state">
+      </template>
+      <template v-if="o && canPrint(o.schemaName, null)" #actions>
+        <!-- Task ga1 (Product/UX ga1 S3-3): the button here, its results
+             under the header. -->
+        <PrintButton
+          part="buttons"
+          :state="printing"
+          :schema-name="o.schemaName"
+          :name="o.name"
+          :draft="o.status === 'draft'"
+        />
+      </template>
+    </PageHeader>
+    <PrintButton
+      v-if="o && printHasResults(printing)"
+      part="results"
+      :state="printing"
+      :schema-name="o.schemaName"
+      :name="o.name"
+      :draft="o.status === 'draft'"
+    />
+    <template v-if="o">
+      <Notice v-if="needsSignOff" level="note" data-test="order-sign-off-state">
         <template v-if="signOff?.approval">
           {{
             t('orders.signOff.approval', {
@@ -168,340 +195,359 @@ const madeStatus = (s: string) =>
           >
         </template>
         <template v-else>{{ t('orders.signOff.none') }}</template>
-      </p>
-      <p v-if="usedApproval" class="text-sm" data-test="order-sign-off-used">
+      </Notice>
+      <Notice v-if="usedApproval" level="note" data-test="order-sign-off-used">
         {{ t('orders.signOff.used') }}{{ ' '
         }}<router-link
           class="link id"
           :to="{ name: 'detail', params: { id: usedApproval.id } }"
           >{{ usedApproval.id }}</router-link
         >
-      </p>
-      <PrintButton
-        v-if="canPrint(o.schemaName, null)"
-        :schema-name="o.schemaName"
-        :name="o.name"
-        :draft="o.status === 'draft'"
-      />
-      <Alert tone="info" data-test="order-never-posts">{{
+      </Notice>
+      <Notice level="note" data-test="order-never-posts">{{
         t('orders.neverPosts')
-      }}</Alert>
-      <Alert
+      }}</Notice>
+      <Notice
         v-if="o.status === 'closed' || o.status === 'cancelled'"
-        tone="warn"
+        level="note"
         data-test="order-ended"
         >{{
           t(`orders.ended.${o.status}`, {
             reason: o.statusReason ?? t('orders.noReason'),
           })
-        }}</Alert
+        }}</Notice
       >
+    </template>
 
-      <Card class="p-4 space-y-3">
-        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
-          <div class="flex gap-2 min-w-0">
-            <dt class="text-text-muted shrink-0">
-              {{
-                purchase ? t('orders.col.supplier') : t('orders.col.customer')
-              }}:
-            </dt>
-            <dd class="break-words min-w-0">
-              <router-link
-                :to="{ name: 'contacts', query: { party: o.party } }"
-                class="link"
-                >{{ o.party }}</router-link
-              >
-            </dd>
-          </div>
-          <div class="flex gap-2">
-            <dt class="text-text-muted">{{ t('ledger.col.date') }}:</dt>
-            <dd>{{ day(o.date) }}</dd>
-          </div>
-          <div v-if="o.expectedDate" class="flex gap-2">
-            <dt class="text-text-muted">
-              {{
-                purchase
-                  ? t('orders.expected.purchase')
-                  : t('orders.expected.sales')
-              }}:
-            </dt>
-            <dd data-test="order-expected">{{ day(o.expectedDate) }}</dd>
-          </div>
-          <div v-if="o.currency" class="flex gap-2">
-            <dt class="text-text-muted">{{ t('field.currency') }}:</dt>
-            <dd>
-              {{ o.currency
-              }}<span v-if="o.exchangeRate" class="text-text-muted">
-                ({{
-                  t('orders.rateInfo', { rate: num(o.exchangeRate) })
-                }})</span
-              >
-            </dd>
-          </div>
-          <div v-if="o.paymentTermDays" class="flex gap-2">
-            <dt class="text-text-muted">{{ t('orders.paymentTerms') }}:</dt>
-            <dd>{{ t('orders.days', { days: o.paymentTermDays }) }}</dd>
-          </div>
-          <div v-if="o.quote" class="flex gap-2 min-w-0">
-            <dt class="text-text-muted shrink-0">
-              {{ t('orders.fromQuote') }}:
-            </dt>
-            <dd>
-              <router-link
-                :to="{ name: 'quote', params: { name: o.quote } }"
-                class="link id"
-                data-test="order-quote"
-                >{{ o.quote }}</router-link
-              >
-            </dd>
-          </div>
-        </dl>
-
-        <!-- Cards up to 767 px, and it scrolls in its own box above that:
-             Polish column names need about 800 px (verifier-2's r66 note 2). -->
-        <div class="overflow-x-auto">
-          <table
-            class="tbl tbl-cards tbl-cards-md"
-            role="table"
-            data-test="order-lines"
-          >
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader">{{ t('doc.col.item') }}</th>
-                <th class="num" role="columnheader">
-                  {{ t('orders.col.ordered') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('doc.col.rate2') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('doc.col.amount') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{
-                    purchase
-                      ? t('orders.col.received')
-                      : t('orders.col.delivered')
-                  }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('orders.col.billed') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('orders.col.returned') }}
-                </th>
-                <th role="columnheader">{{ t('orders.col.lineLeft') }}</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              <tr
-                v-for="l in o.lines"
-                :key="l.orderItem"
-                role="row"
-                :data-order-item="l.orderItem"
-                data-test="order-line"
-              >
-                <td class="break-words" role="cell">
-                  <span>{{ l.item }}</span>
-                  {{ ' ' }}
-                  <span v-if="l.description" class="item-description">{{
-                    l.description
-                  }}</span>
-                  <!-- #42 (lead ui r89): the line's centre and project, only
-                       what's set, as the invoice page shows them. -->
-                  <LineDimensions :row="l" />
-                </td>
-                <td
-                  class="num"
-                  role="cell"
-                  :data-label="t('orders.col.ordered')"
-                  data-test="line-ordered"
+    <StateBlock
+      :state="state"
+      :rows="8"
+      :error="errorWords(order.error.value)"
+      @retry="order.load"
+    >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
+      <!-- Task ga1: one column. Beside a side panel the line table (eight
+           columns, cards up to 767 px) scrolled at 1280 px even in vi, so
+           the documents made from the order come after it. -->
+      <div v-if="o" class="space-y-4">
+        <Card class="p-4 space-y-3">
+          <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+            <div class="flex gap-2 min-w-0">
+              <dt class="text-text-muted flex-shrink-0">
+                {{
+                  purchase
+                    ? t('orders.col.supplier')
+                    : t('orders.col.customer')
+                }}:
+              </dt>
+              <dd class="break-words min-w-0">
+                <router-link
+                  :to="{ name: 'contacts', query: { party: o.party } }"
+                  class="link"
+                  >{{ o.party }}</router-link
                 >
-                  <template v-if="l.inUnit">
-                    {{ qty(l.inUnit.quantity, l.inUnit.unit) }}
-                    <span class="block text-xs text-text-muted">{{
-                      qty(l.quantity, l.unit)
+              </dd>
+            </div>
+            <div class="flex gap-2">
+              <dt class="text-text-muted">{{ t('ledger.col.date') }}:</dt>
+              <dd>{{ day(o.date) }}</dd>
+            </div>
+            <div v-if="o.expectedDate" class="flex gap-2">
+              <dt class="text-text-muted">
+                {{
+                  purchase
+                    ? t('orders.expected.purchase')
+                    : t('orders.expected.sales')
+                }}:
+              </dt>
+              <dd data-test="order-expected">{{ day(o.expectedDate) }}</dd>
+            </div>
+            <div v-if="o.currency" class="flex gap-2">
+              <dt class="text-text-muted">{{ t('field.currency') }}:</dt>
+              <dd>
+                {{ o.currency
+                }}<span v-if="o.exchangeRate" class="text-text-muted">
+                  ({{
+                    t('orders.rateInfo', { rate: num(o.exchangeRate) })
+                  }})</span
+                >
+              </dd>
+            </div>
+            <div v-if="o.paymentTermDays" class="flex gap-2">
+              <dt class="text-text-muted">{{ t('orders.paymentTerms') }}:</dt>
+              <dd>{{ t('orders.days', { days: o.paymentTermDays }) }}</dd>
+            </div>
+            <div v-if="o.quote" class="flex gap-2 min-w-0">
+              <dt class="text-text-muted flex-shrink-0">
+                {{ t('orders.fromQuote') }}:
+              </dt>
+              <dd>
+                <router-link
+                  :to="{ name: 'quote', params: { name: o.quote } }"
+                  class="link id"
+                  data-test="order-quote"
+                  >{{ o.quote }}</router-link
+                >
+              </dd>
+            </div>
+          </dl>
+
+          <!-- Cards up to 767 px, and it scrolls in its own box above that:
+             Polish column names need about 800 px (verifier-2's r66 note 2). -->
+          <!-- Task ga1 (Product/UX ga1 S4-2): a box that scrolls is named
+               and takes focus (the keyboard scrolls it). -->
+          <div
+            class="overflow-x-auto"
+            role="region"
+            tabindex="0"
+            :aria-label="t('doc.items')"
+            data-test="order-lines-box"
+          >
+            <table
+              class="tbl tbl-cards tbl-cards-md"
+              role="table"
+              data-test="order-lines"
+            >
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('doc.col.item') }}</th>
+                  <th class="num" role="columnheader">
+                    {{ t('orders.col.ordered') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('doc.col.rate2') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('doc.col.amount') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{
+                      purchase
+                        ? t('orders.col.received')
+                        : t('orders.col.delivered')
+                    }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('orders.col.billed') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('orders.col.returned') }}
+                  </th>
+                  <th role="columnheader">{{ t('orders.col.lineLeft') }}</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="l in o.lines"
+                  :key="l.orderItem"
+                  role="row"
+                  :data-order-item="l.orderItem"
+                  data-test="order-line"
+                >
+                  <td class="break-words" role="cell">
+                    <span>{{ l.item }}</span>
+                    {{ ' ' }}
+                    <span v-if="l.description" class="item-description">{{
+                      l.description
                     }}</span>
-                  </template>
-                  <template v-else>{{ qty(l.quantity, l.unit) }}</template>
-                </td>
-                <td class="num" role="cell" :data-label="t('doc.col.rate2')">
-                  {{ amt(l.rate) }}
-                </td>
-                <td class="num" role="cell" :data-label="t('doc.col.amount')">
-                  {{ amt(l.amount) }}
-                </td>
-                <td
-                  class="num"
-                  role="cell"
-                  :data-label="
-                    purchase
-                      ? t('orders.col.received')
-                      : t('orders.col.delivered')
-                  "
-                  data-test="line-delivered"
-                  :data-tracked="
+                    <!-- #42 (lead ui r89): the line's centre and project, only
+                       what's set, as the invoice page shows them. -->
+                    <LineDimensions :row="l" />
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="t('orders.col.ordered')"
+                    data-test="line-ordered"
+                  >
+                    <template v-if="l.inUnit">
+                      {{ qty(l.inUnit.quantity, l.inUnit.unit) }}
+                      <span class="block text-xs text-text-muted">{{
+                        qty(l.quantity, l.unit)
+                      }}</span>
+                    </template>
+                    <template v-else>{{ qty(l.quantity, l.unit) }}</template>
+                  </td>
+                  <td class="num" role="cell" :data-label="t('doc.col.rate2')">
+                    {{ amt(l.rate) }}
+                  </td>
+                  <td class="num" role="cell" :data-label="t('doc.col.amount')">
+                    {{ amt(l.amount) }}
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="
+                      purchase
+                        ? t('orders.col.received')
+                        : t('orders.col.delivered')
+                    "
+                    data-test="line-delivered"
+                    :data-tracked="
                     progress.get(l.orderItem) &&
                     !deliveryTracked(progress.get(l.orderItem)!)
                       ? 'false'
                       : undefined
                   "
-                >
-                  <span
-                    v-if="
+                  >
+                    <span
+                      v-if="
                       progress.get(l.orderItem) &&
                       !deliveryTracked(progress.get(l.orderItem)!)
                     "
-                    :title="t('orders.notStock')"
-                    :aria-label="t('orders.notStock')"
-                    >—</span
-                  >
-                  <template v-else>
-                    {{ num(progress.get(l.orderItem)?.delivered ?? 0) }}
-                    <span
-                      v-if="progress.get(l.orderItem)?.deliveryDrafts"
-                      class="block text-xs text-text-muted"
-                      data-test="line-delivery-drafts"
-                      >{{
+                      :title="t('orders.notStock')"
+                      :aria-label="t('orders.notStock')"
+                      >—</span
+                    >
+                    <template v-else>
+                      {{ num(progress.get(l.orderItem)?.delivered ?? 0) }}
+                      <span
+                        v-if="progress.get(l.orderItem)?.deliveryDrafts"
+                        class="block text-xs text-text-muted"
+                        data-test="line-delivery-drafts"
+                        >{{
                         t('orders.inDrafts', {
                           quantity: num(progress.get(l.orderItem)!.deliveryDrafts),
                         })
-                      }}</span
-                    >
-                  </template>
-                </td>
-                <td
-                  class="num"
-                  role="cell"
-                  :data-label="t('orders.col.billed')"
-                  data-test="line-billed"
-                >
-                  {{ num(progress.get(l.orderItem)?.billed ?? 0) }}
-                  <span
-                    v-if="progress.get(l.orderItem)?.billingDrafts"
-                    class="block text-xs text-text-muted"
-                    data-test="line-billing-drafts"
-                    >{{
+                        }}</span
+                      >
+                    </template>
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="t('orders.col.billed')"
+                    data-test="line-billed"
+                  >
+                    {{ num(progress.get(l.orderItem)?.billed ?? 0) }}
+                    <span
+                      v-if="progress.get(l.orderItem)?.billingDrafts"
+                      class="block text-xs text-text-muted"
+                      data-test="line-billing-drafts"
+                      >{{
                       t('orders.inDrafts', {
                         quantity: num(progress.get(l.orderItem)!.billingDrafts),
                       })
-                    }}</span
+                      }}</span
+                    >
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="t('orders.col.returned')"
+                    data-test="line-returned"
                   >
-                </td>
-                <td
-                  class="num"
-                  role="cell"
-                  :data-label="t('orders.col.returned')"
-                  data-test="line-returned"
-                >
-                  {{ returnedWords(progress.get(l.orderItem)) ?? '—' }}
-                </td>
-                <td
-                  role="cell"
-                  :data-label="t('orders.col.lineLeft')"
-                  data-test="line-left"
-                >
-                  <template v-if="progress.get(l.orderItem)">
-                    <span
-                      v-if="progress.get(l.orderItem)!.toDeliver"
-                      class="block"
-                      >{{
+                    {{ returnedWords(progress.get(l.orderItem)) ?? '—' }}
+                  </td>
+                  <td
+                    role="cell"
+                    :data-label="t('orders.col.lineLeft')"
+                    data-test="line-left"
+                  >
+                    <template v-if="progress.get(l.orderItem)">
+                      <span
+                        v-if="progress.get(l.orderItem)!.toDeliver"
+                        class="block"
+                        >{{
                         t(
                           purchase
                             ? 'orders.lineLeft.toReceive'
                             : 'orders.lineLeft.toDeliver',
                           { quantity: num(progress.get(l.orderItem)!.toDeliver) }
                         )
-                      }}</span
-                    >
-                    {{ ' ' }}
-                    <span
-                      v-if="progress.get(l.orderItem)!.toBill"
-                      class="block"
-                      >{{
+                        }}</span
+                      >
+                      {{ ' ' }}
+                      <span
+                        v-if="progress.get(l.orderItem)!.toBill"
+                        class="block"
+                        >{{
                       t('orders.lineLeft.toBill', {
                         quantity: num(progress.get(l.orderItem)!.toBill),
                       })
-                      }}</span
-                    >
-                    <span
-                      v-if="
+                        }}</span
+                      >
+                      <span
+                        v-if="
                         !progress.get(l.orderItem)!.toDeliver &&
                         !progress.get(l.orderItem)!.toBill
                       "
-                      class="text-text-muted"
-                      >{{ t('orders.left.none') }}</span
-                    >
-                  </template>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <dl
-          class="text-sm space-y-1 sm:ml-auto sm:w-72"
-          data-test="order-totals"
-        >
-          <div class="flex justify-between gap-4">
-            <dt class="text-text-muted">{{ t('orders.netTotal') }}</dt>
-            <dd class="tnum">{{ amt(o.netTotal) }}</dd>
+                        class="text-text-muted"
+                        >{{ t('orders.left.none') }}</span
+                      >
+                    </template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div
-            v-for="tx in o.taxes"
-            :key="tx.account"
-            class="flex justify-between gap-4"
+
+          <dl
+            class="text-sm space-y-1 sm:ml-auto sm:w-72"
+            data-test="order-totals"
           >
-            <dt class="text-text-muted break-words">
-              {{ tx.account }} ({{ num(tx.rate) }}%)
-            </dt>
-            <dd class="tnum">{{ amt(tx.amount) }}</dd>
-          </div>
-          <div class="flex justify-between gap-4 font-semibold">
-            <dt>{{ t('orders.grandTotal') }}</dt>
-            <dd class="tnum" data-test="order-grand-total">
-              {{ amt(o.grandTotal) }}
-            </dd>
-          </div>
-        </dl>
-
-        <p v-if="o.terms" class="text-sm whitespace-pre-line break-words">
-          <span class="text-text-muted">{{ t('orders.terms') }}:</span>
-          {{ ' ' }}{{ o.terms }}
-        </p>
-      </Card>
-
-      <Card class="p-4 space-y-2" data-test="order-documents">
-        <h2 class="font-semibold">{{ t('orders.documents') }}</h2>
-        <p v-if="!(o.documents ?? []).length" class="text-text-muted">
-          {{ t('orders.noDocuments') }}
-        </p>
-        <ul v-else class="space-y-1 text-sm">
-          <li
-            v-for="m in o.documents"
-            :key="`${m.schemaName}/${m.name}`"
-            class="flex flex-wrap gap-x-3"
-            data-test="order-document"
-            :data-name="m.name"
-          >
-            <span>{{
-              documentTypeName(t, m.schemaName, { isReturn: m.isReturn })
-            }}</span>
-            <router-link
-              :to="{
-                name: 'document',
-                params: { schemaName: m.schemaName, name: m.name },
-              }"
-              class="link id"
-              >{{ m.name }}</router-link
+            <div class="flex justify-between gap-4">
+              <dt class="text-text-muted">{{ t('orders.netTotal') }}</dt>
+              <dd class="tnum">{{ amt(o.netTotal) }}</dd>
+            </div>
+            <div
+              v-for="tx in o.taxes"
+              :key="tx.account"
+              class="flex justify-between gap-4"
             >
-            <span class="text-text-muted">{{ day(m.date) }}</span>
-            <span data-test="order-document-status">{{
-              madeStatus(m.status)
-            }}</span>
-          </li>
-        </ul>
-      </Card>
-    </template>
+              <dt class="text-text-muted break-words">
+                {{ tx.account }} ({{ num(tx.rate) }}%)
+              </dt>
+              <dd class="tnum">{{ amt(tx.amount) }}</dd>
+            </div>
+            <div class="flex justify-between gap-4 font-semibold">
+              <dt>{{ t('orders.grandTotal') }}</dt>
+              <dd class="tnum" data-test="order-grand-total">
+                {{ amt(o.grandTotal) }}
+              </dd>
+            </div>
+          </dl>
+
+          <p v-if="o.terms" class="text-sm whitespace-pre-line break-words">
+            <span class="text-text-muted">{{ t('orders.terms') }}:</span>
+            {{ ' ' }}{{ o.terms }}
+          </p>
+        </Card>
+
+        <Card class="p-4 space-y-2" data-test="order-documents">
+          <h2 class="font-semibold">{{ t('orders.documents') }}</h2>
+          <p v-if="!(o.documents ?? []).length" class="text-text-muted">
+            {{ t('orders.noDocuments') }}
+          </p>
+          <ul v-else class="space-y-1 text-sm">
+            <li
+              v-for="m in o.documents"
+              :key="`${m.schemaName}/${m.name}`"
+              class="flex flex-wrap gap-x-3"
+              data-test="order-document"
+              :data-name="m.name"
+            >
+              <span>{{
+                documentTypeName(t, m.schemaName, { isReturn: m.isReturn })
+              }}</span>
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: m.schemaName, name: m.name },
+                }"
+                class="link id"
+                >{{ m.name }}</router-link
+              >
+              <span class="text-text-muted">{{ day(m.date) }}</span>
+              <span data-test="order-document-status">{{
+                madeStatus(m.status)
+              }}</span>
+            </li>
+          </ul>
+        </Card>
+      </div>
+    </StateBlock>
   </main>
 </template>

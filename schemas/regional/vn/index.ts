@@ -1,6 +1,7 @@
 import { SchemaStub } from '../../types';
 import AccountingSettings from './AccountingSettings.json';
 import AnnualFiling from './AnnualFiling.json';
+import CitReturnChoice from './CitReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
 import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
@@ -21,6 +22,8 @@ import VndRate from './VndRate.json';
  * #113 C3: a cooperative's indivisible assets and where they came from.
  * #128 (task v128): a document's VND rate (VndRate), for the Vietnamese
  * returns of a company keeping its books in another currency.
+ * #130 (task set2): the CIT return's choices the owner saved on the CIT
+ * page (CitReturnChoice, append-only; the latest per choice and year).
  */
 export default [
   Invoice,
@@ -29,6 +32,7 @@ export default [
   Party,
   JournalEntry,
   AnnualFiling,
+  CitReturnChoice,
   FixedAsset,
   VndRate,
 ] as SchemaStub[];

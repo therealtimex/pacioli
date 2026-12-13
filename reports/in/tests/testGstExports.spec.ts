@@ -26,7 +26,7 @@ import { ShippingBill } from 'models/regionalModels/in/ShippingBill';
 import { ModelNameEnum } from 'models/types';
 import { IN_GSTR_3B } from 'regional/forms/inGstr3b';
 import test from 'tape';
-import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, setupTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { EXPORT_PLACE_OF_SUPPLY, getGstRegister } from '../gstRegister';
 import { getGstr1, getGstr3bFigures } from '../gstReturns';
@@ -103,7 +103,7 @@ async function invoice(
 }
 
 async function creditNote(key: string, of: Invoice, qty: number) {
-  const ret = (await of.getReturnDoc()) as Invoice;
+  const ret = (withReturnReason(await of.getReturnDoc())) as Invoice;
   await ret.set('date', parseCalendarDate('2026-06-20'));
   for (const row of ret.items as Doc[]) await row.set('quantity', -qty);
   await ret.runFormulas();

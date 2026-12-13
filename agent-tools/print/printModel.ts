@@ -18,6 +18,7 @@
  * with its stock figures under it: `entered` is the document view's
  * `inUnit` (helpers.lineInUnit), the same figures the approval page shows.
  */
+import { returnReasonOf } from 'models/baseModels/Invoice/returnReason';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import type { Money } from 'pesa';
@@ -163,6 +164,11 @@ export interface PrintModel {
   } | null;
   /** Credit or debit note: the invoice it returns. */
   returnAgainst: string | null;
+  /**
+   * task rsn: a credit or debit note's reason. Only when it has one, so
+   * every other print's model is as before.
+   */
+  returnReason?: string;
   /** Payments. */
   payment: {
     paymentType: string;
@@ -496,6 +502,9 @@ async function storedModel(
           }
         : null,
     returnAgainst: str(doc.returnAgainst),
+    ...(doc.returnAgainst && returnReasonOf(doc)
+      ? { returnReason: returnReasonOf(doc)! }
+      : {}),
     order: isOrder
       ? {
           status: orderStatusOf(doc),

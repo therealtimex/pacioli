@@ -668,6 +668,7 @@ export default language({
     'field.clearanceDate': 'Clearance date',
     'field.writeoff': 'Write-off',
     'field.returnAgainst': 'Return against',
+    'field.returnReason': 'Reason',
     'field.netTotal': 'Net total',
     'field.grandTotal': 'Grand total',
     'field.baseGrandTotal': 'Grand total (company currency)',
@@ -741,6 +742,12 @@ export default language({
       'This request is {status}; only a pending request can be decided.',
 
     'review.documents': 'Documents',
+    'review.caNotOverThreshold.title':
+      'Customer accounting at S$10,000 or less',
+    'review.caNotOverThreshold.fact':
+      'The SRCA-S lines come to S${value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
+    'review.caNotOverThreshold.step':
+      'If there’s no such agreement, ask your accountant before you approve.',
     'review.posts': 'What posts to the ledger',
     'review.verification': 'Verification',
     'review.verificationHint': 'What ties this request to what was signed: hashes, signatures and checks.',
@@ -1137,6 +1144,8 @@ export default language({
     'docType.PurchaseReceipt.return': 'Purchase return',
     'paymentType.Receive': 'Money in',
     'paymentType.Pay': 'Money out',
+    'page.notFound':
+      'This can’t be found: it may have been discarded, or the link is out of date.',
     'docPage.draft': 'A draft: it has posted nothing.',
     'docPage.cancelled':
       'Cancelled: its postings were reversed (struck through below).',
@@ -1466,8 +1475,18 @@ export default language({
     'sgGst.desc.EP': 'Exempt purchases',
     'sgGst.desc.OP': 'Out-of-scope purchases',
     'sgGst.desc.NR': 'Purchases from suppliers not registered for GST',
-    'sgGst.refuse.otherSide.sale': '{code} is a code for purchases. On a sale, use SR, ZR, ES33, ESN33 or OS. Nothing was saved.',
-    'sgGst.refuse.otherSide.purchase': '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP or NR. Nothing was saved.',
+    'sgGst.desc.SRLVG': 'Imported low-value goods to customers not registered for GST (9%)',
+    'sgGst.desc.SRCA-S': 'Goods under customer accounting: the customer accounts for the GST',
+    'sgGst.desc.ME': 'Imports with GST suspended (Major Exporter Scheme or another approved scheme)',
+    'sgGst.desc.TXCA':
+      'Goods bought under customer accounting: you account for the GST and claim it back (9%)',
+    'sgGst.desc.TXRC-TS':
+      'Imported services and low-value goods under reverse charge: you account for the GST and claim it back (9%)',
+    'sgGst.refuse.otherSide.sale': '{code} is a code for purchases. On a sale, use SR, ZR, ES33, ESN33, OS, SRLVG or SRCA-S. Nothing was saved.',
+    'sgGst.refuse.otherSide.purchase':
+      '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
+    'sgGst.refuse.notRegisteredTwoSided':
+      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
     'sgGst.refuse.notRegistered': '{code} charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
@@ -2093,7 +2112,28 @@ export default language({
     'gstF5.state.uncoded.one': '{count} line has no GST code, so the boxes may be incomplete.',
     'gstF5.state.uncoded.other': '{count} lines have no GST code, so the boxes may be incomplete.',
     'gstF5.state.seeLines': 'See the lines',
-    'gstF5.notFromBooksNote': 'Pacioli fills Boxes 1 to 8 and 13 from the books. Boxes 9 to 12 and 14 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
+    'gstF5.state.issues.one': '{count} thing to look at before you file',
+    'gstF5.state.issues.other': '{count} things to look at before you file',
+    'gstF5.state.seeIssues.one': 'See it',
+    'gstF5.state.seeIssues.other': 'See them',
+    'gstF5.invoiceNow.title': 'InvoiceNow',
+    'gstF5.invoiceNow.body':
+      'A company that registered for GST voluntarily on or after 1 April 2026 (a newly incorporated company: on or after 1 November 2025) must send its invoice data to IRAS through InvoiceNow. Pacioli doesn’t send invoice data, so such a company needs an InvoiceNow-Ready Solution beside Pacioli. Other GST-registered businesses join from 1 April 2028 or later, by size.',
+    'gstF5.box17.yesValue': 'Yes · {value}',
+    'gstF5.box17.yes': 'Yes',
+    'gstF5.box17.no': 'No',
+    'gstF5.issue.caNotRegistered':
+      'Coded SRCA-S (customer accounting), but the customer {party} has no GST registration number.',
+    'gstF5.issue.caNotRegisteredWhy':
+      'IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer’s number, or ask your accountant about the code.',
+    'gstF5.issue.caThreshold':
+      'Its customer-accounting lines come to {value} before GST: S$10,000 or less.',
+    'gstF5.issue.caThresholdWhy':
+      'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
+    'gstF5.notFromBooksNote':
+      'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
+    'gstF5.notFromBooksNote14':
+      'Pacioli fills Boxes 1 to 9, 13, 14 and 17 from the books. Boxes 10 to 12, 15, 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
     'gstF5.col.box': 'Box',
     'gstF5.col.toEnter': 'To enter',
     'gstF5.notFromBooks': 'Not from the books',
@@ -2124,7 +2164,10 @@ export default language({
     'gstF5.box.21': 'Total value of goods imported under this scheme',
     'gstF5.box13Caveat': 'Every income account, as the books have it. IRAS asks for the main revenue, without non-operating income such as gains on disposals and grants: your accountant takes those out.',
     'gstF5.tieTitle': 'How boxes 6 and 7 tie to the books',
-    'gstF5.tieIntro': 'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoices’ SR or TX lines.',
+    'gstF5.tieIntro':
+      'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases.',
+    'gstF5.tieIntroTwoSided':
+      '{codes} purchases are in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
     'gstF5.ties': 'Ties to the books',
     'gstF5.differs': 'Differs from the books',
     'gstF5.tie.account': 'Account',
@@ -2164,6 +2207,173 @@ export default language({
     'gstF5.issue.accountMissing': 'The chart has no {account} account, where Box {box} is read from, so Box {box} is 0. If the company posts this GST to another account, ask your accountant for Box {box}.',
     'gstF5.csv.label': 'Label',
     'gstF5.csv.inBooks': 'Amount in the books',
+    // Issue 120, InvoiceNow slice 1 (its screen): the readiness on the F5 page.
+    'gstF5.invoiceNow.status.companyAndDocuments':
+      'Not ready: your company’s details and {n} of {documents} lack data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.company':
+      'Not ready: your company’s details lack data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.documents.one':
+      'Not ready: {count} of {documents} lacks data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.documents.other':
+      'Not ready: {count} of {documents} lack data InvoiceNow needs.',
+    'gstF5.invoiceNow.status.documentsTotal.one': '{count} invoice or purchase',
+    'gstF5.invoiceNow.status.documentsTotal.other':
+      '{count} invoices and purchases',
+    'gstF5.invoiceNow.status.uncoded.one':
+      '{count} invoice or purchase has lines with no GST code, so whether it’s in InvoiceNow’s scope isn’t known yet.',
+    'gstF5.invoiceNow.status.uncoded.other':
+      '{count} invoices or purchases have lines with no GST code, so whether they’re in InvoiceNow’s scope isn’t known yet.',
+    'gstF5.invoiceNow.status.ready.one':
+      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
+    'gstF5.invoiceNow.status.ready.other':
+      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
+    'gstF5.invoiceNow.status.none':
+      'No posted invoices or purchases in this period are in InvoiceNow’s scope.',
+    'gstF5.invoiceNow.status.alsoUncoded.one':
+      '{count} other has lines with no GST code.',
+    'gstF5.invoiceNow.status.alsoUncoded.other':
+      '{count} others have lines with no GST code.',
+    'gstF5.invoiceNow.status.seeMissing': 'See what’s missing',
+    'gstF5.invoiceNow.status.seeDocuments.one': 'See it',
+    'gstF5.invoiceNow.status.seeDocuments.other': 'See them',
+    'gstF5.invoiceNowData.title': 'InvoiceNow data',
+    'gstF5.invoiceNowData.lead':
+      'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS. It can’t record everything InvoiceNow needs yet, such as your customers’ UEN and Peppol IDs.',
+    'gstF5.invoiceNowData.company.title': 'Your company',
+    'gstF5.invoiceNowData.company.addInSettings': 'Add it in Settings',
+    'gstF5.invoiceNowData.company.askAgent': 'Ask your agent to add it.',
+    'gstF5.invoiceNowData.company.ownerAdds': 'The owner adds it.',
+    'gstF5.invoiceNowData.company.ownerAsksAgent':
+      'The owner asks the agent to add it.',
+    'gstF5.invoiceNowData.company.waiting.one':
+      '{count} invoice or purchase waits only on these.',
+    'gstF5.invoiceNowData.company.waiting.other':
+      '{count} invoices and purchases wait only on these.',
+    'gstF5.invoiceNowData.correction.title': 'Need a correction ({count})',
+    'gstF5.invoiceNowData.correction.way':
+      'Posted without it, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayViewer':
+      'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.note':
+      'Ask your accountant how to correct this note.',
+    'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
+    'gstF5.invoiceNowData.customer.way':
+      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.customer.wayViewer':
+      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.customer.wayAlone':
+      'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.customer.wayAloneViewer':
+      'If the customer is a business, the agent can correct each one with a credit note and a new invoice, which the owner approves. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+    'gstF5.invoiceNowData.details.title': 'Need details added ({count})',
+    'gstF5.invoiceNowData.details.way':
+      'Ask your agent to add the missing details. These documents pick them up at once.',
+    'gstF5.invoiceNowData.details.waySupplierGst':
+      'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.',
+    'gstF5.invoiceNowData.details.wayViewer':
+      'The owner asks the agent to add them.',
+    'gstF5.invoiceNowData.details.waySupplierGstViewer':
+      'The owner asks the agent to add each supplier’s GST registration number.',
+    'gstF5.invoiceNowData.showAll': 'Show all {count}',
+    'gstF5.invoiceNowData.showFirst': 'Show the first {count} only',
+    'gstF5.invoiceNowData.notListed.one':
+      '{count} more isn’t listed here. Your agent can list it.',
+    'gstF5.invoiceNowData.notListed.other':
+      '{count} more aren’t listed here. Your agent can list them.',
+    'gstF5.invoiceNowData.notListedViewer.one':
+      '{count} more isn’t listed here. The agent can list it.',
+    'gstF5.invoiceNowData.notListedViewer.other':
+      '{count} more aren’t listed here. The agent can list them.',
+    'gstF5.invoiceNowData.outOfScope':
+      'Not in InvoiceNow’s scope: {count} ({reasons}).',
+    'gstF5.invoiceNowData.reasonCount': '{reason} {count}',
+    'gstF5.invoiceNowData.reason.outOfScopeSupply': 'out-of-scope supply',
+    'gstF5.invoiceNowData.reason.reverseCharge': 'reverse charge',
+    'gstF5.invoiceNowData.reason.exemptPurchase': 'exempt purchase',
+    'gstF5.invoiceNowData.reason.outOfScopePurchase': 'out-of-scope purchase',
+    'gstF5.invoiceNowData.reason.nonRegisteredSupplier':
+      'supplier not registered for GST',
+    'gstF5.invoiceNowData.reason.blockedInputTax': 'blocked input tax',
+    'gstF5.invoiceNowData.reason.importPermit': 'import permit',
+    'gstF5.invoiceNowData.reason.unknown': 'other',
+    'gstF5.invoiceNowData.notChecked': 'Not checked: {parts}.',
+    'gstF5.invoiceNowData.drafts.one': '{count} draft',
+    'gstF5.invoiceNowData.drafts.other': '{count} drafts',
+    'gstF5.invoiceNowData.cancelled.one': '{count} cancelled',
+    'gstF5.invoiceNowData.cancelled.other': '{count} cancelled',
+    'gstF5.invoiceNowData.lack.companyNoUen': 'Your company has no UEN.',
+    'gstF5.invoiceNowData.lack.companyNoAddress':
+      'Your company has no address.',
+    'gstF5.invoiceNowData.lack.companyNoAddressFixed':
+      'Your company had no address when it was posted.',
+    'gstF5.invoiceNowData.lack.companyNoStreet':
+      'Your company’s address has no street line.',
+    'gstF5.invoiceNowData.lack.companyNoStreetFixed':
+      'Your company’s address had no street line when it was posted.',
+    'gstF5.invoiceNowData.lack.companyNoPostalCode':
+      'Your company’s address has no postal code.',
+    'gstF5.invoiceNowData.lack.companyNoPostalCodeFixed':
+      'Your company’s address had no postal code when it was posted.',
+    'gstF5.invoiceNowData.lack.companyNoCountry':
+      'Your company’s address has no country.',
+    'gstF5.invoiceNowData.lack.companyNoCountryFixed':
+      'Your company’s address had no country when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoName.customer': 'It names no customer.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.customer':
+      'The customer has no address.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.customerFixed':
+      'The customer had no address when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.customer':
+      'The customer’s address has no street line.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.customerFixed':
+      'The customer’s address had no street line when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.customer':
+      'The customer’s address has no postal code.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.customerFixed':
+      'The customer’s address had no postal code when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.customer':
+      'The customer’s address has no country.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.customerFixed':
+      'The customer’s address had no country when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoName.supplier': 'It names no supplier.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.supplier':
+      'The supplier has no address.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.supplierFixed':
+      'The supplier had no address when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.supplier':
+      'The supplier’s address has no street line.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.supplierFixed':
+      'The supplier’s address had no street line when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.supplier':
+      'The supplier’s address has no postal code.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.supplierFixed':
+      'The supplier’s address had no postal code when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.supplier':
+      'The supplier’s address has no country.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.supplierFixed':
+      'The supplier’s address had no country when it was posted.',
+    'gstF5.invoiceNowData.lack.supplierNoGstNumber':
+      'The supplier has no GST registration number.',
+    'gstF5.invoiceNowData.lack.noExchangeRate':
+      'It is in another currency with no exchange rate, so its totals in SGD can’t be worked out.',
+    'gstF5.invoiceNowData.lack.lineNoGstCode.one':
+      'Line {lines} has no GST code.',
+    'gstF5.invoiceNowData.lack.lineNoGstCode.other':
+      'Lines {lines} have no GST code.',
+    'gstF5.invoiceNowData.lack.lineNotSgGstCode.one':
+      'Line {lines} has a tax template that isn’t an IRAS GST code.',
+    'gstF5.invoiceNowData.lack.lineNotSgGstCode.other':
+      'Lines {lines} have a tax template that isn’t an IRAS GST code.',
+    'gstF5.invoiceNowData.lack.lineNoItemName.one':
+      'Line {lines} has no item name.',
+    'gstF5.invoiceNowData.lack.lineNoItemName.other':
+      'Lines {lines} have no item name.',
+    'gstF5.invoiceNowData.lack.lineNegative.one':
+      'Line {lines} has a negative price or quantity, which an invoice can’t carry.',
+    'gstF5.invoiceNowData.lack.lineNegative.other':
+      'Lines {lines} have a negative price or quantity, which an invoice can’t carry.',
+    'gstF5.invoiceNowData.lack.unknown':
+      'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
     'orgType.tt99': 'Enterprise on Circular 99/2025',
     'orgType.brings.tt99': 'Circular 99/2025 brings its own chart of accounts and its statements: B01-DN, B02-DN and B03-DN. Moving from Circular 200/2014? Ask your agent to prepare the opening entry from your last TT200 trial balance: it drafts it for you to look over and approve, and nothing posts until you do.',
@@ -2729,6 +2939,21 @@ export default language({
     'citReturn.interest.noAccountInterestIncomeAccounts': 'The chart has no 515 account, so nothing is taken off the interest expense.',
     'citReturn.priorYearHelp': 'A finalisation shortfall for an earlier year, set aside on 3334 in Q1: it is left out of [G2]. Leave empty if there is none.',
     'citReturn.show': 'Show the return',
+    'citReturn.saveAndShow': 'Save and show the return',
+    'citReturn.choices.tagSaved': 'Saved',
+    'citReturn.choices.tagLink': 'From the link (not saved)',
+    'citReturn.choices.tagEdited': 'Changed, not saved yet',
+    'citReturn.choices.fromLink': 'This view uses choices from the link: {list}. The saved choices haven’t changed.',
+    'citReturn.choices.useSaved': 'Use the saved choices',
+    'citReturn.choices.notOwner': 'Only the owner saves these choices. Your changes apply to this view only.',
+    'citReturn.choices.saveFailed': 'Your choices weren’t saved: {why} The return below uses them for this view only.',
+    'citReturn.choices.saved': 'Saved. The return, its print and its CSV use these choices until you change them.',
+    'citReturn.choices.reason': 'Saved on the CIT return page',
+    'citReturn.choices.name.nonDeductibleAccounts': 'the non-deductible accounts',
+    'citReturn.choices.name.interestAccounts': 'the loan-interest accounts',
+    'citReturn.choices.name.interestIncomeAccounts': 'the interest-income accounts',
+    'citReturn.choices.name.rate': 'the rate',
+    'citReturn.choices.name.priorYearInQ1': 'the earlier year’s tax in Q1',
     'citReturn.problem.rate': 'A percent above 0 and at most 50, such as 15 or 17.',
     'citReturn.problem.accounts': 'An account number has no comma.',
     'citReturn.problem.accountMissing': '{code} isn’t in this company’s chart.',
@@ -3284,7 +3509,7 @@ export default language({
     'quotes.orderedMore.one': 'and {count} more',
     'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
-    'quotes.back': '← All quotes',
+    'quotes.back': 'All quotes',
     'quotes.heading': 'Quote',
     'quotes.neverPosts':
       'A quote never posts: it has no approval and no ledger entries. An invoice made from it is approved and posted like any invoice.',
@@ -3625,6 +3850,9 @@ export default language({
       'The company’s address. This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
     'print.sgLacks.partyAddressFixedCredit':
       'The customer’s address ({party}). This credit note was posted without it and keeps the addresses it was posted with. The agent can add the address for later documents; ask your accountant how to correct this one.',
+    // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
+    'print.sgLacks.partyGstNumber':
+      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.',
     'print.sgLacks.uncodedPosted.one':
       'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
     'print.sgLacks.uncodedPosted.other':
@@ -3634,12 +3862,22 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'A GST code on lines {lines}: give each one before the invoice is posted.',
     'print.sgLacks.reason':
-      'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+      'The reason for the credit. This credit note was saved before Pacioli asked for one, so state it on the credit note before you send it.',
     'print.sgLacks.gstBeforeDiscount':
       'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST on the discounted price. The invoice this credits was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'Print tax invoice (PDF)',
+    'print.sgSimplified': 'Print simplified tax invoice',
+    'print.sgLacks.leadSimplified':
+      'Before you hand it over, this simplified tax invoice lacks what IRAS asks one to show:',
+    'print.sgLacks.simplifiedWayOut':
+      'A simplified tax invoice doesn’t need the customer’s address: Print simplified tax invoice prints one now.',
     'unit.lineStock': '{quantity} at {rate} in the stock unit',
     'forms.tie.title':
       'This form does not tie: check the figures before you file it.',
@@ -3678,6 +3916,8 @@ export default language({
       'The file received does not match its hash, so it is not shown.',
     'sources.attached': 'Attached: {note}',
     'sources.attachedAt': 'Attached {at}: {note}',
+    'sources.attachedBy': 'Attached by {who}: {reason}',
+    'sources.attachedAtBy': 'Attached {at} by {who}: {reason}',
     'sources.removed': 'Files removed: {count}',
     'sources.size.b': 'bytes',
     'sources.size.kb': 'KB',
@@ -4396,6 +4636,28 @@ export default language({
     'till.receipt.sessionOnly': 'session {session}',
     'till.receipt.coupon': 'Coupon {code}',
     'till.close.warnings': 'Check before closing:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% on {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Exempt {code}',
+    'till.receipt.markOutOfScope': 'Out of scope {code}',
+    'till.receipt.markCustomerAccounting': 'Customer accounting {code}',
+    'till.receipt.markNone': 'no GST code',
+    'till.close.sgUncoded.title':
+      'Sold this session with no GST code (number of sales):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
+    'till.close.sgCustomerAccounting.title':
+      'Sold this session under customer accounting, SRCA-S (number of sales):',
+    'till.close.sgCustomerAccounting.wayOut':
+      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',
@@ -4605,11 +4867,11 @@ export default language({
     'disabled.item': '{document} posts to {accounts}, now disabled.',
     'disabled.titlePending': 'It can’t be approved: an account is disabled',
     'disabled.whatSingle':
-      'Nothing approved has changed, so the approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the approval then lapses.',
+      'Nothing approved has changed, so the approval still holds. Ask the agent to enable the account again, then post. Or ask it to discard the draft: the approval then lapses.',
     'disabled.whatBatch':
-      'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
+      'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again, then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
     'disabled.whatPending':
-      'Approving is refused while the account is disabled. Ask the agent to enable it again (set_account_disabled), or to change the draft.',
+      'Approving is refused while the account is disabled. Ask the agent to enable it again, or to change the draft.',
     'block.postsToDisabled': 'a document posts to a disabled account',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'GST register',
@@ -4783,7 +5045,7 @@ export default language({
     'orders.returned.split.sales': '{delivery} goods back, {billing} credited',
     'orders.returned.split.purchase':
       '{delivery} goods sent back, {billing} debited',
-    'orders.back': '← Orders',
+    'orders.back': 'All orders',
     'orders.neverPosts':
       'An order never posts. What it makes (invoices, shipments, receipts) comes to you for approval like any other document.',
     'orders.ended.closed':
@@ -5530,8 +5792,10 @@ export default language({
     'inbox.posted': 'Posted {posted} of {documents}',
     'inbox.agentNote': 'Agent:',
     'inbox.tillSession': 'Till closing',
-    'inbox.shown': 'Showing {shown} of {total}',
-    'inbox.showMore': 'Show more',
+    'inbox.pager.waiting.one': '{count} request waiting',
+    'inbox.pager.waiting.other': '{count} requests waiting',
+    'inbox.pager.decided.one': '{count} request decided',
+    'inbox.pager.decided.other': '{count} requests decided',
     'inbox.n.SalesInvoice.one': '{count} sales invoice',
     'inbox.n.SalesInvoice.other': '{count} sales invoices',
     'inbox.n.SalesInvoice.return.one': '{count} credit note',
@@ -5834,6 +6098,8 @@ export default language({
     'settings.association.confirmKind': 'Each unit’s tick for “{old}” will then mean “{new}”. Review the units after the change.',
     'settings.association.save': 'Save the kind',
     'settings.association.done': 'The kind of association is now {label}.',
+    'settings.association.refusedNotAssociation':
+      'This company isn’t set up as a homeowners’ or condo association, so it has no kind of association. Its type is in Settings, Organization type.',
     'pl.class.withoutDonorRestrictions': 'Without donor restrictions',
     'pl.class.withDonorRestrictions': 'With donor restrictions',
     'pl.groupedNote.netAssetClass':

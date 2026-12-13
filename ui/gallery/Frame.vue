@@ -60,10 +60,16 @@ onMounted(async () => {
   // drawn on <body>). Left alone when the component already put it there
   // (a dialog focuses itself on opening).
   if (one?.focus) {
-    const el =
+    const sel = one.focus;
+    const find = () =>
       document.querySelector<HTMLElement>(
-        `section[data-g-state="${one.id}"] ${one.focus}`
-      ) ?? document.querySelector<HTMLElement>(one.focus);
+        `section[data-g-state="${one.id}"] ${sel}`
+      ) ?? document.querySelector<HTMLElement>(sel);
+    // G3 S10c: a component answered from sample data (sampleApi) draws its
+    // controls a turn or two after its first; wait for it, up to a second.
+    for (let i = 0; i < 20 && !find(); i++)
+      await new Promise((r) => setTimeout(r, 50));
+    const el = find();
     if (el && document.activeElement !== el)
       (el as HTMLElement & { focus(o?: object): void }).focus({
         focusVisible: true,

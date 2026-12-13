@@ -131,6 +131,7 @@ test('the tools: a sale to a customer abroad and its credit note post; a cancell
   await post(SI, N.sale);
 
   const note = await write('create_draft_credit_note', {
+    returnReason: 'Goods returned (test)',
     invoiceType: SI,
     invoice: N.sale,
     date: '2026-06-12',

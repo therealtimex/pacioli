@@ -323,6 +323,11 @@ async function mountInbox(route: string, api: object, lang: Lang = 'en') {
 type Page = Awaited<ReturnType<typeof mountInbox>>;
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+/** Task ga1: the list's failure, drawn by StateBlock (its error state). */
+const failedBlock = (m: Page) =>
+  allNodes(m.root).filter(
+    (n) => n.props['data-state'] === 'error' && n.props.class === 'ui-state'
+  );
 const rowIds = (m: Page) =>
   m.byTest('row').map((n) => String(n.props['data-id']));
 const rowOf = (m: Page, id: string) =>
@@ -355,10 +360,10 @@ test('task 70: Waiting for you opens first, oldest first; a row says what, how m
       {
         waiting: true,
         order: 'asc',
-        limit: 100,
+        limit: 25,
         offset: 0,
       },
-      'it asks the server for what waits, oldest first, 100 rows'
+      'it asks the server for what waits, oldest first, 25 rows (ga1: a page)'
     );
     t.deepEqual(
       rowIds(m),
@@ -479,7 +484,7 @@ test('task 70: old addresses open the right tab; Decided is newest first with it
       await until(() => asked.length > 0 && !m.byTest('loading').length);
       t.deepEqual(
         [activeTab(m), asked.find((q) => q.limit !== 1)],
-        [[tab], { ...query, limit: 100, offset: 0 }],
+        [[tab], { ...query, limit: 25, offset: 0 }],
         `${route}: the ${tab} tab, asked as ${JSON.stringify(query)}`
       );
     } finally {
@@ -602,7 +607,7 @@ test('task 70 v2 (Product/UX S2, S3 1): who decided in each language; the Decide
   }
 });
 
-test('task 70: loading, the error and Try again, each tab’s empty words, Show more by 100', async (t) => {
+test('task 70: loading, the error and Try again, each tab’s empty words; ga1: 25 a page, the page in the address, past the end shows the last page', async (t) => {
   // Loading: skeleton rows, no stale rows.
   let release!: () => void;
   const held = new Promise<void>((r) => (release = r));
@@ -676,10 +681,11 @@ test('task 70: loading, the error and Try again, each tab’s empty words, Show 
   };
   const err = await mountInbox('/approvals', flaky.api);
   try {
-    await until(() => err.byTest('load-error').length > 0);
-    const shown = flat(err.one('load-error'));
+    // Task ga1: the failure is StateBlock's, with its Try again.
+    await until(() => failedBlock(err).length > 0);
+    const shown = flat(failedBlock(err)[0]);
     fail = false;
-    await err.click('retry');
+    await err.click('state-retry');
     await until(() => rowIds(err).length > 0);
     t.deepEqual(
       [
@@ -687,7 +693,7 @@ test('task 70: loading, the error and Try again, each tab’s empty words, Show 
           'Couldn’t load the approvals. Nothing was decided or posted.'
         ),
         rowIds(err).length,
-        err.byTest('load-error').length,
+        failedBlock(err).length,
       ],
       [true, 3, 0],
       'the error says nothing was decided or posted; Try again loads the rows'
@@ -696,7 +702,7 @@ test('task 70: loading, the error and Try again, each tab’s empty words, Show 
     err.unmount();
   }
 
-  // Show more: 150 decided, 100 at a time.
+  // Task ga1 (lead Q1, Product/UX ga1 4): 150 decided, 25 a page.
   const many = Array.from({ length: 150 }, (_, i) =>
     single({
       id: `APR-${String(2000 - i).padStart(4, '0')}`,
@@ -712,19 +718,32 @@ test('task 70: loading, the error and Try again, each tab’s empty words, Show 
   const pg = await mountInbox('/approvals?status=decided', paged.api);
   try {
     await until(() => rowIds(pg).length > 0);
-    const first = [rowIds(pg).length, pg.text('shown')];
-    await pg.click('show-more');
-    await until(() => rowIds(pg).length > 100);
+    const first = [rowIds(pg).length, rowIds(pg)[0], pg.text('pager-count')];
+    await pg.push('/approvals?status=decided&page=2');
+    await until(() => rowIds(pg)[0] === 'APR-1975');
+    const second = [rowIds(pg).length, pg.text('pager-count')];
+    // An old link past the end (6 pages): the last page, in the address.
+    await pg.push('/approvals?status=decided&page=9');
+    await until(() => rowIds(pg)[0] === 'APR-1875');
     t.deepEqual(
       [
         ...first,
+        ...second,
+        pg.route().query.page,
         rowIds(pg).length,
-        new Set(rowIds(pg)).size,
-        pg.one('show-more'),
-        paged.asked.filter((q) => q.limit === 100).map((q) => q.offset),
+        paged.asked.filter((q) => q.limit === 25).map((q) => q.offset),
       ],
-      [100, 'Showing 100 of 150', 150, 150, null, [0, 100]],
-      'Show more asks for the next 100 (offset 100) and adds them; gone at the end'
+      [
+        25,
+        'APR-2000',
+        '150 requests decided · Showing 1–25',
+        25,
+        '150 requests decided · Showing 26–50',
+        '6',
+        25,
+        [0, 25, 200, 125],
+      ],
+      'pages of 25 by ?page= (offset 25 for page 2); the count says the whole; a page past the end goes to the last page with rows'
     );
   } finally {
     pg.unmount();
@@ -1024,8 +1043,8 @@ test('task 70 v2 (S3 4, S4s): a till closing with no sales, waiting badges, a ch
   };
   const e = await mountInbox('/approvals', down.api);
   try {
-    await until(() => e.byTest('load-error').length > 0);
-    const words = flat(e.one('load-error'));
+    await until(() => failedBlock(e).length > 0);
+    const words = flat(failedBlock(e)[0]);
     t.ok(
       words.includes('The server is busy.') && !words.includes('UNAVAILABLE'),
       'S4: the error’s words without its code'
@@ -1050,51 +1069,33 @@ test('task 70 v2 (S3 4, S4s): a till closing with no sales, waiting badges, a ch
   );
 });
 
-test('task 70 v2 (verifier v1 notes 2 and 4): Show more adds no row twice; the empty Waiting link keeps the action', async (t) => {
-  const many = Array.from({ length: 101 }, (_, i) =>
+test('task 70 v2 (verifier v1 note 4): the empty Waiting link keeps the action; ga1: a new filter or tab starts at page 1, Refresh keeps the page', async (t) => {
+  const many = Array.from({ length: 60 }, (_, i) =>
     single({
       id: `APR-${String(500 - i).padStart(4, '0')}`,
       name: `SINV-${2000 + i}`,
       status: 'rejected',
       effectiveStatus: 'rejected',
-      requestedAt: `2026-05-01T02:${String(59 - (i % 60)).padStart(
-        2,
-        '0'
-      )}:00.000Z`,
+      requestedAt: '2026-05-01T02:00:00.000Z',
       snapshot: { name: `SINV-${2000 + i}`, date: '2026-05-01' },
       overview: overview({ kind: 'invoice' }),
     })
   );
-  const { api } = fakeApi({
-    inbox: async (q) => {
-      const offset = Number(q.offset ?? 0);
-      // A request decided meanwhile shifted the list: the second page
-      // starts one row early.
-      const requests =
-        q.limit === 1
-          ? []
-          : offset === 0
-          ? many.slice(0, 100)
-          : many.slice(99, 101);
-      return {
-        count: requests.length,
-        total: 101,
-        waitingCount: 0,
-        offset,
-        limit: q.limit,
-        requests,
-      };
-    },
-  });
-  const m = await mountInbox('/approvals?status=decided', api);
+  const paged = fakeApi({ decided: many });
+  const m = await mountInbox('/approvals?status=decided&page=2', paged.api);
   try {
-    await until(() => rowIds(m).length === 100);
-    await m.click('show-more');
-    await until(() => rowIds(m).length > 100);
+    await until(() => rowIds(m)[0] === 'APR-0475');
+    await m.click('refresh');
+    await until(() => rowIds(m).length === 25);
+    const refreshed = [m.route().query.page, rowIds(m)[0]];
+    const h = m.one('action-filter')?.props.onChange;
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') f({ target: { value: 'cancel' } });
+    await until(() => m.route().query.action === 'cancel');
     t.deepEqual(
-      [rowIds(m).length, new Set(rowIds(m)).size],
-      [101, 101],
-      'the second page’s repeated row is shown once'
+      [...refreshed, m.route().query.page ?? null],
+      ['2', 'APR-0475', null],
+      'Refresh keeps page 2; a new action filter drops the page (page 1)'
     );
   } finally {
     m.unmount();
@@ -1116,7 +1117,7 @@ test('task 70 v2 (verifier v1 notes 2 and 4): Show more adds no row twice; the e
   }
 });
 
-test('task 70 v3 (Product/UX on v2: S3 1, S3 2, S4s): Back after Show more, the New panel on a tap outside, the words', async (t) => {
+test('task 70 v3 (Product/UX on v2: S3 1, S3 2, S4s): Back to the same page (ga1: in the address) and the place, the New panel on a tap outside, the words', async (t) => {
   const g = globalThis as Any;
   const savedWindow = g.window;
   const savedDocument = g.document;
@@ -1142,11 +1143,9 @@ test('task 70 v3 (Product/UX on v2: S3 1, S3 2, S4s): Back after Show more, the 
   );
   try {
     const first = fakeApi({ decided: many });
-    const m = await mountInbox('/approvals?status=decided', first.api);
+    const m = await mountInbox('/approvals?status=decided&page=3', first.api);
     try {
-      await until(() => rowIds(m).length === 100);
-      await m.click('show-more');
-      await until(() => rowIds(m).length === 130);
+      await until(() => rowIds(m).length === 25);
       // The request opens: the route is the request's before the list goes.
       await m.push('/a/APR-0850');
     } finally {
@@ -1154,34 +1153,31 @@ test('task 70 v3 (Product/UX on v2: S3 1, S3 2, S4s): Back after Show more, the 
     }
     g.window.history.state = { forward: '/a/APR-0850' };
     const back = fakeApi({ decided: many });
-    const b = await mountInbox('/approvals?status=decided', back.api);
+    const b = await mountInbox('/approvals?status=decided&page=3', back.api);
     try {
-      await until(() => rowIds(b).length === 130);
+      await until(() => rowIds(b).length === 25);
       t.deepEqual(
+        [back.asked.find((q) => q.limit !== 1), rowIds(b)[0], scrolled.at(-1)],
         [
-          back.asked.find((q) => q.limit !== 1),
-          rowIds(b).length,
-          scrolled.at(-1),
-        ],
-        [
-          { waiting: false, order: 'desc', limit: 130, offset: 0 },
-          130,
+          { waiting: false, order: 'desc', limit: 25, offset: 50 },
+          'APR-0850',
           [0, 1234],
         ],
-        'S3 1: Back to the list after Show more asks for the rows shown (130) and goes back to the place'
+        'S3 1 (ga1): Back to the list asks for the same page (3, offset 50) and goes back to the place'
       );
     } finally {
       b.unmount();
     }
     g.window.history.state = {};
+    scrolled.length = 0;
     const fresh = fakeApi({ decided: many });
     const f = await mountInbox('/approvals?status=decided', fresh.api);
     try {
-      await until(() => rowIds(f).length === 100);
-      t.equal(
-        fresh.asked.find((q) => q.limit !== 1)?.limit,
-        100,
-        'a visit that isn’t Back starts at the first 100'
+      await until(() => rowIds(f).length === 25);
+      t.deepEqual(
+        [fresh.asked.find((q) => q.limit !== 1)?.offset, scrolled],
+        [0, []],
+        'a visit that isn’t Back starts at page 1, at the top'
       );
     } finally {
       f.unmount();

@@ -21,7 +21,10 @@
  * 8. a posted credit note's fixed address: its own words (the accountant
  *    corrects it), not the invoice's;
  * 9. a credit note's GST worked out before the discount: the invoice it
- *    credits was saved before the check (the credit note wasn't).
+ *    credits was saved before the check (the credit note wasn't);
+ * 10. (SG9a part 2) an SRCA-S invoice's customer with no GST registration
+ *    number: its item after the customer's address, in en, vi and pl; an
+ *    answer without the code (an invoice with no SRCA-S line) has none.
  * The expected words are written out here, from the brief's table, not read
  * from the locale files: a changed word fails this spec.
  */
@@ -129,6 +132,8 @@ const TEXT: Record<SgTaxInvoiceLackCode, string> = {
     'The company has no address, which a Singapore tax invoice must show. Add it with set_company_contact, then print again.',
   SG_TAX_INVOICE_NO_PARTY_ADDRESS:
     'The customer has no address, which a Singapore tax invoice must show. Add it with set_party_contact, then print again.',
+  SG_TAX_INVOICE_NO_PARTY_GST_NUMBER:
+    "The customer's GST registration number. IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. Add it with set_party_gst_registration_number, then print again.",
   SG_TAX_INVOICE_UNCODED_LINES:
     'Some lines have no GST code, so their GST prints as a dash. Correct them with a credit note and a new invoice.',
   SG_CREDIT_NOTE_NO_REASON:
@@ -186,7 +191,7 @@ const EN = {
     'A GST code on lines 2 and 3, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
   draftTwo: 'A GST code on line 2: give it one before the invoice is posted.',
   reason:
-    'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+    'The reason for the credit. This credit note was saved before Pacioli asked for one, so state it on the credit note before you send it.',
   discount:
     'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
 };
@@ -207,7 +212,7 @@ const VI = {
     'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
   party: `Địa chỉ của khách hàng (${PARTY}). Agent có thể thêm địa chỉ này; sau đó hãy in lại.`,
   reason:
-    'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+    'Lý do điều chỉnh giảm. Hóa đơn điều chỉnh giảm này được lưu trước khi Pacioli yêu cầu lý do, nên hãy ghi rõ lý do trên hóa đơn trước khi gửi.',
   partyFixed: `Địa chỉ của khách hàng (${PARTY}). Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.`,
   postedTwoThree:
     'Mã GST ở dòng 2 và 3, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
@@ -227,7 +232,7 @@ const PL = {
   companyFixed:
     'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
   reason:
-    'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+    'Przyczyny korekty. Ta faktura korygująca została zapisana, zanim Pacioli zaczął o nią pytać, więc podaj ją na fakturze przed wysłaniem.',
   partyFixed: `Adresu klienta (${PARTY}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.`,
   postedTwoThree:
     'Kodu GST w wierszach 2 i 3, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
@@ -706,6 +711,66 @@ test('issue 120 SG6 9: a credit note’s GST worked out before the discount: the
     } finally {
       page.unmount();
     }
+  }
+  t.end();
+});
+
+test('issue 120 SG9a part 2 10: the customer’s GST registration number, after the customer’s address, in en, vi and pl; not without an SRCA-S line', async (t) => {
+  const GST_WORDS: Record<'en' | 'vi' | 'pl', [string, string, string]> = {
+    en: [
+      EN.lead,
+      EN.party,
+      `The customer’s GST registration number (${PARTY}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.`,
+    ],
+    vi: [
+      VI.lead,
+      VI.party,
+      `Mã số đăng ký GST của khách hàng (${PARTY}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại.`,
+    ],
+    pl: [
+      PL.lead,
+      PL.party,
+      `Numeru rejestracyjnego GST klienta (${PARTY}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie.`,
+    ],
+  };
+  // As print_document answers an SRCA-S invoice to a customer with neither
+  // an address nor a GST number (agent-tools' SG9a (c) test).
+  const caLacks = [
+    lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY }),
+    lack('SG_TAX_INVOICE_NO_PARTY_GST_NUMBER', { party: PARTY }),
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    signedIn('owner', lang);
+    answer = () => printed('SINV-SG-0010', caLacks);
+    const page = await invoicePage('SINV-SG-0010');
+    try {
+      await page.click('print-send');
+      const [lead, party, gst] = GST_WORDS[lang];
+      t.deepEqual(
+        [listOf(page)?.lead, listOf(page)?.items, englishShown(page)],
+        [lead, [party, gst], []],
+        `${lang}: the customer’s address, then its GST registration number, by name; no English`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  // An SR invoice to the same customer: print_document lists the address only.
+  signedIn('owner', 'en');
+  answer = () =>
+    printed('SINV-SG-0011', [
+      lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY }),
+    ]);
+  const page = await invoicePage('SINV-SG-0011');
+  try {
+    await page.click('print-send');
+    t.deepEqual(
+      listOf(page)?.items,
+      [EN.party],
+      'no SRCA-S line: the address only, no GST number item'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });

@@ -89,89 +89,99 @@ const compare = computed(() =>
       }}</span>
     </p>
 
-    <div class="overflow-x-auto">
-      <table
-        class="tbl tbl-cards tbl-cards-wide"
-        role="table"
-        data-test="confirm-lines"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('doc.col.item') }}</th>
-            <th role="columnheader" class="num">
-              {{ t('doc.col.quantity') }}
-            </th>
-            <th role="columnheader">{{ t('confirm.col.unit') }}</th>
-            <th role="columnheader" class="num">{{ t('doc.col.rate') }}</th>
-            <th role="columnheader">{{ t('doc.col.tax') }}</th>
-            <th role="columnheader" class="num">{{ t('doc.col.amount') }}</th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            v-for="(r, i) in items"
-            :key="i"
-            role="row"
-            data-test="confirm-line"
-          >
-            <td role="cell" class="break-words">
-              <span class="font-medium">{{ str(r.item) }}</span>
-              <span
-                v-if="r.description"
-                class="block text-sm text-text-muted item-description"
-                >{{ str(r.description) }}</span
-              >
-              <LineDimensions :row="r" />
-            </td>
-            <td role="cell" class="num" :data-label="t('doc.col.quantity')">
-              {{ num(qty(r)) }}
-            </td>
-            <td role="cell" :data-label="t('confirm.col.unit')">
-              {{ unit(r) || '—' }}
-            </td>
-            <td role="cell" class="num" :data-label="t('doc.col.rate')">
-              {{ amt(r.rate, currency) }}
-            </td>
-            <td
-              role="cell"
-              :class="{ 'cell-none': !r.tax }"
-              :data-label="t('doc.col.tax')"
+    <!-- G3 S10d: the totals share the table's box, so from 640 px their
+         figures end where the Amount column's do. -->
+    <div class="box-hug space-y-3" data-test="confirm-figures">
+      <div class="overflow-x-auto">
+        <table
+          class="tbl tbl-cards tbl-cards-wide"
+          role="table"
+          data-test="confirm-lines"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.item') }}</th>
+              <th role="columnheader" class="num">
+                {{ t('doc.col.quantity') }}
+              </th>
+              <th role="columnheader">{{ t('confirm.col.unit') }}</th>
+              <th role="columnheader" class="num">{{ t('doc.col.rate') }}</th>
+              <th role="columnheader">{{ t('doc.col.tax') }}</th>
+              <th role="columnheader" class="num">{{ t('doc.col.amount') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="(r, i) in items"
+              :key="i"
+              role="row"
+              data-test="confirm-line"
             >
-              {{ str(r.tax) }}
-            </td>
-            <td role="cell" class="num" :data-label="t('doc.col.amount')">
-              {{ amt(r.amount, currency) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+              <td role="cell" class="wrap-anywhere">
+                <span class="font-medium">{{ str(r.item) }}</span>
+                <span
+                  v-if="r.description"
+                  class="block text-sm text-text-muted item-description"
+                  >{{ str(r.description) }}</span
+                >
+                <LineDimensions :row="r" />
+              </td>
+              <td role="cell" class="num" :data-label="t('doc.col.quantity')">
+                {{ num(qty(r)) }}
+              </td>
+              <td role="cell" :data-label="t('confirm.col.unit')">
+                {{ unit(r) || '—' }}
+              </td>
+              <td role="cell" class="num" :data-label="t('doc.col.rate')">
+                {{ amt(r.rate, currency) }}
+              </td>
+              <td
+                role="cell"
+                :class="{ 'cell-none': !r.tax }"
+                :data-label="t('doc.col.tax')"
+              >
+                {{ str(r.tax) }}
+              </td>
+              <td role="cell" class="num" :data-label="t('doc.col.amount')">
+                {{ amt(r.amount, currency) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-    <dl class="ml-auto max-w-sm space-y-1 text-sm" data-test="confirm-totals">
-      <div class="flex justify-between gap-4">
-        <dt class="text-text-muted">{{ t('field.netTotal') }}</dt>
-        <dd class="tnum">{{ amt(c.netTotal, currency) }}</dd>
-      </div>
-      <div
-        v-for="(x, i) in taxes"
-        :key="i"
-        class="flex justify-between gap-4"
-        data-test="confirm-tax"
+      <dl
+        class="ml-auto max-w-sm space-y-1 px-2 text-sm"
+        data-test="confirm-totals"
       >
-        <dt class="text-text-muted">
-          {{
-            t('confirm.taxRow', { account: str(x.account), rate: str(x.rate) })
-          }}
-        </dt>
-        <dd class="tnum">{{ amt(x.amount, currency) }}</dd>
-      </div>
-      <div class="flex justify-between gap-4 font-semibold">
-        <dt>{{ t('confirm.total', { currency: currency ?? '' }) }}</dt>
-        <dd class="tnum" data-test="confirm-total">
-          {{ amt(c.grandTotal, currency) }}
-        </dd>
-      </div>
-    </dl>
+        <div class="flex justify-between gap-4">
+          <dt class="text-text-muted">{{ t('field.netTotal') }}</dt>
+          <dd class="tnum">{{ amt(c.netTotal, currency) }}</dd>
+        </div>
+        <div
+          v-for="(x, i) in taxes"
+          :key="i"
+          class="flex justify-between gap-4"
+          data-test="confirm-tax"
+        >
+          <dt class="text-text-muted">
+            {{
+              t('confirm.taxRow', {
+                account: str(x.account),
+                rate: str(x.rate),
+              })
+            }}
+          </dt>
+          <dd class="tnum">{{ amt(x.amount, currency) }}</dd>
+        </div>
+        <div class="flex justify-between gap-4 font-semibold">
+          <dt>{{ t('confirm.total', { currency: currency ?? '' }) }}</dt>
+          <dd class="tnum" data-test="confirm-total">
+            {{ amt(c.grandTotal, currency) }}
+          </dd>
+        </div>
+      </dl>
+    </div>
 
     <p v-if="compare" class="font-medium" data-test="confirm-company">
       {{

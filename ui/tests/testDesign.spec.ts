@@ -20,6 +20,7 @@ import path from 'path';
 import { parse as parseTemplate } from '@vue/compiler-dom';
 import test from 'tape';
 import { applyTheme, storedTheme, THEME_KEY } from '../src/lib/theme';
+import { mountSfc } from './sfc';
 
 const ui = path.resolve(__dirname, '..');
 const src = path.join(ui, 'src');
@@ -592,65 +593,12 @@ const STATE_KINDS = [
  * Gallery), and one that gets its entry leaves this list in that change.
  */
 const PENDING: Record<string, string> = {
-  'DecidePanel.vue': 'A2–A3 (review and decide)',
-  'DeciderLabel.vue': 'A2–A3 (review and decide)',
-  'DecisionRecord.vue': 'A2–A3 (review and decide)',
-  'LapsedNote.vue': 'A2–A3 (review and decide)',
-  'OwnDraftActions.vue': 'A2–A3 (review and decide)',
-  'PostsToDisabled.vue': 'A2–A3 (review and decide)',
-  'SignedPosting.vue': 'A2–A3 (review and decide)',
-  'TokenWhere.vue': 'A2–A3 (review and decide)',
-  'OrderConfirmCard.vue': 'A4 (payment, cancel, order)',
-  'DocumentLine.vue': 'D1 (#69 document)',
-  'SettlesList.vue': 'D1 (#69 document)',
-  'StockLinksCard.vue': 'D1 (#69 document)',
-  'LineDimensions.vue': 'D1 (#69 document)',
-  'LineDimensionPicker.vue': 'D1 (#69 document)',
-  'PrintButton.vue': 'D1 (#69 document)',
-  'PdfPrint.vue': 'D1 (#69 document)',
-  'PdfFrame.vue': 'D1 (#69 document)',
-  'SourceFileCard.vue': 'D1 (#69 document)',
-  'SourceFiles.vue': 'D1 (#69 document)',
-  'SourceViewer.vue': 'D1 (#69 document)',
-  'ImportSourceNote.vue': 'D1 (#69 document)',
-  // #72 R1: its error words come from lib/useApi, which brings the API
-  // client into the gallery's build (check.cjs); due once that moves.
-  'CsvButton.vue': 'statements follow-up (errors through useApi)',
-  'HomeCharts.vue': 'R2 (#72 statements)',
-  'FormTieAlert.vue': 'R2 (#72 statements)',
-  'Gstr1Tables.vue': 'R2 (#72 statements)',
-  'BankAccounts.vue': 'S1',
-  // #77 G2: their errors come through lib/useApi (the API client), as
-  // CsvButton's do.
-  'till/ReceiptPrint.vue': 'T1 (#73 till; errors through useApi)',
-  'till/ReturnForm.vue': 'T1 (#73 till; errors through useApi)',
-  // #112 (task 112 v2): the household's tax status form saves through
-  // lib/useApi, as the till's forms do; due with task 112b.
-  'HouseholdTaxStatusForm.vue': '#112 task 112b (saves through useApi)',
-  // #116 (tools r144b): the micro tax group form, the same way.
-  'MicroTaxGroupForm.vue': '#116 tools r144b (saves through useApi)',
-  // issue 101 part 4a (ui r156): the S corporation card, the same way.
-  'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
-  // issue 100 P5 (ui r162): the partnership's partners card, the same way.
-  'PartnersCard.vue': 'issue 100 ui r162 (saves through useApi)',
-  // issue 74 (ui r157): the card clearing switch, the same way.
-  'CardClearingCard.vue': 'issue 74 ui r157 (saves through useApi)',
-  // issue 114 (ui r158): the e-invoice template and series, the same way.
-  'EInvoiceSettingsCard.vue': 'issue 114 ui r158 (saves through useApi)',
-  // issue 105 piece 105-7 (task f105): the foundation's owner forms, the same way.
-  'FoundationValuesForm.vue': 'issue 105 task f105 (saves through useApi)',
-  'FoundationFiguresCard.vue': 'issue 105 task f105 (saves through useApi)',
-  // issue 104 P6 (ui r186): the association's kind, the same way.
-  'AssociationCard.vue': 'issue 104 ui r186 (saves through useApi)',
-  // task u104 (issue 104 P6): the late-fee rule in that card, the same way.
-  'LateFeeRule.vue': 'issue 104 task u104 (saves through useApi)',
-  // #120 SG5: Singapore's UEN and GST registration number, the same way.
-  'SgIdentifiersCard.vue': '#120 SG5 (saves through useApi)',
-  // task k113 (verifier v1 S2-2): a cooperative's charter and members
-  // save through useApi, which brings the API client into the gallery.
-  'CoopCharterCard.vue': 'issue 113 task k113 (saves through useApi)',
-  'CoopMemberForm.vue': 'issue 113 task k113 (saves through useApi)',
-  'CoopMembersRegister.vue': 'issue 113 task k113 (saves through useApi)',
+  'PdfPrint.vue': "can't be drawn in the gallery: pdf.js holds a fetch",
+  'PdfFrame.vue': "can't be drawn in the gallery: pdf.js holds a fetch",
+  // G3 S10c: the gallery answers server calls (sampleApi); these three
+  // still can't be drawn there.
+  'till/ReceiptPrint.vue':
+    "can't be drawn in the gallery: its receipt link is an /api/ address (check.cjs), and it prints through PdfPrint",
 };
 
 /**
@@ -829,14 +777,24 @@ function moduleSpecs(text: string): string[] {
  * null. Deeper links are other modules' own (the shell's menu reaches
  * lib/api through lib/nav, for functions the build leaves out); check.cjs
  * on the build (testGallery) refuses whatever reaches the bundle.
+ *
+ * G3 S10c: `vetted` files aren't followed: a real component with its own
+ * gallery entry. Its server calls go through lib/useApi, which the
+ * gallery's build answers from sample data (ui/gallery/sampleApi.ts), and
+ * check.cjs on the build refuses anything else it would bring.
  */
-function networkChain(file: string, steps = 2): string[] | null {
+function networkChain(
+  file: string,
+  steps = 2,
+  vetted: ReadonlySet<string> = new Set()
+): string[] | null {
   const text = uncommented(fs.readFileSync(file, 'utf8'));
   if (NETWORK.test(text)) return [file];
   if (steps === 0) return null;
   for (const spec of moduleSpecs(text).filter((x) => x.startsWith('.'))) {
     const next = resolveImport(file, spec);
-    const chain = next && networkChain(next, steps - 1);
+    if (next && vetted.has(next)) continue;
+    const chain = next && networkChain(next, steps - 1, vetted);
     if (chain) return [file, ...chain];
   }
   return null;
@@ -1113,6 +1071,16 @@ test('design #77, G3 S10a: Screens and proposed components keep to their sets an
     [],
     'a Screen imports real components with an entry, lib helpers, sample data and proposed components (their own file only); a proposed component imports Vue and base components only'
   );
+  // G3 S10c: real components with their own entry (their calls answered
+  // in the gallery from sample data, the build checked by check.cjs).
+  const drawn = new Set(
+    [...withEntry]
+      .filter((c) => !c.startsWith('screens/') && !c.startsWith('proposed/'))
+      .map((c) => path.join(components, c))
+  );
+  // …and the gallery's own stand-in for lib/useApi, which answers from
+  // sample data (testGallery checks it makes no request).
+  drawn.add(path.join(gallery, 'sampleApi.ts'));
   const network = [
     ...screens,
     ...proposed,
@@ -1120,13 +1088,13 @@ test('design #77, G3 S10a: Screens and proposed components keep to their sets an
     ...dirFiles('entries/proposed'),
     path.join(gallery, 'screenShell.ts'),
   ].flatMap((f) => {
-    const chain = networkChain(f);
+    const chain = networkChain(f, 2, drawn);
     return chain ? [chain.map(rel).join(' → ')] : [];
   });
   t.deepEqual(
     network,
     [],
-    'no Screen, proposed component, their entries or the Screen shell calls the server, or imports what does or wraps it (the API client, lib/useApi)'
+    'no Screen, proposed component, their entries or the Screen shell calls the server, or imports what does or wraps it (the API client, lib/useApi); a real component with its own entry may (G3 S10c: the gallery answers it from sample data)'
   );
 
   // The checks catch what they are for.
@@ -1254,6 +1222,28 @@ test('design #77, G3 S10a: Screens and proposed components keep to their sets an
       ],
       'the network check follows a static, bare, re-exported and dynamic import to the client (and a re-export in between); a type-only or commented-out import passes'
     );
+    // G3 S10c: a vetted module (a real component with its own entry) isn't
+    // followed; the API client wrapper imported by the Screen itself is.
+    const direct = path.join(made, 'direct.ts');
+    fs.writeFileSync(
+      direct,
+      `import { api } from '${path
+        .relative(made, path.join(src, 'lib/useApi'))
+        .split(path.sep)
+        .join('/')}';\nvoid api;\n`
+    );
+    t.deepEqual(
+      [
+        networkChain(
+          path.join(made, 'through-a-re-export.ts'),
+          2,
+          new Set([path.join(made, 'wraps.ts')])
+        ),
+        networkChain(direct, 2, drawn)?.map((x) => path.basename(x)),
+      ],
+      [null, ['direct.ts', 'useApi.ts', 'api.ts']],
+      'a real component with its own entry isn’t followed (the gallery answers it); a Screen that imports lib/useApi itself is still refused'
+    );
   } finally {
     fs.rmSync(made, { recursive: true, force: true });
   }
@@ -1366,12 +1356,9 @@ const OWN_H1 = [
   'AccountingBooks.vue',
   'Activity.vue',
   'AgentKey.vue',
-  'ApprovalDetail.vue',
-  'ApprovalList.vue',
   'Assessments.vue',
   'BalanceSheet.vue',
   'Bank.vue',
-  'BatchDetail.vue',
   'Budgets.vue',
   'CardClearing.vue',
   'CashFlow.vue',
@@ -1387,10 +1374,8 @@ const OWN_H1 = [
   'CustomerLoyalty.vue',
   'DelinquentUnits.vue',
   'Dimensions.vue',
-  'DocumentPage.vue',
   'DonorRestrictions.vue',
   'Donors.vue',
-  'EInvoice.vue',
   'EInvoices.vue',
   'FixedAssets.vue',
   'Form1065.vue',
@@ -1408,9 +1393,6 @@ const OWN_H1 = [
   'Loyalty.vue',
   'MemberBusiness.vue',
   'MonthEnd.vue',
-  'NewInvoice.vue',
-  'NewJournalEntry.vue',
-  'OrderDetail.vue',
   'Orders.vue',
   'Overdue.vue',
   'PartyStatement.vue',
@@ -1421,7 +1403,6 @@ const OWN_H1 = [
   'Pricing.vue',
   'ProfitAndLoss.vue',
   'ProjectComparison.vue',
-  'QuoteDetail.vue',
   'Quotes.vue',
   'ReceivedNotBilled.vue',
   'ScheduleC.vue',
@@ -1474,6 +1455,58 @@ test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still 
       fs.readFileSync(path.join(components, 'ui/PageHeader.vue'), 'utf8')
     ),
     'PageHeader draws the h1'
+  );
+  t.end();
+});
+
+/**
+ * G3 S9, verdict v11 follow-up: ReviewLayout's default is still the
+ * window's layout (the decision beside the review from 1024 px of window),
+ * as before S9. `fit="content"` is the Document template's and opt-in.
+ * Area 1 of the migration (task ga1, docs/design.md, Page templates) moved
+ * the approval and document pages to that template, so exactly those pages
+ * ask for it, each with the plain attribute. A page that moves to the
+ * Document template later joins the list. The gallery's Screens may ask too.
+ */
+const REVIEW_LAYOUT_FIT_CONTENT = [
+  'src/pages/ApprovalDetail.vue',
+  'src/pages/BatchDetail.vue',
+  'src/pages/DocumentPage.vue',
+  'src/pages/QuoteDetail.vue',
+];
+
+test('design #77 G3 S9: ReviewLayout keeps the window-width layout by default, and only the Document template\'s pages pass fit="content"', (t) => {
+  const file = path.join(components, 'ReviewLayout.vue');
+  const m = mountSfc(file, {});
+  t.equal(
+    m.byTest('review-layout')?.props['data-fit'],
+    'viewport',
+    'ReviewLayout without `fit` lays out by the window (data-fit="viewport"), as before S9; the content-box layout is asked for with fit="content". Changing the default moves every page that uses ReviewLayout without `fit` at once.'
+  );
+  m.unmount();
+  const asks: string[] = [];
+  const notContent: string[] = [];
+  for (const f of files(src).filter((x) => x !== file)) {
+    const text = fs.readFileSync(f, 'utf8');
+    const tags = [...text.matchAll(/<ReviewLayout\b[^>]*>/g)]
+      .map((x) => x[0])
+      .filter((x) => /(?:^|\s)(?::|v-bind:)?fit\b/.test(x));
+    const calls = /\bh\(\s*ReviewLayout\s*,\s*\{[^}]*\bfit\s*:/.test(text);
+    if (!tags.length && !calls) continue;
+    const rel = path.relative(ui, f);
+    asks.push(rel);
+    if (calls || tags.some((x) => !/(?:^|\s)fit="content"/.test(x)))
+      notContent.push(rel);
+  }
+  t.deepEqual(
+    asks.sort(),
+    REVIEW_LAYOUT_FIT_CONTENT,
+    'only the pages area 1 moved to the Document template (docs/design.md, Page templates) pass `fit` to ReviewLayout; a page that moves to that template later is added to REVIEW_LAYOUT_FIT_CONTENT'
+  );
+  t.deepEqual(
+    notContent,
+    [],
+    'each of those pages passes the plain attribute fit="content", not a bound value or a render-function prop'
   );
   t.end();
 });
