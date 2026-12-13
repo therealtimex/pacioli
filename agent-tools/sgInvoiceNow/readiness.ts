@@ -163,9 +163,9 @@ export const INVOICENOW_OUT_REASONS: readonly {
  * InvoiceNow file, worded from the original invoice it credits, its signed
  * `returnAgainst`. IRAS needs a credit note's note (IBT-022, IRASC5-072,
  * fatal), so such a note isn't refused. The wording is Pacioli's own, and
- * English only: IRAS's data isn't localised. The one place it is worded,
- * so the readiness check and the file builder can't disagree; the file
- * records it as derived, not signed (sgInvoiceNow/document.ts).
+ * English only: IRAS's data isn't localised. It is worded here, beside the
+ * rule that a missing reason is no lack, and only here; the file records
+ * it as derived, not signed (sgInvoiceNow/document.ts).
  */
 export function invoiceNowDerivedReason(returnAgainst: string): string {
   return `Credit note for ${returnAgainst}`;

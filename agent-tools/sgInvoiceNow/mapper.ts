@@ -23,7 +23,11 @@
  *   never re-summed lines;
  * - each line's LineExtensionAmount is its F5 line base rounded to cents;
  *   the cents left over within a code go to that code's largest line (the
- *   first of equals), so the lines add up to the part, and `notes` says so;
+ *   first of equals), so the lines add up to the part, and `notes` says so.
+ *   Only rounding: a part that isn't its lines' bases summed, then rounded
+ *   (sgGstF5.ts), throws INVOICENOW_F5_MISMATCH. Since WP1.1 an SGD line,
+ *   its discount and its share of an invoice discount are kept to the
+ *   cent, so a residue arises only on a file posted before WP1.1;
  * - the LegalMonetaryTotal is the parts' sums: no allowance and no prepaid
  *   amount, since every discount is in the lines' bases since #122 (the
  *   loader refuses an invoice posted the old way, and loyalty points);

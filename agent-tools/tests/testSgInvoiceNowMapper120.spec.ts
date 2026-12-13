@@ -750,8 +750,16 @@ test('setup: 2026-04, the mapped period: a mixed sale, its credit note, an SRCA-
     'its line amounts kept below the cent'
   );
   // A credit note stored before task rsn asked for a reason, as
-  // testSgTaxInvoice120 makes one.
-  n.unreasoned = await postNote(n.person, '2026-04-28', 'Synthetic reason');
+  // testSgTaxInvoice120 makes one; one of the three returned, so the
+  // period's F5 isn't only documents cancelling out.
+  n.unreasoned = await postNote(
+    n.person,
+    '2026-04-28',
+    'Synthetic reason',
+    async (note) => {
+      await (note.items as Doc[])[0].set('quantity', -1);
+    }
+  );
   await fyo.db.update(ModelNameEnum.SalesInvoice, {
     name: n.unreasoned,
     returnReason: null,
