@@ -815,14 +815,24 @@ function moduleSpecs(text: string): string[] {
  * null. Deeper links are other modules' own (the shell's menu reaches
  * lib/api through lib/nav, for functions the build leaves out); check.cjs
  * on the build (testGallery) refuses whatever reaches the bundle.
+ *
+ * G3 S10c: `vetted` files aren't followed: a real component with its own
+ * gallery entry. Its server calls go through lib/useApi, which the
+ * gallery's build answers from sample data (ui/gallery/sampleApi.ts), and
+ * check.cjs on the build refuses anything else it would bring.
  */
-function networkChain(file: string, steps = 2): string[] | null {
+function networkChain(
+  file: string,
+  steps = 2,
+  vetted: ReadonlySet<string> = new Set()
+): string[] | null {
   const text = uncommented(fs.readFileSync(file, 'utf8'));
   if (NETWORK.test(text)) return [file];
   if (steps === 0) return null;
   for (const spec of moduleSpecs(text).filter((x) => x.startsWith('.'))) {
     const next = resolveImport(file, spec);
-    const chain = next && networkChain(next, steps - 1);
+    if (next && vetted.has(next)) continue;
+    const chain = next && networkChain(next, steps - 1, vetted);
     if (chain) return [file, ...chain];
   }
   return null;
@@ -1099,6 +1109,16 @@ test('design #77, G3 S10a: Screens and proposed components keep to their sets an
     [],
     'a Screen imports real components with an entry, lib helpers, sample data and proposed components (their own file only); a proposed component imports Vue and base components only'
   );
+  // G3 S10c: real components with their own entry (their calls answered
+  // in the gallery from sample data, the build checked by check.cjs).
+  const drawn = new Set(
+    [...withEntry]
+      .filter((c) => !c.startsWith('screens/') && !c.startsWith('proposed/'))
+      .map((c) => path.join(components, c))
+  );
+  // …and the gallery's own stand-in for lib/useApi, which answers from
+  // sample data (testGallery checks it makes no request).
+  drawn.add(path.join(gallery, 'sampleApi.ts'));
   const network = [
     ...screens,
     ...proposed,
@@ -1106,13 +1126,13 @@ test('design #77, G3 S10a: Screens and proposed components keep to their sets an
     ...dirFiles('entries/proposed'),
     path.join(gallery, 'screenShell.ts'),
   ].flatMap((f) => {
-    const chain = networkChain(f);
+    const chain = networkChain(f, 2, drawn);
     return chain ? [chain.map(rel).join(' → ')] : [];
   });
   t.deepEqual(
     network,
     [],
-    'no Screen, proposed component, their entries or the Screen shell calls the server, or imports what does or wraps it (the API client, lib/useApi)'
+    'no Screen, proposed component, their entries or the Screen shell calls the server, or imports what does or wraps it (the API client, lib/useApi); a real component with its own entry may (G3 S10c: the gallery answers it from sample data)'
   );
 
   // The checks catch what they are for.
@@ -1239,6 +1259,28 @@ test('design #77, G3 S10a: Screens and proposed components keep to their sets an
         ['commented', null],
       ],
       'the network check follows a static, bare, re-exported and dynamic import to the client (and a re-export in between); a type-only or commented-out import passes'
+    );
+    // G3 S10c: a vetted module (a real component with its own entry) isn't
+    // followed; the API client wrapper imported by the Screen itself is.
+    const direct = path.join(made, 'direct.ts');
+    fs.writeFileSync(
+      direct,
+      `import { api } from '${path
+        .relative(made, path.join(src, 'lib/useApi'))
+        .split(path.sep)
+        .join('/')}';\nvoid api;\n`
+    );
+    t.deepEqual(
+      [
+        networkChain(
+          path.join(made, 'through-a-re-export.ts'),
+          2,
+          new Set([path.join(made, 'wraps.ts')])
+        ),
+        networkChain(direct, 2, drawn)?.map((x) => path.basename(x)),
+      ],
+      [null, ['direct.ts', 'useApi.ts', 'api.ts']],
+      'a real component with its own entry isn’t followed (the gallery answers it); a Screen that imports lib/useApi itself is still refused'
     );
   } finally {
     fs.rmSync(made, { recursive: true, force: true });
