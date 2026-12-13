@@ -975,6 +975,12 @@ function sgTotals(
  * magnitude, formatted as the invoice's amount is; the minus sign is the
  * template's. The invoice's sentence never prints on a credit note
  * (Q-SG9c-16 was about that sentence).
+ *
+ * Sweep 2: the GST is at the rate on the original invoice's date
+ * (sgTaxInvoice.ts `sgGstRateOn`). No statement when there is none (a
+ * document dated, or crediting an invoice dated, before customer
+ * accounting began on 1 Jan 2019), nor when it is 0.00: a credit note
+ * would otherwise read "-0.00".
  */
 function caStatement(
   m: PrintModel,
@@ -987,6 +993,7 @@ function caStatement(
   const credit = Boolean(sg.creditNote);
   const sgd = Boolean(sg.sgd && ca.sgd);
   const stored = sgd ? ca.sgd!.gst : ca.gst;
+  if (stored === null || Number(stored) === 0) return null;
   const value = credit ? stored.replace(/^-/, '') : stored;
   const amount = sgd
     ? formatAmount(value, amountStyle(m.numberStyle.locale, 'SGD'))

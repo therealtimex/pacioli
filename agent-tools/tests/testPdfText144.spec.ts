@@ -381,9 +381,11 @@ test('#120 print sweep 1: a registered Singapore company’s Receipt copies "UEN
       uen >= 0 && gst > uen,
       `${language}: the PDF’s text has "UEN: ${SG_UEN}" then "GST Reg. No.: ${SG_GST}"`
     );
+    // Sweep 2 (print sweep 1's S4-5): vi labels a tax id "MST" and pl
+    // "NIP" (pdfEngine's labels), so those are checked too.
     t.notOk(
-      /Tax ID|Mã số thuế|Numer podatkowy/.test(text),
-      `${language}: no "Tax ID" (nor its vi or pl word)`
+      /Tax ID|Mã số thuế|Numer podatkowy|\bMST\b|\bNIP\b/.test(text),
+      `${language}: no "Tax ID" (nor its vi or pl words, MST and NIP)`
     );
   }
   await sgFyo.close();
