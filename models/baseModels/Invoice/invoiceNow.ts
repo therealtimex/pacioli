@@ -10,7 +10,7 @@ export class InvoiceNowPreparedError extends ValidationError {
   readonly code = 'INVOICENOW_PREPARED';
   constructor() {
     super(
-      'This InvoiceNow file has been prepared. You cannot cancel this invoice. Create a credit note to correct it.'
+      'This InvoiceNow file has been prepared. You cannot cancel this invoice. Ask your agent to draft a credit note to correct it.'
     );
   }
 }

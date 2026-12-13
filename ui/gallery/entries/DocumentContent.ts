@@ -1,3 +1,4 @@
+import { INVOICE_NOW_PURCHASE } from '../sample/invoiceNow';
 import { h } from 'vue';
 import DocumentContent from '../../src/components/DocumentContent.vue';
 import { as, SIGNED_IN } from '../as';
@@ -47,16 +48,7 @@ export default defineEntry({
               h('div', { class: 'ui-card p-4' }, [
                 h(DocumentContent, {
                   snapshot: {
-                    schemaName: 'PurchaseInvoice',
-                    name: 'PINV-SAMPLE-1',
-                    party: 'Synthetic Supplier',
-                    currency: 'SGD',
-                    date: '2026-03-10',
-                    netTotal: '100.00',
-                    grandTotal: '100.00',
-                    baseGrandTotal: '100.00',
-                    items: [],
-                    taxes: [],
+                    ...INVOICE_NOW_PURCHASE,
                     invoiceNow: {
                       partyLegalIdentity:
                         identity === 'missing'

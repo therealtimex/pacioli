@@ -116,9 +116,18 @@ test('registered and unregistered invoices, orders, purchases and both payment s
       t.equal(m.party?.taxIdLabel, 'GST Reg. No.');
     });
   }
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Synthetic Supplier',
+      role: 'Supplier',
+      address: 'Synthetic Address',
+      taxId: GST,
+      legalRegistrationNumber: UEN,
+    })
+    .sync();
   for (const paymentType of ['Receive', 'Pay']) {
     const doc = fyo.doc.getNewDoc('Payment', {
-      party: 'Synthetic Buyer',
+      party: paymentType === 'Pay' ? 'Synthetic Supplier' : 'Synthetic Buyer',
       paymentType,
       date: DATE,
       account: paymentType === 'Receive' ? 'Debtors' : 'Petty Cash',
@@ -127,7 +136,14 @@ test('registered and unregistered invoices, orders, purchases and both payment s
       paymentMethod: 'Cash',
     });
     await doc.sync();
+    t.equal(
+      doc.paymentType,
+      paymentType,
+      'saved evidence has the intended payment direction'
+    );
     await render(String(doc.name), 'Payment', paymentType, (m) => {
+      t.equal(m.payment?.paymentType, paymentType);
+      t.equal(m.title, paymentType === 'Pay' ? 'Payment' : 'Receipt');
       t.equal(m.party?.legalRegistrationNumber, UEN);
       t.equal(m.party?.taxIdLabel, 'GST Reg. No.');
     });
@@ -236,7 +252,7 @@ test('unknown country uses general label; long overseas identifiers fit all PDF 
   await party.setAndSync('address', 'Synthetic Overseas Address');
   const values = [
     'Amtsgericht Charlottenburg HRB 123456 B XX',
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567',
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.repeat(2),
   ];
   for (const [i, value] of values.entries()) {
     await party.setAndSync('legalRegistrationNumber', value);
@@ -266,6 +282,11 @@ test('unknown country uses general label; long overseas identifiers fit all PDF 
         out.texts.includes(`${label}:`),
         'overlong row breaks between label and number'
       );
+      if (i === 1)
+        t.notOk(
+          out.texts.includes(value),
+          'long unbroken value actually splits by characters'
+        );
       writePdf(`overseas-${i}-${language}`, out.bytes);
     }
   }

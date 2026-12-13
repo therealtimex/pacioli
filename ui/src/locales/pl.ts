@@ -29,7 +29,7 @@ export default language({
     'invoiceNow.yes': 'Tak',
     'invoiceNow.no': 'Nie',
     'own.refused.invoiceNowPrepared':
-      'Plik InvoiceNow został przygotowany. Nie można anulować tej faktury. Aby ją poprawić, wystaw korektę.',
+      'Plik InvoiceNow został przygotowany. Nie można anulować tej faktury. Poproś agenta o przygotowanie korekty.',
     'settings.log.action.confirm_invoicenow_legacy_identity':
       'Potwierdzono dane rejestracyjne na starszych fakturach',
 

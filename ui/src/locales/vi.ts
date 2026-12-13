@@ -21,7 +21,7 @@ export default language({
     'invoiceNow.yes': 'Có',
     'invoiceNow.no': 'Không',
     'own.refused.invoiceNowPrepared':
-      'Tệp InvoiceNow của hóa đơn này đã được lập. Bạn không thể hủy hóa đơn này. Hãy lập phiếu ghi có để điều chỉnh.',
+      'Tệp InvoiceNow của hóa đơn này đã được lập. Bạn không thể hủy hóa đơn này. Hãy nhờ agent của bạn lập phiếu ghi có để điều chỉnh.',
     'settings.log.action.confirm_invoicenow_legacy_identity':
       'Đã xác nhận số đăng ký pháp lý trên hóa đơn cũ',
 

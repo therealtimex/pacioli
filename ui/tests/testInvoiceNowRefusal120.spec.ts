@@ -1,3 +1,4 @@
+import { INVOICE_NOW_PURCHASE } from '../gallery/sample/invoiceNow';
 import test from 'tape';
 import { refusalWords } from '../src/lib/ownDraft';
 import { LANGS, translate, TABLES } from '../src/lib/i18n';
@@ -96,5 +97,13 @@ test('the approval summary shows the signed identity and purchase provenance', a
     ordinary['field.legalRegistrationNumber'],
     'no extra field for an old non-Singapore snapshot'
   );
+  t.end();
+});
+
+test('the actual InvoiceNow gallery purchase has balanced ledger lines', async (t) => {
+  const { documentView } = await import('../src/lib/view');
+  const shown = documentView(INVOICE_NOW_PURCHASE, 'SGD', 'en');
+  t.equal(shown.balanced, true, 'normal sample shows no red imbalance');
+  t.deepEqual(shown.totals, { debit: '100.00', credit: '100.00' });
   t.end();
 });

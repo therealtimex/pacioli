@@ -22,7 +22,7 @@ export default language({
     'invoiceNow.yes': 'Yes',
     'invoiceNow.no': 'No',
     'own.refused.invoiceNowPrepared':
-      'This InvoiceNow file has been prepared. You cannot cancel this invoice. Create a credit note to correct it.',
+      'This InvoiceNow file has been prepared. You cannot cancel this invoice. Ask your agent to draft a credit note to correct it.',
     'settings.log.action.confirm_invoicenow_legacy_identity':
       'Older invoice legal identities confirmed',
 
