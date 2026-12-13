@@ -4462,7 +4462,7 @@ export default language({
     'till.close.sgCustomerAccounting.title':
       'Sold this session under customer accounting, SRCA-S (number of sales):',
     'till.close.sgCustomerAccounting.wayOut':
-      'Customer accounting needs a GST-registered customer and a sale above S$10,000, so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
+      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',
