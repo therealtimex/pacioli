@@ -1547,8 +1547,15 @@ export default language({
     'sgGst.desc.SRLVG': 'Importowane towary o niskiej wartości dla nabywców niezarejestrowanych jako podatnicy GST (9%)',
     'sgGst.desc.SRCA-S': 'Towary objęte rozliczeniem przez nabywcę: GST rozlicza nabywca',
     'sgGst.desc.ME': 'Import z zawieszonym GST (program MES lub inny zatwierdzony program)',
+    'sgGst.desc.TXCA':
+      'Towary kupione z rozliczeniem przez nabywcę: rozliczasz GST i odliczasz go (9%)',
+    'sgGst.desc.TXRC-TS':
+      'Importowane usługi i towary o niskiej wartości z odwrotnym obciążeniem: rozliczasz GST i odliczasz go (9%)',
     'sgGst.refuse.otherSide.sale': '{code} to kod dla zakupów. Na fakturze sprzedaży użyj SR, ZR, ES33, ESN33, OS, SRLVG lub SRCA-S. Nic nie zapisano.',
-    'sgGst.refuse.otherSide.purchase': '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR lub ME. Nic nie zapisano.',
+    'sgGst.refuse.otherSide.purchase':
+      '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR, ME, TXCA lub TXRC-TS. Nic nie zapisano.',
+    'sgGst.refuse.notRegisteredTwoSided':
+      '{code} jest dla firmy zarejestrowanej jako podatnik GST: rozliczasz GST i odliczasz go. Ta firma nie ma numeru rejestracji GST w Ustawieniach: najpierw go dodaj albo zostaw wiersz bez kodu GST. Nic nie zapisano.',
     'sgGst.refuse.notRegistered': '{code} nalicza GST, a ta firma nie ma numeru rejestracji GST w Ustawieniach. Zostaw wiersz bez kodu GST albo dodaj numer w Ustawieniach, jeśli firma jest zarejestrowana. Nic nie zapisano.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',
@@ -1765,6 +1772,8 @@ export default language({
       'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
     'gstF5.notFromBooksNote':
       'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
+    'gstF5.notFromBooksNote14':
+      'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13, pole 14 i pole 17. Pól od 10 do 12, pól 15 i 16 oraz od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     'gstF5.col.box': 'Pole',
     'gstF5.col.toEnter': 'Do wpisania',
     'gstF5.notFromBooks': 'Nie z ksiąg',
@@ -1797,6 +1806,8 @@ export default language({
     'gstF5.tieTitle': 'Jak pola 6 i 7 zgadzają się z księgami',
     'gstF5.tieIntro':
       'Pola 6 i 7 to obroty kont GST w okresie. Każde porównano z GST na wierszach faktur naliczających GST: SR lub SRLVG przy sprzedaży, TX przy zakupie.',
+    'gstF5.tieIntroTwoSided':
+      'Zakupy na {codes} są w obu: GST do zapłaty w polu 6, ten sam GST do odliczenia w polu 7.',
     'gstF5.ties': 'Zgodne z księgami',
     'gstF5.differs': 'Różni się od ksiąg',
     'gstF5.tie.account': 'Konto',

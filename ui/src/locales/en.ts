@@ -1478,8 +1478,15 @@ export default language({
     'sgGst.desc.SRLVG': 'Imported low-value goods to customers not registered for GST (9%)',
     'sgGst.desc.SRCA-S': 'Goods under customer accounting: the customer accounts for the GST',
     'sgGst.desc.ME': 'Imports with GST suspended (Major Exporter Scheme or another approved scheme)',
+    'sgGst.desc.TXCA':
+      'Goods bought under customer accounting: you account for the GST and claim it back (9%)',
+    'sgGst.desc.TXRC-TS':
+      'Imported services and low-value goods under reverse charge: you account for the GST and claim it back (9%)',
     'sgGst.refuse.otherSide.sale': '{code} is a code for purchases. On a sale, use SR, ZR, ES33, ESN33, OS, SRLVG or SRCA-S. Nothing was saved.',
-    'sgGst.refuse.otherSide.purchase': '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR or ME. Nothing was saved.',
+    'sgGst.refuse.otherSide.purchase':
+      '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
+    'sgGst.refuse.notRegisteredTwoSided':
+      '{code} is for a GST-registered business: you account for the GST and claim it back. This company has no GST registration number in Settings: add it first, or leave the line without a GST code. Nothing was saved.',
     'sgGst.refuse.notRegistered': '{code} charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
@@ -2125,6 +2132,8 @@ export default language({
       'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
     'gstF5.notFromBooksNote':
       'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
+    'gstF5.notFromBooksNote14':
+      'Pacioli fills Boxes 1 to 9, 13, 14 and 17 from the books. Boxes 10 to 12, 15, 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
     'gstF5.col.box': 'Box',
     'gstF5.col.toEnter': 'To enter',
     'gstF5.notFromBooks': 'Not from the books',
@@ -2157,6 +2166,8 @@ export default language({
     'gstF5.tieTitle': 'How boxes 6 and 7 tie to the books',
     'gstF5.tieIntro':
       'Boxes 6 and 7 are the GST accounts’ movements in the period. Each is checked against the GST on the invoice lines that charge it: SR or SRLVG on sales, TX on purchases.',
+    'gstF5.tieIntroTwoSided':
+      '{codes} purchases are in both: the GST to pay in Box 6, the same GST to claim in Box 7.',
     'gstF5.ties': 'Ties to the books',
     'gstF5.differs': 'Differs from the books',
     'gstF5.tie.account': 'Account',

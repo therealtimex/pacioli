@@ -10,6 +10,7 @@ import {
   GST_F5_OPEN,
   GST_F5_QUARTER,
   GST_F5_SG9A,
+  GST_F5_SG9B,
   GST_F5_UNREGISTERED,
 } from '../sample/gstF5';
 
@@ -44,7 +45,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'GstF5Sheet.vue',
   about:
-    'Singapore’s GST F5 return, a preview (issue 120 SG7; SG9a part 2: Boxes 9 and 17, the InvoiceNow note, the issues counted): the state line, the 21 boxes in IRAS’s order with the figure to type (the books’ exact amount under the whole-dollar boxes, Box 8’s direction in words, the boxes not from the books muted), the tie of Boxes 6 and 7 to the books with each difference linked, the lines with no GST code and their way out, and what to look at.',
+    'Singapore’s GST F5 return, a preview (issue 120 SG7; SG9a part 2: Boxes 9 and 17, the InvoiceNow note, the issues counted; SG9b: Box 14 with a reverse-charge code, TXCA and TXRC-TS in the tie): the state line, the 21 boxes in IRAS’s order with the figure to type (the books’ exact amount under the whole-dollar boxes, Box 8’s direction in words, the boxes not from the books muted), the tie of Boxes 6 and 7 to the books with each difference linked, the lines with no GST code and their way out, and what to look at.',
   states: [
     {
       id: 'default',
@@ -96,8 +97,15 @@ export default defineEntry({
       id: 'sg9a',
       kind: 'other',
       label:
-        'An ME purchase (Box 9), SRLVG sales (Box 17 yes, its value), the two customer-accounting issues and the line counting them; the InvoiceNow note above the muted note',
+        'An ME purchase (Box 9), SRLVG sales (Box 17 yes, its value), the two customer-accounting issues and the line counting them; the InvoiceNow note above the muted note; a company set up before SG9b, so the tie names neither TXCA nor TXRC-TS',
       render: () => sheet(GST_F5_SG9A),
+    },
+    {
+      id: 'sg9b',
+      kind: 'other',
+      label:
+        'A TXCA purchase (IRAS’s Example 1) and a TXRC-TS purchase: Boxes 1 and 5 take both, Box 14 yes with its value, the muted note without Box 14; the tie names both codes, its header wrapping after a comma at 390 px, and its intro adds their sentence',
+      render: () => sheet(GST_F5_SG9B),
     },
     {
       id: 'long',
