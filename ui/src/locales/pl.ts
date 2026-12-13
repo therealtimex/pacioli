@@ -3053,6 +3053,7 @@ export default language({
     'citQuarters.problem.amount': 'Kwota w pełnych đồng, 0 lub więcej.',
     'citQuarters.problem.priorAboveQ1': 'Więcej niż ujęto na 3334 w Q1: podatek z wcześniejszego roku jest częścią kwoty Q1.',
     'citQuarters.problem.savedPriorAboveQ1': 'Kwota zapisana na stronie zeznania CIT jest wyższa niż kwota ujęta na 3334 w Q1. Zmień ją tam albo podaj tu inną kwotę (0, jeśli jej nie ma) dla tego widoku.',
+    'citQuarters.problem.savedPriorAboveQ1NotOwner': 'Kwota zapisana przez właściciela na stronie zeznania CIT jest wyższa niż kwota ujęta na 3334 w Q1. Podaj tu inną kwotę (0, jeśli jej nie ma) dla tego widoku.',
     'citQuarters.refused.notVietnam': 'To jest dla firmy w Wietnamie prowadzącej księgi w VND.',
     'citQuarters.heading': 'Zaliczki na podatek dochodowy od osób prawnych, {year}',
     'citQuarters.what': 'Ile każdy kwartał ujął na 3334 i ile za niego zapłacono, w {currency}. Nie ma deklaracji kwartalnej: podatek płaci się kwartalnie i rozlicza za rok.',

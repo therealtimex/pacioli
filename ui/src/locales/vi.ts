@@ -2839,6 +2839,7 @@ export default language({
     'citQuarters.problem.amount': 'Một số tiền bằng đồng, từ 0 trở lên.',
     'citQuarters.problem.priorAboveQ1': 'Lớn hơn số trích lập trên 3334 trong quý 1: thuế năm trước là một phần của số trích lập quý 1.',
     'citQuarters.problem.savedPriorAboveQ1': 'Số đã lưu trên trang tờ khai quyết toán thuế TNDN lớn hơn số trích lập trên 3334 trong quý 1. Hãy sửa ở trang đó, hoặc nhập số khác ở đây (0 nếu không có) cho lần xem này.',
+    'citQuarters.problem.savedPriorAboveQ1NotOwner': 'Số chủ doanh nghiệp đã lưu trên trang tờ khai quyết toán thuế TNDN lớn hơn số trích lập trên 3334 trong quý 1. Hãy nhập số khác ở đây (0 nếu không có) cho lần xem này.',
     'citQuarters.refused.notVietnam': 'Dành cho công ty tại Việt Nam ghi sổ bằng VND.',
     'citQuarters.heading': 'Thuế thu nhập doanh nghiệp tạm nộp, {year}',
     'citQuarters.what': 'Số mỗi quý trích lập trên 3334 và số đã nộp, bằng {currency}. Không có tờ khai quý: thuế tạm nộp theo quý và quyết toán theo năm.',

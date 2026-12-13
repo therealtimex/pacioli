@@ -2900,6 +2900,7 @@ export default language({
     'citQuarters.problem.amount': 'An amount in whole đồng, 0 or more.',
     'citQuarters.problem.priorAboveQ1': 'More than Q1 set aside on 3334: the earlier year’s tax is part of Q1’s set-aside.',
     'citQuarters.problem.savedPriorAboveQ1': 'The amount saved on the CIT return page is more than Q1 set aside on 3334. Change it there, or give another amount here (0 for none) for this view.',
+    'citQuarters.problem.savedPriorAboveQ1NotOwner': 'The owner’s amount saved on the CIT return page is more than Q1 set aside on 3334. Give another amount here (0 for none) for this view.',
     'citQuarters.refused.notVietnam': 'This is for a company in Vietnam keeping its books in VND.',
     'citQuarters.heading': 'Provisional corporate income tax, {year}',
     'citQuarters.what': 'What each quarter set aside on 3334 and what was paid for it, in {currency}. There is no quarterly return: the tax is paid by quarter and finalised for the year.',

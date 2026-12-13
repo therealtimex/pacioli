@@ -20,7 +20,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -107,6 +107,17 @@ function sawQ1(year: string, source: CitQ1Source | undefined) {
     filledQ1.value = null;
   }
 }
+/**
+ * Product/UX set2b S3-1: the tag's line stays (empty, hidden from readers)
+ * while the owner changes the field, until the next read, so the field
+ * doesn't jump under the cursor.
+ */
+const q1TagLine = computed(
+  () =>
+    !!shownQ1.value &&
+    shownQ1.value.source.from !== 'none' &&
+    shownQ1.value.year === form.value.year
+);
 const q1Tag = computed(() => {
   const tag = citQ1Tag(form.value, shownQ1.value);
   return tag ? t(tag === 'saved' ? 'citReturn.choices.tagSaved' : 'citReturn.choices.tagLink') : '';
@@ -151,7 +162,10 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
       problems.value = {
         priorYearInQ1:
           saved !== null
-            ? 'citQuarters.problem.savedPriorAboveQ1'
+            ? // Product/UX set2b S3-2: only the owner saves it.
+              isOwnerSignIn()
+              ? 'citQuarters.problem.savedPriorAboveQ1'
+              : 'citQuarters.problem.savedPriorAboveQ1NotOwner'
             : 'citQuarters.problem.priorAboveQ1',
       };
       return { refused: '' };
@@ -270,12 +284,13 @@ const fields = [
       >
         <Label :for="`cit-quarters-${k}`">{{ t(label) }}</Label>
         <p
-          v-if="k === 'priorYearInQ1' && q1Tag"
+          v-if="k === 'priorYearInQ1' && (q1Tag || q1TagLine)"
           id="cit-quarters-tag-priorYearInQ1"
           class="text-xs text-text-muted"
+          :aria-hidden="q1Tag ? undefined : 'true'"
           data-test="cit-quarters-tag-priorYearInQ1"
         >
-          {{ q1Tag }}
+          {{ q1Tag || '\u00a0' }}
         </p>
         <Input
           :id="`cit-quarters-${k}`"

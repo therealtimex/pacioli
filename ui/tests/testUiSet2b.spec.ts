@@ -63,9 +63,10 @@ function ses() {
   return shared;
 }
 const YEAR = String(new Date().getUTCFullYear());
-function asOwner(lang: Lang = 'en') {
+function asOwner(lang: Lang = 'en', viewer = false) {
   const s = ses();
-  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  if (viewer) s.signIn(TOKEN, 'Sample Viewer', 'viewer', null, null);
+  else s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
   Object.assign(s.session, {
     lang,
     company: {
@@ -179,7 +180,14 @@ test('set2b 1: a saved amount fills the field, tagged Saved; Show keeps it out o
     );
     type(field(page), '20000000');
     await settle(2);
-    t.notOk(page.one('cit-quarters-tag-priorYearInQ1'), 'changed: no tag');
+    // Product/UX set2b S3-1: the line stays, empty and hidden, so the
+    // field doesn't jump under the cursor.
+    t.equal(tag(page), '', 'changed: no tag words');
+    t.equal(
+      page.one('cit-quarters-tag-priorYearInQ1')?.props['aria-hidden'],
+      'true',
+      'its line kept, hidden from readers'
+    );
     t.equal(
       field(page)?.props['aria-describedby'],
       'cit-quarters-priorYearInQ1-help',
@@ -267,6 +275,39 @@ test('set2b 4: a saved amount the view refuses: shown, said to be the saved one,
       );
       t.equal(tag(page), m['citReturn.choices.tagSaved'], `${lang}: Saved`);
       t.notOk(flat(page.root).includes('VALIDATION_ERROR'), `${lang}: no code`);
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('set2b 4b: a viewer is told the owner saved it, and only the way out it has (Product/UX S3-2)', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    asOwner(lang, true);
+    const { page } = await open('/cit-quarters?year=2026', async () => {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'priorYearInQ1: …', {
+        field: 'priorYearInQ1',
+        savedChoice: 'priorYearInQ1',
+        savedValue: '999999999',
+      });
+    });
+    try {
+      t.ok(
+        m['citQuarters.problem.savedPriorAboveQ1NotOwner'],
+        `${lang}: words exist`
+      );
+      t.ok(
+        flat(page.root).includes(
+          m['citQuarters.problem.savedPriorAboveQ1NotOwner']
+        ),
+        `${lang}: the viewer's words`
+      );
+      t.notOk(
+        flat(page.root).includes(m['citQuarters.problem.savedPriorAboveQ1']),
+        `${lang}: not the owner's`
+      );
     } finally {
       page.unmount();
     }
