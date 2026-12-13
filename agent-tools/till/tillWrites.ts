@@ -567,19 +567,7 @@ function refuseCustomerAccounting(
   );
 }
 
-/** The invoice of a sale, saved (in the caller's transaction). */
-async function draftSaleInvoice(
-  fyo: Fyo,
-  session: Row,
-  body: Record<string, unknown>,
-  actor: TillActor | undefined
-): Promise<Doc> {
-  const inv = await buildSaleInvoice(fyo, session, body, actor);
-  await inv.sync();
-  return inv;
-}
-
-/** The invoice of a sale, built, not saved. */
+/** The invoice of a sale, built, not saved (in the caller's transaction). */
 async function buildSaleInvoice(
   fyo: Fyo,
   session: Row,
@@ -684,15 +672,14 @@ export async function priceSale(
 ) {
   return serialized(async () => {
     const s = await sessionRow(fyo, session);
-    const priced = await dryRun(
-      fyo,
-      async () =>
-        await pricedOf(
-          fyo,
-          await draftSaleInvoice(fyo, s, body, actor),
-          body.coupon
-        )
-    );
+    const priced = await dryRun(fyo, async () => {
+      const inv = await buildSaleInvoice(fyo, s, body, actor);
+      // #120 L17: refused as the sale would be, so the cashier is stopped
+      // before taking payment (the sale's own check stays).
+      refuseCustomerAccounting(fyo, inv, { sale: true });
+      await inv.sync();
+      return await pricedOf(fyo, inv, body.coupon);
+    });
     return { priced };
   });
 }
@@ -854,6 +841,7 @@ export async function recordSale(
         const inv = await buildSaleInvoice(fyo, s, body, actor);
         // #120 L17: the lines' codes are known once built, and nothing is
         // saved yet: the invoice's save is the sale's first write.
+        // Not caught: a pricing rule's free item, added at save (beforeSync).
         refuseCustomerAccounting(fyo, inv, { sale: true });
         await inv.sync();
         const total = inv.grandTotal as Money;
