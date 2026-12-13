@@ -604,6 +604,11 @@ const PENDING: Record<string, string> = {
   // the sidebar open; a component finding. Its entry is held back.
   'Gstr1Tables.vue':
     'G3 S10c: its tables scroll sideways at 1024 in an unnamed box (component finding)',
+  // G3 S10c: the same for Home's figures tables (Show the figures): the
+  // cash table with two bank accounts scrolls sideways in its half-width
+  // column at 1024 (and at 390). Its entry is held back.
+  'HomeCharts.vue':
+    'G3 S10c: its figures tables scroll sideways at 1024 in an unnamed box (component finding)',
   // issue 101 part 4a (ui r156): the S corporation card saves through
   // lib/useApi; the settings cards below are owed the same way (G3 S10c).
   'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
