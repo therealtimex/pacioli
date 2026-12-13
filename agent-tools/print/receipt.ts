@@ -12,7 +12,8 @@
  * - #120 SG6b-1: a GST-registered Singapore company's receipt (its model's
  *   `sg`, sgReceipt.ts) labels its tax ID "UEN: …" in every language and
  *   adds the GST registration number under it, marks each line of a mixed
- *   sale (small, in black, after "qty × price"), names the GST row by rate
+ *   sale (small, in black, after "qty × price"; #120 SG9a: "9% SRLVG",
+ *   "Customer accounting SRCA-S"), names the GST row by rate
  *   (with its base on a mixed sale), and says "Price Payable includes GST"
  *   under the total when the model says so. Every other receipt is drawn as
  *   before.
@@ -135,6 +136,8 @@ type Labels = {
   markRated: string;
   markExempt: string;
   markOutOfScope: string;
+  /** #120 SG9a: an SRCA-S line's mark. */
+  markCustomerAccounting: string;
   markNone: string;
 };
 
@@ -173,6 +176,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     markRated: '{rate}% {code}',
     markExempt: 'Exempt {code}',
     markOutOfScope: 'Out of scope {code}',
+    markCustomerAccounting: 'Customer accounting {code}',
     markNone: 'no GST code',
   },
   vi: {
@@ -202,6 +206,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     markRated: '{rate}% {code}',
     markExempt: 'Miễn thuế {code}',
     markOutOfScope: 'Ngoài phạm vi {code}',
+    markCustomerAccounting: 'Bên mua kê khai {code}',
     markNone: 'chưa có mã GST',
   },
   pl: {
@@ -232,6 +237,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     markRated: '{rate}% {code}',
     markExempt: 'Zwolnione {code}',
     markOutOfScope: 'Poza zakresem {code}',
+    markCustomerAccounting: 'Rozliczenie przez nabywcę {code}',
     markNone: 'bez kodu GST',
   },
 };
@@ -533,6 +539,8 @@ function markOf(
       return fill(t.markExempt, { code: line.code ?? '' });
     case 'outOfScope':
       return fill(t.markOutOfScope, { code: line.code ?? '' });
+    case 'customerAccounting':
+      return fill(t.markCustomerAccounting, { code: line.code ?? '' });
     default:
       return t.markNone;
   }

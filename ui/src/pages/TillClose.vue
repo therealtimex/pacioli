@@ -20,6 +20,9 @@
  * Issue 120 SG6b-1 (S3-1): for a registered Singapore company, the items sold
  * this session with no GST code (`sgUncoded`) are named in the same
  * warning, after them, with the way out; nothing is said during the sale.
+ * Issue 120 SG9a: the items sold under customer accounting (the same list's
+ * entries with `code` SRCA-S) in a block of their own after them, laid out
+ * the same; no refusal.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -120,7 +123,13 @@ const cashOutAccount = ref('');
 const cashOutAmount = ref('');
 const preview = ref<ClosePreview | null>(null);
 /** Issue 120 SG6b-1: the items sold with no GST code (Singapore only). */
-const sgUncoded = computed(() => preview.value?.sgUncoded ?? []);
+const sgUncoded = computed(() =>
+  (preview.value?.sgUncoded ?? []).filter((u) => !u.code)
+);
+/** Issue 120 SG9a: the items sold under customer accounting, SRCA-S. */
+const sgCustomerAccounting = computed(() =>
+  (preview.value?.sgUncoded ?? []).filter((u) => u.code === 'SRCA-S')
+);
 const warnings = computed(() => preview.value?.warnings ?? []);
 const checking = ref(false);
 const error = ref('');
@@ -440,7 +449,9 @@ async function close() {
 
         <template v-if="preview">
           <Alert
-            v-if="warnings.length || sgUncoded.length"
+            v-if="
+              warnings.length || sgUncoded.length || sgCustomerAccounting.length
+            "
             tone="warn"
             data-test="till-close-warnings"
           >
@@ -462,6 +473,28 @@ async function close() {
               </ul>
               <p class="mt-1" data-test="till-close-sg-uncoded-way-out">
                 {{ t('till.close.sgUncoded.wayOut') }}
+              </p>
+            </div>
+            <div
+              v-if="sgCustomerAccounting.length"
+              data-test="till-close-sg-customer-accounting"
+            >
+              <p>{{ t('till.close.sgCustomerAccounting.title') }}</p>
+              <ul class="list-disc pl-5">
+                <li v-for="(u, i) in sgCustomerAccounting" :key="i">
+                  {{
+                    t('till.close.sgUncoded.item', {
+                      item: u.item,
+                      count: u.sales,
+                    })
+                  }}
+                </li>
+              </ul>
+              <p
+                class="mt-1"
+                data-test="till-close-sg-customer-accounting-way-out"
+              >
+                {{ t('till.close.sgCustomerAccounting.wayOut') }}
               </p>
             </div>
           </Alert>

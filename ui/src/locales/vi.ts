@@ -4360,12 +4360,17 @@ export default language({
     'till.receipt.markRated': '{rate}% {code}',
     'till.receipt.markExempt': 'Miễn thuế {code}',
     'till.receipt.markOutOfScope': 'Ngoài phạm vi {code}',
+    'till.receipt.markCustomerAccounting': 'Bên mua kê khai {code}',
     'till.receipt.markNone': 'chưa có mã GST',
     'till.close.sgUncoded.title':
       'Đã bán trong ca này mà chưa có mã GST (số lần bán):',
     'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
+    'till.close.sgCustomerAccounting.title':
+      'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
+    'till.close.sgCustomerAccounting.wayOut':
+      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD, nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',

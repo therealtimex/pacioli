@@ -4423,12 +4423,17 @@ export default language({
     'till.receipt.markRated': '{rate}% {code}',
     'till.receipt.markExempt': 'Exempt {code}',
     'till.receipt.markOutOfScope': 'Out of scope {code}',
+    'till.receipt.markCustomerAccounting': 'Customer accounting {code}',
     'till.receipt.markNone': 'no GST code',
     'till.close.sgUncoded.title':
       'Sold this session with no GST code (number of sales):',
     'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
+    'till.close.sgCustomerAccounting.title':
+      'Sold this session under customer accounting, SRCA-S (number of sales):',
+    'till.close.sgCustomerAccounting.wayOut':
+      'Customer accounting needs a GST-registered customer and a sale above S$10,000, so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',

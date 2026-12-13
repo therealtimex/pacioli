@@ -4580,12 +4580,17 @@ export default language({
     'till.receipt.markRated': '{rate}% {code}',
     'till.receipt.markExempt': 'Zwolnione {code}',
     'till.receipt.markOutOfScope': 'Poza zakresem {code}',
+    'till.receipt.markCustomerAccounting': 'Rozliczenie przez nabywcę {code}',
     'till.receipt.markNone': 'bez kodu GST',
     'till.close.sgUncoded.title':
       'Sprzedane w tej zmianie bez kodu GST (liczba sprzedaży):',
     'till.close.sgUncoded.item': '{item}: {count}',
     'till.close.sgUncoded.wayOut':
       'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
+    'till.close.sgCustomerAccounting.title':
+      'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
+    'till.close.sgCustomerAccounting.wayOut':
+      'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD, więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',

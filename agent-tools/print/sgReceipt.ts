@@ -85,9 +85,9 @@ export interface SgReceipt {
    * Empty when the stored tax is zero.
    */
   gst: { rate: string; base: string | null; amount: string }[];
-  /** The lines are not all SR. */
+  /** The lines are not all standard-rated (SR or SRLVG). */
   mixed: boolean;
-  /** Every line is SR. */
+  /** Every line is standard-rated: SR, or since #120 SG9a SRLVG. */
   allStandardRated: boolean;
   /** A line has no Singapore supply code (none, or another template). */
   anyUncoded: boolean;
@@ -202,10 +202,16 @@ export async function sgReceiptOf(
       kind: code ? KIND_OF[code] : 'none',
     });
   }
+  // #120 SG9a: SRLVG is standard-rated, as SR is.
   const allStandardRated =
-    lines.length > 0 && lines.every((l) => l.code === 'SR');
+    lines.length > 0 && lines.every((l) => l.kind === 'standard');
   const mixed = lines.length > 0 && !allStandardRated;
   const anyUncoded = lines.some((l) => l.code === null);
+  // #120 SG9a: SRCA-S's GST is the customer's to account for, so the price
+  // never "includes GST".
+  const anyCustomerAccounting = lines.some(
+    (l) => l.kind === 'customerAccounting'
+  );
 
   // GST: the stored tax rows, by the rate of the lines' own templates.
   const zero = fyo.pesa(0);
@@ -270,23 +276,39 @@ export async function sgReceiptOf(
     allStandardRated,
     anyUncoded,
     priceIncludesGst:
-      !isReturn && lines.some((l) => l.code === 'SR') && !anyUncoded,
+      !isReturn &&
+      lines.some((l) => l.kind === 'standard') &&
+      !anyUncoded &&
+      !anyCustomerAccounting,
   };
 }
 
-/** An item sold in a till session on lines with no GST code. */
+/**
+ * An item sold in a till session on lines with no GST code, or (#120 SG9a)
+ * under customer accounting (`code` SRCA-S).
+ */
 export interface SgUncodedItem {
   item: string;
   /** How many of the session's sales have it on such a line. */
   sales: number;
+  /**
+   * #120 SG9a: SRCA-S: sold under customer accounting (a till sale almost
+   * always coded by mistake). Absent on an item sold with no GST code.
+   */
+  code?: 'SRCA-S';
 }
 
 /**
  * S3-1 (the till close): the items a registered Singapore company sold in
- * `session` on lines with no Singapore supply code (none, or another
- * template), each with its number of sales, by name. Returns and cancelled
- * sales are left out. Null for any other company (the preview then has no
- * such field).
+ * `session` on lines with no Singapore sales code (none, or another
+ * template), each with its number of sales, by name. #120 SG9a: SRLVG and
+ * SRCA-S are codes, so neither is listed as having none; then the items
+ * sold on SRCA-S lines (customer accounting, which needs a GST-registered
+ * customer and more than S$10,000, so at a till almost always a coding
+ * mistake), each with `code` SRCA-S, by name. tillWrites.ts passes the one
+ * list into the close preview as `sgUncoded`; the page splits it by
+ * `code`. Returns and cancelled sales are left out. Null for any other
+ * company (the preview then has no such field).
  *
  * SG6b-1 verifier S4-1: it runs inside the till close's transaction, and
  * the list is only advice, so a failed read gives null too (no list),
@@ -320,14 +342,30 @@ async function uncodedSold(
     fields: ['parent', 'item', 'tax'],
     filters: { parent: ['in', sales] },
   })) as { parent: string; item: string | null; tax: string | null }[];
-  const byItem = new Map<string, Set<string>>();
+  const uncoded = new Map<string, Set<string>>();
+  const customerAccounting = new Map<string, Set<string>>();
   for (const r of rows) {
-    if (codeOf(r.tax) || !r.item) continue;
+    if (!r.item) continue;
+    const code = codeOf(r.tax);
+    const byItem = !code
+      ? uncoded
+      : code === 'SRCA-S'
+      ? customerAccounting
+      : null;
+    if (!byItem) continue;
     const seen = byItem.get(r.item) ?? new Set<string>();
     seen.add(r.parent);
     byItem.set(r.item, seen);
   }
-  return [...byItem]
-    .map(([item, seen]) => ({ item, sales: seen.size }))
-    .sort((a, b) => a.item.localeCompare(b.item));
+  const byName = (byItem: Map<string, Set<string>>) =>
+    [...byItem]
+      .map(([item, seen]) => ({ item, sales: seen.size }))
+      .sort((a, b) => a.item.localeCompare(b.item));
+  return [
+    ...byName(uncoded),
+    ...byName(customerAccounting).map((u) => ({
+      ...u,
+      code: 'SRCA-S' as const,
+    })),
+  ];
 }
