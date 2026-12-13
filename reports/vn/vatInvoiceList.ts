@@ -35,6 +35,29 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
+  DocumentVnd,
+  MissingVnd,
+  refKey,
+  vndFiguresFor,
+  toVnd,
+} from 'models/regionalModels/vn/vndFigures';
+
+export class VatVndMissingError extends ValidationError {
+  constructor(public documents: MissingVnd[]) {
+    super(
+      `The VAT return needs each document's amount in VND. These ${
+        documents.length
+      } documents have no VND rate: ${documents
+        .slice(0, 50)
+        .map((d) => `${d.referenceType} ${d.referenceName} (${d.currency})`)
+        .join(
+          ', '
+        )}. Record each rate with set_vnd_rates, then open the return again.`
+    );
+  }
+}
+
+import {
   INPUT_VAT_ACCOUNT,
   OUTPUT_VAT_ACCOUNT,
   parseVatTemplateName,
@@ -49,6 +72,8 @@ export interface VatListInput {
   fromDate: string;
   toDate: string;
   kind: VatListKind;
+  /** Internal: the books view for reconciliation. */
+  books?: boolean;
 }
 
 export interface VatListRow {
@@ -95,6 +120,7 @@ export interface VatListResult {
   currency: string;
   /** The VAT account(s) the `vat` column is read from. */
   vatAccounts: string[];
+  vndFrom?: { asEntered: number; converted: number; documents: DocumentVnd[] };
   rows: VatListRow[];
   /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
   byRate: VatListTotal[];
@@ -144,7 +170,12 @@ export async function getVatInvoiceList(
     ? ModelNameEnum.SalesInvoice
     : ModelNameEnum.PurchaseInvoice;
   const side = sales ? 'OUT' : 'IN';
-  const currency = (fyo.singles.SystemSettings?.currency as string) || '';
+  const books = (fyo.singles.SystemSettings?.currency as string) || '';
+  const inVnd =
+    fyo.singles.SystemSettings?.countryCode === 'vn' &&
+    books !== 'VND' &&
+    !input.books;
+  const currency = inVnd ? 'VND' : books;
   const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
   const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
   const out = (m: Money) => m.round(decimals);
@@ -199,6 +230,17 @@ export async function getVatInvoiceList(
     .sort((a, b) =>
       a.day === b.day ? (a.name < b.name ? -1 : 1) : a.day < b.day ? -1 : 1
     );
+
+  const vnd = inVnd
+    ? await vndFiguresFor(
+        fyo,
+        invoices.map((r) => ({
+          referenceType: schemaName,
+          referenceName: r.name,
+        }))
+      )
+    : null;
+  if (vnd?.missing.length) throw new VatVndMissingError(vnd.missing);
 
   const taxIds = new Map<string, string | null>();
   const result: VatListRow[] = [];
@@ -262,8 +304,29 @@ export async function getVatInvoiceList(
         await pointsValue(fyo, invoice, pointsAccount, pointsDebit)
       );
     }
+    const figure = vnd?.documents.get(
+      refKey({ referenceType: schemaName, referenceName: record.name })
+    );
+    if (figure) {
+      gross = fyo
+        .pesa(figure.byAccount[record.account] ?? 0)
+        .mul(sales ? 1 : -1);
+      vat = [...vatAccounts].reduce(
+        (sum, account) =>
+          sum.add(fyo.pesa(figure.byAccount[account] ?? 0).mul(sales ? -1 : 1)),
+        zero()
+      );
+      if (pointsAccount)
+        gross = gross.add(
+          toVnd(
+            fyo,
+            await pointsValue(fyo, invoice, pointsAccount, pointsDebit),
+            String(Number(figure.rate) / (record.exchangeRate || 1))
+          )
+        );
+    }
     const net = gross.sub(vat);
-    const parts = await categoryParts(fyo, invoice, record);
+    const parts = await categoryParts(fyo, invoice, record, figure?.rate);
     const split = allocate(parts, net, vat, round);
 
     if (!taxIds.has(record.party)) {
@@ -321,6 +384,19 @@ export async function getVatInvoiceList(
     toDate,
     currency,
     vatAccounts: [...vatAccounts].sort(),
+    ...(vnd
+      ? {
+          vndFrom: {
+            asEntered: [...vnd.documents.values()].filter(
+              (d) => d.basis === 'asEntered'
+            ).length,
+            converted: [...vnd.documents.values()].filter(
+              (d) => d.basis !== 'asEntered'
+            ).length,
+            documents: [...vnd.documents.values()],
+          },
+        }
+      : {}),
     rows: result,
     byRate,
     total: {
@@ -343,9 +419,12 @@ export async function getVatInvoiceList(
 async function categoryParts(
   fyo: Fyo,
   invoice: Invoice,
-  record: InvoiceRecord
+  record: InvoiceRecord,
+  vndRate?: string
 ): Promise<Part[]> {
-  const rate = record.exchangeRate || 1;
+  const rate = vndRate ?? record.exchangeRate ?? 1;
+  const convert = (m: Money) =>
+    vndRate === undefined ? m.mul(rate) : toVnd(fyo, m, vndRate);
   const parts = new Map<string, Part>();
   const taxItems = await invoice.getTaxItems();
   let next = 0;
@@ -383,8 +462,8 @@ async function categoryParts(
       base: zeroOf(fyo),
       tax: zeroOf(fyo),
     };
-    part.base = part.base.add(base.mul(rate));
-    part.tax = part.tax.add(tax.mul(rate));
+    part.base = part.base.add(convert(base));
+    part.tax = part.tax.add(convert(tax));
     parts.set(category, part);
   }
 
@@ -399,7 +478,7 @@ async function categoryParts(
     const r = Number(row.rate ?? 0);
     byRate.set(
       r,
-      (byRate.get(r) ?? zeroOf(fyo)).add((row.amount as Money).mul(rate))
+      (byRate.get(r) ?? zeroOf(fyo)).add(convert(row.amount as Money))
     );
   }
 
@@ -498,7 +577,7 @@ async function loyaltyAccountAsPosted(
   fyo: Fyo,
   invoice: Invoice
 ): Promise<string | null> {
-  const stored = invoice.loyaltyExpenseAccount as string | null | undefined;
+  const stored = invoice.loyaltyExpenseAccount;
   if (stored) {
     return stored;
   }
@@ -507,7 +586,7 @@ async function loyaltyAccountAsPosted(
   }
   const account = await fyo.getValue(
     ModelNameEnum.LoyaltyProgram,
-    invoice.loyaltyProgram as string,
+    invoice.loyaltyProgram,
     'expenseAccount'
   );
   return typeof account === 'string' && account ? account : null;
@@ -528,7 +607,7 @@ async function pointsValue(
   pointsDebit: Money
 ): Promise<Money> {
   const discountAccount =
-    (invoice.discountAccount as string | null | undefined) ||
+    invoice.discountAccount ||
     (fyo.singles.AccountingSettings?.discountAccount as string | undefined);
   const discount =
     discountAccount === pointsAccount
@@ -541,7 +620,7 @@ async function pointsValue(
   // (round-off account = the program's) merges into that row and stays
   // out of the net, as it does on a sale whose round-off goes elsewhere.
   const points = Number(invoice.loyaltyPoints ?? 0);
-  const program = invoice.loyaltyProgram as string | undefined;
+  const program = invoice.loyaltyProgram;
   if (!program || !(points > 0)) return value;
   const own = await getAddedLPWithGrandTotal(fyo, program, points);
   return value.gt(own) ? own : value;

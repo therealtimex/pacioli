@@ -12,7 +12,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, t } from '../lib/session';
+import { session, t, isOwnerSignIn } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -38,6 +38,7 @@ import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
+import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
 
 const route = useRoute();
@@ -72,7 +73,7 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn } | { refused: string };
+type Answer = { ret: VatReturn } | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number };
 const view = useLoad<Answer>(async () => {
   try {
     const out = await api.view<{ vatReturn: VatReturn }>(
@@ -84,7 +85,10 @@ const view = useLoad<Answer>(async () => {
   } catch (err) {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
-    if (refused) return { refused };
+    if (refused) {
+      const details = (err as { details?: { documents?: { referenceType?: string; referenceName: string }[]; count?: number } }).details;
+      return { refused, documents: details?.documents ?? [], count: details?.count ?? 0 };
+    }
     throw err;
   }
 });
@@ -97,8 +101,8 @@ const refused = computed(() =>
     : null
 );
 
-async function csv() {
-  return ret.value ? vatReturnCsv(ret.value) : undefined;
+function csv() {
+  return Promise.resolve(ret.value ? vatReturnCsv(ret.value) : undefined);
 }
 /** The browser's print, of the form only (VatReturnSheet's print sheet). */
 const PRINTING = 'vat-return-printing';
@@ -234,7 +238,17 @@ watch(period, () => {
     </div>
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="vat-return-refused">{{
+    <MissingVndRates
+      v-if="
+        view.data.value &&
+        'refused' in view.data.value &&
+        refused === 'vatReturn.refused.missingRates'
+      "
+      :documents="view.data.value.documents"
+      :count="view.data.value.count"
+      :owner="isOwnerSignIn()"
+    />
+    <Alert v-else-if="refused" tone="info" data-test="vat-return-refused">{{
       t(refused, {
         currency:
           session.companyView?.currency ?? session.company?.currency ?? '',

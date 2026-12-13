@@ -76,7 +76,7 @@ async function refusal(
 }
 
 test('USD books: every Vietnamese return says it is in VND and gives nothing yet', async (t) => {
-  for (const [tool, input, name] of RETURNS) {
+  for (const [tool, input, name] of RETURNS.slice(1)) {
     const e = await refusal(usd, tool, input);
     t.deepEqual(
       [e.code, e.message],
@@ -91,11 +91,13 @@ test('USD books: every Vietnamese return says it is in VND and gives nothing yet
       tool
     );
   }
-  const vat = await refusal(usd, 'get_vat_return', { period: '2026-07' });
+  const vat = (
+    await invokeAgentTool(usd, 'get_vat_return', { period: '2026-07' })
+  ).result as Any;
   t.deepEqual(
-    [vat.details?.reason, vat.details?.field],
-    ['VAT_RETURN_NOT_VND', 'period'],
-    'the VAT return: its own reason, on the period'
+    [vat.currency, vat.ledger.currency, vat.ledger.ties],
+    ['VND', 'USD', true],
+    'VAT now reads VND on USD books'
   );
   t.end();
 });

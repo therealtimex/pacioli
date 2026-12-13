@@ -8,9 +8,9 @@
  * the same rules as when an agent calls that tool. This module only builds
  * the tool's input from the row.
  */
-import { csvLineIndex } from 'models/bank/csvSource';
+import { csvLineIndex, csvWidthProblem } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
-import { FieldIssue } from '../errors';
+import { fieldError, FieldIssue } from '../errors';
 import { parseCsv } from 'models/bank/csv';
 
 export const CSV_DOCUMENT_TYPES = [
@@ -318,7 +318,10 @@ export function readCsv(
   content: string,
   delimiter: string
 ): { header: string[]; rows: CsvRow[] } {
-  const grid = parseCsv(content.replace(/^﻿/, ''), delimiter)
+  const parsed = parseCsv(content, delimiter);
+  const problem = csvWidthProblem(parsed);
+  if (problem) throw fieldError('content', problem);
+  const grid = parsed
     .map((cells, i) => ({
       cells: cells.map((c) => c.normalize('NFC').trim()),
       line: csvLineIndex(cells, i) + 1,
@@ -410,29 +413,39 @@ function parseDate(value: string, format: DateFormat): string | null {
     : null;
 }
 
+// Only remove spaces between complete groups of three in the integer
+// part. A space inside a fraction or a short group can change the value.
+export function ungroupSpaces(digits: string): string | null {
+  if (!/\s/.test(digits)) return digits;
+  if (!/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(digits))
+    return null;
+  return digits.replace(/[ \u00a0\u202f]/g, '');
+}
+
 /**
  * An amount in the mapping's format: the decimal sign as given, the other
  * of `.` and `,` (or a space) as thousands grouping, a leading minus or
  * parentheses for negative. Null when it does not read as one.
  */
 export function parseAmount(value: string, decimal: '.' | ','): string | null {
-  let v = value.replace(/\s/g, '');
+  let v = value.trim();
   let negative = false;
   if (/^\(.*\)$/.test(v)) {
     negative = true;
     v = v.slice(1, -1);
-  }
-  if (v.startsWith('-')) {
-    negative = !negative;
+  } else if (v.startsWith('-')) {
+    negative = true;
     v = v.slice(1);
   }
+  const digits = ungroupSpaces(v.trim());
+  if (digits === null) return null;
   const group = decimal === '.' ? ',' : '.';
   const re =
     decimal === '.'
       ? /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/
       : /^(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/;
-  if (!re.test(v)) return null;
-  v = v.split(group).join('').replace(decimal, '.');
+  if (!re.test(digits)) return null;
+  v = digits.split(group).join('').replace(decimal, '.');
   v = v.replace(/^0+(?=\d)/, '');
   return negative && !/^0(\.0+)?$/.test(v) ? `-${v}` : v;
 }
