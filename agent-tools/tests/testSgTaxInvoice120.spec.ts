@@ -2453,7 +2453,7 @@ test('SG9a: a mixed invoice (SR, ZR, SRCA-S): the subtotals with the customer-ac
   t.end();
 });
 
-test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD block keeps Total excluding GST and GST; the statement under it, in SGD', async (t) => {
+test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD block keeps Total excluding GST, and a GST row only when its lines charge GST; the statement under it, in SGD', async (t) => {
   const usd = await invoice(
     '2026-09-04',
     [[1000, 'SRCA-S']],
@@ -2484,17 +2484,15 @@ test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD 
     'the USD totals: Total excluding GST, Amount payable'
   );
   t.deepEqual(
-    from(texts, 'In SGD at 1 USD = 1.3456 SGD', 7),
+    from(texts, 'In SGD at 1 USD = 1.3456 SGD', 5),
     [
       'In SGD at 1 USD = 1.3456 SGD',
       'Total excluding GST',
       '1,345.60',
-      'GST',
-      '0.00',
       STATEMENT('121.10'),
       'Outstanding (SGD)',
     ],
-    'the SGD block, then the statement with the SGD figure, then Outstanding (SGD)'
+    'the SGD block with no GST row (nothing charges GST, as in the main totals), then the statement with the SGD figure, then Outstanding (SGD)'
   );
   t.notOk(texts.includes(STATEMENT('90.00')), 'never the USD figure');
   t.end();

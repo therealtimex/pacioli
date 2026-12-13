@@ -1359,11 +1359,13 @@ function draw(
       );
       l.y -= 13;
       // #120 SG9a (Product/UX S2-2): a customer-accounting invoice's block
-      // has no total including GST, and the statement under it.
+      // has no total including GST, a GST row only when its lines charge
+      // GST (as its main totals), and the statement under it.
       const ca = Boolean(sg.customerAccounting);
+      const noGst = !/[1-9]/.test(d.gst);
       for (const [label, value] of [
         [s.totalExcl, d.excludingGst],
-        [s.sgdGst, d.gst],
+        ...(ca && noGst ? [] : [[s.sgdGst, d.gst]]),
         ...(ca
           ? []
           : [[fillIn(s.totalIncl, { currency: 'SGD' }), d.includingGst]]),
