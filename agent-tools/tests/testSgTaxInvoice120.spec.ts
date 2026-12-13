@@ -18,7 +18,9 @@
  *   `simplifiedTaxInvoice`; the simplified paper's file name and each
  *   paper's `warnings`; S4-5, a credit note returning all of an invoice
  *   saved before SG4b lacks nothing, a partial one keeps the lack.
- * - Sweep-3a: an owner's template at 8.5% ("8,5" in vi and pl); S4-5's
+ * - Sweep-3a: an owner's template at 8.5%, its rate in the paper's number
+ *   style as the amounts are ("8.5" in every language for a Singapore
+ *   company, "8,5" in a comma style); S4-5's
  *   totals rule, on such an invoice posted before rounding: a note with
  *   the same lines and quantities but other totals keeps the lack.
  * - Other countries unchanged: a Vietnamese and a United States print, and
@@ -1380,7 +1382,7 @@ test('an owner’s template at another rate: one GST row per rate, each on its o
   t.end();
 });
 
-test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate in the language’s decimal mark, in en, vi and pl', async (t) => {
+test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate in the paper’s number style, as its amounts are, in en, vi and pl', async (t) => {
   await write('create_tax_template', {
     name: OWN_EIGHT_HALF,
     details: [{ account: 'GST-Output', rate: '8.5' }],
@@ -1391,8 +1393,8 @@ test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate i
   ]);
   const rows = {
     en: ['GST 9% on 100.00', 'GST 8.5% on 50.00'],
-    vi: ['GST 9% trên 100.00', 'GST 8,5% trên 50.00'],
-    pl: ['GST 9% od 100.00', 'GST 8,5% od 50.00'],
+    vi: ['GST 9% trên 100.00', 'GST 8.5% trên 50.00'],
+    pl: ['GST 9% od 100.00', 'GST 8.5% od 50.00'],
   };
   for (const language of ['en', 'vi', 'pl'] as const) {
     const { m, texts } = await printed(doc.name!, { language });
@@ -1407,8 +1409,8 @@ test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate i
   const sr = await invoice('2026-06-12', [[100, 'SR']]);
   for (const [language, cell] of [
     ['en', '8.5%'],
-    ['vi', '8,5%'],
-    ['pl', '8,5%'],
+    ['vi', '8.5%'],
+    ['pl', '8.5%'],
   ] as const) {
     const { m } = await printed(sr.name!, { language });
     m.sgTaxInvoice.lines[0].rate = 8.5;
@@ -1419,6 +1421,20 @@ test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate i
       [texts.slice(at, at + 4), texts.filter((x) => /^GST \d/.test(x))],
       [['100.00', '100.00', cell, 'SR'], [`GST ${cell}`]],
       `${language}: the line's "${cell}" and "GST ${cell}"`
+    );
+  }
+  // In a comma number style the rate takes the comma, as the amounts do.
+  {
+    const { m } = await printed(sr.name!, { language: 'pl' });
+    m.sgTaxInvoice.lines[0].rate = 8.5;
+    m.sgTaxInvoice.gst[0].rate = 8.5;
+    m.numberStyle = { ...m.numberStyle, locale: 'pl-PL' };
+    const texts = (await getPdfEngine().render(m, { fontDirs: [] })).texts;
+    const at = texts.indexOf('100,00');
+    t.deepEqual(
+      [texts.slice(at, at + 4), texts.filter((x) => /^GST \d/.test(x))],
+      [['100,00', '100,00', '8,5%', 'SR'], ['GST 8,5%']],
+      'a comma number style: the line\'s "8,5%" and "GST 8,5%"'
     );
   }
   t.end();

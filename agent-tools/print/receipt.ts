@@ -29,13 +29,13 @@ import path from 'path';
 import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
 import { wallClockIn } from 'models/companyTimeZone';
 import { AgentToolError } from '../errors';
+import { PRINT_LANGUAGES, PrintLanguage, printLanguage } from './language';
 import {
-  PRINT_LANGUAGES,
-  PrintLanguage,
-  printLanguage,
-  printRate,
-} from './language';
-import { AmountStyle, formatAmount, formatQuantity } from './numberFormat';
+  AmountStyle,
+  formatAmount,
+  formatQuantity,
+  rateText,
+} from './numberFormat';
 import type { SgReceipt, SgReceiptLine } from './sgReceipt';
 import {
   BOLD,
@@ -515,18 +515,18 @@ class ReceiptLayout {
 
 /**
  * #120 SG6b-1: a line's GST mark, in the receipt's words; sweep-3a: its
- * rate with the language's decimal mark.
+ * rate in the paper's number style.
  */
 function markOf(
   line: SgReceiptLine,
   t: Labels,
-  language: ReceiptLanguage
+  style: AmountStyle
 ): string {
   switch (line.kind) {
     case 'standard':
     case 'zero':
       return fill(t.markRated, {
-        rate: printRate(line.rate ?? '0', language),
+        rate: rateText(line.rate ?? '0', style),
         code: line.code ?? '',
       });
     case 'exempt':
@@ -593,7 +593,7 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
       amount(line.amount),
       {
         indent: 6,
-        ...(own ? { mark: `· ${markOf(own, t, m.language)}` } : {}),
+        ...(own ? { mark: `· ${markOf(own, t, m.numberStyle)}` } : {}),
       }
     );
     if (!isZero(line.discount))
@@ -609,9 +609,9 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     for (const g of sg.gst)
       l.row(
         g.base === null
-          ? fill(t.gstAlone, { rate: printRate(g.rate, m.language) })
+          ? fill(t.gstAlone, { rate: rateText(g.rate, m.numberStyle) })
           : fill(t.gstWithBase, {
-              rate: printRate(g.rate, m.language),
+              rate: rateText(g.rate, m.numberStyle),
               base: amount(g.base),
             }),
         amount(g.amount)

@@ -20,7 +20,9 @@
  *   with "Unit" draws byte for byte what one storing the word draws.
  * - Sweep-3a (the SG6b-1 verdict's notes): a failed read of the items sold
  *   with no GST code leaves the close preview answering, with no list; an
- *   owner's template at 8.5% prints "8,5" in vi and pl; two rates whose
+ *   owner's template at 8.5% prints its rate in the paper's number style,
+ *   as its amounts ("8.5" beside "12.50" in every language for a Singapore
+ *   company; "8,5" beside "12,50" in a comma style); two rates whose
  *   rounded GST is a cent short of the stored tax (the cent on 9%); the
  *   refund of a mixed sale through the till's return.
  *
@@ -1173,8 +1175,8 @@ test('S4-4 (sweep-3a): an owner’s template at 8.5% prints its rate with the la
   );
   const rows = {
     en: ['GST 9% on 10.00', 'GST 8.5% on 10.00'],
-    vi: ['GST 9% trên 10.00', 'GST 8,5% trên 10.00'],
-    pl: ['GST 9% od 10.00', 'GST 8,5% od 10.00'],
+    vi: ['GST 9% trên 10.00', 'GST 8.5% trên 10.00'],
+    pl: ['GST 9% od 10.00', 'GST 8.5% od 10.00'],
   };
   for (const language of LANGS) {
     const { texts } = await receipt(n.eightHalf, language);
@@ -1204,8 +1206,8 @@ test('S4-4 (sweep-3a): an owner’s template at 8.5% prints its rate with the la
   };
   const words = {
     en: ['· 8.5% SR', 'GST 8.5% on 12.50', 'GST 8.5%'],
-    vi: ['· 8,5% SR', 'GST 8,5% trên 12.50', 'GST 8,5%'],
-    pl: ['· 8,5% SR', 'GST 8,5% od 12.50', 'GST 8,5%'],
+    vi: ['· 8.5% SR', 'GST 8.5% trên 12.50', 'GST 8.5%'],
+    pl: ['· 8.5% SR', 'GST 8.5% od 12.50', 'GST 8.5%'],
   };
   for (const language of LANGS) {
     const mixed = (await renderReceipt(sgRegistered(marked, { language })))
@@ -1222,6 +1224,19 @@ test('S4-4 (sweep-3a): an owner’s template at 8.5% prints its rate with the la
       `${language}: "${words[language][0]}", "${words[language][1]}", "${words[language][2]}"; 0% as before`
     );
   }
+  // The rate follows the paper's number style, as the amounts beside it do:
+  // in a comma style it is "8,5" beside "12,50", in the receipt's own words.
+  const comma = (
+    await renderReceipt({
+      ...sgRegistered(marked, { language: 'pl' }),
+      numberStyle: amountStyle('pl-PL', 'SGD'),
+    })
+  ).texts;
+  t.deepEqual(
+    [marks(comma), after(comma, 'GST 8,5% od 12,50')],
+    [['· 8,5% SR', W.zr], '1,06'],
+    'a comma number style: "· 8,5% SR" and "GST 8,5% od 12,50"'
+  );
   t.end();
 });
 
