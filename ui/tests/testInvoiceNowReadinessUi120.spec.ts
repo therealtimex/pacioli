@@ -2612,6 +2612,45 @@ test('issue 120 in1c: in2a’s stored fields on the screen: each code’s group 
   );
   p.unmount();
 
+  // The verifier's S2-1: an older document with something else to correct
+  // is in "Need a correction", where its row never gets the owner's line
+  // (the new invoice carries the UEN), owner or viewer; the owner's lines
+  // in the other groups stay.
+  const olderToCorrect = inDoc(
+    'SalesInvoice',
+    'SINV-2026-0417',
+    '2026-02-18',
+    'Sample Older Retailer Pte. Ltd.',
+    [
+      inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+      inLack('LINE_NO_ITEM_NAME', { lines: [1] }),
+    ]
+  );
+  const withOlderToCorrect: GstF5InvoiceNow = {
+    ...IN_STORED,
+    documents: [...IN_STORED.documents, olderToCorrect],
+    documentsListed: IN_STORED.documents.length + 1,
+    documentsToList: IN_STORED.documents.length + 1,
+  };
+  const L1 = 'gstF5.invoiceNowData.lack';
+  for (const role of ['owner', 'viewer'] as const) {
+    const q = await sheet(withOlderToCorrect, { role });
+    const correction = group(q, 'correction');
+    const row = correction.rows.find((r) => r.name === 'SINV-2026-0417');
+    t.deepEqual(
+      [
+        correction.rows.map((r) => r.name),
+        row?.lacks.length,
+        row?.lacks.includes(en()[`${L1}.partyLegalIdNotConfirmed.customer`]),
+        of(correction.block, 'invoice-now-confirm').length,
+        q.byTest('invoice-now-confirm').length,
+      ],
+      [['PINV-2026-0412', 'SINV-2026-0413', 'SINV-2026-0417'], 2, true, 0, 2],
+      `${role}: an older sale with an item name to correct is in the group to correct, its UEN said, no owner’s line there; the owner’s lines on the other groups’ rows stay`
+    );
+    q.unmount();
+  }
+
   // Every row in "Need details added" an older document's UEN: the group's
   // line is the owner's, its rows need none.
   const onlyConfirm: GstF5InvoiceNow = {
