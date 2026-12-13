@@ -588,6 +588,7 @@ const OS_ITEM = 'Sample Overseas Fee (synthetic)';
 const UNCODED = 'Sample Uncoded Extra (synthetic)';
 const OWN_ITEM = 'Sample Own-Rate Extra (synthetic)';
 const OWN_ZERO = 'Zero (owner’s own, synthetic)';
+const OWN_SEVEN = 'Seven (owner’s own, synthetic)';
 /** Made-up numbers in the UEN's and the GST registration number's shapes. */
 const UEN = '202612345K';
 const GST_NO = 'M91234567X';
@@ -986,6 +987,47 @@ test("registered: a line on the owner's own template counts as no code: no sente
   t.end();
 });
 
+test("registered: two rates charged (SR and the owner's own 7%): one GST row each, with its base", async (t) => {
+  await write('create_tax_template', {
+    name: OWN_SEVEN,
+    details: [{ account: 'GST-Output', rate: '7' }],
+  });
+  n.twoRates = await sell(
+    [
+      [SR_ITEM, 10, 'SR'],
+      [OWN_ITEM, 10, OWN_SEVEN],
+    ],
+    30
+  );
+  const { m } = await receipt(n.twoRates);
+  t.deepEqual(
+    [m.taxTotal, m.sg?.gst, m.sg?.priceIncludesGst],
+    [
+      '1.60',
+      [
+        { rate: '9', base: '10.00', amount: '0.90' },
+        { rate: '7', base: '10.00', amount: '0.70' },
+      ],
+      false,
+    ],
+    'GST at each rate on its own base, adding up to the stored tax; no sentence'
+  );
+  const words = {
+    en: ['GST 9% on 10.00', 'GST 7% on 10.00'],
+    vi: ['GST 9% trên 10.00', 'GST 7% trên 10.00'],
+    pl: ['GST 9% od 10.00', 'GST 7% od 10.00'],
+  };
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.twoRates, language);
+    t.deepEqual(
+      words[language].map((w) => after(texts, w)),
+      ['0.90', '0.70'],
+      `${language}: one row a rate`
+    );
+  }
+  t.end();
+});
+
 test('registered: a refund: the same blocks, never the sentence', async (t) => {
   n.refund = await refund([[SR_ITEM, 12.5, 'SR']]);
   const { m } = await receipt(n.refund);
@@ -1022,10 +1064,10 @@ test('the close preview: the items sold with no GST code, with their number of s
   t.deepEqual(
     p.sgUncoded,
     [
-      { item: OWN_ITEM, sales: 1 },
+      { item: OWN_ITEM, sales: 2 },
       { item: UNCODED, sales: 2 },
     ],
-    'by name: the own-template item in 1 sale; the uncoded one in 2 (the unregistered sale and the mixed one, twice on it counted once); the return of it left out; coded lines left out'
+    'by name: the own-template item in 2 sales (0% and 7%); the uncoded one in 2 (the unregistered sale and the mixed one, twice on it counted once); the return of it left out; coded lines left out'
   );
   t.deepEqual(p.warnings, [], 'the warnings strings unchanged');
   t.equal(
