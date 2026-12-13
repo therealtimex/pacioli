@@ -469,6 +469,8 @@ export function invoiceNowSalesFile(
   )
     throw unmappable('the customer’s posted address lacks a part');
   const NA = 'NA';
+  // The buyer's legal number in the file: NA for an individual.
+  const buyerNumber = individual || !number ? NA : number;
 
   const supplier = el('cac:AccountingSupplierParty', [
     el('cac:Party', [
@@ -508,7 +510,7 @@ export function invoiceNowSalesFile(
       // IBT-049 (slice-3 plan §1.2 buyer endpoint row; IRASC5-027/028):
       // C5UID + the snapshot's number [R8 §2.10.2], or NA for an
       // individual [R9 Annex B].
-      el('cbc:EndpointID', individual ? NA : `C5UID${number}`, [
+      el('cbc:EndpointID', individual ? NA : `C5UID${buyerNumber}`, [
         ['schemeID', INVOICENOW_ENDPOINT_SCHEME],
       ]),
       // IBT-050, -053, -055 (slice-3 plan §1.2 buyer address row;
@@ -534,7 +536,7 @@ export function invoiceNowSalesFile(
       // NA and NA for an individual [R9 change log 1.4.2] (A7).
       el('cac:PartyLegalEntity', [
         el('cbc:RegistrationName', individual ? NA : (input.party as string)),
-        el('cbc:CompanyID', individual ? NA : (number as string)),
+        el('cbc:CompanyID', buyerNumber),
       ]),
     ]),
   ]);
