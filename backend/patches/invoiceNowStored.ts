@@ -6,9 +6,11 @@ async function execute(dm: DatabaseManager): Promise<void> {
   if (!knex) throw new Error('InvoiceNow migration requires an open database.');
   await knex.transaction(async (trx) => {
     for (const table of ['SalesInvoice', 'PurchaseInvoice']) {
-      const rows = await trx<{ name: string; documentUuid: string | null }>(
-        table
-      )
+      const rows = await trx<{
+        name: string;
+        documentUuid: string | null;
+        submitted: number;
+      }>(table)
         .select('name', 'documentUuid')
         .where({ submitted: 1 });
       for (const row of rows) {
