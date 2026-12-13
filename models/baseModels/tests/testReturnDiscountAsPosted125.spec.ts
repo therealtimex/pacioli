@@ -12,7 +12,11 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
+import {
+  getTestFyo,
+  getTestSetupWizardOptions,
+  withReturnReason,
+} from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-03-10');
@@ -87,7 +91,7 @@ async function invoice(
 }
 
 async function credit(inv: Invoice, quantity?: number) {
-  const note = (withReturnReason(await inv.getReturnDoc()))!;
+  const note = withReturnReason(await inv.getReturnDoc())!;
   if (quantity !== undefined) {
     await note.items![0].set('quantity', -quantity);
   }
@@ -286,7 +290,7 @@ test('#125: a note posted before the fix keeps its amounts and cancels', async (
   const income = sale.items![0].account!;
   await setDiscounting(false);
   // Posted as before #125: the setting (off) decides, not the sale.
-  const note = (withReturnReason(await sale.getReturnDoc()))!;
+  const note = withReturnReason(await sale.getReturnDoc())!;
   note.loadPostedDiscounting = async () => {
     note._postedDiscounting = undefined;
   };
@@ -312,6 +316,277 @@ test('#125: a note posted before the fix keeps its amounts and cancels', async (
   await stored.cancel();
   t.deepEqual(await ledger(note.name!), {}, 'it cancels: reversed as posted');
 });
+
+test('#133: a re-coded full return keeps its own taxes and leaves original tax outstanding', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR' });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  await note.items![0].set('tax', '');
+  await note.runFormulas();
+  await note.sync();
+  t.equal(note.taxes!.length, 0, 'approval input has no tax rows');
+  t.equal(
+    note.grandTotal!.float,
+    -900,
+    'the note credits only its own discounted base'
+  );
+  await note.submit();
+  t.equal(
+    await outstanding(SI, sale.name!),
+    81,
+    'original tax remains outstanding without a refusal'
+  );
+  t.ok(balanced(await ledger(note.name!)), 're-coded posting balances');
+  t.end();
+});
+
+test('#133: a changed line discount is retained on a full return', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR' });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  await note.items![0].set('itemDiscountPercent', 20);
+  await note.runFormulas();
+  await note.sync();
+  t.equal(
+    note.items![0].itemDiscountPercent,
+    20,
+    'entered discount survives save'
+  );
+  t.equal(note.grandTotal!.float, -872, '800 plus 72 tax is credited');
+  await note.submit();
+  t.equal(
+    await outstanding(SI, sale.name!),
+    109,
+    'the difference remains outstanding'
+  );
+  t.end();
+});
+
+test('#133: an earlier re-coded return prevents copying its tax into the final note', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR', quantity: 2 });
+  const first = withReturnReason(await sale.getReturnDoc())!;
+  await first.items![0].set('quantity', -1);
+  await first.items![0].set('tax', '');
+  await first.runFormulas();
+  await first.sync();
+  await first.submit();
+  const last = await credit(sale);
+  t.equal(
+    last.grandTotal!.float,
+    -981,
+    'final unchanged unit takes its own 81 tax'
+  );
+  t.equal(
+    await outstanding(SI, sale.name!),
+    81,
+    'earlier re-coded unit leaves its 81 tax'
+  );
+  t.end();
+});
+
+for (const kind of [SI, PI] as const) {
+  test(`#133: ${kind} duplicate source lines with different taxes do not complete across categories`, async (t) => {
+    await setDiscounting(true);
+    const sale = await invoice(kind, { tax: 'SR' });
+    // Use a separate two-line invoice, keeping the two source allocations
+    // distinct even though their item, price and dimensions are identical.
+    const two = fyo.doc.getNewDoc(kind, {
+      party: sale.party,
+      account: sale.account,
+      date: DATE,
+      items: [
+        {
+          item: 'Sample Service',
+          rate: fyo.pesa(1000),
+          quantity: 1,
+          tax: 'SR',
+        },
+        { item: 'Sample Service', rate: fyo.pesa(1000), quantity: 1, tax: '' },
+      ],
+    }) as Invoice;
+    await two.runFormulas();
+    await two.sync();
+    await two.submit();
+    const note = withReturnReason(await two.getReturnDoc())!;
+    await note.items![0].set('tax', '');
+    await note.runFormulas();
+    await note.sync();
+    await note.submit();
+    t.equal(
+      note.grandTotal!.float,
+      -2000,
+      'both zero-tax lines keep their own terms'
+    );
+    t.equal(
+      await outstanding(kind, two.name!),
+      90,
+      'source tax stays outstanding'
+    );
+    t.ok(balanced(await ledger(note.name!)), 'posting balances');
+    t.end();
+  });
+}
+
+test('#133: equivalent percent and per-unit amount discounts compare equally', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR', quantity: 2 });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  // Exercise comparison independently: the pre-existing return-item amount
+  // validator refuses a positive amount against a negative return amount.
+  note.items![0].setItemDiscountAmount = true;
+  note.items![0].itemDiscountAmount = fyo.pesa(100);
+  t.deepEqual(
+    await note.returnTermsDifferences(sale, [[{ line: 0, quantity: 2 }]]),
+    [],
+    'equivalent per-unit discount is not a changed term'
+  );
+  t.end();
+});
+
+test('#133: after-tax discounted return retains its line discount when recoded', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR', discountAfterTax: true });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  await note.items![0].set('tax', '');
+  await note.runFormulas();
+  await note.sync();
+  t.equal(
+    note.grandTotal!.float,
+    -900,
+    '10 percent discount on the tax-free credit'
+  );
+  t.equal(note.items![0].itemDiscountPercent, 10, 'input discount is retained');
+  fyo.doc.removeFromCache(SI, note.name!);
+  const fresh = (await fyo.doc.getDoc(SI, note.name!)) as Invoice;
+  t.equal(fresh.grandTotal!.float, -900, 'saved and reloaded credit is 900');
+  await fresh.submit();
+  t.equal(
+    await outstanding(SI, sale.name!),
+    81,
+    'the original discounted GST remains outstanding'
+  );
+  t.equal(
+    (await ledger(fresh.name!)).Discounts,
+    -100,
+    'posted discount is 100'
+  );
+  await fresh.cancel();
+  t.equal(
+    await outstanding(SI, sale.name!),
+    981,
+    'cancellation restores the original amount owed'
+  );
+  t.end();
+});
+
+test('#133: clearing an after-tax line discount is an edit, not normalization', async (t) => {
+  await setDiscounting(true);
+  const sale = await invoice(SI, { tax: 'SR', discountAfterTax: true });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  await note.items![0].set('itemDiscountPercent', 0);
+  await note.runFormulas();
+  await note.sync();
+  t.equal(
+    note.items![0].itemDiscountPercent,
+    0,
+    'cleared discount remains cleared'
+  );
+  t.equal(
+    note.discountAmount!.float,
+    0,
+    'no completion discount left in the input'
+  );
+  t.equal(
+    note.grandTotal!.float,
+    -1090,
+    'the note computes its own undiscounted credit'
+  );
+  t.end();
+});
+
+test('#133: after-tax discount follows a different taxable template', async (t) => {
+  await setDiscounting(true);
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Tax, {
+      name: 'Low Tax',
+      details: [{ account: 'Tax A', rate: 5 }],
+    })
+    .sync();
+  const sale = await invoice(SI, { tax: 'SR', discountAfterTax: true });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  await note.items![0].set('tax', 'Low Tax');
+  await note.runFormulas();
+  await note.sync();
+  t.equal(note.grandTotal!.float, -945, '1050 less 10 percent credits 945');
+  t.equal(
+    note.taxes![0].amount!.float,
+    -45,
+    'new template charges 45 on the discounted base'
+  );
+  await note.submit();
+  t.equal(
+    await outstanding(SI, sale.name!),
+    36,
+    'the selected terms leave 36 outstanding'
+  );
+  t.ok(balanced(await ledger(note.name!)), 'posting balances');
+  t.end();
+});
+
+for (const kind of [SI, PI] as const) {
+  test(`#133: ${kind} after-tax partial and final returns reverse rounding residues exactly`, async (t) => {
+    await setDiscounting(true);
+    const sale = fyo.doc.getNewDoc(kind, {
+      party: 'Sample Customer',
+      account: kind === SI ? 'Debtors' : 'Creditors',
+      date: DATE,
+      discountAfterTax: true,
+      items: [
+        {
+          item: 'Sample Service',
+          rate: fyo.pesa('0.05'),
+          quantity: 3,
+          tax: 'SR',
+          itemDiscountPercent: 10,
+        },
+      ],
+    }) as Invoice;
+    await sale.runFormulas();
+    await sale.sync();
+    await sale.submit();
+    const first = await credit(sale, 1);
+    const last = await credit(sale);
+    const sum: Record<string, number> = {};
+    for (const doc of [sale, first, last]) {
+      for (const [account, amount] of Object.entries(await ledger(doc.name!))) {
+        sum[account] = (sum[account] ?? 0) + amount;
+      }
+    }
+    t.ok(
+      Object.values(sum).every((amount) => Math.abs(amount) < 0.000001),
+      'all accounts net to zero, including rounding residues'
+    );
+    t.equal(
+      await outstanding(kind, sale.name!),
+      0,
+      'nothing remains outstanding'
+    );
+    t.equal(
+      last.items![0].itemDiscountPercent,
+      10,
+      'completion preserves entered line percent'
+    );
+    fyo.doc.removeFromCache(kind, last.name!);
+    const fresh = (await fyo.doc.getDoc(kind, last.name!)) as Invoice;
+    t.deepEqual(
+      await postingOf(fresh),
+      await ledger(last.name!),
+      'reloaded final note posts the exact stored remainder'
+    );
+    t.end();
+  });
+}
 
 test('cleanup', async () => {
   await fyo.close();
