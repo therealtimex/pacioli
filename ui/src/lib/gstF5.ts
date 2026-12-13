@@ -487,7 +487,11 @@ export type GstF5InvoiceNowState =
 
 export interface GstF5InvoiceNowStatus {
   state: GstF5InvoiceNowState;
-  /** Not ready: in scope with lacks of their own, or waiting on the company. */
+  /**
+   * In scope with lacks of their own ("{n} of {total}"): the documents that
+   * wait only on the company aren't counted here, the company's own words
+   * cover them (Product/UX's sketch: "your company's address and 5 of 14").
+   */
   n: number;
   /** In scope. */
   total: number;
@@ -498,7 +502,7 @@ export interface GstF5InvoiceNowStatus {
 export function invoiceNowStatus(r: GstF5InvoiceNow): GstF5InvoiceNowStatus {
   const c = r.counts;
   const company = r.companyLacks.length > 0;
-  const n = c.withLacks + c.waitingOnCompany;
+  const n = c.withLacks;
   const state: GstF5InvoiceNowState =
     company && c.withLacks > 0
       ? 'companyAndDocuments'

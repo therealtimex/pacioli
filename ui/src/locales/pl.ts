@@ -1840,17 +1840,17 @@ export default language({
     'gstF5.csv.inBooks': 'Kwota w księgach',
     // Issue 120, InvoiceNow slice 1 (its screen): the readiness on the F5 page.
     'gstF5.invoiceNow.status.companyAndDocuments':
-      'Nie gotowe: w danych Twojej firmy oraz w {n} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy oraz w {n} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.company':
-      'Nie gotowe: w danych Twojej firmy brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w danych Twojej firmy brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.one':
-      'Nie gotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.few':
-      'Nie gotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.many':
-      'Nie gotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.documents.other':
-      'Nie gotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
+      'Niegotowe: w {count} z {total} faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow.',
     'gstF5.invoiceNow.status.uncoded.one':
       '{count} faktura sprzedaży lub zakupu ma wiersze bez kodu GST, więc nie wiadomo jeszcze, czy wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.uncoded.few':

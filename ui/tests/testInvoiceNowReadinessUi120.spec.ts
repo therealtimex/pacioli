@@ -223,14 +223,14 @@ test('issue 120 InvoiceNow 1: the state, the first that applies (pure)', async (
       st(IN_NONE),
     ],
     [
-      { state: 'companyAndDocuments', n: 14, total: 14, uncoded: 1 },
-      { state: 'company', n: 9, total: 9, uncoded: 0 },
+      { state: 'companyAndDocuments', n: 6, total: 14, uncoded: 1 },
+      { state: 'company', n: 0, total: 9, uncoded: 0 },
       { state: 'documents', n: 3, total: 14, uncoded: 1 },
       { state: 'uncoded', n: 0, total: 5, uncoded: 1 },
       { state: 'ready', n: 0, total: 14, uncoded: 0 },
       { state: 'none', n: 0, total: 0, uncoded: 0 },
     ],
-    'each sample its state; n is withLacks + waitingOnCompany, total inScope'
+    'each sample its state; n is withLacks (not those waiting only on the company), total inScope'
   );
   t.equal(
     st({
@@ -572,7 +572,7 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
     [
       'the company’s details and documents',
       IN_NOT_READY,
-      fill(w[`${S}.companyAndDocuments`], { n: 14, total: 14 }),
+      fill(w[`${S}.companyAndDocuments`], { n: 6, total: 14 }),
       'See what’s missing',
     ],
     [
@@ -617,7 +617,7 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
   ];
   t.equal(
     cases[0][2],
-    'Not ready: your company’s details and 14 of 14 invoices and purchases lack data InvoiceNow needs.',
+    'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs.',
     'the company and documents: n counts those waiting on the company too'
   );
   for (const [label, data, line, link] of cases) {
@@ -998,7 +998,7 @@ test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s w
       'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
       'The owner adds them.',
       ['SINV-2026-0036', 'PINV-2026-0019', 'SINV-2026-0040'],
-      'Not ready: your company’s details and 14 of 14 invoices and purchases lack data InvoiceNow needs. See what’s missing',
+      'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs. See what’s missing',
     ],
     'a viewer: the owner adds it (no link); the owner approves; the owner adds them; the rows and the status line the same'
   );
@@ -1283,7 +1283,7 @@ test('issue 120 InvoiceNow 11: the words in vi and pl, owner and viewer; every n
       vi.byTest('invoice-now-company-lack').map(flat)[0],
     ],
     [
-      'Chưa sẵn sàng: thông tin công ty bạn và 14 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần. Xem còn thiếu gì',
+      'Chưa sẵn sàng: thông tin công ty bạn và 6 trên 14 hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần. Xem còn thiếu gì',
       'Cần điều chỉnh (3)',
       'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ nhận ngay.',
       'Công ty của bạn chưa có UEN. Thêm trong Cài đặt',
@@ -1301,7 +1301,7 @@ test('issue 120 InvoiceNow 11: the words in vi and pl, owner and viewer; every n
       pl.text('invoice-now-not-checked'),
     ],
     [
-      'Nie gotowe: w danych Twojej firmy oraz w 14 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow. Zobacz, czego brakuje',
+      'Niegotowe: w danych Twojej firmy oraz w 6 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow. Zobacz, czego brakuje',
       'Sprawdź klienta (1)',
       'Uzupełnia je właściciel.',
       'Twoja firma nie ma numeru UEN. Uzupełnia to właściciel.',
