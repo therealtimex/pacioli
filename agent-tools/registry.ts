@@ -53,6 +53,7 @@ import {
 } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { setPartyForeignContractor } from './tools/fctParty';
+import { setPartyGstRegistrationNumber } from './tools/sgParty';
 import { getVndRates, setVndRates } from './tools/vndRates';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
@@ -388,6 +389,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setPartyGst,
     // #111 P4: a Vietnamese party's foreign contractor tax defaults.
     setPartyForeignContractor,
+    // Issue 120 SG9a part 2: a Singapore party's GST registration number.
+    setPartyGstRegistrationNumber,
     // #128: a document's VND rate, for VND returns on books in another currency.
     setVndRates,
     getVndRates,

@@ -18,6 +18,9 @@
  * 6. the words in en, vi and pl, as the brief's table gives them;
  * 7. S2-1: in the receipt's 80 mm (302 px), a line's amount and its mark
  *    never break inside (whitespace-nowrap): a long mark moves whole.
+ * 8. Sweep-3a, S4-4: a rate of 8.5% in the language's decimal mark ("8,5"
+ *    in vi and pl), in the mark and the GST row; Product/UX S4: a line's
+ *    two cells top-aligned (align-top).
  * The expected words are written out here, from the brief's table, not
  * read from the locale files: a changed word fails this spec.
  */
@@ -518,6 +521,96 @@ for (const lang of LANGS) {
   });
 }
 
+test('issue 120 sweep-3a (Product/UX S4): a line’s two cells are top-aligned, so its amount stays on the "qty × price" line when the mark wraps', async (t) => {
+  const page = await mounted(longMark, 'en');
+  try {
+    const cells = page
+      .byTest('till-receipt-line-amount')
+      .map((amount) =>
+        (amount.parent?.children ?? [])
+          .filter((c) => c.kind === 'element' && c.tag === 'td')
+          .map((c) => /\balign-top\b/.test(String(c.props.class)))
+      );
+    t.deepEqual(
+      cells,
+      [
+        [true, true],
+        [true, true],
+      ],
+      'each line’s "qty × price" cell and its amount cell: align-top (not the table’s middle)'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+/** Sweep-3a (S4-4): an SR line whose template stores 8.5%. */
+const eightHalf: Receipt = {
+  ...mixedUncoded,
+  sg: sgOf({
+    ...mixedUncoded.sg,
+    lines: [
+      { code: 'SR', rate: '8.5', kind: 'standard' },
+      { code: 'ZR', rate: '0', kind: 'zero' },
+      { code: 'ES33', rate: '0', kind: 'exempt' },
+      { code: null, rate: null, kind: 'none' },
+    ],
+    gst: [{ rate: '8.5', base: '12.50', amount: '1.06' }],
+  }),
+};
+const EIGHT_HALF = {
+  en: { mark: '· 8.5% SR', withBase: 'GST 8.5% on 12.50', alone: 'GST 8.5%' },
+  vi: {
+    mark: '· 8,5% SR',
+    withBase: 'GST 8,5% trên 12,50',
+    alone: 'GST 8,5%',
+  },
+  pl: { mark: '· 8,5% SR', withBase: 'GST 8,5% od 12,50', alone: 'GST 8,5%' },
+};
+const gstLabels = (page: Awaited<ReturnType<typeof mounted>>) =>
+  rows(page)
+    .filter((x) => x.test === 'till-receipt-gst')
+    .map((x) => x.label);
+
+for (const lang of LANGS) {
+  test(`issue 120 sweep-3a S4-4 ${lang}: a rate of 8.5% with the language’s decimal mark, in the mark and the GST row`, async (t) => {
+    const page = await mounted(eightHalf, lang);
+    try {
+      t.deepEqual(
+        [marksOf(page).slice(0, 2), gstLabels(page)],
+        [
+          [EIGHT_HALF[lang].mark, W.marks[lang][1]],
+          [EIGHT_HALF[lang].withBase],
+        ],
+        `"${EIGHT_HALF[lang].mark}" and "${EIGHT_HALF[lang].withBase}"; 0% as before`
+      );
+    } finally {
+      page.unmount();
+    }
+    const alone = await mounted(
+      {
+        ...allSr,
+        sg: sgOf({
+          lines: [{ code: 'SR', rate: '8.5', kind: 'standard' }],
+          gst: [{ rate: '8.5', base: null, amount: '1.06' }],
+        }),
+      },
+      lang
+    );
+    try {
+      t.deepEqual(
+        gstLabels(alone),
+        [EIGHT_HALF[lang].alone],
+        `"${EIGHT_HALF[lang].alone}"`
+      );
+    } finally {
+      alone.unmount();
+    }
+    t.end();
+  });
+}
+
 test('issue 120 SG6b-1 en: another country’s receipt reads as master drew it', async (t) => {
   const page = await mounted(
     {
@@ -823,6 +916,178 @@ test('issue 120 SG6b-1: the words in en, vi and pl, as the brief gives them', as
       Object.keys(table).map((k) => words(lang)[k]),
       Object.values(table).map((v) => v[i]),
       `${lang}: the brief's words`
+    );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Issue 120 SG9a part 2: SRLVG and SRCA-S at the till                 */
+/* ------------------------------------------------------------------ */
+
+const CA_WORDS = {
+  mark: {
+    en: '· Customer accounting SRCA-S',
+    vi: '· Bên mua kê khai SRCA-S',
+    pl: '· Rozliczenie przez nabywcę SRCA-S',
+  },
+  title: {
+    en: 'Sold this session under customer accounting, SRCA-S (number of sales):',
+    vi: 'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
+    pl: 'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
+  },
+  wayOut: {
+    en: 'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
+    vi: 'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi hai bên đã thỏa thuận bằng văn bản), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
+    pl: 'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że strony uzgodniły to na piśmie), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
+  },
+};
+const lvgAndCa: Receipt = {
+  ...base,
+  lines: [
+    line('Sample Imported Gadget (synthetic)', '10.00'),
+    line('Sample Prescribed Goods (synthetic)', '20.00'),
+  ],
+  netTotal: '30.00',
+  taxTotal: '0.90',
+  grandTotal: '30.90',
+  sg: sgOf({
+    lines: [
+      { code: 'SRLVG', rate: '9', kind: 'standard' },
+      { code: 'SRCA-S', rate: '0', kind: 'customerAccounting' },
+    ],
+    gst: [{ rate: '9', base: '10.00', amount: '0.90' }],
+    mixed: true,
+    allStandardRated: false,
+    priceIncludesGst: false,
+  }),
+};
+const CA_ITEM_LINE = 'Sample Prescribed Goods (synthetic): 2';
+
+for (const lang of LANGS) {
+  test(`issue 120 SG9a ${lang}: on screen, "9% SRLVG" and the SRCA-S mark beside their lines; no sentence`, async (t) => {
+    const page = await mounted(lvgAndCa, lang);
+    try {
+      t.deepEqual(
+        marksOf(page),
+        ['· 9% SRLVG', CA_WORDS.mark[lang]],
+        'each line’s mark'
+      );
+      t.equal(page.one('till-receipt-price-includes-gst'), null, 'no sentence');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+  test(`issue 120 SG9a ${lang}: the close lists the SRCA-S items in a block of their own, after the uncoded block, laid out the same; with neither, no Alert`, async (t) => {
+    const restore = withWindow();
+    try {
+      const both = await closed(lang, {
+        warnings: [],
+        sgUncoded: [
+          ...ITEMS,
+          {
+            item: 'Sample Prescribed Goods (synthetic)',
+            sales: 2,
+            code: 'SRCA-S',
+          },
+        ],
+      });
+      try {
+        t.deepEqual(
+          blocks(both.one('till-close-warnings')),
+          [
+            W.close.lead[lang],
+            W.close.title[lang],
+            'Sample Own-Rate Extra (synthetic): 1',
+            'Sample Uncoded Extra (synthetic): 2',
+            W.close.wayOut[lang],
+            CA_WORDS.title[lang],
+            CA_ITEM_LINE,
+            CA_WORDS.wayOut[lang],
+          ],
+          'the uncoded block, then the SRCA-S block; the SRCA-S item not in the uncoded one'
+        );
+        t.ok(
+          /\bmt-1\b/.test(
+            String(
+              both.one('till-close-sg-customer-accounting-way-out')?.props.class
+            )
+          ),
+          'the same small gap before its way out'
+        );
+        // Product/UX S3-1: 12 px (mt-3) above each block, so two read as two.
+        t.deepEqual(
+          ['till-close-sg-uncoded', 'till-close-sg-customer-accounting'].map(
+            (id) => /\bmt-3\b/.test(String(both.one(id)?.props.class))
+          ),
+          [true, true],
+          '12 px above each Singapore block'
+        );
+      } finally {
+        both.unmount();
+      }
+      const alone = await closed(lang, {
+        warnings: [],
+        sgUncoded: [
+          {
+            item: 'Sample Prescribed Goods (synthetic)',
+            sales: 2,
+            code: 'SRCA-S',
+          },
+        ],
+      });
+      try {
+        t.deepEqual(
+          [
+            alone.one('till-close-sg-uncoded'),
+            blocks(alone.one('till-close-sg-customer-accounting')),
+          ],
+          [null, [CA_WORDS.title[lang], CA_ITEM_LINE, CA_WORDS.wayOut[lang]]],
+          'alone: its block shows the Alert; no uncoded block'
+        );
+      } finally {
+        alone.unmount();
+      }
+      // A session with only SR sales: the list is empty.
+      const none = await closed(lang, { warnings: [], sgUncoded: [] });
+      try {
+        t.deepEqual(
+          [
+            none.one('till-close-warnings'),
+            none.one('till-close-sg-uncoded'),
+            none.one('till-close-sg-customer-accounting'),
+          ],
+          [null, null, null],
+          'only SR sales: neither block, no Alert'
+        );
+      } finally {
+        none.unmount();
+      }
+    } finally {
+      restore();
+    }
+    await settle();
+    t.end();
+  });
+}
+
+test('issue 120 SG9a: the till’s new words in en, vi and pl, as the brief and the lead’s addendum give them', async (t) => {
+  const words = (lang: Lang) =>
+    LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+  for (const lang of LANGS)
+    t.deepEqual(
+      [
+        words(lang)['till.receipt.markCustomerAccounting'],
+        words(lang)['till.close.sgCustomerAccounting.title'],
+        words(lang)['till.close.sgCustomerAccounting.wayOut'],
+      ],
+      [
+        CA_WORDS.mark[lang].replace('· ', '').replace('SRCA-S', '{code}'),
+        CA_WORDS.title[lang],
+        CA_WORDS.wayOut[lang],
+      ],
+      `${lang}: the mark, the close block’s title and way out`
     );
   t.end();
 });

@@ -85,6 +85,10 @@ function lackWords(w: SgTaxInvoiceLack, credit: boolean): string {
         ? t('print.sgLacks.partyAddressFixedCredit', { party })
         : t('print.sgLacks.partyAddressFixed', { party });
     }
+    case 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER':
+      return t('print.sgLacks.partyGstNumber', {
+        party: String(w.party ?? ''),
+      });
     case 'SG_TAX_INVOICE_UNCODED_LINES': {
       const nums = (Array.isArray(w.lines) ? w.lines : []).map(String);
       // "2 and 3", as the page lists (GstF5Sheet's boxes).

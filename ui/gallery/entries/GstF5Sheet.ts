@@ -9,6 +9,7 @@ import {
   GST_F5_NIL,
   GST_F5_OPEN,
   GST_F5_QUARTER,
+  GST_F5_SG9A,
   GST_F5_UNREGISTERED,
 } from '../sample/gstF5';
 
@@ -43,7 +44,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'GstF5Sheet.vue',
   about:
-    'Singapore’s GST F5 return, a preview (issue 120 SG7): the state line, the 21 boxes in IRAS’s order with the figure to type (the books’ exact amount under the whole-dollar boxes, Box 8’s direction in words, the boxes not from the books muted), the tie of Boxes 6 and 7 to the books with each difference linked, the lines with no GST code and their way out, and what to look at.',
+    'Singapore’s GST F5 return, a preview (issue 120 SG7; SG9a part 2: Boxes 9 and 17, the InvoiceNow note, the issues counted): the state line, the 21 boxes in IRAS’s order with the figure to type (the books’ exact amount under the whole-dollar boxes, Box 8’s direction in words, the boxes not from the books muted), the tie of Boxes 6 and 7 to the books with each difference linked, the lines with no GST code and their way out, and what to look at.',
   states: [
     {
       id: 'default',
@@ -90,6 +91,13 @@ export default defineEntry({
       label:
         'A discount after tax, loyalty points, a negative Box 13, an account missing and an issue new to the page',
       render: () => sheet(GST_F5_ISSUES),
+    },
+    {
+      id: 'sg9a',
+      kind: 'other',
+      label:
+        'An ME purchase (Box 9), SRLVG sales (Box 17 yes, its value), the two customer-accounting issues and the line counting them; the InvoiceNow note above the muted note',
+      render: () => sheet(GST_F5_SG9A),
     },
     {
       id: 'long',
