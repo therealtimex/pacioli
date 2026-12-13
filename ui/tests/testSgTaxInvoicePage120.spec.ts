@@ -186,7 +186,7 @@ const EN = {
     'A GST code on lines 2 and 3, so their GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
   draftTwo: 'A GST code on line 2: give it one before the invoice is posted.',
   reason:
-    'The reason for the credit. Pacioli can’t record one yet, so state it on the credit note before you send it.',
+    'The reason for the credit. This credit note was saved before Pacioli asked for one, so state it on the credit note before you send it.',
   discount:
     'GST on the discounted price. This invoice was saved before Pacioli checked this, and its GST was worked out before the discount. Ask your accountant how to correct it.',
 };
@@ -207,7 +207,7 @@ const VI = {
     'Địa chỉ của công ty. Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
   party: `Địa chỉ của khách hàng (${PARTY}). Agent có thể thêm địa chỉ này; sau đó hãy in lại.`,
   reason:
-    'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+    'Lý do điều chỉnh giảm. Hóa đơn điều chỉnh giảm này được lưu trước khi Pacioli yêu cầu lý do, nên hãy ghi rõ lý do trên hóa đơn trước khi gửi.',
   partyFixed: `Địa chỉ của khách hàng (${PARTY}). Hóa đơn này được ghi sổ khi chưa có địa chỉ và giữ nguyên các địa chỉ lúc ghi sổ. Agent có thể thêm địa chỉ cho các hóa đơn sau, và điều chỉnh hóa đơn này bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.`,
   postedTwoThree:
     'Mã GST ở dòng 2 và 3, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
@@ -227,7 +227,7 @@ const PL = {
   companyFixed:
     'Adresu firmy. Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
   reason:
-    'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+    'Przyczyny korekty. Ta faktura korygująca została zapisana, zanim Pacioli zaczął o nią pytać, więc podaj ją na fakturze przed wysłaniem.',
   partyFixed: `Adresu klienta (${PARTY}). Ta faktura została zaksięgowana bez niego i zachowuje adresy z chwili zaksięgowania. Agent może dodać adres dla kolejnych faktur, a tę skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.`,
   postedTwoThree:
     'Kodu GST w wierszach 2 i 3, więc ich GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',

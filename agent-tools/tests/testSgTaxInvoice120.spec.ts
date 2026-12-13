@@ -13,6 +13,11 @@
  *   S$1,000.00; vi and pl;
  *   a sale that redeems loyalty points (alone, and with a discount after tax
  *   saved before SG4b).
+ * - SG6b-2: the one simplified check (sgSimplifiedCheck) agrees with every
+ *   simplified print and refusal above; the document view's
+ *   `simplifiedTaxInvoice`; the simplified paper's file name and each
+ *   paper's `warnings`; S4-5, a credit note returning all of an invoice
+ *   saved before SG4b lacks nothing, a partial one keeps the lack.
  * - Other countries unchanged: a Vietnamese and a United States print, and
  *   United States ones with a line and an invoice discount, in EUR with a
  *   line discount, and that one's credit note, give the model and the PDF
@@ -38,6 +43,8 @@ import { invokeAgentTool } from '../invoke';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
+import { SgSimplifiedCheck, sgSimplifiedCheck } from '../print/sgTaxInvoice';
+import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -72,6 +79,19 @@ async function write(tool: string, input: Record<string, unknown>, on = fyo) {
   ).result as Any;
 }
 
+/**
+ * SG6b-2: every simplified print asked of print_document here, printed or
+ * refused, with the one check's answer at that moment (sgSimplifiedCheck).
+ */
+const asked: {
+  what: string;
+  refused: AgentToolError | null;
+  check: SgSimplifiedCheck;
+}[] = [];
+async function checkOf(name: string, schemaName: string, on = fyo) {
+  return sgSimplifiedCheck(on, await on.doc.getDoc(schemaName, name));
+}
+
 /** print_document's answer, and the PDF's text. */
 async function printed(
   name: string,
@@ -82,6 +102,12 @@ async function printed(
   const r = (
     await invokeAgentTool(on, 'print_document', { schemaName, name, ...more })
   ).result as Any;
+  if (more.simplified === true)
+    asked.push({
+      what: `${schemaName} ${name}`,
+      refused: null,
+      check: await checkOf(name, schemaName, on),
+    });
   const texts = (await getPdfEngine().render(r.print, { fontDirs: [] })).texts;
   return { r, m: r.print, texts };
 }
@@ -89,16 +115,66 @@ async function printed(
 async function refusal(
   name: string,
   more: Record<string, unknown>,
-  schemaName = 'SalesInvoice'
+  schemaName = 'SalesInvoice',
+  on = fyo
 ) {
   try {
-    await invokeAgentTool(fyo, 'print_document', { schemaName, name, ...more });
+    await invokeAgentTool(on, 'print_document', { schemaName, name, ...more });
   } catch (err) {
-    if (err instanceof AgentToolError) return err;
+    if (err instanceof AgentToolError) {
+      if (more.simplified === true)
+        asked.push({
+          what: `${schemaName} ${name}`,
+          refused: err,
+          check: await checkOf(name, schemaName, on),
+        });
+      return err;
+    }
     throw err;
   }
   throw new Error('print_document unexpectedly printed');
 }
+
+/** SG6b-2: the approver key the view routes are read with (synthetic). */
+const VIEW_TOKEN = 'synthetic-sg6b2-approver-token-0001';
+const tokenBefore = process.env.PACIOLI_APPROVER_TOKEN;
+/** A view route's answer, as the server sends it (status and payload). */
+async function viewRaw(
+  route: 'document' | 'print',
+  params: Record<string, string>,
+  query: Record<string, string> = {},
+  on = fyo
+) {
+  process.env.PACIOLI_APPROVER_TOKEN = VIEW_TOKEN;
+  return (await handleViewRequest(
+    {
+      method: 'GET',
+      route,
+      params,
+      query,
+      headers: { authorization: `Bearer ${VIEW_TOKEN}` },
+    },
+    { getFyo: () => on }
+  )) as { status: number; payload: Any };
+}
+async function viewOf(
+  route: 'document' | 'print',
+  params: Record<string, string>,
+  query: Record<string, string> = {},
+  on = fyo
+) {
+  const out = await viewRaw(route, params, query, on);
+  if (out.status !== 200)
+    throw new Error(`${route}: ${out.status} ${JSON.stringify(out.payload)}`);
+  return out.payload as Any;
+}
+/** The document view's `document` (the page's read). */
+const docView = async (name: string, schemaName = 'SalesInvoice', on = fyo) =>
+  (await viewOf('document', { schemaName, name }, {}, on)).document;
+
+/** SG6b-2: the rows that show the company's UEN, as drawn. */
+const uenRows = (texts: string[]) =>
+  texts.filter((x) => x.endsWith(`: ${UEN}`));
 
 /** The string drawn right after `label` (a total's value). */
 const after = (texts: string[], label: string) => {
@@ -109,6 +185,9 @@ const after = (texts: string[], label: string) => {
 const order = (texts: string[], wanted: string[]) =>
   texts.filter((x) => wanted.includes(x));
 const codes = (r: Any) => (r.warnings as Any[]).map((w) => w.code);
+/** S4-5: the codes other than the addresses' (set later in this file). */
+const notAddress = (r: Any) =>
+  codes(r).filter((c: string) => !c.endsWith('_ADDRESS'));
 
 /** A line: [rate, code, quantity, the line's other fields]. */
 type Line = [number, string, number?, Record<string, unknown>?];
@@ -209,6 +288,29 @@ test('no GST number: "Sales Invoice", no sgTaxInvoice key, warnings []', async (
   t.notOk(
     texts.some((x) => x.startsWith('GST Reg. No.')),
     'no GST Reg. No.'
+  );
+  // SG6b-2 (Product/UX S3-1): an unregistered company's invoice keeps the
+  // UEN's label as taxIdLabel gives it, in vi and pl.
+  t.deepEqual(
+    [
+      uenRows((await printed(zr.name!, { language: 'vi' })).texts),
+      uenRows((await printed(zr.name!, { language: 'pl' })).texts),
+    ],
+    [[`Mã số thuế (UEN): ${UEN}`], [`Numer podatkowy (UEN): ${UEN}`]],
+    'SG6b-2: no GST number, vi and pl: the UEN labelled as before'
+  );
+  // SG6b-2: an unregistered company offers no simplified print.
+  const unregistered = await refusal(zr.name!, { simplified: true });
+  t.deepEqual(
+    [
+      unregistered.details?.printCode,
+      (await docView(zr.name!)).simplifiedTaxInvoice,
+    ],
+    [
+      'SG_SIMPLIFIED_NOT_ALLOWED',
+      { offered: false, refusal: 'SG_SIMPLIFIED_NOT_ALLOWED' },
+    ],
+    'SG6b-2: no GST number: print_document refuses simplified, and the view offers none'
   );
   // Now registered: the rest of the file prints tax invoices.
   const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
@@ -511,13 +613,133 @@ test('a discount saved before SG4b: the rows placed, the stored figures, GST_BEF
     moneyToString(returned.grandTotal),
     'as stored'
   );
-  const cnLack = c.r.warnings.find(
-    (w: Any) => w.code === 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
+  // S4-5 (SG6b-2): it nets its invoice to zero, GST included (#122: a
+  // return follows its invoice), so it reverses no more GST than charged.
+  t.deepEqual(
+    notAddress(c.r),
+    [],
+    'S4-5: all of it returned (its reason stated, task rsn): no GST_BEFORE_DISCOUNT'
+  );
+  names.oldWayDiscount = before.name!;
+  t.end();
+});
+
+test('S4-5: a credit note returning part of an invoice saved before SG4b keeps GST_BEFORE_DISCOUNT; all of it, every line and the same totals, lacks nothing', async (t) => {
+  const two = await savedBeforeSg4b(() =>
+    invoice('2026-06-06', [[500, 'SR', 2]], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(80),
+      discountAfterTax: false,
+    })
+  );
+  // Part of it: one of the line's two.
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    two.name!
+  )) as Invoice;
+  const part = withReturnReason(await original.getReturnDoc()) as Invoice;
+  await part.set('date', parseCalendarDate('2026-06-17'));
+  await (part.items as Doc[])[0].set('quantity', -1);
+  await part.runFormulas();
+  await part.sync();
+  await part.submit();
+  const p = await printed(part.name!);
+  t.deepEqual(
+    [notAddress(p.r), p.m.sgTaxInvoice.discount?.applies],
+    [['SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'], 'beforeGst'],
+    'a partial return (half the quantity): the lack stays'
   );
   t.equal(
-    cnLack?.text,
+    p.r.warnings.find(
+      (w: Any) => w.code === 'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
+    )?.text,
     "The invoice this credit note returns was saved before Pacioli's Singapore discount check, and its GST was worked out before its discount, so this credit note reverses more GST than IRAS counts. The owner should ask their accountant how to correct it.",
-    'the credit note’s lack says what it returns'
+    'its words unchanged'
+  );
+  // The rest of it: all that is still unreturned, but not the whole invoice.
+  const rest = await creditNote(two.name!, '2026-06-18');
+  t.ok(
+    codes((await printed(rest.name!)).r).includes(
+      'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
+    ),
+    'the note returning the rest after it: not the whole invoice, so the lack stays'
+  );
+
+  // Verifier S3-1 on SG6b-2: the quantity rule on its own. A free line
+  // returned in part keeps the totals but not the quantity: not the whole
+  // invoice, so the lack stays. (The totals rule can't be reached by a
+  // saved note: a return keeps its invoice's prices and discount, so the
+  // same lines and quantities give the same totals.)
+  const free = await savedBeforeSg4b(() =>
+    invoice(
+      '2026-06-08',
+      [
+        [500, 'SR', 2],
+        [0, 'SR', 2],
+      ],
+      {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(80),
+        discountAfterTax: false,
+      }
+    )
+  );
+  const freeDoc = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    free.name!
+  )) as Invoice;
+  const onlyOne = withReturnReason(await freeDoc.getReturnDoc()) as Invoice;
+  await onlyOne.set('date', parseCalendarDate('2026-06-19'));
+  const freeLine = (onlyOne.items as Doc[]).find((l) =>
+    Boolean((l.rate as Any)?.isZero?.())
+  )!;
+  await freeLine.set('quantity', -1);
+  await onlyOne.runFormulas();
+  await onlyOne.sync();
+  await onlyOne.submit();
+  t.deepEqual(
+    [onlyOne.netTotal, onlyOne.grandTotal].map((x) => moneyToString(x)),
+    [freeDoc.netTotal, freeDoc.grandTotal].map((x) =>
+      moneyToString((x as Any).neg())
+    ),
+    'the same totals as its invoice'
+  );
+  t.ok(
+    codes((await printed(onlyOne.name!)).r).includes(
+      'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'
+    ),
+    'a free line returned in part: the same totals, another quantity, so the lack stays'
+  );
+
+  // All of a two-line invoice in one note: no lack.
+  const three = await savedBeforeSg4b(() =>
+    invoice(
+      '2026-06-07',
+      [
+        [400, 'SR'],
+        [250, 'SR', 3],
+      ],
+      {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(60),
+        discountAfterTax: false,
+      }
+    )
+  );
+  const whole = await creditNote(three.name!, '2026-06-19');
+  const w = await printed(whole.name!);
+  t.deepEqual(
+    [
+      notAddress(w.r),
+      moneyToString(whole.grandTotal),
+      moneyToString(three.grandTotal),
+    ],
+    [
+      [],
+      `-${moneyToString(three.grandTotal)}`,
+      moneyToString(three.grandTotal),
+    ],
+    'all of a two-line invoice in one note, the same totals negated: no lack'
   );
   t.end();
 });
@@ -741,7 +963,7 @@ test('a credit note: "Credit Note", "Credits SINV-…, issued <date>", its reaso
   t.ok(codes(old).includes('SG_CREDIT_NOTE_NO_REASON'), 'NO_REASON');
   t.equal(
     old.warnings.find((w: Any) => w.code === 'SG_CREDIT_NOTE_NO_REASON').text,
-    "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it."
+    'IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.'
   );
   t.deepEqual(
     r.warnings
@@ -811,6 +1033,7 @@ test('the addresses: each lack with its party, `fixed` as the print decides (#50
     false,
     ADDRESSED
   );
+  names.keptNoCompany = keptNoCompany.name!;
   const p1 = await printed(keptNoCompany.name!);
   t.deepEqual(
     addressLacks(p1.r),
@@ -879,6 +1102,7 @@ test('the addresses: each lack with its party, `fixed` as the print decides (#50
   // The company with its address, the customer without: posted, the
   // invoice keeps the company's address and no customer address.
   const keptNoParty = await invoice('2026-06-10', [[20, 'SR']]);
+  names.keptNoParty = keptNoParty.name!;
   const p2 = await printed(keptNoParty.name!);
   t.deepEqual(
     addressLacks(p2.r),
@@ -1231,6 +1455,7 @@ test('simplified: the paper, each refusal with its code, exactly S$1,000.00 allo
     items: [{ item: ITEM, rate: fyo.pesa(10), quantity: 1, tax: 'TX' }],
   } as DocValueMap);
   await purchase.sync();
+  names.purchase = purchase.name!;
   const pi = await refusal(
     purchase.name!,
     { simplified: true },
@@ -1252,6 +1477,8 @@ test('simplified: the paper, each refusal with its code, exactly S$1,000.00 allo
   t.deepEqual(purchasePrint.r.warnings, [], 'warnings []');
 
   const exact = await invoice('2026-06-15', [[917.43, 'SR']]);
+  names.exact = exact.name!;
+  names.zrUnder = zr.name!;
   t.equal(moneyToString(exact.baseGrandTotal), '1000.00', '917.43 + 82.57 GST');
   const ok = await printed(exact.name!, { simplified: true });
   t.equal(
@@ -1357,6 +1584,30 @@ test('vi and pl: IRAS’s three terms in English, the rest translated', async (t
     viSimple.texts.includes('Price payable includes GST'),
     'vi: "Price payable includes GST" in English'
   );
+  // SG6b-2 (Product/UX S3-1): the company's UEN labelled "UEN" in every
+  // language, so "tax code" beside "GST Reg. No." isn't read as the GST
+  // number: the full paper, the simplified one and the credit note.
+  const plSimple = await printed(names.exact, {
+    language: 'pl',
+    simplified: true,
+  });
+  const papers: [string, string[]][] = [
+    ['vi, the full paper', vi.texts],
+    ['pl, the full paper', pl.texts],
+    ['vi, the simplified paper', viSimple.texts],
+    ['pl, the simplified paper', plSimple.texts],
+    ['vi, the credit note', note.texts],
+    ['pl, the credit note', notePl.texts],
+  ];
+  for (const [what, texts] of papers)
+    t.deepEqual(
+      [
+        uenRows(texts),
+        texts.indexOf(`GST Reg. No.: ${GST_NO}`) - texts.indexOf(`UEN: ${UEN}`),
+      ],
+      [[`UEN: ${UEN}`], 1],
+      `SG6b-2, ${what}: "UEN: ${UEN}", with GST Reg. No. right under it`
+    );
   t.end();
 });
 
@@ -1549,6 +1800,216 @@ test('#122: a discount before or after tax, GST on the discounted price: Total i
   t.end();
 });
 
+/**
+ * SG6b-2: print_document's answer to `simplified: true`, its printCode or
+ * null when it prints one (both recorded for the agreement test below).
+ */
+async function printCodeOf(name: string, schemaName = 'SalesInvoice') {
+  try {
+    await printed(name, { simplified: true }, schemaName);
+    return null;
+  } catch (err) {
+    if (!(err instanceof AgentToolError)) throw err;
+    asked.push({
+      what: `${schemaName} ${name}`,
+      refused: err,
+      check: await checkOf(name, schemaName),
+    });
+    return (err.details?.printCode as string | undefined) ?? null;
+  }
+}
+
+test('SG6b-2 1: the document view says, in the same read, whether the page offers "Print simplified tax invoice", by the one check', async (t) => {
+  const posted = await invoice('2026-06-20', [[100, 'SR']]);
+  const draft = await invoice('2026-06-20', [[100, 'SR']], {}, true);
+  const over = await invoice('2026-06-20', [[1000, 'SR']]);
+  const mixed = await invoice('2026-06-20', [
+    [100, 'SR'],
+    [50, 'ZR'],
+  ]);
+  const cancelled = await invoice('2026-06-20', [[60, 'SR']]);
+  await cancelled.cancel();
+  const offer = async (name: string) =>
+    (await docView(name)).simplifiedTaxInvoice;
+  const cases: [string, string, unknown][] = [
+    [
+      'a posted SR invoice in SGD of S$109.00: offered',
+      posted.name!,
+      { offered: true, refusal: null },
+    ],
+    [
+      'exactly S$1,000.00: offered',
+      names.exact,
+      { offered: true, refusal: null },
+    ],
+    [
+      'a draft: print_document would print it (marked DRAFT), but the page keeps its one draft print',
+      draft.name!,
+      { offered: false, refusal: null },
+    ],
+    [
+      'a cancelled one: not offered',
+      cancelled.name!,
+      { offered: false, refusal: null },
+    ],
+    [
+      'a credit note',
+      names.note,
+      { offered: false, refusal: 'SG_SIMPLIFIED_NOT_ALLOWED' },
+    ],
+    [
+      'a mixed SR/ZR invoice of S$159.00',
+      mixed.name!,
+      { offered: false, refusal: 'SG_SIMPLIFIED_NOT_STANDARD_RATED' },
+    ],
+    [
+      'S$1,090.00, over S$1,000',
+      over.name!,
+      { offered: false, refusal: 'SG_SIMPLIFIED_OVER_LIMIT' },
+    ],
+    [
+      'in USD',
+      names.usd,
+      { offered: false, refusal: 'SG_SIMPLIFIED_NOT_ALLOWED' },
+    ],
+  ];
+  for (const [what, name, want] of cases) {
+    const got = await offer(name);
+    t.deepEqual(got, want, what);
+    t.equal(
+      got?.refusal,
+      await printCodeOf(name),
+      `${what}: its refusal is print_document's answer to simplified`
+    );
+  }
+  const purchase = await docView(names.purchase, 'PurchaseInvoice');
+  t.notOk(
+    'simplifiedTaxInvoice' in purchase,
+    'a purchase invoice: no simplifiedTaxInvoice'
+  );
+  t.end();
+});
+
+test('SG6b-2 2: the simplified paper saves as <number>-simplified.pdf (the watermark after it), and each paper carries its own warnings', async (t) => {
+  // Posted with the company's address and not the customer's (fixed).
+  const party = names.keptNoParty;
+  const full = await printed(party);
+  const simple = await printed(party, { simplified: true });
+  t.deepEqual(
+    [full.r.fileName, codes(full.r)],
+    [`${party}.pdf`, ['SG_TAX_INVOICE_NO_PARTY_ADDRESS']],
+    'the full paper: its own name, and the customer’s address it lacks'
+  );
+  t.deepEqual(
+    [simple.r.fileName, simple.r.warnings, simple.m.sgTaxInvoice.simplified],
+    [`${party}-simplified.pdf`, [], true],
+    'the simplified paper: -simplified, nothing lacking (it doesn’t need the customer’s address)'
+  );
+  // Posted without the company's address (fixed).
+  const company = names.keptNoCompany;
+  const fullC = await printed(company);
+  const simpleC = await printed(company, { simplified: true });
+  t.deepEqual(
+    [fullC.r.fileName, codes(fullC.r)],
+    [`${company}.pdf`, ['SG_TAX_INVOICE_NO_COMPANY_ADDRESS']],
+    'the full paper lacks the company’s address'
+  );
+  t.deepEqual(
+    [
+      simpleC.r.fileName,
+      simpleC.r.warnings.map((w: Any) => [w.code, w.fixed, w.text]),
+    ],
+    [
+      `${company}-simplified.pdf`,
+      [['SG_TAX_INVOICE_NO_COMPANY_ADDRESS', true, COMPANY_FIXED]],
+    ],
+    'so does the simplified paper (IRAS 5.1.4 asks it for the business’s address), fixed as posted'
+  );
+  // A draft: the watermark after the suffix.
+  const draft = await invoice('2026-06-21', [[50, 'SR']], {}, true);
+  t.deepEqual(
+    [
+      (await printed(draft.name!, { simplified: true })).r.fileName,
+      (await printed(draft.name!)).r.fileName,
+    ],
+    [`${draft.name}-simplified-DRAFT.pdf`, `${draft.name}-DRAFT.pdf`],
+    'a draft: -simplified-DRAFT, and its full paper as before'
+  );
+  // The page's route: ?simplified=true is print_document's simplified.
+  const route = (query: Record<string, string>, name = party) =>
+    viewRaw('print', { schemaName: 'SalesInvoice', name }, query);
+  const viaTrue = (await route({ simplified: 'true' })).payload.print;
+  const viaNone = (await route({})).payload.print;
+  const viaFalse = (await route({ simplified: 'false' })).payload.print;
+  t.deepEqual(
+    [
+      viaTrue.fileName,
+      viaTrue.warnings,
+      viaNone.fileName,
+      codes(viaNone),
+      viaFalse.fileName,
+    ],
+    [
+      `${party}-simplified.pdf`,
+      [],
+      `${party}.pdf`,
+      ['SG_TAX_INVOICE_NO_PARTY_ADDRESS'],
+      `${party}.pdf`,
+    ],
+    'the print view: simplified=true the simplified paper and its warnings; none, or false, the full one'
+  );
+  const refused = await route({ simplified: 'true' }, names.zrUnder);
+  t.deepEqual(
+    [refused.status, refused.payload.details?.printCode],
+    [400, 'SG_SIMPLIFIED_NOT_STANDARD_RATED'],
+    'refused through the view as print_document refuses'
+  );
+  t.end();
+});
+
+test('SG6b-2 3: the one check (sgSimplifiedCheck) agrees with print_document on every simplified print in this file, printed or refused', async (t) => {
+  const seen = new Set<string>();
+  for (const a of asked) {
+    if (a.refused) {
+      const details = { ...((a.refused.details ?? {}) as Any) };
+      const printCode = details.printCode as string;
+      delete details.field;
+      delete details.issues;
+      delete details.printCode;
+      seen.add(printCode);
+      t.deepEqual(
+        a.check,
+        { allowed: false, printCode, message: a.refused.message, details },
+        `${a.what}: refused ${printCode}; the check says so, in the same words, with the same details`
+      );
+    } else {
+      t.deepEqual(
+        a.check,
+        { allowed: true },
+        `${a.what}: printed simplified; the check allows it`
+      );
+    }
+  }
+  t.deepEqual(
+    [...seen].sort(),
+    [
+      'SG_SIMPLIFIED_NOT_ALLOWED',
+      'SG_SIMPLIFIED_NOT_STANDARD_RATED',
+      'SG_SIMPLIFIED_OVER_LIMIT',
+      'SG_SIMPLIFIED_UNCODED_LINES',
+    ],
+    'every refusal among them'
+  );
+  t.ok(
+    asked.filter((a) => a.refused).length >= 14 &&
+      asked.filter((a) => !a.refused).length >= 6,
+    `${asked.filter((a) => a.refused).length} refused and ${
+      asked.filter((a) => !a.refused).length
+    } printed, compared`
+  );
+  t.end();
+});
+
 test('close the Singapore company', async (t) => {
   await fyo.close();
   t.end();
@@ -1698,6 +2159,8 @@ test('other countries: a Vietnamese and a United States print, as on master', as
       null
     )
   );
+  names.vnInvoice = vn.m.name;
+  names.usInvoice = us.m.name;
 
   // More United States prints (the verifier's S4-3): a line discount, an
   // invoice in EUR (one line discounted) and its credit note.
@@ -1815,9 +2278,44 @@ test('other countries: a Vietnamese and a United States print, as on master', as
   t.end();
 });
 
+test('SG6b-2: another country offers no simplified print: no simplifiedTaxInvoice in the view, and the check refuses as print_document does', async (t) => {
+  const countries: [Fyo, string, string][] = [
+    [vnFyo, names.vnInvoice, 'Vietnam'],
+    [usFyo, names.usInvoice, 'United States'],
+  ];
+  for (const [on, name, country] of countries) {
+    const d = await docView(name, 'SalesInvoice', on);
+    const err = await refusal(name, { simplified: true }, 'SalesInvoice', on);
+    const message = `A simplified tax invoice is Singapore's, and this company isn't set up as a Singapore company (its country is ${country}). Print it without simplified.`;
+    t.deepEqual(
+      [
+        'simplifiedTaxInvoice' in d,
+        err.details?.printCode,
+        err.message,
+        asked[asked.length - 1].check,
+      ],
+      [
+        false,
+        'SG_SIMPLIFIED_NOT_ALLOWED',
+        message,
+        {
+          allowed: false,
+          printCode: 'SG_SIMPLIFIED_NOT_ALLOWED',
+          message,
+          details: { reason: 'not_sg_tax_invoice' },
+        },
+      ],
+      `${country}: no key in the view; print_document refuses simplified, and the check says the same`
+    );
+  }
+  t.end();
+});
+
 test('close the other companies', async (t) => {
   await vnFyo.close();
   await usFyo.close();
+  if (tokenBefore === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = tokenBefore;
   t.end();
 });
 

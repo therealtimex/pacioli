@@ -301,7 +301,7 @@ const ADDRESS_TEXTS = {
 };
 
 const NO_REASON =
-  "IRAS asks a credit note to state the reason for the credit, and Pacioli can't record one yet. Tell the owner to state it on the credit note before sending it.";
+  "IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.";
 /**
  * SG4b allows a credit note returning all of an invoice saved before it:
  * the credit note reverses that invoice's GST.
@@ -333,6 +333,162 @@ function refuseSimplified(
     printCode,
     ...more,
   });
+}
+
+/**
+ * Whether an invoice allows a simplified tax invoice, and why not:
+ * print_document's refusal (its code, message and details) when it doesn't.
+ */
+export type SgSimplifiedCheck =
+  | { allowed: true }
+  | {
+      allowed: false;
+      printCode: SgSimplifiedRefusal;
+      message: string;
+      details: Record<string, unknown>;
+    };
+
+/**
+ * #120 SG6b-2: the one check of a simplified tax invoice (IRAS 5.1.4), read
+ * from the stored document: a GST-registered Singapore company's SGD sales
+ * invoice, not a credit note, of S$1,000 or less including GST, every line
+ * SR. print_document refuses with its answer (withSgTaxInvoice), and the
+ * document view offers the page's second print by it. Checked in this
+ * order: the company and the document (SG_SIMPLIFIED_NOT_ALLOWED), a credit
+ * note, the currency, the total, a line not SR, a line with no code. Any
+ * state: a draft prints watermarked (the page offers it only once posted).
+ */
+export async function sgSimplifiedCheck(
+  fyo: Fyo,
+  doc: Doc
+): Promise<SgSimplifiedCheck> {
+  const no = (
+    printCode: SgSimplifiedRefusal,
+    message: string,
+    details: Record<string, unknown> = {}
+  ): SgSimplifiedCheck => ({ allowed: false, printCode, message, details });
+  const allowed = await eligibility(fyo, doc.schemaName);
+  if ('why' in allowed)
+    return no(
+      'SG_SIMPLIFIED_NOT_ALLOWED',
+      `${allowed.why} Print it without simplified.`,
+      { reason: 'not_sg_tax_invoice' }
+    );
+  const name = String(doc.name ?? '');
+  if (typeof doc.returnAgainst === 'string' && doc.returnAgainst.trim())
+    return no(
+      'SG_SIMPLIFIED_NOT_ALLOWED',
+      `${name} is a credit note, and a simplified tax invoice is only for a sale. Print the full credit note.`,
+      { reason: 'credit_note' }
+    );
+  // IRAS 5.1.9: a foreign-currency tax invoice shows its totals in SGD,
+  // which a simplified one has no place for. The currency as the print
+  // model reads it.
+  const currency =
+    typeof doc.currency === 'string' && doc.currency.trim()
+      ? doc.currency
+      : companyCurrency(fyo);
+  if (currency !== 'SGD')
+    return no(
+      'SG_SIMPLIFIED_NOT_ALLOWED',
+      `${name} is in ${currency}, and a simplified tax invoice can't show the SGD totals IRAS asks of a foreign-currency tax invoice. Print the full tax invoice.`,
+      { reason: 'foreign_currency' }
+    );
+  // IRAS 5.1.4: "does not exceed $1,000", in SGD (the stored baseGrandTotal).
+  const total = money(doc.baseGrandTotal, fyo);
+  if (total.gt(fyo.pesa(SG_SIMPLIFIED_LIMIT))) {
+    const shown = formatAmount(moneyToString(total), {
+      locale: 'en-SG',
+      decimals: 2,
+    });
+    return no(
+      'SG_SIMPLIFIED_OVER_LIMIT',
+      `A simplified tax invoice is only for a total of S$1,000 or less including GST; this one is S$${shown}. Print the full tax invoice.`,
+      { totalIncludingGstSgd: moneyToString(total), limit: '1000.00' }
+    );
+  }
+  const lines = ((doc.items ?? []) as Doc[]).map((item, i) => {
+    const template = (item.tax as string | undefined) || '';
+    const code = (SG_SUPPLY_CODES as readonly string[]).includes(template)
+      ? (template as SgSupplyCode)
+      : null;
+    const kind: SgSupplyKind = code ? KIND_OF[code] : 'none';
+    return { line: i + 1, code, kind };
+  });
+  // It says the whole price includes GST: every line standard-rated.
+  // IRAS rules out ZR and exempt supplies; OS bears no GST either.
+  const notStandard = lines.filter((l) => l.code && l.code !== 'SR');
+  if (notStandard.length) {
+    const words = notStandard.map(
+      (l) => `line ${l.line} is ${l.code ?? ''} (${KIND_WORDS[l.kind]})`
+    );
+    return no(
+      'SG_SIMPLIFIED_NOT_STANDARD_RATED',
+      `A simplified tax invoice is only for standard-rated supplies, because it says the whole price includes GST: IRAS rules out zero-rated and exempt supplies, and an out-of-scope line bears no GST either. Here ${andList(
+        words
+      )}. Print the full tax invoice.`,
+      { lines: notStandard.map((l) => ({ line: l.line, code: l.code })) }
+    );
+  }
+  // A line with no Singapore code (none, or another template): its
+  // treatment is unknown, so the paper can't say its price includes GST.
+  const uncodedLines = lines.filter((l) => !l.code).map((l) => l.line);
+  if (uncodedLines.length)
+    return no(
+      'SG_SIMPLIFIED_UNCODED_LINES',
+      simplifiedUncodedText(
+        uncodedLines,
+        !doc.submitted && !doc.cancelled // the print model's 'draft'
+      ),
+      { lines: uncodedLines }
+    );
+  return { allowed: true };
+}
+
+/**
+ * #120 SG4b, S4-5: whether a credit note returns its whole invoice: every
+ * line, the whole quantity, and the same totals. Such a note nets its
+ * invoice to zero, GST included (#122: a return follows its invoice), so
+ * it reverses no more GST than the invoice charged.
+ */
+async function returnsWholeInvoice(fyo: Fyo, note: Invoice): Promise<boolean> {
+  if (!note.returnAgainst) return false;
+  let original: Invoice;
+  try {
+    original = (await fyo.doc.getDoc(
+      ModelNameEnum.SalesInvoice,
+      note.returnAgainst
+    )) as Invoice;
+  } catch {
+    return false;
+  }
+  const theirs = (original.items ?? []) as Doc[];
+  const left = [...((note.items ?? []) as Doc[])];
+  if (!theirs.length || theirs.length !== left.length) return false;
+  for (const line of theirs) {
+    const i = left.findIndex(
+      (l) =>
+        l.item === line.item &&
+        Math.abs(
+          Math.abs(Number(l.quantity ?? 0)) -
+            Math.abs(Number(line.quantity ?? 0))
+        ) < 1e-9
+    );
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  const same = (a: unknown, b: unknown) =>
+    money(a, fyo).abs().eq(money(b, fyo).abs());
+  const taxes = (d: Invoice) =>
+    sum(
+      fyo,
+      ((d.taxes ?? []) as Doc[]).map((t) => money(t.amount, fyo))
+    );
+  return (
+    same(note.netTotal, original.netTotal) &&
+    same(taxes(note), taxes(original)) &&
+    same(note.grandTotal, original.grandTotal)
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -497,30 +653,14 @@ export async function withSgTaxInvoice(
   keepsAddresses = false
 ): Promise<PrintModel> {
   const simplified = options.simplified === true;
-  const allowed = await eligibility(fyo, model.schemaName);
-  if ('why' in allowed) {
-    if (simplified)
-      throw refuseSimplified(
-        'SG_SIMPLIFIED_NOT_ALLOWED',
-        `${allowed.why} Print it without simplified.`,
-        { reason: 'not_sg_tax_invoice' }
-      );
-    return model;
+  // #120 SG6b-2: the refusals are the one check's (sgSimplifiedCheck).
+  if (simplified) {
+    const check = await sgSimplifiedCheck(fyo, doc);
+    if (!check.allowed)
+      throw refuseSimplified(check.printCode, check.message, check.details);
   }
-  if (simplified && model.returnAgainst)
-    throw refuseSimplified(
-      'SG_SIMPLIFIED_NOT_ALLOWED',
-      `${model.name} is a credit note, and a simplified tax invoice is only for a sale. Print the full credit note.`,
-      { reason: 'credit_note' }
-    );
-  // IRAS 5.1.9: a foreign-currency tax invoice shows its totals in SGD,
-  // which a simplified one has no place for.
-  if (simplified && model.currency !== 'SGD')
-    throw refuseSimplified(
-      'SG_SIMPLIFIED_NOT_ALLOWED',
-      `${model.name} is in ${model.currency}, and a simplified tax invoice can't show the SGD totals IRAS asks of a foreign-currency tax invoice. Print the full tax invoice.`,
-      { reason: 'foreign_currency' }
-    );
+  const allowed = await eligibility(fyo, model.schemaName);
+  if ('why' in allowed) return model;
 
   const stored = doc as Invoice;
   const invoice = model.status === 'draft' ? stored : asPosted(stored);
@@ -562,46 +702,6 @@ export async function withSgTaxInvoice(
     bases.push(
       spread ? invoice.lineTaxBase(item as never, taxBase.lines[i]) : value
     );
-  }
-
-  if (simplified) {
-    // IRAS 5.1.4: "does not exceed $1,000", in SGD (the stored baseGrandTotal).
-    const total = money(invoice.baseGrandTotal, fyo);
-    if (total.gt(fyo.pesa(SG_SIMPLIFIED_LIMIT))) {
-      const shown = formatAmount(moneyToString(total), {
-        locale: 'en-SG',
-        decimals: 2,
-      });
-      throw refuseSimplified(
-        'SG_SIMPLIFIED_OVER_LIMIT',
-        `A simplified tax invoice is only for a total of S$1,000 or less including GST; this one is S$${shown}. Print the full tax invoice.`,
-        { totalIncludingGstSgd: moneyToString(total), limit: '1000.00' }
-      );
-    }
-    // It says the whole price includes GST: every line standard-rated.
-    // IRAS rules out ZR and exempt supplies; OS bears no GST either.
-    const notStandard = lines.filter((l) => l.code && l.code !== 'SR');
-    if (notStandard.length) {
-      const words = notStandard.map(
-        (l) => `line ${l.line} is ${l.code ?? ''} (${KIND_WORDS[l.kind]})`
-      );
-      throw refuseSimplified(
-        'SG_SIMPLIFIED_NOT_STANDARD_RATED',
-        `A simplified tax invoice is only for standard-rated supplies, because it says the whole price includes GST: IRAS rules out zero-rated and exempt supplies, and an out-of-scope line bears no GST either. Here ${andList(
-          words
-        )}. Print the full tax invoice.`,
-        { lines: notStandard.map((l) => ({ line: l.line, code: l.code })) }
-      );
-    }
-    // A line with no Singapore code (none, or another template): its
-    // treatment is unknown, so the paper can't say its price includes GST.
-    const uncodedLines = lines.filter((l) => !l.code).map((l) => l.line);
-    if (uncodedLines.length)
-      throw refuseSimplified(
-        'SG_SIMPLIFIED_UNCODED_LINES',
-        simplifiedUncodedText(uncodedLines, model.status === 'draft'),
-        { lines: uncodedLines }
-      );
   }
 
   // The kinds, only when they mix.
@@ -758,7 +858,14 @@ export async function withSgTaxInvoice(
   if (creditNote && !model.returnReason)
     lacks.push(lack('SG_CREDIT_NOTE_NO_REASON', NO_REASON));
   // Only an invoice saved before #122 charged GST before its discounts.
-  if (!spread && (!before.isZero() || !after.isZero()))
+  // S4-5: a credit note returning all of such an invoice reverses exactly
+  // the GST it charged (the two net to zero), so it lacks nothing here; a
+  // partial return keeps the lack.
+  if (
+    !spread &&
+    (!before.isZero() || !after.isZero()) &&
+    !(creditNote && (await returnsWholeInvoice(fyo, stored)))
+  )
     lacks.push(
       lack(
         'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT',
@@ -792,6 +899,11 @@ export async function withSgTaxInvoice(
     ...model,
     // IRAS: the words "tax invoice"; a credit note keeps its own title.
     title: model.returnAgainst ? model.title : 'Tax Invoice',
+    // SG6b-2 (Product/UX S3-1): the company's UEN is labelled "UEN" in every
+    // language, as in en. vi's "Mã số thuế (UEN)" and pl's "Numer podatkowy
+    // (UEN)", beside "GST Reg. No.", read as the GST number. Only the tax
+    // invoice's: every other print keeps taxIdLabel's.
+    taxIdLabel: 'UEN',
     sgTaxInvoice,
   };
 }

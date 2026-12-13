@@ -101,7 +101,9 @@
  *                                                (handleSourceFileRequest)
  *   GET /api/view/print/:schemaName/:name       print_document: the PDF of a
  *                                                SalesInvoice, PurchaseInvoice or
- *                                                Payment (base64 in the JSON)
+ *                                                Payment (base64 in the JSON);
+ *                                                ?simplified=true a simplified
+ *                                                tax invoice (#120 SG6b-2)
  *   GET /api/view/payroll-mappings?name         get_payroll_mappings, with the
  *                                               mapping's history
  *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
@@ -176,6 +178,7 @@ import {
 import {
   JOURNAL_ENTRY,
   PAYMENT,
+  SALES_INVOICE,
   companyCurrency,
   ledgerEntriesFor,
   loadDoc,
@@ -218,6 +221,7 @@ import {
   signOffOf,
 } from './tools/orders';
 import type { Order } from 'models/baseModels/Order/Order';
+import type { Doc } from 'fyo/model/doc';
 import {
   BS_COMPARE,
   dimensionFilterOf,
@@ -268,6 +272,8 @@ import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
 import { BOX_KEYS } from 'reports/us/form1099';
 import { PRINTABLE, Printable } from './print/printModel';
+import { sgSimplifiedCheck } from './print/sgTaxInvoice';
+import { isSingaporeCompany } from 'regional/sg';
 import {
   tillItemsView,
   tillReturnSourceView,
@@ -1768,7 +1774,9 @@ const ROUTES: Record<
           params.name ?? '',
           'name',
           dataFontDirs(fyo),
-          q.language
+          q.language,
+          // issue 120 SG6b-2: the page's "Print simplified tax invoice".
+          { simplified: q.simplified === 'true' }
         )
       ),
     };
@@ -3796,6 +3804,11 @@ async function documentView(
           : null,
         company: await companyContact(fyo),
       },
+      // issue 120 SG6b-2: a Singapore company's sales invoice says whether
+      // the page offers "Print simplified tax invoice", in this read.
+      ...(schemaName === SALES_INVOICE && isSingaporeCompany(fyo)
+        ? { simplifiedTaxInvoice: await simplifiedOffer(fyo, doc) }
+        : {}),
     };
   }
   // #36: the source files attached to it, sorted by file name; each is
@@ -3875,6 +3888,24 @@ async function documentView(
     approvals,
     batches,
     history: await documentHistory(fyo, schemaName, name, approvals, batches, items),
+  };
+}
+
+/**
+ * issue 120 SG6b-2: the page's second print. `refusal` is print_document's
+ * answer to `simplified: true` (sgSimplifiedCheck: its printCode, null when
+ * it would print one); `offered` is true only when it would and the
+ * invoice is posted (submitted, not cancelled): a draft keeps its one print.
+ */
+async function simplifiedOffer(
+  fyo: Fyo,
+  doc: Doc
+): Promise<{ offered: boolean; refusal: string | null }> {
+  const check = await sgSimplifiedCheck(fyo, doc);
+  const posted = Boolean(doc.submitted) && !doc.cancelled;
+  return {
+    offered: check.allowed && posted,
+    refusal: check.allowed ? null : check.printCode,
   };
 }
 
@@ -4197,8 +4228,10 @@ export async function handleSourceFileRequest(
 /* ------------------------------------------------------------------ */
 
 // #59: the A4 print's labels in en, vi or pl (default: the company's).
+// issue 120 SG6b-2: `simplified`, print_document's (refused as it refuses).
 const printQuery = s.object({
   language: s.optional(s.enum(STATEMENT_LANGUAGES)),
+  simplified: s.optional(s.enum(['true', 'false'] as const)),
 });
 
 const statementPdfQuery = s.object({

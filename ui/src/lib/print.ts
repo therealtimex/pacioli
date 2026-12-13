@@ -4,7 +4,9 @@
  * page saves it; nothing is stored. A draft prints watermarked DRAFT. No
  * Vue, no DOM (tested in ui/tests/testApprovalUi.spec.ts). issue 120 SG6:
  * a Singapore tax invoice's answer also says what it still lacks
- * (`warnings`; ui/tests/testSgTaxInvoicePage120.spec.ts).
+ * (`warnings`; ui/tests/testSgTaxInvoicePage120.spec.ts). issue 120
+ * SG6b-2: `?simplified=true` prints the simplified tax invoice, offered by
+ * the document view (ui/tests/testSgSimplifiedPrint120.spec.ts).
  */
 import type { ApiError } from './api';
 import { isOrderSchema } from './orders';
@@ -80,6 +82,50 @@ export function sgLacksOf(
   const known: readonly string[] = SG_TAX_INVOICE_LACKS;
   return (Array.isArray(p.warnings) ? p.warnings : []).filter(
     (w) => !!w && known.includes(w.code)
+  );
+}
+
+/**
+ * issue 120 SG6b-2: the document view's `simplifiedTaxInvoice`, on a
+ * Singapore company's sales invoice (agent-tools/viewHttp.ts): `offered`
+ * when print_document would print a simplified tax invoice and the invoice
+ * is posted; `refusal` its printCode when it wouldn't print one.
+ */
+export interface SimplifiedTaxInvoiceOffer {
+  offered: boolean;
+  refusal: string | null;
+}
+
+/**
+ * issue 120 SG6b-2: whether the page shows "Print simplified tax invoice":
+ * the view offers it, on a posted sales invoice that isn't a credit note.
+ * Never on a draft, an order or a purchase invoice; no answer, none.
+ */
+export function offersSimplified(
+  doc: Record<string, unknown> | null | undefined,
+  state: 'draft' | 'posted' | 'cancelled' | null
+): boolean {
+  if (!doc || doc.schemaName !== 'SalesInvoice' || state !== 'posted')
+    return false;
+  const against = doc.returnAgainst;
+  if (doc.isReturn === true || (typeof against === 'string' && against.trim()))
+    return false;
+  const offer = doc.simplifiedTaxInvoice as
+    | Partial<SimplifiedTaxInvoiceOffer>
+    | null
+    | undefined;
+  return offer?.offered === true;
+}
+
+/**
+ * issue 120 SG6b-2 (Product/UX Q5): the full print's list ends with the way
+ * out (the simplified print needs no customer's address) only when every
+ * lack it lists is the customer's address.
+ */
+export function onlyPartyAddress(lacks: SgTaxInvoiceLack[]): boolean {
+  return (
+    lacks.length > 0 &&
+    lacks.every((w) => w.code === 'SG_TAX_INVOICE_NO_PARTY_ADDRESS')
   );
 }
 
