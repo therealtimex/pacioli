@@ -2114,6 +2114,468 @@ test('SG6b-2 2: the simplified paper saves as <number>-simplified.pdf (the water
   t.end();
 });
 
+/* ------------------------------------------------------------------ */
+/* #120 SG9a part 2: SRLVG and SRCA-S on the paper                     */
+/* ------------------------------------------------------------------ */
+
+const CA_CUSTOMER = 'Sample Buyer Pte. Ltd. (synthetic)';
+const CA_USD_CUSTOMER = 'Sample Overseas Buyer Ltd. (synthetic)';
+const NO_GST_CUSTOMER = 'Sample Walk-in Buyer (synthetic)';
+/** Made-up numbers in the GST registration number's shape. */
+const CA_GST = 'M98765432Y';
+const CA_USD_GST = 'M97654321Z';
+const STATEMENT = (amount: string) =>
+  `Sale made under customer accounting. Customer to account for GST of ${amount}.`;
+const MIXED_WARNING = (invoice: string) =>
+  `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
+const NO_PARTY_GST = (party: string) =>
+  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. No agent tool sets it on an existing customer (create_party takes taxId only when it creates one), so tell the owner it is missing; once it is on the customer, print again.`;
+/** The A4's right margin (595.28 − 42) and its GST column (42 + 432). */
+const RIGHT_MARGIN = 553.28;
+const GST_COLUMN = 474;
+/** The strings drawn from `label` on, `count` of them. */
+const from = (texts: string[], label: string, count: number) => {
+  const i = texts.indexOf(label);
+  return i < 0 ? [`(no "${label}")`] : texts.slice(i, i + count);
+};
+/** The runs drawn in the GST column (x from 474), from `first` on, `count` of them. */
+function gstCellRuns(
+  runs: { text: string; x: number; y: number; width: number }[],
+  first: string,
+  count: number
+) {
+  const i = runs.findIndex((r) => r.text === first && r.x === GST_COLUMN);
+  return i < 0 ? [] : runs.slice(i, i + count);
+}
+async function rendered(name: string, language?: string) {
+  const r = (
+    await invokeAgentTool(fyo, 'print_document', {
+      schemaName: 'SalesInvoice',
+      name,
+      ...(language ? { language } : {}),
+    })
+  ).result as Any;
+  const out = await getPdfEngine().render(r.print, { fontDirs: [] });
+  return { r, m: r.print, texts: out.texts, runs: out.runs ?? [] };
+}
+
+test('SG9a setup: customers with a GST registration number (one in USD) and one without', async (t) => {
+  await write('create_party', {
+    name: CA_CUSTOMER,
+    role: 'Customer',
+    taxId: CA_GST,
+  });
+  await write('create_party', {
+    name: CA_USD_CUSTOMER,
+    role: 'Customer',
+    currency: 'USD',
+    taxId: CA_USD_GST,
+  });
+  await write('create_party', { name: NO_GST_CUSTOMER, role: 'Customer' });
+  t.pass('ready');
+  t.end();
+});
+
+test('SG9a: SRLVG is standard-rated wherever SR is: "9% SRLVG" inline, one kind with SR, GST 9% on its base, the simplified paper allowed, no uncoded lack', async (t) => {
+  const lvg = await invoice('2026-09-01', [[100, 'SRLVG']]);
+  const { r, m, texts, runs } = await rendered(lvg.name!);
+  const line = m.sgTaxInvoice.lines[0];
+  t.deepEqual(
+    [line.code, line.kind, line.rate, line.otherTemplate],
+    ['SRLVG', 'standard', 9, null],
+    'SRLVG, standard-rated, 9%'
+  );
+  const cell = gstCellRuns(runs, '9%', 2);
+  t.deepEqual(
+    cell.map((x) => x.text),
+    ['9%', 'SRLVG'],
+    '"9%", then its code'
+  );
+  t.equal(cell[1]?.y, cell[0]?.y, 'the code inline, on the words’ line');
+  t.ok(
+    cell.every((x) => x.x + x.width <= RIGHT_MARGIN),
+    'inside the right margin'
+  );
+  t.deepEqual(
+    [m.sgTaxInvoice.kinds, after(texts, 'GST 9%'), texts.includes('Total including GST (SGD)')],
+    [[], '9.00', true],
+    'one kind: no subtotals, "GST 9%", the total including GST'
+  );
+  t.notOk(
+    codes(r).includes('SG_TAX_INVOICE_UNCODED_LINES'),
+    'not an uncoded line'
+  );
+  t.equal(m.sgTaxInvoice.customerAccounting, null, 'no customer accounting');
+
+  const withSr = await invoice('2026-09-01', [
+    [100, 'SR'],
+    [50, 'SRLVG'],
+  ]);
+  t.deepEqual(
+    (await printed(withSr.name!)).m.sgTaxInvoice.kinds,
+    [],
+    'SR and SRLVG: one kind, no subtotals'
+  );
+  const withZr = await invoice('2026-09-01', [
+    [100, 'SRLVG'],
+    [50, 'ZR'],
+  ]);
+  const z = await printed(withZr.name!);
+  t.deepEqual(
+    [
+      z.m.sgTaxInvoice.kinds,
+      after(z.texts, 'Standard-rated supplies'),
+      after(z.texts, 'GST 9% on 100.00'),
+    ],
+    [
+      [
+        { kind: 'standard', amount: '100.00' },
+        { kind: 'zero', amount: '50.00' },
+      ],
+      '100.00',
+      '9.00',
+    ],
+    'SRLVG and ZR: SRLVG in the standard-rated subtotal and the GST row’s base'
+  );
+
+  // Product/UX S4-2: the simplified check takes SRLVG as standard-rated.
+  t.deepEqual(
+    await checkOf(lvg.name!, 'SalesInvoice'),
+    { allowed: true },
+    'the one check allows a simplified tax invoice'
+  );
+  const simple = await printed(lvg.name!, { simplified: true });
+  t.ok(
+    simple.texts.includes('Price payable includes GST'),
+    'the simplified paper prints, with its sentence'
+  );
+  t.end();
+});
+
+test('SG9a: an all-SRCA-S invoice: "Customer accounting" with SRCA-S under it, the customer’s GST Reg. No., Total excluding GST then Amount payable, the statement; no total including GST, no GST row', async (t) => {
+  const ca = await invoice('2026-09-02', [[12000, 'SRCA-S']], {}, false, CA_CUSTOMER);
+  names.caAll = ca.name!;
+  const { r, m, texts, runs } = await rendered(ca.name!);
+  t.deepEqual(
+    m.sgTaxInvoice.customerAccounting,
+    {
+      customerGstRegistrationNumber: CA_GST,
+      value: '12000.00',
+      gst: '1080.00',
+      sgd: null,
+      mixed: false,
+    },
+    'the model: the customer’s number, the value, 9% of it'
+  );
+  t.deepEqual(
+    [m.sgTaxInvoice.lines[0].code, m.sgTaxInvoice.lines[0].kind],
+    ['SRCA-S', 'customerAccounting'],
+    'its kind'
+  );
+  t.ok(
+    texts.includes(`GST Reg. No.: ${CA_GST}`),
+    'the customer’s GST Reg. No. in the Bill to block'
+  );
+  t.deepEqual(
+    from(texts, 'Total excluding GST', 7),
+    [
+      'Total excluding GST',
+      '12,000.00',
+      'Amount payable (SGD)',
+      '12,000.00',
+      STATEMENT('1,080.00'),
+      'Outstanding',
+      '12,000.00',
+    ],
+    'Total excluding GST, Amount payable, the statement directly under it, then Outstanding'
+  );
+  t.notOk(
+    texts.some((x) => x.includes('including GST')),
+    'no total including GST'
+  );
+  t.notOk(
+    texts.some((x) => /^GST \d/.test(x)),
+    'no GST row: no line charges GST'
+  );
+  // The statement: 6 pt under the amount payable's row, right-aligned on
+  // the amount column (42 + 424).
+  const payable = runs.find((x) => x.text === 'Amount payable (SGD)');
+  const said = runs.find((x) => x.text === STATEMENT('1,080.00'));
+  t.deepEqual(
+    [
+      payable && said ? Math.round((payable.y - said.y) * 100) / 100 : null,
+      said ? Math.round((said.x + said.width) * 100) / 100 : null,
+    ],
+    [19, 466],
+    'the statement 6 pt below the next row’s place (13 + 6), its end on the amount column'
+  );
+  // S2-1: the words wrap; the code under them; the row is 3 lines tall.
+  const cell = gstCellRuns(runs, 'Customer', 3);
+  t.deepEqual(
+    cell.map((x) => [x.text, Math.round((cell[0].y - x.y) * 100) / 100]),
+    [
+      ['Customer', 0],
+      ['accounting', 11],
+      ['SRCA-S', 22],
+    ],
+    'en: "Customer / accounting / SRCA-S", 11 pt lines'
+  );
+  t.deepEqual(
+    [
+      codes(r).includes('SG_TAX_INVOICE_UNCODED_LINES'),
+      codes(r).includes('SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'),
+      codes(r).includes('SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED'),
+    ],
+    [false, false, false],
+    'not uncoded; the customer has a number; nothing mixed'
+  );
+  t.end();
+});
+
+test('SG9a S2-1: vi and pl: the GST cell’s words wrap within the cell, the code under them; pl stays inside the right margin, its row 3 lines tall', async (t) => {
+  const pl = await rendered(names.caAll, 'pl');
+  // Product/UX's sketch broke it "Rozliczenie / przez nabywcę"; at word
+  // breaks, "Rozliczenie przez" (about 75 pt) fits the cell's 79.3 pt.
+  const cell = gstCellRuns(pl.runs, 'Rozliczenie przez', 3);
+  t.deepEqual(
+    cell.map((x) => [x.text, Math.round((cell[0].y - x.y) * 100) / 100]),
+    [
+      ['Rozliczenie przez', 0],
+      ['nabywcę', 11],
+      ['SRCA-S', 22],
+    ],
+    'pl: "Rozliczenie przez / nabywcę / SRCA-S", 11 pt lines'
+  );
+  t.ok(
+    cell.length === 3 && cell.every((x) => x.x + x.width <= RIGHT_MARGIN),
+    `pl: inside the right margin (${cell
+      .map((x) => Math.round((x.x + x.width) * 10) / 10)
+      .join(', ')} ≤ ${RIGHT_MARGIN})`
+  );
+  // The row takes the cell's 30 pt: the totals start 30 + 3 + 14 under it.
+  const total = pl.runs.find((x) => x.text === 'Razem bez GST');
+  t.equal(
+    total && cell[0] ? Math.round((cell[0].y - total.y) * 100) / 100 : null,
+    47,
+    'pl: the row is 3 lines tall (30 pt), the totals under it'
+  );
+  t.ok(
+    pl.texts.includes(STATEMENT('1,080.00')),
+    'pl: the statement in English'
+  );
+  const vi = await rendered(names.caAll, 'vi');
+  const viCell = gstCellRuns(vi.runs, 'Bên mua kê khai', 2);
+  t.deepEqual(
+    viCell.map((x) => [x.text, Math.round((viCell[0].y - x.y) * 100) / 100]),
+    [
+      ['Bên mua kê khai', 0],
+      ['SRCA-S', 11],
+    ],
+    'vi: one line of words, the code under it'
+  );
+  t.ok(
+    vi.texts.includes(STATEMENT('1,080.00')),
+    'vi: the statement in English'
+  );
+  t.end();
+});
+
+test('SG9a: a mixed invoice (SR, ZR, SRCA-S): the subtotals with the customer-accounting row, GST on the SR base, Amount payable, the statement; the agent’s warning', async (t) => {
+  const mixed = await invoice(
+    '2026-09-03',
+    [
+      [1000, 'SR'],
+      [12000, 'SRCA-S'],
+      [500, 'ZR'],
+    ],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  names.caMixed = mixed.name!;
+  const { r, m, texts } = await rendered(mixed.name!);
+  t.deepEqual(
+    from(texts, 'Standard-rated supplies', 17),
+    [
+      'Standard-rated supplies',
+      '1,000.00',
+      'Zero-rated supplies',
+      '500.00',
+      'Supplies under customer accounting',
+      '12,000.00',
+      'Total excluding GST',
+      '13,500.00',
+      'GST 9% on 1,000.00',
+      '90.00',
+      'Amount payable (SGD)',
+      '13,590.00',
+      STATEMENT('1,080.00'),
+      'Outstanding',
+      '13,590.00',
+    ].slice(0, 17),
+    'the kinds in order, Total excluding GST, GST on the SR base, Amount payable, the statement'
+  );
+  t.notOk(
+    texts.some((x) => x.includes('including GST')),
+    'no total including GST'
+  );
+  t.equal(m.sgTaxInvoice.customerAccounting.mixed, true, 'mixed');
+  const w = (r.warnings as Any[]).find(
+    (x) => x.code === 'SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED'
+  );
+  t.deepEqual(
+    [w?.text, w?.party, w?.lines],
+    [MIXED_WARNING(mixed.name!), null, []],
+    'the agent’s warning, in its words'
+  );
+  t.equal(
+    codes(r).indexOf('SG_TAX_INVOICE_CUSTOMER_ACCOUNTING_MIXED'),
+    codes(r).length - 1,
+    'the warning last'
+  );
+  for (const [language, label] of [
+    ['vi', 'Hàng hóa thuộc diện bên mua kê khai'],
+    ['pl', 'Dostawy objęte rozliczeniem przez nabywcę'],
+  ] as const) {
+    const { texts: words } = await rendered(mixed.name!, language);
+    t.equal(after(words, label), '12,000.00', `${language}: "${label}"`);
+  }
+  t.end();
+});
+
+test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD block keeps Total excluding GST and GST; the statement under it, in SGD', async (t) => {
+  const usd = await invoice(
+    '2026-09-04',
+    [[1000, 'SRCA-S']],
+    { exchangeRate: RATE },
+    false,
+    CA_USD_CUSTOMER
+  );
+  names.caUsd = usd.name!;
+  const { m, texts } = await rendered(usd.name!);
+  t.deepEqual(
+    m.sgTaxInvoice.customerAccounting,
+    {
+      customerGstRegistrationNumber: CA_USD_GST,
+      value: '1000.00',
+      gst: '90.00',
+      sgd: { value: '1345.60', gst: '121.10' },
+      mixed: false,
+    },
+    'the model: the value in USD and in SGD, 9% of each'
+  );
+  t.notOk(
+    texts.some((x) => x.includes('including GST')),
+    'no "including GST" row anywhere'
+  );
+  t.deepEqual(
+    from(texts, 'Total excluding GST', 4),
+    ['Total excluding GST', '1,000.00', 'Amount payable (USD)', '1,000.00'],
+    'the USD totals: Total excluding GST, Amount payable'
+  );
+  t.deepEqual(
+    from(texts, 'In SGD at 1 USD = 1.3456 SGD', 7),
+    [
+      'In SGD at 1 USD = 1.3456 SGD',
+      'Total excluding GST',
+      '1,345.60',
+      'GST',
+      '0.00',
+      STATEMENT('121.10'),
+      'Outstanding (SGD)',
+    ],
+    'the SGD block, then the statement with the SGD figure, then Outstanding (SGD)'
+  );
+  t.notOk(
+    texts.includes(STATEMENT('90.00')),
+    'never the USD figure'
+  );
+  t.end();
+});
+
+test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer’s number, no total including GST, Amount payable) and has no statement', async (t) => {
+  const note = await creditNote(names.caAll, '2026-09-20');
+  const { m, texts } = await rendered(note.name!);
+  t.deepEqual(
+    [
+      m.sgTaxInvoice.customerAccounting?.customerGstRegistrationNumber,
+      m.sgTaxInvoice.customerAccounting?.gst,
+    ],
+    [CA_GST, '-1080.00'],
+    'the model: the customer’s number; the GST negative'
+  );
+  t.ok(
+    texts.includes(`GST Reg. No.: ${CA_GST}`),
+    'the customer’s GST Reg. No.'
+  );
+  t.deepEqual(
+    from(texts, 'Total excluding GST', 4),
+    [
+      'Total excluding GST',
+      '-12,000.00',
+      'Amount payable (SGD)',
+      '-12,000.00',
+    ],
+    'Total excluding GST, then Amount payable'
+  );
+  t.notOk(
+    texts.some((x) => x.includes('including GST')),
+    'no total including GST'
+  );
+  t.notOk(
+    texts.some((x) => x.startsWith('Sale made under customer accounting')),
+    'no statement on a credit note (Q-SG9c-16)'
+  );
+  t.end();
+});
+
+test('SG9a (c): an SRCA-S invoice to a customer with no GST number lacks it, after the customer’s address; not without an SRCA-S line; no simplified paper', async (t) => {
+  const ca = await invoice('2026-09-05', [[500, 'SRCA-S']], {}, false, NO_GST_CUSTOMER);
+  const { r, texts } = await rendered(ca.name!);
+  const lack = (r.warnings as Any[]).find(
+    (x) => x.code === 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'
+  );
+  t.deepEqual(
+    [lack?.text, lack?.party, lack?.lines, lack?.draft, lack?.fixed],
+    [NO_PARTY_GST(NO_GST_CUSTOMER), NO_GST_CUSTOMER, [], false, false],
+    'the lack, with the party'
+  );
+  t.deepEqual(
+    notAddress(r).length && codes(r).slice(0, 2),
+    ['SG_TAX_INVOICE_NO_PARTY_ADDRESS', 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'],
+    'after the customer’s address'
+  );
+  t.equal(
+    texts.filter((x) => x.startsWith('GST Reg. No.')).length,
+    1,
+    'only the company’s GST Reg. No.: the customer has none'
+  );
+  const sr = await invoice('2026-09-05', [[500, 'SR']], {}, false, NO_GST_CUSTOMER);
+  t.notOk(
+    codes((await rendered(sr.name!)).r).includes(
+      'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER'
+    ),
+    'an SR invoice to the same customer: no such lack'
+  );
+  // No simplified paper on a customer-accounting invoice: not standard-rated.
+  const refused = await refusal(ca.name!, { simplified: true });
+  t.deepEqual(
+    [refused.details?.printCode, refused.details?.lines],
+    ['SG_SIMPLIFIED_NOT_STANDARD_RATED', [{ line: 1, code: 'SRCA-S' }]],
+    'simplified refused: SRCA-S isn’t standard-rated'
+  );
+  t.ok(
+    refused.message.includes('line 1 is SRCA-S (customer accounting)'),
+    'its words name the line'
+  );
+  t.deepEqual(
+    (await docView(ca.name!)).simplifiedTaxInvoice,
+    { offered: false, refusal: 'SG_SIMPLIFIED_NOT_STANDARD_RATED' },
+    'the page is never offered the simplified print, so never its way-out line'
+  );
+  t.end();
+});
+
 test('SG6b-2 3: the one check (sgSimplifiedCheck) agrees with print_document on every simplified print in this file, printed or refused', async (t) => {
   const seen = new Set<string>();
   for (const a of asked) {
