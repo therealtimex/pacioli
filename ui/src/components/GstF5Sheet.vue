@@ -422,9 +422,9 @@ function wayOut(l: GstF5UncodedLine): string {
         <h2 class="text-lg font-semibold">{{ t('gstF5.tieTitle') }}</h2>
         <p class="text-sm text-text-muted" data-test="gst-f5-tie-intro">
           {{ t('gstF5.tieIntro')
-          }}<span v-if="twoSided" data-test="gst-f5-tie-intro-two-sided">{{
-            ` ${twoSided}`
-          }}</span>
+          }}<span v-if="twoSided" data-test="gst-f5-tie-intro-two-sided"
+            >{{ ' ' }}{{ twoSided }}</span
+          >
         </p>
         <p class="flex flex-wrap items-center gap-2 text-sm">
           <Badge
