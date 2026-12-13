@@ -31,6 +31,7 @@ import type {
   GstF5InvoiceNowDocument,
   GstF5Return,
 } from '../src/lib/gstF5';
+import { gstF5Kept } from '../src/lib/gstF5';
 import {
   GST_F5_BEFORE_INVOICENOW,
   GST_F5_CLAIMABLE,
@@ -170,6 +171,13 @@ async function sheet(
 type Page = Awaited<ReturnType<typeof sheet>>;
 
 /** A group's block, its heading, way-out line and rows. */
+/** #120 sweep-3a2 (the verifier's S4-5): no later test inherits a kept place. */
+function forgetKept() {
+  gstF5Kept.key = '';
+  gstF5Kept.y = 0;
+  for (const k of Object.keys(gstF5Kept.open))
+    gstF5Kept.open[k as keyof typeof gstF5Kept.open] = false;
+}
 function group(p: Page, g: string) {
   const block = p
     .byTest('invoice-now-group')
@@ -1707,6 +1715,119 @@ test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same pe
     }
   } finally {
     g.window = savedWindow;
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 fix-up (the verifier’s S3-4): a period chosen on the page is the one kept; leaving for a document keeps the period shown, not the next route’s; the scroll listener goes with the page', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const scrolled: number[][] = [];
+  const listeners = new Set<() => void>();
+  g.window = {
+    ...(savedWindow ?? {}),
+    history: { state: {} },
+    scrollY: 0,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.add(h);
+    },
+    removeEventListener: (e: string, h: () => void) => {
+      if (e === 'scroll') listeners.delete(h);
+    },
+  };
+  /** The reader scrolls: the window's y, then its scroll listeners. */
+  const scrollTo = (y: number) => {
+    g.window.scrollY = y;
+    for (const h of [...listeners]) h();
+  };
+  const Q1 = '/gst-f5-return?from=2026-02-01&to=2026-04-30';
+  const Q2 = '/gst-f5-return?from=2026-05-01&to=2026-07-31';
+  const DOC = '/doc/SalesInvoice/SINV-1002';
+  const answer = { gstF5Return: GST_F5_QUARTER, invoiceNow: IN_MANY };
+  const visit = async (route: string) => {
+    signedIn('owner');
+    const page = await mountPage(PAGE, { route, mocks: mocks(() => answer) });
+    await settle(4);
+    return page;
+  };
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  const openAll = async (p: Page) => {
+    await (showAll(p)!.props.onClick as () => unknown)();
+    await settle();
+  };
+  const placeOf = (p: Page) => [
+    scrolled.at(-1) ?? null,
+    details(p).rows.length,
+    showAll(p)?.props['aria-expanded'],
+  ];
+  try {
+    // M8: another period chosen on the page (the address changes, as the
+    // period select's replace does), then a document, then Back.
+    const first = await visit(Q1);
+    try {
+      await openAll(first);
+      await first.push(Q2);
+      await settle(4);
+      t.equal(
+        details(first).rows.length,
+        10,
+        'another period chosen on the page: the group closed'
+      );
+      await openAll(first);
+      scrollTo(2100);
+    } finally {
+      first.unmount();
+    }
+    g.window.history.state = { forward: DOC };
+    const back = await visit(Q2);
+    try {
+      t.deepEqual(
+        placeOf(back),
+        [[0, 2100], 183, true],
+        'Back to the period chosen on the page: its place, its group still open'
+      );
+    } finally {
+      back.unmount();
+    }
+    // M9: on the way to a document the address is the document's before the
+    // page goes, so its period isn't the one shown.
+    g.window.history.state = {};
+    scrolled.length = 0;
+    const leaving = await visit(Q1);
+    try {
+      await openAll(leaving);
+      scrollTo(1500);
+      t.equal(gstF5Kept.y, 1500, 'while the page is up, a scroll is kept');
+      await leaving.push(DOC);
+      await settle(4);
+    } finally {
+      leaving.unmount();
+    }
+    // M11: the scroll listener went with the page.
+    t.equal(listeners.size, 0, 'no scroll listener once the page has gone');
+    scrollTo(4444);
+    t.equal(
+      gstF5Kept.y,
+      1500,
+      'a scroll on the next page doesn’t move the kept place'
+    );
+    g.window.history.state = { forward: DOC };
+    const back2 = await visit(Q1);
+    try {
+      t.deepEqual(
+        placeOf(back2),
+        [[0, 1500], 183, true],
+        'Back from the document: the period that was shown, its place, its group still open'
+      );
+    } finally {
+      back2.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    forgetKept();
   }
   t.end();
 });
