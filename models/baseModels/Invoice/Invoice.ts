@@ -1190,6 +1190,14 @@ export abstract class Invoice extends Transactional {
     const spreadMatch = matches(spreadRows);
     const oldMatch = matches(oldRows);
     if (spreadMatch !== oldMatch) return spreadMatch ? 'spread' : 'old';
+    // With no tax either way the posting is identical. Discounts still
+    // reduce the reportable base, including on historical tax-free sales.
+    if (
+      [...stored.values(), ...spreadRows.values(), ...oldRows.values()].every(
+        (amount) => amount.isZero()
+      )
+    )
+      return 'spread';
 
     // Both or neither: the stored totals tell.
     // Magnitudes, so a credit note reads the same way.
@@ -2102,8 +2110,21 @@ export abstract class Invoice extends Transactional {
 
     const earlier = await original.getSubmittedReturns(this.name);
     const state = newAllocation(invoiceLinesOf(original));
+    let remainingDiscount = postedDiscount(original);
     for (const ret of earlier) {
-      allocateReturnLines(state, returnLinesOf(ret));
+      const allocation = allocateReturnLines(state, returnLinesOf(ret));
+      if (
+        (
+          await ret.returnTermsDifferences(
+            original,
+            allocation.takes,
+            remainingDiscount
+          )
+        ).length
+      ) {
+        return null;
+      }
+      remainingDiscount = remainingDiscount.sub(postedDiscount(ret));
     }
 
     const remainingQty = [...state.remaining];
@@ -2113,6 +2134,13 @@ export abstract class Invoice extends Transactional {
     if (
       leftover.some((l) => l > 1e-9) ||
       state.remaining.some((r) => r > 1e-9)
+    ) {
+      return null;
+    }
+
+    if (
+      (await this.returnTermsDifferences(original, takes, remainingDiscount))
+        .length
     ) {
       return null;
     }
@@ -2176,6 +2204,100 @@ export abstract class Invoice extends Transactional {
         })),
       discount,
     };
+  }
+
+  /** Read-only allocation check for a linked note, including posted notes. */
+  async getReturnTermsDifferences(): Promise<string[]> {
+    if (!this.isReturn || !this.returnAgainst) return [];
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    const state = newAllocation(invoiceLinesOf(original));
+    let remainingDiscount = postedDiscount(original);
+    for (const ret of await original.getSubmittedReturns()) {
+      if (ret.name === this.name) break;
+      allocateReturnLines(state, returnLinesOf(ret));
+      remainingDiscount = remainingDiscount.sub(postedDiscount(ret));
+    }
+    const { takes, leftover } = allocateReturnLines(state, returnLinesOf(this));
+    const differences = await this.returnTermsDifferences(
+      original,
+      takes,
+      remainingDiscount
+    );
+    if (leftover.some((quantity) => quantity > 1e-9)) {
+      differences.push('SOURCE_ALLOCATION_INCOMPLETE');
+    }
+    return differences;
+  }
+
+  /**
+   * #133: quantity completion is not tax/discount completion when the owner
+   * changed a line's terms. Inspect every source allocation, including a
+   * return line spanning duplicate invoice lines. Also used by read-only
+   * diagnostics; it never runs formulas or changes either document.
+   */
+  async returnTermsDifferences(
+    original: Invoice,
+    takes: { line: number; quantity: number }[][],
+    completionDiscount?: Money
+  ): Promise<string[]> {
+    // An unchanged after-tax completion can already have moved its line
+    // discounts to one invoice amount, net of the reversed tax. Recognize
+    // that equivalent stored representation on later formula passes too.
+    const normalizedCompletion =
+      !!this.discountAfterTax &&
+      !!original.discountAfterTax &&
+      !!this.setDiscountAmount &&
+      !!completionDiscount &&
+      (this.discountAmount ?? this.fyo.pesa(0)).eq(completionDiscount) &&
+      (this.items ?? []).every((item) =>
+        item.setItemDiscountAmount
+          ? (item.itemDiscountAmount ?? this.fyo.pesa(0)).isZero()
+          : !(item.itemDiscountPercent ?? 0)
+      );
+    const differences = new Set<string>();
+    const discountPerUnit = async (doc: Invoice, item: InvoiceItem) => {
+      if (!doc.enableDiscounting) return this.fyo.pesa(0);
+      if (item.setItemDiscountAmount) {
+        return (item.itemDiscountAmount ?? this.fyo.pesa(0)).abs();
+      }
+      let base = item.rate ?? this.fyo.pesa(0);
+      if (doc.discountAfterTax && item.tax) {
+        const details =
+          ((await this.fyo.getValue('Tax', item.tax, 'details')) as Doc[]) ??
+          [];
+        const rate = details.reduce(
+          (sum, row) => sum + Number(row.rate ?? 0),
+          0
+        );
+        base = base.mul(1 + rate / 100);
+      }
+      return base.percent(Math.abs(item.itemDiscountPercent ?? 0));
+    };
+    for (const [j, sources] of takes.entries()) {
+      const item = this.items?.[j];
+      if (!item) continue;
+      for (const { line } of sources) {
+        const source = original.items?.[line];
+        if (!source) continue;
+        if ((item.tax || '') !== (source.tax || '')) {
+          differences.add('TAX_TEMPLATE_CHANGED');
+        }
+        const mine = await discountPerUnit(this, item);
+        const theirs = await discountPerUnit(original, source);
+        if (
+          !normalizedCompletion &&
+          (!mine.eq(theirs) ||
+            ((!mine.isZero() || !theirs.isZero()) &&
+              !!this.discountAfterTax !== !!original.discountAfterTax))
+        ) {
+          differences.add('LINE_DISCOUNT_CHANGED');
+        }
+      }
+    }
+    return [...differences];
   }
 
   /**

@@ -13,7 +13,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
@@ -149,6 +149,62 @@ test('#122: a draft approved with the old tax goes stale; approved again, it pos
     '0.00',
     'the posting balances'
   );
+});
+
+test('#133: approval signs the re-coded credit note own tax rows', async (t) => {
+  const sale = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Gate Customer',
+    date: parseCalendarDate('2026-09-16'),
+    items: [
+      { item: 'Gate Service', quantity: 1, rate: fyo.pesa(1000), tax: 'SR' },
+    ],
+  }) as Invoice;
+  await sale.runFormulas();
+  await sale.sync();
+  await approve('SalesInvoice', sale.name!);
+  await write('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: sale.name,
+  });
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  await note.items![0].set('tax', 'ZR');
+  await note.runFormulas();
+  await note.sync();
+  const request = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: note.name,
+  });
+  const preview = await read('get_approval', {
+    id: request.approval.id,
+  });
+  t.ok(
+    JSON.stringify(preview).includes(note.name!),
+    'approval identifies the note'
+  );
+  t.equal(note.taxes!.length, 0, 'approval draft carries no GST');
+  t.ok(Array.isArray(preview.posting), 'approval stores the posting preview');
+  t.notOk(
+    preview.posting.some((row: Any) => row.account === 'GST-Output'),
+    'signed preview has no GST row'
+  );
+  const posting = await note.getPosting();
+  t.notOk(
+    posting!.entries.some((e) => e.account === 'GST-Output'),
+    'preview posting contains no GST entry'
+  );
+  await decideApproval(
+    fyo,
+    request.approval.id,
+    { decision: 'approve', ...HUMAN },
+    APPROVER_TOKEN
+  );
+  await write('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: note.name,
+  });
+  const rows = await ledger(note.name!);
+  t.notOk(rows['GST-Output'], 'approved note posts no GST');
+  t.equal(rows['Debtors'], '-1000.00', 'approved credit is 1000');
 });
 
 closeTestFyo(fyo, __filename);

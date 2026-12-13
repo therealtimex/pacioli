@@ -1,3 +1,4 @@
+import { getReturnTaxAuditTool } from './returnTaxAudit';
 import {
   draftFundTransferTool,
   listFundsTool,
@@ -564,6 +565,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getProfitAndLossTool,
     getBalanceSheetTool,
     getGeneralLedgerTool,
+    getReturnTaxAuditTool,
     getCashFlowStatementTool,
     getChangesInEquityTool,
     setStatementClassificationTool,

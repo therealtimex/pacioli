@@ -34,7 +34,11 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestFyo, getTestSetupWizardOptions, withReturnReason } from 'tests/helpers';
+import {
+  getTestFyo,
+  getTestSetupWizardOptions,
+  withReturnReason,
+} from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
 const fyo = getTestFyo();
@@ -530,6 +534,31 @@ test('credit notes of an invoice posted before #122 reverse the GST it charged, 
     Object.fromEntries(Object.keys(sums).map((k) => [k, '0.00'])),
     'invoice and both credit notes net to 0 on every account'
   );
+  t.end();
+});
+
+test('#133: no-tax discounted invoice reads spread without changing its posting', async (t) => {
+  const sale = await posted(
+    draft(
+      [
+        { rate: 100, tax: 'ZR' },
+        { rate: 50, tax: 'ZR' },
+      ],
+      {
+        setDiscountAmount: true,
+        discountAmount: fyo.pesa(10),
+        discountAfterTax: false,
+      }
+    )
+  );
+  const before = await ledger(sale.name!);
+  const fresh = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    sale.name!
+  )) as Invoice;
+  t.equal(await fresh.storedTaxBaseWay(), 'spread', 'no-tax tie reads spread');
+  t.equal(fresh.grandTotal!.float, 140, 'stored grand total unchanged');
+  t.deepEqual(await ledger(sale.name!), before, 'ledger unchanged by reading');
   t.end();
 });
 
