@@ -8,9 +8,9 @@
  * the same rules as when an agent calls that tool. This module only builds
  * the tool's input from the row.
  */
-import { csvLineIndex } from 'models/bank/csvSource';
+import { csvLineIndex, csvWidthProblem } from 'models/bank/csvSource';
 import { createHash } from 'crypto';
-import { FieldIssue } from '../errors';
+import { fieldError, FieldIssue } from '../errors';
 import { parseCsv } from 'models/bank/csv';
 
 export const CSV_DOCUMENT_TYPES = [
@@ -318,7 +318,10 @@ export function readCsv(
   content: string,
   delimiter: string
 ): { header: string[]; rows: CsvRow[] } {
-  const grid = parseCsv(content.replace(/^﻿/, ''), delimiter)
+  const parsed = parseCsv(content, delimiter);
+  const problem = csvWidthProblem(parsed);
+  if (problem) throw fieldError('content', problem);
+  const grid = parsed
     .map((cells, i) => ({
       cells: cells.map((c) => c.normalize('NFC').trim()),
       line: csvLineIndex(cells, i) + 1,
