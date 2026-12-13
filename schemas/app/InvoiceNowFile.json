@@ -1,0 +1,216 @@
+{
+  "name": "InvoiceNowFile",
+  "label": "InvoiceNow File",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "File Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "default": "document",
+      "options": [
+        { "value": "document", "label": "One document" },
+        { "value": "aggregate", "label": "Daily total" }
+      ]
+    },
+    {
+      "fieldname": "documentSchema",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "document",
+      "label": "Document",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "documentUuid",
+      "label": "Document UUID",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "covers",
+      "label": "Covers (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "version",
+      "label": "Version",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "supersedes",
+      "label": "Supersedes",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "revisionReasons",
+      "label": "Revision Reasons (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "fileType",
+      "label": "File Type",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "xml",
+      "label": "XML",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "sha256",
+      "label": "SHA-256",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "size",
+      "label": "Size (bytes)",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "preparedAt",
+      "label": "Prepared At",
+      "fieldtype": "Datetime",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "preparedBy",
+      "label": "Prepared By",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "preparedByKind",
+      "label": "Prepared By Kind",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        { "value": "agent", "label": "Agent" },
+        { "value": "human", "label": "Human" },
+        { "value": "delegate", "label": "Delegate" },
+        { "value": "system", "label": "Pacioli" }
+      ]
+    },
+    {
+      "fieldname": "idempotencyKey",
+      "label": "Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "exportRun",
+      "label": "Export Run",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approvalRef",
+      "label": "Approval",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approvalKind",
+      "label": "Approval Kind",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        { "value": "approval", "label": "Approval" },
+        { "value": "batchItem", "label": "Batch item" }
+      ]
+    },
+    {
+      "fieldname": "approvalContentHash",
+      "label": "Approval Content Hash",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approvalSignatureCheck",
+      "label": "Approval Signature Check",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        { "value": "valid", "label": "Valid" },
+        { "value": "earlierKey", "label": "Earlier key" }
+      ]
+    },
+    {
+      "fieldname": "documentContentHash",
+      "label": "Document Content Hash",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "identitySource",
+      "label": "Identity Source",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        { "value": "signed", "label": "Signed at posting" },
+        { "value": "confirmed-later", "label": "Confirmed later" }
+      ]
+    },
+    {
+      "fieldname": "sellerIdentity",
+      "label": "Seller Identity (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "unitCodes",
+      "label": "Unit Codes (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "validation",
+      "label": "Validation (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "mapperVersion",
+      "label": "Mapper Version",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    }
+  ],
+  "keywordFields": ["document", "documentSchema", "kind"]
+}

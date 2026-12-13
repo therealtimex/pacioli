@@ -1,4 +1,5 @@
 import { h } from 'vue';
+import MissingVndRates from '../../src/components/MissingVndRates.vue';
 import VatReturnSheet from '../../src/components/VatReturnSheet.vue';
 import type { VatReturn } from '../../src/lib/vatReturn';
 import { LONG_WORD } from '../demo';
@@ -37,6 +38,95 @@ export default defineEntry({
   about:
     'Vietnam’s VAT return 01/GTGT, a preview (issue 109): the form’s indicators [21]–[43] in its own order with their printed labels, the lines from a secondary source marked, what the books don’t tell, and the tie to 33311 and 1331 with each difference named by its entry.',
   states: [
+    {
+      id: 'missing-vnd-rate',
+      kind: 'other',
+      label: 'Missing invoice VND rates: no partial return',
+      render: () =>
+        h(MissingVndRates, {
+          owner: true,
+          count: 52,
+          documents: [
+            ...Array.from({ length: 35 }, (_, i) => ({
+              referenceType: 'SalesInvoice',
+              referenceName: `SINV-SAMPLE-USD-${1001 + i}`,
+            })),
+            ...Array.from({ length: 17 }, (_, i) => ({
+              referenceType: 'PurchaseInvoice',
+              referenceName: `PINV-SAMPLE-USD-${1001 + i}`,
+            })),
+          ],
+        }),
+    },
+    {
+      id: 'usd-books',
+      kind: 'other',
+      label: 'VND form from USD books: document rates and a USD ledger check',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          indicators: VAT_RETURN_OCTOBER.indicators.map((i) => {
+            if (i.id === '22')
+              return {
+                ...i,
+                value: '0.00',
+                source: 'not stated: 0',
+                fromLedger: undefined,
+              };
+            if (i.id === '40a' || i.id === '40')
+              return { ...i, value: '5100000.00' };
+            return i;
+          }),
+          notFilled: [
+            { ids: ['22'], why: 'The prior filed VND return is needed.' },
+            {
+              ids: ['23', '24'],
+              why: 'FCT input is not included on foreign-currency books yet.',
+            },
+            ...VAT_RETURN_OCTOBER.notFilled,
+          ],
+          vndFrom: {
+            asEntered: 2,
+            converted: 1,
+            documents: [
+              {
+                referenceType: 'SalesInvoice',
+                referenceName: 'SINV-SAMPLE-USD',
+                rate: '25555.5',
+                source: 'Sample bank buying rate, 2026-10-03',
+                history: [
+                  { rate: '25000', source: 'Sample bank initial rate' },
+                  {
+                    rate: '25555.5',
+                    source: 'Sample bank buying rate, 2026-10-03',
+                  },
+                ],
+              },
+            ],
+          },
+          ledger: {
+            ...VAT_RETURN_OCTOBER.ledger,
+            currency: 'USD',
+            outputVat: {
+              ...VAT_RETURN_OCTOBER.ledger.outputVat,
+              ledger: '409.45',
+              declared28: '397.64',
+              difference: '11.81',
+            },
+            inputVat: {
+              ...VAT_RETURN_OCTOBER.ledger.inputVat,
+              ledger: '196.85',
+              declared24: '196.85',
+              difference: '0.00',
+            },
+            differences: VAT_RETURN_OCTOBER.ledger.differences.map((d) => ({
+              ...d,
+              outputVat: '11.81',
+              inputVat: '0.00',
+            })),
+          },
+        }),
+    },
     {
       id: 'default',
       kind: 'default',

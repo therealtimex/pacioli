@@ -490,6 +490,20 @@ const GATE_SET2: Record<string, string> = {
   india: '59aab3d8d48f2919',
 };
 
+/**
+ * task inf0 (#120) adds the InvoiceNowFile table (every country), empty at
+ * setup: every gate above holds with it left out (checked below), and
+ * these are the digests with it.
+ */
+const INF0_TABLES = ['InvoiceNowFile'];
+const GATE_INF0: Record<string, string> = {
+  'us-standard': '64593bebf924da9d',
+  'us-nonprofit': 'ea1167c5718ac0a8',
+  'vn-tt133': '43886b4f23b18003',
+  'vn-tt99': '373d9f5a9c9f4cae',
+  india: 'c34e15613a8796be',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
@@ -506,6 +520,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   const rP3b: Record<string, string> = {};
   const rP123: Record<string, string> = {};
   const rV128: Record<string, string> = {};
+  const rSet2: Record<string, string> = {};
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
@@ -549,14 +564,21 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...P123_TABLES,
       ...V128_TABLES,
       ...SET2_TABLES,
+      ...INF0_TABLES,
     ]);
-    rP123[id] = await digest(fyo, [...V128_TABLES, ...SET2_TABLES]);
-    rV128[id] = await digest(fyo, SET2_TABLES);
+    rP123[id] = await digest(fyo, [
+      ...V128_TABLES,
+      ...SET2_TABLES,
+      ...INF0_TABLES,
+    ]);
+    rV128[id] = await digest(fyo, [...SET2_TABLES, ...INF0_TABLES]);
+    rSet2[id] = await digest(fyo, INF0_TABLES);
     rR185[id] = await digest(fyo, [
       ...P3B_TABLES,
       ...P123_TABLES,
       ...V128_TABLES,
       ...SET2_TABLES,
+      ...INF0_TABLES,
     ]);
     r105_2a[id] = await digest(
       fyo,
@@ -566,6 +588,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -579,6 +602,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -591,6 +615,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -608,6 +633,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -622,6 +648,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -638,6 +665,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -655,6 +683,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -673,6 +702,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       [...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -692,6 +722,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -710,6 +741,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...P123_TABLES,
         ...V128_TABLES,
         ...SET2_TABLES,
+        ...INF0_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -730,6 +762,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...GRANT_TABLES,
       ...P123_TABLES,
       ...SET2_TABLES,
+      ...INF0_TABLES,
     ])
       if (
         // set2: CitReturnChoice is Vietnam's only; elsewhere there's no table.
@@ -762,7 +795,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   t.deepEqual(
     funded,
     [],
-    'no fund, no account fund, no unit, no investment value, no Form 1120-H choice, no cooperative row, no Form 990-PF figure and no grant or assessment schedule, no Form 1065 allocation method and no saved CIT return choice on these five (r133, r134, 105-3a, P5b, r139, 105-5, 105-2a, r185, P3b, p123, set2)'
+    'no fund, no account fund, no unit, no investment value, no Form 1120-H choice, no cooperative row, no Form 990-PF figure and no grant or assessment schedule, no Form 1065 allocation method, no saved CIT return choice and no InvoiceNow file on these five (r133, r134, 105-3a, P5b, r139, 105-5, 105-2a, r185, P3b, p123, set2, inf0)'
   );
   t.deepEqual(
     r133,
@@ -821,7 +854,12 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     GATE_V128,
     `as recorded at v128, set2's table left out (${JSON.stringify(rV128)})`
   );
-  t.deepEqual(got, GATE_SET2, `as recorded (${JSON.stringify(got)})`);
+  t.deepEqual(
+    rSet2,
+    GATE_SET2,
+    `as recorded at set2, inf0's table left out (${JSON.stringify(rSet2)})`
+  );
+  t.deepEqual(got, GATE_INF0, `as recorded (${JSON.stringify(got)})`);
   t.end();
 });
 
