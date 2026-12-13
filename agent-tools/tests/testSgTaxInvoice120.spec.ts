@@ -3952,7 +3952,7 @@ test('sweep 2 (A, L18): a credit note that brings its original’s SRCA-S value 
   t.end();
 });
 
-test('sweep 2 (A): the earlier credits count: two partial credits crossing together warn on the second only; a cancelled credit doesn’t count; a draft being printed counts', async (t) => {
+test('sweep 2 (A): the earlier credits count: two partial credits crossing together warn on the second only; a cancelled credit doesn’t count; a draft being printed counts, another draft doesn’t', async (t) => {
   const sale = await srcaSale('2026-10-07', 12);
   const first = await srcaCredit(sale.name!, '2026-10-08', 1);
   t.notOk(
@@ -3998,6 +3998,23 @@ test('sweep 2 (A): the earlier credits count: two partial credits crossing toget
     [drafted.m.watermark, warningText(drafted.r, BELOW_CODE)],
     ['DRAFT', BELOW(withDraft.name!, '10,000.00')],
     'a draft credit of 1,000.00 being printed, after a posted one of 1,000.00: 10,000.00 left, warned'
+  );
+
+  // Verifier S3-2: only submitted credit notes count; a draft dated
+  // earlier would otherwise count before this posted one.
+  const otherDraft = await srcaSale('2026-10-07', 12);
+  await srcaCredit(otherDraft.name!, '2026-10-08', 2, true);
+  t.notOk(
+    codes(
+      (
+        await rendered(
+          (
+            await srcaCredit(otherDraft.name!, '2026-10-09', 1)
+          ).name!
+        )
+      ).r
+    ).includes(BELOW_CODE),
+    'a posted credit of 1,000.00 after an unsubmitted draft of 2,000.00: the draft doesn’t count, 11,000.00 left, no warning'
   );
   t.end();
 });
