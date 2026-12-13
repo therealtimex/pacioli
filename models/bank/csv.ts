@@ -11,7 +11,7 @@
  * errors list every bad row (row numbers are 1-based lines of the file).
  */
 import { ValidationError } from 'fyo/utils/errors';
-import { csvLineIndex, recordCsvStart } from './csvSource';
+import { csvLineIndex, csvWidthProblem, recordCsvStart } from './csvSource';
 
 export function parseCsv(text: string, delimiter = ','): string[][] {
   if (text.charCodeAt(0) === 0xfeff) {
@@ -170,6 +170,10 @@ export function parseBankCsv(
 
   const rows = parseCsv(content, mapping.delimiter ?? ',');
   const hasHeader = mapping.hasHeader ?? true;
+  if (hasHeader) {
+    const problem = csvWidthProblem(rows, originalLines);
+    if (problem) throw new ValidationError(problem);
+  }
   const header = hasHeader
     ? (rows[0] ?? []).map((h) => h.trim().toLowerCase())
     : [];

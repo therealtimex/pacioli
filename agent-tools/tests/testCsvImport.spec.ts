@@ -250,6 +250,26 @@ test('import_csv: the same rows again create nothing; the same key with other co
   t.equal(e.code, 'IDEMPOTENCY_KEY_REUSED', 'the same key with other content');
 });
 
+test('import_csv: a wider row stops the whole file in preview and import', async (t) => {
+  const before = await count('Party');
+  const content = [
+    'Customer Name,E-mail,Tax No',
+    'Test First,,',
+    'Test Second,,1,234',
+  ].join('\n');
+  for (const dryRun of [true, false]) {
+    const err = await refusal('import_csv', {
+      mapping: partyMapping.name,
+      content,
+      dryRun,
+    });
+    t.equal(err.code, 'VALIDATION_ERROR');
+    t.equal(err.details?.field, 'content');
+    t.ok(/row 3.*expected 3.*found 4.*quote/i.test(err.message), err.message);
+  }
+  t.equal(await count('Party'), before);
+});
+
 test('import_csv: the same rows under another mapping are existing; a column twice; a line break in a name', async (t) => {
   // verifier-2 r18: the identity is the row's content, not the mapping.
   await write('set_csv_mapping', {
