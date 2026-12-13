@@ -1112,8 +1112,8 @@ test('issue 120 InvoiceNow 8: ten rows, then “Show all” (aria-expanded, the 
       group(p, 'customer').rows.length,
       of(group(p, 'customer').block, 'invoice-now-show-all').length,
     ],
-    [10, 'Show all 14', 3, 0],
-    'each group its own: 10 of 14 with its button; 3 with none'
+    [10, 'Show all 14', 1, 0],
+    'each group its own: 10 of 14 with its button; one customer’s 3 sales, one row, with none'
   );
   t.equal(
     p.text('invoice-now-not-listed'),
@@ -1524,13 +1524,21 @@ test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps i
     documentsListed: 2,
     documentsToList: 2,
   });
+  // Sweep-3a2 (Product/UX S4-3): the same customer's sale and credit note
+  // are one row; the credit note is marked, its accountant line once.
+  const customerRows = of(group(c, 'customer').block, 'invoice-now-row');
   t.deepEqual(
-    group(c, 'customer').rows.map((r) => [r.name, r.note]),
     [
-      ['SINV-2026-0034', ''],
-      ['SINV-2026-0050', 'Ask your accountant how to correct this note.'],
+      group(c, 'customer').rows.map((r) => [r.name, r.note]),
+      customerRows.map((r) => of(r, 'invoice-now-document').map(flat)),
+      customerRows.map((r) => flat(of(r, 'invoice-now-type')[0])),
     ],
-    'the customer group: a sale has no note line; a credit note its accountant line'
+    [
+      [['SINV-2026-0034', 'Ask your accountant how to correct this note.']],
+      [['SINV-2026-0034', 'SINV-2026-0050']],
+      ['(credit note)'],
+    ],
+    'the customer group: one row for the customer’s sale and credit note, the note marked, its accountant line'
   );
   c.unmount();
 
@@ -1700,6 +1708,138 @@ test('issue 120 sweep-3a2 (Product/UX S4-2): Back from a document to the same pe
   } finally {
     g.window = savedWindow;
   }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 (Product/UX S4-3): “Check the customer”, one row per customer: its sales linked inline by date, a credit note marked, the reason once; the title still counts the documents; en, vi and pl', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1014', '2026-03-02', A, posted(), {
+        isReturn: true,
+      }),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const seen: Any[] = [];
+  const lines: string[] = [];
+  for (const lang of LANGS3) {
+    const p = await sheet(data, { lang });
+    const c = group(p, 'customer');
+    const rows = of(c.block, 'invoice-now-row');
+    seen.push([
+      c.title,
+      rows.map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map((d) => d.props.href),
+        flat(of(r, 'invoice-now-type')[0]),
+        of(r, 'invoice-now-lack').map(flat),
+        flat(of(r, 'invoice-now-note')[0]),
+      ]),
+    ]);
+    lines.push(flat(allNodes(rows[0]).find((n) => n.tag === 'p')));
+    p.unmount();
+  }
+  const doc = (n: string) => `/doc/SalesInvoice/${n}`;
+  t.deepEqual(
+    seen,
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      const note = w['docType.SalesInvoice.return'];
+      return [
+        fill(w['gstF5.invoiceNowData.customer.title'], { count: 4 }),
+        [
+          [
+            A,
+            [doc('SINV-1002'), doc('SINV-1006'), doc('SINV-1014')],
+            `(${note.charAt(0).toLowerCase()}${note.slice(1)})`,
+            [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
+            w['gstF5.invoiceNowData.correction.note'],
+          ],
+          [
+            B,
+            [doc('SINV-1004')],
+            '',
+            [w['gstF5.invoiceNowData.lack.partyNoAddress.customerFixed']],
+            '',
+          ],
+        ],
+      ];
+    }),
+    'two customers, three sales and one: two rows, four links, each its own document; the credit note marked; the reason once; the title counts the four documents'
+  );
+  t.deepEqual(
+    lines,
+    [
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (credit note)',
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (chứng từ hàng bán trả lại)',
+      'Sample Retail Buyer A: SINV-1002, SINV-1006, SINV-1014 (faktura korygująca sprzedaży)',
+    ],
+    'the row as read, in en, vi and pl'
+  );
+  const many = await sheet(IN_MANY);
+  t.deepEqual(
+    [
+      group(many, 'customer').title,
+      group(many, 'customer').rows.length,
+      of(group(many, 'customer').block, 'invoice-now-document').length,
+      of(group(many, 'customer').block, 'invoice-now-show-all').length,
+    ],
+    ['Check the customer (3)', 1, 3, 0],
+    'one customer’s three sales: one row, three links'
+  );
+  many.unmount();
+  // "Show all" counts customer rows: twelve sales from eleven customers,
+  // then eleven sales from two.
+  const sales = (n: number, customers: number): GstF5InvoiceNow => ({
+    ...data,
+    counts: { ...data.counts, withLacks: n },
+    documents: Array.from({ length: n }, (_, i) =>
+      inDoc(
+        'SalesInvoice',
+        `SINV-${2000 + i}`,
+        `2026-02-${String(1 + i).padStart(2, '0')}`,
+        `Sample Retail Buyer ${100 + (i % customers)}`,
+        posted()
+      )
+    ),
+    documentsListed: n,
+    documentsToList: n,
+  });
+  const eleven = await sheet(sales(12, 11));
+  const button = () =>
+    of(group(eleven, 'customer').block, 'invoice-now-show-all')[0] ?? null;
+  const before = [
+    group(eleven, 'customer').title,
+    group(eleven, 'customer').rows.length,
+    flat(button()),
+  ];
+  await (button()!.props.onClick as () => unknown)();
+  await settle();
+  t.deepEqual(
+    [...before, group(eleven, 'customer').rows.length],
+    ['Check the customer (12)', 10, 'Show all 11', 11],
+    'eleven customers: ten rows, “Show all 11”, then all eleven'
+  );
+  eleven.unmount();
+  const two = await sheet(sales(11, 2));
+  t.deepEqual(
+    [
+      group(two, 'customer').rows.length,
+      of(group(two, 'customer').block, 'invoice-now-show-all').length,
+    ],
+    [2, 0],
+    'eleven sales from two customers: two rows, no “Show all”'
+  );
+  two.unmount();
   t.end();
 });
 

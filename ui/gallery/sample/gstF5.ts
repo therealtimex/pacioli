@@ -695,7 +695,8 @@ const day = (n: number) =>
   ).padStart(2, '0')}`;
 /**
  * A large quarter: 230 documents with lacks, the view listing 200 of them:
- * 14 to correct (no item name), 3 customers to check, 183 purchases from
+ * 14 to correct (no item name), one customer's 3 sales to check (one row,
+ * Issue 120 sweep-3a2), 183 purchases from
  * suppliers with no GST registration number.
  */
 export const IN_MANY: GstF5InvoiceNow = {
