@@ -34,7 +34,8 @@
  *   is added, neither in a company made before SG9b.
  * - update_tax_template reads a template stored in another case ("txca",
  *   before SG9b) as an own template: a rate below 0 is refused (the
- *   verifier's S4-3).
+ *   verifier's S4-3). The F5's tie doesn't name TXCA for it, in any shape
+ *   (sweep-3a2, the delta verifier's S4-c).
  * - Sweep-3a2 (the SG9b verifier's S3-2): in a company made before SG9b,
  *   an own "TXCA" or "TXRC-TS" of another shape (one row, GST-Input at 9%)
  *   isn't the code: its lines are uncoded and named, as before SG9b, out
@@ -901,6 +902,33 @@ test('through the approval gate: without a GST number TXCA is refused; TXCA adde
       ).map((d) => `${d.account as string} ${Number(d.rate)}`),
       ['GST-Input 0'],
       'nothing was changed'
+    );
+    // Sweep-3a2 (the delta verifier's S4-c): the F5 reads the names as
+    // stored too, so "txca" is never TXCA, even in the pack's shape.
+    const tieCodes = async () =>
+      (
+        (
+          await invokeAgentTool(gated, 'get_gst_f5_return', {
+            period: '2026-03',
+          })
+        ).result as Any
+      ).tie.map((a: Any) => a.codes);
+    t.deepEqual(
+      await tieCodes(),
+      [['SR', 'SRLVG'], ['TX']],
+      'F5 with an own "txca": the tie names neither'
+    );
+    await (await gated.doc.getDoc(ModelNameEnum.Tax, 'txca')).delete();
+    await gated.doc
+      .getNewDoc(ModelNameEnum.Tax, {
+        name: 'txca',
+        details: TWO_ROWS.map((r) => ({ ...r, rate: Number(r.rate) })),
+      })
+      .sync();
+    t.deepEqual(
+      await tieCodes(),
+      [['SR', 'SRLVG'], ['TX']],
+      'F5 with "txca" in the pack’s two rows: still neither'
     );
     await (await gated.doc.getDoc(ModelNameEnum.Tax, 'txca')).delete();
     const made = await c('create_tax_template', {
