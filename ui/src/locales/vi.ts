@@ -1448,8 +1448,13 @@ export default language({
     'sgGst.desc.SRLVG': 'Hàng nhập khẩu giá trị thấp bán cho khách hàng chưa đăng ký GST (9%)',
     'sgGst.desc.SRCA-S': 'Hàng thuộc diện bên mua kê khai: bên mua hạch toán GST',
     'sgGst.desc.ME': 'Hàng nhập khẩu được tạm hoãn GST (chương trình MES hoặc chương trình được phê duyệt khác)',
+    'sgGst.desc.TXCA':
+      'Hàng mua thuộc diện bên mua kê khai: bạn hạch toán GST rồi khấu trừ lại (9%)',
+    'sgGst.desc.TXRC-TS':
+      'Dịch vụ nhập khẩu và hàng giá trị thấp theo cơ chế người mua tự tính thuế: bạn hạch toán GST rồi khấu trừ lại (9%)',
     'sgGst.refuse.otherSide.sale': '{code} là mã dành cho hàng mua vào. Trên hóa đơn bán, hãy dùng SR, ZR, ES33, ESN33, OS, SRLVG hoặc SRCA-S. Chưa lưu gì.',
-    'sgGst.refuse.otherSide.purchase': '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR hoặc ME. Chưa lưu gì.',
+    'sgGst.refuse.otherSide.purchase':
+      '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR, ME, TXCA hoặc TXRC-TS. Chưa lưu gì.',
     'sgGst.refuse.notRegistered': '{code} có tính GST, nhưng công ty này chưa có số đăng ký GST trong Cài đặt. Hãy bỏ trống mã GST của dòng này, hoặc thêm số đăng ký trong Cài đặt nếu công ty đã đăng ký GST. Chưa lưu gì.',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',

@@ -1547,8 +1547,13 @@ export default language({
     'sgGst.desc.SRLVG': 'Importowane towary o niskiej wartości dla nabywców niezarejestrowanych jako podatnicy GST (9%)',
     'sgGst.desc.SRCA-S': 'Towary objęte rozliczeniem przez nabywcę: GST rozlicza nabywca',
     'sgGst.desc.ME': 'Import z zawieszonym GST (program MES lub inny zatwierdzony program)',
+    'sgGst.desc.TXCA':
+      'Towary kupione z rozliczeniem przez nabywcę: rozliczasz GST i odliczasz go (9%)',
+    'sgGst.desc.TXRC-TS':
+      'Importowane usługi i towary o niskiej wartości z odwrotnym obciążeniem: rozliczasz GST i odliczasz go (9%)',
     'sgGst.refuse.otherSide.sale': '{code} to kod dla zakupów. Na fakturze sprzedaży użyj SR, ZR, ES33, ESN33, OS, SRLVG lub SRCA-S. Nic nie zapisano.',
-    'sgGst.refuse.otherSide.purchase': '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR lub ME. Nic nie zapisano.',
+    'sgGst.refuse.otherSide.purchase':
+      '{code} to kod dla sprzedaży. Na fakturze zakupu użyj TX, ZP, EP, OP, NR, ME, TXCA lub TXRC-TS. Nic nie zapisano.',
     'sgGst.refuse.notRegistered': '{code} nalicza GST, a ta firma nie ma numeru rejestracji GST w Ustawieniach. Zostaw wiersz bez kodu GST albo dodaj numer w Ustawieniach, jeśli firma jest zarejestrowana. Nic nie zapisano.',
     'einv.symbolCheckOwner': 'Sprawdź wzór i serię u dostawcy, zanim faktury zostaną zatwierdzone.',
     'einv.sandbox': 'To konto testowe dostawcy: nic, co tu wystawiono, nie jest prawdziwą fakturą.',

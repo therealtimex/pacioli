@@ -1478,8 +1478,13 @@ export default language({
     'sgGst.desc.SRLVG': 'Imported low-value goods to customers not registered for GST (9%)',
     'sgGst.desc.SRCA-S': 'Goods under customer accounting: the customer accounts for the GST',
     'sgGst.desc.ME': 'Imports with GST suspended (Major Exporter Scheme or another approved scheme)',
+    'sgGst.desc.TXCA':
+      'Goods bought under customer accounting: you account for the GST and claim it back (9%)',
+    'sgGst.desc.TXRC-TS':
+      'Imported services and low-value goods under reverse charge: you account for the GST and claim it back (9%)',
     'sgGst.refuse.otherSide.sale': '{code} is a code for purchases. On a sale, use SR, ZR, ES33, ESN33, OS, SRLVG or SRCA-S. Nothing was saved.',
-    'sgGst.refuse.otherSide.purchase': '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR or ME. Nothing was saved.',
+    'sgGst.refuse.otherSide.purchase':
+      '{code} is a code for sales. On a purchase, use TX, ZP, EP, OP, NR, ME, TXCA or TXRC-TS. Nothing was saved.',
     'sgGst.refuse.notRegistered': '{code} charges GST, and this company has no GST registration number in Settings. Leave the line without a GST code, or add the number in Settings if the company is registered. Nothing was saved.',
     'einv.symbolCheckOwner': 'Check the template and series with your provider before invoices are approved.',
     'einv.sandbox': "This is the provider's test account: nothing issued here is a real invoice.",
