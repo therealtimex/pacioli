@@ -140,7 +140,12 @@ const ACCOUNT_LISTS = [
 
 /** The view's query from the inputs, or what is wrong at each field. */
 export function citReturnQuery(
-  i: CitReturnInputs
+  i: CitReturnInputs,
+  /**
+   * issue 130: lists the address names even when empty ("none for this
+   * view", over the owner's saved list): sent as an empty value.
+   */
+  present: readonly CitChoiceKey[] = []
 ): { query: Record<string, string> } | { problems: Problems } {
   const problems: Problems = {};
   const query: Record<string, string> = {};
@@ -154,7 +159,8 @@ export function citReturnQuery(
     const codes = [...new Set(i[field].map((c) => c.trim()).filter(Boolean))];
     if (codes.some((c) => c.includes(',') || c.length > 40))
       problems[field] = 'citReturn.problem.accounts';
-    else if (codes.length) query[field] = codes.join(',');
+    else if (codes.length || present.includes(field))
+      query[field] = codes.join(',');
   }
   const prior = i.priorYearInQ1.trim();
   if (prior) {
@@ -435,3 +441,165 @@ export function citReturnCsv(c: CitReturn): string {
 /** "CIT-return-03-TNDN-2026.csv". */
 export const citReturnFileName = (c: CitReturn) =>
   `CIT-return-03-TNDN-${c.year}.csv`;
+
+/**
+ * issue 130 (task set2): the choices the owner saves on this page. The
+ * accounts are the company's; the rate and the Q1 amount are the year's.
+ */
+export const CIT_CHOICE_KEYS = [
+  'nonDeductibleAccounts',
+  'interestAccounts',
+  'interestIncomeAccounts',
+  'rate',
+  'priorYearInQ1',
+] as const;
+export type CitChoiceKey = typeof CIT_CHOICE_KEYS[number];
+type ListKey = typeof ACCOUNT_LISTS[number];
+const isList = (k: CitChoiceKey): k is ListKey =>
+  (ACCOUNT_LISTS as readonly string[]).includes(k);
+
+interface SavedChoice<V> {
+  value: V;
+  name: string;
+  actionId: string | null;
+  savedOn: string | null;
+}
+/** `GET /api/view/cit-return-choices?year=`: null where nothing is saved. */
+export interface SavedCitReturnChoices {
+  nonDeductibleAccounts: SavedChoice<string[]> | null;
+  interestAccounts: SavedChoice<string[]> | null;
+  interestIncomeAccounts: SavedChoice<string[]> | null;
+  rate: SavedChoice<string> | null;
+  priorYearInQ1: SavedChoice<string> | null;
+}
+
+/** The choices the address names (a list may be named empty). */
+export function citLinkKeys(q: Record<string, unknown>): CitChoiceKey[] {
+  return CIT_CHOICE_KEYS.filter(
+    (k) => typeof q[k] === 'string' && (isList(k) || (q[k] as string) !== '')
+  );
+}
+
+/** The page's form: the saved choices, with the address's laid over them. */
+export function citReturnFormOf(
+  year: string,
+  saved: SavedCitReturnChoices | null,
+  q: Record<string, unknown>
+): CitReturnInputs {
+  const link = citReturnInputsOf(q);
+  const named = citLinkKeys(q);
+  const out: CitReturnInputs = {
+    year,
+    rate: saved?.rate?.value ?? '',
+    priorYearInQ1: saved?.priorYearInQ1?.value ?? '',
+    nonDeductibleAccounts: [...(saved?.nonDeductibleAccounts?.value ?? [])],
+    interestAccounts: [...(saved?.interestAccounts?.value ?? [])],
+    interestIncomeAccounts: [...(saved?.interestIncomeAccounts?.value ?? [])],
+  };
+  for (const k of named)
+    (out as unknown as Record<string, unknown>)[k] = link[k];
+  return out;
+}
+
+/** One choice as compared: a sorted set of codes, or the value as sent. */
+function norm(i: CitReturnInputs, k: CitChoiceKey): string {
+  if (isList(k))
+    return [...new Set(i[k].map((c) => c.trim()).filter(Boolean))]
+      .sort()
+      .join(',');
+  if (k === 'rate') return rateOf(i.rate) ?? i.rate.trim();
+  const p = i.priorYearInQ1.trim();
+  return p ? wholeDong(p, 18) ?? p : '';
+}
+
+/**
+ * Where a field's value on the page comes from, for its tag: changed and
+ * not applied yet; from the link (not saved); saved; or nothing to say.
+ */
+export function citChoiceTag(
+  k: CitChoiceKey,
+  form: CitReturnInputs,
+  applied: CitReturnInputs,
+  saved: SavedCitReturnChoices | null,
+  linkKeys: readonly CitChoiceKey[]
+): 'edited' | 'link' | 'saved' | null {
+  if (norm(form, k) !== norm(applied, k)) return 'edited';
+  if (linkKeys.includes(k)) return 'link';
+  return saved?.[k] ? 'saved' : null;
+}
+
+/** The saved choices as a form (no address), for comparing. */
+const savedForm = (year: string, saved: SavedCitReturnChoices | null) =>
+  citReturnFormOf(year, saved, {});
+
+/**
+ * What the owner's "Save and show" sends: only the choices that differ from
+ * the saved ones (a cleared list [], a cleared rate or amount null), or
+ * null when nothing differs.
+ */
+export function citChoicesToSave(
+  form: CitReturnInputs,
+  saved: SavedCitReturnChoices | null
+): Record<string, unknown> | null {
+  const was = savedForm(form.year, saved);
+  const out: Record<string, unknown> = {};
+  for (const k of CIT_CHOICE_KEYS) {
+    const now = norm(form, k);
+    if (now === norm(was, k)) continue;
+    if (isList(k))
+      out[k] = [...new Set(form[k].map((c) => c.trim()).filter(Boolean))];
+    else out[k] = now || null;
+  }
+  return Object.keys(out).length ? { year: form.year, ...out } : null;
+}
+
+/**
+ * A named approver's or a viewer's "Show": the year, and the choices that
+ * differ from the saved ones, for this view only (a list cleared is sent
+ * empty; a rate cleared is the general 20%; an amount cleared is 0).
+ */
+export function citViewOnlyQuery(
+  form: CitReturnInputs,
+  saved: SavedCitReturnChoices | null
+): Record<string, string> {
+  const was = savedForm(form.year, saved);
+  const out: Record<string, string> = { year: form.year };
+  for (const k of CIT_CHOICE_KEYS) {
+    const now = norm(form, k);
+    if (now === norm(was, k)) continue;
+    if (isList(k))
+      out[k] = [...new Set(form[k].map((c) => c.trim()).filter(Boolean))].join(
+        ','
+      );
+    else out[k] = now || (k === 'rate' ? '20' : '0');
+  }
+  return out;
+}
+
+/** A save's refusal at a field: its place in the form, as the view's. */
+export function citSaveFieldProblem(
+  err: unknown,
+  form: CitReturnInputs
+): ReturnType<typeof citReturnFieldProblem> {
+  const e = err as { code?: unknown; details?: { field?: unknown } } | null;
+  const field =
+    typeof e?.details?.field === 'string'
+      ? e.details.field.replace(/^citReturnChoices\./, '')
+      : '';
+  if (field === 'priorYearInQ1')
+    return { field: 'priorYearInQ1', key: 'citQuarters.problem.amount' };
+  return citReturnFieldProblem(
+    { code: e?.code, details: { field } },
+    citReturnSentOf(form)
+  );
+}
+
+/** The form's lists as the view reads them, to name a refused code. */
+export function citReturnSentOf(form: CitReturnInputs): Record<string, string> {
+  return Object.fromEntries(
+    ACCOUNT_LISTS.map((k) => [
+      k,
+      [...new Set(form[k].map((c) => c.trim()).filter(Boolean))].join(','),
+    ])
+  );
+}

@@ -14,23 +14,42 @@
  * also ticks the accounts that hold loan interest (635) and the interest
  * it earned (515), for the interest cap's block. The lists show once a
  * read says the company has related parties, or the address names some.
+ *
+ * issue 130 (task set2): the choices are saved. The form fills from the
+ * owner's saved choices (`cit-return-choices`: the accounts per company,
+ * the rate and the Q1 amount per year), with any the address names laid
+ * over them for that view only (a link, the gallery). The owner's "Save and
+ * show" saves what differs (one approver action) and puts only the year in
+ * the address; a named approver's or a viewer's "Show" puts what differs
+ * in the address, as before. Each field's tag says where its value is
+ * from: saved, from the link, or changed and not applied yet.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import { today } from '../lib/format';
-import { api, token } from '../lib/useApi';
+import { ownerAct } from '../lib/companies';
+import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
   CIT_RETURN_FIRST_YEAR,
+  citChoicesToSave,
+  citChoiceTag,
+  citLinkKeys,
   citReturnCsv,
+  citReturnFormOf,
+  citReturnSentOf,
+  citSaveFieldProblem,
+  citViewOnlyQuery,
   citReturnFieldProblem,
   citReturnFileName,
   citReturnInputsOf,
   citReturnQuery,
   citReturnRefusalKey,
+  type CitChoiceKey,
   type CitReturn,
   type CitReturnInputs,
+  type SavedCitReturnChoices,
 } from '../lib/citReturn';
 import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
 import Alert from '../components/ui/Alert.vue';
@@ -83,14 +102,89 @@ const typeRefused = ref<string | null>(null);
 const hidden = computed(
   () => hiddenChartType(session.companyView) ?? typeRefused.value
 );
-/** What the address asks for: the view's query. */
+/** The choices the address names (laid over the saved ones). */
+const linkKeys = computed(() => citLinkKeys(route.query));
+/** What the address asks for: the view's query (the rest is saved). */
 const asked = computed(() => {
   if (hidden.value || notAsked.value) return null;
-  const q = citReturnQuery(fromAddress());
+  const q = citReturnQuery(fromAddress(), linkKeys.value);
   return 'query' in q ? q.query : null;
 });
-/** The form, from the address; sent to it by "Show". */
+
+/**
+ * issue 130: the owner's saved choices, by year (the accounts are the
+ * company's, the same in each). Unread (or a year not read): none, and the
+ * view still reads them itself.
+ */
+const savedByYear = ref<Record<string, SavedCitReturnChoices | null>>({});
+const readableYear = (y: string) =>
+  /^\d{4}$/.test(y) && Number(y) >= CIT_RETURN_FIRST_YEAR;
+async function loadSaved(year: string, again = false) {
+  if (!again && year in savedByYear.value) return;
+  let got: SavedCitReturnChoices | null = null;
+  if (readableYear(year) && !hiddenChartType(session.companyView))
+    try {
+      got = (
+        await api.view<{ citReturnChoices: SavedCitReturnChoices }>(
+          token(),
+          'cit-return-choices',
+          { year }
+        )
+      ).citReturnChoices;
+    } catch {
+      got = null;
+    }
+  savedByYear.value = { ...savedByYear.value, [year]: got };
+}
+const savedOf = (year: string) => savedByYear.value[year] ?? null;
+/** The form as the address's view uses it: saved, the link laid over. */
+const applied = computed(() =>
+  citReturnFormOf(
+    fromAddress().year,
+    savedOf(fromAddress().year),
+    route.query
+  )
+);
+const owner = computed(() => isOwnerSignIn());
+/** The form, from the saved choices and the address; applied by "Show". */
 const form = ref<CitReturnInputs>(fromAddress());
+/** Each field's tag: saved, from the link, or changed and not applied. */
+const tagOf = (k: CitChoiceKey) => {
+  const tag = citChoiceTag(
+    k,
+    form.value,
+    applied.value,
+    savedOf(form.value.year),
+    linkKeys.value
+  );
+  return tag ? t(`citReturn.choices.tag${cap1(tag)}`) : '';
+};
+/** The link's choices, named, for the note above the form. */
+const linkWords = computed(() =>
+  linkKeys.value.map((k) => t(`citReturn.choices.name.${k}`)).join(', ')
+);
+/** After a save: said once, until the form changes again. */
+const savedNotice = ref(false);
+const saveFailed = ref('');
+const saving = ref(false);
+/** A year picked in the form: its own saved rate and Q1 amount. */
+watch(
+  () => form.value.year,
+  async (y, before) => {
+    if (!before || y === before || !readableYear(y)) return;
+    await loadSaved(y);
+    if (form.value.year !== y) return;
+    const from =
+      y === fromAddress().year
+        ? applied.value
+        : citReturnFormOf(y, savedOf(y), {});
+    form.value = {
+      ...form.value,
+      rate: from.rate,
+      priorYearInQ1: from.priorYearInQ1,
+    };
+  }
+);
 const problems = ref<Partial<Record<keyof CitReturnInputs, string>>>({});
 /** A non-deductible account the view refused, by its code. */
 const refusedCode = ref('');
@@ -196,7 +290,8 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
       return { refused: t(refused, { year: sent.year ?? '' }) };
     }
     // A field the view refused: the rate, or an account named.
-    const at = citReturnFieldProblem(err, sent);
+    // issue 130: the lists the view read (saved, or the link's).
+    const at = citReturnFieldProblem(err, citReturnSentOf(applied.value));
     if (at) {
       problems.value = { [at.field]: at.key };
       refusedCode.value = at.code ?? '';
@@ -232,7 +327,7 @@ const income = useLoad<ExpenseAccount[]>(async () => {
 /** "interestAccounts" → "InterestAccounts", for the list's own key. */
 const cap1 = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 const showInterest = computed(() => {
-  const a = fromAddress();
+  const a = applied.value;
   return (
     !hidden.value &&
     (!!ret.value?.interestCap ||
@@ -271,24 +366,68 @@ const interestLists = computed(() =>
   })
 );
 
-/** Check the form; send it to the address (which reads), or say why not. */
+async function focusProblem() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=cit-return-form] [aria-invalid=true]')
+    ?.focus();
+}
+
+/**
+ * Check the form. The owner: save what differs from the saved choices,
+ * then show the return with only the year in the address. Anyone else (or
+ * a save refused for another reason): what differs goes in the address,
+ * for this view only. Or say why not, at the field.
+ */
 async function show() {
   const q = citReturnQuery(form.value);
   if ('problems' in q) {
     problems.value = q.problems;
-    await nextTick();
-    document
-      .querySelector<HTMLElement>(
-        '[data-test=cit-return-form] [aria-invalid=true]'
-      )
-      ?.focus();
-    return;
+    return focusProblem();
   }
   problems.value = {};
   refusedCode.value = '';
-  if (JSON.stringify(q.query) === JSON.stringify(asked.value))
+  savedNotice.value = false;
+  saveFailed.value = '';
+  const y = form.value.year;
+  await loadSaved(y);
+  let next: Record<string, string> | null = null;
+  if (owner.value) {
+    const body = citChoicesToSave(form.value, savedOf(y));
+    if (body) {
+      saving.value = true;
+      try {
+        await api.setApprovalSettings(token(), {
+          citReturnChoices: body,
+          ...ownerAct(session.name, t('citReturn.choices.reason')),
+        });
+        await loadSaved(y, true);
+        savedNotice.value = true;
+      } catch (err) {
+        const at = citSaveFieldProblem(err, form.value);
+        if (at) {
+          problems.value = { [at.field]: at.key };
+          refusedCode.value = at.code ?? '';
+          return focusProblem();
+        }
+        saveFailed.value = handleError(err);
+      } finally {
+        saving.value = false;
+      }
+    }
+    if (!saveFailed.value) next = { year: y };
+  }
+  next ??= citViewOnlyQuery(form.value, savedOf(y));
+  if (JSON.stringify(next) === JSON.stringify(route.query))
     return void view.load();
-  void router.replace({ query: q.query });
+  void router.replace({ query: next });
+}
+
+/** issue 130: drop the link's choices; the saved ones are used again. */
+function useSaved() {
+  savedNotice.value = false;
+  saveFailed.value = '';
+  void router.replace({ query: { year: fromAddress().year } });
 }
 
 /**
@@ -302,8 +441,13 @@ async function show() {
 let lastAsked: string | null = null;
 watch(
   () => JSON.stringify([route.query, asked.value]),
-  () => {
-    form.value = fromAddress();
+  async () => {
+    // issue 130: the saved choices first, so the form is the view's; then
+    // the read (a field it refuses is marked after the form is filled).
+    const wanted = JSON.stringify(route.query);
+    await loadSaved(fromAddress().year);
+    if (JSON.stringify(route.query) !== wanted) return;
+    form.value = JSON.parse(JSON.stringify(applied.value)) as CitReturnInputs;
     const q = citReturnQuery(form.value);
     problems.value = !notAsked.value && 'problems' in q ? q.problems : {};
     refusedCode.value = '';
@@ -362,6 +506,24 @@ onBeforeUnmount(donePrinting);
       >
     </Alert>
 
+    <!-- issue 130: a link's choices are for this view only. -->
+    <Alert
+      v-if="!hidden && linkKeys.length"
+      tone="info"
+      data-test="cit-return-from-link"
+    >
+      <span>{{ t('citReturn.choices.fromLink', { list: linkWords }) }}</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        class="ms-2"
+        data-test="cit-return-use-saved"
+        @click="useSaved"
+        >{{ t('citReturn.choices.useSaved') }}</Button
+      >
+    </Alert>
+
     <form
       v-if="!hidden"
       class="grid gap-4 sm:grid-cols-2"
@@ -391,7 +553,15 @@ onBeforeUnmount(donePrinting);
         </Select>
       </div>
       <div class="space-y-1" data-field="rate">
-        <Label for="cit-return-rate">{{ t('citReturn.rate') }}</Label>
+        <Label for="cit-return-rate"
+          >{{ t('citReturn.rate')
+          }}<span
+            v-if="tagOf('rate')"
+            class="ms-2 text-xs font-normal text-text-muted"
+            :data-test="`cit-return-tag-${'rate'}`"
+            >{{ tagOf('rate') }}</span
+          ></Label
+        >
         <Input
           id="cit-return-rate"
           v-model="form.rate"
@@ -418,7 +588,13 @@ onBeforeUnmount(donePrinting);
         data-test="cit-return-accounts"
       >
         <legend class="text-sm font-medium">
-          {{ t('citReturn.accounts') }}
+          {{ t('citReturn.accounts')
+          }}<span
+            v-if="tagOf('nonDeductibleAccounts')"
+            class="ms-2 text-xs font-normal text-text-muted"
+            :data-test="`cit-return-tag-${'nonDeductibleAccounts'}`"
+            >{{ tagOf('nonDeductibleAccounts') }}</span
+          >
         </legend>
         <HelpText id="cit-return-accounts-help">{{
           t('citReturn.accountsHelp')
@@ -512,7 +688,13 @@ onBeforeUnmount(donePrinting);
           :data-test="`cit-return-${l.field}`"
         >
           <legend class="text-sm font-medium">
-            {{ t(`citReturn.interest.${l.field}`) }}
+            {{ t(`citReturn.interest.${l.field}`)
+            }}<span
+              v-if="tagOf(l.field)"
+              class="ms-2 text-xs font-normal text-text-muted"
+              :data-test="`cit-return-tag-${l.field}`"
+              >{{ tagOf(l.field) }}</span
+            >
           </legend>
           <HelpText :id="`cit-return-${l.field}-help`">{{
             t(`citReturn.interest.${l.field}Help`)
@@ -600,9 +782,15 @@ onBeforeUnmount(donePrinting);
         </fieldset>
       </template>
       <div class="space-y-1" data-field="priorYearInQ1">
-        <Label for="cit-return-priorYearInQ1">{{
-          t('citQuarters.priorYearField')
-        }}</Label>
+        <Label for="cit-return-priorYearInQ1"
+          >{{ t('citQuarters.priorYearField')
+          }}<span
+            v-if="tagOf('priorYearInQ1')"
+            class="ms-2 text-xs font-normal text-text-muted"
+            :data-test="`cit-return-tag-${'priorYearInQ1'}`"
+            >{{ tagOf('priorYearInQ1') }}</span
+          ></Label
+        >
         <Input
           id="cit-return-priorYearInQ1"
           v-model="form.priorYearInQ1"
@@ -621,9 +809,13 @@ onBeforeUnmount(donePrinting);
         }}</FieldError>
       </div>
       <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button type="button" data-test="cit-return-show" @click="show">{{
-          t('citReturn.show')
-        }}</Button>
+        <Button
+          type="button"
+          :disabled="saving"
+          data-test="cit-return-show"
+          @click="show"
+          >{{ t(owner ? 'citReturn.saveAndShow' : 'citReturn.show') }}</Button
+        >
         <span v-if="ret" class="inline-flex flex-wrap gap-2">
           <CsvButton :fetch-csv="csv" :file-name="citReturnFileName(ret)" />
           <Button
@@ -635,6 +827,28 @@ onBeforeUnmount(donePrinting);
           >
         </span>
       </div>
+      <p
+        v-if="!owner"
+        class="text-sm text-text-muted sm:col-span-2"
+        data-test="cit-return-not-owner"
+      >
+        {{ t('citReturn.choices.notOwner') }}
+      </p>
+      <p
+        v-if="savedNotice"
+        role="status"
+        class="text-sm sm:col-span-2"
+        data-test="cit-return-saved"
+      >
+        {{ t('citReturn.choices.saved') }}
+      </p>
+      <Alert
+        v-if="saveFailed"
+        tone="error"
+        class="sm:col-span-2"
+        data-test="cit-return-save-failed"
+        >{{ t('citReturn.choices.saveFailed', { why: saveFailed }) }}</Alert
+      >
     </form>
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>

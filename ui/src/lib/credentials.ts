@@ -350,6 +350,8 @@ const VIEW_WORDS: Record<string, string> = {
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
   'cit-return': 'nav.citReturn',
+  // issue 130 (task set2): the page's saved choices, read with it.
+  'cit-return-choices': 'nav.citReturn',
   'payroll-liabilities': 'payrollTaxes.read.liabilities',
   einvoices: 'nav.einvoices',
   'schedule-c-summary': 'nav.scheduleC',

@@ -1,6 +1,7 @@
 import { SchemaStub } from '../../types';
 import AccountingSettings from './AccountingSettings.json';
 import AnnualFiling from './AnnualFiling.json';
+import CitReturnChoice from './CitReturnChoice.json';
 import FixedAsset from './FixedAsset.json';
 import Invoice from './Invoice.json';
 import JournalEntry from './JournalEntry.json';
@@ -18,6 +19,8 @@ import SalesInvoice from './SalesInvoice.json';
  * journal entry, and the year's filings (AnnualFiling, a whole schema only
  * a Vietnamese company has).
  * #113 C3: a cooperative's indivisible assets and where they came from.
+ * #130 (task set2): the CIT return's choices the owner saved on the CIT
+ * page (CitReturnChoice, append-only; the latest per choice and year).
  */
 export default [
   Invoice,
@@ -26,5 +29,6 @@ export default [
   Party,
   JournalEntry,
   AnnualFiling,
+  CitReturnChoice,
   FixedAsset,
 ] as SchemaStub[];
