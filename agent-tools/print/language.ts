@@ -61,3 +61,19 @@ export function taxIdLabel(
   const word = language === 'en' ? own.en : TAX_ID_WORD[language];
   return `${word} (${own.name})`;
 }
+
+/** The language's decimal mark (the UI's locales/<lang>.ts `numbers`). */
+const DECIMAL_MARK: Record<PrintLanguage, string> = {
+  en: '.',
+  vi: ',',
+  pl: ',',
+};
+
+/**
+ * #120 sweep-3a (SG6b-1 verifier S4-4): a rate in percent as stored ("8.5")
+ * with the print language's decimal mark, so a Vietnamese or Polish print
+ * says "8,5". A whole rate ("9", "0") prints as before.
+ */
+export function printRate(rate: string | number, language: PrintLanguage) {
+  return String(rate).replace('.', DECIMAL_MARK[language]);
+}

@@ -28,7 +28,12 @@ import path from 'path';
 import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
 import { wallClockIn } from 'models/companyTimeZone';
 import { AgentToolError } from '../errors';
-import { PRINT_LANGUAGES, PrintLanguage, printLanguage } from './language';
+import {
+  PRINT_LANGUAGES,
+  PrintLanguage,
+  printLanguage,
+  printRate,
+} from './language';
 import { AmountStyle, formatAmount, formatQuantity } from './numberFormat';
 import type { SgReceipt, SgReceiptLine } from './sgReceipt';
 import {
@@ -507,13 +512,20 @@ class ReceiptLayout {
   }
 }
 
-/** #120 SG6b-1: a line's GST mark, in the receipt's words. */
-function markOf(line: SgReceiptLine, t: Labels): string {
+/**
+ * #120 SG6b-1: a line's GST mark, in the receipt's words; sweep-3a: its
+ * rate with the language's decimal mark.
+ */
+function markOf(
+  line: SgReceiptLine,
+  t: Labels,
+  language: ReceiptLanguage
+): string {
   switch (line.kind) {
     case 'standard':
     case 'zero':
       return fill(t.markRated, {
-        rate: line.rate ?? '0',
+        rate: printRate(line.rate ?? '0', language),
         code: line.code ?? '',
       });
     case 'exempt':
@@ -578,7 +590,10 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
         line.unit
       )} × ${amount(line.rate)}`,
       amount(line.amount),
-      { indent: 6, ...(own ? { mark: `· ${markOf(own, t)}` } : {}) }
+      {
+        indent: 6,
+        ...(own ? { mark: `· ${markOf(own, t, m.language)}` } : {}),
+      }
     );
     if (!isZero(line.discount))
       l.row(t.discount, amount(negate(line.discount)), { indent: 6 });
@@ -593,8 +608,11 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     for (const g of sg.gst)
       l.row(
         g.base === null
-          ? fill(t.gstAlone, { rate: g.rate })
-          : fill(t.gstWithBase, { rate: g.rate, base: amount(g.base) }),
+          ? fill(t.gstAlone, { rate: printRate(g.rate, m.language) })
+          : fill(t.gstWithBase, {
+              rate: printRate(g.rate, m.language),
+              base: amount(g.base),
+            }),
         amount(g.amount)
       );
   else if (!isZero(m.taxTotal)) l.row(t.tax, amount(m.taxTotal));

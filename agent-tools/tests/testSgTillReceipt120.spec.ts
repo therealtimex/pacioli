@@ -19,7 +19,8 @@
  *   (captured there), except the default unit, now in words; and a model
  *   with "Unit" draws byte for byte what one storing the word draws.
  * - Sweep-3a (the SG6b-1 verdict's notes): a failed read of the items sold
- *   with no GST code leaves the close preview answering, with no list.
+ *   with no GST code leaves the close preview answering, with no list; an
+ *   owner's template at 8.5% prints "8,5" in vi and pl.
  *
  * The PDF's text is read as the receipt specs read it: the strings the
  * renderer drew, in order (`renderReceipt(…).texts`). The expected words are
@@ -598,6 +599,7 @@ const UNCODED = 'Sample Uncoded Extra (synthetic)';
 const OWN_ITEM = 'Sample Own-Rate Extra (synthetic)';
 const OWN_ZERO = 'Zero (owner’s own, synthetic)';
 const OWN_SEVEN = 'Seven (owner’s own, synthetic)';
+const OWN_EIGHT_HALF = 'Eight and a half (owner’s own, synthetic)';
 /** Made-up numbers in the UEN's and the GST registration number's shapes. */
 const UEN = '202612345K';
 const GST_NO = 'M91234567X';
@@ -1139,6 +1141,85 @@ test('S4-1 (sweep-3a): a failed read of the items sold with no GST code leaves t
     ],
     'the read working again: the list again'
   );
+  t.end();
+});
+
+test('S4-4 (sweep-3a): an owner’s template at 8.5% prints its rate with the language’s decimal mark, in en, vi and pl', async (t) => {
+  await write('create_tax_template', {
+    name: OWN_EIGHT_HALF,
+    details: [{ account: 'GST-Output', rate: '8.5' }],
+  });
+  n.eightHalf = await sell(
+    [
+      [SR_ITEM, 10, 'SR'],
+      [OWN_ITEM, 10, OWN_EIGHT_HALF],
+    ],
+    30
+  );
+  const { m } = await receipt(n.eightHalf);
+  t.deepEqual(
+    [m.taxTotal, m.sg?.gst, m.sg?.lines[1]],
+    [
+      '1.75',
+      [
+        { rate: '9', base: '10.00', amount: '0.90' },
+        { rate: '8.5', base: '10.00', amount: '0.85' },
+      ],
+      { code: null, rate: '8.5', kind: 'none' },
+    ],
+    'the model keeps the stored rate, "8.5"'
+  );
+  const rows = {
+    en: ['GST 9% on 10.00', 'GST 8.5% on 10.00'],
+    vi: ['GST 9% trên 10.00', 'GST 8,5% trên 10.00'],
+    pl: ['GST 9% od 10.00', 'GST 8,5% od 10.00'],
+  };
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.eightHalf, language);
+    t.deepEqual(
+      rows[language].map((w) => after(texts, w)),
+      ['0.90', '0.85'],
+      `${language}: "${rows[language][1]}"; 9% as before`
+    );
+  }
+  // A line's mark shows the rate its SR or ZR template stores: one at 8.5%.
+  const marked: SgReceipt = {
+    ...SG_MIXED,
+    lines: [
+      { code: 'SR', rate: '8.5', kind: 'standard' },
+      { code: 'ZR', rate: '0', kind: 'zero' },
+    ],
+    gst: [{ rate: '8.5', base: '12.50', amount: '1.06' }],
+  };
+  const plain: SgReceipt = {
+    ...marked,
+    lines: [{ code: 'SR', rate: '8.5', kind: 'standard' }],
+    gst: [{ rate: '8.5', base: null, amount: '1.06' }],
+    mixed: false,
+    allStandardRated: true,
+    anyUncoded: false,
+    priceIncludesGst: true,
+  };
+  const words = {
+    en: ['· 8.5% SR', 'GST 8.5% on 12.50', 'GST 8.5%'],
+    vi: ['· 8,5% SR', 'GST 8,5% trên 12.50', 'GST 8,5%'],
+    pl: ['· 8,5% SR', 'GST 8,5% od 12.50', 'GST 8,5%'],
+  };
+  for (const language of LANGS) {
+    const mixed = (await renderReceipt(sgRegistered(marked, { language })))
+      .texts;
+    const alone = (await renderReceipt(sgRegistered(plain, { language })))
+      .texts;
+    t.deepEqual(
+      [
+        marks(mixed),
+        after(mixed, words[language][1]),
+        after(alone, words[language][2]),
+      ],
+      [[words[language][0], W.zr], '1.06', '1.06'],
+      `${language}: "${words[language][0]}", "${words[language][1]}", "${words[language][2]}"; 0% as before`
+    );
+  }
   t.end();
 });
 

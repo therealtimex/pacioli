@@ -25,7 +25,7 @@ import {
   type Receipt,
 } from '../../lib/till';
 import { session, t } from '../../lib/session';
-import { amt, when } from '../../lib/format';
+import { amt, num, when } from '../../lib/format';
 
 const props = defineProps<{ receipt: Receipt }>();
 const r = computed(() => props.receipt);
@@ -155,9 +155,9 @@ const sessionParts = computed(() => {
           <dt>
             {{
               g.base === null
-                ? t('till.receipt.gstAlone', { rate: g.rate })
+                ? t('till.receipt.gstAlone', { rate: num(g.rate) })
                 : t('till.receipt.gstWithBase', {
-                    rate: g.rate,
+                    rate: num(g.rate),
                     base: amt(g.base, cur),
                   })
             }}

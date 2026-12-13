@@ -62,6 +62,7 @@ const SUPPLIER = 'Sample Supplier Pte. Ltd. (synthetic)';
 const ITEM = 'Sample Consulting (synthetic)';
 const OWN_ZERO = 'Zero (owner’s own, synthetic)';
 const OWN_EIGHT = 'Eight (owner’s own, synthetic)';
+const OWN_EIGHT_HALF = 'Eight and a half (owner’s own, synthetic)';
 /** Made-up numbers in the UEN's and the GST registration number's shapes. */
 const UEN = '202612345K';
 const GST_NO = 'M91234567X';
@@ -1293,6 +1294,50 @@ test('an owner’s template at another rate: one GST row per rate, each on its o
     [['SG_TAX_INVOICE_UNCODED_LINES', [2]]],
     'its line has no Singapore supply code'
   );
+  t.end();
+});
+
+test('sweep-3a (SG6b-1 verifier S4-4): an owner’s template at 8.5%, its rate in the language’s decimal mark, in en, vi and pl', async (t) => {
+  await write('create_tax_template', {
+    name: OWN_EIGHT_HALF,
+    details: [{ account: 'GST-Output', rate: '8.5' }],
+  });
+  const doc = await invoice('2026-06-12', [
+    [100, 'SR'],
+    [50, OWN_EIGHT_HALF],
+  ]);
+  const rows = {
+    en: ['GST 9% on 100.00', 'GST 8.5% on 50.00'],
+    vi: ['GST 9% trên 100.00', 'GST 8,5% trên 50.00'],
+    pl: ['GST 9% od 100.00', 'GST 8,5% od 50.00'],
+  };
+  for (const language of ['en', 'vi', 'pl'] as const) {
+    const { m, texts } = await printed(doc.name!, { language });
+    t.deepEqual(
+      [m.sgTaxInvoice.gst[1].rate, rows[language].map((w) => after(texts, w))],
+      [8.5, ['9.00', '4.25']],
+      `${language}: "${rows[language][1]}" (the model keeps 8.5); 9% as before`
+    );
+  }
+  // A line's GST cell shows the rate its SR or ZR template stores: drawn
+  // from a model whose SR line is at 8.5%.
+  const sr = await invoice('2026-06-12', [[100, 'SR']]);
+  for (const [language, cell] of [
+    ['en', '8.5%'],
+    ['vi', '8,5%'],
+    ['pl', '8,5%'],
+  ] as const) {
+    const { m } = await printed(sr.name!, { language });
+    m.sgTaxInvoice.lines[0].rate = 8.5;
+    m.sgTaxInvoice.gst[0].rate = 8.5;
+    const texts = (await getPdfEngine().render(m, { fontDirs: [] })).texts;
+    const at = texts.indexOf('100.00');
+    t.deepEqual(
+      [texts.slice(at, at + 4), texts.filter((x) => /^GST \d/.test(x))],
+      [['100.00', '100.00', cell, 'SR'], [`GST ${cell}`]],
+      `${language}: the line's "${cell}" and "GST ${cell}"`
+    );
+  }
   t.end();
 });
 

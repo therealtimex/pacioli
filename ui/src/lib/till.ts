@@ -30,7 +30,12 @@
  * and the change, both from the server's own numbers.
  */
 import { ApiError, isTokenRefusal } from './api';
-import { currencyDecimals, toUnits, unitsToString } from './money';
+import {
+  currencyDecimals,
+  formatNumber,
+  toUnits,
+  unitsToString,
+} from './money';
 import { session, t } from './session';
 import { pack } from '../locales';
 import type {
@@ -509,13 +514,16 @@ export function unitLabel(unit: string | null | undefined): string {
   return unit === DEFAULT_UNIT ? t('till.unit.Unit') : unit ?? '';
 }
 
-/** Issue 120 SG6b-1: a receipt line's GST mark, in the viewer's words. */
+/**
+ * Issue 120 SG6b-1: a receipt line's GST mark, in the viewer's words;
+ * sweep-3a: its rate with the language's decimal mark ("8,5" in vi, pl).
+ */
 export function sgMark(line: SgReceipt['lines'][number]): string {
   switch (line.kind) {
     case 'standard':
     case 'zero':
       return t('till.receipt.markRated', {
-        rate: line.rate ?? '0',
+        rate: formatNumber(line.rate ?? '0', session.lang),
         code: line.code ?? '',
       });
     case 'exempt':
