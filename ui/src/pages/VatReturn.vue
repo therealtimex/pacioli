@@ -72,7 +72,7 @@ const setYear = (y: string) =>
 const setPart = (p: string) =>
   go(periodFrom(declares.value, parts.value.year, p));
 
-type Answer = { ret: VatReturn } | { refused: string };
+type Answer = { ret: VatReturn } | { refused: string; documents: string; count: number };
 const view = useLoad<Answer>(async () => {
   try {
     const out = await api.view<{ vatReturn: VatReturn }>(
@@ -84,7 +84,10 @@ const view = useLoad<Answer>(async () => {
   } catch (err) {
     // The form's own refusals are said in words, not as an error.
     const refused = vatReturnRefusalKey(err);
-    if (refused) return { refused };
+    if (refused) {
+      const details = (err as { details?: { documents?: { referenceName: string }[]; count?: number } }).details;
+      return { refused, documents: (details?.documents ?? []).map(d => d.referenceName).join(', '), count: details?.count ?? 0 };
+    }
     throw err;
   }
 });
@@ -97,8 +100,8 @@ const refused = computed(() =>
     : null
 );
 
-async function csv() {
-  return ret.value ? vatReturnCsv(ret.value) : undefined;
+function csv() {
+  return Promise.resolve(ret.value ? vatReturnCsv(ret.value) : undefined);
 }
 /** The browser's print, of the form only (VatReturnSheet's print sheet). */
 const PRINTING = 'vat-return-printing';
@@ -236,6 +239,15 @@ watch(period, () => {
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
     <Alert v-if="refused" tone="info" data-test="vat-return-refused">{{
       t(refused, {
+        documents:
+          view.data.value && 'refused' in view.data.value
+            ? view.data.value.documents
+            : '',
+        count: String(
+          view.data.value && 'refused' in view.data.value
+            ? view.data.value.count
+            : 0
+        ),
         currency:
           session.companyView?.currency ?? session.company?.currency ?? '',
       })

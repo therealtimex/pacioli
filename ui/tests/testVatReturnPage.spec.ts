@@ -556,13 +556,17 @@ test('ui r141 4: the page: the view, the preview always on top, the refusal in w
       mocks: mocks(
         () =>
           new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'server words', {
-            reason: 'VAT_RETURN_NOT_VND',
+            reason: 'VND_RATE_MISSING',
+            documents: [{ referenceName: 'SINV-SAMPLE' }],
+            count: 1,
           })
       ),
     });
     t.equal(
       notVnd.text('vat-return-refused'),
-      words(lang)['vatReturn.refused.notVnd'].replace(/\{currency\}/g, 'USD'),
+      words(lang)
+        ['vatReturn.refused.missingRates'].replace(/\{count\}/g, '1')
+        .replace(/\{documents\}/g, 'SINV-SAMPLE'),
       `${lang}: kept in USD: said, with the currency`
     );
     t.notOk(notVnd.one('vat-return-sheet'), `${lang}: no return`);
@@ -820,6 +824,58 @@ test('ui r142 5: verifier-2’s r98 S4s: a " in a cell doubled; a period ending 
     'a period whose last day is today is not over yet'
   );
   lastDay.unmount();
+});
+
+test('v128: USD ledger stays labelled apart from the VND form and changed rates name the document', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    asOwner(lang);
+    const ret = {
+      ...VAT_RETURN_OCTOBER,
+      ledger: { ...VAT_RETURN_OCTOBER.ledger, currency: 'USD' },
+      vndFrom: {
+        asEntered: 1,
+        converted: 1,
+        documents: [
+          {
+            referenceType: 'SalesInvoice',
+            referenceName: 'SINV-SAMPLE-USD',
+            rate: '25555',
+            source: 'Sample bank current',
+            history: [
+              { rate: '25000', source: 'Sample bank original' },
+              { rate: '25555', source: 'Sample bank current' },
+            ],
+          },
+        ],
+      },
+    };
+    const page = await mountPage(SHEET, {
+      props: { ret },
+      mocks: mocks(() => ({})),
+    });
+    t.ok(
+      page.text('vat-return-vnd-from').includes('VND'),
+      `${lang}: VND basis visible`
+    );
+    t.ok(
+      page.text('vat-return-ledger-currency').includes('USD'),
+      `${lang}: ledger currency visible`
+    );
+    const changed = page.text('vat-return-rate-changed');
+    t.ok(
+      changed.includes('SINV-SAMPLE-USD') &&
+        changed.includes('25000') &&
+        changed.includes('25555') &&
+        changed.includes('Sample bank original'),
+      `${lang}: changed rate and source named`
+    );
+    t.ok(
+      flat(page.root).includes(words(lang)['vatReturn.col.postedInvoices']),
+      `${lang}: tie compares posted invoices`
+    );
+    page.unmount();
+  }
+  asOwner();
 });
 
 test('ui r141: teardown', (t) => {

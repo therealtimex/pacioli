@@ -1,4 +1,6 @@
 import { h } from 'vue';
+import Alert from '../../src/components/ui/Alert.vue';
+import { t } from '../../src/lib/session';
 import VatReturnSheet from '../../src/components/VatReturnSheet.vue';
 import type { VatReturn } from '../../src/lib/vatReturn';
 import { LONG_WORD } from '../demo';
@@ -37,6 +39,47 @@ export default defineEntry({
   about:
     'Vietnam’s VAT return 01/GTGT, a preview (issue 109): the form’s indicators [21]–[43] in its own order with their printed labels, the lines from a secondary source marked, what the books don’t tell, and the tie to 33311 and 1331 with each difference named by its entry.',
   states: [
+    {
+      id: 'missing-vnd-rate',
+      kind: 'other',
+      label: 'Missing invoice VND rates: no partial return',
+      render: () =>
+        h(Alert, { tone: 'info' }, () =>
+          t('vatReturn.refused.missingRates', {
+            count: '2',
+            documents: 'SINV-SAMPLE-USD-1001, PINV-SAMPLE-USD-1002',
+          })
+        ),
+    },
+    {
+      id: 'usd-books',
+      kind: 'other',
+      label: 'VND form from USD books: document rates and a USD ledger check',
+      render: () =>
+        sheet({
+          ...VAT_RETURN_OCTOBER,
+          vndFrom: {
+            asEntered: 2,
+            converted: 1,
+            documents: [
+              {
+                referenceType: 'SalesInvoice',
+                referenceName: 'SINV-SAMPLE-USD',
+                rate: '25555.5',
+                source: 'Sample bank buying rate, 2026-10-03',
+                history: [
+                  { rate: '25000', source: 'Sample bank initial rate' },
+                  {
+                    rate: '25555.5',
+                    source: 'Sample bank buying rate, 2026-10-03',
+                  },
+                ],
+              },
+            ],
+          },
+          ledger: { ...VAT_RETURN_OCTOBER.ledger, currency: 'USD' },
+        }),
+    },
     {
       id: 'default',
       kind: 'default',

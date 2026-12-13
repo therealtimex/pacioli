@@ -25,6 +25,8 @@ import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
 const props = defineProps<{ ret: VatReturn }>();
+const ledgerCurrency = computed(() => props.ret.ledger.currency ?? props.ret.currency);
+const changedRates = computed(() => (props.ret.vndFrom?.documents ?? []).filter(d => d.history.length > 1));
 
 /** The indicator's value: an amount, or [21]'s tick. */
 function shown(i: VatReturnIndicator) {
@@ -37,6 +39,7 @@ const translated = (i: VatReturnIndicator) =>
   session.lang === 'vi' ? '' : t(indicatorKey(i.id));
 /** A source worth saying: [22] from the ledger or stated, [37]–[42] stated. */
 function sourceWords(i: VatReturnIndicator) {
+  if (i.id === '22' && i.source === 'not stated: 0') return t('vatReturn.notFilled.22');
   if (i.source === 'ledger') return t('vatReturn.source.ledger');
   if (i.source === 'stated')
     return i.fromLedger !== undefined
@@ -90,6 +93,30 @@ function issueWords(i: VatReturnIssue) {
             from: day(ret.fromDate),
             to: day(ret.toDate),
             currency: ret.currency,
+          })
+        }}
+      </p>
+      <p v-if="ret.vndFrom" class="text-sm" data-test="vat-return-vnd-from">
+        {{
+          t('vatReturn.vndFrom', {
+            asEntered: String(ret.vndFrom.asEntered),
+            converted: String(ret.vndFrom.converted),
+          })
+        }}
+      </p>
+      <p
+        v-for="d in changedRates"
+        :key="`${d.referenceType}/${d.referenceName}`"
+        class="text-sm wrap-anywhere"
+        data-test="vat-return-rate-changed"
+      >
+        {{
+          t('vatReturn.rateChanged', {
+            document: d.referenceName,
+            old: d.history[0].rate,
+            oldSource: d.history[0].source,
+            rate: d.rate,
+            source: d.source ?? '',
           })
         }}
       </p>
@@ -200,6 +227,13 @@ function issueWords(i: VatReturnIssue) {
 
     <section class="space-y-2" data-test="vat-return-ledger">
       <h2 class="text-lg font-semibold">{{ t('vatReturn.ledgerTitle') }}</h2>
+      <p
+        v-if="ret.ledger.currency"
+        class="text-sm"
+        data-test="vat-return-ledger-currency"
+      >
+        {{ t('vatReturn.ledgerCurrency', { currency: ledgerCurrency }) }}
+      </p>
       <p class="flex flex-wrap items-center gap-2 text-sm">
         <Badge
           :variant="ret.ledger.ties ? 'success' : 'warning'"
@@ -231,14 +265,22 @@ function issueWords(i: VatReturnIssue) {
             <tr data-row="ledger">
               <th scope="row">{{ t('vatReturn.col.ledger') }}</th>
               <td class="num">
-                {{ amt(ret.ledger.outputVat.ledger, ret.currency) }}
+                {{ amt(ret.ledger.outputVat.ledger, ledgerCurrency) }}
               </td>
               <td class="num">
-                {{ amt(ret.ledger.inputVat.ledger, ret.currency) }}
+                {{ amt(ret.ledger.inputVat.ledger, ledgerCurrency) }}
               </td>
             </tr>
             <tr data-row="declared">
-              <th scope="row">{{ t('vatReturn.col.declared') }}</th>
+              <th scope="row">
+                {{
+                  t(
+                    ret.ledger.currency
+                      ? 'vatReturn.col.postedInvoices'
+                      : 'vatReturn.col.declared'
+                  )
+                }}
+              </th>
               <td class="num">
                 {{ amt(ret.ledger.outputVat.declared28, ret.currency) }}
               </td>
@@ -249,10 +291,10 @@ function issueWords(i: VatReturnIssue) {
             <tr data-row="difference">
               <th scope="row">{{ t('vatReturn.col.difference') }}</th>
               <td class="num" data-test="tie-difference">
-                {{ amt(ret.ledger.outputVat.difference, ret.currency) }}
+                {{ amt(ret.ledger.outputVat.difference, ledgerCurrency) }}
               </td>
               <td class="num" data-test="tie-difference">
-                {{ amt(ret.ledger.inputVat.difference, ret.currency) }}
+                {{ amt(ret.ledger.inputVat.difference, ledgerCurrency) }}
               </td>
             </tr>
           </tbody>
@@ -282,8 +324,8 @@ function issueWords(i: VatReturnIssue) {
             >{{ ' ' }}–
             {{
               t('vatReturn.difference', {
-                output: amt(d.outputVat, ret.currency),
-                input: amt(d.inputVat, ret.currency),
+                output: amt(d.outputVat, ledgerCurrency),
+                input: amt(d.inputVat, ledgerCurrency),
               })
             }}
           </li>
