@@ -12,25 +12,26 @@
  *   its History, or the decision, beside it from 960 px of content, after
  *   it below.
  *
- * PrintButton and DecidePanel call the server, so the gallery can't hold
- * them yet (G3 S10c): they are drawn here with Button and Card, in their
- * own words (data-standin names each). Sample data only; the real pages
- * read GET /api/view/document and /api/approvals/:id.
+ * PrintButton and DecidePanel are the real ones (G3 S10c): their server
+ * calls are answered from the entry's sample data (ui/gallery/sampleApi.ts),
+ * so Print saves a sample PDF and a decision moves the page to decided.
+ * Sample data only; the real pages read GET /api/view/document and
+ * /api/approvals/:id.
  */
 import { computed, ref } from 'vue';
 import Badge from '../../src/components/ui/Badge.vue';
-import Button from '../../src/components/ui/Button.vue';
 import Card from '../../src/components/ui/Card.vue';
-import Label from '../../src/components/ui/Label.vue';
 import PageHeader from '../../src/components/ui/PageHeader.vue';
 import StateBlock from '../../src/components/ui/StateBlock.vue';
-import Textarea from '../../src/components/ui/Textarea.vue';
+import DecidePanel from '../../src/components/DecidePanel.vue';
 import DocumentContent from '../../src/components/DocumentContent.vue';
 import DocumentHistory from '../../src/components/DocumentHistory.vue';
 import PaymentsCredits from '../../src/components/PaymentsCredits.vue';
+import PrintButton from '../../src/components/PrintButton.vue';
 import ReviewLayout from '../../src/components/ReviewLayout.vue';
 import StatusBadge from '../../src/components/StatusBadge.vue';
 import { documentTypeName } from '../../src/lib/docTypes';
+import { focusAfter } from '../../src/lib/focusHeading';
 import { amt, day, when } from '../../src/lib/format';
 import { historyOf, settlementsOf } from '../../src/lib/settlements';
 import { session, t } from '../../src/lib/session';
@@ -54,8 +55,9 @@ const props = withDefaults(
     /** An invoice's payments and credits (the document view's fields). */
     settlements?: object | null;
     entries?: SampleEntry[];
-    /** Who decides (the signed-in owner's name). */
-    decider?: string;
+    /** After a decision here: the approval and its history, decided. */
+    decidedRequest?: SampleRequest | null;
+    decidedHistory?: SampleHistory | null;
     state?: 'ready' | 'loading' | 'error';
   }>(),
   {
@@ -63,14 +65,26 @@ const props = withDefaults(
     history: null,
     settlements: null,
     entries: () => [],
-    decider: '',
+    decidedRequest: null,
+    decidedHistory: null,
     state: 'ready',
   }
 );
 
 const now = ref(props.state);
-const reason = ref('');
 const QUICK = ['decide.quick.checked', 'decide.quick.bank'];
+/** What the page shows: an approval decided here becomes decided. */
+const shown = ref(props.kind);
+const req = computed(() =>
+  shown.value === 'decided' && props.decidedRequest
+    ? props.decidedRequest
+    : props.request
+);
+const hist = computed(() =>
+  shown.value === 'decided' && props.decidedHistory
+    ? props.decidedHistory
+    : props.history
+);
 
 const typeName = computed(() =>
   documentTypeName(t, props.snapshot.schemaName, props.snapshot)
@@ -83,9 +97,7 @@ const pays = computed(() =>
       )
     : null
 );
-const rows = computed(() =>
-  props.history ? historyOf(props.history) ?? [] : []
-);
+const rows = computed(() => (hist.value ? historyOf(hist.value) ?? [] : []));
 const docStatus = computed(() =>
   props.kind === 'invoice' ? 'Paid' : 'Submitted'
 );
@@ -95,6 +107,11 @@ const back = computed(() =>
     ? { to: '/gl', label: t('gl.title') }
     : { to: '/approvals', label: t('app.back') }
 );
+/** Decided here: the page shows it decided, and focus goes to the decision (as ApprovalDetail does). */
+function decided() {
+  shown.value = 'decided';
+  void focusAfter('[data-test=decided]');
+}
 /** Try again: it loads again (here, for a moment). */
 function load() {
   now.value = 'loading';
@@ -110,34 +127,35 @@ function load() {
   >
     <PageHeader :back="back">
       <template #title>
-        <template v-if="kind === 'invoice'"
+        <template v-if="shown === 'invoice'"
           >{{ typeName }}{{ ' '
           }}<span class="id whitespace-nowrap">{{
             snapshot.name
           }}</span></template
         >
         <template v-else>{{
-          t('single.title', { id: request?.id ?? '' })
+          t('single.title', { id: req?.id ?? '' })
         }}</template>
       </template>
       <template v-if="now === 'ready'" #status>
         <Badge
-          v-if="kind === 'invoice'"
+          v-if="shown === 'invoice'"
           :variant="documentTone('posted')"
           data-test="doc-status"
           >{{ t(documentStatusKey(docStatus) ?? '') }}</Badge
         >
         <StatusBadge
           v-else
-          :status="kind === 'approval' ? 'pending' : 'approved'"
-          :effective-status="kind === 'decided' ? 'posted' : undefined"
+          :status="shown === 'approval' ? 'pending' : 'approved'"
+          :effective-status="shown === 'decided' ? 'posted' : undefined"
         />
       </template>
-      <template v-if="now === 'ready' && kind === 'invoice'" #actions>
-        <!-- PrintButton as drawn (it fetches the PDF; G3 S10c). -->
-        <Button variant="outline" data-standin="PrintButton">{{
-          t('print.send')
-        }}</Button>
+      <template v-if="now === 'ready' && shown === 'invoice'" #actions>
+        <PrintButton
+          :schema-name="snapshot.schemaName"
+          :name="snapshot.name"
+          :draft="false"
+        />
       </template>
     </PageHeader>
 
@@ -145,7 +163,7 @@ function load() {
       <ReviewLayout fit="content">
         <!-- An approval: what is asked, then what it says and posts. -->
         <Card
-          v-if="kind !== 'invoice' && request"
+          v-if="shown !== 'invoice' && req"
           class="p-4 sm:p-6 space-y-2"
           data-test="review-summary"
         >
@@ -154,7 +172,7 @@ function load() {
             }}<span class="id whitespace-nowrap">{{ snapshot.name }}</span>
           </p>
           <p
-            v-if="kind === 'approval'"
+            v-if="shown === 'approval'"
             class="font-medium"
             data-test="approving-posts"
           >
@@ -163,33 +181,33 @@ function load() {
           <p class="text-text-muted" data-test="requested">
             {{
               t('batch.requested', {
-                who: request.requestedBy,
-                at: when(request.requestedAt),
+                who: req.requestedBy,
+                at: when(req.requestedAt),
               })
             }}
           </p>
           <p class="break-words" data-test="agent-reason">
             <Badge variant="agent" size="compact">Agent</Badge>{{ ' '
-            }}<span class="text-role-agent-fg">{{ request.agentReason }}</span>
+            }}<span class="text-role-agent-fg">{{ req.agentReason }}</span>
           </p>
           <p
-            v-if="kind === 'decided' && request.decidedBy"
+            v-if="shown === 'decided' && req.decidedBy"
             class="break-words"
             data-test="decided"
           >
             <span class="font-medium">{{
-              t('inbox.approvedBy', { name: request.decidedBy })
+              t('inbox.approvedBy', { name: req.decidedBy })
             }}</span
             >{{ ' · '
-            }}<span class="text-text-muted">{{ when(request.decidedAt) }}</span
-            >{{ ' · ' }}{{ request.reason }}
+            }}<span class="text-text-muted">{{ when(req.decidedAt) }}</span
+            >{{ ' · ' }}{{ req.reason }}
           </p>
         </Card>
 
         <Card class="p-4 sm:p-6">
           <DocumentContent
             :snapshot="snapshot"
-            :lines="kind !== 'invoice'"
+            :lines="shown !== 'invoice'"
             :hide-outstanding="Boolean(pays)"
           />
         </Card>
@@ -268,52 +286,21 @@ function load() {
         </Card>
 
         <template #aside>
-          <!-- DecidePanel as drawn (it sends the decision; G3 S10c). -->
-          <Card
-            v-if="kind === 'approval'"
-            class="p-4 sm:p-6 space-y-4"
-            data-test="decide"
-            data-standin="DecidePanel"
-          >
-            <h2 class="font-semibold text-lg">{{ t('decide.title') }}</h2>
-            <p class="font-medium break-words" data-test="deciding-as">
-              {{ t('decide.decidingAs', { name: decider }) }}
-            </p>
-            <div class="space-y-2">
-              <Label for="s-doc-reason">{{ t('decide.reason') }}</Label>
-              <div
-                class="flex flex-wrap gap-2"
-                role="group"
-                :aria-label="t('decide.quickLabel')"
-                data-test="quick-reasons"
-              >
-                <Button
-                  v-for="k in QUICK"
-                  :key="k"
-                  variant="outline"
-                  size="sm"
-                  @click="reason = t(k)"
-                  >{{ t(k) }}</Button
-                >
-              </div>
-              <Textarea
-                id="s-doc-reason"
-                v-model="reason"
-                rows="3"
-                maxlength="2000"
-                autocomplete="off"
-                data-test="reason"
-              />
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <Button data-test="approve">{{ t('decide.approve') }}</Button>
-              <Button variant="destructive" data-test="reject">{{
-                t('decide.reject')
-              }}</Button>
-            </div>
-          </Card>
+          <DecidePanel
+            v-if="shown === 'approval' && req"
+            :id="req.id"
+            status="pending"
+            :blockers="[]"
+            :confirm="{
+              kind: 'single',
+              schemaName: snapshot.schemaName,
+              name: snapshot.name,
+            }"
+            :quick-reasons="QUICK"
+            @decided="decided"
+          />
           <DocumentHistory
-            v-else-if="history"
+            v-else-if="hist"
             :rows="rows"
             :schema-name="snapshot.schemaName"
             :name="snapshot.name"

@@ -203,7 +203,7 @@ G3's Screens are Pacioli's page templates. Each is a whole page in the real shel
 - **A running balance only within an account.** Across all accounts each document nets to zero, so the balance column, Brought forward and Carried forward show once an account or a group is chosen. Unfiltered, the ledger lists the lines with their debit and credit. Today's General ledger shows the balance unfiltered too; area 3 changes that.
 - **A document's title comes from its address** (type and number), so the header shows while the rest loads. Its back link goes where it was opened from: the ledger, the list, Approvals.
 - **The side panel follows the content's width** (`fit="content"`): History or the decision sits beside the document only from 960 px of content, so at 1024 px with the sidebar open the document keeps its width.
-- **Print, Download CSV and the decision** call the server, so the Screens draw them with Button and Card in their own words (`data-standin`) until G3 S10c passes their calls in.
+- **Print, Download CSV and the decision are the real parts** (G3 S10c): the Document Screen's PrintButton and DecidePanel answer from sample data through their entry (`answered`), and deciding there shows the decided document with focus on its line; the Report Screen's CsvButton saves a CSV of what it shows. The real statement pages have no Print, so neither has the Report Screen.
 
 **Moving a page to its template** (one area at a time, with a design review of the area before and after):
 

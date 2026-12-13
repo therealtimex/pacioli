@@ -18,18 +18,18 @@
  *   forward;
  * - StateBlock: loading, an empty period, and a failure with Try again.
  *
- * CsvButton calls the server, so the gallery can't hold it yet (G3 S10c):
- * drawn with Button, in its own words. Sample data only; the real pages
- * read GET /api/view/pl and /api/view/gl.
+ * Download CSV is the real CsvButton (G3 S10c): the page passes its read,
+ * here a CSV of what the Screen shows, so it saves a sample file. Sample
+ * data only; the real pages read GET /api/view/pl and /api/view/gl.
  */
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import Button from '../../src/components/ui/Button.vue';
 import Card from '../../src/components/ui/Card.vue';
 import FilterBar from '../../src/components/ui/FilterBar.vue';
 import Input from '../../src/components/ui/Input.vue';
 import Label from '../../src/components/ui/Label.vue';
 import PageHeader from '../../src/components/ui/PageHeader.vue';
+import CsvButton from '../../src/components/CsvButton.vue';
 import Pager from '../../src/components/ui/Pager.vue';
 import Select from '../../src/components/ui/Select.vue';
 import StateBlock from '../../src/components/ui/StateBlock.vue';
@@ -171,6 +171,31 @@ const block = computed(() =>
     : now.value
 );
 const title = computed(() => t(props.kind === 'pl' ? 'pl.title' : 'gl.title'));
+/** What Download CSV saves here: the statement or the page's lines, as shown. */
+const cell = (v: string) =>
+  /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+function sampleCsv(): Promise<string> {
+  const table =
+    props.kind === 'pl'
+      ? [
+          ['', ...columns.value.map(columnLabel)],
+          ...rows.value.map((r) => [
+            r.labelKey ? t(r.label) : r.label,
+            ...r.values,
+          ]),
+        ]
+      : [
+          ['Date', 'Document', 'Account', 'Debit', 'Credit'],
+          ...shown.value.map((l) => [
+            l.date,
+            l.referenceName,
+            l.account,
+            l.debit,
+            l.credit,
+          ]),
+        ];
+  return Promise.resolve(table.map((r) => r.map(cell).join(',')).join('\r\n'));
+}
 </script>
 
 <template>
@@ -184,10 +209,12 @@ const title = computed(() => t(props.kind === 'pl' ? 'pl.title' : 'gl.title'));
       :back="{ to: '/reports', label: t('nav.reports') }"
     >
       <template #actions>
-        <!-- CsvButton as drawn (it fetches the CSV; G3 S10c). -->
-        <Button variant="outline" data-standin="CsvButton">{{
-          t('csv.download')
-        }}</Button>
+        <CsvButton
+          :fetch-csv="sampleCsv"
+          :file-name="
+            kind === 'pl' ? 'profit-and-loss.csv' : 'general-ledger.csv'
+          "
+        />
       </template>
     </PageHeader>
 
