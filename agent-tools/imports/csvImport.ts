@@ -424,9 +424,8 @@ export function parseAmount(value: string, decimal: '.' | ','): string | null {
   if (/^\(.*\)$/.test(v)) {
     negative = true;
     v = v.slice(1, -1);
-  }
-  if (v.startsWith('-')) {
-    negative = !negative;
+  } else if (v.startsWith('-')) {
+    negative = true;
     v = v.slice(1);
   }
   const group = decimal === '.' ? ',' : '.';
