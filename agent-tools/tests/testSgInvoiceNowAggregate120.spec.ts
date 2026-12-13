@@ -770,6 +770,38 @@ test('4b (sweep 2 C1, slice-4 verifier S3): under "if coded" an amount outstandi
   t.end();
 });
 
+/**
+ * Sweep 2 C4 (the lead's S3-2(a)), as a test only: a day blocked by an
+ * uncoded sale should clear when credit notes return the whole of it, and
+ * stay blocked after a partial note. Only the partial half holds today:
+ * a whole return doesn't clear the day (the aggregator doesn't net a note
+ * against its sale), which is 4c's change, so that half isn't pinned here.
+ */
+test('4b (sweep 2 C4, the lead’s S3-2(a), its partial half): a day blocked by an uncoded sale stays blocked after a credit note returning part of it', (t) => {
+  const a = doc({ name: 'A4', date: D1 });
+  const uncoded = doc({ name: 'UC', date: D1, codes: ['SR', null] });
+  // A credit note returning part of it: the day stays blocked.
+  const part1 = note(uncoded, {
+    name: 'RP',
+    date: D2,
+    codes: ['SR'],
+    baseGrandTotal: U('-54.50'),
+  });
+  const still = agg([
+    cls(a, [sr('10.00')]),
+    cls(uncoded, [sr('95.00'), part(null, '5.00', '0.00')]),
+    cls(part1, [sr('50.00', -1)]),
+  ]);
+  t.deepEqual(
+    still.aggregates
+      .filter((x) => x.key.date === D1)
+      .map((x) => `${x.number} ${x.status} [${x.blockedBy}]`),
+    ['POS-20270401 blocked [UC]'],
+    'returned in part: the day’s POS total stays blocked by the uncoded sale'
+  );
+  t.end();
+});
+
 test('4b: numbers and UUIDs: deterministic, different per company', (t) => {
   t.equal(
     uuidV5('www.example.com', '6ba7b810-9dad-11d1-80b4-00c04fd430c8'),
