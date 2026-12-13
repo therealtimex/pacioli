@@ -70,7 +70,7 @@
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -192,15 +192,25 @@ async function invoice(
   return doc;
 }
 
-/** As SG7's spec: a file saved before SG4b refused invoice-level discounts. */
+/**
+ * As SG7's spec: a file saved before SG4b refused invoice-level discounts,
+ * and before #122 the GST was on the lines before them (Invoice.taxBaseWay
+ * 'old') while `fn` saves and posts.
+ */
 async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
   const settings = fyo.singles.SystemSettings!;
   const was = settings.countryCode;
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const way = proto.taxBaseWay;
   settings.countryCode = 'zz';
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await way.call(this) : 'old';
+  };
   try {
     return await fn();
   } finally {
     settings.countryCode = was;
+    proto.taxBaseWay = way;
   }
 }
 

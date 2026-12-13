@@ -55,8 +55,11 @@
  *    points count as a discount is the accountant's to confirm; the F5
  *    names such a sale). When the rows of step 1 don't add up to it,
  *    rounded to the cent as the F5 prints it (a conversion's per-row
- *    rounding, an invoice-level discount or one after tax, which the core
- *    takes off after computing GST), that amount is apportioned over all
+ *    rounding, or on an invoice saved before #122 an invoice-level
+ *    discount or one after tax, which the core then took off after
+ *    computing GST; since #122 GST is on the discounted lines and points
+ *    stay payment in Singapore until plan-120 Q10), that amount is
+ *    apportioned over all
  *    its lines instead, by the same rule (`toPosted`). Rounded, so a
  *    ledger with a fraction of a cent (an invoice posted before Pacioli
  *    rounded its postings) keeps step 1's per-code split when it adds up.
@@ -526,8 +529,14 @@ async function documentRows(
   let fx: Units[] | null = null;
   if (foreign) {
     const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+    // #122: a discount after tax carries its own GST; on an invoice posted
+    // since, only what it posted (less that GST) is off the amount
+    // excluding GST.
+    const spread = (await invoice.loadTaxBase()).way === 'spread';
     const outside = invoice.discountAfterTax
-      ? invoice.getTotalDiscount()
+      ? spread
+        ? invoice.getCarvedTotalDiscount()
+        : invoice.getTotalDiscount()
       : invoice.getInvoiceDiscountAmount();
     const off = abs(fromMoney(outside));
     const total = fxWeight.reduce((a, w) => a + w, ZERO);

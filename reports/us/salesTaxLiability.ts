@@ -272,19 +272,16 @@ export async function getSalesTaxLiability(
    * An untaxed line at the measure a taxed line's base has
    * (Invoice.getTaxItems' fullAmount): the amount, negative on a credit
    * note, less a discount taken before tax (verifier-2 core-verify2 r20:
-   * a discounted exempt sale was listed before its discount). With the
-   * discount after tax the core taxes the undiscounted line, so it is the
-   * undiscounted line here too.
+   * a discounted exempt sale was listed before its discount). #122: less
+   * its share of the invoice's discounts too, as the core takes it off a
+   * taxed line's (Invoice.lineTaxBase; getTaxItems loads the shares).
    */
   const lineBase = (invoice: Invoice, item: Doc): Money => {
-    let amount = item.amount as Money;
-    if (invoice.isReturn && amount.isPositive()) amount = amount.neg();
-    if (!invoice.discountAfterTax) {
-      let discount = invoice.getDiscountAmount(item as InvoiceItem);
-      if (invoice.isReturn && discount.isNegative()) discount = discount.abs();
-      amount = invoice.isReturn ? amount.add(discount) : amount.sub(discount);
-    }
-    return amount;
+    const index = (invoice.items ?? []).indexOf(item as InvoiceItem);
+    return invoice.lineTaxBase(
+      item as InvoiceItem,
+      invoice.taxBaseState.lines[index]
+    );
   };
 
   for (const record of invoices) {

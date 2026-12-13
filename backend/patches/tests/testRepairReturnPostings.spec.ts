@@ -15,6 +15,7 @@ import {
   planReturnRepair,
   planReturnRepairOnConnection,
 } from 'models/posting/returnRepair';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { registerPostingGate } from 'models/posting/gate';
 import { postingContentHash } from 'models/posting/postingContent';
 import { stockValueTie } from 'models/inventory/stockReads';
@@ -114,7 +115,19 @@ async function buildFresh() {
   fyo.store.appVersion = '0.37.0';
   registerPostingGate(fyo, allowAllPostingGateForTests);
   await setupInstance(':memory:', LEGACY_COMPANY, fyo);
-  await buildLegacyReturns(fyo);
+  // The fixture's invoices were posted before #122 (tax on the lines before
+  // an invoice discount): the fresh build posts them the same way, so the
+  // comparison is about the returns' repair, not the tax base.
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const was = proto.taxBaseWay;
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await was.call(this) : 'old';
+  };
+  try {
+    await buildLegacyReturns(fyo);
+  } finally {
+    proto.taxBaseWay = was;
+  }
   return fyo;
 }
 

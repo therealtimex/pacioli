@@ -26,7 +26,7 @@ import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
-import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -141,16 +141,23 @@ async function invoice(
 
 /**
  * As a company file saved before SG4b (as SG7's spec saves one): the
- * country is set aside while `fn` saves.
+ * country is set aside while `fn` saves, and, as before #122, the GST is on
+ * the lines before their discounts and points (Invoice.taxBaseWay 'old').
  */
 async function savedBeforeSg4b<T>(fn: () => Promise<T>): Promise<T> {
   const settings = fyo.singles.SystemSettings!;
   const was = settings.countryCode;
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const way = proto.taxBaseWay;
   settings.countryCode = 'zz';
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await way.call(this) : 'old';
+  };
   try {
     return await fn();
   } finally {
     settings.countryCode = was;
+    proto.taxBaseWay = way;
   }
 }
 
@@ -1408,7 +1415,7 @@ test('a sale that redeems loyalty points: their row between Total including GST 
   t.deepEqual(
     labels.slice(0, 5).map((x) => after(texts, x)),
     ['200.00', '18.00', '218.00', '50.00', '168.00'],
-    '200.00 + 18.00 = 218.00; − 50.00 of points = 168.00'
+    '200.00 + 18.00 = 218.00; − 50.00 of points = 168.00 (points stay payment in Singapore, lead L-1 amended)'
   );
   const sg = m.sgTaxInvoice;
   t.deepEqual(sg.loyalty, { points: 50, amount: '50.00' });
@@ -1493,6 +1500,52 @@ test('a sale that redeems loyalty points: their row between Total including GST 
     ['SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'],
     'the discount’s lack only'
   );
+  t.end();
+});
+
+test('#122: a discount before or after tax, GST on the discounted price: Total including GST is the amount payable, no lack', async (t) => {
+  const before = await invoice('2026-06-06', [[1000, 'SR']], {
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(100),
+    discountAfterTax: false,
+  });
+  const b = await printed(before.name!);
+  t.deepEqual(
+    [
+      'Discount',
+      'Total excluding GST',
+      'GST 9%',
+      'Total including GST (SGD)',
+    ].map((x) => after(b.texts, x)),
+    ['100.00', '900.00', '81.00', '981.00'],
+    'before tax: 1,000.00 − 100.00 = 900.00; GST 81.00; 981.00 (#122 row 1)'
+  );
+  t.equal(b.m.sgTaxInvoice.totals.amountPayable, null, 'no Amount payable');
+  t.notOk(codes(b.r).includes('SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'), 'no lack');
+
+  const afterTax = await invoice('2026-06-07', [[1000, 'SR']], {
+    setDiscountAmount: true,
+    discountAmount: fyo.pesa(109),
+    discountAfterTax: true,
+  });
+  const a = await printed(afterTax.name!);
+  t.deepEqual(
+    a.m.sgTaxInvoice.discount,
+    { amount: '100.00', applies: 'beforeGst' },
+    'after tax: the 109.00 shown before GST at what it posted, 100.00'
+  );
+  t.deepEqual(
+    [
+      a.m.sgTaxInvoice.totals.excludingGst,
+      a.m.sgTaxInvoice.totals.gst,
+      a.m.sgTaxInvoice.totals.includingGst,
+      a.m.sgTaxInvoice.totals.amountPayable,
+      moneyToString(afterTax.grandTotal),
+    ],
+    ['900.00', '81.00', '981.00', null, '981.00'],
+    '900.00 + 81.00 = 981.00, the stored grandTotal (1,090.00 − 109.00)'
+  );
+  t.notOk(codes(a.r).includes('SG_TAX_INVOICE_GST_BEFORE_DISCOUNT'), 'no lack');
   t.end();
 });
 

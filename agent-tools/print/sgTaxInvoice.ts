@@ -37,10 +37,20 @@
  *   is the stored grandTotal. With the discount after tax, the discount
  *   comes after it, and then the amount payable, grandTotal.
  *
- * A document saved before SG4b may have an invoice-level discount before
- * tax, or a discount after tax: its GST was worked out before its discount.
- * Its rows still add up as above, with the GST on the undiscounted base, and
- * `SG_TAX_INVOICE_GST_BEFORE_DISCOUNT` says so (as SG7's
+ * #122: GST is on the discounted price. An invoice-level discount is
+ * spread over the lines, and each rate's GST row has as its base its lines'
+ * GST bases (Invoice.lineTaxBase), less their shares. A discount after tax
+ * carries its own GST, so it is shown before GST at what it posted, less
+ * that GST (getCarvedTotalDiscount): the total including GST is then the
+ * amount payable. Points redeemed stay a way of paying in Singapore until
+ * plan-120 Q10 is answered (lead's L-1, amended): GST is on the full lines,
+ * and their row, after the total including GST, is their value as posted.
+ *
+ * A document saved before #122 (Invoice.taxBaseWay 'old': an invoice-level
+ * discount before tax saved before SG4b, or a discount after tax) had its
+ * GST worked out before its discount. Its rows still add up as above, with
+ * the GST on the undiscounted base and a discount after tax after the total
+ * including GST, and `SG_TAX_INVOICE_GST_BEFORE_DISCOUNT` says so (as SG7's
  * INVOICE_DISCOUNT_GST does).
  *
  * The SGD figures of a foreign-currency invoice (the company's currency
@@ -517,11 +527,18 @@ export async function withSgTaxInvoice(
   const items = (invoice.items ?? []) as Doc[];
   const afterTax = Boolean(invoice.discountAfterTax);
   const negative = Boolean(money(invoice.netTotal, fyo).isNegative());
+  // #122: how the invoice's GST was worked out (Invoice.taxBaseWay): its
+  // discounts and points came off each line's GST base ('spread'), or it
+  // was saved before #122 and they didn't ('old').
+  const taxBase = await invoice.loadTaxBase();
+  const spread = taxBase.way === 'spread';
 
   // Each line: its code, its template's rate, its amount excluding GST.
   const lines: SgTaxInvoiceLine[] = [];
   /** Each line's amount excluding GST, as Money (by index). */
   const values: Money[] = [];
+  /** Each line's GST base (#122: less its share of the discounts and points). */
+  const bases: Money[] = [];
   for (const [i, item] of items.entries()) {
     const template = (item.tax as string | undefined) || '';
     const code = (SG_SUPPLY_CODES as readonly string[]).includes(template)
@@ -542,6 +559,9 @@ export async function withSgTaxInvoice(
       discount: off.isZero() ? null : moneyToString(signedLike(off, negative)),
     });
     values.push(value);
+    bases.push(
+      spread ? invoice.lineTaxBase(item as never, taxBase.lines[i]) : value
+    );
   }
 
   if (simplified) {
@@ -598,13 +618,19 @@ export async function withSgTaxInvoice(
       : [];
 
   // The discounts: an invoice-level one before GST, or every one after tax.
+  // #122: a discount after tax carries its own GST, which the GST row
+  // leaves out, so on an invoice posted since it is shown before GST at
+  // what it posted, less that GST (getCarvedTotalDiscount).
   const linesTotal = sum(fyo, values);
-  const before = afterTax
-    ? zero(fyo)
-    : signedLike(invoice.getInvoiceDiscountAmount(), negative);
-  const after = afterTax
-    ? signedLike(invoice.getTotalDiscount(), negative)
+  const before = !afterTax
+    ? signedLike(invoice.getInvoiceDiscountAmount(), negative)
+    : spread
+    ? signedLike(invoice.getCarvedTotalDiscount(), negative)
     : zero(fyo);
+  const after =
+    afterTax && !spread
+      ? signedLike(invoice.getTotalDiscount(), negative)
+      : zero(fyo);
 
   // GST: the stored tax rows, by the rate of the lines' own templates.
   const taxes = sum(
@@ -619,7 +645,7 @@ export async function withSgTaxInvoice(
   const baseAt = (rate: number) =>
     sum(
       fyo,
-      values.filter((_, i) => (lines[i].rate ?? 0) === rate)
+      bases.filter((_, i) => (lines[i].rate ?? 0) === rate)
     );
   let gst: SgTaxInvoice['gst'];
   if (rates.length <= 1) {
@@ -673,7 +699,9 @@ export async function withSgTaxInvoice(
   // after them. (Otherwise including is grandTotal; were it not, the
   // stored grandTotal still prints, as payable.)
   const payable =
-    afterTax || redeems || !including.eq(grandTotal) ? grandTotal : null;
+    (afterTax && !spread) || redeems || !including.eq(grandTotal)
+      ? grandTotal
+      : null;
 
   const creditNote = model.returnAgainst
     ? {
@@ -729,7 +757,8 @@ export async function withSgTaxInvoice(
   // task rsn: only a note stored without a reason still lacks one.
   if (creditNote && !model.returnReason)
     lacks.push(lack('SG_CREDIT_NOTE_NO_REASON', NO_REASON));
-  if (!before.isZero() || !after.isZero())
+  // Only an invoice saved before #122 charged GST before its discounts.
+  if (!spread && (!before.isZero() || !after.isZero()))
     lacks.push(
       lack(
         'SG_TAX_INVOICE_GST_BEFORE_DISCOUNT',
@@ -755,7 +784,7 @@ export async function withSgTaxInvoice(
       includingGst: moneyToString(including),
       amountPayable: payable ? moneyToString(payable) : null,
     },
-    sgd: await sgdOf(fyo, invoice, model, afterTax),
+    sgd: await sgdOf(fyo, invoice, model, afterTax && !spread),
     creditNote,
     lacks,
   };

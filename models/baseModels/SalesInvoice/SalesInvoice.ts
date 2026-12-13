@@ -49,6 +49,8 @@ export class SalesInvoice extends Invoice {
 
     // Pacioli (Spike 04 r2, lead decision 4): a Vietnam company's line
     // discounts reduce the line's amount (Invoice.getPostedLineAmounts).
+    // #122: the tax base state the posted amounts read (taxBase.ts).
+    const state = await this.loadTaxBase();
     const posted = this.getPostedLineAmounts();
     // Pacioli (#5): a foreign invoice posts each row at round(amount × rate),
     // and baseGrandTotal is their sum (foreignInvoice.ts).
@@ -100,6 +102,10 @@ export class SalesInvoice extends Invoice {
           this.loyaltyPoints as number
         );
       }
+
+      // #122: less the tax the points carve out of themselves (on the tax
+      // rows instead); zero on a return and on the old way.
+      loyaltyAmount = loyaltyAmount.sub(state.carve.loyalty);
 
       // Pacioli: the stored account the approval signed (postedAccounts.ts).
       await posting.debit(
@@ -218,6 +224,7 @@ export class SalesInvoice extends Invoice {
       );
 
       if (!this.isReturn) {
+        await this.loadTaxBase();
         const totalDiscount = this.getTotalDiscount();
         let baseGrandTotal;
 
@@ -232,7 +239,11 @@ export class SalesInvoice extends Invoice {
               }
               return a.add(b.abs());
             }, (this.netTotal as Money).abs())
-            .sub(totalDiscount);
+            .sub(totalDiscount)
+            // #122: the tax rows are less what the discount and the points
+            // carve; the amount before the points is not.
+            .add(this.taxBaseState.carve.discount)
+            .add(this.taxBaseState.carve.loyalty);
         }
 
         if (baseGrandTotal?.lt(loyaltyPoint)) {
