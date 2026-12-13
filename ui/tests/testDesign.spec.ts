@@ -599,12 +599,8 @@ const PENDING: Record<string, string> = {
   // still can't be drawn there.
   'till/ReceiptPrint.vue':
     "can't be drawn in the gallery: its receipt link is an /api/ address (check.cjs), and it prints through PdfPrint",
-  // #112 (task 112 v2): the household's tax status form saves through
-  // lib/useApi, as the till's forms do; due with task 112b.
-  'HouseholdTaxStatusForm.vue': '#112 task 112b (saves through useApi)',
-  // #116 (tools r144b): the micro tax group form, the same way.
-  'MicroTaxGroupForm.vue': '#116 tools r144b (saves through useApi)',
-  // issue 101 part 4a (ui r156): the S corporation card, the same way.
+  // issue 101 part 4a (ui r156): the S corporation card saves through
+  // lib/useApi; the settings cards below are owed the same way (G3 S10c).
   'SCorpCard.vue': 'issue 101 ui r156 (saves through useApi)',
   // issue 100 P5 (ui r162): the partnership's partners card, the same way.
   'PartnersCard.vue': 'issue 100 ui r162 (saves through useApi)',
@@ -615,8 +611,6 @@ const PENDING: Record<string, string> = {
   // issue 105 piece 105-7 (task f105): the foundation's owner forms, the same way.
   'FoundationValuesForm.vue': 'issue 105 task f105 (saves through useApi)',
   'FoundationFiguresCard.vue': 'issue 105 task f105 (saves through useApi)',
-  // issue 104 P6 (ui r186): the association's kind, the same way.
-  'AssociationCard.vue': 'issue 104 ui r186 (saves through useApi)',
   // task u104 (issue 104 P6): the late-fee rule in that card, the same way.
   'LateFeeRule.vue': 'issue 104 task u104 (saves through useApi)',
   // #120 SG5: Singapore's UEN and GST registration number, the same way.

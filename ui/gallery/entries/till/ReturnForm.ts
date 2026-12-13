@@ -73,7 +73,7 @@ export default defineEntry({
       id: 'start',
       kind: 'other',
       label: 'Before a lookup: the invoice number',
-      render: form({}, false),
+      render: form(found(), false),
     },
     {
       id: 'same',
@@ -102,7 +102,7 @@ export default defineEntry({
       kind: 'focus',
       label: 'Keyboard focus on the invoice number',
       focus: '[data-test=till-return-invoice]',
-      render: form({}, false),
+      render: form(found(), false),
     },
     {
       id: 'loading',
