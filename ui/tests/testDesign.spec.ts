@@ -646,6 +646,9 @@ const PENDING: Record<string, string> = {
   'AssociationCard.vue': 'issue 104 ui r186 (saves through useApi)',
   // task u104 (issue 104 P6): the late-fee rule in that card, the same way.
   'LateFeeRule.vue': 'issue 104 task u104 (saves through useApi)',
+  // task set1 (issue 129): the Company group saves through useApi, the
+  // same way (it took over #120 SG5's card).
+  'CompanyGroup.vue': 'issue 129 task set1 (saves through useApi)',
   // task k113 (verifier v1 S2-2): a cooperative's charter and members
   // save through useApi, which brings the API client into the gallery.
   'CoopCharterCard.vue': 'issue 113 task k113 (saves through useApi)',

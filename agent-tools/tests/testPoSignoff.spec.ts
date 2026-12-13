@@ -290,8 +290,12 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
       { getFyo: () => fyo }
     ) as Promise<{ status: number; payload: Any }>;
   const got = await call('GET');
+  // task set1 (issue 129): the Company group's profile rides along; its
+  // own spec is testCompanyProfile129.
+  const { company, ...settingsRead } = got.payload.settings;
+  t.equal(company?.countryCode, 'vn', 'and the company, for the Company group');
   t.deepEqual(
-    [got.status, got.payload.settings],
+    [got.status, settingsRead],
     [
       200,
       {
