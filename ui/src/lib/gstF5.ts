@@ -524,9 +524,11 @@ export const INVOICENOW_NOT_READY: readonly GstF5InvoiceNowState[] = [
 /**
  * The status line is at most 3 lines at 390 px (Product/UX S4): the
  * uncoded count goes in it as one more sentence only while the whole line,
- * its link included, has at most this many characters (measured in en, vi
- * and pl at 390 px in the gallery: Issue 120's builder report); otherwise
- * the section says it.
+ * its link included, has at most this many characters; otherwise the
+ * section says it. Measured in Chromium at 390 px in the gallery (the line
+ * 336 px wide, 14 px system-ui) in en, vi and pl: the longest line on 3
+ * lines had 142 characters, the shortest on 4 had 139, so 130 leaves room
+ * for a wider font.
  */
 export const INVOICENOW_STATUS_MAX_CHARS = 130;
 
