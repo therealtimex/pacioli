@@ -1965,6 +1965,48 @@ test('issue 120 sweep-3a2 (Product/UX S4-3): “Check the customer”, one row p
   t.end();
 });
 
+test('issue 120 sweep-3a2 fix-up (the verifier’s S4-1): a customer row whose credit note isn’t its last document still has the accountant’s line; a row with none has none', async (t) => {
+  const A = 'Sample Retail Buyer A';
+  const B = 'Sample Retail Buyer B';
+  const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    counts: { ...IN_DOCUMENTS_ONLY.counts, withLacks: 4, uncoded: 0 },
+    documents: [
+      inDoc('SalesInvoice', 'SINV-1002', '2026-02-03', A, posted()),
+      inDoc('SalesInvoice', 'SINV-1003', '2026-02-04', A, posted(), {
+        isReturn: true,
+      }),
+      inDoc('SalesInvoice', 'SINV-1004', '2026-02-05', B, posted()),
+      inDoc('SalesInvoice', 'SINV-1006', '2026-02-10', A, posted()),
+    ],
+    documentsListed: 4,
+    documentsToList: 4,
+  };
+  const p = await sheet(data);
+  try {
+    t.deepEqual(
+      of(group(p, 'customer').block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-party')[0]),
+        of(r, 'invoice-now-document').map(flat),
+        of(r, 'invoice-now-note').map(flat),
+      ]),
+      [
+        [
+          A,
+          ['SINV-1002', 'SINV-1003', 'SINV-1006'],
+          [words('en')['gstF5.invoiceNowData.correction.note']],
+        ],
+        [B, ['SINV-1004'], []],
+      ],
+      'the credit note second of three: the row has the accountant’s line; the row without one has none'
+    );
+  } finally {
+    p.unmount();
+  }
+  t.end();
+});
+
 test('issue 120 InvoiceNow: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
