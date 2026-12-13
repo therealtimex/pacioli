@@ -392,12 +392,16 @@ export interface Receipt {
   sg?: SgReceipt;
 }
 
-/** Issue 120 SG6b-1: a line's kind of supply, by its code; `none`: no code. */
+/**
+ * Issue 120 SG6b-1: a line's kind of supply, by its code; `none`: no code.
+ * Issue 120 SG9a: SRLVG is `standard`; SRCA-S `customerAccounting`.
+ */
 export type SgReceiptKind =
   | 'standard'
   | 'zero'
   | 'exempt'
   | 'outOfScope'
+  | 'customerAccounting'
   | 'none';
 
 /** Issue 120 SG6b-1: the receipt's Singapore part, as the server gives it. */
@@ -457,8 +461,10 @@ export interface ClosePreview {
   /**
    * Issue 120 SG6b-1 (S3-1): a registered Singapore company only: the items
    * sold this session with no GST code, each with its number of sales.
+   * Issue 120 SG9a: then the items sold under customer accounting, each
+   * with `code` SRCA-S (the page lists them apart).
    */
-  sgUncoded?: { item: string; sales: number }[];
+  sgUncoded?: { item: string; sales: number; code?: 'SRCA-S' }[];
   /** What the approval will show; null for an empty session (no batch). */
   section: TillSection | null;
 }
@@ -530,6 +536,10 @@ export function sgMark(line: SgReceipt['lines'][number]): string {
       return t('till.receipt.markExempt', { code: line.code ?? '' });
     case 'outOfScope':
       return t('till.receipt.markOutOfScope', { code: line.code ?? '' });
+    case 'customerAccounting':
+      return t('till.receipt.markCustomerAccounting', {
+        code: line.code ?? '',
+      });
     default:
       return t('till.receipt.markNone');
   }

@@ -23,13 +23,33 @@
  *   the rest) need postings a template can't make; they wait for an
  *   accountant.
  * - The rate: "Since 1 Jan 2024, the GST rate is 9%" (GST: General Guide for
- *   Businesses, 17th ed., 30 Jan 2026). SR and TX charge it; the rest are 0.
+ *   Businesses, 17th ed., 30 Jan 2026). SR and TX charge it (and SG9a's
+ *   SRLVG); the rest are 0.
  * - The template's name is the code itself: a document's side, and later
  *   the F5 return's boxes, are read from it. So in a Singapore company these
  *   templates are kept as made here (agent-tools/tools/taxTemplates.ts), and
  *   each document takes its own side's codes
  *   (models/baseModels/Invoice/singaporeInvoice.ts). A company made before
  *   SG4, or on another chart, has none, and may make the codes itself.
+ *
+ * #120 SG9a adds three codes a one-account template also posts correctly
+ * (pacioli-sg sg9-design.md; IRAS's words quoted in sources/note-gst-codes):
+ * - SRLVG, "Own supply of LVG", 9% on GST-Output: a GST-registered
+ *   supplier's own sales of imported low-value goods to customers not
+ *   registered for GST (GST: Taxing imported low-value goods by way of the
+ *   overseas vendor registration regime, 5th ed., 30 Jan 2026, 5.5.3). It
+ *   charges GST, so it needs a GST registration number, as SR does.
+ * - SRCA-S, "Customer Accounting supply made by supplier", rate "NA" (0
+ *   here) on GST-Output: the supplier's side of customer accounting; the
+ *   customer accounts for the GST (GST: Customer Accounting for Prescribed
+ *   Goods, 10th ed., 30 Jan 2026, 4.3 and 6.6).
+ * - ME, "Imports of goods under a Special Scheme", 0% on GST-Input: imports
+ *   with GST suspended under the Major Exporter Scheme or another approved
+ *   scheme (GST: Major Exporter Scheme, 18th ed., 3 Aug 2026, 2.2).
+ * The F5 boxes are S3 Appendix 2's (agent-tools/tools/sgGstF5.ts). A
+ * document takes its side's full list (`SG_GST_SALES_CODES`,
+ * `SG_GST_PURCHASE_CODES`), and since SG9a's part 2 so do SG6's papers
+ * (agent-tools/print: sgTaxInvoice.ts, sgReceipt.ts).
  */
 import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -43,28 +63,56 @@ export const SG_GST_RATE = 9;
 export const SG_GST_OUTPUT_ACCOUNT = 'GST-Output';
 export const SG_GST_INPUT_ACCOUNT = 'GST-Input';
 
-/** The supply codes, in IRAS's order: a sales document takes these. */
-export const SG_SUPPLY_CODES = ['SR', 'ZR', 'ES33', 'ESN33', 'OS'] as const;
-/** The purchase codes, in IRAS's order: a purchase document takes these. */
-export const SG_PURCHASE_CODES = ['TX', 'ZP', 'EP', 'OP', 'NR'] as const;
+/**
+ * Every code a sales document takes, in the picker's order: SG4's five in
+ * IRAS's order (SR, ZR, ES33, ESN33, OS), then SG9a's, SRLVG and SRCA-S
+ * (Product/UX S4-1 on SG9a: nothing an owner already picks moves, and
+ * SRCA-S is never the row under SR). SG6's papers mark every one (SG9a's
+ * part 2).
+ */
+export const SG_GST_SALES_CODES = [
+  'SR',
+  'ZR',
+  'ES33',
+  'ESN33',
+  'OS',
+  'SRLVG',
+  'SRCA-S',
+] as const;
+/**
+ * Every code a purchase document takes: SG4's five in IRAS's order (TX,
+ * ZP, EP, OP, NR), then SG9a's ME.
+ */
+export const SG_GST_PURCHASE_CODES = [
+  'TX',
+  'ZP',
+  'EP',
+  'OP',
+  'NR',
+  'ME',
+] as const;
 
-export type SgSupplyCode = typeof SG_SUPPLY_CODES[number];
-export type SgPurchaseCode = typeof SG_PURCHASE_CODES[number];
-export type SgGstCode = SgSupplyCode | SgPurchaseCode;
+/** A sales document's code, the ones SG6's papers mark. */
+export type SgSalesCode = typeof SG_GST_SALES_CODES[number];
+export type SgPurchaseCode = typeof SG_GST_PURCHASE_CODES[number];
+export type SgGstCode = SgSalesCode | SgPurchaseCode;
 export type SgGstSide = 'sales' | 'purchase';
 
+/** #120 SG9a's three codes. */
+export const SG9A_CODES: readonly SgGstCode[] = ['SRLVG', 'SRCA-S', 'ME'];
+
 /** The codes that charge GST: only a GST-registered company uses them. */
-export const SG_CHARGING_CODES: readonly SgGstCode[] = ['SR', 'TX'];
+export const SG_CHARGING_CODES: readonly SgGstCode[] = ['SR', 'SRLVG', 'TX'];
 
 /** A Singapore company (SG1's country code). */
 export function isSingaporeCompany(fyo: Fyo): boolean {
   return fyo.singles.SystemSettings?.countryCode === 'sg';
 }
 
-/** The side a name belongs to, if it is one of the ten codes; else null. */
+/** The side a name belongs to, if it is one of the 13 codes; else null. */
 export function sgGstCodeSide(name: string): SgGstSide | null {
-  if ((SG_SUPPLY_CODES as readonly string[]).includes(name)) return 'sales';
-  if ((SG_PURCHASE_CODES as readonly string[]).includes(name)) {
+  if ((SG_GST_SALES_CODES as readonly string[]).includes(name)) return 'sales';
+  if ((SG_GST_PURCHASE_CODES as readonly string[]).includes(name)) {
     return 'purchase';
   }
   return null;
@@ -72,7 +120,7 @@ export function sgGstCodeSide(name: string): SgGstSide | null {
 
 /** The codes a side's documents take, in IRAS's order. */
 export function sgGstCodesFor(side: SgGstSide): readonly SgGstCode[] {
-  return side === 'sales' ? SG_SUPPLY_CODES : SG_PURCHASE_CODES;
+  return side === 'sales' ? SG_GST_SALES_CODES : SG_GST_PURCHASE_CODES;
 }
 
 export function sgGstCodeRate(code: SgGstCode): number {
@@ -99,8 +147,8 @@ export async function createSingaporeRecords(fyo: Fyo) {
 
 async function createGstTemplates(fyo: Fyo) {
   const sides = [
-    [SG_SUPPLY_CODES, SG_GST_OUTPUT_ACCOUNT],
-    [SG_PURCHASE_CODES, SG_GST_INPUT_ACCOUNT],
+    [SG_GST_SALES_CODES, SG_GST_OUTPUT_ACCOUNT],
+    [SG_GST_PURCHASE_CODES, SG_GST_INPUT_ACCOUNT],
   ] as const;
   for (const [codes, account] of sides) {
     for (const code of codes) {

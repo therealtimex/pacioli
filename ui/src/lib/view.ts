@@ -363,6 +363,12 @@ export interface Approval {
    * (lib/vatSide.ts): approving is refused; the status stays as it was.
    */
   vatWrongSide?: VatWrongSideMark;
+  /**
+   * Issue 120 SG9a part 2: a Singapore sale whose SRCA-S lines come to
+   * S$10,000 or less excluding GST (SGD), for the review's attention;
+   * display only (not hashed or signed).
+   */
+  customerAccountingNotOverThreshold?: { value: string };
   /** core2 r169 (#90 P5): a release's page: what it does, read live. */
   restrictionRelease?: RestrictionReleaseFacts;
   /** issue 104 P2 (core2 r178): a transfer between an association's funds. */

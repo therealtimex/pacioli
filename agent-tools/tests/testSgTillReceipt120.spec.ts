@@ -14,6 +14,10 @@
  *   (no sentence); each in en, vi and pl where the words differ.
  * - The close preview names the items sold with no GST code, with their
  *   number of sales; returns and coded lines aren't counted.
+ * - #120 SG9a: SRLVG counts as standard-rated (no marks on an SR and SRLVG
+ *   sale; "9% SRLVG" beside ZR); SRCA-S has its mark and never the
+ *   sentence; the close preview lists SRCA-S items apart (code SRCA-S),
+ *   SRLVG in neither list.
  * - Other countries: Vietnamese, United States and unregistered Singapore
  *   receipt models draw the texts and page height master 73aa3ff0 drew
  *   (captured there), except the default unit, now in words; and a model
@@ -1144,6 +1148,154 @@ test('S4-1 (sweep-3a): a failed read of the items sold with no GST code leaves t
       { item: UNCODED, sales: 2 },
     ],
     'the read working again: the list again'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* #120 SG9a part 2: SRLVG and SRCA-S at the till                      */
+/* ------------------------------------------------------------------ */
+
+const LVG_ITEM = 'Sample Imported Gadget (synthetic)';
+const CA_ITEM = 'Sample Prescribed Goods (synthetic)';
+const W_CA = {
+  en: '· Customer accounting SRCA-S',
+  vi: '· Bên mua kê khai SRCA-S',
+  pl: '· Rozliczenie przez nabywcę SRCA-S',
+};
+
+test('SG9a: SRLVG counts as standard-rated: an SR and SRLVG sale has no marks and the sentence; beside ZR, "9% SRLVG"', async (t) => {
+  for (const name of [LVG_ITEM, CA_ITEM])
+    await write('create_item', {
+      name,
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: 'Sales Income',
+      expenseAccount: 'Legal and Professional Fees',
+      tax: null,
+    });
+  n.lvg = await sell(
+    [
+      [SR_ITEM, 12.5, 'SR'],
+      [LVG_ITEM, 10, 'SRLVG'],
+    ],
+    30
+  );
+  const { m } = await receipt(n.lvg);
+  t.deepEqual(
+    [
+      m.sg?.lines.map((l) => [l.code, l.kind]),
+      m.sg?.allStandardRated,
+      m.sg?.mixed,
+      m.sg?.anyUncoded,
+      m.sg?.priceIncludesGst,
+    ],
+    [
+      [
+        ['SR', 'standard'],
+        ['SRLVG', 'standard'],
+      ],
+      true,
+      false,
+      false,
+      true,
+    ],
+    'all standard-rated: not mixed, the sentence'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.lvg, language);
+    const total = texts.indexOf(W.total[language]);
+    t.deepEqual(
+      [marks(texts), texts[total + 2]],
+      [[], W.sentence],
+      `${language}: no marks; the sentence after the total`
+    );
+  }
+  n.lvgZr = await sell(
+    [
+      [LVG_ITEM, 10, 'SRLVG'],
+      [ZR_ITEM, 8, 'ZR'],
+    ],
+    20
+  );
+  const mixed = await receipt(n.lvgZr);
+  t.deepEqual(
+    [mixed.m.sg?.mixed, mixed.m.sg?.priceIncludesGst],
+    [true, true],
+    'beside ZR: mixed, every line coded, so the sentence (SG6b-1’s rule)'
+  );
+  for (const language of LANGS)
+    t.deepEqual(
+      marks((await receipt(n.lvgZr, language)).texts),
+      ['· 9% SRLVG', W.zr],
+      `${language}: "9% SRLVG" beside its line`
+    );
+  t.end();
+});
+
+test('SG9a: an SRCA-S line has its kind and mark, "Customer accounting SRCA-S" in en, vi and pl; never the sentence, alone or beside SR', async (t) => {
+  n.ca = await sell(
+    [
+      [SR_ITEM, 12.5, 'SR'],
+      [CA_ITEM, 20, 'SRCA-S'],
+    ],
+    40
+  );
+  const { m } = await receipt(n.ca);
+  t.deepEqual(
+    [
+      m.sg?.lines.map((l) => [l.code, l.kind]),
+      m.sg?.mixed,
+      m.sg?.anyUncoded,
+      m.sg?.priceIncludesGst,
+    ],
+    [
+      [
+        ['SR', 'standard'],
+        ['SRCA-S', 'customerAccounting'],
+      ],
+      true,
+      false,
+      false,
+    ],
+    'its kind; mixed; not uncoded; no sentence'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.ca, language);
+    t.deepEqual(
+      [marks(texts), texts.includes(W.sentence)],
+      [[W.sr, W_CA[language]], false],
+      `${language}: its mark; no sentence`
+    );
+  }
+  n.caOnly = await sell([[CA_ITEM, 20, 'SRCA-S']], 20);
+  const alone = await receipt(n.caOnly);
+  t.deepEqual(
+    [alone.m.sg?.mixed, alone.m.sg?.priceIncludesGst, alone.m.sg?.gst],
+    [true, false, []],
+    'alone: marked, no sentence, no GST row (no GST charged)'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(n.caOnly, language);
+    t.deepEqual(
+      [marks(texts), texts.includes(W.sentence)],
+      [[W_CA[language]], false],
+      `${language}: alone, its mark; no sentence`
+    );
+  }
+  t.end();
+});
+
+test('SG9a (the lead’s addendum): the close preview lists the items sold under SRCA-S apart, with code SRCA-S, not as uncoded; SRLVG in neither list', async (t) => {
+  const p = await preview();
+  t.deepEqual(
+    p.sgUncoded,
+    [
+      { item: OWN_ITEM, sales: 2 },
+      { item: UNCODED, sales: 2 },
+      { item: CA_ITEM, sales: 2, code: 'SRCA-S' },
+    ],
+    'the uncoded items as before, then the SRCA-S item in its 2 sales; the SRLVG item in neither'
   );
   t.end();
 });

@@ -7,12 +7,16 @@
  * sgIdentifiers.ts). Only such a receipt's model carries `sg`; every other
  * receipt's model is unchanged, with no new key.
  *
- * - **The lines.** Each line's Singapore supply code (`SG_SUPPLY_CODES`,
+ * - **The lines.** Each line's Singapore sales code (`SG_GST_SALES_CODES`,
  *   regional/sg.ts) is its template's name, as the A4 tax invoice reads it
  *   (sgTaxInvoice.ts): a line with no template, or another template, has
  *   none (kind `none`). The rate is the one its own template stores.
- * - **Mixed:** the lines are not all SR (a line with no code counts as not
- *   SR). Only a mixed sale's lines are marked on the receipt.
+ *   #120 SG9a: SRLVG is standard-rated, as SR is; SRCA-S (customer
+ *   accounting) has a kind of its own. The till offers neither, but an
+ *   item whose default template is one reaches a till sale.
+ * - **Mixed:** the lines are not all standard-rated (SR or SRLVG; a line
+ *   with no code counts as not). Only a mixed sale's lines are marked on
+ *   the receipt.
  * - **GST** is the stored tax rows: one row per rate the lines' own
  *   templates charge. With one rate (Singapore's codes have only SR's 9%)
  *   the row is the stored tax total. With several, each rate's GST as the
@@ -21,8 +25,9 @@
  *   base: the GST base of the lines at that rate, as the invoice taxed them.
  *   No row when the stored tax is zero (the receipt then does as before).
  * - **"Price Payable includes GST"** (IRAS Record Keeping Guide 5.2.5) shows
- *   on a sale (never a refund) with at least one SR line and no line without
- *   a code.
+ *   on a sale (never a refund) with at least one standard-rated line (SR or
+ *   SRLVG), no line without a code, and no SRCA-S line (#120 SG9a: its GST
+ *   is the customer's to account for).
  *
  * The code→kind table is sgTaxInvoice.ts's, copied (SG6b-2 brings the two
  * together). The model holds stored strings; the renderer (receipt.ts) and
@@ -32,7 +37,11 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { Money } from 'pesa';
-import { isSingaporeCompany, SG_SUPPLY_CODES, SgSupplyCode } from 'regional/sg';
+import {
+  isSingaporeCompany,
+  SG_GST_SALES_CODES,
+  SgSalesCode,
+} from 'regional/sg';
 import { moneyToString } from '../money';
 import { sgIdentifiers } from '../sgIdentifiers';
 
@@ -42,20 +51,23 @@ export type SgReceiptKind =
   | 'zero'
   | 'exempt'
   | 'outOfScope'
+  | 'customerAccounting'
   | 'none';
 
 /** sgTaxInvoice.ts's KIND_OF, copied. */
-const KIND_OF: Record<SgSupplyCode, SgReceiptKind> = {
+const KIND_OF: Record<SgSalesCode, SgReceiptKind> = {
   SR: 'standard',
   ZR: 'zero',
   ES33: 'exempt',
   ESN33: 'exempt',
   OS: 'outOfScope',
+  SRLVG: 'standard',
+  'SRCA-S': 'customerAccounting',
 };
 
 export interface SgReceiptLine {
-  /** The line's Singapore supply code; null with no template or another one. */
-  code: SgSupplyCode | null;
+  /** The line's Singapore sales code; null with no template or another one. */
+  code: SgSalesCode | null;
   /** The rate its own template stores, in percent ("9"); null with no template. */
   rate: string | null;
   kind: SgReceiptKind;
@@ -73,9 +85,9 @@ export interface SgReceipt {
    * Empty when the stored tax is zero.
    */
   gst: { rate: string; base: string | null; amount: string }[];
-  /** The lines are not all SR. */
+  /** The lines are not all standard-rated (SR or SRLVG). */
   mixed: boolean;
-  /** Every line is SR. */
+  /** Every line is standard-rated: SR, or since #120 SG9a SRLVG. */
   allStandardRated: boolean;
   /** A line has no Singapore supply code (none, or another template). */
   anyUncoded: boolean;
@@ -99,9 +111,9 @@ const asMoney = (fyo: Fyo, v: unknown): Money =>
     ? (v as Money)
     : fyo.pesa(String(v ?? 0));
 
-const codeOf = (template: unknown): SgSupplyCode | null =>
-  (SG_SUPPLY_CODES as readonly string[]).includes(String(template ?? ''))
-    ? (template as SgSupplyCode)
+const codeOf = (template: unknown): SgSalesCode | null =>
+  (SG_GST_SALES_CODES as readonly string[]).includes(String(template ?? ''))
+    ? (template as SgSalesCode)
     : null;
 
 /**
@@ -190,10 +202,16 @@ export async function sgReceiptOf(
       kind: code ? KIND_OF[code] : 'none',
     });
   }
+  // #120 SG9a: SRLVG is standard-rated, as SR is.
   const allStandardRated =
-    lines.length > 0 && lines.every((l) => l.code === 'SR');
+    lines.length > 0 && lines.every((l) => l.kind === 'standard');
   const mixed = lines.length > 0 && !allStandardRated;
   const anyUncoded = lines.some((l) => l.code === null);
+  // #120 SG9a: SRCA-S's GST is the customer's to account for, so the price
+  // never "includes GST".
+  const anyCustomerAccounting = lines.some(
+    (l) => l.kind === 'customerAccounting'
+  );
 
   // GST: the stored tax rows, by the rate of the lines' own templates.
   const zero = fyo.pesa(0);
@@ -258,23 +276,40 @@ export async function sgReceiptOf(
     allStandardRated,
     anyUncoded,
     priceIncludesGst:
-      !isReturn && lines.some((l) => l.code === 'SR') && !anyUncoded,
+      !isReturn &&
+      lines.some((l) => l.kind === 'standard') &&
+      !anyUncoded &&
+      !anyCustomerAccounting,
   };
 }
 
-/** An item sold in a till session on lines with no GST code. */
+/**
+ * An item sold in a till session on lines with no GST code, or (#120 SG9a)
+ * under customer accounting (`code` SRCA-S).
+ */
 export interface SgUncodedItem {
   item: string;
   /** How many of the session's sales have it on such a line. */
   sales: number;
+  /**
+   * #120 SG9a: SRCA-S: sold under customer accounting (a till sale almost
+   * always coded by mistake). Absent on an item sold with no GST code.
+   */
+  code?: 'SRCA-S';
 }
 
 /**
  * S3-1 (the till close): the items a registered Singapore company sold in
- * `session` on lines with no Singapore supply code (none, or another
- * template), each with its number of sales, by name. Returns and cancelled
- * sales are left out. Null for any other company (the preview then has no
- * such field).
+ * `session` on lines with no Singapore sales code (none, or another
+ * template), each with its number of sales, by name. #120 SG9a: SRLVG and
+ * SRCA-S are codes, so neither is listed as having none; then the items
+ * sold on SRCA-S lines (customer accounting, which needs a GST-registered
+ * customer and, unless the two agreed in writing, more than S$10,000, so
+ * at a till almost always a coding mistake), each with `code` SRCA-S, by
+ * name. tillWrites.ts passes the one
+ * list into the close preview as `sgUncoded`; the page splits it by
+ * `code`. Returns and cancelled sales are left out. Null for any other
+ * company (the preview then has no such field).
  *
  * SG6b-1 verifier S4-1: it runs inside the till close's transaction, and
  * the list is only advice, so a failed read gives null too (no list),
@@ -308,14 +343,30 @@ async function uncodedSold(
     fields: ['parent', 'item', 'tax'],
     filters: { parent: ['in', sales] },
   })) as { parent: string; item: string | null; tax: string | null }[];
-  const byItem = new Map<string, Set<string>>();
+  const uncoded = new Map<string, Set<string>>();
+  const customerAccounting = new Map<string, Set<string>>();
   for (const r of rows) {
-    if (codeOf(r.tax) || !r.item) continue;
+    if (!r.item) continue;
+    const code = codeOf(r.tax);
+    const byItem = !code
+      ? uncoded
+      : code === 'SRCA-S'
+      ? customerAccounting
+      : null;
+    if (!byItem) continue;
     const seen = byItem.get(r.item) ?? new Set<string>();
     seen.add(r.parent);
     byItem.set(r.item, seen);
   }
-  return [...byItem]
-    .map(([item, seen]) => ({ item, sales: seen.size }))
-    .sort((a, b) => a.item.localeCompare(b.item));
+  const byName = (byItem: Map<string, Set<string>>) =>
+    [...byItem]
+      .map(([item, seen]) => ({ item, sales: seen.size }))
+      .sort((a, b) => a.item.localeCompare(b.item));
+  return [
+    ...byName(uncoded),
+    ...byName(customerAccounting).map((u) => ({
+      ...u,
+      code: 'SRCA-S' as const,
+    })),
+  ];
 }

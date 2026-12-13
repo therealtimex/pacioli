@@ -920,6 +920,178 @@ test('issue 120 SG6b-1: the words in en, vi and pl, as the brief gives them', as
   t.end();
 });
 
+/* ------------------------------------------------------------------ */
+/* Issue 120 SG9a part 2: SRLVG and SRCA-S at the till                 */
+/* ------------------------------------------------------------------ */
+
+const CA_WORDS = {
+  mark: {
+    en: '· Customer accounting SRCA-S',
+    vi: '· Bên mua kê khai SRCA-S',
+    pl: '· Rozliczenie przez nabywcę SRCA-S',
+  },
+  title: {
+    en: 'Sold this session under customer accounting, SRCA-S (number of sales):',
+    vi: 'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
+    pl: 'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
+  },
+  wayOut: {
+    en: 'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
+    vi: 'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi hai bên đã thỏa thuận bằng văn bản), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
+    pl: 'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że strony uzgodniły to na piśmie), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
+  },
+};
+const lvgAndCa: Receipt = {
+  ...base,
+  lines: [
+    line('Sample Imported Gadget (synthetic)', '10.00'),
+    line('Sample Prescribed Goods (synthetic)', '20.00'),
+  ],
+  netTotal: '30.00',
+  taxTotal: '0.90',
+  grandTotal: '30.90',
+  sg: sgOf({
+    lines: [
+      { code: 'SRLVG', rate: '9', kind: 'standard' },
+      { code: 'SRCA-S', rate: '0', kind: 'customerAccounting' },
+    ],
+    gst: [{ rate: '9', base: '10.00', amount: '0.90' }],
+    mixed: true,
+    allStandardRated: false,
+    priceIncludesGst: false,
+  }),
+};
+const CA_ITEM_LINE = 'Sample Prescribed Goods (synthetic): 2';
+
+for (const lang of LANGS) {
+  test(`issue 120 SG9a ${lang}: on screen, "9% SRLVG" and the SRCA-S mark beside their lines; no sentence`, async (t) => {
+    const page = await mounted(lvgAndCa, lang);
+    try {
+      t.deepEqual(
+        marksOf(page),
+        ['· 9% SRLVG', CA_WORDS.mark[lang]],
+        'each line’s mark'
+      );
+      t.equal(page.one('till-receipt-price-includes-gst'), null, 'no sentence');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+
+  test(`issue 120 SG9a ${lang}: the close lists the SRCA-S items in a block of their own, after the uncoded block, laid out the same; with neither, no Alert`, async (t) => {
+    const restore = withWindow();
+    try {
+      const both = await closed(lang, {
+        warnings: [],
+        sgUncoded: [
+          ...ITEMS,
+          {
+            item: 'Sample Prescribed Goods (synthetic)',
+            sales: 2,
+            code: 'SRCA-S',
+          },
+        ],
+      });
+      try {
+        t.deepEqual(
+          blocks(both.one('till-close-warnings')),
+          [
+            W.close.lead[lang],
+            W.close.title[lang],
+            'Sample Own-Rate Extra (synthetic): 1',
+            'Sample Uncoded Extra (synthetic): 2',
+            W.close.wayOut[lang],
+            CA_WORDS.title[lang],
+            CA_ITEM_LINE,
+            CA_WORDS.wayOut[lang],
+          ],
+          'the uncoded block, then the SRCA-S block; the SRCA-S item not in the uncoded one'
+        );
+        t.ok(
+          /\bmt-1\b/.test(
+            String(
+              both.one('till-close-sg-customer-accounting-way-out')?.props.class
+            )
+          ),
+          'the same small gap before its way out'
+        );
+        // Product/UX S3-1: 12 px (mt-3) above each block, so two read as two.
+        t.deepEqual(
+          ['till-close-sg-uncoded', 'till-close-sg-customer-accounting'].map(
+            (id) => /\bmt-3\b/.test(String(both.one(id)?.props.class))
+          ),
+          [true, true],
+          '12 px above each Singapore block'
+        );
+      } finally {
+        both.unmount();
+      }
+      const alone = await closed(lang, {
+        warnings: [],
+        sgUncoded: [
+          {
+            item: 'Sample Prescribed Goods (synthetic)',
+            sales: 2,
+            code: 'SRCA-S',
+          },
+        ],
+      });
+      try {
+        t.deepEqual(
+          [
+            alone.one('till-close-sg-uncoded'),
+            blocks(alone.one('till-close-sg-customer-accounting')),
+          ],
+          [null, [CA_WORDS.title[lang], CA_ITEM_LINE, CA_WORDS.wayOut[lang]]],
+          'alone: its block shows the Alert; no uncoded block'
+        );
+      } finally {
+        alone.unmount();
+      }
+      // A session with only SR sales: the list is empty.
+      const none = await closed(lang, { warnings: [], sgUncoded: [] });
+      try {
+        t.deepEqual(
+          [
+            none.one('till-close-warnings'),
+            none.one('till-close-sg-uncoded'),
+            none.one('till-close-sg-customer-accounting'),
+          ],
+          [null, null, null],
+          'only SR sales: neither block, no Alert'
+        );
+      } finally {
+        none.unmount();
+      }
+    } finally {
+      restore();
+    }
+    await settle();
+    t.end();
+  });
+}
+
+test('issue 120 SG9a: the till’s new words in en, vi and pl, as the brief and the lead’s addendum give them', async (t) => {
+  const words = (lang: Lang) =>
+    LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+  for (const lang of LANGS)
+    t.deepEqual(
+      [
+        words(lang)['till.receipt.markCustomerAccounting'],
+        words(lang)['till.close.sgCustomerAccounting.title'],
+        words(lang)['till.close.sgCustomerAccounting.wayOut'],
+      ],
+      [
+        CA_WORDS.mark[lang].replace('· ', '').replace('SRCA-S', '{code}'),
+        CA_WORDS.title[lang],
+        CA_WORDS.wayOut[lang],
+      ],
+      `${lang}: the mark, the close block’s title and way out`
+    );
+  t.end();
+});
+
 test('cleanup: the globals this file found', (t) => {
   takeBack(t, before, shared);
 });
