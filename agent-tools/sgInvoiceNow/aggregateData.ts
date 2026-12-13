@@ -116,7 +116,6 @@ async function salesRows(fyo: Fyo): Promise<Map<string, SalesRow>> {
     fields: [
       'name',
       'date',
-      'isReturn',
       'returnAgainst',
       'tillSession',
       'party',
@@ -133,7 +132,8 @@ async function salesRows(fyo: Fyo): Promise<Map<string, SalesRow>> {
     out.set(String(r.name), {
       name: String(r.name),
       date: calendarDateString(r.date) ?? '',
-      isReturn: Boolean(r.isReturn) || Boolean(str(r.returnAgainst)),
+      // As Invoice.isReturn reads it: a return names what it returns.
+      isReturn: Boolean(str(r.returnAgainst)),
       returnAgainst: str(r.returnAgainst),
       tillSession: str(r.tillSession),
       party: str(r.party),
