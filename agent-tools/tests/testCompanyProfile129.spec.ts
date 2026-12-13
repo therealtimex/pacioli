@@ -464,10 +464,17 @@ test('the address is signed: the count before Save is what goes stale', async (t
     /1 approved invoice now needs approval again\./,
     'said in words'
   );
-  t.equal(
-    (await actions(fyo, 'set_company_contact')).length,
-    1,
-    "the owner's action"
+  const ownerActs = await actions(fyo, 'set_company_contact');
+  t.equal(ownerActs.length, 1, "the owner's action");
+  const detail = JSON.parse(ownerActs[0].detail);
+  t.deepEqual(
+    [
+      String(detail.before.address).includes('Số 1 Đường Mẫu'),
+      String(detail.after.address).includes('Số 2 Đường Mẫu'),
+      detail.after.email,
+    ],
+    [true, true, 'ketoan@example.vn'],
+    'recorded from → to: the old address before, the new one after'
   );
   const e = await refusal(submit(a1));
   t.equal(e?.code, 'APPROVAL_STALE', `refused at posting: ${e?.message}`);
