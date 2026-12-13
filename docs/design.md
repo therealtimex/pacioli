@@ -80,7 +80,9 @@ Each takes one action (the `action` slot): a link or a button. A result the owne
 
 ## Icons
 
-Icons are Phosphor Icons 2.1.1, regular weight, the set RealTimeX uses (MIT License; the notice is in `NOTICE`). An icon always sits beside a word and is hidden from screen readers: one per menu section, plus a few for states and actions.
+Icons are Phosphor Icons 2.1.1, regular weight, the set RealTimeX uses (MIT License; the notice is in `NOTICE`). An icon always sits beside a word and is hidden from screen readers: one per menu section, Menu's three lines (`list`) and Hide menu's sidebar (`sidebar-simple`), plus a few for states and actions.
+
+- **The one set of icons without words: the theme switch.** It is three icons in a row (`monitor`, `sun`, `moon`) beside the word Theme. Each is a radio button that says its choice (Like this device, Light, Dark) as its tooltip and to screen readers.
 
 - `Icon` takes Phosphor's name (`name="house"`). The older names `spinner` (circle-notch), `agent` (robot) and `calendar` (calendar-blank) still work.
 - No icon package is installed. `ui/src/components/ui/icons/phosphor.ts` holds the path data of the icons Pacioli uses, with Phosphor's MIT notice.
@@ -235,7 +237,7 @@ Areas 1 to 6 are the order in the G3 plan; 7 and 8 come after. Reports, Lists an
 ## Dark and light
 
 - **Default:** follow the device (`prefers-color-scheme`). `theme.css` holds the light values on `:root` and the dark values under the media query.
-- **The Human's choice:** the header's theme switch (Like this device, Light, Dark) sets `data-theme` on `<html>`. It keeps the choice in `localStorage` under `pacioli.ui.theme`, with the value `light` or `dark` only (`ui/src/lib/theme.ts`). The approver token stays in `sessionStorage` only, as before.
+- **The Human's choice:** the theme switch in the account menu (three icons: Like this device, Light, Dark) sets `data-theme` on `<html>`. It keeps the choice in `localStorage` under `pacioli.ui.theme`, with the value `light` or `dark` only (`ui/src/lib/theme.ts`). The approver token stays in `sessionStorage` only, as before.
 - **RealTimeX itself:** the host tells a Local App's page nothing about its theme (checked for Spike 07: no query parameter, message, header or injected script). Its Local App views also do not set the page's colour scheme. So the panel follows the operating system unless the Human picks here (see Gaps).
 
 ## Widths
@@ -268,7 +270,7 @@ Check every page at these widths:
   - a section's pages show under it while one of them is open. The open section is bold, without the fill: only the current page looks selected;
   - **Reports and Lists** (G3 S6) open a page of their own (`/reports`, `/lists`; `SectionPage`) that lists their pages under short headings, each by its menu name with one line on what it shows, exactly the links the menu listed for this company and sign-in (`lib/nav`'s filters). Nothing shows under them in the menu, and they are the current item on their page and on each page they list (`aria-current="true"` there, `page` on their own page);
   - at the foot, the account (name and role) opens the theme, the language and Sign out;
-  - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
+  - **Hide menu** (with its sidebar icon) gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
 
   Below 1024 px, one row: Menu (with the waiting count) · Pacioli · company. Menu opens the same list as a modal panel from the left:
 

@@ -20,7 +20,8 @@ import path from 'path';
 import { parse as parseTemplate } from '@vue/compiler-dom';
 import test from 'tape';
 import { applyTheme, storedTheme, THEME_KEY } from '../src/lib/theme';
-import { mountSfc } from './sfc';
+import { allNodes, loadSfc, mountSfc, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
 
 const ui = path.resolve(__dirname, '..');
 const src = path.join(ui, 'src');
@@ -567,6 +568,153 @@ test('design: the theme choice is a preference only', (t) => {
       'lib/theme.ts',
     ],
     'localStorage only in session.ts (language), theme.ts, sidebar.ts (Hide), signinName.ts (#76: the last sign-in name) and ownerRunSeen.ts (#97: the owner line seen)'
+  );
+  t.end();
+});
+
+test('design #77 (the Human, 12-13): the theme switch is three icons, each a named radio button, and every switch in the page shows the same choice', async (t) => {
+  const applied: string[] = [];
+  const comp = loadSfc(path.join(src, 'components', 'ThemeSwitch.vue'), {
+    '../lib/theme': {
+      THEMES: ['system', 'light', 'dark'],
+      storedTheme: () => 'dark',
+      applyTheme: (c: string) => void applied.push(c),
+    },
+    '../lib/session': { t: (k: string) => `[${k}]` },
+  });
+  // The sidebar's and the panel's account menus are both in the page.
+  const a = mountSfc(comp, {});
+  const b = mountSfc(comp, {});
+  const options = (m: ReturnType<typeof mountSfc>) =>
+    ['system', 'light', 'dark'].map((c) => {
+      const label = m.byTest(`theme-${c}`) as TestNode;
+      const input = allNodes(label).find((n) => n.tag === 'input') as TestNode;
+      const icon = allNodes(label).find((n) => n.tag === 'svg') as TestNode;
+      return { c, label, input, icon };
+    });
+  const seen = (m: ReturnType<typeof mountSfc>) =>
+    options(m).map(({ c, label, input, icon }) => [
+      c,
+      label.props.title,
+      textOf(label).trim(),
+      input.props.type,
+      input.props.value,
+      Boolean(input.props.checked),
+      icon.props['data-icon'],
+      icon.props['aria-hidden'],
+    ]);
+  const group = a.byTest('theme') as TestNode;
+  t.deepEqual(
+    [
+      group.tag,
+      textOf(allNodes(group).find((n) => n.tag === 'legend') as TestNode),
+      seen(a),
+    ],
+    [
+      'fieldset',
+      '[app.theme]',
+      [
+        [
+          'system',
+          '[app.theme.system]',
+          '[app.theme.system]',
+          'radio',
+          'system',
+          false,
+          'monitor',
+          'true',
+        ],
+        [
+          'light',
+          '[app.theme.light]',
+          '[app.theme.light]',
+          'radio',
+          'light',
+          false,
+          'sun',
+          'true',
+        ],
+        [
+          'dark',
+          '[app.theme.dark]',
+          '[app.theme.dark]',
+          'radio',
+          'dark',
+          true,
+          'moon',
+          'true',
+        ],
+      ],
+    ],
+    'a group named Theme (its legend); a monitor, a sun and a moon, each a radio button whose name (read out, and its tooltip) is its choice, the icon hidden from screen readers; the stored choice (dark) is checked'
+  );
+  const names = (m: ReturnType<typeof mountSfc>) =>
+    new Set(options(m).map((o) => o.input.props.name));
+  t.ok(
+    names(a).size === 1 &&
+      names(b).size === 1 &&
+      [...names(a)][0] !== [...names(b)][0],
+    'each switch has its own radio name, so the two in the page are two groups (the arrow keys stay in one)'
+  );
+  (options(a)[1].input.props.onChange as () => void)();
+  await settle();
+  t.deepEqual(
+    [
+      applied,
+      options(a).map((o) => Boolean(o.input.props.checked)),
+      options(b).map((o) => Boolean(o.input.props.checked)),
+    ],
+    [['light'], [false, true, false], [false, true, false]],
+    'choosing the sun shows and keeps light (lib/theme applyTheme), and the other switch in the page shows light too'
+  );
+  a.unmount();
+  b.unmount();
+  t.end();
+});
+
+test('design #77 (the Human, 12-13): Menu and Hide menu each start with their icon, before the word', (t) => {
+  type Node = {
+    type: number;
+    tag?: string;
+    props?: { type: number; name: string; value?: { content: string } }[];
+    children?: Node[];
+  };
+  const firstChildOf = (file: string, dataTest: string) => {
+    let found: Node | undefined;
+    const visit = (n: Node) => {
+      if (
+        n.props?.some(
+          (p) =>
+            p.type === 6 &&
+            p.name === 'data-test' &&
+            p.value?.content === dataTest
+        )
+      )
+        found = n;
+      (n.children ?? []).forEach(visit);
+    };
+    visit(
+      parseTemplate(templateOf(file), {
+        whitespace: 'condense',
+      }) as unknown as Node
+    );
+    const first = (found?.children ?? []).find((k) => k.type !== 3);
+    return first?.type === 1
+      ? `${first.tag} ${
+          first.props?.find((p) => p.name === 'name')?.value?.content ?? ''
+        }`
+      : String(first?.type);
+  };
+  t.deepEqual(
+    [
+      firstChildOf(path.join(src, 'components', 'AppShell.vue'), 'menu-button'),
+      firstChildOf(
+        path.join(src, 'components', 'ShellNav.vue'),
+        'sidebar-hide'
+      ),
+    ],
+    ['Icon list', 'Icon sidebar-simple'],
+    "Menu shows the menu's three lines (list) and Hide menu a sidebar (sidebar-simple), each before its word (docs/design.md, Icons)"
   );
   t.end();
 });
