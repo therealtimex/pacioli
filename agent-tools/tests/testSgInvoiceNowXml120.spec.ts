@@ -385,3 +385,58 @@ test('a wrap refuses a UBL that is not the named document', (t) => {
   }
   t.end();
 });
+
+test('the wrap reads the root’s own cbc:UUID, not a BillingReference’s before or after it', (t) => {
+  const ORIGINAL = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+  const reference = el('cac:BillingReference', [
+    el('cac:InvoiceDocumentReference', [
+      el('cbc:ID', 'SINV-1001'),
+      el('cbc:UUID', ORIGINAL),
+    ]),
+  ]);
+  const own = el('cbc:UUID', UUID);
+  for (const [label, children] of [
+    ['before', [el('cbc:ID', 'SINV-1002'), reference, own]],
+    ['after', [el('cbc:ID', 'SINV-1002'), own, reference]],
+  ] as const) {
+    const note = xmlBytes(ublRoot('CreditNote', children));
+    const options = {
+      senderPeppolId: SENDER,
+      documentType: 'CreditNote' as const,
+    };
+    const wrapped = wrapInSbdh(note, {
+      ...options,
+      documentUuid: UUID,
+    }).toString('utf8');
+    t.ok(
+      wrapped.includes(
+        `<Type>DOCUMENT_UUID</Type>\n        <InstanceIdentifier>${UUID}</InstanceIdentifier>`
+      ),
+      `${label}: wrapped with the document’s own UUID`
+    );
+    try {
+      wrapInSbdh(note, { ...options, documentUuid: ORIGINAL });
+      t.fail(`${label}: wrapped under the original’s UUID`);
+    } catch (err) {
+      t.match(
+        (err as Error).message,
+        /own cbc:UUID \(3f1c2b9a-[^)]*\) is not documentUuid/,
+        `${label}: the original’s UUID is refused`
+      );
+    }
+  }
+  const none = xmlBytes(
+    ublRoot('CreditNote', [el('cbc:ID', 'SINV-1003'), reference])
+  );
+  try {
+    wrapInSbdh(none, {
+      senderPeppolId: SENDER,
+      documentType: 'CreditNote',
+      documentUuid: ORIGINAL,
+    });
+    t.fail('a UBL with only a nested UUID was wrapped');
+  } catch (err) {
+    t.match((err as Error).message, /own cbc:UUID \(none\)/, 'no own UUID');
+  }
+  t.end();
+});

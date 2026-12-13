@@ -100,9 +100,37 @@ function header(o: Required<SbdhOptions>): XmlElement {
 }
 
 /**
+ * The text of each direct child of the document's root named `child`, in
+ * the writer's output (xml.ts: no comments, processing instructions or
+ * CDATA, and text never holds a raw `<`). A nested one, such as a
+ * BillingReference's `cbc:UUID`, is not the document's own.
+ */
+function rootChildText(xml: string, child: string): string[] {
+  const tag = /<(\/?)([A-Za-z_][\w.:-]*)(?:\s[^>]*?)?(\/?)>/g;
+  const found: string[] = [];
+  let depth = 0;
+  let start = -1;
+  for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
+    const [whole, closing, name, selfClosing] = m;
+    if (closing) {
+      depth -= 1;
+      if (depth === 1 && start >= 0 && name === child) {
+        found.push(xml.slice(start, m.index));
+        start = -1;
+      }
+      continue;
+    }
+    if (selfClosing) continue;
+    if (depth === 1 && name === child) start = m.index + whole.length;
+    depth += 1;
+  }
+  return found;
+}
+
+/**
  * `ublBytes` wrapped in the SBDH for IRAS. The UBL must be this writer's
- * (xml.ts): its declaration, then its root, of `documentType`, with a
- * `cbc:UUID` equal to `documentUuid`; anything else is refused, so the
+ * (xml.ts): its declaration, then its root, of `documentType`, whose own
+ * `cbc:UUID` (a direct child of the root) equals `documentUuid`; anything else is refused, so the
  * envelope can't name another document. The UBL bytes are embedded as
  * they are, and the input isn't changed.
  */
@@ -137,10 +165,12 @@ export function wrapInSbdh(ublBytes: Uint8Array, options: SbdhOptions): Buffer {
   const text = body.toString('utf8');
   if (!text.startsWith(`<${documentType} `))
     throw new Error(`wrapInSbdh: the UBL is not a ${documentType}.`);
-  const uuid = /<cbc:UUID>([^<]*)<\/cbc:UUID>/.exec(text)?.[1];
-  if (uuid !== documentUuid)
+  const uuids = rootChildText(text, 'cbc:UUID');
+  if (uuids.length !== 1 || uuids[0] !== documentUuid)
     throw new Error(
-      `wrapInSbdh: the UBL's cbc:UUID (${uuid ?? 'none'}) is not documentUuid.`
+      `wrapInSbdh: the UBL's own cbc:UUID (${
+        uuids.join(', ') || 'none'
+      }) is not documentUuid.`
     );
 
   const open = `${XML_DECLARATION}<StandardBusinessDocument xmlns="${XML_NAMESPACES.sbdh}">\n`;
