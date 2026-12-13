@@ -102,8 +102,10 @@ export function forgetCompiled(): number {
  * own mounts' mocks. Returns how many mocks were forgotten.
  */
 export function forgetPageMocks(): number {
-  const n = pageMocks.size;
-  pageMocks.clear();
+  // The objects stay (a module loaded under them is bound to them, and a
+  // later mount refills them); only which of them answer imports resets.
+  const n = activeMocks.size;
+  activeMocks.clear();
   mountsOpen = 0;
   liveRoots.clear();
   return n;
@@ -310,6 +312,12 @@ function appRoutes(): { path: string; name?: string }[] {
  */
 const SRC = path.resolve(__dirname, '..', 'src');
 const pageMocks = new Map<string, Record<string, unknown>>();
+/**
+ * Task set1: the mocks this spec file installed (forgetPageMocks resets it
+ * before each file); only these answer imports, so an earlier file's mock
+ * doesn't reach this file's pages.
+ */
+const activeMocks = new Set<string>();
 let loadPatched = false;
 /**
  * Pages mounted and not yet unmounted: the mocks answer imports only then,
@@ -345,6 +353,7 @@ function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
     }
     for (const k of Object.keys(o)) if (k !== '__esModule') delete o[k];
     Object.assign(o, value);
+    activeMocks.add(key);
   }
   if (loadPatched) return;
   loadPatched = true;
@@ -365,7 +374,8 @@ function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
       } catch {
         file = '';
       }
-      const hit = pageMocks.get(file.replace(/\.(ts|js)$/, ''));
+      const key = file.replace(/\.(ts|js)$/, '');
+      const hit = activeMocks.has(key) ? pageMocks.get(key) : undefined;
       if (hit) return hit;
     }
     // eslint-disable-next-line prefer-rest-params
