@@ -48,6 +48,7 @@ export interface VatReturnLedgerEntry {
 }
 
 export interface VatReturnLedgerTie {
+  currency?: string;
   ties: boolean;
   outputVat: VatReturnTieSide;
   inputVat: VatReturnTieSide;
@@ -72,6 +73,17 @@ export interface VatReturn {
   fromDate: string;
   toDate: string;
   currency: string;
+  vndFrom?: {
+    asEntered: number;
+    converted: number;
+    documents: {
+      referenceType: string;
+      referenceName: string;
+      rate: string;
+      source: string | null;
+      history: { rate: string; source: string }[];
+    }[];
+  };
   indicators: VatReturnIndicator[];
   reducedRate?: {
     rate: string;
@@ -239,7 +251,7 @@ export const VAT_RETURN_REFUSALS: Record<string, string> = {
   VAT_RETURN_NOT_VIETNAM_TT133: 'vatReturn.refused.notVietnam',
   // ui r185 (core2 r175; words-r185 W7): books kept in another currency;
   // `{currency}` is the company's, from the session.
-  VAT_RETURN_NOT_VND: 'vatReturn.refused.notVnd',
+  VND_RATE_MISSING: 'vatReturn.refused.missingRates',
 };
 
 /** A refusal's words (an i18n key), or null for another error. */

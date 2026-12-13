@@ -55,6 +55,18 @@ const refusal = async (
   }
   throw new Error(`${tool}: expected a refusal`);
 };
+async function readRefusal(
+  tool: string,
+  args: Record<string, unknown>
+): Promise<AgentToolError> {
+  try {
+    await read(fyo, tool, args);
+  } catch (e) {
+    if (e instanceof AgentToolError) return e;
+    throw e;
+  }
+  throw new Error(`${tool}: expected refusal`);
+}
 async function post(documents: { schemaName: string; name: string }[]) {
   const req = await write(fyo, 'request_batch_approval', { documents });
   await decideBatch(
@@ -227,6 +239,26 @@ test('get_vnd_rates: the VND sale as entered; the USD sale and its missing rate;
     'the USD sale is named, with its currency, amount and date'
   );
   t.match(out.words, /set_vnd_rates/, 'and the way out');
+});
+
+test('VAT missing rate: return and invoice list refuse and name the USD invoice', async (t) => {
+  for (const [tool, args] of [
+    ['get_vat_return', { period: '2026-08' }],
+    [
+      'get_vat_invoice_list',
+      { kind: 'sales', fromDate: '2026-08-01', toDate: '2026-08-31' },
+    ],
+  ] as const) {
+    const err = await readRefusal(tool, args);
+    t.equal(err.code, 'VALIDATION_ERROR');
+    t.equal(err.details?.reason, 'VND_RATE_MISSING');
+    const missing = err.details?.documents as Any[];
+    t.deepEqual(
+      missing.map((d) => d.referenceName),
+      [docs.usd]
+    );
+    t.match(err.message, /set_vnd_rates/);
+  }
 });
 
 test('set_vnd_rates: the USD sale’s rate; each row at round(amount × rate), the receivable their sum', async (t) => {
@@ -458,6 +490,152 @@ test('set_vnd_rates refuses, saving nothing: a VND document, a rate of 0, a miss
     ],
     'books in VND: refused in words'
   );
+});
+
+test('VAT on USD books: the return is in VND from its documents, with a USD ledger tie', async (t) => {
+  const ret = await read(fyo, 'get_vat_return', {
+    period: '2026-08',
+    carriedForwardIn: '12345',
+  });
+  t.equal(ret.currency, 'VND');
+  t.equal(ret.ledger.currency, 'USD');
+  t.equal(ret.ledger.ties, true, 'VAT ties in the books currency');
+  const list = await read(fyo, 'get_vat_invoice_list', {
+    kind: 'sales',
+    fromDate: '2026-08-01',
+    toDate: '2026-08-31',
+  });
+  t.equal(list.currency, 'VND');
+  const usdRow = list.rows.find((r: Any) => r.invoice === docs.usd);
+  t.deepEqual(
+    [Number(usdRow.net), Number(usdRow.vat)],
+    [94222382, 9422213],
+    'USD invoice uses its latest 25440 rate, rounded to whole VND'
+  );
+  const vndRow = list.rows.find((r: Any) => r.invoice === docs.vnd);
+  t.deepEqual(
+    [Number(vndRow.net), Number(vndRow.vat)],
+    [3703701, 370370],
+    'VND invoice uses its amounts as entered'
+  );
+
+  const line = (id: string) => ret.indicators.find((i: Any) => i.id === id);
+  t.equal(
+    Number(line('28').value),
+    Number(list.total.vat),
+    'form VAT is the document VND sum'
+  );
+  t.equal(line('22').value, '12345.00', 'carry forward is stated in VND');
+  t.ok(
+    ret.vndFrom.documents.some(
+      (d: Any) => d.referenceName === docs.usd && d.history.length > 1
+    ),
+    'changed rates named with history'
+  );
+  const emptyCarry = await read(fyo, 'get_vat_return', { period: '2026-08' });
+  t.equal(emptyCarry.indicators.find((i: Any) => i.id === '22').value, '0.00');
+  t.ok(
+    emptyCarry.notFilled.some((n: Any) => n.ids.includes('22')),
+    'USD ledger is never used for VND carry forward'
+  );
+});
+
+test('VAT purchase: its VND rate feeds [23]/[24], and its posted USD VAT ties', async (t) => {
+  await write(fyo, 'create_party', {
+    name: 'Sample USD Supplier',
+    role: 'Supplier',
+  });
+  const purchase = await write(fyo, 'create_draft_purchase_invoice', {
+    party: 'Sample USD Supplier',
+    date: '2026-08-07',
+    payableAccount: acc('331'),
+    items: [
+      { item: 'Tư vấn (mẫu)', quantity: 2, rate: '100.01', tax: 'VAT-8-IN' },
+    ],
+  });
+  await post([{ schemaName: 'PurchaseInvoice', name: purchase.name }]);
+  const missing = await readRefusal('get_vat_return', { period: '2026-08' });
+  t.equal(
+    (missing.details?.documents as Any[])[0].referenceName,
+    purchase.name
+  );
+  await write(fyo, 'set_vnd_rates', {
+    rates: [
+      {
+        referenceType: 'PurchaseInvoice',
+        referenceName: purchase.name,
+        rate: '25555.5',
+        source: 'Sample bank selling rate',
+      },
+    ],
+  });
+  const ret = await read(fyo, 'get_vat_return', { period: '2026-08' });
+  const value = (id: string) =>
+    Number(ret.indicators.find((i: Any) => i.id === id).value);
+  t.equal(value('23'), 5111611, '200.02 USD at the invoice rate, whole VND');
+  t.equal(value('24'), 408888, '16.00 USD VAT at the invoice rate, whole VND');
+  t.equal(ret.ledger.inputVat.declared24, '16.00');
+  t.equal(ret.ledger.ties, true);
+});
+
+test('VAT: one refusal names all 35 sales and 17 purchases; recording them opens the return', async (t) => {
+  const refs: { referenceType: string; referenceName: string }[] = [];
+  for (const [kind, count] of [
+    ['sales', 35],
+    ['purchase', 17],
+  ] as const) {
+    for (let i = 0; i < count; i++) {
+      const sale = kind === 'sales';
+      const doc = await write(
+        fyo,
+        sale ? 'create_draft_sales_invoice' : 'create_draft_purchase_invoice',
+        {
+          party: sale ? 'Harbor Buyer (synthetic)' : 'Sample USD Supplier',
+          date: '2026-09-04',
+          ...(sale
+            ? { receivableAccount: acc('131') }
+            : { payableAccount: acc('331') }),
+          items: [
+            {
+              item: 'Tư vấn (mẫu)',
+              quantity: 1,
+              rate: sale ? '120' : '50',
+              tax: sale ? 'VAT-10-OUT' : 'VAT-8-IN',
+            },
+          ],
+        }
+      );
+      refs.push({
+        referenceType: sale ? 'SalesInvoice' : 'PurchaseInvoice',
+        referenceName: doc.name,
+      });
+    }
+  }
+  await post(
+    refs.map((d) => ({ schemaName: d.referenceType, name: d.referenceName }))
+  );
+  const error = await readRefusal('get_vat_return', { period: '2026-09' });
+  t.equal(error.details?.count, 52, 'total includes both sides');
+  const documents = error.details?.documents as Any[];
+  t.deepEqual(
+    documents.map((d) => ({
+      referenceType: d.referenceType,
+      referenceName: d.referenceName,
+    })),
+    refs,
+    'all 52 documents, sales first then purchases, without truncating the correction'
+  );
+  await write(fyo, 'set_vnd_rates', {
+    rates: documents.map((d) => ({
+      referenceType: d.referenceType,
+      referenceName: d.referenceName,
+      rate: '25000',
+      source: 'Sample bank transaction rate',
+    })),
+  });
+  const ret = await read(fyo, 'get_vat_return', { period: '2026-09' });
+  t.equal(ret.currency, 'VND');
+  t.equal(ret.ledger.ties, true, 'one correction opens the complete return');
 });
 
 test('teardown: the approver token', (t) => {

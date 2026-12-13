@@ -556,14 +556,25 @@ test('ui r141 4: the page: the view, the preview always on top, the refusal in w
       mocks: mocks(
         () =>
           new ApiError(422, 'BUSINESS_RULE_VIOLATION', 'server words', {
-            reason: 'VAT_RETURN_NOT_VND',
+            reason: 'VND_RATE_MISSING',
+            documents: [{ referenceName: 'SINV-SAMPLE' }],
+            count: 1,
           })
       ),
     });
-    t.equal(
-      notVnd.text('vat-return-refused'),
-      words(lang)['vatReturn.refused.notVnd'].replace(/\{currency\}/g, 'USD'),
-      `${lang}: kept in USD: said, with the currency`
+    t.ok(
+      notVnd
+        .text('vat-return-refused')
+        .includes(words(lang)['vatReturn.missingRates.owner']),
+      `${lang}: owner asks their agent`
+    );
+    t.ok(
+      notVnd.text('vat-return-refused').includes('SINV-SAMPLE'),
+      `${lang}: document named`
+    );
+    t.notOk(
+      notVnd.text('vat-return-refused').includes('set_vnd_rates'),
+      `${lang}: no tool name in the reader flow`
     );
     t.notOk(notVnd.one('vat-return-sheet'), `${lang}: no return`);
     notVnd.unmount();
@@ -767,14 +778,20 @@ test('ui r141 7: the words, in en, vi and pl', async (t) => {
     [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
   for (const lang of ['vi', 'pl'] as const) {
     const w = words(lang);
+    // Vietnamese uses only "other"; the complete locale-form contract is
+    // checked by testApprovalUi, rather than requiring English's "one" key.
+    const localizedKey = (key: string) =>
+      lang === 'vi' && key.endsWith('.one') ? key.slice(0, -4) + '.other' : key;
     t.deepEqual(
-      keys.filter((k) => w[k] === undefined),
+      keys.filter((k) => w[localizedKey(k)] === undefined),
       [],
       `${lang}: every word of the page`
     );
     t.deepEqual(
       keys.filter(
-        (k) => w[k] && params(w[k]).join() !== params(en()[k]).join()
+        (k) =>
+          w[localizedKey(k)] &&
+          params(w[localizedKey(k)]).join() !== params(en()[k]).join()
       ),
       [],
       `${lang}: the same placeholders`
@@ -820,6 +837,139 @@ test('ui r142 5: verifier-2’s r98 S4s: a " in a cell doubled; a period ending 
     'a period whose last day is today is not over yet'
   );
   lastDay.unmount();
+});
+
+test('v128: USD ledger stays labelled apart from the VND form and changed rates name the document', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    asOwner(lang);
+    const ret = {
+      ...VAT_RETURN_OCTOBER,
+      ledger: { ...VAT_RETURN_OCTOBER.ledger, currency: 'USD' },
+      vndFrom: {
+        asEntered: 1,
+        converted: 1,
+        documents: [
+          {
+            referenceType: 'SalesInvoice',
+            referenceName: 'SINV-SAMPLE-USD',
+            rate: '25555.5',
+            source: 'Sample bank current',
+            history: [
+              { rate: '25000', source: 'Sample bank original' },
+              { rate: '25555.5', source: 'Sample bank current' },
+            ],
+          },
+        ],
+      },
+    };
+    const page = await mountPage(SHEET, {
+      props: { ret },
+      mocks: mocks(() => ({})),
+    });
+    t.ok(
+      page.text('vat-return-vnd-from').includes('VND'),
+      `${lang}: VND basis visible`
+    );
+    t.ok(
+      page.text('vat-return-ledger-currency').includes('USD'),
+      `${lang}: ledger currency visible`
+    );
+    const changed = page.text('vat-return-rate-changed').replace(/\s/g, '');
+    t.ok(
+      changed.includes('SINV-SAMPLE-USD') &&
+        changed.includes(
+          (await import('../src/lib/format')).num('25000').replace(/\s/g, '')
+        ) &&
+        changed.includes(
+          (await import('../src/lib/format')).num('25555.5').replace(/\s/g, '')
+        ) &&
+        changed.includes('Samplebankoriginal'),
+      `${lang}: changed rate and source named`
+    );
+    t.ok(
+      flat(page.root).includes(words(lang)['vatReturn.col.postedInvoices']),
+      `${lang}: tie compares posted invoices`
+    );
+    const issue = page.one('vat-return-issues');
+    t.ok(
+      flat(issue).includes('VND'),
+      `${lang}: the uncategorised sales figure is marked VND beside the USD check`
+    );
+    t.notOk(
+      words(lang)['vatReturn.notFilled.22'].startsWith('[22]'),
+      `${lang}: the carry-forward note does not repeat its printed id`
+    );
+    const declared = allNodes(page.root).find(
+      (n) => n.props['data-row'] === 'declared'
+    );
+    const fmt = await import('../src/lib/format');
+    t.ok(
+      flat(declared).includes(
+        fmt.amt(ret.ledger.outputVat.declared28, 'USD').replace(/\s+/g, ' ')
+      ),
+      `${lang}: posted invoice VAT keeps USD cents`
+    );
+    t.equal(
+      allNodes(page.root).filter(
+        (n) =>
+          n.props['data-test'] === 'source' &&
+          flat(n).includes('carriedForwardIn')
+      ).length,
+      0,
+      'no duplicate field-name instruction'
+    );
+    page.unmount();
+  }
+  asOwner();
+});
+
+test('v128: one bounded missing-rate list, owner asks agent and viewer sees facts only', async (t) => {
+  const documents = Array.from({ length: 50 }, (_, i) => ({
+    referenceType: i < 35 ? 'SalesInvoice' : 'PurchaseInvoice',
+    referenceName: `${i < 35 ? 'SINV' : 'PINV'}-${1001 + i}`,
+  }));
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    for (const role of ['approver', 'viewer'] as const) {
+      asOwner(lang);
+      ses().session.role = role;
+      const page = await mountPage(PAGE, {
+        route: '/vat-return?period=2026-10',
+        mocks: mocks(
+          () =>
+            new ApiError(400, 'VALIDATION_ERROR', 'agent words', {
+              reason: 'VND_RATE_MISSING',
+              documents,
+              count: 52,
+            })
+        ),
+      });
+      const refusal = page.text('vat-return-refused');
+      t.ok(refusal.includes('52'), `${lang}/${role}: total count`);
+      t.ok(
+        page.text('vat-return-more-missing').includes('42'),
+        `${lang}/${role}: 42 more after ten`
+      );
+      t.equal(
+        allNodes(page.one('vat-return-missing-documents')!).filter(
+          (n: Any) => n.tag === 'li'
+        ).length,
+        10,
+        `${lang}/${role}: ten names`
+      );
+      t.equal(
+        !!page.one('vat-return-rate-action'),
+        role === 'approver',
+        `${lang}/${role}: only owner gets the way out`
+      );
+      t.notOk(
+        refusal.includes('set_vnd_rates'),
+        `${lang}/${role}: no implementation tool name`
+      );
+      t.notOk(page.one('vat-return-sheet'), 'no partial return');
+      page.unmount();
+    }
+  }
+  asOwner();
 });
 
 test('ui r141: teardown', (t) => {
