@@ -211,20 +211,36 @@ function hasUncoded(codes: (string | null)[]) {
   );
 }
 
-/** The conditions POS and STI share, in order: the first that fails. */
+/**
+ * The conditions POS and STI share, in order: the first that fails.
+ * `ifCoded` (the "if coded" pass, a document with an uncoded line; sweep 2,
+ * slice 4 verifier's S3): an amount outstanding no larger than the GST its
+ * uncoded lines carry now may be that GST left unpaid, which a coding (ZR,
+ * ES33 or OS: no GST) would clear, so it doesn't count as outstanding; a
+ * larger amount still does. The plain pass tests the amount as it is.
+ */
 function sharedFailure(
-  doc: InvoiceNowRouteInput
+  doc: InvoiceNowRouteInput,
+  ifCoded = false
 ): InvoiceNowRouteReason | null {
   if ((doc.currency ?? SGD) !== SGD) return 'FOREIGN_CURRENCY';
   if (doc.codes.includes(SRCA_S)) return 'SRCA_S';
-  if (roundHalfAwayFromZero(doc.outstandingAmount, 2) !== ZERO)
-    return 'OUTSTANDING';
+  const owed = roundHalfAwayFromZero(doc.outstandingAmount, 2);
+  const clearable =
+    ifCoded &&
+    hasUncoded(doc.codes) &&
+    owed > ZERO &&
+    owed <= roundHalfAwayFromZero(abs(doc.uncodedTax ?? ZERO), 2);
+  if (owed !== ZERO && !clearable) return 'OUTSTANDING';
   return null;
 }
 
 /** POS's conditions: null when it goes in the POS total. */
-function posFailure(doc: InvoiceNowRouteInput): InvoiceNowRouteReason | null {
-  const shared = sharedFailure(doc);
+function posFailure(
+  doc: InvoiceNowRouteInput,
+  ifCoded = false
+): InvoiceNowRouteReason | null {
+  const shared = sharedFailure(doc, ifCoded);
   if (shared) return shared;
   if (blank(doc.tillCustomer) || doc.party !== doc.tillCustomer)
     return 'NAMED_CUSTOMER';
@@ -242,7 +258,7 @@ function stiFailure(
   doc: InvoiceNowRouteInput,
   ifCoded = false
 ): InvoiceNowRouteReason | null {
-  const shared = sharedFailure(doc);
+  const shared = sharedFailure(doc, ifCoded);
   if (shared) return shared;
   const lowest =
     ifCoded && hasUncoded(doc.codes)
@@ -264,7 +280,7 @@ function totalOrDocument(
   const till = !blank(doc.tillSession);
   let posWhy: InvoiceNowRouteReason | null = null;
   if (options.pos && till) {
-    posWhy = posFailure(doc);
+    posWhy = posFailure(doc, ifCoded);
     if (!posWhy) return { route: 'pos', reason: 'POS_TOTAL' };
   }
   if (options.sti) {
@@ -348,6 +364,10 @@ export function invoiceNowRoute(
  *   uncoded lines carry: the limit is tested on the grand total less that
  *   GST (stiFailure), the lowest a coding could give, so a S$1,050.00 sale
  *   whose mis-templated line becomes ZR (S$963.30) holds back STI;
+ * - and the amount outstanding, through the same GST (sweep 2): an amount
+ *   no larger than it may be that GST unpaid, which the coding clears
+ *   (sharedFailure), so the same sale paid S$963.30, S$86.70 outstanding,
+ *   still holds back STI; S$86.71 outstanding doesn't;
  * - not covered: GST an uncoded line's template posts to an account other
  *   than GST-Output, which the F5 doesn't read either.
  */

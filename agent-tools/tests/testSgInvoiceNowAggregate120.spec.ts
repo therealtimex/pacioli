@@ -688,6 +688,83 @@ test('4b (verifier S3-1b): the STI limit under "if coded" is the grand total les
   t.end();
 });
 
+test('4b (sweep 2 C1, slice-4 verifier S3): under "if coded" an amount outstanding no larger than the uncoded lines’ GST may be cleared by a coding, so it holds back the total', (t) => {
+  // The S$1,050.00 sale outside the till, its one line on a 9% template
+  // that should be ZR: the customer paid the S$963.30 base and refused the
+  // wrong GST, so S$86.70 is outstanding. Coded ZR, it is S$963.30 and
+  // paid in full, so it would join the day's STI total.
+  const mis = notTill({
+    name: 'MO',
+    party: NAMED,
+    codes: [null],
+    baseGrandTotal: U('1050.00'),
+    uncodedTax: U('86.70'),
+    outstandingAmount: U('86.70'),
+  });
+  t.equal(r(mis, ALL), 'document/UNCODED', 'its route: UNCODED, as before');
+  t.equal(
+    invoiceNowRouteIfCoded(mis, ALL),
+    'sti',
+    'if coded: the 86.70 outstanding may be the GST a coding clears, so within STI'
+  );
+  const s1 = notTill({ name: 'T2', party: NAMED, baseGrandTotal: U('436') });
+  t.deepEqual(
+    agg([
+      cls(s1, [sr('400.00')]),
+      cls(mis, [part(null, '963.30', '86.70')]),
+    ]).aggregates.map((a) => `${a.number} ${a.status} [${a.blockedBy}]`),
+    ['STI-20270401 blocked [MO]'],
+    'the day’s STI total is held back'
+  );
+
+  const more = { ...mis, outstandingAmount: U('86.71') };
+  t.equal(
+    invoiceNowRouteIfCoded(more, ALL),
+    'document',
+    '86.71 outstanding, a cent over the uncoded GST: still outstanding once coded, per document'
+  );
+  t.deepEqual(
+    agg([
+      cls(s1, [sr('400.00')]),
+      cls(more, [part(null, '963.30', '86.70')]),
+    ]).aggregates.map((a) => `${a.number} ${a.status} [${a.blockedBy}]`),
+    ['STI-20270401 ready []'],
+    'so it holds nothing back'
+  );
+
+  const coded = notTill({
+    name: 'MC',
+    party: NAMED,
+    baseGrandTotal: U('963.30'),
+    uncodedTax: U('86.70'),
+    outstandingAmount: U('86.70'),
+  });
+  t.deepEqual(
+    [r(coded, ALL), invoiceNowRouteIfCoded(coded, ALL)],
+    ['document/OUTSTANDING', 'document'],
+    'a coded sale with the same outstanding amount: OUTSTANDING, as before, in both passes'
+  );
+
+  // A till sale to the default customer, its POS test in the same pass.
+  const till = doc({
+    name: 'MP',
+    codes: [null],
+    baseGrandTotal: U('109.00'),
+    uncodedTax: U('9.00'),
+    outstandingAmount: U('9.00'),
+  });
+  t.deepEqual(
+    [
+      r(till, POS),
+      invoiceNowRouteIfCoded(till, POS),
+      invoiceNowRouteIfCoded({ ...till, outstandingAmount: U('9.01') }, POS),
+    ],
+    ['document/UNCODED', 'pos', 'document'],
+    'POS alike: 9.00 outstanding of 9.00 uncoded GST holds back POS, 9.01 doesn’t'
+  );
+  t.end();
+});
+
 test('4b: numbers and UUIDs: deterministic, different per company', (t) => {
   t.equal(
     uuidV5('www.example.com', '6ba7b810-9dad-11d1-80b4-00c04fd430c8'),
