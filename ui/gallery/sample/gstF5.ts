@@ -732,6 +732,56 @@ export const IN_MANY: GstF5InvoiceNow = {
   documentsToList: 230,
 };
 
+/**
+ * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer" at its edges,
+ * synthetic names only. Thirteen customers (so "Show all 13 customers");
+ * Sample Retail Buyer A's credit note between its sales, not last; Sample
+ * Events Customer Pte. Ltd.'s nine documents, a row long enough to wrap,
+ * with a credit note among them; eleven customers with one sale each.
+ */
+export const IN_CUSTOMERS: GstF5InvoiceNow = (() => {
+  const sale = (n: number, d: number, party: string, isReturn = false) =>
+    inDoc(
+      'SalesInvoice',
+      `SINV-2026-${String(n).padStart(4, '0')}`,
+      day(d),
+      party,
+      [inLack('PARTY_NO_ADDRESS', { fixed: true })],
+      { isReturn }
+    );
+  const A = 'Sample Retail Buyer A';
+  const EVENTS = 'Sample Events Customer Pte. Ltd.';
+  const documents = [
+    sale(301, 1, A),
+    sale(302, 2, EVENTS),
+    sale(304, 5, A, true),
+    sale(305, 6, EVENTS),
+    sale(308, 11, A),
+    sale(309, 12, EVENTS),
+    sale(312, 19, A),
+    sale(313, 20, EVENTS),
+    sale(315, 23, EVENTS, true),
+    sale(318, 29, EVENTS),
+    sale(321, 36, EVENTS),
+    sale(324, 43, EVENTS),
+    sale(327, 50, EVENTS),
+    ...Array.from({ length: 11 }, (_, i) =>
+      sale(330 + i, 59 + i, `Sample Retail Buyer ${'CDEFGHIJKLM'[i]}`)
+    ),
+  ];
+  return {
+    ready: false,
+    counts: {
+      ...NO_COUNTS,
+      inScope: 40,
+      ready: 16,
+      withLacks: documents.length,
+    },
+    companyLacks: [],
+    ...listed(documents),
+  };
+})();
+
 /** A return in a period ending before 1 November 2025: no invoiceNow. */
 export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
   ...GST_F5_CLAIMABLE,
