@@ -1797,9 +1797,21 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
     );
     const answer = tillError(e);
     t.deepEqual(
-      [answer.status, answer.code, answer.details.coreCode, answer.message],
-      [400, 'BUSINESS_RULE_VIOLATION', 'TILL_CUSTOMER_ACCOUNTING', e?.message],
-      "the route's answer: 400, the reason kept as coreCode, the words as they are"
+      [
+        answer.status,
+        answer.code,
+        answer.details.coreCode,
+        answer.details.items,
+        answer.message,
+      ],
+      [
+        409,
+        'TILL_CUSTOMER_ACCOUNTING',
+        'TILL_CUSTOMER_ACCOUNTING',
+        [L17.phone],
+        e?.message,
+      ],
+      "the route's answer: 409 TILL_CUSTOMER_ACCOUNTING (TILL_CODES), the items and the words kept"
     );
     t.deepEqual(
       saved,
@@ -1888,6 +1900,11 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
       ],
       "the phone's price: refused with the sale's reason, detail and words"
     );
+    t.deepEqual(
+      [tillError(e).status, tillError(e).code, tillError(e).details.items],
+      [409, 'TILL_CUSTOMER_ACCOUNTING', [L17.phone]],
+      "the price route's answer: 409 TILL_CUSTOMER_ACCOUNTING, the items kept"
+    );
     const mixed = await thrown(
       price([
         [L17.cover, 1],
@@ -1938,6 +1955,11 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
       e?.message,
       L17_RETURN(`"${L17.phone}" is`, c.caSale),
       'its words: the way out is a credit note against the original invoice'
+    );
+    t.deepEqual(
+      [tillError(e).status, tillError(e).code, tillError(e).details.items],
+      [409, 'TILL_CUSTOMER_ACCOUNTING', [L17.phone]],
+      "the return route's answer: 409 TILL_CUSTOMER_ACCOUNTING, the items kept"
     );
     t.deepEqual(
       saved,
