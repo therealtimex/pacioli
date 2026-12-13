@@ -756,6 +756,19 @@ test('6b. S3-2: the later identity must be the one the owner’s action recorded
   );
   const raw = ((await fyo.db.get('SalesInvoice', changed.name)) as Row)
     .partyLegalRegistrationSnapshot as string;
+  // Another legacy invoice given that exact text directly: the owner's
+  // action lists only the document it confirmed.
+  const copied = await postedBeforeIn2a('235.00');
+  await fyo.db.update('SalesInvoice', {
+    name: copied.name,
+    partyLegalRegistrationSnapshot: raw,
+  });
+  const cp = await bind(copied.name);
+  t.equal(
+    !cp.ok && cp.code,
+    'INVOICENOW_APPROVAL_MISMATCH',
+    'a confirmed identity copied onto another invoice'
+  );
   await fyo.db.update('SalesInvoice', {
     name: changed.name,
     partyLegalRegistrationSnapshot: raw.replace('202612345A', '202600000Z'),
