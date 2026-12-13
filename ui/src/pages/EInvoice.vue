@@ -23,8 +23,10 @@ import {
   stillGoing,
   type EInvoiceOne,
 } from '../lib/einvoices';
+import { useBackLink } from '../lib/backLink';
 import Alert from '../components/ui/Alert.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import EInvoiceDetail from '../components/EInvoiceDetail.vue';
 
 const props = defineProps<{ invoice: string }>();
@@ -40,6 +42,20 @@ const view = useLoad<EInvoiceOne>(
 const one = computed(() => view.data.value ?? null);
 const on = computed(() => one.value?.einvoicing.on === true);
 usePageTitle(() => `${t('einv.title')} ${props.invoice}`);
+/** Task ga1 (G3 area 1): the Document template's header and states. */
+const back = useBackLink(() => ({
+  to: { name: 'einvoices' },
+  label: t('einv.back'),
+}));
+const state = computed(() =>
+  one.value
+    ? on.value
+      ? 'ready'
+      : 'empty'
+    : view.error.value
+    ? 'error'
+    : 'loading'
+);
 
 const retrying = ref(false);
 const retryError = ref('');
@@ -106,35 +122,36 @@ watch(
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="einvoice">
-    <nav>
-      <router-link
-        :to="{ name: 'einvoices' }"
-        class="link"
-        data-test="einvoice-back"
-        >{{ t('einv.back') }}</router-link
+  <main class="p-3 sm:p-6 space-y-4" data-test="einvoice">
+    <PageHeader :back="back">
+      <template #title
+        >{{ t('einv.heading') }}{{ ' '
+        }}<span class="id whitespace-nowrap">{{ invoice }}</span></template
       >
-    </nav>
-    <h1 class="text-2xl font-semibold break-words">
-      {{ t('einv.heading') }}
-      <span class="whitespace-nowrap">{{ invoice }}</span>
-    </h1>
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Skeleton
-      v-if="view.loading.value && !one"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-    <p v-if="one && !on" data-test="einvoices-off">{{ t('einv.off') }}</p>
-    <EInvoiceDetail
-      v-if="one && on"
-      :entry="one"
-      :can-retry="isOwnerSignIn()"
-      :owner-name="session.name"
-      :retrying="retrying"
-      :retry-error="retryError"
-      :retried-state="retriedState"
-      @retry="retry"
-    />
+    </PageHeader>
+    <!-- A read after a retry that failed: the e-invoice stays shown. -->
+    <Alert v-if="view.error.value && one" tone="error">{{
+      view.error.value
+    }}</Alert>
+    <StateBlock
+      :state="state"
+      :rows="4"
+      :error="view.error.value"
+      @retry="view.load()"
+    >
+      <template #empty
+        ><span data-test="einvoices-off">{{ t('einv.off') }}</span></template
+      >
+      <EInvoiceDetail
+        v-if="one"
+        :entry="one"
+        :can-retry="isOwnerSignIn()"
+        :owner-name="session.name"
+        :retrying="retrying"
+        :retry-error="retryError"
+        :retried-state="retriedState"
+        @retry="retry"
+      />
+    </StateBlock>
   </main>
 </template>

@@ -3243,7 +3243,7 @@ export default language({
     'quotes.orderDrafted': 'Đã lập nháp đơn hàng:',
     'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
-    'quotes.back': '← Tất cả báo giá',
+    'quotes.back': 'Tất cả báo giá',
     'quotes.heading': 'Báo giá',
     'quotes.neverPosts':
       'Báo giá không bao giờ ghi sổ: không có duyệt và không có bút toán. Hóa đơn lập từ báo giá được duyệt và ghi sổ như mọi hóa đơn.',
@@ -4711,7 +4711,7 @@ export default language({
       '{delivery} hàng trả về, {billing} đã ghi giảm',
     'orders.returned.split.purchase':
       '{delivery} hàng trả lại nhà cung cấp, {billing} đã ghi giảm',
-    'orders.back': '← Đơn hàng',
+    'orders.back': 'Tất cả đơn hàng',
     'orders.neverPosts':
       'Đơn hàng không bao giờ ghi sổ. Những gì lập từ đơn (hóa đơn, phiếu xuất, phiếu nhập) được gửi đến bạn duyệt như mọi chứng từ khác.',
     'orders.ended.closed':

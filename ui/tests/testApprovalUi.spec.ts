@@ -19545,11 +19545,11 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
       [],
       [],
       ['48', '56', '72', 'full'],
-      ['full', 'full', 'full', '72', '72', '56', '48', '48', '48'],
+      ['full', 'full', 'full', '72', '72', '72', '48', '48', '48'],
       ['setup-company', 'signin'],
       ['48', '48'],
     ],
-    'r95: every named route has its page width (full, 72, 56 or 48 rem): the P&L, the general ledger and the till full; review and decide 72, and Approvals (lead r103, until #70); a document 56; settings, month end and forms 48; sign-in and setup centred at 48 (r103)'
+    'r95: every named route has its page width (full, 72, 56 or 48 rem): the P&L, the general ledger and the till full; review and decide 72, and Approvals (lead r103, until #70); a document 72 (task ga1, the Document template); settings, month end and forms 48; sign-in and setup centred at 48 (r103)'
   );
 
   // 7. The heading after navigation: found once rendered, focused, made
@@ -20224,7 +20224,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       // S2 1: a statement of four figure columns or fewer: a 48 rem page.
       '/bs': 48,
       [`/a/${id}`]: 72,
-      [`/doc/JournalEntry/${je}`]: 56,
+      // Task ga1 (G3 area 1): the Document template, 72 rem.
+      [`/doc/JournalEntry/${je}`]: 72,
       '/settings': 48,
       '/month-end': 48,
       // #72 R1: one column is the P&L's default now; by month is asked.
@@ -20338,7 +20339,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     t.deepEqual(
       [at1920, at1440],
       [allTrue, allTrue],
-      'r95 in Chromium at 1920 (sidebar) and 1440 (hidden): a document within 56 rem, Approvals (r103) and review and decide within 72, the balance sheet (r103), settings and month end within 48, each from the content’s left edge; the P&L by month and the general ledger fill it; the balance sheet’s table within 48 rem (capped; the P&L by month not), its box as wide as it (r103); the general ledger’s table as wide as its columns; no sideways scroll'
+      'r95 in Chromium at 1920 (sidebar) and 1440 (hidden): a document within 72 rem (task ga1), Approvals (r103) and review and decide within 72, the balance sheet (r103), settings and month end within 48, each from the content’s left edge; the P&L by month and the general ledger fill it; the balance sheet’s table within 48 rem (capped; the P&L by month not), its box as wide as it (r103); the general ledger’s table as wide as its columns; no sideways scroll'
     );
 
     // ui r137 (the r95 clock failure, lead r137 item 1): what the walk met

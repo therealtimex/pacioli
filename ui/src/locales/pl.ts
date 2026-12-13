@@ -3391,7 +3391,7 @@ export default language({
     'quotes.orderedMore.many': 'i jeszcze {count}',
     'quotes.orderedMore.other': 'i jeszcze {count}',
     'quotes.truncated': 'Pokazano najnowsze: {count}.',
-    'quotes.back': '← Wszystkie oferty',
+    'quotes.back': 'Wszystkie oferty',
     'quotes.heading': 'Oferta',
     'quotes.neverPosts':
       'Oferta nigdy nie jest księgowana: nie ma zatwierdzenia ani zapisów w księdze. Faktura utworzona z oferty jest zatwierdzana i księgowana jak każda faktura.',
@@ -4952,7 +4952,7 @@ export default language({
       '{delivery} towaru zwrócono, {billing} skorygowano',
     'orders.returned.split.purchase':
       '{delivery} towaru odesłano, {billing} skorygowano',
-    'orders.back': '← Zamówienia',
+    'orders.back': 'Wszystkie zamówienia',
     'orders.neverPosts':
       'Zamówienie nigdy nie jest księgowane. To, co z niego powstaje (faktury, wydania, przyjęcia), trafia do Ciebie do zatwierdzenia jak każdy inny dokument.',
     'orders.ended.closed':

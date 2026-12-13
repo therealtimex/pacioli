@@ -3285,7 +3285,7 @@ export default language({
     'quotes.orderedMore.one': 'and {count} more',
     'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
-    'quotes.back': '← All quotes',
+    'quotes.back': 'All quotes',
     'quotes.heading': 'Quote',
     'quotes.neverPosts':
       'A quote never posts: it has no approval and no ledger entries. An invoice made from it is approved and posted like any invoice.',
@@ -4784,7 +4784,7 @@ export default language({
     'orders.returned.split.sales': '{delivery} goods back, {billing} credited',
     'orders.returned.split.purchase':
       '{delivery} goods sent back, {billing} debited',
-    'orders.back': '← Orders',
+    'orders.back': 'All orders',
     'orders.neverPosts':
       'An order never posts. What it makes (invoices, shipments, receipts) comes to you for approval like any other document.',
     'orders.ended.closed':
