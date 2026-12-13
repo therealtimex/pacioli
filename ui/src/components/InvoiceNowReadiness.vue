@@ -8,13 +8,14 @@
  *   never printed and never in the CSV (`gst-f5-no-print`), not one of
  *   the things to look at;
  * - the h2 the status line's link scrolls to and focuses (tabindex -1);
- * - the lead: Pacioli only checks the data, and can't record everything
- *   InvoiceNow needs yet;
+ * - the lead: Pacioli only checks the data (Issue 120 in1c: the clause
+ *   that it can't record everything yet went, as it records the UEN, the
+ *   Peppol ID, the UUID and unit codes now);
  * - "Your company": each company lack, and its way out (the owner: the
- *   UEN in Settings, the address through the agent, since Settings has no
- *   company address yet; a viewer reads who acts: the owner adds the UEN,
- *   the owner asks the agent for the address), then how many documents
- *   wait only on these;
+ *   UEN in Settings, the address and (in1c) the Peppol ID through the
+ *   agent, since Settings has neither; a viewer reads who acts: the owner
+ *   adds the UEN, the owner asks the agent for the rest), then how many
+ *   documents wait only on these;
  * - the documents with lacks of their own, by group (lib/gstF5:
  *   invoiceNowGroups): "Need a correction", "Check the customer" (the
  *   lane's S2-2: a sale lacking only its customer's address as posted) and
@@ -23,7 +24,11 @@
  *   document's name linked to its page, its date, its party, and each lack
  *   on its own line, worded from its code (S2-1: never the check's
  *   English); a note in a group to correct says to ask the accountant. Ten
- *   rows, then "Show all" (aria-expanded; focus stays on it). Issue 120
+ *   rows, then "Show all" (aria-expanded; focus stays on it). In1c: an
+ *   older document whose UEN only the owner can confirm (no agent tool)
+ *   gets its own muted line saying so, in "Need details added" and "Check
+ *   the customer"; when every row in "Need details added" is one, the
+ *   group's way-out line says it instead. Issue 120
  *   sweep-3a2 (Product/UX S4-3): "Check the customer" is one row per
  *   customer (the owner's check is whether it is a business or a private
  *   person): the party, then its sales linked inline by date, joined by
@@ -47,7 +52,9 @@ import {
   invoiceNowGroups,
   invoiceNowLackKey,
   invoiceNowReasonKey,
+  onlyOwnerConfirms,
   onlySupplierGst,
+  ownerConfirms,
   type GstF5InvoiceNow,
   type GstF5InvoiceNowDocument,
   type GstF5InvoiceNowGroup,
@@ -120,6 +127,9 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
       : t(`${D}.customer.${owner.value ? 'wayAlone' : 'wayAloneViewer'}`);
   // A viewer reads who acts: the owner asks the agent.
   const viewer = owner.value ? '' : 'Viewer';
+  // In1c: only the owner confirms an older document's UEN, never the agent.
+  if (onlyOwnerConfirms(groups.value.details))
+    return t(`${D}.details.wayConfirm${viewer}`);
   return onlySupplierGst(groups.value.details)
     ? t(`${D}.details.waySupplierGst${viewer}`)
     : t(`${D}.details.way${viewer}`);
@@ -128,6 +138,21 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
 /** A note in a group to correct: the accountant says how. */
 const noteLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
   d.isReturn && g !== 'details';
+
+/**
+ * Issue 120 in1c: the owner's own way out, on a row whose UEN only the
+ * owner confirms: not in a group to correct (the new invoice carries it),
+ * nor when "Need details added" already says it for every row.
+ */
+const confirmLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
+  ownerConfirms(d) &&
+  (g === 'customer' ||
+    (g === 'details' && !onlyOwnerConfirms(groups.value.details)));
+const confirmWords = computed(() =>
+  t(
+    `gstF5.invoiceNowData.details.${owner.value ? 'confirm' : 'confirmViewer'}`
+  )
+);
 
 /**
  * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer", one row per
@@ -142,6 +167,8 @@ interface CustomerRow {
   reasons: string[];
   /** Its credit notes, for the accountant's line. */
   notes: number;
+  /** In1c: a sale whose UEN only the owner confirms, for the owner's line. */
+  confirm: boolean;
 }
 const customerRows = computed<CustomerRow[]>(() => {
   const rows = new Map<string, CustomerRow>();
@@ -153,6 +180,7 @@ const customerRows = computed<CustomerRow[]>(() => {
       docs: [],
       reasons: [],
       notes: 0,
+      confirm: false,
     };
     row.docs.push(d);
     for (const l of d.lacks) {
@@ -160,6 +188,7 @@ const customerRows = computed<CustomerRow[]>(() => {
       if (!row.reasons.includes(words)) row.reasons.push(words);
     }
     if (noteLine('customer', d)) row.notes++;
+    if (confirmLine('customer', d)) row.confirm = true;
     rows.set(key, row);
   }
   return [...rows.values()];
@@ -368,6 +397,13 @@ const notChecked = computed(() => {
                 {{ w }}
               </p>
               <p
+                v-if="r.confirm"
+                class="text-text-muted"
+                data-test="invoice-now-confirm"
+              >
+                {{ confirmWords }}
+              </p>
+              <p
                 v-if="r.notes"
                 class="text-text-muted"
                 data-test="invoice-now-note"
@@ -413,6 +449,13 @@ const notChecked = computed(() => {
               data-test="invoice-now-lack"
             >
               {{ lackWords(l, d.side) }}
+            </p>
+            <p
+              v-if="confirmLine(g, d)"
+              class="text-text-muted"
+              data-test="invoice-now-confirm"
+            >
+              {{ confirmWords }}
             </p>
             <p
               v-if="noteLine(g, d)"

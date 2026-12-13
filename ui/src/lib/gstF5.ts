@@ -587,13 +587,17 @@ export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
  *   can't change (a line, the rate, no party, an address it was posted
  *   with), so a correction is the way out;
  * - `customer` (the lane's S2-2): a sale whose only such lacks are the
- *   customer's address as it was posted. A sale to a private person needs
- *   no correction for now, so it isn't sent to be replaced; a sale with
- *   any other such lack is in `correction`, since the new invoice carries
- *   everything;
+ *   customer's address as it was posted or (Issue 120 in1c) its UEN as it
+ *   was posted (PARTY_NO_LEGAL_ID). A sale to a private person needs no
+ *   correction for now, so it isn't sent to be replaced; a sale with any
+ *   other such lack is in `correction`, since the new invoice carries
+ *   everything, and so is a purchase posted without its supplier's UEN;
  * - `details`: every lack is cleared by data outside the document, which
  *   it reads as it is now (the supplier's GST registration number, a
- *   party's address not kept from posting).
+ *   party's address not kept from posting, in1c's unit codes), or by the
+ *   owner's one-time confirmation of an older document's UEN
+ *   (PARTY_LEGAL_ID_NOT_CONFIRMED, which an agent can't do).
+ * In1c's DOCUMENT_NO_UUID is in `correction`, its words saying to report it.
  */
 export type GstF5InvoiceNowGroup = 'correction' | 'customer' | 'details';
 export const INVOICENOW_GROUPS: readonly GstF5InvoiceNowGroup[] = [
@@ -610,10 +614,27 @@ export const INVOICENOW_PARTY_ADDRESS: readonly string[] = [
   'PARTY_NO_COUNTRY',
 ];
 
+/**
+ * Issue 120 in1c: an older document's UEN, which only the owner's one-time
+ * confirmation of the original invoice adds (no agent tool).
+ */
+export const INVOICENOW_OWNER_CONFIRMS = 'PARTY_LEGAL_ID_NOT_CONFIRMED';
+
 /** A lack that data outside the document clears, reaching it at once. */
 export const clearedOutside = (l: GstF5InvoiceNowLack) =>
   l.code === 'SUPPLIER_NO_GST_NUMBER' ||
+  l.code === 'LINE_NO_UNIT_CODE' ||
+  l.code === INVOICENOW_OWNER_CONFIRMS ||
   (INVOICENOW_PARTY_ADDRESS.includes(l.code) && !l.fixed);
+
+/**
+ * A sale's lack the owner checks against the customer (a business is
+ * corrected, a private person needs no correction for now): its address
+ * or (in1c) its UEN, as it was posted.
+ */
+const customerCheck = (l: GstF5InvoiceNowLack) =>
+  (INVOICENOW_PARTY_ADDRESS.includes(l.code) && l.fixed) ||
+  l.code === 'PARTY_NO_LEGAL_ID';
 
 /** A document's group; null for one that isn't a row (uncoded, or none). */
 export function invoiceNowGroup(
@@ -622,11 +643,7 @@ export function invoiceNowGroup(
   if (d.scope !== 'in' || !d.lacks.length) return null;
   const toCorrect = d.lacks.filter((l) => !clearedOutside(l));
   if (!toCorrect.length) return 'details';
-  if (
-    d.side === 'sales' &&
-    toCorrect.every((l) => INVOICENOW_PARTY_ADDRESS.includes(l.code) && l.fixed)
-  )
-    return 'customer';
+  if (d.side === 'sales' && toCorrect.every(customerCheck)) return 'customer';
   return 'correction';
 }
 
@@ -683,6 +700,19 @@ export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>
   docs.length > 0 &&
   docs.every((d) => d.lacks.every((l) => l.code === 'SUPPLIER_NO_GST_NUMBER'));
 
+/**
+ * Issue 120 in1c: "Need details added" when every lack is an older
+ * document's UEN for the owner to confirm: its way-out line is the owner's
+ * (no agent can), and its rows need no line of their own.
+ */
+export const onlyOwnerConfirms = (docs: readonly GstF5InvoiceNowDocument[]) =>
+  docs.length > 0 &&
+  docs.every((d) => d.lacks.every((l) => l.code === INVOICENOW_OWNER_CONFIRMS));
+
+/** Issue 120 in1c: a document the owner confirms the UEN of, in its row. */
+export const ownerConfirms = (d: GstF5InvoiceNowDocument) =>
+  d.lacks.some((l) => l.code === INVOICENOW_OWNER_CONFIRMS);
+
 /** Rows shown in a group before its "Show all". */
 export const INVOICENOW_ROWS_SHOWN = 10;
 
@@ -691,6 +721,7 @@ const LACK = 'gstF5.invoiceNowData.lack';
 /** The company's lacks and the party's address parts, by code: their words' key. */
 const COMPANY_LACK_KEYS: Record<string, string> = {
   COMPANY_NO_UEN: 'companyNoUen',
+  COMPANY_NO_PEPPOL_ID: 'companyNoPeppolId',
   COMPANY_NO_ADDRESS: 'companyNoAddress',
   COMPANY_NO_ADDRESS_LINE: 'companyNoStreet',
   COMPANY_NO_POSTAL_CODE: 'companyNoPostalCode',
@@ -702,12 +733,23 @@ const PARTY_LACK_KEYS: Record<string, string> = {
   PARTY_NO_ADDRESS_LINE: 'partyNoStreet',
   PARTY_NO_POSTAL_CODE: 'partyNoPostalCode',
   PARTY_NO_COUNTRY: 'partyNoCountry',
+  PARTY_NO_LEGAL_ID: 'partyNoLegalId',
+  PARTY_LEGAL_ID_NOT_CONFIRMED: 'partyLegalIdNotConfirmed',
 };
+/** Issue 120 in1c: lacks said in one tense, never "Fixed". */
+const ONE_TENSE: readonly string[] = [
+  'COMPANY_NO_UEN',
+  'COMPANY_NO_PEPPOL_ID',
+  'PARTY_NO_NAME',
+  'PARTY_NO_LEGAL_ID',
+  'PARTY_LEGAL_ID_NOT_CONFIRMED',
+];
 const LINE_LACK_KEYS: Record<string, string> = {
   LINE_NO_GST_CODE: 'lineNoGstCode',
   LINE_NOT_SG_GST_CODE: 'lineNotSgGstCode',
   LINE_NO_ITEM_NAME: 'lineNoItemName',
   LINE_NEGATIVE_ON_INVOICE: 'lineNegative',
+  LINE_NO_UNIT_CODE: 'lineNoUnitCode',
 };
 
 /**
@@ -723,20 +765,16 @@ export function invoiceNowLackKey(
   side: 'sales' | 'purchase' | null
 ): { key: string; plural: boolean } {
   const unknown = { key: `${LACK}.unknown`, plural: false };
-  const fixed = l.fixed ? 'Fixed' : '';
+  const fixed = l.fixed && !ONE_TENSE.includes(l.code) ? 'Fixed' : '';
   if (COMPANY_LACK_KEYS[l.code])
     return {
-      key: `${LACK}.${COMPANY_LACK_KEYS[l.code]}${
-        l.code === 'COMPANY_NO_UEN' ? '' : fixed
-      }`,
+      key: `${LACK}.${COMPANY_LACK_KEYS[l.code]}${fixed}`,
       plural: false,
     };
   if (PARTY_LACK_KEYS[l.code] && side) {
     const who = side === 'sales' ? 'customer' : 'supplier';
     return {
-      key: `${LACK}.${PARTY_LACK_KEYS[l.code]}.${who}${
-        l.code === 'PARTY_NO_NAME' ? '' : fixed
-      }`,
+      key: `${LACK}.${PARTY_LACK_KEYS[l.code]}.${who}${fixed}`,
       plural: false,
     };
   }
@@ -744,6 +782,8 @@ export function invoiceNowLackKey(
     return { key: `${LACK}.supplierNoGstNumber`, plural: false };
   if (l.code === 'DOCUMENT_NO_EXCHANGE_RATE')
     return { key: `${LACK}.noExchangeRate`, plural: false };
+  if (l.code === 'DOCUMENT_NO_UUID')
+    return { key: `${LACK}.noUuid`, plural: false };
   if (LINE_LACK_KEYS[l.code] && l.lines.length)
     return { key: `${LACK}.${LINE_LACK_KEYS[l.code]}`, plural: true };
   return unknown;

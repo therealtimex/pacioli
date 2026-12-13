@@ -2239,9 +2239,9 @@ export default language({
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} invoices or purchases have lines with no GST code, so whether they’re in InvoiceNow’s scope isn’t known yet.',
     'gstF5.invoiceNow.status.ready.one':
-      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
+      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
     'gstF5.invoiceNow.status.ready.other':
-      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli can’t record everything InvoiceNow needs yet, such as your customers’ UEN.',
+      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
     'gstF5.invoiceNow.status.none':
       'No posted invoices or purchases in this period are in InvoiceNow’s scope.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
@@ -2253,7 +2253,7 @@ export default language({
     'gstF5.invoiceNow.status.seeDocuments.other': 'See them',
     'gstF5.invoiceNowData.title': 'InvoiceNow data',
     'gstF5.invoiceNowData.lead':
-      'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS. It can’t record everything InvoiceNow needs yet, such as your customers’ UEN and Peppol IDs.',
+      'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
     'gstF5.invoiceNowData.company.title': 'Your company',
     'gstF5.invoiceNowData.company.addInSettings': 'Add it in Settings',
     'gstF5.invoiceNowData.company.askAgent': 'Ask your agent to add it.',
@@ -2278,13 +2278,13 @@ export default language({
     'gstF5.invoiceNowData.customer.showFirst':
       'Show the first {count} customers only',
     'gstF5.invoiceNowData.customer.way':
-      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+      'If the customer is a business, correct each one as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.customer.wayViewer':
-      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+      'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.customer.wayAlone':
-      'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+      'If the customer is a business, ask your agent to correct each one with a credit note and a new invoice, which you approve. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.customer.wayAloneViewer':
-      'If the customer is a business, the agent can correct each one with a credit note and a new invoice, which the owner approves. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
+      'If the customer is a business, the agent can correct each one with a credit note and a new invoice, which the owner approves. A sale to a private person needs no correction for now: InvoiceNow asks less of a private person.',
     'gstF5.invoiceNowData.details.title': 'Need details added ({count})',
     'gstF5.invoiceNowData.details.way':
       'Ask your agent to add the missing details. These documents pick them up at once.',
@@ -2294,6 +2294,14 @@ export default language({
       'The owner asks the agent to add them.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'The owner asks the agent to add each supplier’s GST registration number.',
+    'gstF5.invoiceNowData.details.confirm':
+      'You confirm it from the original invoice; your agent can’t.',
+    'gstF5.invoiceNowData.details.confirmViewer':
+      'The owner confirms it from the original invoice.',
+    'gstF5.invoiceNowData.details.wayConfirm':
+      'You confirm each UEN from the original invoice; your agent can’t.',
+    'gstF5.invoiceNowData.details.wayConfirmViewer':
+      'The owner confirms each UEN from the original invoice.',
     'gstF5.invoiceNowData.showAll': 'Show all {count}',
     'gstF5.invoiceNowData.showFirst': 'Show the first {count} only',
     'gstF5.invoiceNowData.notListed.one':
@@ -2322,6 +2330,8 @@ export default language({
     'gstF5.invoiceNowData.cancelled.one': '{count} cancelled',
     'gstF5.invoiceNowData.cancelled.other': '{count} cancelled',
     'gstF5.invoiceNowData.lack.companyNoUen': 'Your company has no UEN.',
+    'gstF5.invoiceNowData.lack.companyNoPeppolId':
+      'Your company has no Peppol ID.',
     'gstF5.invoiceNowData.lack.companyNoAddress':
       'Your company has no address.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
@@ -2392,6 +2402,20 @@ export default language({
       'Line {lines} has a negative price or quantity, which an invoice can’t carry.',
     'gstF5.invoiceNowData.lack.lineNegative.other':
       'Lines {lines} have a negative price or quantity, which an invoice can’t carry.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.customer':
+      'The customer had no UEN when it was posted.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.supplier':
+      'The supplier had no UEN when it was posted.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.customer':
+      'The customer’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.supplier':
+      'The supplier’s UEN isn’t recorded: it was posted before Pacioli kept it.',
+    'gstF5.invoiceNowData.lack.noUuid':
+      'It has no document UUID, which every posted invoice should have. Report this as a fault in Pacioli.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.one':
+      'Line {lines} is in a unit with no UN/ECE unit code.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
+      'Lines {lines} are in units with no UN/ECE unit code.',
     'gstF5.invoiceNowData.lack.unknown':
       'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',

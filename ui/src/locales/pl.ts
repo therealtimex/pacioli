@@ -1894,13 +1894,13 @@ export default language({
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} faktury sprzedaży lub zakupu ma wiersze bez kodu GST, więc nie wiadomo jeszcze, czy wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.ready.one':
-      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
     'gstF5.invoiceNow.status.ready.few':
-      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
     'gstF5.invoiceNow.status.ready.many':
-      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
     'gstF5.invoiceNow.status.ready.other':
-      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numeru UEN klientów.',
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
     'gstF5.invoiceNow.status.none':
       'Żadna zaksięgowana faktura sprzedaży ani zakupu z tego okresu nie wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
@@ -1918,7 +1918,7 @@ export default language({
     'gstF5.invoiceNow.status.seeDocuments.other': 'Zobacz',
     'gstF5.invoiceNowData.title': 'Dane do InvoiceNow',
     'gstF5.invoiceNowData.lead':
-      'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS. Nie zapisuje jeszcze wszystkiego, czego wymaga InvoiceNow, na przykład numerów UEN i identyfikatorów Peppol klientów.',
+      'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
     'gstF5.invoiceNowData.company.title': 'Twoja firma',
     'gstF5.invoiceNowData.company.addInSettings': 'Dodaj go w Ustawieniach',
     'gstF5.invoiceNowData.company.askAgent': 'Poproś agenta o uzupełnienie.',
@@ -1948,13 +1948,13 @@ export default language({
     'gstF5.invoiceNowData.customer.showFirst':
       'Pokaż tylko pierwszych {count} klientów',
     'gstF5.invoiceNowData.customer.way':
-      'Jeśli klient jest firmą, skoryguj każdą z nich jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
+      'Jeśli klient jest firmą, skoryguj każdą z nich jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.customer.wayViewer':
-      'Jeśli klient jest firmą, każdą z nich koryguje się jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
+      'Jeśli klient jest firmą, każdą z nich koryguje się jak wyżej. Sprzedaż osobie prywatnej na razie nie wymaga korekty: InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.customer.wayAlone':
-      'Jeśli klient jest firmą, poproś agenta o korektę każdej: fakturą korygującą i nową fakturą, które zatwierdzasz. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
+      'Jeśli klient jest firmą, poproś agenta o korektę każdej: fakturą korygującą i nową fakturą, które zatwierdzasz. Sprzedaż osobie prywatnej na razie nie wymaga korekty: InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.customer.wayAloneViewer':
-      'Jeśli klient jest firmą, agent może skorygować każdą fakturą korygującą i nową fakturą, które zatwierdza właściciel. Sprzedaż osobie prywatnej na razie nie wymaga korekty: Pacioli nie zapisuje jeszcze, że klient jest osobą prywatną, a InvoiceNow wymaga od osoby prywatnej mniej danych.',
+      'Jeśli klient jest firmą, agent może skorygować każdą fakturą korygującą i nową fakturą, które zatwierdza właściciel. Sprzedaż osobie prywatnej na razie nie wymaga korekty: InvoiceNow wymaga od osoby prywatnej mniej danych.',
     'gstF5.invoiceNowData.details.title': 'Do uzupełnienia ({count})',
     'gstF5.invoiceNowData.details.way':
       'Poproś agenta o uzupełnienie brakujących danych. Te dokumenty od razu je uwzględnią.',
@@ -1964,6 +1964,14 @@ export default language({
       'Właściciel prosi agenta o ich uzupełnienie.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
+    'gstF5.invoiceNowData.details.confirm':
+      'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
+    'gstF5.invoiceNowData.details.confirmViewer':
+      'Właściciel potwierdza go na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.details.wayConfirm':
+      'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić.',
+    'gstF5.invoiceNowData.details.wayConfirmViewer':
+      'Właściciel potwierdza każdy numer UEN na podstawie oryginalnej faktury.',
     'gstF5.invoiceNowData.showAll': 'Pokaż wszystkie ({count})',
     'gstF5.invoiceNowData.showFirst': 'Pokaż tylko pierwsze {count}',
     'gstF5.invoiceNowData.notListed.one':
@@ -2006,6 +2014,8 @@ export default language({
     'gstF5.invoiceNowData.cancelled.many': '{count} anulowanych',
     'gstF5.invoiceNowData.cancelled.other': '{count} anulowanej',
     'gstF5.invoiceNowData.lack.companyNoUen': 'Twoja firma nie ma numeru UEN.',
+    'gstF5.invoiceNowData.lack.companyNoPeppolId':
+      'Twoja firma nie ma identyfikatora Peppol.',
     'gstF5.invoiceNowData.lack.companyNoAddress': 'Twoja firma nie ma adresu.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
       'Twoja firma nie miała adresu, gdy dokument zaksięgowano.',
@@ -2091,6 +2101,24 @@ export default language({
       'Wiersze {lines} mają ujemną cenę lub ilość, czego faktura nie może zawierać.',
     'gstF5.invoiceNowData.lack.lineNegative.other':
       'Wiersze {lines} mają ujemną cenę lub ilość, czego faktura nie może zawierać.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.customer':
+      'Klient nie miał numeru UEN, gdy dokument zaksięgowano.',
+    'gstF5.invoiceNowData.lack.partyNoLegalId.supplier':
+      'Dostawca nie miał numeru UEN, gdy dokument zaksięgowano.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.customer':
+      'Brak numeru UEN klienta: dokument zaksięgowano, zanim Pacioli zaczął go zapisywać.',
+    'gstF5.invoiceNowData.lack.partyLegalIdNotConfirmed.supplier':
+      'Brak numeru UEN dostawcy: dokument zaksięgowano, zanim Pacioli zaczął go zapisywać.',
+    'gstF5.invoiceNowData.lack.noUuid':
+      'Dokument nie ma identyfikatora UUID, który powinien mieć każdy zaksięgowany dokument. Zgłoś to jako błąd Pacioli.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.one':
+      'Wiersz {lines} ma jednostkę bez kodu jednostki UN/ECE.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.few':
+      'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.many':
+      'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
+    'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
+      'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.

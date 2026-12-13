@@ -782,6 +782,75 @@ export const IN_CUSTOMERS: GstF5InvoiceNow = (() => {
   };
 })();
 
+/**
+ * Issue 120 in1c: not ready, each of in2a's stored fields lacking. The
+ * company has no Peppol ID (Your company); a sale posted without its
+ * customer's UEN (Check the customer); a purchase posted without its
+ * supplier's and a sale with no UUID (Need a correction); an older sale
+ * whose UEN only the owner confirms and a purchase whose line's unit has
+ * no code (Need details added: the owner's line on the older sale's row
+ * only); an older sale missing its customer's address as posted too
+ * (Check the customer, with the owner's line).
+ */
+export const IN_STORED: GstF5InvoiceNow = {
+  ready: false,
+  counts: {
+    ...NO_COUNTS,
+    inScope: 12,
+    ready: 0,
+    withLacks: 6,
+    waitingOnCompany: 6,
+  },
+  companyLacks: [{ code: 'COMPANY_NO_PEPPOL_ID' }],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0411',
+      '2026-02-04',
+      'Sample Design Studio Pte. Ltd.',
+      [inLack('PARTY_NO_LEGAL_ID', { fixed: true })]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0412',
+      '2026-02-06',
+      'Sample Stationery Supplier LLP',
+      [inLack('PARTY_NO_LEGAL_ID', { fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0413',
+      '2026-02-09',
+      'Sample Customer Pte. Ltd.',
+      [inLack('DOCUMENT_NO_UUID', { fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0414',
+      '2026-02-11',
+      'Sample Older Customer Pte. Ltd.',
+      [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0415',
+      '2026-02-13',
+      'Sample Walk-in Buyer',
+      [
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+        inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+      ]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0416',
+      '2026-02-16',
+      'Sample Timber Supplier Pte. Ltd.',
+      [inLack('LINE_NO_UNIT_CODE', { lines: [2] })]
+    ),
+  ]),
+};
+
 /** A return in a period ending before 1 November 2025: no invoiceNow. */
 export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
   ...GST_F5_CLAIMABLE,
