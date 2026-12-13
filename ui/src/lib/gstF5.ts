@@ -12,6 +12,7 @@
  * dates, never "Q1".
  */
 
+import type { InjectionKey } from 'vue';
 import { SG_TWO_SIDED_CODES } from './sgGst';
 
 export { isSingapore } from './sgGst';
@@ -667,6 +668,15 @@ export const gstF5Kept: {
   y: 0,
   open: { correction: false, customer: false, details: false },
 };
+
+/**
+ * The page's kept open groups, provided to its InvoiceNow section (the
+ * delta verifier's S3-A): a section with no page above it, drawn on its
+ * own, keeps its own, starting closed, never what an earlier visit left.
+ */
+export const GST_F5_KEPT_OPEN: InjectionKey<
+  Record<GstF5InvoiceNowGroup, boolean>
+> = Symbol('gstF5KeptOpen');
 
 /** "Need details added" names the details when they are all suppliers' GST numbers. */
 export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>

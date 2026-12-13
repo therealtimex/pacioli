@@ -35,13 +35,13 @@
  *   scope isn't known (to the page's own uncoded lines), those out of
  *   scope by reason, and the drafts and cancelled ones not checked.
  */
-import { computed, reactive } from 'vue';
+import { computed, inject, reactive } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { day } from '../lib/format';
 import { listNames } from '../lib/companies';
 import { pack } from '../locales';
 import {
-  gstF5Kept,
+  GST_F5_KEPT_OPEN,
   INVOICENOW_GROUPS,
   INVOICENOW_ROWS_SHOWN,
   invoiceNowGroups,
@@ -67,11 +67,21 @@ const shown = computed(() =>
   INVOICENOW_GROUPS.filter((g) => groups.value[g].length > 0)
 );
 /**
- * The groups opened past their first ten rows. Issue 120 sweep-3a2: kept
- * with the page's place (gstF5Kept), so Back from a document finds them
- * open; the page closes them on a fresh visit or another period.
+ * The groups opened past their first ten rows. Issue 120 sweep-3a2: under
+ * the page, kept with its place (gstF5Kept, which the page provides), so
+ * Back from a document finds them open; the page closes them on a fresh
+ * visit or another period. Drawn with no page above it, its own, closed.
  */
-const open = reactive<Record<GstF5InvoiceNowGroup, boolean>>(gstF5Kept.open);
+const open = inject(
+  GST_F5_KEPT_OPEN,
+  () =>
+    reactive<Record<GstF5InvoiceNowGroup, boolean>>({
+      correction: false,
+      customer: false,
+      details: false,
+    }),
+  true
+);
 const rowsOf = (g: GstF5InvoiceNowGroup) =>
   open[g] ? groups.value[g] : groups.value[g].slice(0, INVOICENOW_ROWS_SHOWN);
 

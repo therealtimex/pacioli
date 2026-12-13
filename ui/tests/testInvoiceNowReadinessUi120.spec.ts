@@ -170,7 +170,6 @@ async function sheet(
 }
 type Page = Awaited<ReturnType<typeof sheet>>;
 
-/** A group's block, its heading, way-out line and rows. */
 /** #120 sweep-3a2 (the verifier's S4-5): no later test inherits a kept place. */
 function forgetKept() {
   gstF5Kept.key = '';
@@ -178,6 +177,7 @@ function forgetKept() {
   for (const k of Object.keys(gstF5Kept.open))
     gstF5Kept.open[k as keyof typeof gstF5Kept.open] = false;
 }
+/** A group's block, its heading, way-out line and rows. */
 function group(p: Page, g: string) {
   const block = p
     .byTest('invoice-now-group')
@@ -1840,6 +1840,42 @@ test('issue 120 sweep-3a2 fix-up (the verifier’s S3-4): a period chosen on the
   } finally {
     g.window = savedWindow;
     forgetKept();
+  }
+  t.end();
+});
+
+test('issue 120 sweep-3a2 delta (the verifier’s S3-A): a section with no page above it starts closed whatever the page’s kept groups say, and its Show all leaves them alone', async (t) => {
+  // As an earlier spec file could leave them: every group kept open.
+  for (const k of Object.keys(gstF5Kept.open))
+    gstF5Kept.open[k as keyof typeof gstF5Kept.open] = true;
+  const details = (p: Page) => group(p, 'details');
+  const showAll = (p: Page) =>
+    of(details(p).block, 'invoice-now-show-all')[0] ?? null;
+  try {
+    const p = await sheet(IN_MANY);
+    try {
+      t.deepEqual(
+        [details(p).rows.length, showAll(p)?.props['aria-expanded']],
+        [10, false],
+        'kept open by the page: the section on its own starts closed'
+      );
+    } finally {
+      p.unmount();
+    }
+    const q = await sheet(IN_MANY);
+    try {
+      await (showAll(q)!.props.onClick as () => unknown)();
+      await settle();
+      t.deepEqual(
+        [details(q).rows.length, { ...gstF5Kept.open }],
+        [183, { correction: true, customer: true, details: true }],
+        'its own Show all opens its own group and leaves the page’s kept ones as they were'
+      );
+    } finally {
+      q.unmount();
+    }
+  } finally {
+    forgetKept(); // tidiness only: no test depends on it
   }
   t.end();
 });

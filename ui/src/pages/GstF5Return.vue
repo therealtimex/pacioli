@@ -26,6 +26,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  provide,
   reactive,
   ref,
   watch,
@@ -45,6 +46,7 @@ import {
   fiscalMonths,
   fiscalQuarters,
   fiscalStartOf,
+  GST_F5_KEPT_OPEN,
   gstF5Csv,
   gstF5FileName,
   gstF5Kept,
@@ -205,6 +207,7 @@ onBeforeUnmount(donePrinting);
  */
 const kept = gstF5Kept;
 const open = reactive(kept.open);
+provide(GST_F5_KEPT_OPEN, open);
 const closeGroups = () => {
   for (const g of INVOICENOW_GROUPS) open[g] = false;
 };
