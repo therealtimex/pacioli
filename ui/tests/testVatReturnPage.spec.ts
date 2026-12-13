@@ -778,14 +778,20 @@ test('ui r141 7: the words, in en, vi and pl', async (t) => {
     [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
   for (const lang of ['vi', 'pl'] as const) {
     const w = words(lang);
+    // Vietnamese uses only "other"; the complete locale-form contract is
+    // checked by testApprovalUi, rather than requiring English's "one" key.
+    const localizedKey = (key: string) =>
+      lang === 'vi' && key.endsWith('.one') ? key.slice(0, -4) + '.other' : key;
     t.deepEqual(
-      keys.filter((k) => w[k] === undefined),
+      keys.filter((k) => w[localizedKey(k)] === undefined),
       [],
       `${lang}: every word of the page`
     );
     t.deepEqual(
       keys.filter(
-        (k) => w[k] && params(w[k]).join() !== params(en()[k]).join()
+        (k) =>
+          w[localizedKey(k)] &&
+          params(w[localizedKey(k)]).join() !== params(en()[k]).join()
       ),
       [],
       `${lang}: the same placeholders`
