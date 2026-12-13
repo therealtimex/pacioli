@@ -460,3 +460,233 @@ export function gstF5Csv(r: GstF5Return, words: GstF5CsvWords): string {
 /** The CSV's file name: "GST-F5-2026-02-01-2026-04-30.csv". */
 export const gstF5FileName = (r: GstF5Return) =>
   `GST-F5-${r.period.fromDate}-${r.period.toDate}.csv`;
+
+/* ------------------------------------------------------------------ */
+/* Issue 120, InvoiceNow slice 1 (its screen): the readiness           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The status line in the InvoiceNow note: the first that applies (the
+ * lane's brief, section 2):
+ * - `companyAndDocuments`: the company lacks something and documents
+ *   lack data of their own;
+ * - `company`: only the company lacks something (its documents wait on it);
+ * - `documents`: documents lack data of their own;
+ * - `uncoded`: none of those, but documents whose scope isn't known;
+ * - `ready`: documents in scope, none lacking;
+ * - `none`: nothing in scope.
+ * The first three are "not ready", with the section at the page's end.
+ */
+export type GstF5InvoiceNowState =
+  | 'companyAndDocuments'
+  | 'company'
+  | 'documents'
+  | 'uncoded'
+  | 'ready'
+  | 'none';
+
+export interface GstF5InvoiceNowStatus {
+  state: GstF5InvoiceNowState;
+  /** Not ready: in scope with lacks of their own, or waiting on the company. */
+  n: number;
+  /** In scope. */
+  total: number;
+  /** Their scope not known (a line with no GST code). */
+  uncoded: number;
+}
+
+export function invoiceNowStatus(r: GstF5InvoiceNow): GstF5InvoiceNowStatus {
+  const c = r.counts;
+  const company = r.companyLacks.length > 0;
+  const n = c.withLacks + c.waitingOnCompany;
+  const state: GstF5InvoiceNowState =
+    company && c.withLacks > 0
+      ? 'companyAndDocuments'
+      : company
+      ? 'company'
+      : n > 0
+      ? 'documents'
+      : c.uncoded > 0
+      ? 'uncoded'
+      : c.inScope > 0
+      ? 'ready'
+      : 'none';
+  return { state, n, total: c.inScope, uncoded: c.uncoded };
+}
+
+/** The states that are "not ready": the section shows only with them. */
+export const INVOICENOW_NOT_READY: readonly GstF5InvoiceNowState[] = [
+  'companyAndDocuments',
+  'company',
+  'documents',
+];
+
+/**
+ * The status line is at most 3 lines at 390 px (Product/UX S4): the
+ * uncoded count goes in it as one more sentence only while the whole line,
+ * its link included, has at most this many characters (measured in en, vi
+ * and pl at 390 px in the gallery: Issue 120's builder report); otherwise
+ * the section says it.
+ */
+export const INVOICENOW_STATUS_MAX_CHARS = 130;
+
+/** Whether `parts`, joined by spaces, fit the status line's 3 lines. */
+export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
+  parts.join(' ').length <= INVOICENOW_STATUS_MAX_CHARS;
+
+/**
+ * The groups of documents with lacks of their own (in scope), in the
+ * section's order:
+ * - `correction`: a lack in the document itself, which a posted document
+ *   can't change (a line, the rate, no party, an address it was posted
+ *   with), so a correction is the way out;
+ * - `customer` (the lane's S2-2): a sale whose only such lacks are the
+ *   customer's address as it was posted. A sale to a private person needs
+ *   no correction for now, so it isn't sent to be replaced; a sale with
+ *   any other such lack is in `correction`, since the new invoice carries
+ *   everything;
+ * - `details`: every lack is cleared by data outside the document, which
+ *   it reads as it is now (the supplier's GST registration number, a
+ *   party's address not kept from posting).
+ */
+export type GstF5InvoiceNowGroup = 'correction' | 'customer' | 'details';
+export const INVOICENOW_GROUPS: readonly GstF5InvoiceNowGroup[] = [
+  'correction',
+  'customer',
+  'details',
+];
+
+/** The party's address lacks (the whole address, or one part of it). */
+export const INVOICENOW_PARTY_ADDRESS: readonly string[] = [
+  'PARTY_NO_ADDRESS',
+  'PARTY_NO_ADDRESS_LINE',
+  'PARTY_NO_POSTAL_CODE',
+  'PARTY_NO_COUNTRY',
+];
+
+/** A lack that data outside the document clears, reaching it at once. */
+export const clearedOutside = (l: GstF5InvoiceNowLack) =>
+  l.code === 'SUPPLIER_NO_GST_NUMBER' ||
+  (INVOICENOW_PARTY_ADDRESS.includes(l.code) && !l.fixed);
+
+/** A document's group; null for one that isn't a row (uncoded, or none). */
+export function invoiceNowGroup(
+  d: GstF5InvoiceNowDocument
+): GstF5InvoiceNowGroup | null {
+  if (d.scope !== 'in' || !d.lacks.length) return null;
+  const toCorrect = d.lacks.filter((l) => !clearedOutside(l));
+  if (!toCorrect.length) return 'details';
+  if (
+    d.side === 'sales' &&
+    toCorrect.every((l) => INVOICENOW_PARTY_ADDRESS.includes(l.code) && l.fixed)
+  )
+    return 'customer';
+  return 'correction';
+}
+
+/** The rows, by group, each by date (the view's order within a day). */
+export function invoiceNowGroups(
+  r: GstF5InvoiceNow
+): Record<GstF5InvoiceNowGroup, GstF5InvoiceNowDocument[]> {
+  const out: Record<GstF5InvoiceNowGroup, GstF5InvoiceNowDocument[]> = {
+    correction: [],
+    customer: [],
+    details: [],
+  };
+  for (const d of r.documents) {
+    const g = invoiceNowGroup(d);
+    if (g) out[g].push(d);
+  }
+  for (const g of INVOICENOW_GROUPS)
+    out[g] = out[g]
+      .map((d, i) => ({ d, i }))
+      .sort((a, b) =>
+        a.d.date === b.d.date ? a.i - b.i : a.d.date < b.d.date ? -1 : 1
+      )
+      .map((x) => x.d);
+  return out;
+}
+
+/** "Need details added" names the details when they are all suppliers' GST numbers. */
+export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>
+  docs.length > 0 &&
+  docs.every((d) => d.lacks.every((l) => l.code === 'SUPPLIER_NO_GST_NUMBER'));
+
+/** Rows shown in a group before its "Show all". */
+export const INVOICENOW_ROWS_SHOWN = 10;
+
+const LACK = 'gstF5.invoiceNowData.lack';
+
+/** The company's lacks and the party's address parts, by code: their words' key. */
+const COMPANY_LACK_KEYS: Record<string, string> = {
+  COMPANY_NO_UEN: 'companyNoUen',
+  COMPANY_NO_ADDRESS: 'companyNoAddress',
+  COMPANY_NO_ADDRESS_LINE: 'companyNoStreet',
+  COMPANY_NO_POSTAL_CODE: 'companyNoPostalCode',
+  COMPANY_NO_COUNTRY: 'companyNoCountry',
+};
+const PARTY_LACK_KEYS: Record<string, string> = {
+  PARTY_NO_NAME: 'partyNoName',
+  PARTY_NO_ADDRESS: 'partyNoAddress',
+  PARTY_NO_ADDRESS_LINE: 'partyNoStreet',
+  PARTY_NO_POSTAL_CODE: 'partyNoPostalCode',
+  PARTY_NO_COUNTRY: 'partyNoCountry',
+};
+const LINE_LACK_KEYS: Record<string, string> = {
+  LINE_NO_GST_CODE: 'lineNoGstCode',
+  LINE_NOT_SG_GST_CODE: 'lineNotSgGstCode',
+  LINE_NO_ITEM_NAME: 'lineNoItemName',
+  LINE_NEGATIVE_ON_INVOICE: 'lineNegative',
+};
+
+/**
+ * A lack's words, as an i18n key (the lane's S2-1: never the check's
+ * English): `plural` for a line lack, said with `tn` by its lines' count
+ * and `{lines}` their numbers. A fixed address (kept from posting) in the
+ * past tense, else the present; customer or supplier by the document's
+ * side. An unknown code, or a line lack naming no line, gets the generic
+ * line.
+ */
+export function invoiceNowLackKey(
+  l: GstF5InvoiceNowLack,
+  side: 'sales' | 'purchase' | null
+): { key: string; plural: boolean } {
+  const unknown = { key: `${LACK}.unknown`, plural: false };
+  const fixed = l.fixed ? 'Fixed' : '';
+  if (COMPANY_LACK_KEYS[l.code])
+    return {
+      key: `${LACK}.${COMPANY_LACK_KEYS[l.code]}${
+        l.code === 'COMPANY_NO_UEN' ? '' : fixed
+      }`,
+      plural: false,
+    };
+  if (PARTY_LACK_KEYS[l.code] && side) {
+    const who = side === 'sales' ? 'customer' : 'supplier';
+    return {
+      key: `${LACK}.${PARTY_LACK_KEYS[l.code]}.${who}${
+        l.code === 'PARTY_NO_NAME' ? '' : fixed
+      }`,
+      plural: false,
+    };
+  }
+  if (l.code === 'SUPPLIER_NO_GST_NUMBER')
+    return { key: `${LACK}.supplierNoGstNumber`, plural: false };
+  if (l.code === 'DOCUMENT_NO_EXCHANGE_RATE')
+    return { key: `${LACK}.noExchangeRate`, plural: false };
+  if (LINE_LACK_KEYS[l.code] && l.lines.length)
+    return { key: `${LACK}.${LINE_LACK_KEYS[l.code]}`, plural: true };
+  return unknown;
+}
+
+/** Why documents are out of InvoiceNow's scope, by the check's reason: their words' key. */
+const REASON_KEYS: Record<string, string> = {
+  OUT_OF_SCOPE_SUPPLY: 'outOfScopeSupply',
+  REVERSE_CHARGE: 'reverseCharge',
+  EXEMPT_PURCHASE: 'exemptPurchase',
+  OUT_OF_SCOPE_PURCHASE: 'outOfScopePurchase',
+  NON_REGISTERED_SUPPLIER: 'nonRegisteredSupplier',
+  BLOCKED_INPUT_TAX: 'blockedInputTax',
+  IMPORT_PERMIT: 'importPermit',
+};
+export const invoiceNowReasonKey = (reason: string) =>
+  `gstF5.invoiceNowData.reason.${REASON_KEYS[reason] ?? 'other'}`;

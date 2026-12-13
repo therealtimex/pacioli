@@ -1,0 +1,319 @@
+<script setup lang="ts">
+/**
+ * Issue 120, InvoiceNow slice 1 (its screen): "InvoiceNow data", the
+ * section at the end of the GST F5 page (GstF5Sheet), after "To look at",
+ * from the view's `invoiceNow` (check_invoicenow_readiness for the
+ * return's period), laid out as the lane's brief and Product/UX's sketch:
+ * - shown only when not ready (the sheet decides: invoiceNowStatus);
+ *   never printed and never in the CSV (`gst-f5-no-print`), not one of
+ *   the things to look at;
+ * - the h2 the status line's link scrolls to and focuses (tabindex -1);
+ * - the lead: Pacioli only checks the data, and can't record everything
+ *   InvoiceNow needs yet;
+ * - "Your company": each company lack, and its way out (the owner: the
+ *   UEN in Settings, the address through the agent, since Settings has no
+ *   company address yet; a viewer: the owner adds it), then how many
+ *   documents wait only on these;
+ * - the documents with lacks of their own, by group (lib/gstF5:
+ *   invoiceNowGroups): "Need a correction", "Check the customer" (the
+ *   lane's S2-2: a sale lacking only its customer's address as posted) and
+ *   "Need details added", each heading with its count, one way-out line
+ *   (the owner's or a viewer's words), then the rows by date: the
+ *   document's name linked to its page, its date, its party, and each lack
+ *   on its own line, worded from its code (S2-1: never the check's
+ *   English); a note in a group to correct says to ask the accountant. Ten
+ *   rows, then "Show all" (aria-expanded; focus stays on it);
+ * - how many more the view didn't list, then, muted: the documents whose
+ *   scope isn't known (to the page's own uncoded lines), those out of
+ *   scope by reason, and the drafts and cancelled ones not checked.
+ */
+import { computed, reactive } from 'vue';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
+import { day } from '../lib/format';
+import { listNames } from '../lib/companies';
+import { pack } from '../locales';
+import {
+  INVOICENOW_GROUPS,
+  INVOICENOW_ROWS_SHOWN,
+  invoiceNowGroups,
+  invoiceNowLackKey,
+  invoiceNowReasonKey,
+  onlySupplierGst,
+  type GstF5InvoiceNow,
+  type GstF5InvoiceNowDocument,
+  type GstF5InvoiceNowGroup,
+  type GstF5InvoiceNowLack,
+} from '../lib/gstF5';
+
+const props = defineProps<{
+  data: GstF5InvoiceNow;
+  /** The page lists the uncoded lines, for "See the lines" to go to. */
+  uncodedListed: boolean;
+}>();
+const emit = defineEmits<{ (e: 'uncoded'): void }>();
+
+const owner = computed(() => isOwnerSignIn());
+const groups = computed(() => invoiceNowGroups(props.data));
+const shown = computed(() =>
+  INVOICENOW_GROUPS.filter((g) => groups.value[g].length > 0)
+);
+/** The groups opened past their first ten rows. */
+const open = reactive<Record<GstF5InvoiceNowGroup, boolean>>({
+  correction: false,
+  customer: false,
+  details: false,
+});
+const rowsOf = (g: GstF5InvoiceNowGroup) =>
+  open[g] ? groups.value[g] : groups.value[g].slice(0, INVOICENOW_ROWS_SHOWN);
+
+/** A lack in the page's words (S2-1), never the check's. */
+function lackWords(
+  l: GstF5InvoiceNowLack,
+  side: GstF5InvoiceNowDocument['side'] | null
+): string {
+  const { key, plural } = invoiceNowLackKey(l, side);
+  if (!plural) return t(key);
+  return tn(key, l.lines.length, {
+    lines: listNames(l.lines.map(String), pack(session.lang).locale),
+  });
+}
+
+/** A company lack (the company as it stands now), in the present tense. */
+const companyLackWords = (code: string) =>
+  lackWords({ code, level: 'company', lines: [], fixed: false }, null);
+
+/** The company lack's way out, for the owner: the UEN has its link. */
+const inSettings = (code: string) => code === 'COMPANY_NO_UEN';
+
+/** A group's heading, with its count. */
+const titleOf = (g: GstF5InvoiceNowGroup) =>
+  t(`gstF5.invoiceNowData.${g}.title`, { count: groups.value[g].length });
+
+/** A group's way-out line: the owner's words, or a viewer's. */
+function wayOf(g: GstF5InvoiceNowGroup): string {
+  const D = 'gstF5.invoiceNowData';
+  if (g === 'correction')
+    return t(`${D}.correction.${owner.value ? 'way' : 'wayViewer'}`);
+  if (g === 'customer')
+    // "as above" only when the correction group is above it.
+    return groups.value.correction.length
+      ? t(`${D}.customer.way`)
+      : t(`${D}.customer.${owner.value ? 'wayAlone' : 'wayAloneViewer'}`);
+  if (!owner.value) return t(`${D}.details.ownerAdds`);
+  return onlySupplierGst(groups.value.details)
+    ? t(`${D}.details.waySupplierGst`)
+    : t(`${D}.details.way`);
+}
+
+/** A note in a group to correct: the accountant says how. */
+const noteLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
+  d.isReturn && g !== 'details';
+
+/** More documents than the view listed (it lists at most 200). */
+const notListed = computed(() =>
+  Math.max(0, props.data.documentsToList - props.data.documentsListed)
+);
+
+/** "Not in InvoiceNow's scope: 2 (reverse charge 1, exempt purchase 1)." */
+const outOfScope = computed(() => {
+  const c = props.data.counts;
+  if (!c.outOfScope) return '';
+  const byReason = c.outOfScopeByReason.length
+    ? c.outOfScopeByReason
+    : [{ reason: '', documents: c.outOfScope }];
+  return t('gstF5.invoiceNowData.outOfScope', {
+    count: c.outOfScope,
+    reasons: byReason
+      .map((r) =>
+        t('gstF5.invoiceNowData.reasonCount', {
+          reason: t(invoiceNowReasonKey(r.reason)),
+          count: r.documents,
+        })
+      )
+      .join(', '),
+  });
+});
+
+/** "Not checked: 1 draft, 1 cancelled.", each part only when there are some. */
+const notChecked = computed(() => {
+  const n = props.data.counts.notCounted;
+  const parts = [
+    ...(n.drafts ? [tn('gstF5.invoiceNowData.drafts', n.drafts)] : []),
+    ...(n.cancelled ? [tn('gstF5.invoiceNowData.cancelled', n.cancelled)] : []),
+  ];
+  return parts.length
+    ? t('gstF5.invoiceNowData.notChecked', { parts: parts.join(', ') })
+    : '';
+});
+</script>
+
+<template>
+  <section
+    class="gst-f5-no-print space-y-3"
+    aria-labelledby="gst-f5-invoice-now-data"
+    data-test="gst-f5-invoice-now-data"
+  >
+    <h2
+      id="gst-f5-invoice-now-data"
+      tabindex="-1"
+      class="text-lg font-semibold"
+    >
+      {{ t('gstF5.invoiceNowData.title') }}
+    </h2>
+    <p class="text-sm text-text-muted" data-test="invoice-now-lead">
+      {{ t('gstF5.invoiceNowData.lead') }}
+    </p>
+
+    <div
+      v-if="data.companyLacks.length"
+      class="space-y-1"
+      data-test="invoice-now-company"
+    >
+      <h3 class="font-semibold">
+        {{ t('gstF5.invoiceNowData.company.title') }}
+      </h3>
+      <ul class="list-disc space-y-1 pl-5 text-sm">
+        <li
+          v-for="l in data.companyLacks"
+          :key="l.code"
+          :data-code="l.code"
+          data-test="invoice-now-company-lack"
+        >
+          <span data-test="invoice-now-lack">{{
+            companyLackWords(l.code)
+          }}</span
+          >{{ ' '
+          }}<template v-if="owner && inSettings(l.code)"
+            ><RouterLink
+              to="/settings?focus=gst-number"
+              class="link"
+              data-test="invoice-now-settings"
+              >{{ t('gstF5.invoiceNowData.company.addInSettings') }}</RouterLink
+            ></template
+          ><span v-else-if="owner" data-test="invoice-now-way">{{
+            t('gstF5.invoiceNowData.company.askAgent')
+          }}</span
+          ><span v-else data-test="invoice-now-way">{{
+            t('gstF5.invoiceNowData.company.ownerAdds')
+          }}</span>
+        </li>
+      </ul>
+      <p
+        v-if="data.counts.waitingOnCompany"
+        class="text-sm text-text-muted"
+        data-test="invoice-now-waiting"
+      >
+        {{
+          tn(
+            'gstF5.invoiceNowData.company.waiting',
+            data.counts.waitingOnCompany
+          )
+        }}
+      </p>
+    </div>
+
+    <div
+      v-for="g in shown"
+      :key="g"
+      class="space-y-1"
+      :data-group="g"
+      data-test="invoice-now-group"
+    >
+      <h3 class="font-semibold" data-test="invoice-now-group-title">
+        {{ titleOf(g) }}
+      </h3>
+      <p class="text-sm text-text-muted" data-test="invoice-now-group-way">
+        {{ wayOf(g) }}
+      </p>
+      <ul :id="`gst-f5-invoice-now-${g}`" class="space-y-3 text-sm">
+        <li
+          v-for="d in rowsOf(g)"
+          :key="`${d.schemaName}/${d.name}`"
+          class="space-y-1"
+          data-test="invoice-now-row"
+        >
+          <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <router-link
+              :to="{
+                name: 'document',
+                params: { schemaName: d.schemaName, name: d.name },
+              }"
+              class="link wrap-anywhere font-medium"
+              data-test="invoice-now-document"
+              >{{ d.name }}</router-link
+            >
+            <span data-test="invoice-now-date">{{ day(d.date) }}</span>
+            <span
+              v-if="d.party"
+              class="wrap-anywhere"
+              data-test="invoice-now-party"
+              >{{ d.party }}</span
+            >
+          </p>
+          <p
+            v-for="(l, i) in d.lacks"
+            :key="`${l.code}/${i}`"
+            :data-code="l.code"
+            data-test="invoice-now-lack"
+          >
+            {{ lackWords(l, d.side) }}
+          </p>
+          <p
+            v-if="noteLine(g, d)"
+            class="text-text-muted"
+            data-test="invoice-now-note"
+          >
+            {{ t('gstF5.invoiceNowData.correction.note') }}
+          </p>
+        </li>
+      </ul>
+      <button
+        v-if="groups[g].length > INVOICENOW_ROWS_SHOWN"
+        type="button"
+        class="link text-sm"
+        :aria-controls="`gst-f5-invoice-now-${g}`"
+        :aria-expanded="open[g]"
+        data-test="invoice-now-show-all"
+        @click="open[g] = !open[g]"
+      >
+        {{
+          open[g]
+            ? t('gstF5.invoiceNowData.showFirst', {
+                count: INVOICENOW_ROWS_SHOWN,
+              })
+            : t('gstF5.invoiceNowData.showAll', { count: groups[g].length })
+        }}
+      </button>
+    </div>
+
+    <p v-if="notListed" class="text-sm" data-test="invoice-now-not-listed">
+      {{ tn('gstF5.invoiceNowData.notListed', notListed) }}
+    </p>
+
+    <div
+      class="space-y-1 text-sm text-text-muted"
+      data-test="invoice-now-closing"
+    >
+      <p v-if="data.counts.uncoded" data-test="invoice-now-uncoded">
+        {{ tn('gstF5.invoiceNow.status.uncoded', data.counts.uncoded)
+        }}<template v-if="uncodedListed"
+          >{{ ' '
+          }}<button
+            type="button"
+            class="link"
+            data-test="invoice-now-to-uncoded"
+            @click="emit('uncoded')"
+          >
+            {{ t('gstF5.state.seeLines') }}
+          </button></template
+        >
+      </p>
+      <p v-if="outOfScope" data-test="invoice-now-out-of-scope">
+        {{ outOfScope }}
+      </p>
+      <p v-if="notChecked" data-test="invoice-now-not-checked">
+        {{ notChecked }}
+      </p>
+    </div>
+  </section>
+</template>

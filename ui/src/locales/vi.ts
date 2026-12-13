@@ -1723,6 +1723,142 @@ export default language({
     'gstF5.issue.accountMissing': 'Hệ thống tài khoản không có tài khoản {account}, nơi Pacioli đọc ô {box}, nên ô {box} bằng 0. Nếu công ty hạch toán GST này vào tài khoản khác, hãy hỏi kế toán số liệu cho ô {box}.',
     'gstF5.csv.label': 'Nội dung',
     'gstF5.csv.inBooks': 'Số trên sổ sách',
+    // Issue 120, InvoiceNow slice 1 (its screen): the readiness on the F5 page.
+    'gstF5.invoiceNow.status.companyAndDocuments':
+      'Chưa sẵn sàng: thông tin công ty bạn và {n} trên {total} hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+    'gstF5.invoiceNow.status.company':
+      'Chưa sẵn sàng: thông tin công ty bạn còn thiếu dữ liệu InvoiceNow cần.',
+    'gstF5.invoiceNow.status.documents.other':
+      'Chưa sẵn sàng: {count} trên {total} hóa đơn bán và mua còn thiếu dữ liệu InvoiceNow cần.',
+    'gstF5.invoiceNow.status.uncoded.other':
+      '{count} hóa đơn bán hoặc mua có dòng chưa có mã GST, nên chưa biết có thuộc phạm vi InvoiceNow hay không.',
+    'gstF5.invoiceNow.status.ready.other':
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN của khách hàng.',
+    'gstF5.invoiceNow.status.none':
+      'Không có hóa đơn bán hay mua đã ghi sổ nào trong kỳ này thuộc phạm vi InvoiceNow.',
+    'gstF5.invoiceNow.status.alsoUncoded.other':
+      'Thêm {count} hóa đơn có dòng chưa có mã GST.',
+    'gstF5.invoiceNow.status.seeMissing': 'Xem còn thiếu gì',
+    'gstF5.invoiceNow.status.seeDocuments.other': 'Xem',
+    'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
+    'gstF5.invoiceNowData.lead':
+      'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS. Pacioli chưa ghi nhận được mọi thứ InvoiceNow cần, chẳng hạn UEN và mã Peppol của khách hàng.',
+    'gstF5.invoiceNowData.company.title': 'Công ty của bạn',
+    'gstF5.invoiceNowData.company.addInSettings': 'Thêm trong Cài đặt',
+    'gstF5.invoiceNowData.company.askAgent': 'Hãy nhờ agent thêm vào.',
+    'gstF5.invoiceNowData.company.ownerAdds': 'Chủ sở hữu thêm thông tin này.',
+    'gstF5.invoiceNowData.company.waiting.other':
+      '{count} hóa đơn bán và mua chỉ còn chờ những thông tin này.',
+    'gstF5.invoiceNowData.correction.title': 'Cần điều chỉnh ({count})',
+    'gstF5.invoiceNowData.correction.way':
+      'Đã ghi sổ khi còn thiếu, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayViewer':
+      'Đã ghi sổ khi còn thiếu, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.note':
+      'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
+    'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
+    'gstF5.invoiceNowData.customer.way':
+      'Nếu khách hàng là doanh nghiệp, hãy điều chỉnh từng hóa đơn như trên. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+    'gstF5.invoiceNowData.customer.wayAlone':
+      'Nếu khách hàng là doanh nghiệp, hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để bạn duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+    'gstF5.invoiceNowData.customer.wayAloneViewer':
+      'Nếu khách hàng là doanh nghiệp, agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt. Bán cho cá nhân thì hiện chưa cần điều chỉnh: Pacioli chưa ghi nhận được khách hàng là cá nhân, và InvoiceNow yêu cầu ít thông tin hơn với cá nhân.',
+    'gstF5.invoiceNowData.details.title': 'Cần bổ sung thông tin ({count})',
+    'gstF5.invoiceNowData.details.way':
+      'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ nhận ngay.',
+    'gstF5.invoiceNowData.details.waySupplierGst':
+      'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ nhận ngay.',
+    'gstF5.invoiceNowData.details.ownerAdds':
+      'Chủ sở hữu bổ sung các thông tin này.',
+    'gstF5.invoiceNowData.showAll': 'Hiện tất cả {count}',
+    'gstF5.invoiceNowData.showFirst': 'Chỉ hiện {count} mục đầu',
+    'gstF5.invoiceNowData.notListed.other':
+      'Còn {count} chứng từ chưa được liệt kê ở đây. Agent có thể liệt kê.',
+    'gstF5.invoiceNowData.outOfScope':
+      'Không thuộc phạm vi InvoiceNow: {count} ({reasons}).',
+    'gstF5.invoiceNowData.reasonCount': '{reason} {count}',
+    'gstF5.invoiceNowData.reason.outOfScopeSupply':
+      'bán hàng ngoài phạm vi GST',
+    'gstF5.invoiceNowData.reason.reverseCharge': 'người mua tự tính thuế',
+    'gstF5.invoiceNowData.reason.exemptPurchase': 'mua hàng miễn thuế',
+    'gstF5.invoiceNowData.reason.outOfScopePurchase':
+      'mua hàng ngoài phạm vi GST',
+    'gstF5.invoiceNowData.reason.nonRegisteredSupplier':
+      'nhà cung cấp chưa đăng ký GST',
+    'gstF5.invoiceNowData.reason.blockedInputTax':
+      'thuế đầu vào không được khấu trừ',
+    'gstF5.invoiceNowData.reason.importPermit': 'giấy phép nhập khẩu',
+    'gstF5.invoiceNowData.reason.other': 'lý do khác',
+    'gstF5.invoiceNowData.notChecked': 'Chưa kiểm tra: {parts}.',
+    'gstF5.invoiceNowData.drafts.other': '{count} bản nháp',
+    'gstF5.invoiceNowData.cancelled.other': '{count} đã hủy',
+    'gstF5.invoiceNowData.lack.companyNoUen': 'Công ty của bạn chưa có UEN.',
+    'gstF5.invoiceNowData.lack.companyNoAddress':
+      'Công ty của bạn chưa có địa chỉ.',
+    'gstF5.invoiceNowData.lack.companyNoAddressFixed':
+      'Công ty của bạn chưa có địa chỉ khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.companyNoStreet':
+      'Địa chỉ công ty của bạn chưa có số nhà, tên đường.',
+    'gstF5.invoiceNowData.lack.companyNoStreetFixed':
+      'Địa chỉ công ty của bạn chưa có số nhà, tên đường khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.companyNoPostalCode':
+      'Địa chỉ công ty của bạn chưa có mã bưu chính.',
+    'gstF5.invoiceNowData.lack.companyNoPostalCodeFixed':
+      'Địa chỉ công ty của bạn chưa có mã bưu chính khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.companyNoCountry':
+      'Địa chỉ công ty của bạn chưa có quốc gia.',
+    'gstF5.invoiceNowData.lack.companyNoCountryFixed':
+      'Địa chỉ công ty của bạn chưa có quốc gia khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoName.customer':
+      'Chứng từ không ghi khách hàng.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.customer':
+      'Khách hàng chưa có địa chỉ.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.customerFixed':
+      'Khách hàng chưa có địa chỉ khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.customer':
+      'Địa chỉ khách hàng chưa có số nhà, tên đường.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.customerFixed':
+      'Địa chỉ khách hàng chưa có số nhà, tên đường khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.customer':
+      'Địa chỉ khách hàng chưa có mã bưu chính.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.customerFixed':
+      'Địa chỉ khách hàng chưa có mã bưu chính khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.customer':
+      'Địa chỉ khách hàng chưa có quốc gia.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.customerFixed':
+      'Địa chỉ khách hàng chưa có quốc gia khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoName.supplier':
+      'Chứng từ không ghi nhà cung cấp.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.supplier':
+      'Nhà cung cấp chưa có địa chỉ.',
+    'gstF5.invoiceNowData.lack.partyNoAddress.supplierFixed':
+      'Nhà cung cấp chưa có địa chỉ khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.supplier':
+      'Địa chỉ nhà cung cấp chưa có số nhà, tên đường.',
+    'gstF5.invoiceNowData.lack.partyNoStreet.supplierFixed':
+      'Địa chỉ nhà cung cấp chưa có số nhà, tên đường khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.supplier':
+      'Địa chỉ nhà cung cấp chưa có mã bưu chính.',
+    'gstF5.invoiceNowData.lack.partyNoPostalCode.supplierFixed':
+      'Địa chỉ nhà cung cấp chưa có mã bưu chính khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.supplier':
+      'Địa chỉ nhà cung cấp chưa có quốc gia.',
+    'gstF5.invoiceNowData.lack.partyNoCountry.supplierFixed':
+      'Địa chỉ nhà cung cấp chưa có quốc gia khi chứng từ được ghi sổ.',
+    'gstF5.invoiceNowData.lack.supplierNoGstNumber':
+      'Nhà cung cấp chưa có số đăng ký GST.',
+    'gstF5.invoiceNowData.lack.noExchangeRate':
+      'Chứng từ bằng ngoại tệ nhưng chưa có tỷ giá, nên không tính được tổng tiền bằng SGD.',
+    'gstF5.invoiceNowData.lack.lineNoGstCode.other':
+      'Dòng {lines} chưa có mã GST.',
+    'gstF5.invoiceNowData.lack.lineNotSgGstCode.other':
+      'Dòng {lines} dùng mẫu thuế không phải mã GST của IRAS.',
+    'gstF5.invoiceNowData.lack.lineNoItemName.other':
+      'Dòng {lines} chưa có tên mặt hàng.',
+    'gstF5.invoiceNowData.lack.lineNegative.other':
+      'Dòng {lines} có đơn giá hoặc số lượng âm, mà hóa đơn không được có.',
+    'gstF5.invoiceNowData.lack.unknown':
+      'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.
     'nav.scheduleC': 'Schedule C',
     'nav.form1120': 'Mẫu 1120',

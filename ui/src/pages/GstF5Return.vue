@@ -17,6 +17,9 @@
  *
  * Without a GST registration number the sheet says so in one sentence, and
  * there is nothing to print or download.
+ *
+ * Issue 120, InvoiceNow slice 1 (its screen): the view's `invoiceNow`, the
+ * readiness for the same period, goes to the sheet with the return.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -41,6 +44,7 @@ import {
   lastEndedQuarter,
   monthLabel,
   periodKey,
+  type GstF5InvoiceNow,
   type GstF5Period,
   type GstF5Return,
 } from '../lib/gstF5';
@@ -115,15 +119,19 @@ function setYear(from: string) {
   else go(fiscalQuarters(target)[Math.max(q, 0)]);
 }
 
-type Answer = { ret: GstF5Return } | { refused: string };
+type Answer =
+  | { ret: GstF5Return; invoiceNow: GstF5InvoiceNow | null }
+  | { refused: string };
 const view = useLoad<Answer>(async () => {
   try {
-    const out = await api.view<{ gstF5Return: GstF5Return }>(
-      token(),
-      'gst-f5',
-      { fromDate: period.value.from, toDate: period.value.to }
-    );
-    return { ret: out.gstF5Return };
+    const out = await api.view<{
+      gstF5Return: GstF5Return;
+      invoiceNow?: GstF5InvoiceNow;
+    }>(token(), 'gst-f5', {
+      fromDate: period.value.from,
+      toDate: period.value.to,
+    });
+    return { ret: out.gstF5Return, invoiceNow: out.invoiceNow ?? null };
   } catch (err) {
     // The return's own refusals are said in words, not as an error.
     const refused = gstF5RefusalKey(err);
@@ -133,6 +141,11 @@ const view = useLoad<Answer>(async () => {
 });
 const ret = computed(() =>
   view.data.value && 'ret' in view.data.value ? view.data.value.ret : null
+);
+const invoiceNow = computed(() =>
+  view.data.value && 'ret' in view.data.value
+    ? view.data.value.invoiceNow
+    : null
 );
 const refused = computed(() =>
   view.data.value && 'refused' in view.data.value
@@ -256,6 +269,6 @@ watch(period, () => void view.load());
       t(refused)
     }}</Alert>
 
-    <GstF5Sheet v-if="ret" :ret="ret" />
+    <GstF5Sheet v-if="ret" :ret="ret" :invoice-now="invoiceNow" />
   </main>
 </template>
