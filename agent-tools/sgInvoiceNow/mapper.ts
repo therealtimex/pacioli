@@ -230,13 +230,17 @@ function tieToF5(
   for (const [key, value] of expect)
     if (totals[key] !== value)
       problems.push(`${key} ${money(totals[key])}, F5 sum ${money(value)}`);
-  if (problems.length)
-    throw new InvoiceNowMapError(
-      'INVOICENOW_F5_MISMATCH',
-      `${input.name}: the file doesn’t tally with the GST F5 (${problems.join(
-        '; '
-      )}). Nothing was adjusted, and no file is made: report it as a fault in Pacioli, with the document’s number.`
-    );
+  if (problems.length) throw f5Mismatch(input, problems);
+}
+
+/** INVOICENOW_F5_MISMATCH, naming each difference. */
+function f5Mismatch(input: InvoiceNowFileInput, problems: string[]) {
+  return new InvoiceNowMapError(
+    'INVOICENOW_F5_MISMATCH',
+    `${input.name}: the file doesn’t tally with the GST F5 (${problems.join(
+      '; '
+    )}). Nothing was adjusted, and no file is made: report it as a fault in Pacioli, with the document’s number.`
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -314,6 +318,15 @@ export function invoiceNowSalesFile(
     const at = input.lines
       .map((l, i) => (l.code === p.code ? i : -1))
       .filter((i) => i >= 0);
+    // The F5 part is its lines' bases summed, then rounded (sgGstF5.ts):
+    // a part that isn't is no rounding, and nothing is spread to hide it.
+    const exact = at.reduce((a, i) => a + input.lines[i].base, ZERO);
+    if (roundHalfAwayFromZero(exact, 2) !== p.base)
+      throw f5Mismatch(input, [
+        `${p.code ?? ''}: lines add up to ${money(
+          exact * sign
+        )}, F5 part ${money(p.base * sign)}`,
+      ]);
     const residue = at.reduce((a, i) => a - rounded[i], p.base);
     if (residue === ZERO || !at.length) continue;
     const largest = at.reduce((best, i) =>
