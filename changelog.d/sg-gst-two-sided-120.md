@@ -1,0 +1,3 @@
+### Added
+
+- **Singapore: customer accounting on the buyer's side (TXCA) and reverse charge (TXRC-TS)** ([#120](https://github.com/therealtimex/pacioli/issues/120), SG9b, preview). A purchase on either code owes the supplier the net and books the GST twice, as GST you pay and the same GST you claim back. A new company gets TXCA; TXRC-TS is added on request, when you say the company is under reverse charge. The GST F5 puts these purchases in Boxes 1, 5, 6 and 7 and, with TXRC-TS, fills Box 14 ("Yes" and the value, or "No"); the GST listings show each purchase on both sides. A Singapore accountant should confirm who uses reverse charge.

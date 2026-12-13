@@ -45,6 +45,10 @@
  * SRCA-S), Boxes 5 and 9 5000, Box 17 yes, the tie with SRLVG; both
  * warnings on the 8,000 sale, the threshold one on the 10,000, none on
  * the 12,000 or its credit note.
+ * SG9b: byCode lists TXCA and TXRC-TS on purchases (none here), and the
+ * tie names TXCA, which setup made, not TXRC-TS, which the company hasn't
+ * (Product/UX S4-1 A): GST-Output's codes SR, SRLVG, TXCA, GST-Input's TX,
+ * TXCA (testSgTwoSided120 posts them).
  *
  * Also: `registered` false with a blank GST number (the boxes the same);
  * `ended` against the company's today (given, through gstF5ReturnOf).
@@ -498,8 +502,10 @@ test('2026-Q2: byCode, every code on its side, the ones not reported included', 
       'OP null 1 30.00 0.00',
       'NR null 1 20.00 0.00',
       'ME 5 0 0.00 0.00',
+      'TXCA 5 0 0.00 0.00',
+      'TXRC-TS 5 0 0.00 0.00',
     ],
-    'purchases'
+    'purchases (SG9b: TXCA and TXRC-TS, none in the period)'
   );
   t.end();
 });
@@ -528,7 +534,7 @@ test('2026-Q2: the settlement is left out of Box 6 and listed; the other entry s
         account: 'GST-Output',
         box: 6,
         code: 'SR',
-        codes: ['SR', 'SRLVG'],
+        codes: ['SR', 'SRLVG', 'TXCA'],
         books: '100.84',
         fromLines: '88.50',
         difference: '12.34',
@@ -546,7 +552,7 @@ test('2026-Q2: the settlement is left out of Box 6 and listed; the other entry s
         account: 'GST-Input',
         box: 7,
         code: 'TX',
-        codes: ['TX'],
+        codes: ['TX', 'TXCA'],
         books: '54.00',
         fromLines: '54.00',
         difference: '0.00',
@@ -1113,7 +1119,7 @@ test('2027-03, SG9a: Box 1 has SRLVG and SRCA-S, Box 6 SRLVG’s GST and not SRC
   const [output, input] = r.tie;
   t.deepEqual(
     [output.code, output.codes, output.books, output.fromLines, output.difference, output.differences],
-    ['SR', ['SR', 'SRLVG'], '31.50', '31.50', '0.00', []],
+    ['SR', ['SR', 'SRLVG', 'TXCA'], '31.50', '31.50', '0.00', []],
     'the tie: GST-Output against the SR and SRLVG lines’ GST, no difference'
   );
   t.deepEqual(

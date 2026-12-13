@@ -1511,8 +1511,15 @@ export default language({
     'sgGst.desc.SRLVG': 'Hàng nhập khẩu giá trị thấp bán cho khách hàng chưa đăng ký GST (9%)',
     'sgGst.desc.SRCA-S': 'Hàng thuộc diện bên mua kê khai: bên mua hạch toán GST',
     'sgGst.desc.ME': 'Hàng nhập khẩu được tạm hoãn GST (chương trình MES hoặc chương trình được phê duyệt khác)',
+    'sgGst.desc.TXCA':
+      'Hàng mua thuộc diện bên mua kê khai: bạn hạch toán GST rồi khấu trừ lại (9%)',
+    'sgGst.desc.TXRC-TS':
+      'Dịch vụ nhập khẩu và hàng giá trị thấp theo cơ chế người mua tự tính thuế: bạn hạch toán GST rồi khấu trừ lại (9%)',
     'sgGst.refuse.otherSide.sale': '{code} là mã dành cho hàng mua vào. Trên hóa đơn bán, hãy dùng SR, ZR, ES33, ESN33, OS, SRLVG hoặc SRCA-S. Chưa lưu gì.',
-    'sgGst.refuse.otherSide.purchase': '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR hoặc ME. Chưa lưu gì.',
+    'sgGst.refuse.otherSide.purchase':
+      '{code} là mã dành cho hàng bán ra. Trên hóa đơn mua, hãy dùng TX, ZP, EP, OP, NR, ME, TXCA hoặc TXRC-TS. Chưa lưu gì.',
+    'sgGst.refuse.notRegisteredTwoSided':
+      '{code} dành cho doanh nghiệp đã đăng ký GST: bạn hạch toán GST rồi khấu trừ lại. Công ty này chưa có số đăng ký GST trong Cài đặt: hãy thêm số trước, hoặc bỏ trống mã GST của dòng này. Chưa lưu gì.',
     'sgGst.refuse.notRegistered': '{code} có tính GST, nhưng công ty này chưa có số đăng ký GST trong Cài đặt. Hãy bỏ trống mã GST của dòng này, hoặc thêm số đăng ký trong Cài đặt nếu công ty đã đăng ký GST. Chưa lưu gì.',
     'einv.symbolCheckOwner': 'Hãy kiểm tra mẫu số và ký hiệu với nhà cung cấp trước khi duyệt hóa đơn.',
     'einv.sandbox': 'Đây là tài khoản thử nghiệm của nhà cung cấp: không hóa đơn nào phát hành ở đây là hóa đơn thật.',
@@ -1716,6 +1723,8 @@ export default language({
       'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
     'gstF5.notFromBooksNote':
       'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
+    'gstF5.notFromBooksNote14':
+      'Pacioli điền ô 1 đến 9, ô 13, ô 14 và ô 17 từ sổ sách. Ô 10 đến 12, 15, 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
     'gstF5.col.box': 'Ô',
     'gstF5.col.toEnter': 'Số cần nhập',
     'gstF5.notFromBooks': 'Không lấy từ sổ sách',
@@ -1748,6 +1757,8 @@ export default language({
     'gstF5.tieTitle': 'Đối chiếu ô 6 và 7 với sổ sách',
     'gstF5.tieIntro':
       'Ô 6 và 7 là số phát sinh của các tài khoản GST trong kỳ. Mỗi ô được đối chiếu với GST trên các dòng hóa đơn có tính GST: SR hoặc SRLVG khi bán, TX khi mua.',
+    'gstF5.tieIntroTwoSided':
+      'Dòng mua {codes} có ở cả hai: GST phải nộp ở ô 6, cùng số GST được khấu trừ ở ô 7.',
     'gstF5.ties': 'Khớp sổ sách',
     'gstF5.differs': 'Chênh lệch với sổ sách',
     'gstF5.tie.account': 'Tài khoản',

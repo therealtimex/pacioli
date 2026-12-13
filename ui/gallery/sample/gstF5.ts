@@ -4,7 +4,11 @@
  * dollars, the boxes' figures as the tool gives them (whole dollars, the
  * cents dropped, for Boxes 1 to 5, 9, 13 and 17; cents for 6 to 8); the
  * names are made up (shared rule 9). Issue 120 SG9a part 2: Box 9 and Box
- * 17 (its answer) from the books, the tie's codes.
+ * 17 (its answer) from the books, the tie's codes. Issue 120 SG9b: the
+ * tie names TXCA and TXRC-TS only where the company has the template
+ * (Product/UX S4-1 A): a company set up since SG9b has TXCA (most samples),
+ * one set up before has neither (GST_F5_SG9A), one under reverse charge
+ * both, with Box 14's answer (GST_F5_SG9B).
  */
 import type { GstF5Box, GstF5Issue, GstF5Return } from '../../src/lib/gstF5';
 
@@ -39,26 +43,32 @@ export const GST_F5_BOX_LABELS: Record<number, string> = {
 /** The boxes Pacioli fills from the books. */
 export const GST_F5_FROM_BOOKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 17];
 
+type Answer = ['yes', string, string] | ['no'];
+
 /**
  * The 21 rows, the figures given for the boxes from the books; Box 9 0
- * unless given; Box 17 its answer (no unless given, with no value).
+ * unless given; Box 17 its answer (no unless given, with no value); Issue
+ * 120 SG9b: Box 14 its answer when given (a company with a TXRC-TS
+ * template), else not from the books.
  */
 function boxes(
   figures: Record<number, [toEnter: string, exact: string]>,
-  box17: ['yes', string, string] | ['no'] = ['no']
+  box17: Answer = ['no'],
+  box14?: Answer
 ): GstF5Box[] {
   return Array.from({ length: 21 }, (_, i) => {
     const box = i + 1;
     const f = figures[box] ?? (box === 9 ? ['0', '0.00'] : undefined);
-    if (box === 17)
+    const answer = box === 17 ? box17 : box === 14 ? box14 : undefined;
+    if (answer)
       return {
         box,
         label: GST_F5_BOX_LABELS[box],
-        answer: box17[0],
-        toEnter: box17[0] === 'yes' ? box17[1] : null,
-        exact: box17[0] === 'yes' ? box17[2] : null,
+        answer: answer[0],
+        toEnter: answer[0] === 'yes' ? answer[1] : null,
+        exact: answer[0] === 'yes' ? answer[2] : null,
         fromBooks: true,
-        source: 'SRLVG lines (sample)',
+        source: box === 17 ? 'SRLVG lines (sample)' : 'TXRC-TS lines (sample)',
       };
     return f
       ? {
@@ -135,7 +145,7 @@ export const GST_F5_QUARTER: GstF5Return = {
       account: 'GST-Output',
       box: 6,
       code: 'SR',
-      codes: ['SR', 'SRLVG'],
+      codes: ['SR', 'SRLVG', 'TXCA'],
       books: '1111.11',
       fromLines: '1098.77',
       difference: '12.34',
@@ -153,7 +163,7 @@ export const GST_F5_QUARTER: GstF5Return = {
       account: 'GST-Input',
       box: 7,
       code: 'TX',
-      codes: ['TX'],
+      codes: ['TX', 'TXCA'],
       books: '450.20',
       fromLines: '450.20',
       difference: '0.00',
@@ -341,6 +351,11 @@ export const GST_F5_SG9A: GstF5Return = {
     },
     ['yes', '100', '100.75']
   ),
+  // A company set up before SG9b: neither TXCA nor TXRC-TS.
+  tie: GST_F5_CLAIMABLE.tie.map((a) => ({
+    ...a,
+    codes: a.box === 6 ? ['SR', 'SRLVG'] : ['TX'],
+  })),
   issues: [
     {
       code: 'SRCA_S_CUSTOMER_NOT_REGISTERED',
@@ -360,6 +375,50 @@ export const GST_F5_SG9A: GstF5Return = {
       date: '2026-09-18',
       party: 'Sample Gadget Wholesale Pte. Ltd.',
       value: '8000.00',
+    },
+  ],
+};
+
+/**
+ * Issue 120 SG9b: a quarter with SR sales of 20,000, TX purchases of
+ * 3,000, a TXCA purchase of 10,500 (IRAS's Example 1: 945 in Box 6 and in
+ * Box 7) and a TXRC-TS purchase of 2,000 (180 each way), for a company with
+ * a TXRC-TS template: Boxes 1 and 5 take both purchases' value, Box 14 yes
+ * with the TXRC-TS value; the books tie.
+ */
+export const GST_F5_SG9B: GstF5Return = {
+  ...GST_F5_CLAIMABLE,
+  period: { fromDate: '2026-08-01', toDate: '2026-10-31', ended: true },
+  boxes: boxes(
+    {
+      1: ['32500', '32500.00'],
+      2: ['0', '0.00'],
+      3: ['0', '0.00'],
+      4: ['32500', '32500.00'],
+      5: ['15500', '15500.00'],
+      6: ['2925.00', '2925.00'],
+      7: ['1395.00', '1395.00'],
+      8: ['1530.00', '1530.00'],
+      13: ['20000', '20000.00'],
+    },
+    ['no'],
+    ['yes', '2000', '2000.00']
+  ),
+  box8Direction: 'payable',
+  tie: [
+    {
+      ...GST_F5_QUARTER.tie[0],
+      codes: ['SR', 'SRLVG', 'TXCA', 'TXRC-TS'],
+      books: '2925.00',
+      fromLines: '2925.00',
+      difference: '0.00',
+      differences: [],
+    },
+    {
+      ...GST_F5_QUARTER.tie[1],
+      codes: ['TX', 'TXCA', 'TXRC-TS'],
+      books: '1395.00',
+      fromLines: '1395.00',
     },
   ],
 };

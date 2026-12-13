@@ -35,8 +35,19 @@
  * them, and the agent adds each with create_tax_template. Under those three
  * names only the pack's own is made, or kept by update_tax_template: the
  * code as spelled, one row on its side's GST account at its rate, with no
- * payment account (`sg9aShapeRefusal`). SG4's ten keep verifier S2-1's rule
+ * payment account (`sgShapeRefusal`). SG4's ten keep verifier S2-1's rule
  * above: a name the company lacks is open to the owner's own.
+ *
+ * #120 SG9b: TXCA and TXRC-TS are reserved as SG9a's three are, in their
+ * own shape: two rows, GST-Input at +9% then GST-Output at -9%, no payment
+ * account (regional/sg.ts `sgGstCodeRows`). Setup makes TXCA; the agent
+ * adds TXRC-TS when the owner says the company is under reverse charge, and
+ * TXCA to a company made before SG9b. A rate below 0 is refused as before
+ * (the same words, on the row's rate) under any other name, and in any
+ * other shape under these two (`negativeRateRefusal`, then the shape
+ * check). Each answer that makes one carries a note for the agent
+ * (`sgCodeNote`): who the code is for, and that reverse charge is a preview
+ * until a Singapore accountant says who should use it (plan-120 Q-SG9c-13).
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -46,11 +57,10 @@ import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
 import {
   SG9A_CODES,
-  SG_GST_INPUT_ACCOUNT,
-  SG_GST_OUTPUT_ACCOUNT,
+  SG_TWO_SIDED_CODES,
   SgGstCode,
   isSingaporeCompany,
-  sgGstCodeRate,
+  sgGstCodeRows,
   sgGstCodeSide,
 } from 'regional/sg';
 import {
@@ -75,8 +85,14 @@ import { ChartAccount, findChartAccount } from './chart';
 const TAX = ModelNameEnum.Tax as string;
 const TAX_DETAIL = 'TaxDetail';
 
-/** At most 4 decimals, from 0 to 100. */
-const RATE_PATTERN = /^\d{1,3}(\.\d{1,4})?$/;
+/**
+ * At most 4 decimals, up to 100. #120 SG9b: a minus sign passes the
+ * pattern, and `negativeRateRefusal` refuses it, in the pattern's own
+ * words, except in a Singapore company's TXCA and TXRC-TS.
+ */
+const RATE_PATTERN = /^-?\d{1,3}(\.\d{1,4})?$/;
+const RATE_HINT =
+  'must be a percentage from 0 to 100 as a decimal string with at most 4 decimals, such as "18" or "2.5"';
 
 /** Account types a tax row must not post to: party, cash and stock accounts. */
 const NOT_FOR_TAX = new Set([
@@ -334,9 +350,9 @@ const rowInput = s.object({
   rate: s.string({
     max: 8,
     pattern: RATE_PATTERN,
-    patternHint:
-      'must be a percentage from 0 to 100 as a decimal string with at most 4 decimals, such as "18" or "2.5"',
-    description: 'The rate in percent, as a decimal string: "18", "2.5", "0".',
+    patternHint: RATE_HINT,
+    description:
+      'The rate in percent, as a decimal string from 0 to 100: "18", "2.5", "0". Below 0 only in a Singapore company\'s TXCA and TXRC-TS, whose second row is GST-Output at "-9".',
   }),
   paymentAccount: s.optional(
     s.nullable(
@@ -497,23 +513,32 @@ function rowChange(fyo: Fyo, a: TaxRowOut[], b: RowResolved[]) {
  * setup makes it. Only these are kept. A company made before SG4, or on the
  * standard chart, has none: there the names are open, and an owner's own SR
  * on another account or rate may be changed like any template.
+ * #120 SG9b: a two-sided code's (TXCA, TXRC-TS) is its two rows in order,
+ * GST-Input at +9% then GST-Output at -9% (`sgGstCodeRows`).
  */
 function sgPackTemplate(
   fyo: Fyo,
   name: string,
   details: TaxRowOut[]
 ): boolean {
-  const side = sgGstCodeSide(name);
-  if (!side || !isSingaporeCompany(fyo) || details.length !== 1) return false;
-  const [row] = details;
-  const account =
-    side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT;
+  if (!sgGstCodeSide(name) || !isSingaporeCompany(fyo)) return false;
+  const rows = sgGstCodeRows(name as SgGstCode);
   return (
-    row.account === account &&
-    row.rate === sgGstCodeRate(name as SgGstCode) &&
-    !row.paymentAccount
+    details.length === rows.length &&
+    rows.every(
+      (r, i) =>
+        details[i].account === r.account &&
+        details[i].rate === r.rate &&
+        !details[i].paymentAccount
+    )
   );
 }
+
+/** "GST-Input at 9% and GST-Output at -9%": the pack's rows, in words. */
+const rowsInWords = (code: SgGstCode) =>
+  sgGstCodeRows(code)
+    .map((r) => `${r.account} at ${r.rate}%`)
+    .join(' and ');
 
 /** The code's template, where the company has the pack's own. */
 async function sgPackTemplateNamed(fyo: Fyo, name: string) {
@@ -525,6 +550,12 @@ async function sgPackTemplateNamed(fyo: Fyo, name: string) {
 }
 
 /**
+ * #120 SG9a and SG9b: the names whose shape is kept when the agent makes
+ * them: SG9a's three and SG9b's two-sided TXCA and TXRC-TS.
+ */
+const SHAPE_KEPT: readonly SgGstCode[] = [...SG9A_CODES, ...SG_TWO_SIDED_CODES];
+
+/**
  * #120 SG9a (brief point 3): in a Singapore company, a template named
  * SRLVG, SRCA-S or ME is made, or changed, only as the pack makes it: the
  * code as spelled, one row on its side's GST account at its rate, no
@@ -533,9 +564,12 @@ async function sgPackTemplateNamed(fyo: Fyo, name: string) {
  * ("srlvg") too, as SG4's reserved names are compared. A template stored
  * in another case before SG9a isn't read as the code, and is changed like
  * any other. Null when the rows are the pack's, or the name isn't one of
- * the three.
+ * them.
+ * #120 SG9b: TXCA and TXRC-TS the same way, in their two rows, GST-Input
+ * at +9% then GST-Output at -9%: one row, other accounts, another rate or
+ * a third row is refused.
  */
-function sg9aShapeRefusal(
+function sgShapeRefusal(
   fyo: Fyo,
   name: string,
   rows: RowResolved[],
@@ -545,7 +579,7 @@ function sg9aShapeRefusal(
   const code = (
     done === 'saved' ? name.trim().toUpperCase() : name
   ) as SgGstCode;
-  if (!isSingaporeCompany(fyo) || !SG9A_CODES.includes(code)) return null;
+  if (!isSingaporeCompany(fyo) || !SHAPE_KEPT.includes(code)) return null;
   const asStored: TaxRowOut[] = rows.map((r) => ({
     account: r.account,
     accountNumber: null,
@@ -553,18 +587,55 @@ function sg9aShapeRefusal(
     rate: r.rate,
   }));
   if (name === code && sgPackTemplate(fyo, code, asStored)) return null;
-  const account =
-    sgGstCodeSide(code) === 'sales'
-      ? SG_GST_OUTPUT_ACCOUNT
-      : SG_GST_INPUT_ACCOUNT;
+  const [row] = sgGstCodeRows(code);
+  const twoSided = SG_TWO_SIDED_CODES.includes(code);
   return fieldError(
     field,
-    `${code} is one of the Singapore GST codes. Pacioli reads which side, and which GST return box, a line goes to from that name, so a template called ${code} is kept as setup makes it: named ${code}, with one row on ${account} at ${sgGstCodeRate(
-      code
-    )}% and no payment account. Give it that row, or give yours another name. Nothing was ${done}.`,
+    twoSided
+      ? `${code} is one of the Singapore GST codes. Pacioli reads which side, and which GST return boxes, a line goes to from that name, so a template called ${code} is kept in the shape Pacioli makes it: named ${code}, with two rows, ${rowsInWords(
+          code
+        )}, in that order, and no payment account. Give it those rows, or give yours another name. Nothing was ${done}.`
+      : `${code} is one of the Singapore GST codes. Pacioli reads which side, and which GST return box, a line goes to from that name, so a template called ${code} is kept as setup makes it: named ${code}, with one row on ${row.account} at ${row.rate}% and no payment account. Give it that row, or give yours another name. Nothing was ${done}.`,
     'VALIDATION_ERROR',
     { taxCode: 'RESERVED_NAME' }
   );
+}
+
+/**
+ * #120 SG9b: a rate below 0 is refused as RATE_PATTERN refused it before
+ * (VALIDATION_ERROR on the row's rate, the pattern's words), except under a
+ * name that may hold the two-sided shape: TXCA or TXRC-TS in a Singapore
+ * company, where the shape check then takes only GST-Output at -9. `name`
+ * as the agent gave it, any case (create, and update before the template is
+ * found), or `exact`, as stored (update, once found: a template stored as
+ * "txca" isn't read as the code). "-0" is refused too, as before.
+ */
+function negativeRateRefusal(
+  fyo: Fyo,
+  name: string,
+  details: RowIn[],
+  exact = false
+) {
+  const i = details.findIndex((r) => r.rate.trim().startsWith('-'));
+  if (i === -1) return null;
+  const code = exact ? name : name.trim().toUpperCase();
+  if (isSingaporeCompany(fyo) && SG_TWO_SIDED_CODES.includes(code as SgGstCode))
+    return null;
+  return fieldError(`details[${i}].rate`, RATE_HINT);
+}
+
+/**
+ * #120 SG9b (brief point 1): the agent's note on a template it made under
+ * TXCA or TXRC-TS in a Singapore company: who the code is for. English, for
+ * the agent only. Undefined for any other template.
+ */
+export function sgCodeNote(fyo: Fyo, name: string): string | undefined {
+  if (!isSingaporeCompany(fyo)) return undefined;
+  if (name === 'TXRC-TS')
+    return 'TXRC-TS is reverse charge on imported services and low-value goods: each purchase on it posts the GST as output tax (IRAS\'s SRRC) and claims it back as input tax, and the supplier is owed the net. Reverse charge applies only to a business not entitled to full input tax credit, or one that elects to apply it (IRAS e-Tax Guide "GST: Reverse charge", 4.1.2 and 4.5). The GST F5\'s Box 14 is only for such a business; with this template the F5 answers it from the books, and puts the value in Boxes 1 and 5 too ("How do I prepare my GST return?", Box 14). Treat it as a preview until a Singapore accountant confirms which companies should use it, and tell the owner so.';
+  if (name === 'TXCA')
+    return "TXCA is customer accounting on the buyer's side: a GST-registered company buying prescribed goods (mobile phones, memory cards, off-the-shelf software) for more than S$10,000 before GST, on one invoice from a GST-registered supplier, accounts for the GST on the supplier's behalf (IRAS's SRCA-C) and claims it back as input tax; the supplier is owed the net (IRAS e-Tax Guide \"GST: Customer Accounting for Prescribed Goods\", 3.2.1, 7.3 and 7.4). Use it only on such purchases.";
+  return undefined;
 }
 
 /** The code as the pack spells it. */
@@ -593,10 +664,12 @@ type Who = { agentId: string; reason: string };
 async function resumed(fyo: Fyo, key: string, name: string) {
   const auditRecord = configAuditName(key, name);
   const done = await fyo.db.exists(ModelNameEnum.AuditRecord, auditRecord);
+  const note = sgCodeNote(fyo, name);
   return {
     ...(await getTaxTemplate(fyo, name)),
     changed: done,
     auditRecord: done ? auditRecord : null,
+    ...(note ? { note } : {}),
   };
 }
 
@@ -618,7 +691,7 @@ export const createTaxTemplateTool: WriteTool = {
   name: 'create_tax_template',
   kind: 'write',
   description:
-    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a Singapore GST code whose template the company has as setup makes it (RESERVED_NAME), in a Singapore company a template named SRLVG, SRCA-S or ME (any case) that is not as setup makes it (RESERVED_NAME), a rate over 100, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Singapore (#120 SG9a): a company made before SG9a lacks the GST codes SRLVG (imported low-value goods, 9%), SRCA-S (customer accounting, the supplier\'s side, no GST) and ME (imports with GST suspended, 0%); add each here as setup makes it, named by the code with one row and no payment account: SRLVG on GST-Output at 9, SRCA-S on GST-Output at 0, ME on GST-Input at 0. Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
+    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a Singapore GST code whose template the company has as setup makes it (RESERVED_NAME), in a Singapore company a template named SRLVG, SRCA-S, ME, TXCA or TXRC-TS (any case) that is not in the shape Pacioli makes it (RESERVED_NAME), a rate over 100, a rate below 0 (VALIDATION_ERROR on details[i].rate) except in a Singapore company\'s TXCA and TXRC-TS, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Singapore (#120 SG9a): a company made before SG9a lacks the GST codes SRLVG (imported low-value goods, 9%), SRCA-S (customer accounting, the supplier\'s side, no GST) and ME (imports with GST suspended, 0%); add each here as setup makes it, named by the code with one row and no payment account: SRLVG on GST-Output at 9, SRCA-S on GST-Output at 0, ME on GST-Input at 0. Singapore (#120 SG9b, preview): two codes post both output and input tax, each a template of two rows in this order, GST-Input at "9" then GST-Output at "-9", no payment account (the supplier is owed the net; the GST nets to zero): TXCA, customer accounting on the buyer\'s side (prescribed goods over S$10,000 from a GST-registered supplier), which setup makes and a company made before SG9b lacks; and TXRC-TS, reverse charge on imported services and low-value goods, which setup never makes: add it only when the owner says the company is under reverse charge (not entitled to full input tax credit, or electing it). Making either returns `note`, for the agent: who the code is for (TXRC-TS: a preview until a Singapore accountant confirms who should use it). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -632,6 +705,8 @@ export const createTaxTemplateTool: WriteTool = {
       };
     }
     const name = input.name;
+    const negative = negativeRateRefusal(fyo, name, input.details);
+    if (negative) throw negative;
     if (parseVatTemplateName(name.toUpperCase()))
       throw reservedName(name, 'name');
     const sgCode = await sgPackTemplateNamed(fyo, name);
@@ -656,7 +731,7 @@ export const createTaxTemplateTool: WriteTool = {
       );
     }
     const rows = await resolveRows(fyo, input.details);
-    const shape = sg9aShapeRefusal(fyo, name, rows, 'name', 'saved');
+    const shape = sgShapeRefusal(fyo, name, rows, 'name', 'saved');
     if (shape) throw shape;
 
     const auditRecord = await withDbTransaction(fyo, async () => {
@@ -680,11 +755,13 @@ export const createTaxTemplateTool: WriteTool = {
       await call.attach(TAX, name);
       return record;
     });
+    const note = sgCodeNote(fyo, name);
     return {
       result: {
         ...(await getTaxTemplate(fyo, name)),
         changed: true,
         auditRecord,
+        ...(note ? { note } : {}),
       },
       reference: { schemaName: TAX, name },
     };
@@ -708,7 +785,7 @@ export const updateTaxTemplateTool: WriteTool = {
   name: 'update_tax_template',
   kind: 'write',
   description:
-    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates, and a Singapore company\'s GST code templates as setup makes them, are not changed here; in a Singapore company a template named SRLVG, SRCA-S or ME takes only setup\'s row (RESERVED_NAME). The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
+    "Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates, and a Singapore company's GST code templates as setup makes them, are not changed here; in a Singapore company a template named SRLVG, SRCA-S or ME takes only setup's row, and one named TXCA or TXRC-TS only its two rows, GST-Input at 9 then GST-Output at -9 (RESERVED_NAME); a rate below 0 is refused elsewhere (VALIDATION_ERROR on details[i].rate). The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -721,6 +798,8 @@ export const updateTaxTemplateTool: WriteTool = {
         reference: call.reference,
       };
     }
+    const early = negativeRateRefusal(fyo, input.template, input.details);
+    if (early) throw early;
     const name = await findTemplate(fyo, input.template, 'template');
     const reference = { schemaName: TAX, name };
     const before = await getTaxTemplate(fyo, name);
@@ -728,14 +807,18 @@ export const updateTaxTemplateTool: WriteTool = {
       throw fieldError(
         'template',
         sgPackTemplate(fyo, name, before.details)
-          ? `${name} is one of the Singapore GST codes, kept as setup makes it: ${before.details[0].account} at ${before.details[0].rate}%. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can't be changed. To use another rate or account, make a new template with another name. Nothing was changed.`
+          ? `${name} is one of the Singapore GST codes, kept as setup makes it: ${rowsInWords(
+              name as SgGstCode
+            )}. Pacioli reads which side, and later which GST return box, a line goes to from that name, so it can't be changed. To use another rate or account, make a new template with another name. Nothing was changed.`
           : `"${name}" is a Vietnam VAT template: its rate and side are read from its name, so it is not changed; make a new template with another name`,
         'VALIDATION_ERROR',
         { taxCode: 'RESERVED_NAME' }
       );
     }
+    const negative = negativeRateRefusal(fyo, name, input.details, true);
+    if (negative) throw negative;
     const rows = await resolveRows(fyo, input.details);
-    const shape = sg9aShapeRefusal(fyo, name, rows, 'template', 'changed');
+    const shape = sgShapeRefusal(fyo, name, rows, 'template', 'changed');
     if (shape) throw shape;
     const change = rowChange(fyo, before.details, rows);
     if (change === 'same') {
