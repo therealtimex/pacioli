@@ -901,6 +901,22 @@ function sgTotals(
   return rows;
 }
 
+/**
+ * task rsn (Product/UX PRODUCTUX-1 S3-1): where a fact's lines go. One line
+ * is right-aligned like every fact. A fact that wraps (a note's reason) is a
+ * block in the facts column: each line starts at the column's left edge
+ * (`right - half`), so a sentence reads from one place; it stays under the
+ * invoice it explains.
+ */
+export function factLinePlaces(
+  parts: string[],
+  right: number,
+  half: number
+): { text: string; x: number; right: boolean }[] {
+  if (parts.length <= 1) return parts.map((text) => ({ text, x: right, right: true }));
+  return parts.map((text) => ({ text, x: right - half, right: false }));
+}
+
 function draw(
   m: PrintModel,
   pdf: PDFDocument,
@@ -986,10 +1002,10 @@ function draw(
     if (!value) continue;
     const line = label === null ? value : `${label}: ${value}`;
     // task rsn: a note's reason is the owner's text, maybe long or on
-    // several lines; it wraps within the facts column. Other facts are
-    // short and print on one line, as before.
-    for (const part of wrap ? l.wrap(line, 9, half) : [line]) {
-      l.text(part, right, { right: true, color: GREY });
+    // several lines. Other facts are short and print on one line, as before.
+    const parts = wrap ? l.wrap(line, 9, half) : [line];
+    for (const at of factLinePlaces(parts, right, half)) {
+      l.text(at.text, at.x, { right: at.right, color: GREY });
       l.y -= 11;
     }
   }

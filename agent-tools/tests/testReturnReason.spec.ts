@@ -23,7 +23,7 @@ import { decideApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { getPdfEngine } from '../print/pdfEngine';
+import { factLinePlaces, getPdfEngine } from '../print/pdfEngine';
 import { printModel } from '../print/printModel';
 import type { PrintLanguage } from '../print/language';
 
@@ -310,6 +310,23 @@ test('the print: "Reason: …" right under "Returns: <invoice>", in en, vi and p
     'every word printed, in order'
   );
   t.equal(lines[lines.length - 1], 'Second line', "the owner's line break kept");
+});
+
+test('the print: one line right-aligned like every fact; a wrapped reason a left-aligned block in the facts column (Product/UX S3-1)', (t) => {
+  t.deepEqual(
+    factLinePlaces(['Reason: Damaged in transit'], 500, 230),
+    [{ text: 'Reason: Damaged in transit', x: 500, right: true }],
+    'one line: right-aligned'
+  );
+  t.deepEqual(
+    factLinePlaces(['Reason: The customer', 'returned it'], 500, 230),
+    [
+      { text: 'Reason: The customer', x: 270, right: false },
+      { text: 'returned it', x: 270, right: false },
+    ],
+    'wrapped: every line starts at the column\'s left edge'
+  );
+  t.end();
 });
 
 test('teardown', (t) => {
