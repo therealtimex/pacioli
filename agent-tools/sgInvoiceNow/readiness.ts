@@ -455,7 +455,7 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
       lack(
         'SUPPLIER_NO_GST_NUMBER',
         'party',
-        `The supplier ${party.name} has no GST registration number (its Tax ID), and IRAS needs the seller’s in purchase data. Add it with set_party_gst_registration_number. If the supplier isn’t registered for GST, the purchase is NR (out of scope), not TX or ZP: ask the accountant.`
+        `The supplier ${party.name} has no GST registration number (its Tax ID), and IRAS needs the seller’s in purchase data. Add it with set_party_gst_registration_number. If the supplier isn’t registered for GST, the purchase’s code should be NR, which is out of scope: ask the accountant.`
       )
     );
 
@@ -500,6 +500,7 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
     (l) =>
       !blank(l.code) && invoiceNowLineScope(doc.side, l.code).kind === 'uncoded'
   );
+  const templates = [...new Set(other.map((l) => `"${l.code ?? ''}"`))];
   if (other.length)
     out.push(
       lack(
@@ -507,9 +508,11 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
         'line',
         `${linesWords(other.map((l) => l.line))} ${
           other.length === 1 ? 'is' : 'are'
-        } on ${andList([
-          ...new Set(other.map((l) => `"${l.code ?? ''}"`)),
-        ])}, which isn’t one of the IRAS codes for ${sideWords}, and IRAS needs each line’s code. ${wayOut(
+        } on the tax ${
+          templates.length === 1 ? 'template' : 'templates'
+        } ${andList(templates)}, which ${
+          templates.length === 1 ? 'isn’t' : 'aren’t'
+        } among the IRAS codes for ${sideWords}, and IRAS needs each line’s code. ${wayOut(
           doc,
           `Give ${
             other.length === 1 ? 'it' : 'each'
