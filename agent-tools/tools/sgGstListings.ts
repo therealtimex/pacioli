@@ -52,25 +52,24 @@
  * 2. The document: what it posted excluding GST is the party account's
  *    movement less every tax row it posted, plus loyalty points redeemed:
  *    the line the GST was charged on, as the F5 counts it (whether the
- *    points count as a discount is the accountant's to confirm; the F5
- *    names such a sale). When the rows of step 1 don't add up to it,
- *    rounded to the cent as the F5 prints it (a conversion's per-row
- *    rounding, or on an invoice saved before #122 an invoice-level
- *    discount or one after tax, which the core then took off after
- *    computing GST; since #122 GST is on the discounted lines and points
- *    stay payment in Singapore until plan-120 Q10), that amount is
- *    apportioned over all
- *    its lines instead, by the same rule (`toPosted`). Rounded, so a
- *    ledger with a fraction of a cent (an invoice posted before Pacioli
- *    rounded its postings) keeps step 1's per-code split when it adds up.
- *    Such a document's rows then differ from the F5's boxes, which keep
- *    the amount the GST was computed on: a discount is named in a warning
- *    (and in the F5's INVOICE_DISCOUNT_GST); so is a conversion's rounding,
- *    when a foreign-currency document's rows for a code differ from the
- *    F5's figure for it (SG_LISTINGS_CONVERSION_CENT). The GST column
- *    always adds up to what the invoice posted on the GST account, to the
- *    cent (step 1; were it ever to differ, the posted GST would be
- *    apportioned over the lines' GST by the same rule).
+ *    points count as a discount is the accountant's to confirm; the F5 names
+ *    such a sale). When the rows of step 1 don't add up to it, rounded to
+ *    the cent as the F5 prints it (a conversion's per-row rounding, or on an
+ *    invoice saved before #122 an invoice-level discount or one after tax,
+ *    which the core then took off after computing GST; since #122 GST is on
+ *    the discounted lines and points stay payment in Singapore until
+ *    plan-120 Q10), that amount is apportioned over all its lines instead,
+ *    by the same rule (`toPosted`). Rounded, so a ledger with a fraction of
+ *    a cent (an invoice posted before Pacioli rounded its postings) keeps
+ *    step 1's per-code split when it adds up. Such a document's rows then
+ *    differ from the F5's boxes, which keep the amount the GST was computed
+ *    on: a discount is named in a warning (and in the F5's
+ *    INVOICE_DISCOUNT_GST); so is a conversion's rounding, when a
+ *    foreign-currency document's rows for a code differ from the F5's figure
+ *    for it (SG_LISTINGS_CONVERSION_CENT). The GST column always adds up to
+ *    what the invoice posted on the GST account, to the cent (step 1; were
+ *    it ever to differ, the posted GST would be apportioned over the lines'
+ *    GST by the same rule).
  * 3. The foreign amount: each line's base in the invoice's currency, the
  *    same discount off, apportioned to the invoice's own total excluding
  *    GST, at its currency's decimals, by the same rule in its minor unit.
@@ -726,7 +725,7 @@ function warningsOf(
         many ? 'have' : 'has'
       } an invoice-level discount or a discount after tax. ${
         many ? 'Their' : 'Its'
-      } rows are at the discounted amount, the discount spread over the lines in proportion to their amounts, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names ${
+      } rows are at the discounted amount, the discount spread over the lines by their size, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names ${
         many ? 'these invoices' : 'this invoice'
       } too, for the accountant to adjust its boxes.`,
       documents: discounted.map((d) => d.name),
@@ -864,7 +863,7 @@ export const getSgGstListingsTool: ReadTool = {
   name: 'get_sg_gst_listings',
   kind: 'read',
   description:
-    'Singapore (preview): IRAS’s GST sales listing and purchase listing as two CSVs, for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate, as get_gst_f5_return takes them, read-only. IRAS’s Record Keeping Guide (12th ed., 30 Jan 2026) asks that records can be produced upon request as delimited text (4.6) and sets the listings’ columns (5.11.1, 5.12.1). Sales columns, IRAS’s verbatim and in its order: Invoice date | Invoice number | Name of customer | Description | Invoice amount excluding GST ($) | GST ($), if applicable | Destination of goods (for exports). Purchase columns: Invoice date / Import permit date | Invoice number / Import permit number | Name of supplier | Supplier’s GST registration number | Description | Invoice amount excluding GST ($) / Import CIF value ($) | GST ($). Then four extras on both: GST code (the line’s IRAS code, SR, ZR, ES33, ESN33, OS on sales, TX, ZP, EP, OP, NR on purchases; empty for a line with none or another template) | Currency | Amount excluding GST in currency (a foreign-currency invoice only) | Credits (the invoice a credit or debit note returns). One row per line of each submitted, not-cancelled sales and purchase invoice dated in the period, credit and debit notes on their own date and number with negative amounts; drafts and cancelled ones are left out, as from the F5. IRAS’s amount columns are in the company’s currency (SGD) as posted, as the F5 reads them; each document’s rows add up exactly to what it posted excluding GST and its GST, a document-level difference (a conversion’s rounding, an invoice-level discount or one after tax) spread over its lines in proportion; Description is the line’s description, or else the item’s name. Assumed, not recorded: the destination of goods is the country of the customer’s address (as the invoice was posted with it), on ZR lines only, not recorded per shipment, so the owner checks it for exports shipped elsewhere; the supplier’s GST registration number is the party’s Tax ID as it stands; import permits aren’t recorded, so the purchase listing holds invoices only. The general ledger IRAS also lists is get_general_ledger (no CSV here). CSVs: UTF-8 with a BOM, CRLF, RFC 4180 quoting, dates YYYY-MM-DD, amounts with two decimals and a dot, no thousands separator. Answer: period {fromDate, toDate}; sales and purchases, each {csv, rows (the row count), totals {amountExcludingGst, gst}}; warnings [{code, text, documents, parties?}]: SG_LISTINGS_LINE_WITHOUT_GST_CODE, SG_LISTINGS_LINE_NOT_SG_GST_CODE (the lines with an empty code, which the F5 leaves out of Boxes 1 to 5), SG_LISTINGS_NO_DESTINATION (a ZR line whose customer’s address has no country), SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER (suppliers with TX purchases and no Tax ID; the file never says so), SG_LISTINGS_INVOICE_DISCOUNT (rows at the discounted amount, where the F5’s boxes keep the undiscounted one), SG_LISTINGS_CONVERSION_CENT (a foreign-currency document whose rows for a code differ by a cent or more from the F5’s figure, the ledger converting each line to SGD where the F5 converts each code’s total; the rows still add up to what was posted); note: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." with the assumptions above; source. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (SG_LISTINGS_NOT_SINGAPORE), one with no GST registration number (SG_LISTINGS_NO_GST_NUMBER: add it in Settings), a period starting before 2024-01-01 (SG_LISTINGS_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
+    'Singapore (preview): IRAS’s GST sales listing and purchase listing as two CSVs, for a month ("YYYY-MM"), a calendar quarter ("YYYY-Qn") or fromDate..toDate, as get_gst_f5_return takes them, read-only. IRAS’s Record Keeping Guide (12th ed., 30 Jan 2026) asks that records can be produced upon request as delimited text (4.6) and sets the listings’ columns (5.11.1, 5.12.1). Sales columns, IRAS’s verbatim and in its order: Invoice date | Invoice number | Name of customer | Description | Invoice amount excluding GST ($) | GST ($), if applicable | Destination of goods (for exports). Purchase columns: Invoice date / Import permit date | Invoice number / Import permit number | Name of supplier | Supplier’s GST registration number | Description | Invoice amount excluding GST ($) / Import CIF value ($) | GST ($). Then four extras on both: GST code (the line’s IRAS code, SR, ZR, ES33, ESN33, OS on sales, TX, ZP, EP, OP, NR on purchases; empty for a line with none or another template) | Currency | Amount excluding GST in currency (a foreign-currency invoice only) | Credits (the invoice a credit or debit note returns). One row per line of each submitted, not-cancelled sales and purchase invoice dated in the period, credit and debit notes on their own date and number with negative amounts; drafts and cancelled ones are left out, as from the F5. IRAS’s amount columns are in the company’s currency (SGD) as posted, as the F5 reads them; each document’s rows add up exactly to what it posted excluding GST and its GST, a document-level difference (a conversion’s rounding, an invoice-level discount or one after tax) spread over its lines by their size; Description is the line’s description, or else the item’s name. Assumed, not recorded: the destination of goods is the country of the customer’s address (as the invoice was posted with it), on ZR lines only, not recorded per shipment, so the owner checks it for exports shipped elsewhere; the supplier’s GST registration number is the party’s Tax ID as it stands; import permits aren’t recorded, so the purchase listing holds invoices only. The general ledger IRAS also lists is get_general_ledger (no CSV here). CSVs: UTF-8 with a BOM, CRLF, RFC 4180 quoting, dates YYYY-MM-DD, amounts with two decimals and a dot, no thousands separator. Answer: period {fromDate, toDate}; sales and purchases, each {csv, rows (the row count), totals {amountExcludingGst, gst}}; warnings [{code, text, documents, parties?}]: SG_LISTINGS_LINE_WITHOUT_GST_CODE, SG_LISTINGS_LINE_NOT_SG_GST_CODE (the lines with an empty code, which the F5 leaves out of Boxes 1 to 5), SG_LISTINGS_NO_DESTINATION (a ZR line whose customer’s address has no country), SG_LISTINGS_SUPPLIER_WITHOUT_GST_NUMBER (suppliers with TX purchases and no Tax ID; the file never says so), SG_LISTINGS_INVOICE_DISCOUNT (rows at the discounted amount, where the F5’s boxes keep the undiscounted one), SG_LISTINGS_CONVERSION_CENT (a foreign-currency document whose rows for a code differ by a cent or more from the F5’s figure, the ledger converting each line to SGD where the F5 converts each code’s total; the rows still add up to what was posted); note: "Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return." with the assumptions above; source. Refused (BUSINESS_RULE_VIOLATION, details.reason): a company outside Singapore (SG_LISTINGS_NOT_SINGAPORE), one with no GST registration number (SG_LISTINGS_NO_GST_NUMBER: add it in Settings), a period starting before 2024-01-01 (SG_LISTINGS_PERIOD_BEFORE_2024). Give period, or fromDate and toDate, not both (VALIDATION_ERROR).',
   input: gstF5Input,
   run: (ctx, args: GstF5Args) => sgGstListingsOf(ctx, args),
 };

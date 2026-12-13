@@ -65,6 +65,10 @@
  *   ledgers with fractions of a cent: one keeps its per-code split, one
  *   re-splits, in SGD so with no conversion warning.
  *
+ * Sweep-3a (the SG8c verdict's notes), in 2025 so no figure above moves:
+ * - 2025-01: an SGD invoice saved before SG4b, lines of 100 and −50 and a
+ *   discount of 10: rows 93.33 and −53.33, the discount spread by size.
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -963,7 +967,7 @@ test('2026-10: an invoice-level discount saved before SG4b: rows at what was pos
   );
   t.equal(
     r.warnings[0].text,
-    `${sale} has an invoice-level discount or a discount after tax. Its rows are at the discounted amount, the discount spread over the lines in proportion to their amounts, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names this invoice too, for the accountant to adjust its boxes.`
+    `${sale} has an invoice-level discount or a discount after tax. Its rows are at the discounted amount, the discount spread over the lines by their size, so they add up to what was posted. The GST was computed before the discount, so the F5's boxes include the undiscounted amount; the F5 names this invoice too, for the accountant to adjust its boxes.`
   );
   t.end();
 });
@@ -1760,6 +1764,58 @@ test('2026-03, last week: a sale posted before rounding that doesn’t add up to
     r.warnings,
     [],
     'no warning: the conversion’s is for foreign-currency documents only'
+  );
+  t.end();
+});
+
+test('2025-01: an invoice saved before SG4b with lines of mixed sign and a discount: each row from its line’s own amount, the discount spread by size, adding up to what was posted (SG8c verifier S4-1)', async (t) => {
+  const sale = (
+    await savedBeforeSg4b(() =>
+      invoice(
+        'sales',
+        CUSTOMER,
+        '2025-01-06',
+        [
+          [100, 'SR'],
+          [50, 'SR', -1],
+        ],
+        {
+          setDiscountAmount: true,
+          discountAmount: fyo.pesa(10),
+          discountAfterTax: false,
+        }
+      )
+    )
+  ).name!;
+  const r = await listings({ period: '2025-01' });
+  const rows = body(r.sales.csv, SALES_HEADER);
+  t.deepEqual(
+    rows.map((row) => [row[1], row[4], row[5], row[7]]),
+    [
+      [sale, '93.33', '9.00', 'SR'],
+      [sale, '-53.33', '-4.50', 'SR'],
+    ],
+    'the discount of 10 spread by size, 6.67 off 100 and 3.33 off −50: 93.33 and −53.33 (in proportion, 80.00 and −40.00); the GST as charged'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    await postedOf(ModelNameEnum.SalesInvoice, sale),
+    'the rows add up to the ledger'
+  );
+  t.deepEqual(
+    [sumOf(rows, 4), sumOf(rows, 5)],
+    ['40.00', '4.50'],
+    'the sale posted 40.00 and GST 4.50'
+  );
+  t.deepEqual(
+    (r.warnings as Any[]).map((x) => [x.code, x.documents]),
+    [['SG_LISTINGS_INVOICE_DISCOUNT', [sale]]]
+  );
+  t.ok(
+    r.warnings[0].text.includes(
+      'the discount spread over the lines by their size'
+    ),
+    'the warning says how the discount is spread'
   );
   t.end();
 });
