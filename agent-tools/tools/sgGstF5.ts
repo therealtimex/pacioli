@@ -948,6 +948,78 @@ export async function invoicesOf(
   return out;
 }
 
+/**
+ * #120 InvoiceNow 3b-2 (3b plan §5.4): one posted invoice's parts by code,
+ * exactly as the F5 counts it. A thin wrapper over invoiceParts, unchanged:
+ * the side and its GST account from the schema, the record's fields as
+ * recordsOf reads them, and the pack's two-sided codes as gstF5ReturnOf
+ * reads them. An InvoiceNow file takes its breakdown from here, so it
+ * tallies with the F5 by construction (IRAS S15 §12.1). `lineIssues`: the
+ * document's lines without this side's IRAS code, as the F5 lists them.
+ * Refused (VALIDATION_ERROR): another schema, a missing document, a draft
+ * or a cancelled one (the F5 counts none of them).
+ */
+export async function postedPartsOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<InvoiceParts & { lineIssues: LineIssue[] }> {
+  const side: SgGstSide | null =
+    schemaName === ModelNameEnum.SalesInvoice
+      ? 'sales'
+      : schemaName === ModelNameEnum.PurchaseInvoice
+      ? 'purchase'
+      : null;
+  if (!side)
+    throw fieldError(
+      'schemaName',
+      `${schemaName} has no GST F5 parts: give SalesInvoice or PurchaseInvoice.`
+    );
+  const row = (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: [
+        'name',
+        'date',
+        'party',
+        'exchangeRate',
+        'submitted',
+        'cancelled',
+      ],
+      filters: { name },
+    })) as {
+      name: string;
+      date: unknown;
+      party?: string | null;
+      exchangeRate?: number | null;
+      submitted?: unknown;
+      cancelled?: unknown;
+    }[]
+  )[0];
+  if (!row || !row.submitted || row.cancelled)
+    throw fieldError(
+      'name',
+      `${schemaName} ${name} ${
+        !row ? 'does not exist' : row.cancelled ? 'is cancelled' : 'is a draft'
+      }: the GST F5 counts only posted, not-cancelled invoices.`
+    );
+  const lineIssues: LineIssue[] = [];
+  const parts = await invoiceParts(
+    fyo,
+    schemaName,
+    {
+      name: row.name,
+      date: calendarDateString(row.date) ?? '',
+      party: row.party,
+      exchangeRate: row.exchangeRate,
+    },
+    side,
+    side === 'sales' ? SG_GST_OUTPUT_ACCOUNT : SG_GST_INPUT_ACCOUNT,
+    lineIssues,
+    await sgTwoSidedPackCodes(fyo)
+  );
+  return { ...parts, lineIssues };
+}
+
 interface LedgerRow {
   account: string;
   debit: unknown;
