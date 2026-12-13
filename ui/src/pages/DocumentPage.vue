@@ -31,10 +31,11 @@ import Card from '../components/ui/Card.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import PrintButton from '../components/PrintButton.vue';
+import { printHasResults, printState } from '../lib/printState';
 import SourceFiles from '../components/SourceFiles.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
-import { canPrint } from '../lib/print';
+import { canPrint, offersSimplified } from '../lib/print';
 import { orderOf, orderStatusKey } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
 import { documentTone } from '../lib/statusTone';
@@ -196,6 +197,8 @@ const block = computed(() =>
 usePageTitle(() =>
   d.value ? `${typeName(d.value.schemaName, d.value)} ${d.value.name}` : null
 );
+/** Task ga1: Print's buttons and results, shown apart, one state. */
+const printing = printState();
 </script>
 
 <template>
@@ -218,13 +221,29 @@ usePageTitle(() =>
         v-if="d && state && !reader && canPrint(d.schemaName, state)"
         #actions
       >
+        <!-- Issue 120 SG6b-2: "Print simplified tax invoice" too, when the
+             view offers it on a posted sales invoice (lib/print). Task ga1
+             (Product/UX ga1 S3-3): the buttons here, their results under
+             the header. -->
         <PrintButton
+          part="buttons"
+          :state="printing"
           :schema-name="d.schemaName"
           :name="d.name"
           :draft="state === 'draft'"
+          :simplified="offersSimplified(d, state)"
         />
       </template>
     </PageHeader>
+    <PrintButton
+      v-if="d && state && printHasResults(printing)"
+      part="results"
+      :state="printing"
+      :schema-name="d.schemaName"
+      :name="d.name"
+      :draft="state === 'draft'"
+      :simplified="offersSimplified(d, state)"
+    />
     <template v-if="d && state">
       <Notice v-if="state === 'draft'" level="note">{{
         t('docPage.draft')

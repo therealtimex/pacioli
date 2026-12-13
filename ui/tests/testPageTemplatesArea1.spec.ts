@@ -400,3 +400,32 @@ test('task ga1: quote and order "never posts" are notes (no box), and the approv
   );
   t.end();
 });
+
+test('task ga1 (Product/UX ga1 S3-3): Print’s buttons in the header, its results full width under it, one state', (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fs = require('fs') as typeof import('fs');
+  const parts = (f: string) => {
+    const src = fs.readFileSync(path.join(pages, f), 'utf8');
+    const header = src.slice(
+      src.indexOf('<PageHeader'),
+      src.indexOf('</PageHeader>')
+    );
+    const after = src.slice(src.indexOf('</PageHeader>'));
+    return [
+      /<PrintButton\s+part="buttons"\s+:state="printing"/.test(header),
+      /part="results"/.test(header),
+      /<PrintButton\s+v-if="[^"]*printHasResults\(printing\)"\s+part="results"\s+:state="printing"/.test(
+        after
+      ),
+    ];
+  };
+  t.deepEqual(
+    [parts('DocumentPage.vue'), parts('OrderDetail.vue')],
+    [
+      [true, false, true],
+      [true, false, true],
+    ],
+    'the document and order pages: buttons in PageHeader, results after it, sharing `printing`'
+  );
+  t.end();
+});

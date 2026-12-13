@@ -3585,12 +3585,22 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'Mã GST ở dòng {lines}: hãy gán mã trước khi ghi sổ hóa đơn.',
     'print.sgLacks.reason':
-      'Lý do điều chỉnh giảm. Pacioli chưa lưu được lý do này, nên hãy ghi rõ trên hóa đơn điều chỉnh giảm trước khi gửi.',
+      'Lý do điều chỉnh giảm. Hóa đơn điều chỉnh giảm này được lưu trước khi Pacioli yêu cầu lý do, nên hãy ghi rõ lý do trên hóa đơn trước khi gửi.',
     'print.sgLacks.gstBeforeDiscount':
       'GST tính trên giá sau chiết khấu. Hóa đơn này được lưu trước khi Pacioli kiểm tra điều này, và GST đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST tính trên giá sau chiết khấu. Hóa đơn được điều chỉnh giảm ở đây được lưu trước khi Pacioli kiểm tra điều này, và GST của nó đã được tính trước chiết khấu. Hãy hỏi kế toán cách điều chỉnh.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'In Tax Invoice (PDF)',
+    'print.sgSimplified': 'In Tax Invoice rút gọn',
+    'print.sgLacks.leadSimplified':
+      'Trước khi giao: Tax Invoice rút gọn này còn thiếu những mục IRAS yêu cầu:',
+    'print.sgLacks.simplifiedWayOut':
+      'Tax Invoice rút gọn không cần địa chỉ khách hàng: nút In Tax Invoice rút gọn in được ngay.',
     'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
     'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
     'forms.tie.line':
@@ -4334,6 +4344,23 @@ export default language({
     'till.receipt.sessionOnly': 'ca {session}',
     'till.receipt.coupon': 'Mã giảm giá {code}',
     'till.close.warnings': 'Kiểm tra trước khi đóng ca:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% trên {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Miễn thuế {code}',
+    'till.receipt.markOutOfScope': 'Ngoài phạm vi {code}',
+    'till.receipt.markNone': 'chưa có mã GST',
+    'till.close.sgUncoded.title':
+      'Đã bán trong ca này mà chưa có mã GST (số lần bán):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',

@@ -3760,12 +3760,22 @@ export default language({
     'print.sgLacks.uncodedDraft.other':
       'Kodu GST w wierszach {lines}: nadaj je przed zaksięgowaniem faktury.',
     'print.sgLacks.reason':
-      'Przyczyny korekty. Pacioli nie może jej jeszcze zapisać, więc podaj ją na fakturze korygującej przed wysłaniem.',
+      'Przyczyny korekty. Ta faktura korygująca została zapisana, zanim Pacioli zaczął o nią pytać, więc podaj ją na fakturze przed wysłaniem.',
     'print.sgLacks.gstBeforeDiscount':
       'GST od ceny po rabacie. Ta faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
     // A credit note: the invoice it credits was saved before the check.
     'print.sgLacks.gstBeforeDiscountCredit':
       'GST od ceny po rabacie. Korygowana faktura została zapisana, zanim Pacioli to sprawdzał, a jej GST obliczono przed rabatem. Zapytaj księgowego, jak to skorygować.',
+    // issue 120 SG6b-2 (Product/UX Q4, Q5, Q6, S3-3): the page's two
+    // prints of a Singapore tax invoice; the first is named only when both
+    // show. After the simplified print, its own lead; after the full one,
+    // the way out when only the customer's address is lacking.
+    'print.sgFull': 'Drukuj fakturę (Tax Invoice, PDF)',
+    'print.sgSimplified': 'Drukuj uproszczoną fakturę (Simplified Tax Invoice)',
+    'print.sgLacks.leadSimplified':
+      'Zanim ją przekażesz: tej uproszczonej fakturze (Simplified Tax Invoice) brakuje tego, czego wymaga IRAS:',
+    'print.sgLacks.simplifiedWayOut':
+      'Uproszczona faktura (Simplified Tax Invoice) nie wymaga adresu klienta: przycisk „Drukuj uproszczoną fakturę” wydrukuje ją od razu.',
     'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
     'forms.tie.title':
       'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
@@ -4554,6 +4564,23 @@ export default language({
     'till.receipt.sessionOnly': 'zmiana {session}',
     'till.receipt.coupon': 'Kupon {code}',
     'till.close.warnings': 'Sprawdź przed zamknięciem:',
+    // Issue 120 SG6b-1: a GST-registered Singapore company’s till receipt, and
+    // the till close’s items sold with no GST code (IRAS’s terms stay
+    // English).
+    'till.receipt.gstRegNo': 'GST Reg. No.: {number}',
+    'till.receipt.uen': 'UEN: {uen}',
+    'till.receipt.priceIncludesGst': 'Price Payable includes GST',
+    'till.receipt.gstAlone': 'GST {rate}%',
+    'till.receipt.gstWithBase': 'GST {rate}% od {base}',
+    'till.receipt.markRated': '{rate}% {code}',
+    'till.receipt.markExempt': 'Zwolnione {code}',
+    'till.receipt.markOutOfScope': 'Poza zakresem {code}',
+    'till.receipt.markNone': 'bez kodu GST',
+    'till.close.sgUncoded.title':
+      'Sprzedane w tej zmianie bez kodu GST (liczba sprzedaży):',
+    'till.close.sgUncoded.item': '{item}: {count}',
+    'till.close.sgUncoded.wayOut':
+      'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',

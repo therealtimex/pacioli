@@ -36,6 +36,7 @@ import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import PrintButton from '../components/PrintButton.vue';
+import { printHasResults, printState } from '../lib/printState';
 import LineDimensions from '../components/LineDimensions.vue';
 
 const props = defineProps<{ name: string }>();
@@ -124,6 +125,8 @@ const state = computed(() =>
 );
 const madeStatus = (s: string) =>
   ['draft', 'posted', 'cancelled'].includes(s) ? t(`orders.made.${s}`) : s;
+/** Task ga1: Print's buttons and results, shown apart, one state. */
+const printing = printState();
 </script>
 
 <template>
@@ -157,13 +160,25 @@ const madeStatus = (s: string) =>
         >
       </template>
       <template v-if="o && canPrint(o.schemaName, null)" #actions>
+        <!-- Task ga1 (Product/UX ga1 S3-3): the button here, its results
+             under the header. -->
         <PrintButton
+          part="buttons"
+          :state="printing"
           :schema-name="o.schemaName"
           :name="o.name"
           :draft="o.status === 'draft'"
         />
       </template>
     </PageHeader>
+    <PrintButton
+      v-if="o && printHasResults(printing)"
+      part="results"
+      :state="printing"
+      :schema-name="o.schemaName"
+      :name="o.name"
+      :draft="o.status === 'draft'"
+    />
     <template v-if="o">
       <Notice v-if="needsSignOff" level="note" data-test="order-sign-off-state">
         <template v-if="signOff?.approval">
