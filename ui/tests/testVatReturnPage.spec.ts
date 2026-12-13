@@ -884,6 +884,15 @@ test('v128: USD ledger stays labelled apart from the VND form and changed rates 
       flat(page.root).includes(words(lang)['vatReturn.col.postedInvoices']),
       `${lang}: tie compares posted invoices`
     );
+    const issue = page.one('vat-return-issues');
+    t.ok(
+      flat(issue).includes('VND'),
+      `${lang}: the uncategorised sales figure is marked VND beside the USD check`
+    );
+    t.notOk(
+      words(lang)['vatReturn.notFilled.22'].startsWith('[22]'),
+      `${lang}: the carry-forward note does not repeat its printed id`
+    );
     const declared = allNodes(page.root).find(
       (n) => n.props['data-row'] === 'declared'
     );

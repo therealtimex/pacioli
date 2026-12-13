@@ -1598,7 +1598,7 @@ export default language({
     'vatReturn.ledgerCurrency': "Ledger check in {currency}: the invoices as posted, compared with the ledger. The form above is in VND.",
     'vatReturn.col.postedInvoices': "Invoices as posted",
     'vatReturn.notFilled.23': "Foreign contractor VAT on foreign-currency books is not included in this preview yet. An accountant must add it from the payment documents in VND.",
-    'vatReturn.notFilled.22': "[22] is 0 in this preview. Ask your accountant for the amount carried forward on the last filed return, then ask your agent to include it in the preview.",
+    'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for the amount carried forward on the last filed return, then ask your agent to include it in the preview.",
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
     'vatReturn.missingRates.fact.other': "These {count} documents have no VND rates yet. The return cannot be shown.",

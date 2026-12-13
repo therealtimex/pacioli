@@ -1667,7 +1667,7 @@ export default language({
     'vatReturn.ledgerCurrency': "Uzgodnienie księgi w {currency}: zaksięgowane faktury porównane z księgą. Deklaracja powyżej jest w VND.",
     'vatReturn.col.postedInvoices': "Zaksięgowane faktury",
     'vatReturn.notFilled.23': "Ten podgląd nie obejmuje jeszcze VAT zagranicznych kontrahentów z ksiąg w walucie obcej. Księgowy musi dodać go na podstawie dokumentów płatności w VND.",
-    'vatReturn.notFilled.22': "[22] wynosi 0 w tym podglądzie. Poproś księgowego o kwotę przeniesioną z ostatniej złożonej deklaracji, a potem poproś agenta o uwzględnienie jej w podglądzie.",
+    'vatReturn.notFilled.22': "wynosi 0 w tym podglądzie. Poproś księgowego o kwotę przeniesioną z ostatniej złożonej deklaracji, a potem poproś agenta o uwzględnienie jej w podglądzie.",
     'vatReturn.refused.missingRates': "Te dokumenty ({count}) wymagają kursów VND: {documents}. Zapisz kurs i jego źródło dla każdego dokumentu przez set_vnd_rates, a potem otwórz deklarację ponownie.",
     'vatReturn.missingRates.fact.one': "Ten dokument ({count}) nie ma jeszcze kursu VND. Nie można wyświetlić deklaracji.",
     'vatReturn.missingRates.fact.few': "Te dokumenty ({count}) nie mają jeszcze kursów VND. Nie można wyświetlić deklaracji.",

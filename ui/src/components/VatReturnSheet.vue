@@ -72,7 +72,7 @@ const notOver = computed(() => props.ret.toDate >= today());
 function issueWords(i: VatReturnIssue) {
   if (i.code === 'SALES_WITHOUT_VAT_CATEGORY')
     return t('vatReturn.issue.noCategory', {
-      net: amt(i.net, props.ret.currency),
+      net: `${amt(i.net, props.ret.currency)}${props.ret.ledger.currency && props.ret.ledger.currency !== props.ret.currency ? ` ${props.ret.currency}` : ''}`,
     });
   if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
   return i.message;
