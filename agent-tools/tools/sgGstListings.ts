@@ -20,9 +20,11 @@
  * - IRAS's amount columns are in the company's currency (SGD), as the F5
  *   reads them: each line's base excluding GST and its GST on the side's GST
  *   account (sgGstF5.ts scanLines on asPosted, reused).
- * - GST code: the line's IRAS code as SG4 makes them (regional/sg.ts). A
- *   line with no code, or on another template, is listed with an empty code
- *   and named in a warning, as the F5 names it.
+ * - GST code: the line's IRAS code as SG4 and SG9a make them
+ *   (regional/sg.ts): SRLVG and SRCA-S on the sales listing, ME on the
+ *   purchase listing, as any other code; an SRCA-S row's GST is 0.00, as a
+ *   0% line's. A line with no code, or on another template, is listed with
+ *   an empty code and named in a warning, as the F5 names it.
  * - Destination of goods: on a ZR sales line, the country of the customer's
  *   address as the invoice was posted with it (its snapshot, #50), or the
  *   customer's address now for an invoice posted before snapshots. It is

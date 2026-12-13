@@ -28,6 +28,7 @@ import { steady } from '../lib/period';
 import { usePageTitle } from '../lib/usePageTitle';
 import { pack } from '../locales';
 import {
+  asPageShows,
   boxLabel,
   financialYearOf,
   financialYears,
@@ -123,7 +124,8 @@ const view = useLoad<Answer>(async () => {
       'gst-f5',
       { fromDate: period.value.from, toDate: period.value.to }
     );
-    return { ret: out.gstF5Return };
+    // Issue 120 SG9a: Boxes 9 and 17 as before, until their words come.
+    return { ret: asPageShows(out.gstF5Return) };
   } catch (err) {
     // The return's own refusals are said in words, not as an error.
     const refused = gstF5RefusalKey(err);

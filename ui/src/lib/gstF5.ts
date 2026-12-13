@@ -286,6 +286,28 @@ export function gstF5State(r: GstF5Return): GstF5State {
   return null;
 }
 
+/**
+ * Issue 120 SG9a: boxes the view now fills from the books that the page
+ * doesn't show so yet. Box 9 (the ME lines' value): the note above the
+ * table (gstF5.notFromBooksNote) still says Boxes 9 to 12 aren't in the
+ * books. Box 17 ("yes" or "no"): the page has no words for the answer.
+ * Both wait for Product/UX's words; until then the page, its Print and its
+ * CSV show them as before, not from the books.
+ */
+export const BOXES_SHOWN_LATER: readonly number[] = [9, 17];
+
+/** The return as the page shows it: `BOXES_SHOWN_LATER` not from the books. */
+export function asPageShows(r: GstF5Return): GstF5Return {
+  return {
+    ...r,
+    boxes: r.boxes.map((b) =>
+      BOXES_SHOWN_LATER.includes(b.box) && b.fromBooks
+        ? { ...b, toEnter: null, exact: null, fromBooks: false }
+        : b
+    ),
+  };
+}
+
 /** The boxes Pacioli fills with whole dollars, the books' cents beside. */
 export const WHOLE_DOLLAR_BOXES: readonly number[] = [1, 2, 3, 4, 5, 13];
 
