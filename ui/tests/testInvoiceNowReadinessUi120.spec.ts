@@ -999,12 +999,12 @@ test('issue 120 InvoiceNow 7: a viewer: the same, the ways out in a viewer’s w
     [
       [
         'Your company has no UEN. The owner adds it.',
-        'Your company’s address has no postal code. The owner adds it.',
+        'Your company’s address has no postal code. The owner asks the agent to add it.',
       ],
       null,
       'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
       'If the customer is a business, each one is corrected as above. A sale to a private person needs no correction for now: Pacioli can’t yet record that a customer is a private person, and InvoiceNow asks less of a private person.',
-      'The owner adds them.',
+      'The owner asks the agent to add each supplier’s GST registration number.',
       ['SINV-2026-0036', 'PINV-2026-0019', 'SINV-2026-0040'],
       'Not ready: your company’s details and 6 of 14 invoices and purchases lack data InvoiceNow needs. See what’s missing',
     ],
@@ -1393,13 +1393,110 @@ test('issue 120 InvoiceNow 11: the words in vi and pl, owner and viewer; every n
     [
       'Niegotowe: w danych Twojej firmy oraz w 6 z 14 faktur sprzedaży i zakupu brakuje informacji wymaganych przez InvoiceNow. Zobacz, czego brakuje',
       'Sprawdź klienta (1)',
-      'Uzupełnia je właściciel.',
+      'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
       'Twoja firma nie ma numeru UEN. Uzupełnia to właściciel.',
       'Niesprawdzone: 1 szkic, 1 anulowana.',
     ],
     'pl, a viewer'
   );
   pl.unmount();
+  t.end();
+});
+
+test('issue 120 InvoiceNow 13: a viewer reads who acts: the owner adds the UEN, asks the agent for the address and the details (en, vi, pl); the groups 24 px apart, the rows 12 px', async (t) => {
+  // The company: no UEN, an address with no country; the details: a
+  // supplier with no address (general) and one with no GST number.
+  const data: GstF5InvoiceNow = {
+    ...IN_DOCUMENTS_ONLY,
+    companyLacks: [{ code: 'COMPANY_NO_UEN' }, { code: 'COMPANY_NO_COUNTRY' }],
+  };
+  const gstOnly: GstF5InvoiceNow = {
+    ...IN_NOT_READY,
+    documents: IN_NOT_READY.documents.filter(
+      (d) => d.party === 'Harbour Supplies (sample)' && d.scope === 'in'
+    ),
+  };
+  const seen: Record<string, string[]> = {};
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      const p = await sheet(data, { lang, role });
+      const ways = p.byTest('invoice-now-way').map(flat);
+      const details = group(p, 'details').way;
+      p.unmount();
+      const q = await sheet(gstOnly, { lang, role });
+      seen[`${lang} ${role}`] = [...ways, details, group(q, 'details').way];
+      q.unmount();
+    }
+  t.deepEqual(
+    seen,
+    {
+      'en owner': [
+        'Ask your agent to add it.',
+        'Ask your agent to add the missing details. These documents pick them up at once.',
+        'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.',
+      ],
+      'en viewer': [
+        'The owner adds it.',
+        'The owner asks the agent to add it.',
+        'The owner asks the agent to add them.',
+        'The owner asks the agent to add each supplier’s GST registration number.',
+      ],
+      'vi owner': [
+        'Hãy nhờ agent thêm vào.',
+        'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ được cập nhật ngay.',
+        'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ được cập nhật ngay.',
+      ],
+      'vi viewer': [
+        'Chủ sở hữu thêm thông tin này.',
+        'Chủ sở hữu nhờ agent thêm vào.',
+        'Chủ sở hữu nhờ agent bổ sung các thông tin này.',
+        'Chủ sở hữu nhờ agent thêm số đăng ký GST của từng nhà cung cấp.',
+      ],
+      'pl owner': [
+        'Poproś agenta o uzupełnienie.',
+        'Poproś agenta o uzupełnienie brakujących danych. Te dokumenty od razu je uwzględnią.',
+        'Poproś agenta o dodanie numeru rejestracji GST każdego dostawcy. Te dokumenty od razu go uwzględnią.',
+      ],
+      'pl viewer': [
+        'Uzupełnia to właściciel.',
+        'Właściciel prosi agenta o uzupełnienie.',
+        'Właściciel prosi agenta o ich uzupełnienie.',
+        'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
+      ],
+    },
+    'the owner: the UEN in Settings (its link, not a way line), the rest through the agent; a viewer: the owner adds the UEN, the owner asks the agent for the address and the details (general, or suppliers’ GST numbers)'
+  );
+
+  // Spacing (Product/UX S4-1): the section's children 12 px apart; the
+  // groups in their own block, 24 px apart and 24 px below the block above
+  // (12 px of the section's and its own pt-3); the rows 12 px apart.
+  const p = await sheet(IN_NOT_READY);
+  const section = p.one('gst-f5-invoice-now-data')!;
+  const block = p.one('invoice-now-groups');
+  const groups = p.byTest('invoice-now-group');
+  t.deepEqual(
+    [
+      classes(section).includes('space-y-3'),
+      block?.parent === section,
+      ['space-y-6', 'pt-3'].every((c) => classes(block).includes(c)),
+      groups.length,
+      groups.every((g) => g.parent === block),
+      groups.map((g) =>
+        classes(allNodes(g).find((n) => n.tag === 'ul')).includes('space-y-3')
+      ),
+      groups.every((g) => !classes(g).some((c) => /^(m|p)[ytb]?-/.test(c))),
+    ],
+    [true, true, true, 3, true, [true, true, true], true],
+    'the groups in a space-y-6 pt-3 block of their own, a direct child of the section (space-y-3); each group’s rows space-y-3; no margin of their own that the section would override'
+  );
+  p.unmount();
+  const c = await sheet(IN_COMPANY_ONLY);
+  t.equal(
+    c.one('invoice-now-groups'),
+    null,
+    'no group: no empty block (no stray 24 px)'
+  );
+  c.unmount();
   t.end();
 });
 

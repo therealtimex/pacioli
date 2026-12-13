@@ -1749,6 +1749,8 @@ export default language({
     'gstF5.invoiceNowData.company.addInSettings': 'Thêm trong Cài đặt',
     'gstF5.invoiceNowData.company.askAgent': 'Hãy nhờ agent thêm vào.',
     'gstF5.invoiceNowData.company.ownerAdds': 'Chủ sở hữu thêm thông tin này.',
+    'gstF5.invoiceNowData.company.ownerAsksAgent':
+      'Chủ sở hữu nhờ agent thêm vào.',
     'gstF5.invoiceNowData.company.waiting.other':
       '{count} hóa đơn bán và mua chỉ còn chờ những thông tin này.',
     'gstF5.invoiceNowData.correction.title': 'Cần điều chỉnh ({count})',
@@ -1772,8 +1774,10 @@ export default language({
       'Hãy nhờ agent bổ sung thông tin còn thiếu. Các chứng từ này sẽ được cập nhật ngay.',
     'gstF5.invoiceNowData.details.waySupplierGst':
       'Hãy nhờ agent thêm số đăng ký GST của từng nhà cung cấp. Các chứng từ này sẽ được cập nhật ngay.',
-    'gstF5.invoiceNowData.details.ownerAdds':
-      'Chủ sở hữu bổ sung các thông tin này.',
+    'gstF5.invoiceNowData.details.wayViewer':
+      'Chủ sở hữu nhờ agent bổ sung các thông tin này.',
+    'gstF5.invoiceNowData.details.waySupplierGstViewer':
+      'Chủ sở hữu nhờ agent thêm số đăng ký GST của từng nhà cung cấp.',
     'gstF5.invoiceNowData.showAll': 'Hiện tất cả {count}',
     'gstF5.invoiceNowData.showFirst': 'Chỉ hiện {count} mục đầu',
     'gstF5.invoiceNowData.notListed.other':

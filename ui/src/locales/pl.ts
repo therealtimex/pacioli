@@ -1897,6 +1897,8 @@ export default language({
     'gstF5.invoiceNowData.company.addInSettings': 'Dodaj go w Ustawieniach',
     'gstF5.invoiceNowData.company.askAgent': 'Poproś agenta o uzupełnienie.',
     'gstF5.invoiceNowData.company.ownerAdds': 'Uzupełnia to właściciel.',
+    'gstF5.invoiceNowData.company.ownerAsksAgent':
+      'Właściciel prosi agenta o uzupełnienie.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} faktura sprzedaży lub zakupu czeka tylko na te dane.',
     'gstF5.invoiceNowData.company.waiting.few':
@@ -1926,7 +1928,10 @@ export default language({
       'Poproś agenta o uzupełnienie brakujących danych. Te dokumenty od razu je uwzględnią.',
     'gstF5.invoiceNowData.details.waySupplierGst':
       'Poproś agenta o dodanie numeru rejestracji GST każdego dostawcy. Te dokumenty od razu go uwzględnią.',
-    'gstF5.invoiceNowData.details.ownerAdds': 'Uzupełnia je właściciel.',
+    'gstF5.invoiceNowData.details.wayViewer':
+      'Właściciel prosi agenta o ich uzupełnienie.',
+    'gstF5.invoiceNowData.details.waySupplierGstViewer':
+      'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
     'gstF5.invoiceNowData.showAll': 'Pokaż wszystkie ({count})',
     'gstF5.invoiceNowData.showFirst': 'Pokaż tylko pierwsze {count}',
     'gstF5.invoiceNowData.notListed.one':

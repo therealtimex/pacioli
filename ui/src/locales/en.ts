@@ -2232,6 +2232,8 @@ export default language({
     'gstF5.invoiceNowData.company.addInSettings': 'Add it in Settings',
     'gstF5.invoiceNowData.company.askAgent': 'Ask your agent to add it.',
     'gstF5.invoiceNowData.company.ownerAdds': 'The owner adds it.',
+    'gstF5.invoiceNowData.company.ownerAsksAgent':
+      'The owner asks the agent to add it.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} invoice or purchase waits only on these.',
     'gstF5.invoiceNowData.company.waiting.other':
@@ -2257,7 +2259,10 @@ export default language({
       'Ask your agent to add the missing details. These documents pick them up at once.',
     'gstF5.invoiceNowData.details.waySupplierGst':
       'Ask your agent to add each supplier’s GST registration number. These documents pick them up at once.',
-    'gstF5.invoiceNowData.details.ownerAdds': 'The owner adds them.',
+    'gstF5.invoiceNowData.details.wayViewer':
+      'The owner asks the agent to add them.',
+    'gstF5.invoiceNowData.details.waySupplierGstViewer':
+      'The owner asks the agent to add each supplier’s GST registration number.',
     'gstF5.invoiceNowData.showAll': 'Show all {count}',
     'gstF5.invoiceNowData.showFirst': 'Show the first {count} only',
     'gstF5.invoiceNowData.notListed.one':

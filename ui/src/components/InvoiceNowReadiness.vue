@@ -12,8 +12,9 @@
  *   InvoiceNow needs yet;
  * - "Your company": each company lack, and its way out (the owner: the
  *   UEN in Settings, the address through the agent, since Settings has no
- *   company address yet; a viewer: the owner adds it), then how many
- *   documents wait only on these;
+ *   company address yet; a viewer reads who acts: the owner adds the UEN,
+ *   the owner asks the agent for the address), then how many documents
+ *   wait only on these;
  * - the documents with lacks of their own, by group (lib/gstF5:
  *   invoiceNowGroups): "Need a correction", "Check the customer" (the
  *   lane's S2-2: a sale lacking only its customer's address as posted) and
@@ -22,7 +23,9 @@
  *   document's name linked to its page, its date, its party, and each lack
  *   on its own line, worded from its code (S2-1: never the check's
  *   English); a note in a group to correct says to ask the accountant. Ten
- *   rows, then "Show all" (aria-expanded; focus stays on it);
+ *   rows, then "Show all" (aria-expanded; focus stays on it). The groups
+ *   are 24 px apart and from the block above (their own space-y-6 and
+ *   pt-3 under the section's 12 px), the rows 12 px (Product/UX S4-1);
  * - how many more the view didn't list, then, muted: the documents whose
  *   scope isn't known (to the page's own uncoded lines), those out of
  *   scope by reason, and the drafts and cancelled ones not checked.
@@ -99,10 +102,11 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
     return groups.value.correction.length
       ? t(`${D}.customer.${owner.value ? 'way' : 'wayViewer'}`)
       : t(`${D}.customer.${owner.value ? 'wayAlone' : 'wayAloneViewer'}`);
-  if (!owner.value) return t(`${D}.details.ownerAdds`);
+  // A viewer reads who acts: the owner asks the agent.
+  const viewer = owner.value ? '' : 'Viewer';
   return onlySupplierGst(groups.value.details)
-    ? t(`${D}.details.waySupplierGst`)
-    : t(`${D}.details.way`);
+    ? t(`${D}.details.waySupplierGst${viewer}`)
+    : t(`${D}.details.way${viewer}`);
 }
 
 /** A note in a group to correct: the accountant says how. */
@@ -194,7 +198,11 @@ const notChecked = computed(() => {
             t('gstF5.invoiceNowData.company.askAgent')
           }}</span
           ><span v-else data-test="invoice-now-way">{{
-            t('gstF5.invoiceNowData.company.ownerAdds')
+            t(
+              inSettings(l.code)
+                ? 'gstF5.invoiceNowData.company.ownerAdds'
+                : 'gstF5.invoiceNowData.company.ownerAsksAgent'
+            )
           }}</span>
         </li>
       </ul>
@@ -212,78 +220,88 @@ const notChecked = computed(() => {
       </p>
     </div>
 
+    <!-- The groups: 24 px apart and from the block above, so a long
+         group's last row doesn't run into the next heading (the rows are
+         12 px apart). Their own space-y-6: Tailwind 2's space-y-3 on the
+         section outranks a margin on a child. -->
     <div
-      v-for="g in shown"
-      :key="g"
-      class="space-y-1"
-      :data-group="g"
-      data-test="invoice-now-group"
+      v-if="shown.length"
+      class="space-y-6 pt-3"
+      data-test="invoice-now-groups"
     >
-      <h3 class="font-semibold" data-test="invoice-now-group-title">
-        {{ titleOf(g) }}
-      </h3>
-      <p class="text-sm text-text-muted" data-test="invoice-now-group-way">
-        {{ wayOf(g) }}
-      </p>
-      <ul :id="`gst-f5-invoice-now-${g}`" class="space-y-3 text-sm">
-        <li
-          v-for="d in rowsOf(g)"
-          :key="`${d.schemaName}/${d.name}`"
-          class="space-y-1"
-          data-test="invoice-now-row"
-        >
-          <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <router-link
-              :to="{
-                name: 'document',
-                params: { schemaName: d.schemaName, name: d.name },
-              }"
-              class="link wrap-anywhere font-medium"
-              data-test="invoice-now-document"
-              >{{ d.name }}</router-link
-            >
-            <span data-test="invoice-now-date">{{ day(d.date) }}</span>
-            <span
-              v-if="d.party"
-              class="wrap-anywhere"
-              data-test="invoice-now-party"
-              >{{ d.party }}</span
-            >
-          </p>
-          <p
-            v-for="(l, i) in d.lacks"
-            :key="`${l.code}/${i}`"
-            :data-code="l.code"
-            data-test="invoice-now-lack"
-          >
-            {{ lackWords(l, d.side) }}
-          </p>
-          <p
-            v-if="noteLine(g, d)"
-            class="text-text-muted"
-            data-test="invoice-now-note"
-          >
-            {{ t('gstF5.invoiceNowData.correction.note') }}
-          </p>
-        </li>
-      </ul>
-      <button
-        v-if="groups[g].length > INVOICENOW_ROWS_SHOWN"
-        type="button"
-        class="link text-sm"
-        :aria-controls="`gst-f5-invoice-now-${g}`"
-        :aria-expanded="open[g]"
-        data-test="invoice-now-show-all"
-        @click="open[g] = !open[g]"
+      <div
+        v-for="g in shown"
+        :key="g"
+        class="space-y-1"
+        :data-group="g"
+        data-test="invoice-now-group"
       >
-        {{
-          open[g]
-            ? t('gstF5.invoiceNowData.showFirst', {
-                count: INVOICENOW_ROWS_SHOWN,
-              })
-            : t('gstF5.invoiceNowData.showAll', { count: groups[g].length })
-        }}
-      </button>
+        <h3 class="font-semibold" data-test="invoice-now-group-title">
+          {{ titleOf(g) }}
+        </h3>
+        <p class="text-sm text-text-muted" data-test="invoice-now-group-way">
+          {{ wayOf(g) }}
+        </p>
+        <ul :id="`gst-f5-invoice-now-${g}`" class="space-y-3 text-sm">
+          <li
+            v-for="d in rowsOf(g)"
+            :key="`${d.schemaName}/${d.name}`"
+            class="space-y-1"
+            data-test="invoice-now-row"
+          >
+            <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: d.schemaName, name: d.name },
+                }"
+                class="link wrap-anywhere font-medium"
+                data-test="invoice-now-document"
+                >{{ d.name }}</router-link
+              >
+              <span data-test="invoice-now-date">{{ day(d.date) }}</span>
+              <span
+                v-if="d.party"
+                class="wrap-anywhere"
+                data-test="invoice-now-party"
+                >{{ d.party }}</span
+              >
+            </p>
+            <p
+              v-for="(l, i) in d.lacks"
+              :key="`${l.code}/${i}`"
+              :data-code="l.code"
+              data-test="invoice-now-lack"
+            >
+              {{ lackWords(l, d.side) }}
+            </p>
+            <p
+              v-if="noteLine(g, d)"
+              class="text-text-muted"
+              data-test="invoice-now-note"
+            >
+              {{ t('gstF5.invoiceNowData.correction.note') }}
+            </p>
+          </li>
+        </ul>
+        <button
+          v-if="groups[g].length > INVOICENOW_ROWS_SHOWN"
+          type="button"
+          class="link text-sm"
+          :aria-controls="`gst-f5-invoice-now-${g}`"
+          :aria-expanded="open[g]"
+          data-test="invoice-now-show-all"
+          @click="open[g] = !open[g]"
+        >
+          {{
+            open[g]
+              ? t('gstF5.invoiceNowData.showFirst', {
+                  count: INVOICENOW_ROWS_SHOWN,
+                })
+              : t('gstF5.invoiceNowData.showAll', { count: groups[g].length })
+          }}
+        </button>
+      </div>
     </div>
 
     <p v-if="notListed" class="text-sm" data-test="invoice-now-not-listed">
