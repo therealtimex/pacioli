@@ -1072,8 +1072,8 @@ test('sweep-3a2: a company made before SG9b with its own one-row TXCA and TXRC-T
         .filter((i: Any) => i.code === 'LINE_NOT_SG_GST_CODE')
         .map((i: Any) => i.message),
       [
-        `Purchase ${txca.name}, line 1 (1000.00) is on the tax template "TXCA", which isn't the IRAS code TXCA: its rows aren't GST-Input at 9% and GST-Output at -9%. ${way}`,
-        `Purchase ${txrc.name}, line 1 (2000.00) is on the tax template "TXRC-TS", which isn't the IRAS code TXRC-TS: its rows aren't GST-Input at 9% and GST-Output at -9%. ${way}`,
+        `Purchase ${txca.name}, line 1 (1000.00) is on the tax template "TXCA", which isn't the IRAS code TXCA: its rows aren't the pack's: GST-Input at 9%, then GST-Output at -9%, with no payment account. ${way}`,
+        `Purchase ${txrc.name}, line 1 (2000.00) is on the tax template "TXRC-TS", which isn't the IRAS code TXRC-TS: its rows aren't the pack's: GST-Input at 9%, then GST-Output at -9%, with no payment account. ${way}`,
       ],
       'the issue says the template isn’t the code, and why'
     );

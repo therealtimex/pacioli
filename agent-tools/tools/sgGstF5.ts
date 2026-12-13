@@ -624,9 +624,9 @@ function lineIssue(
     : twoSidedName
     ? `is on the tax template "${line.template}", which isn't the IRAS code ${
         line.template
-      }: its rows aren't ${sgGstCodeRows(line.template as SgGstCode)
+      }: its rows aren't the pack's: ${sgGstCodeRows(line.template as SgGstCode)
         .map((r) => `${r.account} at ${r.rate}%`)
-        .join(' and ')}`
+        .join(', then ')}, with no payment account`
     : `is on the tax template "${
         line.template
       }", which isn't one of the IRAS codes for ${
