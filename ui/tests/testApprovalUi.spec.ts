@@ -9589,7 +9589,7 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
       units.conversions.find((c) => c.item === 'UI Bottled Water'),
     ],
     [
-      { name: 'UICase', whole: true },
+      { name: 'UICase', whole: true, uneceCode: null },
       {
         item: 'UI Bottled Water',
         stockUnit: 'Unit',
