@@ -18,6 +18,8 @@
  *   receipt models draw the texts and page height master 73aa3ff0 drew
  *   (captured there), except the default unit, now in words; and a model
  *   with "Unit" draws byte for byte what one storing the word draws.
+ * - Sweep-3a (the SG6b-1 verdict's notes): a failed read of the items sold
+ *   with no GST code leaves the close preview answering, with no list.
  *
  * The PDF's text is read as the receipt specs read it: the strings the
  * renderer drew, in order (`renderReceipt(…).texts`). The expected words are
@@ -1094,6 +1096,48 @@ test('the close preview: the items sold with no GST code, with their number of s
     )[0].status,
     'open',
     'the preview saved nothing'
+  );
+  t.end();
+});
+
+test('S4-1 (sweep-3a): a failed read of the items sold with no GST code leaves the close preview answering, with no sgUncoded', async (t) => {
+  // The read sgUncodedSold makes of the session's lines throws, as a
+  // database error would inside the close's transaction.
+  const db = fyo.db as Any;
+  const own = Object.prototype.hasOwnProperty.call(db, 'getAllRaw');
+  const getAllRaw = db.getAllRaw;
+  let thrown = 0;
+  db.getAllRaw = async function (schemaName: string, options: Any = {}) {
+    if (
+      schemaName === 'SalesInvoiceItem' &&
+      JSON.stringify(options.fields) === '["parent","item","tax"]'
+    ) {
+      thrown++;
+      throw new Error('a synthetic database error');
+    }
+    return getAllRaw.call(this, schemaName, options);
+  };
+  let p: Any;
+  try {
+    p = await preview();
+  } finally {
+    if (own) db.getAllRaw = getAllRaw;
+    else delete db.getAllRaw;
+  }
+  t.equal(thrown, 1, 'the read of the session’s lines failed');
+  t.ok(
+    p?.expected?.length,
+    'the close preview still answers, its methods expected'
+  );
+  t.notOk('sgUncoded' in p, 'with no sgUncoded: no list');
+  t.deepEqual(p.warnings, [], 'its warnings as before');
+  t.deepEqual(
+    (await preview()).sgUncoded,
+    [
+      { item: OWN_ITEM, sales: 2 },
+      { item: UNCODED, sales: 2 },
+    ],
+    'the read working again: the list again'
   );
   t.end();
 });

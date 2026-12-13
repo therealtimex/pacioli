@@ -275,8 +275,23 @@ export interface SgUncodedItem {
  * template), each with its number of sales, by name. Returns and cancelled
  * sales are left out. Null for any other company (the preview then has no
  * such field).
+ *
+ * SG6b-1 verifier S4-1: it runs inside the till close's transaction, and
+ * the list is only advice, so a failed read gives null too (no list),
+ * never a refused close.
  */
 export async function sgUncodedSold(
+  fyo: Fyo,
+  session: string
+): Promise<SgUncodedItem[] | null> {
+  try {
+    return await uncodedSold(fyo, session);
+  } catch {
+    return null;
+  }
+}
+
+async function uncodedSold(
   fyo: Fyo,
   session: string
 ): Promise<SgUncodedItem[] | null> {
