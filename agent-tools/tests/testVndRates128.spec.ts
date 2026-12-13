@@ -288,6 +288,20 @@ test('a rate is never overwritten: the new one keeps the earlier in its history,
     [0, false],
     'the same rate and source again: nothing recorded'
   );
+  const sourceOnly = await write(fyo, 'set_vnd_rates', {
+    rates: [
+      {
+        ...ref,
+        rate: '25432.5',
+        source: 'Ngân hàng Mẫu buying rate (corrected)',
+      },
+    ],
+  });
+  t.deepEqual(
+    [sourceOnly.recorded, sourceOnly.documents[0].replaced?.source],
+    [1, 'Ngân hàng Mẫu buying rate, 2026-08-04'],
+    'the same rate with a new source: recorded, naming the source it replaced'
+  );
   const out = await write(fyo, 'set_vnd_rates', {
     rates: [
       {
@@ -299,14 +313,14 @@ test('a rate is never overwritten: the new one keeps the earlier in its history,
   });
   t.equal(
     out.documents[0].words,
-    `SalesInvoice ${docs.usd}: the VND rate was 25432.5 (Ngân hàng Mẫu buying rate, 2026-08-04); it is now 25440 (Ngân hàng Mẫu transfer rate, 2026-08-04).`,
+    `SalesInvoice ${docs.usd}: the VND rate was 25432.5 (Ngân hàng Mẫu buying rate (corrected)); it is now 25440 (Ngân hàng Mẫu transfer rate, 2026-08-04).`,
     'the write names the rate it replaced'
   );
   const got = await read(fyo, 'get_vnd_rates', { documents: [ref] });
   const d = got.documents[0];
   t.deepEqual(
     [d.rate, d.changed, d.history.map((h: Any) => h.rate)],
-    ['25440', true, ['25432.5', '25440']],
+    ['25440', true, ['25432.5', '25432.5', '25440']],
     'the read uses the latest and names the change'
   );
   const rows = (await fyo.db.getAllRaw('VndRate', {
@@ -315,7 +329,7 @@ test('a rate is never overwritten: the new one keeps the earlier in its history,
     orderBy: 'name',
     order: 'asc',
   })) as Any[];
-  t.equal(rows.length, 2, 'two rows: nothing overwritten');
+  t.equal(rows.length, 3, 'three rows: nothing overwritten');
   const rejects = async (p: Promise<unknown>) => {
     try {
       await p;
