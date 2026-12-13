@@ -4,9 +4,18 @@
  * dollars, the boxes' figures as the tool gives them (whole dollars, the
  * cents dropped, for Boxes 1 to 5, 9, 13 and 17; cents for 6 to 8); the
  * names are made up (shared rule 9). Issue 120 SG9a part 2: Box 9 and Box
- * 17 (its answer) from the books, the tie's codes.
+ * 17 (its answer) from the books, the tie's codes. Issue 120, InvoiceNow
+ * slice 1 (its screen): the view's `invoiceNow` in each state the page
+ * words (at the end of this file).
  */
-import type { GstF5Box, GstF5Issue, GstF5Return } from '../../src/lib/gstF5';
+import type {
+  GstF5Box,
+  GstF5InvoiceNow,
+  GstF5InvoiceNowDocument,
+  GstF5InvoiceNowLack,
+  GstF5Issue,
+  GstF5Return,
+} from '../../src/lib/gstF5';
 
 export const GST_F5_PREVIEW =
   'Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return.';
@@ -375,4 +384,296 @@ export const GST_F5_REFUSAL_2024 = {
     reason: 'GST_F5_PERIOD_BEFORE_2024',
     preview: GST_F5_PREVIEW,
   },
+};
+
+/* ------------------------------------------------------------------ */
+/* Issue 120, InvoiceNow slice 1 (its screen): the view's invoiceNow    */
+/* ------------------------------------------------------------------ */
+
+const LEVEL: Record<string, string> = {
+  COMPANY: 'company',
+  PARTY: 'party',
+  SUPPLIER: 'party',
+  DOCUMENT: 'document',
+  LINE: 'line',
+};
+/** A lack as the view gives it: its code, level, lines and fixed. */
+export const inLack = (
+  code: string,
+  more: Partial<GstF5InvoiceNowLack> = {}
+): GstF5InvoiceNowLack => ({
+  code,
+  level: LEVEL[code.split('_')[0]] ?? 'document',
+  lines: [],
+  fixed: false,
+  ...more,
+});
+const TYPES = {
+  SalesInvoice: ['Sales Invoice', 'Credit Note'],
+  PurchaseInvoice: ['Purchase Invoice', 'Debit Note'],
+} as const;
+/** A document with lacks (or uncoded), as the view lists it. */
+export function inDoc(
+  schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+  name: string,
+  date: string,
+  party: string | null,
+  lacks: GstF5InvoiceNowLack[],
+  more: Partial<GstF5InvoiceNowDocument> = {}
+): GstF5InvoiceNowDocument {
+  const isReturn = more.isReturn ?? false;
+  return {
+    schemaName,
+    type: TYPES[schemaName][isReturn ? 1 : 0],
+    name,
+    date,
+    party,
+    scope: 'in',
+    isReturn,
+    side: schemaName === 'SalesInvoice' ? 'sales' : 'purchase',
+    lacks,
+    ...more,
+  };
+}
+
+const NO_COUNTS: GstF5InvoiceNow['counts'] = {
+  inScope: 0,
+  ready: 0,
+  withLacks: 0,
+  waitingOnCompany: 0,
+  uncoded: 0,
+  outOfScope: 0,
+  outOfScopeByReason: [],
+  notCounted: { drafts: 0, cancelled: 0 },
+};
+const listed = (documents: GstF5InvoiceNowDocument[]) => ({
+  documents,
+  documentsListed: documents.length,
+  documentsToList: documents.length,
+});
+
+/** The posted purchase GST_F5_QUARTER lists with another template. */
+const IN_UNCODED_PURCHASE = inDoc(
+  'PurchaseInvoice',
+  'PINV-2026-0017',
+  '2026-03-03',
+  'Harbour Supplies (sample)',
+  [inLack('LINE_NOT_SG_GST_CODE', { lines: [1] })],
+  { scope: 'uncoded' }
+);
+
+/**
+ * Not ready, every block (GST_F5_QUARTER's period): the company has no UEN
+ * and its address no postal code; to correct, a sale with no item name on
+ * line 2 and its customer's street missing as posted, a purchase posted
+ * without its supplier's country, and a credit note with no GST code on
+ * lines 1 and 3; the customer to check, a sale posted without its
+ * customer's postal code; details, two purchases from a supplier with no
+ * GST registration number. Eight documents wait only on the company; one
+ * is uncoded, two out of scope, a draft and a cancelled one not checked.
+ */
+export const IN_NOT_READY: GstF5InvoiceNow = {
+  ready: false,
+  counts: {
+    inScope: 14,
+    ready: 0,
+    withLacks: 6,
+    waitingOnCompany: 8,
+    uncoded: 1,
+    outOfScope: 2,
+    outOfScopeByReason: [
+      { reason: 'REVERSE_CHARGE', documents: 1 },
+      { reason: 'EXEMPT_PURCHASE', documents: 1 },
+    ],
+    notCounted: { drafts: 1, cancelled: 1 },
+  },
+  companyLacks: [
+    { code: 'COMPANY_NO_UEN' },
+    { code: 'COMPANY_NO_POSTAL_CODE' },
+  ],
+  ...listed([
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0011',
+      '2026-02-09',
+      'Harbour Supplies (sample)',
+      [inLack('SUPPLIER_NO_GST_NUMBER')]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0012',
+      '2026-02-24',
+      'Harbour Supplies (sample)',
+      [inLack('SUPPLIER_NO_GST_NUMBER')]
+    ),
+    IN_UNCODED_PURCHASE,
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0034',
+      '2026-03-12',
+      'Sample Lantern Trading Pte. Ltd.',
+      [inLack('PARTY_NO_POSTAL_CODE', { fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0036',
+      '2026-03-18',
+      'Tan Bakery (sample)',
+      [
+        inLack('PARTY_NO_ADDRESS_LINE', { fixed: true }),
+        inLack('LINE_NO_ITEM_NAME', { lines: [2] }),
+      ]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0019',
+      '2026-04-02',
+      'Sample Kopi Supplies LLP',
+      [inLack('PARTY_NO_COUNTRY', { fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0040',
+      '2026-04-15',
+      'Tan Bakery (sample)',
+      [inLack('LINE_NO_GST_CODE', { lines: [1, 3] })],
+      { isReturn: true }
+    ),
+  ]),
+};
+
+/** Not ready: only the company lacks (no UEN, no address); nine wait on it. */
+export const IN_COMPANY_ONLY: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 9, waitingOnCompany: 9 },
+  companyLacks: [{ code: 'COMPANY_NO_UEN' }, { code: 'COMPANY_NO_ADDRESS' }],
+  ...listed([]),
+};
+
+/**
+ * Not ready: only documents. A sale in another currency with no rate, to
+ * correct; a purchase whose supplier has no address now and one with no
+ * GST registration number, both picked up once added; one uncoded.
+ */
+export const IN_DOCUMENTS_ONLY: GstF5InvoiceNow = {
+  ready: false,
+  counts: {
+    ...NO_COUNTS,
+    inScope: 14,
+    ready: 11,
+    withLacks: 3,
+    uncoded: 1,
+    outOfScope: 1,
+    outOfScopeByReason: [{ reason: 'NON_REGISTERED_SUPPLIER', documents: 1 }],
+  },
+  companyLacks: [],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0029',
+      '2026-02-16',
+      'Sample Overseas Buyer Ltd.',
+      [inLack('DOCUMENT_NO_EXCHANGE_RATE')]
+    ),
+    IN_UNCODED_PURCHASE,
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0014',
+      '2026-03-10',
+      'Sample Kopi Supplies LLP',
+      [inLack('PARTY_NO_ADDRESS')]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0016',
+      '2026-03-25',
+      'Harbour Supplies (sample)',
+      [inLack('SUPPLIER_NO_GST_NUMBER')]
+    ),
+  ]),
+};
+
+/** Ready: the fourteen in scope have the data Pacioli checks. */
+export const IN_READY: GstF5InvoiceNow = {
+  ready: true,
+  counts: {
+    ...NO_COUNTS,
+    inScope: 14,
+    ready: 14,
+    outOfScope: 1,
+    outOfScopeByReason: [{ reason: 'OUT_OF_SCOPE_SUPPLY', documents: 1 }],
+  },
+  companyLacks: [],
+  ...listed([]),
+};
+
+/** Nothing in scope: two out of scope only. */
+export const IN_NONE: GstF5InvoiceNow = {
+  ready: true,
+  counts: {
+    ...NO_COUNTS,
+    outOfScope: 2,
+    outOfScopeByReason: [
+      { reason: 'OUT_OF_SCOPE_SUPPLY', documents: 1 },
+      { reason: 'IMPORT_PERMIT', documents: 1 },
+    ],
+  },
+  companyLacks: [],
+  ...listed([]),
+};
+
+/** Only uncoded: five ready, one whose scope isn't known (GST_F5_QUARTER's). */
+export const IN_UNCODED_ONLY: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 5, ready: 5, uncoded: 1 },
+  companyLacks: [],
+  ...listed([IN_UNCODED_PURCHASE]),
+};
+
+const day = (n: number) =>
+  `2026-${String(2 + Math.floor(n / 28)).padStart(2, '0')}-${String(
+    1 + (n % 28)
+  ).padStart(2, '0')}`;
+/**
+ * A large quarter: 230 documents with lacks, the view listing 200 of them:
+ * 14 to correct (no item name), 3 customers to check, 183 purchases from
+ * suppliers with no GST registration number.
+ */
+export const IN_MANY: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 260, ready: 30, withLacks: 230 },
+  companyLacks: [],
+  documents: Array.from({ length: 200 }, (_, i) =>
+    i < 14
+      ? inDoc(
+          'SalesInvoice',
+          `SINV-2026-${String(100 + i).padStart(4, '0')}`,
+          day(i),
+          'Tan Bakery (sample)',
+          [inLack('LINE_NO_ITEM_NAME', { lines: [1, 2, 4] })]
+        )
+      : i < 17
+      ? inDoc(
+          'SalesInvoice',
+          `SINV-2026-${String(100 + i).padStart(4, '0')}`,
+          day(i),
+          'Sample Lantern Trading Pte. Ltd.',
+          [inLack('PARTY_NO_ADDRESS', { fixed: true })]
+        )
+      : inDoc(
+          'PurchaseInvoice',
+          `PINV-2026-${String(100 + i).padStart(4, '0')}`,
+          day(i % 80),
+          'Harbour Supplies (sample)',
+          [inLack('SUPPLIER_NO_GST_NUMBER')]
+        )
+  ),
+  documentsListed: 200,
+  documentsToList: 230,
+};
+
+/** A return in a period ending before 1 November 2025: no invoiceNow. */
+export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
+  ...GST_F5_CLAIMABLE,
+  period: { fromDate: '2025-08-01', toDate: '2025-10-31', ended: true },
 };
