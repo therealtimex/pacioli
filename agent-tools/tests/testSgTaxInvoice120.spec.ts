@@ -2127,6 +2127,16 @@ const CA_GST = 'M98765432Y';
 const CA_USD_GST = 'M97654321Z';
 const STATEMENT = (amount: string) =>
   `Sale made under customer accounting. Customer to account for GST of ${amount}.`;
+/** Print sweep 1: IRAS's statement on a credit note [S23 §9.5.2, §9.5.3(a)]. */
+const CREDIT_STATEMENT = (amount: string) =>
+  `Customer accounting: Customer to account for output tax adjustment of -${amount} to IRAS.`;
+/** Any customer-accounting statement drawn: the invoice's or a credit note's. */
+const statements = (texts: string[]) =>
+  texts.filter(
+    (x) =>
+      x.startsWith('Sale made under customer accounting') ||
+      x.startsWith('Customer accounting:')
+  );
 const MIXED_WARNING = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
 const NO_PARTY_GST = (party: string) =>
@@ -2512,7 +2522,7 @@ test('SG9a S2-2: a USD SRCA-S invoice: no "including GST" row anywhere; the SGD 
   t.end();
 });
 
-test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer’s number, no total including GST, Amount payable) and has no statement', async (t) => {
+test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer’s number, no total including GST, Amount payable); print sweep 1: IRAS’s credit-note statement where the invoice’s goes, never the invoice’s sentence', async (t) => {
   // Verifier S4-3: a credit note on the mixed invoice carries no mixed
   // warning (the invoice did).
   const mixedNote = await rendered(
@@ -2528,8 +2538,15 @@ test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer�
     [true, false],
     'a credit note on the mixed invoice: mixed, but no mixed warning'
   );
+  // Print sweep 1: the GST on the SRCA-S lines' credit only (12,000.00), not
+  // the SR line's, as on the invoice.
+  t.deepEqual(
+    statements(mixedNote.texts),
+    [CREDIT_STATEMENT('1,080.00')],
+    'the mixed note: IRAS’s statement of the GST on its SRCA-S credit, 9% of 12,000.00'
+  );
   const note = await creditNote(names.caAll, '2026-09-20');
-  const { m, texts } = await rendered(note.name!);
+  const { m, texts, runs } = await rendered(note.name!);
   t.deepEqual(
     [
       m.sgTaxInvoice.customerAccounting?.customerGstRegistrationNumber,
@@ -2543,17 +2560,169 @@ test('SG9a: a credit note on an SRCA-S invoice mirrors its blocks (the customer�
     'the customer’s GST Reg. No.'
   );
   t.deepEqual(
-    from(texts, 'Total excluding GST', 4),
-    ['Total excluding GST', '-12,000.00', 'Amount payable (SGD)', '-12,000.00'],
-    'Total excluding GST, then Amount payable'
+    from(texts, 'Total excluding GST', 7),
+    [
+      'Total excluding GST',
+      '-12,000.00',
+      'Amount payable (SGD)',
+      '-12,000.00',
+      CREDIT_STATEMENT('1,080.00'),
+      'Outstanding',
+      '0.00',
+    ],
+    'Total excluding GST, then Amount payable, IRAS’s statement directly under it (the GST on the credit, its minus sign the template’s), then Outstanding'
   );
   t.notOk(
     texts.some((x) => x.includes('including GST')),
     'no total including GST'
   );
-  t.notOk(
-    texts.some((x) => x.startsWith('Sale made under customer accounting')),
-    'no statement on a credit note (Q-SG9c-16)'
+  t.deepEqual(
+    statements(texts),
+    [CREDIT_STATEMENT('1,080.00')],
+    'only the credit-note statement: never the invoice’s sentence (Q-SG9c-16)'
+  );
+  // Where the invoice's goes: 6 pt under the amount payable's row, its end
+  // on the amount column (42 + 424), Outstanding 6 pt under it.
+  const payable = runs.find((x) => x.text === 'Amount payable (SGD)');
+  const said = runs.find((x) => x.text === CREDIT_STATEMENT('1,080.00'));
+  const owed = runs.find((x) => x.text === 'Outstanding');
+  const gap = (a?: { y: number }, b?: { y: number }) =>
+    a && b ? Math.round((a.y - b.y) * 100) / 100 : null;
+  t.deepEqual(
+    [
+      gap(payable, said),
+      said ? Math.round((said.x + said.width) * 100) / 100 : null,
+      gap(said, owed),
+    ],
+    [19, 466, 19],
+    'placed as the invoice’s statement: 13 + 6 pt under Amount payable, right-aligned on the amount column, Outstanding 13 + 6 pt under it'
+  );
+  for (const language of ['vi', 'pl'] as const)
+    t.deepEqual(
+      statements((await rendered(note.name!, language)).texts),
+      [CREDIT_STATEMENT('1,080.00')],
+      `${language}: the statement in English, as IRAS words it`
+    );
+  t.end();
+});
+
+/** Print sweep 1: a posted credit note returning `quantity` of `of`'s first line. */
+async function partialCreditNote(
+  of: string,
+  date: string,
+  quantity: number
+): Promise<Invoice> {
+  const original = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    of
+  )) as Invoice;
+  const note = withReturnReason(await original.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  await (note.items as Doc[])[0].set('quantity', -quantity);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  return note;
+}
+
+test('print sweep 1: IRAS’s Example 6, a credit of 1,000.00 on an SRCA-S sale states -90.00; the invoice keeps its own sentence; a USD credit note states the SGD figure under the SGD block; a credit note without SRCA-S and a simplified paper state nothing', async (t) => {
+  // IRAS [S23 §9.5.2, Example 6]: goods returned, a credit of $1,000, the
+  // statement "-$90". Here 12 × 1,000.00 sold, 1 returned.
+  const sale = await invoice(
+    '2026-09-08',
+    [[1000, 'SRCA-S', 12]],
+    {},
+    false,
+    CA_CUSTOMER
+  );
+  const sold = await rendered(sale.name!);
+  t.deepEqual(
+    statements(sold.texts),
+    [STATEMENT('1,080.00')],
+    'the SRCA-S invoice: its own sentence, never the credit-note statement'
+  );
+  const note = await partialCreditNote(sale.name!, '2026-09-22', 1);
+  const { m, texts } = await rendered(note.name!);
+  t.deepEqual(
+    [
+      m.sgTaxInvoice.customerAccounting?.value,
+      m.sgTaxInvoice.customerAccounting?.gst,
+    ],
+    ['-1000.00', '-90.00'],
+    'the model: a credit of 1,000.00, its GST -90.00'
+  );
+  t.deepEqual(
+    from(texts, 'Amount payable (SGD)', 3),
+    ['Amount payable (SGD)', '-1,000.00', CREDIT_STATEMENT('90.00')],
+    'the statement: "-90.00" in the paper’s amount style, under Amount payable'
+  );
+  for (const language of ['vi', 'pl'] as const)
+    t.deepEqual(
+      statements((await rendered(note.name!, language)).texts),
+      [CREDIT_STATEMENT('90.00')],
+      `${language}: the same words`
+    );
+
+  // A foreign-currency credit note: the SGD figure, under the SGD block, as
+  // the invoice's statement; never the USD one.
+  const usdNote = await rendered(
+    (
+      await creditNote(names.caUsd, '2026-09-22')
+    ).name!
+  );
+  t.deepEqual(
+    [
+      usdNote.m.sgTaxInvoice.customerAccounting?.gst,
+      usdNote.m.sgTaxInvoice.customerAccounting?.sgd,
+    ],
+    ['-90.00', { value: '-1345.60', gst: '-121.10' }],
+    'the USD note’s model: -90.00 in USD, -121.10 in SGD'
+  );
+  t.deepEqual(
+    from(usdNote.texts, 'In SGD at 1 USD = 1.3456 SGD', 5),
+    [
+      'In SGD at 1 USD = 1.3456 SGD',
+      'Total excluding GST',
+      '-1,345.60',
+      CREDIT_STATEMENT('121.10'),
+      'Outstanding (SGD)',
+    ],
+    'the SGD block, then the statement with the SGD figure, then Outstanding (SGD)'
+  );
+  t.deepEqual(
+    statements(usdNote.texts),
+    [CREDIT_STATEMENT('121.10')],
+    'once, never with the USD figure'
+  );
+
+  // No SRCA-S line: no statement on the credit note.
+  const sr = await invoice('2026-09-08', [[100, 'SR']], {}, false, CA_CUSTOMER);
+  const srNote = await rendered(
+    (
+      await creditNote(sr.name!, '2026-09-22')
+    ).name!
+  );
+  t.deepEqual(
+    [srNote.m.sgTaxInvoice.customerAccounting, statements(srNote.texts)],
+    [null, []],
+    'an SR credit note: no customer accounting, no statement'
+  );
+  // A simplified paper: none (an SRCA-S sale or a credit note never prints
+  // one: both are refused; the engine's own rule, on a credit note's model).
+  const simple = await printed(sr.name!, { simplified: true });
+  t.deepEqual(
+    statements(simple.texts),
+    [],
+    'a simplified tax invoice: no statement'
+  );
+  const forced = await getPdfEngine().render(
+    { ...m, sgTaxInvoice: { ...m.sgTaxInvoice, simplified: true } },
+    { fontDirs: [] }
+  );
+  t.deepEqual(
+    statements(forced.texts),
+    [],
+    'a credit note’s model drawn as a simplified paper: no statement'
   );
   t.end();
 });
@@ -3122,6 +3291,340 @@ test('SG9a part 2 (the approval page): an open request for a sale whose SRCA-S l
     );
   } finally {
     (sgGstF5Module as Any).customerAccountingNotOverThreshold = helper;
+  }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Print sweep 1: the Receipt's GST Reg. No.                           */
+/* ------------------------------------------------------------------ */
+
+/** The chart's first leaf account of a type (Singapore's chart names its own). */
+async function leafOf(accountType: string): Promise<string> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name'],
+    filters: { accountType, isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  return row.name;
+}
+
+/** A posted payment of 150.00: a Receipt (Receive) from `party`, or a Payment (Pay) to it. */
+async function payment(
+  paymentType: 'Receive' | 'Pay',
+  party: string
+): Promise<string> {
+  const cash = await leafOf('Cash');
+  const side = await leafOf(
+    paymentType === 'Receive' ? 'Receivable' : 'Payable'
+  );
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party,
+    paymentType,
+    date: parseCalendarDate('2026-09-25'),
+    account: paymentType === 'Receive' ? side : cash,
+    paymentAccount: paymentType === 'Receive' ? cash : side,
+    amount: fyo.pesa(150),
+    paymentMethod: 'Cash',
+  } as DocValueMap);
+  await doc.sync();
+  await doc.submit();
+  return doc.name!;
+}
+
+/**
+ * The papers print sweep 1 leaves alone, and the Receipt before it, as
+ * master caef1969's print code draws them: this test run with that code
+ * (agent-tools/print, sgInvoiceNow/mapper.ts, tools/print.ts as at
+ * caef1969) and PS1_DUMP=1.
+ */
+const PS1_MASTER: Record<string, string[]> = {
+  'receipt-en': [
+    'Receipt',
+    'PAY-1001',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Received from',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Amount',
+    '150.00 SGD',
+    'Method',
+    'Cash',
+  ],
+  'receipt-vi': [
+    'Phiếu thu',
+    'PAY-1001',
+    'Ngày: 2026-09-25',
+    'Trạng thái: Đã ghi sổ',
+    'Tiền tệ: SGD',
+    'Đơn vị',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Người nộp',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Thành tiền',
+    '150.00 SGD',
+    'Hình thức',
+    'Cash',
+  ],
+  'receipt-pl': [
+    'Wpłata',
+    'PAY-1001',
+    'Data: 2026-09-25',
+    'Status: Zaksięgowany',
+    'Waluta: SGD',
+    'Od',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'E-mail: books@example.com',
+    'Otrzymano od',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Wartość',
+    '150.00 SGD',
+    'Metoda',
+    'Cash',
+  ],
+  pay: [
+    'Payment',
+    'PAY-1002',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Paid to',
+    'Sample Supplier Pte. Ltd. (synthetic)',
+    'Amount',
+    '150.00 SGD',
+    'Method',
+    'Cash',
+  ],
+  order: [
+    'DRAFT',
+    'Order Confirmation',
+    'SO-1001',
+    'Date: 2026-09-25',
+    'Status: Draft',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Bill to',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Item',
+    'Qty',
+    'Rate',
+    'Amount',
+    'Tax',
+    'Sample Consulting (synthetic)',
+    '1 Unit',
+    '80.00',
+    '80.00',
+    'SR',
+    'Net total',
+    '80.00',
+    'GST-Output 9%',
+    '7.20',
+    'Grand total (SGD)',
+    '87.20',
+  ],
+  purchase: [
+    'Purchase Invoice',
+    'PINV-1004',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Supplier',
+    'Sample Supplier Pte. Ltd. (synthetic)',
+    'Item',
+    'Qty',
+    'Rate',
+    'Amount',
+    'Tax',
+    'Sample Consulting (synthetic)',
+    '1 Unit',
+    '30.00',
+    '30.00',
+    'TX',
+    'Net total',
+    '30.00',
+    'GST-Input 9%',
+    '2.70',
+    'Grand total (SGD)',
+    '32.70',
+    'Outstanding',
+    '32.70',
+  ],
+  unregistered: [
+    'Receipt',
+    'PAY-1001',
+    'Date: 2026-09-25',
+    'Status: Posted',
+    'Currency: SGD',
+    'From',
+    'Sample Trading Pte. Ltd. (synthetic)',
+    '12 Sample Road',
+    'Singapore 000000',
+    'Singapore',
+    'UEN: 202612345K',
+    'Email: books@example.com',
+    'Received from',
+    'Sample Buyer Pte. Ltd. (synthetic)',
+    'GST Reg. No.: M98765432Y',
+    'Amount',
+    '150.00 SGD',
+    'Method',
+    'Cash',
+  ],
+};
+
+/** `texts` with the company's GST Reg. No. row right after its UEN row. */
+const withGstRow = (texts: string[]) => {
+  const i = texts.indexOf(`UEN: ${UEN}`);
+  return i < 0
+    ? texts
+    : [
+        ...texts.slice(0, i + 1),
+        `GST Reg. No.: ${GST_NO}`,
+        ...texts.slice(i + 1),
+      ];
+};
+
+test('print sweep 1: a registered Singapore company’s Receipt prints "GST Reg. No." after its UEN, in en, vi and pl, and nothing else changes; a Payment (Pay), an order, a purchase invoice and the unregistered company’s Receipt print as on master', async (t) => {
+  // A customer with a GST number (its own row, labelled since in1c) and no
+  // address; a supplier.
+  const receipt = await payment('Receive', CA_CUSTOMER);
+  const pay = await payment('Pay', SUPPLIER);
+  const order = fyo.doc.getNewDoc(ModelNameEnum.SalesOrder, {
+    party: CA_CUSTOMER,
+    date: parseCalendarDate('2026-09-25'),
+    items: [{ item: ITEM, rate: fyo.pesa(80), quantity: 1, tax: 'SR' }],
+  } as DocValueMap);
+  await order.sync();
+  const purchase = fyo.doc.getNewDoc(ModelNameEnum.PurchaseInvoice, {
+    party: SUPPLIER,
+    date: parseCalendarDate('2026-09-25'),
+    items: [{ item: ITEM, rate: fyo.pesa(30), quantity: 1, tax: 'TX' }],
+  } as DocValueMap);
+  await purchase.sync();
+  await purchase.submit();
+
+  const out: Record<string, { m: Any; texts: string[] }> = {};
+  for (const language of ['en', 'vi', 'pl'] as const) {
+    const p = await printed(receipt, { language }, 'Payment');
+    out[`receipt-${language}`] = p;
+  }
+  out.pay = await printed(pay, {}, 'Payment');
+  out.order = await printed(order.name!, {}, 'SalesOrder');
+  out.purchase = await printed(purchase.name!, {}, 'PurchaseInvoice');
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await settings.setAndSync({ gstRegistrationNumber: '' } as DocValueMap);
+  try {
+    out.unregistered = await printed(receipt, {}, 'Payment');
+  } finally {
+    await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+  }
+  if (process.env.PS1_DUMP)
+    // eslint-disable-next-line no-console
+    console.log(
+      `PS1_DUMP ${JSON.stringify(
+        Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.texts]))
+      )}`
+    );
+
+  // The registered Receipt.
+  const en = out['receipt-en'];
+  t.deepEqual(
+    [en.m.title, en.m.payment.paymentType, en.m.sgPaymentReceipt],
+    ['Receipt', 'Receive', { gstRegistrationNumber: GST_NO }],
+    'the model: a Receipt, with the company’s GST registration number'
+  );
+  t.deepEqual(
+    from(en.texts, 'From', 7),
+    [
+      'From',
+      COMPANY,
+      '12 Sample Road',
+      'Singapore 000000',
+      'Singapore',
+      `UEN: ${UEN}`,
+      `GST Reg. No.: ${GST_NO}`,
+    ],
+    'en: the From block: the name, the address, the UEN on its own row as before, then GST Reg. No.'
+  );
+  for (const language of ['en', 'vi', 'pl'] as const) {
+    const { texts } = out[`receipt-${language}`];
+    t.deepEqual(
+      texts,
+      withGstRow(PS1_MASTER[`receipt-${language}`]),
+      `${language}: as on master, with "GST Reg. No.: ${GST_NO}" right after "UEN: ${UEN}" (IRAS’s term, in English): the Received from block and the rest unchanged`
+    );
+    t.deepEqual(
+      [
+        texts.filter((x) => x === `GST Reg. No.: ${GST_NO}`).length,
+        texts.indexOf(`GST Reg. No.: ${GST_NO}`) - texts.indexOf(`UEN: ${UEN}`),
+        texts.filter((x) =>
+          /^(Tax ID|MST|NIP|Mã số thuế|Numer podatkowy)\b/.test(x)
+        ),
+      ],
+      [1, 1, []],
+      `${language}: the row once, under the UEN; no "Tax ID" (nor MST or NIP) anywhere`
+    );
+  }
+
+  // Unchanged.
+  for (const [key, what] of [
+    ['pay', 'a Payment (Pay)'],
+    ['order', 'a sales order'],
+    ['purchase', 'a purchase invoice'],
+    [
+      'unregistered',
+      'the Receipt of a company with no GST registration number',
+    ],
+  ] as const) {
+    const { m, texts } = out[key];
+    t.deepEqual(
+      ['sgPaymentReceipt' in m, texts.includes(`GST Reg. No.: ${GST_NO}`)],
+      [false, false],
+      `${what}: no sgPaymentReceipt key, no company GST Reg. No. row`
+    );
+    t.deepEqual(texts, PS1_MASTER[key], `${what}: the PDF text as on master`);
   }
   t.end();
 });
