@@ -853,11 +853,17 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
     ],
     'out by reason, P8 under both of its'
   );
+  const meText = r.counts.outOfScopeByReason.find(
+    (x: Any) => x.reason === 'IMPORT_PERMIT'
+  ).text as string;
   t.ok(
-    r.counts.outOfScopeByReason
-      .find((x: Any) => x.reason === 'IMPORT_PERMIT')
-      .text.includes('Q-IN-A3'),
-    'ME: provisional, pending the accountant'
+    meText.includes('This is provisional until the accountant confirms it;') &&
+      !meText.includes('Q-IN'),
+    'ME: provisional, pending the accountant, with no question ID (sweep-3a2, the verifier’s S4-3)'
+  );
+  t.notOk(
+    AGENT_TOOLS[TOOL].description.includes('Q-IN'),
+    'nor in the tool’s description'
   );
   t.deepEqual(
     listed(r),

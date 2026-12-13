@@ -126,7 +126,7 @@ export const INVOICENOW_OUT_REASONS: readonly {
   },
   {
     reason: 'IMPORT_PERMIT',
-    text: 'ME: imports under the Major Exporter Scheme or another approved scheme are counted as import permits, which IRAS excludes [S15 7.3]. This is provisional until the accountant confirms it (question Q-IN-A3); if not, they will be in scope.',
+    text: 'ME: imports under the Major Exporter Scheme or another approved scheme are counted as import permits, which IRAS excludes [S15 7.3]. This is provisional until the accountant confirms it; if not, they will be in scope.',
   },
 ];
 
