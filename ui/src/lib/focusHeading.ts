@@ -79,3 +79,49 @@ export function focusAfter(
     }, 0)
   );
 }
+
+/**
+ * G3 (ga1 follow-up 3): after an action re-renders the place focus was in
+ * (Try again in a StateBlock, a step back to a page that stays on screen),
+ * focus `sel` a turn later, as focusAfter does, but only while focus is
+ * still where the action left it:
+ * - inside `from`, a selector for that place (the StateBlock, the back
+ *   link);
+ * - or on nothing, because the control that had it was taken away while
+ *   the part loaded.
+ *
+ * Focus the person has put somewhere else meanwhile stays where they put
+ * it. A heading or a region gets tabindex -1 to take focus.
+ * `preventScroll` keeps the page where it is: a step back keeps its place.
+ * Resolves true when it focused something.
+ */
+export function focusAfterIfStill(
+  sel: string,
+  from: string,
+  opts: { preventScroll?: boolean } = {},
+  doc?: FocusDoc
+): Promise<boolean> {
+  const d = doc ?? (typeof document !== 'undefined' ? document : null);
+  if (!d) return Promise.resolve(false);
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      const a = d.activeElement as {
+        closest?(s: string): unknown;
+      } | null;
+      const still =
+        !a ||
+        a === d.body ||
+        (typeof a.closest === 'function' && !!a.closest(from));
+      const el = d.querySelector(sel);
+      if (!still || !isTarget(el)) return resolve(false);
+      const tag = String((el as { tagName?: string }).tagName ?? '');
+      if (
+        !/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/i.test(tag) &&
+        !el.hasAttribute('tabindex')
+      )
+        el.setAttribute('tabindex', '-1');
+      el.focus(opts.preventScroll ? { preventScroll: true } : undefined);
+      resolve(true);
+    }, 0)
+  );
+}

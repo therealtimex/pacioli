@@ -25,7 +25,7 @@ import {
 } from '../lib/einvoices';
 import { useBackLink } from '../lib/backLink';
 import Alert from '../components/ui/Alert.vue';
-import { errorWords, recordState, retryThenFocus } from '../lib/pageState';
+import { errorWords, recordState } from '../lib/pageState';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import EInvoiceDetail from '../components/EInvoiceDetail.vue';
@@ -44,7 +44,7 @@ const one = computed(() => view.data.value ?? null);
 const on = computed(() => one.value?.einvoicing.on === true);
 usePageTitle(() => `${t('einv.title')} ${props.invoice}`);
 /** Task ga1 (G3 area 1): the Document template's header and states. */
-const { back, backClick } = useBackLink(() => ({
+const { back } = useBackLink(() => ({
   to: { name: 'einvoices' },
   label: t('einv.back'),
 }));
@@ -121,11 +121,7 @@ watch(
 </script>
 
 <template>
-  <main
-    class="p-3 sm:p-6 space-y-4"
-    data-test="einvoice"
-    @click.capture="backClick"
-  >
+  <main class="p-3 sm:p-6 space-y-4" data-test="einvoice">
     <PageHeader :back="back">
       <template #title
         >{{ t('einv.heading') }}{{ ' '
@@ -140,7 +136,7 @@ watch(
       :state="state"
       :rows="4"
       :error="errorWords(view.error.value)"
-      @retry="retryThenFocus(view.load, () => Boolean(one))"
+      @retry="view.load"
     >
       <template #empty
         ><span v-if="one" data-test="einvoices-off">{{ t('einv.off') }}</span

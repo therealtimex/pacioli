@@ -542,6 +542,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
         :rows="6"
         :error="`${t('inbox.loadError')} ${failed}`"
         :empty-icon="tab === 'waiting' ? 'check-circle' : 'folder-open'"
+        retry-focus="none"
         @retry="loading || retry()"
       >
         <template #empty

@@ -360,6 +360,7 @@ function sampleCsv(): Promise<string> {
         :state="block"
         :rows="10"
         :error="t('state.failed')"
+        retry-focus="block"
         @retry="load"
       >
         <template #empty>{{ t('ledger.empty') }}</template>
