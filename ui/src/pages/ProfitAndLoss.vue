@@ -542,13 +542,3 @@ watch(
     </StateBlock>
   </main>
 </template>
-
-<style>
-/* Task ga3 (G3 area 3): with a comparison the header has two rows, the
-   account's cell spanning both, so the second row's first cell is a
-   period's and stays where it is. The shared rule (styles.css,
-   tbl-sticky) sticks every row's first cell. */
-[data-test='pl-table'] thead tr + tr > th:first-child {
-  position: static !important;
-}
-</style>

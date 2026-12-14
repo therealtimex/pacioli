@@ -1840,3 +1840,66 @@ test('design #77 G3 S9: ReviewLayout keeps the window-width layout by default, a
   );
   t.end();
 });
+
+test('task gp1 (issue 149): the shared sticky rule sticks the account column only, with its 1 px edge, at both widths; `fit` is on the width scale; design.md’s widths agree with PAGE_WIDTHS for quotes and orders', (t) => {
+  const styles = fs.readFileSync(path.join(src, 'styles.css'), 'utf8');
+  t.notOk(
+    /\.tbl-sticky\s+t[hd]:first-child|\.tbl-sticky\)?\s*(?:\n\s*)?t[hd]:first-child/.test(
+      styles
+    ) || /:not\(\.tbl-cards-wide\)\s+t[hd]:first-child/.test(styles),
+    'no bare `.tbl-sticky th:first-child` / `td:first-child`: a second header row’s first cell (Debit, Budget, a period) is a figure’s heading and scrolls'
+  );
+  const sticky = [
+    ...styles.matchAll(
+      /([^{}]*>\s*thead\s*>\s*tr:first-child\s*>\s*th:first-child[^{}]*)\{([^}]*)\}/g
+    ),
+  ];
+  t.equal(
+    sticky.length,
+    2,
+    'two sticky rules (from 640 px, and the Report template’s below 640 px)'
+  );
+  for (const [, sel, body] of sticky) {
+    t.ok(
+      /tbody\s*>\s*tr\s*>\s*td:first-child/.test(sel) &&
+        /tfoot\s*>\s*tr\s*>\s*td:first-child/.test(sel),
+      'each sticks the first header row’s first cell, every body row’s and the footer’s (the trial balance’s Total)'
+    );
+    t.ok(
+      /position:\s*sticky/.test(body) &&
+        /box-shadow:\s*inset -1px 0 0 var\(--color-border-subtle\)/.test(body),
+      'each has the 1 px edge on the right (a shadow: a collapsed border stays behind)'
+    );
+  }
+  for (const p of ['ProfitAndLoss', 'TrialBalance'])
+    t.notOk(
+      /position:\s*static\s*!important/.test(
+        fs.readFileSync(path.join(src, 'pages', `${p}.vue`), 'utf8')
+      ),
+      `${p}: no page-local override of the shared sticky rule`
+    );
+  t.ok(
+    /width:\s*\{\s*fit:\s*'fit-content'/.test(
+      fs.readFileSync(path.join(ui, 'tailwind.config.cjs'), 'utf8')
+    ),
+    'the theme’s width scale has `fit` (w-fit built nothing before)'
+  );
+  const design = fs.readFileSync(
+    path.join(ui, '..', 'docs', 'design.md'),
+    'utf8'
+  );
+  const widths = design.slice(design.indexOf('**Page widths**'));
+  const full = widths.slice(
+    widths.indexOf('- **Full width:**'),
+    widths.indexOf('- **72 rem:**')
+  );
+  const rem72 = widths.slice(
+    widths.indexOf('- **72 rem:**'),
+    widths.indexOf('- **56 rem:**')
+  );
+  t.ok(
+    !/quotes and orders/.test(full) && /quotes and orders/.test(rem72),
+    'design.md: quotes and orders under 72 rem, as PAGE_WIDTHS has them (ga2 S3-3)'
+  );
+  t.end();
+});

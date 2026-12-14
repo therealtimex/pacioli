@@ -641,7 +641,7 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
       'See the lines',
     ],
     [
-      'ready, with what Pacioli doesn’t do yet (Issue 120 in1c)',
+      'ready: the agent can make sales files, Pacioli sends none (Issue 120 L28)',
       IN_READY,
       'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
       '',
@@ -3223,20 +3223,32 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
       sale([notSigned()], { isReturn: true }),
       sale([notSigned(), confirm()]),
       sale([notSigned(), inLack('PARTY_NO_ADDRESS', { fixed: true })]),
+      sale([
+        notSigned(),
+        confirm(),
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+      ]),
       sale([notSigned(), inLack('LINE_NO_UNIT_CODE', { lines: [1] })]),
+      sale([
+        notSigned(),
+        confirm(),
+        inLack('LINE_NO_UNIT_CODE', { lines: [1] }),
+      ]),
       sale([inLack('CUSTOMER_NO_GST_NUMBER')]),
     ].map((d) => g.invoiceNowGroup(d)),
     [
       'correction',
       'correction',
+      'correction',
+      'correction',
       'details',
-      'details',
-      'details',
+      'correction',
       'customer',
+      'correction',
       'details',
       'details',
     ],
-    'a line at another rate: to correct (with a number not signed too); a number not signed: details (a credit note too, beside an older UEN or a unit code), with a posted address: the customer; a draft’s number now: details'
+    'a line at another rate: to correct (with a number not signed too); L30: a number not signed with an identity stored: to correct (a credit note too, beside a posted address or a unit code), nothing outside the document reaching it; beside an older UEN the owner confirms: details (a unit code too), with a posted address: the customer; a draft’s number now: details'
   );
 
   // Each new code's words, its own key in every language, never the
@@ -3274,8 +3286,6 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
     `${L}.customerGstNumberNotSigned`,
     `${L}.customerNoGstNumber`,
     `${D}.confirmOwner`,
-    `${D}.notSigned`,
-    `${D}.notSignedViewer`,
     `${D}.notSignedConfirm`,
     `${D}.notSignedConfirmViewer`,
     `${D}.wayNotSigned`,
@@ -3298,6 +3308,15 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
     ),
     [[], [], []],
     'every new key in en, vi and pl (the line lack in each plural form), none the generic line'
+  );
+  // Issue 120 L30: a number nothing reaches is corrected now, so its
+  // detail line is retired (nothing reads it).
+  t.deepEqual(
+    LANGS3.map((lang) =>
+      [`${D}.notSigned`, `${D}.notSignedViewer`].filter((k) => k in words(lang))
+    ),
+    [[], [], []],
+    'details.notSigned and its viewer form: retired in en, vi and pl'
   );
   t.ok(
     LANGS3.every((lang) => {
@@ -3374,10 +3393,32 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
             'Line 2 was posted with GST at a rate other than its code’s. The accountant says which GST template the correction should use.',
           ],
         ],
+        [
+          'SINV-2026-0702',
+          [
+            'The customer’s GST registration number wasn’t kept with it when it was posted.',
+          ],
+        ],
+        [
+          'SINV-2026-0703',
+          [
+            'The customer’s GST registration number wasn’t kept with it when it was posted.',
+          ],
+        ],
       ],
-      'Posted with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+      'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
     ],
-    'Your company: the Peppol ID’s form, its way out to set it again; the rate in Need a correction, the group’s line saying so'
+    'Your company: the Peppol ID’s form, its way out to set it again; the rate in Need a correction; L30: the numbers not signed with an identity stored there too, so the group’s line says posted without it or at another rate'
+  );
+  // L30: a correction row says its lack only: no line of its own for the
+  // number (the new invoice signs it); a credit note the accountant's.
+  t.deepEqual(
+    [
+      of(group(p, 'correction').block, 'invoice-now-not-signed').length,
+      group(p, 'correction').rows.map((r) => r.note),
+    ],
+    [0, ['', '', 'Ask your accountant how to correct this note.']],
+    'Need a correction: no not-signed line; the credit note gets the accountant’s line'
   );
   const details = group(p, 'details');
   const detailRows = of(details.block, 'invoice-now-row');
@@ -3396,33 +3437,9 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
       ]),
     ],
     [
-      'Need details added (3)',
+      'Need details added (1)',
       'Your agent can’t add these to posted documents.',
       [
-        [
-          'SINV-2026-0702',
-          [
-            'The customer’s GST registration number wasn’t kept with it when it was posted.',
-          ],
-          '',
-          [
-            'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
-          ],
-          0,
-          true,
-        ],
-        [
-          'SINV-2026-0703',
-          [
-            'The customer’s GST registration number wasn’t kept with it when it was posted.',
-          ],
-          '',
-          [
-            'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
-          ],
-          0,
-          true,
-        ],
         [
           'SINV-2026-0704',
           [
@@ -3438,7 +3455,22 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
         ],
       ],
     ],
-    'Need details added: the agent can’t add these; a number not signed with an identity stored: no file, no promise; beside the older UEN: the owner confirms it on the same page; each its own muted line, no link of its own; the older UEN’s owner line with its link'
+    'Need details added: the agent can’t add these; a number not signed beside the older UEN: the owner confirms it on the same page, its own muted line, no link of its own; the older UEN’s owner line with its link'
+  );
+  // Product/UX (B2 S4): the number's line comes before the owner's line,
+  // so the row ends on its action, "Confirm the UEN". Mutation caught: the
+  // line back after the link.
+  const numberFirst = (r: Any) => {
+    const all = allNodes(r);
+    const number = of(r, 'invoice-now-not-signed')[0];
+    const confirmP = of(r, 'invoice-now-confirm')[0];
+    return (
+      !!number && !!confirmP && all.indexOf(number) < all.indexOf(confirmP)
+    );
+  };
+  t.ok(
+    numberFirst(detailRows[0]),
+    'the details row: the number’s line, then the owner’s line ending on Confirm the UEN'
   );
   t.deepEqual(
     [
@@ -3496,12 +3528,10 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
       W[`${C}.wayViewer`],
       'The agent can’t add these to posted documents.',
       [
-        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
-        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
         'A change to the customer now won’t reach it: the owner confirms the number on the same page as the UEN.',
       ],
     ],
-    'a viewer: no link; the owner confirms it; the agent can’t add the numbers; with no identity stored, the owner confirms the number with the UEN; otherwise no file is made'
+    'a viewer: no link; the owner confirms it; the agent can’t add the number; with no identity stored, the owner confirms the number with the UEN (L30: the others are corrected)'
   );
   v.unmount();
 
@@ -3537,24 +3567,24 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
               ]
             }`,
           ],
-          [[rateWords]],
+          [
+            [rateWords],
+            [w[`${L}.customerGstNumberNotSigned`]],
+            [w[`${L}.customerGstNumberNotSigned`]],
+          ],
           w[
             `gstF5.invoiceNowData.correction.${
-              role === 'owner' ? 'wayRate' : 'wayRateViewer'
+              role === 'owner' ? 'wayRateMixed' : 'wayRateMixedViewer'
             }`
           ],
           [
-            [w[`${L}.customerGstNumberNotSigned`]],
-            [w[`${L}.customerGstNumberNotSigned`]],
             [
               w[`${L}.partyLegalIdNotConfirmed.customer`],
               w[`${L}.customerGstNumberNotSigned`],
             ],
           ],
           w[`${D}.${role === 'owner' ? 'wayNotSigned' : 'wayNotSignedViewer'}`],
-          ['notSigned', 'notSigned', 'notSignedConfirm'].map(
-            (k) => w[`${D}.${k}${role === 'owner' ? '' : 'Viewer'}`]
-          ),
+          [w[`${D}.notSignedConfirm${role === 'owner' ? '' : 'Viewer'}`]],
           role === 'owner'
             ? [
                 'Sample Walk-in Buyer',
@@ -3567,7 +3597,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
               ])
             : [],
         ],
-        `${lang}, ${role}: the Peppol ID’s form and its way out, the rate and its group’s line, the numbers not signed, the details’ line, ${
+        `${lang}, ${role}: the Peppol ID’s form and its way out, the rate and (L30) the numbers not signed with an identity stored, to correct, and their group’s line, the number confirmed with the UEN, the details’ line, ${
           role === 'owner' ? 'the four links' : 'no link'
         }`
       );
@@ -3585,7 +3615,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
     companyLacks: [],
     ...{
       documents: [
-        sale([notSigned()]),
+        sale([notSigned(), confirm()]),
         inDoc('PurchaseInvoice', 'P', '2026-03-02', 'Sample Supplier', [
           inLack('LINE_NO_UNIT_CODE', { lines: [1] }),
         ]),
@@ -3598,7 +3628,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
   t.equal(
     group(m, 'details').way,
     W[`${D}.way`],
-    'a unit code beside a number not signed: the agent’s line, as before'
+    'a unit code beside a number not signed (confirmed with its UEN): the agent’s line, as before'
   );
   m.unmount();
   forgetKept();
@@ -3675,7 +3705,9 @@ test('issue 120 L20 words (S4-2, f): a Peppol ID not in IMDA’s form is set aga
   );
 
   // Which line: by each row's lacks to correct; a lack cleared outside the
-  // document (a number not signed, a unit code) doesn't count.
+  // document (a number not signed beside its older UEN, a unit code)
+  // doesn't count. L30: a number not signed that nothing clears does, as
+  // posted without data.
   const sale = (lacks: GstF5InvoiceNowLack[]) =>
     inDoc('SalesInvoice', 'S', '2026-03-01', 'Sample Customer', lacks);
   const buy = (lacks: GstF5InvoiceNowLack[]) =>
@@ -3685,24 +3717,27 @@ test('issue 120 L20 words (S4-2, f): a Peppol ID not in IMDA’s form is set aga
   const noUuid = () => inLack('DOCUMENT_NO_UUID', { fixed: true });
   const notSigned = () =>
     inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true });
+  const olderUen = () => inLack('PARTY_LEGAL_ID_NOT_CONFIRMED');
   const CASES: GstF5InvoiceNowDocument[][] = [
     [],
     [sale([rate()])],
     [
-      sale([rate(), notSigned()]),
+      sale([rate(), notSigned(), olderUen()]),
       buy([rate(), inLack('LINE_NO_UNIT_CODE', { lines: [1] })]),
     ],
     [sale([rate()]), buy([noUen()])],
     [sale([rate(), noUuid()])],
     [buy([noUen()]), sale([noUuid()])],
+    [sale([rate(), notSigned()])],
+    [sale([rate()]), sale([notSigned()])],
   ];
   t.deepEqual(
     [
       CASES.flat().every((d) => g.invoiceNowGroup(d) === 'correction'),
       CASES.map((c) => g.correctionRates(c)),
     ],
-    [true, [null, 'only', 'only', 'mixed', 'mixed', null]],
-    'none; a rate; a rate beside a number not signed or a unit code: only; beside a UEN posted without, or a UUID on the same row: mixed; no rate: none'
+    [true, [null, 'only', 'only', 'mixed', 'mixed', null, 'mixed', 'mixed']],
+    'none; a rate; a rate beside a number not signed confirmed with its UEN, or a unit code: only; beside a UEN posted without, or a UUID on the same row: mixed; no rate: none; L30: a number not signed that nothing clears, on the same row or another: mixed'
   );
 
   // On the page: the owner, a missing ID (its words as before) and a mixed
@@ -3762,7 +3797,7 @@ test('issue 120 L20 words (S4-2, f): a Peppol ID not in IMDA’s form is set aga
   t.end();
 });
 
-test('issue 120 L20, the GST number: confirmed with the UEN where the document waits on both, else no file and no promise; en, vi and pl', async (t) => {
+test('issue 120 L20, the GST number: confirmed with the UEN where the document waits on both; L30: else corrected, in Need a correction, and no promise; en, vi and pl', async (t) => {
   const D = 'gstF5.invoiceNowData.details';
   // No word promises a later version, in any language.
   const PROMISE: Record<typeof LANGS3[number], RegExp> = {
@@ -3785,18 +3820,16 @@ test('issue 120 L20, the GST number: confirmed with the UEN where the document w
   t.deepEqual(
     LANGS3.map((lang) => {
       const w = words(lang);
-      return [
-        w[`${D}.notSigned`] === w[`${D}.notSignedViewer`],
-        w[`${D}.notSignedConfirm`] !== w[`${D}.notSignedConfirmViewer`],
-        w[`${D}.notSignedConfirm`] !== w[`${D}.notSigned`],
-      ];
+      return [w[`${D}.notSignedConfirm`] !== w[`${D}.notSignedConfirmViewer`]];
     }),
-    LANGS3.map(() => [true, true, true]),
-    'no file: the same words for the owner and a viewer; confirmed with the UEN: who confirms it, in en, vi and pl'
+    LANGS3.map(() => [true]),
+    'confirmed with the UEN: who confirms it, in en, vi and pl'
   );
 
-  // One customer, two sales in "Check the customer": one waiting on its
-  // UEN too (the owner confirms both), one with an identity kept: a line each.
+  // One customer, two sales with a posted address: one waiting on its UEN
+  // too (the owner confirms both) in "Check the customer", its line; L30:
+  // one with an identity kept in "Need a correction" (the new invoice
+  // signs the number), its lack only. No party row carries both lines.
   const fixedAddress = () => inLack('PARTY_NO_ADDRESS', { fixed: true });
   const unsigned = () =>
     inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true });
@@ -3823,27 +3856,50 @@ test('issue 120 L20, the GST number: confirmed with the UEN where the document w
     forgetKept();
     const q = await sheet(inv, { role });
     const rows = of(group(q, 'customer').block, 'invoice-now-row');
+    const fix = group(q, 'correction');
     seen.push([
       String(rows.length),
       ...of(rows[0], 'invoice-now-not-signed').map(flat),
+      // Product/UX (B2 S4): the number's line before the owner's line.
+      String(
+        allNodes(rows[0]).indexOf(of(rows[0], 'invoice-now-not-signed')[0]) <
+          allNodes(rows[0]).indexOf(of(rows[0], 'invoice-now-confirm')[0])
+      ),
+      ...fix.rows.map((r) => r.name),
+      String(
+        fix.rows[0]?.lacks.includes(
+          'The customer’s GST registration number wasn’t kept with it when it was posted.'
+        )
+      ),
+      String(of(fix.block, 'invoice-now-not-signed').length),
+      fix.way,
     ]);
     q.unmount();
   }
+  const E = en();
   t.deepEqual(
     seen,
     [
       [
         '1',
         'A change to the customer now won’t reach it: you confirm the number on the same page as the UEN.',
-        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+        'true',
+        'SINV-B',
+        'true',
+        '0',
+        E['gstF5.invoiceNowData.correction.way'],
       ],
       [
         '1',
         'A change to the customer now won’t reach it: the owner confirms the number on the same page as the UEN.',
-        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+        'true',
+        'SINV-B',
+        'true',
+        '0',
+        E['gstF5.invoiceNowData.correction.wayViewer'],
       ],
     ],
-    'one customer row: its sale waiting on the UEN, the number confirmed with it; its sale with an identity kept, no file; owner and viewer'
+    'one customer row: its sale waiting on the UEN, the number confirmed with it, its line before the owner’s; its sale with an identity kept: to correct, posted without it, no line of its own; owner and viewer'
   );
   forgetKept();
   t.end();
@@ -3936,7 +3992,7 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
   t.end();
 });
 
-test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted line of its own under the status line, in the same note, its date as the page writes dates; the status line keeps the ready words alone; none without readFrom; a not-ready line leaves it to the section; owner and viewer, en, vi and pl', async (t) => {
+test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted line of its own under the status line, in the same note, its date as the page writes dates; the status line keeps the ready words alone; none without readFrom; a not-ready line leaves it to the section; L29: the uncoded and nothing-in-scope lines get the same line; owner and viewer, en, vi and pl', async (t) => {
   const READY: Record<typeof LANGS3[number], string> = {
     en: 'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
     vi: '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
@@ -4025,11 +4081,74 @@ test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted
       ]);
       want.push([lang, role, 'not ready', 'false', '0', '1']);
       r.unmount();
+
+      // Issue 120 L29: uncoded, or nothing in scope, with readFrom: no
+      // section either, so the same muted line follows the status line
+      // (nothing in scope from 1 November isn't nothing in the quarter).
+      // Without readFrom, no line. Mutation caught: the line only when
+      // ready.
+      for (const [label, data] of [
+        ['uncoded', IN_UNCODED_ONLY],
+        ['none', IN_NONE],
+      ] as const) {
+        forgetKept();
+        const u = await sheet(
+          { ...data, readFrom: '2025-11-01' } as GstF5InvoiceNow,
+          { lang, role }
+        );
+        const uNote = u.one('gst-f5-invoice-now')!;
+        const uStatus = u.one('gst-f5-invoice-now-status')!;
+        const uFrom = u.one('gst-f5-invoice-now-read-from');
+        const inUNote = allNodes(uNote);
+        seen.push([
+          lang,
+          role,
+          label,
+          String(flat(uStatus).includes(FROM[lang])),
+          flat(uFrom),
+          String(
+            !!uFrom &&
+              inUNote.includes(uFrom) &&
+              inUNote.indexOf(uFrom) > inUNote.indexOf(uStatus) &&
+              !allNodes(uStatus).includes(uFrom)
+          ),
+          String(
+            classes(uFrom).includes('block') &&
+              classes(uFrom).includes('text-text-muted') &&
+              uFrom?.props.role === undefined &&
+              uFrom?.props['aria-live'] === undefined
+          ),
+          String(u.byTest('gst-f5-invoice-now-data').length),
+        ]);
+        want.push([
+          lang,
+          role,
+          label,
+          'false',
+          FROM[lang],
+          'true',
+          'true',
+          '0',
+        ]);
+        u.unmount();
+
+        forgetKept();
+        const v = await sheet(data, { lang, role });
+        seen.push([
+          lang,
+          role,
+          label,
+          'without',
+          String(v.byTest('gst-f5-invoice-now-read-from').length),
+        ]);
+        want.push([lang, role, label, 'without', '0']);
+        v.unmount();
+      }
     }
   t.deepEqual(
     seen,
     want,
-    'ready with readFrom: the status line the ready words alone, the read-from sentence on its own muted line after it in the note, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, no such line; not ready, only the section says it'
+    'ready with readFrom: the status line the ready words alone, the read-from sentence on its own muted line after it in the note, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, no such line; not ready, only the section says it; uncoded and nothing in scope (L29): the same line as ready'
   );
 
   // The one new key: in each language, its {date} only.
@@ -4210,6 +4329,8 @@ test('issue 120 L25 (Product/UX S4-3): a credit note listed by document is marke
     ),
   ];
   documents[3].lacks[0].lines = [1];
+  // L30: beside its older UEN, so its number not signed is still a detail.
+  documents[0].lacks.push(inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'));
   const inv: GstF5InvoiceNow = {
     ...IN_ALIGNED,
     companyLacks: [],
@@ -4324,9 +4445,20 @@ test('issue 120 L25 (the verifier’s S4-E1): “Need a correction” opens “P
       'wayPosted',
     ],
     [
-      'beside a number not signed (cleared outside, not counted)',
-      [sale('N1', [negative(), notSigned()])],
+      'beside a number not signed confirmed with its older UEN (cleared outside, not counted)',
+      [
+        sale('N1', [
+          negative(),
+          notSigned(),
+          inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+        ]),
+      ],
       'wayPosted',
+    ],
+    [
+      'beside a number not signed with an identity stored (L30: posted without it, counted)',
+      [sale('N1', [negative(), notSigned()])],
+      'way',
     ],
     [
       'on a row posted without an item name',

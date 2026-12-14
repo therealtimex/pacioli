@@ -1048,6 +1048,15 @@ export default language({
     'gl.next': 'Następna strona',
     'gl.shown': 'Zapisy od {first} do {last} z {count}',
     'filters.toggle': 'Filtry',
+    // Task ls1 (issue 148): the lists' search box.
+    'search.approvals.label':
+      'Numer dokumentu, kontrahent lub wniosek',
+    'search.quotes.label': 'Numer oferty lub klient',
+    'search.orders.label': 'Numer zamówienia, klient lub dostawca',
+    'search.empty': 'Nic nie pasuje do „{text}”.',
+    'search.emptyHelp':
+      'Wpisz część nazwy lub numeru. Wielkość liter i znaki diakrytyczne nie mają znaczenia.',
+    'search.clear': 'Wyczyść wyszukiwanie',
     'filters.set.one': 'Ustawiono {count} filtr',
     'filters.set.few': 'Ustawiono {count} filtry',
     'filters.set.many': 'Ustawiono {count} filtrów',
@@ -2385,10 +2394,6 @@ export default language({
       'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'Zmiana danych klienta teraz nie obejmie tego dokumentu: potwierdzasz ten numer na tej samej stronie co UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':

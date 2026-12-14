@@ -976,6 +976,14 @@ export default language({
     'gl.next': 'Trang sau',
     'gl.shown': 'Dòng {first} đến {last} trên {count}',
     'filters.toggle': 'Bộ lọc',
+    // Task ls1 (issue 148): the lists' search box.
+    'search.approvals.label': 'Số chứng từ, đối tượng hoặc yêu cầu',
+    'search.quotes.label': 'Số báo giá hoặc khách hàng',
+    'search.orders.label': 'Số đơn hàng, khách hàng hoặc nhà cung cấp',
+    'search.empty': 'Không có kết quả nào khớp với “{text}”.',
+    'search.emptyHelp':
+      'Thử nhập một phần tên hoặc số. Không phân biệt chữ hoa và dấu.',
+    'search.clear': 'Xóa tìm kiếm',
     'filters.set.other': 'Đã đặt {count} bộ lọc',
     'pager.label': 'Phân trang',
     'pager.range': '{first}–{last} trên {total}',
@@ -2179,10 +2187,6 @@ export default language({
       'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này: bạn xác nhận số này trên cùng trang với UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':

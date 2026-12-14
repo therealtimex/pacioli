@@ -205,6 +205,16 @@ body,
     max-width: 100%;
   }
 }
+/* Task gp1 (issue 149, Product/UX ga2 S4-2): a box around a table that is
+   cards up to 767 px (`tbl-cards-md`, the party statement's) hugs it from
+   where it stops being cards, not from 832 px of content: at 1024 px with
+   the sidebar open its box was 720 px around a 438 px table. */
+@media (min-width: 768px) {
+  .box-hug-content:has(.tbl-cards-md) {
+    width: fit-content;
+    max-width: 100%;
+  }
+}
 /* A statement's account column: wide enough that a name wraps in a few
    lines, not a word per line, before the figures take the width. Cards
    (below 640 px) give it the whole card instead (min-width: 0 there). */
@@ -218,16 +228,24 @@ body,
 }
 /* A report too wide for the page (a year by month, compared): from 640 px
    it scrolls sideways inside its own box, never the page, and its first
-   column (the account) stays in view while it does. */
+   column (the account) stays in view while it does.
+   Task gp1 (issue 149, ga3 follow-ups 1 and 5): only the account column
+   sticks: the first header row's first cell (it spans a two-row header),
+   each body row's and the footer's (the trial balance's Total). A second
+   header row's first cell is a figure's heading (Debit, Budget, a period)
+   and scrolls with its figures. The sticky cell has a 1 px edge on its
+   right, a shadow: a collapsed border would stay behind when it moves. */
 @media (min-width: 640px) {
-  .tbl-sticky th:first-child,
-  .tbl-sticky td:first-child {
+  .tbl-sticky > thead > tr:first-child > th:first-child,
+  .tbl-sticky > tbody > tr > td:first-child,
+  .tbl-sticky > tfoot > tr > td:first-child {
     position: sticky;
     left: 0;
     z-index: 1;
     background-color: var(--color-surface);
+    box-shadow: inset -1px 0 0 var(--color-border-subtle);
   }
-  .tbl-sticky tr.bg-surface-subtle > td:first-child {
+  .tbl-sticky > tbody > tr.bg-surface-subtle > td:first-child {
     background-color: var(--color-surface-subtle);
   }
 }
@@ -398,17 +416,30 @@ body,
    statement's own box; with a comparison (two figure columns and more) its
    account column and cell padding are narrower below 480 px, so both
    figures fit at 390 px. */
+/* The cells that stick are those of the rule from 640 px above (task gp1),
+   with its edge. */
 @media (max-width: 639px) {
-  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide) th:first-child,
   .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide)
-    td:first-child {
+    > thead
+    > tr:first-child
+    > th:first-child,
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide)
+    > tbody
+    > tr
+    > td:first-child,
+  .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide)
+    > tfoot
+    > tr
+    > td:first-child {
     position: sticky;
     left: 0;
     z-index: 1;
     background-color: var(--color-surface);
+    box-shadow: inset -1px 0 0 var(--color-border-subtle);
   }
   .tbl-statement.tbl-sticky:not(.tbl-cards):not(.tbl-cards-wide)
-    tr.bg-surface-subtle
+    > tbody
+    > tr.bg-surface-subtle
     > td:first-child {
     background-color: var(--color-surface-subtle);
   }

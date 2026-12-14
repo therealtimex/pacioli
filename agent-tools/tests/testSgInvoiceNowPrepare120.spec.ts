@@ -133,7 +133,10 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { sgCustomerAccountingBelowThreshold } from '../print/sgTaxInvoice';
 import { invoiceNowBindingOf, pinnedInputsOf } from '../sgInvoiceNow/binding';
-import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
+import {
+  invoiceNowCustomerAccountingText,
+  invoiceNowDocumentOf,
+} from '../sgInvoiceNow/document';
 import {
   InvoiceNowMapError,
   invoiceNowSalesFile,
@@ -1209,7 +1212,7 @@ test('4. each refusal class, with its code and words; the run goes on past each'
     [
       n.usd,
       'INVOICENOW_FOREIGN_CURRENCY',
-      /is in USD\. Pacioli prepares InvoiceNow files only for SGD documents: it doesn’t make a file in another currency, the one with the SGD totals IRAS asks of it\.$/,
+      /is in USD\. Pacioli prepares InvoiceNow files for SGD documents only: a document in another currency needs a file that also gives its totals in SGD, as IRAS asks, and Pacioli doesn’t make that kind of file\.$/,
     ],
     [
       n.loyalty,
@@ -1377,7 +1380,7 @@ test('4b. task gstn, the verifier’s S4 (1) and (3): posted as before gstn, an 
     [r?.code, r?.text, r?.more ?? []],
     [
       'INVOICENOW_CUSTOMER_ACCOUNTING',
-      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
+      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       [],
     ],
     'the older SRCA-S sale: refused through the real path, in the narrowed words, for that reason alone'
@@ -1445,7 +1448,7 @@ test('4b-2. the L20 verifier’s S3-D3b: the tool’s description says the custo
   );
   t.ok(
     d.includes(
-      'INVOICENOW_CUSTOMER_ACCOUNTING (an SRCA-S document with no customer GST registration number signed at posting, or confirmed later by the owner: where its UEN also waits on the owner’s confirmation, the owner confirms the number with it on /invoicenow/confirm?party=<party>, not an agent; otherwise it stays refused)'
+      'INVOICENOW_CUSTOMER_ACCOUNTING (an SRCA-S document with no customer GST registration number signed at posting, or confirmed later by the owner: where its UEN also waits on the owner’s confirmation, the owner confirms the number with it on /invoicenow/confirm?party=<party>, not an agent; otherwise it stays refused, its way out a credit note and a new invoice, which signs the number when it is posted: the new invoice gets the file, and the original stays refused; for a credit note, ask the accountant how)'
     ),
     'INVOICENOW_CUSTOMER_ACCOUNTING: neither signed nor confirmed; the owner’s way out where the UEN waits too, else refused'
   );
@@ -1983,6 +1986,42 @@ test('4f. #120 ca-threshold S4 (a): a reason ending in ":" gets a full stop befo
     MAPPER_VERSION,
     'sg-sales-3',
     'the mapper version (#120 ca-threshold)'
+  );
+  t.end();
+});
+
+test('4f-2. #120 sweep 6 (B5): a credit note whose reason is marks alone is prepared, its Note the statement alone, with REASON_WITHOUT_WORDS in the manifest; prepared again it is unchanged and keeps the note', async (t) => {
+  // Mutation caught: the note not pushed (the manifest would have none).
+  const sold = await srcaSale('2026-08-20', 1000, 12);
+  const note = await srcaCredit(sold, '2026-08-21', 1, ' : ');
+  const statement =
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 90.00 to IRAS.';
+  const first = fileOf(await prepare(named(note)), note);
+  const words = `The credit note’s reason, " : ", has no words, so its Note carries the customer-accounting statement alone. Check with the owner whether to correct the credit note before the file goes to the Access Point.`;
+  t.deepEqual(
+    (first?.notes ?? []).map((x) => [x.code, x.text]),
+    [['REASON_WITHOUT_WORDS', words]],
+    'the manifest notes it, in plain words'
+  );
+  t.notOk(
+    INTERNAL_NAME.test(words),
+    'its words name no internal slice or question code'
+  );
+  t.equal(
+    noteIn((await filesOf(note))[0].xml as string),
+    statement,
+    'the file’s Note: the statement alone'
+  );
+  const again = fileOf(await prepare(named(note)), note);
+  t.deepEqual(
+    [again?.unchanged, again?.version, (again?.notes ?? []).map((x) => x.code)],
+    [true, 1, ['REASON_WITHOUT_WORDS']],
+    'prepared again: unchanged, version 1, the note kept'
+  );
+  t.equal(
+    MAPPER_VERSION,
+    'sg-sales-3',
+    'no byte changed, so the mapper version stays'
   );
   t.end();
 });
@@ -3312,12 +3351,64 @@ test('16. outside Singapore, both tools refuse', async (t) => {
   t.end();
 });
 
+test('#120 L30 (the verifier’s S2-1): a correction files the new invoice, never the original; no description or doc says the original is refused only until it is corrected', (t) => {
+  // Nothing checks whether a document was credited: after the correction
+  // the original is still refused and flagged, and only the new invoice
+  // gets a file. Mutation caught: "until it is corrected" in a description.
+  const read = (rel: string) =>
+    fs.readFileSync(path.join(__dirname, rel), 'utf8');
+  const texts: [string, string][] = [
+    ['prepare_invoicenow_files', prepareInvoiceNowFilesTool.description],
+    ['check_invoicenow_readiness', checkInvoiceNowReadinessTool.description],
+    ['agent-tools/README.md', read('../README.md')],
+    ['docs/invoicenow-files.md', read('../../docs/invoicenow-files.md')],
+    [
+      'docs/invoicenow-stored-data.md',
+      read('../../docs/invoicenow-stored-data.md'),
+    ],
+    ['docs/statutory-forms.md', read('../../docs/statutory-forms.md')],
+  ];
+  t.deepEqual(
+    texts
+      .filter(([, x]) =>
+        /until (it is|it’s|it's) corrected|once (it is |it’s |it's )?corrected/i.test(
+          x
+        )
+      )
+      .map(([at]) => at),
+    [],
+    'no description or doc says the original is refused only until it is corrected'
+  );
+  const WAY =
+    'a credit note and a new invoice, which signs the number when it is posted: the new invoice gets the file, and the original stays refused';
+  t.deepEqual(
+    [
+      prepareInvoiceNowFilesTool.description,
+      checkInvoiceNowReadinessTool.description,
+    ].map((d) => [
+      d.includes(WAY),
+      d.includes('for a credit note, ask the accountant how'),
+    ]),
+    [
+      [true, true],
+      [true, true],
+    ],
+    'both descriptions: the way out, the new invoice filed and the original still refused, the accountant for a credit note'
+  );
+  t.end();
+});
+
 test('#120: the InvoiceNow tools’ descriptions and fixed words name no internal slice or question code', (t) => {
   const words: [string, string][] = [
     ['prepare_invoicenow_files', prepareInvoiceNowFilesTool.description],
     ['get_invoicenow_file', getInvoiceNowFileTool.description],
     ['check_invoicenow_readiness', checkInvoiceNowReadinessTool.description],
     ['the till sale’s why', INVOICENOW_CUSTOMER_EXCEPTION_WHY],
+    // #120 L30 (B2 step 3): the refusal's way out for a number nothing reaches.
+    [
+      'INVOICENOW_CUSTOMER_ACCOUNTING, nothing reaching it',
+      invoiceNowCustomerAccountingText('SINV-X', null),
+    ],
     ...INVOICENOW_NOT_YET.map((x): [string, string] => [x.code, x.text]),
     ...Object.entries(INVOICENOW_ROUTE_REASONS),
   ];
