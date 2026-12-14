@@ -229,6 +229,7 @@ import {
 import { getVatReturnTool } from './tools/vatReturn';
 import { getGstF5ReturnTool } from './tools/sgGstF5';
 import { getSgGstListingsTool } from './tools/sgGstListings';
+import { getSgFormCsHeadlineTool } from './tools/sgFormCsHeadline';
 import { checkInvoiceNowReadinessTool } from './tools/sgInvoiceNowReadiness';
 import { prepareInvoiceNowFilesTool } from './tools/sgInvoiceNowPrepare';
 import { getInvoiceNowFileTool } from './tools/sgInvoiceNowFile';
@@ -628,6 +629,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #120 SG7: Singapore's GST F5 return, read-only (preview).
     getGstF5ReturnTool,
     getSgGstListingsTool,
+    // Issue 120, CIT slice 1: Form C-S headline figures, read-only (preview).
+    getSgFormCsHeadlineTool,
     // Issue 120, InvoiceNow slice 1: the readiness check, read-only.
     checkInvoiceNowReadinessTool,
     prepareInvoiceNowFilesTool,

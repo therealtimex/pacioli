@@ -1,0 +1,303 @@
+/**
+ * Singapore corporate income tax (#120, CIT slice 1, preview): the IRAS
+ * sources, item labels, year-of-assessment rule, revenue thresholds,
+ * owner questions and default words that `get_sg_form_cs_headline`
+ * (tools/sgFormCsHeadline.ts) returns, kept apart so later slices (the tax
+ * computation, capital allowances, the page) reuse them.
+ *
+ * Pacioli prepares figures and a preview only: nothing here files,
+ * submits or sends anything, and no tax figure (rate, chargeable income,
+ * exemption, rebate, tax payable) is computed in slice 1.
+ *
+ * Quotes: only those read in IRAS's PDFs (the plan's Q1 to Q12, from the
+ * extracted text of C3 and C4, read 14 Dec 2026). Q13 and Q14 (the
+ * overview page C1, read through a fetched summary only) wait for a hand
+ * re-read; see the comments where each would go. Lite's own field list
+ * (C5 pp. 25-40, screenshots) is not read, so nothing here claims it.
+ *
+ * Every string an answer returns is in the owner's words: no internal
+ * slice, task, decision or question code, except the accountant's
+ * question labels CIT-n in `defaults` (the lead's rule: each assumed
+ * default is labelled with its CIT-n).
+ */
+
+/** A source: the IRAS page and, where read in its PDF, its exact words. */
+export interface SgCitSource {
+  page: string;
+  quotes?: string[];
+}
+
+/** C3: Explanatory Notes to YA 2026 Form C-S (PDF). */
+const NOTES = 'IRAS, Explanatory Notes to Form C-S for YA 2026';
+/** C4: FAQs on Filing of Form C-S/ Form C-S (Lite) (PDF). */
+const FAQS = 'IRAS, FAQs on Filing of Form C-S/ Form C-S (Lite)';
+
+/** The pages the answer rests on, with their edition or date. */
+export const SG_CIT_SOURCE = {
+  notes: {
+    title:
+      'Explanatory Notes to Form C-S for Year of Assessment (YA) 2026 (IRAS, PDF, 13 pages)',
+    url: 'https://www.iras.gov.sg/docs/default-source/uploadedfiles/pdf/explanatory-notes-to-ya-2026-form-c-s.pdf?sfvrsn=1d2386c1_20',
+    usedFor:
+      'The financial period and year of assessment, what revenue is, and the labels of items 1 and 24 to 32.',
+  },
+  faqs: {
+    title:
+      'FAQs on Filing of Form C-S/ Form C-S (Lite) (IRAS, PDF, updated 15 May 2026)',
+    url: 'https://www.iras.gov.sg/docs/default-source/uploadedfiles/pdf/faqs---file-form-c-s.pdf?sfvrsn=7b435b8f_52',
+    usedFor:
+      'Who can file Form C-S or Form C-S (Lite), the revenue limits, the one-year concession above $5 million, and the 30 November due date.',
+  },
+  guide: {
+    title:
+      'User Guide (Company): File Form C-S/ Form C-S (Lite) (IRAS, PDF, published 5 May 2026)',
+    url: 'https://www.iras.gov.sg/docs/default-source/uploadedfiles/pdf/user-guide-(tp)_file-form-c-sfb87cf1c-ae51-4063-802b-e57454d68147.pdf?sfvrsn=bf08a50e_32',
+    usedFor:
+      "Form C-S (Lite)'s own fields are not read from it yet, so this answer lists Form C-S's items only.",
+  },
+};
+
+// Q14 would go here, as a docs-only line beside SG_CIT_SOURCE: the
+// overview page's (C1, and C7) words that the financial statements and tax
+// computation "are not filed with the form" for Form C-S and Form C-S
+// (Lite) but are kept for IRAS's request. Left out until a hand re-read
+// confirms them (the lead's decision on Q13/Q14).
+
+/** The exact words read in IRAS's PDFs (the plan's Q1 to Q12). */
+export const SG_CIT_QUOTES = {
+  /** Q1, C4 FAQ 1. */
+  csRevenue: 'Has an annual revenue of $5 million or below',
+  /** Q2, C4 FAQ 1. */
+  liteRevenue:
+    'From YA 2020, companies that meet the above conditions and have an annual revenue of $200,000 or below have the option to file Form C-S (Lite)',
+  /** Q3, C4 FAQ 1: condition (iii). */
+  onlyNormalIncome:
+    'Only derives income taxable at the prevailing Corporate Income Tax rate of 17%',
+  /** Q3, C4 FAQ 1: condition (iv), the four claims. */
+  claims: [
+    'Carry-back of Current Year Capital Allowances/ Losses',
+    'Group Relief',
+    'Investment Allowance',
+    'Foreign Tax Credit and Tax Deducted at Source',
+  ],
+  /** Q4, C4 FAQ 1. */
+  formC:
+    'All companies that do not meet the above qualifying conditions are required to file Form C.',
+  /** Q5, C4 FAQ 5. */
+  dueDate:
+    'The annual filing due date for Form C-S/ Form C-S (Lite)/ Form C is 30 Nov.',
+  /** Q6, C4 FAQ 6. */
+  liteChoice:
+    'Companies that qualify to file Form C-S (Lite) can still choose to file Form C-S or Form C.',
+  /** Q7, C3 Part A. */
+  basis:
+    'the basis period for any YA is the financial year ending in the year preceding the YA',
+  /** Q8, C3 Part A, condition 1. */
+  revenue:
+    'Revenue is the gross amount of income derived by a company from its principal activities in the basis period for that YA, excluding separate source income such as interest.',
+  /** Q9, C3 Part A, condition 1. */
+  investmentHolding:
+    'For an investment holding company, revenue refers to its investment income',
+  /** Q10, C3 note 1. */
+  twelveMonths: 'the basis period for each YA should not exceed 12 months',
+  /** Q11, C3 Part C. */
+  asInFinancialStatements:
+    'Enter the amounts as shown in the Audited/ Unaudited Financial Statements for the financial period',
+  /** Q12, C4 FAQ 4. */
+  concession:
+    'This is an administrative concession given so that companies need not switch from one Form to the other in the event of temporary fluctuations in their annual revenue.',
+} as const;
+
+/** Q11: the items' labels, as C3 Parts B and C give them. */
+export const SG_FORM_CS_LABELS: Record<number, string> = {
+  1: 'Net Profit/ Loss before Tax as per Financial Statements',
+  24: 'Revenue',
+  25: 'Gross Profit/ Loss',
+  26: 'Directors’ Fees and Remuneration',
+  27: 'Total Remuneration excluding Directors’ Fees',
+  28: 'Medical Expenses',
+  29: 'Transport/ Travelling Expenses',
+  30: 'Entertainment Expenses',
+  31: 'Inventories',
+  32: 'Trade Receivables',
+};
+
+export const SG_CIT_SOURCES = {
+  financialYear: {
+    page: `${NOTES}, Part A`,
+    quotes: [SG_CIT_QUOTES.basis],
+  } as SgCitSource,
+  twelveMonths: {
+    page: `${NOTES}, note 1`,
+    quotes: [SG_CIT_QUOTES.twelveMonths],
+  } as SgCitSource,
+  dueDate: {
+    page: `${FAQS}, question 5`,
+    quotes: [SG_CIT_QUOTES.dueDate],
+  } as SgCitSource,
+  eligibility: {
+    page: `${FAQS}, questions 1 and 6`,
+    quotes: [
+      SG_CIT_QUOTES.csRevenue,
+      SG_CIT_QUOTES.liteRevenue,
+      SG_CIT_QUOTES.formC,
+      SG_CIT_QUOTES.liteChoice,
+    ],
+  } as SgCitSource,
+  revenue: {
+    page: `${NOTES}, Part A and Part C`,
+    quotes: [SG_CIT_QUOTES.revenue, SG_CIT_QUOTES.asInFinancialStatements],
+  } as SgCitSource,
+  partB: { page: `${NOTES}, Part B` } as SgCitSource,
+  partC: {
+    page: `${NOTES}, Part C`,
+    quotes: [SG_CIT_QUOTES.asInFinancialStatements],
+  } as SgCitSource,
+};
+
+/** Revenue limits, tested on the exact amount to the cent ("or below"). */
+export const SG_FORM_CS_LITE_THRESHOLD = '200000.00';
+export const SG_FORM_CS_THRESHOLD = '5000000.00';
+
+/**
+ * The years of assessment read: only the YA 2026 notes were read, and YA
+ * 2027 uses them with a warning (the lead's D3).
+ */
+export const SG_CIT_YA_FIRST = 2026;
+export const SG_CIT_YA_LAST = 2027;
+export const SG_CIT_YA_NOTES_READ = 2026;
+
+/**
+ * The year of assessment of a financial year ending on `fyEnd`: the year
+ * after the one it ends in (C3: "the basis period for any YA is the
+ * financial year ending in the year preceding the YA").
+ */
+export const yearOfAssessment = (fyEnd: string) =>
+  Number(fyEnd.slice(0, 4)) + 1;
+
+/** IRAS's due date for a year of assessment: 30 November of that year. */
+export const dueDateOf = (ya: number) => `${ya}-11-30`;
+
+/** What the revenue alone points to; the owner's answers decide the rest. */
+export type SgFormCsSummary =
+  | 'lite-or-cs-if'
+  | 'cs-if'
+  | 'form-c-unless-concession';
+
+export const SG_FORM_CS_WORDS: Record<SgFormCsSummary, string> = {
+  'lite-or-cs-if':
+    "Revenue is $200,000 or below, so the company can file Form C-S (Lite) or Form C-S if the owner's answers to the questions below allow it; otherwise it files Form C. A company that can file Form C-S (Lite) may still choose Form C-S or Form C.",
+  'cs-if':
+    "Revenue is above $200,000 and $5 million or below, so the company can file Form C-S if the owner's answers to the questions below allow it; otherwise it files Form C.",
+  'form-c-unless-concession':
+    "Revenue is above $5 million, so the company files Form C, unless it filed Form C-S for the year of assessment before this one and the owner's answers to the questions below allow it to keep Form C-S for one more year.",
+};
+
+/** A question only the owner can answer; never answered from the books. */
+export interface SgOwnerQuestion {
+  id: string;
+  question: string;
+  why: string;
+  source: SgCitSource;
+}
+
+export const SG_OWNER_QUESTIONS: Record<string, SgOwnerQuestion> = {
+  incorporated: {
+    id: 'incorporated-in-singapore',
+    question: 'Is the company incorporated in Singapore?',
+    why: 'Form C-S and Form C-S (Lite) are only for companies incorporated in Singapore. The books record where the company does business, not where it was incorporated.',
+    source: { page: `${FAQS}, question 1` },
+  },
+  normalIncome: {
+    id: 'only-normally-taxed-income',
+    question: `Does the company meet this condition: “${SG_CIT_QUOTES.onlyNormalIncome}”?`,
+    why: 'Income that is exempt from tax or taxed at a concessionary rate rules Form C-S out, except one-tier exempt Singapore dividends and foreign-sourced income exempted under Section 13(8). The books don’t say how each kind of income is taxed.',
+    source: {
+      page: `${FAQS}, question 1`,
+      quotes: [SG_CIT_QUOTES.onlyNormalIncome],
+    },
+  },
+  claims: {
+    id: 'no-excluded-claims',
+    question:
+      'Is the company claiming none of these: carry-back of current year capital allowances or losses, group relief, investment allowance, or foreign tax credit and tax deducted at source?',
+    why: 'A company claiming any of them files Form C. These are claims made in the tax return, not entries in the books.',
+    source: {
+      page: `${FAQS}, question 1`,
+      quotes: [...SG_CIT_QUOTES.claims],
+    },
+  },
+  investmentHolding: {
+    id: 'investment-holding',
+    question: 'Is the company an investment holding company?',
+    why: 'For an investment holding company, revenue is its investment income, such as dividends and interest, so the revenue below and the form it points to would need the accountant to read them again.',
+    source: {
+      page: `${NOTES}, Part A`,
+      quotes: [SG_CIT_QUOTES.investmentHolding],
+    },
+  },
+  dormant: {
+    id: 'dormant',
+    question:
+      'Was the company dormant, carrying on no business, for this financial year?',
+    why: 'Only the owner can say: a quiet year in the books isn’t proof either way. A dormant company may file differently, as IRAS has a form for dormant companies, so the accountant confirms which form applies.',
+    // Q13 would go here, as this source's quote: the overview page's (C1)
+    // words that dormant companies "can file Form C-S or the Form for
+    // Dormant Company". Left out until a hand re-read confirms them (the
+    // lead's decision on Q13/Q14); the question cites no wording till then.
+    source: {
+      page: 'Not quoted: IRAS’s wording on dormant companies is still to be checked.',
+    },
+  },
+  concession: {
+    id: 'filed-form-cs-last-year',
+    question:
+      'Did the company file Form C-S for the year of assessment before this one, and does it meet Form C-S’s other conditions?',
+    why: 'IRAS lets a company that filed Form C-S keep filing it for one more year when its revenue goes above $5 million. If revenue is still above $5 million the year after, it files Form C.',
+    source: {
+      page: `${FAQS}, question 4`,
+      quotes: [SG_CIT_QUOTES.concession],
+    },
+  },
+};
+
+/**
+ * The defaults this answer may use, each the assumed answer to the
+ * accountant's question of that number (the lead's questions file), in
+ * the owner's words. CIT-15 only when the books aren't in SGD; CIT-16 is
+ * the refusal of a first year over 12 months.
+ */
+export const SG_CIT_DEFAULTS: Record<string, string> = {
+  'CIT-1':
+    'Revenue (item 24) is the accounts under Direct Income (Sales Income and Management Income). Other income, such as interest, grants, service charges and other income, is left out and listed.',
+  'CIT-2':
+    'Net profit before tax (item 1) is the profit for the year with the accounts under Tax Expenses added back, on the view that they hold income tax and nothing else.',
+  'CIT-6':
+    'Directors’ fees (item 26) are the Directors Fees account only: directors’ salaries or CPF booked in the shared Salaries or CPF accounts count in item 27 instead, so item 26 may be too low. Item 27 is Salaries, Bonuses, CPF, Incentives and Staff Commission Paid; SDF, FWL and Staff Welfare are left out.',
+  'CIT-7':
+    'Medical expenses (item 28) are the Medical Expenses account as in the financial statements, with no cap applied: any limit on what is deductible belongs to the tax computation, not this figure. Transport (item 29) is Travel Expenses plus Staff Transport. Entertainment (item 30) is Entertainment Expenses, without Staff Meals.',
+  'CIT-8':
+    'Inventories and trade receivables (items 31 and 32) are the ledger balances at the end of the period read, on the Stock and Receivable accounts, as booked (the chart has no provision account). Card receivables are left out and listed.',
+  'CIT-14':
+    'The figures to enter are in whole dollars, rounded half away from zero; the exact amounts to the cent are beside them.',
+  'CIT-15':
+    'The figures are in the books’ currency, not converted to Singapore dollars.',
+  'CIT-16':
+    'A first financial year longer than 12 months isn’t split over two years of assessment here: the accountant splits it.',
+  'CIT-17':
+    'Gross profit (item 25) is revenue less the accounts under Expenses-Direct (Cost of Goods Sold, Cost of Sales, Expenses Included in Valuation and Stock Adjustment).',
+};
+
+/** Items the answer doesn't fill, with why. */
+export const SG_FORM_CS_NOT_FILLED = [
+  {
+    items: Array.from({ length: 19 }, (_, i) => i + 2),
+    about: 'The tax adjustments in Part B (items 2 to 20).',
+    why: 'They need the accountant’s tax computation and amounts IRAS holds, such as those brought forward from earlier years. This answer gives the figures from the financial statements only.',
+  },
+  {
+    items: Array.from({ length: 16 }, (_, i) => i + 33),
+    about: 'The other items in Part C (items 33 to 48).',
+    why: 'They ask about the company’s activities, shareholders and claims, which only the owner or the accountant can answer.',
+  },
+];
