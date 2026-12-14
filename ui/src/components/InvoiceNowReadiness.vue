@@ -446,12 +446,15 @@ const partly = (d: GstF5InvoiceNowDocument) =>
  * (the locale's `money` order) and the line breaks only after a comma or a
  * space, inside a note's name only when it is longer than the line. The
  * words are split around marks put in their placeholders, as SignedPosting
- * splits a sentence around its list.
+ * splits a sentence around its list. Chrome breaks before and after an
+ * inline-block whatever the punctuation (a word joiner doesn't stop it), so
+ * the punctuation a note touches with no space between, en "(" or vi ")."
+ * and the comma after it, goes with the note in one nowrap unit.
  */
 type CreditedPart =
   | { kind: 'text'; words: string }
   | { kind: 'money'; words: string }
-  | { kind: 'notes'; notes: string[] };
+  | { kind: 'notes'; notes: string[]; before: string; after: string };
 function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
   const c = d.credits!;
   const money = (v: string): CreditedPart => ({
@@ -461,7 +464,12 @@ function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
   const slots: Record<string, () => CreditedPart> = {
     '\u0001': () => money(c.left),
     '\u0002': () => money(c.total),
-    '\u0003': () => ({ kind: 'notes', notes: c.notes.map((n) => n.name) }),
+    '\u0003': () => ({
+      kind: 'notes',
+      notes: c.notes.map((n) => n.name),
+      before: '',
+      after: '',
+    }),
   };
   const words = t(`${R}.notYetCredited`, {
     left: '\u0001',
@@ -481,7 +489,21 @@ function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
     parts.push(slot());
   }
   if (text) parts.push({ kind: 'text', words: text });
-  return parts;
+  // The words touching the notes, up to a space, move into their units.
+  parts.forEach((p, i) => {
+    if (p.kind !== 'notes') return;
+    const prev = parts[i - 1];
+    const next = parts[i + 1];
+    if (prev?.kind === 'text') {
+      p.before = /\S*$/.exec(prev.words)![0];
+      prev.words = prev.words.slice(0, prev.words.length - p.before.length);
+    }
+    if (next?.kind === 'text') {
+      p.after = /^\S*/.exec(next.words)![0];
+      next.words = next.words.slice(p.after.length);
+    }
+  });
+  return parts.filter((p) => p.kind !== 'text' || p.words);
 }
 
 /**
@@ -805,11 +827,21 @@ const notChecked = computed(() => {
                   >{{ p.words }}</span
                 ><template v-else-if="p.kind === 'notes'"
                   ><template v-for="(n, j) in p.notes" :key="n"
-                    ><template v-if="j">, </template
+                    ><template v-if="j">{{ ' ' }}</template
                     ><span
-                      class="inline-block max-w-full wrap-anywhere"
-                      data-test="invoice-now-credited-note"
-                      >{{ n }}</span
+                      class="whitespace-nowrap"
+                      data-test="invoice-now-credited-unit"
+                      ><template v-if="!j">{{ p.before }}</template
+                      ><span
+                        class="
+                          inline-block
+                          max-w-full
+                          wrap-anywhere
+                          whitespace-normal
+                        "
+                        data-test="invoice-now-credited-note"
+                        >{{ n }}</span
+                      >{{ j < p.notes.length - 1 ? ',' : p.after }}</span
                     ></template
                   ></template
                 ><template v-else>{{ p.words }}</template></template
