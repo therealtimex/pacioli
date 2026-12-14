@@ -30,6 +30,12 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -344,6 +350,7 @@ test('ui r146 1d: Settings: a TT133 company may change to tt99, told what it bri
   });
   try {
     await settle(6);
+    await openRow(page, 'org-type');
     t.ok(page.one('org-type-new'), 'a type to change to');
     t.notOk(page.one('org-type-brings'), 'tt133 chosen: nothing more');
     await choose(page.root, 'org-type-new', 'tt99');
@@ -362,6 +369,8 @@ test('ui r146 1d: Settings: a TT133 company may change to tt99, told what it bri
   });
   try {
     await settle(6);
+    // task set1: the type is a row; its editor says what the type brings.
+    await openRow(on99, 'org-type');
     t.equal(
       flat(on99.one('org-type-brings')),
       m['orgType.brings.tt99'],

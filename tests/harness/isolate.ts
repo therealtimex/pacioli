@@ -569,9 +569,12 @@ function bracket(file: string, loadFile: () => unknown): unknown {
 const SFC = path.join(root, 'ui', 'tests', 'sfc.ts');
 function forgetCompiledPages() {
   const sfc = require.cache[SFC]?.exports as
-    | { forgetCompiled?: () => number }
+    | { forgetCompiled?: () => number; forgetPageMocks?: () => number }
     | undefined;
   sfc?.forgetCompiled?.();
+  // Task set1: and the page mocks an earlier file's still-mounted pages kept
+  // answering imports with (testDonors' focusHeading in testGstF5Page120).
+  sfc?.forgetPageMocks?.();
 }
 
 /**

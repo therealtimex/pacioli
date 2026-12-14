@@ -7,6 +7,12 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -261,8 +267,8 @@ async function settingsPage(lang: Lang, mocks: Any, type = 'nonprofit') {
 }
 async function ask(page: Any, which?: 'this' | 'next') {
   if (which) await pick(page, `org-type-s-from-${which}`);
-  fill(page.one('org-type-reason'), 'Synthetic reason');
-  await page.click('org-type-change');
+  fillRowReason(page, 'org-type', 'Synthetic reason');
+  await saveRow(page, 'org-type');
   await settle(2);
 }
 
@@ -276,6 +282,7 @@ test('ui r181 1: private foundation chosen: its rule in place of “today”, th
         page.one('org-type-not-covered'),
         `${lang}: a nonprofit: no gap said`
       );
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', PF);
       const what = flat(page.one('org-type-what'));
       t.ok(
@@ -339,9 +346,10 @@ test('ui r181 1: private foundation chosen: its rule in place of “today”, th
         `${lang}: listed by its list name`
       );
       t.notOk(
-        API_NAMES.test(flat(page.one('org-type'))),
+        API_NAMES.test(flat((page.where('data-row', 'org-type')[0] ?? null))),
         `${lang}: no API name on the card`
       );
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', 'c-corp');
       t.deepEqual(
         [!!page.one('org-type-s-from'), !!page.one('org-type-not-covered')],
@@ -364,6 +372,7 @@ test('ui r181 2: into it: no day: asked, nothing sent; the confirmation in sente
       const sent: Any[] = [];
       const page = await settingsPage(lang, server(sent));
       try {
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', PF);
         await ask(page);
         t.deepEqual(
@@ -440,7 +449,7 @@ test('ui r181 2: into it: no day: asked, nothing sent; the confirmation in sente
             `${lang}: the held change’s own why`
           );
           t.notOk(
-            flat(page.one('org-type')).includes(m['settings.orgType.heldWhy']),
+            flat((page.where('data-row', 'org-type')[0] ?? null)).includes(m['settings.orgType.heldWhy']),
             `${lang}: no Circular 58 line`
           );
           t.equal(
@@ -479,9 +488,11 @@ test('ui r181 3: out of it to nonprofit: the way back’s words; a take-back of 
       // starts on the type it is.
       t.deepEqual(
         page.byTest('org-type-not-covered').map((n: TestNode) => n.tag),
-        ['p'],
+        // task set1: in the row's help, a line of its own.
+        ['span'],
         `${lang}: a foundation: said once, under the state`
       );
+      await openRow(page, 'org-type');
       t.notOk(
         String(
           page.one('org-type-new')?.props['aria-describedby'] ?? ''
@@ -536,6 +547,7 @@ test('ui r181 3: out of it to nonprofit: the way back’s words; a take-back of 
         `${lang}: held out of it: the foundation’s why`
       );
       // Taking the way back back: the accounts line isn't said.
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', PF);
       t.notOk(page.one('org-type-s-from'), `${lang}: a take-back asks no day`);
       await ask(page);
@@ -555,12 +567,14 @@ test('ui r181 3: out of it to nonprofit: the way back’s words; a take-back of 
     }
     const into = await settingsPage(lang, server([], { held: PF }));
     try {
+      await openRow(into, 'org-type');
       await choose(into.root, 'org-type-new', PF);
       t.equal(
         into.byTest('org-type-not-covered').length,
         1,
         `${lang}: held into it, chosen again: the gap said once`
       );
+      await openRow(into, 'org-type');
       await choose(into.root, 'org-type-new', 'nonprofit');
       // ui r185 (Product/UX r181 S4, words-r185 W10): the change taken
       // back is named in a sentence's words, not the list's.
@@ -661,6 +675,7 @@ test('ui r181 4: the foundation’s refusals in the session’s words, by reason
         c.type
       );
       try {
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', c.to);
         await ask(page, 'this');
         await page.click('settings-send');
@@ -758,6 +773,7 @@ test('ui r181 4b: an account clash, by the server’s details (tools 105-4, deta
       };
       const page = await settingsPage(lang, mocks);
       try {
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', PF);
         await ask(page, 'this');
         await page.click('settings-send');
