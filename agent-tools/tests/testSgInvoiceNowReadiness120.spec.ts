@@ -37,6 +37,8 @@
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
+import fs from 'fs';
+import path from 'path';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -50,6 +52,7 @@ import test from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
+import { WHOLE } from '../decimal';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { AGENT_TOOLS } from '../registry';
@@ -66,11 +69,19 @@ import {
   INVOICENOW_NOT_YET,
   INVOICENOW_OUT_OF_SCOPE,
 } from '../sgInvoiceNow/readiness';
+import {
+  invoiceNowDocumentOf,
+  InvoiceNowFileLine,
+  invoiceNowRateMismatches,
+} from '../sgInvoiceNow/document';
+import { invoiceNowCompanyLacksForFiles } from '../sgInvoiceNow/prepare';
+import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';
 import { GST_F5_INVOICENOW } from '../tools/sgGstF5';
 import {
   INVOICENOW_CUSTOMER_EXCEPTION_WHY,
   INVOICENOW_READINESS_NOTE,
 } from '../tools/sgInvoiceNowReadiness';
+import { submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -723,6 +734,321 @@ test('pure, in1c: the company’s Peppol ID, the document UUID, the unit codes',
     ),
     [],
     'out of scope: nothing'
+  );
+  t.end();
+});
+
+test('pure, L20: COMPANY_PEPPOL_ID_FORM, a Peppol ID set but not in IMDA’s form: prepare’s own rule, shared, its shape only', (t) => {
+  const c = data().company;
+  // Each in both checks: the rule's verdict, readiness's lack, prepare's.
+  const ids = [
+    PEPPOL_ID,
+    '0195:SGUXN T26UF0001A',
+    '0195:SGUXNT26UF0001A',
+    '0195:SGGSTM91234567X',
+    '0195:SGUEN201999999Z',
+    '202612345K',
+    '0195:202612345K',
+    'SGUEN202612345K',
+    '0195:sguen202612345k',
+    '0195:SGABC202612345K',
+    '0195:SGUEN',
+    '9999:SGUEN202612345K',
+  ];
+  const said = ids.map((id) => {
+    const lacks = invoiceNowCompanyLacks({ ...c, peppolId: id });
+    const form = lacks.filter((l) => l.code === 'COMPANY_PEPPOL_ID_FORM');
+    const files = invoiceNowCompanyLacksForFiles({
+      identity: { gstRegistrationNumber: GST_NO, uen: UEN, peppolId: id },
+      company: {
+        email: null,
+        phone: null,
+        address: { ...ADDRESS } as Any,
+      },
+      units: new Map(),
+    });
+    return [
+      id,
+      !PEPPOL_ID_SHAPE.test(id),
+      form.length === 1,
+      files.some((l) => l.code === 'COMPANY_PEPPOL_ID_FORM'),
+      lacks.some((l) => l.code === 'COMPANY_NO_PEPPOL_ID'),
+    ];
+  });
+  t.deepEqual(
+    said,
+    ids.map((id) => {
+      const bad = !PEPPOL_ID_SHAPE.test(id);
+      return [id, bad, bad, bad, false];
+    }),
+    'each ID: readiness’s lack exactly when prepare’s rule refuses it, as prepare’s own step 0 does; never “no Peppol ID”'
+  );
+  t.deepEqual(
+    said.map((x) => x[1]),
+    [
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ],
+    'the form: 0195:, then SGUEN, SGUXN or SGGST and the number; a bare UEN, no scheme, lower case, another type or no number are not'
+  );
+  t.notOk(
+    invoiceNowCompanyLacks({ ...c, peppolId: '0195:SGUEN201999999Z' }).length,
+    'its shape only, as prepare’s: a UEN in it that isn’t the company’s is no lack'
+  );
+  const [form] = invoiceNowCompanyLacks({ ...c, peppolId: '202612345K' });
+  t.deepEqual(
+    [form.code, form.level, form.lines, form.fixed],
+    ['COMPANY_PEPPOL_ID_FORM', 'company', [], false],
+    'company level, not fixed: setting it reaches every document'
+  );
+  t.equal(
+    form.text,
+    'The company’s Peppol ID 202612345K isn’t in IMDA’s form, and IRAS needs it in every invoice’s data: the seller’s electronic address on a sale (IBT-034) and the buyer’s on a purchase (IBT-049, IRASC5-027). IMDA’s form is the scheme 0195:, then SGUEN, SGUXN or SGGST and the number: for a business with a UEN, 0195:SGUEN<UEN>, such as 0195:SGUEN202612345A. The agent sets it again with set_company_peppol_id, as the Access Point gives it.',
+    'its words: the ID, IRAS’s rule, IMDA’s form, the way out as COMPANY_NO_PEPPOL_ID’s (set_company_peppol_id)'
+  );
+  t.deepEqual(
+    [
+      codesOf(data({ company: { ...c, peppolId: '202612345K' } })),
+      codesOf(
+        data({
+          company: { ...c, peppolId: '202612345K' },
+          lines: [line(1, 'OS')],
+        })
+      ),
+      codesOf(data({ company: { ...c, peppolId: '  ' } })),
+    ],
+    [['COMPANY_PEPPOL_ID_FORM'], [], ['COMPANY_NO_PEPPOL_ID']],
+    'an in-scope document has it, an out-of-scope one nothing; a blank ID is “no Peppol ID”, not its form'
+  );
+  // The rule is imported, never copied (the brief: share the check).
+  const src = fs.readFileSync(
+    path.resolve(__dirname, '../sgInvoiceNow/readiness.ts'),
+    'utf8'
+  );
+  t.ok(
+    src.includes(
+      "import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';"
+    ) && !/0195:SG\(|SGUEN\|/.test(src),
+    'readiness imports PEPPOL_ID_SHAPE and holds no copy of the pattern'
+  );
+  t.end();
+});
+
+test('pure, L20: an SRCA-S sale or credit note without the customer’s GST number signed at posting; a draft’s number now', (t) => {
+  const srca = [line(1, 'SRCA-S')];
+  const signed = (
+    v: string | null | undefined,
+    over: Partial<InvoiceNowDocument> = {}
+  ) => {
+    const d = data({ lines: srca, ...over });
+    return data({
+      lines: srca,
+      ...over,
+      party: {
+        ...d.party,
+        ...(v === undefined ? {} : { signedGstRegistrationNumber: v }),
+      },
+    });
+  };
+  t.deepEqual(
+    [
+      codesOf(signed(null)),
+      codesOf(signed(null, { isReturn: true })),
+      codesOf(signed('  ')),
+      codesOf(signed('M81234567Y')),
+      codesOf(signed('M81234567Y', { isReturn: true })),
+      codesOf(signed(undefined)),
+      codesOf(signed(null, { lines: [line(1, 'SR')] })),
+      codesOf(signed(null, { lines: [line(1, 'SR'), line(2, 'SRCA-S')] })),
+      codesOf(signed(null, { customerException: 'till' })),
+      codesOf(signed(null, { side: 'purchase', lines: [line(1, 'TX')] })),
+    ],
+    [
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      [],
+      [],
+      [],
+      [],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['SUPPLIER_NO_GST_NUMBER'],
+    ],
+    'none signed: an SRCA-S invoice, an SRCA-S credit note, a blank number, a mixed sale, a till sale (the file needs it all the same); signed, or not read (the file’s strict check): nothing; no SRCA-S line, or a purchase: nothing'
+  );
+  const [sale] = invoiceNowLacks(signed(null));
+  const [note] = invoiceNowLacks(signed(null, { isReturn: true }));
+  t.deepEqual(
+    [sale.level, sale.lines, sale.fixed, note.fixed],
+    ['party', [], true, true],
+    'party level, fixed by posting'
+  );
+  t.equal(
+    sale.text,
+    'The document is a customer-accounting sale (a line on SRCA-S), and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.',
+    'its words: not kept at posting, IRAS’s rule, a change now won’t reach it, the owner’s confirmation later'
+  );
+  t.ok(
+    note.text.startsWith(
+      'The document is a customer-accounting credit note (a line on SRCA-S), and the customer’s GST registration number wasn’t kept'
+    ),
+    'a credit note says so'
+  );
+  t.notOk(
+    [sale.text, note.text].some((x) => /gstn|piece 2|L1[56]/.test(x)),
+    'no internal task names'
+  );
+
+  // A draft: the customer's number now (a later caller; the tool checks
+  // posted documents only).
+  const draft = (
+    gst: string | null,
+    over: Partial<InvoiceNowDocument> = {}
+  ) => {
+    const d = data({ lines: srca, draft: true, documentUuid: null, ...over });
+    return { ...d, party: { ...d.party, gstRegistrationNumber: gst } };
+  };
+  t.deepEqual(
+    [
+      codesOf(draft(null)),
+      codesOf(draft(null, { isReturn: true })),
+      codesOf(draft('M81234567Y')),
+      codesOf(draft(null, { lines: [line(1, 'SR')] })),
+      codesOf({
+        ...draft(null),
+        party: { ...draft(null).party, signedGstRegistrationNumber: null },
+      }),
+    ],
+    [
+      ['CUSTOMER_NO_GST_NUMBER'],
+      ['CUSTOMER_NO_GST_NUMBER'],
+      [],
+      [],
+      ['CUSTOMER_NO_GST_NUMBER'],
+    ],
+    'a draft: its customer’s number now, never “not signed”'
+  );
+  const [d1] = invoiceNowLacks(draft(null));
+  const [d2] = invoiceNowLacks(draft(null, { isReturn: true }));
+  t.deepEqual(
+    [d1.level, d1.fixed, d1.text, d2.text],
+    [
+      'party',
+      false,
+      `The customer ${CUSTOMER} has no GST registration number (its Tax ID), and IRAS needs it in the data of a customer-accounting sale (a line on SRCA-S) (IBT-048) [S15 11.21]. Add it with set_party_gst_registration_number before posting: posting is refused without it.`,
+      `The customer ${CUSTOMER} has no GST registration number (its Tax ID), and IRAS needs it in the data of a customer-accounting credit note (a line on SRCA-S) (IBT-048) [S15 11.21]. Add it with set_party_gst_registration_number before posting: the note keeps the number it is posted with, and a number added later won’t reach it.`,
+    ],
+    'a draft’s words: present tense, add it before posting'
+  );
+  t.end();
+});
+
+test('pure, L20: LINE_RATE_MISMATCH, the lines the file’s rule finds posted at another rate, carried with their numbers', (t) => {
+  const two = [line(1, 'SR'), line(2, 'ESN33')];
+  const off = (
+    lines: { line: number; code: string; rate: number }[],
+    over: Partial<InvoiceNowDocument> = {}
+  ) => invoiceNowLacks(data({ lines: two, rateMismatches: lines, ...over }));
+  t.deepEqual(
+    [
+      codesOf(data({ lines: two })),
+      codesOf(data({ lines: two, rateMismatches: [] })),
+    ],
+    [[], []],
+    'none found, or not read: nothing'
+  );
+  const [one] = off([{ line: 2, code: 'ESN33', rate: 0 }]);
+  t.deepEqual(
+    [one.code, one.level, one.lines, one.fixed],
+    ['LINE_RATE_MISMATCH', 'line', [2], true],
+    'line level, its line, fixed by posting'
+  );
+  t.equal(
+    one.text,
+    'Line 2 was posted with GST at another rate than its code’s (ESN33 is 0% GST), and IRAS’s data states each line’s GST rate beside its amounts (IBT-152), so they would disagree. Its GST template doesn’t have the code’s rate. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve. Ask the accountant which GST template the new invoice should use.',
+    'its words: IRAS’s rule, then the way out: a credit note and a new invoice, and the accountant for the template'
+  );
+  const [many] = off([
+    { line: 3, code: 'SR', rate: 9 },
+    { line: 1, code: 'SR', rate: 9 },
+    { line: 2, code: 'ESN33', rate: 0 },
+  ]);
+  t.deepEqual(
+    [many.lines, many.text.slice(0, 115)],
+    [
+      [1, 2, 3],
+      'Lines 1, 2 and 3 were posted with GST at another rate than their codes’ (SR is 9% and ESN33 is 0% GST), and IRAS’s ',
+    ],
+    'several: in order, each code’s rate once'
+  );
+  const [note] = off([{ line: 2, code: 'ESN33', rate: 0 }], {
+    isReturn: true,
+  });
+  const purchase = off([{ line: 1, code: 'TX', rate: 9 }], {
+    side: 'purchase',
+    lines: [line(1, 'TX')],
+  }).find((l) => l.code === 'LINE_RATE_MISMATCH')!;
+  const [draft] = off([{ line: 2, code: 'ESN33', rate: 0 }], {
+    draft: true,
+    documentUuid: null,
+  });
+  t.ok(
+    note.text.endsWith(
+      'Its GST template doesn’t have the code’s rate. A posted note can’t be edited: the owner should ask their accountant how to correct it.'
+    ) &&
+      purchase.text.endsWith(
+        'A posted purchase invoice can’t be edited: the agent can correct it with a debit note and a new purchase invoice, for the owner to approve. Ask the accountant which GST template the new purchase invoice should use.'
+      ) &&
+      draft.text.endsWith(
+        'Give it a template at its code’s rate (the accountant says which) before posting.'
+      ) &&
+      !draft.fixed,
+    'a note: the accountant; a purchase: a debit note; a draft: before posting, not fixed'
+  );
+  // The file's own rule, on lines with their GST: what it finds is what
+  // the check carries.
+  const posted = (
+    n: number,
+    code: string,
+    base: bigint,
+    gst: bigint
+  ): InvoiceNowFileLine => ({
+    line: n,
+    item: ITEM,
+    description: null,
+    quantity: 1,
+    unit: 'Unit',
+    code,
+    rate: null,
+    base,
+    gst,
+  });
+  const W = WHOLE;
+  const found = invoiceNowRateMismatches([
+    posted(1, 'SR', 100n * W, 9n * W),
+    posted(2, 'ESN33', 300n * W, 27n * W),
+    posted(3, 'SR', 50n * W, 4n * W),
+    posted(4, 'OS', 20n * W, 0n),
+  ]);
+  const [same] = off(found);
+  t.deepEqual(
+    [found.map((m) => m.line), same.lines],
+    [
+      [2, 3],
+      [2, 3],
+    ],
+    'the rule finds lines 2 and 3; the lack carries the same lines'
   );
   t.end();
 });
@@ -1422,9 +1748,12 @@ test('in1c: the party’s legal identity, from the posted snapshot, never the pa
         'POST /api/approvals/settings with invoiceNowLegacyIdentity'
       ) &&
       lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
-        'Pacioli has no screen for it yet'
-      ),
-    'each cites its rule; L4’s way out is the owner’s endpoint, with no screen for it yet'
+        `on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+          CUSTOMER
+        )}, the owner’s sign-in only`
+      ) &&
+      !/no screen/.test(lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text),
+    'each cites its rule; L4’s way out is the owner’s page for its party (L20: no “no screen for it yet”), or the owner’s endpoint'
   );
   t.deepEqual(
     [
