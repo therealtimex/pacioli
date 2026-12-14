@@ -816,7 +816,7 @@ export default language({
     'review.caNotOverThreshold.factOption':
       'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie rozliczenie przez nabywcę stosuje się tylko wtedy, gdy sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
     'review.caNotOverThreshold.step':
-      'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
+      'Jeśli nie ma takiej umowy, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
     'review.verification': 'Weryfikacja',
     'review.verificationHint': 'Co wiąże ten wniosek z tym, co podpisano: skróty, podpisy i kontrole.',
@@ -2283,7 +2283,7 @@ export default language({
     'gstF5.invoiceNowData.lead':
       'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
     'gstF5.invoiceNowData.readFrom':
-      'Odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
+      'Dane odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Twoja firma',
     'gstF5.invoiceNowData.company.addInSettings': 'Dodaj go w Ustawieniach',
     'gstF5.invoiceNowData.company.askAgent': 'Poproś agenta o uzupełnienie.',

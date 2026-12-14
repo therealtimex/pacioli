@@ -3827,7 +3827,9 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
   const WORDS: Record<typeof LANGS3[number], string> = {
     en: 'Read from 2025-11-01: documents dated before it are outside InvoiceNow.',
     vi: 'Đọc từ ngày 2025-11-01: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
-    pl: 'Odczytano od 01.11.2025: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
+    // Sweep 5 (the 4a verifier's S4-6): "Dane odczytano od", as the
+    // status line's own key.
+    pl: 'Dane odczytano od 01.11.2025: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
   };
   t.equal(IN_READ_FROM.readFrom, '2025-11-01', 'the sample: 2025-Q4');
   const { readFrom: _readFrom, ...without } = IN_READ_FROM;
