@@ -533,6 +533,24 @@ test('each page: nothing found is said in a status line outside the busy wrapper
           text: 'zzz',
         })}"`
       );
+      // From nothing found to another search: not said until it answers.
+      s.hold();
+      await type(m, p.box, 'zzzz');
+      await enter(m);
+      await waitFor(() => searchReads(s.reads, p.view).includes('zzzz'));
+      await settle();
+      t.equal(
+        flat(said()),
+        '',
+        `${p.file}: nothing found, then another search reading: nothing said yet`
+      );
+      s.release();
+      await waitFor(() => flat(said()) !== '');
+      t.equal(
+        flat(said()),
+        en('search.empty', { text: 'zzzz' }),
+        `${p.file}: its answer, no rows: said again with the new search`
+      );
       await type(m, p.box, 'birch');
       await enter(m);
       await waitFor(() => rowsOf(m, p.row) > 0);
