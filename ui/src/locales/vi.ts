@@ -989,6 +989,136 @@ export default language({
     'settingsRow.fixed': 'Cố định',
     'settingsRow.open': 'Mở',
     'settingsRow.openLabel': 'Mở {label}',
+    // task set3 (issue 142): Settings' groups and the agent's read-only rows.
+    'settings.second.short':
+      'Có bắt buộc người khác duyệt bản nháp được tạo trong trang phê duyệt hay không.',
+    'settings.second.same':
+      'Đây đã là thiết lập hiện tại: hãy chọn lựa chọn kia, hoặc Hủy.',
+    'settings.second.onChoice': 'Bật: người khác phải duyệt',
+    'settings.second.offChoice': 'Tắt: người tạo bản nháp có thể tự duyệt',
+    'settings.threshold.short':
+      'Đơn mua hàng vượt mức này phải chờ một người duyệt.',
+    'settings.threshold.noneChoice':
+      'Không: không đơn mua hàng nào cần phê duyệt',
+    'settings.threshold.aboveChoice': 'Trên một số tiền',
+    'settings.threshold.zeroHelpRow':
+      '0 nghĩa là mọi đơn mua hàng có tổng tiền dương đều cần phê duyệt.',
+    'settings.threshold.same':
+      'Đây đã là thiết lập hiện tại: hãy đổi, hoặc Hủy.',
+    'settings.zone.short':
+      'Giờ trên các trang này được hiển thị theo múi giờ này.',
+    'settings.orgType.short':
+      'Loại hình quyết định hệ thống tài khoản và báo cáo của công ty.',
+    'settings.household.what':
+      'Quyết định sổ sách Pacioli lập cho hộ kinh doanh.',
+    'settings.household.value': '{status}, từ {date}',
+    'settings.household.unset': 'Chưa đặt',
+    'settings.cit.title': 'Lựa chọn cho tờ khai quyết toán TNDN',
+    'settings.cit.what':
+      'Lưu ở trang tờ khai TNDN: các tài khoản bị loại trừ hoặc khống chế, và thuế suất từng năm.',
+    'settings.cit.open': 'Tờ khai TNDN',
+    'settings.cit.rate': '{year}: thuế suất {rate}%',
+    'settings.who.title': 'Ai phê duyệt',
+    'settings.who.onlyYou': 'Chỉ bạn ({name})',
+    'settings.who.owner': 'chủ sở hữu',
+    'settings.lock.title': 'Sổ đã khóa đến ngày',
+    'settings.lock.none': 'Chưa khóa sổ',
+    'settings.lock.open': 'Cuối tháng',
+    'settings.lock.what':
+      'Không chứng từ nào có ngày từ ngày này trở về trước được ghi sổ.',
+    'settings.draftsFor.what':
+      'Người được coi là đã yêu cầu các bản nháp của agent, theo quy tắc người duyệt thứ hai.',
+    'settings.owners.shareholder': '{party}: {shares} cổ phần ({percent}%)',
+    'settings.owners.noShareholders': 'Chưa ghi nhận cổ đông nào',
+    'settings.owners.partner': '{party}: {percent}',
+    'settings.owners.partnerSplit': '{party}: {profit} lợi nhuận, {loss} lỗ',
+    'settings.owners.noPartners': 'Chưa ghi nhận thành viên nào',
+    'settings.owners.charter':
+      'Có hiệu lực từ {date}: {use} thặng dư phân phối theo mức độ sử dụng',
+    'settings.owners.noCharter': 'Chưa ghi nhận điều lệ',
+    'settings.owners.members': 'Thành viên',
+    'settings.owners.membersValue': 'Sổ đăng ký thành viên và vốn góp.',
+    'settings.owners.units': 'Căn hộ và chủ sở hữu',
+    'settings.owners.unitsValue': 'Danh sách căn hộ và chủ sở hữu từng căn.',
+    'settings.owners.associationUnset': 'Chưa chọn',
+    'household.taxStatusChange': 'Thay đổi',
+    'household.taxStatusChangeLabel': 'Đổi tình trạng thuế trong Cài đặt',
+    'credentials.draftsFor.moved':
+      'Việc agent soạn cho ai được đặt trong Cài đặt, mục Phê duyệt.',
+    'credentials.draftsFor.movedLink': 'Mở trong Cài đặt',
+    'settings.cit.nonDeductible.other':
+      '{count} tài khoản chi phí không được trừ',
+    'settings.cit.interest.other': '{count} tài khoản chi phí lãi vay',
+    'settings.cit.interestIncome.other': '{count} tài khoản thu nhập lãi',
+    'settings.who.value.other': 'Bạn ({name}) và {count} người duyệt có tên',
+    'settings.group.tax': 'Thuế',
+    'settings.group.owners': 'Chủ sở hữu và thành viên',
+    'settings.group.approvals': 'Phê duyệt',
+    'settings.group.selling': 'Bán hàng',
+    'settings.group.stock': 'Hàng tồn kho',
+    'settings.group.accounts': 'Tài khoản Pacioli ghi sổ vào',
+    'settings.group.people': 'Agent của bạn và người dùng',
+    'settings.agentSet.notSet': 'Chưa đặt: hãy nhờ agent của bạn',
+    'settings.agentSet.partPay.title': 'Thanh toán từng phần',
+    'settings.agentSet.partPay.what':
+      'Bật: một hóa đơn có thể được trả qua nhiều lần. Tắt: mỗi lần thanh toán tất toán trọn hóa đơn.',
+    'settings.agentSet.terms.title': 'Thời hạn thanh toán',
+    'settings.agentSet.terms.what':
+      'Hóa đơn đến hạn sau ngày lập bấy nhiêu ngày, trừ khi khách hàng hoặc nhà cung cấp có thời hạn riêng.',
+    'settings.agentSet.terms.value': 'Bán hàng: {sales} · Mua hàng: {purchase}',
+    'settings.agentSet.terms.none': 'đến hạn ngay ngày lập hóa đơn',
+    'settings.agentSet.terms.noneAtAll':
+      'Không có: hóa đơn đến hạn ngay ngày lập',
+    'settings.agentSet.numbers.title': 'Số chứng từ',
+    'settings.agentSet.numbers.what':
+      'Số mà chứng từ tiếp theo của mỗi loại sẽ nhận.',
+    'settings.agentSet.numbers.line': '{type}: số tiếp theo {name}',
+    'settings.agentSet.pricing.title': 'Chiết khấu và giá',
+    'settings.agentSet.pricing.what':
+      'Hóa đơn được dùng những công cụ giá và chiết khấu nào.',
+    'settings.agentSet.pricing.value':
+      'Quy tắc giá: {rules} · Mã giảm giá: {coupons} · Chiết khấu: {discounts}',
+    'settings.agentSet.till.title': 'Quầy bán hàng',
+    'settings.agentSet.till.what': 'Nơi thu ngân nhận tiền trực tiếp.',
+    'settings.agentSet.stock.valuation': 'Phương pháp tính giá xuất kho',
+    'settings.agentSet.stock.valuationWhat':
+      'Cách tính giá vốn của hàng đã bán.',
+    'settings.agentSet.stock.fixedWhy':
+      'Cố định từ khi đã ghi sổ hàng tồn kho: đổi phương pháp sẽ làm thay đổi giá trị đã ghi sổ.',
+    'settings.agentSet.stock.fifo': 'Nhập trước, xuất trước (FIFO)',
+    'settings.agentSet.stock.movingAverage': 'Bình quân gia quyền di động',
+    'settings.agentSet.stock.location': 'Kho mặc định',
+    'settings.agentSet.stock.locationWhat':
+      'Hàng được ghi vào kho này khi chứng từ không ghi kho nào.',
+    'settings.agentSet.stock.accounts': 'Tài khoản hàng tồn kho',
+    'settings.agentSet.stock.accountsWhat':
+      'Nơi ghi sổ hàng nhập kho và hàng bán.',
+    'settings.agentSet.stock.inHand': 'Hàng tồn kho: {account}',
+    'settings.agentSet.stock.notBilled': 'Đã nhận, chưa có hóa đơn: {account}',
+    'settings.agentSet.stock.cogs': 'Giá vốn hàng bán: {account}',
+    'settings.agentSet.acc.exchange': 'Lãi, lỗ và đánh giá lại tỷ giá',
+    'settings.agentSet.acc.exchangeWhat': 'Nơi ghi sổ chênh lệch tỷ giá.',
+    'settings.agentSet.acc.gain': 'Lãi: {account}',
+    'settings.agentSet.acc.loss': 'Lỗ: {account}',
+    'settings.agentSet.acc.revaluation': 'Đánh giá lại: {account}',
+    'settings.agentSet.acc.discount': 'Chiết khấu',
+    'settings.agentSet.acc.discountWhat': 'Nơi ghi sổ chiết khấu trên hóa đơn.',
+    'settings.agentSet.acc.writeOff': 'Xóa nợ và làm tròn',
+    'settings.agentSet.acc.writeOffWhat':
+      'Nơi ghi các khoản nhỏ không thu được và chênh lệch làm tròn.',
+    'settings.agentSet.acc.writeOffLine': 'Xóa nợ: {account}',
+    'settings.agentSet.acc.roundOffLine': 'Làm tròn: {account}',
+    'settings.agentSet.acc.payroll': 'Ánh xạ bảng lương',
+    'settings.agentSet.acc.payrollWhat': 'Cách ghi sổ các cột của bảng lương.',
+    'settings.agentSet.people.agentKey': 'Kết nối agent',
+    'settings.agentSet.people.agentKeyValue':
+      'Cách agent của bạn đăng nhập vào sổ sách này.',
+    'settings.agentSet.people.signIns': 'Mã đăng nhập',
+    'settings.agentSet.people.signInsValue': 'Người duyệt có tên và người xem.',
+    'settings.agentSet.people.cashiers': 'Thu ngân',
+    'settings.agentSet.people.cashiersValue': 'Ai được dùng quầy bán hàng.',
+    'settings.agentSet.terms.days.other': '{count} ngày',
+    'settings.agentSet.till.count.other': '{count} quầy',
     'company.title': 'Công ty',
     'company.notSet': 'Chưa có',
     'company.saved': 'Đã lưu.',
@@ -1737,6 +1867,10 @@ export default language({
     'invoiceNowConfirm.number': 'UEN hoặc số đăng ký, như trên hóa đơn',
     'invoiceNowConfirm.numberHint':
       'Doanh nghiệp nước ngoài có thể dùng số đăng ký của họ.',
+    'invoiceNowConfirm.gstNumber':
+      'Số đăng ký GST của khách hàng, như trên hóa đơn',
+    'invoiceNowConfirm.gstNumberHint':
+      'Chỉ điền nếu hóa đơn bán hàng có ghi số này; nếu không, để trống. Số này chỉ được lưu trên các hóa đơn bán hàng.',
     'invoiceNowConfirm.individual': 'Cá nhân',
     'invoiceNowConfirm.individualSales':
       'Khách hàng là cá nhân: InvoiceNow ghi NA.',
@@ -1744,10 +1878,20 @@ export default language({
       'Chủ doanh nghiệp tư nhân không có UEN: InvoiceNow dùng số đăng ký GST của họ, được kiểm tra riêng.',
     'invoiceNowConfirm.partyNow': 'Hiện ghi trên đối tác: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'cá nhân',
+    'invoiceNowConfirm.partyNowUen':
+      'Hiện ghi trên đối tác: UEN hoặc số đăng ký {value}',
+    'invoiceNowConfirm.partyNowGst':
+      'Hiện ghi trên đối tác: số đăng ký GST {value}',
     'invoiceNowConfirm.summary.business':
       'Xác nhận UEN hoặc số đăng ký {number} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.businessOne':
       'Xác nhận UEN hoặc số đăng ký {number} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.businessGst':
+      'Xác nhận UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.businessGstOne':
+      'Xác nhận UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.businessGstSome':
+      'Xác nhận UEN hoặc số đăng ký {number} cho {count} chứng từ, và số đăng ký GST của khách hàng {gst} cho các hóa đơn bán hàng trong số đó ({sales}). Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.individual':
       'Xác nhận {count} chứng từ là của cá nhân (không có số). Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.individualOne':
@@ -1756,6 +1900,8 @@ export default language({
     'invoiceNowConfirm.error.choice': 'Hãy chọn doanh nghiệp hoặc cá nhân.',
     'invoiceNowConfirm.error.number':
       'Hãy nhập UEN hoặc số đăng ký trên hóa đơn gốc.',
+    'invoiceNowConfirm.error.gst':
+      'Không thể lưu số đăng ký GST này trên các chứng từ này. Hãy kiểm tra trên hóa đơn bán hàng gốc, hoặc để trống.',
     'invoiceNowConfirm.error.documents': 'Hãy chọn ít nhất một chứng từ.',
     'invoiceNowConfirm.dropped':
       '{numbers} không cần xác nhận nữa (đã được xác nhận, hoặc tệp đã được lập), nên đã bỏ khỏi danh sách. Chưa có gì được lưu. Hãy xác nhận lại cho các chứng từ còn lại.',
@@ -1766,6 +1912,12 @@ export default language({
       'UEN hoặc số đăng ký {number} đã được lưu trên {count} chứng từ.',
     'invoiceNowConfirm.done.businessOne':
       'UEN hoặc số đăng ký {number} đã được lưu trên 1 chứng từ.',
+    'invoiceNowConfirm.done.businessGst':
+      'UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} đã được lưu trên {count} chứng từ.',
+    'invoiceNowConfirm.done.businessGstOne':
+      'UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} đã được lưu trên 1 chứng từ.',
+    'invoiceNowConfirm.done.businessGstSome':
+      'UEN hoặc số đăng ký {number} đã được lưu trên {count} chứng từ, và số đăng ký GST của khách hàng {gst} trên các hóa đơn bán hàng trong số đó ({sales}).',
     'invoiceNowConfirm.done.individual':
       '{count} chứng từ đã được lưu là của cá nhân.',
     'invoiceNowConfirm.done.individualOne':
@@ -2969,8 +3121,8 @@ export default language({
     'home.household.overAllYear': 'Doanh thu năm trước đã trên 1 tỷ đồng: phải dùng hóa đơn điện tử có mã của cơ quan thuế.',
     'home.household.near': 'Doanh thu năm nay đạt {percent}% ngưỡng 1 tỷ đồng.',
     'home.household.open': 'Xem sổ thu chi hộ kinh doanh',
-    'household.taxStatusUnsetOwner': 'Chưa chọn. Chọn tình trạng thuế bên dưới.',
-    'household.taxStatusUnsetOther': 'Chưa chọn. Chủ hộ chọn trên trang này.',
+    'household.taxStatusUnsetOwner': 'Chưa chọn. Chọn bằng nút Thay đổi.',
+    'household.taxStatusUnsetOther': 'Chưa chọn. Chủ hộ chọn trong Cài đặt.',
     'household.taxStatusChoose': 'Chọn tình trạng thuế',
     'household.taxStatusName.notSubject': 'Không phải nộp thuế GTGT, thuế TNCN',
     'household.taxStatusName.revenuePercent': 'Nộp thuế GTGT, thuế TNCN theo tỷ lệ % trên doanh thu',

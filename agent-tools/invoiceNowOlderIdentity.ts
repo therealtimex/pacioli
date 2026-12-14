@@ -12,8 +12,9 @@
  * party's. At most `limit` (200, the confirmation's own maximum) are
  * returned, oldest first; `documentsToList` counts them all.
  *
- * The write is unchanged: the owner's POST /api/approvals/settings with
- * `invoiceNowLegacyIdentity` (agent-tools/invoiceNowLegacy.ts).
+ * The write: the owner's POST /api/approvals/settings with
+ * `invoiceNowLegacyIdentity` (agent-tools/invoiceNowLegacy.ts), which
+ * takes the customer's GST number for the sales too (task gstn piece 2).
  */
 import type { Fyo } from 'fyo';
 import { calendarDateString } from 'models/posting/postingContent';
@@ -51,8 +52,12 @@ export interface OlderIdentityView {
   partyNow: { legalRegistrationNumber: string | null; isIndividual: boolean };
   documents: OlderIdentityDocument[];
   documentsToList: number;
-  /** gstn's slot (the customer's GST number), empty until that task. */
-  gstNumber: null;
+  /**
+   * Task gstn piece 2: the party's GST registration number now
+   * (`Party.taxId`), only when sales are listed (the owner may confirm it
+   * for them), else null. For reference only, as partyNow: never prefilled.
+   */
+  gstNumber: string | null;
 }
 
 const SIDES = [
@@ -84,7 +89,7 @@ export async function olderIdentityOf(
       'InvoiceNow is for GST-registered businesses, and this company has no GST registration number in Settings. Nothing was read.'
     );
   const found = (await fyo.db.getAllRaw('Party', {
-    fields: ['name', 'legalRegistrationNumber', 'isIndividual'],
+    fields: ['name', 'legalRegistrationNumber', 'isIndividual', 'taxId'],
     filters: { name: party },
   })) as Record<string, unknown>[];
   if (!found.length)
@@ -172,6 +177,7 @@ export async function olderIdentityOf(
       : 1
   );
   const p = found[0];
+  const listed = all.slice(0, limit);
   return {
     party: {
       id: party,
@@ -184,8 +190,8 @@ export async function olderIdentityOf(
       legalRegistrationNumber: str(p.legalRegistrationNumber),
       isIndividual: !!p.isIndividual,
     },
-    documents: all.slice(0, limit),
+    documents: listed,
     documentsToList: all.length,
-    gstNumber: null,
+    gstNumber: listed.some((d) => d.side === 'sales') ? str(p.taxId) : null,
   };
 }

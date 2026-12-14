@@ -4,7 +4,10 @@
  *
  * The view: GET /api/view/invoicenow-older-identity?party (the server's
  * agent-tools/invoiceNowOlderIdentity.ts). The write: the owner's
- * POST /api/approvals/settings `invoiceNowLegacyIdentity`, unchanged.
+ * POST /api/approvals/settings `invoiceNowLegacyIdentity`.
+ *
+ * Task gstn piece 2: for a business, the owner may also confirm the
+ * customer's GST registration number, stored on the sales documents only.
  */
 import { ApiError } from './api';
 
@@ -25,8 +28,8 @@ export interface OlderIdentityView {
   partyNow: { legalRegistrationNumber: string | null; isIndividual: boolean };
   documents: ConfirmDocument[];
   documentsToList: number;
-  /** gstn's slot (the customer's GST number), empty until that task. */
-  gstNumber: null;
+  /** The party's GST registration number now, when sales are listed (gstn). */
+  gstNumber: string | null;
 }
 
 export type ConfirmChoice = '' | 'business' | 'individual';
@@ -35,6 +38,8 @@ export type ConfirmChoice = '' | 'business' | 'individual';
 export interface ConfirmEntries {
   choice: ConfirmChoice;
   number: string;
+  /** The customer's GST registration number (gstn), for the sales. */
+  gst: string;
   reason: string;
   /** `${schemaName}/${name}` of the documents the owner unticked. */
   unticked: string[];
@@ -43,6 +48,7 @@ export interface ConfirmEntries {
 export const emptyEntries = (): ConfirmEntries => ({
   choice: '',
   number: '',
+  gst: '',
   reason: '',
   unticked: [],
 });
@@ -83,6 +89,42 @@ export function sidesKey(sides: readonly ConfirmSide[]): string | null {
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 /**
+ * A number as shown on the page, never as sent: its hyphens non-breaking,
+ * so "M2-1234567-K" never breaks across lines in the line above Confirm,
+ * the done line or "On the party now" (Product/UX gstn as-built S3-1).
+ */
+export const shownNumber = (n: string) => n.replace(/-/g, '\u2011');
+
+/**
+ * The GST number the call sends (gstn): as the server stores it, trimmed
+ * and uppercased; null unless a business is chosen, one was typed and a
+ * ticked document is a sale (the server stores it on the sales only).
+ */
+export function gstToSend(
+  choice: ConfirmChoice,
+  gst: string,
+  ticked: readonly Pick<ConfirmDocument, 'side'>[]
+): string | null {
+  const g = gst.trim().toUpperCase();
+  return choice === 'business' && g && ticked.some((d) => d.side === 'sales')
+    ? g
+    : null;
+}
+
+/** The business words' key: with the GST number on all, some or none. */
+function businessKey(
+  base: 'summary' | 'done',
+  count: number,
+  gst: string | null,
+  sales: number
+): string {
+  const k = `invoiceNowConfirm.${base}.business`;
+  if (!gst) return count === 1 ? `${k}One` : k;
+  if (sales < count) return `${k}GstSome`;
+  return count === 1 ? `${k}GstOne` : `${k}Gst`;
+}
+
+/**
  * The line above Confirm (Product/UX S2-3): what will be stored, updated
  * as the owner types; null until there is something to say.
  */
@@ -90,7 +132,10 @@ export function summaryWords(
   t: T,
   choice: ConfirmChoice,
   number: string,
-  count: number
+  count: number,
+  /** gstn: the GST number sent (gstToSend), and how many ticked are sales. */
+  gst: string | null = null,
+  sales = 0
 ): string | null {
   if (!count) return null;
   if (choice === 'individual')
@@ -102,12 +147,11 @@ export function summaryWords(
     );
   const n = number.trim();
   if (choice === 'business' && n)
-    return t(
-      count === 1
-        ? 'invoiceNowConfirm.summary.businessOne'
-        : 'invoiceNowConfirm.summary.business',
-      { number: n, count }
-    );
+    return t(businessKey('summary', count, gst, sales), {
+      number: shownNumber(n),
+      count,
+      ...(gst ? { gst: shownNumber(gst), sales } : {}),
+    });
   return null;
 }
 
@@ -115,7 +159,10 @@ export function summaryWords(
 export function doneWords(
   t: T,
   identity: { legalRegistrationNumber: string | null; isIndividual: boolean },
-  count: number
+  count: number,
+  /** gstn: the GST number stored, and on how many sales. */
+  gst: string | null = null,
+  sales = 0
 ): string {
   if (identity.isIndividual || !identity.legalRegistrationNumber)
     return t(
@@ -124,18 +171,18 @@ export function doneWords(
         : 'invoiceNowConfirm.done.individual',
       { count }
     );
-  return t(
-    count === 1
-      ? 'invoiceNowConfirm.done.businessOne'
-      : 'invoiceNowConfirm.done.business',
-    { number: identity.legalRegistrationNumber, count }
-  );
+  return t(businessKey('done', count, gst, sales), {
+    number: shownNumber(identity.legalRegistrationNumber),
+    count,
+    ...(gst ? { gst: shownNumber(gst), sales } : {}),
+  });
 }
 
 /** Where a refusal belongs on the page (mapped by field and code, never the message). */
 export type RefusalPlace =
   | 'documents'
   | 'number'
+  | 'gst'
   | 'party'
   | 'company'
   | 'other';
@@ -147,6 +194,7 @@ export function refusalPlace(err: unknown): RefusalPlace {
   );
   if (/documents$/.test(field)) return 'documents';
   if (/legalRegistrationNumber$/.test(field)) return 'number';
+  if (/gstRegistrationNumber$/.test(field)) return 'gst';
   if (/party$/.test(field)) return 'party';
   if (field === 'company' || field.endsWith('.company')) return 'company';
   return 'other';

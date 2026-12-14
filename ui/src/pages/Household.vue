@@ -11,7 +11,8 @@
  *
  * v2 (Product/UX S2-1, S2-2): the book shown and printed is the tax
  * status's (the view's `bookFor`); with none, no PDF. The owner sets the
- * tax status here (HouseholdTaxStatusForm, the audited settings call); a
+ * tax status in Settings' Tax group since task set3 (issue 142; Product/UX
+ * Q5): Change here opens that row, and Back comes here again, read anew; a
  * named approver reads it.
  *
  * task 112b: each status's own book when the status changed inside the
@@ -33,7 +34,6 @@ import Button from '../components/ui/Button.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import HouseholdSheet from '../components/HouseholdSheet.vue';
-import HouseholdTaxStatusForm from '../components/HouseholdTaxStatusForm.vue';
 
 const period = usePeriod();
 
@@ -64,13 +64,6 @@ const h = computed(() => view.data.value);
 /** The PDF is an approver's (the owner or a named approver), not a viewer's. */
 const canPdf = computed(() => session.role === 'approver');
 const canSetStatus = computed(() => isOwnerSignIn());
-/** The form's first day: the period's year's start (a household's year is the calendar's). */
-const yearStart = computed(() => `${period.value.to.slice(0, 4)}-01-01`);
-const saved = ref('');
-async function onStatusSaved() {
-  await view.load();
-  saved.value = t('household.taxStatusSaved');
-}
 /** The part whose PDF is being made, and the part a PDF failed for. */
 const pdfBusy = ref('');
 const pdfError = ref<{ from: string; text: string } | null>(null);
@@ -108,18 +101,17 @@ async function savePdf(part: HouseholdPart) {
       :label="t('app.loading')"
     />
 
-    <Alert v-if="saved" tone="ok" data-test="household-tax-status-saved">{{
-      saved
-    }}</Alert>
     <HouseholdSheet v-if="h" :h="h" :can-set-status="canSetStatus">
       <template #tax-status-actions>
-        <HouseholdTaxStatusForm
+        <Button
           v-if="canSetStatus"
-          :key="`${h.taxStatus.status}|${h.taxStatus.effectiveFrom}`"
-          :current="h.taxStatus.status"
-          :default-from="yearStart"
-          @saved="onStatusSaved"
-        />
+          variant="outline"
+          size="sm"
+          :to="{ name: 'settings', query: { focus: 'household-tax-status' } }"
+          :aria-label="t('household.taxStatusChangeLabel')"
+          data-test="household-tax-status-change"
+          >{{ t('household.taxStatusChange') }}</Button
+        >
       </template>
       <template #book-actions="{ part }">
         <Button

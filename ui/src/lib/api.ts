@@ -1178,6 +1178,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           party: string;
           legalRegistrationNumber: string | null;
           isIndividual: boolean;
+          /** Task gstn piece 2: the customer's, stored on the sales only. */
+          gstRegistrationNumber?: string | null;
           documents: {
             schemaName: 'SalesInvoice' | 'PurchaseInvoice';
             name: string;
@@ -1203,11 +1205,15 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         invoiceNowLegacyIdentityRequest?: {
           changed: boolean;
           actionId: string;
+          /** Task gstn: one per snapshot text (two when a GST number spans both sides). */
+          actionIds?: string[];
           confirmed: { schemaName: string; name: string }[];
           identity: {
             legalRegistrationNumber: string | null;
             isIndividual: boolean;
           };
+          /** Task gstn: the GST number stored on the sales, when one was sent. */
+          gstRegistrationNumber?: string;
         };
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;
@@ -1797,6 +1803,28 @@ export interface ApprovalSettings {
    * company.
    */
   microTaxGroup?: MicroTaxGroupSettings;
+  /**
+   * issue 112 (agent-tools/household.ts): a household's tax status in
+   * force; absent for any other company (task set3 reads it for Settings).
+   */
+  householdTaxStatus?: {
+    asOf: string;
+    status: string | null;
+    effectiveFrom: string | null;
+  };
+  /**
+   * issue 130 (task set2): the CIT return's saved choices, Vietnam only:
+   * the company's accounts and, by year, the rate and Q1 amount.
+   */
+  citReturnChoices?: {
+    nonDeductibleAccounts: string[];
+    interestAccounts: string[];
+    interestIncomeAccounts: string[];
+    years: Record<
+      string,
+      { rate: string | null; priorYearInQ1: string | null }
+    >;
+  };
   /**
    * issue 143 (task set4): a US C or S corporation's tax depreciation saved
    * per tax year (newest first), for Settings' read-only row.

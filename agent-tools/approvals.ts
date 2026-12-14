@@ -1855,10 +1855,9 @@ export async function requestApproval(
     if (srcaS)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `party: ${srcaS.message.replace(
-          /Nothing was posted\.$/,
-          'No approval was requested.'
-        )}`,
+        `party: ${srcaS.message
+          .replace(' and post again,', ' and ask for approval again,')
+          .replace(/Nothing was posted\.$/, 'No approval was requested.')}`,
         {
           field: 'party',
           schemaName: doc.schemaName,

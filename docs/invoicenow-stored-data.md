@@ -33,6 +33,7 @@ Use the existing authenticated owner endpoint, `POST /api/approvals/settings`:
     "party": "Synthetic Buyer",
     "legalRegistrationNumber": "202612345A",
     "isIndividual": false,
+    "gstRegistrationNumber": "M21234567K",
     "documents": [{ "schemaName": "SalesInvoice", "name": "SINV-1001" }]
   },
   "approverId": "owner name",
@@ -44,6 +45,8 @@ Use the existing authenticated owner endpoint, `POST /api/approvals/settings`:
 Use the company's owner approver key; an agent key or named approver cannot do this. Confirm the historical identity explicitly; the operation does not infer it from the party now. Up to 200 posted sales/purchase invoices of that party can be confirmed together. All must lack a snapshot and any preparation marker. Duplicate document references, drafts, other parties, existing identities and prepared documents are refused atomically.
 
 The stored snapshot adds `provenance: {kind: 'confirmed-later', confirmedAt, confirmedBy, approverKind, reason}`. An ApproverAction records the before/after values. No signed approval, ledger row or total is changed. The new identity appears on a reprint; existing approvals remain stored exactly as signed.
+
+`gstRegistrationNumber` (optional, task gstn piece 2) is the customer's GST registration number as the sales invoices showed it. It is trimmed and uppercased, then stored as the snapshot's `gstRegistrationNumber` on the call's **sales** documents only, under the same `confirmed-later` provenance. The signed content's `invoiceNow.partyGstRegistrationNumber` and the InvoiceNow file's IBT-048 then read it, as they read a number kept at posting. Leave it out, or send null, when the invoices showed none: the snapshot and the single ApproverAction are then exactly as before. It is refused (field `gstRegistrationNumber`) for an individual, and when none of the documents is a sale. When a call gives a number and has documents on both sides, the sales and the purchases get different snapshot texts. Two ApproverActions are then recorded, one for each text, so the InvoiceNow binding still finds exactly one action for each document. The answer's `actionIds` lists them, and `actionId` is the first. Not covered: a sale posted between in2a and gstn piece 1, which has a signed snapshot but no GST number. It has no confirmation path yet, because adding the key would change its signed content.
 
 ## Other master data
 
@@ -118,6 +121,7 @@ Invoices posted before Pacioli kept the party's UEN with each one have none stor
 
 - It reads `GET /api/view/invoicenow-older-identity?party` (see [VIEW.md](../agent-tools/VIEW.md)): the party's documents that need the confirmation, oldest first, at most 200 (the confirmation's maximum), and how many there are in all ("And 37 more after these: confirm them next.").
 - Every document is ticked; ten are shown, then "Show all". The owner chooses a business, with its UEN or registration number as on the invoice (an overseas business's number counts), or an individual (a private customer files NA; a sole proprietor supplier gives its GST registration number, checked apart), and gives a reason. What is on the party now is said, never filled in: the invoice is what counts.
+- For a business with sales listed, the customer's GST registration number as on the sales invoices can be given too (task gstn piece 2). It is optional and goes under the UEN field, with the party's number now shown but never filled in. It is stored on the ticked sales only. It is sent only when a sale is ticked, and the line above Confirm and the done notice say whether it goes on every document or on the sales among them.
 - The line above Confirm repeats what will be stored, on how many documents, and that it can't be changed afterwards.
 - If a ticked document no longer needs it (confirmed meanwhile, or its file prepared), the server refuses the whole call; the page reads the list again, names the documents that dropped off, says nothing was saved, and keeps the entries.
 - After a confirmation, the documents confirmed are listed; what is left is listed again with the entries kept: a document the owner left out stays unticked (never armed with the number just declined for it), and only documents newly listed (past the first 200) come up ticked; with nothing left, "Back to the GST F5 return".
