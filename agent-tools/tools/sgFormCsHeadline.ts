@@ -258,7 +258,7 @@ async function yearAsked(
   if (stated && last.end < stated.start) {
     throw refuse(
       'SG_FORM_CS_NO_ENDED_YEAR',
-      `None of the company's financial years has ended yet: its first runs from ${inWords(
+      `None of the company's financial years has ended yet: the current one runs from ${inWords(
         current.start
       )} to ${inWords(current.end)}. Give fiscalYearEnd ${
         current.end
