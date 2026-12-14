@@ -436,6 +436,9 @@ export default language({
     'statement.opening': 'Số dư đầu kỳ',
     'statement.closing': 'Số dư cuối kỳ',
     'statement.none': 'Không có chứng từ trong kỳ này.',
+    'statement.emptyPeriod':
+      'Không có phát sinh với {party} từ {from} đến {to}',
+    'statement.emptyPeriodHelp': 'Hãy chọn kỳ khác, hoặc kiểm tra lại tên.',
     'statement.against': 'đối trừ {document}',
     'statement.kind.Invoice': 'Hóa đơn',
     'statement.kind.CreditNote': 'Hóa đơn điều chỉnh giảm',
@@ -3667,6 +3670,7 @@ export default language({
     'quotes.orderDrafted': 'Đã lập nháp đơn hàng:',
     'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
+    'quotes.count.other': '{count} báo giá',
     'quotes.back': 'Tất cả báo giá',
     'quotes.heading': 'Báo giá',
     'quotes.neverPosts':
@@ -3963,6 +3967,7 @@ export default language({
     'contacts.noHistory': 'Chưa có thay đổi nào được ghi.',
     'contacts.leadStatus': 'Trạng thái',
     'contacts.noLeads': 'Không có khách tiềm năng nào.',
+    'contacts.leadCount.other': '{count} khách tiềm năng',
     'contacts.lead': 'Khách tiềm năng',
     'contacts.customer': 'Khách hàng được tạo',
     'contacts.notCustomer': 'Chưa thành khách hàng',
@@ -5131,6 +5136,7 @@ export default language({
     'orders.empty.toDeliver': 'Không còn gì phải giao hoặc nhận.',
     'orders.empty.toBill': 'Không còn gì phải lập hóa đơn.',
     'orders.empty.all': 'Chưa có đơn hàng.',
+    'orders.count.other': '{count} đơn hàng',
     'orders.col.order': 'Đơn hàng',
     'orders.col.customer': 'Khách hàng',
     'orders.col.supplier': 'Nhà cung cấp',

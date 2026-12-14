@@ -39,6 +39,9 @@ const RECORD_TITLES: Record<string, (p: Record<string, string>) => string> = {
   quote: (p) => `${t('quotes.heading')} ${p.name}`,
   order: (p) => p.name,
   einvoice: (p) => `${t('einv.heading')} ${p.invoice}`,
+  // Task ga2 (issue 144): a lead's page is a place to go back to, named by
+  // the lead (a contact opened from its customer link).
+  lead: (p) => p.name,
 };
 
 /**
@@ -55,7 +58,6 @@ export const NUMBER_ONLY = new Set(['SalesInvoice', 'PurchaseInvoice']);
 const NOT_A_PLACE = new Set([
   'signin',
   'setup-company',
-  'lead',
   'price-list',
   'customer-loyalty',
   'till-session',

@@ -906,7 +906,9 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   quote: '72',
   // 56 rem: one record.
   'price-list': '56',
-  lead: '56',
+  // Task ga2 (G3 area 2, issue 144): a lead's page moves to the Document
+  // template's 72 rem.
+  lead: '72',
   'customer-loyalty': '56',
   // 48 rem: forms, settings, month end.
   signin: '48',

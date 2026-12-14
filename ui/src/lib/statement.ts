@@ -136,3 +136,70 @@ export function statementProblems(s: PartyStatementView): string[] {
 export function overdueTotal(v: OverdueView): string {
   return unitsToString(sumUnits(v.parties.map((p) => p.total)));
 }
+
+/** Lines a statement page shows (the Report template's ledger: 50). */
+export const STATEMENT_PAGE_SIZE = 50;
+
+/**
+ * Task ga2 (G3 area 2, issue 144; lead's OK on Q1): one page of a party's
+ * statement, 50 lines a page, as the Report template's ledger.
+ *
+ * - Page 1 opens with the view's opening balance; a later page opens with
+ *   Brought forward, the view's running balance on the line before it.
+ * - A page before the last ends with Carried forward, the view's running
+ *   balance on its own last line; the last page ends with the view's
+ *   closing balance.
+ *
+ * Every figure is the view's own: nothing is added up here. `page` is
+ * kept within the pages there are (the caller reads it with lib/paging's
+ * `pageOf`, which makes junk or past the end page 1). Printing, the CSV
+ * and the agent's read take the whole statement from the view, never
+ * this.
+ */
+export function statementPage(
+  s: Pick<PartyStatementView, 'opening' | 'closing' | 'lines'>,
+  page: number,
+  size = STATEMENT_PAGE_SIZE
+): {
+  lines: StatementLine[];
+  /** The index of the page's first line in the whole statement. */
+  start: number;
+  /** Page 1: null (the opening balance opens it). */
+  broughtForward: string | null;
+  /** The last page: null (the closing balance ends it). */
+  carriedForward: string | null;
+  /** The opening balance, on page 1 only. */
+  opening: string | null;
+  /** The closing balance, on the last page only. */
+  closing: string | null;
+} {
+  const all = s.lines ?? [];
+  const pages = Math.max(1, Math.ceil(all.length / size));
+  const p = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  const start = (p - 1) * size;
+  const lines = all.slice(start, start + size);
+  const last = p === pages;
+  return {
+    lines,
+    start,
+    broughtForward: p > 1 ? all[start - 1].balance : null,
+    carriedForward: last ? null : lines[lines.length - 1].balance,
+    opening: p === 1 ? s.opening : null,
+    closing: last ? s.closing : null,
+  };
+}
+
+/**
+ * A period with nothing in it: no lines, and nothing owed either side of
+ * it. A statement with an opening balance and no lines is still shown: the
+ * balance is real.
+ */
+export function statementIsEmpty(
+  s: Pick<PartyStatementView, 'opening' | 'closing' | 'lines'>
+): boolean {
+  return (
+    !(s.lines ?? []).length &&
+    (toUnits(s.opening) ?? 0n) === 0n &&
+    (toUnits(s.closing) ?? 0n) === 0n
+  );
+}
