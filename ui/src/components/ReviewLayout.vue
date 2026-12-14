@@ -21,7 +21,10 @@ withDefaults(defineProps<{ fit?: 'viewport' | 'content' }>(), {
     <div class="review-main min-w-0 space-y-4" data-test="review-main">
       <slot />
     </div>
-    <aside class="review-aside min-w-0 space-y-4" data-test="review-aside">
+    <aside
+      class="review-aside scroll-reveal min-w-0 space-y-4"
+      data-test="review-aside"
+    >
       <slot name="aside" />
     </aside>
   </div>

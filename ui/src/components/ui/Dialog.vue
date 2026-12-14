@@ -142,7 +142,7 @@ function onOverlay() {
             <slot name="description" />
           </div>
         </div>
-        <div class="ui-dialog-body"><slot /></div>
+        <div class="ui-dialog-body scroll-reveal"><slot /></div>
         <div v-if="slots.footer" class="ui-dialog-footer">
           <slot name="footer" />
         </div>

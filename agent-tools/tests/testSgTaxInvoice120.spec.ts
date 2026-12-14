@@ -56,6 +56,7 @@ import {
 import * as sgGstF5Module from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
+import { submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -225,7 +226,9 @@ async function invoice(
     await doc.set(field, value as never);
   await doc.runFormulas();
   await doc.sync();
-  if (!draft) await doc.submit();
+  // task gstn: an SRCA-S sale for a customer without a GST number, as
+  // posted before L-gstn-1 (sgBeforeGstn.ts).
+  if (!draft) await submitAsBeforeGstn(doc);
   return doc;
 }
 

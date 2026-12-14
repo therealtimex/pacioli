@@ -6,6 +6,7 @@
 import { createApp } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import '../src/styles.css';
+import { watchScrolling } from '../src/lib/scrollReveal';
 import Frame from './Frame.vue';
 import Gallery from './Gallery.vue';
 import { manifest } from './registry';
@@ -16,6 +17,9 @@ import { APP_ROUTES } from './routes';
 (window as unknown as { pacioliGallery: unknown }).pacioliGallery = {
   manifest: manifest(),
 };
+
+// As in the app: scrollbars hidden until needed show while they scroll.
+watchScrolling();
 
 if (new URLSearchParams(window.location.search).has('frame')) {
   // Components that link (Button with `to`, Card as a router-link) need a
