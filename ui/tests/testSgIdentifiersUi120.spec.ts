@@ -1101,7 +1101,7 @@ test('#120 sweep-3b 5: the row’s reread works while “Show older” fails at 
   t.end();
 });
 
-test('#120 sweep-3b 6: /settings?focus=uen opens the tax row and focuses the UEN; ?focus=gst-number the GST number (Product/UX S3 on the readiness screen)', async (t) => {
+test('#120 sweep-3b 6: /settings?focus=uen opens the tax row and focuses the UEN; ?focus=gst-number the GST number; a viewer’s row stays closed (Product/UX S3 on the readiness screen)', async (t) => {
   signIn('en');
   for (const [focus, field] of [
     ['uen', '#sg-ids-uen'],
@@ -1117,6 +1117,59 @@ test('#120 sweep-3b 6: /settings?focus=uen opens the tax row and focuses the UEN
       );
     } finally {
       page.unmount();
+    }
+  }
+  // The verifier's S3-1 on sweep-3b: the page opens the row for the owner
+  // only (SettingsRow.start doesn't check readOnly). A viewer's link
+  // scrolls to the row, closed: no fields, nothing focused.
+  signIn('en', 'viewer');
+  const doc = (globalThis as Any).document;
+  const query = doc.querySelector;
+  for (const focus of ['uen', 'gst-number']) {
+    const s = server();
+    const scrolled: string[] = [];
+    doc.querySelector = (sel: string) =>
+      sel === `[data-row=${ROW}]`
+        ? { scrollIntoView: () => void scrolled.push(sel) }
+        : query.call(doc, sel);
+    // Focus lands only on a field the page has drawn (by its id).
+    let drawn: Any = null;
+    const landed: string[] = [];
+    const mocks = {
+      ...s.mocks,
+      'lib/focusHeading': {
+        ...focusHeading,
+        focusAfter: async (sel: string) => {
+          s.focus.push(sel);
+          while (!drawn) await new Promise((r) => setTimeout(r, 0));
+          const id = /^#([\w-]+)$/.exec(sel)?.[1];
+          const there = !!id && drawn.where('id', id).length > 0;
+          if (there) landed.push(sel);
+          return there;
+        },
+      },
+    };
+    try {
+      const page = await settingsPage(mocks, `/settings?focus=${focus}`);
+      drawn = page;
+      await settle(8);
+      try {
+        t.deepEqual(
+          [
+            scrolled,
+            rowOpen(page, ROW),
+            page.where('id', 'sg-ids-uen').length,
+            page.where('id', 'sg-ids-gst').length,
+            landed,
+          ],
+          [[`[data-row=${ROW}]`], false, 0, 0, []],
+          `a viewer, ?focus=${focus}: the row scrolled into view and closed; no UEN or GST field; no field focused`
+        );
+      } finally {
+        page.unmount();
+      }
+    } finally {
+      doc.querySelector = query;
     }
   }
   t.end();
