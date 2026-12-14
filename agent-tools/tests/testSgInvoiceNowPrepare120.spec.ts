@@ -21,13 +21,21 @@
  *     the F5's rounding alone.
  * 3. The lead's test (d): the period again is byte-identical, one row each,
  *    unchanged.
- * 4. Each refusal class, the run going on past each.
- * 4b. Task gstn: an SRCA-S sale stored as before gstn (its customer without
- *     a GST number) and one posted since (the number signed) are both
- *     refused INVOICENOW_CUSTOMER_ACCOUNTING (L16) until the mapper writes
- *     the signed number.
+ * 4. Each refusal class, the run going on past each; a signed SRCA-S sale
+ *    prepares (#120 ibt048).
+ * 4b. Task gstn and the verifier's S4 (1) and (3) on 3b-6: documents
+ *     posted as code before gstn posted them (sgBeforeGstn.ts asBeforeGstn:
+ *     no number signed, no placeholder) bind to their approvals; the SRCA-S
+ *     one is refused INVOICENOW_CUSTOMER_ACCOUNTING through the real path,
+ *     in the narrowed words, and the SR one prepares without IBT-048. A
+ *     file for a customer with a number has it in its approval and in
+ *     IBT-048.
  * 4c. Task rd1: a credit note returning part of an SR invoice with a
- *     discount per unit on its line prepares one 381 file.
+ *     discount per unit on its line prepares one 381 file; the verifier's
+ *     S4 (2): two units returned, 100 off each, PriceAmount = net ÷ 2.
+ * 4d. #120 ibt048: signed SRCA-S documents prepare and tie to the F5: an
+ *     invoice in 2026 (9%) and in 2023 (8%), and a 2026 credit note on the
+ *     2023 sale (its reason, then S23's statement at 8%).
  * 5. Binding refusals: no approval, one never marked used, and the lead's
  *    (b): any other change by a direct row update.
  * 6. An approval decided under the earlier approver key is prepared and
@@ -38,7 +46,8 @@
  *    refuses); after it, cancel_document gives INVOICENOW_PREPARED.
  * 9. Revisions: a unit code, then the Peppol ID: versions 2 and 3, the same
  *    UUID, the reasons named, supersedes; the marker keeps its first time
- *    and preparer.
+ *    and preparer. 9b (#120 ibt048): a file stored under sg-sales-1 is
+ *    revised under sg-sales-2, the reason mapperVersion.
  * 10. Idempotency: a replay; another input under the same key is a 409.
  * 10b. The verifier's S3-2: an attempt that failed part-way, resumed under
  *     the same key: the same run, the file it stored flagged resumed.
@@ -66,6 +75,7 @@
  */
 import { createHash } from 'crypto';
 import fs from 'fs';
+import path from 'path';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -95,13 +105,13 @@ import {
 } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { DatabaseManager } from 'backend/database/manager';
-import { decideApproval } from '../approvals';
+import { decideApproval, getApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { postUiBatch } from '../approverPost';
 import { decideBatch, requestTillSessionBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { pinnedInputsOf } from '../sgInvoiceNow/binding';
+import { invoiceNowBindingOf, pinnedInputsOf } from '../sgInvoiceNow/binding';
 import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
 import {
   InvoiceNowMapError,
@@ -123,6 +133,7 @@ import {
 } from '../sgInvoiceNow/prepare';
 import { formatUnits } from '../decimal';
 import { recordSale } from '../till/tillWrites';
+import { asBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -342,42 +353,6 @@ async function postedBeforeIn2a(rate: number): Promise<string> {
   }
 }
 
-/**
- * Task gstn refuses an SRCA-S sale whose customer has no GST number at
- * posting. A sale stored before that, as sgBeforeGstn.ts stores one: a
- * placeholder number on the party for the posting only, then the party's
- * own value back and the number taken out of the posted snapshot. Here
- * through the approval gate, so the placeholder is on the party before
- * the approval is requested (the gate posts exactly the approved content)
- * and submit_document marks the approval used; sgBeforeGstn's
- * submitAsBeforeGstn calls doc.submit() itself, after any approval.
- */
-const GSTN_PLACEHOLDER = 'M20000000X';
-async function postedBeforeGstn(
-  party: string,
-  date: string,
-  lines: Line[]
-): Promise<string> {
-  const before = ((await fyo.db.get('Party', party)) as Row).taxId ?? null;
-  await fyo.db.update('Party', { name: party, taxId: GSTN_PLACEHOLDER });
-  let name: string;
-  try {
-    name = await post(party, date, lines);
-  } finally {
-    await fyo.db.update('Party', { name: party, taxId: before });
-  }
-  const raw = ((await fyo.db.get('SalesInvoice', name)) as Row)
-    .partyLegalRegistrationSnapshot as string;
-  const snapshot = JSON.parse(raw) as Row;
-  delete snapshot.gstRegistrationNumber;
-  await fyo.db.update('SalesInvoice', {
-    name,
-    partyLegalRegistrationSnapshot: JSON.stringify(snapshot),
-  });
-  fyo.doc.removeFromCache('SalesInvoice', name);
-  return name;
-}
-
 /** The document's posting approval row. */
 async function approvalOf(name: string): Promise<Row> {
   const [a] = (await fyo.db.getAllRaw('AgentApproval', {
@@ -411,6 +386,22 @@ async function nothingLeft(t: test.Test, name: string, label: string) {
     `${label}: no row and no marker`
   );
 }
+
+/** The content the document's posting approval signed. */
+async function signedContent(name: string): Promise<Row> {
+  return (await getApproval(fyo, (await approvalOf(name)).name))!
+    .snapshot as Row;
+}
+
+/** The stored file's buyer PartyTaxScheme CompanyID (IBT-048), or null. */
+const buyerGstIn = (xml: string) =>
+  /<cac:AccountingCustomerParty>[\s\S]*?<cac:PartyTaxScheme>\s*<cbc:CompanyID>([^<]*)<\/cbc:CompanyID>[\s\S]*?<\/cac:AccountingCustomerParty>/u.exec(
+    xml
+  )?.[1] ?? null;
+
+/** The stored file's IBT-022, or null. */
+const noteIn = (xml: string) =>
+  /<cbc:Note>([^<]*)<\/cbc:Note>/u.exec(xml)?.[1] ?? null;
 
 const fileOf = (m: InvoiceNowManifest, name: string) =>
   m.files.find((f) => f.document.name === name) as InvoiceNowManifestFile;
@@ -1174,7 +1165,6 @@ test('4. each refusal class, with its code and words; the run goes on past each'
     [n.usd, 'INVOICENOW_FOREIGN_CURRENCY', /is in USD.*slice 3c/],
     [n.loyalty, 'INVOICENOW_LOYALTY', /redeems loyalty points.*A6/],
     [n.oldWay, 'INVOICENOW_OLD_DISCOUNT', /before Pacioli took discounts/],
-    [n.srcaS, 'INVOICENOW_CUSTOMER_ACCOUNTING', /customer-accounting sale/],
     [n.osOnly, 'INVOICENOW_OUT_OF_SCOPE', /no line in InvoiceNow’s scope/],
     [n.uncoded, 'INVOICENOW_UNCODED', /no line with an IRAS code/],
     [n.noUen, 'INVOICENOW_LACKS', /lacks data IRAS needs.*PARTY_NO_LEGAL_ID/],
@@ -1196,8 +1186,8 @@ test('4. each refusal class, with its code and words; the run goes on past each'
   );
   t.deepEqual(
     may.files.map((f) => f.document.name).sort(),
-    [n.earned, n.good5].sort(),
-    'the documents after each refusal still prepared'
+    [n.earned, n.srcaS, n.good5].sort(),
+    'the documents after each refusal still prepared; the SRCA-S sale too, its customer’s GST number signed (#120 ibt048; the unsigned refusal: 4b)'
   );
   t.equal(may.counts.refused, expect.length, 'every refusal counted');
   t.equal(may.counts.refusedByCode.INVOICENOW_TILL_SALE, 1, 'by code');
@@ -1237,8 +1227,7 @@ test('4. each refusal class, with its code and words; the run goes on past each'
 /* 4b. SRCA-S before and after gstn; 4c. rd1                          */
 /* ------------------------------------------------------------------ */
 
-test('4b. task gstn: an SRCA-S sale stored as before gstn, its customer without a GST number, and one posted since, the number signed: both refused INVOICENOW_CUSTOMER_ACCOUNTING', async (t) => {
-  // L16 stands for both until the mapper writes the signed number (IBT-048).
+test('4b. task gstn, the verifier’s S4 (1) and (3): posted as before gstn, an SRCA-S sale binds and is refused INVOICENOW_CUSTOMER_ACCOUNTING; an SR sale binds and prepares without IBT-048; a file for a customer with a number carries it, signed', async (t) => {
   const UNREGISTERED = 'Synthetic Unregistered Trade Buyer Pte. Ltd.';
   await run('create_party', { name: UNREGISTERED, role: 'Customer' });
   await run('set_party_legal_identity', {
@@ -1264,30 +1253,124 @@ test('4b. task gstn: an SRCA-S sale stored as before gstn, its customer without 
     /SG_SRCA_S_NO_CUSTOMER_GST/.test(JSON.stringify(now)),
     `posted the normal way today, gstn refuses it at posting (${now?.message})`
   );
-  const older = await postedBeforeGstn(UNREGISTERED, '2026-06-29', [
-    { rate: 6000, tax: 'SRCA-S', quantity: 2 },
-  ]);
+  // S4 (1): posted as code before gstn posted them, through the approval
+  // gate: no number signed and none stored, no placeholder ever.
+  const older = await asBeforeGstn(() =>
+    post(UNREGISTERED, '2026-06-29', [
+      { rate: 6000, tax: 'SRCA-S', quantity: 2 },
+    ])
+  );
+  const olderSale = await asBeforeGstn(() => sale('2026-06-26', 300));
+  // The customer records its number since (adding one is always allowed):
+  // the file never reads it (L15/L16).
+  await run('set_party_gst_registration_number', {
+    party: UNREGISTERED,
+    gstRegistrationNumber: 'M61234567W',
+  });
+  const fixture = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        __dirname,
+        '../../tests/fixtures/approval-content-gstn/sg.json'
+      ),
+      'utf8'
+    )
+  ) as Row;
   const snapshotOf = async (name: string) =>
     ((await fyo.db.get('SalesInvoice', name)) as Row)
       .partyLegalRegistrationSnapshot;
+  for (const [name, label] of [
+    [older, 'the older SRCA-S sale'],
+    [olderSale, 'the older SR sale'],
+  ]) {
+    t.deepEqual(
+      Object.keys((await signedContent(name)).invoiceNow as Row),
+      Object.keys(fixture.posted.content.invoiceNow as Row),
+      `${label}: its approval signs {partyLegalIdentity} alone, as the approvals signed at gstn’s base (tests/fixtures/approval-content-gstn)`
+    );
+    t.equal(
+      parseSnapshotGstNumber(await snapshotOf(name)),
+      null,
+      `${label}: no number stored`
+    );
+    const bound = await invoiceNowBindingOf(fyo, 'SalesInvoice', name);
+    t.deepEqual(
+      bound.ok
+        ? [bound.ok, bound.identitySource, bound.signatureCheck]
+        : [bound.ok, bound.code, bound.text],
+      [true, 'signed', 'valid'],
+      `${label}: it binds to its approval, signed and valid`
+    );
+  }
   t.deepEqual(
     [
-      parseSnapshotGstNumber(await snapshotOf(older)),
-      parseSnapshotGstNumber(await snapshotOf(n.srcaS)),
+      ((await fyo.db.get('Party', UNREGISTERED)) as Row).taxId,
+      ((await fyo.db.get('Party', BUYER)) as Row).taxId,
     ],
-    [null, 'M81234567Y'],
-    'the older sale carries no GST number; the one posted since, its customer’s'
+    ['M61234567W', 'M81234567Y'],
+    'both customers have a GST number now'
   );
-  const m = await prepare(named(older, n.srcaS));
-  for (const [name, label] of [
-    [older, 'stored before gstn'],
-    [n.srcaS, 'posted since, the number signed'],
-  ]) {
-    const r = refusalOf(m, name);
-    t.equal(r?.code, 'INVOICENOW_CUSTOMER_ACCOUNTING', `${label}: refused`);
-    t.match(r?.text ?? '', /customer-accounting sale/, `${label}: in words`);
-    await nothingLeft(t, name, label);
+
+  const m = await prepare(named(older, olderSale, n.srcaS));
+  const r = refusalOf(m, older);
+  t.deepEqual(
+    [r?.code, r?.text, r?.more ?? []],
+    [
+      'INVOICENOW_CUSTOMER_ACCOUNTING',
+      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes later (gstn piece 2).`,
+      [],
+    ],
+    'the older SRCA-S sale: refused through the real path, in the narrowed words, for that reason alone'
+  );
+  await nothingLeft(t, older, 'the older SRCA-S sale');
+  const prepared = fileOf(m, olderSale);
+  t.deepEqual(
+    [
+      prepared?.version,
+      prepared?.checks.f5Tie,
+      prepared?.approval.identitySource,
+    ],
+    [1, 'passed', 'signed'],
+    'the older SR sale: prepared, version 1, bound as signed'
+  );
+  const olderXml = (await filesOf(olderSale))[0].xml as string;
+  t.deepEqual(
+    [buyerGstIn(olderXml), olderXml.split('<cac:PartyTaxScheme>').length - 1],
+    [null, 1],
+    'the older SR sale: no IBT-048 (the seller’s PartyTaxScheme only), though its customer has a number now'
+  );
+
+  // S4 (3): a prepared file for a customer with a GST number carries the
+  // number its approval signed, in IBT-048.
+  for (const name of [n.srcaS, n.mixed]) {
+    const signed = (await signedContent(name)).invoiceNow as Row;
+    const [row] = await filesOf(name);
+    t.deepEqual(
+      [
+        signed.partyGstRegistrationNumber,
+        buyerGstIn(row.xml as string),
+        row.approvalContentHash,
+      ],
+      [
+        'M81234567Y',
+        'M81234567Y',
+        (
+          (await fyo.db.get(
+            'AgentApproval',
+            (
+              await approvalOf(name)
+            ).name
+          )) as Row
+        ).contentHash,
+      ],
+      `${name}: the number in its signed approval content and in its file’s IBT-048, the file bound to that approval`
+    );
   }
+  t.equal(
+    fileOf(m, n.srcaS)?.unchanged,
+    true,
+    'the signed SRCA-S sale, prepared in test 4: unchanged'
+  );
   t.end();
 });
 
@@ -1365,6 +1448,143 @@ test('4c. task rd1: a credit note returning part of an SR invoice, its line disc
       },
     ],
     'the totals tally'
+  );
+  t.end();
+});
+
+test('4c-2. the verifier’s S4 (2): a credit note returning two units of an SR invoice, 100 off each unit: PriceAmount is the net ÷ the quantity', async (t) => {
+  // Mutation caught: PriceAmount from the posted rate (1,000) or the net
+  // undivided (1,800).
+  const sold = await post(BUYER, '2026-06-27', [
+    { rate: 1000, tax: 'SR', quantity: 2 },
+  ]);
+  const note = await postNote(
+    sold,
+    '2026-06-30',
+    'Synthetic two units returned, 100 off each as agreed',
+    async (doc) => {
+      const line = (doc.items as Doc[])[0];
+      await line.set('setItemDiscountAmount', true);
+      await line.set('itemDiscountAmount', fyo.pesa(100));
+    }
+  );
+  const m = await prepare(named(note));
+  t.deepEqual(m.refused, [], 'none refused');
+  t.equal(fileOf(m, note)?.checks.f5Tie, 'passed', 'its F5 tie passed');
+  const xml = (await filesOf(note))[0].xml as string;
+  const line = /<cac:CreditNoteLine>[\s\S]*?<\/cac:CreditNoteLine>/u.exec(
+    xml
+  )?.[0] as string;
+  const value = (tag: string) =>
+    new RegExp(`<cbc:${tag}[^>]*>([^<]*)</cbc:${tag}>`, 'u').exec(line)?.[1];
+  const [quantity, net, price] = [
+    value('CreditedQuantity'),
+    value('LineExtensionAmount'),
+    value('PriceAmount'),
+  ];
+  t.deepEqual(
+    [quantity, net, price],
+    ['2', '1800.00', '900.00'],
+    'two units of 1,000 less 100 each: 1,800.00 net, 900.00 a unit'
+  );
+  t.equal(
+    Number(price) * Number(quantity),
+    Number(net),
+    'PriceAmount × CreditedQuantity = LineExtensionAmount'
+  );
+  t.end();
+});
+
+test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IBT-022 with the statement at the original invoice’s date rate; each ties to the F5', async (t) => {
+  // Mutations caught: the SRCA-S refusal kept for signed documents; the
+  // statement's rate fixed at 9%; a credit note's statement on its own
+  // date; the reason dropped from a credit note's Note.
+  const y2023 = await post(BUYER, '2023-06-20', [
+    { rate: 1000, tax: 'SRCA-S', quantity: 12 },
+  ]);
+  const note2023 = await postNote(
+    y2023,
+    '2026-06-24',
+    'Synthetic unit returned from the 2023 delivery',
+    async (doc) => {
+      await (doc.items as Doc[])[0].set('quantity', -1);
+    }
+  );
+  const m = await prepare(named(y2023, note2023));
+  t.deepEqual(m.refused, [], 'none refused');
+  const expect: [string, string, string, string, string][] = [
+    [
+      n.srcaS,
+      'Sale made under customer accounting. Customer to account for GST of SGD 1080.00.',
+      '12000.00',
+      'Invoice',
+      '2026: 9% of 12,000.00',
+    ],
+    [
+      y2023,
+      'Sale made under customer accounting. Customer to account for GST of SGD 960.00.',
+      '12000.00',
+      'Invoice',
+      '2023: 8% of 12,000.00',
+    ],
+    [
+      note2023,
+      'Synthetic unit returned from the 2023 delivery. Customer accounting: Customer to account for output tax adjustment of -SGD 80.00 to IRAS.',
+      '1000.00',
+      'CreditNote',
+      'a 2026 credit note on the 2023 sale: its reason, then the statement at the original’s 8%',
+    ],
+  ];
+  for (const [name, note, base, type, label] of expect) {
+    const [row] = await filesOf(name);
+    const xml = row.xml as string;
+    const validation = JSON.parse(row.validation);
+    t.deepEqual(
+      [
+        row.fileType,
+        buyerGstIn(xml),
+        noteIn(xml),
+        xml.split('<cbc:Note>').length - 1,
+      ],
+      [type, 'M81234567Y', note, 1],
+      `${label}: IBT-048 and one IBT-022`
+    );
+    t.ok(
+      xml.includes(
+        `<cbc:TaxableAmount currencyID="SGD">${base}</cbc:TaxableAmount>\n      <cbc:TaxAmount currencyID="SGD">0.00</cbc:TaxAmount>\n      <cac:TaxCategory>\n        <cbc:ID>SRCA-S</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>`
+      ) &&
+        xml.includes(
+          '<cac:ClassifiedTaxCategory>\n        <cbc:ID>SRCA-S</cbc:ID>\n        <cbc:Percent>0</cbc:Percent>'
+        ),
+      `${label}: the subtotal and the line SRCA-S at 0, ${base}`
+    );
+    const sign = type === 'CreditNote' ? '-' : '';
+    t.deepEqual(
+      [validation.f5Tie.result, validation.f5Tie.byCode],
+      ['passed', [{ code: 'SRCA-S', base: `${sign}${base}`, gst: '0.00' }]],
+      `${label}: the F5 tie passed, the SRCA-S part ${sign}${base} with no output tax`
+    );
+  }
+  t.deepEqual(
+    m.totals.byCode,
+    [
+      {
+        code: 'SRCA-S',
+        files: { base: '11000.00', gst: '0.00' },
+        f5: { base: '11000.00', gst: '0.00' },
+        tallies: true,
+      },
+    ],
+    'the totals: 12,000.00 less 1,000.00 credited, the files as the F5'
+  );
+  // The F5 return holds an SRCA-S sale in Box 1 at its value, with no
+  // output tax for the supplier: the file's subtotal.
+  const f5 = await run('get_gst_f5_return', { period: '2026-05' });
+  const srcaRow = (f5.byCode.sales as Row[]).find((r) => r.code === 'SRCA-S');
+  t.deepEqual(
+    [srcaRow?.base, srcaRow?.gst],
+    ['12000.00', '0.00'],
+    'May’s F5: SRCA-S 12,000.00 and no GST, as n.srcaS’s TaxSubtotal'
   );
   t.end();
 });
@@ -1629,6 +1849,65 @@ test('9. revisions: a unit code, then the Peppol ID: versions 2 and 3 of the sam
     [v3.version, v3.uuid, v3.revisionReasons, v3.supersedes],
     [3, v1.uuid, ['seller.peppolId'], `INF-${n.revised}-v2`],
     'a changed Peppol ID: version 3, the reason named'
+  );
+  t.end();
+});
+
+test('9b. #120 ibt048: a file stored under sg-sales-1, without IBT-048, is revised under sg-sales-2: version 2, the reason mapperVersion', async (t) => {
+  const name = await sale('2026-06-11', 90);
+  const binding = await invoiceNowBindingOf(fyo, 'SalesInvoice', name);
+  if (!binding.ok) throw new Error(binding.text);
+  const { file } = await invoiceNowDocumentOf(fyo, 'SalesInvoice', name, {
+    strict: true,
+  });
+  const pinned = await pinnedInputsOf(
+    fyo,
+    file.lines.map((l) => l.unit)
+  );
+  // sg-sales-1's bytes for this input: today's without the buyer's
+  // PartyTaxScheme, the one change sg-sales-2 makes to a file that isn't
+  // SRCA-S (the golden files' diff).
+  const today = invoiceNowSalesFile(file, pinned).xml.toString('utf8');
+  const ibt048 =
+    '\n      <cac:PartyTaxScheme>\n        <cbc:CompanyID>M81234567Y</cbc:CompanyID>\n        <cac:TaxScheme>\n          <cbc:ID>GST</cbc:ID>\n        </cac:TaxScheme>\n      </cac:PartyTaxScheme>\n      <cac:PartyLegalEntity>\n        <cbc:RegistrationName>Synthetic Prepare Buyer';
+  t.equal(today.split(ibt048).length, 2, 'today’s bytes have IBT-048 once');
+  const before = today.replace(
+    ibt048,
+    '\n      <cac:PartyLegalEntity>\n        <cbc:RegistrationName>Synthetic Prepare Buyer'
+  );
+  await insertInvoiceNowFile(fyo, {
+    schemaName: 'SalesInvoice',
+    document: name,
+    documentUuid: file.documentUuid as string,
+    fileType: 'Invoice',
+    xml: before,
+    preparedBy: 'synthetic-agent',
+    preparedByKind: 'agent',
+    approvalRef: binding.approvalRef,
+    approvalKind: binding.approvalKind,
+    approvalContentHash: binding.approvalContentHash,
+    approvalSignatureCheck: binding.signatureCheck,
+    documentContentHash: binding.documentContentHash,
+    identitySource: binding.identitySource,
+    sellerIdentity: { ...pinned.seller, gstRegistered: true },
+    unitCodes: pinned.unitCodes,
+    mapperVersion: 'sg-sales-1',
+  });
+  await markInvoiceNowPrepared(fyo, 'SalesInvoice', name, 'synthetic-agent');
+  const v2 = fileOf(await prepare(named(name)), name);
+  t.deepEqual(
+    [v2?.version, v2?.revision, v2?.revisionReasons, v2?.supersedes],
+    [2, true, ['mapperVersion'], `INF-${name}-v1`],
+    'version 2, superseding version 1, the reason mapperVersion alone'
+  );
+  const rows = await filesOf(name);
+  t.deepEqual(
+    rows.map((r) => [r.version, r.mapperVersion, buyerGstIn(r.xml as string)]),
+    [
+      [1, 'sg-sales-1', null],
+      [2, MAPPER_VERSION, 'M81234567Y'],
+    ],
+    'version 1 under sg-sales-1 without IBT-048; version 2 under sg-sales-2 with it'
   );
   t.end();
 });

@@ -40,6 +40,12 @@
           <cbc:IdentificationCode>SG</cbc:IdentificationCode>
         </cac:Country>
       </cac:PostalAddress>
+      <cac:PartyTaxScheme>
+        <cbc:CompanyID>M81234567Y</cbc:CompanyID>
+        <cac:TaxScheme>
+          <cbc:ID>GST</cbc:ID>
+        </cac:TaxScheme>
+      </cac:PartyTaxScheme>
       <cac:PartyLegalEntity>
         <cbc:RegistrationName>Synthetic Mapper Buyer Pte. Ltd.</cbc:RegistrationName>
         <cbc:CompanyID>202698765B</cbc:CompanyID>

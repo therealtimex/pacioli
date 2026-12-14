@@ -153,7 +153,8 @@ test('master data setters audited and readable; taxId not moved; only Unit defau
     await rejects(
       run('set_company_peppol_id', { peppolId: bare }),
       (err: Error) =>
-        /is a UEN, not a Peppol ID/.test(err.message) &&
+        err.message.includes('202612345A is a UEN, not a Peppol ID') &&
+        !err.message.includes('0195:202612345A is') &&
         err.message.includes('0195:SGUEN202612345A'),
       `a bare UEN (${bare}) is refused with the right form`
     );

@@ -138,8 +138,10 @@ for (const kind of [SI, PI, SQ] as Kind[]) {
     }
     await line.set('itemDiscountAmount', fyo.pesa(0));
     t.equal(line.itemDiscountAmount!.float, 0, '0 accepted');
-    await line.set('itemDiscountAmount', fyo.pesa(2000));
-    t.equal(line.itemDiscountAmount!.float, 2000, 'the line amount accepted');
+    // Task bg1 (#133): the amount is per unit, so its top is the rate
+    // (1,000), no longer the line (2,000).
+    await line.set('itemDiscountAmount', fyo.pesa(1000));
+    t.equal(line.itemDiscountAmount!.float, 1000, 'the rate accepted');
   });
 
   test(`rd2 ${kind}: a draft stored with one opens, and saving it is refused`, async (t) => {
