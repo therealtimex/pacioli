@@ -317,3 +317,66 @@ export const VAT_RETURN_REFUSAL = {
     preview: VAT_RETURN_PREVIEW,
   },
 };
+
+/** Issue128: two synthetic contractor payments, VND form and USD ledger. */
+export const VAT_RETURN_USD_FCT: VatReturn = {
+  ...VAT_RETURN_NOTHING,
+  period: '2026-08',
+  periodLabel: 'Tháng 8 năm 2026',
+  fromDate: '2026-08-01',
+  toDate: '2026-08-31',
+  indicators: lines(
+    {
+      '21': false,
+      '23': '50000000.00',
+      '24': '2500000.00',
+      '25': '2500000.00',
+      '36': '-2500000.00',
+      '41': '2500000.00',
+      '43': '2500000.00',
+    },
+    false
+  ),
+  notFilled: [
+    { ids: ['22'], why: 'State the prior filed VND amount.' },
+    ...VAT_RETURN_NOTHING.notFilled,
+  ],
+  vndFrom: {
+    asEntered: 0,
+    converted: 2,
+    documents: [
+      {
+        referenceType: 'JournalEntry',
+        referenceName: 'JV-FCT-SAMPLE-A',
+        rate: '24000',
+        source: 'Sample corrected payment quote',
+        history: [
+          { rate: '25000', source: 'Sample original payment quote' },
+          { rate: '24000', source: 'Sample corrected payment quote' },
+        ],
+      },
+      {
+        referenceType: 'JournalEntry',
+        referenceName: 'JV-FCT-SAMPLE-B',
+        rate: '26000',
+        source: 'Sample second payment quote',
+        history: [{ rate: '26000', source: 'Sample second payment quote' }],
+      },
+    ],
+  },
+  ledger: {
+    ...VAT_RETURN_NOTHING.ledger,
+    currency: 'USD',
+    ties: true,
+    differences: [],
+    settlementsLeftOut: [],
+  },
+  issues: [
+    {
+      code: 'FCT_VAT_NOT_ON_1331',
+      message: 'Synthetic source deduction differs.',
+      inReturn: '2500000.00',
+      on1331: '0.00',
+    },
+  ],
+};

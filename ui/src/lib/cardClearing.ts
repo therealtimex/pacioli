@@ -31,6 +31,12 @@ export interface CardMethod {
   clearingAccount?: string | null;
   /** agent r204: why it isn't on clearing, in English (the page words it). */
   note?: string | null;
+  /**
+   * task set3 P3b: where the owner's switch put its fees (null when it isn't
+   * on clearing); whether it has takings posted. An older answer has neither.
+   */
+  feeAccount?: string | null;
+  posted?: boolean;
 }
 export interface ClearingDay {
   date: string;

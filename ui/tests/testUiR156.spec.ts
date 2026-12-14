@@ -1533,6 +1533,49 @@ test('ui r180 1 (Product/UX r156 S3-3): the shareholder fields suggest the compa
   t.end();
 });
 
+test('set3 P3b 6 (G3 S10e item 6): a transfer recorded today counts from tomorrow; once saved, the list shows that day, not the old one', async (t) => {
+  for (const lang of LANGS) {
+    signIn(lang);
+    const zone = 'America/Los_Angeles';
+    const today = todayIn(zone);
+    const sent: Any[] = [];
+    const page = await settingsPage(server(sent, { zone }).mocks);
+    try {
+      const listed = () =>
+        page
+          .byTest('s-corp-holder')
+          .map((n) => cells(n).split(' ').slice(0, 3).join(' '));
+      const before = listed();
+      await opened(page, 'record');
+      await change(page.one('s-corp-kind-transferred'));
+      fill(page.one('s-corp-from'), 'Jordan Sample');
+      fill(page.one('s-corp-to'), 'Casey Sample');
+      fill(page.one('s-corp-shares'), '5');
+      fill(page.one('s-corp-date'), today);
+      fill(page.one('s-corp-reason'), 'Synthetic sale today');
+      await submit(page, 's-corp-record');
+      await settle(4);
+      t.equal(sent.length, 1, `${lang}: sent`);
+      t.equal(
+        page.one('s-corp-asof')?.props.value,
+        dayAfter(today),
+        `${lang}: the list moves to the day the transfer counts from`
+      );
+      t.deepEqual(
+        [before, listed()],
+        [
+          ['Casey Sample 25', 'Jordan Sample 75'],
+          ['Casey Sample 30', 'Jordan Sample 70'],
+        ],
+        `${lang}: and shows the change without a reload`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {
   takeBack(t, before, shared);
 });

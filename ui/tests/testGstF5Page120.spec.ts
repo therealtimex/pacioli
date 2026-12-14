@@ -2018,7 +2018,7 @@ test('issue 120 SG9a part 2: the customer-accounting issues: a fact and a why in
         [
           'SRCA_S_NOT_OVER_THRESHOLD',
           `${fill(w['gstF5.issue.caThreshold'], { value: NUM[lang].ca })} ${
-            w['gstF5.issue.caThresholdWhy']
+            w['gstF5.issue.caThresholdWhyOption']
           }`,
         ],
       ],
@@ -2193,10 +2193,11 @@ test('issue 120 SG9a part 2: the F5 page’s new words in en, vi and pl, as the 
       'Các dòng theo cơ chế bên mua kê khai có tổng {value} trước GST: không quá 10.000 SGD.',
       'Wiersze objęte rozliczeniem przez nabywcę wynoszą {value} przed GST: nie więcej niż 10 000 SGD.',
     ],
-    'gstF5.issue.caThresholdWhy': [
-      'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
-      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
-      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
+    // Sweep 4b (the lead's L25): IRAS's §9.3.3 option in full, as the agent's words.
+    'gstF5.issue.caThresholdWhyOption': [
+      'IRAS applies customer accounting above S$10,000, unless the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met. Check the code with your accountant.',
+      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm. Hãy kiểm tra mã thuế với kế toán.',
+      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków. Sprawdź kod z księgowym.',
     ],
     'gstF5.invoiceNow.title': ['InvoiceNow', 'InvoiceNow', 'InvoiceNow'],
     'gstF5.invoiceNow.body': [

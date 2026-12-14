@@ -44,9 +44,10 @@ const WORDS = {
     pl: 'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
   },
   fact: {
-    en: 'The SRCA-S lines come to S${value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
-    vi: 'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
-    pl: 'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    // Sweep 4b (the lead's L25): IRAS's §9.3.3 option in full, as the agent's words.
+    en: 'The SRCA-S lines come to S${value} before GST. At this value customer accounting applies only when the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met; otherwise these goods are standard-rated (SR).',
+    vi: 'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, chỉ dùng cơ chế bên mua kê khai khi bên bán chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
+    pl: 'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie rozliczenie przez nabywcę stosuje się tylko wtedy, gdy sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
   },
   step: {
     en: 'If there’s no such agreement, ask your accountant before you approve.',
@@ -191,7 +192,7 @@ test('issue 120 SG9a part 2: the words in en, vi and pl, as the brief gives them
     t.deepEqual(
       [
         words(lang)['review.caNotOverThreshold.title'],
-        words(lang)['review.caNotOverThreshold.fact'],
+        words(lang)['review.caNotOverThreshold.factOption'],
         words(lang)['review.caNotOverThreshold.step'],
       ],
       [WORDS.title[lang], WORDS.fact[lang], WORDS.step[lang]],

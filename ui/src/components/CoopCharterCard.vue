@@ -230,9 +230,9 @@ async function withdraw() {
         }}</RouterLink
       >
     </p>
-    <h3 id="coop-charter-heading" class="font-semibold" tabindex="-1">
+    <h4 id="coop-charter-heading" class="font-semibold" tabindex="-1">
       {{ t('coop.charter.title') }}
-    </h3>
+    </h4>
     <p class="text-sm text-text-muted">{{ t('coop.charter.what') }}</p>
 
     <!-- The rules in force today. -->
@@ -246,9 +246,10 @@ async function withdraw() {
         }}
       </p>
       <div v-if="inForce.funds.length" class="space-y-1">
-        <h3 class="font-semibold">{{ t('coop.charter.funds') }}</h3>
+        <h4 class="font-semibold">{{ t('coop.charter.funds') }}</h4>
         <div class="hidden sm:block overflow-x-auto">
-          <table class="w-full text-sm" data-test="coop-charter-funds">
+          <!-- task set3 P3b (G3 S10e item 2): as wide as its columns. -->
+          <table class="w-auto text-sm" data-test="coop-charter-funds">
             <thead>
               <tr class="text-left">
                 <th scope="col" class="py-1 pr-3">
@@ -375,7 +376,7 @@ async function withdraw() {
       class="space-y-2"
       data-test="coop-charter-changes"
     >
-      <h3 class="font-semibold">{{ t('coop.charter.changes') }}</h3>
+      <h4 class="font-semibold">{{ t('coop.charter.changes') }}</h4>
       <ul class="space-y-2">
         <li
           v-for="c in changes"
@@ -483,9 +484,9 @@ async function withdraw() {
         data-test="coop-charter-form"
         @submit.prevent="record"
       >
-        <h3 id="coop-charter-form-title" class="font-semibold">
+        <h4 id="coop-charter-form-title" class="font-semibold">
           {{ t(inForce ? 'coop.charter.recordChange' : 'coop.charter.record') }}
-        </h3>
+        </h4>
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1">
             <Label for="coop-charter-date">{{ t('coop.charter.from') }}</Label>

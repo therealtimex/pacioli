@@ -746,8 +746,8 @@ export default language({
     'review.documents': 'Chứng từ',
     'review.caNotOverThreshold.title':
       'Bên mua kê khai với giá trị không quá 10.000 SGD',
-    'review.caNotOverThreshold.fact':
-      'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
+    'review.caNotOverThreshold.factOption':
+      'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, chỉ dùng cơ chế bên mua kê khai khi bên bán chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
     'review.caNotOverThreshold.step':
       'Nếu không có thỏa thuận như vậy, hãy hỏi kế toán trước khi phê duyệt.',
     'review.posts': 'Bút toán ghi vào sổ cái',
@@ -1130,13 +1130,27 @@ export default language({
     'settings.agentSet.people.cashiersValue': 'Ai được dùng quầy bán hàng.',
     'settings.agentSet.terms.days.other': '{count} ngày',
     'settings.agentSet.till.count.other': '{count} quầy',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on':
+      'Đã bật tài khoản trung gian thẻ cho “{method}”.',
+    'settings.cardClearing.fees': 'Phí ghi vào {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'Vào ngày {date}, công ty không phải là quỹ tư nhân, nên không ghi nhận giá trị đầu tư cho ngày đó.',
+    'foundation.refused.from': 'Công ty là quỹ tư nhân từ ngày {date}.',
+    'foundation.refused.notInYear':
+      'Năm {year}, công ty không phải là quỹ tư nhân, nên không có số liệu Form 990-PF nào để ghi.',
+    'foundation.refused.noSuchYear':
+      'Không có năm tài chính nào của công ty bắt đầu trong năm {year}.',
+    'foundation.refused.beforeTheForm':
+      'Số liệu Form 990-PF không có cho năm {year}: hãy chọn năm sau đó.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'một người duyệt có tên ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Doanh thu bằng thẻ nằm chờ trên tài khoản trung gian cho đến khi đơn vị xử lý thẻ chuyển tiền về ngân hàng.',
     'settings.cardClearing.alreadyOn':
-      '“{method}” đã dùng tài khoản trung gian thẻ: lưu sẽ không bật thêm gì.',
+      '“{method}” đã dùng tài khoản trung gian thẻ: hãy nhập phương thức khác, hoặc bấm Hủy.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Quyết định cách bản xem trước Form 1120-H đo kiểm tra nhà ở 85%.',
@@ -1813,7 +1827,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: tỷ giá VND trước là {old} ({oldSource}); nay là {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Đối chiếu sổ bằng {currency}: so sánh hóa đơn đã ghi sổ với sổ cái. Tờ khai phía trên bằng VND.",
     'vatReturn.col.postedInvoices': "Hóa đơn đã ghi sổ",
-    'vatReturn.notFilled.23': "Bản xem trước này chưa bao gồm thuế GTGT nhà thầu từ sổ bằng ngoại tệ. Kế toán cần bổ sung số này từ chứng từ thanh toán bằng VND.",
+    "vatReturn.notFilled.23": "Chưa bao gồm thuế GTGT nhà thầu khi chưa có thông tin nhà thầu. Nhờ trợ lý hoặc kế toán lập từ từng chứng từ thanh toán bằng VND.",
     'vatReturn.notFilled.22': "bằng 0 trong bản xem trước. Hãy nhờ kế toán cung cấp số thuế còn được khấu trừ từ tờ khai đã nộp kỳ trước, rồi nhờ agent đưa số này vào bản xem trước.",
     'vatReturn.refused.missingRates': "{count} chứng từ sau cần tỷ giá VND: {documents}. Ghi tỷ giá và nguồn của từng chứng từ bằng set_vnd_rates, rồi mở lại tờ khai.",
     'vatReturn.missingRates.fact.other': "{count} chứng từ chưa có tỷ giá VND. Chưa thể hiển thị tờ khai.",
@@ -1988,8 +2002,8 @@ export default language({
       'IRAS chỉ áp dụng cơ chế bên mua kê khai khi khách hàng đã đăng ký GST; bán cho người khác thì chịu thuế suất tiêu chuẩn (SR). Hãy kiểm tra mã số của khách hàng, hoặc hỏi kế toán về mã thuế.',
     'gstF5.issue.caThreshold':
       'Các dòng theo cơ chế bên mua kê khai có tổng {value} trước GST: không quá 10.000 SGD.',
-    'gstF5.issue.caThresholdWhy':
-      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
+    'gstF5.issue.caThresholdWhyOption':
+      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm. Hãy kiểm tra mã thuế với kế toán.',
     'gstF5.notFromBooksNote':
       'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
     'gstF5.notFromBooksNote14':
@@ -2090,6 +2104,8 @@ export default language({
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
+    'gstF5.invoiceNowData.readFrom':
+      'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Công ty của bạn',
     'gstF5.invoiceNowData.company.addInSettings': 'Thêm trong Cài đặt',
     'gstF5.invoiceNowData.company.askAgent': 'Hãy nhờ agent thêm vào.',
@@ -2119,6 +2135,10 @@ export default language({
       'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Đã ghi sổ, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Đã ghi sổ, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
@@ -2295,6 +2315,8 @@ export default language({
       'Dòng {lines} dùng đơn vị tính chưa có mã đơn vị UN/ECE.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã. Kế toán sẽ cho biết nên dùng mẫu thuế GST nào khi điều chỉnh.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã.',
     'gstF5.invoiceNowData.lack.unknown':
       'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.
@@ -5075,8 +5097,8 @@ export default language({
       'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.sgCustomerAccounting.title':
       'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi hai bên đã thỏa thuận bằng văn bản), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi bạn chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',
@@ -7858,5 +7880,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "Tỷ giá VND đã thay đổi. Các chứng từ bên trên nêu tỷ giá cũ và mới; số tiền đã ghi sổ không đổi.",
     "pitReturn.problem.entryRequired": "{code} ({month}): ghi chứng từ lương tương ứng.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
+    "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; chứng từ gốc ghi Nợ 1331 là {booked} VND. Nhờ kế toán kiểm tra khoản khấu trừ.",
+    "vatReturn.issue.fctUndecided": "Thông tin nhà thầu còn thiếu cho {parties}; chưa tính thuế GTGT của họ cho đến khi trợ lý hoặc kế toán bổ sung.",
   },
 });

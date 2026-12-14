@@ -18,6 +18,9 @@ const ON: CardMethod = {
   account: 'Card Clearing',
   onClearing: true,
   clearingAccount: 'Card Clearing',
+  // task set3 P3b (Product/UX P3a): where its fees post, in the value.
+  feeAccount: 'Merchant Fees',
+  posted: true,
   note: null,
 };
 const NEVER: CardMethod = {
@@ -45,7 +48,10 @@ const MOVED: CardMethod = {
 const CARD_NEVER: CardMethod = {
   ...NEVER,
   name: 'Card',
+  posted: true,
 };
+/** The same, with no takings posted yet: no word on earlier takings. */
+const CARD_FRESH: CardMethod = { ...CARD_NEVER, posted: false };
 const view = (methods: CardMethod[]): CardClearingView => ({
   methods,
   method: null,
@@ -137,7 +143,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'CardClearingRow.vue',
   about:
-    'A change row of Settings’ Selling group (issue 142; it was the card clearing card). The owner turns card clearing on, for “Card” or a named card method: card takings then wait on a clearing account until the payout reaches the bank, and fees post to their own account. The row’s value lists each method and where it posts; Change opens the method’s name, and Save needs the row’s reason, and the answer says what was made or reused. It is on only: turning it off is refused by the server, so it isn’t offered. Here the list and the switch are answered from sample data.',
+    'A change row of Settings’ Selling group (issue 142; it was the card clearing card). The owner turns card clearing on, for “Card” or a named card method: card takings then wait on a clearing account until the payout reaches the bank, and fees post to their own account. The row’s value lists each method and where it posts; Change opens the method’s name, and Save needs the row’s reason; saved, one sentence says it is on, and the value says where each method’s takings wait and its fees post. Before Save, when the method has takings posted, a note says they stay where they posted. Card already on clearing is said in the row and nothing is sent. It is on only: turning it off is refused by the server, so it isn’t offered. Here the list and the switch are answered from sample data.',
   states: [
     {
       id: 'default',
@@ -167,14 +173,29 @@ export default defineEntry({
     {
       id: 'open',
       kind: 'other',
-      label: 'Open: what it does, the method’s name, the reason',
+      label:
+        'Open: what it does, the method’s name; Card has takings posted, so before Save: they stay where they posted',
       render: card([CARD_NEVER], {}, { act: [OPEN] }),
+    },
+    {
+      id: 'open-fresh',
+      kind: 'other',
+      label:
+        'Open: Card has no takings posted yet, so nothing on earlier takings',
+      render: card([CARD_FRESH], {}, { act: [OPEN] }),
     },
     {
       id: 'already-on',
       kind: 'other',
-      label: 'Open, Card already on clearing: saving turns nothing on, said',
+      label: 'Open, Card already on clearing: said before Save',
       render: card([ON], {}, { act: [OPEN] }),
+    },
+    {
+      id: 'already-on-save',
+      kind: 'other',
+      label:
+        'Card already on clearing, Save: said in the row, nothing sent (Product/UX P3a S4)',
+      render: card([ON], {}, { act: SAVE }),
     },
     {
       id: 'reason',
@@ -185,7 +206,8 @@ export default defineEntry({
     {
       id: 'saved',
       kind: 'other',
-      label: 'Turned on: what was made, what was reused, and the list again',
+      label:
+        'Turned on: one sentence; the value says where takings wait and fees post',
       render: card([CARD_NEVER], {}, { act: SAVE, after: [ON] }),
     },
     {

@@ -764,8 +764,8 @@ export default language({
     'review.documents': 'Documents',
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
-    'review.caNotOverThreshold.fact':
-      'The SRCA-S lines come to S${value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
+    'review.caNotOverThreshold.factOption':
+      'The SRCA-S lines come to S${value} before GST. At this value customer accounting applies only when the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met; otherwise these goods are standard-rated (SR).',
     'review.caNotOverThreshold.step':
       'If there’s no such agreement, ask your accountant before you approve.',
     'review.posts': 'What posts to the ledger',
@@ -1158,13 +1158,26 @@ export default language({
     'settings.agentSet.terms.days.other': '{count} days',
     'settings.agentSet.till.count.one': '{count} till',
     'settings.agentSet.till.count.other': '{count} tills',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on': 'Card clearing is on for “{method}”.',
+    'settings.cardClearing.fees': 'Its fees post to {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'On {date} the company isn’t a private foundation, so no investment value is recorded for that day.',
+    'foundation.refused.from': 'It is a private foundation from {date}.',
+    'foundation.refused.notInYear':
+      'In {year} the company isn’t a private foundation, so there’s no Form 990-PF figure to record.',
+    'foundation.refused.noSuchYear':
+      'No fiscal year of the company begins in {year}.',
+    'foundation.refused.beforeTheForm':
+      'The Form 990-PF figures don’t go back to {year}: choose a later year.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'a named approver ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Card sales wait on a clearing account until the processor’s payout reaches the bank.',
     'settings.cardClearing.alreadyOn':
-      '“{method}” is already on card clearing: saving turns nothing on.',
+      '“{method}” is already on card clearing: type another method, or Cancel.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Sets how the Form 1120-H preview measures the 85% homes test.',
@@ -1172,7 +1185,7 @@ export default language({
     'settings.association.same':
       'That is already the kind: choose the other one, or Cancel.',
     'lateFee.what':
-      'What an overdue assessment is charged; your agent drafts the fees by this rule.',
+      'The fee charged on an overdue assessment; your agent drafts late fees by this rule.',
     'lateFee.choice.none': 'No late fee',
     'lateFee.choice.charge': 'Charge a late fee',
     'lateFee.same': 'That is already the rule: change a field, or Cancel.',
@@ -1854,7 +1867,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: the VND rate was {old} ({oldSource}); it is now {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Ledger check in {currency}: the invoices as posted, compared with the ledger. The form above is in VND.",
     'vatReturn.col.postedInvoices': "Invoices as posted",
-    'vatReturn.notFilled.23': "Foreign contractor VAT on foreign-currency books is not included in this preview yet. An accountant must add it from the payment documents in VND.",
+    "vatReturn.notFilled.23": "Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.",
     'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for the amount carried forward on the last filed return, then ask your agent to include it in the preview.",
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
@@ -2511,8 +2524,8 @@ export default language({
       'IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer’s number, or ask your accountant about the code.',
     'gstF5.issue.caThreshold':
       'Its customer-accounting lines come to {value} before GST: S$10,000 or less.',
-    'gstF5.issue.caThresholdWhy':
-      'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
+    'gstF5.issue.caThresholdWhyOption':
+      'IRAS applies customer accounting above S$10,000, unless the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met. Check the code with your accountant.',
     'gstF5.notFromBooksNote':
       'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
     'gstF5.notFromBooksNote14':
@@ -2624,6 +2637,8 @@ export default language({
     'gstF5.invoiceNowData.title': 'InvoiceNow data',
     'gstF5.invoiceNowData.lead':
       'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
+    'gstF5.invoiceNowData.readFrom':
+      'Read from {date}: documents dated before it are outside InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Your company',
     'gstF5.invoiceNowData.company.addInSettings': 'Add it in Settings',
     'gstF5.invoiceNowData.company.askAgent': 'Ask your agent to add it.',
@@ -2655,6 +2670,10 @@ export default language({
       'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Already posted, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Already posted, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
     'gstF5.invoiceNowData.correction.note':
       'Ask your accountant how to correct this note.',
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
@@ -2847,6 +2866,10 @@ export default language({
       'Line {lines} was posted with GST at a rate other than its code’s. The accountant says which GST template the correction should use.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Lines {lines} were posted with GST at rates other than their codes’. The accountant says which GST template the correction should use.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.one':
+      'Line {lines} was posted with GST at a rate other than its code’s.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Lines {lines} were posted with GST at rates other than their codes’.',
     'gstF5.invoiceNowData.lack.unknown':
       'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
@@ -5184,8 +5207,8 @@ export default language({
       "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
     'till.close.sgCustomerAccounting.title':
       'Sold this session under customer accounting, SRCA-S (number of sales):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you apply it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',
@@ -8027,5 +8050,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "A recorded VND rate changed. The entries above name the old and current rates; their posted ledger amounts stay unchanged.",
     "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
+    "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
+    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until your agent or accountant completes them.",
   },
 });

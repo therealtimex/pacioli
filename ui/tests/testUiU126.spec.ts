@@ -728,7 +728,8 @@ for (const lang of LANGS)
     try {
       await settle(4);
       t.equal(
-        flat(allNodes(c.one('partners-alloc')).find((n) => n.tag === 'h3')),
+        // task set3 P3b (Product/UX S3): h4 under the Settings row's h3.
+        flat(allNodes(c.one('partners-alloc')).find((n) => n.tag === 'h4')),
         T('partners.alloc.title'),
         'the heading'
       );

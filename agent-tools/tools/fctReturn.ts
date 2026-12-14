@@ -72,6 +72,8 @@ import { accountKinds, taxMoney as money } from './taxLedger';
 import { vatPeriod } from './taxPeriod';
 import { companyCurrency } from '../helpers';
 import { ledgerDateToISO } from '../money';
+import { fctVndDocuments } from '../fct/vndFigures';
+import { vndToBooks, unitDecimals } from '../payroll/vndPosting';
 import {
   fctDefaultsOf,
   FCT_PARTY_FIELDS,
@@ -318,11 +320,16 @@ export const getFctReturnTool: ReadTool = {
   name: 'get_fct_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the form stays VND. On foreign-currency books each settlement document supplies its own VND figures and rate, while the ledger comparison stays in the books currency. Missing rates refuse together; vndFrom.documents includes source histories and changed rates are named. A quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
-    await requireVietnam(fyo, 'The foreign contractor tax return 01/NTNN');
+    await requireVietnam(
+      fyo,
+      'The foreign contractor tax return 01/NTNN',
+      true
+    );
+    const foreignBooks = companyCurrency(fyo) !== 'VND';
     if (/^\d{4}(-Q[1-4])?$/.test(args.period))
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
@@ -515,6 +522,15 @@ export const getFctReturnTool: ReadTool = {
       docs.set(key, d);
     }
 
+    const vnd = foreignBooks
+      ? await fctVndDocuments(fyo, docs, {
+          named: new Set(named.keys()),
+          payable: payables,
+          cit: citAccounts,
+          citExpense,
+        })
+      : null;
+
     interface Seen {
       payments: Record<string, unknown>[];
       withholdings: Record<string, unknown>[];
@@ -522,16 +538,22 @@ export const getFctReturnTool: ReadTool = {
       paid: Units;
       vatLedger: Units;
       citLedger: Units;
+      bookVat: Units;
+      bookCit: Units;
+      rated: { settled: Units; paid: Units; rate: string }[];
     }
     const seen = new Map<string, Seen>();
     const at = (party: string) => {
-      const s0 = seen.get(party) ?? {
+      const s0: Seen = seen.get(party) ?? {
         payments: [],
         withholdings: [],
         settled: ZERO,
         paid: ZERO,
         vatLedger: ZERO,
         citLedger: ZERO,
+        bookVat: ZERO,
+        bookCit: ZERO,
+        rated: [],
       };
       seen.set(party, s0);
       return s0;
@@ -541,7 +563,14 @@ export const getFctReturnTool: ReadTool = {
     const sorted = [...docs.entries()].sort(
       ([ka, a], [kb, b]) => a.date.localeCompare(b.date) || ka.localeCompare(kb)
     );
-    for (const [, doc] of sorted) {
+    for (const [key, original] of sorted) {
+      const converted = vnd?.get(key);
+      if (foreignBooks && !converted) continue;
+      const doc = { ...original, rows: converted?.rows ?? original.rows };
+      const bookNet = (accounts: Set<string>) =>
+        original.rows
+          .filter((r) => accounts.has(r.account))
+          .reduce((n, r) => n + u(r.credit) - u(r.debit), ZERO);
       const ref = doc.rows[0];
       const sum = (pred: (r: Ale) => boolean, side: 'debit' | 'credit') =>
         doc.rows
@@ -583,7 +612,7 @@ export const getFctReturnTool: ReadTool = {
           r.party &&
           (u(r.foreignDebit) !== ZERO || u(r.foreignCredit) !== ZERO)
       );
-      if (!shared && settledBy.length && foreignPayable) {
+      if (!foreignBooks && !shared && settledBy.length && foreignPayable) {
         // One account for both (the settings allow it): its net debit, once
         // (verifier v1 S3-1).
         const fx =
@@ -593,8 +622,25 @@ export const getFctReturnTool: ReadTool = {
               sum((r) => r.account === fxGain, 'credit');
         settledBy[0].settled += fx;
       }
+      // On foreign books the payable's historical USD value is not its
+      // payment-date VND base. Money paid plus taxes withheld supplies it;
+      // currency-only exchange rows are not counted again.
+      if (foreignBooks && settledBy.length && money_ + vat + citC > ZERO) {
+        const weights = settledBy.reduce((n, x) => n + x.settled, ZERO);
+        const economic = money_ + vat + citC;
+        let given = ZERO;
+        for (const [i, x] of settledBy.entries()) {
+          const share =
+            i === settledBy.length - 1
+              ? economic - given
+              : wholeDown((economic * x.settled) / weights);
+          x.settled = share;
+          given += share;
+        }
+      }
       const totalSettled = settledBy.reduce((a, x) => a + x.settled, ZERO);
       const given = { money: ZERO, vat: ZERO, cit: ZERO };
+      const bookGiven = { vat: ZERO, cit: ZERO };
       const shareOf = (
         x: Units,
         settled: Units,
@@ -612,6 +658,15 @@ export const getFctReturnTool: ReadTool = {
         const paid = shareOf(money_, settled, last, 'money');
         const vatShare = shareOf(vat, settled, last, 'vat');
         const citShare = shareOf(citC, settled, last, 'cit');
+        const booksShare = (amount: Units, k: keyof typeof bookGiven) => {
+          const step = parseUnits('1')! / 10n ** BigInt(unitDecimals(fyo));
+          const raw = last
+            ? amount - bookGiven[k]
+            : (amount * settled) / totalSettled;
+          const value = last ? raw : raw - (raw % step);
+          bookGiven[k] += value;
+          return value;
+        };
         const row = {
           schemaName: ref.referenceType,
           name: ref.referenceName,
@@ -620,6 +675,12 @@ export const getFctReturnTool: ReadTool = {
           ...(shared ? { shared: true } : {}),
         };
         const s0 = at(party);
+        if (converted) {
+          s0.bookVat += booksShare(bookNet(vatAccounts), 'vat');
+          s0.bookCit += booksShare(bookNet(citAccounts), 'cit');
+          if (money_ > ZERO || vat > ZERO || citC > ZERO)
+            s0.rated.push({ settled, paid, rate: converted.source.rate });
+        }
         if (money_ > ZERO) {
           s0.paid += paid;
           s0.settled += settled;
@@ -653,7 +714,8 @@ export const getFctReturnTool: ReadTool = {
           schemaName: ref.referenceType,
           name: ref.referenceName,
           date: doc.date,
-          amount: money(citC),
+          amount: money(foreignBooks ? bookNet(citAccounts) : citC),
+          ...(foreignBooks ? { vndAmount: money(citC) } : {}),
           account: citCode,
         });
     }
@@ -669,13 +731,16 @@ export const getFctReturnTool: ReadTool = {
       // v2 (S4-1): a named contractor with nothing in the month is listed
       // at zero, not dropped.
       const movement = seen.has(c.party);
-      const s0 = seen.get(c.party) ?? {
+      const s0: Seen = seen.get(c.party) ?? {
         payments: [],
         withholdings: [],
         settled: ZERO,
         paid: ZERO,
         vatLedger: ZERO,
         citLedger: ZERO,
+        bookVat: ZERO,
+        bookCit: ZERO,
+        rated: [],
       };
       const missing = DECIDED.filter((k) => c[k] === undefined);
       if (missing.length) {
@@ -703,16 +768,50 @@ export const getFctReturnTool: ReadTool = {
       t9 += vat;
       t12 += relief;
       t13 += citNet;
-      const ties = s0.vatLedger === vat && s0.citLedger === citNet;
+      const actualVat = foreignBooks ? s0.bookVat : s0.vatLedger;
+      const actualCit = foreignBooks ? s0.bookCit : s0.citLedger;
+      // Reconcile the exact monthly form amount. Rounding a tax for each
+      // document first could invent or lose whole dong before conversion.
+      const weights = s0.rated
+        .map((d) => ({
+          rate: d.rate,
+          weight: c.priceIncludesTax ? d.settled : d.paid,
+        }))
+        .filter((d) => d.weight > ZERO);
+      const totalWeight = weights.reduce((n, d) => n + d.weight, ZERO);
+      const inBooks = (tax: Units) => {
+        if (tax !== ZERO && totalWeight === ZERO)
+          throw new Error(
+            'Nonzero FCT tax has no contributing payment document'
+          );
+        let allocated = ZERO,
+          result = ZERO;
+        for (const [i, d] of weights.entries()) {
+          const part =
+            i === weights.length - 1
+              ? tax - allocated
+              : wholeDown((tax * d.weight) / totalWeight);
+          allocated += part;
+          result += vndToBooks(part, d.rate, unitDecimals(fyo));
+        }
+        return result;
+      };
+      const expectedVat = foreignBooks ? inBooks(vat) : vat;
+      const expectedCit = foreignBooks ? inBooks(citNet) : citNet;
+      const ties = actualVat === expectedVat && actualCit === expectedCit;
       if (!ties) {
         const parts: string[] = [];
-        if (s0.vatLedger !== vat)
+        if (actualVat !== expectedVat)
           parts.push(
-            `VAT credited ${money(s0.vatLedger)} against ${money(vat)}`
+            `VAT credited ${money(actualVat)} against ${money(expectedVat)}${
+              foreignBooks ? ' ' + companyCurrency(fyo) : ''
+            }`
           );
-        if (s0.citLedger !== citNet)
+        if (actualCit !== expectedCit)
           parts.push(
-            `CIT credited ${money(s0.citLedger)} against ${money(citNet)}`
+            `CIT credited ${money(actualCit)} against ${money(expectedCit)}${
+              foreignBooks ? ' ' + companyCurrency(fyo) : ''
+            }`
           );
         differs.push(`${c.party}: ${parts.join(', ')}`);
       }
@@ -743,22 +842,32 @@ export const getFctReturnTool: ReadTool = {
         payments: s0.payments,
         withholdings: s0.withholdings,
         ledger: {
-          vat: money(s0.vatLedger),
-          cit: money(s0.citLedger),
+          vat: money(actualVat),
+          cit: money(actualCit),
+          ...(foreignBooks
+            ? {
+                currency: companyCurrency(fyo),
+                basis:
+                  'For this preview, allocate the monthly whole-VND form tax by each document’s VND settlement (net paid when the price excludes tax), give the whole-VND remainder to the last document, then convert each share at its own rate.',
+                expectedVat: money(expectedVat),
+                expectedCit: money(expectedCit),
+                vndVat: money(s0.vatLedger),
+                vndCit: money(s0.citLedger),
+              }
+            : {}),
           ties,
         },
       });
     }
 
     // Suppliers in a foreign currency, paid and not named.
-    const company = companyCurrency(fyo);
     const possibleContractors: Record<string, unknown>[] = [];
     for (const [party, s0] of seen) {
       if (named.has(party) || s0.paid <= ZERO) continue;
       const currency = (await fyo.getValue('Party', party, 'currency')) as
         | string
         | undefined;
-      if (currency && currency !== company)
+      if (currency && currency !== 'VND')
         possibleContractors.push({
           party,
           currency,
@@ -768,6 +877,24 @@ export const getFctReturnTool: ReadTool = {
     }
 
     const out: Record<string, unknown>[] = [];
+    if (vnd) {
+      const changed = [...vnd.values()]
+        .map((d) => d.source)
+        .filter((d) => d.history.length > 1);
+      if (changed.length)
+        out.push({
+          code: 'VND_RATE_CHANGED',
+          entries: changed.map((d) => d.referenceName),
+          message: changed
+            .map(
+              (d) =>
+                `${d.referenceName}: the VND rate was ${d.history[0].rate} (${
+                  d.history[0].source
+                }); it is now ${d.rate} (${d.source ?? d.basis}).`
+            )
+            .join(' '),
+        });
+    }
     if (undecided.length)
       out.push({
         code: 'FCT_UNDECIDED',
@@ -829,6 +956,17 @@ export const getFctReturnTool: ReadTool = {
       fromDate: p.fromDate,
       toDate: p.toDate,
       currency: 'VND',
+      ...(vnd
+        ? {
+            vndFrom: {
+              documents: [...vnd.values()].map((d) => d.source),
+              note:
+                'VND figures come from each settlement document. The ledger comparison remains in ' +
+                companyCurrency(fyo) +
+                '.',
+            },
+          }
+        : {}),
       contractors,
       totals: {
         9: money(t9),
@@ -839,6 +977,7 @@ export const getFctReturnTool: ReadTool = {
       undecided,
       possibleContractors,
       ledger: {
+        ...(foreignBooks ? { currency: companyCurrency(fyo) } : {}),
         vatAccount: vatCode,
         citAccount: citCode,
         ties: !differs.length && !unattributed.length,

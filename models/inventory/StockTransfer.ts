@@ -18,7 +18,7 @@ import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { TargetField } from 'schemas/types';
 import { SerialNumber } from './SerialNumber';
-import { StockTransferItem } from './StockTransferItem';
+import { StockTransferItem, invoiceLineOf } from './StockTransferItem';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
@@ -74,15 +74,53 @@ export abstract class StockTransfer extends Transfer {
     return ModelNameEnum.PurchaseInvoice;
   }
 
-  getTotalDiscount(doc: Doc) {
+  /**
+   * Task st1 (c145 follow-up 2, #145): the discount a transfer made from an
+   * invoice takes off its Grand Total, from the invoice's own figures.
+   * Upstream re-did the invoice's arithmetic on the transfer, reading
+   * fields it doesn't have: an after-tax line % read the transfer row's
+   * `itemTaxedTotal` (none: 0 off), a per-unit amount was taken once (not
+   * × the quantity, bg1), the invoice-level amount and after-tax switch
+   * were read on the transfer (always empty), and an after-tax discount
+   * was taken whole while the invoice's tax rows already carry what it
+   * carves (#122). The figure was wrong on every save, not stale.
+   *
+   * Now: the invoice's discount as it posts (getCarvedTotalDiscount, signed
+   * for a note), times this transfer's share of it: each line's invoice
+   * line discount × the quantity carried ÷ the line's quantity, plus the
+   * invoice-level discount whole (upstream's split, lead st1 (c)). A
+   * transfer carrying everything takes exactly the invoice's discount, so
+   * its Grand Total is the invoice's. Display only: posting reads stock
+   * values (getPostingAmount), not this.
+   */
+  async getTotalDiscount(invoice: Invoice): Promise<Money> {
+    const zero = this.fyo.pesa(0);
     if (!this.enableDiscounting) {
-      return this.fyo.pesa(0);
+      return zero;
     }
 
-    const itemDiscountAmount = this.getItemDiscountAmount(doc);
-    const invoiceDiscountAmount = this.getInvoiceDiscountAmount(doc);
+    const whole = invoice.getTotalDiscount().abs();
+    if (whole.isZero()) {
+      return zero;
+    }
 
-    return itemDiscountAmount.add(invoiceDiscountAmount as Money);
+    let carried = invoice.getInvoiceDiscountAmount().abs();
+    for (const row of this.items ?? []) {
+      const line = invoiceLineOf(invoice, row);
+      const lineQuantity = Math.abs(line?.quantity ?? 0);
+      if (!line || !lineQuantity) {
+        continue;
+      }
+      const share = Math.abs(row.quantity ?? 0) / lineQuantity;
+      carried = carried.add(invoice.getDiscountAmount(line).abs().mul(share));
+    }
+
+    await invoice.loadTaxBase();
+    const posted = invoice.getCarvedTotalDiscount();
+    if (carried.eq(whole)) {
+      return posted;
+    }
+    return invoice.roundToMinorUnit(posted.mul(carried).div(whole));
   }
 
   getNetTotal() {
@@ -94,64 +132,17 @@ export abstract class StockTransfer extends Transfer {
       return this.getSum('items', 'amount', false);
     }
 
-    const docData = await this.fyo.doc.getDoc(
+    const invoice = (await this.fyo.doc.getDoc(
       this.invoiceSchemaName,
       this.backReference
-    );
+    )) as Invoice;
 
-    const totalDiscount = this.getTotalDiscount(docData);
+    const totalDiscount = await this.getTotalDiscount(invoice);
 
-    return ((docData.taxes ?? []) as Doc[])
+    return (invoice.taxes ?? [])
       .map((doc) => doc.amount as Money)
       .reduce((a, b) => a.add(b), this.getNetTotal() as Money)
       .sub(totalDiscount);
-  }
-
-  getInvoiceDiscountAmount(doc: Doc) {
-    if (this.setDiscountAmount) {
-      return this.discountAmount ?? this.fyo.pesa(0);
-    }
-
-    let totalItemAmounts = this.fyo.pesa(0);
-
-    for (const item of (doc.items as InvoiceItem[]) ?? []) {
-      if (this.discountAfterTax) {
-        totalItemAmounts = totalItemAmounts.add(item.itemTaxedTotal!);
-      } else {
-        totalItemAmounts = totalItemAmounts.add(item.itemDiscountedTotal!);
-      }
-    }
-
-    return totalItemAmounts.percent((doc.discountPercent as number) ?? 0) ?? 0;
-  }
-
-  getItemDiscountAmount(doc: Doc) {
-    if (!this?.items?.length) {
-      return this.fyo.pesa(0);
-    }
-
-    let discountAmount = this.fyo.pesa(0);
-    for (const item of this.items ?? []) {
-      if (!(item.itemDiscountAmount as Money).isZero()) {
-        discountAmount = discountAmount.add(
-          (item.itemDiscountAmount as Money) ?? this.fyo.pesa(0)
-        );
-      } else if (!doc.discountAfterTax) {
-        const amt = (item.amount ?? this.fyo.pesa(0)).mul(
-          ((item.itemDiscountPercent as number) ?? 0) / 100
-        );
-
-        discountAmount = discountAmount.add(amt);
-      } else if (doc.discountAfterTax) {
-        discountAmount = discountAmount.add(
-          ((item.itemTaxedTotal as Money) ?? this.fyo.pesa(0)).mul(
-            ((item.itemDiscountPercent as number) ?? 0) / 100
-          )
-        );
-      }
-    }
-
-    return discountAmount;
   }
 
   formulas: FormulaMap = {
@@ -167,7 +158,16 @@ export abstract class StockTransfer extends Transfer {
       },
     },
     grandTotal: {
-      formula: async () => await this.getGrandTotal(),
+      formula: async () => {
+        // Task st1 (lead's OK (a)): posted, it keeps the Grand Total it was
+        // posted with, as postingPreview does; a save of a posted transfer
+        // recomputed it (and a receipt posted before the valuation rule
+        // posts its stored figure, getPostingAmount).
+        if ((this.submitted || this.cancelled) && !this._lineValues) {
+          return this.grandTotal;
+        }
+        return await this.getGrandTotal();
+      },
       dependsOn: ['items'],
     },
   };

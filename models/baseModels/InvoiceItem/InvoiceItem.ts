@@ -124,6 +124,20 @@ export abstract class InvoiceItem extends Doc {
     return this.parentdoc?.isMultiCurrency ?? false;
   }
 
+  /**
+   * Task st1 (c145 follow-up 8, #133): an amount of this line as the form
+   * shows it, in the invoice's currency (a foreign-currency invoice's own
+   * symbol). `fyo.format(x, 'Currency')` with no document took the
+   * company's.
+   */
+  formatAmount(amount: Money): string {
+    return this.fyo.format(
+      amount,
+      this.fyo.getField(this.schemaName, 'rate'),
+      this
+    );
+  }
+
   get isReturn() {
     return !!this.parentdoc?.isReturn;
   }
@@ -505,6 +519,7 @@ export abstract class InvoiceItem extends Doc {
         'rate',
         'quantity',
         'item',
+        'discountAfterTax',
       ],
     },
     itemTaxedTotal: {
@@ -528,7 +543,20 @@ export abstract class InvoiceItem extends Doc {
 
         return getTaxedTotalBeforeDiscounting(totalTaxRate, rate, quantity);
       },
-      dependsOn: ['rate', 'quantity', 'item'],
+      // #145 (task c145): the tax, the discount (before tax the figure is
+      // after it) and the invoice's switch (the parent passes its changed
+      // field to its rows), so the line's own figure follows them. The
+      // invoice's totals don't rely on this (Invoice.refreshLineTotals).
+      dependsOn: [
+        'rate',
+        'quantity',
+        'item',
+        'tax',
+        'itemDiscountAmount',
+        'itemDiscountPercent',
+        'setItemDiscountAmount',
+        'discountAfterTax',
+      ],
     },
     stockNotTransferred: {
       formula: async () => {
@@ -694,9 +722,8 @@ export abstract class InvoiceItem extends Doc {
       const rate = (this.rate ?? this.fyo.pesa(0)).abs();
       if (discount.isNegative()) {
         throw new ValidationError(
-          this.fyo.t`Discount Amount (${this.fyo.format(
-            discount,
-            'Currency'
+          this.fyo.t`Discount Amount (${this.formatAmount(
+            discount
           )}) cannot be less than zero.`
         );
       }
@@ -706,12 +733,10 @@ export abstract class InvoiceItem extends Doc {
       }
 
       throw new ValidationError(
-        this.fyo.t`Discount Amount (${this.fyo.format(
-          discount,
-          'Currency'
-        )}) is taken off each unit, so it cannot be greater than the rate (${this.fyo.format(
-          rate,
-          'Currency'
+        this.fyo.t`Discount Amount (${this.formatAmount(
+          discount
+        )}) is taken off each unit, so it cannot be greater than the rate (${this.formatAmount(
+          rate
         )}). Enter the discount for one unit, or use Discount Percent.`
       );
     },

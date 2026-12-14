@@ -15,8 +15,9 @@
  * With `owner` false: the facts only, no buttons (a viewer, say).
  * A table from 640 px, labelled cards below.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { session, t } from '../lib/session';
+import { useScrollStop } from '../lib/scrollStop';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
 import { amt, day, num } from '../lib/format';
@@ -81,16 +82,43 @@ const footSplit = computed(
 );
 
 /* ---- the table's width: the inline form goes under the row or card ---- */
+/**
+ * task set3 P3b (G3 S10e item 5, the S1b rule): placed by the content's
+ * width (the shell's `content` container), not the window's: with the
+ * sidebar open a 1024 px window has a narrower content box. The table and
+ * the cards switch on the same box (`@container content` below).
+ */
+const NARROW_BELOW = 640;
+const root = ref<HTMLElement | null>(null);
 const narrow = ref(false);
+let observer: ResizeObserver | null = null;
 let mq: MediaQueryList | null = null;
-const onWidth = () => (narrow.value = !!mq?.matches);
+const onWindow = () => (narrow.value = !!mq?.matches);
 onMounted(() => {
-  if (typeof window === 'undefined' || !window.matchMedia) return;
-  mq = window.matchMedia('(max-width: 639px)');
-  onWidth();
-  mq.addEventListener?.('change', onWidth);
+  if (typeof window === 'undefined') return;
+  const el = root.value;
+  const box =
+    el && typeof el.closest === 'function'
+      ? el.closest<HTMLElement>('.shell-content')
+      : null;
+  if (box && typeof ResizeObserver !== 'undefined') {
+    const measure = () =>
+      (narrow.value = box.getBoundingClientRect().width < NARROW_BELOW);
+    measure();
+    observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return;
+  }
+  // No shell around it (the gallery): the window, as before.
+  if (!window.matchMedia) return;
+  mq = window.matchMedia(`(max-width: ${NARROW_BELOW - 1}px)`);
+  onWindow();
+  mq.addEventListener?.('change', onWindow);
 });
-onBeforeUnmount(() => mq?.removeEventListener?.('change', onWidth));
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  mq?.removeEventListener?.('change', onWindow);
+});
 
 /* ---- find ---- */
 const filterText = ref('');
@@ -195,10 +223,13 @@ async function withdraw() {
     sending.value = false;
   }
 }
+// task set3 P3b v2 (Product/UX P3b S4-2): a Tab stop only while it scrolls.
+const membersBox = shallowRef<HTMLElement | null>(null);
+const membersBoxStop = useScrollStop(membersBox);
 </script>
 
 <template>
-  <section class="space-y-5" data-test="coop-members">
+  <section ref="root" class="space-y-5" data-test="coop-members">
     <p class="text-sm text-text-muted">
       {{ owner ? t('coop.members.what') : t('coop.members.viewerWhat') }}
     </p>
@@ -253,8 +284,18 @@ async function withdraw() {
         >
           {{ t('coop.members.noMatch', { text: filterText.trim() }) }}
         </p>
-        <div v-if="shownMembers.length" class="hidden sm:block overflow-x-auto">
-          <table class="w-full text-sm" data-test="coop-members-table">
+        <!-- task set3 P3b (G3 S10e items 1-2): a named box the keyboard can
+             scroll when the table can't fit; as wide as its columns. -->
+        <div
+          v-if="shownMembers.length"
+          ref="membersBox"
+          class="coop-members-wide overflow-x-auto"
+          role="region"
+          :tabindex="membersBoxStop ? 0 : undefined"
+          :aria-label="t('coop.members.title')"
+          data-test="coop-members-table-box"
+        >
+          <table class="w-auto text-sm" data-test="coop-members-table">
             <thead>
               <tr class="text-left">
                 <th scope="col" class="py-1 pr-3">
@@ -286,7 +327,7 @@ async function withdraw() {
                 >
                   <th
                     scope="row"
-                    class="py-1 pr-3 text-left font-normal break-words"
+                    class="py-1 pr-3 text-left font-normal wrap-anywhere"
                   >
                     {{ m.party }}
                     <span
@@ -401,7 +442,7 @@ async function withdraw() {
         </div>
         <ul
           v-if="shownMembers.length"
-          class="sm:hidden space-y-3"
+          class="coop-members-narrow space-y-3"
           data-test="coop-members-cards"
         >
           <li
@@ -410,7 +451,7 @@ async function withdraw() {
             class="border-t border-border pt-2 space-y-1"
             :data-party="m.party"
           >
-            <p class="font-medium break-words">{{ m.party }}</p>
+            <p class="font-medium wrap-anywhere">{{ m.party }}</p>
             <dl class="grid grid-cols-2 gap-x-3 text-sm">
               <dt class="text-text-muted">{{ t('coop.members.kind') }}</dt>
               <dd class="text-right">{{ kindName(m.kind) }}</dd>
@@ -460,14 +501,14 @@ async function withdraw() {
         </ul>
         <p
           v-if="leftSum > 0n"
-          class="sm:hidden text-sm tnum"
+          class="coop-members-narrow text-sm tnum"
           data-test="coop-members-left-total-narrow"
         >
           {{ t('coop.members.leftHeld') }}:
           {{ money(unitsToString(leftSum)) }}
         </p>
         <p
-          class="sm:hidden text-sm font-medium tnum"
+          class="coop-members-narrow text-sm font-medium tnum"
           data-test="coop-members-total-narrow"
         >
           {{
@@ -613,3 +654,27 @@ async function withdraw() {
     </section>
   </section>
 </template>
+
+<style>
+/* task set3 P3b (G3 S10e item 5): the table or the cards by the content
+   box's width, as `narrow` above; the window's when there is no shell. */
+.coop-members-wide {
+  display: none;
+}
+@media (min-width: 640px) {
+  .coop-members-wide {
+    display: block;
+  }
+  .coop-members-narrow {
+    display: none;
+  }
+}
+@container content (max-width: 639px) {
+  .coop-members-wide {
+    display: none;
+  }
+  .coop-members-narrow {
+    display: block;
+  }
+}
+</style>

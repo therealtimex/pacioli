@@ -55,7 +55,9 @@
  * The view gst-f5 answers the same as the tool.
  * #120 L23: the view's InvoiceNow section for 2025-Q4 reads from 1
  * November 2025 (two October sales neither listed nor counted, two
- * November ones listed); the return itself counts all four.
+ * November ones listed); the return itself counts all four. #120 L24: the
+ * section carries the check's `readFrom` then (never its `readFromText`),
+ * and none for a period starting on 1 November.
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -1201,10 +1203,21 @@ test('2027-03, SG9a: the two customer-accounting warnings, never refusals; neith
         names.caEdge,
         CA_CUSTOMER,
         '10000.00',
-        `${names.caEdge}'s customer-accounting lines come to 10000.00 before GST, which is S$10,000 or less. IRAS applies customer accounting above S$10,000, unless the supplier and customer have agreed in writing to apply it regardless. Check the code with the owner or their accountant.`,
+        `${names.caEdge}'s customer-accounting lines come to 10000.00 before GST, which is S$10,000 or less. IRAS applies customer accounting above S$10,000, unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3]. Check the code with the owner or their accountant.`,
       ],
     ],
-    'S$10,000 or less: exactly 10,000 (its SR line not counted); the 8,000 sale, to an unregistered customer, has only the other issue (S4-3)'
+    'S$10,000 or less: exactly 10,000 (its SR line not counted); the 8,000 sale, to an unregistered customer, has only the other issue (S4-3); sweep 4b: the full §9.3.3 clause, print’s words'
+  );
+  const described = AGENT_TOOLS.get_gst_f5_return.description;
+  t.deepEqual(
+    [
+      described.includes(
+        "SRCA_S_NOT_OVER_THRESHOLD (a posted sale whose SRCA-S lines come to S$10,000 or less before GST: IRAS applies customer accounting above S$10,000, unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3]; document, date, party, value;"
+      ),
+      described.includes('agreed in writing'),
+    ],
+    [true, false],
+    'sweep 4b: the tool’s description gives the same clause, and no short form'
   );
   t.deepEqual(
     (r.issues as Any[])
@@ -1821,6 +1834,56 @@ test('#120 L23: the view gst-f5 for 2025-Q4: its InvoiceNow section reads from 1
       [r.counts.inScope, r.documentsToList],
       [fromFloor.counts.inScope, fromFloor.documentsToList],
       'the section is the check read from 1 November'
+    );
+    // #120 L24: the section says so: the check's readFrom, passed on as
+    // given; never its English readFromText (the page words it).
+    const asked = (
+      await invokeAgentTool(fyo, 'check_invoicenow_readiness', {
+        from: '2025-10-01',
+        to: '2025-12-31',
+        limit: 200,
+      })
+    ).result as Any;
+    t.deepEqual(
+      [
+        asked.readFrom,
+        r.readFrom,
+        'readFromText' in r,
+        typeof asked.readFromText,
+        JSON.stringify(r).includes(asked.readFromText),
+      ],
+      ['2025-11-01', '2025-11-01', false, 'string', false],
+      '2025-Q4: readFrom 2025-11-01, as the check gives it; no readFromText, nor its words'
+    );
+    t.deepEqual(
+      Object.keys(r).sort(),
+      [
+        'companyLacks',
+        'counts',
+        'documents',
+        'documentsListed',
+        'documentsToList',
+        'readFrom',
+        'ready',
+      ],
+      '2025-Q4: readFrom beside what the page uses, and nothing else'
+    );
+    const fromNov = (
+      await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'gst-f5',
+          params: {},
+          query: { fromDate: '2025-11-01', toDate: '2025-12-31' },
+          headers: { authorization: `Bearer ${token}` },
+        },
+        { getFyo: () => fyo }
+      )
+    ).payload as Any;
+    t.deepEqual(
+      [typeof fromNov.invoiceNow, 'readFrom' in fromNov.invoiceNow],
+      ['object', false],
+      'a period starting on 1 November 2025: no readFrom'
     );
     t.deepEqual(
       [q4.payload.gstF5Return, values(q4.payload.gstF5Return)[1]],

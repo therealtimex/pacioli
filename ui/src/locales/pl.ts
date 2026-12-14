@@ -813,8 +813,8 @@ export default language({
     'review.documents': 'Dokumenty',
     'review.caNotOverThreshold.title':
       'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
-    'review.caNotOverThreshold.fact':
-      'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    'review.caNotOverThreshold.factOption':
+      'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie rozliczenie przez nabywcę stosuje się tylko wtedy, gdy sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
     'review.caNotOverThreshold.step':
       'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
@@ -1235,13 +1235,27 @@ export default language({
     'settings.agentSet.till.count.few': '{count} kasy',
     'settings.agentSet.till.count.many': '{count} kas',
     'settings.agentSet.till.count.other': '{count} kasy',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on':
+      'Rozliczanie kart jest włączone dla „{method}”.',
+    'settings.cardClearing.fees': 'Jej opłaty księguje się na {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'W dniu {date} firma nie jest fundacją prywatną, więc nie zapisuje się wartości inwestycji na ten dzień.',
+    'foundation.refused.from': 'Jest fundacją prywatną od {date}.',
+    'foundation.refused.notInYear':
+      'W {year} r. firma nie jest fundacją prywatną, więc nie ma kwoty do formularza 990-PF do zapisania.',
+    'foundation.refused.noSuchYear':
+      'Żaden rok obrotowy firmy nie zaczyna się w {year} r.',
+    'foundation.refused.beforeTheForm':
+      'Kwoty do formularza 990-PF nie sięgają {year} r.: wybierz późniejszy rok.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'imienny zatwierdzający ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Sprzedaż kartą czeka na koncie rozliczeniowym, aż wypłata operatora wpłynie do banku.',
     'settings.cardClearing.alreadyOn':
-      '„{method}” już korzysta z rozliczania kart: zapis niczego nie włączy.',
+      '„{method}” jest już objęta rozliczaniem kart: wpisz inną metodę albo wybierz Anuluj.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Określa, jak podgląd Form 1120-H mierzy test mieszkaniowy 85%.',
@@ -1249,7 +1263,7 @@ export default language({
     'settings.association.same':
       'To już jest ustawiony rodzaj: wybierz drugi albo Anuluj.',
     'lateFee.what':
-      'Ile kosztuje zaległa opłata; Twój agent przygotowuje opłaty za zwłokę według tej zasady.',
+      'Opłata naliczana od zaległej należności; Twój agent przygotowuje opłaty za zwłokę według tej zasady.',
     'lateFee.choice.none': 'Bez opłaty za zwłokę',
     'lateFee.choice.charge': 'Naliczaj opłatę za zwłokę',
     'lateFee.same':
@@ -1957,7 +1971,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: kurs VND wynosił {old} ({oldSource}); teraz {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Uzgodnienie księgi w {currency}: zaksięgowane faktury porównane z księgą. Deklaracja powyżej jest w VND.",
     'vatReturn.col.postedInvoices': "Zaksięgowane faktury",
-    'vatReturn.notFilled.23': "Ten podgląd nie obejmuje jeszcze VAT zagranicznych kontrahentów z ksiąg w walucie obcej. Księgowy musi dodać go na podstawie dokumentów płatności w VND.",
+    "vatReturn.notFilled.23": "VAT zagranicznych wykonawców nie jest uwzględniony bez ich danych. Poproś agenta lub księgowego o przygotowanie go z każdego dokumentu płatności w VND.",
     'vatReturn.notFilled.22': "wynosi 0 w tym podglądzie. Poproś księgowego o kwotę przeniesioną z ostatniej złożonej deklaracji, a potem poproś agenta o uwzględnienie jej w podglądzie.",
     'vatReturn.refused.missingRates': "Te dokumenty ({count}) wymagają kursów VND: {documents}. Zapisz kurs i jego źródło dla każdego dokumentu przez set_vnd_rates, a potem otwórz deklarację ponownie.",
     'vatReturn.missingRates.fact.one': "Ten dokument ({count}) nie ma jeszcze kursu VND. Nie można wyświetlić deklaracji.",
@@ -2151,8 +2165,8 @@ export default language({
       'IRAS stosuje rozliczenie przez nabywcę tylko wobec klienta zarejestrowanego jako podatnik GST; sprzedaż komukolwiek innemu podlega stawce podstawowej (SR). Sprawdź numer klienta albo zapytaj księgowego o kod.',
     'gstF5.issue.caThreshold':
       'Wiersze objęte rozliczeniem przez nabywcę wynoszą {value} przed GST: nie więcej niż 10 000 SGD.',
-    'gstF5.issue.caThresholdWhy':
-      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
+    'gstF5.issue.caThresholdWhyOption':
+      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków. Sprawdź kod z księgowym.',
     'gstF5.notFromBooksNote':
       'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     'gstF5.notFromBooksNote14':
@@ -2289,6 +2303,8 @@ export default language({
     'gstF5.invoiceNowData.title': 'Dane do InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
+    'gstF5.invoiceNowData.readFrom':
+      'Odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Twoja firma',
     'gstF5.invoiceNowData.company.addInSettings': 'Dodaj go w Ustawieniach',
     'gstF5.invoiceNowData.company.askAgent': 'Poproś agenta o uzupełnienie.',
@@ -2324,6 +2340,10 @@ export default language({
       'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Są już zaksięgowane, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Są już zaksięgowane, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
@@ -2563,6 +2583,14 @@ export default language({
       'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.one':
+      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.few':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.many':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.
@@ -5467,8 +5495,8 @@ export default language({
       'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
     'till.close.sgCustomerAccounting.title':
       'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że strony uzgodniły to na piśmie), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że obejmujesz nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',
@@ -8433,5 +8461,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "Zapisany kurs VND się zmienił. Powyższe zapisy wskazują poprzednie i aktualne kursy; zaksięgowane kwoty pozostają bez zmian.",
     "pitReturn.problem.entryRequired": "{code} ({month}): podaj zapis księgowy tej listy płac.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Te zapisy są szkicami: księga uwzględni je po zatwierdzeniu i zaksięgowaniu.",
+    "vatReturn.issue.fctDeduction": "VAT wykonawców w [24] wynosi {declared} VND; dokumenty źródłowe obciążają 1331 kwotą {booked} VND. Poproś księgowego o sprawdzenie odliczenia.",
+    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT pozostaje pominięty, dopóki agent lub księgowy ich nie uzupełni.",
   },
 });

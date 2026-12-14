@@ -78,6 +78,7 @@ import type {
   InvoiceNowFileLine,
   InvoiceNowRefusalCode,
 } from './document';
+import { invoiceNowOwnerConfirmsLegalId } from './readiness';
 import { PINT_SG_CUSTOMIZATION, PINT_SG_SALES_PROFILE } from './sbdh';
 import { el, ublRoot, UblDocumentType, xmlBytes } from './xml';
 
@@ -343,14 +344,23 @@ export function invoiceNowSalesFile(
     );
   // L16, narrowed: a customer-accounting document without the signed
   // customer GST number is refused here too, whatever refusals its input
-  // carries (document.ts). With none (no till sale reaches this line), the
-  // owner can still confirm the number where no identity is stored.
+  // carries (document.ts). The owner can still confirm the number exactly
+  // where the check's PARTY_LEGAL_ID_NOT_CONFIRMED rule says (the L20
+  // verifier's S4-D3c: its predicate, so not on a till sale or a document
+  // naming no party); the input is posted (the loader throws on a draft).
   if (invoiceNowCustomerAccountingUnsigned(input))
     throw new InvoiceNowMapError(
       'INVOICENOW_CUSTOMER_ACCOUNTING',
       invoiceNowCustomerAccountingText(
         input.name,
-        input.legalIdentity === null ? input.party ?? '' : null
+        invoiceNowOwnerConfirmsLegalId({
+          side: input.schemaName === 'SalesInvoice' ? 'sales' : 'purchase',
+          draft: false,
+          customerException: input.customerException,
+          party: { name: input.party, legalIdentity: input.legalIdentity },
+        })
+          ? input.party
+          : null
       )
     );
   // The verifier's S4: Percent is the code's rate, so a line posted at
