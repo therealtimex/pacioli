@@ -505,6 +505,7 @@ export abstract class InvoiceItem extends Doc {
         'rate',
         'quantity',
         'item',
+        'discountAfterTax',
       ],
     },
     itemTaxedTotal: {
@@ -528,7 +529,20 @@ export abstract class InvoiceItem extends Doc {
 
         return getTaxedTotalBeforeDiscounting(totalTaxRate, rate, quantity);
       },
-      dependsOn: ['rate', 'quantity', 'item'],
+      // #145 (task c145): the tax, the discount (before tax the figure is
+      // after it) and the invoice's switch (the parent passes its changed
+      // field to its rows), so the line's own figure follows them. The
+      // invoice's totals don't rely on this (Invoice.refreshLineTotals).
+      dependsOn: [
+        'rate',
+        'quantity',
+        'item',
+        'tax',
+        'itemDiscountAmount',
+        'itemDiscountPercent',
+        'setItemDiscountAmount',
+        'discountAfterTax',
+      ],
     },
     stockNotTransferred: {
       formula: async () => {
