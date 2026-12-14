@@ -3248,6 +3248,8 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
     `${D}.confirmOwner`,
     `${D}.notSigned`,
     `${D}.notSignedViewer`,
+    `${D}.notSignedConfirm`,
+    `${D}.notSignedConfirmViewer`,
     `${D}.wayNotSigned`,
     `${D}.wayNotSignedViewer`,
     `${C}.wayOwner`,
@@ -3376,7 +3378,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
           ],
           '',
           [
-            'A change to the customer now won’t reach it. A later version of Pacioli will let you confirm the number.',
+            'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
           ],
           0,
           true,
@@ -3388,7 +3390,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
           ],
           '',
           [
-            'A change to the customer now won’t reach it. A later version of Pacioli will let you confirm the number.',
+            'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
           ],
           0,
           true,
@@ -3401,14 +3403,14 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
           ],
           'You confirm it from the original invoice; your agent can’t. Confirm the UEN',
           [
-            'A change to the customer now won’t reach it. A later version of Pacioli will let you confirm the number.',
+            'A change to the customer now won’t reach it: you confirm the number on the same page as the UEN.',
           ],
           0,
           true,
         ],
       ],
     ],
-    'Need details added: the agent can’t add these; each number not signed with its own muted line and no link; the older UEN’s owner line with its link'
+    'Need details added: the agent can’t add these; a number not signed with an identity stored: no file, no promise; beside the older UEN: the owner confirms it on the same page; each its own muted line, no link of its own; the older UEN’s owner line with its link'
   );
   t.deepEqual(
     [
@@ -3465,12 +3467,13 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
       [W[`${D}.confirmViewer`], W[`${D}.confirmViewer`]],
       W[`${C}.wayViewer`],
       'The agent can’t add these to posted documents.',
-      [0, 1, 2].map(
-        () =>
-          'A change to the customer now won’t reach it. A later version of Pacioli will let the owner confirm the number.'
-      ),
+      [
+        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+        'A change to the customer now won’t reach it: the owner confirms the number on the same page as the UEN.',
+      ],
     ],
-    'a viewer: no link; the owner confirms it; the agent can’t add the numbers; a later version lets the owner confirm them'
+    'a viewer: no link; the owner confirms it; the agent can’t add the numbers; with no identity stored, the owner confirms the number with the UEN; otherwise no file is made'
   );
   v.unmount();
 
@@ -3491,7 +3494,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
           group(q, 'correction').way,
           group(q, 'details').rows.map((r) => r.lacks),
           group(q, 'details').way,
-          q.byTest('invoice-now-not-signed').length,
+          q.byTest('invoice-now-not-signed').map(flat),
           q
             .byTest('invoice-now-confirm-link')
             .map((a) => [flat(a), a.props['aria-label']]),
@@ -3521,7 +3524,9 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
             ],
           ],
           w[`${D}.${role === 'owner' ? 'wayNotSigned' : 'wayNotSignedViewer'}`],
-          3,
+          ['notSigned', 'notSigned', 'notSignedConfirm'].map(
+            (k) => w[`${D}.${k}${role === 'owner' ? '' : 'Viewer'}`]
+          ),
           role === 'owner'
             ? [
                 'Sample Walk-in Buyer',
@@ -3724,6 +3729,93 @@ test('issue 120 L20 words (S4-2, f): a Peppol ID not in IMDA’s form is set aga
       ],
     ],
     'the owner: no Peppol ID, added as before; a rate beside a UEN posted without; a viewer: the ID’s form set again, a rate only; the owner, no rate: the line as before'
+  );
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L20, the GST number: confirmed with the UEN where the document waits on both, else no file and no promise; en, vi and pl', async (t) => {
+  const D = 'gstF5.invoiceNowData.details';
+  // No word promises a later version, in any language.
+  const PROMISE: Record<typeof LANGS3[number], RegExp> = {
+    en: /later version/i,
+    vi: /phiên bản Pacioli sau này/i,
+    pl: /późniejsza wersja/i,
+  };
+  t.deepEqual(
+    LANGS3.map((lang) =>
+      Object.entries(words(lang))
+        .filter(
+          ([k, v]) =>
+            k.startsWith('gstF5.invoiceNowData.') && PROMISE[lang].test(v)
+        )
+        .map(([k]) => k)
+    ),
+    [[], [], []],
+    'no InvoiceNow word promises a later version, in en, vi or pl'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      return [
+        w[`${D}.notSigned`] === w[`${D}.notSignedViewer`],
+        w[`${D}.notSignedConfirm`] !== w[`${D}.notSignedConfirmViewer`],
+        w[`${D}.notSignedConfirm`] !== w[`${D}.notSigned`],
+      ];
+    }),
+    LANGS3.map(() => [true, true, true]),
+    'no file: the same words for the owner and a viewer; confirmed with the UEN: who confirms it, in en, vi and pl'
+  );
+
+  // One customer, two sales in "Check the customer": one waiting on its
+  // UEN too (the owner confirms both), one with an identity kept: a line each.
+  const fixedAddress = () => inLack('PARTY_NO_ADDRESS', { fixed: true });
+  const unsigned = () =>
+    inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true });
+  const documents = [
+    inDoc('SalesInvoice', 'SINV-A', '2026-03-01', 'Sample Customer', [
+      fixedAddress(),
+      inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+      unsigned(),
+    ]),
+    inDoc('SalesInvoice', 'SINV-B', '2026-03-02', 'Sample Customer', [
+      fixedAddress(),
+      unsigned(),
+    ]),
+  ];
+  const inv: GstF5InvoiceNow = {
+    ...IN_ALIGNED,
+    companyLacks: [],
+    documents,
+    documentsListed: 2,
+    documentsToList: 2,
+  };
+  const seen: string[][] = [];
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const q = await sheet(inv, { role });
+    const rows = of(group(q, 'customer').block, 'invoice-now-row');
+    seen.push([
+      String(rows.length),
+      ...of(rows[0], 'invoice-now-not-signed').map(flat),
+    ]);
+    q.unmount();
+  }
+  t.deepEqual(
+    seen,
+    [
+      [
+        '1',
+        'A change to the customer now won’t reach it: you confirm the number on the same page as the UEN.',
+        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+      ],
+      [
+        '1',
+        'A change to the customer now won’t reach it: the owner confirms the number on the same page as the UEN.',
+        'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+      ],
+    ],
+    'one customer row: its sale waiting on the UEN, the number confirmed with it; its sale with an identity kept, no file; owner and viewer'
   );
   forgetKept();
   t.end();

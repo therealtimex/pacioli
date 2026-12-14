@@ -70,6 +70,7 @@ import {
   INVOICENOW_OUT_OF_SCOPE,
 } from '../sgInvoiceNow/readiness';
 import {
+  invoiceNowCustomerAccountingText,
   invoiceNowDocumentOf,
   InvoiceNowFileLine,
   invoiceNowRateMismatches,
@@ -81,7 +82,7 @@ import {
   INVOICENOW_CUSTOMER_EXCEPTION_WHY,
   INVOICENOW_READINESS_NOTE,
 } from '../tools/sgInvoiceNowReadiness';
-import { submitAsBeforeGstn } from './sgBeforeGstn';
+import { asBeforeGstn, submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -896,8 +897,65 @@ test('pure, L20: an SRCA-S sale or credit note without the customer’s GST numb
   );
   t.equal(
     sale.text,
-    'The document is a customer-accounting sale (a line on SRCA-S), and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.',
-    'its words: not kept at posting, IRAS’s rule, a change now won’t reach it, the owner’s confirmation later'
+    'The document is a customer-accounting sale (a line on SRCA-S), and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).',
+    'a stored identity, no number: not kept at posting, IRAS’s rule, a change now won’t reach it, so no file; an ordinary sale’s file is made without it; no promise'
+  );
+
+  // No stored identity (posted before Pacioli kept the UEN): the owner's
+  // page lists it for its UEN and confirms the number with it. A till sale
+  // has no UEN asked of it, so the page doesn't list it: the honest words.
+  const older = (over: Partial<InvoiceNowDocument> = {}) => {
+    const d = signed(null, over);
+    return { ...d, party: { ...d.party, legalIdentity: null } };
+  };
+  const notSignedOf = (d: InvoiceNowDocument) =>
+    invoiceNowLacks(d).find((l) => l.code === 'CUSTOMER_GST_NUMBER_NOT_SIGNED');
+  t.deepEqual(
+    [
+      codesOf(older()),
+      codesOf(older({ isReturn: true })),
+      codesOf(older({ customerException: 'till' })),
+    ],
+    [
+      ['PARTY_LEGAL_ID_NOT_CONFIRMED', 'CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['PARTY_LEGAL_ID_NOT_CONFIRMED', 'CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+    ],
+    'no stored identity: the UEN to confirm beside the number; a till sale: the number only'
+  );
+  t.deepEqual(
+    [
+      notSignedOf(older())?.text,
+      notSignedOf(older({ isReturn: true }))?.text.slice(0, 92),
+      notSignedOf(older({ customerException: 'till' }))?.text,
+    ],
+    [
+      `The document is a customer-accounting sale (a line on SRCA-S), posted before Pacioli kept the customer’s UEN and GST registration number with each invoice, so the number isn’t kept with it. IRAS needs it in the document’s data (IBT-048) [S15 11.21], and a change to the customer now won’t reach this document. The owner confirms the number from the original invoice in the same confirmation as the customer’s UEN, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+        CUSTOMER
+      )}, the owner’s sign-in only); an agent can’t. Until then Pacioli makes no InvoiceNow file for it.`,
+      'The document is a customer-accounting credit note (a line on SRCA-S), posted before Pacioli ',
+      sale.text,
+    ],
+    'no stored identity: the owner confirms the number with the UEN, on the page for its party, not an agent; a till sale (not on the page): the honest words'
+  );
+  // The file's refusal says the same, by the same rule.
+  t.deepEqual(
+    [
+      invoiceNowCustomerAccountingText('SINV-1', CUSTOMER).includes(
+        `/invoicenow/confirm?party=${encodeURIComponent(CUSTOMER)}`
+      ),
+      /stays refused|without the customer’s GST registration number \(IBT-048\)/.test(
+        invoiceNowCustomerAccountingText('SINV-1', CUSTOMER)
+      ),
+      invoiceNowCustomerAccountingText('SINV-1', null).endsWith(
+        'A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).'
+      ),
+      invoiceNowCustomerAccountingText('SINV-1', null).includes(
+        '/invoicenow/confirm'
+      ),
+    ],
+    [true, false, true, false],
+    'the file’s refusal: the page for a document with no stored identity; the honest words, and an ordinary sale’s file without the number, otherwise'
   );
   t.ok(
     note.text.startsWith(
@@ -2133,6 +2191,134 @@ test('L20: the three codes on posted documents, as the file’s preparation refu
     (await check(AUGUST)).companyLacks,
     [],
     'set again in IMDA’s form: no lack'
+  );
+  t.end();
+});
+
+test('L20: the customer’s GST number the owner confirms with an older UEN is read as the file reads it; one with a stored identity stays refused', async (t) => {
+  const SEPTEMBER = { from: '2026-09-01', to: '2026-09-30' };
+  const OLDER = 'Sample Older Contractor & Co (synthetic)';
+  const OLDER_UEN = '202699999C';
+  const OLDER_GST = 'M83333333C';
+  await write('create_party', {
+    name: OLDER,
+    role: 'Customer',
+    taxId: OLDER_GST,
+  });
+  await identify(OLDER, OLDER_UEN);
+  await contact(OLDER, {
+    addressLine1: '9 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000009',
+    country: 'Singapore',
+  });
+  // C5: as posted before Pacioli kept the identity (no snapshot at all),
+  // which the owner's page lists for its UEN. C6: an identity kept, the
+  // number not (as before Pacioli signed it): the page doesn't list it.
+  n.C5 = (
+    await invoice('sales', OLDER, '2026-09-03', [[6000, 'SRCA-S', 2]])
+  ).name!;
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: n.C5,
+    partyLegalRegistrationSnapshot: null,
+  });
+  await (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, n.C5)).load();
+  n.C6 = (
+    await asBeforeGstn(() =>
+      invoice('sales', OLDER, '2026-09-04', [[6000, 'SRCA-S', 2]])
+    )
+  ).name!;
+  const strictOf = async (name: string) =>
+    (
+      await invoiceNowDocumentOf(fyo, ModelNameEnum.SalesInvoice, name, {
+        strict: true,
+      })
+    ).file;
+  const refusalOf = async (name: string) =>
+    (await strictOf(name)).refusals.find(
+      (x) => x.code === 'INVOICENOW_CUSTOMER_ACCOUNTING'
+    );
+  const page = `/invoicenow/confirm?party=${encodeURIComponent(OLDER)}`;
+
+  const r = await check(SEPTEMBER);
+  ties(t, r, 'September');
+  t.deepEqual(
+    [row(r, n.C5)?.slice(2), row(r, n.C6)?.slice(2)],
+    [
+      [
+        ['PARTY_LEGAL_ID_NOT_CONFIRMED', [], false],
+        ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true],
+      ],
+      [['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+    ],
+    'C5, no stored identity: the UEN and the number; C6, an identity kept without the number: the number'
+  );
+  const c5 = lackOf(r, n.C5, 'CUSTOMER_GST_NUMBER_NOT_SIGNED').text;
+  const c6 = lackOf(r, n.C6, 'CUSTOMER_GST_NUMBER_NOT_SIGNED').text;
+  const c5File = (await refusalOf(n.C5))?.text ?? '';
+  const c6File = (await refusalOf(n.C6))?.text ?? '';
+  t.deepEqual(
+    [
+      c5.includes(page) && c5.includes('the owner’s sign-in only'),
+      c6.includes('so it stays refused') && !c6.includes('/invoicenow/'),
+      c5File.includes(page),
+      c6File.includes('so it stays refused') &&
+        !c6File.includes('/invoicenow/'),
+      [c5, c6, c5File, c6File].some((x) => /later version/.test(x)),
+    ],
+    [true, true, true, true, false],
+    'readiness and the file’s refusal agree: C5 names the owner’s page for its party; C6 stays refused; no promise of a later version'
+  );
+
+  // The owner confirms C5's UEN and the customer's number in one act.
+  const TOKEN = 'synthetic-l20-approver-0123456789';
+  const old = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  try {
+    const res = await handleApprovalsRequest(
+      {
+        method: 'POST',
+        action: 'settings',
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: {
+          invoiceNowLegacyIdentity: {
+            party: OLDER,
+            legalRegistrationNumber: OLDER_UEN,
+            isIndividual: false,
+            gstRegistrationNumber: OLDER_GST,
+            documents: [{ schemaName: 'SalesInvoice', name: n.C5 }],
+          },
+          approverId: 'synthetic-owner',
+          approverKind: 'human',
+          reason:
+            'Checked the UEN and GST number on the original invoice (synthetic)',
+        },
+      },
+      { getFyo: () => fyo }
+    );
+    t.equal(res.status, 200, JSON.stringify(res.payload).slice(0, 200));
+  } finally {
+    if (old === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = old;
+  }
+  const after = await check(SEPTEMBER);
+  ties(t, after, 'confirmed');
+  t.deepEqual(
+    [
+      row(after, n.C5),
+      (await strictOf(n.C5)).partyGstRegistrationNumber,
+      await refusalOf(n.C5),
+      row(after, n.C6)?.slice(2),
+      !!(await refusalOf(n.C6)),
+    ],
+    [
+      undefined,
+      OLDER_GST,
+      undefined,
+      [['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      true,
+    ],
+    'C5 confirmed: ready, the loader reading the same number and refusing nothing for it; C6 (not on the page) still refused, by both'
   );
   t.end();
 });
