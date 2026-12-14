@@ -7,6 +7,14 @@
  * owner received (?nec=, ?k=: the books record none). The preview
  * sentence is always on top: Pacioli never files. Print is the browser's
  * (a print sheet keeps only the summary); the CSV is the server's.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): on the Report template.
+ * PageHeader (back to Reports; CSV and Print once there's a summary), the
+ * year as the page's own row (on change, outside the read's block, so it
+ * keeps focus: Product/UX ga4 ask 4), the preview an attention first under
+ * it, the 1099 form a typed form under that, the summary in StateBlock. A
+ * refusal is a note in its place, and said in a status line (Product/UX
+ * ga4 ask 1 S3-2).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -23,12 +31,16 @@ import {
   scheduleCYears,
   type ScheduleC,
 } from '../lib/scheduleC';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import ScheduleCSheet from '../components/ScheduleCSheet.vue';
 
@@ -89,6 +101,11 @@ const refused = computed(() =>
     : null
 );
 
+const block = computed(() =>
+  reportState({ data: view.data.value, error: view.error.value })
+);
+const refusedWords = computed(() => (refused.value ? t(refused.value) : ''));
+
 async function csv() {
   const out = await api.view<{ scheduleC: { csv?: string } }>(
     token(),
@@ -115,16 +132,24 @@ watch(
 </script>
 
 <template>
-  <main
-    class="schedule-c mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="schedule-c"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('scheduleC.title') }}</h1>
-    <Alert tone="warn" data-test="schedule-c-preview">{{
-      t('scheduleC.preview')
-    }}</Alert>
+  <main class="schedule-c p-3 sm:p-6 space-y-4" data-test="schedule-c">
+    <PageHeader :title="t('scheduleC.title')" :back="reportsBack()">
+      <template v-if="sc" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="scheduleCFileName(sc)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="schedule-c-print"
+          @click="print"
+          >{{ t('scheduleC.print') }}</Button
+        >
+      </template>
+    </PageHeader>
 
-    <div class="schedule-c-controls flex flex-wrap items-end gap-4">
+    <div
+      class="schedule-c-controls flex flex-wrap items-start gap-x-4 gap-y-3"
+      data-test="schedule-c-period"
+    >
       <div class="space-y-1">
         <Label for="schedule-c-year">{{ t('scheduleC.year') }}</Label>
         <Select
@@ -136,17 +161,10 @@ watch(
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </Select>
       </div>
-      <span v-if="sc" class="inline-flex flex-wrap gap-2">
-        <CsvButton :fetch-csv="csv" :file-name="scheduleCFileName(sc)" />
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="schedule-c-print"
-          @click="print"
-          >{{ t('scheduleC.print') }}</Button
-        >
-      </span>
     </div>
+    <Notice level="attention" data-test="schedule-c-preview">{{
+      t('scheduleC.preview')
+    }}</Notice>
 
     <form
       class="flex flex-wrap items-end gap-4"
@@ -193,11 +211,20 @@ watch(
       >
     </form>
 
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="schedule-c-refused">{{
-      t(refused)
-    }}</Alert>
-
-    <ScheduleCSheet v-if="sc" :sc="sc" />
+    <p role="status" class="sr-only" data-test="schedule-c-said">
+      {{ refusedWords }}
+    </p>
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
+    >
+      <Notice v-if="refused" level="note" data-test="schedule-c-refused">{{
+        refusedWords
+      }}</Notice>
+      <ScheduleCSheet v-if="sc" :sc="sc" />
+    </StateBlock>
   </main>
 </template>
