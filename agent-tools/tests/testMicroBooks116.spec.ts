@@ -20,6 +20,7 @@
  */
 import test from 'tape';
 import type { Fyo } from 'fyo';
+import { pinClock } from 'tests/pinClock';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo } from 'tests/helpers';
@@ -31,6 +32,9 @@ import { bookIssues, evaluateBook } from 'agent-tools/books/engine';
 import { findBook } from 'regional/books';
 import { MICRO_GROUPS, MICRO_REGIMES } from 'regional/vnMicro';
 import { NewCompanyOptions, resolveSetupWizardOptions } from 'server/core';
+
+// Written around 2027: groups, books and returns are dated in it (task ck1, #152).
+pinClock('2027-06-15T12:00:00+07:00');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
