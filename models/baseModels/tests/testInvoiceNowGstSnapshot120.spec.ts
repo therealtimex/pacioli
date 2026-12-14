@@ -285,54 +285,57 @@ test('teardown', async (t) => {
 
 test('6. a non-Singapore company is unchanged', async (t) => {
   const other = getTestFyo();
-  await setupInstance(
-    ':memory:',
-    {
-      ...getTestSetupWizardOptions(),
-      companyName: 'Synthetic Other Co',
-      country: 'United States',
-      currency: 'USD',
-      fiscalYearStart: '2026-01-01',
-      fiscalYearEnd: '2026-12-31',
-    },
-    other
-  );
-  await other.doc
-    .getNewDoc('Party', {
-      name: WITH,
-      role: 'Customer',
-      taxId: '12-3456789',
-    } as DocValueMap)
-    .sync();
-  const accounts = (await other.db.getAllRaw('Account', {
-    fields: ['name', 'rootType'],
-    filters: { isGroup: false },
-  })) as Row[];
-  await other.doc
-    .getNewDoc('Item', {
-      name: ITEM,
-      for: 'Both',
-      itemType: 'Service',
-      incomeAccount: accounts.find((a) => a.rootType === 'Income')!.name,
-      expenseAccount: accounts.find((a) => a.rootType === 'Expense')!.name,
-    })
-    .sync();
-  const receivable = accounts.find((a) => a.rootType === 'Asset')!.name;
-  const doc = other.doc.getNewDoc('SalesInvoice', {
-    party: WITH,
-    account: receivable,
-    date: new Date(2026, 2, 10),
-    items: [{ item: ITEM, quantity: 1, rate: other.pesa(100), tax: null }],
-  }) as Invoice;
-  await doc.sync();
-  t.notOk(postingContent(doc).invoiceNow, 'no InvoiceNow block');
-  t.notOk(doc.partyLegalRegistrationSnapshot, 'no snapshot');
-  doc.items![0].tax = 'SRCA-S';
-  t.equal(
-    await srcaSNoCustomerGst(doc),
-    null,
-    'a template named SRCA-S elsewhere is not refused'
-  );
-  await other.close();
+  try {
+    await setupInstance(
+      ':memory:',
+      {
+        ...getTestSetupWizardOptions(),
+        companyName: 'Synthetic Other Co',
+        country: 'United States',
+        currency: 'USD',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+      },
+      other
+    );
+    await other.doc
+      .getNewDoc('Party', {
+        name: WITH,
+        role: 'Customer',
+        taxId: '12-3456789',
+      } as DocValueMap)
+      .sync();
+    const accounts = (await other.db.getAllRaw('Account', {
+      fields: ['name', 'rootType'],
+      filters: { isGroup: false },
+    })) as Row[];
+    await other.doc
+      .getNewDoc('Item', {
+        name: ITEM,
+        for: 'Both',
+        itemType: 'Service',
+        incomeAccount: accounts.find((a) => a.rootType === 'Income')!.name,
+        expenseAccount: accounts.find((a) => a.rootType === 'Expense')!.name,
+      })
+      .sync();
+    const receivable = accounts.find((a) => a.rootType === 'Asset')!.name;
+    const doc = other.doc.getNewDoc('SalesInvoice', {
+      party: WITH,
+      account: receivable,
+      date: new Date(2026, 2, 10),
+      items: [{ item: ITEM, quantity: 1, rate: other.pesa(100), tax: null }],
+    }) as Invoice;
+    await doc.sync();
+    t.notOk(postingContent(doc).invoiceNow, 'no InvoiceNow block');
+    t.notOk(doc.partyLegalRegistrationSnapshot, 'no snapshot');
+    doc.items![0].tax = 'SRCA-S';
+    t.equal(
+      await srcaSNoCustomerGst(doc),
+      null,
+      'a template named SRCA-S elsewhere is not refused'
+    );
+  } finally {
+    await other.close();
+  }
   t.end();
 });
