@@ -401,28 +401,42 @@ test('task ga4: Vat: the statement’s bar, its Tabs, both tables; a period with
   } finally {
     m.unmount();
   }
-  const empty = stubApi(() => ({
-    vatInvoices: {
-      ...answer,
-      rows: [],
-      byRate: [],
-      total: { invoices: 0, net: '0', vat: '0' },
-    },
-  }));
-  const e = await mountPage(path.join(pages, 'Vat.vue'), {
-    route: '/vat?from=2026-05-01&to=2026-05-31',
-    mocks: mocks(empty.api),
-  });
-  try {
-    await settle(10);
-    t.equal(
-      flat(e.one('report-empty')),
-      en('report.emptyPeriod', { from: '2026-05-01', to: '2026-05-31' }),
-      'Nothing posted from … to …'
-    );
-    t.notOk(e.one('vat-rates'), 'no table of zeros');
-  } finally {
-    e.unmount();
+  // Verifier A-v1 item 1: the list is one kind's invoices, so the empty
+  // state names the kind, never "nothing posted".
+  for (const [k, key] of [
+    ['sales', 'vat.emptySales'],
+    ['purchase', 'vat.emptyPurchase'],
+  ] as const) {
+    const empty = stubApi(() => ({
+      vatInvoices: {
+        ...answer,
+        kind: k,
+        rows: [],
+        byRate: [],
+        total: { invoices: 0, net: '0', vat: '0' },
+      },
+    }));
+    const e = await mountPage(path.join(pages, 'Vat.vue'), {
+      route: `/vat?kind=${k}&from=2026-05-01&to=2026-05-31`,
+      mocks: mocks(empty.api),
+    });
+    try {
+      await settle(10);
+      t.equal(
+        flat(e.one('report-empty')),
+        en(key, { from: '2026-05-01', to: '2026-05-31' }),
+        `${k}: no ${k} invoices from … to …`
+      );
+      t.notOk(
+        flat(e.root).includes(
+          en('report.emptyPeriod', { from: '2026-05-01', to: '2026-05-31' })
+        ),
+        `${k}: never "nothing posted"`
+      );
+      t.notOk(e.one('vat-rates'), `${k}: no table of zeros`);
+    } finally {
+      e.unmount();
+    }
   }
 });
 

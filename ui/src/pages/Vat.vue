@@ -35,6 +35,14 @@ const period = usePeriod();
 const kind = computed(() =>
   route.query.kind === 'purchase' ? 'purchase' : 'sales'
 );
+/**
+ * Task ga4 (verifier A-v1 item 1): the list is one kind's submitted
+ * invoices, so an empty one says no invoices of that kind, never "nothing
+ * posted" (a payment or the other kind may be).
+ */
+const emptyKey = computed(() =>
+  kind.value === 'sales' ? 'vat.emptySales' : 'vat.emptyPurchase'
+);
 
 const vat = useLoad(
   async () =>
@@ -96,7 +104,7 @@ watch([kind, period], () => void vat.load());
       <template #empty>
         <span data-test="report-empty"
           ><template
-            v-for="(w, k) in wordsWithValues('report.emptyPeriod', {
+            v-for="(w, k) in wordsWithValues(emptyKey, {
               from: day(period.from),
               to: day(period.to),
             })"

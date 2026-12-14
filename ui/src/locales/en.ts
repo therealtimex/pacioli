@@ -3594,6 +3594,8 @@ export default language({
     'vat.title': 'VAT invoice lists',
     'vat.kind.sales': 'Sales (bán ra)',
     'vat.kind.purchase': 'Purchases (mua vào)',
+    'vat.emptySales': 'No sales invoices from {from} to {to}',
+    'vat.emptyPurchase': 'No purchase invoices from {from} to {to}',
     'vat.accounts': 'VAT read from {accounts}',
     'vat.col.rate': 'Rate',
     'vat.col.invoices': 'Invoices',
