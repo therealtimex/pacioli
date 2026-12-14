@@ -2297,6 +2297,22 @@ export default language({
       '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     'gstF5.invoiceNow.status.ready.other':
       '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+    'gstF5.invoiceNow.status.readyExcept.one':
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+    'gstF5.invoiceNow.status.readyExcept.few':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+    'gstF5.invoiceNow.status.readyExcept.many':
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+    'gstF5.invoiceNow.status.readyExcept.other':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+    'gstF5.invoiceNow.status.readyExcept.reversed.one':
+      '{count} dokumentu skorygowanego w całości, który nie dostaje pliku InvoiceNow',
+    'gstF5.invoiceNow.status.readyExcept.reversed.few':
+      '{count} dokumentów skorygowanych w całości, które nie dostają pliku InvoiceNow',
+    'gstF5.invoiceNow.status.readyExcept.reversed.many':
+      '{count} dokumentów skorygowanych w całości, które nie dostają pliku InvoiceNow',
+    'gstF5.invoiceNow.status.readyExcept.reversed.other':
+      '{count} dokumentu skorygowanego w całości, który nie dostaje pliku InvoiceNow',
     'gstF5.invoiceNow.status.none':
       'Żadna zaksięgowana faktura sprzedaży ani zakupu z tego okresu nie wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
@@ -2360,6 +2376,34 @@ export default language({
       'Są już zaksięgowane, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
+    'gstF5.invoiceNowData.reversed.notYetCredited':
+      'Jeszcze nieskorygowane: {left} {currency} z {total} {currency} (dotąd {notes}).',
+    'gstF5.invoiceNowData.reversed.count.one':
+      '{count} dokument skorygowany w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.count.few':
+      '{count} dokumenty skorygowane w całości nie dostają pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.count.many':
+      '{count} dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.count.other':
+      '{count} dokumentu skorygowanego w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.creditNotes.one':
+      'faktura korygująca sprzedaży',
+    'gstF5.invoiceNowData.reversed.creditNotes.few':
+      'faktury korygujące sprzedaży',
+    'gstF5.invoiceNowData.reversed.creditNotes.many':
+      'faktury korygujące sprzedaży',
+    'gstF5.invoiceNowData.reversed.creditNotes.other':
+      'faktury korygujące sprzedaży',
+    'gstF5.invoiceNowData.reversed.debitNotes.one': 'faktura korygująca zakupu',
+    'gstF5.invoiceNowData.reversed.debitNotes.few': 'faktury korygujące zakupu',
+    'gstF5.invoiceNowData.reversed.debitNotes.many':
+      'faktury korygujące zakupu',
+    'gstF5.invoiceNowData.reversed.debitNotes.other':
+      'faktury korygujące zakupu',
+    'gstF5.invoiceNowData.reversed.leavingCredit':
+      'Faktura korygująca sprzedaży {name} do tej faktury też nie dostaje pliku InvoiceNow: {lacks}',
+    'gstF5.invoiceNowData.reversed.leavingDebit':
+      'Faktura korygująca zakupu {name} do tej faktury też nie dostaje pliku InvoiceNow: {lacks}',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
     'gstF5.invoiceNowData.customer.notes':
       'Zapytaj księgowego, jak skorygować te dokumenty korygujące.',
