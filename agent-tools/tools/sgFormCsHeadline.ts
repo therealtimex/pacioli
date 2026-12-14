@@ -27,6 +27,7 @@ import { companyToday } from 'models/companyTimeZone';
 import {
   FiscalYear,
   fiscalYearOf,
+  isTwelveMonths,
   previousFiscalYear,
   statedFiscalYear,
 } from 'models/fiscalYear';
@@ -130,6 +131,19 @@ const cents = (u: Units) => roundHalfAwayFromZero(u, 2);
 const exactOf = (u: Units) => formatUnits(cents(u), 2);
 /** Whole dollars, half away from zero (CIT-14). */
 const wholeOf = (u: Units) => formatUnits(roundHalfAwayFromZero(u, 0), 0);
+
+/**
+ * Whether a year is longer or shorter than 12 months, by its dates, not a
+ * rounded month count: 21 March 2025 to 31 March 2026 is over. Twelve
+ * months end the day before the start's date a year on, a 29 February
+ * start on 28 February (models/fiscalYear.ts isTwelveMonths).
+ */
+function lengthOf(fy: FiscalYear): 'over' | 'under' | 'twelve' {
+  if (isTwelveMonths(fy.start, fy.end)) return 'twelve';
+  const [y, m, d] = fy.start.split('-').map(Number);
+  const last = new Date(Date.UTC(y + 1, m - 1, d - 1)).toISOString();
+  return fy.end > last.slice(0, 10) ? 'over' : 'under';
+}
 
 function refuse(
   reason: string,
@@ -296,12 +310,14 @@ export async function sgFormCsHeadlineOf(
   const fy = await yearAsked(fyo, args, today);
   const period = `${inWords(fy.start)} to ${inWords(fy.end)}`;
 
-  if (fy.months > 12) {
+  const length = lengthOf(fy);
+  if (length === 'over') {
     throw refuse(
       'SG_FORM_CS_YEAR_OVER_12_MONTHS',
-      `The financial year ${period} is longer than 12 months. IRAS splits a first year like this over two years of assessment, and Pacioli doesn't split it: the accountant does. Nothing was read.`,
+      `The financial year ${period} is longer than 12 months. IRAS's notes have the company attribute a first year like this to two years of assessment, as "the basis period for each YA should not exceed 12 months"; Pacioli doesn't attribute it: the accountant does. Nothing was read.`,
       {
         field: 'fiscalYearEnd',
+        financialYear: { start: fy.start, end: fy.end },
         months: fy.months,
         default: { question: 'CIT-16', assumed: SG_CIT_DEFAULTS['CIT-16'] },
         source: SG_CIT_SOURCES.twelveMonths,
@@ -480,6 +496,18 @@ export async function sgFormCsHeadlineOf(
     'CIT-2',
     SG_CIT_SOURCES.partB
   );
+  const addedBack = tax.accounts.filter((a) => a.amount !== '0.00');
+  if (cents(tax.total) !== ZERO) {
+    warnings.push({
+      code: 'TAX_EXPENSES_ADDED_BACK',
+      message: `Item 1 adds back the accounts under Tax Expenses, on the view that they hold income tax and nothing else: ${addedBack
+        .map((a) => `${a.account} ${a.amount}`)
+        .join(
+          ', '
+        )}. Ask the owner to confirm it. Any other tax or cost booked there, such as property tax, stamp duty or GST that can't be claimed, would make item 1 too high.`,
+      accounts: addedBack,
+    });
+  }
 
   const plRows = PL_ITEMS.map((spec) => {
     const read = fromPl(spec.item, spec.names);
@@ -570,10 +598,10 @@ export async function sgFormCsHeadlineOf(
       ya,
     });
   }
-  if (fy.months < 12) {
+  if (length === 'under') {
     warnings.push({
       code: 'SHORT_YEAR',
-      message: `The financial year ${period} is ${fy.months} months, shorter than 12.`,
+      message: `The financial year ${period} is shorter than 12 months.`,
       months: fy.months,
     });
   }
@@ -642,7 +670,7 @@ export const getSgFormCsHeadlineTool: ReadTool = {
   name: 'get_sg_form_cs_headline',
   kind: 'read',
   description:
-    'Singapore, preview: the headline figures of Form C-S, the corporate income tax return for small companies, for one financial year, read-only from the books. It prepares figures only: it never files, submits or sends anything, and gives no tax figure (no chargeable income, tax, exemption, rebate or tax payable). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings (never assumed to end in December); left out, the latest financial year that has ended before the company’s today. Answer: `preview`; `source` (IRAS’s pages); `currency`; `financialYear` {start, end, months, ended, figuresTo}; `ya` {year (the year of assessment: the year after the financial year ends), dueDate (30 November), basis, dueDateSource}; `revenue` (item 24); `eligibility` {lite and cs, each {threshold, withinRevenue} tested on the exact revenue to the cent, "or below" ($200,000 and $5 million); formC {aboveCsThreshold}; summary: lite-or-cs-if, cs-if or form-c-unless-concession; words; source}; `ownerQuestions` [{id, question, why, source}]: ask the owner, never answer them from the books (incorporated in Singapore, only normally taxed income, no excluded claims, investment holding, dormant, and above $5 million whether it filed Form C-S the year before); `items`, items 1 and 24 to 32 in IRAS’s order, each {item, label, exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts [{account, amount}], leftOut? [{account, amount, why}], source, default}; `notFilled` (Part B items 2 to 20 and Part C items 33 to 48, with why); `defaults` [{question, assumed}], each assumed answer to the accountant’s question it is labelled with (CIT-n); `warnings` [{code, message, ...}]: YEAR_NOT_ENDED (a year in progress, figures to date), YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, BOOKS_NOT_SGD, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), INCOME_LEFT_OUT_OF_REVENUE. Refused (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END (details.nearestYearEnd), SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS (the accountant splits a first year over 12 months), SG_FORM_CS_YA_NOT_READ (years of assessment 2026 and 2027 only), SG_FORM_CS_NO_POSTED_ENTRIES (no posted entry in the year; this never means the company is dormant: ask the owner).',
+    'Singapore, preview: the headline figures of Form C-S, the corporate income tax return for small companies, for one financial year, read-only from the books. It prepares figures only: it never files, submits or sends anything, and gives no tax figure (no chargeable income, tax, exemption, rebate or tax payable). `fiscalYearEnd` ("YYYY-MM-DD"): the last day of one of the company’s financial years, as set in Settings (never assumed to end in December); left out, the latest financial year that has ended before the company’s today. Answer: `preview`; `source` (IRAS’s pages); `currency`; `financialYear` {start, end, months, ended, figuresTo}; `ya` {year (the year of assessment: the year after the financial year ends), dueDate (30 November), basis, dueDateSource}; `revenue` (item 24); `eligibility` {lite and cs, each {threshold, withinRevenue} tested on the exact revenue to the cent, "or below" ($200,000 and $5 million); formC {aboveCsThreshold}; summary: lite-or-cs-if, cs-if or form-c-unless-concession; words; source}; `ownerQuestions` [{id, question, why, source}]: ask the owner, never answer them from the books (incorporated in Singapore, only normally taxed income, no excluded claims, investment holding, dormant, and above $5 million whether it filed Form C-S the year before); `items`, items 1 and 24 to 32 in IRAS’s order, each {item, label, exact (to the cent), toEnter (whole dollars, half away from zero), how, accounts [{account, amount}], leftOut? [{account, amount, why}], source, default}; `notFilled` (Part B items 2 to 20, items 21 to 23 and Part C items 33 to 48, with why); `defaults` [{question, assumed}], each assumed answer to the accountant’s question it is labelled with (CIT-n); `warnings` [{code, message, ...}]: YEAR_NOT_ENDED (a year in progress, figures to date), YA_NOTES_NOT_PUBLISHED, SHORT_YEAR, DUE_DATE_PASSED, BOOKS_NOT_SGD, ACCOUNT_NOT_IN_CHART (a default account renamed or removed: it counts 0, named), INCOME_LEFT_OUT_OF_REVENUE, TAX_EXPENSES_ADDED_BACK (item 1 adds back the Tax Expenses accounts, named: the owner confirms they hold only income tax). Refused (BUSINESS_RULE_VIOLATION, details.reason, details.preview): SG_FORM_CS_NOT_SINGAPORE, SG_FORM_CS_NOT_A_YEAR_END (details.nearestYearEnd), SG_FORM_CS_NO_ENDED_YEAR, SG_FORM_CS_YEAR_OVER_12_MONTHS (a first year over 12 months, by its dates: the accountant attributes it to two years of assessment), SG_FORM_CS_YA_NOT_READ (years of assessment 2026 and 2027 only), SG_FORM_CS_NO_POSTED_ENTRIES (no posted entry in the year; this never means the company is dormant: ask the owner).',
   input: sgFormCsHeadlineInput,
   run: (ctx, args: SgFormCsHeadlineArgs) => sgFormCsHeadlineOf(ctx, args),
 };

@@ -9,10 +9,10 @@
  * submits or sends anything, and no tax figure (rate, chargeable income,
  * exemption, rebate, tax payable) is computed in slice 1.
  *
- * Quotes: only those read in IRAS's PDFs (the plan's Q1 to Q12, from the
- * extracted text of C3 and C4, read 14 Dec 2026). Q13 and Q14 (the
- * overview page C1, read through a fetched summary only) wait for a hand
- * re-read; see the comments where each would go. Lite's own field list
+ * Quotes: those read in IRAS's PDFs (the plan's Q1 to Q12, from the
+ * extracted text of C3 and C4, read 14 Dec 2026), and two from IRAS's web
+ * pages that the verifier re-read by hand: Q13 (the overview page C1) and
+ * IRAS's definition of a dormant company. Lite's own field list
  * (C5 pp. 25-40, screenshots) is not read, so nothing here claims it.
  *
  * Every string an answer returns is in the owner's words: no internal
@@ -24,13 +24,23 @@
 /** A source: the IRAS page and, where read in its PDF, its exact words. */
 export interface SgCitSource {
   page: string;
+  url?: string;
   quotes?: string[];
+  /** A second page the same answer rests on. */
+  also?: SgCitSource[];
 }
 
 /** C3: Explanatory Notes to YA 2026 Form C-S (PDF). */
 const NOTES = 'IRAS, Explanatory Notes to Form C-S for YA 2026';
 /** C4: FAQs on Filing of Form C-S/ Form C-S (Lite) (PDF). */
 const FAQS = 'IRAS, FAQs on Filing of Form C-S/ Form C-S (Lite)';
+
+/** C1: Overview of Form C-S/ Form C-S (Lite)/ Form C (web page). */
+const OVERVIEW = 'IRAS, Overview of Form C-S/ Form C-S (Lite)/ Form C';
+const OVERVIEW_URL =
+  'https://www.iras.gov.sg/taxes/corporate-income-tax/form-c-s-form-c-s-(lite)-form-c-filing/overview-of-form-c-s-form-c-s-(lite)-form-c';
+const DORMANT_URL =
+  'https://www.iras.gov.sg/taxes/corporate-income-tax/dormant-companies-or-companies-closing-down/dormant-companies';
 
 /** The pages the answer rests on, with their edition or date. */
 export const SG_CIT_SOURCE = {
@@ -55,13 +65,17 @@ export const SG_CIT_SOURCE = {
     usedFor:
       "Form C-S (Lite)'s own fields are not read from it yet, so this answer lists Form C-S's items only.",
   },
+  overview: {
+    title: 'Overview of Form C-S/ Form C-S (Lite)/ Form C (IRAS web page)',
+    url: OVERVIEW_URL,
+    usedFor: 'The forms a dormant company can file.',
+  },
+  dormant: {
+    title: 'Dormant Companies (IRAS web page)',
+    url: DORMANT_URL,
+    usedFor: 'What a dormant company is.',
+  },
 };
-
-// Q14 would go here, as a docs-only line beside SG_CIT_SOURCE: the
-// overview page's (C1, and C7) words that the financial statements and tax
-// computation "are not filed with the form" for Form C-S and Form C-S
-// (Lite) but are kept for IRAS's request. Left out until a hand re-read
-// confirms them (the lead's decision on Q13/Q14).
 
 /** The exact words read in IRAS's PDFs (the plan's Q1 to Q12). */
 export const SG_CIT_QUOTES = {
@@ -103,6 +117,12 @@ export const SG_CIT_QUOTES = {
   /** Q11, C3 Part C. */
   asInFinancialStatements:
     'Enter the amounts as shown in the Audited/ Unaudited Financial Statements for the financial period',
+  /** Q13, C1, "Dormant Companies with Related Party Transactions". */
+  dormantForms:
+    'Therefore, dormant companies can file Form C-S or Form for Dormant Company instead.',
+  /** IRAS, Dormant Companies. */
+  dormantDefinition:
+    'A dormant company is one that does not carry on business and has no income for the whole of the basis period.',
   /** Q12, C4 FAQ 4. */
   concession:
     'This is an administrative concession given so that companies need not switch from one Form to the other in the event of temporary fluctuations in their annual revenue.',
@@ -239,14 +259,19 @@ export const SG_OWNER_QUESTIONS: Record<string, SgOwnerQuestion> = {
   dormant: {
     id: 'dormant',
     question:
-      'Was the company dormant, carrying on no business, for this financial year?',
-    why: 'Only the owner can say: a quiet year in the books isn’t proof either way. A dormant company may file differently, as IRAS has a form for dormant companies, so the accountant confirms which form applies.',
-    // Q13 would go here, as this source's quote: the overview page's (C1)
-    // words that dormant companies "can file Form C-S or the Form for
-    // Dormant Company". Left out until a hand re-read confirms them (the
-    // lead's decision on Q13/Q14); the question cites no wording till then.
+      'Was the company dormant for this financial year: did it carry on no business and have no income for the whole year?',
+    why: 'Only the owner can say: a quiet year in the books isn’t proof either way. IRAS lets a dormant company file Form C-S or its Form for Dormant Company, so the accountant confirms which applies.',
     source: {
-      page: 'Not quoted: IRAS’s wording on dormant companies is still to be checked.',
+      page: `${OVERVIEW}, Dormant Companies with Related Party Transactions`,
+      url: OVERVIEW_URL,
+      quotes: [SG_CIT_QUOTES.dormantForms],
+      also: [
+        {
+          page: 'IRAS, Dormant Companies',
+          url: DORMANT_URL,
+          quotes: [SG_CIT_QUOTES.dormantDefinition],
+        },
+      ],
     },
   },
   concession: {
@@ -283,7 +308,7 @@ export const SG_CIT_DEFAULTS: Record<string, string> = {
   'CIT-15':
     'The figures are in the books’ currency, not converted to Singapore dollars.',
   'CIT-16':
-    'A first financial year longer than 12 months isn’t split over two years of assessment here: the accountant splits it.',
+    'A first financial year longer than 12 months isn’t attributed to two years of assessment here: the accountant attributes it.',
   'CIT-17':
     'Gross profit (item 25) is revenue less the accounts under Expenses-Direct (Cost of Goods Sold, Cost of Sales, Expenses Included in Valuation and Stock Adjustment).',
 };
@@ -294,6 +319,11 @@ export const SG_FORM_CS_NOT_FILLED = [
     items: Array.from({ length: 19 }, (_, i) => i + 2),
     about: 'The tax adjustments in Part B (items 2 to 20).',
     why: 'They need the accountant’s tax computation and amounts IRAS holds, such as those brought forward from earlier years. This answer gives the figures from the financial statements only.',
+  },
+  {
+    items: [21, 22, 23],
+    about: 'Items 21 to 23.',
+    why: 'IRAS’s notes for YA 2026 don’t describe them, so Pacioli doesn’t know what they ask; the accountant fills them from the form.',
   },
   {
     items: Array.from({ length: 16 }, (_, i) => i + 33),
