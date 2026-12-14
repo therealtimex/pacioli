@@ -21,6 +21,7 @@ Pacioli is an accounting app that runs on this computer as a RealTimeX Local App
 4. **Every write names you and says why.** Each write tool needs `idempotencyKey` (unique per intended write; reuse it only to retry the same write), `agentId` (who you are) and `reason` (plain language; the Human reads it next to the document).
 5. **Money is a decimal string** (`"1250.00"`), never a number. **Dates are `YYYY-MM-DD`**; there is no "today" default.
 6. **Nothing is guessed for you.** Invoice lines need an explicit `rate` and `tax` (a template name or `null`). Payments need an explicit amount, account and method. Unknown fields are refused.
+7. **Personal tax returns aren't Pacioli's.** Pacioli keeps the books of a business, including one a person or household owns, and prepares the business's figures for their tax return. If you're asked to prepare a personal return, say that Pacioli doesn't, give the business's figures, and point the Human to their preparer. Pacioli never files anything.
 
 ## Finding the app
 
