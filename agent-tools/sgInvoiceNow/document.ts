@@ -323,7 +323,7 @@ const outOfScopeText = (name: string, reasons: InvoiceNowOutReason[]) =>
     .map((r) => r.text)
     .join(
       ' '
-    )} Whether IRAS wants a document with only out-of-scope (OS) lines is the accountant’s question A5: provisional.`;
+    )} Whether IRAS wants a document with only out-of-scope (OS) lines is a question for an accountant that is still open: provisional.`;
 
 /**
  * #120 (the lead's L16, narrowed 12-13 once gstn signs the number): a
@@ -447,24 +447,24 @@ function refusalsOf(
   if (side === 'purchase')
     out.push({
       code: 'INVOICENOW_PURCHASE',
-      text: `${name} is a purchase. Pacioli prepares InvoiceNow files for sales invoices and credit notes only; purchase files come in InvoiceNow slice 3d.`,
+      text: `${name} is a purchase. Pacioli prepares InvoiceNow files for sales invoices and credit notes only.`,
     });
   if (check.currency !== 'SGD')
     out.push({
       code: 'INVOICENOW_FOREIGN_CURRENCY',
       text: `${name} is in ${
         check.currency ?? 'no currency'
-      }. Pacioli prepares InvoiceNow files only for SGD documents for now: a file in another currency, with the SGD totals IRAS asks of it, comes in InvoiceNow slice 3c.`,
+      }. Pacioli prepares InvoiceNow files only for SGD documents: it doesn’t make a file in another currency, the one with the SGD totals IRAS asks of it.`,
     });
   if (check.customerException === 'till')
     out.push({
       code: 'INVOICENOW_TILL_SALE',
-      text: `${name} is a till sale. IRAS lets point-of-sale sales go as daily totals, which come in InvoiceNow slice 4, so Pacioli doesn’t make a file for it on its own: it could later be counted twice beside a daily total.`,
+      text: `${name} is a till sale. IRAS lets point-of-sale sales go as daily totals, so Pacioli doesn’t make a file for it on its own: it could later be counted twice beside a daily total. Pacioli doesn’t make daily-total files either.`,
     });
   if (redeemsPoints || parts.loyalty)
     out.push({
       code: 'INVOICENOW_LOYALTY',
-      text: `${name} redeems loyalty points. Whether IRAS wants GST on the price after the points is the accountant’s question A6, so Pacioli doesn’t make a file for it until it is answered.`,
+      text: `${name} redeems loyalty points. Whether IRAS wants GST on the price after the points is a question for an accountant that is still open, so Pacioli doesn’t make a file for it.`,
     });
   if (parts.discount)
     out.push({

@@ -1418,8 +1418,8 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
   );
   t.match(
     (await strict(n.osOnly)).file.refusals[0].text,
-    /OS: out-of-scope supplies .* question A5: provisional/,
-    'OS-only: slice 1’s reason, provisional on A5'
+    /OS: out-of-scope supplies .* is a question for an accountant that is still open: provisional\.$/,
+    'OS-only: slice 1’s reason, provisional on an open question for an accountant'
   );
   t.match(
     (await strict(n.oldWay)).file.refusals[0].text,
