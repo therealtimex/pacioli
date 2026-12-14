@@ -2081,6 +2081,8 @@ export default language({
       'Thêm {count} hóa đơn có dòng chưa có mã GST.',
     'gstF5.invoiceNow.status.seeMissing': 'Xem còn thiếu gì',
     'gstF5.invoiceNow.status.seeDocuments.other': 'Xem',
+    'gstF5.invoiceNow.status.readFrom':
+      'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',

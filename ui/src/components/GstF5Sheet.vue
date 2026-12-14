@@ -333,8 +333,24 @@ const inLine = computed(() => {
         link: props.ret.uncodedLines.length ? t('gstF5.state.seeLines') : '',
         to: 'uncoded' as const,
       };
-    case 'ready':
-      return { text: tn(`${S}.ready`, s.total), link: '', to: null };
+    case 'ready': {
+      // Issue 120 L27: a ready period has no section, so the view's
+      // `readFrom` (a period starting before 1 November 2025, read from
+      // that day) is said here, one more sentence; its date as the page
+      // writes dates (translate). None without it.
+      const from = (
+        props.invoiceNow as (GstF5InvoiceNow & { readFrom?: string }) | null
+      )?.readFrom;
+      const text = tn(`${S}.ready`, s.total);
+      return {
+        text:
+          typeof from === 'string' && from
+            ? `${text} ${t(`${S}.readFrom`, { date: from })}`
+            : text,
+        link: '',
+        to: null,
+      };
+    }
     default:
       return { text: t(`${S}.none`), link: '', to: null };
   }

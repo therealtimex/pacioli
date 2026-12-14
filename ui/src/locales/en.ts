@@ -2614,6 +2614,8 @@ export default language({
     'gstF5.invoiceNow.status.seeMissing': 'See what’s missing',
     'gstF5.invoiceNow.status.seeDocuments.one': 'See it',
     'gstF5.invoiceNow.status.seeDocuments.other': 'See them',
+    'gstF5.invoiceNow.status.readFrom':
+      'Read from {date}: documents dated before it are outside InvoiceNow.',
     'gstF5.invoiceNowData.title': 'InvoiceNow data',
     'gstF5.invoiceNowData.lead':
       'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',

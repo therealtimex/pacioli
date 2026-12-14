@@ -2277,6 +2277,8 @@ export default language({
     'gstF5.invoiceNow.status.seeDocuments.few': 'Zobacz',
     'gstF5.invoiceNow.status.seeDocuments.many': 'Zobacz',
     'gstF5.invoiceNow.status.seeDocuments.other': 'Zobacz',
+    'gstF5.invoiceNow.status.readFrom':
+      'Dane odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dane do InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
