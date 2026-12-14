@@ -1997,6 +1997,10 @@ export default language({
       'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
     'gstF5.invoiceNowData.details.notSignedViewer':
       'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
+    'gstF5.invoiceNowData.details.notSignedConfirm':
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này: bạn xác nhận số này trên cùng trang với UEN.',
+    'gstF5.invoiceNowData.details.notSignedConfirmViewer':
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này: chủ sở hữu xác nhận số này trên cùng trang với UEN.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':

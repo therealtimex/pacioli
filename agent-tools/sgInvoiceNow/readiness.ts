@@ -98,8 +98,11 @@
  *   with the company's UEN (SGUXN and SGGST IDs are accepted too).
  * - CUSTOMER_GST_NUMBER_NOT_SIGNED: a posted customer-accounting sale or
  *   credit note (a line on SRCA-S) without the customer's GST registration
- *   number signed at posting, which IRAS needs (IBT-048) [S15 11.21]. The
- *   caller passes the number as signed (`signedGstRegistrationNumber`);
+ *   number stored with it, which IRAS needs (IBT-048) [S15 11.21]. The
+ *   caller passes the number as stored (`signedGstRegistrationNumber`:
+ *   signed at posting, or confirmed by the owner with an older document's
+ *   UEN, both in its snapshot); the owner confirms it where the document
+ *   also lacks its UEN's confirmation, else nothing reaches it;
  *   the file's loader refuses it itself (INVOICENOW_CUSTOMER_ACCOUNTING),
  *   so its strict check passes none. A draft instead lacks the customer's
  *   number now (CUSTOMER_NO_GST_NUMBER): posting signs it, and refuses an
@@ -303,8 +306,8 @@ export interface InvoiceNowParty {
   legalIdentity: LegalIdentity | null;
   /**
    * L20, a posted sale only: the customer's GST registration number as
-   * signed at posting (the legal snapshot's, parseSnapshotGstNumber), null
-   * when none was signed. Absent when the caller didn't read it (the file's
+   * stored, signed at posting or confirmed by the owner (the legal
+   * snapshot's, parseSnapshotGstNumber), null when none is stored. Absent when the caller didn't read it (the file's
    * strict check: its loader refuses an unsigned SRCA-S document itself).
    */
   signedGstRegistrationNumber?: string | null;
@@ -639,8 +642,16 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
       )
     );
   // L20: a customer-accounting sale or credit note needs the customer's
-  // GST registration number in its data (IBT-048) [S15 11.21].
-  if (sales) out.push(...customerGstLacks(doc));
+  // GST registration number in its data (IBT-048) [S15 11.21]. The owner
+  // confirms it with the UEN exactly where the owner's page lists the
+  // document: where this check flags PARTY_LEGAL_ID_NOT_CONFIRMED.
+  if (sales)
+    out.push(
+      ...customerGstLacks(
+        doc,
+        out.some((l) => l.code === 'PARTY_LEGAL_ID_NOT_CONFIRMED')
+      )
+    );
 
   // IRAS asks a foreign-currency invoice for its SGD totals [11.16].
   const rate = doc.exchangeRate;
@@ -818,14 +829,21 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
  * L20: the customer's GST registration number on a customer-accounting
  * sale or credit note (a line on SRCA-S), which IRAS needs in its data
  * (IBT-048) [S15 11.21]:
- * - posted: the number as signed at posting, read by the caller (absent:
- *   not read); none signed is fixed by posting, and the file stays refused
- *   (nothing confirms a number afterwards);
+ * - posted: the number as stored with the document, read by the caller
+ *   (absent: not read): signed at posting, or confirmed by the owner with
+ *   an older document's UEN, both in its snapshot (the file's own read).
+ *   With none, a change to the customer won't reach it. `confirmable`: the
+ *   document has no stored identity (PARTY_LEGAL_ID_NOT_CONFIRMED), so the
+ *   owner's page lists it and confirms the number with the UEN; otherwise
+ *   nothing reaches it and the file stays refused;
  * - a draft: the customer's number as it is now, which posting signs (and
  *   without which it refuses an SRCA-S invoice; a credit note posts, and
  *   would then lack it for good).
  */
-function customerGstLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
+function customerGstLacks(
+  doc: InvoiceNowDocument,
+  confirmable: boolean
+): InvoiceNowLack[] {
   if (!doc.lines.some((l) => l.code === SRCA_S_CODE)) return [];
   const what = doc.isReturn
     ? 'a customer-accounting credit note (a line on SRCA-S)'
@@ -856,7 +874,11 @@ function customerGstLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
     lack(
       'CUSTOMER_GST_NUMBER_NOT_SIGNED',
       'party',
-      `The document is ${what}, and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
+      confirmable
+        ? `The document is ${what}, posted before Pacioli kept the customer’s UEN and GST registration number with each invoice, so the number isn’t kept with it. IRAS needs it in the document’s data (IBT-048) [S15 11.21], and a change to the customer now won’t reach this document. The owner confirms the number from the original invoice in the same confirmation as the customer’s UEN, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+            party.name ?? ''
+          )}, the owner’s sign-in only); an agent can’t. Until then Pacioli makes no InvoiceNow file for it.`
+        : `The document is ${what}, and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       { fixed: true }
     ),
   ];

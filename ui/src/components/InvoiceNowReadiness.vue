@@ -47,8 +47,9 @@
  *   it again; a line posted at another GST rate in "Need a correction",
  *   the group's line then saying so (alone, or beside data missing); an
  *   SRCA-S document posted without its customer's GST number in "Need
- *   details added", its row with its own muted line and no link (no file
- *   is made for it, and nothing confirms the number afterwards), the
+ *   details added", its row with its own muted line and no link of its
+ *   own (the owner confirms the number with the UEN, on the same page,
+ *   where the document waits on both; otherwise nothing reaches it), the
  *   group's line saying the agent can't add it when it can add nothing;
  * - the owner's confirm page (`invoicenow-confirm`, its party's id): for
  *   the owner only, a link on each "Confirm older UENs" row, and on the
@@ -213,19 +214,20 @@ const confirmLabel = (party: string | null) =>
   t('gstF5.invoiceNowData.confirm.linkLabel', { party: party ?? '' });
 
 /**
- * Issue 120 L20: a row posted without its customer's GST number signed
- * gets its own muted line, as the owner's line, but no link yet: not in a
- * group to correct (the new invoice signs it).
+ * Issue 120 L20: a row posted without its customer's GST number gets its
+ * own muted line, with no link of its own: not in a group to correct (the
+ * new invoice signs it). Where the document also waits on its UEN's
+ * confirmation, the owner confirms the number on the same page (the UEN's
+ * link); otherwise nothing reaches it, and no file is made for it.
  */
 const notSignedLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
   notSigned(d) && (g === 'customer' || g === 'details');
-const notSignedWords = computed(() =>
+const notSignedWords = (confirmable: boolean) =>
   t(
     `gstF5.invoiceNowData.details.${
-      owner.value ? 'notSigned' : 'notSignedViewer'
-    }`
-  )
-);
+      confirmable ? 'notSignedConfirm' : 'notSigned'
+    }${owner.value ? '' : 'Viewer'}`
+  );
 
 /**
  * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer", one row per
@@ -250,8 +252,10 @@ interface PartyRow {
   notes: number;
   /** In1c: a sale whose UEN only the owner confirms, for the owner's line. */
   confirm: boolean;
-  /** L20: a sale posted without its customer's GST number signed. */
+  /** L20: a sale posted without its customer's GST number, nothing reaching it. */
   notSigned: boolean;
+  /** L20: one whose number the owner confirms with its UEN. */
+  notSignedConfirm: boolean;
 }
 function partyRowsOf(g: PartyGroup): PartyRow[] {
   const rows = new Map<string, PartyRow>();
@@ -266,6 +270,7 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
       notes: 0,
       confirm: false,
       notSigned: false,
+      notSignedConfirm: false,
     };
     row.docs.push(d);
     for (const l of d.lacks) {
@@ -274,7 +279,9 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
     }
     if (noteLine(g, d)) row.notes++;
     if (confirmLine(g, d)) row.confirm = true;
-    if (notSignedLine(g, d)) row.notSigned = true;
+    if (notSignedLine(g, d))
+      if (ownerConfirms(d)) row.notSignedConfirm = true;
+      else row.notSigned = true;
     rows.set(key, row);
   }
   // In1c: "Confirm older UENs" says its one lack for the row's documents,
@@ -527,11 +534,18 @@ const notChecked = computed(() => {
                 >
               </p>
               <p
+                v-if="r.notSignedConfirm"
+                class="text-text-muted"
+                data-test="invoice-now-not-signed"
+              >
+                {{ notSignedWords(true) }}
+              </p>
+              <p
                 v-if="r.notSigned"
                 class="text-text-muted"
                 data-test="invoice-now-not-signed"
               >
-                {{ notSignedWords }}
+                {{ notSignedWords(false) }}
               </p>
               <p
                 v-if="r.notes"
@@ -602,7 +616,7 @@ const notChecked = computed(() => {
               class="text-text-muted"
               data-test="invoice-now-not-signed"
             >
-              {{ notSignedWords }}
+              {{ notSignedWords(ownerConfirms(d)) }}
             </p>
             <p
               v-if="noteLine(g, d)"

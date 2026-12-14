@@ -605,8 +605,8 @@ export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
  * `correction`, its words saying to report it. Issue 120 L20 (the lead,
  * 12-14): LINE_RATE_MISMATCH is in `correction`; a customer GST number not
  * signed at posting (CUSTOMER_GST_NUMBER_NOT_SIGNED) is a detail
- * (`details`, its row's own line: nothing reaches it now, and no file is
- * made for it); a draft's
+ * (`details`, its row's own line: the owner confirms it with an older
+ * document's UEN, else nothing reaches it); a draft's
  * CUSTOMER_NO_GST_NUMBER, cleared by the party's number, too.
  */
 export type GstF5InvoiceNowGroup =
@@ -637,8 +637,9 @@ export const INVOICENOW_OWNER_CONFIRMS = 'PARTY_LEGAL_ID_NOT_CONFIRMED';
 
 /**
  * Issue 120 L20: an SRCA-S document posted without its customer's GST
- * registration number signed. Nothing reaches it now, so no InvoiceNow
- * file is made for it; nothing confirms the number afterwards (no link).
+ * registration number. A change to the customer won't reach it: the
+ * owner confirms it with an older document's UEN (no link of its own),
+ * else no InvoiceNow file is made for it.
  */
 export const INVOICENOW_NOT_SIGNED = 'CUSTOMER_GST_NUMBER_NOT_SIGNED';
 
@@ -651,8 +652,8 @@ const agentAdds = (l: GstF5InvoiceNowLack) =>
 
 /**
  * A lack not put to a correction: data outside the document clears it, or
- * the owner's confirmation does; and a number not signed, which nothing
- * clears now (its row says no file is made for it).
+ * the owner's confirmation does; and a number not signed (the owner
+ * confirms it with an older document's UEN, else nothing clears it).
  */
 export const clearedOutside = (l: GstF5InvoiceNowLack) =>
   agentAdds(l) ||
@@ -764,7 +765,8 @@ export function correctionRates(
 /**
  * Issue 120 L20: a document posted without its customer's GST number
  * signed: its row gets its own muted line ("Check the customer", "Need
- * details added"), with no link: nothing confirms the number afterwards.
+ * details added"), with no link of its own: where the document waits on
+ * its UEN too, the owner confirms both on that link's page.
  */
 export const notSigned = (d: GstF5InvoiceNowDocument) =>
   d.lacks.some((l) => l.code === INVOICENOW_NOT_SIGNED);

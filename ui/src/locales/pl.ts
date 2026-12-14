@@ -2173,6 +2173,10 @@ export default language({
       'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
     'gstF5.invoiceNowData.details.notSignedViewer':
       'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
+    'gstF5.invoiceNowData.details.notSignedConfirm':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu: potwierdzasz ten numer na tej samej stronie co UEN.',
+    'gstF5.invoiceNowData.details.notSignedConfirmViewer':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu: właściciel potwierdza ten numer na tej samej stronie co UEN.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':
