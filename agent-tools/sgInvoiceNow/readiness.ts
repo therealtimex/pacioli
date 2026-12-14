@@ -1038,7 +1038,7 @@ export const INVOICENOW_NOT_YET: readonly {
 }[] = [
   {
     code: 'SUPPLIER_PEPPOL_ID',
-    text: 'A supplier’s Peppol ID, which IRAS’s data for a purchase received through Peppol (its Type 1B) carries as the seller’s electronic address (IBT-034) [TX2 1.4.3 2.10; IRAS’s example D_invoice_purchase.xml]. Pacioli records that a purchase came through Peppol, but not the supplier’s Peppol ID, so it can’t check it. A purchase received outside the network carries the supplier’s UEN there instead, which Pacioli checks. InvoiceNow slice 3d (purchases) needs it.',
+    text: 'A supplier’s Peppol ID, which IRAS’s data for a purchase received through Peppol (its Type 1B) carries as the seller’s electronic address (IBT-034) [TX2 1.4.3 2.10; IRAS’s example D_invoice_purchase.xml]. Pacioli records that a purchase came through Peppol, but not the supplier’s Peppol ID, so it can’t check it. A purchase received outside the network carries the supplier’s UEN there instead, which Pacioli checks.',
     slice: '3d',
   },
 ];

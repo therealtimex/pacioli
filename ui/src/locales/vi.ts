@@ -2094,7 +2094,7 @@ export default language({
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} hóa đơn bán hoặc mua có dòng chưa có mã GST, nên chưa biết có thuộc phạm vi InvoiceNow hay không.',
     'gstF5.invoiceNow.status.ready.other':
-      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
     'gstF5.invoiceNow.status.none':
       'Không có hóa đơn bán hay mua đã ghi sổ nào trong kỳ này thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.other':
@@ -2105,7 +2105,7 @@ export default language({
       'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
-      'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
+      'Phần này chỉ kiểm tra dữ liệu. Agent có thể tạo tệp InvoiceNow cho một số chứng từ bán hàng; Pacioli không gửi gì.',
     'gstF5.invoiceNowData.readFrom':
       'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Công ty của bạn',
