@@ -12,6 +12,7 @@ import {
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NOT_READY,
+  IN_NOTES_MARKED,
   IN_OLDER_CONFIRM,
   IN_OLDER_MANY,
   IN_OLDER_MANY_CUSTOMERS,
@@ -43,7 +44,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'InvoiceNowReadiness.vue',
   about:
-    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. L20: a Peppol ID not in IMDA’s form, a line posted at another GST rate, a customer GST number not kept at posting; for the owner, links to the party’s confirm page. L24: a quarter starting before 1 November 2025 says it was read from that day. Not printed.',
+    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. L20: a Peppol ID not in IMDA’s form, a line posted at another GST rate, a customer GST number not kept at posting; for the owner, links to the party’s confirm page. L24: a quarter starting before 1 November 2025 says it was read from that day. L25: a credit note’s rate line says the fact only (its note line asks the accountant), a note listed by document is marked, a correction group with a row that lacks nothing opens “Already posted”. Not printed.',
   states: [
     {
       id: 'default',
@@ -193,6 +194,27 @@ export default defineEntry({
       label:
         'Issue 120 L24: October to December 2025, read from 1 November 2025: the line under the lead says so (documents dated before it are outside InvoiceNow)',
       render: section(IN_READ_FROM),
+    },
+    {
+      id: 'notes-marked',
+      kind: 'other',
+      label:
+        'Issue 120 L25: an invoice at another GST rate (the accountant’s words), a credit note at another rate (the fact only, its note line asking), an invoice with a negative line (“Already posted”); a credit note and a debit note in Need details added, each marked',
+      render: section(IN_NOTES_MARKED),
+    },
+    {
+      id: 'notes-marked-vi',
+      kind: 'other',
+      label: 'Vietnamese: the same',
+      render: section(IN_NOTES_MARKED, { ...SIGNED_IN.owner, lang: 'vi' }),
+      alone: true,
+    },
+    {
+      id: 'notes-marked-pl',
+      kind: 'other',
+      label: 'Polish: the same, the notes’ longer marks',
+      render: section(IN_NOTES_MARKED, { ...SIGNED_IN.owner, lang: 'pl' }),
+      alone: true,
     },
     {
       id: 'viewer',

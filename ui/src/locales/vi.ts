@@ -2110,6 +2110,10 @@ export default language({
       'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Đã ghi sổ, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Đã ghi sổ, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
@@ -2286,6 +2290,8 @@ export default language({
       'Dòng {lines} dùng đơn vị tính chưa có mã đơn vị UN/ECE.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã. Kế toán sẽ cho biết nên dùng mẫu thuế GST nào khi điều chỉnh.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã.',
     'gstF5.invoiceNowData.lack.unknown':
       'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.

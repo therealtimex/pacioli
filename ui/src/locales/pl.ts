@@ -2313,6 +2313,10 @@ export default language({
       'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Są już zaksięgowane, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Są już zaksięgowane, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
@@ -2552,6 +2556,14 @@ export default language({
       'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.one':
+      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.few':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.many':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.

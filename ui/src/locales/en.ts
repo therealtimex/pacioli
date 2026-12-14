@@ -2608,6 +2608,10 @@ export default language({
       'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Already posted, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Already posted, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
     'gstF5.invoiceNowData.correction.note':
       'Ask your accountant how to correct this note.',
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
@@ -2800,6 +2804,10 @@ export default language({
       'Line {lines} was posted with GST at a rate other than its code’s. The accountant says which GST template the correction should use.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Lines {lines} were posted with GST at rates other than their codes’. The accountant says which GST template the correction should use.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.one':
+      'Line {lines} was posted with GST at a rate other than its code’s.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Lines {lines} were posted with GST at rates other than their codes’.',
     'gstF5.invoiceNowData.lack.unknown':
       'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',

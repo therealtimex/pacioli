@@ -25,7 +25,7 @@ import test from 'tape';
 import * as build from '../src/lib/build';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
-import { LANGUAGES } from '../src/locales';
+import { LANGUAGES, pack } from '../src/locales';
 import type {
   GstF5InvoiceNow,
   GstF5InvoiceNowDocument,
@@ -44,6 +44,7 @@ import {
   IN_MANY,
   IN_NONE,
   IN_NOT_READY,
+  IN_NOTES_MARKED,
   IN_OLDER_CONFIRM,
   IN_OLDER_MANY,
   IN_OLDER_MANY_CUSTOMERS,
@@ -3902,6 +3903,361 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
     }),
     [['date'], ['date'], ['date']],
     'gstF5.invoiceNowData.readFrom in en, vi and pl, with {date}'
+  );
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L25 (Product/UX S4-1, the verifier’s S4-D1): a credit note’s rate line says the fact only, its note line asks the accountant once; an invoice’s rate line keeps the accountant’s words; a row with more lacks the same; en, vi and pl', async (t) => {
+  const L = 'gstF5.invoiceNowData.lack';
+  const CR = 'gstF5.invoiceNowData.correction';
+  const ACCOUNTANT: Record<typeof LANGS3[number], RegExp> = {
+    en: /accountant/gi,
+    vi: /kế toán/gi,
+    // Not “zaksięgowano” (posted): the accountant, księgowy, alone.
+    pl: /\bksięgow/gi,
+  };
+  const asks = (lang: typeof LANGS3[number], s: string) =>
+    (s.match(ACCOUNTANT[lang]) ?? []).length;
+  // The keys: the fact is the full line's first sentence, in every
+  // plural form, and names no accountant.
+  t.deepEqual(
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      const forms = new Intl.PluralRules(lang).resolvedOptions()
+        .pluralCategories as string[];
+      return forms.map((f) => {
+        const fact = w[`${L}.lineRateMismatchFact.${f}`];
+        const full = w[`${L}.lineRateMismatch.${f}`];
+        return [
+          typeof fact === 'string' && full.startsWith(`${fact} `),
+          asks(lang, full),
+          asks(lang, fact ?? ''),
+        ];
+      });
+    }),
+    LANGS3.map((lang) =>
+      (
+        new Intl.PluralRules(lang).resolvedOptions()
+          .pluralCategories as string[]
+      ).map(() => [true, 1, 0])
+    ),
+    'lineRateMismatchFact: the full line’s first sentence word for word, without the accountant, in every plural form, en, vi and pl'
+  );
+
+  const sale = (
+    name: string,
+    date: string,
+    lacks: GstF5InvoiceNowLack[],
+    isReturn = false
+  ) =>
+    inDoc('SalesInvoice', name, date, 'Sample Customer', lacks, { isReturn });
+  const rate = () => inLack('LINE_RATE_MISMATCH', { lines: [2], fixed: true });
+  const noItem = () => inLack('LINE_NO_ITEM_NAME', { lines: [3] });
+  const documents = [
+    sale('SINV-R1', '2026-03-01', [rate()]),
+    sale('SINV-R2', '2026-03-02', [rate()], true),
+    sale('SINV-R3', '2026-03-03', [rate(), noItem()], true),
+  ];
+  const inv: GstF5InvoiceNow = {
+    ...IN_ALIGNED,
+    companyLacks: [],
+    documents,
+    documentsListed: 3,
+    documentsToList: 3,
+  };
+  const seen: Any[] = [];
+  const want: Any[] = [];
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    const one = new Intl.PluralRules(lang).select(1);
+    const line = (key: string, n: string) =>
+      fill(w[`${key}.${one}`], { lines: n });
+    forgetKept();
+    const p = await sheet(inv, { lang });
+    const rows = of(group(p, 'correction').block, 'invoice-now-row');
+    seen.push(
+      rows.map((r) => [
+        of(r, 'invoice-now-lack').map(flat),
+        of(r, 'invoice-now-note').map(flat),
+        asks(lang, flat(r)),
+      ])
+    );
+    want.push([
+      [[line(`${L}.lineRateMismatch`, '2')], [], 1],
+      [[line(`${L}.lineRateMismatchFact`, '2')], [w[`${CR}.note`]], 1],
+      [
+        [
+          line(`${L}.lineRateMismatchFact`, '2'),
+          line(`${L}.lineNoItemName`, '3'),
+        ],
+        [w[`${CR}.note`]],
+        1,
+      ],
+    ]);
+    p.unmount();
+  }
+  t.deepEqual(
+    seen,
+    want,
+    'the invoice: its rate line with the accountant’s words, no note line; the credit note: the fact, then its note line; the credit note with no item name too: the fact, the item’s line, the note line; the accountant once on each row, en, vi and pl'
+  );
+
+  // A viewer reads the same rows.
+  forgetKept();
+  const viewer = await sheet(inv, { role: 'viewer' });
+  t.deepEqual(
+    of(group(viewer, 'correction').block, 'invoice-now-row').map((r) =>
+      asks('en', flat(r))
+    ),
+    [1, 1, 1],
+    'a viewer: the accountant once on each row'
+  );
+  viewer.unmount();
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L25 (Product/UX S4-3): a credit note listed by document is marked beside its number, as on the rows by party; a debit note with its own words; an invoice unmarked; en, vi and pl', async (t) => {
+  const mark = (lang: typeof LANGS3[number], schemaName: string) => {
+    const w = words(lang)[`docType.${schemaName}.return`];
+    return `(${w.charAt(0).toLocaleLowerCase(pack(lang).locale) + w.slice(1)})`;
+  };
+  const doc = (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    name: string,
+    date: string,
+    code: string,
+    isReturn: boolean
+  ) =>
+    inDoc(
+      schemaName,
+      name,
+      date,
+      schemaName === 'SalesInvoice' ? 'Sample Customer' : 'Sample Supplier',
+      [inLack(code, { fixed: code === 'CUSTOMER_GST_NUMBER_NOT_SIGNED' })],
+      { isReturn }
+    );
+  const documents = [
+    // Need details added, listed by document.
+    doc(
+      'SalesInvoice',
+      'SINV-C1',
+      '2026-03-01',
+      'CUSTOMER_GST_NUMBER_NOT_SIGNED',
+      true
+    ),
+    doc(
+      'PurchaseInvoice',
+      'PINV-D1',
+      '2026-03-02',
+      'SUPPLIER_NO_GST_NUMBER',
+      true
+    ),
+    doc(
+      'PurchaseInvoice',
+      'PINV-P1',
+      '2026-03-03',
+      'SUPPLIER_NO_GST_NUMBER',
+      false
+    ),
+    // Need a correction, listed by document.
+    doc('SalesInvoice', 'SINV-C2', '2026-03-04', 'LINE_NO_GST_CODE', true),
+    // Confirm older UENs, by party: a supplier's debit note.
+    doc(
+      'PurchaseInvoice',
+      'PINV-D2',
+      '2026-03-05',
+      'PARTY_LEGAL_ID_NOT_CONFIRMED',
+      true
+    ),
+  ];
+  documents[3].lacks[0].lines = [1];
+  const inv: GstF5InvoiceNow = {
+    ...IN_ALIGNED,
+    companyLacks: [],
+    documents,
+    documentsListed: documents.length,
+    documentsToList: documents.length,
+  };
+  const seen: Any[] = [];
+  const want: Any[] = [];
+  for (const lang of LANGS3) {
+    forgetKept();
+    const p = await sheet(inv, { lang });
+    const marks = (g: string) =>
+      of(group(p, g).block, 'invoice-now-row').map((r) => [
+        flat(of(r, 'invoice-now-document')[0]),
+        of(r, 'invoice-now-type').map(flat),
+      ]);
+    const items = of(group(p, 'details').block, 'invoice-now-item');
+    seen.push([
+      marks('details'),
+      marks('correction'),
+      marks('confirm'),
+      // The mark in the same piece as its number's link.
+      items.map((i) => [
+        of(i, 'invoice-now-document').length,
+        of(i, 'invoice-now-type').length,
+        of(i, 'invoice-now-type').every((m) =>
+          classes(m).includes('whitespace-nowrap')
+        ),
+      ]),
+    ]);
+    want.push([
+      [
+        ['SINV-C1', [mark(lang, 'SalesInvoice')]],
+        ['PINV-D1', [mark(lang, 'PurchaseInvoice')]],
+        ['PINV-P1', []],
+      ],
+      [['SINV-C2', [mark(lang, 'SalesInvoice')]]],
+      [['PINV-D2', [mark(lang, 'PurchaseInvoice')]]],
+      [
+        [1, 1, true],
+        [1, 1, true],
+        [1, 0, true],
+      ],
+    ]);
+    p.unmount();
+  }
+  t.deepEqual(
+    seen,
+    want,
+    'details and correction, by document: a credit note “(credit note)”, a debit note “(debit note)”, an invoice none, the mark beside its link; Confirm older UENs’ supplier row: its debit note “(debit note)”, en, vi and pl'
+  );
+  t.deepEqual(
+    LANGS3.map((lang) => [
+      mark(lang, 'SalesInvoice'),
+      mark(lang, 'PurchaseInvoice'),
+    ]),
+    [
+      ['(credit note)', '(debit note)'],
+      ['(chứng từ hàng bán trả lại)', '(chứng từ trả lại hàng mua)'],
+      ['(faktura korygująca sprzedaży)', '(faktura korygująca zakupu)'],
+    ],
+    'the marks, from the document types’ own words'
+  );
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L25 (the verifier’s S4-E1): “Need a correction” opens “Posted without it” only where every row was posted without data or at another rate; a row that lacks nothing (a negative line) gets “Already posted”; owner and viewer, en, vi and pl', async (t) => {
+  const CR = 'gstF5.invoiceNowData.correction';
+  const opener = (s: string) => s.slice(0, s.indexOf('. ') + 1);
+  const rest = (s: string) => s.slice(s.indexOf('. ') + 2);
+  const MISSING: Record<typeof LANGS3[number], string> = {
+    en: 'without it',
+    vi: 'khi còn thiếu',
+    pl: 'bez tych danych',
+  };
+  t.deepEqual(
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      return (['', 'Viewer'] as const).map((v) => {
+        const posted = w[`${CR}.wayPosted${v}`];
+        return [
+          rest(posted) === rest(w[`${CR}.way${v}`]),
+          !opener(posted).includes(MISSING[lang]),
+          opener(posted) !== opener(w[`${CR}.wayRate${v}`]),
+        ];
+      });
+    }),
+    LANGS3.map(() => [
+      [true, true, true],
+      [true, true, true],
+    ]),
+    'wayPosted: the rest of the group’s line word for word; its opener says nothing is missing and no rate, owner and viewer, en, vi and pl'
+  );
+
+  const sale = (name: string, lacks: GstF5InvoiceNowLack[]) =>
+    inDoc('SalesInvoice', name, '2026-03-01', 'Sample Customer', lacks);
+  const buy = (name: string, lacks: GstF5InvoiceNowLack[]) =>
+    inDoc('PurchaseInvoice', name, '2026-03-02', 'Sample Supplier', lacks);
+  const negative = () => inLack('LINE_NEGATIVE_ON_INVOICE', { lines: [1] });
+  const rate = () => inLack('LINE_RATE_MISMATCH', { lines: [2], fixed: true });
+  const noItem = () => inLack('LINE_NO_ITEM_NAME', { lines: [3] });
+  const noUen = () => inLack('PARTY_NO_LEGAL_ID', { fixed: true });
+  const notSigned = () =>
+    inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true });
+  const CASES: [string, GstF5InvoiceNowDocument[], string][] = [
+    ['a negative line alone', [sale('N1', [negative()])], 'wayPosted'],
+    [
+      'beside a row posted without data',
+      [sale('N1', [negative()]), buy('U1', [noUen()])],
+      'wayPosted',
+    ],
+    [
+      'beside a number not signed (cleared outside, not counted)',
+      [sale('N1', [negative(), notSigned()])],
+      'wayPosted',
+    ],
+    [
+      'on a row posted without an item name',
+      [sale('N2', [negative(), noItem()])],
+      'way',
+    ],
+    ['on a row at another rate', [sale('N3', [negative(), rate()])], 'wayRate'],
+    [
+      'on a row at another rate, beside one posted without data',
+      [sale('N3', [negative(), rate()]), buy('U1', [noUen()])],
+      'wayRateMixed',
+    ],
+    ['no negative line, data missing', [buy('U1', [noUen()])], 'way'],
+  ];
+  const of2 = (documents: GstF5InvoiceNowDocument[]): GstF5InvoiceNow => ({
+    ...IN_ALIGNED,
+    companyLacks: [],
+    documents,
+    documentsListed: documents.length,
+    documentsToList: documents.length,
+  });
+  const seen: string[][] = [];
+  const want: string[][] = [];
+  for (const [label, docs, key] of CASES)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const q = await sheet(of2(docs), { role });
+      seen.push([label, role, group(q, 'correction').way]);
+      want.push([
+        label,
+        role,
+        en()[`${CR}.${key}${role === 'owner' ? '' : 'Viewer'}`],
+      ]);
+      q.unmount();
+    }
+  t.deepEqual(
+    seen,
+    want,
+    'a row that lacks nothing: “Already posted”; a negative line beside missing data on the same row: “Posted without it”; beside a rate: the rate’s opener; owner and viewer'
+  );
+
+  // vi and pl, owner and viewer; the gallery's state.
+  const words3: string[][] = [];
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const q = await sheet(IN_NOTES_MARKED, { lang, role });
+      words3.push([
+        lang,
+        role,
+        String(
+          group(q, 'correction').way ===
+            words(lang)[`${CR}.wayPosted${role === 'owner' ? '' : 'Viewer'}`]
+        ),
+      ]);
+      q.unmount();
+    }
+  t.deepEqual(
+    words3,
+    LANGS3.flatMap((lang) =>
+      (['owner', 'viewer'] as const).map((role) => [lang, role, 'true'])
+    ),
+    'the gallery’s IN_NOTES_MARKED (a negative line among rate rows): “Already posted” in en, vi and pl, owner and viewer'
+  );
+  t.equal(
+    en()[`${CR}.wayPosted`],
+    'Already posted, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'the owner’s words'
   );
   forgetKept();
   t.end();
