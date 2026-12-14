@@ -278,6 +278,14 @@ export interface InvoiceNowFileInput {
   partyGstRegistrationNumber: string | null;
   /** The posted party link (its name). */
   party: string | null;
+  /**
+   * The check's own (InvoiceNowDocument.customerException): a till sale,
+   * whose customer details IRAS doesn't ask for; null otherwise. Issue 120
+   * (the L20 verifier's S4-D3c): for the mapper's customer-accounting
+   * refusal, which names the owner's page only where the check would
+   * (readiness.ts invoiceNowOwnerConfirmsLegalId). Never in the bytes.
+   */
+  customerException: InvoiceNowCustomerException | null;
   lines: InvoiceNowFileLine[];
   /** The F5's own per-document parts (postedPartsOf), unchanged. */
   parts: InvoiceParts & { lineIssues: LineIssue[] };
@@ -738,6 +746,7 @@ async function loadOne(
     legalIdentity,
     partyGstRegistrationNumber,
     party: partyName,
+    customerException,
     lines,
     parts,
     refusals: refusalsOf(
