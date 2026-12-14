@@ -6,6 +6,7 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   VAT_RETURN_NOTHING,
+  VAT_RETURN_USD_FCT,
   VAT_RETURN_OCTOBER,
   VAT_RETURN_Q3,
 } from '../sample/vatReturn';
@@ -38,6 +39,13 @@ export default defineEntry({
   about:
     'Vietnam’s VAT return 01/GTGT, a preview (issue 109): the form’s indicators [21]–[43] in its own order with their printed labels, the lines from a secondary source marked, what the books don’t tell, and the tie to 33311 and 1331 with each difference named by its entry.',
   states: [
+    {
+      id: 'usd-fct',
+      kind: 'other',
+      label:
+        'Contractor payments in VND with a USD ledger and changed document rate',
+      render: () => sheet(VAT_RETURN_USD_FCT),
+    },
     {
       id: 'missing-vnd-rate',
       kind: 'other',
@@ -81,7 +89,7 @@ export default defineEntry({
             { ids: ['22'], why: 'The prior filed VND return is needed.' },
             {
               ids: ['23', '24'],
-              why: 'FCT input is not included on foreign-currency books yet.',
+              why: 'Contractor VAT requires the contractor details.',
             },
             ...VAT_RETURN_OCTOBER.notFilled,
           ],

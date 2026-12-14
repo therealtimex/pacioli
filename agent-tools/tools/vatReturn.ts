@@ -56,6 +56,11 @@ import { AgentToolError, fieldError } from '../errors';
 import { ledgerDateToISO } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import {
+  DocumentVnd,
+  MissingVnd,
+  refKey,
+} from 'models/regionalModels/vn/vndFigures';
 import { contractorSpec, getFctReturnTool } from './fctReturn';
 
 // agent r186: in taxPeriod.ts, so get_fct_return can be read from here
@@ -390,12 +395,62 @@ export const getVatReturnTool: ReadTool = {
     const range = { fromDate: p.fromDate, toDate: p.toDate };
     const readList = (kind: 'sales' | 'purchase', books = false) =>
       getVatInvoiceList(fyo, { kind, ...range, books });
+    // FCT is optional, as on VND books. Preflight all its months alongside
+    // invoices so one refusal names every rate needed for this return.
+    if (args.fctContractors?.length) {
+      // Named under this tool's field, not get_fct_return's.
+      const seenParty = new Set<string>();
+      for (const [i, c] of args.fctContractors.entries()) {
+        if (seenParty.has(c.party))
+          throw fieldError(
+            `fctContractors[${i}].party`,
+            `${c.party} is named twice`
+          );
+        seenParty.add(c.party);
+        if (!(await fyo.db.exists('Party', c.party)))
+          throw fieldError(
+            `fctContractors[${i}].party`,
+            `no party "${c.party}"`
+          );
+      }
+    }
+    const fctMonths = args.fctContractors?.length
+      ? Array.from(
+          {
+            length:
+              Number(p.toDate.slice(5, 7)) - Number(p.fromDate.slice(5, 7)) + 1,
+          },
+          (_, i) =>
+            `${p.fromDate.slice(0, 4)}-${String(
+              Number(p.fromDate.slice(5, 7)) + i
+            ).padStart(2, '0')}`
+        )
+      : [];
+    const fctReads = await Promise.allSettled(
+      fctMonths.map((period) =>
+        getFctReturnTool.run(ctx, { period, contractors: args.fctContractors })
+      )
+    );
+    const fctAnswers = new Map<
+      string,
+      Awaited<ReturnType<typeof getFctReturnTool.run>>
+    >();
+    const fctMissing: MissingVnd[] = [];
+    for (const [i, r] of fctReads.entries()) {
+      if (r.status === 'fulfilled') fctAnswers.set(fctMonths[i], r.value);
+      else if (
+        r.reason instanceof AgentToolError &&
+        r.reason.details?.reason === 'VND_RATE_MISSING'
+      )
+        fctMissing.push(...(r.reason.details?.documents as MissingVnd[]));
+      else throw r.reason;
+    }
     // Read both sides before refusing: one correction must complete the return.
     const lists = await Promise.allSettled([
       readList('sales'),
       readList('purchase'),
     ]);
-    const missing = lists.flatMap((result) =>
+    const invoiceMissing = lists.flatMap((result) =>
       result.status === 'rejected' &&
       result.reason instanceof VatVndMissingError
         ? result.reason.documents
@@ -409,6 +464,11 @@ export const getVatReturnTool: ReadTool = {
       )
         throw result.reason;
     }
+    const missing = [
+      ...new Map(
+        [...invoiceMissing, ...fctMissing].map((d) => [refKey(d), d])
+      ).values(),
+    ];
     if (missing.length) {
       const error = new VatVndMissingError(missing);
       throw new AgentToolError('VALIDATION_ERROR', error.message, {
@@ -437,24 +497,11 @@ export const getVatReturnTool: ReadTool = {
     // foreign contractors, from get_fct_return, month by month.
     const fctRows: Record<string, unknown>[] = [];
     const fctUndecided: Record<string, unknown>[] = [];
+    const fctSources = new Map<string, DocumentVnd>();
+    const fctNamed = new Set((args.fctContractors ?? []).map((c) => c.party));
     let fctBase = ZERO;
     let fctVat = ZERO;
     if (args.fctContractors?.length) {
-      // Named under this tool's field, not get_fct_return's.
-      const seenParty = new Set<string>();
-      for (const [i, c] of args.fctContractors.entries()) {
-        if (seenParty.has(c.party))
-          throw fieldError(
-            `fctContractors[${i}].party`,
-            `${c.party} is named twice`
-          );
-        seenParty.add(c.party);
-        if (!(await fyo.db.exists('Party', c.party)))
-          throw fieldError(
-            `fctContractors[${i}].party`,
-            `no party "${c.party}"`
-          );
-      }
       const [y, first] = [
         Number(p.fromDate.slice(0, 4)),
         Number(p.fromDate.slice(5, 7)),
@@ -462,10 +509,7 @@ export const getVatReturnTool: ReadTool = {
       const last = Number(p.toDate.slice(5, 7));
       for (let m = first; m <= last; m++) {
         const month = `${y}-${String(m).padStart(2, '0')}`;
-        const fct = (await getFctReturnTool.run(ctx, {
-          period: month,
-          contractors: args.fctContractors,
-        })) as {
+        const fct = fctAnswers.get(month) as {
           contractors: {
             party: string;
             vatGroup: string;
@@ -473,8 +517,12 @@ export const getVatReturnTool: ReadTool = {
             withholdings: Record<string, unknown>[];
           }[];
           undecided: { party: string; missing: string[] }[];
+          vndFrom?: { documents: DocumentVnd[] };
         };
+        for (const d of fct.vndFrom?.documents ?? [])
+          fctSources.set(refKey(d), d);
         for (const c of fct.contractors) {
+          fctNamed.add(c.party);
           const vat = u(c.columns['9']);
           if (vat === ZERO) continue;
           const base = u(c.columns['7']);
@@ -489,8 +537,10 @@ export const getVatReturnTool: ReadTool = {
             withholdings: c.withholdings,
           });
         }
-        for (const x of fct.undecided)
+        for (const x of fct.undecided) {
+          fctNamed.add(x.party);
           fctUndecided.push({ month, party: x.party, missing: x.missing });
+        }
       }
     }
 
@@ -556,7 +606,10 @@ export const getVatReturnTool: ReadTool = {
         )} (the form: [42] ≤ [41])`
       );
     const v43 = v41 - v42;
-    const v21 = sales.rows.length === 0 && purchases.rows.length === 0;
+    const v21 =
+      sales.rows.length === 0 &&
+      purchases.rows.length === 0 &&
+      fctBase === ZERO;
 
     const line = (
       id: string,
@@ -666,11 +719,11 @@ export const getVatReturnTool: ReadTool = {
     ];
 
     const notFilled = [
-      ...(foreignBooks
+      ...(foreignBooks && !args.fctContractors?.length
         ? [
             {
               ids: ['23', '24'],
-              why: 'Foreign contractor VAT on foreign-currency books is not included in this preview yet. An accountant must add it from the payment documents in VND.',
+              why: 'Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.',
             },
           ]
         : []),
@@ -734,7 +787,7 @@ export const getVatReturnTool: ReadTool = {
         output: foreignBooks ? sum(bookSales, ['5', '10', '8']).vat : v28,
         input: foreignBooks ? u(bookPurchases.total.vat) : v24,
       },
-      new Set((args.fctContractors ?? []).map((c) => c.party))
+      fctNamed
     );
     // agent r186: a withholding for an unnamed party looks like a foreign
     // contractor's VAT; say how to name it.
@@ -773,7 +826,12 @@ export const getVatReturnTool: ReadTool = {
           )
           .join('; ')}.`,
       });
-    const fctInput = u(tie.fct.inputVat);
+    const fctInput = foreignBooks
+      ? [...fctSources.values()].reduce(
+          (n, d) => n + u(d.byAccount[inAccount.name]),
+          ZERO
+        )
+      : u(tie.fct.inputVat);
     if (fctVat > ZERO && fctInput !== fctVat)
       issues.push({
         code: 'FCT_VAT_NOT_ON_1331',
@@ -840,13 +898,18 @@ export const getVatReturnTool: ReadTool = {
             vndFrom: {
               asEntered:
                 (sales.vndFrom?.asEntered ?? 0) +
-                (purchases.vndFrom?.asEntered ?? 0),
+                (purchases.vndFrom?.asEntered ?? 0) +
+                [...fctSources.values()].filter((d) => d.basis === 'asEntered')
+                  .length,
               converted:
                 (sales.vndFrom?.converted ?? 0) +
-                (purchases.vndFrom?.converted ?? 0),
+                (purchases.vndFrom?.converted ?? 0) +
+                [...fctSources.values()].filter((d) => d.basis !== 'asEntered')
+                  .length,
               documents: [
                 ...(sales.vndFrom?.documents ?? []),
                 ...(purchases.vndFrom?.documents ?? []),
+                ...fctSources.values(),
               ],
             },
           }

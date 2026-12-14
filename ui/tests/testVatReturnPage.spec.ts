@@ -22,6 +22,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
   VAT_RETURN_NOTHING,
+  VAT_RETURN_USD_FCT,
   VAT_RETURN_OCTOBER,
   VAT_RETURN_ORDER,
   VAT_RETURN_Q3,
@@ -971,6 +972,26 @@ test('v128: one bounded missing-rate list, owner asks agent and viewer sees fact
   }
   asOwner();
 });
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`ui v128: contractor VND deduction beside USD ledger in ${lang}`, async (t) => {
+    const page = await sheet(VAT_RETURN_USD_FCT, lang);
+    try {
+      const said = textOf(page.root).replace(/\s+/g, ' ');
+      t.ok(said.includes('USD'), 'books check says USD');
+      t.ok(said.includes('VND'), 'contractor deduction explicitly says VND');
+      t.ok(said.includes('JV-FCT-SAMPLE-A'), 'changed payment document linked');
+      t.notOk(
+        said.includes('Synthetic source deduction differs'),
+        'server fallback replaced with session language'
+      );
+      t.notOk(/\{\w+\}/.test(said), 'localized parameters filled');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
 
 test('ui r141: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');

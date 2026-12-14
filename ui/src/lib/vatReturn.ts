@@ -57,6 +57,9 @@ export interface VatReturnLedgerTie {
 }
 
 export interface VatReturnIssue {
+  parties?: string[];
+  inReturn?: string;
+  on1331?: string;
   code: string;
   message: string;
   invoices?: string[];
