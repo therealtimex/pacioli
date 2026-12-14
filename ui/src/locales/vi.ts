@@ -1972,9 +1972,9 @@ export default language({
     'gstF5.invoiceNowData.details.confirmViewer':
       'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
     'gstF5.invoiceNowData.details.notSigned':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này. Một phiên bản Pacioli sau này sẽ cho phép bạn xác nhận số này.',
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
     'gstF5.invoiceNowData.details.notSignedViewer':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này. Một phiên bản Pacioli sau này sẽ cho phép chủ sở hữu xác nhận số này.',
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':

@@ -819,7 +819,8 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
  * sale or credit note (a line on SRCA-S), which IRAS needs in its data
  * (IBT-048) [S15 11.21]:
  * - posted: the number as signed at posting, read by the caller (absent:
- *   not read); none signed is fixed by posting;
+ *   not read); none signed is fixed by posting, and the file stays refused
+ *   (nothing confirms a number afterwards);
  * - a draft: the customer's number as it is now, which posting signs (and
  *   without which it refuses an SRCA-S invoice; a credit note posts, and
  *   would then lack it for good).
@@ -855,7 +856,7 @@ function customerGstLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
     lack(
       'CUSTOMER_GST_NUMBER_NOT_SIGNED',
       'party',
-      `The document is ${what}, and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`,
+      `The document is ${what}, and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       { fixed: true }
     ),
   ];

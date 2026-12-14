@@ -2464,9 +2464,9 @@ export default language({
     'gstF5.invoiceNowData.details.confirmViewer':
       'The owner confirms it from the original invoice.',
     'gstF5.invoiceNowData.details.notSigned':
-      'A change to the customer now won’t reach it. A later version of Pacioli will let you confirm the number.',
+      'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
     'gstF5.invoiceNowData.details.notSignedViewer':
-      'A change to the customer now won’t reach it. A later version of Pacioli will let the owner confirm the number.',
+      'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title': 'Confirm older UENs ({count})',

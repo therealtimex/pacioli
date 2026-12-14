@@ -326,8 +326,8 @@ const outOfScopeText = (name: string, reasons: InvoiceNowOutReason[]) =>
  * (InvoiceNowFileInput.partyGstRegistrationNumber), never from Party.taxId
  * or any other live read (the lead's L15/L16). Such a document was posted
  * before gstn, or (a credit note, which gstn never refuses) for a customer
- * with no number; the owner's confirmation of the number for an older one
- * comes in gstn piece 2. One with the number signed is mapped (mapper.ts).
+ * with no number; it stays refused, as nothing confirms a number after
+ * posting. One with the number signed is mapped (mapper.ts).
  * The loader (strict mode) and the mapper both refuse it, in these words.
  */
 export const INVOICENOW_CUSTOMER_ACCOUNTING_CODE = 'SRCA-S';
@@ -342,7 +342,7 @@ export const invoiceNowCustomerAccountingUnsigned = (input: {
 
 /** INVOICENOW_CUSTOMER_ACCOUNTING's words, for the loader and the mapper. */
 export const invoiceNowCustomerAccountingText = (name: string) =>
-  `${name} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`;
+  `${name} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`;
 
 /**
  * #120 3b fix round (the verifier's S4 on Percent): a line whose posted GST

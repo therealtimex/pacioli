@@ -2148,9 +2148,9 @@ export default language({
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
     'gstF5.invoiceNowData.details.notSigned':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu. Późniejsza wersja Pacioli pozwoli Ci potwierdzić ten numer.',
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
     'gstF5.invoiceNowData.details.notSignedViewer':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu. Późniejsza wersja Pacioli pozwoli właścicielowi potwierdzić ten numer.',
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':

@@ -604,9 +604,9 @@ export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
  * Each document is in one group. In1c's DOCUMENT_NO_UUID is in
  * `correction`, its words saying to report it. Issue 120 L20 (the lead,
  * 12-14): LINE_RATE_MISMATCH is in `correction`; a customer GST number not
- * signed at posting (CUSTOMER_GST_NUMBER_NOT_SIGNED) waits on the owner's
- * confirmation in a later version, which no correction needs, so it is a
- * detail (`details`, its row's own line); a draft's
+ * signed at posting (CUSTOMER_GST_NUMBER_NOT_SIGNED) is a detail
+ * (`details`, its row's own line: nothing reaches it now, and no file is
+ * made for it); a draft's
  * CUSTOMER_NO_GST_NUMBER, cleared by the party's number, too.
  */
 export type GstF5InvoiceNowGroup =
@@ -637,9 +637,8 @@ export const INVOICENOW_OWNER_CONFIRMS = 'PARTY_LEGAL_ID_NOT_CONFIRMED';
 
 /**
  * Issue 120 L20: an SRCA-S document posted without its customer's GST
- * registration number signed. Nothing reaches it now; the owner's
- * confirmation of the number for an older document comes in a later
- * version (no link until then).
+ * registration number signed. Nothing reaches it now, so no InvoiceNow
+ * file is made for it; nothing confirms the number afterwards (no link).
  */
 export const INVOICENOW_NOT_SIGNED = 'CUSTOMER_GST_NUMBER_NOT_SIGNED';
 
@@ -651,8 +650,9 @@ const agentAdds = (l: GstF5InvoiceNowLack) =>
   (INVOICENOW_PARTY_ADDRESS.includes(l.code) && !l.fixed);
 
 /**
- * A lack that needs no correction: data outside the document clears it, or
- * the owner's confirmation (now, or for a number not signed, later).
+ * A lack not put to a correction: data outside the document clears it, or
+ * the owner's confirmation does; and a number not signed, which nothing
+ * clears now (its row says no file is made for it).
  */
 export const clearedOutside = (l: GstF5InvoiceNowLack) =>
   agentAdds(l) ||
@@ -764,7 +764,7 @@ export function correctionRates(
 /**
  * Issue 120 L20: a document posted without its customer's GST number
  * signed: its row gets its own muted line ("Check the customer", "Need
- * details added"), with no link until the owner can confirm it.
+ * details added"), with no link: nothing confirms the number afterwards.
  */
 export const notSigned = (d: GstF5InvoiceNowDocument) =>
   d.lacks.some((l) => l.code === INVOICENOW_NOT_SIGNED);

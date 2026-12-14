@@ -47,8 +47,8 @@
  *   it again; a line posted at another GST rate in "Need a correction",
  *   the group's line then saying so (alone, or beside data missing); an
  *   SRCA-S document posted without its customer's GST number in "Need
- *   details added", its row with its own muted line and no link (the
- *   owner's confirmation of the number comes in a later version), the
+ *   details added", its row with its own muted line and no link (no file
+ *   is made for it, and nothing confirms the number afterwards), the
  *   group's line saying the agent can't add it when it can add nothing;
  * - the owner's confirm page (`invoicenow-confirm`, its party's id): for
  *   the owner only, a link on each "Confirm older UENs" row, and on the
