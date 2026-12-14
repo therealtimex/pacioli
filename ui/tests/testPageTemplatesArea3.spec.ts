@@ -427,6 +427,28 @@ test('task ga3: the balance sheet: "it balances" is a note; not balancing is the
   } finally {
     bad.m.unmount();
   }
+  const cmp = fixture('ga3-bs.json');
+  cmp.balanceSheet.comparative = {
+    ...cmp.balanceSheet,
+    date: '2025-12-31',
+    balanced: false,
+    comparative: null,
+  };
+  const c = await statement('BalanceSheet.vue', '/bs', cmp, 'bs-table');
+  try {
+    t.deepEqual(
+      [
+        stops(c.m.root).length,
+        c.m.one('bs-unbalanced'),
+        !!c.m.one('bs-compare-unbalanced'),
+        levelOf(c.m.one('bs-balanced')),
+      ],
+      [1, null, true, 'note'],
+      'only the comparison is off: the stop says so; the period’s own still balances (a note)'
+    );
+  } finally {
+    c.m.unmount();
+  }
 });
 
 test('task ga3: the cash flow: a tie-out that ties is a note, one that doesn’t is the page’s one stop', async (t) => {
