@@ -62,7 +62,7 @@ export default defineEntry({
       id: 's2a',
       kind: 'other',
       label:
-        '% of revenue from 15 November: S2a-HKD by business line, rates not confirmed, the change said',
+        '% of revenue from 15 November: S2a-HKD by business line, no sector group chosen yet, the change said',
       render: () => sheet(HOUSEHOLD_S2A),
     },
     {

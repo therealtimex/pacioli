@@ -1,0 +1,51 @@
+{
+  "name": "HouseholdTaxSetupAllowance",
+  "label": "Household Tax Setup Allowance",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "sectorGroup",
+      "label": "Sector Group",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "goods",
+          "label": "Selling goods"
+        },
+        {
+          "value": "services",
+          "label": "Services, construction without materials"
+        },
+        {
+          "value": "leasing",
+          "label": "Renting out property or equipment"
+        },
+        {
+          "value": "agents",
+          "label": "Insurance, lottery or multi-level sales agent"
+        },
+        {
+          "value": "production",
+          "label": "Making goods, transport, food and drink, construction with materials"
+        },
+        {
+          "value": "digital",
+          "label": "Digital content and services"
+        },
+        {
+          "value": "other",
+          "label": "Other business"
+        }
+      ]
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Currency",
+      "required": true
+    }
+  ],
+  "tableFields": ["sectorGroup", "amount"]
+}

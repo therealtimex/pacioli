@@ -101,6 +101,9 @@ import ApproverAction from './app/ApproverAction.json';
 import MicroTaxGroup from './app/MicroTaxGroup.json';
 import OrganizationTypeChange from './app/OrganizationTypeChange.json';
 import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
+import HouseholdTaxSetup from './app/HouseholdTaxSetup.json';
+import HouseholdTaxSetupLine from './app/HouseholdTaxSetupLine.json';
+import HouseholdTaxSetupAllowance from './app/HouseholdTaxSetupAllowance.json';
 import Shareholding from './app/Shareholding.json';
 import PartnerShare from './app/PartnerShare.json';
 import PartnershipAllocation from './app/PartnershipAllocation.json';
@@ -280,6 +283,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   MicroTaxGroup as Schema,
   // #112: a household business's tax status, dated; each change a row.
   HouseholdTaxStatus as Schema,
+  HouseholdTaxSetup as Schema,
+  HouseholdTaxSetupLine as Schema,
+  HouseholdTaxSetupAllowance as Schema,
   // #101 (tools r152): an S corporation's shareholders, each change a row
   // (models/sCorp/shareholding.ts); the approver's only.
   Shareholding as Schema,

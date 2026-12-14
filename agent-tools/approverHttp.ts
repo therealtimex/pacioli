@@ -200,6 +200,10 @@ import {
   setHouseholdTaxStatus,
 } from './household';
 import {
+  householdTaxSetupSettings,
+  setHouseholdTaxSetup,
+} from './householdTax';
+import {
   AGENT_APPROVAL_BATCH,
   BATCH_ID,
   BatchStatus,
@@ -762,6 +766,57 @@ const settingsSpec = s.object({
       }),
       effectiveFrom: s.date(
         'The day it takes effect; earlier days keep the status before it.'
+      ),
+    })
+  ),
+  // #134 (task hh2): a household business's sector groups and allowance
+  // spread for a year (agent-tools/householdTax.ts); the owner's only.
+  householdTaxSetup: s.optional(
+    s.object({
+      year: s.int({
+        min: 1900,
+        max: 2999,
+        description:
+          'The calendar year (only years in the household tax table: 2026).',
+      }),
+      lines: s.array(
+        s.object({
+          businessLine: s.string({
+            max: 140,
+            description:
+              'The business line, as on the items (Item.businessLine).',
+          }),
+          sectorGroup: s.string({
+            max: 40,
+            description:
+              'goods, services, leasing, agents, production, digital or other (regional/vnHouseholdTax.ts).',
+          }),
+        }),
+        { max: 200 }
+      ),
+      allowanceMode: s.optional(
+        s.nullable(
+          s.string({
+            max: 20,
+            description:
+              'lowestTax: the highest PIT rate first, following the revenue all year (no amounts); own: the amounts below. Default: own with amounts, else lowestTax.',
+          })
+        )
+      ),
+      allowances: s.optional(
+        s.nullable(
+          s.array(
+            s.object({
+              sectorGroup: s.string({ max: 40 }),
+              amount: s.money({
+                description:
+                  'đồng of the 1-billion allowance deducted from this group first (Decree 68/2026 Art. 4(3)); the total at most 1 billion.',
+              }),
+            }),
+            { max: 7 }
+          ),
+          'The owner’s own amounts (allowanceMode own); empty or null with lowestTax.'
+        )
       ),
     })
   ),
@@ -2250,6 +2305,7 @@ async function handleDrafting(
           ...(await organizationTypeSettings(fyo)),
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
+          ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
           ...(await partnerSettings(fyo, await companyToday(fyo))),
           ...(await cooperativeSettings(fyo, await companyToday(fyo))),
@@ -2300,6 +2356,7 @@ async function handleDrafting(
     input.organizationType === undefined &&
     input.microTaxGroup === undefined &&
     input.householdTaxStatus === undefined &&
+    input.householdTaxSetup === undefined &&
     input.shareholding === undefined &&
     input.withdrawShareholding === undefined &&
     input.partnerShares === undefined &&
@@ -2326,7 +2383,7 @@ async function handleDrafting(
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, householdTaxSetup, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2406,6 +2463,14 @@ async function handleDrafting(
         ? null
         : await setHouseholdTaxStatus(fyo, {
             ...input.householdTaxStatus,
+            ...who,
+          });
+    // #134: after the status (the same request may make it a household).
+    const taxSetup =
+      input.householdTaxSetup === undefined
+        ? null
+        : await setHouseholdTaxSetup(fyo, {
+            ...input.householdTaxSetup,
             ...who,
           });
     // After the type: a company made an S corporation in the same request
@@ -2568,6 +2633,7 @@ async function handleDrafting(
         ...(await organizationTypeSettings(fyo)),
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
+        ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
         ...(await partnerSettings(fyo, await companyToday(fyo))),
         ...(await cooperativeSettings(fyo, await companyToday(fyo))),
@@ -2597,6 +2663,7 @@ async function handleDrafting(
           }
         : {}),
       // r152b: what the shareholding request did, in words.
+      ...(taxSetup ? { householdTaxSetupRequest: taxSetup } : {}),
       ...(shares ? { shareholdingRequest: shares } : {}),
       ...(withdrawn ? { withdrawShareholdingRequest: withdrawn } : {}),
       // #100 P1: what the partners request did, in words.

@@ -429,7 +429,7 @@ test('S1a-HKD for Q4: one line per day of till takings, the total = the ledger a
   );
 });
 
-test('S2a-HKD (revenue part) for Q4: by business line, no tax amounts', async (t) => {
+test('S2a-HKD for Q4 with no sector group chosen: by business line, no tax amounts (#134: the words say why)', async (t) => {
   const b = await cafe.read('get_accounting_book', {
     book: 'VN-S2a-HKD',
     fromDate: '2026-10-01',
@@ -466,19 +466,17 @@ test('S2a-HKD (revenue part) for Q4: by business line, no tax amounts', async (t
   t.equal(taxCells.length, 6, 'two tax rows per group, two payable rows');
   t.equal(
     (b.sections as Any[]).find((s) => s.key === 'payable').credit,
-    'Chưa xác nhận thuế suất (Nghị định 68/2026)',
-    'the payable section says the rates are not confirmed, not "0.00" (verifier v1 S3-1)'
+    'Chưa chọn nhóm ngành nghề',
+    'the payable section says no sector group is chosen, not "0.00" (verifier v1 S3-1; #134)'
   );
   t.ok(
-    taxCells.every(
-      (v: string) =>
-        /Nghị định 68\/2026/.test(v) && !/\d{4,}/.test(v.replace('68/2026', ''))
-    ),
+    taxCells.every((v: string) => v === 'Chưa chọn nhóm ngành nghề'),
     `no tax amount, the words instead: ${taxCells[0]}`
   );
   t.ok(
-    /free text/i.test(b.book.statusNote),
-    'the statusNote says the business line is free text'
+    /sector group/i.test(b.book.statusNote) &&
+      /preview/i.test(b.book.statusNote),
+    'the statusNote says the groups are sector groups, and the tax a preview (#134)'
   );
 });
 

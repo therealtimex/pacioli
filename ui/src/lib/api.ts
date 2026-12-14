@@ -1079,6 +1079,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         organizationTypeFrom?: SElectionFrom;
         /** issue 112: a household business's tax status, from a day. */
         householdTaxStatus?: { status: string; effectiveFrom: string };
+        /** issue 134: the year's sector groups and allowance spread. */
+        householdTaxSetup?: {
+          year: number;
+          lines: { businessLine: string; sectorGroup: string }[];
+          allowanceMode?: 'lowestTax' | 'own' | null;
+          allowances?: { sectorGroup: string; amount: string }[] | null;
+        };
         /** issue 105 (105-3a): one investment account's month-end value. */
         investmentValuation?: {
           account: string;
@@ -1263,6 +1270,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           changed: boolean;
           actionId: string | null;
           words: string;
+        };
+        /** issue 134: what saving the sector groups did. */
+        householdTaxSetupRequest?: {
+          year: number;
+          allowanceMode: string;
+          changed: boolean;
+          actionId: string | null;
         };
       }>(token, 'POST', 'api/approvals/settings', body),
 

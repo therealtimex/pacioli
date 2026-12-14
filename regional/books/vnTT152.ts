@@ -10,8 +10,9 @@
  * - S2a-HKD's revenue part (Art. 5: VAT and PIT as a % of revenue): A Số
  *   hiệu, B Ngày tháng, C Diễn giải, 1 Số tiền, in groups of business lines
  *   ("1. Ngành nghề …"), each with its "Tổng cộng (1)", "Thuế GTGT" and
- *   "Thuế TNCN", then the totals payable. The rates are Decree 68/2026's,
- *   not read: each tax row says so instead of a figure.
+ *   "Thuế TNCN", then the totals payable. #134 (task hh2): the tax rows
+ *   carry the preview's figures (agent-tools/householdTax.ts), the groups
+ *   being the sector groups the owner chose for the year.
  *
  * r131 (#112, core2): the other books, as previews, read from the same
  * text:
@@ -48,6 +49,31 @@ const ONE_LOCATION =
   'One business location (the company) until a location is kept on till sessions and invoices.';
 const Q_112_3 =
   'Q-112-3 is open: till takings are one line per day (the circular allows a line per transaction "hoặc theo định kỳ"); whether accountants expect one per till session instead is not yet answered.';
+/** #134 (task hh2): the tax preview's words in S2a-HKD and S2b-HKD. */
+const HOUSEHOLD_TAX_NOTE =
+  "The tax rows are a preview (#134), read from Law 48/2024 Art. 12(2), Law 109/2025 Art. 7(3), Circular 69/2025 Appendix I and Decree 68/2026 Art. 3–4 (regional/vnHouseholdTax.ts): once the year's revenue is over 1 billion đồng, VAT is on all of it and PIT on the part above the 1-billion allowance, worked out cumulatively over the calendar year (a period's tax is the year's to its last day less the year's to the day before it), the allowance spread as the owner chose or, until they choose, highest PIT rate first (Decree 68 Art. 4(3)). The groups are the sector groups the owner chose for each business line (the item's Item.businessLine); a line with no group keeps its own group with no figure (Circular 69 Art. 5(2) in words), and the totals say they are incomplete. A year outside the table (2026 only) has no figure. Not checked by an accountant; Pacioli files nothing.";
+const householdTaxRows = (
+  taxes: 'vatAndPit' | 'vatOnly'
+): NonNullable<
+  NonNullable<AccountingBookDefinition['revenueGroups']>['householdTax']
+> => ({
+  taxes,
+  groupHeading: L('Nhóm ngành nghề', 'Sector group'),
+  noGroup: L('Chưa chọn nhóm ngành nghề', 'No sector group chosen'),
+  yearNotInTable: L(
+    'Năm ngoài bảng thuế suất (chỉ có năm 2026)',
+    'Year not in the rate table (2026 only)'
+  ),
+  pitOnIncome: L(
+    'Theo thu nhập tính thuế (sổ S2c-HKD)',
+    'On taxable income (S2c-HKD)'
+  ),
+  incomplete: L(
+    'chưa đủ: còn doanh thu chưa có thuế suất',
+    'incomplete: some revenue has no rate'
+  ),
+});
+
 const APPLIES: AccountingBookDefinition['appliesTo'] = {
   country: 'Vietnam',
   organizationTypes: ['household'],
@@ -81,18 +107,19 @@ export const VN_S1A_HKD: AccountingBookDefinition = {
   appliesTo: APPLIES,
 };
 
-/** S2a-HKD, its revenue part (no tax amounts until Decree 68/2026 is read). */
+/** S2a-HKD, with the tax preview's figures (#134). */
 export const VN_S2A_HKD: AccountingBookDefinition = {
   id: 'VN-S2a-HKD',
   country: 'Vietnam',
+  // #134: with its tax rows, the whole form (no longer its revenue part).
   name: L(
-    'Sổ doanh thu bán hàng hóa, dịch vụ (phần doanh thu)',
-    'Sales revenue book by business line (revenue part)'
+    'Sổ doanh thu bán hàng hóa, dịch vụ',
+    'Sales revenue book by sector group, with VAT and PIT'
   ),
   basis: BASIS,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} For a household paying VAT and PIT as a % of revenue (Art. 5): the revenue by business line, with no tax amounts. The rates by business line are Decree 68/2026's, which has not been read, so each group's VAT and PIT rows say "rates not confirmed" instead of a figure. The business line is the item's (Item.businessLine), free text in the owner's words, not yet Decree 68's list; an invoice's revenue is shared by its lines' amounts; revenue with no item (a journal entry) or an item with no line is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
+  statusNote: `${SECONDARY} For a household paying VAT and PIT as a % of revenue (Art. 5): the revenue by sector group, each with its VAT and PIT. ${HOUSEHOLD_TAX_NOTE} An invoice's revenue is shared by its lines' amounts; revenue with no item (a journal entry) or an item with no line is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
   reads: {
     kind: 'revenue',
     accounts: ['511'],
@@ -131,6 +158,7 @@ export const VN_S2A_HKD: AccountingBookDefinition = {
       'Chưa xác nhận thuế suất (Nghị định 68/2026)',
       'Rates not confirmed (Decree 68/2026)'
     ),
+    householdTax: householdTaxRows('vatAndPit'),
   },
   headings: { businessLine: L('Ngành nghề', 'Business line') },
   appliesTo: APPLIES,
@@ -176,7 +204,7 @@ export const VN_S2B_HKD: AccountingBookDefinition = {
   basis: `${BASIS}, Điều 6 (Mẫu số S2b-HKD)`,
   source: SOURCE,
   status: 'preview',
-  statusNote: `${SECONDARY} ${TAXABLE_INCOME} S2a-HKD's revenue by business line, each group with its "Tổng cộng (n)" and its VAT only (the PIT is S2c-HKD's, on the income), then "Tổng số thuế GTGT phải nộp". The VAT rates by business line are Decree 68/2026's, which has not been read, so each VAT row says "rates not confirmed" instead of a figure. The business line is the item's (Item.businessLine), free text, not yet Decree 68's list; revenue with no item, or an item with no line, is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
+  statusNote: `${SECONDARY} ${TAXABLE_INCOME} S2a-HKD's revenue by sector group, each group with its "Tổng cộng (n)" and its VAT only (the PIT is S2c-HKD's, on the income), then "Tổng số thuế GTGT phải nộp". ${HOUSEHOLD_TAX_NOTE} Revenue with no item, or an item with no line, is "(chưa phân ngành nghề)". ${Q_112_3} ${ONE_LOCATION}`,
   reads: {
     kind: 'revenue',
     accounts: ['511'],
@@ -192,6 +220,7 @@ export const VN_S2B_HKD: AccountingBookDefinition = {
     payableVat: L('Tổng số thuế GTGT phải nộp', 'Total VAT payable'),
     taxNotConfirmed: DECREE_68,
     numberTotals: true,
+    householdTax: householdTaxRows('vatOnly'),
   },
   headings: { businessLine: L('Ngành nghề', 'Business line') },
   appliesTo: APPLIES,
