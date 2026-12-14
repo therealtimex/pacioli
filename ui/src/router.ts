@@ -33,6 +33,8 @@ import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
 import GstF5Return from './pages/GstF5Return.vue';
+import InvoiceNowConfirm from './pages/InvoiceNowConfirm.vue';
+import { confirmRouteProps } from './lib/invoiceNowConfirm';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
 import CitReturn from './pages/CitReturn.vue';
@@ -150,6 +152,14 @@ export const router = createRouter({
     { path: '/vat-return', name: 'vat-return', component: VatReturn },
     // issue 120 SG7: Singapore's GST F5 return, a preview.
     { path: '/gst-f5-return', name: 'gst-f5-return', component: GstF5Return },
+    // issue 120 (task inf0, lic): the owner confirms older invoices' UEN,
+    // one party at a time (?party=); the owner's only (OWNER_PAGES).
+    {
+      path: '/invoicenow/confirm',
+      name: 'invoicenow-confirm',
+      component: InvoiceNowConfirm,
+      props: confirmRouteProps,
+    },
     // issue 109 part 2 (ui r143): the PIT return 05/KK-TNCN and provisional
     // CIT by quarter, previews.
     { path: '/pit-return', name: 'pit-return', component: PitReturn },
