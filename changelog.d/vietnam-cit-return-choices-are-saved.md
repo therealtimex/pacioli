@@ -1,3 +1,0 @@
-### Changed
-
-- **Vietnam: the CIT return remembers your choices** (Refs #130). The non-deductible accounts, the interest accounts for the related-party cap, the rate and an earlier year's tax booked in Q1 used to live only in the page's address, so you ticked them again on every visit, and a print or CSV made without them was wrong. Now "Save and show the return" saves them: the accounts for the company, the rate and the Q1 amount for each year. The return, its print, its CSV and your agent's `get_cit_return` read them; each field says whether its value is saved, from a link, or changed and not saved yet. A link's choices apply to that view only, and only the owner saves.

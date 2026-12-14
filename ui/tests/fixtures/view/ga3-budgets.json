@@ -1,0 +1,12 @@
+{
+  "budgets": [
+    {
+      "name": "Kế hoạch 2026 (synthetic)",
+      "fromDate": "2026-01-01",
+      "toDate": "2026-12-31",
+      "description": "Synthetic budget for the ga3 rig",
+      "lineCount": 36,
+      "accountCount": 2
+    }
+  ]
+}

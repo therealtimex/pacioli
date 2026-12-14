@@ -1,3 +1,0 @@
-### Added
-
-- **One read of what your agent has set, for Settings** (Refs #142). `GET /api/view/settings` gives the owner and named approvers, in one answer, the choices only the agent changes: part payments, the default payment terms, the pricing and discount switches, each document type's next number, how many tills there are, stock valuation (and whether it is fixed because stock has posted), the default location and stock accounts, the exchange, write-off, round-off and discount accounts, the payroll mappings, how many named approvers there are, and the day the books are closed up to. It only reads; viewers and the agent key are refused.

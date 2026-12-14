@@ -14,6 +14,12 @@
  * opens Settings: a named approver is sent home from it (OWNER_PAGES), and
  * a viewer's sign-in doesn't read approvals/settings (VIEWER_VIEWS). With
  * `owner` false the card still shows no forms, as a guard.
+ *
+ * task set5 (issue 147, Settings audit §3 item 7): the card in two parts,
+ * `part`: the register (the shareholders on a day, the changes, record and
+ * withdraw, payroll codes) on the Shareholders page under Lists, which a
+ * named approver reads too; the opening AAA in its Settings row's body.
+ * Each part's writes are the same calls as before.
  */
 import {
   computed,
@@ -56,6 +62,13 @@ import Label from './ui/Label.vue';
 import Textarea from './ui/Textarea.vue';
 
 const props = defineProps<{
+  /** task set5: the register (its page) or the opening AAA (Settings). */
+  part: 'register' | 'aaa';
+  /**
+   * Product/UX set5 S3-1: the parts' headings, h2 on the register's page
+   * (under its h1), h4 in a Settings row (under the row's h3).
+   */
+  level?: 2 | 4;
   /** The settings' shareholding; null before the first row. */
   shareholding: ShareholdingSettings | null;
   /** The figures the owner stated; null before the first. */
@@ -68,6 +81,7 @@ const props = defineProps<{
   firstYear: string;
 }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
+const hTag = computed(() => `h${props.level ?? 4}`);
 
 const history = computed(() => props.shareholding?.history ?? []);
 const changes = computed(() => props.shareholding?.changes ?? []);
@@ -433,14 +447,16 @@ const holdersBoxStop = useScrollStop(holdersBox);
 </script>
 
 <template>
-  <section class="space-y-6" data-test="s-corp">
-    <p class="text-sm text-text-muted">{{ t('sCorp.what') }}</p>
-
+  <section class="space-y-6" data-test="s-corp" :data-part="part">
     <!-- The shareholders on a day. -->
-    <section class="space-y-2" data-test="s-corp-shareholders">
-      <h4 id="s-corp-holders-title" class="font-semibold">
+    <section
+      v-if="part === 'register'"
+      class="space-y-2"
+      data-test="s-corp-shareholders"
+    >
+      <component :is="hTag" id="s-corp-holders-title" class="font-semibold">
         {{ t('sCorp.shareholders.title') }}
-      </h4>
+      </component>
       <div class="space-y-1 max-w-xs">
         <Label for="s-corp-asof">{{ t('sCorp.shareholders.on') }}</Label>
         <DateField id="s-corp-asof" v-model="asOf" data-test="s-corp-asof" />
@@ -505,8 +521,14 @@ const holdersBoxStop = useScrollStop(holdersBox);
     </section>
 
     <!-- The changes in force, latest first. -->
-    <section v-if="changes.length" class="space-y-2" data-test="s-corp-changes">
-      <h4 class="font-semibold">{{ t('sCorp.changes.title') }}</h4>
+    <section
+      v-if="part === 'register' && changes.length"
+      class="space-y-2"
+      data-test="s-corp-changes"
+    >
+      <component :is="hTag" class="font-semibold">{{
+        t('sCorp.changes.title')
+      }}</component>
       <ul class="space-y-2">
         <li
           v-for="c in changes"
@@ -588,7 +610,7 @@ const holdersBoxStop = useScrollStop(holdersBox);
 
     <!-- Record an issue or a transfer (the owner), behind its button. -->
     <section
-      v-if="owner"
+      v-if="owner && part === 'register'"
       class="space-y-3 border-t border-border pt-3"
       data-test="s-corp-record-part"
     >
@@ -617,7 +639,9 @@ const holdersBoxStop = useScrollStop(holdersBox);
         data-test="s-corp-record"
         @submit.prevent="record"
       >
-        <h4 class="font-semibold">{{ t('sCorp.record.title') }}</h4>
+        <component :is="hTag" class="font-semibold">{{
+          t('sCorp.record.title')
+        }}</component>
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium mb-1">
             {{ t('sCorp.record.kind') }}
@@ -782,12 +806,8 @@ const holdersBoxStop = useScrollStop(holdersBox);
       </form>
     </section>
 
-    <!-- The opening AAA. -->
-    <section
-      class="space-y-2 border-t border-border pt-3"
-      data-test="s-corp-aaa"
-    >
-      <h4 class="font-semibold">{{ t('sCorp.aaa.title') }}</h4>
+    <!-- The opening AAA: Settings' row, whose heading names it (set5). -->
+    <section v-if="part === 'aaa'" class="space-y-2" data-test="s-corp-aaa">
       <p class="text-sm text-text-muted">{{ t('sCorp.aaa.what') }}</p>
       <ul v-if="statedAAA.length" class="space-y-1">
         <li
@@ -911,12 +931,17 @@ const holdersBoxStop = useScrollStop(holdersBox);
       </form>
     </section>
 
-    <!-- Payroll codes. -->
+    <!-- Payroll codes (set5: with the register, on its page). -->
     <section
+      v-if="part === 'register'"
+      id="s-corp-codes"
       class="space-y-2 border-t border-border pt-3"
+      tabindex="-1"
       data-test="s-corp-codes"
     >
-      <h4 class="font-semibold">{{ t('sCorp.codes.title') }}</h4>
+      <component :is="hTag" id="s-corp-codes-title" class="font-semibold">
+        {{ t('sCorp.codes.title') }}
+      </component>
       <p class="text-sm text-text-muted">{{ t('sCorp.codes.what') }}</p>
       <ul v-if="statedCodes.length" class="space-y-1">
         <li
@@ -1030,7 +1055,11 @@ const holdersBoxStop = useScrollStop(holdersBox);
       </form>
     </section>
 
-    <p v-if="!owner" class="text-sm" data-test="s-corp-owner-only">
+    <p
+      v-if="!owner && part === 'register'"
+      class="text-sm"
+      data-test="s-corp-owner-only"
+    >
       {{ t('sCorp.ownerOnly') }}
     </p>
   </section>

@@ -8,6 +8,7 @@ import { isNamedApprover, session } from './lib/session';
 import { setupNeeded } from './lib/setupGate';
 import { cashierMayOpen } from './lib/cashiers';
 import { nextBlocked, redirectFor, VIEWER_HOME } from './lib/credentials';
+import { settingsMoved } from './lib/nav';
 import Cashiers from './pages/Cashiers.vue';
 import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
@@ -44,6 +45,8 @@ import Household from './pages/Household.vue';
 import MemberBusiness from './pages/MemberBusiness.vue';
 import IncomeDistribution from './pages/IncomeDistribution.vue';
 import CoopMembers from './pages/CoopMembers.vue';
+import Shareholders from './pages/Shareholders.vue';
+import Partners from './pages/Partners.vue';
 import EInvoice from './pages/EInvoice.vue';
 import ScheduleC from './pages/ScheduleC.vue';
 import Form1120 from './pages/Form1120.vue';
@@ -123,7 +126,13 @@ export const router = createRouter({
       props: { side: 'purchase' },
     },
     // #11: "Require a second approver" and its action log.
-    { path: '/settings', name: 'settings', component: Settings },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: Settings,
+      // task set5: an old address into a register that has its page now.
+      beforeEnter: (to) => settingsMoved(to.query.focus) ?? true,
+    },
     // #46: this installation's companies; New company for the owner.
     { path: '/companies', name: 'companies', component: Companies },
     { path: '/a/:id', name: 'detail', component: Detail, props: true },
@@ -226,6 +235,9 @@ export const router = createRouter({
     { path: '/units/:unit', name: 'unit-ledger', component: UnitLedger },
     // task k113 (Product/UX S2-1): a cooperative's members register.
     { path: '/members', name: 'coop-members', component: CoopMembers },
+    // task set5 (issue 147): the S corporation's and partnership's registers.
+    { path: '/shareholders', name: 'shareholders', component: Shareholders },
+    { path: '/partners', name: 'partners', component: Partners },
     // task u104 (issue 104 P6): its assessment schedules and delinquent units.
     { path: '/assessments', name: 'assessments', component: Assessments },
     {

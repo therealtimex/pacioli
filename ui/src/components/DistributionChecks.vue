@@ -42,7 +42,7 @@ const receiver = computed(() => receiverOf(props.checks));
 function linkedWords(c: DistributionCheck) {
   if (c.check !== 'wages') return null;
   const words = checkWords(c, t, shown());
-  const link = t('distChecks.wages.cardLink');
+  const link = t('distChecks.wages.pageLink');
   const i = words.indexOf(link);
   if (i < 0) return null;
   // As parts (BatchDetail's way out): the words exactly as written.
@@ -111,7 +111,7 @@ function points(p: string) {
             ><template v-for="(p, i) in linkedWords(c)!" :key="i"
               ><router-link
                 v-if="p.link"
-                :to="{ name: 'settings', query: { focus: 's-corp-codes' } }"
+                :to="{ name: 'shareholders', query: { focus: 'codes' } }"
                 class="link"
                 data-test="distribution-check-settings"
                 >{{ p.text }}</router-link

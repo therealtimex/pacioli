@@ -132,7 +132,9 @@ test('set3 P3b 1-2 (G3 S10e items 1-2): the tables that may scroll do it in a na
   for (const id of ['s-corp-holders-title', 'partners-today-title'])
     t.ok(
       [src('SCorpCard.vue'), src('PartnersCard.vue')].some((x) =>
-        x.includes(`<h4 id="${id}"`)
+        // task set5 (Product/UX set5 S3-1): its level by the card's
+        // `level` (h2 on the register's page, h4 in Settings).
+        x.includes(`<component :is="hTag" id="${id}"`)
       ),
       `${id}: the heading that names the box`
     );
@@ -152,7 +154,9 @@ test('set3 P3b 1-2 (G3 S10e items 1-2): the tables that may scroll do it in a na
     /<td class="py-1 pr-3 wrap-anywhere">\{\{ h\.party \}\}<\/td>/.test(
       src('SCorpCard.vue')
     ) &&
-      /<td class="py-1 pr-3 wrap-anywhere">\{\{ p\.party \}\}<\/td>/.test(
+      // task set5 (Product/UX ask 2 S3-1): its cells carry table roles and
+      // card labels now, so attributes may follow the class.
+      /<td class="py-1 pr-3 wrap-anywhere"[^>]*>\s*\{\{ p\.party \}\}\s*<\/td>/.test(
         src('PartnersCard.vue')
       ) &&
       /font-normal wrap-anywhere/.test(src('CoopMembersRegister.vue')),
@@ -176,7 +180,7 @@ test('set3 P3b 1-2 (G3 S10e items 1-2): the tables that may scroll do it in a na
 
 test('set3 P3b 4 (G3 S10e item 4): a partner’s date never splits at its dash', (t) => {
   t.ok(
-    /<td class="py-1 tabular-nums whitespace-nowrap">\s*\{\{ day\(p\.since\) \}\}/.test(
+    /<td\s+class="py-1 tabular-nums whitespace-nowrap"[^>]*>\s*\{\{ day\(p\.since\) \}\}/.test(
       src('PartnersCard.vue')
     ),
     'the since cell is nowrap'
@@ -205,13 +209,19 @@ test('set3 P3b 5 (G3 S10e item 5, the S1b rule): the members register places its
 });
 
 test('set3 P3b (Product/UX S3): the cards a Settings row hosts head their parts with h4, under the row’s h3', (t) => {
-  for (const f of [
-    'SCorpCard.vue',
-    'PartnersCard.vue',
-    'CoopCharterCard.vue',
-  ]) {
-    const x = src(f);
-    t.ok(!/<h3\b/.test(x) && /<h4\b/.test(x), `${f}: h4, no h3`);
+  const x = src('CoopCharterCard.vue');
+  t.ok(!/<h3\b/.test(x) && /<h4\b/.test(x), 'CoopCharterCard.vue: h4, no h3');
+  // task set5 (Product/UX set5 S3-1): the shareholders' and partners'
+  // cards have a register's page too: their headings are `level`, h4 by
+  // default (Settings), h2 on the page (testSet5Registers mounts both).
+  for (const f of ['SCorpCard.vue', 'PartnersCard.vue']) {
+    const y = src(f);
+    t.ok(
+      !/<h[1-6]\b/.test(y) &&
+        y.includes('const hTag = computed(() => `h${props.level ?? 4}`);') &&
+        y.includes(':is="hTag"'),
+      `${f}: no fixed heading; h4 unless the page asks for h2`
+    );
   }
   t.end();
 });
@@ -299,7 +309,11 @@ test('set3 P3b v2 (Product/UX P3b S4-2): a scroll box is a Tab stop only while i
       firstElementChild: null,
     });
     r.scope.stop();
-    t.equal(observers[observers.length - 1]?.off, true, 'unmounted: the observer lets go');
+    t.equal(
+      observers[observers.length - 1]?.off,
+      true,
+      'unmounted: the observer lets go'
+    );
   } finally {
     if (had === undefined) delete g.ResizeObserver;
     else g.ResizeObserver = had;

@@ -635,7 +635,6 @@ export default language({
     'batch.closesWayOutLinked': 'Hãy từ chối lô này cùng {others}, rồi agent của bạn sẽ bỏ các bản nháp kết chuyển của năm, kể cả bản nháp ngày đầu năm sau, và lập lại bút toán kết chuyển.',
     'vatReturn.refused.notVnd': 'Tờ khai thuế GTGT 01/GTGT lập bằng VND, còn công ty này ghi sổ bằng {currency}. Pacioli chưa lập tờ khai từ sổ sách bằng {currency}: việc này cần số tiền của từng chứng từ bằng VND.',
     'einv.noSymbol.seriesSince': 'Chưa phát hành: khi được duyệt, chưa nhập ký hiệu hóa đơn điện tử, nên không có ký hiệu ({rule}). Việc nhập ký hiệu sau đó không thay đổi chứng từ này: nó đã được duyệt khi chưa có ký hiệu, nên không thể phát hành.',
-    'distChecks.wages.cardLink': 'thẻ công ty S trong Cài đặt',
     'distChecks.wages.noCodeLinked': 'Chưa khai mã bảng lương cho {party}, nên Pacioli không biết được người này có được trả lương trong năm {year} hay không. Nếu người này làm việc trong doanh nghiệp, hãy khai mã bảng lương của họ trên {card}.',
     'distChecks.proportion.others': 'Các khoản chia',
     'cardClearing.payout.waiting': 'Đang chờ duyệt.',
@@ -989,6 +988,10 @@ export default language({
     'gl.count.other': '{count} dòng',
     'gl.balanceHint': 'Chọn một tài khoản hoặc một nhóm tài khoản để xem số dư lũy kế.',
     'ledger.toTrialBalance': 'Mở bảng cân đối phát sinh',
+    'gl.accountUnknown':
+      'Không có tài khoản nào tên hoặc số hiệu {account}: hãy chọn trong danh sách hoặc nhập số hiệu.',
+    'budgets.totalsFor': 'Tổng cộng cho {range}.',
+    'projects.unknown': 'Không có dự án nào tên này: hãy bỏ nó, hoặc thêm dự án khác.',
     'settingsRow.change': 'Thay đổi',
     'settingsRow.changeLabel': 'Thay đổi {label}',
     'settingsRow.save': 'Lưu',
@@ -2094,7 +2097,7 @@ export default language({
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} hóa đơn bán hoặc mua có dòng chưa có mã GST, nên chưa biết có thuộc phạm vi InvoiceNow hay không.',
     'gstF5.invoiceNow.status.ready.other':
-      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
     'gstF5.invoiceNow.status.none':
       'Không có hóa đơn bán hay mua đã ghi sổ nào trong kỳ này thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.other':
@@ -2105,7 +2108,7 @@ export default language({
       'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
-      'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
+      'Phần này chỉ kiểm tra dữ liệu. Agent có thể tạo tệp InvoiceNow cho một số chứng từ bán hàng; Pacioli không gửi gì.',
     'gstF5.invoiceNowData.readFrom':
       'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Công ty của bạn',
@@ -2555,7 +2558,6 @@ export default language({
     'f1065.check.drawingsNotNamed': 'Dòng rút vốn không ghi tên thành viên',
     'f1065.check.gpNotNamed': 'Khoản thanh toán bảo đảm không ghi tên thành viên',
     'f1065.check.notAPartner': '{partner} không phải là thành viên đã ghi nhận',
-    'f1065.check.record': 'Ghi nhận trong Cài đặt',
     'f1065.check.agentDrafts': 'Agent của bạn có thể soạn bút toán sửa để bạn phê duyệt.',
     'f1065.mealsTitle': 'Ăn uống (dòng {line})',
     'f1065.kTitle': 'Schedule K: các khoản chia cho thành viên',
@@ -2632,8 +2634,7 @@ export default language({
     // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
     'f1065.alloc.interim': 'Cách chia năm {year}: tại mỗi lần thay đổi tỷ lệ (khóa sổ tạm thời).',
     'f1065.alloc.proration': 'Cách chia năm {year}: theo số ngày, như các thành viên đã chọn bằng văn bản ngày {date}.',
-    'f1065.alloc.change': 'Thay đổi trên thẻ Thành viên',
-    'f1065.refused.recordPartners': 'Ghi nhận các thành viên trong Cài đặt',
+    'f1065.alloc.change': 'Thay đổi trong Cài đặt',
     'f1120s.preparer.lines-23a-28': 'Thuế và các khoản đã nộp (dòng 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, cột (b)–(d)',
     'f1120s.preparer.meals-exceptions': 'Ngoại lệ về ăn uống',
@@ -2932,8 +2933,6 @@ export default language({
     'settings.orgType.clashIs.account': 'một tài khoản',
     'settings.orgType.clashFor.group': 'một nhóm',
     'settings.orgType.clashFor.account': 'một tài khoản',
-    'sCorp.title': 'Công ty S: cổ đông và số liệu cho Mẫu 1120-S',
-    'sCorp.what': 'Cổ đông của công ty S và các số liệu Mẫu 1120-S cần bạn cung cấp. Chỉ chủ sở hữu ghi nhận, mỗi lần kèm lý do, và mỗi thay đổi đều có trong nhật ký.',
     'sCorp.shareholders.title': 'Cổ đông',
     'sCorp.shareholders.on': 'Vào ngày',
     'sCorp.shareholders.name': 'Cổ đông',
@@ -3008,7 +3007,6 @@ export default language({
     'sCorp.refused.codeTaken': 'Mã bảng lương này đã được nêu cho {party}: mỗi mã là một nhân viên. Không có gì thay đổi.',
     'sCorp.refused.noParty': '“{party}” không phải là đối tác trong công ty này. Cổ đông mới được agent của bạn thêm làm đối tác: hãy nhờ agent thêm họ (đúng tên này), rồi ghi nhận lại cổ phần. Không có gì thay đổi.',
     'partners.title': 'Thành viên',
-    'partners.what': 'Các thành viên của công ty hợp danh, mỗi người với phần lãi và phần lỗ của mình kể từ ngày một thay đổi có hiệu lực. Mẫu 1065 và K-1 của từng thành viên chia năm theo các tỷ lệ này. Chỉ chủ sở hữu ghi nhận, mỗi lần kèm lý do, và mỗi thay đổi đều có trong nhật ký.',
     'partners.today.title': 'Thành viên hôm nay',
     'partners.today.partner': 'Thành viên',
     'partners.today.type': 'Loại',
@@ -5935,6 +5933,32 @@ export default language({
     'nav.part.accounts': 'Tài khoản và thuế',
     'nav.part.association': 'Hiệp hội',
     'nav.part.cooperative': 'Hợp tác xã',
+    // task set5 (issue 147): the registers' pages under Lists.
+    'nav.part.sCorporation': 'Công ty S',
+    'nav.part.partnership': 'Công ty hợp danh',
+    'nav.shareholders': 'Cổ đông',
+    'nav.about.shareholders': 'Ai nắm giữ cổ phần của công ty và mọi thay đổi.',
+    'nav.partners': 'Thành viên',
+    'nav.about.partners':
+      'Các thành viên, phần lãi và lỗ của từng người và mọi thay đổi.',
+    'shareholders.intro':
+      'Ai nắm giữ cổ phần của công ty vào bất kỳ ngày nào, và mọi thay đổi.',
+    'shareholders.notSCorp':
+      'Công ty này không phải là công ty S nên không có sổ cổ đông. Loại hình doanh nghiệp nằm trong Cài đặt.',
+    'shareholders.aaaLink': 'AAA đầu năm trong Cài đặt',
+    'partners.intro':
+      'Các thành viên của công ty hợp danh, mỗi người với phần lãi và phần lỗ của mình kể từ ngày một thay đổi có hiệu lực. Mẫu 1065 và K-1 của từng thành viên chia năm theo các tỷ lệ này.',
+    'partners.notPartnership':
+      'Công ty này không phải là công ty hợp danh nên không có sổ thành viên. Loại hình doanh nghiệp nằm trong Cài đặt.',
+    'partners.allocLink':
+      'Chia năm khi tỷ lệ lãi, lỗ thay đổi, trong Cài đặt',
+    'partners.ownerOnly':
+      'Chỉ chủ sở hữu ghi nhận các thành viên và tỷ lệ của họ, mỗi lần kèm lý do, và mỗi thay đổi đều có trong nhật ký.',
+    'settings.owners.andMore.other': 'và còn {count} nữa',
+    'distChecks.wages.pageLink': 'trang Cổ đông',
+    'f1065.check.recordPage': 'Ghi nhận trên trang Thành viên',
+    'f1065.refused.recordPartnersPage':
+      'Ghi nhận các thành viên trên trang Thành viên',
     'nav.part.imports': 'Nhập dữ liệu',
     'nav.about.household': 'Thu, chi và thuế trong năm của hộ kinh doanh.',
     'nav.about.profitAndLoss': 'Doanh thu, chi phí và lợi nhuận trong kỳ.',

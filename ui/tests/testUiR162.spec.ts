@@ -31,7 +31,7 @@ import type { GlobalsBefore } from './takeBack';
 /**
  * ui r162 (issue 100 P5; words: team/ui-dev/words-r162.md with Product/UX's
  * notes), on synthetic data only, with the API mocked: the partnership's
- * partners card in Settings.
+ * partners card in Settings (task set5: the Partners page under Lists).
  * 1. The shares read as the server reads them (hundredths, two decimals, a
  *    comma too); the rows, the totals, the write, the refusal in words.
  * 2. The card only with the settings' `partners`: the partners today in
@@ -369,9 +369,13 @@ function server(
     },
   };
 }
+/**
+ * task set5 (issue 147): the register is on the Partners page under Lists
+ * now (Settings keeps a summary row with Open): the same reads and writes.
+ */
 async function settingsPage(mocks: Any) {
-  const page = await mountPage(path.join(pages, 'Settings.vue'), {
-    route: '/settings',
+  const page = await mountPage(path.join(pages, 'Partners.vue'), {
+    route: '/partners',
     mocks,
   });
   await settle(6);
@@ -556,9 +560,9 @@ test('ui r162 2: the card only with `partners`; today, who left, the changes in 
     signIn(lang);
     const page = await settingsPage(server([], { changes: two }).mocks);
     try {
-      t.ok(page.one('partners-card'), `${lang}: the card`);
+      t.ok(page.one('partners'), `${lang}: the card`);
       t.ok(
-        flat(page.one('partners-card')).startsWith(m['partners.title']),
+        page.text('partners-page').includes(m['partners.title']),
         `${lang}: titled ${m['partners.title']}`
       );
       const pct = (n: string) =>
@@ -610,11 +614,12 @@ test('ui r162 2: the card only with `partners`; today, who left, the changes in 
         `${lang}: Withdraw on the latest only`
       );
       const notes = page.one('partners-notes')!;
-      // Task u126 (Product/UX u126 B-S3-4): shares changed, so the
-      // allocation section says the split; its bullet goes.
+      // Task u126 (Product/UX u126 B-S3-4) kept the split bullet off the
+      // card beside the allocation section; set5: that section is in
+      // Settings, so the register's page says it.
       t.ok(
         flat(notes).includes(NOTES.accounts) &&
-          !flat(notes).includes(NOTES.split) &&
+          flat(notes).includes(NOTES.split) &&
           (notes.children ?? []).some(
             (x: TestNode) => x.tag === 'ul' && x.props.lang === 'en'
           ),
@@ -629,7 +634,7 @@ test('ui r162 2: the card only with `partners`; today, who left, the changes in 
   let page = await settingsPage(server([]).mocks);
   try {
     t.ok(
-      page.one('partners-card') &&
+      page.one('partners') &&
         !page.one('partners-open-record') &&
         !page.one('partners-withdraw'),
       'not the owner (a guard): the card, no forms'
@@ -649,7 +654,10 @@ test('ui r162 2: the card only with `partners`; today, who left, the changes in 
   });
   page = await settingsPage(none.mocks);
   try {
-    t.notOk(page.one('partners-card'), 'no `partners`: no card');
+    t.ok(
+      !page.one('partners') && page.one('partners-not-partnership'),
+      'no `partners`: no card, the page says why (set5)'
+    );
   } finally {
     page.unmount();
   }
@@ -884,7 +892,7 @@ test('ui r162 4: record: asked at the fields first, nothing sent; then the reque
         2,
         `${lang}: reloaded: two changes`
       );
-      t.notOk(CODES.test(page.text('partners-card')), `${lang}: no codes`);
+      t.notOk(CODES.test(page.text('partners')), `${lang}: no codes`);
     } finally {
       page.unmount();
     }
@@ -1030,8 +1038,11 @@ test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('partners.'));
   // ui r165: 8 more (core r123's change lines and the capital rule); task
-  // u126: 27 more (the allocation method, partners.alloc.*).
-  t.equal(keys.length, 86, '86 words');
+  // u126: 27 more (the allocation method, partners.alloc.*); task set5:
+  // the page's intro, its empty state and its Settings link, with
+  // partners.what retired (the card's intro, now the page's), and the
+  // named approver's owner-only line (verifier set5 S3-1).
+  t.equal(keys.length, 89, '89 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1363,8 +1374,8 @@ test('ui r162 9 (Product/UX words-r162): “Checks on these figures” first; th
         const fix = allOf(box, 'form-1065-check-fix')[0];
         t.deepEqual(
           [fix.props.href, flat(allOf(box, 'form-1065-check-agent')[0])],
-          ['/settings?focus=partners', en['f1065.check.agentDrafts']],
-          'to the partners card; the agent’s sentence'
+          ['/partners?focus=record', en['f1065.check.agentDrafts']],
+          'to the Partners page (set5); the agent’s sentence'
         );
       }
       const c = allNodes(page.one('form-1065-k1')!).find(
@@ -1462,13 +1473,13 @@ test('ui r162 10: the refusals: another type in words with its return linked; no
           false,
           owner
             ? [
-                '/settings?focus=partners',
-                words('vi')['f1065.refused.recordPartners'],
+                '/partners?focus=record',
+                words('vi')['f1065.refused.recordPartnersPage'],
               ]
             : null,
         ],
         owner
-          ? 'no partners: the server’s sentence in English, no code; the owner’s way to the partners card'
+          ? 'no partners: the server’s sentence in English, no code; the owner’s way to the Partners page (set5)'
           : 'not the owner: the sentence, no way'
       );
     } finally {

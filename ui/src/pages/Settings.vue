@@ -72,6 +72,12 @@ import {
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import SCorpCard from '../components/SCorpCard.vue';
+import { allocationMatters } from '../lib/partners';
+import {
+  aaaFirstYear,
+  keepsShareholders,
+  shareholdersFirstDay,
+} from '../lib/sCorp';
 import PartnersCard from '../components/PartnersCard.vue';
 import CoopCharterCard from '../components/CoopCharterCard.vue';
 import CardClearingRow from '../components/CardClearingRow.vue';
@@ -87,6 +93,8 @@ import type { SettingsView } from '../../../agent-tools/viewTypes';
 import type { Credential } from '../lib/credentials';
 import {
   charterLine,
+  aaaLine,
+  allocationsLine,
   partnersLine,
   shareholdersLine,
 } from '../lib/settingsSummary';
@@ -97,7 +105,7 @@ import type { CompanyProfile } from '../lib/companyProfile';
 import { sgLogWords } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { groupWordsIn } from '../lib/accountingBooks';
-import { amt, num, today, whenBare, zoned } from '../lib/format';
+import { amt, day, num, today, whenBare, zoned } from '../lib/format';
 import {
   computerZone,
   countryZoneCase,
@@ -391,30 +399,36 @@ async function saveTypeRow(reason: string) {
   // A missing "from" day is said at its field, which takes focus.
   await askType();
 }
-const sCorpCard = computed(
-  () =>
-    orgType.value === S_CORP ||
-    otHeld.value?.value === S_CORP ||
-    shareholding.value !== null ||
-    sCorpFigures.value !== null
-);
-/** The day the card's list opens on: today, or a held election's day. */
+/** task set5: the shared tests (lib/sCorp), as the Shareholders page reads. */
+const sCorpPart = computed(() => ({
+  organizationType: orgType.value,
+  organizationTypeChange: otHeld.value,
+  shareholding: shareholding.value,
+  sCorpStatedFigures: sCorpFigures.value,
+}));
+const sCorpCard = computed(() => keepsShareholders(sCorpPart.value));
 const sCorpFirstDay = computed(() =>
-  orgType.value !== S_CORP && otHeld.value?.value === S_CORP
-    ? otHeld.value.effectiveFrom
-    : today()
+  shareholdersFirstDay(sCorpPart.value, today())
 );
-/**
- * The year the opening AAA form starts on: the first year a shareholder
- * counts in, else the held election's, else this one; the owner can type
- * another.
- */
-const sCorpFirstYear = computed(
-  () =>
-    (shareholding.value?.history[0]?.effectiveFrom ?? sCorpFirstDay.value).slice(
-      0,
-      4
-    )
+/** The year the opening AAA form starts on (lib/sCorp aaaFirstYear). */
+const sCorpFirstYear = computed(() => aaaFirstYear(sCorpPart.value, today()));
+/** task set5: what the opening AAA and allocation rows say is stated. */
+const aaaRowValue = computed(() =>
+  aaaLine(
+    sCorpFigures.value,
+    t,
+    (iso) => day(iso),
+    (v) => amt(v),
+    tn
+  )
+);
+const allocRowValue = computed(() =>
+  allocationsLine(
+    partners.value,
+    session.companyView?.fiscalYearStart,
+    t,
+    (iso) => day(iso)
+  )
 );
 const sElection = ref<{ thisFiscalYear: string; nextFiscalYear: string } | null>(
   null
@@ -714,9 +728,9 @@ onMounted(async () => {
   if (route?.query.focus === 'tax-group') await focusTaxGroup();
   if (route?.query.focus === 'einvoice') await focusEInvoice();
   if (route?.query.focus === 'card-clearing') await focusCardClearing();
-  if (route?.query.focus === 's-corp-aaa') await focusSCorp('aaa');
-  if (route?.query.focus === 's-corp-codes') await focusSCorp('code');
-  if (route?.query.focus === 'partners') await focusPartners();
+  if (route?.query.focus === 's-corp-aaa') await focusAAA();
+  // task set5: ?focus=s-corp-codes and ?focus=partners go to the registers'
+  // pages (router.ts, lib/nav settingsMoved).
   // task u126: the Form 1065 page's link to the allocation method.
   if (route?.query.focus === 'partners-allocation') {
     await nextTick();
@@ -782,29 +796,16 @@ async function focusCardClearing() {
   await focusRow('card-clearing', () => cardRow.value?.start());
 }
 /**
- * ui r161 (issue 101, words-r161): Form 1120-S's Settings links: the S
- * corporation card's opening AAA or payroll codes in view, focus on its
- * button (the owner's).
+ * ui r161 (issue 101, words-r161): Form 1120-S's Settings link: the opening
+ * AAA in view, focus on its button (the owner's). task set5: its own row
+ * now; the payroll codes are on the Shareholders page.
  */
-async function focusSCorp(part: 'aaa' | 'code') {
+async function focusAAA() {
   await nextTick();
   document
-    .querySelector<HTMLElement>(
-      `[data-test=${part === 'aaa' ? 's-corp-aaa' : 's-corp-codes'}]`
-    )
+    .querySelector<HTMLElement>('[data-row=s-corp-aaa]')
     ?.scrollIntoView?.({ block: 'start' });
-  await focusAfter(`#s-corp-open-${part}`);
-}
-/**
- * ui r162 (issue 100 P5): the Form 1065 check "not a recorded partner"
- * sends the owner here: the Partners card in view, focus on its button.
- */
-async function focusPartners() {
-  await nextTick();
-  document
-    .querySelector<HTMLElement>('[data-test=partners-card]')
-    ?.scrollIntoView?.({ block: 'start' });
-  await focusAfter('#partners-open-record');
+  await focusAfter('#s-corp-open-aaa');
 }
 /**
  * issue 120 SG7: the GST F5 return's "Add the GST registration number"
@@ -1960,17 +1961,29 @@ function zoneChange(a: ApproverAction): string {
       :title="t('settings.group.owners')"
       data-group="owners"
     >
+      <!-- task set5 (issue 147): the shareholders register on its page;
+           the opening AAA keeps its row, today's form in its body. -->
       <SettingsRow
         v-if="sCorpCard"
         kind="open"
         id-base="s-corp"
-        :label="t('sCorp.title')"
-        :value="shareholdersLine(shareholding, t, num)"
+        :label="t('sCorp.shareholders.title')"
+        :value="shareholdersLine(shareholding, t, num, tn)"
+        :to="{ name: 'shareholders' }"
         data-row="s-corp"
         data-test="s-corp-card"
+      />
+      <SettingsRow
+        v-if="sCorpCard"
+        kind="open"
+        id-base="s-corp-aaa-row"
+        :label="t('sCorp.aaa.title')"
+        :value="aaaRowValue"
+        data-row="s-corp-aaa"
       >
         <template #body>
           <SCorpCard
+            part="aaa"
             :shareholding="shareholding"
             :figures="sCorpFigures"
             :owner="isOwnerSignIn()"
@@ -1980,19 +1993,30 @@ function zoneChange(a: ApproverAction): string {
           />
         </template>
       </SettingsRow>
-      <!-- task u126: ?focus=partners-allocation&year= opens the allocation
-           method's form on that year. -->
+      <!-- task set5: the partners register on its page; how a year is
+           split keeps its row where it can matter (task u126:
+           ?focus=partners-allocation&year= opens its form on that year). -->
       <SettingsRow
         v-if="partners"
         kind="open"
         id-base="partners"
         :label="t('partners.title')"
-        :value="partnersLine(partners, t, num)"
+        :value="partnersLine(partners, t, num, tn)"
+        :to="{ name: 'partners' }"
         data-row="partners"
         data-test="partners-card"
+      />
+      <SettingsRow
+        v-if="partners && allocationMatters(partners)"
+        kind="open"
+        id-base="partners-alloc-row"
+        :label="t('partners.alloc.title')"
+        :value="allocRowValue"
+        data-row="partners-allocation"
       >
         <template #body>
           <PartnersCard
+            part="alloc"
             :partners="partners"
             :owner="isOwnerSignIn()"
             :open-alloc-year="

@@ -643,7 +643,7 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
     [
       'ready, with what Pacioli doesn’t do yet (Issue 120 in1c)',
       IN_READY,
-      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
       '',
     ],
     [
@@ -701,14 +701,36 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
     [true, false],
     `the 3 lines as a length: ${g.INVOICENOW_STATUS_MAX_CHARS} characters with the link`
   );
-  t.ok(
-    w[`${S}.ready.one`].endsWith(
-      'Pacioli doesn’t build or send the InvoiceNow file yet.'
-    ) &&
-      w[`${S}.ready.other`].endsWith(
-        'Pacioli doesn’t build or send the InvoiceNow file yet.'
-      ),
-    'ready never stands alone: its clause, one or many (Product/UX Q5); Issue 120 in1c: what is still true, Pacioli builds and sends no file'
+  // Issue 120 L28: the agent makes the sales' files (prepare-only);
+  // Pacioli sends none. Each form no longer than the words sweep 5's
+  // 390 px line count was measured with (no browser here: its length).
+  const READY_CLAUSE: Record<typeof LANGS3[number], string> = {
+    en: 'The agent can make sales files; Pacioli sends none.',
+    vi: 'Agent tạo được tệp bán hàng; Pacioli không gửi.',
+    pl: 'Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+  };
+  const READY_MAX: Record<string, number> = {
+    'en.one': 137,
+    'en.other': 141,
+    'vi.other': 131,
+    'pl.one': 151,
+    'pl.few': 151,
+    'pl.many': 148,
+    'pl.other': 149,
+  };
+  const readyForms = LANGS3.flatMap((lang) =>
+    Object.entries(words(lang))
+      .filter(([k]) => k.startsWith(`${S}.ready.`))
+      .map(([k, v]) => [`${lang}.${k.slice(`${S}.ready.`.length)}`, lang, v])
+  ) as [string, typeof LANGS3[number], string][];
+  t.deepEqual(
+    readyForms.map(([form, lang, v]) => [
+      form,
+      v.endsWith(` ${READY_CLAUSE[lang]}`),
+      v.length <= READY_MAX[form],
+    ]),
+    Object.keys(READY_MAX).map((form) => [form, true, true]),
+    'ready never stands alone: its clause, in every form of en, vi and pl (Product/UX Q5); L28: the agent makes the sales files, Pacioli sends none (owner and viewer alike); no longer than before'
   );
   // Issue 120 in1c: Pacioli records the UEN, the Peppol ID, the UUID and
   // unit codes now, so no language says it can't record them yet.
@@ -817,10 +839,14 @@ test('issue 120 InvoiceNow 6: the section: only when not ready, after “To look
     w['gstF5.invoiceNowData.lead'],
     'the lead'
   );
-  t.equal(
-    w['gstF5.invoiceNowData.lead'],
-    'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
-    'its words'
+  t.deepEqual(
+    LANGS3.map((lang) => words(lang)['gstF5.invoiceNowData.lead']),
+    [
+      'This section only checks the data. The agent can make InvoiceNow files for some sales; Pacioli sends nothing.',
+      'Phần này chỉ kiểm tra dữ liệu. Agent có thể tạo tệp InvoiceNow cho một số chứng từ bán hàng; Pacioli không gửi gì.',
+      'Ta sekcja tylko sprawdza dane. Agent może tworzyć pliki InvoiceNow dla części sprzedaży; Pacioli niczego nie wysyła.',
+    ],
+    'its words, in en, vi and pl (L28)'
   );
   const company = p.one('invoice-now-company')!;
   t.deepEqual(
@@ -1602,12 +1628,12 @@ test('issue 120 InvoiceNow 12: a credit note in “Check the customer” keeps i
   t.deepEqual(
     ready,
     [
-      'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
-      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
-      '1 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
-      '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
-      '1 faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
-      '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+      'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
+      '1 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
+      '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
+      '1 faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+      '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     ],
     'ready, one or many: the clause in en, vi and pl'
   );
@@ -3912,9 +3938,9 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
 
 test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted line of its own under the status line, in the same note, its date as the page writes dates; the status line keeps the ready words alone; none without readFrom; a not-ready line leaves it to the section; owner and viewer, en, vi and pl', async (t) => {
   const READY: Record<typeof LANGS3[number], string> = {
-    en: 'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
-    vi: '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
-    pl: '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+    en: 'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
+    vi: '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
+    pl: '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
   };
   const FROM: Record<typeof LANGS3[number], string> = {
     en: 'Read from 2025-11-01: documents dated before it are outside InvoiceNow.',

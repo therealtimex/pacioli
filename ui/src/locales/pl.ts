@@ -702,7 +702,6 @@ export default language({
     'batch.closesWayOutLinked': 'Odrzuć ten pakiet oraz {others}, a agent usunie szkice zamknięcia roku, także ten z pierwszego dnia następnego roku, i przygotuje zamknięcie od nowa.',
     'vatReturn.refused.notVnd': 'Deklaracja VAT 01/GTGT jest w VND, a ta firma prowadzi księgi w {currency}. Pacioli nie przygotowuje jej jeszcze z ksiąg w {currency}: potrzebna jest kwota każdego dokumentu w VND.',
     'einv.noSymbol.seriesSince': 'Nie wystawiono: gdy ją zatwierdzono, nie była ustawiona seria e-faktury (ký hiệu), więc nie ma symbolu ({rule}). Ustawienie serii później niczego tu nie zmieniło: zatwierdzono ją bez serii, więc nie można jej wystawić.',
-    'distChecks.wages.cardLink': 'karcie spółki S w Ustawieniach',
     'distChecks.wages.noCodeLinked': 'Dla {party} nie podano kodu płacowego, więc Pacioli nie może ustalić, czy w {year} otrzymał(a) wynagrodzenie. Jeśli pracuje w firmie, podaj kod płacowy na {card}.',
     'distChecks.proportion.others': 'Wypłaty',
     'cardClearing.payout.waiting': 'Czeka na zatwierdzenie.',
@@ -1067,6 +1066,10 @@ export default language({
     'gl.count.other': '{count} zapisu',
     'gl.balanceHint': 'Wybierz konto lub grupę kont, aby zobaczyć saldo narastająco.',
     'ledger.toTrialBalance': 'Otwórz zestawienie obrotów i sald',
+    'gl.accountUnknown':
+      'Nie ma konta o nazwie ani numerze {account}: wybierz je z listy lub podaj numer.',
+    'budgets.totalsFor': 'Sumy za {range}.',
+    'projects.unknown': 'Żaden projekt nie ma tej nazwy: usuń go albo dodaj inny.',
     'settingsRow.change': 'Zmień',
     'settingsRow.changeLabel': 'Zmień: {label}',
     'settingsRow.save': 'Zapisz',
@@ -2278,13 +2281,13 @@ export default language({
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} faktury sprzedaży lub zakupu ma wiersze bez kodu GST, więc nie wiadomo jeszcze, czy wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.ready.one':
-      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     'gstF5.invoiceNow.status.ready.few':
-      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     'gstF5.invoiceNow.status.ready.many':
-      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     'gstF5.invoiceNow.status.ready.other':
-      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     'gstF5.invoiceNow.status.none':
       'Żadna zaksięgowana faktura sprzedaży ani zakupu z tego okresu nie wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
@@ -2304,7 +2307,7 @@ export default language({
       'Dane odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dane do InvoiceNow',
     'gstF5.invoiceNowData.lead':
-      'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
+      'Ta sekcja tylko sprawdza dane. Agent może tworzyć pliki InvoiceNow dla części sprzedaży; Pacioli niczego nie wysyła.',
     'gstF5.invoiceNowData.readFrom':
       'Dane odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Twoja firma',
@@ -2832,7 +2835,6 @@ export default language({
     'f1065.check.drawingsNotNamed': 'Wiersze wypłat bez wskazanego wspólnika',
     'f1065.check.gpNotNamed': 'Płatności gwarantowane bez wskazanego wspólnika',
     'f1065.check.notAPartner': '{partner} nie jest zapisanym wspólnikiem',
-    'f1065.check.record': 'Zapisz w Ustawieniach',
     'f1065.check.agentDrafts': 'Twój agent może przygotować korektę do Twojego zatwierdzenia.',
     'f1065.mealsTitle': 'Posiłki (wiersz {line})',
     'f1065.kTitle': 'Schedule K: pozycje przypadające wspólnikom',
@@ -2909,8 +2911,7 @@ export default language({
     // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
     'f1065.alloc.interim': 'Jak dzielony jest rok {year}: przy każdej zmianie udziałów (śródroczne zamknięcie ksiąg).',
     'f1065.alloc.proration': 'Jak dzielony jest rok {year}: według dni, zgodnie z pisemnym wyborem wspólników z {date}.',
-    'f1065.alloc.change': 'Zmień to na karcie Wspólnicy',
-    'f1065.refused.recordPartners': 'Zapisz wspólników w Ustawieniach',
+    'f1065.alloc.change': 'Zmień to w Ustawieniach',
     'f1120s.preparer.lines-23a-28': 'Podatek i wpłaty (wiersze 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, kolumny (b)–(d)',
     'f1120s.preparer.meals-exceptions': 'Wyjątki dotyczące posiłków',
@@ -3209,8 +3210,6 @@ export default language({
     'settings.orgType.clashIs.account': 'kontem',
     'settings.orgType.clashFor.group': 'grupy',
     'settings.orgType.clashFor.account': 'konta',
-    'sCorp.title': 'Spółka typu S: udziałowcy i dane do formularza 1120-S',
-    'sCorp.what': 'Udziałowcy spółki typu S i dane, których formularz 1120-S potrzebuje od Ciebie. Zapisuje je tylko właściciel, zawsze z powodem, a każda zmiana trafia do dziennika.',
     'sCorp.shareholders.title': 'Udziałowcy',
     'sCorp.shareholders.on': 'Na dzień',
     'sCorp.shareholders.name': 'Udziałowiec',
@@ -3285,7 +3284,6 @@ export default language({
     'sCorp.refused.codeTaken': 'Ten kod z listy płac jest już podany dla {party}: jeden kod to jeden pracownik. Nic nie zmieniono.',
     'sCorp.refused.noParty': '„{party}” nie jest kontrahentem tej firmy. Nowego udziałowca dodaje jako kontrahenta Twój agent: poproś agenta o dodanie go (pod dokładnie tą nazwą), a potem zapisz udziały ponownie. Nic nie zmieniono.',
     'partners.title': 'Wspólnicy',
-    'partners.what': 'Wspólnicy spółki osobowej i udział każdego w zysku i w stratach od dnia, od którego liczy się zmiana. Formularz 1065 i K-1 każdego wspólnika dzielą rok według tych udziałów. Zapisuje je tylko właściciel, zawsze z powodem, a każda zmiana trafia do dziennika.',
     'partners.today.title': 'Wspólnicy dziś',
     'partners.today.partner': 'Wspólnik',
     'partners.today.type': 'Rodzaj',
@@ -6363,6 +6361,35 @@ export default language({
     'nav.part.accounts': 'Konta i podatki',
     'nav.part.association': 'Stowarzyszenie',
     'nav.part.cooperative': 'Spółdzielnia',
+    // task set5 (issue 147): the registers' pages under Lists.
+    'nav.part.sCorporation': 'Spółka typu S',
+    'nav.part.partnership': 'Spółka osobowa',
+    'nav.shareholders': 'Udziałowcy',
+    'nav.about.shareholders': 'Kto ma udziały w firmie i każda zmiana.',
+    'nav.partners': 'Wspólnicy',
+    'nav.about.partners':
+      'Wspólnicy, ich udziały w zysku i stratach oraz każda zmiana.',
+    'shareholders.intro':
+      'Kto ma udziały w firmie w danym dniu i każda zmiana.',
+    'shareholders.notSCorp':
+      'Ta firma nie jest spółką typu S, więc nie prowadzi rejestru udziałowców. Jej forma prawna jest w Ustawieniach.',
+    'shareholders.aaaLink': 'AAA na początek roku w Ustawieniach',
+    'partners.intro':
+      'Wspólnicy spółki osobowej i udział każdego w zysku i w stratach od dnia, od którego liczy się zmiana. Formularz 1065 i K-1 każdego wspólnika dzielą rok według tych udziałów.',
+    'partners.notPartnership':
+      'Ta firma nie jest spółką osobową, więc nie prowadzi rejestru wspólników. Jej forma prawna jest w Ustawieniach.',
+    'partners.allocLink':
+      'Podział roku przy zmianie udziałów, w Ustawieniach',
+    'partners.ownerOnly':
+      'Wspólników i ich udziały zapisuje tylko właściciel, zawsze z powodem, a każda zmiana trafia do dziennika.',
+    'settings.owners.andMore.one': 'i jeszcze {count}',
+    'settings.owners.andMore.few': 'i jeszcze {count}',
+    'settings.owners.andMore.many': 'i jeszcze {count}',
+    'settings.owners.andMore.other': 'i jeszcze {count}',
+    'distChecks.wages.pageLink': 'stronie Udziałowcy',
+    'f1065.check.recordPage': 'Zapisz na stronie Wspólnicy',
+    'f1065.refused.recordPartnersPage':
+      'Zapisz wspólników na stronie Wspólnicy',
     'nav.part.imports': 'Importy',
     'nav.about.household': 'Przychody, koszty i podatek działalności za rok.',
     'nav.about.profitAndLoss': 'Przychody, koszty i wynik za okres.',

@@ -14,6 +14,7 @@
  * never a signed amount in words.
  */
 import { computed } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { scheduleCByKey } from '../lib/scheduleC';
@@ -67,17 +68,26 @@ const checkName = (c: Form1120SCheck) =>
   CHECK_NAMES[c.check] ? t(CHECK_NAMES[c.check]) : c.check;
 const checkStatus = (c: Form1120SCheck) =>
   CHECK_STATUSES[c.status] ? t(CHECK_STATUSES[c.status]) : c.status;
-/** The owner's fix in Settings, when the check names one. */
-function checkFix(c: Form1120SCheck) {
+/**
+ * The owner's fix, when the check names one: the payroll codes on the
+ * Shareholders page (task set5), the opening AAA in Settings.
+ */
+function checkFix(c: Form1120SCheck): { to: RouteLocationRaw; key: string } | null {
   if (!owner.value) return null;
   if (c.toState?.setting === 'shareholderPayrollCode')
-    return { focus: 's-corp-codes', key: 'f1120s.checks.statePayroll' };
+    return {
+      to: { name: 'shareholders', query: { focus: 'codes' } },
+      key: 'f1120s.checks.statePayroll',
+    };
   if (
     c.check === 'beyond-aaa' &&
     c.status === 'unknown' &&
     props.f.scheduleM2.opening.by === 'unknown'
   )
-    return { focus: 's-corp-aaa', key: 'f1120s.opening.open' };
+    return {
+      to: { name: 'settings', query: { focus: 's-corp-aaa' } },
+      key: 'f1120s.opening.open',
+    };
   return null;
 }
 
@@ -262,7 +272,7 @@ function onPlace(place: string, amount: string) {
           >
           <RouterLink
             v-if="checkFix(c)"
-            :to="{ name: 'settings', query: { focus: checkFix(c)!.focus } }"
+            :to="checkFix(c)!.to"
             class="link text-xs form-1120-s-screen-only"
             data-test="form-1120-s-check-fix"
             >{{ t(checkFix(c)!.key) }}</RouterLink

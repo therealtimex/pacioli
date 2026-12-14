@@ -1,3 +1,0 @@
-### Added
-
-- **Singapore: the GST F5 page says whether the period's invoices and purchases are ready for InvoiceNow** ([#120](https://github.com/therealtimex/pacioli/issues/120), InvoiceNow slice 1). For periods ending on or after 1 November 2025, a line under the InvoiceNow note says whether your company's details and the period's invoices, purchases and notes have the data InvoiceNow needs. When they don't, "InvoiceNow data" at the end of the page lists what is missing: your company's details, the documents that need a correction, the sales whose customer to check, and those that only need details added, each with its way out. Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS. Not printed and not in the CSV.

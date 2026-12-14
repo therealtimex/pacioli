@@ -1,3 +1,0 @@
-### Added
-
-- **A Vietnamese company keeping its books in USD can record each document's VND rate** (preview, Refs #128). The agent records the đồng for one dollar on a USD invoice, payment or journal entry, with where the rate comes from, and reads back each document's figures in VND: a document entered in VND keeps its amounts as entered, and a journal entry with a VND bank line uses that line's own rate. A rate is never overwritten: a new one keeps the earlier in its history, and every answer that uses it says it changed. Your books stay in USD; nothing is posted. The Vietnamese returns read these figures as their next steps land.
