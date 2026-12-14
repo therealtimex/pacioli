@@ -2209,7 +2209,7 @@ export default language({
     // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
     'f1065.alloc.interim': 'How {year} is split: at each change of shares (an interim closing of the books).',
     'f1065.alloc.proration': 'How {year} is split: by days, as the partners selected in writing on {date}.',
-    'f1065.alloc.change': 'Change it on the Partners card',
+    'f1065.alloc.change': 'Change it in Settings',
     'f1120s.preparer.lines-23a-28': 'Tax and payments (lines 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, columns (b)–(d)',
     'f1120s.preparer.meals-exceptions': 'Meals exceptions',
@@ -6025,7 +6025,10 @@ export default language({
       'The partners and each one’s share of profit and of losses from the day a change counts. Form 1065 and each partner’s K-1 split the year by these shares.',
     'partners.notPartnership':
       'This company isn’t a partnership, so it keeps no partners register. Its organization type is in Settings.',
-    'partners.allocLink': 'How a year is split, in Settings',
+    'partners.allocLink':
+      'Splitting a year when shares change, in Settings',
+    'partners.ownerOnly':
+      'Only the owner records partners and their shares, each with a reason, and each change is in the log.',
     'settings.owners.andMore.one': 'and {count} more',
     'settings.owners.andMore.other': 'and {count} more',
     'distChecks.wages.pageLink': 'the Shareholders page',

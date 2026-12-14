@@ -154,7 +154,9 @@ test('set3 P3b 1-2 (G3 S10e items 1-2): the tables that may scroll do it in a na
     /<td class="py-1 pr-3 wrap-anywhere">\{\{ h\.party \}\}<\/td>/.test(
       src('SCorpCard.vue')
     ) &&
-      /<td class="py-1 pr-3 wrap-anywhere">\{\{ p\.party \}\}<\/td>/.test(
+      // task set5 (Product/UX ask 2 S3-1): its cells carry table roles and
+      // card labels now, so attributes may follow the class.
+      /<td class="py-1 pr-3 wrap-anywhere"[^>]*>\s*\{\{ p\.party \}\}\s*<\/td>/.test(
         src('PartnersCard.vue')
       ) &&
       /font-normal wrap-anywhere/.test(src('CoopMembersRegister.vue')),
@@ -178,7 +180,7 @@ test('set3 P3b 1-2 (G3 S10e items 1-2): the tables that may scroll do it in a na
 
 test('set3 P3b 4 (G3 S10e item 4): a partner’s date never splits at its dash', (t) => {
   t.ok(
-    /<td class="py-1 tabular-nums whitespace-nowrap">\s*\{\{ day\(p\.since\) \}\}/.test(
+    /<td\s+class="py-1 tabular-nums whitespace-nowrap"[^>]*>\s*\{\{ day\(p\.since\) \}\}/.test(
       src('PartnersCard.vue')
     ),
     'the since cell is nowrap'
@@ -307,7 +309,11 @@ test('set3 P3b v2 (Product/UX P3b S4-2): a scroll box is a Tab stop only while i
       firstElementChild: null,
     });
     r.scope.stop();
-    t.equal(observers[observers.length - 1]?.off, true, 'unmounted: the observer lets go');
+    t.equal(
+      observers[observers.length - 1]?.off,
+      true,
+      'unmounted: the observer lets go'
+    );
   } finally {
     if (had === undefined) delete g.ResizeObserver;
     else g.ResizeObserver = had;

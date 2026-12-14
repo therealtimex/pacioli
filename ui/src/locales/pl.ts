@@ -2896,7 +2896,7 @@ export default language({
     // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
     'f1065.alloc.interim': 'Jak dzielony jest rok {year}: przy każdej zmianie udziałów (śródroczne zamknięcie ksiąg).',
     'f1065.alloc.proration': 'Jak dzielony jest rok {year}: według dni, zgodnie z pisemnym wyborem wspólników z {date}.',
-    'f1065.alloc.change': 'Zmień to na karcie Wspólnicy',
+    'f1065.alloc.change': 'Zmień to w Ustawieniach',
     'f1120s.preparer.lines-23a-28': 'Podatek i wpłaty (wiersze 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, kolumny (b)–(d)',
     'f1120s.preparer.meals-exceptions': 'Wyjątki dotyczące posiłków',
@@ -6323,7 +6323,10 @@ export default language({
       'Wspólnicy spółki osobowej i udział każdego w zysku i w stratach od dnia, od którego liczy się zmiana. Formularz 1065 i K-1 każdego wspólnika dzielą rok według tych udziałów.',
     'partners.notPartnership':
       'Ta firma nie jest spółką osobową, więc nie prowadzi rejestru wspólników. Jej forma prawna jest w Ustawieniach.',
-    'partners.allocLink': 'Podział roku, w Ustawieniach',
+    'partners.allocLink':
+      'Podział roku przy zmianie udziałów, w Ustawieniach',
+    'partners.ownerOnly':
+      'Wspólników i ich udziały zapisuje tylko właściciel, zawsze z powodem, a każda zmiana trafia do dziennika.',
     'settings.owners.andMore.one': 'i jeszcze {count}',
     'settings.owners.andMore.few': 'i jeszcze {count}',
     'settings.owners.andMore.many': 'i jeszcze {count}',

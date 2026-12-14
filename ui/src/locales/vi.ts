@@ -2622,7 +2622,7 @@ export default language({
     // task u126 (Product/UX u126 B-S3-3): the year's split, on Form 1065.
     'f1065.alloc.interim': 'Cách chia năm {year}: tại mỗi lần thay đổi tỷ lệ (khóa sổ tạm thời).',
     'f1065.alloc.proration': 'Cách chia năm {year}: theo số ngày, như các thành viên đã chọn bằng văn bản ngày {date}.',
-    'f1065.alloc.change': 'Thay đổi trên thẻ Thành viên',
+    'f1065.alloc.change': 'Thay đổi trong Cài đặt',
     'f1120s.preparer.lines-23a-28': 'Thuế và các khoản đã nộp (dòng 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, cột (b)–(d)',
     'f1120s.preparer.meals-exceptions': 'Ngoại lệ về ăn uống',
@@ -5898,7 +5898,10 @@ export default language({
       'Các thành viên của công ty hợp danh, mỗi người với phần lãi và phần lỗ của mình kể từ ngày một thay đổi có hiệu lực. Mẫu 1065 và K-1 của từng thành viên chia năm theo các tỷ lệ này.',
     'partners.notPartnership':
       'Công ty này không phải là công ty hợp danh nên không có sổ thành viên. Loại hình doanh nghiệp nằm trong Cài đặt.',
-    'partners.allocLink': 'Cách chia năm, trong Cài đặt',
+    'partners.allocLink':
+      'Chia năm khi tỷ lệ lãi, lỗ thay đổi, trong Cài đặt',
+    'partners.ownerOnly':
+      'Chỉ chủ sở hữu ghi nhận các thành viên và tỷ lệ của họ, mỗi lần kèm lý do, và mỗi thay đổi đều có trong nhật ký.',
     'settings.owners.andMore.other': 'và còn {count} nữa',
     'distChecks.wages.pageLink': 'trang Cổ đông',
     'f1065.check.recordPage': 'Ghi nhận trên trang Thành viên',

@@ -442,13 +442,27 @@ test('set5 2: the pages: the owner’s register (h2) and Settings link; a named 
           hrefs(p.one('partners-alloc-link')),
           flat(p.one('partners-alloc-link')),
           ownWrites(p, PARTNER_WRITES),
+          !!p.one('partners-owner-only'),
+          m['partners.allocLink'].startsWith(m['partners.alloc.title']),
         ],
         [
           ['/settings?focus=partners-allocation'],
           m['partners.allocLink'],
           ['partners-open-record', 'partners-withdraw'],
+          false,
+          true,
         ],
-        `${lang}: shares changed: the owner’s link to how a year is split; the owner’s forms`
+        `${lang}: shares changed: the owner’s link names the Settings row it opens (verifier S4-1); the owner’s forms, no owner-only line`
+      );
+      const table = p.one('partners-table');
+      const cells = allNodes(table).filter((x) => x.tag === 'td');
+      t.ok(
+        /\btbl-cards-wide\b/.test(String(table?.props.class)) &&
+          table?.props.role === 'table' &&
+          cells.length === 10 &&
+          cells.every((c) => c.props.role === 'cell') &&
+          cells.filter((c) => c.props['data-label']).length === 8,
+        `${lang}: below 640 px one card per partner, each cell but the name labelled; still a table to a screen reader (Product/UX ask 2 S3-1)`
       );
     } finally {
       p.unmount();
@@ -463,9 +477,10 @@ test('set5 2: the pages: the owner’s register (h2) and Settings link; a named 
           ownWrites(p, PARTNER_WRITES),
           !!p.one('partners-alloc-link'),
           allNodes(p.root).filter((x) => x.tag === 'form').length,
+          flat(p.one('partners-owner-only')),
         ],
-        [true, [], false, 0],
-        `${lang}: a named approver reads the partners; no write control, no form, no Settings link`
+        [true, [], false, 0, m['partners.ownerOnly']],
+        `${lang}: a named approver reads the partners; no write control, no form, no Settings link; who records them, once (verifier S3-1)`
       );
     } finally {
       p.unmount();
@@ -719,6 +734,7 @@ const NEW_KEYS = [
   'distChecks.wages.pageLink',
   'f1065.check.recordPage',
   'f1065.refused.recordPartnersPage',
+  'partners.ownerOnly',
 ];
 const RETIRED = [
   'sCorp.title',

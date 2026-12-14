@@ -1040,8 +1040,9 @@ test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no
   // ui r165: 8 more (core r123's change lines and the capital rule); task
   // u126: 27 more (the allocation method, partners.alloc.*); task set5:
   // the page's intro, its empty state and its Settings link, with
-  // partners.what retired (the card's intro, now the page's).
-  t.equal(keys.length, 88, '88 words');
+  // partners.what retired (the card's intro, now the page's), and the
+  // named approver's owner-only line (verifier set5 S3-1).
+  t.equal(keys.length, 89, '89 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);

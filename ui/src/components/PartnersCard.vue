@@ -518,46 +518,73 @@ const partnersBoxStop = useScrollStop(partnersBox);
         aria-labelledby="partners-today-title"
         data-test="partners-table-box"
       >
-        <table class="w-auto text-sm" data-test="partners-table">
-          <thead>
-            <tr class="text-left">
-              <th scope="col" class="py-1 pr-3">
+        <!-- task set5 (Product/UX ask 2 S3-1): the page's main table, one
+             card per partner below 640 px (tbl-cards-wide), each cell
+             labelled; the roles keep it a table for screen readers. -->
+        <table
+          class="w-auto text-sm tbl-cards tbl-cards-wide"
+          role="table"
+          data-test="partners-table"
+        >
+          <thead role="rowgroup">
+            <tr class="text-left" role="row">
+              <th scope="col" class="py-1 pr-3" role="columnheader">
                 {{ t('partners.today.partner') }}
               </th>
-              <th scope="col" class="py-1 pr-3">
+              <th scope="col" class="py-1 pr-3" role="columnheader">
                 {{ t('partners.today.type') }}
               </th>
-              <th scope="col" class="py-1 pr-3 text-right">
+              <th scope="col" class="py-1 pr-3 text-right" role="columnheader">
                 {{ t('partners.today.profit') }}
               </th>
-              <th scope="col" class="py-1 pr-3 text-right">
+              <th scope="col" class="py-1 pr-3 text-right" role="columnheader">
                 {{ t('partners.today.losses') }}
               </th>
-              <th scope="col" class="py-1">
+              <th scope="col" class="py-1" role="columnheader">
                 {{ t('partners.today.since') }}
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             <tr
               v-for="p in today"
               :key="p.party"
               class="border-t border-border"
+              role="row"
               data-test="partners-row"
               :data-party="p.party"
             >
-              <td class="py-1 pr-3 wrap-anywhere">{{ p.party }}</td>
-              <td class="py-1 pr-3" :data-type="p.partnerType">
+              <td class="py-1 pr-3 wrap-anywhere" role="cell">
+                {{ p.party }}
+              </td>
+              <td
+                class="py-1 pr-3"
+                role="cell"
+                :data-label="t('partners.today.type')"
+                :data-type="p.partnerType"
+              >
                 {{ t(typeKey(p.partnerType)) }}
               </td>
-              <td class="py-1 pr-3 text-right tabular-nums">
+              <td
+                class="py-1 pr-3 text-right tabular-nums"
+                role="cell"
+                :data-label="t('partners.today.profit')"
+              >
                 {{ shown(p.profitPercent) }}
               </td>
-              <td class="py-1 pr-3 text-right tabular-nums">
+              <td
+                class="py-1 pr-3 text-right tabular-nums"
+                role="cell"
+                :data-label="t('partners.today.losses')"
+              >
                 {{ shown(p.lossPercent) }}
               </td>
               <!-- G3 S10e item 4: a date never splits at its dash. -->
-              <td class="py-1 tabular-nums whitespace-nowrap">
+              <td
+                class="py-1 tabular-nums whitespace-nowrap"
+                role="cell"
+                :data-label="t('partners.today.since')"
+              >
                 {{ day(p.since) }}
               </td>
             </tr>
@@ -1153,5 +1180,13 @@ const partnersBoxStop = useScrollStop(partnersBox);
         </div>
       </form>
     </section>
+
+    <p
+      v-if="!owner && part === 'register'"
+      class="text-sm"
+      data-test="partners-owner-only"
+    >
+      {{ t('partners.ownerOnly') }}
+    </p>
   </section>
 </template>
