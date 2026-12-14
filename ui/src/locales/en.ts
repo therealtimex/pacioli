@@ -505,9 +505,12 @@ export default language({
     'fieldRefused.enum': 'Choose one of the options.',
     'fieldRefused.minItems': 'Choose at least {min}.',
     'fieldRefused.maxItems': 'Choose at most {max}.',
-    'fieldRefused.onOrAfter': 'Pick an end date on or after the start date, {date}.',
-    'fieldRefused.unknown': 'Nothing in your books is called “{value}”. Pick one from the list.',
-    'fieldRefused.fallback': 'This value can’t be used here. Change it and try again.',
+    'fieldRefused.onOrAfter':
+      'Pick an end date on or after the start date, {date}.',
+    'fieldRefused.unknown':
+      'Nothing in your books is called “{value}”. Pick one from the list.',
+    'fieldRefused.fallback':
+      'This value can’t be used here. Change it and try again.',
     'overdue.dueHelp':
       'Days overdue count from each invoice’s due date (its payment terms, or set on the draft); an invoice with no due date counts from its date.',
     'overdue.none.receivable.one':

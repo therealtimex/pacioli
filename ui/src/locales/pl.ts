@@ -528,10 +528,12 @@ export default language({
     'fieldRefused.date': 'Wpisz datę.',
     'fieldRefused.calendarDate': 'Wpisz datę, która istnieje w kalendarzu.',
     'fieldRefused.wholeRange': 'Wpisz liczbę całkowitą od {min} do {max}.',
-    'fieldRefused.wholeAtLeast': 'Wpisz liczbę całkowitą nie mniejszą niż {min}.',
+    'fieldRefused.wholeAtLeast':
+      'Wpisz liczbę całkowitą nie mniejszą niż {min}.',
     'fieldRefused.wholeAtMost': 'Wpisz liczbę całkowitą nie większą niż {max}.',
     'fieldRefused.whole': 'Wpisz liczbę całkowitą.',
-    'fieldRefused.number': 'Wpisz liczbę większą od zera, na przykład 2 lub 1,5.',
+    'fieldRefused.number':
+      'Wpisz liczbę większą od zera, na przykład 2 lub 1,5.',
     'fieldRefused.positive': 'Wpisz kwotę większą od zera.',
     'fieldRefused.decimals': 'Użyj najwyżej {max} miejsc po przecinku.',
     'fieldRefused.money': 'Wpisz kwotę, na przykład {example}.',
@@ -539,9 +541,12 @@ export default language({
     'fieldRefused.enum': 'Wybierz jedną z opcji.',
     'fieldRefused.minItems': 'Wybierz co najmniej {min}.',
     'fieldRefused.maxItems': 'Wybierz najwyżej {max}.',
-    'fieldRefused.onOrAfter': 'Wybierz datę końcową nie wcześniejszą niż data początkowa, {date}.',
-    'fieldRefused.unknown': 'W księgach nie ma pozycji o nazwie „{value}”. Wybierz z listy.',
-    'fieldRefused.fallback': 'Tej wartości nie można tu użyć. Zmień ją i spróbuj ponownie.',
+    'fieldRefused.onOrAfter':
+      'Wybierz datę końcową nie wcześniejszą niż data początkowa, {date}.',
+    'fieldRefused.unknown':
+      'W księgach nie ma pozycji o nazwie „{value}”. Wybierz z listy.',
+    'fieldRefused.fallback':
+      'Tej wartości nie można tu użyć. Zmień ją i spróbuj ponownie.',
     'overdue.dueHelp':
       'Dni po terminie liczy się od terminu płatności każdej faktury (z warunków płatności albo ustawionego na wersji roboczej); faktura bez terminu liczy się od swojej daty.',
     'overdue.none.receivable.one':

@@ -500,9 +500,12 @@ export default language({
     'fieldRefused.enum': 'Chọn một trong các lựa chọn.',
     'fieldRefused.minItems': 'Chọn ít nhất {min}.',
     'fieldRefused.maxItems': 'Chọn tối đa {max}.',
-    'fieldRefused.onOrAfter': 'Chọn ngày kết thúc từ ngày bắt đầu {date} trở đi.',
-    'fieldRefused.unknown': 'Sổ sách không có mục nào tên “{value}”. Hãy chọn trong danh sách.',
-    'fieldRefused.fallback': 'Không dùng được giá trị này ở đây. Hãy sửa rồi thử lại.',
+    'fieldRefused.onOrAfter':
+      'Chọn ngày kết thúc từ ngày bắt đầu {date} trở đi.',
+    'fieldRefused.unknown':
+      'Sổ sách không có mục nào tên “{value}”. Hãy chọn trong danh sách.',
+    'fieldRefused.fallback':
+      'Không dùng được giá trị này ở đây. Hãy sửa rồi thử lại.',
     'overdue.dueHelp':
       'Số ngày quá hạn tính từ hạn thanh toán của từng hóa đơn (theo điều khoản thanh toán, hoặc đặt trên chứng từ nháp); hóa đơn không có hạn thì tính từ ngày hóa đơn.',
     'overdue.none.receivable.other':
