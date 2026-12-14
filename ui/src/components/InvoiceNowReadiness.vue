@@ -715,23 +715,28 @@ const notChecked = computed(() => {
                   ><span data-test="invoice-now-party">{{ r.party }}:</span
                   >{{ ' ' }}</template
                 >
-                <!-- Issue 120 sweep-3a2 (Product/UX S3-1): a document and its
-                     mark never break; the line breaks after a comma. -->
+                <!-- Issue 120 sweep-3a2 (Product/UX S3-1): the line breaks
+                     after a comma, never inside a document's name. Issue 120
+                     (Product/UX S3, pl at 320): a mark longer than the line
+                     may wrap among its own words; the name stays whole
+                     (nowrap) and a no-break space keeps "(" with it. The item
+                     is a plain inline span (not inline-block), so no break
+                     opens before the comma after it. -->
                 <template
                   v-for="(d, i) in r.docs"
                   :key="`${d.schemaName}/${d.name}`"
                   ><template v-if="i">, </template
-                  ><span class="whitespace-nowrap" data-test="invoice-now-item"
+                  ><span data-test="invoice-now-item"
                     ><router-link
                       :to="{
                         name: 'document',
                         params: { schemaName: d.schemaName, name: d.name },
                       }"
-                      class="link font-medium"
+                      class="link font-medium whitespace-nowrap"
                       data-test="invoice-now-document"
                       >{{ d.name }}</router-link
-                    ><span v-if="d.isReturn" data-test="invoice-now-type">
-                      ({{ noteMark(d) }})</span
+                    ><span v-if="d.isReturn" data-test="invoice-now-type"
+                      >&nbsp;({{ noteMark(d) }})</span
                     ></span
                   ></template
                 >

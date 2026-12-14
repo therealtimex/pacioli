@@ -2398,7 +2398,7 @@ test('issue 120 sweep-3a2 fix-up (the lead): a customer row with two credit note
   t.end();
 });
 
-test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each document and its mark are one unbreakable piece, the comma outside, so a line breaks only after a comma; en, vi and pl', async (t) => {
+test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320): in a customer row each document is one inline piece, its name whole and joined to its mark’s “(” by a no-break space, the comma outside, so a line breaks only after a comma or among the mark’s own words; en, vi and pl', async (t) => {
   const A = 'Sample Retail Buyer A';
   const posted = () => [inLack('PARTY_NO_ADDRESS', { fixed: true })];
   const data: GstF5InvoiceNow = {
@@ -2415,6 +2415,7 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each docum
     documentsToList: 3,
   };
   const seen: Any[] = [];
+  const nowrap: Any[] = [];
   for (const lang of LANGS3) {
     const p = await sheet(data, { lang });
     try {
@@ -2423,17 +2424,50 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each docum
       seen.push([
         items.map((n) => [
           n.tag,
+          // The piece may wrap (only inside its mark): not nowrap, and
+          // inline, so no break opens before the comma after it.
           classes(n).includes('whitespace-nowrap'),
-          of(n, 'invoice-now-document').map(flat),
+          classes(n).includes('inline-block'),
+          of(n, 'invoice-now-document').map((a) => [
+            flat(a),
+            classes(a).includes('whitespace-nowrap'),
+          ]),
           of(n, 'invoice-now-type').length,
           flat(n),
+          // The text as rendered: U+00A0 between the name and "(".
+          textOf(n),
         ]),
         flat(items[0]?.parent),
       ]);
+      // Each item's elements with a nowrap class (whitespace- or text-):
+      // the mark, and any element around it in the item, must not be.
+      nowrap.push(
+        items.map((n) =>
+          allNodes(n)
+            .filter(
+              (x) =>
+                x.kind === 'element' && classes(x).some((c) => /nowrap/.test(c))
+            )
+            .map((x) => x.props['data-test'])
+        )
+      );
     } finally {
       p.unmount();
     }
   }
+  // Product/UX S3 (pl at 320): the mark may wrap among its own words, or
+  // "CN-2026-0012 (faktura korygująca sprzedaży)" is wider than a 320 px
+  // page's line again and the page scrolls sideways. Only the name's link
+  // is nowrap.
+  t.deepEqual(
+    nowrap,
+    LANGS3.map(() => [
+      ['invoice-now-document'],
+      ['invoice-now-document'],
+      ['invoice-now-document'],
+    ]),
+    'in each item only the name’s link is nowrap: not the mark’s span, not the item, nothing between them'
+  );
   t.deepEqual(
     seen,
     LANGS3.map((lang) => {
@@ -2443,14 +2477,38 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1): in a customer row each docum
       })`;
       return [
         [
-          ['span', true, ['SINV-1002'], 0, 'SINV-1002'],
-          ['span', true, ['SINV-1006'], 1, mark],
-          ['span', true, ['SINV-1014'], 0, 'SINV-1014'],
+          [
+            'span',
+            false,
+            false,
+            [['SINV-1002', true]],
+            0,
+            'SINV-1002',
+            'SINV-1002',
+          ],
+          [
+            'span',
+            false,
+            false,
+            [['SINV-1006', true]],
+            1,
+            mark,
+            mark.replace(' (', '\u00a0('),
+          ],
+          [
+            'span',
+            false,
+            false,
+            [['SINV-1014', true]],
+            0,
+            'SINV-1014',
+            'SINV-1014',
+          ],
         ],
         `${A}: SINV-1002, ${mark}, SINV-1014`,
       ];
     }),
-    'each document in a nowrap span with its mark, no comma inside; the commas between the spans'
+    'each document in an inline span (not nowrap, not inline-block) with its mark, no comma inside; its name in a nowrap link; the name and “(” joined by U+00A0; the words as before; the commas between the spans'
   );
   t.end();
 });
@@ -2964,8 +3022,12 @@ test('issue 120 in1c (Product/UX’s as-built S3-1): Confirm older UENs, the las
         of(older.block, 'invoice-now-confirm').length,
         of(older.block, 'invoice-now-note').length,
         of(older.block, 'invoice-now-date').length,
-        of(older.block, 'invoice-now-item').every((i) =>
-          classes(i).includes('whitespace-nowrap')
+        of(older.block, 'invoice-now-item').every(
+          (i) =>
+            !classes(i).includes('whitespace-nowrap') &&
+            of(i, 'invoice-now-document').every((a) =>
+              classes(a).includes('whitespace-nowrap')
+            )
         ),
         of(older.block, 'invoice-now-show-all').length,
       ],
@@ -3011,7 +3073,7 @@ test('issue 120 in1c (Product/UX’s as-built S3-1): Confirm older UENs, the las
         true,
         0,
       ],
-      `${role}: Need details added with the agent’s line and its one row, no owner’s line; then Confirm older UENs (20): the owner’s line once, five rows, one per party, each party’s documents inline, nowrap, its lack once, nothing else on a row`
+      `${role}: Need details added with the agent’s line and its one row, no owner’s line; then Confirm older UENs (20): the owner’s line once, five rows, one per party, each party’s documents inline, each name nowrap, its lack once, nothing else on a row`
     );
     p.unmount();
   }

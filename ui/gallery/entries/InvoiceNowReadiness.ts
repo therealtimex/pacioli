@@ -135,6 +135,17 @@ export default defineEntry({
       IN_CUSTOMERS_CREDITED
     ),
     {
+      id: 'customers-credited-pl',
+      kind: 'other',
+      label:
+        'Polish: the same (Issue 120, Product/UX S3): at 320 px the credit note’s mark (“faktura korygująca sprzedaży”) wraps among its own words, its number whole with its “(”, no line starts with a comma, and the page doesn’t scroll sideways',
+      render: section(IN_CUSTOMERS_CREDITED, {
+        ...SIGNED_IN.owner,
+        lang: 'pl',
+      }),
+      alone: true,
+    },
+    {
       id: 'stored',
       kind: 'other',
       label:
