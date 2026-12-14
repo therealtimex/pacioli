@@ -1161,6 +1161,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          */
         citReturnChoices?: Record<string, unknown>;
         /**
+         * issue 143 (task set4): a US corporation's tax depreciation for a
+         * tax year, saved on the Form 1120 / 1120-S page; an empty or null
+         * amount clears it.
+         */
+        taxDepreciation?: {
+          taxYear: string;
+          amount: string | null;
+          source?: string | null;
+        };
+        /**
          * issue 120 (task inf0, lic): the owner confirms the UEN (or an
          * individual) on a party's older invoices, up to 200 at once.
          */
@@ -1256,6 +1266,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           year: string;
           changed: boolean;
           actionId: string | null;
+          words: string;
+        };
+        /** issue 143 (task set4): what saving the tax depreciation did. */
+        taxDepreciationRequest?: {
+          taxYear: string;
+          changed: boolean;
+          actionId: string | null;
+          saved: { amount: string; source: string } | null;
           words: string;
         };
       }>(token, 'POST', 'api/approvals/settings', body),
@@ -1779,6 +1797,19 @@ export interface ApprovalSettings {
    * company.
    */
   microTaxGroup?: MicroTaxGroupSettings;
+  /**
+   * issue 143 (task set4): a US C or S corporation's tax depreciation saved
+   * per tax year (newest first), for Settings' read-only row.
+   */
+  taxDepreciation?: {
+    years: {
+      taxYear: string;
+      amount: string;
+      source: string;
+      savedOn: string | null;
+      actionId: string | null;
+    }[];
+  };
 }
 
 /** One of Circular 58/2026's four tax groups (Art. 4(1)). */

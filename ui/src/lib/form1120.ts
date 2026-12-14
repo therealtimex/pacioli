@@ -69,8 +69,10 @@ export interface Form1120 {
   months: number;
   currency: string;
   source: { form: string; instructions: string; checkedOn: string };
-  /** The tax depreciation given for this preview, or null. */
+  /** The tax depreciation line 20 uses (given or saved), or null. */
   taxDepreciation: string | null;
+  /** issue 143 (task set4): where it came from, and the owner's saved figure. */
+  taxDepreciationFrom: TaxDepreciationFrom;
   page1: Form1120Line[];
   meals: {
     line: string;
@@ -257,6 +259,23 @@ export function form1120Years(today: string, shown: string): string[] {
   const out: string[] = [];
   for (let y = last; y >= FORM_1120_FIRST_YEAR; y--) out.push(String(y));
   return out;
+}
+
+/**
+ * issue 143 (task set4): which tax depreciation a summary used: the
+ * address's (`argument`), the owner's saved one, or none (the books');
+ * `saved` is the owner's figure for the year, also when the address
+ * overrides it.
+ */
+export interface TaxDepreciationFrom {
+  from: 'argument' | 'saved' | 'none';
+  saved: {
+    amount: string;
+    source: string;
+    savedOn: string | null;
+    actionId: string | null;
+  } | null;
+  note: string;
 }
 
 /** The tax depreciation typed or in the address: a plain dollar amount. */
