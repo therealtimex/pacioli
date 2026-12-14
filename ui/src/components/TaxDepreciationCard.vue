@@ -27,6 +27,7 @@ import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
+import FieldError from './ui/FieldError.vue';
 import HelpText from './ui/HelpText.vue';
 import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
@@ -203,6 +204,18 @@ async function save() {
   }
 }
 
+/**
+ * PRODUCTUX-2 S3-2: a notice is about the card's own last save. Another
+ * year, or a figure from a link, is a new reading: the notice goes. (After
+ * a save the page reads the saved figure or the books', never a link's.)
+ */
+watch(
+  () => [props.year, props.from.from] as const,
+  ([year, from], [wasYear]) => {
+    if (year !== wasYear || from === 'argument') notice.value = '';
+  }
+);
+
 async function useSaved() {
   notice.value = '';
   emit('use-saved');
@@ -248,7 +261,7 @@ const at = (f: 'amount' | 'source') => issue.value?.field === f;
       <p class="text-sm tabular-nums" data-test="tax-dep-line">{{ status }}</p>
       <p
         v-if="statusMore"
-        class="text-sm text-[var(--color-text-muted)] break-words"
+        class="text-sm text-text-muted break-words"
         data-test="tax-dep-more"
       >
         {{ statusMore }}
@@ -331,6 +344,14 @@ const at = (f: 'amount' | 'source') => issue.value?.field === f;
           <HelpText :id="`${P}-amount-help`">{{
             t('taxDep.amountHelp')
           }}</HelpText>
+          <!-- PRODUCTUX-2 S3-3: each refusal at its own field. -->
+          <FieldError
+            v-if="issue && at('amount')"
+            :id="`${P}-issue`"
+            field="amount"
+            data-test="tax-dep-issue"
+            >{{ issue.words }}</FieldError
+          >
         </div>
         <div class="space-y-1">
           <Label :for="`${P}-source`">{{ t('taxDep.source') }}</Label>
@@ -343,18 +364,18 @@ const at = (f: 'amount' | 'source') => issue.value?.field === f;
             :aria-describedby="at('source') ? `${P}-issue` : undefined"
             data-test="tax-dep-source"
           />
+          <FieldError
+            v-if="issue && at('source')"
+            :id="`${P}-issue`"
+            field="source"
+            data-test="tax-dep-issue"
+            >{{ issue.words }}</FieldError
+          >
         </div>
       </div>
       <p v-if="sCorp" class="text-sm" data-test="tax-dep-aaa">
         {{ t('taxDep.aaa', { year }) }}
       </p>
-      <Alert
-        v-if="issue"
-        :id="`${P}-issue`"
-        tone="error"
-        data-test="tax-dep-issue"
-        >{{ issue.words }}</Alert
-      >
       <Alert v-if="error" tone="error" data-test="tax-dep-error">{{
         error
       }}</Alert>

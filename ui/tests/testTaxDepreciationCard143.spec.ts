@@ -24,6 +24,7 @@ import * as build from '../src/lib/build';
 import type { TaxDepreciationFrom } from '../src/lib/form1120';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
+import { FORM_1120S_CORP } from '../gallery/sample/form1120s';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -35,6 +36,7 @@ type Any = any;
 const src = path.resolve(__dirname, '../src');
 const CARD = path.join(src, 'components/TaxDepreciationCard.vue');
 const GROUP = path.join(src, 'components/TaxGroup.vue');
+const PAGE_S = path.join(src, 'pages/Form1120S.vue');
 const OWNER_TOKEN = 'synthetic-owner-key';
 const VIEWER_TOKEN = 'synthetic-viewer-key';
 
@@ -235,6 +237,12 @@ test('issue 143 1: the three statuses: saved (figure, then source and day), from
     ],
     'saved: the figure first, its source and day under it; Change'
   );
+  t.ok(
+    String(saved.one('tax-dep-more')?.props.class)
+      .split(' ')
+      .includes('text-text-muted'),
+    'PRODUCTUX-2 S3-1: the source line muted, with a class the build makes'
+  );
   saved.unmount();
 
   const over = await card(LINK_OVER_SAVED, { figure: '7500.00' });
@@ -305,12 +313,37 @@ test('issue 143 2: the owner sets a figure: the fields only, the body POSTed, th
     [en()['taxDep.needAmount'], 0, 'tax-dep-amount'],
     'no amount: said, nothing sent, the amount takes focus'
   );
+  const fieldOf = (id: string) =>
+    allNodes(page.root).find(
+      (n) =>
+        n.props.class === 'space-y-1' &&
+        n.children.some((c) => c.props.id === id)
+    );
+  t.deepEqual(
+    [
+      allNodes(fieldOf('tax-dep-amount')!).some(
+        (n) => n.props['data-test'] === 'tax-dep-issue'
+      ),
+      allNodes(fieldOf('tax-dep-source')!).some(
+        (n) => n.props['data-test'] === 'tax-dep-issue'
+      ),
+      page.one('tax-dep-issue')?.props.id,
+    ],
+    [true, false, 'tax-dep-issue'],
+    'PRODUCTUX-2 S3-3: the amount’s refusal under the amount, not the source; aria-describedby’s id'
+  );
   await type(page.root, 'tax-dep-amount', '7,000.00');
   await submit(page, 'tax-dep-form');
   t.deepEqual(
     [flat(page.one('tax-dep-issue')), posts.length, focused.at(-1)],
     [w('taxDep.needSource', { year: '2025' }), 0, 'tax-dep-source'],
     'no source: said, nothing sent, the source takes focus'
+  );
+  t.ok(
+    allNodes(fieldOf('tax-dep-source')!).some(
+      (n) => n.props['data-test'] === 'tax-dep-issue'
+    ) && page.byTest('tax-dep-issue').length === 1,
+    'and the source’s under the source, once'
   );
   await type(page.root, 'tax-dep-source', 'x'.repeat(141));
   await submit(page, 'tax-dep-form');
@@ -574,6 +607,61 @@ test('issue 143 6: the words in vi and pl: no key shown as itself', async (t) =>
     }
   }
   t.pass('every taxDep word in vi and pl');
+});
+
+test('issue 143 6b (PRODUCTUX-2 S3-2): a notice goes when a link’s figure arrives, and stays through the save’s own read', async (t) => {
+  as('owner');
+  posts = [];
+  answer = () => ({
+    ...changed('7000.00', SAVED_FIGURE.source),
+    changed: false,
+    taxDepreciationRequest: { taxYear: '2025', changed: false },
+  });
+  const reads: Record<string, unknown>[] = [];
+  const m = mocks();
+  const api = {
+    ...(m['lib/useApi'].api as Record<string, unknown>),
+    view: async (_t: string, _n: string, q: Any = {}) => {
+      reads.push(q);
+      return {
+        form1120s: q.taxDepreciation
+          ? {
+              ...FORM_1120S_CORP,
+              taxDepreciation: q.taxDepreciation,
+              taxDepreciationFrom: LINK_OVER_SAVED,
+            }
+          : {
+              ...FORM_1120S_CORP,
+              taxDepreciation: '7000.00',
+              taxDepreciationFrom: SAVED,
+            },
+      };
+    },
+  };
+  const page = await mountPage(PAGE_S, {
+    route: '/form-1120-s?taxYear=2025',
+    mocks: { ...m, 'lib/useApi': { ...m['lib/useApi'], api } },
+  });
+  await page.click('tax-dep-open');
+  await settle(2);
+  await submit(page, 'tax-dep-form');
+  await settle(4);
+  t.deepEqual(
+    [flat(page.one('tax-dep-notice')), reads.length],
+    [w('taxDep.sameNotice', { year: '2025' }), 2],
+    'the save’s notice, kept through the one read after it'
+  );
+  await page.push('/form-1120-s?taxYear=2025&taxDepreciation=7500.00');
+  await settle(4);
+  t.deepEqual(
+    [
+      page.one('tax-dep-notice'),
+      page.text('tax-dep-line').includes('7,500.00'),
+    ],
+    [null, true],
+    'a link’s figure arrives: the old notice is gone'
+  );
+  page.unmount();
 });
 
 test('issue 143 7: Settings’ Tax group: the row for a US corporation, its form named, Open at the latest saved year', async (t) => {
