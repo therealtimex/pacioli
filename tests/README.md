@@ -10,6 +10,12 @@ Set `PACIOLI_TEST_NOW` to an ISO date-time and the run starts at that moment. `t
 TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-04-01T12:00:00+07:00 ./scripts/test.sh
 ```
 
+**Days ahead (task ck1, #152):** `./scripts/test.sh --ahead=<days>` sets `PACIOLI_TEST_NOW` to the real now plus that many days, and its first line names the pin. It finds a spec that passes today and fails on a later day: a fixed "today" against a real-clock write, or a fixed year against a read of this year. `--ahead=367` crosses a day, a month and a year at once. It refuses a `PACIOLI_TEST_NOW` of your own, and anything but a whole number of days.
+
+```sh
+TZ=Asia/Ho_Chi_Minh ./scripts/test.sh --shards=12 --ahead=367
+```
+
 - **What moves:** "now" is the real time plus a fixed offset. That covers `new Date()`, `Date()`, `Date.now()`, and luxon's `DateTime.now()`/`local()`.
   - The clock is shifted, not frozen: time still moves, so names unique per millisecond and timeouts behave.
   - A date built from a value (`new Date('2026-01-01')`, `new Date(ms)`) is untouched.
