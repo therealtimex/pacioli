@@ -368,10 +368,10 @@ test('ui r161 2 (Q2, Q3): the checks first, in the card’s words; the owner’s
   t.deepEqual(
     fixes.map((f) => [f.props.href, flat(f)]),
     [
-      ['/settings?focus=s-corp-codes', en()['f1120s.checks.statePayroll']],
-      ['/settings?focus=s-corp-codes', en()['f1120s.checks.statePayroll']],
+      ['/shareholders?focus=codes', en()['f1120s.checks.statePayroll']],
+      ['/shareholders?focus=codes', en()['f1120s.checks.statePayroll']],
     ],
-    'the owner: state the payroll code in Settings, for each no-wages check that names it'
+    'the owner: state the payroll code on the Shareholders page (set5), for each no-wages check that names it'
   );
   s.unmount();
 

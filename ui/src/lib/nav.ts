@@ -381,6 +381,24 @@ const LISTS: Link[] = [
     part: 'people',
     about: 'nav.about.overdue',
   },
+  // task set5 (issue 147, Settings audit §3 item 7): an S corporation's
+  // shareholders and a partnership's partners, each register on its page
+  // (Settings keeps a summary row with Open), under its type's heading
+  // (Product/UX set5 Q1, as The association and The cooperative).
+  {
+    to: '/shareholders',
+    key: 'nav.shareholders',
+    sCorporation: true,
+    part: 'sCorporation',
+    about: 'nav.about.shareholders',
+  },
+  {
+    to: '/partners',
+    key: 'nav.partners',
+    partnership: true,
+    part: 'partnership',
+    about: 'nav.about.partners',
+  },
   // ui r186 (issue 104 P6): an association's units and their owners.
   {
     to: '/units',
@@ -564,6 +582,8 @@ export const SECTION_PARTS: Record<string, { key: string; title: string }[]> = {
     { key: 'accounts', title: 'nav.part.accounts' },
     { key: 'association', title: 'nav.part.association' },
     { key: 'cooperative', title: 'nav.part.cooperative' },
+    { key: 'sCorporation', title: 'nav.part.sCorporation' },
+    { key: 'partnership', title: 'nav.part.partnership' },
     { key: 'imports', title: 'nav.part.imports' },
   ],
 };
@@ -773,6 +793,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   assessments: 'assess.title',
   'delinquent-units': 'delinq.title',
   'coop-members': 'coop.members.title',
+  shareholders: 'sCorp.shareholders.title',
+  partners: 'partners.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -876,6 +898,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'unit-ledger': '72',
   assessments: '72',
   'coop-members': '72',
+  shareholders: '72',
+  partners: '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',
@@ -930,3 +954,19 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   credentials: '72',
   'agent-key': '48',
 };
+
+/**
+ * task set5 (issue 147): Settings' old addresses into the registers that
+ * moved to Lists pages land there: the payroll codes (Form 1120-S's check,
+ * the distribution checks) on Shareholders, the partners (Form 1065's "not
+ * a recorded partner") on Partners. Null: Settings itself (router.ts).
+ */
+export function settingsMoved(
+  focus: unknown
+): { name: string; query: { focus: string } } | null {
+  if (focus === 's-corp-codes')
+    return { name: 'shareholders', query: { focus: 'codes' } };
+  if (focus === 'partners')
+    return { name: 'partners', query: { focus: 'record' } };
+  return null;
+}

@@ -129,12 +129,13 @@ export function checkWords(c: DistributionCheck, t: T, s: Shown): string {
     if (status === 'listed' && d.noPayroll === true)
       return t('distChecks.wages.noPayroll', { year, party });
     if (status === 'unknown' && d.toState)
-      // ui r185 (Product/UX r156b S4 2): "the S corporation card in
-      // Settings" is a link (the component finds cardLink's words).
+      // ui r185 (Product/UX r156b S4 2): where the code is stated is a
+      // link (the component finds pageLink's words); task set5: the
+      // Shareholders page, no longer Settings' card.
       return t('distChecks.wages.noCodeLinked', {
         year,
         party,
-        card: t('distChecks.wages.cardLink'),
+        card: t('distChecks.wages.pageLink'),
       });
     if (!code) return c.words;
     if (status === 'unknown')

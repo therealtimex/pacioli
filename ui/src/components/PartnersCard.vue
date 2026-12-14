@@ -12,6 +12,12 @@
  *   (core r115 judges: POST /api/approvals/settings `partnerShares`).
  * Every write is the owner's, with a reason, recorded. With `owner` false
  * the card shows no forms, as a guard (only the owner opens Settings).
+ *
+ * task set5 (issue 147, Settings audit §3 item 7): the card in two parts,
+ * `part`: the register (partners today, who left, the changes, record and
+ * withdraw, the notes) on the Partners page under Lists, which a named
+ * approver reads too; how a year is split in its Settings row's body.
+ * Each part's writes are the same calls as before.
  */
 import {
   computed,
@@ -32,6 +38,9 @@ import type { PartnersSettings } from '../lib/api';
 import {
   PARTNER_TYPES,
   WHOLE,
+  allocationLine,
+  allocationMatters,
+  allocationYearLabel,
   allocationIssues,
   allocationWrite,
   allocationYears,
@@ -42,6 +51,7 @@ import {
   partnersRefusal,
   partnersWrite,
   percentNumber,
+  recordedAllocations,
   rowIssues,
   rowsFrom,
   serverSentence,
@@ -62,6 +72,13 @@ import Select from './ui/Select.vue';
 import Textarea from './ui/Textarea.vue';
 
 const props = defineProps<{
+  /** task set5: the register (its page) or the allocation (Settings). */
+  part: 'register' | 'alloc';
+  /**
+   * Product/UX set5 S3-1: the parts' headings, h2 on the register's page
+   * (under its h1), h4 in a Settings row (under the row's h3).
+   */
+  level?: 2 | 4;
   /** The settings' partners. */
   partners: PartnersSettings;
   /** The owner's sign-in: the forms; anyone else reads. */
@@ -73,6 +90,7 @@ const props = defineProps<{
   openAllocYear?: string;
 }>();
 const emit = defineEmits<{ (e: 'saved'): void }>();
+const hTag = computed(() => `h${props.level ?? 4}`);
 
 const today = computed(() => props.partners.partners);
 const changes = computed(() => props.partners.changes);
@@ -299,16 +317,12 @@ async function withdraw() {
 /* ---- task u126 (issue 123): how Form 1065 splits a year with a change ---- */
 const fyStart = computed(() => session.companyView?.fiscalYearStart ?? null);
 /** Each recorded year, latest first (any other year: interim closing). */
-const allocations = computed(() =>
-  (props.partners.allocation ?? []).filter((a) => a.recorded)
-);
+const allocations = computed(() => recordedAllocations(props.partners));
 /**
  * Product/UX u126 Q1: only where it can matter: shares changed at least
- * once (more than the first record), or a year recorded.
+ * once (more than the first record), or a year recorded (lib/partners).
  */
-const showAlloc = computed(
-  () => changes.value.length > 1 || allocations.value.length > 0
-);
+const showAlloc = computed(() => allocationMatters(props.partners));
 const allocYears = computed(() =>
   allocationYears(todayIso(), fyStart.value).map(String)
 );
@@ -325,14 +339,7 @@ const yearHasChange = (y: string) => {
 };
 /** Product/UX u126 Q3: a fiscal year that isn't a calendar year: its dates. */
 function yearLabel(y: string): string {
-  const span = taxYearSpan(Number(y), fyStart.value);
-  return span.from.endsWith('-01-01')
-    ? y
-    : t('partners.alloc.yearSpan', {
-        year: y,
-        from: day(span.from),
-        to: day(span.to),
-      });
+  return allocationYearLabel(y, fyStart.value, t, (iso) => day(iso));
 }
 const allocOpen = ref(false);
 const alloc = ref<AllocationForm>({
@@ -382,13 +389,7 @@ const allocLine = (a: {
   taxYear: string;
   method: string;
   selectedOn: string | null;
-}) =>
-  a.method === 'proration'
-    ? t('partners.alloc.year.proration', {
-        year: yearLabel(a.taxYear),
-        date: day(a.selectedOn ?? ''),
-      })
-    : t('partners.alloc.year.interim', { year: yearLabel(a.taxYear) });
+}) => allocationLine(a, fyStart.value, t, (iso) => day(iso));
 /**
  * Product/UX u126 B-S2-1: the year's method in force, with its date; a
  * year with nothing recorded uses an interim closing. The note is kept.
@@ -496,14 +497,16 @@ const partnersBoxStop = useScrollStop(partnersBox);
 </script>
 
 <template>
-  <section class="space-y-6" data-test="partners">
-    <p class="text-sm text-text-muted">{{ t('partners.what') }}</p>
-
+  <section class="space-y-6" data-test="partners" :data-part="part">
     <!-- The partners today, and who left. -->
-    <section class="space-y-2" data-test="partners-today">
-      <h4 id="partners-today-title" class="font-semibold">
+    <section
+      v-if="part === 'register'"
+      class="space-y-2"
+      data-test="partners-today"
+    >
+      <component :is="hTag" id="partners-today-title" class="font-semibold">
         {{ t('partners.today.title') }}
-      </h4>
+      </component>
       <!-- task set3 P3b (G3 S10e item 1): a named box the keyboard can
            scroll when the table can't fit. -->
       <div
@@ -515,7 +518,7 @@ const partnersBoxStop = useScrollStop(partnersBox);
         aria-labelledby="partners-today-title"
         data-test="partners-table-box"
       >
-        <table class="w-full text-sm" data-test="partners-table">
+        <table class="w-auto text-sm" data-test="partners-table">
           <thead>
             <tr class="text-left">
               <th scope="col" class="py-1 pr-3">
@@ -578,11 +581,13 @@ const partnersBoxStop = useScrollStop(partnersBox);
 
     <!-- The changes in force, latest first, in the server's words. -->
     <section
-      v-if="changes.length"
+      v-if="part === 'register' && changes.length"
       class="space-y-2"
       data-test="partners-changes"
     >
-      <h4 class="font-semibold">{{ t('partners.changes.title') }}</h4>
+      <component :is="hTag" class="font-semibold">{{
+        t('partners.changes.title')
+      }}</component>
       <ul class="space-y-2">
         <li
           v-for="c in changes"
@@ -709,13 +714,12 @@ const partnersBoxStop = useScrollStop(partnersBox);
          how Form 1065 splits a year whose shares change, right after the
          changes, only where it can matter; the owner records it. -->
     <section
-      v-if="showAlloc"
+      v-if="part === 'alloc' && showAlloc"
       id="partners-allocation"
       class="space-y-2"
       tabindex="-1"
       data-test="partners-alloc"
     >
-      <h4 class="font-semibold">{{ t('partners.alloc.title') }}</h4>
       <p class="text-sm">{{ t('partners.alloc.what') }}</p>
       <ul v-if="allocations.length" class="text-sm space-y-1">
         <li
@@ -903,21 +907,30 @@ const partnersBoxStop = useScrollStop(partnersBox);
     </section>
 
     <!-- How Pacioli uses them: the server's notes. -->
-    <section class="space-y-1" data-test="partners-notes">
-      <h4 class="font-semibold">{{ t('partners.notes.title') }}</h4>
+    <section
+      v-if="part === 'register'"
+      class="space-y-1"
+      data-test="partners-notes"
+    >
+      <component :is="hTag" class="font-semibold">{{
+        t('partners.notes.title')
+      }}</component>
       <ul class="text-sm text-text-muted space-y-1 list-disc pl-5" lang="en">
         <li data-note="accounts">{{ partners.notes.accounts }}</li>
         <li data-note="guaranteedPayments">
           {{ partners.notes.guaranteedPayments }}
         </li>
-        <!-- Product/UX u126 B-S3-4: said by the section above when it shows. -->
-        <li v-if="!showAlloc" data-note="split">{{ partners.notes.split }}</li>
+        <!-- Product/UX u126 B-S3-4 kept it off the card when the
+             allocation section showed beside it; set5: that section is in
+             Settings now, so the register's page always says it. -->
+        <li data-note="split">{{ partners.notes.split }}</li>
       </ul>
     </section>
 
     <!-- Record the partners, or a change (the owner), behind its button. -->
     <section
-      v-if="owner"
+      v-if="owner && part === 'register'"
+      id="partners-record-part"
       class="space-y-3 border-t border-border pt-3"
       data-test="partners-record-part"
     >
@@ -948,11 +961,11 @@ const partnersBoxStop = useScrollStop(partnersBox);
         data-test="partners-record"
         @submit.prevent="record"
       >
-        <h4 class="font-semibold">
+        <component :is="hTag" class="font-semibold">
           {{
             t(first ? 'partners.record.titleFirst' : 'partners.record.title')
           }}
-        </h4>
+        </component>
         <div class="space-y-1 max-w-xs">
           <Label for="partners-date">{{ t('partners.record.from') }}</Label>
           <DateField

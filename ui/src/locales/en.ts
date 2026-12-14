@@ -652,7 +652,6 @@ export default language({
     'batch.closesWayOutLinked': "Reject this batch and {others}, and your agent discards the year's closing drafts, including the one dated the next year's first day, and drafts the close again.",
     'vatReturn.refused.notVnd': "The VAT return 01/GTGT is in VND, and this company keeps its books in {currency}. Pacioli doesn't prepare it from {currency} books yet: that needs each document's amount in VND.",
     'einv.noSymbol.seriesSince': 'Not issued: when it was approved, no e-invoice series (ký hiệu) was set, so it has no symbol ({rule}). Setting a series since then didn’t change it: it was approved without one, so it can’t be issued.',
-    'distChecks.wages.cardLink': 'the S corporation card in Settings',
     'distChecks.wages.noCodeLinked': 'No payroll code is stated for {party}, so Pacioli can’t tell whether they were paid wages in {year}. If they work in the business, state their payroll code on {card}.',
     'distChecks.proportion.others': 'Distributions',
     'cardClearing.payout.waiting': 'Waiting for approval.',
@@ -2134,7 +2133,6 @@ export default language({
     'f1065.check.drawingsNotNamed': 'Drawings rows with no partner named',
     'f1065.check.gpNotNamed': 'Guaranteed payments with no partner named',
     'f1065.check.notAPartner': '{partner} isn’t a recorded partner',
-    'f1065.check.record': 'Record them in Settings',
     'f1065.check.agentDrafts': 'Your agent can draft the correction for your approval.',
     'f1065.mealsTitle': 'Meals (line {line})',
     'f1065.kTitle': 'Schedule K: partners’ distributive share items',
@@ -2212,7 +2210,6 @@ export default language({
     'f1065.alloc.interim': 'How {year} is split: at each change of shares (an interim closing of the books).',
     'f1065.alloc.proration': 'How {year} is split: by days, as the partners selected in writing on {date}.',
     'f1065.alloc.change': 'Change it on the Partners card',
-    'f1065.refused.recordPartners': 'Record the partners in Settings',
     'f1120s.preparer.lines-23a-28': 'Tax and payments (lines 23a–28)',
     'f1120s.preparer.m2-columns-b-d': 'Schedule M-2, columns (b)–(d)',
     'f1120s.preparer.meals-exceptions': 'Meals exceptions',
@@ -3000,8 +2997,6 @@ export default language({
     'settings.orgType.clashIs.account': 'an account',
     'settings.orgType.clashFor.group': 'a group',
     'settings.orgType.clashFor.account': 'an account',
-    'sCorp.title': 'S corporation: shareholders and Form 1120-S figures',
-    'sCorp.what': 'An S corporation’s shareholders and the figures Form 1120-S needs from you. Only the owner records them, each with a reason, and each change is in the log.',
     'sCorp.shareholders.title': 'Shareholders',
     'sCorp.shareholders.on': 'On',
     'sCorp.shareholders.name': 'Shareholder',
@@ -3076,7 +3071,6 @@ export default language({
     'sCorp.refused.codeTaken': 'That payroll code is already stated for {party}: one code is one employee. Nothing was changed.',
     'sCorp.refused.noParty': '“{party}” isn’t a party in this company. A new shareholder is added as a party by your agent: ask it to add them (with this exact name), then record the shares again. Nothing was changed.',
     'partners.title': 'Partners',
-    'partners.what': 'A partnership’s partners, with each one’s share of profit and of losses from the day a change counts. Form 1065 and each partner’s K-1 split the year by these shares. Only the owner records them, each with a reason, and each change is in the log.',
     'partners.today.title': 'Partners today',
     'partners.today.partner': 'Partner',
     'partners.today.type': 'Type',
@@ -6013,6 +6007,31 @@ export default language({
     'nav.part.accounts': 'Accounts and tax',
     'nav.part.association': 'The association',
     'nav.part.cooperative': 'The cooperative',
+    // task set5 (issue 147): the registers' pages under Lists.
+    'nav.part.sCorporation': 'The S corporation',
+    'nav.part.partnership': 'The partnership',
+    'nav.shareholders': 'Shareholders',
+    'nav.about.shareholders':
+      'Who holds the company’s shares, and every change.',
+    'nav.partners': 'Partners',
+    'nav.about.partners':
+      'The partners, their shares of profit and losses, and every change.',
+    'shareholders.intro':
+      'Who holds the company’s shares on any day, and every change.',
+    'shareholders.notSCorp':
+      'This company isn’t an S corporation, so it keeps no shareholders register. Its organization type is in Settings.',
+    'shareholders.aaaLink': 'Opening AAA in Settings',
+    'partners.intro':
+      'The partners and each one’s share of profit and of losses from the day a change counts. Form 1065 and each partner’s K-1 split the year by these shares.',
+    'partners.notPartnership':
+      'This company isn’t a partnership, so it keeps no partners register. Its organization type is in Settings.',
+    'partners.allocLink': 'How a year is split, in Settings',
+    'settings.owners.andMore.one': 'and {count} more',
+    'settings.owners.andMore.other': 'and {count} more',
+    'distChecks.wages.pageLink': 'the Shareholders page',
+    'f1065.check.recordPage': 'Record them on the Partners page',
+    'f1065.refused.recordPartnersPage':
+      'Record the partners on the Partners page',
     'nav.part.imports': 'Imports',
     'nav.about.household':
       'A household business’s income, costs and tax for the year.',
