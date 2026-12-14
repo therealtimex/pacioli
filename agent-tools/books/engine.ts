@@ -61,6 +61,13 @@ import {
   tillSales,
 } from './revenue';
 import type { ToolContext } from '../types';
+import {
+  householdTax,
+  HouseholdTaxResult,
+  inTaxTable,
+  sectorGroupRow,
+} from '../householdTax';
+import type { HouseholdSectorGroup } from 'regional/vnHouseholdTax';
 import { isMicroBook, microBook, MicroBookScope } from './microSpans';
 import { taxDue, vatBook } from './vat';
 import { costsBook } from './costs';
@@ -1234,6 +1241,32 @@ async function revenueBook(
     reads.groupBy === 'businessLine'
       ? await businessLineShares(fyo, vouchers, reads.accounts)
       : null;
+  // #134 (task hh2): a household's tax preview; null outside the table's
+  // year, for a period over two years, or a company that is not a household.
+  const hh = def.revenueGroups?.householdTax;
+  let tax: HouseholdTaxResult | null = null;
+  if (
+    hh &&
+    inTaxTable(args.fromDate, args.toDate) &&
+    args.fromDate.slice(0, 4) === args.toDate.slice(0, 4) &&
+    args.fromDate <= args.toDate
+  ) {
+    try {
+      tax = await householdTax(fyo, args.fromDate, args.toDate);
+    } catch (e) {
+      if (
+        (e as { details?: { reason?: string } }).details?.reason !==
+        'NOT_HOUSEHOLD'
+      )
+        throw e;
+    }
+  }
+  const sectorOf = new Map<string, HouseholdSectorGroup>();
+  for (const g of tax?.groups ?? [])
+    for (const line of g.businessLines) sectorOf.set(line, g.group);
+  /** A share's group: its line's sector group, or the line itself. */
+  const groupKey = (line: string) =>
+    sectorOf.has(line) ? `\u0002${sectorOf.get(line)}` : line;
 
   const LOCATION = 'location';
   const groups = new Map<string, Map<string, RevenueLine>>();
@@ -1266,7 +1299,7 @@ async function revenueBook(
   };
   for (const v of vouchers) {
     if (!shares) add(LOCATION, v, v.net);
-    else for (const s of shares.get(v) ?? []) add(s.line, v, s.net);
+    else for (const s of shares.get(v) ?? []) add(groupKey(s.line), v, s.net);
   }
 
   const blank = (): Record<string, string> =>
@@ -1354,13 +1387,22 @@ async function revenueBook(
     );
   } else {
     const g = def.revenueGroups!;
-    const names = [...groups.keys()].sort((a, b) =>
-      a === NO_BUSINESS_LINE
+    // #134: sector groups first, in the table's order, then the lines
+    // with no group.
+    const sectorRank = (k: string) =>
+      k.startsWith('\u0002')
+        ? (tax?.groups ?? []).findIndex((x) => `\u0002${x.group}` === k)
+        : -1;
+    const names = [...groups.keys()].sort((a, b) => {
+      const ra = sectorRank(a);
+      const rb = sectorRank(b);
+      if (ra >= 0 || rb >= 0) return ra < 0 ? 1 : rb < 0 ? -1 : ra - rb;
+      return a === NO_BUSINESS_LINE
         ? 1
         : b === NO_BUSINESS_LINE
         ? -1
-        : a.localeCompare(b, 'vi')
-    );
+        : a.localeCompare(b, 'vi');
+    });
     let n = 0;
     for (const name of names) {
       const { rows, total } = entries(groups.get(name)!);
@@ -1371,15 +1413,54 @@ async function revenueBook(
         ? { local: `${g.total.local} (${n})`, en: `${g.total.en} (${n})` }
         : g.total;
       rows.push(fixed('groupTotal', totalLabel, money(total)));
-      if (g.vat) rows.push(fixed('groupVat', g.vat, g.taxNotConfirmed.local));
-      if (g.pit) rows.push(fixed('groupPit', g.pit, g.taxNotConfirmed.local));
+      const sector = name.startsWith('\u0002')
+        ? tax?.groups.find((x) => `\u0002${x.group}` === name) ?? null
+        : null;
+      if (hh) {
+        // #134: the preview's figures, or why there is none.
+        const why = !tax ? hh.yearNotInTable.local : hh.noGroup.local;
+        const row = sector ? sectorGroupRow(sector.group) : null;
+        if (g.vat)
+          rows.push(
+            fixed(
+              'groupVat',
+              g.vat,
+              !sector
+                ? why
+                : sector.vat ??
+                    row!.vatUnconfirmed?.vi ??
+                    g.taxNotConfirmed.local
+            )
+          );
+        if (g.pit && hh.taxes === 'vatAndPit')
+          rows.push(
+            fixed(
+              'groupPit',
+              g.pit,
+              !sector ? why : sector.pit ?? hh.pitOnIncome.local
+            )
+          );
+      } else {
+        if (g.vat) rows.push(fixed('groupVat', g.vat, g.taxNotConfirmed.local));
+        if (g.pit) rows.push(fixed('groupPit', g.pit, g.taxNotConfirmed.local));
+      }
       bookTotal = bookTotal.add(total);
+      const rates = sector
+        ? hh!.taxes === 'vatAndPit'
+          ? ` (GTGT ${sector.vatPercent.replace(
+              '.',
+              ','
+            )}%, TNCN ${sector.pitPercent.replace('.', ',')}%)`
+          : ` (GTGT ${sector.vatPercent.replace('.', ',')}%)`
+        : '';
       sections.push(
         section(
-          `line|${name}`,
+          sector ? `sector|${sector.group}` : `line|${name}`,
           `${g.lettered ? String.fromCharCode(64 + n) : n}. ${
-            def.headings.businessLine?.local ?? 'Ngành nghề'
-          }: ${name}`,
+            sector
+              ? `${hh!.groupHeading.local}: ${sector.words.vi}${rates}`
+              : `${def.headings.businessLine?.local ?? 'Ngành nghề'}: ${name}`
+          }`,
           rows,
           total
         )
@@ -1390,23 +1471,60 @@ async function revenueBook(
       due = await taxDue(ctx, def, args);
       sections.unshift(...due.before);
       sections.push(...due.after);
+    } else if (hh && tax && tax.groups.length) {
+      // #134: the preview's totals; "incomplete" when some revenue has no
+      // group or no confirmed VAT rate.
+      const more = tax.totals.complete ? '' : ` (${hh.incomplete.local})`;
+      const vatTotal = fyo.pesa(tax.totals.vat);
+      const pitTotal =
+        hh.taxes === 'vatAndPit' && tax.totals.pit !== null
+          ? fyo.pesa(tax.totals.pit)
+          : zero();
+      sections.push(
+        section(
+          'payable',
+          g.payableHeading!.local,
+          [
+            fixed('payableVat', g.payableVat!, `${money(vatTotal)}${more}`),
+            ...(g.payablePit && hh.taxes === 'vatAndPit'
+              ? [
+                  fixed(
+                    'payablePit',
+                    g.payablePit,
+                    tax.totals.pit === null
+                      ? hh.pitOnIncome.local
+                      : `${money(pitTotal)}${more}`
+                  ),
+                ]
+              : []),
+          ],
+          vatTotal.add(pitTotal)
+        )
+      );
     } else {
-      // The tax payable is not worked out (Decree 68/2026 not read): its
-      // section's credit says so too, not "0.00" (verifier v1 S3-1).
+      // The tax payable is not worked out (no table year; before #134,
+      // Decree 68/2026 not read): its section's credit says so too, not
+      // "0.00" (verifier v1 S3-1).
+      // #134: no group chosen at all, or no table year.
+      const why = hh
+        ? tax
+          ? hh.noGroup
+          : hh.yearNotInTable
+        : g.taxNotConfirmed;
       sections.push({
         ...section(
           'payable',
           g.payableHeading!.local,
           [
-            fixed('payableVat', g.payableVat!, g.taxNotConfirmed.local),
+            fixed('payableVat', g.payableVat!, why.local),
             // r131: S2b-HKD has no PIT row.
-            ...(g.payablePit
-              ? [fixed('payablePit', g.payablePit, g.taxNotConfirmed.local)]
+            ...(g.payablePit && hh?.taxes !== 'vatOnly'
+              ? [fixed('payablePit', g.payablePit, why.local)]
               : []),
           ],
           zero()
         ),
-        credit: g.taxNotConfirmed.local,
+        credit: why.local,
       });
     }
   }
@@ -1460,12 +1578,43 @@ async function revenueBook(
             ],
       },
       ...(due ? [due.check] : []),
+      ...(tax ? [householdTaxCheck(fyo, tax, bookTotal)] : []),
     ],
     tie: {
       till: money(till.total),
       other: money(other),
       total: money(bookTotal),
     },
+  };
+}
+
+/**
+ * #134: the preview's revenue (its groups and the lines with none) = the
+ * book's total, so every đồng in the book is in a group or named as having
+ * none.
+ */
+function householdTaxCheck(
+  fyo: ToolContext['fyo'],
+  tax: HouseholdTaxResult,
+  bookTotal: Money
+) {
+  const sum = [
+    ...tax.groups,
+    ...tax.unassigned,
+    ...(tax.noLine ? [tax.noLine] : []),
+  ].reduce((a, x) => a.add(fyo.pesa(x.revenue)), fyo.pesa(0));
+  const ties = sum.eq(bookTotal);
+  return {
+    id: 'household-tax-revenue',
+    label: {
+      local:
+        'Doanh thu theo nhóm ngành nghề (kể cả ngành nghề chưa chọn nhóm) = tổng doanh thu của sổ',
+      en: 'The tax preview’s revenue by sector group (and lines with none) = the book’s total',
+    },
+    ties,
+    differences: ties
+      ? []
+      : [`groups ${moneyToString(sum)}, book ${moneyToString(bookTotal)}`],
   };
 }
 

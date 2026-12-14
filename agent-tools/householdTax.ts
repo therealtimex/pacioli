@@ -1,0 +1,939 @@
+/**
+ * Pacioli (#134, task hh2): a Vietnamese household business's VAT and PIT
+ * as a % of revenue, as a preview (regional/vnHouseholdTax.ts has the
+ * table and the reading).
+ *
+ * - **The owner's setup for a year** (HouseholdTaxSetup): each business
+ *   line's sector group, and how the 1-billion allowance is spread over the
+ *   groups. Only the owner sets it, an approver action (POST
+ *   /api/approvals/settings `householdTaxSetup`), recorded as
+ *   `set_household_tax_setup`. Each save adds a row; the year's latest is
+ *   in force, the rows are its history. No agent tool sets it.
+ * - **The figures** (`householdTax`): cumulative over the calendar year,
+ *   so the quarter revenue passes 1 billion carries the year's VAT so far,
+ *   and the allowance is used once a year. A period's tax is the year's
+ *   tax to its last day less the year's tax to the day before it starts.
+ *   Revenue with no sector group gets no figure (Circular 69 Art. 5(2) in
+ *   words, the lead's L-c). Nothing is stored, posted or filed.
+ */
+import type { Fyo } from 'fyo';
+import { Money } from 'pesa';
+import { withDbTransaction } from 'models/dbTransaction';
+import { storedOrganizationType } from 'models/organizationType';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import { HOUSEHOLD_THRESHOLDS } from 'regional/vnHousehold';
+import {
+  HOUSEHOLD_REVENUE_METHOD_LIMIT,
+  HOUSEHOLD_SECTOR_GROUPS,
+  HOUSEHOLD_SECTOR_GROUP_ROWS,
+  HOUSEHOLD_TAX_CHECKED,
+  HOUSEHOLD_TAX_READING,
+  HOUSEHOLD_TAX_SOURCES,
+  HOUSEHOLD_TAX_WORDS,
+  HouseholdSectorGroup,
+  HouseholdSectorGroupRow,
+  HouseholdWords,
+} from 'regional/vnHouseholdTax';
+import {
+  businessLineShares,
+  NO_BUSINESS_LINE,
+  revenueVouchers,
+} from './books/revenue';
+import { fieldError } from './errors';
+import { companyCurrency } from './helpers';
+import { householdTaxStatusOn, requireHousehold } from './household';
+import { moneyToString } from './money';
+import { recordApproverAction } from './selfApproval';
+
+export const HOUSEHOLD_TAX_SETUP = 'HouseholdTaxSetup';
+
+const ROW = new Map(HOUSEHOLD_SECTOR_GROUP_ROWS.map((r) => [r.key, r]));
+export const sectorGroupRow = (g: HouseholdSectorGroup) => ROW.get(g)!;
+
+/** The groups by PIT rate, highest first (the table's order on a tie). */
+export const GROUPS_BY_PIT: readonly HouseholdSectorGroup[] = [
+  ...HOUSEHOLD_SECTOR_GROUPS,
+].sort(
+  (a, b) => Number(ROW.get(b)!.pitPercent) - Number(ROW.get(a)!.pitPercent)
+);
+
+const fill = (w: HouseholdWords, vars: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(w).map(([k, v]) => [
+      k,
+      v.replace(/\{(\w+)\}/g, (_, x: string) => vars[x] ?? `{${x}}`),
+    ])
+  ) as HouseholdWords;
+
+/* ------------------------------------------------------------------ */
+/* The table's years                                                   */
+/* ------------------------------------------------------------------ */
+
+/** Refused (YEAR_NOT_IN_TABLE) unless every day is in the checked table. */
+export function requireTaxYear(field: string, ...days: string[]): number {
+  const checked = HOUSEHOLD_TAX_CHECKED;
+  const out = days.find((d) => d < checked.from || d > checked.through);
+  if (out) {
+    const year = out.slice(0, 4);
+    throw fieldError(
+      field,
+      `${year} is not in Pacioli's household tax table, which is checked from ${checked.from} through ${checked.through}; Pacioli refuses a year the table lacks. Nothing was worked out.`,
+      'VALIDATION_ERROR',
+      {
+        reason: 'YEAR_NOT_IN_TABLE',
+        checked,
+        words: fill(HOUSEHOLD_TAX_WORDS.yearNotInTable, { year }),
+      }
+    );
+  }
+  return Number(days[0].slice(0, 4));
+}
+
+export function inTaxTable(...days: string[]): boolean {
+  const c = HOUSEHOLD_TAX_CHECKED;
+  return days.every((d) => d >= c.from && d <= c.through);
+}
+
+/* ------------------------------------------------------------------ */
+/* The owner's setup                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface HouseholdTaxSetupRow {
+  year: number;
+  lines: { businessLine: string; sectorGroup: HouseholdSectorGroup }[];
+  /**
+   * Product/UX hh2 S2-2: lowestTax, the highest PIT rate first, following
+   * the revenue all year (no amounts); own, the owner's amounts.
+   */
+  allowanceMode: HouseholdAllowanceMode;
+  allowances: { sectorGroup: HouseholdSectorGroup; amount: string }[];
+  approverId: string;
+  reason: string;
+  actionId: string | null;
+  /** The order it was recorded in (1, 2, …). */
+  seq: number;
+}
+
+export const HOUSEHOLD_ALLOWANCE_MODES = ['lowestTax', 'own'] as const;
+export type HouseholdAllowanceMode = typeof HOUSEHOLD_ALLOWANCE_MODES[number];
+
+/** Every setup recorded for a year, in the order recorded. */
+export async function householdTaxSetupHistory(
+  fyo: Fyo,
+  year: number
+): Promise<HouseholdTaxSetupRow[]> {
+  const names = (
+    (await fyo.db.getAllRaw(HOUSEHOLD_TAX_SETUP, {
+      fields: ['name'],
+      filters: { year: String(year) },
+    })) as { name: string }[]
+  )
+    .map((r) => String(r.name))
+    .sort((a, b) => Number(a) - Number(b));
+  const out: HouseholdTaxSetupRow[] = [];
+  for (const name of names) {
+    const doc = await fyo.doc.getDoc(HOUSEHOLD_TAX_SETUP, name);
+    out.push({
+      year: Number(doc.year),
+      lines: ((doc.lines ?? []) as Record<string, unknown>[]).map((l) => ({
+        businessLine: String(l.businessLine ?? ''),
+        sectorGroup: l.sectorGroup as HouseholdSectorGroup,
+      })),
+      allowanceMode:
+        (doc.allowanceMode as HouseholdAllowanceMode) || 'lowestTax',
+      allowances: ((doc.allowances ?? []) as Record<string, unknown>[]).map(
+        (a) => ({
+          sectorGroup: a.sectorGroup as HouseholdSectorGroup,
+          amount: moneyToString(a.amount as Money),
+        })
+      ),
+      approverId: String(doc.approverId ?? ''),
+      reason: String(doc.reason ?? ''),
+      actionId: (doc.actionId as string) || null,
+      seq: Number(name),
+    });
+  }
+  return out;
+}
+
+/** The year's setup in force (the latest recorded), or null. */
+export async function householdTaxSetupFor(
+  fyo: Fyo,
+  year: number
+): Promise<HouseholdTaxSetupRow | null> {
+  return (await householdTaxSetupHistory(fyo, year)).pop() ?? null;
+}
+
+type SetupKey = Pick<
+  HouseholdTaxSetupRow,
+  'lines' | 'allowances' | 'allowanceMode'
+>;
+const sameSetup = (a: SetupKey, b: SetupKey) => {
+  const key = (s: SetupKey) =>
+    JSON.stringify([
+      s.allowanceMode,
+      [...s.lines]
+        .map((l) => [l.businessLine, l.sectorGroup])
+        .sort((x, y) => x[0].localeCompare(y[0])),
+      [...s.allowances]
+        .map((x) => [x.sectorGroup, Number(x.amount)])
+        .sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+    ]);
+  return key(a) === key(b);
+};
+
+export async function setHouseholdTaxSetup(
+  fyo: Fyo,
+  input: {
+    year: number;
+    lines: { businessLine: string; sectorGroup: string }[];
+    allowanceMode?: string | null;
+    allowances?: { sectorGroup: string; amount: string }[] | null;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{
+  year: number;
+  allowanceMode: HouseholdAllowanceMode;
+  changed: boolean;
+  actionId: string | null;
+}> {
+  await requireHousehold(fyo, 'Nothing was changed.');
+  const year = Number(input.year);
+  if (!Number.isInteger(year))
+    throw fieldError(
+      'householdTaxSetup.year',
+      `"${input.year}" is not a year. Nothing was changed.`
+    );
+  requireTaxYear('householdTaxSetup.year', `${year}-01-01`);
+  const isGroup = (g: string): g is HouseholdSectorGroup =>
+    (HOUSEHOLD_SECTOR_GROUPS as readonly string[]).includes(g);
+  const seen = new Set<string>();
+  const lines = input.lines.map((l, i) => {
+    const businessLine = String(l.businessLine ?? '').trim();
+    const at = `householdTaxSetup.lines[${i}]`;
+    if (!businessLine || businessLine === NO_BUSINESS_LINE)
+      throw fieldError(
+        `${at}.businessLine`,
+        `A business line needs its name, as on the items (Item.businessLine); "${NO_BUSINESS_LINE}" is revenue with no line, which takes no group. Nothing was changed.`
+      );
+    if (seen.has(businessLine))
+      throw fieldError(
+        `${at}.businessLine`,
+        `"${businessLine}" is named twice: a business line takes one sector group for the year. Nothing was changed.`
+      );
+    seen.add(businessLine);
+    if (!isGroup(l.sectorGroup))
+      throw fieldError(
+        `${at}.sectorGroup`,
+        `"${
+          l.sectorGroup
+        }" is not a sector group (${HOUSEHOLD_SECTOR_GROUPS.join(
+          ', '
+        )}). Nothing was changed.`
+      );
+    return { businessLine, sectorGroup: l.sectorGroup };
+  });
+  const used = new Set(lines.map((l) => l.sectorGroup));
+  const limit = fyo.pesa(allowanceOn(`${year}-12-31`).amount);
+  let total = fyo.pesa(0);
+  const groupsSeen = new Set<string>();
+  const allowances = (input.allowances ?? []).map((a, i) => {
+    const at = `householdTaxSetup.allowances[${i}]`;
+    if (!isGroup(a.sectorGroup))
+      throw fieldError(
+        `${at}.sectorGroup`,
+        `"${
+          a.sectorGroup
+        }" is not a sector group (${HOUSEHOLD_SECTOR_GROUPS.join(
+          ', '
+        )}). Nothing was changed.`
+      );
+    if (!used.has(a.sectorGroup))
+      throw fieldError(
+        `${at}.sectorGroup`,
+        `No business line is in the group "${a.sectorGroup}", so it takes no allowance. Nothing was changed.`
+      );
+    if (groupsSeen.has(a.sectorGroup))
+      throw fieldError(
+        `${at}.sectorGroup`,
+        `The group "${a.sectorGroup}" is named twice. Nothing was changed.`
+      );
+    groupsSeen.add(a.sectorGroup);
+    const amount = fyo.pesa(String(a.amount ?? ''));
+    if (amount.isNegative() || !/^\d+(\.\d+)?$/.test(String(a.amount)))
+      throw fieldError(
+        `${at}.amount`,
+        `"${a.amount}" is not an amount of đồng of 0 or more. Nothing was changed.`
+      );
+    total = total.add(amount);
+    return { sectorGroup: a.sectorGroup, amount: moneyToString(amount) };
+  });
+  if (total.gt(limit))
+    throw fieldError(
+      'householdTaxSetup.allowances',
+      `The allowances add up to ${moneyToString(
+        total
+      )}, more than ${moneyToString(
+        limit
+      )} đồng a year (Decree 68/2026 Art. 4(3)). Nothing was changed.`,
+      'VALIDATION_ERROR',
+      {
+        reason: 'ALLOWANCE_OVER_LIMIT',
+        words: fill(
+          {
+            en: 'The allowances add up to {total}, more than 1 billion đồng a year (Decree 68/2026 Art. 4(3)). Nothing was changed.',
+            vi: 'Tổng mức trừ là {total}, vượt 01 tỷ đồng/năm (Nghị định 68/2026 Điều 4 khoản 3). Chưa thay đổi gì.',
+            pl: 'Odliczenia sumują się do {total}, ponad 1 mld đồng rocznie (dekret 68/2026 art. 4 ust. 3). Niczego nie zmieniono.',
+          },
+          { total: moneyToString(total) }
+        ),
+      }
+    );
+  // Product/UX hh2 S2-2: the mode; with no mode given, own when amounts
+  // are given, else lowestTax.
+  const mode = input.allowanceMode ?? (allowances.length ? 'own' : 'lowestTax');
+  if (!(HOUSEHOLD_ALLOWANCE_MODES as readonly string[]).includes(mode))
+    throw fieldError(
+      'householdTaxSetup.allowanceMode',
+      `"${mode}" is not an allowance spread (lowestTax or own). Nothing was changed.`
+    );
+  const allowanceMode = mode as HouseholdAllowanceMode;
+  if (allowanceMode === 'lowestTax' && allowances.length)
+    throw fieldError(
+      'householdTaxSetup.allowances',
+      'The lowest-tax spread takes no amounts: it follows the revenue (highest PIT rate first). Give allowanceMode own with the amounts, or no amounts. Nothing was changed.'
+    );
+  if (allowanceMode === 'own' && !allowances.length)
+    throw fieldError(
+      'householdTaxSetup.allowances',
+      'Your own spread needs the amounts per group. Nothing was changed.'
+    );
+  const inForce = await householdTaxSetupFor(fyo, year);
+  if (inForce && sameSetup(inForce, { lines, allowances, allowanceMode }))
+    return { year, allowanceMode, changed: false, actionId: null };
+  const actionId = await withDbTransaction(fyo, async () => {
+    const id = await recordApproverAction(fyo, {
+      action: 'set_household_tax_setup',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: {
+        year,
+        lines,
+        allowanceMode,
+        allowances,
+        before: inForce
+          ? {
+              lines: inForce.lines,
+              allowanceMode: inForce.allowanceMode,
+              allowances: inForce.allowances,
+            }
+          : null,
+      },
+    });
+    const doc = fyo.doc.getNewDoc(HOUSEHOLD_TAX_SETUP, {
+      year,
+      allowanceMode,
+      approverId: input.approverId,
+      reason: input.reason,
+      actionId: id,
+    });
+    for (const l of lines) await doc.append('lines', l);
+    for (const a of allowances)
+      await doc.append('allowances', {
+        sectorGroup: a.sectorGroup,
+        amount: fyo.pesa(a.amount),
+      });
+    await doc.sync();
+    return id;
+  });
+  return { year, allowanceMode, changed: true, actionId };
+}
+
+/* ------------------------------------------------------------------ */
+/* The figures: pure parts                                             */
+/* ------------------------------------------------------------------ */
+
+/** The threshold in force on a day: also the PIT allowance (Decree 141 Art. 1(1)). */
+function allowanceOn(day: string) {
+  const row = HOUSEHOLD_THRESHOLDS.filter(
+    (r) => r.inForce && r.from <= day
+  ).pop()!;
+  return { amount: row.amount, basis: row.basis, basisWords: row.basisWords };
+}
+
+const max0 = (m: Money, zero: Money) => (m.isNegative() ? zero : m);
+const minOf = (a: Money, b: Money) => (a.lt(b) ? a : b);
+
+/**
+ * The allowance used by each group, for the year's revenue by group so far
+ * (Decree 68 Art. 4(3)): first as the owner chose (each group up to its
+ * revenue), then what is left, highest PIT rate first, until it is used up
+ * or every group's revenue is covered. Without a choice, all of it goes
+ * highest PIT rate first (the lead's L-a).
+ */
+export function spreadAllowance(
+  revenue: Map<HouseholdSectorGroup, Money>,
+  allowance: Money,
+  chosen: Map<HouseholdSectorGroup, Money> | null
+): Map<HouseholdSectorGroup, Money> {
+  const zero = allowance.mul(0);
+  const used = new Map<HouseholdSectorGroup, Money>();
+  let left = allowance;
+  const take = (g: HouseholdSectorGroup, cap: Money) => {
+    const room = max0(revenue.get(g) ?? zero, zero).sub(used.get(g) ?? zero);
+    const t = max0(minOf(minOf(cap, room), left), zero);
+    if (t.isZero()) return;
+    used.set(g, (used.get(g) ?? zero).add(t));
+    left = left.sub(t);
+  };
+  if (chosen)
+    for (const g of HOUSEHOLD_SECTOR_GROUPS)
+      if (chosen.has(g)) take(g, chosen.get(g)!);
+  for (const g of GROUPS_BY_PIT) take(g, left);
+  return used;
+}
+
+export interface TaxAt {
+  over: boolean;
+  allowance: Map<HouseholdSectorGroup, Money>;
+  /** null: the group's VAT rate is unconfirmed. */
+  vat: Map<HouseholdSectorGroup, Money | null>;
+  pit: Map<HouseholdSectorGroup, Money>;
+}
+
+/** rate % of an amount, in the currency's minor unit (pesa's rounding, half to even, as money elsewhere). */
+const pct = (m: Money, percent: string, decimals: number) =>
+  m.mul(Number(percent)).div(100).clip(decimals);
+
+/**
+ * The year's tax to a day, from the year's revenue by group to that day and
+ * its whole revenue (with what has no group): VAT on each group's revenue
+ * once the whole is over the threshold, PIT on each group's revenue above
+ * its share of the allowance.
+ */
+export function taxAt(
+  revenue: Map<HouseholdSectorGroup, Money>,
+  total: Money,
+  threshold: Money,
+  chosen: Map<HouseholdSectorGroup, Money> | null,
+  decimals: number
+): TaxAt {
+  const zero = threshold.mul(0);
+  const over = total.gt(threshold);
+  const allowance = spreadAllowance(revenue, threshold, chosen);
+  const vat = new Map<HouseholdSectorGroup, Money | null>();
+  const pit = new Map<HouseholdSectorGroup, Money>();
+  for (const [g, rev] of revenue) {
+    const row = sectorGroupRow(g);
+    vat.set(
+      g,
+      row.vatUnconfirmed
+        ? null
+        : over
+        ? pct(rev, row.vatPercent, decimals)
+        : zero
+    );
+    pit.set(
+      g,
+      pct(
+        max0(rev.sub(allowance.get(g) ?? zero), zero),
+        row.pitPercent,
+        decimals
+      )
+    );
+  }
+  return { over, allowance, vat, pit };
+}
+
+/* ------------------------------------------------------------------ */
+/* The figures for a period                                            */
+/* ------------------------------------------------------------------ */
+
+const dayBefore = (d: string) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - 1);
+  return t.toISOString().slice(0, 10);
+};
+
+/** The calendar quarter of a day: its first and last day, and its label. */
+export function quarterOf(day: string) {
+  const y = Number(day.slice(0, 4));
+  const q = Math.floor((Number(day.slice(5, 7)) - 1) / 3) + 1;
+  const from = `${y}-${String(q * 3 - 2).padStart(2, '0')}-01`;
+  const end = new Date(Date.UTC(y, q * 3, 0)).toISOString().slice(0, 10);
+  // Decree 68 Art. 8(3)(a): the last day of the next quarter's first month.
+  const due = new Date(Date.UTC(y, q * 3 + 1, 0)).toISOString().slice(0, 10);
+  return { quarter: `${y}-Q${q}`, from, to: end, due };
+}
+
+/** "2026-Q3" to its days, or null when it isn't one. */
+export function parseQuarter(text: string) {
+  const m = /^(\d{4})-Q([1-4])$/.exec(text);
+  if (!m) return null;
+  return quarterOf(`${m[1]}-${String(Number(m[2]) * 3).padStart(2, '0')}-01`);
+}
+
+const ddmmyyyy = (d: string) =>
+  `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+export type HouseholdTaxNote =
+  | 'noGroup'
+  | 'noLine'
+  | 'lowestTaxChosen'
+  | 'defaultSpread'
+  | 'chosenSpread'
+  | 'under'
+  | 'catchUp'
+  | 'backUnder'
+  | 'overLimit'
+  | 'pitOnIncome'
+  | 'notSubject';
+
+/**
+ * The household's VAT and PIT for fromDate..toDate (both in the table's
+ * year), as a preview. Refused for a year outside the table, and for a
+ * company that is not a household.
+ */
+export async function householdTax(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string,
+  field = 'fromDate'
+) {
+  await requireHousehold(fyo);
+  if (fromDate > toDate)
+    throw fieldError(
+      field,
+      `fromDate ${fromDate} is after toDate ${toDate}. Nothing was worked out.`
+    );
+  const year = requireTaxYear(field, fromDate, toDate);
+  if (Number(toDate.slice(0, 4)) !== year)
+    throw fieldError(
+      field,
+      `${fromDate}..${toDate} spans two years; the household's tax is worked out within one calendar year. Nothing was worked out.`
+    );
+  const yearStart = `${year}-01-01`;
+  const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 0;
+  const zero = fyo.pesa(0);
+  const money = (m: Money) => moneyToString(m);
+  const limit = allowanceOn(toDate);
+  const threshold = fyo.pesa(limit.amount);
+
+  const setup = await householdTaxSetupFor(fyo, year);
+  const groupOf = new Map(
+    (setup?.lines ?? []).map((l) => [l.businessLine, l.sectorGroup])
+  );
+  const chosen =
+    setup?.allowanceMode === 'own' && setup.allowances.length
+      ? new Map(
+          setup.allowances.map((a) => [a.sectorGroup, fyo.pesa(a.amount)])
+        )
+      : null;
+
+  const vouchers = await revenueVouchers(fyo, yearStart, toDate);
+  const shares = await businessLineShares(fyo, vouchers);
+  // Each share with its day and group (null: no group).
+  const parts: {
+    date: string;
+    line: string;
+    group: HouseholdSectorGroup | null;
+    net: Money;
+  }[] = [];
+  for (const v of vouchers)
+    for (const s of shares.get(v) ?? [])
+      parts.push({
+        date: v.date,
+        line: s.line,
+        group: groupOf.get(s.line) ?? null,
+        net: s.net,
+      });
+
+  const cut = (through: string | null) => {
+    const byGroup = new Map<HouseholdSectorGroup, Money>();
+    const byLine = new Map<string, Money>();
+    let total = zero;
+    if (through)
+      for (const p of parts) {
+        if (p.date > through) continue;
+        total = total.add(p.net);
+        if (p.group)
+          byGroup.set(p.group, (byGroup.get(p.group) ?? zero).add(p.net));
+        else byLine.set(p.line, (byLine.get(p.line) ?? zero).add(p.net));
+      }
+    return { byGroup, byLine, total };
+  };
+  const before = cut(fromDate > yearStart ? dayBefore(fromDate) : null);
+  const end = cut(toDate);
+  const A = taxAt(end.byGroup, end.total, threshold, chosen, decimals);
+  const B = taxAt(before.byGroup, before.total, threshold, chosen, decimals);
+
+  const { inForce } = await householdTaxStatusOn(fyo, toDate);
+  const status = inForce?.status ?? null;
+  const pitOnRevenue = status !== 'taxableIncome';
+
+  let crossedOn: string | null = null;
+  let running = zero;
+  for (const v of vouchers) {
+    running = running.add(v.net);
+    if (running.gt(threshold)) {
+      crossedOn = v.date;
+      break;
+    }
+  }
+
+  const groups = HOUSEHOLD_SECTOR_GROUPS.filter(
+    (g) => end.byGroup.has(g) || before.byGroup.has(g)
+  ).map((g) => {
+    const row: HouseholdSectorGroupRow = sectorGroupRow(g);
+    const revenue = (end.byGroup.get(g) ?? zero).sub(
+      before.byGroup.get(g) ?? zero
+    );
+    const vatA = A.vat.get(g);
+    const vatB = B.vat.get(g) ?? zero;
+    const vat = vatA === null || vatA === undefined ? null : vatA.sub(vatB);
+    const pit = pitOnRevenue
+      ? (A.pit.get(g) ?? zero).sub(B.pit.get(g) ?? zero)
+      : null;
+    return {
+      group: g,
+      words: row.words,
+      vatPercent: row.vatPercent,
+      pitPercent: row.pitPercent,
+      vatBasis: row.vatBasis,
+      pitBasis: row.pitBasis,
+      ...(row.reading ? { reading: row.reading } : {}),
+      ...(row.vatUnconfirmed ? { vatUnconfirmed: row.vatUnconfirmed } : {}),
+      businessLines: [...groupOf]
+        .filter(([, x]) => x === g)
+        .map(([line]) => line)
+        .sort((a, b) => a.localeCompare(b, 'vi')),
+      revenue: money(revenue),
+      revenueYearToDate: money(end.byGroup.get(g) ?? zero),
+      allowanceUsed: money(A.allowance.get(g) ?? zero),
+      vat: vat === null ? null : money(vat),
+      pit: pit === null ? null : money(pit),
+    };
+  });
+  // Product/UX hh2 S2-3: a named line with no group (the owner's form)
+  // apart from revenue with no business line (the agent's, on the items).
+  const lineRevenue = (line: string) => ({
+    revenue: money(
+      (end.byLine.get(line) ?? zero).sub(before.byLine.get(line) ?? zero)
+    ),
+    revenueYearToDate: money(end.byLine.get(line) ?? zero),
+  });
+  const noLine = end.byLine.has(NO_BUSINESS_LINE)
+    ? lineRevenue(NO_BUSINESS_LINE)
+    : null;
+  const unassigned = [...end.byLine.keys()]
+    .filter((line) => line !== NO_BUSINESS_LINE)
+    .map((line) => ({
+      businessLine: line,
+      ...lineRevenue(line),
+    }))
+    .filter((u) => Number(u.revenueYearToDate) !== 0)
+    .sort((a, b) => a.businessLine.localeCompare(b.businessLine, 'vi'));
+  const hasNoLine = !!noLine && Number(noLine.revenueYearToDate) !== 0;
+
+  let vatTotal = zero;
+  let pitTotal = zero;
+  for (const g of groups) {
+    if (g.vat !== null) vatTotal = vatTotal.add(fyo.pesa(g.vat));
+    if (g.pit !== null) pitTotal = pitTotal.add(fyo.pesa(g.pit));
+  }
+  const vatComplete =
+    !unassigned.length &&
+    !hasNoLine &&
+    !groups.some((g) => g.vat === null && Number(g.revenueYearToDate) !== 0);
+
+  const notes: { key: HouseholdTaxNote; words: HouseholdWords }[] = [];
+  const note = (key: HouseholdTaxNote, vars: Record<string, string> = {}) =>
+    notes.push({ key, words: fill(HOUSEHOLD_TAX_WORDS[key], vars) });
+  if (unassigned.length)
+    note('noGroup', {
+      lines: unassigned
+        .map((u) => `"${u.businessLine}" ${u.revenueYearToDate}`)
+        .join(', '),
+    });
+  if (hasNoLine) note('noLine', { amount: noLine!.revenueYearToDate });
+  const under = !A.over && !B.over;
+  const catchUp =
+    A.over && !!crossedOn && crossedOn >= fromDate && before.total.gt(zero);
+  const backUnder = B.over && !A.over;
+  if (under) note('under');
+  if (catchUp) note('catchUp', { date: ddmmyyyy(crossedOn!) });
+  if (backUnder) note('backUnder');
+  if (pitOnRevenue && (A.over || B.over))
+    note(
+      !setup
+        ? 'defaultSpread'
+        : setup.allowanceMode === 'own'
+        ? 'chosenSpread'
+        : 'lowestTaxChosen'
+    );
+  if (!pitOnRevenue) note('pitOnIncome');
+  if (status === 'notSubject' && A.over) note('notSubject');
+  const overLimit =
+    pitOnRevenue && end.total.gt(fyo.pesa(HOUSEHOLD_REVENUE_METHOD_LIMIT));
+  if (overLimit) note('overLimit');
+
+  const q = quarterOf(toDate);
+  const isQuarter = q.from === fromDate && q.to === toDate;
+  return {
+    fromDate,
+    toDate,
+    year,
+    ...(isQuarter ? { quarter: q.quarter } : {}),
+    currency: 'VND',
+    preview: true,
+    reading: HOUSEHOLD_TAX_READING,
+    status,
+    pitMethod: pitOnRevenue ? 'revenue' : 'taxableIncome',
+    threshold: {
+      amount: money(threshold),
+      basis: limit.basis,
+      basisWords: limit.basisWords,
+    },
+    yearToDate: {
+      revenue: money(end.total),
+      over: A.over,
+      crossedOn,
+    },
+    groups,
+    /** Named business lines with no sector group (the owner chooses one). */
+    unassigned,
+    /** Revenue whose items have no business line (the agent gives one). */
+    noLine: hasNoLine ? noLine : null,
+    /**
+     * The days the VAT column covers: the year so far in the quarter the
+     * year passes 1 billion, or goes back under it (Product/UX hh2 Q4).
+     */
+    vatSpan:
+      catchUp || backUnder
+        ? { from: yearStart, to: toDate }
+        : { from: fromDate, to: toDate },
+    flags: { under, catchUp, backUnder, overLimit },
+    totals: {
+      vat: money(vatTotal),
+      pit: pitOnRevenue ? money(pitTotal) : null,
+      /** False when some revenue has no group or no confirmed VAT rate. */
+      complete: vatComplete,
+    },
+    allowance: {
+      amount: money(threshold),
+      /** default: never saved (Pacioli's); lowestTax or own: the owner's. */
+      mode: setup ? setup.allowanceMode : 'default',
+      chosen: !!setup,
+      setBy: setup
+        ? { approverId: setup.approverId, actionId: setup.actionId }
+        : null,
+      used: groups.map((g) => ({
+        group: g.group,
+        amount: g.allowanceUsed,
+      })),
+    },
+    notes,
+    ...(isQuarter
+      ? {
+          due: {
+            date: q.due,
+            words: fill(HOUSEHOLD_TAX_WORDS.due, { date: ddmmyyyy(q.due) }),
+          },
+        }
+      : {}),
+    table: {
+      checked: HOUSEHOLD_TAX_CHECKED,
+      sources: HOUSEHOLD_TAX_SOURCES,
+    },
+    note: 'Preview only: nothing is posted or filed, and Pacioli never prepares personal returns.',
+  };
+}
+
+export type HouseholdTaxResult = Awaited<ReturnType<typeof householdTax>>;
+
+/**
+ * The year's setup for the owner's form (Product/UX hh2 data contract):
+ * each business line (from the items, the year's revenue and the setup)
+ * with its revenue for the year to `day` and its group, revenue with no
+ * business line as its own amount, the spread chosen, the seven groups,
+ * and the lowest-tax split of today's revenue (to fill "my own amounts").
+ */
+export async function householdTaxSetupView(fyo: Fyo, day: string) {
+  if ((await storedOrganizationType(fyo)) !== 'household') return null;
+  const year = Number(day.slice(0, 4));
+  const inTable = inTaxTable(day);
+  const setup = inTable ? await householdTaxSetupFor(fyo, year) : null;
+  const zero = fyo.pesa(0);
+  const revenueByLine = new Map<string, Money>();
+  const vouchers = await revenueVouchers(fyo, `${year}-01-01`, day);
+  const shares = await businessLineShares(fyo, vouchers);
+  for (const v of vouchers)
+    for (const sh of shares.get(v) ?? [])
+      revenueByLine.set(
+        sh.line,
+        (revenueByLine.get(sh.line) ?? zero).add(sh.net)
+      );
+  const items = (
+    (await fyo.db.getAllRaw('Item', { fields: ['businessLine'] })) as {
+      businessLine?: string;
+    }[]
+  )
+    .map((r) => String(r.businessLine ?? '').trim())
+    .filter(Boolean);
+  const lines = [
+    ...new Set([
+      ...items,
+      ...[...revenueByLine.keys()].filter((l) => l !== NO_BUSINESS_LINE),
+      ...(setup?.lines ?? []).map((l) => l.businessLine),
+    ]),
+  ].sort((a, b) => a.localeCompare(b, 'vi'));
+  const groupOf = new Map(
+    (setup?.lines ?? []).map((l) => [l.businessLine, l.sectorGroup])
+  );
+  const byGroup = new Map<HouseholdSectorGroup, Money>();
+  for (const [line, g] of groupOf)
+    byGroup.set(
+      g,
+      (byGroup.get(g) ?? zero).add(revenueByLine.get(line) ?? zero)
+    );
+  const limit = fyo.pesa(allowanceOn(`${year}-12-31`).amount);
+  const lowest = spreadAllowance(byGroup, limit, null);
+  const noLine = revenueByLine.get(NO_BUSINESS_LINE) ?? zero;
+  return {
+    year,
+    asOf: day,
+    inTable,
+    checked: HOUSEHOLD_TAX_CHECKED,
+    allowanceLimit: moneyToString(limit),
+    groups: HOUSEHOLD_SECTOR_GROUP_ROWS.map((r) => ({
+      group: r.key,
+      words: r.words,
+      short: r.short,
+      examples: r.examples,
+      vatPercent: r.vatPercent,
+      pitPercent: r.pitPercent,
+    })),
+    lines: lines.map((businessLine) => ({
+      businessLine,
+      revenueYearToDate: moneyToString(revenueByLine.get(businessLine) ?? zero),
+      sectorGroup: groupOf.get(businessLine) ?? null,
+    })),
+    /** Revenue whose items have no business line: not a row (the agent's). */
+    noLineRevenue: noLine.isZero() ? null : moneyToString(noLine),
+    /** null: never saved (Pacioli's default, the lowest tax). */
+    allowanceMode: setup?.allowanceMode ?? null,
+    allowances: setup?.allowances ?? [],
+    lowestTaxSplit: [...lowest].map(([sectorGroup, amount]) => ({
+      sectorGroup,
+      amount: moneyToString(amount),
+    })),
+    setBy: setup
+      ? {
+          approverId: setup.approverId,
+          reason: setup.reason,
+          actionId: setup.actionId,
+        }
+      : null,
+  };
+}
+
+/** The settings' answer for a household (nothing for any other company). */
+export async function householdTaxSetupSettings(fyo: Fyo, today: string) {
+  const view = await householdTaxSetupView(fyo, today);
+  if (!view) return {};
+  return {
+    householdTaxSetup: {
+      ...view,
+      history: view.inTable
+        ? await householdTaxSetupHistory(fyo, view.year)
+        : [],
+    },
+  };
+}
+
+/** The quarter after a quarter's key ("2026-Q4" → "2027-Q1"). */
+const nextQuarter = (key: string) => {
+  const y = Number(key.slice(0, 4));
+  const q = Number(key.slice(6));
+  return q === 4 ? `${y + 1}-Q1` : `${y}-Q${q + 1}`;
+};
+
+/**
+ * The Household page's tax card (Product/UX hh2 S2-1): its own quarter,
+ * not the period picker's. The options run from the table's first quarter
+ * to today's (never a future one); with none asked, the quarter whose
+ * return comes due next (the earliest due today or later). A quarter in
+ * progress is worked out to today. A quarter outside the table is said,
+ * not refused, as the threshold is on the page.
+ */
+export async function householdTaxCard(
+  fyo: Fyo,
+  today: string,
+  asked?: string
+) {
+  const todayQ = quarterOf(today);
+  const firstQ = quarterOf(HOUSEHOLD_TAX_CHECKED.from);
+  let key = firstQ.quarter <= todayQ.quarter ? firstQ.quarter : todayQ.quarter;
+  const quarters: ReturnType<typeof quarterOf>[] = [];
+  for (; key <= todayQ.quarter; key = nextQuarter(key))
+    quarters.push(parseQuarter(key)!);
+  const options = quarters.map((q) => ({
+    ...q,
+    inTable: inTaxTable(q.from, q.to),
+  }));
+  const nextDue = quarters.find((q) => q.due >= today) ?? todayQ;
+  let chosen = nextDue;
+  if (asked) {
+    const q = parseQuarter(asked);
+    if (!q)
+      throw fieldError(
+        'quarter',
+        `"${asked}" is not a quarter; write it as 2026-Q3.`
+      );
+    if (q.from > today)
+      throw fieldError(
+        'quarter',
+        `${asked} has not started yet (today is ${today}); choose a quarter up to ${todayQ.quarter}.`
+      );
+    chosen = q;
+  }
+  const inProgress = chosen.to > today;
+  const asOf = inProgress ? today : chosen.to;
+  const quarter = {
+    key: chosen.quarter,
+    from: chosen.from,
+    to: chosen.to,
+    inProgress,
+    asOf,
+    dueDate: chosen.due,
+    dueWords: fill(HOUSEHOLD_TAX_WORDS.due, { date: ddmmyyyy(chosen.due) }),
+  };
+  const setupDay =
+    asOf < `${chosen.from.slice(0, 4)}-12-31`
+      ? asOf
+      : `${chosen.from.slice(0, 4)}-12-31`;
+  if (!inTaxTable(chosen.from, chosen.to)) {
+    const year = chosen.from.slice(0, 4);
+    return {
+      quarter,
+      quarters: options,
+      tax: null,
+      refused: {
+        reason: 'YEAR_NOT_IN_TABLE',
+        year: Number(year),
+        words: fill(HOUSEHOLD_TAX_WORDS.yearNotInTable, { year }),
+      },
+      setup: await householdTaxSetupView(fyo, setupDay),
+    };
+  }
+  return {
+    quarter,
+    quarters: options,
+    tax: await householdTax(fyo, chosen.from, asOf, 'quarter'),
+    refused: null,
+    setup: await householdTaxSetupView(fyo, setupDay),
+  };
+}

@@ -1,0 +1,3 @@
+### Added
+
+- **A Vietnamese household business sees its quarter's VAT and PIT, as a preview** (Refs #134). The owner gives each business line its sector group (goods, services, renting out, agents, production and food, digital, other) and chooses how the 1-billion allowance is spread, or leaves it to the lowest tax. Pacioli then works out the VAT on all of the year's revenue once it is over 1 billion đồng, and the PIT on the part above the allowance, on the Household page, in the S2a-HKD book (S2b-HKD for VAT) and for agents. The rates are 2026's, read from the VAT and PIT laws, Circular 69/2025 and Decree 68/2026; other years are refused. Not yet checked by an accountant, and nothing is filed.
