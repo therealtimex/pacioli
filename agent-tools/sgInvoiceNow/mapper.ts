@@ -524,7 +524,7 @@ export function invoiceNowSalesFile(
   if (credit && input.reasonSource === 'derived')
     notes.push({
       code: 'REASON_DERIVED',
-      text: `The credit note was posted without a reason, so its Note is worded by Pacioli from the invoice it credits (the lead’s L5): "${
+      text: `The credit note was posted without a reason, so its Note is worded by Pacioli from the invoice it credits: "${
         input.returnReason ?? ''
       }". It is not signed by the approval.`,
     });
@@ -562,7 +562,7 @@ export function invoiceNowSalesFile(
         osLines.length === 1 ? 'it goes' : 'they go'
       } in with ${
         osLines.length === 1 ? 'its' : 'their'
-      } own GST breakdown, provisionally until the accountant answers A5.`,
+      } own GST breakdown, provisionally: whether IRAS wants out-of-scope lines in the file is a question for an accountant that is still open.`,
     });
 
   // The buyer (the customer). An individual: "NA" for the endpoint, the

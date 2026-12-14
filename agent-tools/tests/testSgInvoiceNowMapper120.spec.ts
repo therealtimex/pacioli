@@ -1266,9 +1266,14 @@ test('3. L5: a credit note without a reason gets one worded from its original, d
   const note = textAt(readXml(out.xml), 'cbc:Note');
   t.equal(note, `Credit note for ${n.person}`, 'the file’s Note');
   t.deepEqual(
-    out.notes.map((x) => x.code),
-    ['REASON_DERIVED'],
-    'noted as derived'
+    out.notes.map((x) => [x.code, x.text]),
+    [
+      [
+        'REASON_DERIVED',
+        `The credit note was posted without a reason, so its Note is worded by Pacioli from the invoice it credits: "Credit note for ${n.person}". It is not signed by the approval.`,
+      ],
+    ],
+    'noted as derived, in words that name no internal decision'
   );
   const again = await strict(n.unreasoned);
   t.equal(again.file.returnReason, file.returnReason, 'the same words twice');
@@ -1656,6 +1661,11 @@ test('6. the F5 tie: for 2026-04, the files’ TaxSubtotals per code (credit not
       ['OS_LINES_PROVISIONAL', undefined, undefined, undefined],
     ],
     'the residue noted, and the OS line as provisional (A5)'
+  );
+  t.match(
+    rounding.notes[1]?.text ?? '',
+    /own GST breakdown, provisionally: whether IRAS wants out-of-scope lines in the file is a question for an accountant that is still open\.$/,
+    'the OS note: an open question for an accountant, with no question code'
   );
   t.end();
 });

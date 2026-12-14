@@ -168,7 +168,8 @@ import { asBeforeGstn } from './sgBeforeGstn';
  * #120: words the agent may pass to the owner name no internal slice
  * ("slice 3c") or accountant's question code ("A6", "Q-IN-S4-2").
  */
-const INTERNAL_NAME = /\bslice \d|question [A-Z]\d|\bQ-IN-/;
+const INTERNAL_NAME =
+  /\bslice \d|question [A-Z]\d|\bQ-IN-|\blead[’']s [A-Z]{1,2}\d|accountant answers [A-Z]\d/;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -1055,6 +1056,14 @@ test('2. the F5 tie: 2026-04 prepared whole; each row recorded from the binding 
   t.ok(
     fileOf(april, n.unreasoned).notes.some((x) => x.code === 'REASON_DERIVED'),
     'and noted in the manifest'
+  );
+  t.deepEqual(
+    april.files
+      .flatMap((f) => f.notes)
+      .filter((x) => INTERNAL_NAME.test(x.text))
+      .map((x) => x.code),
+    [],
+    'no note names an internal slice, decision or question code (S3-1)'
   );
   t.ok(
     fileOf(april, n.rounding).notes.some(
