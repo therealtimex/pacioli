@@ -898,30 +898,51 @@ test('ui r161 9: the page: reads the view, the preview on top, line 14’s tax d
     'the preview on top'
   );
   t.ok(page.one('csv') && page.one('form-1120-s-print'), 'CSV and Print');
-  t.ok(
-    flat(page.root).includes(en()['f1120s.taxDepreciation']),
-    'the tax depreciation is for line 14'
+  // issue 143: the card is for line 14; the owner sets it there.
+  t.deepEqual(
+    [
+      flat(page.one('tax-dep-line')),
+      flat(page.one('tax-dep-open')),
+      page.one('tax-dep-view-form') ?? null,
+    ],
+    [
+      en()['taxDep.none']
+        .replace('{line}', '14')
+        .replace('{year}', '2025'),
+      'Set',
+      null,
+    ],
+    'the tax depreciation is for line 14; the owner gets Set'
   );
-  const input = allNodes(page.root).find(
-    (n) => n.tag === 'input' && n.props.id === 'form-1120-s-dep'
+  page.unmount();
+  // A viewer: a one-off figure for this view, into the address.
+  as('viewer');
+  reads = [];
+  const seen = await mountPage(PAGE, {
+    route: '/form-1120-s?taxYear=2025',
+    mocks: mocks(answer),
+  });
+  t.notOk(seen.one('tax-dep-open'), 'a viewer: no Set');
+  const input = allNodes(seen.root).find(
+    (n) => n.tag === 'input' && n.props.id === 'tax-dep-view'
   )!;
   (input.props.onInput as (e: unknown) => void)({
     target: { value: '7,000.00' },
   });
   await settle(2);
   await (
-    page.one('form-1120-s-dep-form')!.props.onSubmit as (e: unknown) => unknown
+    seen.one('tax-dep-view-form')!.props.onSubmit as (e: unknown) => unknown
   )({ preventDefault() {} });
   await settle(4);
   t.deepEqual(
-    [page.route().query, reads[reads.length - 1].query],
+    [seen.route().query, reads[reads.length - 1].query],
     [
       { taxYear: '2025', taxDepreciation: '7000.00' },
       { taxYear: '2025', taxDepreciation: '7000.00' },
     ],
-    'Apply: into the address, and read with it'
+    'Show: into the address, and read with it'
   );
-  page.unmount();
+  seen.unmount();
 });
 
 test('ui r161 10: Reports → Form 1120-S for a US S corporation only; a viewer reads it too', async (t) => {

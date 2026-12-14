@@ -349,9 +349,14 @@ const R131_BOOKS = [
   'VN-S3a-HKD',
 ];
 const withoutDnsn = (out: Any) => {
-  const books = (out.books as Any[]).filter(
-    (b) => !DNSN_BOOKS.includes(b.id) && !R131_BOOKS.includes(b.id)
-  );
+  const books = (out.books as Any[])
+    .filter((b) => !DNSN_BOOKS.includes(b.id) && !R131_BOOKS.includes(b.id))
+    // #134 (task hh2): S2a-HKD's name and statusNote changed with its tax
+    // rows; the rest of its entry, and every other book, as at base
+    // (the pins below re-taken at 53526fd1 with this map, the same there).
+    .map((b) =>
+      b.id === 'VN-S2a-HKD' ? { ...b, name: null, statusNote: null } : b
+    );
   return { ...out, count: books.length, books };
 };
 /** core2 116-4: TT58's statements, which apply to a micro company only. */
@@ -541,7 +546,7 @@ test('2c. a TT133 company: its lists and reads are unchanged, byte for byte', as
     [
       'list_accounting_books',
       async () => withoutDnsn(await sme.read('list_accounting_books', {})),
-      '7c5e945c51be19cdd74166c83ac75d9801761b5f631b7b3af5a5a1a7ff91cdbd',
+      'e59c727ae8163f4d5688b34df15e2f9887fc1505c9fba94dad86a2b9e92832b6',
     ],
     [
       'list_statutory_forms',
@@ -841,7 +846,7 @@ test('2e. tt99 unchanged: its lists, byte for byte', async (t) => {
         DNN_BOOKS.includes(b.id) ? { ...b, applies: true } : b
       ),
     }),
-    '7c5e945c51be19cdd74166c83ac75d9801761b5f631b7b3af5a5a1a7ff91cdbd',
+    'e59c727ae8163f4d5688b34df15e2f9887fc1505c9fba94dad86a2b9e92832b6',
     'tt99 list_accounting_books: sha256 as before, but for that'
   );
   t.equal(

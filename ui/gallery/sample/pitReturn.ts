@@ -428,3 +428,173 @@ export const CIT_2026_STATED: CitQuarters = {
     },
   ],
 };
+
+/** Issue 128: two sample July payroll runs, their form in VND and ledger in USD. */
+export const PIT_RETURN_USD: PitReturn = {
+  ...PIT_RETURN_Q3,
+  indicators: PIT_RETURN_Q3.indicators.map((i) => {
+    const counts: Record<string, number> = {
+      '15': 2,
+      '16': 1,
+      '17': 2,
+      '18': 1,
+      '19': 1,
+    };
+    const values: Record<string, string> = {
+      '20': '70000000.00',
+      '21': '40000000.00',
+      '22': '30000000.00',
+      '29': '70000000.00',
+      '30': '40000000.00',
+      '31': '30000000.00',
+      '32': '50300000.00',
+      '33': '20300000.00',
+      '34': '30000000.00',
+      '35': '8410000.00',
+      '42': '8410000.00',
+      '43': '2410000.00',
+      '44': '6000000.00',
+    };
+    return { ...i, value: counts[i.id] ?? values[i.id] ?? i.value };
+  }),
+  people: [
+    {
+      code: 'NV001',
+      resident: true,
+      months: ['2026-07'],
+      taxableIncome: '40000000.00',
+      assessableIncome: '20300000.00',
+      taxWithheld: '2410000.00',
+    },
+    {
+      code: 'NN002',
+      resident: false,
+      months: ['2026-07'],
+      taxableIncome: '30000000.00',
+      assessableIncome: '30000000.00',
+      taxWithheld: '6000000.00',
+    },
+  ],
+  ledger: {
+    account: PIT_RETURN_Q3.ledger.account,
+    currency: 'USD',
+    ties: true,
+    withheld: '334.76',
+    declared42: '334.76',
+    months: [
+      {
+        month: '2026-07',
+        fromRuns: '334.76',
+        ledger: '334.76',
+        difference: '0.00',
+        ties: true,
+      },
+    ],
+    withholdings: [
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-PAY-USD-A',
+        date: '2026-07-31',
+        amount: '94.76',
+        side: 'credit',
+        month: '2026-07',
+        monthFrom: 'payrollPeriod',
+        postedIn: '2026-07',
+      },
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-PAY-USD-B',
+        date: '2026-08-03',
+        amount: '240.00',
+        side: 'credit',
+        month: '2026-07',
+        monthFrom: 'payrollPeriod',
+        postedIn: '2026-08',
+      },
+    ],
+    latePostings: [
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-PAY-USD-B',
+        date: '2026-08-03',
+        amount: '240.00',
+        side: 'credit',
+        month: '2026-07',
+        monthFrom: 'payrollPeriod',
+        postedIn: '2026-08',
+      },
+    ],
+    otherQuarter: [],
+    differences: [],
+    paymentsLeftOut: [],
+    rateSources: [
+      {
+        referenceType: 'JournalEntry',
+        referenceName: 'JV-PAY-USD-A',
+        rate: '25432.5',
+        source: 'Sample bank buying rate, July',
+        basis: 'recorded',
+        history: [{ rate: '25432.5', source: 'Sample bank buying rate, July' }],
+      },
+      {
+        referenceType: 'JournalEntry',
+        referenceName: 'JV-PAY-USD-B',
+        rate: '25000',
+        source: 'Sample bank buying rate, August',
+        basis: 'recorded',
+        history: [{ rate: '25000', source: 'Sample bank buying rate, August' }],
+      },
+    ],
+  },
+  issues: [
+    {
+      code: 'PIT_POSTED_LATE',
+      entries: ['JV-PAY-USD-B'],
+      message: 'JV-PAY-USD-B records July payroll, posted in August.',
+    },
+  ],
+};
+
+export const PIT_RETURN_USD_RATE_CHANGED: PitReturn = {
+  ...PIT_RETURN_USD,
+  ledger: {
+    ...PIT_RETURN_USD.ledger,
+    ties: false,
+    declared42: '332.69',
+    months: [
+      {
+        month: '2026-07',
+        fromRuns: '332.69',
+        ledger: '334.76',
+        difference: '2.07',
+        ties: false,
+      },
+    ],
+    rateSources: PIT_RETURN_USD.ledger.rateSources!.map((d) =>
+      d.referenceName === 'JV-PAY-USD-A'
+        ? {
+            ...d,
+            rate: '26000',
+            source:
+              'Sample corrected rate with a long source: the buying rate from the bank used for payroll, checked against the voucher',
+            history: [
+              ...d.history,
+              { rate: '26000', source: 'Sample corrected payroll bank rate' },
+            ],
+          }
+        : d
+    ),
+  },
+  issues: [
+    ...PIT_RETURN_USD.issues,
+    {
+      code: 'PIT_RATE_CHANGED',
+      entries: ['JV-PAY-USD-A'],
+      message: 'The recorded VND rate changed; the USD posting is unchanged.',
+    },
+    {
+      code: 'LEDGER_DIFFERS',
+      message: 'The USD ledger differs from the converted run by 2.07.',
+    },
+  ],
+};

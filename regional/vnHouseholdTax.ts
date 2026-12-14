@@ -1,0 +1,367 @@
+/**
+ * Pacioli (#134, task hh2): the rates of Vietnam's household businesses
+ * paying VAT and PIT as a % of revenue, as a dated table for 2026. Read for
+ * a day only while the table is checked through it; any other year is
+ * refused.
+ *
+ * Read on 2026-12-13 in the signed texts as reproduced on a private legal
+ * host (expertis.vn), as the other Vietnamese packs are:
+ *
+ * - Law 48/2024/QH15 on VAT, Art. 12(2): (a2) households use the direct
+ *   method on revenue; (b1) goods 1 %, (b2) services and construction
+ *   without materials 5 %, (b3) production, transport, services tied to
+ *   goods, construction with materials 3 %, (b4) other activities 2 %;
+ *   (c) the base is the sales on the invoices, surcharges included.
+ * - Circular 69/2025/TT-BTC Art. 5 and Appendix I: the activities of each
+ *   VAT group (I.1 … I.4); Art. 5(2): a business with several rates
+ *   declares each; one that cannot split its revenue by rate applies its
+ *   highest rate to all of it.
+ * - Law 109/2025/QH15 on PIT, Art. 7(3) (from tax year 2026, Art. 29(2)):
+ *   the base is the revenue above the threshold (a); (b) goods 0.5 %;
+ *   (c) services and construction without materials 2 %, asset leasing
+ *   and insurance, lottery and multi-level agents 5 %; (d) production,
+ *   transport, services tied to goods, construction with materials 1.5 %;
+ *   (đ) digital content and services 5 %; (e) other 1 %.
+ * - Decree 68/2026/NĐ-CP as consolidated in 25/2026/VBHN-BTC (with Decree
+ *   141/2026): Art. 3 (no VAT at 1 billion or less a year; above it, VAT
+ *   = rate × revenue); Art. 4(3) (the 1-billion allowance is deducted from
+ *   the lines the owner chooses, "theo phương án có lợi nhất", at most 1
+ *   billion a year, an unused part carrying to the other lines until it is
+ *   used up); Art. 8(1)(a) 2nd paragraph (over 1 billion during the year:
+ *   declare and pay from the quarter it passed); Art. 8(3)(a) (a quarterly
+ *   return is due by the last day of the next quarter's first month).
+ *
+ * The reading (the lead's L-1, 12-13): VAT on all of the year's revenue
+ * once it is over 1 billion, PIT on the part above the allowance, and
+ * Circular 69's sector groups for both taxes. A preview until a Vietnamese
+ * accountant has checked it (VN-Q1, VN-Q4).
+ */
+
+export type HouseholdWords = { en: string; vi: string; pl: string };
+
+export const HOUSEHOLD_SECTOR_GROUPS = [
+  'goods',
+  'services',
+  'leasing',
+  'agents',
+  'production',
+  'digital',
+  'other',
+] as const;
+export type HouseholdSectorGroup = typeof HOUSEHOLD_SECTOR_GROUPS[number];
+
+export interface HouseholdSectorGroupRow {
+  key: HouseholdSectorGroup;
+  /** Percent of revenue, as text ("0.5"). */
+  vatPercent: string;
+  pitPercent: string;
+  /** Set when the VAT rate is not confirmed: no VAT figure is worked out. */
+  vatUnconfirmed?: HouseholdWords;
+  words: HouseholdWords;
+  /** A short name that fits a closed select at 390 (Product/UX hh2 S3-4). */
+  short: HouseholdWords;
+  /** Circular 69 Appendix I's examples, in short. */
+  examples: HouseholdWords;
+  vatBasis: string;
+  pitBasis: string;
+  /** A reading the texts do not state outright (VN-Q4). */
+  reading?: HouseholdWords;
+}
+
+const EXPERTIS = 'https://expertis.vn/van-ban';
+export const HOUSEHOLD_TAX_SOURCES = {
+  vat: {
+    text: 'Law 48/2024/QH15 on VAT, Art. 12(2)',
+    url: `${EXPERTIS}/luat-thue-gtgt-2024-so-48-2024-qh15-ap-dung-tu-01-07-2025/`,
+  },
+  vatGroups: {
+    text: 'Circular 69/2025/TT-BTC, Art. 5 and Appendix I',
+    url: `${EXPERTIS}/tt-69-2025-tt-btc-huong-dan-luat-thue-gtgt/`,
+  },
+  pit: {
+    text: 'Law 109/2025/QH15 on PIT, Art. 7(3)',
+    url: `${EXPERTIS}/luat-thue-thu-nhap-ca-nhan-2025-so-109-2025/`,
+  },
+  decree: {
+    text: 'Decree 68/2026/NĐ-CP, Art. 3, 4(3) and 8, as consolidated in 25/2026/VBHN-BTC',
+    url: `${EXPERTIS}/van-ban-hop-nhat-25-2026-vbhn-nd-btc-ve-chinh-sach-va-quan-ly-thue-hkd-cnkd/`,
+  },
+  readOn: '2026-12-13',
+  kind: 'secondary' as const,
+};
+
+export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
+  {
+    key: 'goods',
+    short: { en: 'Selling goods', vi: 'Bán hàng hóa', pl: 'Sprzedaż towarów' },
+    vatPercent: '1',
+    pitPercent: '0.5',
+    words: {
+      en: 'Selling goods',
+      vi: 'Phân phối, cung cấp hàng hóa',
+      pl: 'Sprzedaż towarów',
+    },
+    examples: {
+      en: 'Wholesale and retail of goods (not an agent’s commission)',
+      vi: 'Bán buôn, bán lẻ hàng hóa (trừ hoa hồng đại lý)',
+      pl: 'Hurt i detal towarów (bez prowizji agenta)',
+    },
+    vatBasis: 'Law 48/2024 Art. 12(2)(b1); Circular 69/2025 Appendix I.1',
+    pitBasis: 'Law 109/2025 Art. 7(3)(b)',
+  },
+  {
+    key: 'services',
+    short: {
+      en: 'Services (lodging too)',
+      vi: 'Dịch vụ (cả lưu trú)',
+      pl: 'Usługi (także noclegi)',
+    },
+    vatPercent: '5',
+    pitPercent: '2',
+    words: {
+      en: 'Services, construction without materials (lodging too)',
+      vi: 'Dịch vụ, xây dựng không bao thầu nguyên vật liệu (cả lưu trú)',
+      pl: 'Usługi, budowa bez materiałów (także zakwaterowanie)',
+    },
+    examples: {
+      en: 'Lodging, brokerage, advice, hairdressing, laundry, karaoke, installation without materials',
+      vi: 'Lưu trú, môi giới, tư vấn, cắt tóc, giặt là, karaoke, lắp đặt không bao thầu nguyên vật liệu',
+      pl: 'Zakwaterowanie, pośrednictwo, doradztwo, fryzjer, pralnia, karaoke, montaż bez materiałów',
+    },
+    vatBasis:
+      'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2 (a)–(n)',
+    pitBasis: 'Law 109/2025 Art. 7(3)(c)',
+    reading: {
+      en: 'Lodging is read as a service: VAT 5 % (Circular 69 Appendix I.2(a)) and PIT 2 %. No text names lodging’s PIT rate (VN-Q4a, for an accountant).',
+      vi: 'Lưu trú được đọc là dịch vụ: thuế GTGT 5% (Thông tư 69 Phụ lục I.2(a)) và thuế TNCN 2%. Chưa có văn bản nêu rõ thuế suất TNCN của lưu trú (VN-Q4a, cần kế toán xác nhận).',
+      pl: 'Zakwaterowanie odczytano jako usługę: VAT 5% (okólnik 69 zał. I.2(a)) i PIT 2%. Żaden tekst nie podaje stawki PIT dla zakwaterowania (VN-Q4a, do księgowego).',
+    },
+  },
+  {
+    key: 'leasing',
+    short: {
+      en: 'Renting out property',
+      vi: 'Cho thuê tài sản',
+      pl: 'Wynajem mienia',
+    },
+    vatPercent: '5',
+    pitPercent: '5',
+    words: {
+      en: 'Renting out property or equipment',
+      vi: 'Cho thuê tài sản',
+      pl: 'Wynajem mienia',
+    },
+    examples: {
+      en: 'Renting out houses, land, shops, warehouses, vehicles or machines without an operator (not lodging)',
+      vi: 'Cho thuê nhà, đất, cửa hàng, kho bãi, phương tiện, máy móc không kèm người điều khiển (trừ lưu trú)',
+      pl: 'Wynajem domów, gruntów, sklepów, magazynów, pojazdów lub maszyn bez operatora (bez zakwaterowania)',
+    },
+    vatBasis: 'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2(o)',
+    pitBasis: 'Law 109/2025 Art. 7(3)(c) (asset leasing)',
+  },
+  {
+    key: 'agents',
+    short: {
+      en: 'Insurance, lottery agent',
+      vi: 'Đại lý bảo hiểm, xổ số, đa cấp',
+      pl: 'Agent ubezpieczeń, loterii',
+    },
+    vatPercent: '5',
+    pitPercent: '5',
+    vatUnconfirmed: {
+      en: 'VAT for insurance and lottery agents isn’t confirmed (their commission may be outside VAT): no figure.',
+      vi: 'Thuế GTGT của đại lý bảo hiểm, xổ số chưa được xác nhận (hoa hồng có thể không chịu thuế GTGT): chưa có số.',
+      pl: 'VAT agentów ubezpieczeniowych i loteryjnych niepotwierdzony (prowizja może być poza VAT): brak kwoty.',
+    },
+    words: {
+      en: 'Insurance, lottery or multi-level sales agent',
+      vi: 'Đại lý bảo hiểm, xổ số, bán hàng đa cấp',
+      pl: 'Agent ubezpieczeniowy, loteryjny lub sprzedaży wielopoziomowej',
+    },
+    examples: {
+      en: 'Commission as an insurance, lottery or multi-level sales agent',
+      vi: 'Hoa hồng đại lý bảo hiểm, đại lý xổ số, bán hàng đa cấp',
+      pl: 'Prowizja agenta ubezpieczeniowego, loteryjnego lub sprzedaży wielopoziomowej',
+    },
+    vatBasis:
+      'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2(d) (VN-Q4b)',
+    pitBasis:
+      'Law 109/2025 Art. 7(3)(c) (insurance, lottery and multi-level agents)',
+  },
+  {
+    key: 'production',
+    short: {
+      en: 'Making, transport, food',
+      vi: 'Sản xuất, vận tải, ăn uống',
+      pl: 'Produkcja, transport, jedzenie',
+    },
+    vatPercent: '3',
+    pitPercent: '1.5',
+    words: {
+      en: 'Making goods, transport, food and drink, construction with materials',
+      vi: 'Sản xuất, vận tải, dịch vụ gắn với hàng hóa, ăn uống, xây dựng có bao thầu nguyên vật liệu',
+      pl: 'Produkcja, transport, gastronomia, budowa z materiałami',
+    },
+    examples: {
+      en: 'Manufacturing and processing, transport of goods or people, restaurants and cafés, repair of machines and vehicles, construction with materials',
+      vi: 'Sản xuất, gia công, vận tải hàng hóa, hành khách, dịch vụ ăn uống, sửa chữa máy móc, phương tiện vận tải, xây dựng có bao thầu nguyên vật liệu',
+      pl: 'Produkcja i przetwórstwo, transport towarów lub osób, restauracje i kawiarnie, naprawa maszyn i pojazdów, budowa z materiałami',
+    },
+    vatBasis: 'Law 48/2024 Art. 12(2)(b3); Circular 69/2025 Appendix I.3',
+    pitBasis: 'Law 109/2025 Art. 7(3)(d)',
+    reading: {
+      en: 'Food and drink is in Circular 69’s 3 % group (Appendix I.3(đ)), so its PIT is read as 1.5 %, a service tied to goods.',
+      vi: 'Dịch vụ ăn uống thuộc nhóm 3% của Thông tư 69 (Phụ lục I.3(đ)), nên thuế TNCN được đọc là 1,5% (dịch vụ có gắn với hàng hóa).',
+      pl: 'Gastronomia jest w grupie 3% okólnika 69 (zał. I.3(đ)), więc PIT odczytano jako 1,5% (usługa związana z towarem).',
+    },
+  },
+  {
+    key: 'digital',
+    short: {
+      en: 'Digital content',
+      vi: 'Nội dung, dịch vụ số',
+      pl: 'Treści cyfrowe',
+    },
+    vatPercent: '5',
+    pitPercent: '5',
+    words: {
+      en: 'Digital content and services (games, film, photos, music, ads)',
+      vi: 'Nội dung, dịch vụ số (trò chơi, phim, ảnh, nhạc, quảng cáo số)',
+      pl: 'Treści i usługi cyfrowe (gry, filmy, zdjęcia, muzyka, reklama)',
+    },
+    examples: {
+      en: 'Digital information content, entertainment, games, digital film, photos, music and advertising',
+      vi: 'Nội dung thông tin số, giải trí, trò chơi điện tử, phim, ảnh, nhạc, quảng cáo số',
+      pl: 'Cyfrowe treści informacyjne, rozrywka, gry, filmy, zdjęcia, muzyka i reklama cyfrowa',
+    },
+    vatBasis: 'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2(e)',
+    pitBasis: 'Law 109/2025 Art. 7(3)(đ)',
+  },
+  {
+    key: 'other',
+    short: {
+      en: 'Other business',
+      vi: 'Kinh doanh khác',
+      pl: 'Inna działalność',
+    },
+    vatPercent: '2',
+    pitPercent: '1',
+    words: {
+      en: 'Other business',
+      vi: 'Hoạt động kinh doanh khác',
+      pl: 'Inna działalność',
+    },
+    examples: {
+      en: 'Anything not in the groups above',
+      vi: 'Hoạt động không thuộc các nhóm trên',
+      pl: 'Wszystko spoza powyższych grup',
+    },
+    vatBasis: 'Law 48/2024 Art. 12(2)(b4); Circular 69/2025 Appendix I.4',
+    pitBasis: 'Law 109/2025 Art. 7(3)(e)',
+  },
+];
+
+/** The table is checked from and through these days; other years are refused. */
+export const HOUSEHOLD_TAX_CHECKED = {
+  from: '2026-01-01',
+  through: '2026-12-31',
+};
+
+/** Above this a year, PIT must be on taxable income from the next year (ND68 Art. 4(5)(d)). */
+export const HOUSEHOLD_REVENUE_METHOD_LIMIT = 3_000_000_000;
+
+export const HOUSEHOLD_TAX_READING: HouseholdWords = {
+  en: 'Preview, read by Pacioli from Law 48/2024 Art. 12(2), Law 109/2025 Art. 7(3), Circular 69/2025 Appendix I and Decree 68/2026 Art. 3–4: once the year’s revenue is over 1 billion đồng, VAT is charged on all of it, and PIT on the part above the 1 billion allowance. Not yet checked by an accountant: review with yours before you pay. Pacioli files nothing.',
+  vi: 'Bản xem trước, Pacioli đọc từ Luật 48/2024 Điều 12 khoản 2, Luật 109/2025 Điều 7 khoản 3, Thông tư 69/2025 Phụ lục I và Nghị định 68/2026 Điều 3–4: khi doanh thu năm vượt 01 tỷ đồng, thuế GTGT tính trên toàn bộ doanh thu, thuế TNCN tính trên phần doanh thu vượt mức trừ 01 tỷ. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+  pl: 'Podgląd, odczytany przez Pacioli z ustawy 48/2024 art. 12 ust. 2, ustawy 109/2025 art. 7 ust. 3, okólnika 69/2025 zał. I i dekretu 68/2026 art. 3–4: gdy roczny przychód przekroczy 1 mld đồng, VAT nalicza się od całego przychodu, a PIT od części ponad odliczenie 1 mld. Niesprawdzone przez księgowego: sprawdź z nim przed zapłatą. Pacioli niczego nie składa.',
+};
+
+export const HOUSEHOLD_TAX_WORDS: Record<
+  | 'noGroup'
+  | 'noLine'
+  | 'defaultSpread'
+  | 'lowestTaxChosen'
+  | 'chosenSpread'
+  | 'under'
+  | 'catchUp'
+  | 'backUnder'
+  | 'allowanceMoved'
+  | 'overLimit'
+  | 'pitOnIncome'
+  | 'notSubject'
+  | 'yearNotInTable'
+  | 'due',
+  HouseholdWords
+> = {
+  noGroup: {
+    en: 'These business lines have no sector group yet, so their tax isn’t worked out: {lines}. Choose a group for each. If you can’t split the revenue by group, the highest of your rates applies to all of it (Circular 69/2025 Art. 5(2)).',
+    vi: 'Các ngành nghề này chưa chọn nhóm nên chưa tính thuế: {lines}. Hãy chọn nhóm cho từng ngành nghề. Nếu không tách được doanh thu theo nhóm thì áp dụng tỷ lệ cao nhất của bạn cho toàn bộ doanh thu (Thông tư 69/2025 Điều 5 khoản 2).',
+    pl: 'Te rodzaje działalności nie mają jeszcze grupy, więc podatek nie jest liczony: {lines}. Wybierz grupę dla każdej. Jeśli nie da się podzielić przychodu według grup, stosuje się najwyższą z twoich stawek do całości (okólnik 69/2025 art. 5 ust. 2).',
+  },
+  noLine: {
+    en: 'Revenue of {amount} has no business line (its items have none), so its tax isn’t worked out. Your agent gives those items a business line first; then choose its group.',
+    vi: 'Doanh thu {amount} chưa có ngành nghề (mặt hàng chưa ghi ngành nghề) nên chưa tính thuế. Trợ lý (agent) cần ghi ngành nghề cho các mặt hàng đó trước, rồi bạn chọn nhóm.',
+    pl: 'Przychód {amount} nie ma rodzaju działalności (jego pozycje go nie mają), więc podatek nie jest liczony. Najpierw twój agent przypisze tym pozycjom rodzaj działalności; potem wybierz grupę.',
+  },
+  lowestTaxChosen: {
+    en: 'The 1 billion allowance goes on your highest PIT rate first, the lowest tax, as you chose; it follows your revenue all year (Decree 68/2026 Art. 4(3)).',
+    vi: 'Mức trừ 01 tỷ được trừ vào nhóm có thuế suất TNCN cao nhất trước, là phương án có lợi nhất, theo lựa chọn của bạn; cách trừ này theo doanh thu cả năm (Nghị định 68/2026 Điều 4 khoản 3).',
+    pl: 'Odliczenie 1 mld idzie najpierw na najwyższą stawkę PIT, co daje najniższy podatek, zgodnie z Twoim wyborem; podąża za przychodem przez cały rok (dekret 68/2026 art. 4 ust. 3).',
+  },
+  defaultSpread: {
+    en: 'You haven’t chosen how to spread the 1 billion allowance, so Pacioli puts it on your highest PIT rate first, the lowest tax (Decree 68/2026 Art. 4(3)). This is Pacioli’s default: choose your own spread on the Household page (the owner only).',
+    vi: 'Bạn chưa chọn cách phân bổ mức trừ 01 tỷ, nên Pacioli trừ vào nhóm có thuế suất TNCN cao nhất trước, là phương án có lợi nhất (Nghị định 68/2026 Điều 4 khoản 3). Đây là cách mặc định của Pacioli: chủ hộ có thể tự chọn ở trang Hộ kinh doanh.',
+    pl: 'Nie wybrano podziału odliczenia 1 mld, więc Pacioli odlicza je najpierw od najwyższej stawki PIT, co daje najniższy podatek (dekret 68/2026 art. 4 ust. 3). To domyślny podział Pacioli: właściciel wybierze własny na stronie gospodarstwa.',
+  },
+  chosenSpread: {
+    en: 'The 1 billion allowance is spread as the owner chose; a part a group doesn’t use goes on to the next groups, highest PIT rate first (Decree 68/2026 Art. 4(3)).',
+    vi: 'Mức trừ 01 tỷ được phân bổ theo lựa chọn của chủ hộ; phần nhóm nào không dùng hết được trừ tiếp vào các nhóm khác, nhóm thuế suất TNCN cao nhất trước (Nghị định 68/2026 Điều 4 khoản 3).',
+    pl: 'Odliczenie 1 mld podzielono tak, jak wybrał właściciel; część niewykorzystana przez grupę przechodzi na kolejne grupy, od najwyższej stawki PIT (dekret 68/2026 art. 4 ust. 3).',
+  },
+  under: {
+    en: 'The year’s revenue so far is 1 billion đồng or less: no VAT or PIT yet. If it passes 1 billion, VAT is due on the whole year’s revenue from that quarter.',
+    vi: 'Doanh thu từ đầu năm chưa vượt 01 tỷ đồng: chưa phải nộp thuế GTGT, thuế TNCN. Nếu vượt 01 tỷ, thuế GTGT tính trên toàn bộ doanh thu năm, khai từ quý vượt.',
+    pl: 'Przychód od początku roku nie przekracza 1 mld đồng: na razie bez VAT i PIT. Po przekroczeniu 1 mld VAT należy się od przychodu całego roku, od tego kwartału.',
+  },
+  catchUp: {
+    en: 'The year’s revenue passed 1 billion đồng on {date}, so this period’s VAT covers the year’s earlier revenue too (Decree 68/2026 Art. 8(1)(a)).',
+    vi: 'Doanh thu năm vượt 01 tỷ đồng vào ngày {date}, nên thuế GTGT kỳ này tính cả doanh thu trước đó của năm (Nghị định 68/2026 Điều 8 khoản 1 điểm a).',
+    pl: 'Przychód roczny przekroczył 1 mld đồng dnia {date}, więc VAT za ten okres obejmuje też wcześniejszy przychód roku (dekret 68/2026 art. 8 ust. 1 lit. a).',
+  },
+  backUnder: {
+    en: 'A return brought the year’s revenue back to 1 billion đồng or less, so this period gives back VAT and PIT worked out earlier in the year (a negative figure).',
+    vi: 'Hàng bán bị trả lại làm doanh thu năm giảm về 01 tỷ đồng trở xuống, nên kỳ này giảm phần thuế GTGT, thuế TNCN đã tính trước đó trong năm (số âm).',
+    pl: 'Zwrot obniżył przychód roczny do 1 mld đồng lub mniej, więc ten okres oddaje VAT i PIT policzone wcześniej w roku (kwota ujemna).',
+  },
+  // Verifier hh2 v1 S3: a group taxed in a period with no revenue of its own.
+  allowanceMoved: {
+    en: 'Your other groups’ revenue took more of the 1 billion allowance, so earlier revenue of {groups} is taxed now.',
+    vi: 'Doanh thu của các nhóm khác đã dùng thêm mức trừ 01 tỷ, nên phần doanh thu trước đó của {groups} bây giờ phải tính thuế TNCN.',
+    pl: 'Przychód innych grup wykorzystał większą część odliczenia 1 mld, więc wcześniejszy przychód {groups} jest opodatkowany teraz.',
+  },
+  overLimit: {
+    en: 'The year’s revenue is over 3 billion đồng: from next year, PIT must be on taxable income, not on revenue (Decree 68/2026 Art. 4(5)(d)).',
+    vi: 'Doanh thu năm vượt 03 tỷ đồng: từ năm sau phải nộp thuế TNCN theo thu nhập tính thuế, không theo doanh thu (Nghị định 68/2026 Điều 4 khoản 5 điểm d).',
+    pl: 'Przychód roczny przekracza 3 mld đồng: od przyszłego roku PIT od dochodu, nie od przychodu (dekret 68/2026 art. 4 ust. 5 lit. d).',
+  },
+  pitOnIncome: {
+    en: 'Your tax status is PIT on taxable income: PIT is worked out from costs on S2c-HKD, not here. VAT is the same as on revenue.',
+    vi: 'Hộ nộp thuế TNCN theo thu nhập tính thuế: thuế TNCN tính theo chi phí trên sổ S2c-HKD, không tính ở đây. Thuế GTGT vẫn tính theo tỷ lệ % trên doanh thu.',
+    pl: 'Twój status to PIT od dochodu: PIT liczy się z kosztów na S2c-HKD, nie tutaj. VAT liczy się tak samo od przychodu.',
+  },
+  notSubject: {
+    en: 'Your tax status is “not subject to VAT or PIT”, but the year’s revenue is over 1 billion đồng: the figures below are what the law would charge. Ask your accountant, and change the status if they agree.',
+    vi: 'Hộ đang để trạng thái “không phải nộp thuế GTGT, thuế TNCN”, nhưng doanh thu năm đã vượt 01 tỷ đồng: số dưới đây là số thuế theo quy định. Hãy hỏi kế toán và đổi trạng thái nếu kế toán đồng ý.',
+    pl: 'Twój status to „niepodlegające VAT ani PIT”, ale przychód roczny przekracza 1 mld đồng: poniższe kwoty to podatek wg prawa. Zapytaj księgowego i zmień status, jeśli się zgodzi.',
+  },
+  yearNotInTable: {
+    en: '{year} isn’t in Pacioli’s household tax table, which covers 2026 only. Nothing was worked out.',
+    vi: 'Năm {year} không có trong bảng thuế suất hộ kinh doanh của Pacioli (chỉ có năm 2026). Chưa tính thuế.',
+    pl: 'Roku {year} nie ma w tabeli stawek Pacioli dla gospodarstw (tylko 2026). Nic nie policzono.',
+  },
+  due: {
+    en: 'The quarter’s return and payment are due by {date} (Decree 68/2026 Art. 8(3)(a)). Pacioli doesn’t file it.',
+    vi: 'Hạn khai và nộp thuế quý là ngày {date} (Nghị định 68/2026 Điều 8 khoản 3 điểm a). Pacioli không nộp tờ khai.',
+    pl: 'Termin deklaracji i zapłaty za kwartał: {date} (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
+  },
+};

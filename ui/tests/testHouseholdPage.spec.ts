@@ -417,10 +417,8 @@ test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; v
     "each business line's group, then the tax payable, under its heading"
   );
   t.ok(
-    flat(s.one('household-book-table')).includes(
-      'Chưa xác nhận thuế suất (Nghị định 68/2026)'
-    ),
-    'the tax rows say the rates are not confirmed'
+    flat(s.one('household-book-table')).includes('Chưa chọn nhóm ngành nghề'),
+    'the tax rows say no sector group is chosen yet (issue 134)'
   );
   // task 112b: a change inside the period now splits the book (one per
   // status, testHousehold112bPage); one part says no change.

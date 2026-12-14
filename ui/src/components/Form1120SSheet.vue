@@ -14,7 +14,6 @@
  * never a signed amount in words.
  */
 import { computed } from 'vue';
-import { useRoute } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { scheduleCByKey } from '../lib/scheduleC';
@@ -33,7 +32,6 @@ import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
 const props = defineProps<{ f: Form1120S }>();
-const route = useRoute();
 
 const money = (v: string | null) =>
   v === null ? '' : amt(v, props.f.currency);
@@ -48,10 +46,20 @@ const listed = (l: Form1120SLine) => l.kind === 'listed' || l.amount === null;
 const owner = computed(() => isOwnerSignIn());
 
 const shortYear = computed(() => props.f.months !== 12);
-const booksDepreciation = computed(() => {
-  const q = { ...route.query };
-  delete q.taxDepreciation;
-  return { path: route.path, query: q };
+/** issue 143: which tax depreciation the sheet uses, for the print. */
+const depreciationSaid = computed(() => {
+  const from = props.f.taxDepreciationFrom?.from ?? 'none';
+  const year = props.f.taxYear;
+  if (from === 'saved' && props.f.taxDepreciation !== null)
+    return t('f1120s.taxDepreciationSaved', {
+      year,
+      amount: money(props.f.taxDepreciation),
+    });
+  if (props.f.taxDepreciation !== null)
+    return t('f1120s.taxDepreciationGiven', {
+      amount: money(props.f.taxDepreciation),
+    });
+  return t('f1120s.taxDepreciationNone', { year });
 });
 
 /* ---- the checks (Product/UX Q2/Q3) ---- */
@@ -211,22 +219,13 @@ function onPlace(place: string, amount: string) {
           {{ t('f1120s.notFinalWhy', { n: f.unmapped.length }) }}
         </button>
       </p>
+      <!-- issue 143 (PRODUCTUX-1 Q5, S3-3): on paper only (the card says it
+           on screen), in all three cases. -->
       <p
-        v-if="f.taxDepreciation !== null"
-        class="text-sm"
+        class="form-1120-s-print-only text-sm"
         data-test="form-1120-s-tax-depreciation"
       >
-        {{
-          t('f1120s.taxDepreciationGiven', {
-            amount: money(f.taxDepreciation),
-          })
-        }}
-        <RouterLink
-          :to="booksDepreciation"
-          class="link form-1120-s-screen-only"
-          data-test="form-1120-s-books-depreciation"
-          >{{ t('f1120.useBooksDepreciation') }}</RouterLink
-        >
+        {{ depreciationSaid }}
       </p>
     </header>
 

@@ -101,6 +101,9 @@ import ApproverAction from './app/ApproverAction.json';
 import MicroTaxGroup from './app/MicroTaxGroup.json';
 import OrganizationTypeChange from './app/OrganizationTypeChange.json';
 import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
+import HouseholdTaxSetup from './app/HouseholdTaxSetup.json';
+import HouseholdTaxSetupLine from './app/HouseholdTaxSetupLine.json';
+import HouseholdTaxSetupAllowance from './app/HouseholdTaxSetupAllowance.json';
 import Shareholding from './app/Shareholding.json';
 import PartnerShare from './app/PartnerShare.json';
 import PartnershipAllocation from './app/PartnershipAllocation.json';
@@ -108,6 +111,7 @@ import InvestmentValuation from './app/InvestmentValuation.json';
 import Form1120HCount from './app/Form1120HCount.json';
 import Form990PFFigure from './app/Form990PFFigure.json';
 import SCorpStatedFigure from './app/SCorpStatedFigure.json';
+import TaxDepreciationFigure from './app/TaxDepreciationFigure.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
@@ -280,6 +284,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   MicroTaxGroup as Schema,
   // #112: a household business's tax status, dated; each change a row.
   HouseholdTaxStatus as Schema,
+  HouseholdTaxSetup as Schema,
+  HouseholdTaxSetupLine as Schema,
+  HouseholdTaxSetupAllowance as Schema,
   // #101 (tools r152): an S corporation's shareholders, each change a row
   // (models/sCorp/shareholding.ts); the approver's only.
   Shareholding as Schema,
@@ -301,6 +308,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // #101 part 2 (tools r153): the owner's stated opening AAA and
   // shareholder payroll codes.
   SCorpStatedFigure as Schema,
+  // #143 (task set4): a US corporation's tax depreciation per tax year,
+  // saved by the owner (agent-tools/taxDepreciationFigures.ts).
+  TaxDepreciationFigure as Schema,
   ApproverKey as Schema,
   ApproverCredential as Schema,
   CredentialRead as Schema,

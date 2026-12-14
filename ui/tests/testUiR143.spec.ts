@@ -25,12 +25,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
-import {
-  fillRowReason,
-  openRow,
-  rowOpen,
-  saveRow,
-} from './settingsRowDriver';
+import { fillRowReason, openRow, rowOpen, saveRow } from './settingsRowDriver';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1990,6 +1985,170 @@ for (const how of ['reload', 'sign-in'] as const) {
     t.end();
   });
 }
+
+test('ui v128: USD payroll runs keep separate document rates and discard private columns', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  const sheet =
+    'month\tcode\tgrossPay\tdependants\tjournalEntry\tprivateName\n2026-07\tNV001\t40000000\t0\tJV-PAY-USD-A\tPrivate synthetic name\n2026-07\tNV001\t30000000\t0\tJV-PAY-USD-B\tPrivate synthetic name';
+  const parsed = p.parseRuns(sheet, '2026-Q3', 'I');
+  t.deepEqual(
+    parsed.problems,
+    [],
+    'same anonymous code may appear in different payroll vouchers'
+  );
+  t.deepEqual(
+    parsed.runs.map((r) => r.journalEntry),
+    ['JV-PAY-USD-A', 'JV-PAY-USD-B'],
+    'each voucher stays separate'
+  );
+  t.notOk(
+    JSON.stringify(parsed.runs).includes('Private synthetic'),
+    'private columns discarded'
+  );
+  t.notOk(
+    p.runsTemplate('2026-Q3').split('\n')[0].includes('journalEntry'),
+    'VND template unchanged'
+  );
+  t.ok(
+    p.runsTemplate('2026-Q3', true).split('\n')[0].includes('journalEntry'),
+    'foreign template names its voucher'
+  );
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`ui v128: USD PIT sheet and document sources in ${lang}`, async (t) => {
+    const s = asOwner(lang);
+    s.companyView!.currency = 'USD';
+    s.company!.currency = 'USD';
+    const sample = await import('../gallery/sample/pitReturn');
+    const calls: Any[] = [];
+    const page = await mountPage(path.join(pages, 'PitReturn.vue'), {
+      route: '/pit-return?period=2026-Q3&region=I',
+      mocks: pitMocks(calls, async () => ({
+        pitReturn: sample.PIT_RETURN_USD_RATE_CHANGED,
+      })),
+    });
+    try {
+      await settle(6);
+      await choose(page.root, 'pit-return-region', 'I');
+      fill(
+        page.one('pit-return-runs'),
+        'month\tcode\tgrossPay\tdependants\tjournalEntry\n2026-07\tNV001\t40000000\t0\tJV-PAY-USD-A'
+      );
+      await page.click('pit-return-show');
+      await settle(6);
+      t.equal(
+        calls[0]?.[2].runs[0].journalEntry,
+        'JV-PAY-USD-A',
+        'voucher included in the explicit read'
+      );
+      const said = flat(page.root);
+      t.ok(said.includes('USD'), 'books currency shown');
+      t.ok(
+        said.includes('JV-PAY-USD-A') && said.includes('JV-PAY-USD-B'),
+        'both document sources named'
+      );
+      t.notOk(/\{\w+\}/.test(said), 'localized parameters filled');
+      t.ok(page.one('pit-return-sheet'), 'complete preview shown');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+for (const owner of [true, false]) {
+  test(`ui v128: missing payroll rates, owner=${owner}`, async (t) => {
+    asOwner('en');
+    if (!owner) ses().signIn(TOKEN, 'Sample Viewer', 'viewer', null, 'viewer');
+    const page = await mountPage(path.join(pages, 'PitReturn.vue'), {
+      route: '/pit-return?period=2026-Q3&region=I',
+      mocks: pitMocks([], async () => {
+        throw new ApiError(422, 'VALIDATION_ERROR', 'internal tool message', {
+          reason: 'VND_RATE_MISSING',
+          count: 2,
+          documents: ['JV-A', 'JV-B'].map((referenceName) => ({
+            referenceType: 'JournalEntry',
+            referenceName,
+          })),
+        });
+      }),
+    });
+    try {
+      await settle(6);
+      fill(page.one('pit-return-runs'), PASTED);
+      await page.click('pit-return-show');
+      await settle(6);
+      t.ok(page.one('pit-return-missing-rates'), 'one complete refusal');
+      t.equal(
+        !!page.one('vat-return-rate-action'),
+        owner,
+        'only owner gets the agent action'
+      );
+      t.ok(
+        flat(page.root).includes('JV-A') && flat(page.root).includes('JV-B'),
+        'both vouchers named'
+      );
+      t.notOk(page.one('pit-return-sheet'), 'no partial tax form');
+      t.notOk(
+        flat(page.root).includes('internal tool message'),
+        'internal wording absent'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui v128: entry-required diagnostics map the refused run back to each pasted line', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  const sheet =
+    'month\tcode\tgrossPay\tdependants\tjournalEntry\n2026-07\tNV001\t40000000\t0\tJV-A\n2026-07\tNN002\t30000000\t0\t';
+  t.deepEqual(
+    p.parseRuns(sheet, '2026-Q3', 'I', [0]).problems,
+    [
+      {
+        line: 3,
+        key: 'pitReturn.problem.entryRequired',
+        params: { code: 'NN002', month: '2026-07' },
+      },
+    ],
+    'only the refused blank-entry run is named by line, code and month'
+  );
+  t.deepEqual(
+    p.parseRuns(sheet, '2026-Q3', 'I').problems,
+    [],
+    'the browser never guesses whether a run owes PIT'
+  );
+  asOwner('en');
+  const page = await mountPage(path.join(pages, 'PitReturn.vue'), {
+    route: '/pit-return?period=2026-Q3&region=I',
+    mocks: pitMocks([], async () => {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'internal', {
+        reason: 'PIT_PAYROLL_ENTRY_REQUIRED',
+        runs: [{ index: 0, period: '2026-07' }],
+      });
+    }),
+  });
+  try {
+    await settle(6);
+    fill(page.one('pit-return-runs'), sheet);
+    await page.click('pit-return-show');
+    await settle(6);
+    const said = flat(page.one('pit-return-problems'));
+    t.ok(
+      said.includes('NN002') && said.includes('2026-07') && said.includes('3'),
+      'specific field problem shown'
+    );
+    t.notOk(page.one('pit-return-refused'), 'no duplicate general refusal');
+    t.notOk(page.one('pit-return-sheet'), 'no partial form');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
 
 test('ui r143: teardown', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);

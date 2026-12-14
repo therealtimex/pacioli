@@ -1079,6 +1079,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         organizationTypeFrom?: SElectionFrom;
         /** issue 112: a household business's tax status, from a day. */
         householdTaxStatus?: { status: string; effectiveFrom: string };
+        /** issue 134: the year's sector groups and allowance spread. */
+        householdTaxSetup?: {
+          year: number;
+          lines: { businessLine: string; sectorGroup: string }[];
+          allowanceMode?: 'lowestTax' | 'own' | null;
+          allowances?: { sectorGroup: string; amount: string }[] | null;
+        };
         /** issue 105 (105-3a): one investment account's month-end value. */
         investmentValuation?: {
           account: string;
@@ -1160,6 +1167,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * page; only the keys given change (null or [] clears one).
          */
         citReturnChoices?: Record<string, unknown>;
+        /**
+         * issue 143 (task set4): a US corporation's tax depreciation for a
+         * tax year, saved on the Form 1120 / 1120-S page; an empty or null
+         * amount clears it.
+         */
+        taxDepreciation?: {
+          taxYear: string;
+          amount: string | null;
+          source?: string | null;
+        };
         /**
          * issue 120 (task inf0, lic): the owner confirms the UEN (or an
          * individual) on a party's older invoices, up to 200 at once.
@@ -1262,6 +1279,21 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           year: string;
           changed: boolean;
           actionId: string | null;
+          words: string;
+        };
+        /** issue 134: what saving the sector groups did. */
+        householdTaxSetupRequest?: {
+          year: number;
+          allowanceMode: string;
+          changed: boolean;
+          actionId: string | null;
+        };
+        /** issue 143 (task set4): what saving the tax depreciation did. */
+        taxDepreciationRequest?: {
+          taxYear: string;
+          changed: boolean;
+          actionId: string | null;
+          saved: { amount: string; source: string } | null;
           words: string;
         };
       }>(token, 'POST', 'api/approvals/settings', body),
@@ -1806,6 +1838,19 @@ export interface ApprovalSettings {
       string,
       { rate: string | null; priorYearInQ1: string | null }
     >;
+  };
+  /**
+   * issue 143 (task set4): a US C or S corporation's tax depreciation saved
+   * per tax year (newest first), for Settings' read-only row.
+   */
+  taxDepreciation?: {
+    years: {
+      taxYear: string;
+      amount: string;
+      source: string;
+      savedOn: string | null;
+      actionId: string | null;
+    }[];
   };
 }
 

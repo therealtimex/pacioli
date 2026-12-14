@@ -466,6 +466,23 @@ export interface AccountingBookDefinition {
      */
     lettered?: boolean;
     numberTotals?: boolean;
+    /**
+     * #134 (task hh2): a household's tax rows carry the preview's figures
+     * (agent-tools/householdTax.ts): S2a-HKD VAT and PIT, S2b-HKD VAT only.
+     * The groups are the sector groups the owner chose; a business line
+     * with none keeps its own group, with `noGroup` in its tax rows.
+     */
+    householdTax?: {
+      taxes: 'vatAndPit' | 'vatOnly';
+      /** The heading of a sector group: "Nhóm ngành nghề". */
+      groupHeading: Label;
+      noGroup: Label;
+      yearNotInTable: Label;
+      /** PIT under the taxableIncome status: S2c-HKD's. */
+      pitOnIncome: Label;
+      /** Added to a payable total when some revenue has no figure. */
+      incomplete: Label;
+    };
   };
   /**
    * #116, TT58's revenue books: the tax due, from the ledger. Each tax

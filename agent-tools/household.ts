@@ -451,7 +451,7 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
       words: HOUSEHOLD_EINVOICE_DUTY,
     },
     preview: true,
-    note: "Revenue is the revenue accounts' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing, and no tax is worked out (Decree 68/2026 not read).",
+    note: "Revenue is the revenue accounts' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing. The tax (VAT and PIT as a % of revenue, a preview) is get_household_tax's (#134).",
   };
 }
 

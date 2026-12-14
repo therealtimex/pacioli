@@ -1,0 +1,69 @@
+{
+  "name": "HouseholdTaxSetup",
+  "label": "Household Tax Setup",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "year",
+      "label": "Year",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "lines",
+      "label": "Business Lines",
+      "fieldtype": "Table",
+      "target": "HouseholdTaxSetupLine",
+      "readOnly": true
+    },
+    {
+      "fieldname": "allowanceMode",
+      "label": "Allowance Spread",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "default": "lowestTax",
+      "options": [
+        {
+          "value": "lowestTax",
+          "label": "Lowest tax: highest PIT rate first"
+        },
+        {
+          "value": "own",
+          "label": "The owner's own amounts"
+        }
+      ]
+    },
+    {
+      "fieldname": "allowances",
+      "label": "Allowance Spread",
+      "fieldtype": "Table",
+      "target": "HouseholdTaxSetupAllowance",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["year", "approverId"],
+  "keywordFields": ["approverId"]
+}

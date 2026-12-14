@@ -107,6 +107,10 @@ import { findChartAccount } from './chart';
 import { percentOf } from './shareholderDistribution';
 import { setupYearStart } from './shareholders';
 import { csvLine } from './vnReports';
+import {
+  savedTaxDepreciation,
+  taxDepreciationFor,
+} from '../taxDepreciationFigures';
 
 const ACCOUNT = ModelNameEnum.Account;
 const PAGE1_FIELD = 'form1120sLine';
@@ -268,6 +272,8 @@ interface YearFigures {
   bookDep: bigint;
   /** tools r157: the tax depreciation given (line 14), in cents; undefined: none. */
   taxDep: bigint | undefined;
+  /** #143 (task set4): "given" (the argument) or "saved" (the owner's), for the words. */
+  taxSaid: 'given' | 'saved';
   mealsTotal: bigint;
   mealsDeductible: bigint;
   mealsPercent: number;
@@ -508,7 +514,12 @@ function m1Of(
   m3: boolean
 ) {
   const taxDep = f.taxDep;
-  const bookTax = bookTaxItems(f.rows, { percent: f.mealsPercent }, taxDep);
+  const bookTax = bookTaxItems(
+    f.rows,
+    { percent: f.mealsPercent },
+    taxDep,
+    f.taxSaid
+  );
   const items = bookTax
     .filter((b) => !b.listed)
     .map((b) => ({
@@ -562,17 +573,17 @@ function m1Of(
         ? ' If the books’ depreciation includes depreciation in cost of goods sold (Form 1125-A) or on rental real estate (Form 8825), that part isn’t in the comparison: the preparer adds it to line 6a.'
         : '';
     if (taxDep === f.bookDep)
-      return `None: the tax figure given equals the books’ depreciation.${part}`;
+      return `None: the tax figure ${f.taxSaid} equals the books’ depreciation.${part}`;
     if (line === '3a')
       return `${
         on3a
-          ? `The books’ depreciation, ${book}, less the tax figure given, ${tax}.`
-          : 'None: the tax figure given is more than the books’ depreciation (line 6a).'
+          ? `The books’ depreciation, ${book}, less the tax figure ${f.taxSaid}, ${tax}.`
+          : `None: the tax figure ${f.taxSaid} is more than the books’ depreciation (line 6a).`
       }${part}`;
     return `${
       taxDep > f.bookDep
-        ? `The tax figure given, ${tax}, less the books’ depreciation, ${book}.`
-        : 'None: the tax figure given is less than the books’ depreciation (line 3a).'
+        ? `The tax figure ${f.taxSaid}, ${tax}, less the books’ depreciation, ${book}.`
+        : `None: the tax figure ${f.taxSaid} is less than the books’ depreciation (line 3a).`
     }${part}`;
   };
   const notes: Record<string, string> = {
@@ -1110,7 +1121,8 @@ async function yearFigures(
   fromDate: string,
   toDate: string,
   chart: CorpChart,
-  taxDep?: bigint
+  taxDep?: bigint,
+  taxSaid: 'given' | 'saved' = 'given'
 ): Promise<YearFigures> {
   // One read of the year's P&L, shared with Schedule M-1's book-to-tax
   // items (core2 r139's D): placed through the 1120-S field and numbering.
@@ -1228,6 +1240,7 @@ async function yearFigures(
     rows,
     bookDep: bookDepreciationOf(rows),
     taxDep,
+    taxSaid,
     mealsTotal,
     mealsDeductible,
     mealsPercent,
@@ -1247,6 +1260,11 @@ async function yearFigures(
 
 export type AAAOpeningBy = 'stated' | 'rolled' | 'firstSYear' | 'unknown';
 
+export interface RolledYear {
+  taxYear: string;
+  depreciation: { from: 'saved' | 'books'; amount: string | null };
+}
+
 export interface AAAFigures {
   opening: {
     amount: bigint | null;
@@ -1254,7 +1272,16 @@ export interface AAAFigures {
     note: string;
     /** For an agent: the approver setting that states it (unknown only). */
     toState?: { setting: 'sCorpOpeningAAA'; fiscalYear: string };
+    /**
+     * #143 (task set4; lead's condition on plan Q2): rolled only: each
+     * earlier year Pacioli worked out to roll it, oldest first, with the
+     * depreciation its line 14 used (the owner's saved figure, else the
+     * books').
+     */
+    rolledFrom?: RolledYear[];
   };
+  /** #143: the depreciation this year's line 14 used (aaaFor only). */
+  yearDepreciation?: RolledYear['depreciation'];
   lines: Record<'1' | '2' | '3' | '4' | '5' | '6' | '7' | '8', bigint | null>;
   distributions: bigint;
   netNegativeAdjustment: boolean;
@@ -1354,9 +1381,26 @@ export async function aaaFor(
   const table = tables.find((t) => t.year === year)!;
   const fy = await fiscalYearOf(fyo, `${year}-12-31`);
   const chart = await corpChart(fyo, [PAGE1_FIELD, L_FIELD]);
-  const figures = await yearFigures(fyo, table, fy.start, fy.end, chart);
+  // #143 (task set4, lead's plan Q2): the year's saved tax depreciation, as
+  // its return took it; nothing saved: the books', as before.
+  const saved = await savedTaxDepreciation(fyo, year);
+  const figures = await yearFigures(
+    fyo,
+    table,
+    fy.start,
+    fy.end,
+    chart,
+    saved ? toCents(saved.amount) : undefined,
+    'saved'
+  );
   const opening = await aaaOpening(fyo, year, fy.start, tables, depth);
-  return { opening, ...aaaLines(figures, opening) };
+  return {
+    opening,
+    ...aaaLines(figures, opening),
+    yearDepreciation: saved
+      ? { from: 'saved', amount: saved.amount }
+      : { from: 'books', amount: null },
+  };
 }
 
 async function aaaOpening(
@@ -1385,13 +1429,29 @@ async function aaaOpening(
       (await sCorpThroughout(fyo, pfy.start, pfy.end))
     ) {
       const p = await aaaFor(fyo, year - 1, tables, depth + 1);
+      const dep: RolledYear['depreciation'] = p.yearDepreciation ?? {
+        from: 'books',
+        amount: null,
+      };
       if (p.lines['8'] !== null)
         return {
           amount: p.lines['8'],
           by: 'rolled',
           note: `Rolled forward: Pacioli's line 8 for the tax year ${
             year - 1
-          } (${pfy.start} to ${pfy.end}).`,
+          } (${pfy.start} to ${pfy.end}). Its line 14 ${
+            dep.from === 'saved' && dep.amount !== null
+              ? `used the tax depreciation saved for ${
+                  year - 1
+                }, ${formatOwnerAmount(dep.amount)}`
+              : `used the books' depreciation (no tax depreciation is saved for ${
+                  year - 1
+                })`
+          }.`,
+          rolledFrom: [
+            ...(p.opening.rolledFrom ?? []),
+            { taxYear: String(year - 1), depreciation: dep },
+          ],
         };
     }
   }
@@ -1441,7 +1501,7 @@ const summaryInput = s.object({
       pattern: TAX_DEPRECIATION_PATTERN,
       patternHint: 'the year’s tax depreciation in dollars, e.g. 7000.00',
       description:
-        'Optional (tools r157, as Form 1120’s): the year’s depreciation deducted on page 1 line 14, in dollars: Form 4562 line 22 (for an S corporation, already without section 179), less any on Form 1125-A or Form 8825. Given: line 14 is this figure, and Schedule M-1 reconciles the books’ (3a when the books’ is more, 6a when it is less); line 22, Schedule K line 1, each K-1 box 1 and the AAA follow. Not stored. Absent: line 14 is the books’ figure and 3a/6a are the preparer’s.',
+        'Optional (tools r157, as Form 1120’s): the year’s depreciation deducted on page 1 line 14, in dollars: Form 4562 line 22 (for an S corporation, already without section 179), less any on Form 1125-A or Form 8825. Given: line 14 is this figure, and Schedule M-1 reconciles the books’ (3a when the books’ is more, 6a when it is less); line 22, Schedule K line 1, each K-1 box 1 and the AAA follow. It overrides the owner’s saved figure for this read only. Absent: the owner’s saved figure for the tax year (#143, saved on the Form 1120-S page), else line 14 is the books’ figure and 3a/6a are the preparer’s.',
     })
   ),
 });
@@ -1455,7 +1515,7 @@ interface LineOut {
   note: string | null;
   accounts: Form1120SAccount[];
   /** tools r157b: line 14 only: the books' depreciation, or the figure given. */
-  source?: 'books' | 'given';
+  source?: 'books' | 'given' | 'saved';
 }
 
 interface ScheduleLOut {
@@ -1499,7 +1559,11 @@ export interface Form1120SCheck {
  * tools r157 (words-r157 §2; Product/UX words-r140 S3-1, S3-3, S4): line
  * 14's note: which depreciation it is, and where the other is reconciled.
  */
-function line14Note(bookDep: bigint, taxDep: bigint | undefined) {
+function line14Note(
+  bookDep: bigint,
+  taxDep: bigint | undefined,
+  taxSaid: 'given' | 'saved' = 'given'
+) {
   if (taxDep === undefined)
     return bookDep !== 0n
       ? `The books’ depreciation, ${formatOwnerAmount(
@@ -1508,14 +1572,14 @@ function line14Note(bookDep: bigint, taxDep: bigint | undefined) {
       : // tools r157b (Product/UX r157 build S3-2): the option, visible.
         'The books show no depreciation. If the company has tax depreciation (Form 4562 line 22, for an S corporation already without section 179, less any on Form 1125-A or Form 8825), give it: it goes on line 14 and on Schedule M-1, line 6a.';
   if (bookDep === 0n && taxDep !== 0n)
-    return `The books show no depreciation. The tax figure given, ${formatOwnerAmount(
+    return `The books show no depreciation. The tax figure ${taxSaid}, ${formatOwnerAmount(
       taxDep
     )}, is all on Schedule M-1, line 6a.`;
   if (taxDep === bookDep)
-    return `The tax figure given (Form 4562): ${formatOwnerAmount(
+    return `The tax figure ${taxSaid} (Form 4562): ${formatOwnerAmount(
       taxDep
     )}, the same as the books’.`;
-  return `The tax figure given (Form 4562): ${formatOwnerAmount(
+  return `The tax figure ${taxSaid} (Form 4562): ${formatOwnerAmount(
     taxDep
   )}. The books’ depreciation, ${formatOwnerAmount(
     bookDep
@@ -1538,15 +1602,18 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
   const currency = String(
     (await fyo.getValue('AccountingSettings', 'currency')) ?? 'USD'
   );
+  // #143 (task set4): the argument, else the owner's saved figure for the
+  // year, else the books'.
+  const { cents: taxDepCents, report: taxDepreciationFrom } =
+    await taxDepreciationFor(fyo, table.year, args.taxDepreciation, '14');
   const f = await yearFigures(
     fyo,
     table,
     fromDate,
     toDate,
     chart,
-    args.taxDepreciation === undefined
-      ? undefined
-      : toCents(args.taxDepreciation)
+    taxDepCents,
+    taxDepreciationFrom.from === 'saved' ? 'saved' : 'given'
   );
   const amt = (v: bigint | undefined) => fromCents(v ?? 0n);
 
@@ -1566,7 +1633,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
             f.mealsTotal
           )}; the rest is on Schedule K line 16c.`
         : l.line === '14'
-        ? line14Note(f.bookDep, f.taxDep)
+        ? line14Note(f.bookDep, f.taxDep, f.taxSaid)
         : null,
     // tools r157b (Product/UX r157 build S4-3, words-r157b (4)): a figure
     // given that differs from the books' is line 14, not the books'
@@ -1578,8 +1645,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         : byName(f.accountsOf.get(l.line) ?? []),
     ...(l.line === '14'
       ? {
-          source:
-            f.taxDep === undefined ? ('books' as const) : ('given' as const),
+          source: f.taxDep === undefined ? ('books' as const) : f.taxSaid,
         }
       : {}),
   }));
@@ -1649,7 +1715,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     differences.push({
       kind: 'depreciation',
       amount: fromCents(f.bookDep - f.taxDep),
-      why: `the tax depreciation given (Form 4562), ${formatOwnerAmount(
+      why: `the tax depreciation ${f.taxSaid} (Form 4562), ${formatOwnerAmount(
         f.taxDep
       )}, in place of the books’ ${formatOwnerAmount(f.bookDep)}`,
     });
@@ -2118,7 +2184,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: amt(f.page1['14']),
       note:
         f.taxDep !== undefined
-          ? `Line 14 uses the tax figure given, ${formatOwnerAmount(
+          ? `Line 14 uses the tax figure ${f.taxSaid}, ${formatOwnerAmount(
               f.taxDep
             )}. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.`
           : // tools r157b (Product/UX r157 build S4-1).
@@ -2679,6 +2745,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     months: fy.months,
     currency,
     taxDepreciation: f.taxDep === undefined ? null : fromCents(f.taxDep),
+    taxDepreciationFrom,
     source: {
       form: table.form,
       instructions: table.instructions,
@@ -2734,6 +2801,8 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         by: opening.by,
         note: opening.note,
         ...(opening.toState ? { toState: opening.toState } : {}),
+        // #143 (task set4): each year rolled, with its line 14's depreciation.
+        ...(opening.rolledFrom ? { rolledFrom: opening.rolledFrom } : {}),
       },
       distributions: distributionsOut,
       note: 'Column (a), the accumulated adjustments account: line 1 is the previous year’s line 8. Line 3 is the separately stated income (Schedule K 2–10); line 5 their losses, the separately stated deductions (11–12e) and the nondeductible expenses (16c), as the instructions’ example reads. When the reductions exceed the additions (a net negative adjustment), distributions are figured on the AAA before it. Distributions reduce it but not below zero; it may be negative at the year’s end. Columns (b)–(d) are the preparer’s.',
@@ -2801,9 +2870,15 @@ export function form1120SCsv(r: Form1120SSummary): string {
       'taxDepreciation',
       r.taxDepreciation ?? '',
       '',
-      r.taxDepreciation === null
-        ? 'not given: line 14 is the books’ depreciation'
-        : 'given: line 14 is this figure; Schedule M-1 reconciles the books’',
+      r.taxDepreciationFrom.from === 'none'
+        ? 'not given or saved: line 14 is the books’ depreciation'
+        : `${
+            r.taxDepreciationFrom.from === 'saved'
+              ? `saved by the owner (${
+                  r.taxDepreciationFrom.saved?.source ?? ''
+                })`
+              : 'given'
+          }: line 14 is this figure; Schedule M-1 reconciles the books’`,
     ]),
     csvLine(['page1', 'line', 'label', 'amount', 'accounts', 'note']),
     ...r.page1.map((l) => lineRow('page1', l)),
@@ -2947,7 +3022,7 @@ export function form1120SCsv(r: Form1120SSummary): string {
 export const getForm1120SSummary: ReadTool = {
   name: 'get_form_1120s_summary',
   kind: 'read',
-  description: `United States S corporations (#101, preview): a tax year's books on Form 1120-S, U.S. Income Tax Return for an S Corporation. Only for a US company that is an S corporation (organization type "${S_CORP}") on every day of the tax year (BUSINESS_RULE_VIOLATION, details.reason FORM_1120S_NOT_AN_S_CORPORATION, otherwise, naming the day it becomes one in details.sCorporationFrom: an election starts a tax year), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't posted). \`taxYear\` is the calendar year, or the fiscal year that begins in it. \`page1\`: lines 1a to 28 as printed: trade or business items only, totals 1c, 3, 6, 21 and **22 (ordinary business income)** worked out, 23a–28 listed (amount null: the preparer's; no tax is computed). An account goes on the line the company set (set_account_form_1120s_line, or a group's) or its default by type, Standard name or words; \`by\` says which. \`scheduleK\`: line 1 is line 22; interest (4), dividends (5a), royalties (6), rents (3a/3c), capital gains (8a) and cash charitable contributions (12a) are stated separately there, never on page 1; tax-exempt interest is 16a, in neither line 18 nor the AAA; fines, penalties, entertainment and the meals not deductible (line 20 holds 50%) are nondeductible expenses (16c); 16d is the year's distributions made (debits to retained-earnings accounts such as Shareholder Distributions against cash or property; one declared to a payable is the kind of what paid it, matched to its own shareholder's payable rows and settlements first; the part still owed at the year's end is not this year's: listed as distributions-declared-not-paid; one owed at the year's start and paid in it is this year's: listed as distributions-declared-before); 18 the income reconciliation; lines the books don't hold are listed (null). \`outside\`: accounts on neither (federal income tax, the books' gain or loss on an asset sale, or the company's choice), each with its why. \`unmapped\`: on no line, never guessed; \`complete\` false while any. \`tie\`: line 18 against the net income per books, each difference named. \`scheduleM1\`: lines 1–8 as printed from the books' book-to-tax items (\`items\`, each with its line, accounts and rule; shared with Form 1120's M-1): 1 net income per books; 3 expenses in the books not on Schedule K lines 1–12e and 16f (3b the meals not deducted and entertainment; fines, federal income tax, the books' asset-sale loss and accounts set outside itemized); 5 income in the books not on K lines 1–10 (5a tax-exempt interest; the books' asset-sale gain itemized); 2, 3a, 6, 6a listed for the preparer (amount null: income or deductions the books don't have, tax depreciation), counted as 0, unless \`taxDepreciation\` is given (3a, 6a and 6 then figures: the books' depreciation against it; line 14 is it); \`tie\` line 8 against Schedule K line 18; \`state\` notRequired, required or M3Instead (total assets of 10,000,000 or more: Schedule M-3, which Pacioli doesn't build). \`scheduleL\`: the books' balance sheet at the year's start and end (lines 1–27; the equity lines are the 1120-S's own: 22 capital stock, 23 paid-in capital, 24 retained earnings, 25 adjustments, 26 treasury stock). \`scheduleM2\`: column (a), the AAA: line 1 is the previous year's line 8, as the owner stated it (sCorpOpeningAAA on the approver surface), else Pacioli's own figure for that year, else zero in the first year as an S corporation, else unknown (null; \`opening.note\` says what to state and \`opening.toState\` names the setting and fiscalYear); distributions reduce it but not below zero; columns (b)–(d) are the preparer's (null). \`k1\`: each shareholder's Schedule K-1: \`shareDays\`, \`percent\`, each box (1 = line 22, and the separately stated lines) by share-days, adding up to the line exactly, and box 16 code D, their own distributions (the shareholder named on the distribution line, else the one party the entry's other lines name); null with \`k1Note\` when the year's shareholders aren't all recorded. \`checks\`, listed, never refused: no-wages (a shareholder with distributions and no W-2 wages for their stated payroll code; "unknown" without a code, payroll runs or employee totals; \`toState\` names shareholderPayrollCode when the code is missing), out-of-proportion (distributions vs share-days, over 1 percentage point), beyond-aaa. \`schedules\`: Schedule B question 11 (total receipts and assets both under 250,000: L and M-1 not required) and M-3. \`forThePreparer\`: listed, never decided. Amounts are decimal strings in dollars. ${FORM_1120S_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
+  description: `United States S corporations (#101, preview): a tax year's books on Form 1120-S, U.S. Income Tax Return for an S Corporation. Only for a US company that is an S corporation (organization type "${S_CORP}") on every day of the tax year (BUSINESS_RULE_VIOLATION, details.reason FORM_1120S_NOT_AN_S_CORPORATION, otherwise, naming the day it becomes one in details.sCorporationFrom: an election starts a tax year), and only for a tax year in Pacioli's dated table (2025, from the IRS's 2025 form and instructions; VALIDATION_ERROR on taxYear otherwise, and for a year the IRS hasn't posted). \`taxYear\` is the calendar year, or the fiscal year that begins in it. \`page1\`: lines 1a to 28 as printed: trade or business items only, totals 1c, 3, 6, 21 and **22 (ordinary business income)** worked out, 23a–28 listed (amount null: the preparer's; no tax is computed). An account goes on the line the company set (set_account_form_1120s_line, or a group's) or its default by type, Standard name or words; \`by\` says which. \`scheduleK\`: line 1 is line 22; interest (4), dividends (5a), royalties (6), rents (3a/3c), capital gains (8a) and cash charitable contributions (12a) are stated separately there, never on page 1; tax-exempt interest is 16a, in neither line 18 nor the AAA; fines, penalties, entertainment and the meals not deductible (line 20 holds 50%) are nondeductible expenses (16c); 16d is the year's distributions made (debits to retained-earnings accounts such as Shareholder Distributions against cash or property; one declared to a payable is the kind of what paid it, matched to its own shareholder's payable rows and settlements first; the part still owed at the year's end is not this year's: listed as distributions-declared-not-paid; one owed at the year's start and paid in it is this year's: listed as distributions-declared-before); 18 the income reconciliation; lines the books don't hold are listed (null). \`outside\`: accounts on neither (federal income tax, the books' gain or loss on an asset sale, or the company's choice), each with its why. \`unmapped\`: on no line, never guessed; \`complete\` false while any. \`tie\`: line 18 against the net income per books, each difference named. \`scheduleM1\`: lines 1–8 as printed from the books' book-to-tax items (\`items\`, each with its line, accounts and rule; shared with Form 1120's M-1): 1 net income per books; 3 expenses in the books not on Schedule K lines 1–12e and 16f (3b the meals not deducted and entertainment; fines, federal income tax, the books' asset-sale loss and accounts set outside itemized); 5 income in the books not on K lines 1–10 (5a tax-exempt interest; the books' asset-sale gain itemized); 2, 3a, 6, 6a listed for the preparer (amount null: income or deductions the books don't have, tax depreciation), counted as 0, unless a tax depreciation is given (\`taxDepreciation\`) or saved by the owner for the year (#143) (3a, 6a and 6 then figures: the books' depreciation against it; line 14 is it; \`taxDepreciationFrom\` {from: argument, saved or none; saved: the owner's figure, also when an argument overrides it; note} says which; only the owner saves it, never the agent); \`tie\` line 8 against Schedule K line 18; \`state\` notRequired, required or M3Instead (total assets of 10,000,000 or more: Schedule M-3, which Pacioli doesn't build). \`scheduleL\`: the books' balance sheet at the year's start and end (lines 1–27; the equity lines are the 1120-S's own: 22 capital stock, 23 paid-in capital, 24 retained earnings, 25 adjustments, 26 treasury stock). \`scheduleM2\`: column (a), the AAA: line 1 is the previous year's line 8, as the owner stated it (sCorpOpeningAAA on the approver surface), else Pacioli's own figure for that year (its line 14 with that year's saved tax depreciation, else the books'; \`opening.rolledFrom\` lists each year rolled and which it used), else zero in the first year as an S corporation, else unknown (null; \`opening.note\` says what to state and \`opening.toState\` names the setting and fiscalYear); distributions reduce it but not below zero; columns (b)–(d) are the preparer's (null). \`k1\`: each shareholder's Schedule K-1: \`shareDays\`, \`percent\`, each box (1 = line 22, and the separately stated lines) by share-days, adding up to the line exactly, and box 16 code D, their own distributions (the shareholder named on the distribution line, else the one party the entry's other lines name); null with \`k1Note\` when the year's shareholders aren't all recorded. \`checks\`, listed, never refused: no-wages (a shareholder with distributions and no W-2 wages for their stated payroll code; "unknown" without a code, payroll runs or employee totals; \`toState\` names shareholderPayrollCode when the code is missing), out-of-proportion (distributions vs share-days, over 1 percentage point), beyond-aaa. \`schedules\`: Schedule B question 11 (total receipts and assets both under 250,000: L and M-1 not required) and M-3. \`forThePreparer\`: listed, never decided. Amounts are decimal strings in dollars. ${FORM_1120S_PREVIEW_NOTE} format "csv": the summary as rows, the preview line first.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form1120SSummary(ctx, args);

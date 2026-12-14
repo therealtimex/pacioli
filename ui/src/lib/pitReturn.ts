@@ -70,6 +70,15 @@ export interface PitReturn {
     taxWithheld: string;
   }[];
   ledger: {
+    currency?: string;
+    rateSources?: {
+      referenceType: string;
+      referenceName: string;
+      rate: string;
+      source: string | null;
+      basis: string;
+      history: { rate: string; source: string }[];
+    }[];
     account: string;
     ties: boolean;
     withheld: string;
@@ -98,6 +107,7 @@ export interface PitReturn {
 
 /** One payroll run as the view takes it (calculate_vn_payroll's input). */
 export interface PitRun {
+  journalEntry?: string;
   period: string;
   region: Region;
   employees: {
@@ -164,7 +174,7 @@ export const RUN_COLUMNS = [
   'taxExemptPay',
   'resident',
 ] as const;
-type Column = typeof RUN_COLUMNS[number];
+type Column = typeof RUN_COLUMNS[number] | 'journalEntry';
 const REQUIRED: readonly Column[] = ['month', 'code', 'grossPay', 'dependants'];
 
 /** A heading as compared: no case, accents, spaces or marks ("Mã NV" → manv). */
@@ -186,6 +196,11 @@ const MORE_HEADINGS: Record<Column, string[]> = {
   insuranceSalary: ['insurance base', 'lương bảo hiểm', 'lương đóng bhxh'],
   taxExemptPay: ['tax exempt', 'thu nhập miễn thuế', 'lương miễn thuế'],
   resident: ['cư trú?', 'rezydencja'],
+  journalEntry: [
+    'payroll journal entry',
+    'bút toán lương',
+    'zapis księgowy listy płac',
+  ],
 };
 
 /**
@@ -194,7 +209,7 @@ const MORE_HEADINGS: Record<Column, string[]> = {
  */
 export function runHeadings(): Map<string, Column> {
   const out = new Map<string, Column>();
-  for (const c of RUN_COLUMNS) {
+  for (const c of [...RUN_COLUMNS, 'journalEntry'] as Column[]) {
     const names = [
       c,
       ...LANGUAGES.map((l) => l.messages[`pitReturn.runCol.${c}`] ?? ''),
@@ -277,7 +292,8 @@ const NO = new Set(['no', 'n', 'false', '0', 'không', 'khong', 'nie']);
 export function parseRuns(
   text: string,
   quarter: string,
-  region: Region | ''
+  region: Region | '',
+  missingRunIndexes: number[] = []
 ): { runs: PitRun[]; problems: RunProblem[] } {
   const problems: RunProblem[] = [];
   if (!region) problems.push({ line: 0, key: 'pitReturn.problem.region' });
@@ -307,7 +323,8 @@ export function parseRuns(
     return { runs: [], problems };
   }
   const months = quarterMonths(quarter);
-  const byMonth = new Map<string, PitRun['employees']>();
+  const groups = new Map<string, PitRun>();
+  const sourceLines = new Map<PitRun, { line: number; code: string }[]>();
   for (const { l, n } of lines.slice(1)) {
     const row = cells(l, sep);
     const get = (c: Column) => (at.has(c) ? row[at.get(c)!] ?? '' : '');
@@ -365,30 +382,55 @@ export function parseRuns(
       ok = false;
     }
     if (!ok) continue;
-    const list = byMonth.get(month) ?? [];
+    const journalEntry = get('journalEntry').trim();
+    if (journalEntry.length > 140 || /[\u0000-\u001f]/.test(journalEntry)) {
+      say('pitReturn.problem.journalEntry');
+      continue;
+    }
+    const groupKey = `${month}\u0000${journalEntry}`;
+    const group = groups.get(groupKey) ?? {
+      period: month,
+      region: region as Region,
+      employees: [],
+      ...(journalEntry ? { journalEntry } : {}),
+    };
+    const list = group.employees;
     if (list.some((e) => e.code === code)) {
       say('pitReturn.problem.twice', { code, month });
       continue;
     }
     list.push(employee);
-    byMonth.set(month, list);
+    sourceLines.set(group, [
+      ...(sourceLines.get(group) ?? []),
+      { line: n, code },
+    ]);
+    groups.set(groupKey, group);
   }
-  if (!problems.length && !byMonth.size)
+  if (!problems.length && !groups.size)
     problems.push({ line: 0, key: 'pitReturn.problem.empty' });
-  const runs = months
-    .filter((m) => byMonth.has(m))
-    .map((period) => ({
-      period,
-      region: region as Region,
-      employees: byMonth.get(period)!,
-    }));
+  const runs = [...groups.values()].sort(
+    (a, b) =>
+      a.period.localeCompare(b.period) ||
+      (a.journalEntry ?? '').localeCompare(b.journalEntry ?? '')
+  );
+  if (at.has('journalEntry'))
+    for (const index of missingRunIndexes) {
+      const run = runs[index];
+      if (run)
+        for (const row of sourceLines.get(run) ?? [])
+          problems.push({
+            line: row.line,
+            key: 'pitReturn.problem.entryRequired',
+            params: { code: row.code, month: run.period },
+          });
+    }
   return { runs: problems.length ? [] : runs, problems };
 }
 
 /** A template to fill: the header, and one synthetic line per month. */
-export function runsTemplate(quarter: string): string {
+export function runsTemplate(quarter: string, foreignBooks = false): string {
   const rows = [
-    [...RUN_COLUMNS],
+    [...RUN_COLUMNS, ...(foreignBooks ? ['journalEntry'] : [])],
     // The month as its number: Excel turns 2026-10 into a date (S3-2).
     ...quarterMonths(quarter).map((m) => [
       String(Number(m.slice(5))),
@@ -398,6 +440,7 @@ export function runsTemplate(quarter: string): string {
       '',
       '',
       'yes',
+      ...(foreignBooks ? [''] : []),
     ]),
   ];
   return `${rows.map((r) => r.join(',')).join('\r\n')}\r\n`;
@@ -407,6 +450,9 @@ export function runsTemplate(quarter: string): string {
 export const PIT_RETURN_REFUSALS: Record<string, string> = {
   PIT_RETURN_FORM_NOT_VERIFIED: 'pitReturn.refused.beforeForm',
   PIT_RETURN_QUARTERLY_ONLY: 'pitReturn.refused.quarterly',
+  PIT_PAYROLL_ENTRY_REQUIRED: 'pitReturn.refused.entryRequired',
+  PIT_PAYROLL_ENTRY_INVALID: 'pitReturn.refused.entryInvalid',
+  VND_RATE_MISSING: 'vatReturn.refused.missingRates',
 };
 
 /** A refusal's words (an i18n key), or null for another error. */
@@ -417,7 +463,7 @@ export function pitReturnRefusalKey(err: unknown): string | null {
   } | null;
   const reason = typeof e?.details?.reason === 'string' ? e.details.reason : '';
   if (PIT_RETURN_REFUSALS[reason]) return PIT_RETURN_REFUSALS[reason];
-  // requireVietnam: a company outside Vietnam or not in VND.
+  // requireVietnam: a company outside Vietnam.
   if (e?.code === 'BUSINESS_RULE_VIOLATION' && e.details?.field === 'region')
     return 'pitReturn.refused.notVietnam';
   return null;

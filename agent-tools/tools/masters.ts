@@ -567,6 +567,13 @@ const itemInput = s.object({
     })
   ),
   description: s.optional(s.string({ max: 2000 })),
+  businessLine: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "issue 134 (#112): the item's business line (ngành nghề), in the household's own words, e.g. \"Bán tạp hóa\". A Vietnamese household's revenue books (S2a-HKD, S2b-HKD) group revenue by it, and the owner gives each line its sector group for the tax preview (get_household_tax). Free text, at most 140 characters; trimmed.",
+    })
+  ),
   hsnCode: s.optional(
     s.string({ max: 20, description: 'HSN/SAC code (India).' })
   ),
@@ -624,6 +631,7 @@ function serializeItem(doc: Doc) {
     barcode: (doc.barcode as string) || null,
     itemCode: (doc.itemCode as string) || null,
     description: (doc.description as string) || null,
+    businessLine: (doc.businessLine as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
     trackItem: Boolean(doc.trackItem),
     hasBatch: Boolean(doc.hasBatch),
@@ -635,7 +643,7 @@ export const createItem: WriteTool = {
   name: 'create_item',
   kind: 'write',
   description:
-    "Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18); #21: barcode and itemCode (the code in the till's weight barcodes), each unique. Refuses if the name exists (CONFLICT).",
+    "Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18); #21: barcode and itemCode (the code in the till's weight barcodes), each unique; businessLine (issue 134: a household's business line, which its revenue books group by). Refuses if the name exists (CONFLICT).",
   input: itemInput,
   async run(ctx, input: InferShape<typeof itemInput.shape>, call) {
     const { fyo } = ctx;
@@ -774,6 +782,8 @@ export const createItem: WriteTool = {
       await doc.set('itemCode', input.itemCode);
     }
     if (input.description) await doc.set('description', input.description);
+    if (input.businessLine?.trim())
+      await doc.set('businessLine', input.businessLine.trim());
     if (input.hsnCode) await doc.set('hsnCode', input.hsnCode);
     await doc.sync();
     await call.attach('Item', doc.name as string);
@@ -818,6 +828,12 @@ const updateItemInput = s.object({
       "#21: the item's barcode as the till scans it: 8, 12, 13 or 14 digits, unique; null clears it."
     )
   ),
+  businessLine: s.optional(
+    s.nullable(
+      s.string({ max: 140 }),
+      "issue 134 (#112): the item's business line (ngành nghề), in the household's own words, e.g. \"Bán tạp hóa\". A Vietnamese household's revenue books (S2a-HKD, S2b-HKD) group revenue by it, and the owner gives each line its sector group for the tax preview (get_household_tax). Free text, at most 140 characters; trimmed. null clears it."
+    )
+  ),
   itemCode: s.optional(
     s.nullable(
       s.string({ max: 20, pattern: /^\d+$/, patternHint: 'digits only' }),
@@ -833,6 +849,7 @@ const ITEM_FIELDS = [
   'expenseAccount',
   'barcode',
   'itemCode',
+  'businessLine',
 ] as const;
 type ItemField = typeof ITEM_FIELDS[number];
 
@@ -997,7 +1014,7 @@ export const updateItem: WriteTool = {
   name: 'update_item',
   kind: 'write',
   description:
-    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
+    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads), businessLine (issue 134: a household's business line, free text; null clears it); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
   input: updateItemInput,
   async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
     const { fyo } = ctx;
@@ -1009,6 +1026,7 @@ export const updateItem: WriteTool = {
       expenseAccount: (d.expenseAccount as string) || null,
       barcode: (d.barcode as string) || null,
       itemCode: (d.itemCode as string) || null,
+      businessLine: (d.businessLine as string) || null,
     });
     const before = current(doc);
     if (
@@ -1048,6 +1066,8 @@ export const updateItem: WriteTool = {
         await assertItemCodeFits(fyo, input.itemCode, input.name);
       after.itemCode = input.itemCode || null;
     }
+    if (input.businessLine !== undefined)
+      after.businessLine = input.businessLine?.trim() || null;
     for (const side of ['incomeAccount', 'expenseAccount'] as const) {
       const ref = input[side];
       if (ref === undefined) continue;
@@ -1085,6 +1105,8 @@ export const updateItem: WriteTool = {
         await setBarcode(doc, input.barcode || '');
       if (input.itemCode !== undefined)
         await doc.set('itemCode', input.itemCode || '');
+      if (input.businessLine !== undefined)
+        await doc.set('businessLine', after.businessLine ?? '');
       try {
         await doc.sync();
       } catch (err) {
@@ -1320,7 +1342,7 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). United States (#91): ein, the company’s EIN (9 digits, stored XX-XXXXXXX; null clears it), which donor acknowledgment letters print; #129: taxCode, the company’s tax code in any country but Singapore (Vietnam’s MST, Poland’s NIP; the same as ein or gstin where those apply), checked by its country’s rule; #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver\'s setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).',
+    "Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). United States (#91): ein, the company’s EIN (9 digits, stored XX-XXXXXXX; null clears it), which donor acknowledgment letters print; #129: taxCode, the company’s tax code in any country but Singapore (Vietnam’s MST, Poland’s NIP; the same as ein or gstin where those apply), checked by its country’s rule; #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver's setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).",
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
@@ -1389,10 +1411,7 @@ export const updateAccountingSettings: WriteTool = {
     let ein: string | null | undefined = undefined;
     if (input.ein !== undefined) {
       if (!us || !hasField(fyo, 'AccountingSettings', 'taxId')) {
-        throw fieldError(
-          'ein',
-          'an EIN is for a company in the United States'
-        );
+        throw fieldError('ein', 'an EIN is for a company in the United States');
       }
       ein =
         input.ein === null
