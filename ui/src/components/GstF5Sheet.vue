@@ -281,13 +281,18 @@ async function toIssues() {
 }
 /**
  * Issue 120, InvoiceNow slice 1 (its screen): the status line's state, and
- * whether it is "not ready" (the section shows).
+ * whether it is "not ready". The section shows when it is, and also when
+ * documents are reversed (their notes credit them in full), which only the
+ * section lists, ready or not.
  */
 const inStatus = computed(() =>
   props.invoiceNow ? invoiceNowStatus(props.invoiceNow) : null
 );
 const inNotReady = computed(
   () => !!inStatus.value && INVOICENOW_NOT_READY.includes(inStatus.value.state)
+);
+const inShowsSection = computed(
+  () => inNotReady.value || (inStatus.value?.reversed ?? 0) > 0
 );
 /**
  * The status line's words and its link (Product/UX S4: at most 3 lines at
@@ -334,6 +339,16 @@ const inLine = computed(() => {
         to: 'uncoded' as const,
       };
     case 'ready':
+      // Reversed documents: the exception inside the ready sentence, never
+      // a bare ready, and the link to the section that lists them.
+      if (s.reversed)
+        return {
+          text: tn(`${S}.readyExcept`, s.total, {
+            reversed: tn(`${S}.readyExcept.reversed`, s.reversed),
+          }),
+          link: tn(`${S}.seeDocuments`, s.reversed),
+          to: 'section' as const,
+        };
       return { text: tn(`${S}.ready`, s.total), link: '', to: null };
     default:
       return { text: t(`${S}.none`), link: '', to: null };
@@ -346,11 +361,11 @@ const inLine = computed(() => {
  * the ready words it took them from 3 to 5 lines at 390 px); its date as
  * the page writes dates (translate). None without it. L29: the same in
  * every state without the section (uncoded and nothing in scope too, whose
- * counts start on that day as well); a not-ready state leaves it to the
- * section's own line.
+ * counts start on that day as well); whenever the section shows (not
+ * ready, or documents reversed) it leaves it to the section's own line.
  */
 const inReadFrom = computed(() => {
-  if (!inStatus.value || inNotReady.value) return '';
+  if (!inStatus.value || inShowsSection.value) return '';
   const from = (
     props.invoiceNow as (GstF5InvoiceNow & { readFrom?: string }) | null
   )?.readFrom;
@@ -799,7 +814,7 @@ function wayOut(l: GstF5UncodedLine): string {
       <!-- Issue 120, InvoiceNow slice 1: not ready, the readiness closes the
            page; not printed, not in "To look at". -->
       <InvoiceNowReadiness
-        v-if="invoiceNow && inNotReady"
+        v-if="invoiceNow && inShowsSection"
         :data="invoiceNow"
         :uncoded-listed="ret.uncodedLines.length > 0"
         @uncoded="toUncoded"
