@@ -1602,6 +1602,76 @@ test('print sweep 2 (D): a line’s discount is the invoice’s own for that lin
   t.end();
 });
 
+// The verifier's S3-3: on a return, Invoice.getDiscountAmount gives an
+// amount line and a percentage line opposite signs (the amount times the
+// negative quantity, the percentage of the negative amount, each negated),
+// so the receipt takes the line's discount without its sign, as the sale's.
+test('print sweep 2 (D, S3-3): a refund through the till’s return: an amount line’s discount and a percentage line’s are each shown as the sale’s, never with opposite signs', async (t) => {
+  const sale = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: CUSTOMER,
+    date: parseCalendarDate(DAY),
+    items: [
+      {
+        item: SR_ITEM,
+        rate: fyo.pesa(100),
+        quantity: 2,
+        tax: 'SR',
+        setItemDiscountAmount: true,
+        itemDiscountAmount: fyo.pesa(10),
+      },
+      {
+        item: ZR_ITEM,
+        rate: fyo.pesa(100),
+        quantity: 2,
+        tax: 'ZR',
+        itemDiscountPercent: 10,
+      },
+    ],
+  } as DocValueMap);
+  await sale.runFormulas();
+  await sale.sync();
+  await sale.submit();
+  const out = (await recordReturn(fyo, n.session, {
+    idempotencyKey: k('till-return'),
+    draftedBy: 'Sample Cashier',
+    returnAgainst: sale.name,
+    lines: [
+      { item: SR_ITEM, quantity: 2 },
+      { item: ZR_ITEM, quantity: 2 },
+    ],
+  })) as Any;
+  const refund = out.sale.invoice as string;
+  const { m } = await receipt(refund);
+  t.deepEqual(
+    [
+      m.isReturn,
+      m.lines.map((l) => [l.amount, l.discount, l.discountIncludesTax]),
+    ],
+    [
+      true,
+      [
+        ['-200.00', '20.00', false],
+        ['-200.00', '20.00', false],
+      ],
+    ],
+    'the model: each line negative, its discount 20.00 as the sale’s (10.00 off each of 2 units; 10% of 200.00), the same sign for both'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(refund, language);
+    /** The amount drawn on the line's discount row, under `item`. */
+    const off = (item: string) => {
+      const i = texts.indexOf(W.discount[language], texts.indexOf(item));
+      return i < 0 ? '(no discount row)' : texts[i + 1];
+    };
+    t.deepEqual(
+      [off(SR_ITEM), off(ZR_ITEM)],
+      ['-20.00', '-20.00'],
+      `${language}: each line’s discount drawn as -20.00`
+    );
+  }
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* #120 L17: the till refuses customer-accounting (SRCA-S) lines        */
 /* ------------------------------------------------------------------ */
