@@ -1414,6 +1414,7 @@ async function gstF5InvoiceNow(
         inScope: countOf(c.inScope),
         ready: countOf(c.ready),
         withLacks: countOf(c.withLacks),
+        reversed: countOf(c.reversed),
         waitingOnCompany: countOf(c.waitingOnCompany),
         uncoded: countOf(c.uncoded),
         outOfScope: countOf(c.outOfScope),
@@ -1447,6 +1448,23 @@ async function gstF5InvoiceNow(
           lines: Array.isArray(l.lines) ? l.lines.map(Number) : [],
           fixed: l.fixed === true,
         })),
+        ...(typeof d.credits === 'object' && d.credits !== null
+          ? {
+              credits: ((x: Payload) => ({
+                notes: rowsOf(x.notes).map((m) => ({
+                  name: String(m.name),
+                  date: String(m.date),
+                  grandTotal: String(m.grandTotal),
+                })),
+                currency: String(x.currency),
+                total: String(x.total),
+                credited: String(x.credited),
+                left: String(x.left),
+                full: x.full === true,
+              }))(d.credits as Payload),
+            }
+          : {}),
+        ...(typeof d.reverses === 'string' ? { reverses: d.reverses } : {}),
       })),
       documentsListed: countOf(r.documentsListed),
       documentsToList: countOf(r.documentsToList),

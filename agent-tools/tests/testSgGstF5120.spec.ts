@@ -1609,6 +1609,7 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
         inScope: asked.counts.inScope,
         ready: asked.counts.ready,
         withLacks: asked.counts.withLacks,
+        reversed: asked.counts.reversed,
         waitingOnCompany: asked.counts.waitingOnCompany,
         uncoded: asked.counts.uncoded,
         outOfScope: asked.counts.outOfScope,
@@ -1646,8 +1647,26 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
           lines: l.lines,
           fixed: l.fixed,
         })),
+        ...(d.credits ? { credits: d.credits } : {}),
+        ...(d.reverses ? { reverses: d.reverses } : {}),
       })),
-      'each document: its side from the schema, a note from its type, each lack by code, level, lines and fixed'
+      'each document: its side from the schema, a note from its type, each lack by code, level, lines and fixed; credits and reverses as the check gives them'
+    );
+    t.deepEqual(
+      (r.documents as Any[]).filter((d) => d.credits).map((d) => d.credits),
+      [
+        {
+          notes: [
+            { name: 'SINV-1009', date: '2026-06-15', grandTotal: '109.00' },
+          ],
+          currency: 'SGD',
+          total: '1090.00',
+          credited: '109.00',
+          left: '981.00',
+          full: false,
+        },
+      ],
+      'the quarter’s one credited sale: its credit note’s 109.00 of 1,090.00, 981.00 left, not reversed'
     );
     const docs = r.documents as Any[];
     t.ok(
@@ -1733,6 +1752,65 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
       [calls, 'invoiceNow' in stubbed.payload],
       [1, true],
       'registered again: asked once, answered'
+    );
+
+    // Reversed originals: counts.reversed, and each listed document's
+    // credits and reverses, each value checked (stubbed to answer them).
+    const [d0, d1] = asked.documents as Any[];
+    AGENT_TOOLS[NAME] = {
+      ...tool,
+      run: async () => ({
+        ...asked,
+        counts: { ...asked.counts, reversed: 2 },
+        documents: [
+          {
+            ...d0,
+            credits: {
+              notes: [
+                { name: 'CN-1', date: '2026-05-02', grandTotal: '600.00' },
+                { name: 7, date: '2026-05-03', grandTotal: 400 },
+              ],
+              currency: 'SGD',
+              total: '1000.00',
+              credited: '1000.00',
+              left: '0.00',
+              full: true,
+            },
+          },
+          { ...d1, reverses: d0.name },
+          ...(asked.documents as Any[]).slice(2),
+        ],
+      }),
+    } as typeof tool;
+    const reversed = (await view({ period: '2026-Q2' })).payload.invoiceNow;
+    t.deepEqual(
+      [
+        reversed.counts.reversed,
+        reversed.documents[0].credits,
+        reversed.documents[1].reverses,
+        reversed.documents.slice(1).some((d: Any) => 'credits' in d),
+        reversed.documents
+          .filter((d: Any) => 'reverses' in d)
+          .map((d: Any) => d.name),
+      ],
+      [
+        2,
+        {
+          notes: [
+            { name: 'CN-1', date: '2026-05-02', grandTotal: '600.00' },
+            { name: '7', date: '2026-05-03', grandTotal: '400' },
+          ],
+          currency: 'SGD',
+          total: '1000.00',
+          credited: '1000.00',
+          left: '0.00',
+          full: true,
+        },
+        d0.name,
+        false,
+        [d1.name],
+      ],
+      'counts.reversed, credits (each note mapped, every value a string, full a boolean) and reverses pass through, only where the check gives them'
     );
 
     // A refusal, or any other error: no invoiceNow, the F5 as ever.
