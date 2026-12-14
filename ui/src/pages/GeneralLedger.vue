@@ -43,7 +43,7 @@ import {
   reportState,
   reportsBack,
 } from '../lib/reportPage';
-import { viewFieldIssues } from '../lib/stock';
+import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import DateField from '../components/ui/DateField.vue';
@@ -104,20 +104,21 @@ const accounts = computed(() => (session.companyView?.accounts ?? []).map((a) =>
 /** Enter or Apply: every field at once, from page 1. */
 function apply() {
   const f = form.value;
-  void router.replace({
-    query: {
-      from: f.from,
-      to: f.to,
-      account: f.account.trim() || undefined,
-      party: f.party.trim() || undefined,
-      referenceType: f.referenceType || undefined,
-      referenceName: f.referenceName.trim() || undefined,
-      costCenter: f.dims.costCenter,
-      project: f.dims.project,
-      unassigned: f.dims.unassigned,
-      groupBy: f.groupBy || undefined,
-    },
-  });
+  const query = {
+    from: f.from,
+    to: f.to,
+    account: f.account.trim() || undefined,
+    party: f.party.trim() || undefined,
+    referenceType: f.referenceType || undefined,
+    referenceName: f.referenceName.trim() || undefined,
+    costCenter: f.dims.costCenter,
+    project: f.dims.project,
+    unassigned: f.dims.unassigned,
+    groupBy: f.groupBy || undefined,
+  };
+  // Task vf1: a refusal of what the owner applied takes focus to its field.
+  refusedFocus.applied(sameQuery(route.query, query));
+  void router.replace({ query });
 }
 /** Clear: the fiscal year and no filter, applied at once. */
 function clear() {
@@ -174,8 +175,13 @@ const params = (format?: string, all = false) => ({
 });
 /** A value the view refused, said at its field (nothing read). */
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus(
+  { from: 'gl-from', to: 'gl-to', account: 'gl-account' },
+  fieldErrors
+);
 const gl = useLoad(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   try {
     return (await api.view<{ generalLedger: GeneralLedger }>(token(), 'general-ledger', params())).generalLedger;
   } catch (err) {
@@ -191,10 +197,25 @@ const gl = useLoad(async () => {
     if (!issues) throw err;
     fieldErrors.value = issues;
     if (narrow()) void focusAfter('#gl-refused');
+    else if (moveFocus) refusedFocus.focus();
     return null;
   }
 });
 const refused = computed(() => Object.keys(fieldErrors.value).length > 0);
+/**
+ * Task vf1 (issue 153): wide, the refusals with no field of their own in
+ * the bar, said under it (the period as Party statement says it; a value
+ * only the address sets, such as limit); narrow, gl-refused says them all.
+ */
+const underBar = computed(() => {
+  const { account: _a, from, to, ...rest } = fieldErrors.value;
+  void _a;
+  const period = from || to;
+  return [
+    ...(period ? [['period', period]] : []),
+    ...Object.entries(rest),
+  ] as [string, string][];
+});
 /**
  * Below 640 px the bar's fields are closed (FilterBar), so a refusal said
  * at its field would be out of sight: there it is said above the list too
@@ -297,7 +318,7 @@ const typeName = (
       <FilterBar
         :active="active"
         id-base="gl-filters"
-        :expanded="block === 'empty'"
+        :expanded="block === 'empty' || refused"
         @clear="clear"
       >
         <div class="space-y-1">
@@ -306,12 +327,19 @@ const typeName = (
             id="gl-from"
             v-model="form.from"
             size="sm"
+            :aria-invalid="fieldErrors.from ? 'true' : undefined"
             data-test="gl-from"
           />
         </div>
         <div class="space-y-1">
           <Label for="gl-to">{{ t('period.to') }}</Label>
-          <DateField id="gl-to" v-model="form.to" size="sm" data-test="gl-to" />
+          <DateField
+            id="gl-to"
+            v-model="form.to"
+            size="sm"
+            :aria-invalid="fieldErrors.to ? 'true' : undefined"
+            data-test="gl-to"
+          />
         </div>
         <div class="space-y-1" data-field="account">
           <Label for="gl-account">{{ t('doc.col.account') }}</Label>
@@ -394,6 +422,13 @@ const typeName = (
           >{{ t('period.apply') }}</Button
         >
       </FilterBar>
+      <!-- Task vf1 (issue 153): wide, a refused period (or a value only
+           the address sets) is said under the bar; narrow, gl-refused. -->
+      <div v-if="underBar.length" class="hidden sm:block">
+        <FieldError v-for="[f, w] in underBar" :key="f" :field="f">{{
+          w
+        }}</FieldError>
+      </div>
     </form>
     <Notice
       v-if="refused"

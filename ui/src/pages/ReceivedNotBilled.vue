@@ -14,9 +14,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   rnbSums,
-  viewFieldIssues,
   type ReceivedNotBilledView,
 } from '../lib/stock';
+import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
@@ -42,13 +42,17 @@ const asOf = computed(() =>
 const form = ref(asOf.value);
 watch(asOf, (v) => (form.value = v));
 function apply() {
-  void router.replace({
-    query: { ...route.query, asOf: form.value || undefined },
-  });
+  const query = { ...route.query, asOf: form.value || undefined };
+  // Task vf1: a refusal of what the owner applied takes focus to its field
+  // (the read follows the date: the same date reads nothing new).
+  refusedFocus.applied((form.value || today()) === asOf.value);
+  void router.replace({ query });
 }
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus({ asOf: 'rnb-as-of' }, fieldErrors);
 const rnb = useLoad(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   try {
     return (
       await api.view<{ receivedNotBilled: ReceivedNotBilledView }>(
@@ -61,6 +65,7 @@ const rnb = useLoad(async () => {
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });

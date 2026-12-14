@@ -13,7 +13,7 @@
  *   keyboards send Vietnamese, is stored and looked up composed. File
  *   contents whose rows are keyed by their text opt out (`compose: false`).
  */
-import { FieldIssue } from './errors';
+import { FieldIssue, FieldRule } from './errors';
 
 type JsonSchema = Record<string, unknown>;
 
@@ -63,6 +63,27 @@ function describeType(value: unknown) {
   return typeof value;
 }
 
+/**
+ * Task vf1 (issue 153): an issue with its machine rule and bounds beside
+ * the agent's sentence, for a page to say it in the owner's language.
+ */
+function issue(
+  field: string,
+  message: string,
+  rule: FieldRule,
+  params?: Record<string, string | number | null>
+): FieldIssue {
+  return params ? { field, message, rule, params } : { field, message, rule };
+}
+
+/** The bounds a spec has, each only when it has it. */
+function bounds(min?: number, max?: number) {
+  const out: Record<string, number> = {};
+  if (min !== undefined) out.min = min;
+  if (max !== undefined) out.max = max;
+  return Object.keys(out).length ? out : undefined;
+}
+
 class StringSpec extends BaseSpec<string> {
   constructor(
     private opts: {
@@ -73,6 +94,8 @@ class StringSpec extends BaseSpec<string> {
       description?: string;
       /** false: keep the text as sent (a file's content); default true. */
       compose?: boolean;
+      /** Task vf1: the pattern's form, for a page's words (e.g. 'year'). */
+      format?: string;
     } = {}
   ) {
     super();
@@ -81,7 +104,11 @@ class StringSpec extends BaseSpec<string> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value !== 'string') {
-      issues.push({ field: path, message: `must be a string, got ${describeType(value)}` });
+      issues.push(
+        issue(path, `must be a string, got ${describeType(value)}`, 'type', {
+          expected: 'string',
+        })
+      );
       return;
     }
 
@@ -90,23 +117,32 @@ class StringSpec extends BaseSpec<string> {
     ).trim();
     const min = this.opts.min ?? 1;
     if (trimmed.length < min) {
-      issues.push({
-        field: path,
-        message: min === 1 ? 'must not be empty' : `must be at least ${min} characters`,
-      });
+      issues.push(
+        min === 1
+          ? issue(path, 'must not be empty', 'empty')
+          : issue(path, `must be at least ${min} characters`, 'minLength', { min })
+      );
       return;
     }
 
     if (this.opts.max !== undefined && trimmed.length > this.opts.max) {
-      issues.push({ field: path, message: `must be at most ${this.opts.max} characters` });
+      issues.push(
+        issue(path, `must be at most ${this.opts.max} characters`, 'maxLength', {
+          max: this.opts.max,
+        })
+      );
       return;
     }
 
     if (this.opts.pattern && !this.opts.pattern.test(trimmed)) {
-      issues.push({
-        field: path,
-        message: this.opts.patternHint ?? `must match ${String(this.opts.pattern)}`,
-      });
+      issues.push(
+        issue(
+          path,
+          this.opts.patternHint ?? `must match ${String(this.opts.pattern)}`,
+          'pattern',
+          this.opts.format ? { format: this.opts.format } : undefined
+        )
+      );
       return;
     }
 
@@ -140,24 +176,32 @@ class MoneySpec extends BaseSpec<string> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value === 'number') {
-      issues.push({
-        field: path,
-        message: `must be a decimal string such as "${value}" (JSON numbers are rejected for money to avoid float rounding)`,
-      });
+      issues.push(
+        issue(
+          path,
+          `must be a decimal string such as "${value}" (JSON numbers are rejected for money to avoid float rounding)`,
+          'money',
+          { signed: this.opts.signed ? 1 : 0 }
+        )
+      );
       return;
     }
 
     if (typeof value !== 'string' || !this.pattern.test(value.trim())) {
-      issues.push({
-        field: path,
-        message: `must be a ${this.opts.signed ? '' : 'non-negative '}decimal string with at most 6 decimals, such as "${this.opts.signed ? '-1250.00' : '1250.00'}"; got ${JSON.stringify(value)}`,
-      });
+      issues.push(
+        issue(
+          path,
+          `must be a ${this.opts.signed ? '' : 'non-negative '}decimal string with at most 6 decimals, such as "${this.opts.signed ? '-1250.00' : '1250.00'}"; got ${JSON.stringify(value)}`,
+          'money',
+          { signed: this.opts.signed ? 1 : 0 }
+        )
+      );
       return;
     }
 
     const str = value.trim();
     if (this.opts.positive && /^0+(\.0+)?$/.test(str)) {
-      issues.push({ field: path, message: 'must be greater than zero' });
+      issues.push(issue(path, 'must be greater than zero', 'positive'));
       return;
     }
 
@@ -184,7 +228,9 @@ class ColumnSpec extends BaseSpec<string | number> {
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value === 'number') {
       if (!Number.isInteger(value) || value < 0 || value > 1000) {
-        issues.push({ field: path, message: `a column index must be an integer from 0 to 1000; got ${value}` });
+        issues.push(
+          issue(path, `a column index must be an integer from 0 to 1000; got ${value}`, 'column')
+        );
         return;
       }
       return value;
@@ -195,10 +241,13 @@ class ColumnSpec extends BaseSpec<string | number> {
       return text;
     }
 
-    issues.push({
-      field: path,
-      message: `must be a header name (string, 1-200 characters) or a 0-based column index; got ${JSON.stringify(value)}`,
-    });
+    issues.push(
+      issue(
+        path,
+        `must be a header name (string, 1-200 characters) or a 0-based column index; got ${JSON.stringify(value)}`,
+        'column'
+      )
+    );
   }
 
   schema() {
@@ -222,10 +271,9 @@ class DateSpec extends BaseSpec<string> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
-      issues.push({
-        field: path,
-        message: `must be a date string YYYY-MM-DD; got ${JSON.stringify(value)}`,
-      });
+      issues.push(
+        issue(path, `must be a date string YYYY-MM-DD; got ${JSON.stringify(value)}`, 'date')
+      );
       return;
     }
 
@@ -236,7 +284,7 @@ class DateSpec extends BaseSpec<string> {
       dt.getUTCMonth() !== m - 1 ||
       dt.getUTCDate() !== d
     ) {
-      issues.push({ field: path, message: `is not a valid calendar date: ${value}` });
+      issues.push(issue(path, `is not a valid calendar date: ${value}`, 'calendarDate'));
       return;
     }
 
@@ -264,20 +312,23 @@ class QuantitySpec extends BaseSpec<number> {
     }
 
     if (num === undefined || !Number.isFinite(num)) {
-      issues.push({
-        field: path,
-        message: `must be a positive number such as 2 or 1.5; got ${JSON.stringify(value)}`,
-      });
+      issues.push(
+        issue(
+          path,
+          `must be a positive number such as 2 or 1.5; got ${JSON.stringify(value)}`,
+          'number'
+        )
+      );
       return;
     }
 
     if (num <= 0) {
-      issues.push({ field: path, message: 'must be greater than zero' });
+      issues.push(issue(path, 'must be greater than zero', 'positive'));
       return;
     }
 
     if (Math.round(num * 1e6) / 1e6 !== num) {
-      issues.push({ field: path, message: 'must have at most 6 decimals' });
+      issues.push(issue(path, 'must have at most 6 decimals', 'decimals', { max: 6 }));
       return;
     }
 
@@ -302,17 +353,28 @@ class IntSpec extends BaseSpec<number> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value !== 'number' || !Number.isInteger(value)) {
-      issues.push({ field: path, message: `must be an integer; got ${JSON.stringify(value)}` });
+      issues.push(
+        issue(
+          path,
+          `must be an integer; got ${JSON.stringify(value)}`,
+          'integer',
+          bounds(this.opts.min, this.opts.max)
+        )
+      );
       return;
     }
 
     if (this.opts.min !== undefined && value < this.opts.min) {
-      issues.push({ field: path, message: `must be >= ${this.opts.min}` });
+      issues.push(
+        issue(path, `must be >= ${this.opts.min}`, 'min', bounds(this.opts.min, this.opts.max))
+      );
       return;
     }
 
     if (this.opts.max !== undefined && value > this.opts.max) {
-      issues.push({ field: path, message: `must be <= ${this.opts.max}` });
+      issues.push(
+        issue(path, `must be <= ${this.opts.max}`, 'max', bounds(this.opts.min, this.opts.max))
+      );
       return;
     }
 
@@ -335,7 +397,9 @@ class BooleanSpec extends BaseSpec<boolean> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value !== 'boolean') {
-      issues.push({ field: path, message: `must be true or false; got ${JSON.stringify(value)}` });
+      issues.push(
+        issue(path, `must be true or false; got ${JSON.stringify(value)}`, 'boolean')
+      );
       return;
     }
     return value;
@@ -354,10 +418,13 @@ class EnumSpec<T extends string> extends BaseSpec<T> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value !== 'string' || !this.values.includes(value as T)) {
-      issues.push({
-        field: path,
-        message: `must be one of ${this.values.map((v) => JSON.stringify(v)).join(', ')}; got ${JSON.stringify(value)}`,
-      });
+      issues.push(
+        issue(
+          path,
+          `must be one of ${this.values.map((v) => JSON.stringify(v)).join(', ')}; got ${JSON.stringify(value)}`,
+          'enum'
+        )
+      );
       return;
     }
     return value as T;
@@ -397,17 +464,32 @@ class ArraySpec<T> extends BaseSpec<T[]> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (!Array.isArray(value)) {
-      issues.push({ field: path, message: `must be an array, got ${describeType(value)}` });
+      issues.push(
+        issue(path, `must be an array, got ${describeType(value)}`, 'type', {
+          expected: 'array',
+        })
+      );
       return;
     }
 
     if (this.opts.min !== undefined && value.length < this.opts.min) {
-      issues.push({ field: path, message: `must contain at least ${this.opts.min} entr${this.opts.min === 1 ? 'y' : 'ies'}` });
+      issues.push(
+        issue(
+          path,
+          `must contain at least ${this.opts.min} entr${this.opts.min === 1 ? 'y' : 'ies'}`,
+          'minItems',
+          { min: this.opts.min }
+        )
+      );
       return;
     }
 
     if (this.opts.max !== undefined && value.length > this.opts.max) {
-      issues.push({ field: path, message: `must contain at most ${this.opts.max} entries` });
+      issues.push(
+        issue(path, `must contain at most ${this.opts.max} entries`, 'maxItems', {
+          max: this.opts.max,
+        })
+      );
       return;
     }
 
@@ -442,7 +524,11 @@ export class ObjectSpec<S extends Shape> extends BaseSpec<InferShape<S>> {
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      issues.push({ field: path || '(body)', message: `must be a JSON object, got ${describeType(value)}` });
+      issues.push(
+        issue(path || '(body)', `must be a JSON object, got ${describeType(value)}`, 'type', {
+          expected: 'object',
+        })
+      );
       return;
     }
 
@@ -453,10 +539,13 @@ export class ObjectSpec<S extends Shape> extends BaseSpec<InferShape<S>> {
 
     for (const key of Object.keys(input)) {
       if (!(key in this.shape)) {
-        issues.push({
-          field: join(key),
-          message: `unknown field; allowed fields are ${Object.keys(this.shape).join(', ')}`,
-        });
+        issues.push(
+          issue(
+            join(key),
+            `unknown field; allowed fields are ${Object.keys(this.shape).join(', ')}`,
+            'unknownField'
+          )
+        );
       }
     }
 
@@ -464,7 +553,7 @@ export class ObjectSpec<S extends Shape> extends BaseSpec<InferShape<S>> {
       const v = input[key];
       if (v === undefined) {
         if (!spec.optional) {
-          issues.push({ field: join(key), message: 'is required' });
+          issues.push(issue(join(key), 'is required', 'required'));
         }
         continue;
       }

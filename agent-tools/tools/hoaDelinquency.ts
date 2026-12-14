@@ -269,6 +269,9 @@ export async function unitStatement(
       {
         field: 'toDate',
         message: `must be on or after fromDate (${fromDate})`,
+        // Task vf1 (issue 153): the rule, for a page's own words.
+        rule: 'onOrAfter',
+        params: { after: 'fromDate', date: fromDate },
       },
     ]);
   const docs = await unitDocs(fyo);

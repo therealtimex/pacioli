@@ -24,7 +24,11 @@ import {
   type OverdueView,
   type Side,
 } from '../lib/statement';
-import { viewFieldIssues } from '../lib/stock';
+import {
+  refusalFocus,
+  viewFieldIssues,
+  type OwnWords,
+} from '../lib/fieldRefusal';
 import { t, tn } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -61,16 +65,12 @@ watch(
 );
 // A new filter or side starts at page 1 (no `page`).
 function apply() {
-  // Task sw1: a refusal of what the owner applied takes focus to its field.
-  focusRefused = true;
-  const same =
+  // Task sw1: a refusal of what the owner applied takes focus to its field;
+  // nothing new to read: a refusal already shown stays, focus to it.
+  refusedFocus.applied(
     (form.value.asOf || today()) === asOf.value &&
-    (form.value.min || '1') === minDays.value;
-  // Nothing new to read: a refusal already shown stays, focus to it.
-  if (same) {
-    focusRefused = false;
-    if (refused.value) focusRefusedField();
-  }
+      (form.value.min || '1') === minDays.value
+  );
   void router.replace({
     query: {
       ...withoutPage(route.query),
@@ -103,41 +103,25 @@ function clear() {
 }
 
 /**
- * Task sw1 (issue 151; Product/UX ga2 ask 2, pre-existing): the view's
- * refusal of a field is its validator's English ("must be >= 1"), so the
- * page says it in its own words, in the owner's language. The view's rule
- * for the days is a whole number from 1 to 36,500 (agent-tools
- * partyStatement.ts, get_overdue).
+ * Task sw1 (issue 151; Product/UX ga2 ask 2), on the shared path since
+ * task vf1 (issue 153, lib/fieldRefusal.ts): the view's refusal of a field
+ * in the owner's language. The days keep their own sentence, with the
+ * view's bound (params.max: a whole number from 1 to 36,500, agent-tools
+ * viewHttp.ts overdueQuery).
  */
-const MAX_DAYS = 36500;
-const FIELD_IDS: Record<string, string> = {
-  minDaysOverdue: 'overdue-min',
-  asOf: 'overdue-as-of',
+const OWN_WORDS: OwnWords = {
+  minDaysOverdue: (i) =>
+    t('overdue.minDaysRefused', { max: num(i.params?.max ?? '') }),
 };
-function fieldWords(issues: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const field of Object.keys(issues))
-    out[field] =
-      field === 'minDaysOverdue'
-        ? t('overdue.minDaysRefused', { max: num(MAX_DAYS) })
-        : field === 'asOf'
-        ? t('overdue.asOfRefused')
-        : issues[field];
-  return out;
-}
-/** The first refused field, or the Filters button while the bar is folded. */
-function focusRefusedField() {
-  const field = Object.keys(FIELD_IDS).find((f) => fieldErrors.value[f]);
-  if (field) focusFirstFilter(FIELD_IDS[field]);
-}
-/** Set by Apply: only a refusal of what the owner applied moves focus. */
-let focusRefused = false;
 
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus(
+  { minDaysOverdue: 'overdue-min', asOf: 'overdue-as-of' },
+  fieldErrors
+);
 const list = useLoad(async () => {
   fieldErrors.value = {};
-  const moveFocus = focusRefused;
-  focusRefused = false;
+  const moveFocus = refusedFocus.take();
   try {
     return (
       await api.view<{ overdue: OverdueView }>(token(), 'overdue', {
@@ -147,10 +131,10 @@ const list = useLoad(async () => {
       })
     ).overdue;
   } catch (err) {
-    const issues = viewFieldIssues(err);
+    const issues = viewFieldIssues(err, OWN_WORDS);
     if (!issues) throw err;
-    fieldErrors.value = fieldWords(issues);
-    if (moveFocus) focusRefusedField();
+    fieldErrors.value = issues;
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });
@@ -242,7 +226,13 @@ const refresh = () =>
     >
       <!-- Product/UX ga2 Q2: typed values apply by Enter or Apply. -->
       <form data-test="overdue-form" novalidate @submit.prevent="apply">
-        <FilterBar :active="active" id-base="overdue-filters" @clear="clear">
+        <!-- Task vf1 (sw1 S4-1): narrow, a refused field opens the fold. -->
+        <FilterBar
+          :active="active"
+          id-base="overdue-filters"
+          :expanded="refused"
+          @clear="clear"
+        >
           <div class="space-y-1" data-field="asOf">
             <Label for="overdue-as-of">{{ t('assets.asOf') }}</Label>
             <Input

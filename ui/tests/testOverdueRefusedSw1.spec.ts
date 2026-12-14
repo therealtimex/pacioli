@@ -49,10 +49,20 @@ function signIn(lang: 'en' | 'vi' | 'pl') {
   });
 }
 
-/** The view as get_overdue answers 0 days (agent-tools/spec.ts IntSpec). */
+/**
+ * The view as get_overdue answers 0 days (agent-tools/spec.ts IntSpec;
+ * task vf1: with its rule and bounds).
+ */
 const REFUSED = () =>
   new ApiError(400, 'VALIDATION_ERROR', 'Invalid query', {
-    issues: [{ field: 'minDaysOverdue', message: 'must be >= 1' }],
+    issues: [
+      {
+        field: 'minDaysOverdue',
+        message: 'must be >= 1',
+        rule: 'min',
+        params: { min: 1, max: 36500 },
+      },
+    ],
   });
 const EMPTY = {
   asOf: '2026-12-13',
@@ -244,6 +254,7 @@ test('task sw1: Overdue: a refused As of, in the page’s words', async (t) => {
                       field: 'asOf',
                       message:
                         'must be a date string YYYY-MM-DD; got "2026-13-40"',
+                      rule: 'date',
                     },
                   ],
                 })
@@ -258,7 +269,8 @@ test('task sw1: Overdue: a refused As of, in the page’s words', async (t) => {
     await waitFor(() => !!errorAt(m, 'asOf'));
     t.equal(
       flat(errorAt(m, 'asOf')),
-      translate('pl', 'overdue.asOfRefused'),
+      // Task vf1: the shared words for a date (overdue.asOfRefused retired).
+      translate('pl', 'fieldRefused.date'),
       'pl: the page’s words'
     );
     t.notOk(flat(m.root).includes('YYYY'), 'not the view’s English');
