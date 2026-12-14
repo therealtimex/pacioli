@@ -632,7 +632,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #120 SG7: Singapore's GST F5 return, read-only (preview).
     getGstF5ReturnTool,
     getSgGstListingsTool,
-    // Issue 120, CIT slice 1: Form C-S headline figures, read-only (preview).
+    // Issue 120: Form C-S headline figures, read-only (preview).
     getSgFormCsHeadlineTool,
     // Issue 120, InvoiceNow slice 1: the readiness check, read-only.
     checkInvoiceNowReadinessTool,

@@ -1,5 +1,5 @@
 /**
- * Pacioli (#120, CIT slice 1, preview): `get_sg_form_cs_headline`, the
+ * Pacioli (issue 120, preview): `get_sg_form_cs_headline`, the
  * headline figures of Singapore's Form C-S for one financial year, read-only
  * from the books. It prepares figures and a preview only: it never files,
  * submits or sends anything, makes no network call, and gives no tax figure
@@ -7,7 +7,8 @@
  *
  * - The financial year is the company's own (models/fiscalYear.ts, from
  *   AccountingSettings); January is never assumed. The year of assessment
- *   is the year after the one it ends in [C3 Part A]; only YA 2026 and 2027
+ *   is the year after the one it ends in (IRAS Explanatory Notes to Form
+ *   C-S (YA 2026), Part A); only YA 2026 and 2027
  *   are read (YA 2027 on the YA 2026 notes, with a warning).
  * - Figures come from the profit and loss (closing entries left out) and
  *   the balance sheet, both as statements.ts reads them, by the Singapore
@@ -242,7 +243,10 @@ async function chartOf(fyo: Fyo) {
   };
 }
 
-/** Live ledger rows in from..to, closing entries left out (D1). */
+/**
+ * Live ledger rows in from..to, closing entries left out: none means the
+ * year is refused (no figures to show), never called dormant.
+ */
 async function postedRowsIn(fyo: Fyo, from: string, to: string) {
   const closing = await closingEntryNamesForStatements(fyo);
   const lo = isoOf(day(from).minus({ days: 1 }));

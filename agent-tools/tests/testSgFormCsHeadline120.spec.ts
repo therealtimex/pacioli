@@ -1,5 +1,5 @@
 /**
- * #120, CIT slice 1: get_sg_form_cs_headline, the headline figures of
+ * Issue 120: get_sg_form_cs_headline, the headline figures of
  * Singapore's Form C-S (agent-tools/tools/sgFormCsHeadline.ts), on a
  * synthetic Singapore company whose financial year runs 1 April to 31
  * March (stated first year 2024-04-01..2025-03-31, so FY2025 is YA 2026 and
@@ -27,6 +27,7 @@
  *
  * All names, numbers and figures are made up.
  */
+import { readFileSync } from 'fs';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -37,6 +38,7 @@ import {
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
+import path from 'path';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
@@ -67,15 +69,15 @@ const FY2026 = '2026-03-31';
 
 /**
  * The repo's internal-name check (testSgInvoiceNowPrepare120's), widened
- * to the codes this work uses: the plan's owner questions (OQn), decisions
- * and quotes (D1, L31, Q7), IRAS source codes (C3), issue numbers, sweeps
- * and slices. The accountant's CIT-n labels don't match it.
+ * to the shapes work notes use: a letter or two and a number (owner
+ * questions, decisions, quotes, IRAS sources), issue numbers, sweeps and
+ * slices. The accountant's CIT-n labels don't match it.
  */
 const INTERNAL_NAME =
   /\bslice \d|question [A-Z]\d|\bQ-IN-|\blead[’']s [A-Z]{1,2}\d|accountant answers [A-Z]\d|\bOQ\d|\b[DLPQS]\d{1,2}\b|\bC\d{1,2}\b|#\d|\bsweep\b|\bslice\b|\bplan-\d/;
 /** A key that would carry a tax figure. */
 const TAX_KEY = /tax|rate|chargeable|exempt|rebate|payable/i;
-/** A label that would name one (the plan's). */
+/** A label that would name one. */
 const TAX_LABEL = /rate|chargeable|exempt|rebate|payable|tax ?due/i;
 
 const answers: Any[] = [];
@@ -900,6 +902,39 @@ test('live rows only: a posted year-end closing entry changes nothing', async (t
   const after = await cs(FY2025, '2025-06-15');
   t.deepEqual(after.items, before.items, 'the same items');
   t.deepEqual(codes(after), codes(before), 'the same warnings');
+  t.end();
+});
+
+test('the docs section, the tool list row and the changelog entry name no internal work', async (t) => {
+  const read = (file: string) =>
+    readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
+  const docs = read('docs/statutory-forms.md');
+  const from = docs.indexOf('## Singapore: Form C-S headline figures');
+  const next = docs.indexOf('\n## ', from + 1);
+  const texts: [string, string][] = [
+    ['docs', docs.slice(from, next < 0 ? undefined : next)],
+    [
+      'README',
+      read('agent-tools/README.md')
+        .split('\n')
+        .filter((l) => l.startsWith('| `get_sg_form_cs_headline` |'))
+        .join('\n'),
+    ],
+    ['changelog', read('changelog.d/sg-cit-form-cs-headline.md')],
+    ['description', getSgFormCsHeadlineTool.description],
+  ];
+  t.ok(from >= 0 && texts[1][1].length > 0, 'the section and the row exist');
+  t.deepEqual(
+    texts
+      .filter(([, x]) =>
+        /\bslice\b|\bthe lead\b|\blead['’]s\b|\bQ\d+\b|\bC\d+\b|\b[DL]\d+\b|\bOQ\d|\bsweep\b|\bplan-\d/.test(
+          x
+        )
+      )
+      .map(([at]) => at),
+    [],
+    'no slice, lead, quote, source, decision or sweep code'
+  );
   t.end();
 });
 

@@ -1,24 +1,26 @@
 /**
- * Singapore corporate income tax (#120, CIT slice 1, preview): the IRAS
- * sources, item labels, year-of-assessment rule, revenue thresholds,
- * owner questions and default words that `get_sg_form_cs_headline`
- * (tools/sgFormCsHeadline.ts) returns, kept apart so later slices (the tax
- * computation, capital allowances, the page) reuse them.
+ * Singapore corporate income tax (issue 120, preview): the IRAS sources,
+ * item labels, year-of-assessment rule, revenue thresholds, owner
+ * questions and default words that `get_sg_form_cs_headline`
+ * (tools/sgFormCsHeadline.ts) returns, kept apart so later Singapore tax
+ * work (the tax computation, capital allowances, a page) can reuse them.
  *
  * Pacioli prepares figures and a preview only: nothing here files,
  * submits or sends anything, and no tax figure (rate, chargeable income,
- * exemption, rebate, tax payable) is computed in slice 1.
+ * exemption, rebate, tax payable) is computed by this tool.
  *
- * Quotes: those read in IRAS's PDFs (the plan's Q1 to Q12, from the
- * extracted text of C3 and C4, read 14 Dec 2026), and two from IRAS's web
- * pages that the verifier re-read by hand: Q13 (the overview page C1) and
- * IRAS's definition of a dormant company. Lite's own field list
- * (C5 pp. 25-40, screenshots) is not read, so nothing here claims it.
+ * Quotes: the exact words of IRAS's Explanatory Notes to Form C-S (YA
+ * 2026) and its FAQs on filing Form C-S (both PDFs, read 14 Dec 2026),
+ * and of two IRAS web pages, the overview of Form C-S/ Form C-S (Lite)/
+ * Form C and Dormant Companies, each re-read by hand. Form C-S (Lite)'s
+ * own field list (in IRAS's user guide, pages 25 to 40, as screenshots)
+ * is not read, so nothing here claims it.
  *
- * Every string an answer returns is in the owner's words: no internal
- * slice, task, decision or question code, except the accountant's
- * question labels CIT-n in `defaults` (the lead's rule: each assumed
- * default is labelled with its CIT-n).
+ * Every string an answer returns is in the owner's words, with no
+ * internal work names or codes. The one exception is by design: each
+ * assumed default in `defaults` is labelled with the number of the
+ * accountant's question it answers (CIT-1, CIT-2, ...), so the accountant
+ * can find it.
  */
 
 /** A source: the IRAS page and, where read in its PDF, its exact words. */
@@ -30,12 +32,12 @@ export interface SgCitSource {
   also?: SgCitSource[];
 }
 
-/** C3: Explanatory Notes to YA 2026 Form C-S (PDF). */
+/** IRAS Explanatory Notes to Form C-S (YA 2026), a PDF. */
 const NOTES = 'IRAS, Explanatory Notes to Form C-S for YA 2026';
-/** C4: FAQs on Filing of Form C-S/ Form C-S (Lite) (PDF). */
+/** IRAS FAQs on filing Form C-S/ Form C-S (Lite), a PDF. */
 const FAQS = 'IRAS, FAQs on Filing of Form C-S/ Form C-S (Lite)';
 
-/** C1: Overview of Form C-S/ Form C-S (Lite)/ Form C (web page). */
+/** IRAS overview of Form C-S/ Form C-S (Lite)/ Form C, a web page. */
 const OVERVIEW = 'IRAS, Overview of Form C-S/ Form C-S (Lite)/ Form C';
 const OVERVIEW_URL =
   'https://www.iras.gov.sg/taxes/corporate-income-tax/form-c-s-form-c-s-(lite)-form-c-filing/overview-of-form-c-s-form-c-s-(lite)-form-c';
@@ -76,58 +78,58 @@ export const SG_CIT_SOURCE = {
   },
 };
 
-/** The exact words read in IRAS's PDFs (the plan's Q1 to Q12). */
+/** IRAS's exact words, each from the page named beside it. */
 export const SG_CIT_QUOTES = {
-  /** Q1, C4 FAQ 1. */
+  /** IRAS FAQs on filing Form C-S, FAQ 1. */
   csRevenue: 'Has an annual revenue of $5 million or below',
-  /** Q2, C4 FAQ 1. */
+  /** IRAS FAQs on filing Form C-S, FAQ 1. */
   liteRevenue:
     'From YA 2020, companies that meet the above conditions and have an annual revenue of $200,000 or below have the option to file Form C-S (Lite)',
-  /** Q3, C4 FAQ 1: condition (iii). */
+  /** IRAS FAQs on filing Form C-S, FAQ 1: condition (iii). */
   onlyNormalIncome:
     'Only derives income taxable at the prevailing Corporate Income Tax rate of 17%',
-  /** Q3, C4 FAQ 1: condition (iv), the four claims. */
+  /** IRAS FAQs on filing Form C-S, FAQ 1: condition (iv), the four claims. */
   claims: [
     'Carry-back of Current Year Capital Allowances/ Losses',
     'Group Relief',
     'Investment Allowance',
     'Foreign Tax Credit and Tax Deducted at Source',
   ],
-  /** Q4, C4 FAQ 1. */
+  /** IRAS FAQs on filing Form C-S, FAQ 1. */
   formC:
     'All companies that do not meet the above qualifying conditions are required to file Form C.',
-  /** Q5, C4 FAQ 5. */
+  /** IRAS FAQs on filing Form C-S, FAQ 5. */
   dueDate:
     'The annual filing due date for Form C-S/ Form C-S (Lite)/ Form C is 30 Nov.',
-  /** Q6, C4 FAQ 6. */
+  /** IRAS FAQs on filing Form C-S, FAQ 6. */
   liteChoice:
     'Companies that qualify to file Form C-S (Lite) can still choose to file Form C-S or Form C.',
-  /** Q7, C3 Part A. */
+  /** IRAS Explanatory Notes to Form C-S (YA 2026), Part A. */
   basis:
     'the basis period for any YA is the financial year ending in the year preceding the YA',
-  /** Q8, C3 Part A, condition 1. */
+  /** IRAS Explanatory Notes to Form C-S (YA 2026), Part A, qualifying condition 1. */
   revenue:
     'Revenue is the gross amount of income derived by a company from its principal activities in the basis period for that YA, excluding separate source income such as interest.',
-  /** Q9, C3 Part A, condition 1. */
+  /** IRAS Explanatory Notes to Form C-S (YA 2026), Part A, qualifying condition 1. */
   investmentHolding:
     'For an investment holding company, revenue refers to its investment income',
-  /** Q10, C3 note 1. */
+  /** IRAS Explanatory Notes to Form C-S (YA 2026), note 1 (newly incorporated companies). */
   twelveMonths: 'the basis period for each YA should not exceed 12 months',
-  /** Q11, C3 Part C. */
+  /** IRAS Explanatory Notes to Form C-S (YA 2026), Part C. */
   asInFinancialStatements:
     'Enter the amounts as shown in the Audited/ Unaudited Financial Statements for the financial period',
-  /** Q13, C1, "Dormant Companies with Related Party Transactions". */
+  /** IRAS overview page, "Dormant Companies with Related Party Transactions". */
   dormantForms:
     'Therefore, dormant companies can file Form C-S or Form for Dormant Company instead.',
-  /** IRAS, Dormant Companies. */
+  /** IRAS web page, Dormant Companies. */
   dormantDefinition:
     'A dormant company is one that does not carry on business and has no income for the whole of the basis period.',
-  /** Q12, C4 FAQ 4. */
+  /** IRAS FAQs on filing Form C-S, FAQ 4. */
   concession:
     'This is an administrative concession given so that companies need not switch from one Form to the other in the event of temporary fluctuations in their annual revenue.',
 } as const;
 
-/** Q11: the items' labels, as C3 Parts B and C give them. */
+/** The items' labels, as the IRAS Explanatory Notes to Form C-S (YA 2026) give them in Parts B and C. */
 export const SG_FORM_CS_LABELS: Record<number, string> = {
   1: 'Net Profit/ Loss before Tax as per Financial Statements',
   24: 'Revenue',
@@ -179,8 +181,9 @@ export const SG_FORM_CS_LITE_THRESHOLD = '200000.00';
 export const SG_FORM_CS_THRESHOLD = '5000000.00';
 
 /**
- * The years of assessment read: only the YA 2026 notes were read, and YA
- * 2027 uses them with a warning (the lead's D3).
+ * The years of assessment answered: 2026, whose notes were read, and
+ * 2027, answered on the 2026 notes with a warning, because IRAS hasn't
+ * published 2027's yet. Other years are refused.
  */
 export const SG_CIT_YA_FIRST = 2026;
 export const SG_CIT_YA_LAST = 2027;
@@ -188,7 +191,7 @@ export const SG_CIT_YA_NOTES_READ = 2026;
 
 /**
  * The year of assessment of a financial year ending on `fyEnd`: the year
- * after the one it ends in (C3: "the basis period for any YA is the
+ * after the one it ends in (IRAS Explanatory Notes to Form C-S (YA 2026), Part A: "the basis period for any YA is the
  * financial year ending in the year preceding the YA").
  */
 export const yearOfAssessment = (fyEnd: string) =>
@@ -295,8 +298,8 @@ export const SG_OWNER_QUESTIONS: Record<string, SgOwnerQuestion> = {
 
 /**
  * The defaults this answer may use, each the assumed answer to the
- * accountant's question of that number (the lead's questions file), in
- * the owner's words. CIT-15 only when the books aren't in SGD; CIT-16 is
+ * Singapore accountant's question of that number, in the owner's words,
+ * until the accountant answers it. CIT-15 only when the books aren't in SGD; CIT-16 is
  * the refusal of a first year over 12 months.
  */
 export const SG_CIT_DEFAULTS: Record<string, string> = {
