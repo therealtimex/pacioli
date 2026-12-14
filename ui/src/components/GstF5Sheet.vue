@@ -346,6 +346,7 @@ const inLine = computed(() => {
       // scope; more would read the same).
       if (s.reversed)
         return {
+          // readyExcept.one is unreachable (1 in scope, reversed: allReversed); kept, as every plural key here has both forms.
           text:
             s.reversed >= s.total
               ? tn(`${S}.readyExcept.allReversed`, s.total)
