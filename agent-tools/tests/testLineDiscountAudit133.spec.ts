@@ -143,6 +143,14 @@ test('rd2 audit: lists what it should, and nothing else', async (t) => {
   await s.runFormulas();
   await s.submit();
   surcharge = s.name;
+  // Not listed: a draft saved with one before rd2 (its next save is
+  // refused, which says so; only posted ones need the audit).
+  const d = await invoice({ submit: false });
+  await fyo.db.update('SalesInvoiceItem', {
+    name: d.items![0].name!,
+    itemDiscountAmount: fyo.pesa(-50),
+  });
+  fyo.doc.removeFromCache('SalesInvoice', d.name!);
 
   const before = await modifiedTimes();
   const line = {
