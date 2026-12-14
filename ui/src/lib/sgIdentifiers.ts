@@ -56,7 +56,8 @@ export function sgIdentifierAsStored(
 /**
  * Whether a field still holds the stored value (sweep-3b, Product/UX S4): as
  * shown, or typed in another form the core stores the same (another case,
- * spaces around it, a GST number's dashes), so a save would change nothing.
+ * spaces around it, a GST number's dashes). Its warning stays, and the row
+ * has nothing to save.
  */
 export const sgIdentifierHolds = (
   field: SgKey,
