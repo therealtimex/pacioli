@@ -518,6 +518,8 @@ export default language({
     'overdue.side.receivable': 'Klienci',
     'overdue.side.payable': 'Dostawcy',
     'overdue.minDays': 'Co najmniej tyle dni po terminie',
+    'overdue.minDaysRefused': 'Wpisz liczbę dni jako liczbę całkowitą od 1 do {max}.',
+    'overdue.asOfRefused': 'Wpisz datę.',
     'overdue.dueHelp':
       'Dni po terminie liczy się od terminu płatności każdej faktury (z warunków płatności albo ustawionego na wersji roboczej); faktura bez terminu liczy się od swojej daty.',
     'overdue.none.receivable.one':
@@ -3334,6 +3336,12 @@ export default language({
     'partners.alloc.savedNoId': 'Zapisano: {what}',
     'partners.alloc.same': 'Nic się nie zmieniło: {what}',
     'partners.notes.title': 'Jak Pacioli używa tych udziałów',
+    'partners.notes.accounts':
+      'Wszyscy wspólnicy mają jedno wspólne konto Partners’ Capital i jedno konto Partners’ Drawings. Każdy wiersz wskazuje swojego wspólnika, więc księga według wspólników pokazuje saldo każdego z nich (dane księgowe).',
+    'partners.notes.guaranteedPayments':
+      'Płatności gwarantowane to kwoty, które spółka płaci wspólnikowi za pracę lub za korzystanie z jego kapitału, niezależnie od zysku (Schedule K-1, pola 4a i 4b).',
+    'partners.notes.split':
+      'Gdy udziały zmieniają się w ciągu roku, zamknięcie roku w Pacioli dzieli wynik ksiąg według dni. Podgląd formularza 1065 dzieli natomiast rok przy każdej zmianie (śródroczne zamknięcie ksiąg, domyślne według przepisów wykonawczych do sekcji 706), chyba że właściciel zapisze, że wspólnicy wybrali na piśmie podział według dni na ten rok. Twój amerykański doradca podatkowy sprawdza, której metody używa zeznanie.',
     'partners.record.openFirst': 'Zapisz wspólników…',
     'partners.record.open': 'Zapisz zmianę wspólników…',
     'partners.record.titleFirst': 'Wspólnicy',

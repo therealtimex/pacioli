@@ -163,7 +163,7 @@ async function requirePartner(
   if (!changes.length || (!now && !first))
     throw new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `No partners are recorded by ${date}: the owner records them in Settings first. ${NOTHING}`,
+      `No partners are recorded by ${date}: the owner records them on the Partners page, under Lists, first. ${NOTHING}`,
       { field: 'party', reason: 'PARTNERS_NOT_RECORDED', party, date }
     );
   const leftOn = partnerLeftBy(changes, party, date);

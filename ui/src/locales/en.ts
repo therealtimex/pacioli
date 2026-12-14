@@ -484,6 +484,8 @@ export default language({
     'overdue.side.receivable': 'Customers',
     'overdue.side.payable': 'Suppliers',
     'overdue.minDays': 'At least this many days overdue',
+    'overdue.minDaysRefused': 'Enter a whole number of days from 1 to {max}.',
+    'overdue.asOfRefused': 'Enter a date.',
     'overdue.dueHelp':
       'Days overdue count from each invoice’s due date (its payment terms, or set on the draft); an invoice with no due date counts from its date.',
     'overdue.none.receivable.one':
@@ -3134,6 +3136,12 @@ export default language({
     'partners.alloc.savedNoId': 'Recorded: {what}',
     'partners.alloc.same': 'Nothing changed: {what}',
     'partners.notes.title': 'How Pacioli uses these shares',
+    'partners.notes.accounts':
+      "All partners share one Partners' Capital account and one Partners' Drawings account. Each row names its partner, so the ledger by partner shows each partner's own balance (book figures).",
+    'partners.notes.guaranteedPayments':
+      'Guaranteed payments are what the partnership pays a partner for work or for the use of their capital, whatever the profit (Schedule K-1 boxes 4a and 4b).',
+    'partners.notes.split':
+      "When the shares change during a year, Pacioli's year-end close splits the books' result by days. The Form 1065 preview splits the year at each change instead (an interim closing of the books, the default under the section 706 regulations), unless the owner records that the partners selected proration by days in writing for that year. Your US preparer checks which the return uses.",
     'partners.record.openFirst': 'Record the partners…',
     'partners.record.open': 'Record a change of partners…',
     'partners.record.titleFirst': 'The partners',

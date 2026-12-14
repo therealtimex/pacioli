@@ -633,7 +633,7 @@ test('core r120 (core-verify r85 S4-3; Product/UX words-r120): books from 2025, 
     [missing?.code, missing?.message],
     [
       'CLOSING_PARTNERS_MISSING',
-      "This partnership's partners are recorded from 2025-01-01, so the year to 2024-12-31 has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.",
+      "This partnership's partners are recorded from 2025-01-01, so the year to 2024-12-31 has no one for its result to go to. The owner records them from that year's start first: on the Partners page, under Lists, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.",
     ],
     'no partners for 2024 yet: closing it says how to record them earlier (core r121, Product/UX r120 S3)'
   );

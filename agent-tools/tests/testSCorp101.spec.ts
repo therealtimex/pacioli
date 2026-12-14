@@ -244,7 +244,7 @@ test('days without shareholders: listed by share-days, refused by the allocation
       [[A, '83.8356']],
       true,
       'DAYS_WITHOUT_SHARES',
-      "From 2026-01-01 to 2026-02-28 (59 days), no shareholder held shares, so those days' part would go to no one. The owner records the shareholders for those days in Settings.",
+      "From 2026-01-01 to 2026-02-28 (59 days), no shareholder held shares, so those days' part would go to no one. The owner records the shareholders for those days on the Shareholders page, under Lists.",
       'NO_SHAREHOLDERS',
     ],
     'January and February (59 days) without shares: listed; allocation refused so no day’s part goes to no one'

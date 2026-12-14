@@ -1203,7 +1203,7 @@ test('ui r164/r165 (Product/UX words-r164, r164 S4): a net negative adjustment h
 
 test('ui r163b (verifier’s milestone S2): the year’s shareholders not all recorded: k1 null; the page renders, the view’s sentence in the K-1s’ place, for the owner and a viewer', async (t) => {
   const note =
-    'No shareholders are recorded for this year: the owner records them in Settings; the K-1s come then.';
+    'No shareholders are recorded for this year: the owner records them on the Shareholders page, under Lists; the K-1s come then.';
   const noK1: Form1120S = { ...FORM_1120S_CORP, k1: null, k1Note: note };
   for (const who of ['owner', 'viewer'] as const) {
     as(who);

@@ -99,7 +99,7 @@ export async function assertPartnersRecorded(
   if (first > toDate)
     throw new PartnershipCloseRefusal(
       'CLOSING_PARTNERS_MISSING',
-      `This partnership's partners are recorded from ${first}, so the year to ${toDate} has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.`,
+      `This partnership's partners are recorded from ${first}, so the year to ${toDate} has no one for its result to go to. The owner records them from that year's start first: on the Partners page, under Lists, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.`,
       { field: 'toDate', recordedFrom: first }
     );
   return changes;
@@ -232,7 +232,7 @@ export async function partnershipSplit(
     if (early)
       throw new PartnershipCloseRefusal(
         'CLOSING_PARTNERS_LATE',
-        `The books have income or expense from ${early}, but partners are recorded only from ${first}, so what came before has no one to share it. The owner records them from ${early} or earlier: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.`,
+        `The books have income or expense from ${early}, but partners are recorded only from ${first}, so what came before has no one to share it. The owner records them from ${early} or earlier: on the Partners page, under Lists, withdraw the changes, latest first, then record them again from the earlier day. Nothing was drafted.`,
         { field: 'toDate', firstIncomeOrExpense: early, partnersFrom: first }
       );
   }

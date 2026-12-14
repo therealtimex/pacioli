@@ -179,7 +179,7 @@ test('refused, in words: before the S election, a party holding no shares, anoth
   // core r109b (Product/UX r109 S4-2): only the owner records shares.
   t.ok(
     (stranger?.message ?? '').endsWith(
-      `a distribution names a shareholder, and ${X} holds no shares on 2026-05-15 as recorded. Have the owner record their shares in Settings first, or name the shareholder of that day.`
+      `a distribution names a shareholder, and ${X} holds no shares on 2026-05-15 as recorded. Have the owner record their shares on the Shareholders page, under Lists, first, or name the shareholder of that day.`
     ),
     `the words name the party and the day, and who records shares (${stranger?.message})`
   );

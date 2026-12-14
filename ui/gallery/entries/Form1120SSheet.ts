@@ -31,7 +31,7 @@ const NO_K1: Form1120S = {
   ...FORM_1120S_CORP,
   k1: null,
   k1Note:
-    'No shareholders are recorded for this year: the owner records them in Settings; the K-1s come then.',
+    'No shareholders are recorded for this year: the owner records them on the Shareholders page, under Lists; the K-1s come then.',
 };
 
 export default defineEntry({

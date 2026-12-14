@@ -581,7 +581,7 @@ test('not a partnership; no partners recorded', async (t) => {
     [none.details.reason, none.message],
     [
       'PARTNERS_NOT_RECORDED',
-      'No partners are recorded by 2025-01-15: the owner records them in Settings first. Nothing was drafted.',
+      'No partners are recorded by 2025-01-15: the owner records them on the Partners page, under Lists, first. Nothing was drafted.',
     ],
     'no partners recorded'
   );

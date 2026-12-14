@@ -479,6 +479,8 @@ export default language({
     'overdue.side.receivable': 'Khách hàng',
     'overdue.side.payable': 'Nhà cung cấp',
     'overdue.minDays': 'Quá hạn ít nhất (ngày)',
+    'overdue.minDaysRefused': 'Nhập số ngày là số nguyên từ 1 đến {max}.',
+    'overdue.asOfRefused': 'Nhập một ngày.',
     'overdue.dueHelp':
       'Số ngày quá hạn tính từ hạn thanh toán của từng hóa đơn (theo điều khoản thanh toán, hoặc đặt trên chứng từ nháp); hóa đơn không có hạn thì tính từ ngày hóa đơn.',
     'overdue.none.receivable.other':
@@ -3057,6 +3059,12 @@ export default language({
     'partners.alloc.savedNoId': 'Đã ghi: {what}',
     'partners.alloc.same': 'Không có gì thay đổi: {what}',
     'partners.notes.title': 'Pacioli dùng các tỷ lệ này thế nào',
+    'partners.notes.accounts':
+      'Mọi thành viên dùng chung một tài khoản Partners’ Capital và một tài khoản Partners’ Drawings. Mỗi dòng ghi tên thành viên của dòng đó, nên sổ cái theo thành viên cho thấy số dư riêng của từng người (số liệu sổ sách).',
+    'partners.notes.guaranteedPayments':
+      'Khoản thanh toán bảo đảm là khoản công ty hợp danh trả cho thành viên vì công việc hoặc vì việc dùng vốn của họ, dù lãi bao nhiêu (Schedule K-1, ô 4a và 4b).',
+    'partners.notes.split':
+      'Khi tỷ lệ thay đổi trong năm, bút toán khóa sổ cuối năm của Pacioli chia kết quả sổ sách theo số ngày. Bản xem trước Mẫu 1065 thì chia năm tại mỗi lần thay đổi (khóa sổ tạm thời, cách mặc định theo quy định thi hành mục 706), trừ khi chủ sở hữu ghi nhận rằng các thành viên đã chọn bằng văn bản chia theo số ngày cho năm đó. Người lập tờ khai tại Mỹ của bạn kiểm tra tờ khai dùng cách nào.',
     'partners.record.openFirst': 'Ghi nhận các thành viên…',
     'partners.record.open': 'Ghi nhận thay đổi thành viên…',
     'partners.record.titleFirst': 'Các thành viên',
