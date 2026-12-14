@@ -1868,6 +1868,10 @@ export default language({
       'Jednoosobowa działalność bez UEN: InvoiceNow używa jej numeru rejestracji GST, sprawdzanego osobno.',
     'invoiceNowConfirm.partyNow': 'Obecnie przy kontrahencie: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'osoba fizyczna',
+    'invoiceNowConfirm.partyNowUen':
+      'Obecnie przy kontrahencie: UEN lub numer rejestracyjny {value}',
+    'invoiceNowConfirm.partyNowGst':
+      'Obecnie przy kontrahencie: nr rejestracji GST {value}',
     'invoiceNowConfirm.summary.business':
       'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}. Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.businessOne':

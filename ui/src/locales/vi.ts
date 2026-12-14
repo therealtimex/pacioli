@@ -1748,6 +1748,10 @@ export default language({
       'Chủ doanh nghiệp tư nhân không có UEN: InvoiceNow dùng số đăng ký GST của họ, được kiểm tra riêng.',
     'invoiceNowConfirm.partyNow': 'Hiện ghi trên đối tác: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'cá nhân',
+    'invoiceNowConfirm.partyNowUen':
+      'Hiện ghi trên đối tác: UEN hoặc số đăng ký {value}',
+    'invoiceNowConfirm.partyNowGst':
+      'Hiện ghi trên đối tác: số đăng ký GST {value}',
     'invoiceNowConfirm.summary.business':
       'Xác nhận UEN hoặc số đăng ký {number} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.businessOne':

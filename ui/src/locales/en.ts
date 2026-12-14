@@ -2224,6 +2224,10 @@ export default language({
       'A sole proprietor without a UEN: InvoiceNow uses their GST registration number, which is checked separately.',
     'invoiceNowConfirm.partyNow': 'On the party now: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'an individual',
+    'invoiceNowConfirm.partyNowUen':
+      'On the party now: UEN or registration number {value}',
+    'invoiceNowConfirm.partyNowGst':
+      'On the party now: GST registration number {value}',
     'invoiceNowConfirm.summary.business':
       'Confirms UEN or registration number {number} for {count} documents. You can’t change it afterwards.',
     'invoiceNowConfirm.summary.businessOne':

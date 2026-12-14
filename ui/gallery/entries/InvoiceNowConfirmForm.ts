@@ -292,6 +292,24 @@ export default defineEntry({
       ),
     },
     {
+      id: 'pl-gst',
+      kind: 'other',
+      label:
+        'gstn: in Polish, the GST number typed with hyphens: the numbers read whole (Product/UX S3-1)',
+      render: page(
+        {
+          view: olderIdentityAnswer({
+            ...OI_BOTH,
+            gstNumber: 'M2-1234567-K',
+          }) as never,
+        },
+        {
+          act: [...BUSINESS, ['[data-test=inc-gst]', 'm2-1234567-k'], REASON],
+          lang: 'pl',
+        }
+      ),
+    },
+    {
       id: 'pl',
       kind: 'other',
       label: 'In Polish, the errors',

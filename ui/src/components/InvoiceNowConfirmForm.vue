@@ -39,6 +39,7 @@ import {
   emptyEntries,
   gstToSend,
   refusalPlace,
+  shownNumber,
   sidesKey,
   summaryWords,
 } from '../lib/invoiceNowConfirm';
@@ -177,8 +178,11 @@ const partyNowWords = computed(() => {
     return t('invoiceNowConfirm.partyNow', {
       value: t('invoiceNowConfirm.partyNowIndividual'),
     });
+  // Each "On the party now" line names its number (Product/UX gstn S3-2).
   return now.legalRegistrationNumber
-    ? t('invoiceNowConfirm.partyNow', { value: now.legalRegistrationNumber })
+    ? t('invoiceNowConfirm.partyNowUen', {
+        value: shownNumber(now.legalRegistrationNumber),
+      })
     : '';
 });
 
@@ -191,7 +195,9 @@ const tickedSales = computed(
 );
 const gstNowWords = computed(() =>
   v.value?.gstNumber
-    ? t('invoiceNowConfirm.partyNow', { value: v.value.gstNumber })
+    ? t('invoiceNowConfirm.partyNowGst', {
+        value: shownNumber(v.value.gstNumber),
+      })
     : ''
 );
 
@@ -255,6 +261,16 @@ async function focus(id: string) {
   await nextTick();
   if (typeof document !== 'undefined') document.getElementById(id)?.focus();
 }
+
+// A server refusal at a field goes once its value changes (Product/UX gstn S4-3).
+watch(
+  () => entries.number,
+  () => (numberError.value = '')
+);
+watch(
+  () => entries.gst,
+  () => (gstError.value = '')
+);
 
 function choose(c: ConfirmChoice) {
   entries.choice = c;
@@ -659,12 +675,13 @@ void view.load();
                   id="inc-gst"
                   v-model="entries.gst"
                   autocomplete="off"
+                  maxlength="20"
                   :aria-invalid="!!gstError"
                   :aria-describedby="
                     [
                       'inc-gst-hint',
-                      gstNowWords ? 'inc-gst-now' : '',
                       gstError ? 'inc-gst-error' : '',
+                      gstNowWords ? 'inc-gst-now' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')
@@ -678,6 +695,9 @@ void view.load();
                 >
                   {{ t('invoiceNowConfirm.gstNumberHint') }}
                 </p>
+                <FieldError v-if="gstError" id="inc-gst-error" field="incGst">{{
+                  gstError
+                }}</FieldError>
                 <p
                   v-if="gstNowWords"
                   id="inc-gst-now"
@@ -686,9 +706,6 @@ void view.load();
                 >
                   {{ gstNowWords }}
                 </p>
-                <FieldError v-if="gstError" id="inc-gst-error" field="incGst">{{
-                  gstError
-                }}</FieldError>
               </div>
             </div>
             <label class="radio break-words">

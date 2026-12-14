@@ -242,7 +242,7 @@ test('lic 1: one read for the party; both sides; ten rows then Show all; all tic
     );
     t.equal(
       p.text('inc-party-now'),
-      fill(en()['invoiceNowConfirm.partyNow'], { value: '202612345A' }),
+      fill(en()['invoiceNowConfirm.partyNowUen'], { value: '202612345A' }),
       'what is on the party now, said, never filled in'
     );
     t.equal(
@@ -1035,8 +1035,8 @@ test('gstn 1: the GST field: in the business branch, only with sales listed', as
     );
     t.equal(
       p.text('inc-gst-now'),
-      fill(en()['invoiceNowConfirm.partyNow'], { value: 'M21234567K' }),
-      'the party’s number now, said'
+      fill(en()['invoiceNowConfirm.partyNowGst'], { value: 'M21234567K' }),
+      'the party’s GST number now, said as what it is (PUX S3-2)'
     );
     t.equal(
       String(
@@ -1051,6 +1051,11 @@ test('gstn 1: the GST field: in the business branch, only with sales listed', as
       byId(p, 'inc-gst')!.props['aria-describedby'],
       'inc-gst-hint inc-gst-now',
       'the hint and the party’s number describe it'
+    );
+    t.equal(
+      String(byId(p, 'inc-gst')!.props.maxlength),
+      '20',
+      'at most 20 characters, the server’s limit (PUX S4-4)'
     );
   } finally {
     p.unmount();
@@ -1180,7 +1185,56 @@ test('gstn 4: a GST number the server refuses: at its field, in the page’s wor
       'in the page’s words'
     );
     t.equal(byId(p, 'inc-gst')!.props['aria-invalid'], true, 'marked');
+    t.equal(
+      byId(p, 'inc-gst')!.props['aria-describedby'],
+      'inc-gst-hint inc-gst-error inc-gst-now',
+      'the error right after the hint, before the party’s number (PUX S4-2)'
+    );
     t.notOk(p.one('inc-done'), 'nothing done');
+    await type(p, 'inc-gst', 'M21234567X');
+    t.deepEqual(errors(p), [], 'retyped: the refusal goes (PUX S4-3)');
+    t.equal(byId(p, 'inc-gst')!.props['aria-invalid'], false, 'unmarked');
+  } finally {
+    p.unmount();
+  }
+});
+
+test('gstn 6 (PUX S3-1): a hyphenated number reads whole where shown, and is sent as typed', async (t) => {
+  asOwner();
+  const p = await open([{ ...OI_BOTH, gstNumber: 'M2-1234567-K' }]);
+  try {
+    await business(p, '2026-12345A');
+    await type(p, 'inc-gst', 'm2-1234567-k');
+    const nb = (x: string) => x.replace(/-/g, '\u2011');
+    t.equal(
+      p.text('inc-summary'),
+      fill(en()['invoiceNowConfirm.summary.businessGstSome'], {
+        number: nb('2026-12345A'),
+        count: 13,
+        gst: nb('M2-1234567-K'),
+        sales: 9,
+      }),
+      'the line above Confirm: both numbers with non-breaking hyphens'
+    );
+    t.notOk(/-/.test(p.text('inc-summary')), 'no breaking hyphen left');
+    t.equal(
+      p.text('inc-gst-now'),
+      fill(en()['invoiceNowConfirm.partyNowGst'], {
+        value: nb('M2-1234567-K'),
+      }),
+      'the party’s number too'
+    );
+    await submit(p);
+    t.equal(
+      posts[0].invoiceNowLegacyIdentity.gstRegistrationNumber,
+      'M2-1234567-K',
+      'sent with plain hyphens'
+    );
+    t.equal(
+      posts[0].invoiceNowLegacyIdentity.legalRegistrationNumber,
+      '2026-12345A',
+      'the UEN too'
+    );
   } finally {
     p.unmount();
   }
@@ -1245,7 +1299,13 @@ test('gstn 5: the words: what is sent, each variant, in en, vi and pl', (t) => {
         `${lang}: ${k} has its placeholders`
       );
     }
-    for (const k of ['gstNumber', 'gstNumberHint', 'error.gst'])
+    for (const k of [
+      'gstNumber',
+      'gstNumberHint',
+      'error.gst',
+      'partyNowUen',
+      'partyNowGst',
+    ])
       t.ok(
         w[`invoiceNowConfirm.${k}`] &&
           (lang === 'en' ||
