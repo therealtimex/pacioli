@@ -365,3 +365,211 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     pl: 'Termin deklaracji i zapłaty za kwartał: {date} (dekret 68/2026 art. 8 ust. 3 lit. a). Pacioli jej nie składa.',
   },
 };
+
+/**
+ * #136 (task hh4, piece 2): PIT on taxable income (the income method).
+ *
+ * Read on 2026-12-14 on expertis.vn's reproductions:
+ *
+ * - Law 109/2025/QH15 Art. 7(2): taxable income is revenue less the costs
+ *   tied to it; (b) up to 3 billion a year 15 %, (c) above 3 to 50 billion
+ *   17 %, (d) above 50 billion 20 %: one rate on the whole income, chosen
+ *   by the year's revenue.
+ * - Decree 68/2026 Art. 4(1): no PIT at 1 billion or less a year; Art.
+ *   4(5)(d): the income method stays 2 years in a row; a household whose
+ *   revenue passed 3 billion must use it from the next year; Art. 10(2)(b):
+ *   the provisional payment is a rate × the period's taxable revenue; Art.
+ *   8(3)(c): the yearly settlement is due by the last day of the third
+ *   month after the year.
+ * - Circular 89/2026, form 02/CNKD-TNCN-QTT: [11] = [09] − [10] (no 1
+ *   billion allowance), [12] one rate, [13] = [11] × [12].
+ * - Resolution 43/2026/QH16 Art. 1(1): 30 % off resident individuals' PIT
+ *   on business income, tax years 2026–2027, revenue up to 10 billion a
+ *   year. Decree 398/2026 Art. 2 applies it to household businesses: (2)
+ *   on the PIT payable "không phân biệt phương pháp tính thuế"; (4)(a)
+ *   declared on its form 01 with each return; (4)(c) a year that passes 10
+ *   billion pays the reduction back on form 03, with no late-payment
+ *   interest up to that period's return date.
+ *
+ * The reading (lead's L-1, L-2, 12-14): no 1 billion allowance under the
+ * income method; the quarter's provisional payment is each group's PIT rate
+ * on revenue × the period's revenue. Pacioli's reading until a Vietnamese
+ * accountant answers VN-Q2.
+ */
+
+export interface HouseholdIncomeBand {
+  /** The year's revenue above which this band starts (đồng); the first is 0. */
+  above: number;
+  /** Percent, as text ("15"). */
+  percent: string;
+  basis: string;
+}
+
+export const HOUSEHOLD_INCOME_BANDS: readonly HouseholdIncomeBand[] = [
+  { above: 0, percent: '15', basis: 'Law 109/2025 Art. 7(2)(b)' },
+  { above: 3_000_000_000, percent: '17', basis: 'Law 109/2025 Art. 7(2)(c)' },
+  { above: 50_000_000_000, percent: '20', basis: 'Law 109/2025 Art. 7(2)(d)' },
+];
+
+/** At or below this a year, no PIT under either method (ND68 Art. 4(1)). */
+export const HOUSEHOLD_PIT_THRESHOLD = 1_000_000_000;
+
+/** Decree 398/2026 Art. 2: 30 % off PIT, years 2026–2027, revenue up to 10 billion. */
+export const HOUSEHOLD_PIT_REDUCTION = {
+  percent: '30',
+  fromYear: 2026,
+  throughYear: 2027,
+  revenueLimit: 10_000_000_000,
+  basis: 'Resolution 43/2026/QH16 Art. 1(1); Decree 398/2026/NĐ-CP Art. 2',
+};
+
+/** The income method is locked for this many years in a row (ND68 Art. 4(5)(d)). */
+export const HOUSEHOLD_INCOME_METHOD_YEARS = 2;
+
+export const HOUSEHOLD_INCOME_SOURCES = {
+  bands: {
+    text: 'Law 109/2025/QH15 on PIT, Art. 7(2)',
+    url: `${EXPERTIS}/luat-thue-thu-nhap-ca-nhan-2025-so-109-2025/`,
+  },
+  decree: {
+    text: 'Decree 68/2026/NĐ-CP, Art. 4(1), 4(5), 8(3)(c) and 10(2)(b), as consolidated in 25/2026/VBHN-BTC',
+    url: `${EXPERTIS}/van-ban-hop-nhat-25-2026-vbhn-nd-btc-ve-chinh-sach-va-quan-ly-thue-hkd-cnkd/`,
+  },
+  form: {
+    text: 'Form 02/CNKD-TNCN-QTT (Circular 89/2026/TT-BTC), in the 24/2026/VBHN-BTC form set',
+    url: 'https://expertis.vn/wp-content/uploads/2026/10/DANH-MUC-MAU-BIEU_VBHN_24_2026_VBHN-TT-BTC.pdf',
+  },
+  reduction: {
+    text: 'Decree 398/2026/NĐ-CP, Art. 2 (forms 01 and 03), in force 29/10/2026',
+    url: `${EXPERTIS}/nghi-dinh-398-2026-nd-cp-giam-thue-tncn-tndn/`,
+  },
+  resolution: {
+    text: 'Resolution 43/2026/QH16, Art. 1(1), in force 24/08/2026',
+    url: `${EXPERTIS}/nghi-quyet-43-2026-qh16-giam-thue-tncn-thue-tndn/`,
+  },
+  readOn: '2026-12-14',
+  kind: 'secondary' as const,
+};
+
+/** The band for a year's revenue (text đồng or a number). */
+export function householdIncomeBand(yearRevenue: number): HouseholdIncomeBand {
+  let band = HOUSEHOLD_INCOME_BANDS[0];
+  for (const b of HOUSEHOLD_INCOME_BANDS) if (yearRevenue > b.above) band = b;
+  return band;
+}
+
+export const HOUSEHOLD_INCOME_READING: HouseholdWords = {
+  en: 'Preview of PIT on taxable income, read by Pacioli from Law 109/2025 Art. 7(2), Decree 68/2026 Art. 4 and 10 and form 02/CNKD-TNCN-QTT (Circular 89/2026): revenue less the costs on S2c-HKD, at 15%, 17% or 20% by the year’s revenue, with no 1 billion allowance (the allowance is for PIT on revenue). The quarterly provisional payment is your groups’ revenue rates × the quarter’s revenue. Both are Pacioli’s reading until an accountant answers (VN-Q2). Read from a reproduction of the texts. Pacioli files nothing, and doesn’t prepare personal returns.',
+  vi: 'Bản xem trước thuế TNCN theo thu nhập tính thuế, Pacioli đọc từ Luật 109/2025 Điều 7 khoản 2, Nghị định 68/2026 Điều 4 và Điều 10 và mẫu 02/CNKD-TNCN-QTT (Thông tư 89/2026): doanh thu trừ chi phí trên sổ S2c-HKD, thuế suất 15%, 17% hoặc 20% theo doanh thu năm, không trừ mức 01 tỷ (mức trừ này dành cho thuế TNCN trên doanh thu). Số tạm nộp hằng quý bằng tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu của quý. Cả hai là cách Pacioli hiểu cho đến khi kế toán trả lời (VN-Q2). Đọc từ bản đăng lại. Pacioli không nộp tờ khai và không lập tờ khai thuế cá nhân.',
+  pl: 'Podgląd PIT od dochodu, odczytany przez Pacioli z ustawy 109/2025 art. 7 ust. 2, dekretu 68/2026 art. 4 i 10 oraz formularza 02/CNKD-TNCN-QTT (okólnik 89/2026): przychód minus koszty z S2c-HKD, stawka 15%, 17% lub 20% wg przychodu rocznego, bez odliczenia 1 mld (to odliczenie dotyczy PIT od przychodu). Kwartalna zaliczka to stawki od przychodu twoich grup × przychód kwartału. Oba to odczyt Pacioli do odpowiedzi księgowego (VN-Q2). Odczytane z przedruku. Pacioli niczego nie składa i nie przygotowuje zeznań osobistych.',
+};
+
+export const HOUSEHOLD_INCOME_WORDS: Record<
+  | 'provisionalOnIncome'
+  | 'underOnIncome'
+  | 'band'
+  | 'loss'
+  | 'outsideCosts'
+  | 'reduction398'
+  | 'reductionLost'
+  | 'reductionNone10bn'
+  | 'provisionalWorkedOut'
+  | 'settlementDue'
+  | 'notIncomeYear'
+  | 'mixedYear'
+  | 'mustSwitch'
+  | 'mustSwitchFact'
+  | 'incomeMethodLocked'
+  | 'revenueMethodEnded'
+  | 'line4Note',
+  HouseholdWords
+> = {
+  provisionalOnIncome: {
+    en: 'Provisional PIT for {period}: your groups’ rates on revenue × this period’s revenue (Decree 68/2026 Art. 10(2)(b)). The year’s PIT is settled on 02/CNKD-TNCN-QTT by {date}; a shortfall then carries no late-payment interest.',
+    vi: 'Thuế TNCN tạm nộp {period}: tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu kỳ này (Nghị định 68/2026 Điều 10 khoản 2 điểm b). Thuế TNCN cả năm quyết toán theo mẫu 02/CNKD-TNCN-QTT chậm nhất ngày {date}; số còn thiếu khi đó không bị tính tiền chậm nộp.',
+    pl: 'Zaliczka PIT za {period}: stawki twoich grup od przychodu × przychód tego okresu (dekret 68/2026 art. 10 ust. 2 lit. b). Roczny PIT rozlicza się na 02/CNKD-TNCN-QTT do {date}; ewentualna dopłata nie nalicza wtedy odsetek.',
+  },
+  underOnIncome: {
+    en: 'The year’s revenue so far is 1 billion đồng or less: no PIT (Decree 68/2026 Art. 4(1)). If it passes 1 billion, the year’s whole income is taxed, with no 1 billion allowance.',
+    vi: 'Doanh thu từ đầu năm chưa vượt 01 tỷ đồng: không phải nộp thuế TNCN (Nghị định 68/2026 Điều 4 khoản 1). Nếu vượt 01 tỷ, toàn bộ thu nhập của năm phải tính thuế, không trừ mức 01 tỷ.',
+    pl: 'Przychód od początku roku nie przekracza 1 mld đồng: bez PIT (dekret 68/2026 art. 4 ust. 1). Po przekroczeniu 1 mld opodatkowany jest cały dochód roku, bez odliczenia 1 mld.',
+  },
+  band: {
+    en: 'Rate {rate}%: the year’s revenue is {revenue} (up to 3 billion 15%, to 50 billion 17%, above 20%; Law 109/2025 Art. 7(2)).',
+    vi: 'Thuế suất {rate}%: doanh thu năm {revenue} (đến 03 tỷ 15%, trên 03 tỷ đến 50 tỷ 17%, trên 50 tỷ 20%; Luật 109/2025 Điều 7 khoản 2).',
+    pl: 'Stawka {rate}%: przychód roczny {revenue} (do 3 mld 15%, do 50 mld 17%, powyżej 20%; ustawa 109/2025 art. 7 ust. 2).',
+  },
+  loss: {
+    en: 'Costs are more than revenue: no PIT on this income.',
+    vi: 'Chi phí lớn hơn doanh thu: không có thu nhập tính thuế.',
+    pl: 'Koszty przewyższają przychód: brak PIT od tego dochodu.',
+  },
+  outsideCosts: {
+    en: '{amount} of costs fit none of the form’s kinds a–e and isn’t deducted here. Ask your accountant whether it is deductible.',
+    vi: '{amount} chi phí không thuộc các loại a–e của mẫu nên chưa được trừ ở đây. Hãy hỏi kế toán khoản này có được trừ không.',
+    pl: '{amount} kosztów nie pasuje do rodzajów a–e formularza i nie jest tu odliczone. Zapytaj księgowego, czy można je odliczyć.',
+  },
+  // Product/UX hh4 S4-1: the figures are in the rows; the note names the rest.
+  reduction398: {
+    en: '30% off PIT under Decree 398/2026 (tax years 2026–2027, revenue up to 10 billion đồng), declared on its form 01 with the return.',
+    vi: 'Giảm 30% thuế TNCN theo Nghị định 398/2026 (năm 2026–2027, doanh thu không quá 10 tỷ đồng), kê khai theo Mẫu số 01 kèm tờ khai.',
+    pl: '30% mniej PIT wg dekretu 398/2026 (lata 2026–2027, przychód do 10 mld đồng), deklarowane na jego formularzu 01 z deklaracją.',
+  },
+  reductionLost: {
+    en: 'The year’s revenue passed 10 billion đồng on {date}: no 30% reduction for this year, and the {amount} taken earlier is paid back on Decree 398/2026’s form 03 with this period’s return (no late-payment interest up to its due date).',
+    vi: 'Doanh thu năm vượt 10 tỷ đồng ngày {date}: năm nay không được giảm 30%, số {amount} đã giảm trước đó phải nộp lại theo Mẫu số 03 Nghị định 398/2026 cùng tờ khai kỳ này (không tính tiền chậm nộp đến hạn nộp tờ khai).',
+    pl: 'Przychód roczny przekroczył 10 mld đồng dnia {date}: w tym roku bez obniżki 30%, a wcześniej odliczone {amount} zwraca się na formularzu 03 dekretu 398/2026 z deklaracją za ten okres (bez odsetek do terminu jej złożenia).',
+  },
+  // Product/UX hh4 S2-2: the periods after the one that passed 10 billion.
+  reductionNone10bn: {
+    en: 'No 30% reduction this year: the year’s revenue passed 10 billion đồng on {date} (Decree 398/2026).',
+    vi: 'Năm nay không được giảm 30%: doanh thu năm đã vượt 10 tỷ đồng ngày {date} (Nghị định 398/2026).',
+    pl: 'W tym roku bez obniżki 30%: przychód roczny przekroczył 10 mld đồng dnia {date} (dekret 398/2026).',
+  },
+  provisionalWorkedOut: {
+    en: '[15] is the provisional PIT Pacioli worked out for the year’s periods, after the 30% reduction: not what you paid. Put in what you actually paid.',
+    vi: '[15] là số thuế TNCN tạm nộp Pacioli tính cho các kỳ trong năm, sau khi giảm 30%: không phải số bạn đã nộp. Hãy ghi số thực nộp.',
+    pl: '[15] to zaliczki PIT policzone przez Pacioli za okresy roku, po obniżce 30%: nie to, co zapłaciłeś. Wpisz kwotę faktycznie zapłaconą.',
+  },
+  settlementDue: {
+    en: 'The settlement is due by {date} (Decree 68/2026 Art. 8(3)(c)). Pacioli doesn’t file it.',
+    vi: 'Hạn quyết toán: {date} (Nghị định 68/2026 Điều 8 khoản 3 điểm c). Pacioli không nộp tờ khai.',
+    pl: 'Termin rozliczenia: {date} (dekret 68/2026 art. 8 ust. 3 lit. c). Pacioli go nie składa.',
+  },
+  notIncomeYear: {
+    en: 'Your status on 31/12/{year} isn’t PIT on taxable income, so there’s no settlement on 02/CNKD-TNCN-QTT for {year}.',
+    vi: 'Ngày 31/12/{year} hộ không nộp thuế TNCN theo thu nhập tính thuế nên không quyết toán theo mẫu 02/CNKD-TNCN-QTT năm {year}.',
+    pl: 'Na 31.12.{year} nie płacisz PIT od dochodu, więc za {year} nie ma rozliczenia na 02/CNKD-TNCN-QTT.',
+  },
+  mixedYear: {
+    en: 'Another tax status was in force on some days of {year}; the settlement takes the whole year’s revenue and costs, since the method goes by the year (Decree 68/2026 Art. 4(5)). Check with your accountant.',
+    vi: 'Trong năm {year} có ngày hộ áp dụng trạng thái thuế khác; quyết toán lấy doanh thu, chi phí cả năm vì phương pháp tính thuế áp dụng theo năm (Nghị định 68/2026 Điều 4 khoản 5). Hãy hỏi kế toán.',
+    pl: 'W {year} przez część dni obowiązywał inny status; rozliczenie bierze przychód i koszty całego roku, bo metoda dotyczy roku (dekret 68/2026 art. 4 ust. 5). Sprawdź z księgowym.',
+  },
+  mustSwitch: {
+    en: 'Last year’s revenue was over 3 billion đồng, so this year PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)). Change the status in Settings.',
+    vi: 'Doanh thu năm trước vượt 03 tỷ đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d). Hãy đổi trạng thái ở Cài đặt.',
+    pl: 'Przychód za poprzedni rok przekroczył 3 mld đồng, więc w tym roku PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d). Zmień status w Ustawieniach.',
+  },
+  // Product/UX hh4 Q4: a viewer or named approver can't open Settings.
+  mustSwitchFact: {
+    en: 'Last year’s revenue was over 3 billion đồng, so this year PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)).',
+    vi: 'Doanh thu năm trước vượt 03 tỷ đồng nên năm nay phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d).',
+    pl: 'Przychód za poprzedni rok przekroczył 3 mld đồng, więc w tym roku PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d).',
+  },
+  incomeMethodLocked: {
+    en: 'PIT on taxable income started in {year} and stays for 2 years in a row (Decree 68/2026 Art. 4(5)(d)): it can change to PIT on revenue from 01/01/{free} at the earliest. Nothing was changed.',
+    vi: 'Hộ nộp thuế TNCN theo thu nhập tính thuế từ năm {year} và phải ổn định 02 năm liên tục (Nghị định 68/2026 Điều 4 khoản 5 điểm d): sớm nhất từ ngày 01/01/{free} mới được đổi sang nộp theo doanh thu. Chưa thay đổi gì.',
+    pl: 'PIT od dochodu obowiązuje od {year} przez 2 kolejne lata (dekret 68/2026 art. 4 ust. 5 lit. d): zmiana na PIT od przychodu najwcześniej od 01.01.{free}. Nic nie zmieniono.',
+  },
+  revenueMethodEnded: {
+    en: '{prev}’s revenue was over 3 billion đồng ({revenue}), so from {year} PIT must be on taxable income (Decree 68/2026 Art. 4(5)(d)); PIT on revenue can’t be set. Nothing was changed.',
+    vi: 'Doanh thu năm {prev} vượt 03 tỷ đồng ({revenue}) nên từ năm {year} phải nộp thuế TNCN theo thu nhập tính thuế (Nghị định 68/2026 Điều 4 khoản 5 điểm d); không thể chọn nộp theo doanh thu. Chưa thay đổi gì.',
+    pl: 'Przychód za {prev} przekroczył 3 mld đồng ({revenue}), więc od {year} PIT od dochodu (dekret 68/2026 art. 4 ust. 5 lit. d); nie można ustawić PIT od przychodu. Nic nie zmieniono.',
+  },
+  line4Note: {
+    en: 'Rate by the year’s revenue (Law 109/2025 Art. 7(2)), no 1 billion allowance: Pacioli’s reading, not yet checked by an accountant.',
+    vi: 'Thuế suất theo doanh thu năm (Luật 109/2025 Điều 7 khoản 2), không trừ mức 01 tỷ: cách Pacioli hiểu, chưa được kế toán xác nhận.',
+    pl: 'Stawka wg przychodu rocznego (ustawa 109/2025 art. 7 ust. 2), bez odliczenia 1 mld: odczyt Pacioli, niesprawdzony przez księgowego.',
+  },
+};
