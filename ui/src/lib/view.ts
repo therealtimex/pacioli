@@ -1332,6 +1332,13 @@ export function documentView(
           : identity?.legalRegistrationNumber ||
               '__INVOICENOW_IDENTITY_MISSING__'
       );
+      // task gstn (#120): the customer's GST number, as signed on a sale
+      // (no row when none was signed).
+      if (schemaName === 'SalesInvoice')
+        field(
+          'field.partyGstRegistrationNumber',
+          invoiceNow.partyGstRegistrationNumber
+        );
       if (schemaName === 'PurchaseInvoice') {
         field(
           'field.receivedByPeppol',

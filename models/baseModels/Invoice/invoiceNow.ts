@@ -52,6 +52,23 @@ export function parseLegalIdentity(value: unknown): LegalIdentity | null {
     return null;
   }
 }
+/**
+ * task gstn (#120, L16): the customer's GST registration number as signed
+ * on a Singapore sale (`gstRegistrationNumber` in the snapshot), or null
+ * when the snapshot has none: a party without one, a purchase, or a
+ * document posted before gstn. Never today's party.
+ */
+export function parseSnapshotGstNumber(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const row = JSON.parse(value) as Record<string, unknown> | null;
+    return row && typeof row === 'object'
+      ? text(row.gstRegistrationNumber)
+      : null;
+  } catch {
+    return null;
+  }
+}
 export function classifyLegacyTaxId(
   value: unknown
 ): 'empty' | 'gst-only' | 'uen-candidate' | 'review' {
@@ -76,7 +93,53 @@ export async function legalSnapshotFormula(
     string,
     unknown
   >;
-  return JSON.stringify(legalIdentity(row));
+  // task gstn: a sale (invoice or credit note) also keeps the customer's
+  // GST registration number (Party.taxId), only when the party has one, so
+  // a snapshot without it keeps its bytes.
+  const gst = doc.schemaName === 'SalesInvoice' ? text(row?.taxId) : null;
+  return JSON.stringify({
+    ...legalIdentity(row),
+    ...(gst ? { gstRegistrationNumber: gst } : {}),
+  });
+}
+
+export const SRCA_S_CODE = 'SRCA-S';
+
+/** task gstn (L-gstn-1 = A): an SRCA-S sale for a customer with no GST number. */
+export class SrcaSNoCustomerGstError extends ValidationError {
+  readonly code = 'SG_SRCA_S_NO_CUSTOMER_GST';
+  readonly field = 'party';
+  constructor(readonly documentName: string, readonly party: string) {
+    super(
+      `${documentName} has a line on SRCA-S (customer accounting), and ${party} has no GST registration number. ` +
+        `A customer-accounting tax invoice must show the customer's GST registration number [S15 §11.21]. ` +
+        `Record it on the party (set_party_gst_registration_number) and post again, or use another GST code if this sale isn't under customer accounting. Nothing was posted.`
+    );
+    this.name = 'SrcaSNoCustomerGstError';
+  }
+}
+
+/**
+ * task gstn (L-gstn-1 = A, lead 12-13): a Singapore sales invoice (never a
+ * credit note) with a line on SRCA-S posts only when its party has a GST
+ * registration number, read from the party as the snapshot reads it. The
+ * number's shape isn't checked (SG5's warning only). Read-only.
+ */
+export async function srcaSNoCustomerGst(
+  doc: Doc
+): Promise<SrcaSNoCustomerGstError | null> {
+  if (doc.schemaName !== 'SalesInvoice' || !isSingaporeCompany(doc.fyo))
+    return null;
+  if (doc.isReturn || doc.returnAgainst) return null;
+  const items = (doc.items ?? []) as { tax?: unknown }[];
+  if (!items.some((item) => item.tax === SRCA_S_CODE)) return null;
+  const party = text(doc.party);
+  if (!party) return null;
+  const row = (await doc.fyo.db.exists('Party', party))
+    ? ((await doc.fyo.db.get('Party', party)) as Record<string, unknown>)
+    : null;
+  if (text(row?.taxId)) return null;
+  return new SrcaSNoCustomerGstError(String(doc.name ?? 'This sale'), party);
 }
 async function gstRegistered(fyo: Fyo): Promise<boolean> {
   const values = await fyo.db.getSingleValues({
@@ -168,6 +231,16 @@ export function invoiceNowContent(doc: Doc): Record<string, unknown> {
       partyLegalIdentity: parseLegalIdentity(
         doc.partyLegalRegistrationSnapshot
       ),
+      // task gstn (#120, L16): IBT-048, signed only when the snapshot has
+      // it (absent otherwise, so older approvals keep their bytes).
+      ...(doc.schemaName === 'SalesInvoice' &&
+      parseSnapshotGstNumber(doc.partyLegalRegistrationSnapshot)
+        ? {
+            partyGstRegistrationNumber: parseSnapshotGstNumber(
+              doc.partyLegalRegistrationSnapshot
+            ),
+          }
+        : {}),
       ...(doc.schemaName === 'PurchaseInvoice'
         ? {
             receivedByPeppol: !!doc.receivedByPeppol,
