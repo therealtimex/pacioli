@@ -896,8 +896,13 @@ export class Doc extends Observable<DocValue | Doc[]> {
     await this._validateDbNotModified();
     const { modified, modifiedBy } = this;
     this._updateModifiedMetaValues();
-    await this._preSync();
     try {
+      // Pacioli (task bg1, rd2 follow-up 2): a refusal in _preSync (any
+      // validation, the document's own validate included) is undone as the
+      // posting gate's is. Upstream left the modified time moved, so the
+      // same instance's next save said "modified after loading, please
+      // reload" though nothing had been written.
+      await this._preSync();
       await this._checkPostingGate(await this._getStoredPostingFlags());
     } catch (error) {
       // Refused: leave the instance as it was, so it can still be saved.
