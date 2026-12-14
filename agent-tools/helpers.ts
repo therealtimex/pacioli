@@ -165,14 +165,23 @@ export function linePricing(doc: Doc, row: Doc) {
   const detail = ((doc.pricingRuleDetail as Doc[]) ?? []).find(
     (d) => d.referenceItem === row.item
   );
-  const percent = Number(row.itemDiscountPercent ?? 0);
-  const amount = row.itemDiscountAmount as Money | undefined;
+  // Task rd2 (#133): the line's discount as the core takes it: the amount
+  // when the line takes one (off each unit, multiplied by the quantity,
+  // which `perUnit` says), else the percentage.
+  const amount = row.setItemDiscountAmount
+    ? (row.itemDiscountAmount as Money | undefined)
+    : undefined;
+  const percent = row.setItemDiscountAmount
+    ? 0
+    : Number(row.itemDiscountPercent ?? 0);
   const discounted = percent !== 0 || (amount && !amount.isZero());
   return {
     ...(detail ? { pricingRule: detail.referenceName as string } : {}),
     ...(discounted
       ? {
-          discount: percent ? { percent } : { amount: moneyToString(amount) },
+          discount: percent
+            ? { percent }
+            : { amount: moneyToString(amount), perUnit: true },
           discountedAmount: moneyToString(row.itemDiscountedTotal),
         }
       : {}),

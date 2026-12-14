@@ -199,6 +199,8 @@ interface A4Labels {
   /** A line entered in another unit: its stock figures under it. */
   entered: string;
   discount: string;
+  /** Task rd2 (#133): a line's discount given as an amount, which is per unit. */
+  discountPerUnit: string;
   netTotal: string;
   grandTotal: string;
   outstanding: string;
@@ -315,6 +317,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     tax: 'Tax',
     entered: '= {quantity} {unit} at {rate} (1 {entered} = {factor} {unit})',
     discount: 'Discount {amount}',
+    discountPerUnit: 'Discount {amount} per unit',
     netTotal: 'Net total',
     grandTotal: 'Grand total ({currency})',
     outstanding: 'Outstanding',
@@ -405,6 +408,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     tax: 'Thuế',
     entered: '= {quantity} {unit} giá {rate} (1 {entered} = {factor} {unit})',
     discount: 'Chiết khấu {amount}',
+    discountPerUnit: 'Chiết khấu {amount} mỗi đơn vị',
     netTotal: 'Cộng tiền hàng',
     grandTotal: 'Tổng cộng ({currency})',
     outstanding: 'Còn lại',
@@ -495,6 +499,7 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
     tax: 'Podatek',
     entered: '= {quantity} {unit} po {rate} (1 {entered} = {factor} {unit})',
     discount: 'Rabat {amount}',
+    discountPerUnit: 'Rabat {amount} za jednostkę',
     netTotal: 'Razem netto',
     grandTotal: 'Razem brutto ({currency})',
     outstanding: 'Pozostało do zapłaty',
@@ -1307,7 +1312,10 @@ function draw(
       }
       const discount = sl ? sl.discount : line.discount;
       if (discount && !simplified) {
-        l.text(fillIn(t.discount, { amount: money(discount) }), cols.item, {
+        // Task rd2 (#133): outside the SG lines, a line's discount is the
+        // amount off each unit (InvoiceItem.itemDiscountAmount), so it says so.
+        const words = sl ? t.discount : t.discountPerUnit;
+        l.text(fillIn(words, { amount: money(discount) }), cols.item, {
           color: GREY,
           size: 8,
         });
