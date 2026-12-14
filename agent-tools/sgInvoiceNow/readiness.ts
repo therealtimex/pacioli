@@ -1027,18 +1027,15 @@ export function checkInvoiceNowDocument(doc: InvoiceNowDocument): {
 
 /**
  * What InvoiceNow needs that Pacioli can't hold yet, so no owner can fix
- * it: each with the slice that needs it. In1c: the party's UEN, the
- * company's Peppol ID, the document UUID and unit codes are stored now
- * (in2a) and checked above; a supplier's Peppol ID is left.
+ * it. The party's UEN, the company's Peppol ID, the document UUID and unit
+ * codes are stored now and checked above; a supplier's Peppol ID is left.
  */
 export const INVOICENOW_NOT_YET: readonly {
   code: string;
   text: string;
-  slice: string;
 }[] = [
   {
     code: 'SUPPLIER_PEPPOL_ID',
     text: 'A supplier’s Peppol ID, which IRAS’s data for a purchase received through Peppol (its Type 1B) carries as the seller’s electronic address (IBT-034) [TX2 1.4.3 2.10; IRAS’s example D_invoice_purchase.xml]. Pacioli records that a purchase came through Peppol, but not the supplier’s Peppol ID, so it can’t check it. A purchase received outside the network carries the supplier’s UEN there instead, which Pacioli checks.',
-    slice: '3d',
   },
 ];

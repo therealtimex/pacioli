@@ -1575,9 +1575,14 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
   );
   t.deepEqual(r.notYetInPacioli, INVOICENOW_NOT_YET, 'the "not yet" block');
   t.deepEqual(
-    r.notYetInPacioli.map((x: Any) => [x.code, x.slice]),
-    [['SUPPLIER_PEPPOL_ID', '3d']],
-    'in1c: the four in2a stores are checked now; only a supplier’s Peppol ID is left'
+    r.notYetInPacioli.map((x: Any) => Object.keys(x).sort()),
+    [['code', 'text']],
+    'each entry is {code, text}: no internal work name in the answer'
+  );
+  t.deepEqual(
+    r.notYetInPacioli.map((x: Any) => x.code),
+    ['SUPPLIER_PEPPOL_ID'],
+    'only a supplier’s Peppol ID is left'
   );
   t.deepEqual(
     [r.invoiceNow, r.note],
