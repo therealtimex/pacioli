@@ -12,7 +12,9 @@
  *
  * The note is the core's own return document (`invoice.getReturnDoc()`),
  * cut down to the lines and quantities asked for. Each line keeps the invoice
- * line's rate, tax, account and item discount %; the tool never sets a rate.
+ * line's rate, tax, account and item discount: a percentage, or (task rd2,
+ * #133) an amount off each unit, which the core takes per unit returned
+ * (rd1). The tool never sets a rate.
  * Returns are counted per invoice line by the core
  * (Invoice.getReturnableByLine, #42 lead r122: posted credit notes, and open
  * drafts, are taken off the lines with the same item, rate, cost centre and
@@ -29,8 +31,12 @@
  *   with its own message; submit_document passes it on.
  *
  * Refused, with the reason:
- * - invoice discounts given as an amount (not a percentage), on the invoice
- *   or a line: a partial return has no defined share of a fixed amount;
+ * - a line with a discount amount below zero (a surcharge, posted before
+ *   task rd2): the note would credit more than was charged;
+ * - an invoice-level discount given as an amount (not a percentage): a
+ *   partial return has no defined share of a fixed amount. (A line's amount
+ *   is per unit, so a partial return takes its share: allowed since task
+ *   rd2, the lead's decision 12-14.)
  * - discount after tax (core-dev: lead to decide whether it is allowed);
  * - loyalty points, pricing rules. (Stock-tracked items were refused until
  *   #61 part 2: the note moves no stock; draft_stock_return_for_note drafts
@@ -119,7 +125,7 @@ const creditNoteInput = s.object({
         min: 1,
         max: 200,
         description:
-          'Return by line: the items and quantities returned. Omit to return everything still returnable on every line. Each line takes its rate, tax, account and item discount % from the invoice line.',
+          'Return by line: the items and quantities returned. Omit to return everything still returnable on every line. Each line takes its rate, tax, account and discount (a percentage, or an amount off each unit) from the invoice line.',
       }
     )
   ),
@@ -128,6 +134,10 @@ const creditNoteInput = s.object({
 type CreditNoteInput = InferShape<typeof creditNoteInput.shape>;
 
 const nonZero = (v: unknown) => !!v && !(v as Money).isZero();
+
+/** Task rd2 (#133): a line's discount per unit when it is given as an amount, or null. */
+const perUnitDiscount = (row: Doc): Money | null =>
+  row.setItemDiscountAmount && nonZero(row.itemDiscountAmount) ? (row.itemDiscountAmount as Money) : null;
 
 /** Why `invoice` cannot be returned by agent tools, or null. */
 function refusalFor(invoice: Doc): string | null {
@@ -139,9 +149,14 @@ function refusalFor(invoice: Doc): string | null {
   if (invoice.setDiscountAmount && nonZero(invoice.discountAmount)) {
     return `${name} has an invoice discount given as an amount; a credit note has no defined share of a fixed amount, so only percentage discounts can be returned`;
   }
-  const fixed = ((invoice.items as Doc[]) ?? []).find((r) => r.setItemDiscountAmount && nonZero(r.itemDiscountAmount));
-  if (fixed) {
-    return `${name} has a line discount given as an amount (item "${String(fixed.item)}"); only percentage discounts can be returned`;
+  // Task rd2 (#133, the lead's call (a)): a line posted with a negative
+  // discount amount (a surcharge, possible before rd2); the core refuses the
+  // note too, which would credit more than was charged.
+  const rows = (invoice.items as Doc[]) ?? [];
+  const surcharge = rows.findIndex((r) => r.setItemDiscountAmount && (r.itemDiscountAmount as Money | undefined)?.isNegative());
+  if (surcharge !== -1) {
+    const row = rows[surcharge];
+    return `line ${surcharge + 1} of ${name} (item "${String(row.item)}") has a discount amount below zero (${moneyToString(row.itemDiscountAmount)}), a surcharge; a credit note can't return it, since it would credit more than was charged. Cancel ${name} if nothing has been filed on it; otherwise make an adjusting entry with the accountant. get_line_discount_audit lists such invoices`;
   }
   if (invoice.redeemLoyaltyPoints) return `${name} redeems loyalty points, which the core refuses to return`;
   if (((invoice.pricingRuleDetail as Doc[]) ?? []).length) return `${name} had a pricing rule applied`;
@@ -189,6 +204,8 @@ interface PlannedLine {
   account: string;
   description: string | null;
   itemDiscountPercent: number;
+  /** Task rd2 (#133): the invoice line's discount per unit, when it is given as an amount. */
+  itemDiscountAmount: Money | null;
   /** #42: the invoice line's cost centre and project, which the note keeps. */
   costCenter: string | null;
   project: string | null;
@@ -233,7 +250,12 @@ function checkMatches(
     if (dim(row.costCenter) !== line.costCenter) problems.push(`items[${i}].costCenter is ${String(dim(row.costCenter))}`);
     if (dim(row.project) !== line.project) problems.push(`items[${i}].project is ${String(dim(row.project))}`);
     if (dim(row.donorRestriction) !== line.donorRestriction) problems.push(`items[${i}].donorRestriction is ${String(dim(row.donorRestriction))}`);
-    if (!exact && row.setItemDiscountAmount) problems.push(`items[${i}] has a discount amount`);
+    // Task rd2 (#133): a per-unit discount amount is the invoice line's own.
+    const perUnit = perUnitDiscount(row);
+    const same = perUnit && line.itemDiscountAmount ? perUnit.eq(line.itemDiscountAmount) : perUnit === line.itemDiscountAmount;
+    if (!exact && !same) {
+      problems.push(`items[${i}].itemDiscountAmount is ${perUnit ? moneyToString(perUnit) : 'not set'}`);
+    }
   });
   if (doc.returnAgainst !== invoice.name) problems.push(`returnAgainst is ${String(doc.returnAgainst)}`);
   if (dateToISO(doc.date) !== date) problems.push(`date is ${String(dateToISO(doc.date))}`);
@@ -411,6 +433,7 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
       account: row.account as string,
       description: (row.description as string) ?? null,
       itemDiscountPercent: Number(row.itemDiscountPercent ?? 0),
+      itemDiscountAmount: perUnitDiscount(row),
       costCenter: dim(row.costCenter),
       project: dim(row.project),
       donorRestriction: w.restriction === undefined ? dim(row.donorRestriction) : w.restriction,
@@ -523,7 +546,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, item discount %), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. To post it: request_approval, wait for the approver, then submit_document. Discounts given as amounts and discount after tax are refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Give `returnReason`, why the note is given (required; it prints on the note and is approved with it; `reason` stays the audit reason of the write). Each line repeats the invoice line (rate, tax, account, and its discount: a percentage, or an amount off each unit, taken for each unit returned), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. To post it: request_approval, wait for the approver, then submit_document. An invoice-level discount given as an amount, and discount after tax, are refused.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;

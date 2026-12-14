@@ -344,13 +344,13 @@ for (const kind of [SI, PI] as const) {
       () => line.set('itemDiscountAmount', fyo.pesa(2000.01)),
       '2,000.01 on 2,000'
     );
-    // Unchanged on an invoice line (this task changes returns only): a
-    // negative amount is not refused there, as before.
-    await line.set('itemDiscountAmount', fyo.pesa(-100));
-    t.equal(
-      line.itemDiscountAmount!.float,
-      -100,
-      'invoice line: −100 as before'
+    // Task rd2 (lead): an invoice line refuses a negative amount too
+    // (testInvoiceNegativeDiscount133.spec.ts covers saving and posting).
+    await refuses(
+      t,
+      () => line.set('itemDiscountAmount', fyo.pesa(-100)),
+      'invoice line: −100',
+      /^Discount Amount \(\$ -100\.00\) cannot be less than zero\.$/
     );
   });
 }
