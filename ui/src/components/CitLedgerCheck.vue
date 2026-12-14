@@ -61,7 +61,9 @@ const lists = computed(() =>
             :class="{ 'font-semibold': key === 'closing' }"
             :data-row="key"
           >
-            <th scope="row">{{ sign }} {{ t(`citVnd.ledger.${key}`) }}</th>
+            <th scope="row" class="th-row">
+              {{ sign }} {{ t(`citVnd.ledger.${key}`) }}
+            </th>
             <td class="text-right whitespace-nowrap">
               {{ amt(value, currency) }} {{ currency }}
             </td>
@@ -94,3 +96,9 @@ const lists = computed(() =>
     </div>
   </section>
 </template>
+
+<style scoped>
+.tbl th.th-row {
+  font-weight: inherit;
+}
+</style>

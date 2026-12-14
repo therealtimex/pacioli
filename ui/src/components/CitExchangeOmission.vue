@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { amt, day } from '../lib/format';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import type { CitVndSource } from '../lib/citVnd';
 import { toUnits, unitsToString } from '../lib/money';
 import Alert from './ui/Alert.vue';
@@ -12,6 +12,10 @@ const all = ref(false);
 const shown = computed(() =>
   all.value ? props.rows : props.rows.slice(0, 10)
 );
+const unsigned = (amount: string) => {
+  const value = toUnits(amount) ?? 0n;
+  return amt(unitsToString(value < 0n ? -value : value), props.currency);
+};
 const total = (kind: string) =>
   amt(
     unitsToString(
@@ -36,7 +40,7 @@ async function showAll() {
     <p>{{ t('citVnd.exchangeHelp') }}</p>
     <p>
       {{
-        t('citVnd.exchangeTotals', {
+        tn('citVnd.exchangeTotals', rows.length, {
           count: rows.length,
           gains: total('gain'),
           losses: total('loss'),
@@ -61,7 +65,15 @@ async function showAll() {
             }"
             >{{ d.name }}</router-link
           >
-          · {{ day(d.date) }} · {{ amt(d.amount, currency) }} {{ currency }}
+          · {{ day(d.date) }} ·
+          {{
+            t(
+              d.kind === 'gain'
+                ? 'citVnd.exchange.gain'
+                : 'citVnd.exchange.loss'
+            )
+          }}
+          {{ unsigned(d.amount) }} {{ currency }}
         </li>
       </ul>
       <Button

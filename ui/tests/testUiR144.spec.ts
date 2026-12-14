@@ -1522,6 +1522,30 @@ for (const lang of LANGS) {
         const help = flat(allNodes(page.root).find((n) => n.props.id === id));
         t.ok(help.includes('EUR'), `${pageName}: actual books currency`);
         t.notOk(help.includes('USD'), `${pageName}: no fixed USD`);
+        if (annual) {
+          const warning = page.one('cit-exchange-omission');
+          const item = allNodes(warning!).find(
+            (n) => n.props.id === 'cit-exchange-item-0'
+          );
+          t.ok(
+            flat(item).includes(words(lang)['citVnd.exchange.gain']),
+            'gain side is named'
+          );
+          t.notOk(
+            /[-−]50/.test(flat(item)),
+            'gain amount has no loss-like minus'
+          );
+          t.ok(
+            flat(warning).includes(
+              lang === 'en'
+                ? '1 line:'
+                : lang === 'pl'
+                ? '1 wiersz:'
+                : '1 dòng:'
+            ),
+            'singular omission count'
+          );
+        }
       } finally {
         page.unmount();
       }
