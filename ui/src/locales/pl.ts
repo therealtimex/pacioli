@@ -1050,6 +1050,15 @@ export default language({
     'gl.next': 'Następna strona',
     'gl.shown': 'Zapisy od {first} do {last} z {count}',
     'filters.toggle': 'Filtry',
+    // Task ls1 (issue 148): the lists' search box.
+    'search.approvals.label':
+      'Numer dokumentu, kontrahent lub wniosek',
+    'search.quotes.label': 'Numer oferty lub klient',
+    'search.orders.label': 'Numer zamówienia, klient lub dostawca',
+    'search.empty': 'Nic nie pasuje do „{text}”.',
+    'search.emptyHelp':
+      'Wpisz część nazwy lub numeru. Wielkość liter i znaki diakrytyczne nie mają znaczenia.',
+    'search.clear': 'Wyczyść wyszukiwanie',
     'filters.set.one': 'Ustawiono {count} filtr',
     'filters.set.few': 'Ustawiono {count} filtry',
     'filters.set.many': 'Ustawiono {count} filtrów',

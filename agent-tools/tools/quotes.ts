@@ -37,6 +37,7 @@ import {
 import { dateToISO, moneyToString } from '../money';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { InferShape, s, writeFields } from '../spec';
+import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, WriteTool } from '../types';
 import {
   InvoiceContent,
@@ -538,6 +539,14 @@ export const getQuoteTool: ReadTool = {
 
 const listInput = s.object({
   party: s.optional(s.string({ max: 200, description: 'Only this customer.' })),
+  // Task ls1 (#148): part of the number or the customer, folded (textSearch).
+  search: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Only quotes whose number or customer contains this text. Capitals and accents (Vietnamese included) are ignored; with several words, each must match.',
+    })
+  ),
   invoiced: s.optional(
     s.boolean(
       'true: only quotes with a draft or posted invoice; false: only quotes without one.'
@@ -561,7 +570,7 @@ export const listQuotesTool: ReadTool = {
   name: 'list_quotes',
   kind: 'read',
   description:
-    "Sales quotes, newest first: name, status, customer, date, grand total, the invoices made from each, and (#75) the sales orders made from each (name, date, grand total, status; get_quote adds each one's state) with `orderedAs`, the order it became (the newest confirmed or closed one, else the newest draft; null: none, or all cancelled), `orderedAsStatus`, its status (confirmed, closed or draft; null), and `orderedMore`, how many other orders not cancelled. Filter by party, by invoiced or by ordered (true or false; a draft order counts as ordered).",
+    "Sales quotes, newest first: name, status, customer, date, grand total, the invoices made from each, and (#75) the sales orders made from each (name, date, grand total, status; get_quote adds each one's state) with `orderedAs`, the order it became (the newest confirmed or closed one, else the newest draft; null: none, or all cancelled), `orderedAsStatus`, its status (confirmed, closed or draft; null), and `orderedMore`, how many other orders not cancelled. Filter by party, by invoiced or by ordered (true or false; a draft order counts as ordered), and (#148) by search: part of the number or the customer, capitals and accents ignored.",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const { fyo } = ctx;
@@ -580,8 +589,12 @@ export const listQuotesTool: ReadTool = {
         })
     );
 
+    // Task ls1 (#148): the search drops rows before each one's reads.
+    const words = searchWords(input.search);
     const quotes = [];
     for (const r of rows) {
+      if (!matchesSearch(words, [r.name as string, r.party as string]))
+        continue;
       const invoices = await invoicesFrom(fyo, r.name as string);
       const invoiced = invoices.some((i) => i.status !== 'Cancelled');
       if (input.invoiced !== undefined && invoiced !== input.invoiced) continue;

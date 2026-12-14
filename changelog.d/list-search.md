@@ -1,0 +1,3 @@
+### Added
+
+- **Search on Approvals, Quotes and Orders** ([#148](https://github.com/therealtimex/pacioli/issues/148)). Each list has a search box: type part of a party's name or a document's number (on Approvals also the request's number). Capitals and accents don't matter, so "nguyen" finds "Nguyễn" and "dong" finds "Đông". The list updates as you type and keeps the rows on screen until the answer comes. The search stays in the address, so Back and shared links keep it, and changing a tab keeps it. The agent's `list_quotes` and `list_orders` take `search` too. Nothing about approving changes: an approver or a viewer finds only what they could already see. In English, Vietnamese and Polish.

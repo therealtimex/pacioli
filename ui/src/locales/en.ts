@@ -998,6 +998,14 @@ export default language({
     'gl.next': 'Next page',
     'gl.shown': 'Lines {first} to {last} of {count}',
     'filters.toggle': 'Filters',
+    // Task ls1 (issue 148): the lists' search box.
+    'search.approvals.label': 'Document number, party or request',
+    'search.quotes.label': 'Quote number or customer',
+    'search.orders.label': 'Order number, customer or supplier',
+    'search.empty': 'Nothing matches “{text}”.',
+    'search.emptyHelp':
+      'Try part of the name or number. Capitals and accents don’t matter.',
+    'search.clear': 'Clear search',
     'filters.set.one': '{count} filter set',
     'filters.set.other': '{count} filters set',
     'pager.label': 'Pages',

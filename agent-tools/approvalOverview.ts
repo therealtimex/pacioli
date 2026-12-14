@@ -61,8 +61,12 @@ export function documentTotal(
   return units(content.grandTotal);
 }
 
-/** The parties a document names: its party, or a journal entry's rows'. */
-function partiesOf(content: Record<string, unknown>): string[] {
+/**
+ * The parties a document names: its party, or a journal entry's rows'.
+ * Task ls1 (#148): the approvals search reads them from the signed
+ * snapshots too.
+ */
+export function partiesOf(content: Record<string, unknown>): string[] {
   const party = text(content.party);
   if (party) return [party];
   return rowsOf(content.accounts)
