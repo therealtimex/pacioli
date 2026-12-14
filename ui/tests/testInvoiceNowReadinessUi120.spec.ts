@@ -641,7 +641,7 @@ test('issue 120 InvoiceNow 4: the status line, each state’s words and link; in
       'See the lines',
     ],
     [
-      'ready, with what Pacioli doesn’t do yet (Issue 120 in1c)',
+      'ready: the agent can make sales files, Pacioli sends none (Issue 120 L28)',
       IN_READY,
       'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
       '',
