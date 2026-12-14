@@ -61,6 +61,7 @@ import {
   IN_REVERSED_PARTIAL,
   IN_REVERSED_PURCHASE,
   IN_REVERSED_TWO_NOTES,
+  IN_REVERSED_UNLISTED,
   IN_STORED,
   IN_UNCODED_ONLY,
   inDoc,
@@ -5000,6 +5001,210 @@ test('issue 120 reversed 3: the tail names the reversed invoices first, one line
   t.end();
 });
 
+test('issue 120 reversed 3b: the count line ends in “:” over its list, and in “.” when the view’s limit cut every reversed document off it', async (t) => {
+  /** The tail's count line, whether its list renders, and its rows. */
+  const seen = (p: Page) => {
+    const tail = reversedTail(p);
+    return {
+      count: tail.count,
+      list: allNodes(tail.block!).some((n) => n.tag === 'ul'),
+      rows: tail.rows.length,
+      notListed: p.byTest('invoice-now-not-listed').length,
+    };
+  };
+  /** IN_REVERSED_UNLISTED, `n` reversed documents counted, none listed. */
+  const unlisted = (n: number): GstF5InvoiceNow => ({
+    ...IN_REVERSED_UNLISTED,
+    counts: { ...IN_REVERSED_UNLISTED.counts, reversed: n },
+    documentsToList: IN_REVERSED_UNLISTED.documentsListed + n,
+  });
+  const CASES: [
+    typeof LANGS3[number],
+    string,
+    GstF5InvoiceNow,
+    ReturnType<typeof seen>
+  ][] = [
+    [
+      'en',
+      'two listed',
+      IN_REVERSED_TWO_NOTES,
+      {
+        count: '2 reversed documents get no InvoiceNow file:',
+        list: true,
+        rows: 2,
+        notListed: 0,
+      },
+    ],
+    [
+      'en',
+      'one listed',
+      IN_REVERSED_ONE,
+      {
+        count: '1 reversed document gets no InvoiceNow file:',
+        list: true,
+        rows: 1,
+        notListed: 0,
+      },
+    ],
+    [
+      'en',
+      'three, none listed',
+      IN_REVERSED_UNLISTED,
+      {
+        count: '3 reversed documents get no InvoiceNow file.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'en',
+      'one, none listed',
+      unlisted(1),
+      {
+        count: '1 reversed document gets no InvoiceNow file.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'vi',
+      'two listed',
+      IN_REVERSED_TWO_NOTES,
+      {
+        count:
+          '2 chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow:',
+        list: true,
+        rows: 2,
+        notListed: 0,
+      },
+    ],
+    [
+      'vi',
+      'three, none listed',
+      IN_REVERSED_UNLISTED,
+      {
+        count:
+          '3 chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'pl',
+      'one listed (one)',
+      IN_REVERSED_ONE,
+      {
+        count: '1 dokument skorygowany w całości nie dostaje pliku InvoiceNow:',
+        list: true,
+        rows: 1,
+        notListed: 0,
+      },
+    ],
+    [
+      'pl',
+      'two listed (few)',
+      IN_REVERSED_TWO_NOTES,
+      {
+        count:
+          '2 dokumenty skorygowane w całości nie dostają pliku InvoiceNow:',
+        list: true,
+        rows: 2,
+        notListed: 0,
+      },
+    ],
+    [
+      'pl',
+      'twelve listed (many), ten shown',
+      IN_REVERSED_MANY,
+      {
+        count:
+          '12 dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow:',
+        list: true,
+        rows: 10,
+        notListed: 0,
+      },
+    ],
+    [
+      'pl',
+      'one, none listed (one)',
+      unlisted(1),
+      {
+        count: '1 dokument skorygowany w całości nie dostaje pliku InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'pl',
+      'three, none listed (few)',
+      IN_REVERSED_UNLISTED,
+      {
+        count:
+          '3 dokumenty skorygowane w całości nie dostają pliku InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'pl',
+      'five, none listed (many)',
+      unlisted(5),
+      {
+        count:
+          '5 dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+  ];
+  for (const [lang, label, data, want] of CASES)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const p = await sheet(data, { lang, role });
+      t.deepEqual(
+        seen(p),
+        want,
+        `${lang} ${role}, ${label}: ${
+          want.list
+            ? 'the line ends in “:”, its list under it'
+            : 'the line ends in “.”, no list; the line above the tail says more aren’t listed'
+        }`
+      );
+      p.unmount();
+    }
+
+  // Each unlisted sentence is its listed one with "." for ":", in every
+  // form each language has.
+  const forms: Record<typeof LANGS3[number], string[]> = {
+    en: ['one', 'other'],
+    vi: ['other'],
+    pl: ['one', 'few', 'many', 'other'],
+  };
+  t.deepEqual(
+    LANGS3.flatMap((lang) =>
+      forms[lang].map((f) => {
+        const w = words(lang);
+        const listed = w[`${REV}.count.${f}`];
+        return [
+          `${lang}.${f}`,
+          listed.endsWith(':') &&
+            w[`${REV}.countUnlisted.${f}`] === `${listed.slice(0, -1)}.`,
+        ];
+      })
+    ),
+    LANGS3.flatMap((lang) => forms[lang].map((f) => [`${lang}.${f}`, true])),
+    'countUnlisted: the count’s sentence ending in “.” instead of “:”, in each plural form'
+  );
+  forgetKept();
+  t.end();
+});
+
 test('issue 120 reversed 4: a row credited in part says what isn’t credited yet, after its lacks', async (t) => {
   for (const role of ['owner', 'viewer'] as const) {
     forgetKept();
@@ -5605,6 +5810,7 @@ test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders
   ];
   const plurals = [
     `${REV}.count`,
+    `${REV}.countUnlisted`,
     `${REV}.creditNotes`,
     `${REV}.debitNotes`,
     'gstF5.invoiceNow.status.readyExcept',
