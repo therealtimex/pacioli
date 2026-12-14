@@ -5130,6 +5130,62 @@ test('issue 120 reversed 4b: the partial line keeps each note’s name and each 
   t.end();
 });
 
+test('issue 120 reversed 4c: the punctuation a note touches stays with it in one nowrap unit; the line breaks at the spaces', async (t) => {
+  // Chrome breaks before and after an inline-block whatever the
+  // punctuation, and jsdom can't see breaks: each note's unit (shown in
+  // brackets) holds the punctuation it touches with no space between, and
+  // every space stays outside the units, where the line may break.
+  const UNITS: Record<typeof LANGS3[number], string[]> = {
+    en: [
+      'Not yet credited: SGD 6,000.00 of SGD 12,000.00 [(CN-2026-0012] so far).',
+      'Not yet credited: USD 3,000.00 of USD 4,500.00 [(DN-2026-0003,] [DN-2026-0004] so far).',
+    ],
+    vi: [
+      'Chưa điều chỉnh giảm: 6.000,00 SGD trên 12.000,00 SGD (đến nay: [CN-2026-0012).]',
+      'Chưa điều chỉnh giảm: 3.000,00 USD trên 4.500,00 USD (đến nay: [DN-2026-0003,] [DN-2026-0004).]',
+    ],
+    pl: [
+      'Jeszcze nieskorygowane: 6000,00 SGD z 12 000,00 SGD (dotąd [CN-2026-0012).]',
+      'Jeszcze nieskorygowane: 3000,00 USD z 4500,00 USD (dotąd [DN-2026-0003,] [DN-2026-0004).]',
+    ],
+  };
+  const bracketed = (n: TestNode): string =>
+    n.kind === 'text'
+      ? n.text
+      : n.props['data-test'] === 'invoice-now-credited-unit'
+      ? `[${textOf(n)}]`
+      : n.children.map(bracketed).join('');
+  for (const lang of LANGS3) {
+    forgetKept();
+    const p = await sheet(IN_REVERSED_PARTIAL, { lang });
+    const lines = p.byTest('invoice-now-credited');
+    t.deepEqual(
+      lines.map((line) => bracketed(line).replace(/\s/g, ' ').trim()),
+      UNITS[lang],
+      `${lang}: each note with the punctuation it touches in one unit, the spaces outside`
+    );
+    t.deepEqual(
+      lines.flatMap((line) =>
+        of(line, 'invoice-now-credited-unit').map((u) => [
+          classes(u).includes('whitespace-nowrap'),
+          of(u, 'invoice-now-credited-note').map((n) =>
+            classes(n).includes('whitespace-normal')
+          ),
+        ])
+      ),
+      [
+        [true, [true]],
+        [true, [true]],
+        [true, [true]],
+      ],
+      `${lang}: each unit nowrap; its name’s span wraps as normal inside it, so an over-long name still wraps`
+    );
+    p.unmount();
+  }
+  forgetKept();
+  t.end();
+});
+
 test('issue 120 reversed 5: past ten reversed invoices, the groups’ Show all', async (t) => {
   forgetKept();
   const p = await sheet(IN_REVERSED_MANY);
