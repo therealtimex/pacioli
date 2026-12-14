@@ -25,11 +25,11 @@ IRAS asks the supplier's customer-accounting tax invoice to carry the customer's
 A credit note that leaves its original's SRCA-S value at S$10,000 or less before GST, but not at 0.00, gets a note in the manifest, `CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, with the warning the printed credit note gives the agent (S23 §9.5.3). The original must have been over S$10,000. A cancelled credit note counts for nothing, and a posted one counts only the credits posted before it (by date, then number), so a later credit doesn't change it. It is print's rule, from the same function. The note gives the original invoice, its SRCA-S value and what is left (`invoice`, `original`, `remaining`), and says:
 
 - the file carries only §9.5.2's statement;
-- IRAS then expects either the whole sale credited and a standard-rated tax invoice issued with GST (9.5.3(a)), or one credit note showing both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier and the customer have agreed in writing to keep applying customer accounting;
+- IRAS then expects either the whole sale credited and a standard-rated tax invoice issued with GST (9.5.3(a)), or one credit note showing both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met (S23 §9.3.3);
 - Pacioli doesn't write 9.5.3(b)'s second statement;
-- check with the owner or their accountant before the file goes to IRAS.
+- check with the owner or their accountant before the file is handed to the Access Point (which sends it to the customer and to IRAS).
 
-It's a warning, never a refusal, and it never changes the file: the bytes are the same with or without it, so preparing again still reports the file `unchanged`, with the note. The record's `validation.notes` keeps it too.
+It's a warning, never a refusal, and it never changes the file: the bytes are the same with or without it, so preparing again still reports the file `unchanged`, with the note. The record's `validation.notes` keeps it too, as it was when the file was prepared; the manifest's note is worked out again each time the files are prepared.
 
 A document dated before 2019, or a credit note on one, is refused (`INVOICENOW_UNMAPPABLE`): customer accounting began on 1 January 2019, so Pacioli states no rate. A customer-accounting document with no number signed is refused (`INVOICENOW_CUSTOMER_ACCOUNTING`): it was posted before Pacioli recorded the number, or for a customer with none. The owner's confirmation of the number for an older document comes in a later version of Pacioli.
 

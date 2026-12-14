@@ -486,10 +486,17 @@ export const sgBelowThresholdLeft = (original: string, remaining: string) =>
   `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3].`;
 /**
  * IRAS's two ways out [S23 §9.5.3], in print's words; `b` is what the
- * parenthetical after 9.5.3(b) says.
+ * parenthetical after 9.5.3(b) says. Print sweep 2 (C, the ca-threshold
+ * verifier's S4-4): the exception is IRAS's option to apply customer
+ * accounting regardless of value [S23 §9.3.3], which needs all four of its
+ * conditions: a supply over S$10,000 to that customer in the preceding
+ * calendar year (a), a written agreement (b), the two jointly notifying
+ * the Comptroller in writing (c), and at least 6 purchases in the
+ * preceding calendar year or 6 a year on average over the preceding 3
+ * (d); (a) and (d) are assessed yearly. In short, not listed at length.
  */
 export const sgBelowThresholdWays = (original: string, b: string) =>
-  `IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (${b}), unless the supplier and the customer have agreed in writing to keep applying customer accounting.`;
+  `IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (${b}), unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3].`;
 /**
  * Sweep 2 (A, the lead's L18): a credit note leaving its original's SRCA-S
  * value at S$10,000 or less [S23 §9.5.3] (agent words only).
