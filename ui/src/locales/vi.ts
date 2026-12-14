@@ -977,7 +977,7 @@ export default language({
     'gl.next': 'Trang sau',
     'gl.shown': 'Dòng {first} đến {last} trên {count}',
     'filters.toggle': 'Bộ lọc',
-    // Task ls1 (#148): the lists' search box.
+    // Task ls1 (issue 148): the lists' search box.
     'search.approvals.label': 'Số chứng từ, đối tượng hoặc yêu cầu',
     'search.quotes.label': 'Số báo giá hoặc khách hàng',
     'search.orders.label': 'Số đơn hàng, khách hàng hoặc nhà cung cấp',

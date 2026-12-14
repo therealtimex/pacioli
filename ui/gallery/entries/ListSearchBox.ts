@@ -13,6 +13,13 @@ export default defineEntry({
   source: 'ListSearchBox.vue',
   about:
     'A list’s search (issue 148): part of a number or a party, kept in the address; 18 rem from 640 px of content, full width below.',
+  notApplicable: {
+    disabled: 'The box is never disabled: a list can always be searched.',
+    loading:
+      'The box has no loading state: while a search reads, the list under it is dimmed (the page’s).',
+    error:
+      'The box has no error: the server takes any text up to 200 characters, and the box stops there.',
+  },
   states: [
     {
       id: 'default',

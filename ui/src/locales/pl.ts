@@ -1049,7 +1049,7 @@ export default language({
     'gl.next': 'Następna strona',
     'gl.shown': 'Zapisy od {first} do {last} z {count}',
     'filters.toggle': 'Filtry',
-    // Task ls1 (#148): the lists' search box.
+    // Task ls1 (issue 148): the lists' search box.
     'search.approvals.label':
       'Numer dokumentu, kontrahent lub wniosek',
     'search.quotes.label': 'Numer oferty lub klient',

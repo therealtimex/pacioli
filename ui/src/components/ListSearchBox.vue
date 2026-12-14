@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Task ls1 (#148): a list's search box, the List template's (the gallery
+ * Task ls1 (issue 148): a list's search box, the List template's (the gallery
  * Screen ApprovalsDecided): its label, a search input, and Enter.
  *
  * - The page keeps the text in the address (lib/listSearch): this only

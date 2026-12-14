@@ -94,7 +94,7 @@ export interface InboxQuery {
   status?: string;
   selfApproved?: boolean;
   action?: string;
-  /** Task ls1 (#148): part of a number, a party or the request's id. */
+  /** Task ls1 (issue 148): part of a number, a party or the request's id. */
   search?: string;
   limit: number;
   offset: number;

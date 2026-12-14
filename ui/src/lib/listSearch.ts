@@ -1,5 +1,5 @@
 /**
- * Task ls1 (#148): a list's search box (the List template's, in its
+ * Task ls1 (issue 148): a list's search box (the List template's, in its
  * FilterBar), kept in the address as `?search=`.
  *
  * - The address is the truth: the list reads `search` from it, so Back, a

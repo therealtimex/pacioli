@@ -1,5 +1,5 @@
 /**
- * Task ls1 (#148): the search box on Approvals, Quotes and Orders.
+ * Task ls1 (issue 148): the search box on Approvals, Quotes and Orders.
  *
  * - The search goes in the address (`?search=`), Enter at once or 400 ms
  *   after the last key, with `page` dropped. The read carries it, and an
@@ -552,12 +552,13 @@ test('each page: a search read keeps the rows, dimmed and aria-busy, never the s
       await waitFor(() => searchReads(s.reads, p.view).includes('birch'));
       await settle();
       const block = blockOf(m);
+      const dim = m.one('search-reading');
       t.deepEqual(
         [
           rowsOf(m, p.row) > 0 && rowsOf(m, p.row) <= shown + 20,
           block?.props['data-state'],
-          String(block?.props.class).includes('opacity-60'),
-          block?.props['aria-busy'],
+          String(dim?.props.class).includes('opacity-60'),
+          dim?.props['aria-busy'],
         ],
         [true, 'ready', true, 'true'],
         `${p.file}: while it reads: the rows kept, dimmed, aria-busy, no skeleton`
@@ -565,7 +566,7 @@ test('each page: a search read keeps the rows, dimmed and aria-busy, never the s
       s.release();
       await waitFor(() => rowsOf(m, p.row) === 10);
       await new Promise((r) => setTimeout(r, 5));
-      const after = blockOf(m);
+      const after = m.one('search-reading');
       t.deepEqual(
         [
           String(after?.props.class).includes('opacity-60'),

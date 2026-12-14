@@ -997,7 +997,7 @@ export default language({
     'gl.next': 'Next page',
     'gl.shown': 'Lines {first} to {last} of {count}',
     'filters.toggle': 'Filters',
-    // Task ls1 (#148): the lists' search box.
+    // Task ls1 (issue 148): the lists' search box.
     'search.approvals.label': 'Document number, party or request',
     'search.quotes.label': 'Quote number or customer',
     'search.orders.label': 'Order number, customer or supplier',
