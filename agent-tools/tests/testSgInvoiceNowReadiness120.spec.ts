@@ -1237,6 +1237,23 @@ test('pure, reversed originals: the money rule, by grand totals in the original�
     ['12000.00', '18000.00', '0.00', true],
     'more credited than the total: full, and left never goes below 0.00'
   );
+  t.deepEqual(
+    [
+      brief(
+        invoiceNowCredits(sgd('0.01'), [note('CN-1', '2026-08-05', '-0.005')])
+      ),
+      brief(
+        invoiceNowCredits(sgd('100.015'), [
+          note('CN-1', '2026-08-05', '-100.015'),
+        ])
+      ),
+    ],
+    [
+      ['0.01', '0.01', '0.00', true],
+      ['100.02', '100.02', '0.00', true],
+    ],
+    'a note stored negative at half a cent rounds away from zero, as a positive one does: full'
+  );
   // Every form, ready and not: the originals, then their notes only when
   // some are counted, the head's number the total of both.
   const reversedForms: [number, number, boolean, string][] = [
@@ -2811,11 +2828,22 @@ function named(t: test.Test, r: Any, label: string) {
       typeof r.reversedText !== 'string',
     `${label}: never ready with reversed documents left unnamed`
   );
-  t.equal(
-    r.counts.reversed,
-    (r.documents as Any[]).filter((d) => d.reversed === true).length,
-    `${label}: counts.reversed is the rows marked reversed`
-  );
+  // counts.reversed is counted before the limit: equal to the rows marked
+  // reversed when every row to list is listed, at least them otherwise.
+  const marked = (r.documents as Any[]).filter(
+    (d) => d.reversed === true
+  ).length;
+  if (r.documentsToList === r.documentsListed)
+    t.equal(
+      r.counts.reversed,
+      marked,
+      `${label}: counts.reversed is the rows marked reversed`
+    );
+  else
+    t.ok(
+      r.counts.reversed >= marked,
+      `${label}: counts.reversed, of all rows to list, at least the rows marked reversed`
+    );
 }
 /** A credit note returning `units` of each line of `original`. */
 async function reverse(
@@ -3115,6 +3143,19 @@ test('reversed originals: a paid sale reversed later; a legacy total not in whol
     ],
     'the paid sale reversed later: full; the legacy total of 12,000.004 is 12,000.00 to the cent: full; both reversed, their notes signed and lacking nothing: ready, except the two, named as originals only, since their notes get their files'
   );
+  const first = await check({ ...DECEMBER, limit: 1 });
+  named(t, first, 'December, limit 1');
+  t.deepEqual(
+    [
+      first.documents.map((d: Any) => [d.name, d.reversed]),
+      first.documentsListed,
+      first.documentsToList,
+      first.counts.reversed,
+      first.reversedText,
+    ],
+    [[[paid.name, true]], 1, 2, 2, READY_TWO_ORIGINALS],
+    'a limit below the reversed rows: one listed, but counts.reversed and the words keep both'
+  );
   t.end();
 });
 
@@ -3224,6 +3265,52 @@ test('reversed originals: only one that needs a correction; a lack someone can s
       'A credit or debit note dated in a later period than its original is listed in that period as it is, not as reversed.'
     ),
     'the description states the limit: a note in a later period than its original is listed as it is'
+  );
+  t.end();
+});
+
+const LATE_DECEMBER = { from: '2026-12-20', to: '2026-12-31' };
+
+test('reversed originals: a USD sale reversed in full by its USD credit note, compared in its own currency, not the company’s', async (t) => {
+  const sold = await invoice(
+    'sales',
+    USD_CUSTOMER,
+    '2026-12-21',
+    [[100, 'SR']],
+    { exchangeRate: 1.35 }
+  );
+  const credit = await reverse(sold.name!, '2026-12-22', 1);
+  // Listed by a lack nothing outside it clears: its UUID blanked.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: sold.name!,
+    documentUuid: null,
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, sold.name!);
+  const r = await check(LATE_DECEMBER);
+  named(t, r, 'late December, in USD');
+  const c = creditsOf(r, sold.name!);
+  t.deepEqual(
+    [
+      c?.notes.map((x: Any) => x.name),
+      c?.currency,
+      c?.total,
+      c?.credited,
+      c?.full,
+      docOf(r, sold.name!)?.reversed,
+      r.counts.reversed,
+      r.reversedText,
+    ],
+    [
+      [credit.name],
+      'USD',
+      '109.00',
+      '109.00',
+      true,
+      true,
+      1,
+      'Ready, except 1 reversed document that gets no InvoiceNow file: an original whose posted credit or debit notes reverse it in full.',
+    ],
+    'the USD sale and its USD note compared in USD: credits in USD, full, reversed; its note lacks nothing and isn’t counted'
   );
   t.end();
 });

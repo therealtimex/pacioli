@@ -1780,7 +1780,18 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
             reversed: true,
           },
           { ...d1, reverses: d0.name, reversed: true },
-          { ...d2, reversed: 'true' },
+          {
+            ...d2,
+            credits: {
+              notes: [],
+              currency: 'SGD',
+              total: '500.00',
+              credited: '500.00',
+              left: '0.00',
+              full: 'true',
+            },
+            reversed: 'true',
+          },
           ...(asked.documents as Any[]).slice(3),
         ],
       }),
@@ -1791,7 +1802,9 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
         reversed.counts.reversed,
         reversed.documents[0].credits,
         reversed.documents[1].reverses,
-        reversed.documents.slice(1).some((d: Any) => 'credits' in d),
+        reversed.documents
+          .filter((d: Any) => 'credits' in d)
+          .map((d: Any) => [d.name, d.credits.full]),
         reversed.documents
           .filter((d: Any) => 'reverses' in d)
           .map((d: Any) => d.name),
@@ -1813,14 +1826,17 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
           full: true,
         },
         d0.name,
-        false,
+        [
+          [d0.name, true],
+          [d2.name, false],
+        ],
         [d1.name],
         [
           [d0.name, true],
           [d1.name, true],
         ],
       ],
-      'counts.reversed, credits (each note mapped, every value a string, full a boolean), reverses and the reversed flag (true only, never another value) pass through, only where the check gives them'
+      'counts.reversed, credits (each note mapped, every value a string, full a boolean, true only for true itself, never a string), reverses and the reversed flag (true only, never another value) pass through, only where the check gives them'
     );
 
     // A refusal, or any other error: no invoiceNow, the F5 as ever.
