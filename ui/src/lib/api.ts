@@ -1785,6 +1785,28 @@ export interface ApprovalSettings {
    * company.
    */
   microTaxGroup?: MicroTaxGroupSettings;
+  /**
+   * issue 112 (agent-tools/household.ts): a household's tax status in
+   * force; absent for any other company (task set3 reads it for Settings).
+   */
+  householdTaxStatus?: {
+    asOf: string;
+    status: string | null;
+    effectiveFrom: string | null;
+  };
+  /**
+   * issue 130 (task set2): the CIT return's saved choices, Vietnam only:
+   * the company's accounts and, by year, the rate and Q1 amount.
+   */
+  citReturnChoices?: {
+    nonDeductibleAccounts: string[];
+    interestAccounts: string[];
+    interestIncomeAccounts: string[];
+    years: Record<
+      string,
+      { rate: string | null; priorYearInQ1: string | null }
+    >;
+  };
 }
 
 /** One of Circular 58/2026's four tax groups (Art. 4(1)). */

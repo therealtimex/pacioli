@@ -2284,7 +2284,8 @@ export interface SettingsView {
     tills: number;
   };
   stock: null | {
-    valuationMethod: string;
+    /** As the core stores it; blank reads as FIFO (its default). */
+    valuationMethod: 'FIFO' | 'MovingAverage';
     fixed: boolean;
     defaultLocation: string | null;
     stockInHand: string | null;

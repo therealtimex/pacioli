@@ -1065,6 +1065,163 @@ export default language({
     'settingsRow.fixed': 'Stałe',
     'settingsRow.open': 'Otwórz',
     'settingsRow.openLabel': 'Otwórz: {label}',
+    // task set3 (issue 142): Settings' groups and the agent's read-only rows.
+    'settings.second.short':
+      'Czy wersję roboczą utworzoną na stronach zatwierdzania musi zatwierdzić ktoś inny.',
+    'settings.second.same':
+      'To już jest obecne ustawienie: wybierz drugie albo Anuluj.',
+    'settings.second.onChoice': 'Włączone: zatwierdza ktoś inny',
+    'settings.second.offChoice':
+      'Wyłączone: autor wersji roboczej może ją zatwierdzić',
+    'settings.threshold.short':
+      'Zamówienia zakupu powyżej tej kwoty czekają na zatwierdzenie przez człowieka.',
+    'settings.threshold.noneChoice':
+      'Brak: żadne zamówienie nie wymaga zatwierdzenia',
+    'settings.threshold.aboveChoice': 'Powyżej kwoty',
+    'settings.threshold.zeroHelpRow':
+      '0 oznacza, że zatwierdzenia wymaga każde zamówienie o dodatniej sumie.',
+    'settings.threshold.same':
+      'To już jest obecne ustawienie: zmień je albo Anuluj.',
+    'settings.zone.short':
+      'Godziny na tych stronach są pokazywane w tej strefie.',
+    'settings.orgType.short': 'Decyduje o planie kont i sprawozdaniach firmy.',
+    'settings.household.what':
+      'Decyduje, jaką księgę Pacioli prowadzi dla działalności domowej.',
+    'settings.household.value': '{status}, od {date}',
+    'settings.household.unset': 'Jeszcze nie ustawiono',
+    'settings.cit.title': 'Wybory do zeznania CIT',
+    'settings.cit.what':
+      'Zapisane na stronie zeznania CIT: konta wyłączone lub ograniczone i stawka na każdy rok.',
+    'settings.cit.open': 'Zeznanie CIT',
+    'settings.cit.rate': '{year}: stawka {rate}%',
+    'settings.who.title': 'Kto zatwierdza',
+    'settings.who.onlyYou': 'Tylko Ty ({name})',
+    'settings.who.owner': 'właściciel',
+    'settings.lock.title': 'Księgi zamknięte do',
+    'settings.lock.none': 'Jeszcze nie zamknięte',
+    'settings.lock.open': 'Koniec miesiąca',
+    'settings.lock.what':
+      'Nic z datą w tym dniu lub wcześniej nie zostanie zaksięgowane.',
+    'settings.draftsFor.what':
+      'Kto liczy się jako zlecający wersje robocze agenta, na potrzeby reguły drugiego zatwierdzającego.',
+    'settings.owners.shareholder': '{party}: {shares} udz. ({percent}%)',
+    'settings.owners.noShareholders': 'Nie zapisano jeszcze udziałowców',
+    'settings.owners.partner': '{party}: {percent}',
+    'settings.owners.partnerSplit': '{party}: {profit} zysku, {loss} strat',
+    'settings.owners.noPartners': 'Nie zapisano jeszcze wspólników',
+    'settings.owners.charter':
+      'Obowiązuje od {date}: {use} nadwyżki dzieli się według korzystania',
+    'settings.owners.noCharter': 'Nie zapisano jeszcze statutu',
+    'settings.owners.members': 'Członkowie',
+    'settings.owners.membersValue': 'Rejestr członków i ich wkładów.',
+    'settings.owners.units': 'Lokale i właściciele',
+    'settings.owners.unitsValue': 'Rejestr lokali i ich właścicieli.',
+    'settings.owners.associationUnset': 'Jeszcze nie wybrano',
+    'household.taxStatusChange': 'Zmień',
+    'household.taxStatusChangeLabel': 'Zmień status podatkowy w Ustawieniach',
+    'credentials.draftsFor.moved':
+      'To, dla kogo pracuje agent, ustawisz w Ustawieniach, w części Zatwierdzanie.',
+    'credentials.draftsFor.movedLink': 'Otwórz w Ustawieniach',
+    'settings.cit.nonDeductible.one': '{count} konto niepotrącalne',
+    'settings.cit.nonDeductible.few': '{count} konta niepotrącalne',
+    'settings.cit.nonDeductible.many': '{count} kont niepotrącalnych',
+    'settings.cit.nonDeductible.other': '{count} konta niepotrącalnego',
+    'settings.cit.interest.one': '{count} konto kosztów odsetek',
+    'settings.cit.interest.few': '{count} konta kosztów odsetek',
+    'settings.cit.interest.many': '{count} kont kosztów odsetek',
+    'settings.cit.interest.other': '{count} konta kosztów odsetek',
+    'settings.cit.interestIncome.one': '{count} konto przychodów z odsetek',
+    'settings.cit.interestIncome.few': '{count} konta przychodów z odsetek',
+    'settings.cit.interestIncome.many': '{count} kont przychodów z odsetek',
+    'settings.cit.interestIncome.other': '{count} konta przychodów z odsetek',
+    'settings.who.value.one': 'Ty ({name}) i {count} imienny zatwierdzający',
+    'settings.who.value.few':
+      'Ty ({name}) i {count} imiennych zatwierdzających',
+    'settings.who.value.many':
+      'Ty ({name}) i {count} imiennych zatwierdzających',
+    'settings.who.value.other':
+      'Ty ({name}) i {count} imiennego zatwierdzającego',
+    'settings.group.tax': 'Podatki',
+    'settings.group.owners': 'Właściciele i wspólnicy',
+    'settings.group.approvals': 'Zatwierdzanie',
+    'settings.group.selling': 'Sprzedaż',
+    'settings.group.stock': 'Magazyn',
+    'settings.group.accounts': 'Konta, na które księguje Pacioli',
+    'settings.group.people': 'Twój agent i osoby',
+    'settings.agentSet.notSet': 'Nie ustawiono: poproś swojego agenta',
+    'settings.agentSet.partPay.title': 'Płatności częściowe',
+    'settings.agentSet.partPay.what':
+      'Włączone: fakturę można opłacić kilkoma płatnościami. Wyłączone: każda płatność rozlicza całe faktury.',
+    'settings.agentSet.terms.title': 'Terminy płatności',
+    'settings.agentSet.terms.what':
+      'Faktura staje się wymagalna po tylu dniach od daty, chyba że klient lub dostawca ma własny termin.',
+    'settings.agentSet.terms.value': 'Sprzedaż: {sales} · Zakupy: {purchase}',
+    'settings.agentSet.terms.none': 'płatne w dniu wystawienia',
+    'settings.agentSet.terms.noneAtAll':
+      'Brak: faktury są płatne w dniu wystawienia',
+    'settings.agentSet.numbers.title': 'Numeracja dokumentów',
+    'settings.agentSet.numbers.what':
+      'Numer, który otrzyma następny dokument każdego rodzaju.',
+    'settings.agentSet.numbers.line': '{type}: następny {name}',
+    'settings.agentSet.pricing.title': 'Rabaty i ceny',
+    'settings.agentSet.pricing.what':
+      'Z jakich narzędzi cenowych i rabatowych mogą korzystać faktury.',
+    'settings.agentSet.pricing.value':
+      'Reguły cenowe: {rules} · Kupony: {coupons} · Rabaty: {discounts}',
+    'settings.agentSet.till.title': 'Kasa',
+    'settings.agentSet.till.what':
+      'Miejsce, w którym kasjerzy przyjmują płatności na miejscu.',
+    'settings.agentSet.stock.valuation': 'Wycena zapasów',
+    'settings.agentSet.stock.valuationWhat':
+      'Jak liczony jest koszt sprzedanych zapasów.',
+    'settings.agentSet.stock.fixedWhy':
+      'Stała od pierwszego zaksięgowania zapasów: zmiana przeliczyłaby to, co już jest w księgach.',
+    'settings.agentSet.stock.fifo': 'Pierwsze weszło, pierwsze wyszło (FIFO)',
+    'settings.agentSet.stock.movingAverage': 'Średnia ruchoma',
+    'settings.agentSet.stock.location': 'Domyślna lokalizacja',
+    'settings.agentSet.stock.locationWhat':
+      'Tu trafiają zapasy, gdy dokument nie wskazuje miejsca.',
+    'settings.agentSet.stock.accounts': 'Konta magazynowe',
+    'settings.agentSet.stock.accountsWhat':
+      'Gdzie księgowane są przyjęcia i sprzedaż zapasów.',
+    'settings.agentSet.stock.inHand': 'Zapasy: {account}',
+    'settings.agentSet.stock.notBilled':
+      'Przyjęte, jeszcze bez faktury: {account}',
+    'settings.agentSet.stock.cogs': 'Koszt sprzedanych towarów: {account}',
+    'settings.agentSet.acc.exchange':
+      'Różnice kursowe: zyski, straty, przeszacowanie',
+    'settings.agentSet.acc.exchangeWhat':
+      'Gdzie księgowane są różnice kursowe.',
+    'settings.agentSet.acc.gain': 'Zyski: {account}',
+    'settings.agentSet.acc.loss': 'Straty: {account}',
+    'settings.agentSet.acc.revaluation': 'Przeszacowanie: {account}',
+    'settings.agentSet.acc.discount': 'Rabaty',
+    'settings.agentSet.acc.discountWhat':
+      'Gdzie księgowane są rabaty z faktur.',
+    'settings.agentSet.acc.writeOff': 'Odpisy i zaokrąglenia',
+    'settings.agentSet.acc.writeOffWhat':
+      'Gdzie trafiają drobne niezapłacone kwoty i zaokrąglenia.',
+    'settings.agentSet.acc.writeOffLine': 'Odpisy: {account}',
+    'settings.agentSet.acc.roundOffLine': 'Zaokrąglenia: {account}',
+    'settings.agentSet.acc.payroll': 'Mapowanie listy płac',
+    'settings.agentSet.acc.payrollWhat':
+      'Jak księgowane są kolumny listy płac.',
+    'settings.agentSet.people.agentKey': 'Klucz agenta',
+    'settings.agentSet.people.agentKeyValue':
+      'Jak Twój agent loguje się do tych ksiąg.',
+    'settings.agentSet.people.signIns': 'Loginy',
+    'settings.agentSet.people.signInsValue':
+      'Imienni zatwierdzający i osoby z wglądem.',
+    'settings.agentSet.people.cashiers': 'Kasjerzy',
+    'settings.agentSet.people.cashiersValue': 'Kto może korzystać z kasy.',
+    'settings.agentSet.terms.days.one': '{count} dzień',
+    'settings.agentSet.terms.days.few': '{count} dni',
+    'settings.agentSet.terms.days.many': '{count} dni',
+    'settings.agentSet.terms.days.other': '{count} dnia',
+    'settings.agentSet.till.count.one': '{count} kasa',
+    'settings.agentSet.till.count.few': '{count} kasy',
+    'settings.agentSet.till.count.many': '{count} kas',
+    'settings.agentSet.till.count.other': '{count} kasy',
     'company.title': 'Firma',
     'company.notSet': 'Nie ustawiono',
     'company.saved': 'Zapisano.',
@@ -3235,8 +3392,8 @@ export default language({
     'home.household.overAllYear': 'Przychód w zeszłym roku przekroczył 1 mld đồng: wymagane są e-faktury z kodem urzędu skarbowego.',
     'home.household.near': 'Przychód w tym roku to {percent}% progu 1 mld.',
     'home.household.open': 'Zobacz księgi gospodarstwa',
-    'household.taxStatusUnsetOwner': 'Jeszcze nie ustawiony. Wybierz go poniżej.',
-    'household.taxStatusUnsetOther': 'Jeszcze nie ustawiony. Właściciel ustawia go na tej stronie.',
+    'household.taxStatusUnsetOwner': 'Jeszcze nie ustawiony. Ustaw go przyciskiem Zmień.',
+    'household.taxStatusUnsetOther': 'Jeszcze nie ustawiony. Właściciel ustawia go w Ustawieniach.',
     'household.taxStatusChoose': 'Ustaw status podatkowy',
     'household.taxStatusName.notSubject': 'Niepodlegające VAT ani PIT',
     'household.taxStatusName.revenuePercent': 'VAT i PIT jako % przychodu',

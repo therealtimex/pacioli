@@ -1,5 +1,6 @@
 import { defineComponent, h, onMounted, ref } from 'vue';
 import type { PropType, VNodeChild } from 'vue';
+import FieldError from '../../../src/components/ui/FieldError.vue';
 import Label from '../../../src/components/ui/Label.vue';
 import Select from '../../../src/components/ui/Select.vue';
 import SettingsGroup from '../../../src/components/ui/SettingsGroup.vue';
@@ -35,6 +36,8 @@ const ChangeRow = defineComponent({
     },
     readOnly: { type: Boolean, default: false },
     edit: { type: String, default: '' },
+    /** Task set3 (Q6): a refusal its field says (the row stays open). */
+    fieldFail: { type: String, default: '' },
   },
   setup(p) {
     const now = ref('any');
@@ -43,11 +46,16 @@ const ChangeRow = defineComponent({
     // The failed state starts with its failure shown.
     const error = ref(p.fail);
     const saved = ref<string | boolean>(p.saved);
+    // The refused state starts refused, as the failed one starts failed.
+    const fieldWords = ref(p.fieldFail);
     const save = () => {
       saving.value = true;
       error.value = '';
+      fieldWords.value = '';
       setTimeout(() => {
-        if (!p.fail) {
+        if (p.fieldFail && field.value === p.edit) {
+          fieldWords.value = p.fieldFail;
+        } else if (!p.fail) {
           now.value = field.value;
           saved.value = `Saved: drafts now go to ${words(
             now.value
@@ -68,6 +76,7 @@ const ChangeRow = defineComponent({
           dirty: field.value !== now.value,
           saving: saving.value,
           error: error.value,
+          fieldError: !!fieldWords.value,
           saved: saved.value,
           readOnly: p.readOnly,
           startOpen: p.startOpen,
@@ -85,10 +94,24 @@ const ChangeRow = defineComponent({
               {
                 id: `${p.idBase}-field`,
                 modelValue: field.value,
-                'onUpdate:modelValue': (v: string) => (field.value = v),
+                'aria-invalid': fieldWords.value ? true : undefined,
+                'aria-describedby': fieldWords.value
+                  ? `${p.idBase}-field-error`
+                  : undefined,
+                'onUpdate:modelValue': (v: string) => {
+                  field.value = v;
+                  fieldWords.value = '';
+                },
               },
               () => CHOICES.map(([v, w]) => h('option', { value: v }, w))
             ),
+            fieldWords.value
+              ? h(
+                  FieldError,
+                  { id: `${p.idBase}-field-error`, field: 'drafts' },
+                  () => fieldWords.value
+                )
+              : null,
           ])
       );
   },
@@ -141,6 +164,37 @@ const elsewhere = () =>
     to: '/month-end',
     linkLabel: 'Month end',
   });
+
+/**
+ * Task set3 (Product/UX Q1): an open row with no page of its own yet: the
+ * register's forms sit in its body, under the summary.
+ */
+const withBody = () =>
+  h(
+    SettingsRow,
+    {
+      kind: 'open',
+      idBase: 'g-partners',
+      label: 'Partners',
+      value: 'Ann Lee: 60% · Ben Ortiz: 40%',
+      help: 'Who the partners are and how profit and losses are shared.',
+    },
+    {
+      body: () =>
+        h('div', { class: 'space-y-2 text-sm' }, [
+          h(
+            'h4',
+            { class: 'font-semibold' },
+            'Record a change in the partners'
+          ),
+          h(
+            'p',
+            { class: 'text-text-muted' },
+            'The register’s own form goes here, as on its card.'
+          ),
+        ]),
+    }
+  );
 
 /** Two rows, the first open with an edit: the second asks, and waits. */
 const Busy = defineComponent({
@@ -232,6 +286,34 @@ export default defineEntry({
             edit: 'owner',
             fail: 'This device’s approval key didn’t sign the change. Open Settings on the device that has the key.',
           })
+        ),
+    },
+    {
+      id: 'refused-field',
+      kind: 'other',
+      label:
+        'Refused at a field: said there, the row stays open, no box, the reason kept',
+      render: () =>
+        owner(() =>
+          h(ChangeRow, {
+            startOpen: true,
+            edit: 'owner',
+            fieldFail:
+              'The owner can’t be chosen while a second approver is off.',
+          })
+        ),
+    },
+    {
+      id: 'body',
+      kind: 'other',
+      label: 'An open row with its forms in the body (no page yet)',
+      render: () =>
+        owner(() =>
+          h(
+            SettingsGroup,
+            { idBase: 'g-body', title: 'Owners and members' },
+            () => withBody()
+          )
         ),
     },
     {
