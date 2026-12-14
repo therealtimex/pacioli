@@ -346,6 +346,11 @@ export async function tillReceiptModel(
       unit: l.entered?.unit ?? l.unit ?? '',
       rate: norm(l.entered?.rate ?? l.rate),
       discount: lineDiscount(i),
+      // Print sweep 2 (the lead's S3-1 decision): after tax, the line's
+      // discount carries the tax on it (an amount's too: it comes off the
+      // total with tax), so its row says "incl. tax"; both figures stand.
+      discountIncludesTax:
+        Boolean(doc.discountAfterTax) && units(lineDiscount(i)) !== ZERO,
       amount: norm(l.amount),
     })),
     netTotal: norm(pm.totals?.netTotal ?? '0'),

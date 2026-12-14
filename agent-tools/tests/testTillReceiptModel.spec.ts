@@ -850,16 +850,25 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       const r = (await read('print_till_receipt', { invoice: inv.name }))
         .receipt;
       t.deepEqual(
-        [r.lines[0].amount, r.lines[0].discount],
-        ['200.00', expected],
-        `${what}: the line’s discount ${expected}`
+        [
+          r.lines[0].amount,
+          r.lines[0].discount,
+          r.lines[0].discountIncludesTax,
+        ],
+        ['200.00', expected, afterTax],
+        `${what}: the line’s discount ${expected}${
+          afterTax ? ', including its tax' : ''
+        }`
       );
+      // The lead's S3-1 decision: after tax, the line's discount row says
+      // "incl. tax"; before tax, "Discount" as before.
+      const label = afterTax ? 'Discount incl. tax' : 'Discount';
       const texts = await drawn(fyo, inv.name!);
       const row = texts.findIndex((x) => /^2 \S+ × 100\.00$/.test(x));
       t.deepEqual(
         texts.slice(row + 1, row + 4),
-        ['200.00', 'Discount', `-${expected}`],
-        `${what}: drawn under the line as -${expected}`
+        ['200.00', label, `-${expected}`],
+        `${what}: drawn under the line as "${label}" -${expected}`
       );
       t.equal(
         Math.round(

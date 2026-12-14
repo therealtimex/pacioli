@@ -113,6 +113,13 @@ const W = {
   unit: { en: 'pcs', vi: 'cái', pl: 'szt.' },
   total: { en: 'Total (SGD)', vi: 'Tổng cộng (SGD)', pl: 'Razem (SGD)' },
   tax: { en: 'Tax', vi: 'Thuế', pl: 'Podatek' },
+  /** A line's discount row: before tax, and (print sweep 2, S3-1) after. */
+  discount: { en: 'Discount', vi: 'Chiết khấu', pl: 'Rabat' },
+  discountInclTax: {
+    en: 'Discount incl. tax',
+    vi: 'Chiết khấu đã gồm thuế',
+    pl: 'Rabat z podatkiem',
+  },
   /** An unregistered company's tax ID line, as before. */
   uen: {
     en: 'UEN: 202612345K',
@@ -1559,18 +1566,27 @@ test('print sweep 2 (D): a line’s discount is the invoice’s own for that lin
   ];
   for (const [what, line, afterTax, expected] of cases) {
     const inv = await sold(line, afterTax);
-    const { m, texts } = await receipt(inv.name!);
+    const { m } = await receipt(inv.name!);
     t.deepEqual(
-      [m.lines[0].amount, m.lines[0].discount],
-      ['200.00', expected],
-      `${what}: the line’s discount ${expected}`
+      [m.lines[0].amount, m.lines[0].discount, m.lines[0].discountIncludesTax],
+      ['200.00', expected, afterTax],
+      `${what}: the line’s discount ${expected}${
+        afterTax ? ', including its GST' : ''
+      }`
     );
-    const row = texts.indexOf(`2 ${W.unit.en} × 100.00`);
-    t.deepEqual(
-      texts.slice(row, row + 4),
-      [`2 ${W.unit.en} × 100.00`, '200.00', 'Discount', `-${expected}`],
-      `${what}: drawn under the line as -${expected}`
-    );
+    // The lead's S3-1 decision: after tax, the line's discount row says
+    // "incl. tax", in the receipt's words; before tax, as before.
+    for (const language of LANGS) {
+      const { texts } = await receipt(inv.name!, language);
+      const label = (afterTax ? W.discountInclTax : W.discount)[language];
+      const qty = `2 ${W.unit[language]} × 100.00`;
+      const row = texts.indexOf(qty);
+      t.deepEqual(
+        texts.slice(row, row + 4),
+        [qty, '200.00', label, `-${expected}`],
+        `${what}: ${language}: drawn under the line as "${label}" -${expected}`
+      );
+    }
     t.equal(
       Math.round(
         (Number(m.netTotal) -
