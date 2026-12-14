@@ -1763,7 +1763,8 @@ test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
     ],
     [
       'GeneralLedger.vue',
-      '/gl',
+      // Task ga3: Brought and Carried forward show within an account.
+      '/gl?account=131',
       'gl-table',
       'gl-line',
       'general-ledger',
@@ -28275,7 +28276,7 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
       ' '
     );
     const sent = asked[asked.length - 1];
-    const backLink = lp.byTest('ledger-back')[0];
+    const backLink = lp.byTest('page-back')[0];
     // Lead r130 (S3 1, S3 2): the movement as the balance column says it,
     // and the way back to the P&L, for the same period.
     t.deepEqual(
@@ -28290,7 +28291,8 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
           ['via', 'back', 'figure', 'figurePeriod'].includes(k)
         ),
         backLink?.props.href,
-        backLink?.props['data-via'],
+        // Task ga3: PageHeader's back link; the page says where it goes back to.
+        lp.byTest('ledger')[0]?.props['data-via'],
         backLink && textOf(backLink).trim(),
       ],
       [
@@ -28374,7 +28376,7 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
       /\s+/g,
       ' '
     );
-    const cBack = cp.byTest('ledger-back')[0];
+    const cBack = cp.byTest('page-back')[0];
     t.deepEqual(
       [
         cparts.includes(
@@ -28400,7 +28402,8 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
     // for the cash flow's period, so it leaves the chip; the movement is the
     // new period's; the way back keeps the cash flow's own period.
     const toField = allNodes(cp.root).find(
-      (n) => n.tag === 'input' && n.props.id === 'period-to'
+      // Task ga3: the period is StatementBar's (id base 'ledger').
+      (n) => n.tag === 'input' && n.props.id === 'ledger-period-to'
     );
     const onInput = toField?.props.onInput;
     for (const f of Array.isArray(onInput) ? onInput : [onInput])
@@ -28426,7 +28429,7 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
       /\s+/g,
       ' '
     );
-    const hBack = cp.byTest('ledger-back')[0];
+    const hBack = cp.byTest('page-back')[0];
     t.deepEqual(
       [
         cp.route().query.to,
@@ -28526,7 +28529,7 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
         /\s+/g,
         ' '
       );
-      const uBack = up.byTest('ledger-back')[0];
+      const uBack = up.byTest('page-back')[0];
       t.deepEqual(
         [
           uparts.includes(translate('en', 'ledger.filter.noCostCenter')),

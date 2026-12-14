@@ -236,7 +236,9 @@ test('tools r144 1a: Settings shows a held change: "From {date}: {type}", why, a
       await openRow(page, 'org-type');
       // task set3 (FU 7): the why is in the open row.
       t.ok(
-        flat((page.where('data-row', 'org-type')[0] ?? null)).includes(m['settings.orgType.heldWhy']),
+        flat(page.where('data-row', 'org-type')[0] ?? null).includes(
+          m['settings.orgType.heldWhy']
+        ),
         `${lang}: why it waits`
       );
       t.ok(
@@ -1647,6 +1649,11 @@ test('tools r147c 3 (Product/UX S2 on r147b): a micro book opened by its address
             !!page.one('book-pdf'),
             flat(page.root).includes('BUSINESS_RULE_VIOLATION'),
             page.byTest('books-micro').length,
+            // Task ga3: the note says it; no StateBlock below repeats it
+            // (nor a skeleton that never ends: nothing is loading).
+            allNodes(page.root)
+              .map((n) => n.props['data-state'])
+              .filter((x) => x != null && x !== 'ready').length,
           ],
           [
             true,
@@ -1657,6 +1664,7 @@ test('tools r147c 3 (Product/UX S2 on r147b): a micro book opened by its address
             false,
             false,
             false,
+            0,
             0,
           ],
           `${lang} ${c.name}: the words (once), no CSV, no PDF, no code`

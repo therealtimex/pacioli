@@ -13,21 +13,42 @@
  * Lead r130 (Product/UX S3): the chip says the movement as the balance
  * column does (Dr/Cr), with a cash-flow figure as that statement shows it;
  * the back link names the statement it came from (`via`, `back`).
+ *
+ * Task ga3 (G3 area 3, issue 146): the Report template's ledger.
+ * - PageHeader: the account in the title (from the address, so it shows
+ *   while it reads), back to the statement it was opened from.
+ * - StatementBar with the period only (Product/UX ga3 ask 1, S2-1): it
+ *   never closes on a phone, where the period is the page's only choice.
+ *   The account is the page's subject, in the title, never in the bar.
+ * - StateBlock: no account is its empty state, with the trial balance as
+ *   its action; a failure in words with Try again.
+ * - The problems are the page's one stop; the group's accounts a note.
+ * - 50 lines a page (lead's OK on Q3, lib/reportPage ledgerPage): the view
+ *   gives the whole period, the page shows a slice. Page 1 opens with the
+ *   opening row; a later page with Brought forward; a page before the last
+ *   ends with Carried forward; the last with the totals and the closing
+ *   row. Every figure is the view's own. A new period starts at page 1.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { groupOwnAccounts, ledgerProblems, type LedgerView } from '../lib/views';
 import { ledgerBack } from '../lib/statements';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day, drcr, nonZero } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import { LEDGER_PAGE_SIZE, ledgerPage, reportState } from '../lib/reportPage';
+import { useListPage, withoutPage } from '../lib/listPage';
 import Card from '../components/ui/Card.vue';
 import Icon from '../components/ui/Icon.vue';
-import PeriodPicker from '../components/PeriodPicker.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import StatementBar from '../components/StatementBar.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -118,7 +139,30 @@ const width = computed(() => lead.value + 3 + (fx.value ? 2 : 0));
 onMounted(() => account.value && void ledger.load());
 watch(
   [account, period, () => JSON.stringify(filterQuery.value)],
-  () => account.value && void ledger.load()
+  () => {
+    // Another account, period or filter starts again at page 1.
+    if (route.query.page)
+      void router.replace({ query: withoutPage(route.query) });
+    if (account.value) void ledger.load();
+  }
+);
+
+const title = computed(
+  () => `${t('ledger.title')}: ${ledger.data.value?.account ?? account.value}`
+);
+const block = computed(() =>
+  account.value
+    ? reportState({ data: ledger.data.value, error: ledger.error.value })
+    : 'empty'
+);
+/** 50 lines a page; a new page moves focus to the ledger's box. */
+const { page, total: lineCount } = useListPage(
+  () => ledger.data.value?.lines ?? [],
+  '#ledger-box',
+  LEDGER_PAGE_SIZE
+);
+const shown = computed(() =>
+  ledgerPage(ledger.data.value?.lines ?? [], page.value)
 );
 /** A document's type in words (r23, lib/docTypes); unnamed: as given. */
 const typeName = (
@@ -128,21 +172,40 @@ const typeName = (
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="ledger">
-    <router-link
-      :to="back.to"
-      class="link"
-      data-test="ledger-back"
-      :data-via="back.via ?? 'tb'"
-      >← {{ backWords }}</router-link
-    >
-    <h1 class="text-2xl font-semibold break-words">
-      {{ t('ledger.title') }}: {{ ledger.data.value?.account ?? account }}
-      <span v-if="fx" class="text-base font-normal text-text-muted"
-        >({{ fx }})</span
+  <main
+    class="p-3 sm:p-6 space-y-4"
+    data-test="ledger"
+    :data-via="back.via ?? 'tb'"
+  >
+    <PageHeader :back="{ to: back.to, label: backWords }">
+      <template #title
+        >{{ title
+        }}<template v-if="fx"
+          >{{ ' '
+          }}<span class="text-base font-normal text-text-muted"
+            >({{ fx }})</span
+          ></template
+        ></template
       >
-    </h1>
-    <PeriodPicker :from="period.from" :to="period.to" />
+    </PageHeader>
+    <Notice
+      v-if="problems.length"
+      level="stop"
+      :title="t('ledger.problems')"
+      data-test="ledger-problems"
+    >
+      <ul class="list-disc pl-5">
+        <li v-for="(p, i) in problems" :key="i">{{ t(p.key, p.params) }}</li>
+      </ul>
+    </Notice>
+    <StatementBar
+      id-base="ledger"
+      :from="period.from"
+      :to="period.to"
+      compare="none"
+      :compare-options="[]"
+      compare-words="pl.compare"
+    />
     <p v-if="chip" class="ledger-chip" data-test="ledger-filters">
       <span class="min-w-0"
         ><span class="font-semibold">{{ t('ledger.filters') }}</span
@@ -162,9 +225,9 @@ const typeName = (
         <Icon name="x" />
       </button>
     </p>
-    <p
+    <Notice
       v-if="ledger.data.value?.isGroup"
-      class="text-sm text-text-muted"
+      level="note"
       data-test="ledger-group"
     >
       {{
@@ -173,246 +236,344 @@ const typeName = (
       <span v-if="own.length" class="block" data-test="ledger-group-own">{{
         t('ledger.groupOwn', { accounts: own.join(', ') })
       }}</span>
-    </p>
-    <Alert v-if="!account" tone="info">{{ t('ledger.pick') }}</Alert>
-    <Alert v-if="ledger.error.value" tone="error">{{
-      ledger.error.value
-    }}</Alert>
-    <Alert v-if="problems.length" tone="error" data-test="ledger-problems">
-      <p class="font-semibold">⚠ {{ t('ledger.problems') }}</p>
-      <ul class="list-disc pl-5">
-        <li v-for="(p, i) in problems" :key="i">{{ t(p.key, p.params) }}</li>
-      </ul>
-    </Alert>
+    </Notice>
 
-    <Card v-if="ledger.data.value" as="div" class="overflow-x-auto">
-      <!-- Up to 639 px (the 560 px panel and a phone) one card per row: the
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(ledger.error.value)"
+      retry-focus="block"
+      @retry="ledger.load"
+    >
+      <template #empty
+        ><span data-test="ledger-pick">{{ t('ledger.pick') }}</span></template
+      >
+      <template #empty-action>
+        <router-link
+          :to="{ path: '/tb', query: { from: period.from, to: period.to } }"
+          class="btn btn-secondary"
+          data-test="ledger-to-tb"
+          >{{ t('ledger.toTrialBalance') }}</router-link
+        >
+      </template>
+      <!-- Product/UX ga3 S4-3: the box and Pager hug the table. -->
+      <div v-if="ledger.data.value" class="space-y-2 box-hug-content">
+        <Card id="ledger-box" as="div" class="overflow-x-auto">
+          <!-- Up to 639 px (the 560 px panel and a phone) one card per row: the
            date, then every fact labelled, only empty cells left out; the
            opening, totals and closing rows are cards too. From 640 px up,
            the table. -->
-      <table
-        class="tbl tbl-cards tbl-cards-wide"
-        role="table"
-        data-test="ledger-table"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('ledger.col.date') }}</th>
-            <th role="columnheader">{{ t('ledger.col.document') }}</th>
-            <th v-if="group" role="columnheader">
-              {{ t('doc.col.account') }}
-            </th>
-            <th role="columnheader">{{ t('ledger.col.party') }}</th>
-            <th role="columnheader">{{ t('ledger.col.remark') }}</th>
-            <th class="num" role="columnheader">
-              {{ t('batch.col.debit') }}
-            </th>
-            <th class="num" role="columnheader">
-              {{ t('batch.col.credit') }}
-            </th>
-            <th class="num" role="columnheader">
-              {{ t('ledger.col.balance') }}
-            </th>
-            <template v-if="fx">
-              <th class="num" role="columnheader">
-                {{ t('ledger.col.foreign', { currency: fx }) }}
-              </th>
-              <th class="num" role="columnheader">
-                {{ t('ledger.col.foreignBalance', { currency: fx }) }}
-              </th>
-            </template>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            class="bg-surface-subtle font-semibold"
-            role="row"
-            data-test="ledger-opening"
+          <table
+            class="tbl tbl-cards tbl-cards-wide"
+            role="table"
+            data-test="ledger-table"
           >
-            <td class="whitespace-nowrap" role="cell">
-              {{ day(ledger.data.value.from) }}
-            </td>
-            <!-- core2 r132b (Product/UX r132 S3-1): the Opening Entry the books
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('ledger.col.date') }}</th>
+                <th role="columnheader">{{ t('ledger.col.document') }}</th>
+                <th v-if="group" role="columnheader">
+                  {{ t('doc.col.account') }}
+                </th>
+                <th role="columnheader">{{ t('ledger.col.party') }}</th>
+                <th role="columnheader">{{ t('ledger.col.remark') }}</th>
+                <th class="num" role="columnheader">
+                  {{ t('batch.col.debit') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('batch.col.credit') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('ledger.col.balance') }}
+                </th>
+                <template v-if="fx">
+                  <th class="num" role="columnheader">
+                    {{ t('ledger.col.foreign', { currency: fx }) }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('ledger.col.foreignBalance', { currency: fx }) }}
+                  </th>
+                </template>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-if="shown.first"
+                class="bg-surface-subtle font-semibold"
+                role="row"
+                data-test="ledger-opening"
+              >
+                <td class="whitespace-nowrap" role="cell">
+                  {{ day(ledger.data.value.from) }}
+                </td>
+                <!-- core2 r132b (Product/UX r132 S3-1): the Opening Entry the books
               start with is the opening, as on Trial balance: named. -->
-            <td :colspan="lead + 1" role="cell">
-              {{ t('ledger.opening') }}{{ ' '
-              }}<span
-                v-if="ledger.data.value.openingEntries?.length"
-                class="font-normal text-text-muted"
-                data-test="ledger-opening-entries"
-                >{{ '(' }}{{ t('ledger.openingIncludes') }}
-                <template
-                  v-for="(e, i) in ledger.data.value.openingEntries"
-                  :key="e.name"
-                  >{{ i ? ',' : '' }}{{ ' '
-                  }}<router-link
+                <td :colspan="lead + 1" role="cell">
+                  {{ t('ledger.opening') }}{{ ' '
+                  }}<span
+                    v-if="ledger.data.value.openingEntries?.length"
+                    class="font-normal text-text-muted"
+                    data-test="ledger-opening-entries"
+                    >{{ '(' }}{{ t('ledger.openingIncludes') }}
+                    <template
+                      v-for="(e, i) in ledger.data.value.openingEntries"
+                      :key="e.name"
+                      >{{ i ? ',' : '' }}{{ ' '
+                      }}<router-link
+                        :to="{
+                          name: 'document',
+                          params: { schemaName: 'JournalEntry', name: e.name },
+                        }"
+                        class="link id"
+                        >{{ e.name }}</router-link
+                      ></template
+                    >{{ ')' }}</span
+                  >
+                </td>
+                <td
+                  class="num"
+                  role="cell"
+                  :data-label="t('ledger.col.balance')"
+                >
+                  {{ drcr(ledger.data.value.openingBalance) }}
+                </td>
+                <template v-if="fx">
+                  <td class="cell-none" role="cell"></td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="
+                      t('ledger.col.foreignBalance', { currency: fx })
+                    "
+                  >
+                    {{ drcr(ledger.data.value.foreignOpeningBalance, fx) }}
+                  </td>
+                </template>
+              </tr>
+              <tr
+                v-if="shown.broughtForward"
+                class="text-text-muted"
+                role="row"
+                data-test="ledger-brought"
+              >
+                <td class="cell-none" role="cell"></td>
+                <td :colspan="lead + 1" role="cell">
+                  {{ t('gl.broughtForward') }}
+                </td>
+                <td
+                  class="num"
+                  role="cell"
+                  :data-label="t('ledger.col.balance')"
+                >
+                  {{ drcr(shown.broughtForward.balance) }}
+                </td>
+                <template v-if="fx">
+                  <td class="cell-none" role="cell"></td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="
+                      t('ledger.col.foreignBalance', { currency: fx })
+                    "
+                  >
+                    {{ drcr(shown.broughtForward.foreignBalance, fx) }}
+                  </td>
+                </template>
+              </tr>
+              <tr v-if="!ledger.data.value.lines.length" role="row">
+                <td :colspan="width" class="text-text-muted" role="cell">
+                  {{ t('ledger.empty') }}
+                </td>
+              </tr>
+              <tr
+                v-for="(l, i) in shown.lines"
+                :key="shown.start + i"
+                role="row"
+                data-test="ledger-line"
+              >
+                <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
+                <td
+                  class="whitespace-nowrap"
+                  role="cell"
+                  :data-label="t('ledger.col.document')"
+                >
+                  <router-link
                     :to="{
                       name: 'document',
-                      params: { schemaName: 'JournalEntry', name: e.name },
+                      params: {
+                        schemaName: l.referenceType,
+                        name: l.referenceName,
+                      },
                     }"
-                    class="link id"
-                    >{{ e.name }}</router-link
-                  ></template
-                >{{ ')' }}</span
+                    class="link"
+                    data-test="ledger-doc"
+                    >{{
+                      l.openingEntry
+                        ? t('ledger.openingEntry')
+                        : typeName(l.referenceType)
+                    }}
+                    <span class="id">{{ l.referenceName }}</span></router-link
+                  >
+                </td>
+                <td
+                  v-if="group"
+                  class="whitespace-nowrap"
+                  :title="l.account"
+                  role="cell"
+                  :data-label="t('doc.col.account')"
+                  data-test="ledger-line-account"
+                >
+                  {{ l.account.split(' - ')[0] }}
+                </td>
+                <td
+                  class="break-words"
+                  :class="{ 'cell-none': !l.party }"
+                  role="cell"
+                  :data-label="t('ledger.col.party')"
+                >
+                  {{ l.party ?? '' }}
+                </td>
+                <td
+                  class="max-w-xs cell-remark"
+                  :class="{ 'cell-none': !l.remark }"
+                  role="cell"
+                  :data-label="t('ledger.col.remark')"
+                >
+                  {{ l.remark ?? '' }}
+                </td>
+                <td
+                  class="num"
+                  :class="{ 'cell-none': !amt(l.debit, null, true) }"
+                  role="cell"
+                  :data-label="t('batch.col.debit')"
+                >
+                  {{ amt(l.debit, null, true) }}
+                </td>
+                <td
+                  class="num"
+                  :class="{ 'cell-none': !amt(l.credit, null, true) }"
+                  role="cell"
+                  :data-label="t('batch.col.credit')"
+                >
+                  {{ amt(l.credit, null, true) }}
+                </td>
+                <td
+                  class="num"
+                  role="cell"
+                  :data-label="t('ledger.col.balance')"
+                >
+                  {{ drcr(l.balance) }}
+                </td>
+                <template v-if="fx">
+                  <td
+                    class="num"
+                    :class="{
+                      'cell-none':
+                        !nonZero(l.foreignDebit) && !nonZero(l.foreignCredit),
+                    }"
+                    role="cell"
+                    :data-label="t('ledger.col.foreign', { currency: fx })"
+                  >
+                    {{ nonZero(l.foreignDebit) ? amt(l.foreignDebit, fx) : '' }}
+                    {{
+                      nonZero(l.foreignCredit)
+                        ? '−' + amt(l.foreignCredit, fx)
+                        : ''
+                    }}
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="
+                      t('ledger.col.foreignBalance', { currency: fx })
+                    "
+                  >
+                    {{ drcr(l.foreignBalance, fx) }}
+                  </td>
+                </template>
+              </tr>
+              <tr
+                v-if="shown.carriedForward"
+                class="text-text-muted"
+                role="row"
+                data-test="ledger-carried"
               >
-            </td>
-            <td class="num" role="cell" :data-label="t('ledger.col.balance')">
-              {{ drcr(ledger.data.value.openingBalance) }}
-            </td>
-            <template v-if="fx">
-              <td class="cell-none" role="cell"></td>
-              <td
-                class="num"
-                role="cell"
-                :data-label="t('ledger.col.foreignBalance', { currency: fx })"
+                <td class="cell-none" role="cell"></td>
+                <td :colspan="lead + 1" role="cell">
+                  {{ t('gl.carriedForward') }}
+                </td>
+                <td
+                  class="num"
+                  role="cell"
+                  :data-label="t('ledger.col.balance')"
+                >
+                  {{ drcr(shown.carriedForward.balance) }}
+                </td>
+                <template v-if="fx">
+                  <td class="cell-none" role="cell"></td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="
+                      t('ledger.col.foreignBalance', { currency: fx })
+                    "
+                  >
+                    {{ drcr(shown.carriedForward.foreignBalance, fx) }}
+                  </td>
+                </template>
+              </tr>
+            </tbody>
+            <tfoot v-if="shown.last" role="rowgroup">
+              <tr class="font-semibold" role="row">
+                <td :colspan="lead" role="cell">{{ t('ledger.totals') }}</td>
+                <td class="num" role="cell" :data-label="t('batch.col.debit')">
+                  {{ amt(ledger.data.value.totals.debit) }}
+                </td>
+                <td class="num" role="cell" :data-label="t('batch.col.credit')">
+                  {{ amt(ledger.data.value.totals.credit) }}
+                </td>
+                <td class="cell-none" role="cell"></td>
+                <td v-if="fx" colspan="2" class="cell-none" role="cell"></td>
+              </tr>
+              <tr
+                class="font-bold bg-surface-subtle"
+                role="row"
+                data-test="ledger-closing"
               >
-                {{ drcr(ledger.data.value.foreignOpeningBalance, fx) }}
-              </td>
-            </template>
-          </tr>
-          <tr v-if="!ledger.data.value.lines.length" role="row">
-            <td :colspan="width" class="text-text-muted" role="cell">
-              {{ t('ledger.empty') }}
-            </td>
-          </tr>
-          <tr
-            v-for="(l, i) in ledger.data.value.lines"
-            :key="i"
-            role="row"
-            data-test="ledger-line"
-          >
-            <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
-            <td
-              class="whitespace-nowrap"
-              role="cell"
-              :data-label="t('ledger.col.document')"
-            >
-              <router-link
-                :to="{
-                  name: 'document',
-                  params: {
-                    schemaName: l.referenceType,
-                    name: l.referenceName,
-                  },
-                }"
-                class="link"
-                data-test="ledger-doc"
-                >{{
-                  l.openingEntry
-                    ? t('ledger.openingEntry')
-                    : typeName(l.referenceType)
-                }}
-                <span class="id">{{ l.referenceName }}</span></router-link
-              >
-            </td>
-            <td
-              v-if="group"
-              class="whitespace-nowrap"
-              :title="l.account"
-              role="cell"
-              :data-label="t('doc.col.account')"
-              data-test="ledger-line-account"
-            >
-              {{ l.account.split(' - ')[0] }}
-            </td>
-            <td
-              class="break-words"
-              :class="{ 'cell-none': !l.party }"
-              role="cell"
-              :data-label="t('ledger.col.party')"
-            >
-              {{ l.party ?? '' }}
-            </td>
-            <td
-              class="max-w-xs cell-remark"
-              :class="{ 'cell-none': !l.remark }"
-              role="cell"
-              :data-label="t('ledger.col.remark')"
-            >
-              {{ l.remark ?? '' }}
-            </td>
-            <td
-              class="num"
-              :class="{ 'cell-none': !amt(l.debit, null, true) }"
-              role="cell"
-              :data-label="t('batch.col.debit')"
-            >
-              {{ amt(l.debit, null, true) }}
-            </td>
-            <td
-              class="num"
-              :class="{ 'cell-none': !amt(l.credit, null, true) }"
-              role="cell"
-              :data-label="t('batch.col.credit')"
-            >
-              {{ amt(l.credit, null, true) }}
-            </td>
-            <td class="num" role="cell" :data-label="t('ledger.col.balance')">
-              {{ drcr(l.balance) }}
-            </td>
-            <template v-if="fx">
-              <td
-                class="num"
-                :class="{
-                  'cell-none':
-                    !nonZero(l.foreignDebit) && !nonZero(l.foreignCredit),
-                }"
-                role="cell"
-                :data-label="t('ledger.col.foreign', { currency: fx })"
-              >
-                {{ nonZero(l.foreignDebit) ? amt(l.foreignDebit, fx) : '' }}
-                {{
-                  nonZero(l.foreignCredit) ? '−' + amt(l.foreignCredit, fx) : ''
-                }}
-              </td>
-              <td
-                class="num"
-                role="cell"
-                :data-label="t('ledger.col.foreignBalance', { currency: fx })"
-              >
-                {{ drcr(l.foreignBalance, fx) }}
-              </td>
-            </template>
-          </tr>
-        </tbody>
-        <tfoot role="rowgroup">
-          <tr class="font-semibold" role="row">
-            <td :colspan="lead" role="cell">{{ t('ledger.totals') }}</td>
-            <td class="num" role="cell" :data-label="t('batch.col.debit')">
-              {{ amt(ledger.data.value.totals.debit) }}
-            </td>
-            <td class="num" role="cell" :data-label="t('batch.col.credit')">
-              {{ amt(ledger.data.value.totals.credit) }}
-            </td>
-            <td class="cell-none" role="cell"></td>
-            <td v-if="fx" colspan="2" class="cell-none" role="cell"></td>
-          </tr>
-          <tr
-            class="font-bold bg-surface-subtle"
-            role="row"
-            data-test="ledger-closing"
-          >
-            <td class="whitespace-nowrap" role="cell">
-              {{ day(ledger.data.value.to) }}
-            </td>
-            <td :colspan="lead + 1" role="cell">{{ t('ledger.closing') }}</td>
-            <td class="num" role="cell" :data-label="t('ledger.col.balance')">
-              {{ drcr(ledger.data.value.closingBalance) }}
-            </td>
-            <template v-if="fx">
-              <td class="cell-none" role="cell"></td>
-              <td
-                class="num"
-                role="cell"
-                :data-label="t('ledger.col.foreignBalance', { currency: fx })"
-              >
-                {{ drcr(ledger.data.value.foreignClosingBalance, fx) }}
-              </td>
-            </template>
-          </tr>
-        </tfoot>
-      </table>
-    </Card>
+                <td class="whitespace-nowrap" role="cell">
+                  {{ day(ledger.data.value.to) }}
+                </td>
+                <td :colspan="lead + 1" role="cell">
+                  {{ t('ledger.closing') }}
+                </td>
+                <td
+                  class="num"
+                  role="cell"
+                  :data-label="t('ledger.col.balance')"
+                >
+                  {{ drcr(ledger.data.value.closingBalance) }}
+                </td>
+                <template v-if="fx">
+                  <td class="cell-none" role="cell"></td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="
+                      t('ledger.col.foreignBalance', { currency: fx })
+                    "
+                  >
+                    {{ drcr(ledger.data.value.foreignClosingBalance, fx) }}
+                  </td>
+                </template>
+              </tr>
+            </tfoot>
+          </table>
+        </Card>
+        <Pager :total="lineCount" :page="page" :page-size="LEDGER_PAGE_SIZE">
+          <template #count>{{ tn('gl.count', lineCount) }}</template>
+        </Pager>
+      </div>
+    </StateBlock>
   </main>
 </template>
 

@@ -1075,6 +1075,10 @@ export default language({
     'gl.count.other': '{count} zapisu',
     'gl.balanceHint': 'Wybierz konto lub grupę kont, aby zobaczyć saldo narastająco.',
     'ledger.toTrialBalance': 'Otwórz zestawienie obrotów i sald',
+    'gl.accountUnknown':
+      'Nie ma konta o nazwie ani numerze {account}: wybierz je z listy lub podaj numer.',
+    'budgets.totalsFor': 'Sumy za {range}.',
+    'projects.unknown': 'Żaden projekt nie ma tej nazwy: usuń go albo dodaj inny.',
     'settingsRow.change': 'Zmień',
     'settingsRow.changeLabel': 'Zmień: {label}',
     'settingsRow.save': 'Zapisz',

@@ -63,3 +63,53 @@ export function wordsWithValues(
     )
     .filter((p) => p.text);
 }
+
+/** Ledger lines a page shows (the Report template's ledger, as ga2's statement). */
+export const LEDGER_PAGE_SIZE = 50;
+
+/**
+ * Task ga3 (lead's OK on Q3): one page of an account's ledger, which the
+ * view gives whole. Page 1 opens with the opening row; a later page with
+ * Brought forward, the view's running balance (and foreign balance) on the
+ * line before it. A page before the last ends with Carried forward, the
+ * balance on its own last line; the last page ends with the totals and the
+ * closing row. Every figure is the view's own: nothing is added up here.
+ * `page` is kept within the pages there are.
+ */
+export function ledgerPage<
+  L extends { balance: string; foreignBalance?: string | null }
+>(
+  lines: readonly L[],
+  page: number,
+  size = LEDGER_PAGE_SIZE
+): {
+  lines: L[];
+  start: number;
+  first: boolean;
+  last: boolean;
+  broughtForward: { balance: string; foreignBalance: string | null } | null;
+  carriedForward: { balance: string; foreignBalance: string | null } | null;
+} {
+  const pages = Math.max(1, Math.ceil(lines.length / size));
+  const p = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  const start = (p - 1) * size;
+  const shown = lines.slice(start, start + size);
+  const at = (l: L) => ({
+    balance: l.balance,
+    foreignBalance: l.foreignBalance ?? null,
+  });
+  return {
+    lines: shown,
+    start,
+    first: p === 1,
+    last: p === pages,
+    broughtForward: p > 1 ? at(lines[start - 1]) : null,
+    carriedForward: p < pages ? at(shown[shown.length - 1]) : null,
+  };
+}
+
+/** The general ledger's view refused the account: not one of the books'. */
+export function isUnknownAccount(err: unknown): boolean {
+  const e = err as { code?: unknown; details?: { field?: unknown } } | null;
+  return !!e && e.code === 'NOT_FOUND' && e.details?.field === 'account';
+}

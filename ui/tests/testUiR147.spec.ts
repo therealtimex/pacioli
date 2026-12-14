@@ -675,15 +675,18 @@ test('ui r147 1c: a party or an account the server doesn’t know is said at its
       page.unmount();
     }
   }
-  // Another error is said as before.
+  // Another error is the book's failure. Task ga3: StateBlock's error,
+  // in words without the server's code, with Try again.
   VN('en');
   const { api } = booksApi(() => new ApiError(500, 'INTERNAL', 'boom'));
   const page = await mountPage(BOOKS, { route: S12, mocks: apiMocks(api) });
   try {
     await settle(8);
-    t.ok(
-      flat(page.root).includes('INTERNAL: boom'),
-      'another error: in the alert, as before'
+    const failed = page.where('data-state', 'error')[0];
+    t.deepEqual(
+      [flat(failed).includes('boom'), flat(failed).includes('INTERNAL')],
+      [true, false],
+      'another error: StateBlock’s, in words without the code'
     );
   } finally {
     page.unmount();
@@ -1248,4 +1251,62 @@ test('cleanup: signed out; the globals this spec added taken back (verifier-2 r1
     'window, navigator and the stores: as before this spec'
   );
   t.end();
+});
+
+test('task ga3 (G3 area 3): accounting books on the Report template: back to Reports, or with a book to All books; its CSV and PDF in the header; the period in StatementBar', async (t) => {
+  const en = words('en');
+  VN('en');
+  const all = booksApi();
+  const list = await mountPage(BOOKS, {
+    route: '/books',
+    mocks: apiMocks(all.api),
+  });
+  try {
+    await settle(8);
+    const back = list.one('page-back');
+    t.deepEqual(
+      [
+        allNodes(list.root).filter((n) => n.tag === 'h1').length,
+        flat(back).includes(en['nav.reports']),
+        list.where('data-state', 'ready').length,
+        !!list.one('book-item'),
+      ],
+      [1, true, 1, true],
+      'the list: one h1, back to Reports, the list in StateBlock'
+    );
+  } finally {
+    list.unmount();
+  }
+  const one = booksApi();
+  const page = await mountPage(BOOKS, { route: S12, mocks: apiMocks(one.api) });
+  try {
+    await settle(8);
+    const header = allNodes(page.root).find(
+      (n) => n.props.class === 'ui-page-header'
+    );
+    const inHeader = (id: string) =>
+      !!header && allNodes(header).some((n) => n.props['data-test'] === id);
+    t.deepEqual(
+      [
+        flat(page.one('page-back')).includes(en['books.all']),
+        String(page.one('page-back')?.props.href ?? '').startsWith('/books'),
+        inHeader('csv'),
+        inHeader('book-pdf'),
+        !!page.one('statement-bar'),
+        !!page.one('book-choice'),
+        // Product/UX ga3 ask 4 S3-1: the Book row, the bar and the book
+        // stand apart (they touched at 0 px).
+        String(page.one('book-chosen')?.props.class)
+          .split(' ')
+          .includes('space-y-4'),
+        allNodes(page.one('book-chosen')!).some(
+          (n) => n.props['data-test'] === 'statement-bar'
+        ),
+      ],
+      [true, true, true, true, true, true, true, true],
+      'a book: back to All books; CSV and Save as PDF in the header; the period in StatementBar; the book its own row; the three spaced'
+    );
+  } finally {
+    page.unmount();
+  }
 });

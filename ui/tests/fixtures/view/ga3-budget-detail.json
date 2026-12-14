@@ -1,0 +1,536 @@
+{
+  "budgets": [
+    {
+      "name": "Kế hoạch 2026 (synthetic)",
+      "fromDate": "2026-01-01",
+      "toDate": "2026-12-31",
+      "description": "Synthetic budget for the ga3 rig",
+      "lines": [
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-01",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-02",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-03",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-04",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-05",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-06",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-07",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-08",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-09",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-10",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-11",
+          "amount": "100000000"
+        },
+        {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-12",
+          "amount": "100000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-01",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-01",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-02",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-02",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-03",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-03",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-04",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-04",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-05",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-05",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-06",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-06",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-07",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-07",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-08",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-08",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-09",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-09",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-10",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-10",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-11",
+          "amount": "58333333"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-11",
+          "amount": "2000000"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": null,
+          "period": "2026-12",
+          "amount": "58333337"
+        },
+        {
+          "account": "611 - Mua hàng",
+          "costCenter": null,
+          "project": "Hội chợ 2026 (synthetic)",
+          "period": "2026-12",
+          "amount": "2000000"
+        }
+      ],
+      "history": [
+        {
+          "auditRecord": "agent-tool:ga3-rig-set_budget-3#Kế hoạch 2026 (synthetic)",
+          "tool": "set_budget",
+          "kind": "BudgetAdded",
+          "before": null,
+          "after": {
+            "name": "Kế hoạch 2026 (synthetic)",
+            "fromDate": "2026-01-01",
+            "toDate": "2026-12-31",
+            "description": "Synthetic budget for the ga3 rig",
+            "lines": [
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-01",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-02",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-03",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-04",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-05",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-06",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-07",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-08",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-09",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-10",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-11",
+                "amount": "100000000"
+              },
+              {
+                "account": "5111 - Doanh thu bán hàng hóa",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-12",
+                "amount": "100000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-01",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-01",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-02",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-02",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-03",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-03",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-04",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-04",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-05",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-05",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-06",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-06",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-07",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-07",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-08",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-08",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-09",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-09",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-10",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-10",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-11",
+                "amount": "58333333"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-11",
+                "amount": "2000000"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": null,
+                "period": "2026-12",
+                "amount": "58333337"
+              },
+              {
+                "account": "611 - Mua hàng",
+                "costCenter": null,
+                "project": "Hội chợ 2026 (synthetic)",
+                "period": "2026-12",
+                "amount": "2000000"
+              }
+            ]
+          },
+          "note": "set_budget by ga3-rig: ga3 rig (synthetic)",
+          "at": "2026-12-14T06:43:47.956Z",
+          "agentId": "ga3-rig",
+          "reason": "ga3 rig (synthetic)"
+        }
+      ]
+    }
+  ]
+}
