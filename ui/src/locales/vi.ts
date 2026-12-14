@@ -2095,7 +2095,7 @@ export default language({
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Dòng {lines} dùng đơn vị tính chưa có mã đơn vị UN/ECE.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
-      'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã. Hãy hỏi kế toán nên dùng mẫu thuế GST nào khi điều chỉnh.',
+      'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã. Kế toán sẽ cho biết nên dùng mẫu thuế GST nào khi điều chỉnh.',
     'gstF5.invoiceNowData.lack.unknown':
       'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.

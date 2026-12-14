@@ -2601,9 +2601,9 @@ export default language({
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Lines {lines} are in units with no UN/ECE unit code.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.one':
-      'Line {lines} was posted with GST at another rate than its code’s. Ask your accountant which GST template the correction should use.',
+      'Line {lines} was posted with GST at a rate other than its code’s. The accountant says which GST template the correction should use.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
-      'Lines {lines} were posted with GST at another rate than their codes’. Ask your accountant which GST template the correction should use.',
+      'Lines {lines} were posted with GST at rates other than their codes’. The accountant says which GST template the correction should use.',
     'gstF5.invoiceNowData.lack.unknown':
       'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',

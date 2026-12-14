@@ -356,7 +356,7 @@ export interface InvoiceNowDocument {
   /** A sale whose customer details IRAS doesn't ask for; else null. */
   customerException: InvoiceNowCustomerException | null;
   /**
-   * L20: the lines posted at another rate than their code's, from the
+   * L20: the lines posted at a rate other than their code's, from the
    * file's own rule run on the posted lines' GST. Absent when the caller
    * didn't read the lines' GST (the file's strict check refuses them
    * itself: INVOICENOW_RATE_MISMATCH).
@@ -776,7 +776,7 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
       )
     );
   }
-  // L20: a line posted at another rate than its code's, as the file's rule
+  // L20: a line posted at a rate other than its code's, as the file's rule
   // found it (the caller passes it): the file would state the code's rate
   // beside amounts at another.
   const off = [...(doc.rateMismatches ?? [])].sort((a, b) => a.line - b.line);
@@ -789,8 +789,8 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
         'line',
         `${linesWords(off.map((m) => m.line))} ${
           one ? 'was' : 'were'
-        } posted with GST at another rate than ${
-          one ? 'its code’s' : 'their codes’'
+        } posted with GST at ${
+          one ? 'a rate other than its code’s' : 'rates other than their codes’'
         } (${andList(
           rates
         )} GST), and IRAS’s data states each line’s GST rate beside its amounts (IBT-152), so they would disagree. ${
@@ -888,7 +888,7 @@ function legalIdLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
         'party',
         `The document was posted before Pacioli kept the ${role}’s UEN with each invoice, so it doesn’t record ${name}’s, and ${rule}. The owner confirms the identity on the original invoice, once, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
           name
-        )}, the owner’s sign-in only, opened from the GST F5 return’s Confirm older UENs) or with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
+        )}, the owner’s sign-in only, opened from the GST F5 return’s InvoiceNow data) or with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
       ),
     ];
   // An individual: a customer files "NA" [S15 9.7]; a sole proprietor

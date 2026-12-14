@@ -2327,13 +2327,13 @@ export default language({
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.one':
-      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
+      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.few':
-      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.many':
-      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
-      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.
