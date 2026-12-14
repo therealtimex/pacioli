@@ -1158,7 +1158,7 @@ export default language({
     'settings.agentSet.terms.value': 'Sprzedaż: {sales} · Zakupy: {purchase}',
     'settings.agentSet.terms.none': 'płatne w dniu wystawienia',
     'settings.agentSet.terms.noneAtAll':
-      'Brak: faktury są płatne w dniu wystawienia',
+      'Brak domyślnego terminu; własny termin klienta lub dostawcy nadal obowiązuje',
     'settings.agentSet.numbers.title': 'Numeracja dokumentów',
     'settings.agentSet.numbers.what':
       'Numer, który otrzyma następny dokument każdego rodzaju.',
@@ -1200,7 +1200,7 @@ export default language({
       'Gdzie księgowane są rabaty z faktur.',
     'settings.agentSet.acc.writeOff': 'Odpisy i zaokrąglenia',
     'settings.agentSet.acc.writeOffWhat':
-      'Gdzie trafiają drobne niezapłacone kwoty i zaokrąglenia.',
+      'Gdzie księgowane są odpisane niezapłacone kwoty i zaokrąglenia.',
     'settings.agentSet.acc.writeOffLine': 'Odpisy: {account}',
     'settings.agentSet.acc.roundOffLine': 'Zaokrąglenia: {account}',
     'settings.agentSet.acc.payroll': 'Mapowanie listy płac',
@@ -1222,6 +1222,27 @@ export default language({
     'settings.agentSet.till.count.few': '{count} kasy',
     'settings.agentSet.till.count.many': '{count} kas',
     'settings.agentSet.till.count.other': '{count} kasy',
+    // task set3 P3: verifier P2 follow-ups.
+    'settings.draftsFor.named': 'imienny zatwierdzający ({id})',
+    // task set3 P3: card clearing, a change row.
+    'settings.cardClearing.short':
+      'Sprzedaż kartą czeka na koncie rozliczeniowym, aż wypłata operatora wpłynie do banku.',
+    'settings.cardClearing.alreadyOn':
+      '„{method}” już korzysta z rozliczania kart: zapis niczego nie włączy.',
+    // task set3 P3: an association's kind and late-fee rows.
+    'settings.association.what':
+      'Określa, jak podgląd Form 1120-H mierzy test mieszkaniowy 85%.',
+    'settings.association.choose': 'Wybierz rodzaj albo Anuluj.',
+    'settings.association.same':
+      'To już jest ustawiony rodzaj: wybierz drugi albo Anuluj.',
+    'lateFee.what':
+      'Ile kosztuje zaległa opłata; Twój agent przygotowuje opłaty za zwłokę według tej zasady.',
+    'lateFee.choice.none': 'Bez opłaty za zwłokę',
+    'lateFee.choice.charge': 'Naliczaj opłatę za zwłokę',
+    'lateFee.same':
+      'To już jest obowiązująca zasada: zmień jakieś pole albo Anuluj.',
+    'lateFee.sameNone':
+      'Nie ma zasady do usunięcia: wybierz Naliczaj opłatę za zwłokę albo Anuluj.',
     'company.title': 'Firma',
     'company.notSet': 'Nie ustawiono',
     'company.saved': 'Zapisano.',
@@ -2265,6 +2286,10 @@ export default language({
       'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Poproś agenta o uzupełnienie.',
     'gstF5.invoiceNowData.company.peppolWayViewer':
       'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Właściciel prosi agenta o uzupełnienie.',
+    'gstF5.invoiceNowData.company.peppolFormWay':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy, w formacie IMDA: zwykle 0195:SGUEN i Twój numer UEN. Poproś agenta o ponowne ustawienie.',
+    'gstF5.invoiceNowData.company.peppolFormWayViewer':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy, w formacie IMDA: zwykle 0195:SGUEN i Twój numer UEN. Właściciel prosi agenta o ponowne ustawienie.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} faktura sprzedaży lub zakupu czeka tylko na te dane.',
     'gstF5.invoiceNowData.company.waiting.few':
@@ -2278,6 +2303,14 @@ export default language({
       'Zaksięgowano je bez tych danych, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
     'gstF5.invoiceNowData.correction.wayViewer':
       'Zaksięgowano je bez tych danych, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayRate':
+      'Zaksięgowano je z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayRateViewer':
+      'Zaksięgowano je z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayRateMixed':
+      'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayRateMixedViewer':
+      'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
@@ -2304,12 +2337,24 @@ export default language({
       'Właściciel prosi agenta o ich uzupełnienie.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
-    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
-    // confirm.way) goes when the owner's legacy confirmation form lands.
-    'gstF5.invoiceNowData.details.confirm':
-      'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
+    'gstF5.invoiceNowData.details.wayNotSigned':
+      'Twój agent nie może dodać tych danych do zaksięgowanych dokumentów.',
+    'gstF5.invoiceNowData.details.wayNotSignedViewer':
+      'Agent nie może dodać tych danych do zaksięgowanych dokumentów.',
+    // Issue 120 L20: the owner's confirm page has landed, so the owner's
+    // lines (details.confirmOwner, confirm.wayOwner) link to it.
+    'gstF5.invoiceNowData.details.confirmOwner':
+      'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.details.notSigned':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
+    'gstF5.invoiceNowData.details.notSignedViewer':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
+    'gstF5.invoiceNowData.details.notSignedConfirm':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu: potwierdzasz ten numer na tej samej stronie co UEN.',
+    'gstF5.invoiceNowData.details.notSignedConfirmViewer':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu: właściciel potwierdza ten numer na tej samej stronie co UEN.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':
@@ -2322,10 +2367,12 @@ export default language({
       'Pokaż wszystkich dostawców ({count})',
     'gstF5.invoiceNowData.confirm.suppliers.showFirst':
       'Pokaż tylko pierwszych {count} dostawców',
-    'gstF5.invoiceNowData.confirm.way':
-      'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
+    'gstF5.invoiceNowData.confirm.wayOwner':
+      'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'Właściciel potwierdza każdy numer UEN na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.confirm.link': 'Potwierdź UEN',
+    'gstF5.invoiceNowData.confirm.linkLabel': 'Potwierdź UEN dla {party}',
     'gstF5.invoiceNowData.confirm.rowLack.customer.one':
       'Brak numeru UEN klienta: dokument zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
     'gstF5.invoiceNowData.confirm.rowLack.customer.few':
@@ -2386,6 +2433,8 @@ export default language({
     'gstF5.invoiceNowData.lack.companyNoUen': 'Twoja firma nie ma numeru UEN.',
     'gstF5.invoiceNowData.lack.companyNoPeppolId':
       'Twoja firma nie ma identyfikatora Peppol.',
+    'gstF5.invoiceNowData.lack.companyPeppolIdForm':
+      'Identyfikator Peppol Twojej firmy nie ma formatu IMDA.',
     'gstF5.invoiceNowData.lack.companyNoAddress': 'Twoja firma nie ma adresu.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
       'Twoja firma nie miała adresu, gdy dokument zaksięgowano.',
@@ -2437,6 +2486,10 @@ export default language({
       'W adresie dostawcy brakowało kraju, gdy dokument zaksięgowano.',
     'gstF5.invoiceNowData.lack.supplierNoGstNumber':
       'Dostawca nie ma numeru rejestracji GST.',
+    'gstF5.invoiceNowData.lack.customerGstNumberNotSigned':
+      'Numer rejestracji GST klienta nie został zapisany z dokumentem, gdy go zaksięgowano.',
+    'gstF5.invoiceNowData.lack.customerNoGstNumber':
+      'Klient nie ma numeru rejestracji GST, którego wymaga sprzedaż rozliczana przez nabywcę.',
     'gstF5.invoiceNowData.lack.noExchangeRate':
       'Dokument jest w innej walucie i nie ma kursu, więc nie da się wyliczyć jego sum w SGD.',
     'gstF5.invoiceNowData.lack.lineNoGstCode.one':
@@ -2489,6 +2542,14 @@ export default language({
       'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.one':
+      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.few':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.many':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.other':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.

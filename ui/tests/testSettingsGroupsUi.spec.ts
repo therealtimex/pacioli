@@ -164,6 +164,7 @@ function server(
     view?: SettingsView | null;
     second?: boolean;
     refuse?: { code: string; details?: Any } | null;
+    association?: Any;
   } = {}
 ) {
   const sent: Any[] = [];
@@ -179,6 +180,7 @@ function server(
     einvoice: null,
     ownerApproverName: 'Sample Owner',
     agentDraftsFor: 'owner',
+    ...(o.association ? { association: o.association } : {}),
     organizationType:
       co === 'vn' ? 'tt133' : co === 'household' ? 'household' : null,
     organizationTypes:
@@ -678,6 +680,103 @@ test('set3 7 (set1 FU 7): the time zone and type rows say one line closed; the r
     t.ok(page.one('zone-what'), 'open: what the zone does');
   } finally {
     page.unmount();
+  }
+  t.end();
+});
+
+test('set3 9 (P3, Product/UX S2-1, S3-1): an association’s kind and late fees are change rows in Owners and members; ?focus= opens each, focus on the choice in force', async (t) => {
+  signIn('en', 'us');
+  const m = words('en');
+  const association = {
+    associationKind: 'condominium',
+    associationKindLabel: 'Condominium management association',
+    lateFeeRule: null,
+    lateFeeItems: ['Late fee'],
+  };
+  const s = server('us', { association });
+  const page = await settingsPage(s.mocks);
+  try {
+    t.deepEqual(
+      rowsOf(page, 'owners').filter((r) =>
+        ['association', 'late-fee', 'units'].includes(r)
+      ),
+      ['association', 'late-fee', 'units'],
+      'the kind, late fees, then units'
+    );
+    t.deepEqual(
+      [
+        valueOf(page, 'association'),
+        valueOf(page, 'late-fee'),
+        !!inRow(page, 'association', 'setting-change'),
+        !!inRow(page, 'late-fee', 'setting-change'),
+        page.byTest('association-settings').length +
+          page.byTest('late-fee-form').length,
+      ],
+      [
+        m['settings.association.kind.condominium'],
+        m['lateFee.none'],
+        true,
+        true,
+        0,
+      ],
+      'each says what is in force, with Change; no always-open forms'
+    );
+  } finally {
+    page.unmount();
+  }
+  for (const [focus, base, name] of [
+    ['late-fee', 'late-fee', 'late-fee-mode'],
+    ['association', 'association', 'association-kind'],
+  ] as const) {
+    const s2 = server('us', { association });
+    const p = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: `/settings?focus=${focus}`,
+      mocks: s2.mocks,
+    });
+    await settle(10);
+    try {
+      t.deepEqual(
+        [rowOpen(p, base), s2.focus.at(-1)],
+        [true, `#${base}-edit input[type=radio][name="${name}"]:checked`],
+        `?focus=${focus}: the row opens, focus on the choice in force (S3-1)`
+      );
+    } finally {
+      p.unmount();
+    }
+  }
+  t.end();
+});
+
+test('set3 10 (verifier P2 S4-2): a named approver reads whom the agent drafts for as “a named approver (id)”, not a bare id (the sign-ins aren’t read for them)', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    signIn(lang, 'vn');
+    const m = words(lang);
+    const page = await mountPage(
+      path.join(pages, '../components/DraftsForRow.vue'),
+      {
+        route: '/settings',
+        props: {
+          draftsFor: 'APC-0002',
+          requireSecondApprover: true,
+          credentials: [],
+          owner: false,
+          reload: async () => true,
+        },
+        mocks: server('vn').mocks,
+      }
+    );
+    await settle(4);
+    try {
+      t.equal(
+        flat(page.byTest('setting-value')[0]),
+        fillIn(m, 'credentials.draftsFor.is', {
+          who: fillIn(m, 'settings.draftsFor.named', { id: 'APC-0002' }),
+        }),
+        `${lang}: said as a named approver, with the id`
+      );
+    } finally {
+      page.unmount();
+    }
   }
   t.end();
 });

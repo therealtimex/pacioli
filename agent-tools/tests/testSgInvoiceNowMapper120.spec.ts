@@ -1346,7 +1346,7 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
     );
     t.equal(
       file.refusals[0].text,
-      `${n.srcaOlder} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`,
+      `${n.srcaOlder} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       'srcaOlder: the narrowed words, citing S15 §11.21'
     );
     let refused: InvoiceNowMapError | null = null;

@@ -19,11 +19,13 @@ import type { TestNode } from './sfc';
 
 const UI = path.resolve(__dirname, '../src/components/ui');
 const focused: string[] = [];
+let checkedThere = true;
 const Row = loadSfc(path.join(UI, 'SettingsRow.vue'), {
   '../../lib/focusHeading': {
     focusAfter: async (sel: string) => {
       focused.push(sel);
-      return true;
+      // task set3 P3 S3-1: whether a checked radio is there to take focus.
+      return !sel.includes(':checked') || checkedThere;
     },
   },
 }) as DefineComponent;
@@ -245,6 +247,46 @@ test('SettingsRow G3 S7: Change opens the row in place and gives way to it, with
     'opened again: the reason typed before is gone'
   );
   m.unmount();
+});
+
+test('SettingsRow task set3 P3 (Product/UX S3-1): with focusChecked, the row opens on its checked radio, as Tab does in a radio group; none checked, its first field; without it, as before', async (t) => {
+  const { m } = oneRow({ focusChecked: 'n-choice' });
+  focused.length = 0;
+  checkedThere = true;
+  press(byId(m.root, 'n-change'));
+  await settle();
+  t.deepEqual(
+    focused,
+    ['#n-edit input[type=radio][name="n-choice"]:checked'],
+    'focus on the choice in force'
+  );
+  press(within(byId(m.root, 'n-edit'), 'setting-cancel'));
+  await settle();
+  focused.length = 0;
+  checkedThere = false;
+  press(byId(m.root, 'n-change'));
+  await settle();
+  t.deepEqual(
+    focused,
+    [
+      '#n-edit input[type=radio][name="n-choice"]:checked',
+      '#n-edit :is(input, select, textarea, button)',
+    ],
+    'none checked: the first field'
+  );
+  checkedThere = true;
+  m.unmount();
+  const plain = oneRow();
+  focused.length = 0;
+  press(byId(plain.m.root, 'n-change'));
+  await settle();
+  t.deepEqual(
+    focused,
+    ['#n-edit :is(input, select, textarea, button)'],
+    'without focusChecked: the first field, as before'
+  );
+  plain.m.unmount();
+  t.end();
 });
 
 test('SettingsRow G3 S7: the reason is required; Save emits `save` with it; saving waits, then the row closes, says Saved and puts focus back on Change', async (t) => {
