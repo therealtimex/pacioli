@@ -14,7 +14,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import { t, session, isOwnerSignIn } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -41,6 +41,7 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import CsvButton from '../components/CsvButton.vue';
+import MissingVndRates from '../components/MissingVndRates.vue';
 import PitReturnSheet from '../components/PitReturnSheet.vue';
 
 const route = useRoute();
@@ -65,9 +66,11 @@ function setQuery(k: 'period' | 'region', v: string) {
 
 /** The pasted runs: this page's only (never stored or in the address). */
 const runs = ref('');
+const foreignBooks = computed(() => (session.companyView?.currency ?? session.company?.currency ?? 'VND') !== 'VND');
+const runColumns = computed(() => foreignBooks.value ? [...RUN_COLUMNS, 'journalEntry'] : RUN_COLUMNS);
 const problems = ref<RunProblem[]>([]);
 
-type Answer = { ret: PitReturn } | { refused: string };
+type Answer = { ret: PitReturn } | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number; params: Record<string, string> };
 const view = useLoad<Answer>(async () => {
   const parsed = parseRuns(runs.value, quarter.value, region.value);
   try {
@@ -79,7 +82,10 @@ const view = useLoad<Answer>(async () => {
     return { ret: out.pitReturn };
   } catch (err) {
     const refused = pitReturnRefusalKey(err);
-    if (refused) return { refused };
+    if (refused) {
+      const details = (err as { details?: { documents?: { referenceType?: string; referenceName: string }[]; count?: number; document?: string; period?: string } }).details;
+      return { refused, documents: details?.documents ?? [], count: details?.count ?? 0, params: { document: details?.document ?? '', period: details?.period ?? '' } };
+    }
     throw err;
   }
 });
@@ -129,11 +135,11 @@ watch([quarter, region], () => {
 
 const template = () =>
   downloadText(
-    runsTemplate(quarter.value),
+    runsTemplate(quarter.value, foreignBooks.value),
     `payroll-runs-${quarter.value}.csv`
   );
-async function csv() {
-  return ret.value ? pitReturnCsv(ret.value) : undefined;
+function csv() {
+  return Promise.resolve(ret.value ? pitReturnCsv(ret.value) : undefined);
 }
 /** The browser's print, of the return only (PitReturnSheet's print sheet). */
 const PRINTING = 'pit-return-printing';
@@ -191,6 +197,12 @@ onBeforeUnmount(donePrinting);
       t('pitReturn.regionHelp')
     }}</HelpText>
 
+    <Alert v-if="foreignBooks" tone="info" data-test="pit-return-foreign-input">{{
+      t('pitReturn.foreignInput', {
+        currency:
+          session.companyView?.currency ?? session.company?.currency ?? '',
+      })
+    }}</Alert>
     <div class="space-y-1" data-field="runs">
       <Label for="pit-return-runs">{{ t('pitReturn.runs') }}</Label>
       <Textarea
@@ -212,7 +224,7 @@ onBeforeUnmount(donePrinting);
         <p class="font-semibold">{{ t('pitReturn.runColumnsTitle') }}</p>
         <ul class="mt-1 space-y-1">
           <li
-            v-for="(c, i) in RUN_COLUMNS"
+            v-for="(c, i) in runColumns"
             :key="c"
             data-test="pit-return-column"
           >
@@ -266,8 +278,28 @@ onBeforeUnmount(donePrinting);
       </ul>
     </Alert>
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="refused" tone="info" data-test="pit-return-refused">{{
-      t(refused)
+    <div
+      v-if="
+        view.data.value &&
+        'refused' in view.data.value &&
+        refused === 'vatReturn.refused.missingRates'
+      "
+      data-test="pit-return-missing-rates"
+    >
+      <MissingVndRates
+        :documents="view.data.value.documents"
+        :count="view.data.value.count"
+        :owner="isOwnerSignIn()"
+      />
+    </div>
+    <Alert v-else-if="refused" tone="info" data-test="pit-return-refused">{{
+      t(refused, {
+        ...(view.data.value && 'refused' in view.data.value
+          ? view.data.value.params
+          : {}),
+        currency:
+          session.companyView?.currency ?? session.company?.currency ?? '',
+      })
     }}</Alert>
     <p v-if="view.loading.value" class="text-text-muted">
       {{ t('app.loading') }}
