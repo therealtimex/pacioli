@@ -35,6 +35,7 @@
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { companyToday } from 'models/companyTimeZone';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
@@ -48,6 +49,7 @@ import { decideBatch } from '../batches';
 import {
   GROUPS_BY_PIT,
   householdTaxCard,
+  householdTaxSetupSettings,
   parseQuarter,
   quarterOf,
   spreadAllowance,
@@ -176,6 +178,24 @@ const settings = (fyo: Fyo, body: unknown) =>
     },
     { getFyo: () => fyo }
   ) as Promise<{ status: number; payload: Any }>;
+
+/**
+ * #152 (found by ck1's shifted-clock runs): Settings shows the setup of the
+ * company's current year (approverHttp: householdTaxSetupSettings at
+ * companyToday), and this spec writes 2026, the one year in the table. From
+ * 2027-01-01 the route shows an empty 2027. So: the route must give what
+ * the helper gives on the company's today (checked on any day), and the
+ * 2026 setup is read through that same helper on the table's last day.
+ */
+async function setupOf2026(t: test.Test, fyo: Fyo) {
+  const route = (await settings(fyo, undefined)).payload.settings
+    .householdTaxSetup;
+  const now = (await householdTaxSetupSettings(fyo, await companyToday(fyo)))
+    .householdTaxSetup;
+  t.deepEqual(route, now, "Settings reads the setup of the company's today");
+  return (await householdTaxSetupSettings(fyo, HOUSEHOLD_TAX_CHECKED.through))
+    .householdTaxSetup as Any;
+}
 
 const setup = (fyo: Fyo, householdTaxSetup: unknown, reason = 'chủ hộ chọn') =>
   settings(fyo, {
@@ -422,8 +442,7 @@ test("the owner's setup: refused when wrong, nothing changed; an agent can't set
     /not an allowance spread/,
     'a spread that is not one'
   );
-  const none = (await settings(shop.fyo, undefined)).payload.settings
-    .householdTaxSetup;
+  const none = await setupOf2026(t, shop.fyo);
   t.deepEqual(
     [none.year, none.setBy, none.history.length, none.allowanceMode],
     [2026, null, 0, null],
@@ -602,8 +621,7 @@ test("setup 2, the owner's spread: honoured, the rest carried highest PIT rate f
     (q3.notes as Any[]).some((n) => n.key === 'chosenSpread'),
     "the note says the spread is the owner's"
   );
-  const s = (await settings(shop.fyo, undefined)).payload.settings
-    .householdTaxSetup;
+  const s = await setupOf2026(t, shop.fyo);
   t.deepEqual(
     [s.history.length, s.setBy.approverId, s.allowanceMode, s.allowances],
     [2, 'Chủ Hộ', 'own', [{ sectorGroup: 'goods', amount: M(1000) }]],
@@ -872,8 +890,7 @@ test('an agent: VAT not confirmed (no figure), PIT on the excess at 5 %; over 3 
     ),
     'its note says the agent gives those items a line first (Product/UX S2-3)'
   );
-  const form = (await settings(agent.fyo, undefined)).payload.settings
-    .householdTaxSetup;
+  const form = await setupOf2026(t, agent.fyo);
   t.deepEqual(
     [form.lines.map((l: Any) => l.businessLine), form.noLineRevenue],
     [['Đại lý bảo hiểm'], M(20)],

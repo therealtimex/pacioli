@@ -378,6 +378,70 @@ function setGlobals(target: Globals) {
 }
 
 /* ------------------------------------------------------------------ */
+/* The ui's shared session                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Task ck1 (Refs #152; ga4 verdict B-v1): ui/src/lib/session.ts keeps one
+ * `session` for the whole process: who is signed in, the company and its
+ * view, the language. A spec that signs in and never takes it back
+ * (ui/tests/takeBack.ts) leaves the next file signed in, or in Polish:
+ * testSettingsRow failed 11 tests after testOverdueRefusedSw1 once the
+ * shards put them together. So the session is put back with the rest of
+ * the process: to what it was when the module first loaded, plus what the
+ * file itself set while it loaded. A spec's own takeBack still works; this
+ * only stops what it forgets from reaching the next file.
+ */
+const SESSION = path.join(root, 'ui', 'src', 'lib', 'session.ts');
+type SessionState = Record<string, unknown>;
+interface SessionModule {
+  session: SessionState;
+}
+const sessionModule = (): SessionModule | null =>
+  (require.cache[SESSION]?.exports as SessionModule | undefined) ?? null;
+/** Plain data only (strings, numbers, null, plain objects): a deep copy. */
+const sessionNow = (): SessionState | null => {
+  const m = sessionModule();
+  return m ? (JSON.parse(JSON.stringify(m.session)) as SessionState) : null;
+};
+/**
+ * Put back but not named in the leak comment: signOut keeps the last name
+ * (a spec's takeBack leaves it too), so naming it would name every ui spec.
+ */
+const UNNAMED_SESSION = new Set(['name']);
+/** The session as the module made it, the first time it loaded. */
+let sessionPristine: SessionState | null = null;
+/** The keys whose value differs from `a` to `b`, with `b`'s. */
+function sessionDelta(a: SessionState, b: SessionState): SessionState {
+  const out: SessionState = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+    if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) out[k] = b[k];
+  return out;
+}
+function setSession(target: SessionState) {
+  const s = sessionModule()?.session;
+  if (!s) return;
+  const now = sessionNow()!;
+  for (const [k, v] of Object.entries(sessionDelta(now, target))) {
+    const was = s[k];
+    // A nested object (the decider) is filled in place, as signOut does,
+    // so a watcher on it still sees it.
+    if (
+      was &&
+      v &&
+      typeof was === 'object' &&
+      typeof v === 'object' &&
+      !Array.isArray(v)
+    ) {
+      const inPlace = was as Record<string, unknown>;
+      for (const key of Object.keys(inPlace))
+        if (!(key in v)) delete inPlace[key];
+      Object.assign(inPlace, JSON.parse(JSON.stringify(v)));
+    } else s[k] = v === undefined ? v : JSON.parse(JSON.stringify(v));
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Each spec file, bracketed                                           */
 /* ------------------------------------------------------------------ */
 
@@ -395,6 +459,8 @@ interface Setup {
   members: Map<object, MemberDelta>;
   /** ui r154: the browser globals the file set while it loaded. */
   globals: Globals;
+  /** Task ck1: what the file set on the ui's session while it loaded. */
+  session: SessionState;
 }
 
 /* ------------------------------------------------------------------ */
@@ -457,6 +523,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
   const umask0 = umaskNow();
   const cwd0 = process.cwd();
   const globals0 = globalsNow();
+  const session0 = sessionNow();
   const members0 = new Map(
     [...watched.keys()].map((o) => [o, membersOf(o)] as const)
   );
@@ -466,10 +533,14 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     cwd: baseline.cwd,
     members: new Map(),
     globals: new Map(),
+    session: {},
   };
   /** The globals the file's tests start from: the baseline, then its own. */
   const ownGlobals = (): Globals =>
     new Map([...baseline.globals, ...setup.globals]);
+  /** The session the file's tests start from: as first loaded, then its own. */
+  const ownSession = (): SessionState | null =>
+    sessionPristine && { ...sessionPristine, ...setup.session };
   let tmpAtStart = new Set<string>();
   // core r103 (brief 10): the file's time, its load and its tests, for
   // scripts/testShards.js to balance the shards by.
@@ -482,6 +553,8 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     process.umask(setup.umask);
     process.chdir(setup.cwd);
     setGlobals(ownGlobals());
+    const session = ownSession();
+    if (session) setSession(session);
     for (const o of watched.keys())
       setMembers(o, expected(o, setup.members.get(o)));
     tmpAtStart = tmpNow();
@@ -499,6 +572,9 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     if (umaskNow() !== umask0) setup.umask = umaskNow();
     if (process.cwd() !== cwd0) setup.cwd = process.cwd();
     setup.globals = globalsDelta(globals0, globalsNow());
+    const sessionLoaded = sessionNow();
+    if (sessionLoaded && sessionPristine)
+      setup.session = sessionDelta(session0 ?? sessionPristine, sessionLoaded);
     for (const o of watched.keys()) {
       const d = diffMembers(
         members0.get(o) ?? watched.get(o)!.pristine,
@@ -524,6 +600,13 @@ function bracket(file: string, loadFile: () => unknown): unknown {
         ...globalsDelta(ownGlobals(), globalsNow()).keys(),
       ].filter((k) => NAMED_GLOBALS.has(k));
       if (globals.length) left.push(`globals ${globals.sort().join(', ')}`);
+      const session = ownSession();
+      const sessionLeft = session
+        ? Object.keys(sessionDelta(session, sessionNow()!))
+            .filter((k) => !UNNAMED_SESSION.has(k))
+            .sort()
+        : [];
+      if (sessionLeft.length) left.push(`session ${sessionLeft.join(', ')}`);
       for (const o of watched.keys())
         if (diffMembers(expected(o, setup.members.get(o)), membersOf(o)).size)
           left.push(`patched ${watched.get(o)!.name}`);
@@ -538,6 +621,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       process.umask(baseline.umask);
       process.chdir(baseline.cwd);
       setGlobals(baseline.globals);
+      if (sessionPristine) setSession(sessionPristine);
       for (const o of watched.keys()) setMembers(o, watched.get(o)!.pristine);
       for (const n of tmp)
         fs.rmSync(path.join(runTmp, n), { recursive: true, force: true });
@@ -617,5 +701,6 @@ M._load = function (this: unknown, request, parent, isMain) {
   if (fromTape(parent)) return bracket(file, loadFile);
   const exports = loadFile();
   watchExports(file, exports);
+  if (file === SESSION && !sessionPristine) sessionPristine = sessionNow();
   return exports;
 };

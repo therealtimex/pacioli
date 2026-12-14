@@ -618,12 +618,22 @@ test('issue 112 v2 3 (task set3): the owner sets the tax status in Settings; the
   t.notOk(page.one('household-tax-status-form'), 'no form on the page');
   page.unmount();
 
-  // Settings, the Tax group's row, opened by the link.
+  // Settings, the Tax group's row, opened by the link. The server sends
+  // the start of the fiscal year holding the company's today
+  // (organizationType.ts, thisFiscalYearStart); the mock sends it the same
+  // way, from the page's own today, so the row's day follows the year it
+  // is run in (#152: a fixed 2026 broke from 2027-01-01). The household
+  // books run January to December.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { today } =
+    require('../src/lib/format') as typeof import('../src/lib/format');
+  const yearStart = `${today().slice(0, 4)}-01-01`;
   const api = {
     approvalSettings: async () => ({
       settings: {
         requireSecondApprover: false,
         organizationType: 'household',
+        thisFiscalYearStart: yearStart,
         householdTaxStatus: {
           asOf: '2026-11-30',
           status: null,
@@ -653,7 +663,7 @@ test('issue 112 v2 3 (task set3): the owner sets the tax status in Settings; the
       'the three statuses'
     );
     const from = settings.where('id', 'household-tax-status-from')[0];
-    t.equal(from?.props.value, '2026-01-01', "from: the year's first day");
+    t.equal(from?.props.value, yearStart, "from: the year's first day");
     fillRowReason(settings, 'household-tax-status', 'qua 1 tỷ (synthetic)');
     await saveRow(settings, 'household-tax-status');
     await settle(6);
@@ -673,7 +683,7 @@ test('issue 112 v2 3 (task set3): the owner sets the tax status in Settings; the
         {
           householdTaxStatus: {
             status: 'revenuePercent',
-            effectiveFrom: '2026-01-01',
+            effectiveFrom: yearStart,
           },
           approverId: 'Sample Owner',
           approverKind: 'human',

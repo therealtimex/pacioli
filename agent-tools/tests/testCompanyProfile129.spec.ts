@@ -39,6 +39,7 @@ import {
 import setupInstance from 'setup/setupInstance';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { companyToday } from 'models/companyTimeZone';
 import { handleApprovalsRequest } from '../approverHttp';
 import {
   checkTaxCode,
@@ -333,9 +334,13 @@ test('GET company: what the company is', async (t) => {
   t.equal(out.status, 200);
   t.equal(c.countryCode, 'vn', 'Vietnam');
   t.equal(c.currency, 'VND', 'the currency');
+  // Task ck1 (Refs #152): the year of the company's today, the day the
+  // tool reads (companyProfile.ts), not a fixed 2026: from 2027 that is
+  // another year.
+  const y = (await companyToday(fyo)).slice(0, 4);
   t.deepEqual(
     c.fiscalYear,
-    { start: '2026-01-01', end: '2026-12-31' },
+    { start: `${y}-01-01`, end: `${y}-12-31` },
     'the fiscal year today is in'
   );
   t.deepEqual(
