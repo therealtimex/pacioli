@@ -780,7 +780,7 @@ test('issue 120 SG9a part 2 10: the customer’s GST registration number, after 
   t.end();
 });
 
-test('issue 120 L26 11: the GST number’s item with confirmPage: the owner’s words and link to Confirm older invoices’ UEN, a named approver’s words only; false or absent, the words as before; en, vi and pl', async (t) => {
+test('issue 120 L26 11: the GST number’s item with confirmPage: the owner’s words and, on a line of its own under them, the link to Confirm older invoices’ UEN; a named approver’s words only; false or absent, the words as before; en, vi and pl', async (t) => {
   const OLD: Record<'en' | 'vi' | 'pl', string> = {
     en: `The customer’s GST registration number (${PARTY}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.`,
     vi: `Mã số đăng ký GST của khách hàng (${PARTY}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại.`,
@@ -808,6 +808,16 @@ test('issue 120 L26 11: the GST number’s item with confirmPage: the owner’s 
     return `${where} party=${new URLSearchParams(query).get('party')}`;
   };
   const TO = `/invoicenow/confirm party=${PARTY}`;
+  /** An item's own words: its text, without the line under them. */
+  const own = (li: TestNode | undefined) =>
+    li
+      ? li.children
+          .filter((c) => c.kind === 'text')
+          .map(textOf)
+          .join('')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : '';
   const shown = async (
     who: 'owner' | 'approver',
     lang: 'en' | 'vi' | 'pl',
@@ -827,14 +837,27 @@ test('issue 120 L26 11: the GST number’s item with confirmPage: the owner’s 
       await page.click('print-send');
       const items = page.byTest('print-lack');
       return {
-        gst: flat(items[1]),
-        links: page.byTest('print-confirm-page').map((a) => ({
-          tag: a.tag,
-          to: target(a.props.href),
-          text: flat(a),
-          // Inside the GST number's item, not the address's.
-          inGstItem: allNodes(items[1]).includes(a),
-        })),
+        gst: own(items[1]),
+        links: page.byTest('print-confirm-page').map((a) => {
+          // The item's child that holds the link: Product/UX S4 (sweep 5),
+          // a block of its own under the words, the link alone in it, not
+          // the link inline after them (it wrapped in pl at 390 px).
+          const line = items[1]?.children.find((c) => allNodes(c).includes(a));
+          return {
+            tag: a.tag,
+            to: target(a.props.href),
+            text: flat(a),
+            // Inside the GST number's item, not the address's.
+            inGstItem: allNodes(items[1]).includes(a),
+            ownLine:
+              !!line &&
+              line !== a &&
+              String(line.props.class ?? '')
+                .split(/\s+/)
+                .includes('block') &&
+              flat(line) === flat(a),
+          };
+        }),
         english: englishShown(page),
       };
     } finally {
@@ -846,11 +869,19 @@ test('issue 120 L26 11: the GST number’s item with confirmPage: the owner’s 
     t.deepEqual(
       owner,
       {
-        gst: `${OWNER[lang]} ${TITLE[lang]}`,
-        links: [{ tag: 'a', to: TO, text: TITLE[lang], inGstItem: true }],
+        gst: OWNER[lang],
+        links: [
+          {
+            tag: 'a',
+            to: TO,
+            text: TITLE[lang],
+            inGstItem: true,
+            ownLine: true,
+          },
+        ],
         english: [],
       },
-      `${lang}: the owner, confirmPage true: the words, then the link to the confirm page for the party`
+      `${lang}: the owner, confirmPage true: the words, then on a line of its own the link to the confirm page for the party`
     );
     // A named approver prints too (a viewer can't: test 3).
     t.deepEqual(

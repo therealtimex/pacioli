@@ -243,14 +243,13 @@ async function print(paper: Paper, event?: Event) {
         <ul class="mt-1 list-disc pl-5 space-y-0.5">
           <li v-for="(lack, i) in lacks" :key="i" data-test="print-lack">
             {{ lack
-            }}<template v-if="confirmLink(i)"
-              >{{ ' '
-              }}<RouterLink
+            }}<span v-if="confirmLink(i)" class="block"
+              ><RouterLink
                 :to="confirmLink(i)!"
                 class="link"
                 data-test="print-confirm-page"
                 >{{ t('invoiceNowConfirm.title') }}</RouterLink
-              ></template
+              ></span
             >
           </li>
         </ul>

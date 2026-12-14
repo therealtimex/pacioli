@@ -333,27 +333,27 @@ const inLine = computed(() => {
         link: props.ret.uncodedLines.length ? t('gstF5.state.seeLines') : '',
         to: 'uncoded' as const,
       };
-    case 'ready': {
-      // Issue 120 L27: a ready period has no section, so the view's
-      // `readFrom` (a period starting before 1 November 2025, read from
-      // that day) is said here, one more sentence; its date as the page
-      // writes dates (translate). None without it.
-      const from = (
-        props.invoiceNow as (GstF5InvoiceNow & { readFrom?: string }) | null
-      )?.readFrom;
-      const text = tn(`${S}.ready`, s.total);
-      return {
-        text:
-          typeof from === 'string' && from
-            ? `${text} ${t(`${S}.readFrom`, { date: from })}`
-            : text,
-        link: '',
-        to: null,
-      };
-    }
+    case 'ready':
+      return { text: tn(`${S}.ready`, s.total), link: '', to: null };
     default:
       return { text: t(`${S}.none`), link: '', to: null };
   }
+});
+/**
+ * Issue 120 L27: a ready period has no section, so the view's `readFrom`
+ * (a period starting before 1 November 2025, read from that day) is said
+ * under the status line, a muted line of its own (Product/UX S3: joined to
+ * the ready words it took them from 3 to 5 lines at 390 px); its date as
+ * the page writes dates (translate). None without it, nor in another state.
+ */
+const inReadFrom = computed(() => {
+  if (inStatus.value?.state !== 'ready') return '';
+  const from = (
+    props.invoiceNow as (GstF5InvoiceNow & { readFrom?: string }) | null
+  )?.readFrom;
+  return typeof from === 'string' && from
+    ? t('gstF5.invoiceNow.status.readFrom', { date: from })
+    : '';
 });
 /** The status line's link: "InvoiceNow data", scrolled to and focused. */
 async function toInvoiceNow() {
@@ -472,6 +472,11 @@ function wayOut(l: GstF5UncodedLine): string {
             {{ inLine.link }}
           </button></template
         ></span
+      ><span
+        v-if="inReadFrom"
+        class="block text-text-muted"
+        data-test="gst-f5-invoice-now-read-from"
+        >{{ inReadFrom }}</span
       ></Notice
     >
 

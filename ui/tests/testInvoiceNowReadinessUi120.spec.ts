@@ -3910,7 +3910,7 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
   t.end();
 });
 
-test('issue 120 L27: a ready period read from 1 November 2025 says so on the status line, one more sentence after the ready words, its date as the page writes dates; none without readFrom; a not-ready line leaves it to the section; owner and viewer, en, vi and pl', async (t) => {
+test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted line of its own under the status line, in the same note, its date as the page writes dates; the status line keeps the ready words alone; none without readFrom; a not-ready line leaves it to the section; owner and viewer, en, vi and pl', async (t) => {
   const READY: Record<typeof LANGS3[number], string> = {
     en: 'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
     vi: '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
@@ -3932,21 +3932,57 @@ test('issue 120 L27: a ready period read from 1 November 2025 says so on the sta
     for (const role of ['owner', 'viewer'] as const) {
       forgetKept();
       const p = await sheet(readyFrom, { lang, role });
+      // Product/UX S3 (sweep 5): its own line, not joined to the ready
+      // words (at 390 px that took them from 3 to 5 lines). In the note,
+      // after the status line and outside it, muted, not announced.
+      const note = p.one('gst-f5-invoice-now')!;
+      const status = p.one('gst-f5-invoice-now-status')!;
+      const from = p.one('gst-f5-invoice-now-read-from');
+      const inNote = allNodes(note);
       seen.push([
         lang,
         role,
-        p.text('gst-f5-invoice-now-status'),
+        flat(status),
+        flat(from),
+        String(
+          !!from &&
+            inNote.includes(from) &&
+            inNote.indexOf(from) > inNote.indexOf(status) &&
+            !allNodes(status).includes(from)
+        ),
+        String(
+          classes(from).includes('block') &&
+            classes(from).includes('text-text-muted') &&
+            from?.props.role === undefined &&
+            from?.props['aria-live'] === undefined
+        ),
         String(p.byTest('gst-f5-invoice-now-data').length),
         String(p.byTest('gst-f5-to-invoice-now').length),
       ]);
-      want.push([lang, role, `${READY[lang]} ${FROM[lang]}`, '0', '0']);
+      want.push([
+        lang,
+        role,
+        READY[lang],
+        FROM[lang],
+        'true',
+        'true',
+        '0',
+        '0',
+      ]);
       p.unmount();
 
-      // The same ready period without readFrom: the ready words alone.
+      // The same ready period without readFrom: the ready words alone, no
+      // read-from line.
       forgetKept();
       const q = await sheet(IN_READY, { lang, role });
-      seen.push([lang, role, 'without', q.text('gst-f5-invoice-now-status')]);
-      want.push([lang, role, 'without', READY[lang]]);
+      seen.push([
+        lang,
+        role,
+        'without',
+        q.text('gst-f5-invoice-now-status'),
+        String(q.byTest('gst-f5-invoice-now-read-from').length),
+      ]);
+      want.push([lang, role, 'without', READY[lang], '0']);
       q.unmount();
 
       // Not ready with readFrom: the section's line says it, the status
@@ -3958,15 +3994,16 @@ test('issue 120 L27: a ready period read from 1 November 2025 says so on the sta
         role,
         'not ready',
         String(r.text('gst-f5-invoice-now-status').includes(FROM[lang])),
+        String(r.byTest('gst-f5-invoice-now-read-from').length),
         String(r.byTest('invoice-now-read-from').length),
       ]);
-      want.push([lang, role, 'not ready', 'false', '1']);
+      want.push([lang, role, 'not ready', 'false', '0', '1']);
       r.unmount();
     }
   t.deepEqual(
     seen,
     want,
-    'ready with readFrom: the ready words, then the read-from sentence, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, the ready words alone; not ready, only the section says it'
+    'ready with readFrom: the status line the ready words alone, the read-from sentence on its own muted line after it in the note, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, no such line; not ready, only the section says it'
   );
 
   // The one new key: in each language, its {date} only.
