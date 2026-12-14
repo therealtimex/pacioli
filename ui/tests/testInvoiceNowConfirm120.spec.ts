@@ -841,7 +841,9 @@ test('lic 12 (PUX as-built S2-1, S3-1..3, S4-1, S4-2): rows, labels, focus, the 
     'no Tailwind class this build lacks (arbitrary values, min-h-11): the row is plain CSS'
   );
   t.ok(
-    /grid-template-columns: minmax\(0, 1fr\) auto auto/.test(vue),
+    /grid-template-columns: minmax\(0, 1fr\) auto minmax\(6\.5rem, auto\)/.test(
+      vue
+    ),
     'wide rows: number, date and total in their columns'
   );
   const focused: string[] = [];

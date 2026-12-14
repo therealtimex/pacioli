@@ -712,6 +712,7 @@ void view.load();
 .inc-doc-when {
   display: block;
   color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 .inc-doc-total {
@@ -727,7 +728,9 @@ void view.load();
   }
   .inc-doc-cols {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    /* The total's column has a floor, so dates line up row to row
+       (Product/UX re-check S4-1). */
+    grid-template-columns: minmax(0, 1fr) auto minmax(6.5rem, auto);
     column-gap: 1.5rem;
     align-items: baseline;
   }
