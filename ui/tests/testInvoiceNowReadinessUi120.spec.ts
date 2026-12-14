@@ -3936,7 +3936,7 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
   t.end();
 });
 
-test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted line of its own under the status line, in the same note, its date as the page writes dates; the status line keeps the ready words alone; none without readFrom; a not-ready line leaves it to the section; owner and viewer, en, vi and pl', async (t) => {
+test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted line of its own under the status line, in the same note, its date as the page writes dates; the status line keeps the ready words alone; none without readFrom; a not-ready line leaves it to the section; L29: the uncoded and nothing-in-scope lines get the same line; owner and viewer, en, vi and pl', async (t) => {
   const READY: Record<typeof LANGS3[number], string> = {
     en: 'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
     vi: '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
@@ -4025,11 +4025,74 @@ test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted
       ]);
       want.push([lang, role, 'not ready', 'false', '0', '1']);
       r.unmount();
+
+      // Issue 120 L29: uncoded, or nothing in scope, with readFrom: no
+      // section either, so the same muted line follows the status line
+      // (nothing in scope from 1 November isn't nothing in the quarter).
+      // Without readFrom, no line. Mutation caught: the line only when
+      // ready.
+      for (const [label, data] of [
+        ['uncoded', IN_UNCODED_ONLY],
+        ['none', IN_NONE],
+      ] as const) {
+        forgetKept();
+        const u = await sheet(
+          { ...data, readFrom: '2025-11-01' } as GstF5InvoiceNow,
+          { lang, role }
+        );
+        const uNote = u.one('gst-f5-invoice-now')!;
+        const uStatus = u.one('gst-f5-invoice-now-status')!;
+        const uFrom = u.one('gst-f5-invoice-now-read-from');
+        const inUNote = allNodes(uNote);
+        seen.push([
+          lang,
+          role,
+          label,
+          String(flat(uStatus).includes(FROM[lang])),
+          flat(uFrom),
+          String(
+            !!uFrom &&
+              inUNote.includes(uFrom) &&
+              inUNote.indexOf(uFrom) > inUNote.indexOf(uStatus) &&
+              !allNodes(uStatus).includes(uFrom)
+          ),
+          String(
+            classes(uFrom).includes('block') &&
+              classes(uFrom).includes('text-text-muted') &&
+              uFrom?.props.role === undefined &&
+              uFrom?.props['aria-live'] === undefined
+          ),
+          String(u.byTest('gst-f5-invoice-now-data').length),
+        ]);
+        want.push([
+          lang,
+          role,
+          label,
+          'false',
+          FROM[lang],
+          'true',
+          'true',
+          '0',
+        ]);
+        u.unmount();
+
+        forgetKept();
+        const v = await sheet(data, { lang, role });
+        seen.push([
+          lang,
+          role,
+          label,
+          'without',
+          String(v.byTest('gst-f5-invoice-now-read-from').length),
+        ]);
+        want.push([lang, role, label, 'without', '0']);
+        v.unmount();
+      }
     }
   t.deepEqual(
     seen,
     want,
-    'ready with readFrom: the status line the ready words alone, the read-from sentence on its own muted line after it in the note, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, no such line; not ready, only the section says it'
+    'ready with readFrom: the status line the ready words alone, the read-from sentence on its own muted line after it in the note, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, no such line; not ready, only the section says it; uncoded and nothing in scope (L29): the same line as ready'
   );
 
   // The one new key: in each language, its {date} only.
