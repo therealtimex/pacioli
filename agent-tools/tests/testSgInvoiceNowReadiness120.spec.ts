@@ -2828,6 +2828,12 @@ function named(t: test.Test, r: Any, label: string) {
       typeof r.reversedText !== 'string',
     `${label}: never ready with reversed documents left unnamed`
   );
+  if (typeof r.reversedText === 'string')
+    t.equal(
+      Number(/(\d+) reversed documents?\b/.exec(r.reversedText)?.[1]),
+      r.counts.reversed,
+      `${label}: the words' number is counts.reversed`
+    );
   // counts.reversed is counted before the limit: equal to the rows marked
   // reversed when every row to list is listed, at least them otherwise.
   const marked = (r.documents as Any[]).filter(
@@ -3259,6 +3265,19 @@ test('reversed originals: only one that needs a correction; a lack someone can s
       NOT_READY_WITH_NOTE,
     ],
     'a lack to correct beside the one the agent clears: the purchase is reversed and its debit note leaves with it; the sale to check stays; not ready, the two named'
+  );
+  const cut = await check({ ...LATE_OCTOBER, limit: 1 });
+  named(t, cut, 'late October, limit 1');
+  t.deepEqual(
+    [
+      cut.documents.map((d: Any) => [d.name, d.reversed]),
+      cut.documentsListed,
+      cut.documentsToList,
+      cut.counts.reversed,
+      cut.reversedText,
+    ],
+    [[[bought.name, true]], 1, 4, 2, NOT_READY_WITH_NOTE],
+    'a limit that keeps the reversed purchase but cuts its listed debit note: counts.reversed and the words still count the note'
   );
   t.ok(
     (AGENT_TOOLS[TOOL].description as string).includes(
