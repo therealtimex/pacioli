@@ -1134,22 +1134,46 @@ test('issue 120 SG7 6: the page: the default period, the picker by dates, the ad
   t.equal(sel?.props.value, `${def.from}..${def.to}`, 'the default chosen');
   t.ok(page.one('csv') && page.one('gst-f5-print'), 'CSV and Print');
 
-  // A quarter: the address, one read.
-  const q1 = g.fiscalQuarters(year)[0];
+  // #152: each pick below is made against what the page has chosen, not by
+  // a fixed index. A fixed one becomes the page's own choice on some dates
+  // (the first quarter once it is the last one ended; the list's second year
+  // from the financial year's turn), and choosing it changes nothing.
+  const chosen = (id: string) =>
+    String(
+      allNodes(page.root).find((n) => n.tag === 'select' && n.props.id === id)
+        ?.props.value
+    );
+  const asPeriod = (value: string) => {
+    const [from, to] = value.split('..');
+    return { from, to };
+  };
+  // A quarter other than the one chosen: the address, one read.
+  const quarter = asPeriod(
+    opts.slice(0, 4).find((o) => o.value !== chosen('gst-f5-period'))!.value
+  );
   reads = [];
-  await choose(page.root, 'gst-f5-period', `${q1.from}..${q1.to}`);
+  await choose(page.root, 'gst-f5-period', `${quarter.from}..${quarter.to}`);
   t.deepEqual(
     [page.route().query.from, page.route().query.to],
-    [q1.from, q1.to],
+    [quarter.from, quarter.to],
     'the address keeps the period'
   );
   t.deepEqual(
     reads,
-    [{ name: 'gst-f5', query: { fromDate: q1.from, toDate: q1.to } }],
+    [
+      {
+        name: 'gst-f5',
+        query: { fromDate: quarter.from, toDate: quarter.to },
+      },
+    ],
     'one read for it'
   );
-  // A month.
-  const m = g.fiscalMonths(year)[2];
+  // A month other than the period chosen.
+  const m = asPeriod(
+    optionsOf(page.root, 'gst-f5-period')
+      .slice(4, 16)
+      .find((o) => o.value !== chosen('gst-f5-period'))!.value
+  );
   reads = [];
   await choose(page.root, 'gst-f5-period', `${m.from}..${m.to}`);
   t.deepEqual(
@@ -1164,10 +1188,16 @@ test('issue 120 SG7 6: the page: the default period, the picker by dates, the ad
       years[years.length - 1].value <= '2024-01-01',
     'the years by their dates, back to the one 2024 starts in'
   );
-  const before = years[1].value;
+  // The year before the one chosen (the list runs newest first), and the
+  // same month in it as the month chosen above.
+  const shownYear = chosen('gst-f5-year');
+  const before = years.find((y) => y.value < shownYear)!.value;
+  const at = g
+    .fiscalMonths(g.financialYearOf(shownYear, '02-01'))
+    .findIndex((p) => p.from === m.from && p.to === m.to);
   reads = [];
   await choose(page.root, 'gst-f5-year', before);
-  const sameMonth = g.fiscalMonths(g.financialYearOf(before, '02-01'))[2];
+  const sameMonth = g.fiscalMonths(g.financialYearOf(before, '02-01'))[at];
   t.deepEqual(
     [page.route().query.from, page.route().query.to, reads.length],
     [sameMonth.from, sameMonth.to, 1],
@@ -1222,7 +1252,7 @@ test('issue 120 SG7 6: the page: the default period, the picker by dates, the ad
   // No GST registration number: no Print or CSV.
   reads = [];
   const none = await mountPage(PAGE, {
-    route: `/gst-f5-return?from=${q1.from}&to=${q1.to}`,
+    route: `/gst-f5-return?from=${quarter.from}&to=${quarter.to}`,
     mocks: mocks(answerWith(GST_F5_UNREGISTERED)),
   });
   t.ok(none.one('gst-f5-not-registered'), 'the sentence');
