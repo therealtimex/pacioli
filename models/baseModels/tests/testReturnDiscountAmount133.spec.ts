@@ -5,8 +5,9 @@
  * compared the entered discount with that signed amount, so any positive
  * discount ("100 off each unit") was refused before saving: 100 > −2,000.
  * A note with a per-unit amount now saves and posts exactly as the same note
- * with the equivalent percentage; a discount larger than the line is still
- * refused, on an invoice and on a note, whichever sign it is entered with.
+ * with the equivalent percentage; a discount larger than the rate (task bg1:
+ * it is per unit; rd1 said the line) is still refused, on an invoice and on
+ * a note, whichever sign it is entered with.
  * Synthetic US company.
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -275,7 +276,7 @@ const refuses = async (
   t: test.Test,
   run: () => Promise<unknown>,
   what: string,
-  message = /^Discount Amount \(.+\) cannot be greater than the line amount \(.+\)\.$/
+  message = /^Discount Amount \(.+\) is taken off each unit, so it cannot be greater than the rate \(.+\)\. Enter the discount for one unit, or use Discount Percent\.$/
 ) => {
   try {
     await run();
@@ -286,23 +287,25 @@ const refuses = async (
 };
 
 for (const kind of [SI, PI] as const) {
-  test(`rd1 ${kind}: a note line refuses a discount larger than the line`, async (t) => {
+  // Task bg1 (#133, rd2 follow-up 1): the amount is per unit, so its limit
+  // is the rate (1,000), not the line (2,000), whichever sign the line has.
+  test(`rd1 ${kind}: a note line refuses a discount larger than the rate`, async (t) => {
     const doc = await draftNote(kind);
     const line = doc.items![0];
     t.equal(line.amount!.float, -2000, 'the line is −2,000');
-    await line.set('itemDiscountAmount', fyo.pesa(2000));
-    t.equal(line.itemDiscountAmount!.float, 2000, 'exactly the line: accepted');
+    await line.set('itemDiscountAmount', fyo.pesa(1000));
+    t.equal(line.itemDiscountAmount!.float, 1000, 'exactly the rate: accepted');
     await refuses(
       t,
-      () => line.set('itemDiscountAmount', fyo.pesa(2000.01)),
-      '2,000.01 on −2,000'
+      () => line.set('itemDiscountAmount', fyo.pesa(1000.01)),
+      '1,000.01 per unit on 2 × 1,000'
     );
     t.match(
       String(
         await refusal(() => line.set('itemDiscountAmount', fyo.pesa(2500)))
       ),
-      /\((\$ ?)?2,000\.00\)\.$/,
-      'names the line by its size, 2,000.00, not −2,000.00'
+      /the rate \((\$ ?)?1,000\.00\)\./,
+      'names the rate, 1,000.00'
     );
     // Upstream took a negative discount at least the line's size (−2,500 ≤
     // −2,000), which made the note larger than the invoice line.
@@ -320,7 +323,7 @@ for (const kind of [SI, PI] as const) {
     t.equal(line.itemDiscountAmount!.float, 100, '100 per unit: accepted');
   });
 
-  test(`rd1 ${kind}: an invoice line still refuses a discount larger than the line`, async (t) => {
+  test(`rd1 ${kind}: an invoice line still refuses a discount larger than the rate`, async (t) => {
     const doc = fyo.doc.getNewDoc(kind, {
       party: 'Sample Customer',
       account: kind === SI ? 'Debtors' : 'Creditors',
@@ -337,12 +340,12 @@ for (const kind of [SI, PI] as const) {
     await doc.runFormulas();
     const line = doc.items![0];
     t.equal(line.amount!.float, 2000, 'the line is 2,000');
-    await line.set('itemDiscountAmount', fyo.pesa(2000));
-    t.equal(line.itemDiscountAmount!.float, 2000, 'exactly the line: accepted');
+    await line.set('itemDiscountAmount', fyo.pesa(1000));
+    t.equal(line.itemDiscountAmount!.float, 1000, 'exactly the rate: accepted');
     await refuses(
       t,
-      () => line.set('itemDiscountAmount', fyo.pesa(2000.01)),
-      '2,000.01 on 2,000'
+      () => line.set('itemDiscountAmount', fyo.pesa(1000.01)),
+      '1,000.01 per unit on 2 × 1,000'
     );
     // Task rd2 (lead): an invoice line refuses a negative amount too
     // (testInvoiceNegativeDiscount133.spec.ts covers saving and posting).
