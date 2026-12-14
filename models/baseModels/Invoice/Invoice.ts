@@ -583,8 +583,9 @@ export abstract class Invoice extends Transactional {
       return;
     }
     const item = items[i];
-    const amount = this.fyo.format(item.itemDiscountAmount!, 'Currency');
-    const rate = this.fyo.format((item.rate ?? zero).abs(), 'Currency');
+    // Task st1 (c145 follow-up 8): in the invoice's currency.
+    const amount = item.formatAmount(item.itemDiscountAmount!);
+    const rate = item.formatAmount((item.rate ?? zero).abs());
     const line = `${i + 1} (${String(item.item ?? '')})`;
     const invoice = String(this.returnAgainst ?? '');
     if (!item.itemDiscountAmount!.isNegative()) {

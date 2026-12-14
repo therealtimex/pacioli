@@ -15,8 +15,16 @@
  * a viewer's sign-in doesn't read approvals/settings (VIEWER_VIEWS). With
  * `owner` false the card still shows no forms, as a guard.
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 import { session, t } from '../lib/session';
+import { useScrollStop } from '../lib/scrollStop';
 import { api, handleError, token } from '../lib/useApi';
 import { mergeNames, partySuggester } from '../lib/partySuggest';
 import { ownerAct } from '../lib/companies';
@@ -79,6 +87,26 @@ const asOf = ref(props.firstDay);
 watch(
   () => props.firstDay,
   (d) => (asOf.value = d)
+);
+/**
+ * task set3 P3b (G3 S10e item 6): a recorded change counts from its day (a
+ * transfer from the day after), often after the day the list shows, so the
+ * list looked unchanged after a save. Once the page's reread brings the
+ * change, the list moves to the day it counts from, when that is later.
+ */
+let showRecorded = false;
+watch(
+  () => props.shareholding,
+  () => {
+    if (!showRecorded) return;
+    showRecorded = false;
+    const latest = history.value
+      .filter((h) => !h.withdrawn)
+      .map((h) => h.effectiveFrom)
+      .sort()
+      .pop();
+    if (latest && latest > asOf.value) asOf.value = latest;
+  }
 );
 const onDay = computed(() => holdingsOn(history.value, asOf.value));
 const words = (c: ShareholdingSettings['changes'][number]) =>
@@ -201,6 +229,7 @@ async function record() {
     tried.value = false;
     reason.value = '';
     shares.value = '';
+    showRecorded = !!(out.shareholdingRequest?.changed ?? out.changed);
     if (!(out.shareholdingRequest?.changed ?? out.changed))
       said('record', 'settings.unchanged', {});
     else if (body.kind === 'issued')
@@ -398,6 +427,9 @@ const statedAAA = computed(() =>
 const statedCodes = computed(() =>
   (props.figures?.payrollCodes ?? []).filter((f) => f.payrollCode !== '')
 );
+// task set3 P3b v2 (Product/UX P3b S4-2): a Tab stop only while it scrolls.
+const holdersBox = shallowRef<HTMLElement | null>(null);
+const holdersBoxStop = useScrollStop(holdersBox);
 </script>
 
 <template>
@@ -406,13 +438,25 @@ const statedCodes = computed(() =>
 
     <!-- The shareholders on a day. -->
     <section class="space-y-2" data-test="s-corp-shareholders">
-      <h3 class="font-semibold">{{ t('sCorp.shareholders.title') }}</h3>
+      <h4 id="s-corp-holders-title" class="font-semibold">
+        {{ t('sCorp.shareholders.title') }}
+      </h4>
       <div class="space-y-1 max-w-xs">
         <Label for="s-corp-asof">{{ t('sCorp.shareholders.on') }}</Label>
         <DateField id="s-corp-asof" v-model="asOf" data-test="s-corp-asof" />
       </div>
-      <div v-if="onDay.holders.length" class="overflow-x-auto">
-        <table class="w-full text-sm" data-test="s-corp-holders">
+      <!-- task set3 P3b (G3 S10e items 1-2): a named box the keyboard can
+           scroll when the table can't fit; the table as wide as its columns. -->
+      <div
+        v-if="onDay.holders.length"
+        ref="holdersBox"
+        class="overflow-x-auto"
+        role="region"
+        :tabindex="holdersBoxStop ? 0 : undefined"
+        aria-labelledby="s-corp-holders-title"
+        data-test="s-corp-holders-box"
+      >
+        <table class="w-auto text-sm" data-test="s-corp-holders">
           <thead>
             <tr class="text-left">
               <th scope="col" class="py-1 pr-3">
@@ -433,7 +477,7 @@ const statedCodes = computed(() =>
               class="border-t border-border"
               data-test="s-corp-holder"
             >
-              <td class="py-1 pr-3 break-words">{{ h.party }}</td>
+              <td class="py-1 pr-3 wrap-anywhere">{{ h.party }}</td>
               <td class="py-1 pr-3 text-right tabular-nums">
                 {{ num(h.shares) }}
               </td>
@@ -462,7 +506,7 @@ const statedCodes = computed(() =>
 
     <!-- The changes in force, latest first. -->
     <section v-if="changes.length" class="space-y-2" data-test="s-corp-changes">
-      <h3 class="font-semibold">{{ t('sCorp.changes.title') }}</h3>
+      <h4 class="font-semibold">{{ t('sCorp.changes.title') }}</h4>
       <ul class="space-y-2">
         <li
           v-for="c in changes"
@@ -573,7 +617,7 @@ const statedCodes = computed(() =>
         data-test="s-corp-record"
         @submit.prevent="record"
       >
-        <h3 class="font-semibold">{{ t('sCorp.record.title') }}</h3>
+        <h4 class="font-semibold">{{ t('sCorp.record.title') }}</h4>
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium mb-1">
             {{ t('sCorp.record.kind') }}
@@ -743,7 +787,7 @@ const statedCodes = computed(() =>
       class="space-y-2 border-t border-border pt-3"
       data-test="s-corp-aaa"
     >
-      <h3 class="font-semibold">{{ t('sCorp.aaa.title') }}</h3>
+      <h4 class="font-semibold">{{ t('sCorp.aaa.title') }}</h4>
       <p class="text-sm text-text-muted">{{ t('sCorp.aaa.what') }}</p>
       <ul v-if="statedAAA.length" class="space-y-1">
         <li
@@ -872,7 +916,7 @@ const statedCodes = computed(() =>
       class="space-y-2 border-t border-border pt-3"
       data-test="s-corp-codes"
     >
-      <h3 class="font-semibold">{{ t('sCorp.codes.title') }}</h3>
+      <h4 class="font-semibold">{{ t('sCorp.codes.title') }}</h4>
       <p class="text-sm text-text-muted">{{ t('sCorp.codes.what') }}</p>
       <ul v-if="statedCodes.length" class="space-y-1">
         <li

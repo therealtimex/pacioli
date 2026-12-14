@@ -1151,13 +1151,26 @@ export default language({
     'settings.agentSet.terms.days.other': '{count} days',
     'settings.agentSet.till.count.one': '{count} till',
     'settings.agentSet.till.count.other': '{count} tills',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on': 'Card clearing is on for “{method}”.',
+    'settings.cardClearing.fees': 'Its fees post to {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'On {date} the company isn’t a private foundation, so no investment value is recorded for that day.',
+    'foundation.refused.from': 'It is a private foundation from {date}.',
+    'foundation.refused.notInYear':
+      'In {year} the company isn’t a private foundation, so there’s no Form 990-PF figure to record.',
+    'foundation.refused.noSuchYear':
+      'No fiscal year of the company begins in {year}.',
+    'foundation.refused.beforeTheForm':
+      'The Form 990-PF figures don’t go back to {year}: choose a later year.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'a named approver ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Card sales wait on a clearing account until the processor’s payout reaches the bank.',
     'settings.cardClearing.alreadyOn':
-      '“{method}” is already on card clearing: saving turns nothing on.',
+      '“{method}” is already on card clearing: type another method, or Cancel.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Sets how the Form 1120-H preview measures the 85% homes test.',
@@ -1165,7 +1178,7 @@ export default language({
     'settings.association.same':
       'That is already the kind: choose the other one, or Cancel.',
     'lateFee.what':
-      'What an overdue assessment is charged; your agent drafts the fees by this rule.',
+      'The fee charged on an overdue assessment; your agent drafts late fees by this rule.',
     'lateFee.choice.none': 'No late fee',
     'lateFee.choice.charge': 'Charge a late fee',
     'lateFee.same': 'That is already the rule: change a field, or Cancel.',

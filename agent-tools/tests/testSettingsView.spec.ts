@@ -255,6 +255,17 @@ test('stock: null while off; the valuation, fixed once stock posts', async (t) =
   await fyo.singles.AccountingSettings!.setAndSync('enableInventory', false);
   t.equal((await sv()).stock, null, 'stock off: null');
   await fyo.singles.AccountingSettings!.setAndSync('enableInventory', true);
+  // Verifier S4-3 (p1-v1, task set3 P3b): a blank valuation reads FIFO, as
+  // the agent's get_inventory_settings says.
+  await fyo.singles.InventorySettings!.setAndSync('valuationMethod', '');
+  t.deepEqual(
+    [
+      (await sv()).stock.valuationMethod,
+      (await read('get_inventory_settings')).valuationMethod,
+    ],
+    ['FIFO', 'FIFO'],
+    'blank: FIFO, the same default as the agent’s read'
+  );
   await write('update_inventory_settings', {
     valuationMethod: 'MovingAverage',
   });

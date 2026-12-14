@@ -1093,15 +1093,26 @@ test('u104 4: the late-fee rule, a change row (task set3 P3, Product/UX S2-1): n
         `${lang}: no rule: said in the row, Change, the note only once open`
       );
       await openRow(page, 'late-fee');
+      // task set3 P3b (Product/UX P3a S3-1): no rule opens on "no late
+      // fee", the choice in force; the fields once "charge" is picked.
       t.deepEqual(
         [
           page.text('late-fee-note'),
           page.one('late-fee-none')?.props.type,
           page.one('late-fee-charge')?.props.type,
+          !!page.one('late-fee-none')?.props.checked,
+          !!page.one('late-fee-charge')?.props.checked,
           !!page.one('late-fee-grace'),
         ],
-        [tt('lateFee.note'), 'radio', 'radio', true],
-        `${lang}: open: the note first, no fee / a fee as radios, the fields with a fee`
+        [tt('lateFee.note'), 'radio', 'radio', true, false, false],
+        `${lang}: open: the note first, no fee / a fee as radios; no rule: no fee chosen, no fields`
+      );
+      pick(page.one('late-fee-charge'));
+      await settle(4);
+      t.ok(
+        !!page.one('late-fee-grace') &&
+          !!page.one('late-fee-charge')?.props.checked,
+        `${lang}: a fee picked: the fields`
       );
       fillRowReason(page, 'late-fee', 'Synthetic: the board’s vote');
       await saveRow(page, 'late-fee');
@@ -1203,6 +1214,13 @@ test('u104 4: the late-fee rule, a change row (task set3 P3, Product/UX S2-1): n
         set.byTest('late-fee-grace').length,
         0,
         `${lang}: no fee: no fields`
+      );
+      // task set3 P3b v2 (Product/UX P3b S4-1): the error was about the
+      // other choice: it goes.
+      t.equal(
+        said(set, 'error'),
+        '',
+        `${lang}: another choice: the error about the last one goes`
       );
       await saveRow(set, 'late-fee');
       await settle(8);

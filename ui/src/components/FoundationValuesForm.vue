@@ -16,6 +16,7 @@ import {
   amountOf,
   formRows,
   monthOf,
+  foundationRefusal,
   refusalWords,
   valuesFormIssue,
 } from '../lib/foundation';
@@ -97,7 +98,15 @@ async function save() {
       issue.value = { index, ...mapped };
       focus(id(index, mapped.field));
     }
-    const words = mapped ? '' : handleError(err);
+    // task set3 P3b (G3 S10e item 3): not a foundation that day, in words.
+    const said =
+      err instanceof ApiError
+        ? foundationRefusal(err.details as Record<string, unknown>, t, {
+            date: props.month.asOf,
+            lang: session.lang,
+          })
+        : null;
+    const words = mapped ? '' : said ?? handleError(err);
     error.value = n
       ? `${t('foundation.values.partly', { n })} ${mapped?.words ?? words}`
       : words;
@@ -122,13 +131,15 @@ async function save() {
       v-for="(r, i) in rows"
       :key="r.account"
       class="
-        grid
+        grid grid-cols-[minmax(0,1fr)]
         gap-2
         sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:items-start
       "
     >
-      <p class="font-medium break-words sm:pt-2">{{ r.account }}</p>
-      <div class="space-y-2">
+      <!-- task set3 P3b (G3 S10e item 1): an unbroken word wraps in its
+           column, not past it, at 390. -->
+      <p class="font-medium min-w-0 wrap-anywhere sm:pt-2">{{ r.account }}</p>
+      <div class="min-w-0 space-y-2">
         <div class="space-y-1">
           <Label :for="id(i, 'value')">{{
             t('foundation.values.valueAt', { date: month.asOf })
