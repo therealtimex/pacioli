@@ -115,9 +115,9 @@
  *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
  *                                                used, frozen), and with `name`
  *                                                its change history
- *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
+ *   GET /api/view/quotes?party&search&invoiced&limit list_quotes (#12, #148)
  *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
- *   GET /api/view/orders?side&filter&party&limit list_orders: open orders, the backlog
+ *   GET /api/view/orders?side&filter&party&search&limit list_orders: open orders, the backlog
  *   GET /api/view/order/:name                    get_order: one order, its progress and documents
  *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
  *   GET /api/view/price-lists/:name              get_price_list: its rates
@@ -1791,11 +1791,25 @@ const ordersQuery = s.object({
   side: s.optional(s.enum(['sales', 'purchase'] as const)),
   filter: s.optional(s.enum(['open', 'toDeliver', 'toBill', 'all'] as const)),
   party: s.optional(s.string({ max: 200 })),
+  // Task ls1 (#148): list_orders' search.
+  search: s.optional(s.string({ max: 200 })),
   limit: s.optional(s.int({ min: 1, max: 1000 })),
 });
 
+/** Task ls1 (#148): a blank `search` (an emptied box) is no search. */
+function blankSearch(
+  query: Record<string, string | undefined>
+): Record<string, string | undefined> {
+  if (query.search === undefined || query.search.trim()) return query;
+  const { search: _blank, ...rest } = query;
+  void _blank;
+  return rest;
+}
+
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
+  // Task ls1 (#148): list_quotes' search.
+  search: s.optional(s.string({ max: 200 })),
   invoiced: s.optional(s.enum(['true', 'false'] as const)),
   ordered: s.optional(s.enum(['true', 'false'] as const)),
   limit: s.optional(s.int({ min: 1, max: 500 })),
@@ -2111,12 +2125,14 @@ const ROUTES: Record<
   },
 
   async quotes(fyo, query) {
-    const q = parse<InferShape<typeof quotesQuery.shape>>(quotesQuery, query, [
-      'limit',
-    ]);
+    const q = parse<InferShape<typeof quotesQuery.shape>>(
+      quotesQuery,
+      blankSearch(query),
+      ['limit']
+    );
     return {
       quotes: await read(fyo, 'list_quotes', {
-        ...defined({ party: q.party, limit: q.limit }),
+        ...defined({ party: q.party, search: q.search, limit: q.limit }),
         ...(q.invoiced ? { invoiced: q.invoiced === 'true' } : {}),
         ...(q.ordered ? { ordered: q.ordered === 'true' } : {}),
       }),
@@ -2239,15 +2255,18 @@ const ROUTES: Record<
 
   // #47 (lead r68): open orders and the backlog, for ui-dev's pages.
   async orders(fyo, query) {
-    const q = parse<InferShape<typeof ordersQuery.shape>>(ordersQuery, query, [
-      'limit',
-    ]);
+    const q = parse<InferShape<typeof ordersQuery.shape>>(
+      ordersQuery,
+      blankSearch(query),
+      ['limit']
+    );
     return {
       orders: await read(fyo, 'list_orders', {
         ...defined({
           side: q.side,
           filter: q.filter,
           party: q.party,
+          search: q.search,
           limit: q.limit,
         }),
       }),

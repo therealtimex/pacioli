@@ -94,6 +94,8 @@ export interface InboxQuery {
   status?: string;
   selfApproved?: boolean;
   action?: string;
+  /** Task ls1 (issue 148): part of a number, a party or the request's id. */
+  search?: string;
   limit: number;
   offset: number;
 }
@@ -108,10 +110,12 @@ export function inboxQuery(
   filter: DecidedFilter,
   action: string,
   offset = 0,
-  limit = INBOX_PAGE
+  limit = INBOX_PAGE,
+  search = ''
 ): InboxQuery {
   const waiting = tab === 'waiting';
   return {
+    ...(search.trim() ? { search: search.trim() } : {}),
     waiting,
     order: waiting ? 'asc' : 'desc',
     ...(!waiting && filter === 'self-approved' ? { selfApproved: true } : {}),
@@ -133,6 +137,7 @@ export function inboxSearch(q: InboxQuery): string {
   if (q.selfApproved !== undefined)
     p.set('selfApproved', q.selfApproved ? '1' : '0');
   if (q.action) p.set('action', q.action);
+  if (q.search) p.set('search', q.search);
   p.set('limit', String(q.limit));
   p.set('offset', String(q.offset));
   return p.toString();

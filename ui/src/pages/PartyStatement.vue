@@ -394,9 +394,12 @@ const csv = async () =>
       }}</Button>
     </form>
     <template v-if="party">
+      <!-- Task gp1 (Product/UX ga2 S4-4): an empty period opens the bar,
+           narrow, since another period is the way out. -->
       <FilterBar
         :active="periodActive"
         id-base="statement-filters"
+        :expanded="block === 'empty'"
         @clear="clearPeriod"
       >
         <PeriodPicker :from="period.from" :to="period.to" />

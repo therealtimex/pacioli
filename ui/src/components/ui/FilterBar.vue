@@ -11,27 +11,40 @@
  *   starts on the first screen.
  * - "Clear filters" shows only while a filter is set (`active` > 0) and
  *   emits `clear`: the page resets its filters (and its page).
+ * - `expanded` (task gp1, issue 149, Product/UX ga2 S4-4): while it is
+ *   true, narrow, the filters open themselves, because a filter is the
+ *   way out (an empty period: "pick another period"). The Filters button
+ *   still closes them; they open again the next time it turns true.
  *
  * Filter dates are the page's PeriodPicker or DateField, in the session's
  * date format (lib/format.ts).
  */
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { num } from '../../lib/format';
 import { t, tn } from '../../lib/session';
 import Badge from './Badge.vue';
 import Button from './Button.vue';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** How many filters are set (not at their "any" value). */
     active?: number;
     /** Prefix for the ids (two bars on a page need two). */
     idBase?: string;
+    /** Narrow: open the filters while this is true (a filter is the way
+     * out of what the page shows, e.g. an empty period). */
+    expanded?: boolean;
   }>(),
-  { active: 0, idBase: 'filters' }
+  { active: 0, idBase: 'filters', expanded: false }
 );
 const emit = defineEmits<{ (e: 'clear'): void }>();
-const open = ref(false);
+const open = ref(props.expanded);
+watch(
+  () => props.expanded,
+  (now) => {
+    if (now) open.value = true;
+  }
+);
 </script>
 
 <template>

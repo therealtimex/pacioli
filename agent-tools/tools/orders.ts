@@ -75,6 +75,7 @@ import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
+import { matchesSearch, searchWords } from '../textSearch';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 import { InvoiceContent, lineSpec, validateContent } from './invoices';
 import {
@@ -807,6 +808,14 @@ const listInput = s.object({
     )
   ),
   party: s.optional(s.string({ max: 200 })),
+  // Task ls1 (#148): part of the number or the party, folded (textSearch).
+  search: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Only orders whose number or party (customer or supplier) contains this text. Capitals and accents (Vietnamese included) are ignored; with several words, each must match.',
+    })
+  ),
   limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 200.' })),
 });
 
@@ -819,16 +828,19 @@ export async function listOrders(
   const schemas: OrderSchema[] = input.side
     ? [input.side === 'sales' ? SALES_ORDER : PURCHASE_ORDER]
     : [...ORDER_SCHEMAS];
+  // Task ls1 (#148): the search drops rows before each one's orderView.
+  const words = searchWords(input.search);
   const out = [];
   for (const schemaName of schemas) {
     const rows = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'status'],
+      fields: ['name', 'status', 'party'],
       filters: input.party ? { party: input.party } : {},
       orderBy: 'date',
       order: 'asc',
-    })) as { name: string; status: string }[];
+    })) as { name: string; status: string; party: string | null }[];
     for (const r of rows) {
       if (filter !== 'all' && r.status !== 'confirmed') continue;
+      if (!matchesSearch(words, [r.name, r.party])) continue;
       const v = await orderView(fyo, { schemaName, name: r.name }, false);
       if (filter === 'open' && !v.progress.toDeliver && !v.progress.toBill)
         continue;
@@ -869,7 +881,7 @@ export const listOrdersTool: ReadTool = {
   name: 'list_orders',
   kind: 'read',
   description:
-    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order. Each with party, dates, status, state, deliverySide (#75), total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill.',
+    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order; (#148) search: part of the number or the party, capitals and accents ignored. Each with party, dates, status, state, deliverySide (#75), total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return listOrders(ctx, input);
