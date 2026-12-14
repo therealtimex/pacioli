@@ -5205,6 +5205,107 @@ test('issue 120 reversed 3b: the count line ends in “:” over its list, and i
   t.end();
 });
 
+test('issue 120 reversed 3c: each note but the last carries its comma inside its own box, so no line starts with a comma; the words as before', async (t) => {
+  // Chrome breaks before and after an inline-block whatever the
+  // punctuation (jsdom can't see breaks): each box is shown in brackets.
+  // The comma is in the note's link text (an element right before a
+  // text reads as run together: testDesign), the space before the next
+  // note outside, where the line may break; the name alone is on
+  // data-note.
+  const NOTES: Record<typeof LANGS3[number], [string, string]> = {
+    en: ['credit note', 'credit notes'],
+    vi: ['chứng từ hàng bán trả lại', 'chứng từ hàng bán trả lại'],
+    pl: ['faktura korygująca sprzedaży', 'faktury korygujące sprzedaży'],
+  };
+  const BOX = ['inline-block', 'max-w-full', 'wrap-anywhere'];
+  const bracketed = (n: TestNode): string =>
+    n.kind === 'text'
+      ? n.text
+      : classes(n).includes('inline-block')
+      ? `[${textOf(n)}]`
+      : n.children.map(bracketed).join('');
+  for (const lang of LANGS3)
+    for (const [data, rows] of [
+      [IN_REVERSED_TWO_NOTES, ['0701', '0702']],
+      [IN_REVERSED_LONG, ['0706']],
+    ] as const) {
+      forgetKept();
+      const p = await sheet(data, { lang });
+      const [one, many] = NOTES[lang];
+      const want: Record<string, Any> = {
+        '0701': {
+          boxes: `[SINV-2026-0701 ·] ${one} [CN-2026-0012]`,
+          line: `SINV-2026-0701 · ${one} CN-2026-0012`,
+          units: [['CN-2026-0012', 'CN-2026-0012', 'CN-2026-0012']],
+        },
+        '0702': {
+          boxes: `[SINV-2026-0702 ·] ${many} [CN-2026-0013,] [CN-2026-0014]`,
+          line: `SINV-2026-0702 · ${many} CN-2026-0013, CN-2026-0014`,
+          units: [
+            ['CN-2026-0013,', 'CN-2026-0013', 'CN-2026-0013,'],
+            ['CN-2026-0014', 'CN-2026-0014', 'CN-2026-0014'],
+          ],
+        },
+        '0706': {
+          boxes: `[SINV-2026-0706 ·] ${many} [CN-2026-0015,] [CN-2026-0016,] [CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017]`,
+          line: `SINV-2026-0706 · ${many} CN-2026-0015, CN-2026-0016, CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017`,
+          units: [
+            ['CN-2026-0015,', 'CN-2026-0015', 'CN-2026-0015,'],
+            ['CN-2026-0016,', 'CN-2026-0016', 'CN-2026-0016,'],
+            [
+              'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
+              'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
+              'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
+            ],
+          ],
+        },
+      };
+      const seen = of(
+        p.one('invoice-now-reversed'),
+        'invoice-now-reversed-row'
+      ).map((r) => {
+        const line = allNodes(r).find((n) => n.tag === 'p')!;
+        const units = of(line, 'invoice-now-reversed-note-unit');
+        return {
+          boxes: bracketed(line).replace(/\s+/g, ' ').trim(),
+          line: flat(line),
+          // Each unit: its text with its comma, its name alone, its
+          // link's text.
+          units: units.map((u) => [
+            flat(u),
+            u.props['data-note'],
+            flat(of(u, 'invoice-now-reversed-note')[0]),
+          ]),
+          // Each unit's box, and only its link inside: no text beside it.
+          box: units.map(
+            (u) =>
+              BOX.every((k) => classes(u).includes(k)) &&
+              u.children.length === 1 &&
+              u.children[0].props['data-test'] === 'invoice-now-reversed-note'
+          ),
+          // No comma in a text node of the line outside the boxes.
+          commaOutside: line.children.some(
+            (k) => k.kind === 'text' && k.text.includes(',')
+          ),
+        };
+      });
+      t.deepEqual(
+        seen,
+        rows.map((id) => ({
+          ...want[id],
+          box: want[id].units.map(() => true),
+          commaOutside: false,
+        })),
+        `${lang}, ${rows.join(
+          ' and '
+        )}: each note’s box holds its comma (not the last’s), the space outside; the line reads as before`
+      );
+      p.unmount();
+    }
+  forgetKept();
+  t.end();
+});
+
 test('issue 120 reversed 4: a row credited in part says what isn’t credited yet, after its lacks', async (t) => {
   for (const role of ['owner', 'viewer'] as const) {
     forgetKept();
