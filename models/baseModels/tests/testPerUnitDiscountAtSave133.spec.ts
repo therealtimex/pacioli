@@ -232,13 +232,18 @@ for (const kind of [SI, PI] as Kind[]) {
 }
 
 test('a note against an invoice posted with more than the rate off is refused', async (t) => {
+  // As if posted before bg1: the check is skipped for this one submit (as
+  // rd2's spec does), so the invoice posts 1,500 off each unit.
   const inv = built(SI, 100);
   await inv.runFormulas();
   await inv.sync();
+  inv.items![0].itemDiscountAmount = fyo.pesa(1500);
+  const own = inv as unknown as { validateLineDiscountAmounts: () => void };
+  own.validateLineDiscountAmounts = async () => undefined;
+  await inv.runFormulas();
   await inv.submit();
-  const posted = await storeLine(SI, inv, {
-    itemDiscountAmount: fyo.pesa(1500),
-  });
+  const posted = await load(SI, inv.name!);
+  t.equal(posted.items![0].itemDiscountAmount!.float, 1500, 'posted with 1,500 off');
   const note = withReturnReason(await posted.getReturnDoc())!;
   note.date = DATE;
   await note.runFormulas();
