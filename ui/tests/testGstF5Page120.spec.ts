@@ -1168,11 +1168,11 @@ test('issue 120 SG7 6: the page: the default period, the picker by dates, the ad
     ],
     'one read for it'
   );
-  // A month other than the period chosen.
+  // A month: the third of the year shown, not the first, so the year check
+  // below tells the same month from the year's first. A fixed one is safe
+  // here: the period chosen is always a quarter, and no month is one.
   const m = asPeriod(
-    optionsOf(page.root, 'gst-f5-period')
-      .slice(4, 16)
-      .find((o) => o.value !== chosen('gst-f5-period'))!.value
+    optionsOf(page.root, 'gst-f5-period').slice(4, 16)[2].value
   );
   reads = [];
   await choose(page.root, 'gst-f5-period', `${m.from}..${m.to}`);
