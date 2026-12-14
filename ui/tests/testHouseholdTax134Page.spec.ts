@@ -37,7 +37,7 @@ import {
 } from '../src/lib/householdTax';
 import type { SectorGroup } from '../src/lib/householdTax';
 import type { HouseholdView } from '../src/lib/household';
-import { mountPage, settle, textOf } from './sfc';
+import { forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -866,5 +866,16 @@ test('issue 134 10: the words in en, vi and pl; no "no tax worked out" left abov
         `${lang} ${k}: no "rates not confirmed (Decree 68)"`
       );
   }
+  t.end();
+});
+
+test('issue 134: teardown', (t) => {
+  // A later spec's nav reads the country and type (testNavSections gave
+  // Sales the Vietnam-only /einvoices on dtf): leave the session as found.
+  const s = ses();
+  s.signOut();
+  Object.assign(s.session, { company: null, companyView: null, lang: 'en' });
+  t.equal(s.session.companyView, null, 'no company view left behind');
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
 });
