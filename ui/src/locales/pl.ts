@@ -8476,7 +8476,7 @@ export default language({
     "citVnd.ledger.entries": "Zapisy CIT",
     "citVnd.ledger.payments": "Płatności",
     "citVnd.ledger.differences": "Inne zmiany do sprawdzenia",
-    "citVnd.q1Help": "Wpisz VND, nie kwotę księgi w USD. Naliczone w Q1: {amount} VND.",
+    "citVnd.q1Help": "Wpisz VND, nie kwotę księgi w {currency}. Naliczone w Q1: {amount} VND.",
     "citVnd.amountHelp": "Wpisz pełne VND. Szacunek i podatek ostateczny pozostają w VND.",
     "citVnd.priorIncomplete": "Przychody poprzedniego roku pomijają automatyczne różnice kursowe. Poproś księgowego o potwierdzenie zwolnienia; tutaj go nie zastosowano.",
   },

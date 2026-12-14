@@ -1499,5 +1499,36 @@ test('v128 annual CIT: VND field description, USD-only check, and complete missi
   t.end();
 });
 
+for (const lang of LANGS) {
+  test(`v128: Q1 field help names the actual EUR books currency in ${lang}`, async (t) => {
+    const sample = await import('../gallery/sample/citVnd');
+    for (const pageName of ['CitReturn', 'CitQuarters']) {
+      const state = asOwner(lang);
+      state.company = { ...COMPANY('Vietnam'), currency: 'EUR' } as Any;
+      const annual = pageName === 'CitReturn';
+      const page = await mountPage(path.join(pages, `${pageName}.vue`), {
+        route: annual ? '/cit-return?year=2026' : '/cit-quarters?year=2026',
+        mocks: annual
+          ? returnMocks([], () => sample.CIT_USD_RETURN)
+          : apiMocks({
+              view: async () => ({ citQuarters: sample.CIT_USD_QUARTERS }),
+            }),
+      });
+      try {
+        await settle(8);
+        const id = `${
+          annual ? 'cit-return' : 'cit-quarters'
+        }-priorYearInQ1-help`;
+        const help = flat(allNodes(page.root).find((n) => n.props.id === id));
+        t.ok(help.includes('EUR'), `${pageName}: actual books currency`);
+        t.notOk(help.includes('USD'), `${pageName}: no fixed USD`);
+      } finally {
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+}
+
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
   takeBack(t, before, shared));

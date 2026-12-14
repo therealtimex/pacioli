@@ -328,6 +328,7 @@ const fields = [
           foreignBooks
             ? k === 'priorYearInQ1'
               ? t('citVnd.q1Help', {
+                  currency: session.company?.currency ?? '',
                   amount:
                     q1Limit ?? cit?.quarters[0]?.setAside
                       ? amt(q1Limit ?? cit?.quarters[0]?.setAside ?? '0', 'VND')

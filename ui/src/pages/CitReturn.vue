@@ -866,6 +866,7 @@ onBeforeUnmount(donePrinting);
         <HelpText id="cit-return-priorYearInQ1-help">{{
           foreignBooks
             ? t('citVnd.q1Help', {
+                currency: session.company?.currency ?? '',
                 amount:
                   q1Limit ?? ret?.q1SetAside
                     ? amt(q1Limit ?? ret?.q1SetAside ?? '0', 'VND')

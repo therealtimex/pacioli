@@ -8067,7 +8067,7 @@ export default language({
     "citVnd.ledger.entries": "CIT entries",
     "citVnd.ledger.payments": "Payments",
     "citVnd.ledger.differences": "Other movements to check",
-    "citVnd.q1Help": "Enter VND, not the USD ledger amount. Q1 set aside: {amount} VND.",
+    "citVnd.q1Help": "Enter VND, not the {currency} ledger amount. Q1 set aside: {amount} VND.",
     "citVnd.amountHelp": "Enter whole VND. The estimate and finalised tax stay in VND.",
     "citVnd.priorIncomplete": "The prior-year revenue leaves out generated exchange differences. Ask an accountant to confirm the exemption; no exemption is applied here.",
   },

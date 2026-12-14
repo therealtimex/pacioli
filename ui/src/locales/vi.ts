@@ -7898,7 +7898,7 @@ export default language({
     "citVnd.ledger.entries": "Bút toán thuế TNDN",
     "citVnd.ledger.payments": "Các khoản đã nộp",
     "citVnd.ledger.differences": "Biến động khác cần kiểm tra",
-    "citVnd.q1Help": "Nhập VND, không nhập số USD trên sổ. Q1 đã ghi nhận: {amount} VND.",
+    "citVnd.q1Help": "Nhập VND, không nhập số {currency} trên sổ. Q1 đã ghi nhận: {amount} VND.",
     "citVnd.amountHelp": "Nhập số VND nguyên đồng. Thuế ước tính và quyết toán giữ đơn vị VND.",
     "citVnd.priorIncomplete": "Doanh thu năm trước chưa tính chênh lệch tỷ giá tự sinh. Nhờ kế toán xác nhận miễn thuế; bản xem trước không tự miễn thuế.",
   },
