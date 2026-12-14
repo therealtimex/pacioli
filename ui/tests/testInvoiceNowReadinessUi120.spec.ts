@@ -255,7 +255,13 @@ test('issue 120 InvoiceNow 1: the state, the first that applies (pure)', async (
       st(IN_NONE),
     ],
     [
-      { state: 'companyAndDocuments', n: 6, total: 14, uncoded: 1, reversed: 0 },
+      {
+        state: 'companyAndDocuments',
+        n: 6,
+        total: 14,
+        uncoded: 1,
+        reversed: 0,
+      },
       { state: 'company', n: 0, total: 9, uncoded: 0, reversed: 0 },
       { state: 'documents', n: 3, total: 14, uncoded: 1, reversed: 0 },
       { state: 'uncoded', n: 0, total: 5, uncoded: 1, reversed: 0 },
@@ -4552,7 +4558,11 @@ test('issue 120 reversed 1: a reversed document is in no group; the status count
     'the same invoice without the flag: “Need a correction” (the page reads the flag, never works it out)'
   );
   const note = IN_REVERSED_LEAVING.documents[1];
-  t.equal(g.invoiceNowGroup(note), null, 'a note that leaves with it: no group');
+  t.equal(
+    g.invoiceNowGroup(note),
+    null,
+    'a note that leaves with it: no group'
+  );
   t.deepEqual(
     g.invoiceNowGroups(IN_REVERSED_ONE).correction.map((d) => d.name),
     still.map((d) => d.name),
@@ -4696,6 +4706,498 @@ test('issue 120 reversed 2: the reversed invoices for the tail, by date, each wi
     12,
     'all twelve (the section shows ten, then Show all)'
   );
+  t.end();
+});
+
+/** The tail's reversed item: its count line and each invoice's line. */
+function reversedTail(p: Page) {
+  const block = p.one('invoice-now-reversed');
+  return {
+    block,
+    count: flat(of(block, 'invoice-now-reversed-count')[0]),
+    rows: of(block, 'invoice-now-reversed-row').map((r) => ({
+      line: flat(allNodes(r).find((n) => n.tag === 'p')),
+      hrefs: [
+        ...of(r, 'invoice-now-reversed-original'),
+        ...of(r, 'invoice-now-reversed-note'),
+      ].map((a) => String(a.props.href)),
+      leaving: of(r, 'invoice-now-reversed-leaving').map(flat),
+    })),
+  };
+}
+const REV = 'gstF5.invoiceNowData.reversed';
+
+test('issue 120 reversed 3: the tail names the reversed invoices first, one line each, every name a link for the owner and a viewer', async (t) => {
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(IN_REVERSED_ONE, { role });
+    const tail = reversedTail(p);
+    t.deepEqual(
+      [
+        group(p, 'correction').title,
+        group(p, 'correction').rows.map((r) => r.name),
+      ],
+      ['Need a correction (2)', ['SINV-2026-0036', 'PINV-2026-0019']],
+      `${role}, state 1: the reversed invoice left its group; the heading counts the two still to correct`
+    );
+    t.deepEqual(
+      [tail.count, tail.rows],
+      [
+        '1 reversed document gets no InvoiceNow file:',
+        [
+          {
+            line: 'SINV-2026-0701 · credit note CN-2026-0012',
+            hrefs: [
+              '/doc/SalesInvoice/SINV-2026-0701',
+              '/doc/SalesInvoice/CN-2026-0012',
+            ],
+            leaving: [],
+          },
+        ],
+      ],
+      `${role}, state 1: the count line, then one line, the invoice and its note each a link`
+    );
+    const closing = p.one('invoice-now-closing')!;
+    const ul = allNodes(tail.block!).find((n) => n.tag === 'ul');
+    t.deepEqual(
+      [
+        closing.children.find((c) => !!c.props['data-test'])?.props[
+          'data-test'
+        ],
+        classes(closing).includes('text-text-muted'),
+        classes(closing).includes('text-sm'),
+        classes(ul).includes('space-y-1'),
+        classes(ul).includes('list-disc'),
+        p.before('invoice-now-groups', 'invoice-now-reversed'),
+      ],
+      ['invoice-now-reversed', true, true, true, false, true],
+      `${role}: first in the muted tail, right under the groups; a list with no bullets, space-y-1`
+    );
+    t.equal(
+      p.text('gst-f5-invoice-now-status'),
+      'Not ready: 2 of 14 invoices and purchases lack data InvoiceNow needs. See them',
+      `${role}, state 1: the status line counts only the rows still in groups and doesn’t name the reversed one`
+    );
+    const names = of(tail.block, 'invoice-now-reversed-original').concat(
+      of(tail.block, 'invoice-now-reversed-note')
+    );
+    t.ok(
+      names.every((a) => {
+        const box = allNodes(tail.block!).find(
+          (n) => n.tag === 'span' && n.children.includes(a)
+        );
+        return (
+          classes(box).includes('inline-block') &&
+          classes(box).includes('wrap-anywhere') &&
+          classes(box).includes('max-w-full')
+        );
+      }),
+      `${role}: each name in its own inline-block, wrap-anywhere only when longer than the line`
+    );
+    p.unmount();
+  }
+
+  forgetKept();
+  const two = await sheet(IN_REVERSED_TWO_NOTES);
+  t.deepEqual(
+    [reversedTail(two).count, reversedTail(two).rows.map((r) => r.line)],
+    [
+      '2 reversed documents get no InvoiceNow file:',
+      [
+        'SINV-2026-0701 · credit note CN-2026-0012',
+        'SINV-2026-0702 · credit notes CN-2026-0013, CN-2026-0014',
+      ],
+    ],
+    'state 2: the plural count line; two notes after “credit notes”, joined by a comma'
+  );
+  two.unmount();
+
+  forgetKept();
+  const pur = await sheet(IN_REVERSED_PURCHASE, { role: 'viewer' });
+  t.deepEqual(
+    reversedTail(pur).rows,
+    [
+      {
+        line: 'PINV-2026-0705 · debit note DN-2026-0021',
+        hrefs: [
+          '/doc/PurchaseInvoice/PINV-2026-0705',
+          '/doc/PurchaseInvoice/DN-2026-0021',
+        ],
+        leaving: [],
+      },
+    ],
+    'state 5: a purchase by its debit note, both linked'
+  );
+  t.equal(
+    reversedTail(pur).count,
+    '1 reversed document gets no InvoiceNow file:',
+    'state 5: the count line’s word fits a purchase too'
+  );
+  pur.unmount();
+
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const leave = await sheet(IN_REVERSED_LEAVING, { role });
+    const tail = reversedTail(leave);
+    t.deepEqual(
+      [tail.count, tail.rows],
+      [
+        '2 reversed documents get no InvoiceNow file:',
+        [
+          {
+            line: 'SINV-2026-0707 · credit note CN-2026-0018',
+            hrefs: [
+              '/doc/SalesInvoice/SINV-2026-0707',
+              '/doc/SalesInvoice/CN-2026-0018',
+            ],
+            leaving: [
+              `Its credit note CN-2026-0018 also gets no InvoiceNow file: ${
+                en()['gstF5.invoiceNowData.lack.customerGstNumberNotSigned']
+              }`,
+            ],
+          },
+        ],
+      ],
+      `${role}, state 8: the note that leaves with its invoice, under it, its own lack named; the count 2`
+    );
+    t.equal(
+      leave.byTest('invoice-now-groups').length,
+      0,
+      `${role}, state 8: in no group, so no group at all`
+    );
+    leave.unmount();
+  }
+  forgetKept();
+  const debit = await sheet({
+    ...IN_REVERSED_LEAVING,
+    documents: IN_REVERSED_LEAVING.documents.map((d) => ({
+      ...d,
+      schemaName: 'PurchaseInvoice',
+      side: 'purchase' as const,
+      lacks: [inLack('SUPPLIER_NO_GST_NUMBER')],
+    })),
+  });
+  t.deepEqual(
+    reversedTail(debit).rows[0].leaving,
+    [
+      `Its debit note CN-2026-0018 also gets no InvoiceNow file: ${
+        en()['gstF5.invoiceNowData.lack.supplierNoGstNumber']
+      }`,
+    ],
+    'on a purchase: “Its debit note”'
+  );
+  debit.unmount();
+
+  forgetKept();
+  const none = await sheet(IN_REVERSED_PARTIAL);
+  t.equal(
+    none.byTest('invoice-now-reversed').length,
+    0,
+    'no reversed documents: no tail item'
+  );
+  none.unmount();
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 4: a row credited in part says what isn’t credited yet, after its lacks', async (t) => {
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(IN_REVERSED_PARTIAL, { role });
+    const rows = of(group(p, 'correction').block, 'invoice-now-row');
+    t.deepEqual(
+      rows.map((r) => {
+        const kids = r.children.filter((c) => c.kind !== 'text');
+        const at = kids.findIndex(
+          (c) => c.props['data-test'] === 'invoice-now-credited'
+        );
+        const lastLack = kids
+          .map((c) => c.props['data-test'])
+          .lastIndexOf('invoice-now-lack');
+        const line = kids[at];
+        return [
+          flat(line),
+          at === lastLack + 1,
+          classes(line).includes('text-text-muted'),
+        ];
+      }),
+      [
+        [
+          'Not yet credited: SGD 6,000.00 of SGD 12,000.00 (CN-2026-0012 so far).',
+          true,
+          true,
+        ],
+        [
+          'Not yet credited: USD 3,000.00 of USD 4,500.00 (DN-2026-0003, DN-2026-0004 so far).',
+          true,
+          true,
+        ],
+      ],
+      `${role}, state 3: one muted line right after the lacks, with the currency; two notes joined by a comma`
+    );
+    t.equal(
+      group(p, 'correction').title,
+      'Need a correction (2)',
+      `${role}: still counted in its group`
+    );
+    p.unmount();
+  }
+  forgetKept();
+  const full = await sheet({
+    ...IN_REVERSED_PARTIAL,
+    documents: IN_REVERSED_PARTIAL.documents.map((d) => ({
+      ...d,
+      credits: { ...d.credits!, left: '0.00', full: true },
+    })),
+  });
+  t.equal(
+    full.byTest('invoice-now-credited').length,
+    0,
+    'credited in full but not flagged reversed (the view’s call): no line'
+  );
+  full.unmount();
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 5: past ten reversed invoices, the groups’ Show all', async (t) => {
+  forgetKept();
+  const p = await sheet(IN_REVERSED_MANY);
+  const button = () => p.one('invoice-now-reversed-show-all');
+  const ul = allNodes(p.one('invoice-now-reversed')!).find(
+    (n) => n.tag === 'ul'
+  );
+  const before = button();
+  t.deepEqual(
+    [
+      reversedTail(p).count,
+      reversedTail(p).rows.length,
+      flat(before),
+      before?.props['aria-expanded'],
+      before?.props['aria-controls'],
+      ul?.props.id,
+    ],
+    [
+      '12 reversed documents get no InvoiceNow file:',
+      10,
+      'Show all 12',
+      false,
+      'gst-f5-invoice-now-reversed',
+      'gst-f5-invoice-now-reversed',
+    ],
+    'ten of twelve, then “Show all 12”, controlling the list'
+  );
+  await (before!.props.onClick as () => unknown)();
+  await settle();
+  t.deepEqual(
+    [
+      reversedTail(p).rows.length,
+      flat(button()),
+      button()?.props['aria-expanded'],
+    ],
+    [12, 'Show the first 10 only', true],
+    'all twelve; the same words as the groups'
+  );
+  p.unmount();
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 6: ready with reversed documents: the exception in the ready sentence, See them, and the section with only its tail', async (t) => {
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(
+      { ...IN_READY_REVERSED, readFrom: '2025-11-01' } as GstF5InvoiceNow,
+      { role, ret: GST_F5_CLAIMABLE }
+    );
+    t.deepEqual(
+      [p.text('gst-f5-invoice-now-status'), p.text('gst-f5-to-invoice-now')],
+      [
+        'The 12 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 2 reversed ones, which get no InvoiceNow file. The agent can make sales files; Pacioli sends none. See them',
+        'See them',
+      ],
+      `${role}, state 4: one sentence, the exception inside it, then See them`
+    );
+    const r = await followed(
+      () => (p.one('gst-f5-to-invoice-now')!.props.onClick as () => unknown)(),
+      'gst-f5-invoice-now-data'
+    );
+    t.deepEqual(
+      r.calls,
+      ['scroll start', 'focus'],
+      `${role}: See them goes to the section’s heading`
+    );
+    const section = p.one('gst-f5-invoice-now-data');
+    t.deepEqual(
+      [
+        !!section,
+        p.byTest('invoice-now-groups').length,
+        p.byTest('invoice-now-company').length,
+        p.text('invoice-now-lead'),
+        p.text('invoice-now-read-from'),
+        p.byTest('gst-f5-invoice-now-read-from').length,
+        reversedTail(p).count,
+        reversedTail(p).rows.map((x) => x.line),
+      ],
+      [
+        true,
+        0,
+        0,
+        en()['gstF5.invoiceNowData.lead'],
+        'Read from 2025-11-01: documents dated before it are outside InvoiceNow.',
+        0,
+        '2 reversed documents get no InvoiceNow file:',
+        [
+          'SINV-2026-0701 · credit note CN-2026-0012',
+          'SINV-2026-0702 · credit notes CN-2026-0013, CN-2026-0014',
+        ],
+      ],
+      `${role}, state 4: the section mounts: title, lead, its read-from line (not the status’s), no groups, the tail with the count line first`
+    );
+    p.unmount();
+  }
+  forgetKept();
+  const one = await sheet(
+    {
+      ...IN_REVERSED_LEAVING,
+      counts: {
+        ...IN_REVERSED_LEAVING.counts,
+        inScope: 1,
+        withLacks: 1,
+        reversed: 1,
+      },
+    },
+    { ret: GST_F5_CLAIMABLE }
+  );
+  t.equal(
+    one.text('gst-f5-invoice-now-status'),
+    'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks, except 1 reversed one, which gets no InvoiceNow file. The agent can make sales files; Pacioli sends none. See it',
+    'one and one: the singular forms, “See it”'
+  );
+  one.unmount();
+
+  // The plain ready period: exactly as before.
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(
+      { ...IN_READY, readFrom: '2025-11-01' } as GstF5InvoiceNow,
+      { role, ret: GST_F5_CLAIMABLE }
+    );
+    t.deepEqual(
+      [
+        p.text('gst-f5-invoice-now-status'),
+        p.byTest('gst-f5-to-invoice-now').length,
+        p.text('gst-f5-invoice-now-read-from'),
+        p.byTest('gst-f5-invoice-now-data').length,
+      ],
+      [
+        fill(en()['gstF5.invoiceNow.status.ready.other'], { count: 14 }),
+        0,
+        'Read from 2025-11-01: documents dated before it are outside InvoiceNow.',
+        0,
+      ],
+      `${role}, a plain ready period: the ready words as before, no link, the read-from line under the status, no section`
+    );
+    t.equal(
+      fill(en()['gstF5.invoiceNow.status.ready.other'], { count: 14 }),
+      'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
+      'today’s ready words'
+    );
+    p.unmount();
+  }
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders with no key missing', async (t) => {
+  const forms: Record<string, string[]> = {
+    en: ['one', 'other'],
+    vi: ['other'],
+    pl: ['one', 'few', 'many', 'other'],
+  };
+  const keys = [
+    `${REV}.notYetCredited`,
+    `${REV}.leavingCredit`,
+    `${REV}.leavingDebit`,
+  ];
+  const plurals = [
+    `${REV}.count`,
+    `${REV}.creditNotes`,
+    `${REV}.debitNotes`,
+    'gstF5.invoiceNow.status.readyExcept',
+    'gstF5.invoiceNow.status.readyExcept.reversed',
+  ];
+  const missing: string[] = [];
+  for (const lang of LANGS3) {
+    const w = words(lang);
+    for (const k of keys) if (!(k in w)) missing.push(`${lang} ${k}`);
+    for (const k of plurals)
+      for (const f of forms[lang])
+        if (!(`${k}.${f}` in w)) missing.push(`${lang} ${k}.${f}`);
+  }
+  t.deepEqual(
+    missing,
+    [],
+    'each new key in every language, in its plural forms'
+  );
+
+  const seen: string[] = [];
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const)
+      for (const [name, data] of [
+        ['one', IN_REVERSED_ONE],
+        ['partial', IN_REVERSED_PARTIAL],
+        ['ready', IN_READY_REVERSED],
+        ['purchase', IN_REVERSED_PURCHASE],
+        ['long', IN_REVERSED_LONG],
+        ['leaving', IN_REVERSED_LEAVING],
+      ] as const) {
+        forgetKept();
+        const p = await sheet(data, { lang, role, ret: GST_F5_CLAIMABLE });
+        const text = `${p.text('gst-f5-invoice-now')} ${p.text(
+          'gst-f5-invoice-now-data'
+        )}`;
+        if (/gstF5\.|\{\w+\}/.test(text)) seen.push(`${lang} ${role} ${name}`);
+        if (!p.one('invoice-now-reversed') !== (name === 'partial'))
+          seen.push(`${lang} ${role} ${name}: tail`);
+        p.unmount();
+      }
+  t.deepEqual(
+    seen,
+    [],
+    'no raw key or unfilled placeholder; the tail wherever documents are reversed'
+  );
+
+  forgetKept();
+  const vi = await sheet(IN_READY_REVERSED, {
+    lang: 'vi',
+    ret: GST_F5_CLAIMABLE,
+  });
+  const viSeen = [vi.text('gst-f5-invoice-now-status'), reversedTail(vi).count];
+  vi.unmount();
+  forgetKept();
+  const pl = await sheet(IN_REVERSED_LONG, {
+    lang: 'pl',
+    ret: GST_F5_CLAIMABLE,
+  });
+  t.deepEqual(
+    [
+      ...viSeen,
+      reversedTail(pl).count,
+      reversedTail(pl).rows.map((r) => r.line),
+    ],
+    [
+      '12 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ 2 chứng từ đã bị điều chỉnh giảm toàn bộ, không có tệp InvoiceNow. Agent tạo được tệp bán hàng; Pacioli không gửi. Xem',
+      '2 chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow:',
+      '1 dokument skorygowany w całości nie dostaje pliku InvoiceNow:',
+      [
+        'SINV-2026-0706 · faktury korygujące sprzedaży CN-2026-0015, CN-2026-0016, CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
+      ],
+    ],
+    'vi and pl: the words as drafted'
+  );
+  pl.unmount();
+  forgetKept();
   t.end();
 });
 
