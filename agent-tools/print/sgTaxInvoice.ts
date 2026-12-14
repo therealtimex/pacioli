@@ -80,7 +80,9 @@
  * when the GST rounds to 0.00. A credit note that brings its original's
  * SRCA-S value to S$10,000 or less, but not to 0.00 (the whole sale
  * credited), warns the agent
- * (`SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, S23 §9.5.3). The
+ * (`SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, S23 §9.5.3), by
+ * `sgCustomerAccountingBelowThreshold`, the rule the InvoiceNow
+ * preparation's note shares (#120 ca-threshold). The
  * simplified paper refuses it: it isn't standard-rated.
  *
  * Print sweep 1: a GST-registered Singapore company's Receipt (a Payment

@@ -32,7 +32,11 @@
  *    binding (binding.ts), the pinned live inputs (L8), the mapper
  *    (mapper.ts), the bytes' own check against the F5 parts
  *    (INVOICENOW_F5_MISMATCH), the latest stored version, and the
- *    fingerprint (preparationFingerprintOf).
+ *    fingerprint (preparationFingerprintOf). A credit note leaving its
+ *    original's SRCA-S value at S$10,000 or less gets print's warning as
+ *    a note, CUSTOMER_ACCOUNTING_BELOW_THRESHOLD (#120 ca-threshold:
+ *    sgCustomerAccountingBelowThreshold, worked out here, after the
+ *    mapping; never in the bytes).
  * 3. The same bytes as the latest version: reported `unchanged`; no
  *    transaction is opened, nothing is written.
  * 4. to 8. One withDbTransaction: re-read and re-verify (a fresh
