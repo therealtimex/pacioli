@@ -4,7 +4,7 @@ Pacioli prepares the InvoiceNow (Peppol PINT SG) XML file of a posted Singapore 
 
 Two agent tools (`agent-tools/tools/sgInvoiceNowPrepare.ts`, the work in `agent-tools/sgInvoiceNow/prepare.ts`):
 
-- `prepare_invoicenow_files` (write): prepares the files for a period (`from`..`to`), for named documents (200 at most), or for both (each named document must lie in the period). Answers a manifest.
+- `prepare_invoicenow_files` (write): prepares the files for a period (`from`..`to`), for named documents (200 at most), or for both (each named document must lie in the period). Answers a manifest. Documents dated before 1 November 2025 are outside InvoiceNow (#120 L23; S15 5.5(a), the earliest date it applies to anyone): a period starting before it selects from 2025-11-01, and the manifest says so; a period ending before it is refused (`INVOICENOW_PERIOD_BEFORE_START`); a document named but dated before it is refused on its own (`INVOICENOW_DATED_BEFORE_START`), and no file is made.
 - `get_invoicenow_file` (read): one stored file by its row name, such as `INF-SINV-1001-v1`, with its exact text. `Buffer.from(xml, 'utf8')` is the file's bytes, and their SHA-256 is `sha256`.
 
 What's in scope today: SGD sales invoices and credit notes posted through the approval gate, customer-accounting (SRCA-S) ones included when the customer's GST registration number was recorded at posting. Refused, each with its code and words: foreign currency (slice 3c), purchases (3d), till sales (slice 4), customer-accounting documents without the customer's GST number recorded at posting (`INVOICENOW_CUSTOMER_ACCOUNTING`), loyalty redemptions, discounts posted before #122, documents with no line in scope or no IRAS code, a rate that isn't the code's, data IRAS needs that's missing, drafts and cancelled documents.
@@ -77,7 +77,7 @@ A document is marked exactly when it has at least one row.
 
 `prepare_invoicenow_files` answers `pacioli.invoicenow.manifest/1`:
 
-- `exportRun` (one per call), `period`, `preparedAt`, `preparedBy`, `preparedByKind`, `mapperVersion`;
+- `exportRun` (one per call), `period`, `readFrom` and `readFromText` (only for a period starting before 1 November 2025, chosen without documents: the day read from, and why), `preparedAt`, `preparedBy`, `preparedByKind`, `mapperVersion`;
 - `counts`: selected, files, prepared, revised, unchanged, refused, and refused by code;
 - `files`: each document, its UUID, version, SHA-256, size, `revision`, `unchanged`, `resumed` (see below), `supersedes`, `revisionReasons`, its approval (with `signatureCheck`, and words for `earlierKey`), its checks (Pacioli's, the F5 tie, `irasSchematron`: not run by Pacioli; the Access Point validates the file), notes (the mapper's, and `CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, above), `file` (the row name) and `fileName`;
 - `refused`: each document with its code and words (and `lacks` or `moved` when they apply);
