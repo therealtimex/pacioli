@@ -322,12 +322,15 @@ const outOfScopeText = (name: string, reasons: InvoiceNowOutReason[]) =>
  * customer-accounting document (an SRCA-S line) whose customer GST
  * registration number wasn't signed at posting is refused. IRAS: the
  * supplier "must send to IRAS the tax invoice issued with: Customer GSTN
- * (IBT-048)" [S15 §11.21]. The number comes only from the signed snapshot
+ * (IBT-048)" [S15 §11.21]. The number comes only from the stored snapshot
  * (InvoiceNowFileInput.partyGstRegistrationNumber), never from Party.taxId
- * or any other live read (the lead's L15/L16). Such a document was posted
- * before gstn, or (a credit note, which gstn never refuses) for a customer
- * with no number; the owner's confirmation of the number for an older one
- * comes in gstn piece 2. One with the number signed is mapped (mapper.ts).
+ * or any other live read (the lead's L15/L16): signed at posting, or
+ * confirmed by the owner with an older document's UEN (invoiceNowLegacy.ts
+ * writes it into the same snapshot key). Such a document was posted before
+ * gstn, or (a credit note, which gstn never refuses) for a customer with no
+ * number. With no stored identity the owner can still confirm it, on the
+ * page that lists the document for its UEN; with one, nothing reaches it
+ * and it stays refused. One with the number stored is mapped (mapper.ts).
  * The loader (strict mode) and the mapper both refuse it, in these words.
  */
 export const INVOICENOW_CUSTOMER_ACCOUNTING_CODE = 'SRCA-S';
@@ -340,9 +343,24 @@ export const invoiceNowCustomerAccountingUnsigned = (input: {
   !input.partyGstRegistrationNumber &&
   input.parts.parts.some((p) => p.code === INVOICENOW_CUSTOMER_ACCOUNTING_CODE);
 
-/** INVOICENOW_CUSTOMER_ACCOUNTING's words, for the loader and the mapper. */
-export const invoiceNowCustomerAccountingText = (name: string) =>
-  `${name} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`;
+/**
+ * INVOICENOW_CUSTOMER_ACCOUNTING's words, for the loader and the mapper.
+ * `confirmParty`: the document's party when the owner can still confirm
+ * the number (the document has no stored identity, so the owner's page
+ * lists it for its UEN: readiness's PARTY_LEGAL_ID_NOT_CONFIRMED); null
+ * when nothing reaches it.
+ */
+export const invoiceNowCustomerAccountingText = (
+  name: string,
+  confirmParty: string | null
+) =>
+  `${name} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. ${
+    confirmParty !== null
+      ? `The owner confirms the number from the original invoice in the same confirmation as the customer’s UEN, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+          confirmParty
+        )}, the owner’s sign-in only); an agent can’t. Prepare it again once it is confirmed.`
+      : 'A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).'
+  }`;
 
 /**
  * #120 3b fix round (the verifier's S4 on Percent): a line whose posted GST
@@ -448,12 +466,19 @@ function refusalsOf(
         2
       )} outside it, as the GST F5 names it. Its file would need a document-level allowance with its own tax category, which Pacioli doesn’t write: ask the accountant how to correct it.`,
     });
+  const { scope, lacks } = checkInvoiceNowDocument(check);
   if (
     invoiceNowCustomerAccountingUnsigned({ parts, partyGstRegistrationNumber })
   )
     out.push({
       code: 'INVOICENOW_CUSTOMER_ACCOUNTING',
-      text: invoiceNowCustomerAccountingText(name),
+      // Confirmable exactly where the owner's page lists the document.
+      text: invoiceNowCustomerAccountingText(
+        name,
+        lacks.some((l) => l.code === 'PARTY_LEGAL_ID_NOT_CONFIRMED')
+          ? check.party.name ?? ''
+          : null
+      ),
     });
   const off = invoiceNowRateMismatches(lines);
   if (off.length)
@@ -461,7 +486,6 @@ function refusalsOf(
       code: 'INVOICENOW_RATE_MISMATCH',
       text: invoiceNowRateMismatchText(name, off),
     });
-  const { scope, lacks } = checkInvoiceNowDocument(check);
   if (scope.kind === 'out')
     out.push({
       code: 'INVOICENOW_OUT_OF_SCOPE',

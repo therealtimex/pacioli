@@ -2069,6 +2069,10 @@ export default language({
       'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Hãy nhờ agent thêm vào.',
     'gstF5.invoiceNowData.company.peppolWayViewer':
       'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Chủ sở hữu nhờ agent thêm vào.',
+    'gstF5.invoiceNowData.company.peppolFormWay':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty, theo định dạng của IMDA: thường là 0195:SGUEN kèm UEN của bạn. Hãy nhờ agent đặt lại mã này.',
+    'gstF5.invoiceNowData.company.peppolFormWayViewer':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty, theo định dạng của IMDA: thường là 0195:SGUEN kèm UEN của bạn. Chủ sở hữu nhờ agent đặt lại mã này.',
     'gstF5.invoiceNowData.company.waiting.other':
       '{count} hóa đơn bán và mua chỉ còn chờ những thông tin này.',
     'gstF5.invoiceNowData.correction.title': 'Cần điều chỉnh ({count})',
@@ -2076,6 +2080,14 @@ export default language({
       'Đã ghi sổ khi còn thiếu, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
     'gstF5.invoiceNowData.correction.wayViewer':
       'Đã ghi sổ khi còn thiếu, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.wayRate':
+      'Đã ghi sổ với thuế suất GST khác thuế suất của mã, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayRateViewer':
+      'Đã ghi sổ với thuế suất GST khác thuế suất của mã, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.wayRateMixed':
+      'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayRateMixedViewer':
+      'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
@@ -2101,12 +2113,24 @@ export default language({
       'Chủ sở hữu nhờ agent bổ sung các thông tin này.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Chủ sở hữu nhờ agent thêm số đăng ký GST của từng nhà cung cấp.',
-    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
-    // confirm.way) goes when the owner's legacy confirmation form lands.
-    'gstF5.invoiceNowData.details.confirm':
-      'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
+    'gstF5.invoiceNowData.details.wayNotSigned':
+      'Agent không thể bổ sung các thông tin này vào chứng từ đã ghi sổ.',
+    'gstF5.invoiceNowData.details.wayNotSignedViewer':
+      'Agent không thể bổ sung các thông tin này vào chứng từ đã ghi sổ.',
+    // Issue 120 L20: the owner's confirm page has landed, so the owner's
+    // lines (details.confirmOwner, confirm.wayOwner) link to it.
+    'gstF5.invoiceNowData.details.confirmOwner':
+      'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
+    'gstF5.invoiceNowData.details.notSigned':
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
+    'gstF5.invoiceNowData.details.notSignedViewer':
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
+    'gstF5.invoiceNowData.details.notSignedConfirm':
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này: bạn xác nhận số này trên cùng trang với UEN.',
+    'gstF5.invoiceNowData.details.notSignedConfirmViewer':
+      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này: chủ sở hữu xác nhận số này trên cùng trang với UEN.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':
@@ -2119,10 +2143,12 @@ export default language({
       'Hiện tất cả {count} nhà cung cấp',
     'gstF5.invoiceNowData.confirm.suppliers.showFirst':
       'Chỉ hiện {count} nhà cung cấp đầu',
-    'gstF5.invoiceNowData.confirm.way':
-      'Bạn xác nhận từng UEN theo hóa đơn gốc; agent không làm được việc này. Pacioli chưa có màn hình để xác nhận.',
+    'gstF5.invoiceNowData.confirm.wayOwner':
+      'Bạn xác nhận từng UEN theo hóa đơn gốc; agent không làm được việc này.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'Chủ sở hữu xác nhận từng UEN theo hóa đơn gốc.',
+    'gstF5.invoiceNowData.confirm.link': 'Xác nhận UEN',
+    'gstF5.invoiceNowData.confirm.linkLabel': 'Xác nhận UEN cho {party}',
     'gstF5.invoiceNowData.confirm.rowLack.customer.other':
       'Chưa có UEN của khách hàng: các chứng từ này được ghi sổ trước khi Pacioli lưu UEN.',
     'gstF5.invoiceNowData.confirm.rowLack.supplier.other':
@@ -2154,6 +2180,8 @@ export default language({
     'gstF5.invoiceNowData.lack.companyNoUen': 'Công ty của bạn chưa có UEN.',
     'gstF5.invoiceNowData.lack.companyNoPeppolId':
       'Công ty của bạn chưa có mã Peppol.',
+    'gstF5.invoiceNowData.lack.companyPeppolIdForm':
+      'Mã Peppol của công ty bạn không đúng định dạng của IMDA.',
     'gstF5.invoiceNowData.lack.companyNoAddress':
       'Công ty của bạn chưa có địa chỉ.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
@@ -2208,6 +2236,10 @@ export default language({
       'Địa chỉ nhà cung cấp chưa có quốc gia khi chứng từ được ghi sổ.',
     'gstF5.invoiceNowData.lack.supplierNoGstNumber':
       'Nhà cung cấp chưa có số đăng ký GST.',
+    'gstF5.invoiceNowData.lack.customerGstNumberNotSigned':
+      'Số đăng ký GST của khách hàng không được lưu kèm chứng từ khi ghi sổ.',
+    'gstF5.invoiceNowData.lack.customerNoGstNumber':
+      'Khách hàng chưa có số đăng ký GST, thông tin bắt buộc khi bán hàng theo cơ chế bên mua kê khai.',
     'gstF5.invoiceNowData.lack.noExchangeRate':
       'Chứng từ bằng ngoại tệ nhưng chưa có tỷ giá, nên không tính được tổng tiền bằng SGD.',
     'gstF5.invoiceNowData.lack.lineNoGstCode.other':
@@ -2230,6 +2262,8 @@ export default language({
       'Chứng từ chưa có UUID, mã mà mọi hóa đơn đã ghi sổ đều phải có. Hãy báo đây là lỗi của Pacioli.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Dòng {lines} dùng đơn vị tính chưa có mã đơn vị UN/ECE.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.other':
+      'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã. Kế toán sẽ cho biết nên dùng mẫu thuế GST nào khi điều chỉnh.',
     'gstF5.invoiceNowData.lack.unknown':
       'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.
