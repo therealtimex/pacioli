@@ -26,20 +26,41 @@ const BUSINESS: Step[] = [
   ['[data-test=inc-number]', '202612345A'],
 ];
 
-/** A view answer that changes after the first read (a confirmation in between). */
-function reads(...views: OlderIdentityView[]): Answers['view'] {
-  let n = 0;
-  return () =>
-    olderIdentityAnswer(views[Math.min(n++, views.length - 1)]) as never;
-}
+/**
+ * A state whose list changes once Confirm is pressed (saved, or refused
+ * because someone else got there): `before` until then, `after` from then
+ * on. Made afresh for each draw of the state, so two draws (the strip, All
+ * states) never share a press (Product/UX as-built S3-5: a shared counter
+ * of reads handed one draw's "after" to another).
+ */
+const flow =
+  (
+    before: OlderIdentityView,
+    after: OlderIdentityView,
+    save: unknown
+  ): (() => Answers) =>
+  () => {
+    let pressed = false;
+    return {
+      view: () => olderIdentityAnswer(pressed ? after : before) as never,
+      setApprovalSettings: () => {
+        pressed = true;
+        return save as never;
+      },
+    };
+  };
 
 const page =
-  (a: Answers, o: { act?: Step[]; lang?: 'vi' | 'pl'; party?: string } = {}) =>
+  (
+    a: Answers | (() => Answers),
+    o: { act?: Step[]; lang?: 'vi' | 'pl'; party?: string } = {}
+  ) =>
   () => {
     // Each state starts with nothing kept from an earlier one.
     confirmKept.clear();
+    const answers = typeof a === 'function' ? a() : a;
     return as({ ...OWNER, lang: o.lang }, () =>
-      answered(a, () =>
+      answered(answers, () =>
         steps(o.act ?? [], () =>
           h(InvoiceNowConfirmForm, { party: o.party ?? 'sample' })
         )
@@ -153,15 +174,16 @@ export default defineEntry({
       label:
         'Two confirmed meanwhile (S2-1): the list read again, the two named, the entries kept',
       render: page(
-        {
-          view: reads(OI_BOTH, OI_BOTH_LESS),
-          setApprovalSettings: refused(
+        flow(
+          OI_BOTH,
+          OI_BOTH_LESS,
+          refused(
             422,
             'BUSINESS_RULE_VIOLATION',
             'documents: SINV-1001: choose a posted invoice of this party without a legal identity or prepared file.',
             { field: 'invoiceNowLegacyIdentity.documents' }
-          ),
-        },
+          )
+        ),
         { act: [...BUSINESS, REASON, '[data-test=inc-confirm]'] }
       ),
     },
@@ -177,38 +199,26 @@ export default defineEntry({
       kind: 'other',
       label:
         'Confirmed, the purchases left out: still listed, still unticked, the entries kept',
-      render: page(
-        {
-          view: reads(OI_BOTH, OI_PURCHASES_LEFT),
-          setApprovalSettings: SAVED(9) as never,
-        },
-        {
-          act: [
-            ...UNTICK_PURCHASES,
-            ...BUSINESS,
-            REASON,
-            '[data-test=inc-confirm]',
-          ],
-        }
-      ),
+      render: page(flow(OI_BOTH, OI_PURCHASES_LEFT, SAVED(9)), {
+        act: [
+          ...UNTICK_PURCHASES,
+          ...BUSINESS,
+          REASON,
+          '[data-test=inc-confirm]',
+        ],
+      }),
     },
     {
       id: 'done',
       kind: 'other',
       label: 'Confirmed, nothing left: Back to the GST F5 return',
-      render: page(
-        {
-          view: reads(OI_SUPPLIER, OI_EMPTY),
-          setApprovalSettings: SAVED(3) as never,
-        },
-        {
-          act: [
-            '[data-test=inc-choice-individual]',
-            REASON,
-            '[data-test=inc-confirm]',
-          ],
-        }
-      ),
+      render: page(flow(OI_SUPPLIER, OI_EMPTY, SAVED(3, true)), {
+        act: [
+          '[data-test=inc-choice-individual]',
+          REASON,
+          '[data-test=inc-confirm]',
+        ],
+      }),
     },
     {
       id: 'empty',

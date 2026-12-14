@@ -2226,6 +2226,8 @@ export default language({
     'invoiceNowConfirm.error.documents': 'Tick at least one document.',
     'invoiceNowConfirm.dropped':
       '{numbers} no longer need this (already confirmed, or their file was prepared), so they’re off the list. Nothing was saved. Confirm again for the rest.',
+    'invoiceNowConfirm.error.notSaved':
+      'Nothing was saved: one of these documents can’t be confirmed here now. Check the list, then confirm again.',
     'invoiceNowConfirm.done.heading': 'Confirmed',
     'invoiceNowConfirm.done.business':
       'UEN or registration number {number} is now stored on {count} documents.',

@@ -1870,6 +1870,8 @@ export default language({
     'invoiceNowConfirm.error.documents': 'Zaznacz co najmniej jeden dokument.',
     'invoiceNowConfirm.dropped':
       '{numbers} nie wymagają już potwierdzenia (zostały potwierdzone albo ich plik został przygotowany), więc usunięto je z listy. Nic nie zostało zapisane. Potwierdź ponownie pozostałe.',
+    'invoiceNowConfirm.error.notSaved':
+      'Nic nie zostało zapisane: jednego z tych dokumentów nie można teraz tu potwierdzić. Sprawdź listę i potwierdź ponownie.',
     'invoiceNowConfirm.done.heading': 'Potwierdzono',
     'invoiceNowConfirm.done.business':
       'UEN lub numer rejestracyjny {number} zapisano na dokumentach: {count}.',

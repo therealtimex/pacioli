@@ -1750,6 +1750,8 @@ export default language({
     'invoiceNowConfirm.error.documents': 'Hãy chọn ít nhất một chứng từ.',
     'invoiceNowConfirm.dropped':
       '{numbers} không cần xác nhận nữa (đã được xác nhận, hoặc tệp đã được lập), nên đã bỏ khỏi danh sách. Chưa có gì được lưu. Hãy xác nhận lại cho các chứng từ còn lại.',
+    'invoiceNowConfirm.error.notSaved':
+      'Chưa có gì được lưu: một trong các chứng từ này hiện không thể xác nhận tại đây. Hãy kiểm tra danh sách rồi xác nhận lại.',
     'invoiceNowConfirm.done.heading': 'Đã xác nhận',
     'invoiceNowConfirm.done.business':
       'UEN hoặc số đăng ký {number} đã được lưu trên {count} chứng từ.',

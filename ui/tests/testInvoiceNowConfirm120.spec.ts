@@ -203,7 +203,6 @@ test('lic 1: one read for the party; both sides; ten rows then Show all; all tic
       fill(en()['gstF5.invoiceNowData.showAll'], { count: 13 }),
       'Show all 13'
     );
-    t.equal(p.one('inc-show-all')!.props['aria-expanded'], false, 'collapsed');
     await p.click('inc-show-all');
     t.equal(p.byTest('inc-doc').length, 13, 'all thirteen');
     t.notOk(p.one('inc-show-all'), 'Show all gone');
@@ -775,6 +774,186 @@ test('lic 10: the owner’s only; the route maps ?party=; the words in en, vi an
     );
   } finally {
     p.unmount();
+  }
+});
+
+test('lic 11 (PUX as-built S2-2): the header link steps back to the F5 period the owner came from', async (t) => {
+  asOwner();
+  reads = [];
+  posts = [];
+  confirmKept.clear();
+  const F5 = '/gst-f5-return?from=2026-04-01&to=2026-06-30';
+  const p = await mountPage(FORM, {
+    props: { party: 'Marina Bay Provisions (sample)' },
+    route: F5,
+    mocks: mocks([OI_BOTH]),
+  });
+  try {
+    // What the browser's history holds after the F5 pushed this page (a
+    // memory history keeps no state of its own).
+    (p.router.options.history as unknown as { state: unknown }).state = {
+      back: F5,
+    };
+    await p.push(
+      '/invoicenow/confirm?party=Marina%20Bay%20Provisions%20(sample)'
+    );
+    const link = p.one('page-back');
+    t.ok(
+      String(link?.props.href).endsWith(F5),
+      `the link is the F5's own address, its period with it: ${String(
+        link?.props.href
+      )}`
+    );
+    await (link!.props.onClick as (e: unknown) => unknown)({
+      preventDefault() {},
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      button: 0,
+    });
+    for (let i = 0; i < 6; i++) await settle(2);
+    t.equal(
+      p.route().fullPath,
+      F5,
+      'a step back to the same period, not a bare F5'
+    );
+  } finally {
+    (p.router.options.history as unknown as { state: unknown }).state = {};
+    p.unmount();
+  }
+  const q = await open([OI_BOTH]);
+  try {
+    t.ok(
+      String(q.one('page-back')?.props.href).endsWith('/gst-f5-return'),
+      'opened from elsewhere: the F5 itself'
+    );
+  } finally {
+    q.unmount();
+  }
+});
+
+test('lic 12 (PUX as-built S2-1, S3-1..3, S4-1, S4-2): rows, labels, focus, the refusal line, error links', async (t) => {
+  asOwner();
+  const vue = fs.readFileSync(FORM, 'utf8');
+  t.notOk(
+    /class="[^"]*(-\[|min-h-11)/.test(vue),
+    'no Tailwind class this build lacks (arbitrary values, min-h-11): the row is plain CSS'
+  );
+  t.ok(
+    /grid-template-columns: minmax\(0, 1fr\) auto auto/.test(vue),
+    'wide rows: number, date and total in their columns'
+  );
+  const focused: string[] = [];
+  const doc = (globalThis as Any).document;
+  const p = await open([OI_BOTH]);
+  const was = doc.getElementById;
+  doc.getElementById = (id: string) => ({
+    focus: () => void focused.push(id),
+  });
+  try {
+    const tick = p.byTest('inc-doc-tick')[0];
+    const id = String(tick.props.id);
+    t.deepEqual(
+      [
+        p.byTest('inc-doc-date')[0].parent?.tag,
+        p.byTest('inc-doc-date')[0].parent?.props.for,
+      ],
+      ['label', id],
+      'S3-1: the date (and the total beside it) label the tick'
+    );
+    t.deepEqual(
+      [
+        p.byTest('inc-doc-total')[0].tag,
+        p.byTest('inc-doc-total')[0].props.for,
+      ],
+      ['label', id],
+      'the wide total too'
+    );
+    t.equal(
+      tick.props['aria-label'],
+      OI_BOTH.documents[0].name,
+      'the tick named by its number'
+    );
+    await p.click('inc-show-all');
+    t.deepEqual(
+      focused,
+      ['inc-doc-10'],
+      'S3-2: Show all → the first row it showed'
+    );
+    t.equal(p.one('inc-show-all'), null, 'Show all gone');
+    focused.length = 0;
+    await submit(p);
+    t.equal(
+      byId(p, 'inc-reason')?.props['aria-describedby'],
+      'inc-reason-error',
+      'S4-2: the reason described by its error'
+    );
+    t.equal(
+      byId(p, 'inc-reason-error')?.props['data-field'],
+      'incReason',
+      'which is there'
+    );
+    t.equal(
+      p.one('inc-choice')?.props['aria-describedby'],
+      'inc-choice-error',
+      'the choice too'
+    );
+    await change(p.one('inc-choice-business'));
+    await submit(p);
+    t.equal(
+      byId(p, 'inc-number')?.props['aria-describedby'],
+      'inc-number-hint inc-number-error',
+      'the number: its hint and its error'
+    );
+  } finally {
+    doc.getElementById = was;
+    p.unmount();
+  }
+  // S3-3: the refused press drawn as a warning; S4-1: the page's words when nothing dropped.
+  const refusal = new ApiError(
+    422,
+    'BUSINESS_RULE_VIOLATION',
+    'invoiceNowLegacyIdentity.documents: SINV-1001: choose a posted invoice of this party without a legal identity or prepared file.',
+    { field: 'invoiceNowLegacyIdentity.documents' }
+  );
+  const q = await open(
+    [
+      OI_BOTH,
+      {
+        ...OI_BOTH,
+        documents: OI_BOTH.documents.slice(1),
+        documentsToList: 12,
+      },
+    ],
+    () => refusal
+  );
+  try {
+    await business(q);
+    await submit(q);
+    t.equal(
+      q.one('inc-dropped')?.props['data-tone'],
+      'warn',
+      'S3-3: a warning, not a plain line'
+    );
+  } finally {
+    q.unmount();
+  }
+  const r = await open([OI_BOTH, OI_BOTH], () => refusal);
+  try {
+    await business(r);
+    await submit(r);
+    t.equal(
+      r.text('inc-error'),
+      en()['invoiceNowConfirm.error.notSaved'],
+      'S4-1: nothing dropped: the page’s own words, not the server’s'
+    );
+    t.notOk(
+      r.text('inc-error').includes('BUSINESS_RULE_VIOLATION'),
+      'no code shown'
+    );
+  } finally {
+    r.unmount();
   }
 });
 

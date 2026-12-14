@@ -23,7 +23,7 @@
  *   business branch; the view already carries its slot.
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
@@ -57,10 +57,32 @@ import Textarea from './ui/Textarea.vue';
 /** The party (the page's `?party=`). */
 const props = defineProps<{ party?: string }>();
 const router = useRouter();
+const route = useRoute();
 const party = computed(() => props.party ?? '');
 
 const F5 = { name: 'gst-f5-return' } as const;
-const back = computed(() => ({ to: F5, label: t('gstF5.title') }));
+/**
+ * The page before, when it is the F5 (any period): its full address, so
+ * the header's link and "Back to the GST F5 return" step back to the same
+ * period and place, never push a bare F5 (Product/UX as-built S2-2).
+ */
+function f5Before(): string | null {
+  const before = (router.options.history.state as { back?: unknown } | null)
+    ?.back;
+  if (typeof before !== 'string' || !before) return null;
+  try {
+    return router.resolve(before).path === router.resolve(F5).path
+      ? before
+      : null;
+  } catch {
+    return null;
+  }
+}
+const back = computed(() => {
+  // Read again on each navigation: the history's "back" changes with it.
+  void route.fullPath;
+  return { to: f5Before() ?? F5, label: t('gstF5.title') };
+});
 
 const view = useLoad<OlderIdentityView>(async () => {
   const out = await api.view<{ olderIdentity: OlderIdentityView }>(
@@ -182,6 +204,16 @@ const missingNumber = computed(
 const missingReason = computed(() => tried.value && !entries.reason.trim());
 const missingDocs = computed(() => tried.value && !ticked.value.length);
 
+/** Show all: focus on the first row it showed (Product/UX S3-2). */
+async function showAllRows() {
+  showAll.value = true;
+  await focus(`inc-doc-${CONFIRM_SHOWN}`);
+}
+async function showAllDone() {
+  doneShowAll.value = true;
+  await focus(`inc-done-item-${CONFIRM_SHOWN}`);
+}
+
 async function focus(id: string) {
   await nextTick();
   if (typeof document !== 'undefined') document.getElementById(id)?.focus();
@@ -248,7 +280,8 @@ async function confirm() {
         .filter((d) => !now.has(docKey(d)))
         .map((d) => d.name);
       tried.value = false;
-      if (!dropped.value.length) error.value = handleError(err);
+      if (!dropped.value.length)
+        error.value = t('invoiceNowConfirm.error.notSaved');
       else if (docs.value.length) await focus('inc-dropped');
     } else if (place === 'number') {
       numberError.value = t('invoiceNowConfirm.error.number');
@@ -263,11 +296,7 @@ async function confirm() {
 
 /** "Back to the GST F5 return": a step back when it was the page before. */
 function backToF5() {
-  const before = (router.options.history.state as { back?: unknown } | null)
-    ?.back;
-  const f5 = router.resolve(F5).path;
-  if (typeof before === 'string' && router.resolve(before).path === f5)
-    router.back();
+  if (f5Before()) router.back();
   else void router.push(F5);
 }
 
@@ -292,7 +321,7 @@ void view.load();
       :error="view.error.value"
       :on-retry="view.load"
     >
-      <template v-if="v">
+      <div v-if="v" class="space-y-4">
         <div class="space-y-1">
           <p class="font-medium break-words" data-test="inc-party">
             {{ v.party.name }}
@@ -309,7 +338,7 @@ void view.load();
         <!-- Done: what was confirmed, then the way back (or what's left). -->
         <section
           v-if="done"
-          class="space-y-2"
+          class="inc-done space-y-2"
           role="status"
           data-test="inc-done-notice"
         >
@@ -326,13 +355,14 @@ void view.load();
           </p>
           <ul class="space-y-1 text-sm" data-test="inc-done-list">
             <li
-              v-for="d in doneShowAll
+              v-for="(d, i) in doneShowAll
                 ? done.docs
                 : done.docs.slice(0, CONFIRM_SHOWN)"
               :key="docKey(d)"
               data-test="inc-done-item"
             >
               <router-link
+                :id="`inc-done-item-${i}`"
                 :to="{
                   name: 'document',
                   params: { schemaName: d.schemaName, name: d.name },
@@ -346,9 +376,8 @@ void view.load();
           <Button
             v-if="!doneShowAll && done.docs.length > CONFIRM_SHOWN"
             variant="ghost"
-            :aria-expanded="false"
             data-test="inc-done-show-all"
-            @click="doneShowAll = true"
+            @click="showAllDone"
             >{{
               t('gstF5.invoiceNowData.showAll', { count: done.docs.length })
             }}</Button
@@ -389,25 +418,31 @@ void view.load();
           <p v-if="!done" class="text-sm" data-test="inc-lead">
             {{ t('invoiceNowConfirm.lead') }}
           </p>
-          <p
+          <Alert
             v-if="dropped.length"
             id="inc-dropped"
+            tone="warn"
             tabindex="-1"
-            role="alert"
             data-test="inc-dropped"
-          >
-            {{
+            >{{
               t('invoiceNowConfirm.dropped', { numbers: dropped.join(', ') })
-            }}
-          </p>
+            }}</Alert
+          >
 
-          <fieldset class="space-y-2" data-test="inc-documents">
+          <fieldset
+            class="space-y-2"
+            :aria-describedby="missingDocs ? 'inc-documents-error' : undefined"
+            data-test="inc-documents"
+          >
             <legend class="text-sm font-medium mb-1">
               {{ t('invoiceNowConfirm.documents', { count: ticked.length }) }}
             </legend>
-            <FieldError v-if="missingDocs" field="incDocuments">{{
-              t('invoiceNowConfirm.error.documents')
-            }}</FieldError>
+            <FieldError
+              v-if="missingDocs"
+              id="inc-documents-error"
+              field="incDocuments"
+              >{{ t('invoiceNowConfirm.error.documents') }}</FieldError
+            >
             <template
               v-for="group in [
                 { side: 'sales', list: sales },
@@ -433,13 +468,13 @@ void view.load();
                 <div
                   v-for="d in shown(group.list)"
                   :key="docKey(d)"
-                  class="flex min-h-11 items-start gap-3 sm:items-center"
+                  class="inc-doc"
                   data-test="inc-doc"
                 >
                   <input
                     :id="`inc-doc-${docs.indexOf(d)}`"
                     type="checkbox"
-                    class="mt-1 h-5 w-5 shrink-0 sm:mt-0"
+                    class="inc-doc-tick"
                     :checked="!entries.unticked.includes(docKey(d))"
                     :aria-label="d.name"
                     data-test="inc-doc-tick"
@@ -447,13 +482,7 @@ void view.load();
                       toggle(d, ($event.target as HTMLInputElement).checked)
                     "
                   />
-                  <div
-                    class="
-                      min-w-0
-                      flex-1
-                      sm:grid sm:grid-cols-[1fr_auto_auto] sm:gap-6
-                    "
-                  >
+                  <div class="inc-doc-cols">
                     <p>
                       <router-link
                         :to="{
@@ -465,30 +494,34 @@ void view.load();
                         >{{ d.name }}</router-link
                       ><template v-if="d.isReturn"
                         >{{ ' '
-                        }}<span
+                        }}<label
+                          :for="`inc-doc-${docs.indexOf(d)}`"
                           class="whitespace-nowrap"
                           data-test="inc-doc-mark"
-                          >{{ mark(d) }}</span
+                          >{{ mark(d) }}</label
                         ></template
                       >
                     </p>
-                    <p
-                      class="text-sm text-text-muted sm:text-base sm:text-text"
+                    <!-- The date and the total label the tick: tapping them toggles it. -->
+                    <label
+                      :for="`inc-doc-${docs.indexOf(d)}`"
+                      class="inc-doc-when"
                     >
                       <span data-test="inc-doc-date">{{ day(d.date) }}</span
-                      ><span class="sm:hidden"> · </span
+                      ><span class="inc-doc-narrow"> · </span
                       ><span
-                        class="tabular-nums sm:hidden"
+                        class="inc-doc-narrow tabular-nums"
                         data-test="inc-doc-total-narrow"
                         >{{ total(d) }}</span
                       >
-                    </p>
-                    <p
-                      class="hidden tabular-nums text-right sm:block"
+                    </label>
+                    <label
+                      :for="`inc-doc-${docs.indexOf(d)}`"
+                      class="inc-doc-total tabular-nums"
                       data-test="inc-doc-total"
                     >
                       {{ total(d) }}
-                    </p>
+                    </label>
                   </div>
                 </div>
               </template>
@@ -496,9 +529,8 @@ void view.load();
             <Button
               v-if="!showAll && docs.length > CONFIRM_SHOWN"
               variant="ghost"
-              :aria-expanded="false"
               data-test="inc-show-all"
-              @click="showAll = true"
+              @click="showAllRows"
               >{{
                 t('gstF5.invoiceNowData.showAll', { count: docs.length })
               }}</Button
@@ -508,13 +540,20 @@ void view.load();
             </p>
           </fieldset>
 
-          <fieldset class="space-y-2" data-test="inc-choice">
+          <fieldset
+            class="space-y-2"
+            :aria-describedby="missingChoice ? 'inc-choice-error' : undefined"
+            data-test="inc-choice"
+          >
             <legend class="text-sm font-medium mb-1">
               {{ t('invoiceNowConfirm.choice') }}
             </legend>
-            <FieldError v-if="missingChoice" field="incChoice">{{
-              t('invoiceNowConfirm.error.choice')
-            }}</FieldError>
+            <FieldError
+              v-if="missingChoice"
+              id="inc-choice-error"
+              field="incChoice"
+              >{{ t('invoiceNowConfirm.error.choice') }}</FieldError
+            >
             <label class="radio break-words">
               <input
                 id="inc-choice-business"
@@ -542,7 +581,11 @@ void view.load();
                 v-model="entries.number"
                 autocomplete="off"
                 :aria-invalid="missingNumber || !!numberError"
-                aria-describedby="inc-number-hint"
+                :aria-describedby="
+                  missingNumber || numberError
+                    ? 'inc-number-hint inc-number-error'
+                    : 'inc-number-hint'
+                "
                 data-test="inc-number"
               />
               <p
@@ -554,6 +597,7 @@ void view.load();
               </p>
               <FieldError
                 v-if="missingNumber || numberError"
+                id="inc-number-error"
                 field="incNumber"
                 >{{
                   numberError || t('invoiceNowConfirm.error.number')
@@ -598,11 +642,15 @@ void view.load();
               v-model="entries.reason"
               rows="2"
               :aria-invalid="missingReason"
+              :aria-describedby="missingReason ? 'inc-reason-error' : undefined"
               data-test="inc-reason"
             />
-            <FieldError v-if="missingReason" field="incReason">{{
-              t('credentials.reasonRequired')
-            }}</FieldError>
+            <FieldError
+              v-if="missingReason"
+              id="inc-reason-error"
+              field="incReason"
+              >{{ t('credentials.reasonRequired') }}</FieldError
+            >
           </div>
 
           <Alert v-if="error" tone="error" data-test="inc-error">{{
@@ -626,7 +674,73 @@ void view.load();
             >
           </div>
         </form>
-      </template>
+      </div>
     </StateBlock>
   </div>
 </template>
+
+<style scoped>
+/* Each document: the tick, then its number, date and total. Plain CSS, not
+   Tailwind: this build has no arbitrary values (Product/UX as-built S2-1). */
+.inc-doc {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.25rem;
+}
+.inc-doc-tick {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.125rem;
+}
+.inc-doc-cols {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+.inc-doc-when {
+  display: block;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.inc-doc-total {
+  display: none;
+  cursor: pointer;
+}
+@media (min-width: 640px) {
+  .inc-doc {
+    align-items: center;
+  }
+  .inc-doc-tick {
+    margin-top: 0;
+  }
+  .inc-doc-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 1.5rem;
+    align-items: baseline;
+  }
+  .inc-doc-when {
+    color: var(--color-text);
+  }
+  .inc-doc-narrow {
+    display: none;
+  }
+  .inc-doc-total {
+    display: block;
+    text-align: right;
+  }
+}
+/* The done notice: set apart from the party above and the form below
+   (Product/UX as-built S3-4), in the ok Alert's colours. */
+.inc-done {
+  margin-block: 0.5rem 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-status-success-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-status-success-surface);
+}
+</style>
