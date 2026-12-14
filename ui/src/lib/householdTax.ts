@@ -44,6 +44,7 @@ export type TaxNoteKey =
   | 'under'
   | 'catchUp'
   | 'backUnder'
+  | 'allowanceMoved'
   | 'overLimit'
   | 'pitOnIncome'
   | 'notSubject';
@@ -206,6 +207,7 @@ export const CARD_NOTES: readonly TaxNoteKey[] = [
   'under',
   'catchUp',
   'backUnder',
+  'allowanceMoved',
   'defaultSpread',
   'lowestTaxChosen',
   'chosenSpread',

@@ -687,6 +687,54 @@ test("S2a-HKD's tax rows carry the figures, by sector group; the book ties", asy
       .map((c) => c.id)
       .join(', ')})`
   );
+  // Verifier hh2 v1 S2-2: Q4, goods' revenue takes more of the owner's
+  // 1 bn, so production owes PIT with no revenue of its own in Q4. Its
+  // rows are in the book, and the groups add up to the payable rows.
+  const q4 = await shop.read('get_accounting_book', {
+    book: 'VN-S2a-HKD',
+    fromDate: '2026-10-01',
+    toDate: '2026-12-31',
+  });
+  const groupsOf = (q4.sections as Any[]).filter((x) =>
+    String(x.key).startsWith('sector|')
+  );
+  t.deepEqual(
+    groupsOf.map((x) => [
+      x.key,
+      rows(x, 'groupTotal'),
+      rows(x, 'groupVat'),
+      rows(x, 'groupPit'),
+    ]),
+    [
+      ['sector|goods', M(100), M(1), M(0)],
+      ['sector|production', '0.00', M(0), M(1.5)],
+    ],
+    'Q4: production has its rows (no revenue, PIT 1.5 m)'
+  );
+  const sum = (kind: string) =>
+    groupsOf.reduce((a, x) => a + Number(rows(x, kind)), 0);
+  const pay = (q4.sections as Any[]).find((x) => x.key === 'payable');
+  t.deepEqual(
+    [sum('groupVat'), sum('groupPit')],
+    [
+      Number(pay.rows.find((r: Any) => r.kind === 'payableVat').cells.amount),
+      Number(pay.rows.find((r: Any) => r.kind === 'payablePit').cells.amount),
+    ],
+    'the groups add up to the payable rows'
+  );
+  t.ok(
+    (q4.checks as Any[]).every((c) => c.ties),
+    'every check still ties'
+  );
+  const q4tax = await shop.read('get_household_tax', { quarter: '2026-Q4' });
+  const moved = (q4tax.notes as Any[]).find((n) => n.key === 'allowanceMoved');
+  t.ok(
+    moved &&
+      /Sản xuất/.test(moved.words.vi) &&
+      !/Phân phối/.test(moved.words.vi) &&
+      /earlier revenue/.test(moved.words.en),
+    'a note says why production owes PIT with no Q4 revenue (verifier v1 S3)'
+  );
   const s2b = await shop.read('get_accounting_book', {
     book: 'VN-S2b-HKD',
     fromDate: '2026-07-01',

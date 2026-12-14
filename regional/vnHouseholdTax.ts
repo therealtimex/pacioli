@@ -124,9 +124,9 @@ export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
       pl: 'Usługi, budowa bez materiałów (także zakwaterowanie)',
     },
     examples: {
-      en: 'Lodging, brokerage, advice, repairs, hairdressing, laundry, karaoke, installation without materials',
-      vi: 'Lưu trú, môi giới, tư vấn, sửa chữa, cắt tóc, giặt là, karaoke, lắp đặt không bao thầu nguyên vật liệu',
-      pl: 'Zakwaterowanie, pośrednictwo, doradztwo, naprawy, fryzjer, pralnia, karaoke, montaż bez materiałów',
+      en: 'Lodging, brokerage, advice, hairdressing, laundry, karaoke, installation without materials',
+      vi: 'Lưu trú, môi giới, tư vấn, cắt tóc, giặt là, karaoke, lắp đặt không bao thầu nguyên vật liệu',
+      pl: 'Zakwaterowanie, pośrednictwo, doradztwo, fryzjer, pralnia, karaoke, montaż bez materiałów',
     },
     vatBasis:
       'Law 48/2024 Art. 12(2)(b2); Circular 69/2025 Appendix I.2 (a)–(n)',
@@ -203,9 +203,9 @@ export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
       pl: 'Produkcja, transport, gastronomia, budowa z materiałami',
     },
     examples: {
-      en: 'Manufacturing and processing, transport of goods or people, restaurants and cafés, vehicle repair, construction with materials',
-      vi: 'Sản xuất, gia công, vận tải hàng hóa, hành khách, dịch vụ ăn uống, sửa chữa xe, xây dựng có bao thầu nguyên vật liệu',
-      pl: 'Produkcja i przetwórstwo, transport towarów lub osób, restauracje i kawiarnie, naprawa pojazdów, budowa z materiałami',
+      en: 'Manufacturing and processing, transport of goods or people, restaurants and cafés, repair of machines and vehicles, construction with materials',
+      vi: 'Sản xuất, gia công, vận tải hàng hóa, hành khách, dịch vụ ăn uống, sửa chữa máy móc, phương tiện vận tải, xây dựng có bao thầu nguyên vật liệu',
+      pl: 'Produkcja i przetwórstwo, transport towarów lub osób, restauracje i kawiarnie, naprawa maszyn i pojazdów, budowa z materiałami',
     },
     vatBasis: 'Law 48/2024 Art. 12(2)(b3); Circular 69/2025 Appendix I.3',
     pitBasis: 'Law 109/2025 Art. 7(3)(d)',
@@ -285,6 +285,7 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   | 'under'
   | 'catchUp'
   | 'backUnder'
+  | 'allowanceMoved'
   | 'overLimit'
   | 'pitOnIncome'
   | 'notSubject'
@@ -305,7 +306,7 @@ export const HOUSEHOLD_TAX_WORDS: Record<
   lowestTaxChosen: {
     en: 'The 1 billion allowance goes on your highest PIT rate first, the lowest tax, as you chose; it follows your revenue all year (Decree 68/2026 Art. 4(3)).',
     vi: 'Mức trừ 01 tỷ được trừ vào nhóm có thuế suất TNCN cao nhất trước, là phương án có lợi nhất, theo lựa chọn của bạn; cách trừ này theo doanh thu cả năm (Nghị định 68/2026 Điều 4 khoản 3).',
-    pl: 'Odliczenie 1 mld idzie najpierw na najwyższą stawkę PIT, co daje najniższy podatek, tak jak wybrałeś; podąża za przychodem przez cały rok (dekret 68/2026 art. 4 ust. 3).',
+    pl: 'Odliczenie 1 mld idzie najpierw na najwyższą stawkę PIT, co daje najniższy podatek, zgodnie z Twoim wyborem; podąża za przychodem przez cały rok (dekret 68/2026 art. 4 ust. 3).',
   },
   defaultSpread: {
     en: 'You haven’t chosen how to spread the 1 billion allowance, so Pacioli puts it on your highest PIT rate first, the lowest tax (Decree 68/2026 Art. 4(3)). This is Pacioli’s default: choose your own spread on the Household page (the owner only).',
@@ -331,6 +332,12 @@ export const HOUSEHOLD_TAX_WORDS: Record<
     en: 'A return brought the year’s revenue back to 1 billion đồng or less, so this period gives back VAT and PIT worked out earlier in the year (a negative figure).',
     vi: 'Hàng bán bị trả lại làm doanh thu năm giảm về 01 tỷ đồng trở xuống, nên kỳ này giảm phần thuế GTGT, thuế TNCN đã tính trước đó trong năm (số âm).',
     pl: 'Zwrot obniżył przychód roczny do 1 mld đồng lub mniej, więc ten okres oddaje VAT i PIT policzone wcześniej w roku (kwota ujemna).',
+  },
+  // Verifier hh2 v1 S3: a group taxed in a period with no revenue of its own.
+  allowanceMoved: {
+    en: 'Your other groups’ revenue took more of the 1 billion allowance, so earlier revenue of {groups} is taxed now.',
+    vi: 'Doanh thu của các nhóm khác đã dùng thêm mức trừ 01 tỷ, nên phần doanh thu trước đó của {groups} bây giờ phải tính thuế TNCN.',
+    pl: 'Przychód innych grup wykorzystał większą część odliczenia 1 mld, więc wcześniejszy przychód {groups} jest opodatkowany teraz.',
   },
   overLimit: {
     en: 'The year’s revenue is over 3 billion đồng: from next year, PIT must be on taxable income, not on revenue (Decree 68/2026 Art. 4(5)(d)).',

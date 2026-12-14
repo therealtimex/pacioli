@@ -323,6 +323,22 @@ test('issue 134 3: under 1 billion; in progress with own amounts; taxable income
     'the owner’s spread'
   );
   o.unmount();
+  const words = { en: 'moved (en)', vi: 'moved (vi)', pl: 'moved (pl)' };
+  const m = await card({
+    card: {
+      ...TAX_CARD_OWN,
+      tax: {
+        ...TAX_CARD_OWN.tax!,
+        notes: [...TAX_CARD_OWN.tax!.notes, { key: 'allowanceMoved', words }],
+      },
+    },
+  });
+  t.deepEqual(
+    m.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['allowanceMoved', 'chosenSpread'],
+    'the allowance-moved note shown, before the spread (verifier v1 S3)'
+  );
+  m.unmount();
 
   const i = await card({ card: TAX_CARD_INCOME });
   t.equal(i.byTest('household-tax-pit').length, 0, 'no PIT column');

@@ -1393,7 +1393,22 @@ async function revenueBook(
       k.startsWith('\u0002')
         ? (tax?.groups ?? []).findIndex((x) => `\u0002${x.group}` === k)
         : -1;
-    const names = [...groups.keys()].sort((a, b) => {
+    // #134 (verifier hh2 v1 S2-2): a sector group owing tax in the period
+    // with no revenue of its own in it (the allowance moved to another
+    // group as that one's revenue grew) still has its rows, so the groups
+    // add up to the payable rows.
+    const taxed = new Set(
+      (tax?.groups ?? [])
+        .filter(
+          (x) =>
+            (x.vat !== null && !fyo.pesa(x.vat).isZero()) ||
+            (hh?.taxes === 'vatAndPit' &&
+              x.pit !== null &&
+              !fyo.pesa(x.pit).isZero())
+        )
+        .map((x) => `\u0002${x.group}`)
+    );
+    const names = [...new Set([...groups.keys(), ...taxed])].sort((a, b) => {
       const ra = sectorRank(a);
       const rb = sectorRank(b);
       if (ra >= 0 || rb >= 0) return ra < 0 ? 1 : rb < 0 ? -1 : ra - rb;
@@ -1405,8 +1420,8 @@ async function revenueBook(
     });
     let n = 0;
     for (const name of names) {
-      const { rows, total } = entries(groups.get(name)!);
-      if (!rows.length) continue;
+      const { rows, total } = entries(groups.get(name) ?? new Map());
+      if (!rows.length && !taxed.has(name)) continue;
       n++;
       // #116 (TT58): "Tổng cộng (n)", one number per group.
       const totalLabel = g.numberTotals

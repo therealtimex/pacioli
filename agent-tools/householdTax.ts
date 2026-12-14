@@ -488,6 +488,7 @@ export type HouseholdTaxNote =
   | 'under'
   | 'catchUp'
   | 'backUnder'
+  | 'allowanceMoved'
   | 'overLimit'
   | 'pitOnIncome'
   | 'notSubject';
@@ -674,6 +675,30 @@ export async function householdTax(
         ? 'chosenSpread'
         : 'lowestTaxChosen'
     );
+  // Verifier hh2 v1 S3: a group whose share of the allowance shrank in
+  // the period (another group's revenue took it) owes PIT on its earlier
+  // revenue; said, as the period shows it with little or no revenue.
+  if (pitOnRevenue && A.over) {
+    const moved = groups.filter(
+      (g) =>
+        g.pit !== null &&
+        fyo.pesa(g.pit).gt(zero) &&
+        (A.allowance.get(g.group) ?? zero).lt(B.allowance.get(g.group) ?? zero)
+    );
+    if (moved.length)
+      notes.push({
+        key: 'allowanceMoved',
+        words: Object.fromEntries(
+          (['en', 'vi', 'pl'] as const).map((l) => [
+            l,
+            HOUSEHOLD_TAX_WORDS.allowanceMoved[l].replace(
+              '{groups}',
+              moved.map((g) => `“${g.words[l]}”`).join(', ')
+            ),
+          ])
+        ) as HouseholdWords,
+      });
+  }
   if (!pitOnRevenue) note('pitOnIncome');
   if (status === 'notSubject' && A.over) note('notSubject');
   const overLimit =
