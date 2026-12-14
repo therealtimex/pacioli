@@ -4706,8 +4706,46 @@ test('issue 120 reversed 2: the reversed invoices for the tail, by date, each wi
     12,
     'all twelve (the section shows ten, then Show all)'
   );
+  const fullUnflagged = fullNotFlagged();
+  t.deepEqual(
+    [
+      g.invoiceNowReversed(withFullNotFlagged()).map((x) => x.name),
+      g.invoiceNowGroup(fullUnflagged),
+    ],
+    [['SINV-2026-0701'], 'correction'],
+    'credited in full but not flagged (its lacks fixable, so the view didn’t mark it): not in the tail, still in “Need a correction”; the tail reads the flag, never credits.full'
+  );
   t.end();
 });
+
+/**
+ * A sale its credit notes credit in full that the view didn't flag
+ * reversed (its lacks are fixable): the flag is the view's call.
+ */
+function fullNotFlagged(): GstF5InvoiceNowDocument {
+  const d = IN_REVERSED_PARTIAL.documents[0];
+  return {
+    ...d,
+    credits: {
+      ...d.credits!,
+      credited: d.credits!.total,
+      left: '0.00',
+      full: true,
+    },
+  };
+}
+/** State 1 with that sale listed beside the reversed one. */
+function withFullNotFlagged(): GstF5InvoiceNow {
+  const [original, ...still] = IN_REVERSED_ONE.documents;
+  const documents = [original, fullNotFlagged(), ...still];
+  return {
+    ...IN_REVERSED_ONE,
+    counts: { ...IN_REVERSED_ONE.counts, inScope: 15, withLacks: 4 },
+    documents,
+    documentsListed: documents.length,
+    documentsToList: documents.length,
+  };
+}
 
 /** The tail's reversed item: its count line and each invoice's line. */
 function reversedTail(p: Page) {
@@ -4889,6 +4927,66 @@ test('issue 120 reversed 3: the tail names the reversed invoices first, one line
   debit.unmount();
 
   forgetKept();
+  const rate = await sheet({
+    ...IN_REVERSED_LEAVING,
+    documents: IN_REVERSED_LEAVING.documents.map((d) =>
+      d.reverses
+        ? { ...d, lacks: [inLack('LINE_RATE_MISMATCH', { lines: [1] })] }
+        : d
+    ),
+  });
+  t.deepEqual(
+    reversedTail(rate).rows[0].leaving,
+    [
+      'Its credit note CN-2026-0018 also gets no InvoiceNow file: Line 1 was posted with GST at a rate other than its code’s.',
+    ],
+    'a leaving note’s rate lack: the fact only, without the accountant’s words (the tail asks nothing)'
+  );
+  rate.unmount();
+
+  forgetKept();
+  const full = await sheet(withFullNotFlagged());
+  t.deepEqual(
+    [
+      reversedTail(full).count,
+      reversedTail(full).rows.map((r) => r.line),
+      group(full, 'correction').title,
+      group(full, 'correction').rows.map((r) => r.name),
+    ],
+    [
+      '1 reversed document gets no InvoiceNow file:',
+      ['SINV-2026-0701 · credit note CN-2026-0012'],
+      'Need a correction (3)',
+      ['SINV-2026-0704', 'SINV-2026-0036', 'PINV-2026-0019'],
+    ],
+    'credited in full but not flagged reversed: not in the tail, still in “Need a correction” (the page reads the flag)'
+  );
+  full.unmount();
+
+  forgetKept();
+  const [first] = IN_REVERSED_TWO_NOTES.documents;
+  const cut = await sheet({
+    ...IN_REVERSED_TWO_NOTES,
+    documents: [first],
+    documentsListed: 1,
+    documentsToList: 3,
+  });
+  t.deepEqual(
+    [
+      reversedTail(cut).count,
+      reversedTail(cut).rows.map((r) => r.line),
+      cut.byTest('invoice-now-not-listed').length,
+    ],
+    [
+      '2 reversed documents get no InvoiceNow file:',
+      ['SINV-2026-0701 · credit note CN-2026-0012'],
+      1,
+    ],
+    'the view listed fewer than it counted: the count line says counts.reversed (2), not the flagged rows listed (1)'
+  );
+  cut.unmount();
+
+  forgetKept();
   const none = await sheet(IN_REVERSED_PARTIAL);
   t.equal(
     none.byTest('invoice-now-reversed').length,
@@ -4999,6 +5097,42 @@ test('issue 120 reversed 5: past ten reversed invoices, the groups’ Show all',
     'all twelve; the same words as the groups'
   );
   p.unmount();
+
+  // Only past ten: exactly ten reversed invoices have no Show all.
+  const originals = IN_REVERSED_MANY.documents.filter((d) => d.reversed);
+  const still = IN_REVERSED_MANY.documents.filter((d) => !d.reversed);
+  for (const [k, shown] of [
+    [10, null],
+    [11, 'Show all 11'],
+  ] as const) {
+    forgetKept();
+    const documents = [...originals.slice(0, k), ...still];
+    const q = await sheet({
+      ...IN_REVERSED_MANY,
+      counts: {
+        ...IN_REVERSED_MANY.counts,
+        ready: 30 - documents.length,
+        withLacks: documents.length,
+        reversed: k,
+      },
+      documents,
+      documentsListed: documents.length,
+      documentsToList: documents.length,
+    });
+    const b = q.byTest('invoice-now-reversed-show-all');
+    t.deepEqual(
+      [
+        reversedTail(q).count,
+        reversedTail(q).rows.length,
+        b.length ? flat(b[0]) : null,
+      ],
+      [`${k} reversed documents get no InvoiceNow file:`, 10, shown],
+      k === 10
+        ? 'exactly ten reversed invoices: all ten lines, no Show all (only past ten)'
+        : 'eleven: ten lines, then “Show all 11”'
+    );
+    q.unmount();
+  }
   forgetKept();
   t.end();
 });
@@ -5075,6 +5209,36 @@ test('issue 120 reversed 6: ready with reversed documents: the exception in the 
     'one and one: the singular forms, “See it”'
   );
   one.unmount();
+  forgetKept();
+  const twelveOne = await sheet(
+    {
+      ...IN_READY_REVERSED,
+      counts: {
+        ...IN_READY_REVERSED.counts,
+        ready: 11,
+        withLacks: 1,
+        reversed: 1,
+      },
+      documents: IN_READY_REVERSED.documents.slice(0, 1),
+      documentsListed: 1,
+      documentsToList: 1,
+    },
+    { ret: GST_F5_CLAIMABLE }
+  );
+  t.deepEqual(
+    [
+      twelveOne.text('gst-f5-invoice-now-status'),
+      twelveOne.text('gst-f5-to-invoice-now'),
+    ],
+    [
+      `The 12 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 1 reversed one, which gets no InvoiceNow file. The agent can make sales files; Pacioli sends none. ${
+        en()['gstF5.invoiceNow.status.seeDocuments.one']
+      }`,
+      'See it',
+    ],
+    '12 in scope, 1 reversed: the sentence follows the total, the link follows the reversed count (“See it”, not “See them”)'
+  );
+  twelveOne.unmount();
 
   // The plain ready period: exactly as before.
   for (const role of ['owner', 'viewer'] as const) {
