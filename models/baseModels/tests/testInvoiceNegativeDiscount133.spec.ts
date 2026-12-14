@@ -4,8 +4,9 @@
  * surcharge in effect); a return line refuses it since rd1. Set on a line,
  * it is refused at once; a draft stored with one before still opens, and
  * is refused when it is saved or posted, with a plain message naming the
- * line. A document posted with one before is left alone: it still cancels,
- * and a note against it can still be made. Synthetic US company.
+ * line. A document posted with one before is left alone: it still cancels.
+ * A note against it is refused, since it would credit more than was
+ * charged (the lead's call, plan-p3 §5). Synthetic US company.
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { ModelNameEnum } from 'models/types';
@@ -189,18 +190,27 @@ for (const kind of [SI, PI] as Kind[]) {
     t.notOk(Number(row.submitted), 'still a draft');
   });
 
-  test(`rd2 ${kind}: a document posted with one before still takes a note`, async (t) => {
+  test(`rd2 ${kind}: a note against a document posted with one is refused`, async (t) => {
     const posted = await postedWithSurcharge(kind);
     t.ok(posted.submitted, 'posted');
     t.equal(posted.items![1].itemDiscountAmount!.float, -100, 'with −100');
 
-    // The note copies the invoice's terms, −100 included, and saves. What
-    // it posts for such an invoice is a pre-existing question (the note
-    // takes the −100 by size, as a discount): follow-up, not pinned here.
+    // The note copies the invoice's terms, −100 included. It takes a
+    // discount by size, so it would credit more than was charged (base:
+    // −2,800 against 3,200): refused (the lead's call (a), plan-p3 §5).
     const note = withReturnReason(await posted.getReturnDoc())!;
     note.date = DATE;
     await note.runFormulas();
-    t.equal(await errorOf(() => note.sync()), null, 'its note saves');
+    const name = posted.name!;
+    t.equal(
+      await errorOf(() => note.sync()),
+      `Line 2 (Sample Service): the discount amount ($ -100.00) is below zero, a surcharge on ${name}. A note can't return it: it would credit more than was charged. Cancel ${name} if nothing has been filed on it; otherwise make an adjusting entry with your accountant.`,
+      'saving its note: refused, with the way out'
+    );
+    const notes = await fyo.db.getAllRaw(kind, {
+      filters: { returnAgainst: name },
+    });
+    t.equal(notes.length, 0, 'no note saved');
   });
 
   test(`rd2 ${kind}: a document posted with one before still cancels`, async (t) => {

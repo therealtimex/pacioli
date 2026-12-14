@@ -31,6 +31,8 @@
  *   with its own message; submit_document passes it on.
  *
  * Refused, with the reason:
+ * - a line with a discount amount below zero (a surcharge, posted before
+ *   task rd2): the note would credit more than was charged;
  * - an invoice-level discount given as an amount (not a percentage): a
  *   partial return has no defined share of a fixed amount. (A line's amount
  *   is per unit, so a partial return takes its share: allowed since task
@@ -146,6 +148,15 @@ function refusalFor(invoice: Doc): string | null {
   }
   if (invoice.setDiscountAmount && nonZero(invoice.discountAmount)) {
     return `${name} has an invoice discount given as an amount; a credit note has no defined share of a fixed amount, so only percentage discounts can be returned`;
+  }
+  // Task rd2 (#133, the lead's call (a)): a line posted with a negative
+  // discount amount (a surcharge, possible before rd2); the core refuses the
+  // note too, which would credit more than was charged.
+  const rows = (invoice.items as Doc[]) ?? [];
+  const surcharge = rows.findIndex((r) => r.setItemDiscountAmount && (r.itemDiscountAmount as Money | undefined)?.isNegative());
+  if (surcharge !== -1) {
+    const row = rows[surcharge];
+    return `line ${surcharge + 1} of ${name} (item "${String(row.item)}") has a discount amount below zero (${moneyToString(row.itemDiscountAmount)}), a surcharge; a credit note can't return it, since it would credit more than was charged. Cancel ${name} if nothing has been filed on it; otherwise make an adjusting entry with the accountant. get_line_discount_audit lists such invoices`;
   }
   if (invoice.redeemLoyaltyPoints) return `${name} redeems loyalty points, which the core refuses to return`;
   if (((invoice.pricingRuleDetail as Doc[]) ?? []).length) return `${name} had a pricing rule applied`;

@@ -1,4 +1,5 @@
 import { getReturnTaxAuditTool } from './returnTaxAudit';
+import { getLineDiscountAuditTool } from './lineDiscountAudit';
 import {
   setPartyLegalIdentity,
   setCompanyPeppolId,
@@ -577,6 +578,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBalanceSheetTool,
     getGeneralLedgerTool,
     getReturnTaxAuditTool,
+    // Task rd2 (#133): line discounts given as an amount, read-only.
+    getLineDiscountAuditTool,
     getCashFlowStatementTool,
     getChangesInEquityTool,
     setStatementClassificationTool,

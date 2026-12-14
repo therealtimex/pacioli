@@ -5,7 +5,8 @@
  * on (Invoice.isPricingRuleApplied, InvoiceItem rate and discount formulas):
  * for each line it records the rule in `pricingRuleDetail`, and the rule
  * sets the line's rate ("rate"), its discount percent ("percentage") or its
- * discount amount, off the whole line ("amount"). Coupon-only rules apply
+ * discount amount, off each unit ("amount"; the core multiplies it by the
+ * quantity, task rd2). Coupon-only rules apply
  * through the codes in `coupons`. Shape 3 of the posting content signs the
  * rule per line and the coupons (models/posting/postingContent.ts).
  *
