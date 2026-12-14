@@ -23,6 +23,13 @@
  * the address; a named approver's or a viewer's "Show" puts what differs
  * in the address, as before. Each field's tag says where its value is
  * from: saved, from the link, or changed and not applied yet.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): the Report template, as the VAT
+ * return's page: PageHeader (CSV and Print once there's a return), the
+ * preview an attention right under it, above the choices and every figure
+ * (lead's OK, Q2); a link's choices, a type this return isn't read for and
+ * "only the owner saves" are notes; the form, its save and its refusals
+ * unchanged; the return in StateBlock.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -54,7 +61,12 @@ import {
 import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import { amt } from '../lib/format';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
@@ -498,6 +510,13 @@ watch(
   { immediate: true }
 );
 
+/** Nothing asked (a year said in words, a field to fix): no read to wait for. */
+const block = computed(() =>
+  asked.value
+    ? reportState({ data: view.data.value, error: view.error.value })
+    : 'ready'
+);
+
 function csv() {
   return Promise.resolve(ret.value ? citReturnCsv(ret.value) : undefined);
 }
@@ -512,55 +531,62 @@ onBeforeUnmount(donePrinting);
 </script>
 
 <template>
-  <main
-    class="cit-return mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="cit-return"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('citReturn.title') }}</h1>
-    <Alert v-if="!hidden" tone="warn" data-test="cit-return-preview">{{
+  <main class="cit-return p-3 sm:p-6 space-y-4" data-test="cit-return">
+    <PageHeader :title="t('citReturn.title')" :back="reportsBack()">
+      <template v-if="ret && !notAsked && !hidden" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="citReturnFileName(ret)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="cit-return-print"
+          @click="print"
+          >{{ t('vatReturn.print') }}</Button
+        >
+      </template>
+    </PageHeader>
+    <Notice v-if="!hidden" level="attention" data-test="cit-return-preview">{{
       t('vatReturn.preview')
-    }}</Alert>
+    }}</Notice>
 
     <!-- ui r148a: a type this return isn't read for: words, no form. -->
-    <Alert v-if="hidden" tone="info" data-test="cit-return-hidden-chart">
+    <Notice v-if="hidden" level="note" data-test="cit-return-hidden-chart">
       {{ t(`cit.hiddenChart.${hidden}`) }}
-      <router-link
-        v-if="hidden !== 'another'"
-        class="link"
-        :to="{
-          name: hidden === 'household' ? 'household' : 'accounting-books',
-        }"
-        data-test="cit-return-hidden-chart-link"
-        >{{
-          t(
-            hidden === 'household'
-              ? 'forms.householdLink'
-              : 'forms.booksLinkPlain'
-          )
-        }}</router-link
-      >
-    </Alert>
+      <template v-if="hidden !== 'another'" #action>
+        <router-link
+          class="link"
+          :to="{
+            name: hidden === 'household' ? 'household' : 'accounting-books',
+          }"
+          data-test="cit-return-hidden-chart-link"
+          >{{
+            t(
+              hidden === 'household'
+                ? 'forms.householdLink'
+                : 'forms.booksLinkPlain'
+            )
+          }}</router-link
+        >
+      </template>
+    </Notice>
 
     <!-- issue 130: a link's choices are for this view only. -->
-    <Alert
+    <Notice
       v-if="!hidden && linkKeys.length"
-      tone="info"
+      level="note"
       data-test="cit-return-from-link"
     >
-      <p>{{ t('citReturn.choices.fromLink', { list: linkWords }) }}</p>
-      <!-- Product/UX set2 S3-1: the button on its own line (Tailwind 2
-           builds no ms-2). -->
-      <div class="mt-2">
+      {{ t('citReturn.choices.fromLink', { list: linkWords }) }}
+      <template #action>
         <Button
           type="button"
-          variant="outline"
+          variant="link"
           size="sm"
           data-test="cit-return-use-saved"
           @click="useSaved"
           >{{ t('citReturn.choices.useSaved') }}</Button
         >
-      </div>
-    </Alert>
+      </template>
+    </Notice>
 
     <form
       v-if="!hidden"
@@ -886,24 +912,14 @@ onBeforeUnmount(donePrinting);
           @click="show"
           >{{ t(owner ? 'citReturn.saveAndShow' : 'citReturn.show') }}</Button
         >
-        <span v-if="ret" class="inline-flex flex-wrap gap-2">
-          <CsvButton :fetch-csv="csv" :file-name="citReturnFileName(ret)" />
-          <Button
-            variant="outline"
-            size="sm"
-            data-test="cit-return-print"
-            @click="print"
-            >{{ t('vatReturn.print') }}</Button
-          >
-        </span>
       </div>
-      <p
+      <Notice
         v-if="!owner"
-        class="text-sm text-text-muted sm:col-span-2"
+        level="note"
+        class="sm:col-span-2"
         data-test="cit-return-not-owner"
+        >{{ t('citReturn.choices.notOwner') }}</Notice
       >
-        {{ t('citReturn.choices.notOwner') }}
-      </p>
       <!-- verifier set2 v1 S4-2: the live region stays mounted; its text
            comes and goes, so a screen reader announces it. -->
       <p
@@ -924,29 +940,30 @@ onBeforeUnmount(donePrinting);
       >
     </form>
 
-    <div
-      v-if="missingRates.length"
-      id="cit-missing-rates"
-      tabindex="-1"
-      data-test="cit-missing-rates"
+    <StateBlock
+      v-if="!hidden"
+      :state="block"
+      :rows="8"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
     >
-      <MissingVndRates
-        :documents="missingRates"
-        :count="missingRates.length"
-        :owner="isOwnerSignIn()"
-      />
-    </div>
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert
-      v-if="refused && !hidden"
-      tone="info"
-      data-test="cit-return-refused"
-      >{{ refused }}</Alert
-    >
-    <p v-if="view.loading.value && !ret" class="text-text-muted">
-      {{ t('app.loading') }}
-    </p>
-
-    <CitReturnSheet v-if="ret && !notAsked && !hidden" :ret="ret" />
+      <div
+        v-if="missingRates.length"
+        id="cit-missing-rates"
+        tabindex="-1"
+        data-test="cit-missing-rates"
+      >
+        <MissingVndRates
+          :documents="missingRates"
+          :count="missingRates.length"
+          :owner="isOwnerSignIn()"
+        />
+      </div>
+      <Notice v-if="refused" level="note" data-test="cit-return-refused">{{
+        refused
+      }}</Notice>
+      <CitReturnSheet v-if="ret && !notAsked" :ret="ret" />
+    </StateBlock>
   </main>
 </template>

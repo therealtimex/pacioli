@@ -1,0 +1,2963 @@
+{
+ "statutoryForm": {
+  "form": {
+   "id": "VN-B01a-DNN",
+   "country": "Vietnam",
+   "name": {
+    "local": "Báo cáo tình hình tài chính (Mẫu số B01a-DNN)",
+    "en": "Statement of financial position (form B01a-DNN)"
+   },
+   "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 1, Mẫu số B01a-DNN",
+   "status": "preview",
+   "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant.",
+   "kind": "position"
+  },
+  "currency": "VND",
+  "columns": [
+   {
+    "key": "current",
+    "label": {
+     "local": "Số cuối năm",
+     "en": "End of year"
+    },
+    "date": "2026-11-30"
+   },
+   {
+    "key": "opening",
+    "label": {
+     "local": "Số đầu năm",
+     "en": "Beginning of year"
+    },
+    "date": "2025-12-31"
+   }
+  ],
+  "lines": [
+   {
+    "code": "110",
+    "label": {
+     "local": "I. Tiền và các khoản tương đương tiền",
+     "en": "I. Cash and cash equivalents"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "111",
+        "112"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "-505625.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "111",
+          "112"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": [
+         {
+          "account": "1111 - Tiền Việt Nam",
+          "accountNumber": "1111",
+          "label": "1111 - Tiền Việt Nam",
+          "amount": "1500.00"
+         },
+         {
+          "account": "1121 - Tiền Việt Nam",
+          "accountNumber": "1121",
+          "label": "1121 - Tiền Việt Nam",
+          "amount": "-507125.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "111",
+          "112"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "120",
+    "label": {
+     "local": "II. Đầu tư tài chính",
+     "en": "II. Financial investments"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "121 + 122 + 123 + 124"
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "121 + 122 + 123 + 124"
+     },
+     {
+      "column": "opening",
+      "formula": "121 + 122 + 123 + 124"
+     }
+    ]
+   },
+   {
+    "code": "121",
+    "label": {
+     "local": "1. Chứng khoán kinh doanh",
+     "en": "1. Trading securities"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "121"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "121"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "121"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "122",
+    "label": {
+     "local": "2. Đầu tư nắm giữ đến ngày đáo hạn",
+     "en": "2. Held-to-maturity investments"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "128"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "128"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "128"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "123",
+    "label": {
+     "local": "3. Đầu tư góp vốn vào đơn vị khác",
+     "en": "3. Investments in other entities"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "228"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "228"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "228"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "124",
+    "label": {
+     "local": "4. Dự phòng tổn thất đầu tư tài chính (*)",
+     "en": "4. Provision for investment losses (*)"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "2291",
+        "2292"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2291",
+          "2292"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2291",
+          "2292"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "130",
+    "label": {
+     "local": "III. Các khoản phải thu",
+     "en": "III. Receivables"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "131 + 132 + 133 + 134 + 135 + 136"
+    },
+    "amounts": {
+     "current": "950120.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "131 + 132 + 133 + 134 + 135 + 136"
+     },
+     {
+      "column": "opening",
+      "formula": "131 + 132 + 133 + 134 + 135 + 136"
+     }
+    ]
+   },
+   {
+    "code": "131",
+    "label": {
+     "local": "1. Phải thu của khách hàng",
+     "en": "1. Receivables from customers"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "131"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": true
+      }
+     ]
+    },
+    "amounts": {
+     "current": "950120.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": [
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Aloysius Albuquerque",
+          "amount": "33010.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Elizabeth",
+          "amount": "247050.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "James",
+          "amount": "2935.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Jennifer",
+          "amount": "151370.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Linda",
+          "amount": "19825.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Mary",
+          "amount": "77850.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Michael",
+          "amount": "226430.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Patricia",
+          "amount": "86045.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "Robert",
+          "amount": "20935.00"
+         },
+         {
+          "account": "131 - Phải thu của khách hàng",
+          "accountNumber": "131",
+          "label": "131 - Phải thu của khách hàng",
+          "party": "William",
+          "amount": "84670.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "132",
+    "label": {
+     "local": "2. Trả trước cho người bán",
+     "en": "2. Advances to suppliers"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "331"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": true
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": true
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "133",
+    "label": {
+     "local": "3. Vốn kinh doanh ở đơn vị trực thuộc",
+     "en": "3. Capital in dependent units"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "1361"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1361"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1361"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "134",
+    "label": {
+     "local": "4. Phải thu khác",
+     "en": "4. Other receivables"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "1368",
+        "1386",
+        "141"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      },
+      {
+       "prefixes": [
+        "1388"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "334"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "338"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1368",
+          "1386",
+          "141"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1368",
+          "1386",
+          "141"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "135",
+    "label": {
+     "local": "5. Tài sản thiếu chờ xử lý",
+     "en": "5. Shortages awaiting resolution"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "1381"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1381"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "1381"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "136",
+    "label": {
+     "local": "6. Dự phòng phải thu khó đòi (*)",
+     "en": "6. Provision for doubtful receivables (*)"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "2293"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2293"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2293"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "140",
+    "label": {
+     "local": "IV. Hàng tồn kho",
+     "en": "IV. Inventories"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "141 + 142"
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "141 + 142"
+     },
+     {
+      "column": "opening",
+      "formula": "141 + 142"
+     }
+    ]
+   },
+   {
+    "code": "141",
+    "label": {
+     "local": "1. Hàng tồn kho",
+     "en": "1. Inventories"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "151",
+        "152",
+        "153",
+        "154",
+        "155",
+        "156",
+        "157"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "151",
+          "152",
+          "153",
+          "154",
+          "155",
+          "156",
+          "157"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "151",
+          "152",
+          "153",
+          "154",
+          "155",
+          "156",
+          "157"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "142",
+    "label": {
+     "local": "2. Dự phòng giảm giá hàng tồn kho (*)",
+     "en": "2. Provision for inventory write-down (*)"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "2294"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2294"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2294"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "150",
+    "label": {
+     "local": "V. Tài sản cố định",
+     "en": "V. Fixed assets"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "151 + 152"
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "151 + 152"
+     },
+     {
+      "column": "opening",
+      "formula": "151 + 152"
+     }
+    ]
+   },
+   {
+    "code": "151",
+    "label": {
+     "local": "- Nguyên giá",
+     "en": "- Cost"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "211"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "211"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "211"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "152",
+    "label": {
+     "local": "- Giá trị hao mòn lũy kế (*)",
+     "en": "- Accumulated depreciation (*)"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "2141",
+        "2142",
+        "2143"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2141",
+          "2142",
+          "2143"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2141",
+          "2142",
+          "2143"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "160",
+    "label": {
+     "local": "VI. Bất động sản đầu tư",
+     "en": "VI. Investment property"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "161 + 162"
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "161 + 162"
+     },
+     {
+      "column": "opening",
+      "formula": "161 + 162"
+     }
+    ]
+   },
+   {
+    "code": "161",
+    "label": {
+     "local": "- Nguyên giá",
+     "en": "- Cost"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "217"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "217"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "217"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "162",
+    "label": {
+     "local": "- Giá trị hao mòn lũy kế (*)",
+     "en": "- Accumulated depreciation (*)"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "2147"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2147"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "2147"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "170",
+    "label": {
+     "local": "VII. Xây dựng cơ bản dở dang",
+     "en": "VII. Construction in progress"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "241"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "241"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "241"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "180",
+    "label": {
+     "local": "VIII. Tài sản khác",
+     "en": "VIII. Other assets"
+    },
+    "level": 1,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "181 + 182"
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "181 + 182"
+     },
+     {
+      "column": "opening",
+      "formula": "181 + 182"
+     }
+    ]
+   },
+   {
+    "code": "181",
+    "label": {
+     "local": "1. Thuế GTGT được khấu trừ",
+     "en": "1. Deductible VAT"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "133"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "133"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "133"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "182",
+    "label": {
+     "local": "2. Tài sản khác",
+     "en": "2. Other assets"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "242"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": 1
+      },
+      {
+       "prefixes": [
+        "333"
+       ],
+       "measure": "balance",
+       "side": "debit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "242"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "242"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": 1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "debit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "200",
+    "label": {
+     "local": "TỔNG CỘNG TÀI SẢN (200 = 110 + 120 + 130 + 140 + 150 + 160 + 170 + 180)",
+     "en": "TOTAL ASSETS"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "110 + 120 + 130 + 140 + 150 + 160 + 170 + 180"
+    },
+    "amounts": {
+     "current": "444495.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "110 + 120 + 130 + 140 + 150 + 160 + 170 + 180"
+     },
+     {
+      "column": "opening",
+      "formula": "110 + 120 + 130 + 140 + 150 + 160 + 170 + 180"
+     }
+    ]
+   },
+   {
+    "code": "300",
+    "label": {
+     "local": "I. NỢ PHẢI TRẢ (300 = 311 + 312 + ... + 320)",
+     "en": "I. LIABILITIES"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "311 + 312 + 313 + 314 + 315 + 316 + 317 + 318 + 319 + 320"
+    },
+    "amounts": {
+     "current": "841955.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "311 + 312 + 313 + 314 + 315 + 316 + 317 + 318 + 319 + 320"
+     },
+     {
+      "column": "opening",
+      "formula": "311 + 312 + 313 + 314 + 315 + 316 + 317 + 318 + 319 + 320"
+     }
+    ]
+   },
+   {
+    "code": "311",
+    "label": {
+     "local": "1. Phải trả người bán",
+     "en": "1. Payables to suppliers"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "331"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": true
+      }
+     ]
+    },
+    "amounts": {
+     "current": "841955.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": [
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "Adani Electricity Mumbai Limited",
+          "amount": "4250.00"
+         },
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "Janky Office Spaces",
+          "amount": "70355.00"
+         },
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "Josféña's 611s",
+          "amount": "295910.00"
+         },
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "Lankness Feet Fomenters",
+          "amount": "118125.00"
+         },
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "Le Socials",
+          "amount": "46625.00"
+         },
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "Only Fulls",
+          "amount": "210440.00"
+         },
+         {
+          "account": "331 - Phải trả cho người bán",
+          "accountNumber": "331",
+          "label": "331 - Phải trả cho người bán",
+          "party": "The Overclothes Company",
+          "amount": "96250.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "331"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "312",
+    "label": {
+     "local": "2. Người mua trả tiền trước",
+     "en": "2. Advances from customers"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "131"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": true
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "131"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": true
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "313",
+    "label": {
+     "local": "3. Thuế và các khoản phải nộp Nhà nước",
+     "en": "3. Taxes and amounts payable to the State"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "333"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "333"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "314",
+    "label": {
+     "local": "4. Phải trả người lao động",
+     "en": "4. Payables to employees"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "334"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "334"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "315",
+    "label": {
+     "local": "5. Phải trả khác",
+     "en": "5. Other payables"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "335",
+        "3368"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      },
+      {
+       "prefixes": [
+        "338"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      },
+      {
+       "prefixes": [
+        "1388"
+       ],
+       "measure": "balance",
+       "side": "credit",
+       "byParty": false
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "335",
+          "3368"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "335",
+          "3368"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "338"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "prefixes": [
+          "1388"
+         ],
+         "measure": "balance",
+         "side": "credit",
+         "byParty": false
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "316",
+    "label": {
+     "local": "6. Vay và nợ thuê tài chính",
+     "en": "6. Borrowings and finance lease liabilities"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "341"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "341"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "341"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "317",
+    "label": {
+     "local": "7. Phải trả nội bộ về vốn kinh doanh",
+     "en": "7. Internal payables for business capital"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "3361"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "3361"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "3361"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "318",
+    "label": {
+     "local": "8. Dự phòng phải trả",
+     "en": "8. Provisions"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "352"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "352"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "352"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "319",
+    "label": {
+     "local": "9. Quỹ khen thưởng, phúc lợi",
+     "en": "9. Bonus and welfare fund"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "353"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "353"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "353"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "320",
+    "label": {
+     "local": "10. Quỹ phát triển khoa học và công nghệ",
+     "en": "10. Science and technology development fund"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "356"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "356"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "356"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "400",
+    "label": {
+     "local": "II. VỐN CHỦ SỞ HỮU (400 = 411 + 412 + ... + 417)",
+     "en": "II. OWNERS' EQUITY"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "411 + 412 + 413 + 414 + 415 + 416 + 417"
+    },
+    "amounts": {
+     "current": "-397460.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "411 + 412 + 413 + 414 + 415 + 416 + 417"
+     },
+     {
+      "column": "opening",
+      "formula": "411 + 412 + 413 + 414 + 415 + 416 + 417"
+     }
+    ]
+   },
+   {
+    "code": "411",
+    "label": {
+     "local": "1. Vốn góp của chủ sở hữu",
+     "en": "1. Owners' contributed capital"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "4111"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "4111"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "4111"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "412",
+    "label": {
+     "local": "2. Thặng dư vốn cổ phần",
+     "en": "2. Share premium"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "4112"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "4112"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "4112"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "413",
+    "label": {
+     "local": "3. Vốn khác của chủ sở hữu",
+     "en": "3. Other owners' capital"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "4118"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "4118"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "4118"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "414",
+    "label": {
+     "local": "4. Cổ phiếu quỹ (*)",
+     "en": "4. Treasury shares (*)"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "419"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "419"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "419"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "415",
+    "label": {
+     "local": "5. Chênh lệch tỷ giá hối đoái",
+     "en": "5. Exchange differences"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "413"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "413"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "413"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "416",
+    "label": {
+     "local": "6. Các quỹ thuộc vốn chủ sở hữu",
+     "en": "6. Funds within owners' equity"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "418"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "0.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "418"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "418"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "417",
+    "label": {
+     "local": "7. Lợi nhuận sau thuế chưa phân phối",
+     "en": "7. Undistributed profit after tax"
+    },
+    "level": 2,
+    "note": null,
+    "source": {
+     "kind": "accounts",
+     "terms": [
+      {
+       "prefixes": [
+        "421",
+        "911"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      },
+      {
+       "rootTypes": [
+        "Income",
+        "Expense"
+       ],
+       "measure": "balance",
+       "side": "net",
+       "sign": -1
+      }
+     ]
+    },
+    "amounts": {
+     "current": "-397460.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "421",
+          "911"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "rootTypes": [
+          "Income",
+          "Expense"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": [
+         {
+          "account": "5111 - Doanh thu bán hàng hóa",
+          "accountNumber": "5111",
+          "label": "5111 - Doanh thu bán hàng hóa",
+          "amount": "-2405165.00"
+         },
+         {
+          "account": "611 - Mua hàng",
+          "accountNumber": "611",
+          "label": "611 - Mua hàng",
+          "amount": "2802625.00"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "column": "opening",
+      "terms": [
+       {
+        "term": {
+         "prefixes": [
+          "421",
+          "911"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       },
+       {
+        "term": {
+         "rootTypes": [
+          "Income",
+          "Expense"
+         ],
+         "measure": "balance",
+         "side": "net",
+         "sign": -1
+        },
+        "accounts": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "code": "500",
+    "label": {
+     "local": "TỔNG CỘNG NGUỒN VỐN (500 = 300 + 400)",
+     "en": "TOTAL SOURCES OF FUNDS"
+    },
+    "level": 0,
+    "note": null,
+    "source": {
+     "kind": "formula",
+     "expression": "300 + 400"
+    },
+    "amounts": {
+     "current": "444495.00",
+     "opening": "0.00"
+    },
+    "trace": [
+     {
+      "column": "current",
+      "formula": "300 + 400"
+     },
+     {
+      "column": "opening",
+      "formula": "300 + 400"
+     }
+    ]
+   }
+  ],
+  "checks": [
+   {
+    "id": "assets-equal-sources",
+    "label": {
+     "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (200 = 500)",
+     "en": "Total assets = total sources of funds (200 = 500)"
+    },
+    "lines": [
+     "200",
+     "500"
+    ],
+    "ties": true,
+    "difference": "0.00",
+    "byColumn": [
+     {
+      "column": "current",
+      "ties": true,
+      "difference": "0.00"
+     },
+     {
+      "column": "opening",
+      "ties": true,
+      "difference": "0.00"
+     }
+    ]
+   }
+  ],
+  "coverage": {
+   "unmapped": [],
+   "overlapping": [],
+   "oneSided": []
+  },
+  "leftOut": [],
+  "warnings": []
+ }
+}

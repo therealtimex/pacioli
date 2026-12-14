@@ -3527,6 +3527,8 @@ export default language({
     'vat.title': 'Bảng kê hóa đơn VAT',
     'vat.kind.sales': 'Bán ra',
     'vat.kind.purchase': 'Mua vào',
+    'vat.emptySales': 'Không có hóa đơn bán ra từ {from} đến {to}',
+    'vat.emptyPurchase': 'Không có hóa đơn mua vào từ {from} đến {to}',
     'vat.accounts': 'Thuế VAT lấy từ {accounts}',
     'vat.col.rate': 'Thuế suất',
     'vat.col.invoices': 'Số hóa đơn',

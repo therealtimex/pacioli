@@ -3811,6 +3811,8 @@ export default language({
     'vat.title': 'Rejestry faktur VAT',
     'vat.kind.sales': 'Sprzedaż (bán ra)',
     'vat.kind.purchase': 'Zakupy (mua vào)',
+    'vat.emptySales': 'Brak faktur sprzedaży od {from} do {to}',
+    'vat.emptyPurchase': 'Brak faktur zakupu od {from} do {to}',
     'vat.accounts': 'VAT odczytany z {accounts}',
     'vat.col.rate': 'Stawka',
     'vat.col.invoices': 'Faktury',

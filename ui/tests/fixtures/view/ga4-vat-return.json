@@ -1,0 +1,300 @@
+{
+ "vatReturn": {
+  "preview": "Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.",
+  "form": "01/GTGT",
+  "source": {
+   "form": "Mẫu số 01/GTGT, Circular 89/2026/TT-BTC (30/06/2026), Appendix II",
+   "inForceFrom": "2026-07-01",
+   "read": "the signed text, pp. 241–243 (form and notes), Art. 99–100 (in force 01/07/2026; periods before keep the old forms), Art. 19.1 (monthly or quarterly)",
+   "eightPercent": "secondary: practitioner guidance, not the signed text: 8% sales on [32]/[33] with the reduced tax, and the reduction decree’s appendix; not confirmed from a primary text"
+  },
+  "period": "2026-10",
+  "declares": "monthly",
+  "periodLabel": "Tháng 10 năm 2026",
+  "fromDate": "2026-10-01",
+  "toDate": "2026-10-31",
+  "currency": "VND",
+  "indicators": [
+   {
+    "id": "21",
+    "label": "Không phát sinh hoạt động mua, bán trong kỳ",
+    "value": false
+   },
+   {
+    "id": "22",
+    "label": "Thuế GTGT còn được khấu trừ kỳ trước chuyển sang",
+    "value": "0.00",
+    "source": "ledger",
+    "caveat": "From the ledger: 1331 less 33311 on the day before the period. It equals the last return's [43] only when that return's VAT was settled before this period starts. Two cases where it does not, so state carriedForwardIn: a refund asked for on an earlier return ([42]) and not yet received (1331 still holds it, so this figure is too high by it); an earlier payable still unpaid while a later period ended in credit (33311 still holds it, so this figure is too low by it)."
+   },
+   {
+    "id": "23",
+    "label": "Giá trị hàng hóa, dịch vụ mua vào",
+    "value": "560460.00"
+   },
+   {
+    "id": "24",
+    "label": "Thuế GTGT của hàng hóa, dịch vụ mua vào",
+    "value": "0.00"
+   },
+   {
+    "id": "25",
+    "label": "Thuế GTGT của hàng hóa, dịch vụ mua vào được khấu trừ kỳ này",
+    "value": "0.00"
+   },
+   {
+    "id": "26",
+    "label": "Hàng hóa, dịch vụ bán ra không chịu thuế GTGT",
+    "value": "0.00"
+   },
+   {
+    "id": "27",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế GTGT",
+    "value": "0.00",
+    "formula": "[29]+[30]+[32]+[32a]-[32b]"
+   },
+   {
+    "id": "28",
+    "label": "Thuế GTGT của hàng hóa, dịch vụ bán ra chịu thuế",
+    "value": "0.00",
+    "formula": "[31]+[33]"
+   },
+   {
+    "id": "29",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế suất 0%",
+    "value": "0.00"
+   },
+   {
+    "id": "30",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế suất 5%",
+    "value": "0.00"
+   },
+   {
+    "id": "31",
+    "label": "Thuế GTGT, thuế suất 5%",
+    "value": "0.00"
+   },
+   {
+    "id": "32",
+    "label": "Hàng hóa, dịch vụ bán ra chịu thuế suất 10%",
+    "value": "0.00",
+    "basis": "form"
+   },
+   {
+    "id": "33",
+    "label": "Thuế GTGT, thuế suất 10%",
+    "value": "0.00",
+    "basis": "form"
+   },
+   {
+    "id": "32a",
+    "label": "Hàng hóa, dịch vụ bán ra không kê khai tính nộp thuế",
+    "value": "0.00"
+   },
+   {
+    "id": "34",
+    "label": "Tổng doanh thu hàng hóa, dịch vụ bán ra",
+    "value": "0.00",
+    "formula": "[26]+[27]+[34a]"
+   },
+   {
+    "id": "35",
+    "label": "Tổng thuế GTGT của hàng hóa, dịch vụ bán ra",
+    "value": "0.00",
+    "formula": "[28]"
+   },
+   {
+    "id": "36",
+    "label": "Thuế GTGT phát sinh trong kỳ",
+    "value": "0.00",
+    "formula": "[35]-[25]"
+   },
+   {
+    "id": "37",
+    "label": "Điều chỉnh giảm",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "38",
+    "label": "Điều chỉnh tăng",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "39a",
+    "label": "Thuế GTGT nhận bàn giao được khấu trừ trong kỳ",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "40a",
+    "label": "Thuế GTGT phải nộp của hoạt động sản xuất kinh doanh trong kỳ",
+    "value": "0.00",
+    "formula": "([36]-[22]+[37]-[38]-[39a]) ≥ 0"
+   },
+   {
+    "id": "40b",
+    "label": "Thuế GTGT mua vào của dự án đầu tư được bù trừ với thuế GTGT còn phải nộp",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "40",
+    "label": "Thuế GTGT còn phải nộp trong kỳ",
+    "value": "0.00",
+    "formula": "[40a]-[40b]"
+   },
+   {
+    "id": "41",
+    "label": "Thuế GTGT chưa khấu trừ hết kỳ này",
+    "value": "0.00",
+    "formula": "([36]-[22]+[37]-[38]-[39a]) ≤ 0, given as a positive amount"
+   },
+   {
+    "id": "42",
+    "label": "Thuế GTGT đề nghị hoàn",
+    "value": "0.00",
+    "source": "not stated: 0"
+   },
+   {
+    "id": "43",
+    "label": "Thuế GTGT còn được khấu trừ chuyển kỳ sau",
+    "value": "0.00",
+    "formula": "[41]-[42]"
+   }
+  ],
+  "reducedRate": {
+   "rate": "8",
+   "basis": "secondary",
+   "invoices": 0,
+   "net": "0.00",
+   "vat": "0.00",
+   "tenPercent": {
+    "invoices": 0,
+    "net": "0.00",
+    "vat": "0.00"
+   },
+   "note": "The form has no 8% line; these are in [32]/[33] with their reduced tax (a secondary source; the reduction decree’s appendix is not produced here)."
+  },
+  "purchasesWithoutVat": [
+   {
+    "rate": "none",
+    "invoices": 17,
+    "net": "560460.00"
+   }
+  ],
+  "fctInput": null,
+  "notFilled": [
+   {
+    "ids": [
+     "23a",
+     "24a"
+    ],
+    "why": "Imports (Trong đó: hàng hóa nhập khẩu): the books don’t mark an imported purchase; VAT paid at customs (33312) is not on a purchase invoice, so it shows as a ledger difference on 1331."
+   },
+   {
+    "ids": [
+     "32b"
+    ],
+    "why": "Sales not counted in the VAT taxable price (note 3): the books don’t tell them apart; 0 in [27]."
+   },
+   {
+    "ids": [
+     "34a"
+    ],
+    "why": "Sales outside the scope of VAT law (note 4, Decree 181/2025 Art. 40.2): the books don’t tell them apart; 0 in [34]."
+   },
+   {
+    "ids": [
+     "37"
+    ],
+    "why": "Not in the books: 0 unless stated (adjustmentDown)."
+   },
+   {
+    "ids": [
+     "38"
+    ],
+    "why": "Not in the books: 0 unless stated (adjustmentUp)."
+   },
+   {
+    "ids": [
+     "39a"
+    ],
+    "why": "Not in the books: 0 unless stated (takenOver)."
+   },
+   {
+    "ids": [
+     "40b"
+    ],
+    "why": "Not in the books: 0 unless stated (investmentOffset)."
+   }
+  ],
+  "ledger": {
+   "ties": true,
+   "outputVat": {
+    "account": "33311 - Thuế GTGT đầu ra",
+    "ledger": "0.00",
+    "declared28": "0.00",
+    "difference": "0.00"
+   },
+   "inputVat": {
+    "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+    "ledger": "0.00",
+    "declared24": "0.00",
+    "difference": "0.00"
+   },
+   "differences": [],
+   "settlementsLeftOut": [],
+   "fct": {
+    "entries": [],
+    "inputVat": "0.00"
+   }
+  },
+  "issues": [
+   {
+    "code": "SALES_WITHOUT_VAT_CATEGORY",
+    "invoices": [
+     "SINV-1115",
+     "SINV-1116",
+     "SINV-1117",
+     "SINV-1118",
+     "SINV-1119",
+     "SINV-1120",
+     "SINV-1121",
+     "SINV-1122",
+     "SINV-1123",
+     "SINV-1124",
+     "SINV-1125",
+     "SINV-1126",
+     "SINV-1127",
+     "SINV-1150",
+     "SINV-1128",
+     "SINV-1129",
+     "SINV-1130",
+     "SINV-1151",
+     "SINV-1152",
+     "SINV-1131",
+     "SINV-1132",
+     "SINV-1133",
+     "SINV-1134",
+     "SINV-1135",
+     "SINV-1136",
+     "SINV-1137",
+     "SINV-1138",
+     "SINV-1139",
+     "SINV-1140",
+     "SINV-1141",
+     "SINV-1142",
+     "SINV-1143",
+     "SINV-1144",
+     "SINV-1145",
+     "SINV-1146"
+    ],
+    "net": "481021.00",
+    "message": "35 sales invoice(s) with lines that have no VAT template (481021.00): left out of every line; give them their category (VAT-…-OUT) or say which line they belong on."
+   }
+  ],
+  "note": "Read from the VAT lists (get_vat_invoice_list, by posting date) and the ledger. Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return."
+ }
+}

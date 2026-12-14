@@ -193,9 +193,10 @@ for (const lang of LANGS)
       });
       try {
         await settle(8);
-        t.equal(
-          flat(page.one('forms-none')),
-          `${m('forms.none.title')} ${m('forms.none.what')}`,
+        // Task ga4: StateBlock's empty state: its title, then what it means.
+        t.ok(
+          flat(page.one('forms-none')) === m('forms.none.title') &&
+            flat(page.root).includes(m('forms.none.what')),
           `${country}, ${form}: the empty state, in words`
         );
         t.notOk(page.one('form-choice'), `${country}, ${form}: no form choice`);

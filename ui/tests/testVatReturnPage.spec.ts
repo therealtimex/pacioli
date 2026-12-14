@@ -535,7 +535,9 @@ test('ui r141 4: the page: the view, the preview always on top, the refusal in w
     ),
   });
   t.ok(
-    flat(failing.root).includes('INTERNAL: synthetic failure'),
+    // Task ga4: StateBlock's error, in words, without the server's code.
+    flat(failing.root).includes('synthetic failure') &&
+      !flat(failing.root).includes('INTERNAL'),
     'another error shows as one'
   );
   t.notOk(failing.one('vat-return-refused'), 'not as a refusal');

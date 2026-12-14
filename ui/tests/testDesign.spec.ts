@@ -1720,8 +1720,6 @@ const OWN_H1 = [
   'Bank.vue',
   'CardClearing.vue',
   'Cashiers.vue',
-  'CitQuarters.vue',
-  'CitReturn.vue',
   'Companies.vue',
   'CoopMembers.vue',
   'Credentials.vue',
@@ -1745,7 +1743,6 @@ const OWN_H1 = [
   'MemberBusiness.vue',
   'MonthEnd.vue',
   'PayrollTaxes.vue',
-  'PitReturn.vue',
   'PriceListDetail.vue',
   'PricesUnits.vue',
   'Pricing.vue',
@@ -1755,7 +1752,6 @@ const OWN_H1 = [
   'Settings.vue',
   'SetupCompany.vue',
   'SignIn.vue',
-  'StatutoryForms.vue',
   'StockBalance.vue',
   'StockLedger.vue',
   'StockTie.vue',
@@ -1767,8 +1763,6 @@ const OWN_H1 = [
   'TillSessions.vue',
   'UnitLedger.vue',
   'Units.vue',
-  'Vat.vue',
-  'VatReturn.vue',
 ];
 
 test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still write their own are listed, and the list only shrinks', (t) => {

@@ -634,9 +634,10 @@ test('ui r146 1f2, task u126 (issue 126): another country’s company: no Vietna
         `${route}: the list only, no form read`
       );
       t.notOk(page.one('form-choice'), `${route}: no form choice`);
-      t.equal(
-        flat(page.one('forms-none')),
-        `${m['forms.none.title']} ${m['forms.none.what']}`,
+      // Task ga4: StateBlock's empty state: its title, then what it means.
+      t.ok(
+        flat(page.one('forms-none')) === m['forms.none.title'] &&
+          flat(page.root).includes(m['forms.none.what']),
         `${route}: the empty state, in words`
       );
     } finally {
