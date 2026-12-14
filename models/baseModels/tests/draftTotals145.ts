@@ -251,6 +251,30 @@ export function runCases(c: Country) {
     }
   }
 
+  test(`${c.label}: the line's own taxed figure follows its tax and the after-tax switch`, async (t) => {
+    // 2 × 100.00 with 10% off the line: before tax its taxed total is after
+    // the discount (180 + tax), after tax it is before it (200 + tax).
+    const doc = c.fyo.doc.getNewDoc(SI, { date: DATE }) as Invoice;
+    await doc.set('party', c.party);
+    await doc.append('items', {});
+    const row = doc.items![0];
+    await row.set('item', c.item);
+    await row.set('rate', c.fyo.pesa(100));
+    await row.set('quantity', 2);
+    await row.set('itemDiscountPercent', 10);
+    t.equal(cents(row.itemTaxedTotal?.float), 180, 'no tax yet: 180.00');
+    await row.set('tax', c.tax);
+    const rate = await row.getTotalTaxRate();
+    t.equal(cents(row.itemTaxedTotal?.float), cents(180 * (1 + rate / 100)), 'the tax set: taxed after the discount');
+    await doc.set('discountAfterTax', true);
+    t.equal(cents(row.itemTaxedTotal?.float), cents(200 * (1 + rate / 100)), 'after tax: taxed before the discount');
+    t.equal(
+      cents(row.itemDiscountedTotal?.float),
+      cents(200 * (1 + rate / 100) * 0.9),
+      'and the discounted figure is 10% off that'
+    );
+  });
+
   test(`${c.label}: a posted invoice is never recomputed`, async (t) => {
     const kase = CASES[0];
     const doc = await atOnce(c, kase);
