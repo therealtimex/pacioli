@@ -1354,7 +1354,7 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
     );
     t.equal(
       file.refusals[0].text,
-      `${n.srcaOlder} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
+      `${n.srcaOlder} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       'srcaOlder: the narrowed words, citing S15 §11.21'
     );
     let refused: InvoiceNowMapError | null = null;
@@ -1964,6 +1964,14 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     'Sale made under customer accounting. Customer to account for GST of SGD 800.01.',
     'at 8%, on a base below the cent: 800.005 gives 800.01'
   );
+  // #120 sweep 6 (A6(b)): the file always states the GST, even 0.00, as
+  // IRAS asks of every customer-accounting file; print states none then
+  // (pdfEngine.ts caStatement). Mutation caught: a statement dropped at 0.
+  t.equal(
+    statement('invoice', U('0.05'), 9),
+    'Sale made under customer accounting. Customer to account for GST of SGD 0.00.',
+    'a GST under the half-cent: 0.00, stated (print states none)'
+  );
   t.end();
 });
 
@@ -2419,6 +2427,60 @@ test('11. ibt048: IBT-048 is the signed number, never the party’s now; a signe
     ),
     'Synthetic advisory not delivered:',
     'no statement (not customer accounting): the reason as signed, so only an SRCA-S credit note’s bytes can change'
+  );
+  // #120 sweep 6 (B5): a reason with no letter or digit is noted beside
+  // the file, REASON_WITHOUT_WORDS, never refused; the bytes are the same.
+  // Mutations caught: the note not pushed; pushed for a reason with words.
+  const wordless = (returnReason: string, file = noteFile, pins = pinned) =>
+    invoiceNowSalesFile({ ...file, returnReason }, pins)
+      .notes.filter((x) => x.code === 'REASON_WITHOUT_WORDS')
+      .map((x) => x.text);
+  const askOwner =
+    'Check with the owner whether to correct the credit note before the file goes to the Access Point.';
+  t.deepEqual(
+    [wordless(' : '), wordless(':;,')],
+    [
+      [
+        `The credit note’s reason, " : ", has no words, so its Note carries the customer-accounting statement alone. ${askOwner}`,
+      ],
+      [
+        `The credit note’s reason, ":;,", has no words, so its Note carries the customer-accounting statement alone. ${askOwner}`,
+      ],
+    ],
+    'an SRCA-S credit note with a reason of marks alone: noted, the statement alone'
+  );
+  const srPins = await pinnedFor(srNote);
+  t.equal(
+    noteWith(':;,', srNote, srPins),
+    ':;,',
+    'an ordinary credit note: the marks as signed'
+  );
+  t.deepEqual(
+    wordless(':;,', srNote, srPins),
+    [
+      `The credit note’s reason, ":;,", has no words, so its Note is those marks alone. ${askOwner}`,
+    ],
+    'and noted, those marks alone'
+  );
+  t.deepEqual(
+    [
+      wordless('Returned: see unit 2'),
+      wordless('Synthetic unit returned…'),
+      wordless('#2'),
+      wordless('Synthetic advisory not delivered:', srNote, srPins),
+    ],
+    [[], [], [], []],
+    'a reason with a letter or a digit: no such note'
+  );
+  t.equal(
+    invoiceNowSalesFile(
+      { ...noteFile, returnReason: ' : ' },
+      pinned
+    ).xml.equals(
+      invoiceNowSalesFile({ ...noteFile, returnReason: ':' }, pinned).xml
+    ),
+    true,
+    'the note changes no byte: " : " and ":" give the same file'
   );
   t.deepEqual(
     [

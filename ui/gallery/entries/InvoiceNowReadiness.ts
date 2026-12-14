@@ -7,6 +7,7 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   IN_ALIGNED,
+  IN_ALIGNED_CUSTOMER_NUMBER,
   IN_COMPANY_ONLY,
   IN_CUSTOMERS,
   IN_DOCUMENTS_ONLY,
@@ -45,7 +46,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'InvoiceNowReadiness.vue',
   about:
-    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. L20: a Peppol ID not in IMDA’s form, a line posted at another GST rate, a customer GST number not kept at posting; for the owner, links to the party’s confirm page. L24: a quarter starting before 1 November 2025 says it was read from that day. L25: a credit note’s rate line says the fact only (its note line asks the accountant), a note listed by document is marked, a correction group with a row that lacks nothing opens “Already posted”. Not printed.',
+    'Issue 120: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. The section only checks the data; the agent can make InvoiceNow files for some sales, and Pacioli sends nothing. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. L20: a Peppol ID not in IMDA’s form, a line posted at another GST rate, a customer GST number not kept at posting; for the owner, links to the party’s confirm page. L24: a quarter starting before 1 November 2025 says it was read from that day. L25: a credit note’s rate line says the fact only (its note line asks the accountant), a note listed by document is marked, a correction group with a row that lacks nothing opens “Already posted”. Not printed.',
   states: [
     {
       id: 'default',
@@ -173,8 +174,16 @@ export default defineEntry({
       id: 'aligned',
       kind: 'other',
       label:
-        'Issue 120 L20: a Peppol ID not in IMDA’s form; a line at another GST rate (to correct); customer-accounting documents posted without the customer’s GST number (their own line, no link); “Confirm the UEN” links for the owner, parties with “&” in their names',
+        'Issue 120 L20: a Peppol ID not in IMDA’s form; a line at another GST rate (to correct); customer-accounting documents posted without the customer’s GST number (L30: to correct, or, beside an older UEN, their own line, no link); “Confirm the UEN” links for the owner, parties with “&” in their names',
       render: section(IN_ALIGNED),
+    },
+    {
+      id: 'aligned-customer-number',
+      kind: 'other',
+      label:
+        'Issue 120 L30: a “Check the customer” row with a sale whose GST number the owner confirms with its UEN: the number’s line, then the owner’s line ending on “Confirm the UEN”',
+      render: section(IN_ALIGNED_CUSTOMER_NUMBER),
+      alone: true,
     },
     {
       id: 'aligned-viewer',
