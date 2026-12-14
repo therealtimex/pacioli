@@ -56,6 +56,7 @@ import {
   sgSimplifiedCheck,
 } from '../print/sgTaxInvoice';
 import * as sgGstF5Module from '../tools/sgGstF5';
+import { setPartyGstRegistrationNumber } from '../tools/sgParty';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 import { asBeforeGstn, submitAsBeforeGstn } from './sgBeforeGstn';
@@ -2991,7 +2992,7 @@ const taxIdOf = async (party: string, on = fyo) =>
 const lockedWords = (party: string, count: number, one: boolean) =>
   `gstRegistrationNumber: ${party} has ${count} posted ${
     one ? 'invoice or note' : 'invoices or notes'
-  }, and a Singapore tax invoice prints the customer's GST registration number as it is now, so changing or removing it would change how those print. To correct one of them, issue a credit note and a new invoice, for the owner to approve.`;
+  }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's print, the GST F5 and the InvoiceNow check. If the number is wrong, tell the owner.`;
 
 test('SG9a part 2 (A): adding a number to a party with none, after a posted SRCA-S invoice: saved, one PartyGstChanged record; the posted invoice’s A4 then shows it and loses the lack', async (t) => {
   await write('create_party', { name: LATE_CUSTOMER, role: 'Customer' });
@@ -3104,6 +3105,36 @@ test('SG9a part 2 (A): with posted invoices or notes, changing or removing the n
     ],
     [false, null, { taxId: LATE_GST }, { taxId: LATE_GST }, LATE_GST, 1],
     'the same number: changed false, no record; the refusals changed nothing'
+  );
+  t.end();
+});
+
+// Sweep 4b (item 1): the tool's description says what a change reaches, as
+// the code does: a posted sale keeps the number kept with it; the party's
+// now is read only where a reader reads it live; the owner's confirm page
+// only where it lists the sale.
+test('sweep 4b: set_party_gst_registration_number’s description says what a change reaches and names the confirm page only for a sale it lists; no “would print differently”', (t) => {
+  const d = setPartyGstRegistrationNumber.description;
+  const says = [
+    'What a change reaches: drafts and documents posted later.',
+    "Posting keeps the customer's number with a sale, and a posted sale's tax invoice and InvoiceNow file use that one, never the party's later number.",
+    "The party's number as it is now is still read for a sale posted with none kept (before Pacioli kept it, or for a customer with none then): its tax invoice prints it, its InvoiceNow file doesn't carry it.",
+    "A sale the owner's confirm page lists (posted before Pacioli kept the customer's UEN, so with no stored identity; dated from 1 November 2025; not cancelled, not a till sale, in InvoiceNow's scope) can take its number from the owner instead: the owner confirms it from the original invoice, with the UEN, on /invoicenow/confirm?party=<party> (an agent can't)",
+    'if it is wrong, tell the owner.',
+  ];
+  t.deepEqual(
+    says.filter((x) => !d.includes(x)),
+    [],
+    'each sentence is in the description'
+  );
+  t.deepEqual(
+    [
+      'would print differently',
+      'correct one with a credit note',
+      'a tax invoice reads it as it is now',
+    ].filter((x) => d.includes(x)),
+    [],
+    'none of the old, partly true words'
   );
   t.end();
 });
