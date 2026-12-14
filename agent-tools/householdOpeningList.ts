@@ -230,13 +230,21 @@ export async function householdOpeningList(fyo: Fyo, asked?: string) {
   if (switchDay) note('laterSwitch', { start: ddmmyyyy(switchDay) });
   else if (asked !== undefined && asked !== HOUSEHOLD_OPENING_LIST_DAY)
     note('askedDay', { date: ddmmyyyy(asOf) });
-  if (!applies) note('notRequired', { next: ddmmyyyy(next) });
+  if (!applies)
+    note('notRequired', {
+      next: ddmmyyyy(next),
+      from: ddmmyyyy(`${asOf.slice(0, 4)}-01-01`),
+      date: ddmmyyyy(asOf),
+    });
   if (!taxCode) note('taxCodeMissing');
   if (assetRows.length) note('assetValue', { date: ddmmyyyy(asOf) });
   if (stockRows.length + assetRows.length > 1) note('quantityCount');
   note('notCovered');
-  if (asOf === HOUSEHOLD_OPENING_LIST_DAY) note('due');
-  else note('laterDue', { start: ddmmyyyy(next) });
+  // The form's own due date for its own day; Pacioli's reading for a
+  // later switch; none for a day an agent named (askedDay says the form's).
+  if (asOf === HOUSEHOLD_OPENING_LIST_DAY)
+    note(applies ? 'due' : 'dueIfNeeded');
+  else if (switchDay) note('laterDue', { start: ddmmyyyy(switchDay) });
 
   return {
     form: F.code,

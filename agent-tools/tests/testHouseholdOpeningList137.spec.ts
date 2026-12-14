@@ -411,9 +411,11 @@ test('#137: a named day, a tax code, and a stock tie that fails', async (t) => {
   );
   t.ok(
     noteKeys(feb).includes('askedDay') &&
-      noteKeys(feb).includes('laterDue') &&
+      !noteKeys(feb).includes('laterDue') &&
+      !noteKeys(feb).includes('due') &&
+      !noteKeys(feb).includes('dueIfNeeded') &&
       !noteKeys(feb).includes('taxCodeMissing'),
-    'the asked day said; no due date of the form'
+    'verdict v1 S2-1: a named day that is no switch says the asked day and no due date at all'
   );
   // Rice bought by a journal entry alone isn't in the stock ledger.
   const byHand = await journal(H, '2025-12-31', 'Hàng mua ghi tay (thử)', [
@@ -450,6 +452,17 @@ test('#137: a later switch lists at the day before it; not required before', asy
     ['2025-12-31', false, true],
     'no switch yet: the form day, not required, said'
   );
+  t.ok(
+    /từ ngày 01\/01\/2025 đến ngày 31\/12\/2025 dưới 03 tỷ/.test(
+      early.notes.find((n: Any) => n.key === 'notRequired').words.vi
+    ),
+    'verdict v1 S2-2: notRequired names the span the revenue test reads'
+  );
+  t.deepEqual(
+    [noteKeys(early).includes('dueIfNeeded'), noteKeys(early).includes('due')],
+    [true, false],
+    'verdict v1 S3: not required, so the due date is said as "if you need the form"'
+  );
   const s = await setStatus(L, 'taxableIncome', '2027-01-01');
   t.equal(s.status, 200, 'PIT on taxable income from 2027');
   t.equal(await laterIncomeSwitch(L), '2027-01-01', 'the later switch');
@@ -464,6 +477,12 @@ test('#137: a later switch lists at the day before it; not required before', asy
       noteKeys(later).includes('laterDue') &&
       !noteKeys(later).includes('due'),
     "the switch and Pacioli's due reading said"
+  );
+  t.ok(
+    /từ ngày 01\/01\/2027 và gửi kèm tờ khai đầu tiên sau ngày đó/.test(
+      later.notes.find((n: Any) => n.key === 'laterDue').words.vi
+    ),
+    'laterDue names the switch day'
   );
   t.equal(
     await laterIncomeSwitch(H),

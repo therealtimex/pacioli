@@ -110,6 +110,7 @@ export type HouseholdOpeningListNote =
   | 'quantityCount'
   | 'notCovered'
   | 'due'
+  | 'dueIfNeeded'
   | 'laterDue'
   | 'taxCodeMissing';
 
@@ -128,9 +129,9 @@ export const HOUSEHOLD_OPENING_LIST_WORDS: Record<
     pl: 'Zestawienie na dzień {date}, zgodnie z zapytaniem. Formularz podaje 31.12.2025.',
   },
   notRequired: {
-    en: 'Your status on {next} isn’t PIT on taxable income and last year’s revenue wasn’t 3 billion đồng or more, so the form isn’t required; the list is shown anyway.',
-    vi: 'Ngày {next} hộ không nộp thuế TNCN theo thu nhập tính thuế và doanh thu năm trước chưa đến 03 tỷ đồng nên không phải lập bảng kê; số liệu vẫn được hiển thị.',
-    pl: 'Na {next} nie płacisz PIT od dochodu, a przychód za poprzedni rok nie osiągnął 3 mld đồng, więc formularz nie jest wymagany; zestawienie i tak jest pokazane.',
+    en: 'Your status on {next} isn’t PIT on taxable income, and your revenue from {from} to {date} was under 3 billion đồng, so the form isn’t required; the list is shown anyway.',
+    vi: 'Ngày {next} hộ không nộp thuế TNCN theo thu nhập tính thuế và doanh thu từ ngày {from} đến ngày {date} dưới 03 tỷ đồng nên không phải lập bảng kê; số liệu vẫn được hiển thị.',
+    pl: 'Na {next} nie płacisz PIT od dochodu, a przychód od {from} do {date} był niższy niż 3 mld đồng, więc formularz nie jest wymagany; zestawienie i tak jest pokazane.',
   },
   assetValue: {
     en: 'An asset’s value is its cost less depreciation to {date} (Pacioli’s reading: the list is the base for later depreciation); its cost is shown beside it (VN-Q11, for an accountant).',
@@ -152,10 +153,15 @@ export const HOUSEHOLD_OPENING_LIST_WORDS: Record<
     vi: 'Gửi kèm tờ khai quý I/2026 (chậm nhất 30/04/2026), hoặc chậm nhất 20/04/2026 nếu khai theo tháng (Nghị định 68/2026 Điều 18 khoản 4). Pacioli không gửi.',
     pl: 'Wysyłane z deklaracją za I kwartał 2026 (do 30.04.2026) lub do 20.04.2026 przy rozliczeniu miesięcznym (dekret 68/2026 art. 18 ust. 4). Pacioli jej nie wysyła.',
   },
+  dueIfNeeded: {
+    en: 'If you need the form: it is sent with your first-quarter 2026 return (by 30/04/2026), or by 20/04/2026 if you file monthly (Decree 68/2026 Art. 18(4)). Pacioli doesn’t send it.',
+    vi: 'Nếu phải lập bảng kê: gửi kèm tờ khai quý I/2026 (chậm nhất 30/04/2026), hoặc chậm nhất 20/04/2026 nếu khai theo tháng (Nghị định 68/2026 Điều 18 khoản 4). Pacioli không gửi.',
+    pl: 'Jeśli formularz jest wymagany: wysyłany z deklaracją za I kwartał 2026 (do 30.04.2026) lub do 20.04.2026 przy rozliczeniu miesięcznym (dekret 68/2026 art. 18 ust. 4). Pacioli jej nie wysyła.',
+  },
   laterDue: {
-    en: 'For a switch after 2026 the texts name no date; Pacioli’s reading is to keep the list from {start} and send it with that year’s first return. Ask your accountant.',
-    vi: 'Với trường hợp chuyển phương pháp sau năm 2026, văn bản chưa nêu thời hạn; Pacioli hiểu là lập bảng kê từ ngày {start} và gửi kèm tờ khai đầu tiên của năm đó. Hãy hỏi kế toán.',
-    pl: 'Dla zmiany po 2026 teksty nie podają terminu; odczyt Pacioli: zestawienie od {start}, wysłane z pierwszą deklaracją tego roku. Zapytaj księgowego.',
+    en: 'For a switch that starts after 01/01/2026 the texts name no date; Pacioli’s reading is to keep the list from {start} and send it with the first return after that day. Ask your accountant.',
+    vi: 'Với trường hợp chuyển phương pháp sau ngày 01/01/2026, văn bản chưa nêu thời hạn; Pacioli hiểu là lập bảng kê từ ngày {start} và gửi kèm tờ khai đầu tiên sau ngày đó. Hãy hỏi kế toán.',
+    pl: 'Dla zmiany od dnia po 01.01.2026 teksty nie podają terminu; odczyt Pacioli: zestawienie od {start}, wysłane z pierwszą deklaracją po tym dniu. Zapytaj księgowego.',
   },
   taxCodeMissing: {
     en: 'The tax code isn’t set: add it in Settings → Company.',
