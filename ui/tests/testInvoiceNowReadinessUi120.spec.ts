@@ -51,6 +51,14 @@ import {
   IN_OLDER_MIXED,
   IN_READ_FROM,
   IN_READY,
+  IN_READY_REVERSED,
+  IN_REVERSED_LEAVING,
+  IN_REVERSED_LONG,
+  IN_REVERSED_MANY,
+  IN_REVERSED_ONE,
+  IN_REVERSED_PARTIAL,
+  IN_REVERSED_PURCHASE,
+  IN_REVERSED_TWO_NOTES,
   IN_STORED,
   IN_UNCODED_ONLY,
   inDoc,
@@ -247,12 +255,12 @@ test('issue 120 InvoiceNow 1: the state, the first that applies (pure)', async (
       st(IN_NONE),
     ],
     [
-      { state: 'companyAndDocuments', n: 6, total: 14, uncoded: 1 },
-      { state: 'company', n: 0, total: 9, uncoded: 0 },
-      { state: 'documents', n: 3, total: 14, uncoded: 1 },
-      { state: 'uncoded', n: 0, total: 5, uncoded: 1 },
-      { state: 'ready', n: 0, total: 14, uncoded: 0 },
-      { state: 'none', n: 0, total: 0, uncoded: 0 },
+      { state: 'companyAndDocuments', n: 6, total: 14, uncoded: 1, reversed: 0 },
+      { state: 'company', n: 0, total: 9, uncoded: 0, reversed: 0 },
+      { state: 'documents', n: 3, total: 14, uncoded: 1, reversed: 0 },
+      { state: 'uncoded', n: 0, total: 5, uncoded: 1, reversed: 0 },
+      { state: 'ready', n: 0, total: 14, uncoded: 0, reversed: 0 },
+      { state: 'none', n: 0, total: 0, uncoded: 0, reversed: 0 },
     ],
     'each sample its state; n is withLacks (not those waiting only on the company), total inScope'
   );
@@ -4529,6 +4537,165 @@ test('issue 120 L25 (the verifier’s S4-E1): “Need a correction” opens “P
     'the owner’s words'
   );
   forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 1: a reversed document is in no group; the status counts only the rows still in groups (pure)', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const [original, ...still] = IN_REVERSED_ONE.documents;
+  t.equal(original.reversed, true, 'the sample’s first row is flagged');
+  t.equal(g.invoiceNowGroup(original), null, 'a reversed invoice: no group');
+  const { reversed: _r, ...unflagged } = original;
+  t.equal(
+    g.invoiceNowGroup(unflagged),
+    'correction',
+    'the same invoice without the flag: “Need a correction” (the page reads the flag, never works it out)'
+  );
+  const note = IN_REVERSED_LEAVING.documents[1];
+  t.equal(g.invoiceNowGroup(note), null, 'a note that leaves with it: no group');
+  t.deepEqual(
+    g.invoiceNowGroups(IN_REVERSED_ONE).correction.map((d) => d.name),
+    still.map((d) => d.name),
+    'state 1: “Need a correction” holds only the two rows still to correct'
+  );
+  for (const r of [IN_READY_REVERSED, IN_REVERSED_LEAVING]) {
+    const gs = g.invoiceNowGroups(r);
+    t.deepEqual(
+      g.INVOICENOW_GROUPS.filter((k) => gs[k].length),
+      [],
+      'every row reversed: no group at all, “Need a correction” gone'
+    );
+  }
+  const partial = IN_REVERSED_PARTIAL.documents;
+  t.deepEqual(
+    partial.map((d) => [g.invoiceNowGroup(d), d.credits?.full]),
+    [
+      ['correction', false],
+      ['correction', false],
+    ],
+    'credited in part: still in “Need a correction”'
+  );
+
+  const st = (r: GstF5InvoiceNow) => g.invoiceNowStatus(r);
+  t.deepEqual(
+    [
+      st(IN_REVERSED_ONE),
+      st(IN_REVERSED_TWO_NOTES),
+      st(IN_REVERSED_PURCHASE),
+      st(IN_READY_REVERSED),
+      st(IN_REVERSED_LEAVING),
+      st(IN_REVERSED_MANY),
+    ],
+    [
+      { state: 'documents', n: 2, total: 14, uncoded: 0, reversed: 1 },
+      { state: 'documents', n: 1, total: 14, uncoded: 0, reversed: 2 },
+      { state: 'documents', n: 1, total: 9, uncoded: 0, reversed: 1 },
+      { state: 'ready', n: 0, total: 12, uncoded: 0, reversed: 2 },
+      { state: 'ready', n: 0, total: 8, uncoded: 0, reversed: 2 },
+      { state: 'documents', n: 1, total: 30, uncoded: 0, reversed: 12 },
+    ],
+    'n is withLacks less the reversed; only reversed rows left: ready, with reversed above 0'
+  );
+  t.equal(
+    st({ ...IN_READY_REVERSED, companyLacks: [{ code: 'COMPANY_NO_UEN' }] })
+      .state,
+    'company',
+    'the company lacking and only reversed rows: the company’s state, not “your company’s details and 0 of 12”'
+  );
+  t.equal(
+    st({
+      ...IN_READY_REVERSED,
+      counts: { ...IN_READY_REVERSED.counts, uncoded: 1 },
+    }).state,
+    'uncoded',
+    'only reversed rows and one uncoded: the uncoded state, as today'
+  );
+  const { reversed: _c, ...older } = IN_READY.counts as Any;
+  t.deepEqual(
+    st({ ...IN_READY, counts: older }),
+    { state: 'ready', n: 0, total: 14, uncoded: 0, reversed: 0 },
+    'an answer without counts.reversed: none reversed, as today'
+  );
+  t.end();
+});
+
+test('issue 120 reversed 2: the reversed invoices for the tail, by date, each with its notes and the notes that leave with it (pure)', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const brief = (r: GstF5InvoiceNow) =>
+    g.invoiceNowReversed(r).map((x) => ({
+      schemaName: x.schemaName,
+      name: x.name,
+      notes: x.notes,
+      leaving: x.leaving.map((d) => [d.name, d.lacks.map((l) => l.code)]),
+    }));
+  t.deepEqual(
+    brief(IN_REVERSED_TWO_NOTES),
+    [
+      {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2026-0701',
+        notes: ['CN-2026-0012'],
+        leaving: [],
+      },
+      {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2026-0702',
+        notes: ['CN-2026-0013', 'CN-2026-0014'],
+        leaving: [],
+      },
+    ],
+    'one per reversed invoice; its notes from its credits, by date then name; a row still to correct isn’t one'
+  );
+  t.deepEqual(
+    brief({
+      ...IN_REVERSED_TWO_NOTES,
+      documents: [...IN_REVERSED_TWO_NOTES.documents].reverse(),
+    }).map((x) => x.name),
+    ['SINV-2026-0701', 'SINV-2026-0702'],
+    'by date, whatever the order given'
+  );
+  t.deepEqual(
+    brief(IN_REVERSED_LEAVING),
+    [
+      {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2026-0707',
+        notes: ['CN-2026-0018'],
+        leaving: [['CN-2026-0018', ['CUSTOMER_GST_NUMBER_NOT_SIGNED']]],
+      },
+    ],
+    'a listed note that reverses it leaves with it, under it, with its own lacks: not a line of its own'
+  );
+  t.deepEqual(
+    brief({
+      ...IN_REVERSED_LEAVING,
+      documents: IN_REVERSED_LEAVING.documents.slice(1),
+    }),
+    [
+      {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2026-0707',
+        notes: ['CN-2026-0018'],
+        leaving: [['CN-2026-0018', ['CUSTOMER_GST_NUMBER_NOT_SIGNED']]],
+      },
+    ],
+    'its invoice not listed (past the view’s limit): the note still gets its line, under the invoice’s name, never dropped'
+  );
+  t.deepEqual(
+    brief(IN_REVERSED_PURCHASE).map((x) => [x.schemaName, x.name, x.notes]),
+    [['PurchaseInvoice', 'PINV-2026-0705', ['DN-2026-0021']]],
+    'a purchase by its debit note'
+  );
+  t.deepEqual(
+    brief(IN_REVERSED_PARTIAL),
+    [],
+    'credited in part: not reversed, not in the tail'
+  );
+  t.equal(
+    g.invoiceNowReversed(IN_REVERSED_MANY).length,
+    12,
+    'all twelve (the section shows ten, then Show all)'
+  );
   t.end();
 });
 
