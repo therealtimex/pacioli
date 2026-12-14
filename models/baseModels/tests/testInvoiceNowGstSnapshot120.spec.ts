@@ -305,6 +305,10 @@ test('6. a non-Singapore company is unchanged', async (t) => {
         taxId: '12-3456789',
       } as DocValueMap)
       .sync();
+    // A customer with no number: the check must skip it for the country.
+    await other.doc
+      .getNewDoc('Party', { name: WITHOUT, role: 'Customer' } as DocValueMap)
+      .sync();
     const accounts = (await other.db.getAllRaw('Account', {
       fields: ['name', 'rootType'],
       filters: { isGroup: false },
@@ -329,6 +333,7 @@ test('6. a non-Singapore company is unchanged', async (t) => {
     t.notOk(postingContent(doc).invoiceNow, 'no InvoiceNow block');
     t.notOk(doc.partyLegalRegistrationSnapshot, 'no snapshot');
     doc.items![0].tax = 'SRCA-S';
+    doc.party = WITHOUT;
     t.equal(
       await srcaSNoCustomerGst(doc),
       null,
