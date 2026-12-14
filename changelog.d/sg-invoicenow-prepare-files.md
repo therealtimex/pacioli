@@ -1,0 +1,3 @@
+### Added
+
+- **Singapore: your agent prepares InvoiceNow files** ([#120](https://github.com/therealtimex/pacioli/issues/120), InvoiceNow 3b). For your posted sales invoices and credit notes, your agent can now prepare the InvoiceNow file, check it against what you approved and against your GST F5, keep every version, and hand you the files with a list of what was prepared, what wasn't and why. For now it covers documents in SGD only, not till sales, purchases or customer-accounting sales. Once a document's file is prepared, the document can no longer be cancelled: a credit note corrects it. Pacioli doesn't send anything to IRAS or to an Access Point; you, or your agent for you, hand the files to your Access Point.

@@ -99,6 +99,8 @@ insertInvoiceNowFile(fyo, {
 
 Call it inside the one transaction per document (L13), with `markInvoiceNowPrepared`; it writes the row only and doesn't check the binding. It derives what can be derived: the name `INF-<document>-v<version>`, the version (the latest plus one), `supersedes` (the latest version's name), and `sha256` and `size` from the XML's bytes. The text is stored as given, so `Buffer.from(row.xml, 'utf8')` gives the bytes back exactly, a byte order mark included; bytes that aren't UTF-8 are refused. `latestInvoiceNowFile(fyo, schemaName, document)` gives the latest `{name, version, sha256}` for the re-verify fingerprint.
 
+How the files are prepared, bound to their approval, revised and kept, and the two agent tools that prepare and read them: [InvoiceNow files](invoicenow-files.md).
+
 The document's schema is stored in the column `documentSchema` (a field named `schemaName` would shadow every Doc's own); the helper takes `schemaName`.
 
 Refused, nothing written (`InvoiceNowFileError`, `code`):
