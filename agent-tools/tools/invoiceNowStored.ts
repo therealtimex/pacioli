@@ -225,7 +225,7 @@ export const getInvoiceNowStoredData: ReadTool = {
     name: s.optional(s.string({ min: 1, max: 200 })),
   }),
   description:
-    'Singapore InvoiceNow stored data, without preparing or sending anything: company Peppol ID, units and a party legacy GST-number review list (up to 500, truncated says if more). Optional party selects one. Optional schemaName and name together read one invoice UUID, frozen legal identity, receipt provenance and preparation marker; on a sale also partyGstRegistrationNumber, the customer GST registration number as signed at posting (null when none was: the party had none, or the sale was posted before it was recorded; never read from the party now). Legacy UEN candidates are never copied automatically. No taxId is moved.',
+    'Singapore InvoiceNow stored data, without preparing or sending anything: company Peppol ID, units and a party legacy GST-number review list (up to 500, truncated says if more). Optional party selects one. Optional schemaName and name together read one invoice UUID, frozen legal identity, receipt provenance and preparation marker; on a sale also partyGstRegistrationNumber, the customer GST registration number as signed at posting, or confirmed later by the owner with its UEN (null when there is none: the party had none, or the sale was posted before it was recorded and none was confirmed later; never read from the party now). Legacy UEN candidates are never copied automatically. No taxId is moved.',
   async run(
     { fyo },
     input: { party?: string; schemaName?: string; name?: string }
@@ -279,7 +279,9 @@ export const getInvoiceNowStoredData: ReadTool = {
             ]
               .map((k): [string, unknown] => [k, invoice[k] ?? null])
               // task gstn (#120): a sale's customer GST number as signed at
-              // posting (null when none was signed; never today's party).
+              // posting, or confirmed later by the owner (invoiceNowLegacy
+              // writes the same snapshot key); null when neither; never
+              // today's party.
               .concat(
                 input.schemaName === 'SalesInvoice'
                   ? [

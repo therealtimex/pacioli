@@ -1,0 +1,186 @@
+{
+ "success": true,
+ "profitAndLoss": {
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "periodicity": "quarterly",
+  "closingEntries": "excluded",
+  "currency": "VND",
+  "source": "reports/ProfitAndLoss (entry selection, periods, account tree); exact pesa sums",
+  "periods": [
+   {
+    "label": "2026-01..2026-03",
+    "fromDate": "2026-01-01",
+    "toDate": "2026-03-31",
+    "ledger": {
+     "from": "2026-01-01",
+     "to": "2026-03-31",
+     "closingEntries": "excluded",
+     "since": "fiscalYear"
+    }
+   },
+   {
+    "label": "2026-04..2026-06",
+    "fromDate": "2026-04-01",
+    "toDate": "2026-06-30",
+    "ledger": {
+     "from": "2026-04-01",
+     "to": "2026-06-30",
+     "closingEntries": "excluded",
+     "since": "fiscalYear"
+    }
+   },
+   {
+    "label": "2026-07..2026-09",
+    "fromDate": "2026-07-01",
+    "toDate": "2026-09-30",
+    "ledger": {
+     "from": "2026-07-01",
+     "to": "2026-09-30",
+     "closingEntries": "excluded",
+     "since": "fiscalYear"
+    }
+   },
+   {
+    "label": "2026-10..2026-12",
+    "fromDate": "2026-10-01",
+    "toDate": "2026-12-31",
+    "ledger": {
+     "from": "2026-10-01",
+     "to": "2026-12-31",
+     "closingEntries": "excluded",
+     "since": "fiscalYear"
+    }
+   }
+  ],
+  "comparative": null,
+  "income": {
+   "accounts": [
+    {
+     "account": "Doanh thu và thu nhập",
+     "label": "Doanh thu và thu nhập",
+     "parentAccount": null,
+     "rootType": "Income",
+     "accountType": null,
+     "accountNumber": null,
+     "level": 0,
+     "isGroup": true,
+     "amounts": [
+      "0.00",
+      "0.00",
+      "0.00",
+      "962066.00"
+     ],
+     "total": "962066.00"
+    },
+    {
+     "account": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+     "label": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+     "parentAccount": "Doanh thu và thu nhập",
+     "rootType": "Income",
+     "accountType": "Income Account",
+     "accountNumber": "511",
+     "level": 1,
+     "isGroup": true,
+     "amounts": [
+      "0.00",
+      "0.00",
+      "0.00",
+      "962066.00"
+     ],
+     "total": "962066.00"
+    },
+    {
+     "account": "5111 - Doanh thu bán hàng hóa",
+     "label": "5111 - Doanh thu bán hàng hóa",
+     "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+     "rootType": "Income",
+     "accountType": "Income Account",
+     "accountNumber": "5111",
+     "level": 2,
+     "isGroup": false,
+     "amounts": [
+      "0.00",
+      "0.00",
+      "0.00",
+      "962066.00"
+     ],
+     "total": "962066.00"
+    }
+   ],
+   "total": {
+    "amounts": [
+     "0.00",
+     "0.00",
+     "0.00",
+     "962066.00"
+    ],
+    "total": "962066.00"
+   },
+   "totalAccount": "Doanh thu và thu nhập"
+  },
+  "expense": {
+   "accounts": [
+    {
+     "account": "Chi phí",
+     "label": "Chi phí",
+     "parentAccount": null,
+     "rootType": "Expense",
+     "accountType": null,
+     "accountNumber": null,
+     "level": 0,
+     "isGroup": true,
+     "amounts": [
+      "0.00",
+      "0.00",
+      "0.00",
+      "1121050.00"
+     ],
+     "total": "1121050.00"
+    },
+    {
+     "account": "611 - Mua hàng",
+     "label": "611 - Mua hàng",
+     "parentAccount": "Chi phí",
+     "rootType": "Expense",
+     "accountType": "Expense Account",
+     "accountNumber": "611",
+     "level": 1,
+     "isGroup": false,
+     "amounts": [
+      "0.00",
+      "0.00",
+      "0.00",
+      "1121050.00"
+     ],
+     "total": "1121050.00"
+    }
+   ],
+   "total": {
+    "amounts": [
+     "0.00",
+     "0.00",
+     "0.00",
+     "1121050.00"
+    ],
+    "total": "1121050.00"
+   },
+   "totalAccount": "Chi phí"
+  },
+  "netProfit": {
+   "amounts": [
+    "0.00",
+    "0.00",
+    "0.00",
+    "-158984.00"
+   ],
+   "total": "-158984.00"
+  },
+  "ledger": {
+   "from": "2026-01-01",
+   "to": "2026-12-31",
+   "closingEntries": "excluded",
+   "since": "fiscalYear"
+  }
+ }
+}

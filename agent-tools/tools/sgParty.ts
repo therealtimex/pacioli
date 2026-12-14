@@ -17,12 +17,14 @@
  * InvoiceNow file use that one (print sweep 2; sgInvoiceNow/document.ts).
  * The party's number as it is now is still read for a sale posted with
  * none kept (its tax invoice, not its InvoiceNow file), for a purchase
- * invoice's print and the InvoiceNow check's SUPPLIER_NO_GST_NUMBER, and by
- * the GST F5's SRCA_S_CUSTOMER_NOT_REGISTERED. A sale the owner's confirm
- * page lists (invoiceNowOlderIdentity.ts: no stored identity, dated from 1
- * November 2025, not cancelled, not a till sale, in InvoiceNow's scope) can
- * take its number from the owner, confirmed from the original invoice
- * (invoiceNowLegacy.ts); no agent can.
+ * invoice's or a payment's print and a sale's print while the company isn't
+ * GST-registered (sweep 5: printModel.ts partyOf), the InvoiceNow check's
+ * SUPPLIER_NO_GST_NUMBER, and by the GST F5's
+ * SRCA_S_CUSTOMER_NOT_REGISTERED. A sale the owner's confirm page lists
+ * (invoiceNowOlderIdentity.ts: no stored identity, dated from 1 November
+ * 2025, not cancelled, not a till sale, no prepared InvoiceNow file, in
+ * InvoiceNow's scope) can take its number from the owner, confirmed from
+ * the original invoice (invoiceNowLegacy.ts); no agent can.
  *
  * Adding a number to a party with none is always allowed; a change or
  * removal of an existing number is refused while the party has posted
@@ -79,7 +81,7 @@ export const setPartyGstRegistrationNumber: WriteTool = {
   name: NAME,
   kind: 'write',
   description:
-    "Singapore: set a party's GST registration number (Party.taxId; not the UEN), the number a tax invoice prints as the customer's GST Reg. No. (a separate party UEN field is to come). gstRegistrationNumber: the number, trimmed and uppercased, or null to remove it; an empty string is refused (VALIDATION_ERROR). A number that doesn't look like one (SG5's check: 9 or 10 letters and digits ending in a letter, dashes ignored) is saved, with a `warning` (SG_PARTY_GST_NUMBER_SHAPE), never refused. What a change reaches: drafts and documents posted later. Posting keeps the customer's number with a sale, and a posted sale's tax invoice and InvoiceNow file use that one, never the party's later number. The party's number as it is now is still read for a sale posted with none kept (before Pacioli kept it, or for a customer with none then): its tax invoice prints it, its InvoiceNow file doesn't carry it. It is read as it is now for a purchase invoice's print and the InvoiceNow check (SUPPLIER_NO_GST_NUMBER) too, and by the GST F5 (SRCA_S_CUSTOMER_NOT_REGISTERED). A sale the owner's confirm page lists (posted before Pacioli kept the customer's UEN, so with no stored identity; dated from 1 November 2025; not cancelled, not a till sale, in InvoiceNow's scope) can take its number from the owner instead: the owner confirms it from the original invoice, with the UEN, on /invoicenow/confirm?party=<party> (an agent can't), and Pacioli then keeps it with that sale for its tax invoice and InvoiceNow file. Adding a number to a party that has none is always allowed, even with posted invoices. Changing or removing an existing, different number is refused (BUSINESS_RULE_VIOLATION, with the count in details.postedInvoices) while the party has posted, not cancelled, sales or purchase invoices or notes, as some read it as it is now (above); if it is wrong, tell the owner. With none posted it is allowed. The same number again, letter case, spaces and dashes ignored (m2-1234567-k is M21234567K): changed false and no record, and the stored number stays as it was. Refused outside a Singapore company (BUSINESS_RULE_VIOLATION). Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after {taxId}. Returns party, before, after, changed, auditRecord and warning ({code, text}, or null; null when nothing changed).",
+    "Singapore: set a party's GST registration number (Party.taxId; not the UEN), the number a tax invoice prints as the customer's GST Reg. No. (a separate party UEN field is to come). gstRegistrationNumber: the number, trimmed and uppercased, or null to remove it; an empty string is refused (VALIDATION_ERROR). A number that doesn't look like one (SG5's check: 9 or 10 letters and digits ending in a letter, dashes ignored) is saved, with a `warning` (SG_PARTY_GST_NUMBER_SHAPE), never refused. What a change reaches: drafts and documents posted later. Posting keeps the customer's number with a sale, and a posted sale's tax invoice and InvoiceNow file use that one, never the party's later number. The party's number as it is now is still read for a sale posted with none kept (before Pacioli kept it, or for a customer with none then): its tax invoice prints it, its InvoiceNow file doesn't carry it. It is read as it is now for a purchase invoice's or a payment's print, a sale's print while the company isn't GST-registered and the InvoiceNow check (SUPPLIER_NO_GST_NUMBER) too, and by the GST F5 (SRCA_S_CUSTOMER_NOT_REGISTERED). A sale the owner's confirm page lists (posted before Pacioli kept the customer's UEN, so with no stored identity; dated from 1 November 2025; not cancelled, not a till sale, no prepared InvoiceNow file, in InvoiceNow's scope) can take its number from the owner instead: the owner confirms it from the original invoice, with the UEN, on /invoicenow/confirm?party=<party> (an agent can't), and Pacioli then keeps it with that sale for its tax invoice and InvoiceNow file. Adding a number to a party that has none is always allowed, even with posted invoices. Changing or removing an existing, different number is refused (BUSINESS_RULE_VIOLATION, with the count in details.postedInvoices) while the party has posted, not cancelled, sales or purchase invoices or notes, as some read it as it is now (above); if it is wrong, tell the owner. With none posted it is allowed. The same number again, letter case, spaces and dashes ignored (m2-1234567-k is M21234567K): changed false and no record, and the stored number stays as it was. Refused outside a Singapore company (BUSINESS_RULE_VIOLATION). Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after {taxId}. Returns party, before, after, changed, auditRecord and warning ({code, text}, or null; null when nothing changed).",
   input,
   async run(ctx, args: Args, call) {
     const { fyo } = ctx;
@@ -159,7 +161,7 @@ export const setPartyGstRegistrationNumber: WriteTool = {
             count === 1 ? '' : 's'
           } or note${
             count === 1 ? '' : 's'
-          }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's print, the GST F5 and the InvoiceNow check. If the number is wrong, tell the owner.`,
+          }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's or a payment's print, a sale's print while the company isn't GST-registered, the GST F5 and the InvoiceNow check. If the number is wrong, tell the owner.`,
           'BUSINESS_RULE_VIOLATION',
           { postedInvoices: { ...n, count } }
         );

@@ -1,0 +1,249 @@
+import { h } from 'vue';
+import HouseholdReturnsCard from '../../src/components/HouseholdReturnsCard.vue';
+import type {
+  CnkdReturn,
+  HouseholdReturnsCard as Card,
+} from '../../src/lib/householdReturns';
+import { LONG_WORD } from '../demo';
+import { defineEntry } from '../types';
+import {
+  RETURNS_AFTER_TABLE,
+  RETURNS_BANK,
+  RETURNS_BANK_VIEWER,
+  RETURNS_BEFORE,
+  RETURNS_CROSSING,
+  RETURNS_NEXT,
+  RETURNS_REFUND,
+  RETURNS_UNDER,
+  RETURNS_UNDER_QUARTER,
+} from '../sample/householdReturns';
+
+const card = (c: Card, more: { canEdit?: boolean; busy?: boolean } = {}) =>
+  h(HouseholdReturnsCard, {
+    card: c,
+    canEdit: more.canEdit ?? true,
+    busy: more.busy ?? false,
+  });
+
+const crossing = RETURNS_CROSSING.opened as CnkdReturn;
+
+/** The figures don't tie to the books (a state to design in, S3-6). */
+const NO_TIE: Card = {
+  ...RETURNS_CROSSING,
+  opened: {
+    ...crossing,
+    checks: [
+      {
+        id: 'revenue',
+        ties: false,
+        differences: ['rows 1205000000.00 ≠ revenue 1210000000.00'],
+        items: [{ shown: '1205000000.00', worked: '1210000000.00' }],
+      },
+    ],
+  },
+};
+
+/** PIT on taxable income: the PIT columns are not worked out here. */
+const INCOME: Card = {
+  ...RETURNS_NEXT,
+  opened: {
+    ...(RETURNS_NEXT.opened as CnkdReturn),
+    header: {
+      ...(RETURNS_NEXT.opened as CnkdReturn).header,
+      pitMethod: 'taxableIncome',
+      status: 'taxableIncome',
+    },
+    rows: (RETURNS_NEXT.opened as CnkdReturn).rows.map((r) => ({
+      ...r,
+      cells: { ...r.cells, taxableRevenue: null, deducted: null, pit: null },
+    })),
+    totals: {
+      ...(RETURNS_NEXT.opened as CnkdReturn).totals,
+      total: {
+        ...(RETURNS_NEXT.opened as CnkdReturn).totals.total,
+        taxableRevenue: null,
+        deducted: null,
+        pit: null,
+      },
+      exempted: {
+        ...(RETURNS_NEXT.opened as CnkdReturn).totals.exempted,
+        pit: null,
+      },
+      due: { ...(RETURNS_NEXT.opened as CnkdReturn).totals.due, pit: null },
+    },
+    allowanceLeft: null,
+  },
+};
+
+/** No Bank-type account in the chart. */
+const NO_BANK: Card = {
+  ...RETURNS_BANK,
+  bank: { ...RETURNS_BANK.bank, rows: [], toNotify: 0, complete: true },
+  calendar: {
+    ...RETURNS_BANK.calendar!,
+    entries: RETURNS_BANK.calendar!.entries.map((e) =>
+      e.form === '01/BK-STK' ? { ...e, accounts: 0, missing: 0 } : e
+    ),
+  },
+};
+
+/** Long holder and bank names, and one unbroken word. */
+const LONG: Card = {
+  ...RETURNS_BANK,
+  bank: {
+    ...RETURNS_BANK.bank,
+    rows: RETURNS_BANK.bank.rows.map((r) =>
+      r.details
+        ? {
+            ...r,
+            details: {
+              ...r.details,
+              holder: `Hộ kinh doanh Thử Nghiệm Mẫu Số Một và các thành viên ${LONG_WORD}`,
+              institution:
+                'Ngân hàng Thương mại Cổ phần Mẫu Thử Việt Nam, Chi nhánh Thành phố Hồ Chí Minh',
+            },
+          }
+        : r
+    ),
+  },
+};
+
+/** No years in the table yet (a day before 2026). */
+const REFUSED: Card = {
+  ...RETURNS_NEXT,
+  year: 2025,
+  calendar: null,
+  openedKey: null,
+  opened: null,
+  refused: {
+    reason: 'YEAR_NOT_IN_TABLE',
+    year: 2025,
+    words: {
+      en: '2025 isn’t in Pacioli’s household tax table, which covers 2026 only. No return is worked out.',
+      vi: 'Năm 2025 không có trong bảng thuế hộ kinh doanh của Pacioli (chỉ có năm 2026). Chưa tính tờ khai.',
+      pl: 'Roku 2025 nie ma w tabeli Pacioli dla gospodarstw (tylko 2026). Nie policzono deklaracji.',
+    },
+  },
+};
+
+export default defineEntry({
+  id: 'household-returns-card',
+  title: 'Household returns card',
+  group: 'Statements',
+  source: 'HouseholdReturnsCard.vue',
+  about:
+    'A household business’s returns for the year, a preview (issue 135): the list with due dates (the next one marked), one return opened in its form’s boxes (01/CNKD or 01/TKN-CNKD), and the 01/BK-STK bank list.',
+  states: [
+    {
+      id: 'default',
+      kind: 'default',
+      label:
+        'The crossing quarter opened: from 1 January; agents, leasing and a line with no group (owner)',
+      render: () => card(RETURNS_CROSSING),
+    },
+    {
+      id: 'focus',
+      kind: 'focus',
+      label: 'After choosing a return: focus on its heading',
+      render: () => card(RETURNS_NEXT),
+      focus: '[data-test="household-returns-opened-heading"]',
+    },
+    {
+      id: 'loading',
+      kind: 'loading',
+      label: 'Another return being read: the list stays, the opened part dims',
+      render: () => card(RETURNS_CROSSING, { busy: true }),
+    },
+    {
+      id: 'error',
+      kind: 'error',
+      label: 'A day before the table’s years: one line, no list',
+      render: () => card(REFUSED),
+    },
+    {
+      id: 'long',
+      kind: 'long',
+      label: 'The bank list with long names and an unbroken word',
+      render: () => card(LONG),
+    },
+    {
+      id: 'next',
+      kind: 'other',
+      label: 'The next one due opened: Q4, its own quarter',
+      render: () => card(RETURNS_NEXT),
+    },
+    {
+      id: 'before',
+      kind: 'other',
+      label: 'A quarter before the crossing: no return of its own',
+      render: () => card(RETURNS_BEFORE),
+    },
+    {
+      id: 'under',
+      kind: 'other',
+      label:
+        'At 1 billion or less: the yearly notice, revenue only, agents on [10]',
+      render: () => card(RETURNS_UNDER),
+    },
+    {
+      id: 'under-quarter',
+      kind: 'other',
+      label: 'At 1 billion or less, a quarter asked: none, the notice instead',
+      render: () => card(RETURNS_UNDER_QUARTER),
+    },
+    {
+      id: 'refund',
+      kind: 'other',
+      label:
+        'Back at or under 1 billion at year end: the notice names the 01/CNKD that gave it back',
+      render: () => card(RETURNS_REFUND),
+    },
+    {
+      id: 'bank',
+      kind: 'other',
+      label: '01/BK-STK opened, the owner: whole numbers, who entered them',
+      render: () => card(RETURNS_BANK),
+    },
+    {
+      id: 'bank-viewer',
+      kind: 'other',
+      label: '01/BK-STK, a named approver or a viewer: the last four only',
+      render: () => card(RETURNS_BANK_VIEWER, { canEdit: false }),
+    },
+    {
+      id: 'no-bank',
+      kind: 'other',
+      label: 'No Bank account in the chart: one line, no table',
+      render: () => card(NO_BANK),
+    },
+    {
+      id: 'no-tie',
+      kind: 'other',
+      label:
+        'The figures don’t tie to the books: the attention, figures still shown',
+      render: () => card(NO_TIE),
+    },
+    {
+      id: 'income',
+      kind: 'other',
+      label: 'PIT on taxable income: the PIT columns not worked out',
+      render: () => card(INCOME),
+    },
+    {
+      id: 'after-table',
+      kind: 'other',
+      label: 'February 2027: 2026 stays, the table covers 2026 only',
+      render: () => card(RETURNS_AFTER_TABLE),
+    },
+    {
+      id: 'viewer',
+      kind: 'other',
+      label: 'A named approver or a viewer: the facts, no links',
+      render: () => card(RETURNS_CROSSING, { canEdit: false }),
+    },
+  ],
+  notApplicable: {
+    disabled:
+      'Nothing is disabled: a sign-in that may not fix something gets the fact without the link (the viewer state).',
+  },
+});

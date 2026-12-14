@@ -154,8 +154,22 @@ import {
 } from '../sgInvoiceNow/prepare';
 import { formatUnits } from '../decimal';
 import { recordSale } from '../till/tillWrites';
+import { INVOICENOW_NOT_YET } from '../sgInvoiceNow/readiness';
+import { INVOICENOW_ROUTE_REASONS } from '../sgInvoiceNow/route';
+import { getInvoiceNowFileTool } from '../tools/sgInvoiceNowFile';
 import { prepareInvoiceNowFilesTool } from '../tools/sgInvoiceNowPrepare';
+import {
+  checkInvoiceNowReadinessTool,
+  INVOICENOW_CUSTOMER_EXCEPTION_WHY,
+} from '../tools/sgInvoiceNowReadiness';
 import { asBeforeGstn } from './sgBeforeGstn';
+
+/**
+ * #120: words the agent may pass to the owner name no internal slice
+ * ("slice 3c") or accountant's question code ("A6", "Q-IN-S4-2").
+ */
+const INTERNAL_NAME =
+  /\bslice \d|question [A-Z]\d|\bQ-IN-|\blead[’']s [A-Z]{1,2}\d|accountant answers [A-Z]\d/;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -1043,6 +1057,14 @@ test('2. the F5 tie: 2026-04 prepared whole; each row recorded from the binding 
     fileOf(april, n.unreasoned).notes.some((x) => x.code === 'REASON_DERIVED'),
     'and noted in the manifest'
   );
+  t.deepEqual(
+    april.files
+      .flatMap((f) => f.notes)
+      .filter((x) => INTERNAL_NAME.test(x.text))
+      .map((x) => x.code),
+    [],
+    'no note names an internal slice, decision or question code (S3-1)'
+  );
   t.ok(
     fileOf(april, n.rounding).notes.some(
       (x) => x.code === 'LINE_ROUNDING_RESIDUE' && x.amount === '-0.01'
@@ -1184,21 +1206,37 @@ test('3. the lead’s test (d): the period again is byte-identical, one row each
 test('4. each refusal class, with its code and words; the run goes on past each', async (t) => {
   const may = await prepare({ from: '2026-05-01', to: '2026-05-31' });
   const expect: [string, string, RegExp][] = [
-    [n.usd, 'INVOICENOW_FOREIGN_CURRENCY', /is in USD.*slice 3c/],
-    [n.loyalty, 'INVOICENOW_LOYALTY', /redeems loyalty points.*A6/],
+    [
+      n.usd,
+      'INVOICENOW_FOREIGN_CURRENCY',
+      /is in USD\. Pacioli prepares InvoiceNow files only for SGD documents: it doesn’t make a file in another currency, the one with the SGD totals IRAS asks of it\.$/,
+    ],
+    [
+      n.loyalty,
+      'INVOICENOW_LOYALTY',
+      /redeems loyalty points\. Whether IRAS wants GST on the price after the points is a question for an accountant that is still open, so Pacioli doesn’t make a file for it\.$/,
+    ],
     [n.oldWay, 'INVOICENOW_OLD_DISCOUNT', /before Pacioli took discounts/],
     [n.osOnly, 'INVOICENOW_OUT_OF_SCOPE', /no line in InvoiceNow’s scope/],
     [n.uncoded, 'INVOICENOW_UNCODED', /no line with an IRAS code/],
     [n.noUen, 'INVOICENOW_LACKS', /lacks data IRAS needs.*PARTY_NO_LEGAL_ID/],
     [n.cancelled, 'INVOICENOW_CANCELLED', /is cancelled/],
     [n.draft, 'INVOICENOW_NOT_POSTED', /is a draft/],
-    [n.till, 'INVOICENOW_TILL_SALE', /is a till sale.*slice 4/],
+    [
+      n.till,
+      'INVOICENOW_TILL_SALE',
+      /is a till sale\. IRAS lets point-of-sale sales go as daily totals, so Pacioli doesn’t make a file for it on its own: it could later be counted twice beside a daily total\. Pacioli doesn’t make daily-total files either\.$/,
+    ],
     [n.rateOff, 'INVOICENOW_RATE_MISMATCH', /ESN33, which is 0% GST/],
   ];
   for (const [name, code, words] of expect) {
     const r = refusalOf(may, name);
     t.equal(r?.code, code, `${name}: ${code}`);
     t.match(r?.text ?? '', words, `${name}: in its words`);
+    t.notOk(
+      INTERNAL_NAME.test(r?.text ?? ''),
+      `${name}: no internal slice or question code`
+    );
     await nothingLeft(t, name, name);
   }
   t.deepEqual(
@@ -1228,7 +1266,7 @@ test('4. each refusal class, with its code and words; the run goes on past each'
   );
   t.match(
     refusalOf(listed, n.purchase).text,
-    /is a purchase.*slice 3d/,
+    /is a purchase\. Pacioli prepares InvoiceNow files for sales invoices and credit notes only\.$/,
     'in its words'
   );
   t.equal(
@@ -3271,5 +3309,22 @@ test('16. outside Singapore, both tools refuse', async (t) => {
   await us.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+test('#120: the InvoiceNow tools’ descriptions and fixed words name no internal slice or question code', (t) => {
+  const words: [string, string][] = [
+    ['prepare_invoicenow_files', prepareInvoiceNowFilesTool.description],
+    ['get_invoicenow_file', getInvoiceNowFileTool.description],
+    ['check_invoicenow_readiness', checkInvoiceNowReadinessTool.description],
+    ['the till sale’s why', INVOICENOW_CUSTOMER_EXCEPTION_WHY],
+    ...INVOICENOW_NOT_YET.map((x): [string, string] => [x.code, x.text]),
+    ...Object.entries(INVOICENOW_ROUTE_REASONS),
+  ];
+  t.deepEqual(
+    words.filter(([, text]) => INTERNAL_NAME.test(text)).map(([at]) => at),
+    [],
+    'none names one'
+  );
   t.end();
 });

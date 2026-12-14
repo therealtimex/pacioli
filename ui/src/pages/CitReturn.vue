@@ -52,6 +52,8 @@ import {
   type SavedCitReturnChoices,
 } from '../lib/citReturn';
 import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
+import MissingVndRates from '../components/MissingVndRates.vue';
+import { amt } from '../lib/format';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -62,6 +64,17 @@ import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
 import CitReturnSheet from '../components/CitReturnSheet.vue';
 
+const foreignBooks = computed(() => !!session.company?.currency && session.company.currency !== 'VND');
+const q1Limit = ref<string | null>(null);
+const missingRates = ref<{ referenceType?: string; referenceName: string }[]>([]);
+async function showMissing(err: unknown) {
+  const details = (err as { details?: { reason?: string; documents?: typeof missingRates.value } }).details;
+  if (details?.reason !== 'VND_RATE_MISSING') return false;
+  missingRates.value = details.documents ?? [];
+  await nextTick();
+  setTimeout(() => document.getElementById('cit-missing-rates')?.focus(), 0);
+  return true;
+}
 const route = useRoute();
 const router = useRouter();
 
@@ -274,6 +287,7 @@ let lastRet: CitReturn | null = null;
 const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
   const sent = asked.value;
   if (!sent) return { refused: '' };
+  missingRates.value = [];
   try {
     const out = await api.view<{ citReturn: CitReturn }>(
       token(),
@@ -284,6 +298,8 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
     typeRefused.value = null;
     return { ret: out.citReturn };
   } catch (err) {
+    if (await showMissing(err)) { lastRet = null; return { refused: '' }; }
+    q1Limit.value = (err as { details?: { q1SetAsideVnd?: string } }).details?.q1SetAsideVnd ?? null;
     const type = formTypeRefusal(err);
     if (type) {
       lastRet = null;
@@ -825,7 +841,7 @@ onBeforeUnmount(donePrinting);
       </template>
       <div class="space-y-1" data-field="priorYearInQ1">
         <Label for="cit-return-priorYearInQ1">{{
-          t('citQuarters.priorYearField')
+          t('citQuarters.priorYearField') + (foreignBooks ? ' (VND)' : '')
         }}</Label>
         <p
           v-if="tagOf('priorYearInQ1')"
@@ -833,7 +849,7 @@ onBeforeUnmount(donePrinting);
           class="text-xs text-text-muted"
           data-test="cit-return-tag-priorYearInQ1"
         >
-          {{ tagOf('priorYearInQ1') }}
+          {{ tagOf('priorYearInQ1') }}{{ foreignBooks ? ' · VND' : '' }}
         </p>
         <Input
           id="cit-return-priorYearInQ1"
@@ -848,10 +864,18 @@ onBeforeUnmount(donePrinting);
           @input="problems = { ...problems, priorYearInQ1: undefined }"
         />
         <HelpText id="cit-return-priorYearInQ1-help">{{
-          t('citReturn.priorYearHelp')
+          foreignBooks
+            ? t('citVnd.q1Help', {
+                currency: session.company?.currency ?? '',
+                amount:
+                  q1Limit ?? ret?.q1SetAside
+                    ? amt(q1Limit ?? ret?.q1SetAside ?? '0', 'VND')
+                    : '—',
+              })
+            : t('citReturn.priorYearHelp')
         }}</HelpText>
         <FieldError v-if="problems.priorYearInQ1" field="priorYearInQ1">{{
-          t(problems.priorYearInQ1)
+          t(problems.priorYearInQ1) + (foreignBooks ? ' (VND)' : '')
         }}</FieldError>
       </div>
       <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
@@ -900,6 +924,18 @@ onBeforeUnmount(donePrinting);
       >
     </form>
 
+    <div
+      v-if="missingRates.length"
+      id="cit-missing-rates"
+      tabindex="-1"
+      data-test="cit-missing-rates"
+    >
+      <MissingVndRates
+        :documents="missingRates"
+        :count="missingRates.length"
+        :owner="isOwnerSignIn()"
+      />
+    </div>
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
     <Alert
       v-if="refused && !hidden"

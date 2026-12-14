@@ -827,14 +827,26 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
         tax: tax.name ?? 'Sample Sales Tax 10 (synthetic)',
         ...line,
       });
-      // A percentage after tax settles on a second pass: on the first,
-      // the stored total and tax leave its discount out (the core's
-      // formula order; not the receipt's).
-      await inv.runFormulas();
-      await inv.sync();
       await inv.runFormulas();
       await inv.sync();
       return inv;
+    };
+    /** #145: a sale's stored grand total and tax rows, as saved. */
+    const storedTotals = async (name: string) => {
+      const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['grandTotal'],
+        filters: { name },
+      })) as Any[];
+      const taxes = (await fyo.db.getAllRaw('TaxSummary', {
+        fields: ['amount'],
+        filters: { parent: name },
+        orderBy: 'idx',
+        order: 'asc',
+      })) as Any[];
+      return [
+        Number(row.grandTotal).toFixed(2),
+        taxes.map((x) => Number(x.amount).toFixed(2)),
+      ];
     };
     const amount = {
       setItemDiscountAmount: true,
@@ -847,8 +859,10 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       ['10.00 off each unit, after tax', amount, true, '20.00'],
       ['10% off, after tax: of 220.00 with tax', percent, true, '22.00'],
     ];
+    const firstSave: Any[] = [];
     for (const [what, line, afterTax, expected] of cases) {
       const inv = await sold(line, afterTax);
+      firstSave.push([what, ...(await storedTotals(inv.name!))]);
       const r = (await read('print_till_receipt', { invoice: inv.name }))
         .receipt;
       t.deepEqual(
@@ -884,6 +898,18 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
         `${what}: net − the discount row + tax is the total, as before`
       );
     }
+    // #145: one save stores the totals the sale posts with; 10% after tax
+    // is 22.00 off 220.00, 2.00 of it tax (#122), so 198.00 and 18.00.
+    t.deepEqual(
+      firstSave,
+      [
+        ['10.00 off each unit, before tax', '198.00', ['18.00']],
+        ['10% off, before tax', '198.00', ['18.00']],
+        ['10.00 off each unit, after tax', '200.00', ['18.18']],
+        ['10% off, after tax: of 220.00 with tax', '198.00', ['18.00']],
+      ],
+      'the first save stores the grand total and the tax row the sale posts with, 10% after tax too'
+    );
   });
 
   closeTestFyo(fyo, `${__filename}-US`);
@@ -944,6 +970,24 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       openingCount: [{ denomination: 50, count: 2 }],
     });
     const session = opened.session;
+    /** #145: a sale's stored grand total and tax rows, as saved. */
+    const storedTotals = async (name: string) => {
+      const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['grandTotal'],
+        filters: { name },
+      })) as Any[];
+      const taxes = (await fyo.db.getAllRaw('TaxSummary', {
+        fields: ['amount'],
+        filters: { parent: name },
+        orderBy: 'idx',
+        order: 'asc',
+      })) as Any[];
+      return [
+        Number(row.grandTotal).toFixed(2),
+        taxes.map((x) => Number(x.amount).toFixed(2)),
+      ];
+    };
+    const stored: Any[] = [];
 
     /**
      * A till sale in the session, paid in cash: 2 × 100.00 of each item at
@@ -972,13 +1016,10 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
         tax: tax.name,
         itemDiscountPercent: 10,
       });
-      // A percentage after tax settles on a second pass (the core's
-      // formula order; see the US test above).
-      await inv.runFormulas();
-      await inv.sync();
       await inv.runFormulas();
       await inv.sync();
       const grand = (inv.grandTotal as Any).float as number;
+      stored.push(await storedTotals(inv.name!));
       await payment(fyo, inv, {
         method: 'Cash',
         account: 'Cash',
@@ -995,6 +1036,16 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       [after.grand, before.grand],
       [398, 396],
       'the sales: 398.00 after tax, 396.00 before'
+    );
+    // #145: as stored by the one save, before the close posts them: after
+    // tax the bagel's tax is 18.18 and the scone's 18.00 (#122).
+    t.deepEqual(
+      stored,
+      [
+        ['398.00', ['36.18']],
+        ['396.00', ['36.00']],
+      ],
+      'the first save stores each sale’s grand total and tax row: 398.00 and 36.18 after tax, 396.00 and 36.00 before'
     );
 
     // The close: counted even (100.00 + 398.00 + 396.00 = 894.00); the

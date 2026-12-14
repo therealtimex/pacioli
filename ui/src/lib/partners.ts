@@ -242,7 +242,11 @@ export type AllocationIssueField = 'selectedOn' | 'why';
 export function allocationIssues(
   f: AllocationForm,
   fiscalYearStart: string | null | undefined
-): { field: AllocationIssueField; key: string; params?: Record<string, string> }[] {
+): {
+  field: AllocationIssueField;
+  key: string;
+  params?: Record<string, string>;
+}[] {
   const out: {
     field: AllocationIssueField;
     key: string;
@@ -266,7 +270,8 @@ export function allocationIssues(
         params: { year: f.taxYear, from: span.from },
       });
   }
-  if (!f.why.trim()) out.push({ field: 'why', key: 'partners.alloc.whyMissing' });
+  if (!f.why.trim())
+    out.push({ field: 'why', key: 'partners.alloc.whyMissing' });
   return out;
 }
 
@@ -278,4 +283,47 @@ export function allocationWrite(f: AllocationForm) {
     ...(f.method === 'proration' ? { selectedOn: f.selectedOn } : {}),
     why: f.why.trim(),
   };
+}
+
+/* ---- task set5 (issue 147): shared by Settings' row and the card ---- */
+type Words = (key: string, params?: Record<string, string>) => string;
+/** Each recorded year's method, latest first (any other: interim closing). */
+export const recordedAllocations = (p: PartnersSettings | null | undefined) =>
+  (p?.allocation ?? []).filter((a) => a.recorded);
+/**
+ * Product/UX u126 Q1: how a year is split matters only once the shares
+ * changed (more than the first record), or a year is recorded.
+ */
+export const allocationMatters = (p: PartnersSettings | null | undefined) =>
+  !!p && (p.changes.length > 1 || recordedAllocations(p).length > 0);
+/** "2026", or "2026 (1 Jul 2026 – 30 Jun 2027)" off a calendar year. */
+export function allocationYearLabel(
+  y: string,
+  fiscalYearStart: string | null | undefined,
+  t: Words,
+  day: (iso: string) => string
+): string {
+  const span = taxYearSpan(Number(y), fiscalYearStart);
+  return span.from.endsWith('-01-01')
+    ? y
+    : t('partners.alloc.yearSpan', {
+        year: y,
+        from: day(span.from),
+        to: day(span.to),
+      });
+}
+/** One recorded year in words: its method, with the day it was selected. */
+export function allocationLine(
+  a: { taxYear: string; method: string; selectedOn: string | null },
+  fiscalYearStart: string | null | undefined,
+  t: Words,
+  day: (iso: string) => string
+): string {
+  const year = allocationYearLabel(a.taxYear, fiscalYearStart, t, day);
+  return a.method === 'proration'
+    ? t('partners.alloc.year.proration', {
+        year,
+        date: day(a.selectedOn ?? ''),
+      })
+    : t('partners.alloc.year.interim', { year });
 }

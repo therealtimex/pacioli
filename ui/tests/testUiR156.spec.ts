@@ -396,7 +396,20 @@ function server(
     },
   };
 }
+/**
+ * task set5 (issue 147): the register (the shareholders, the changes, record
+ * and withdraw, the payroll codes) is on the Shareholders page under Lists
+ * now: the same reads and writes. The opening AAA stays in Settings.
+ */
 async function settingsPage(mocks: Any) {
+  const page = await mountPage(path.join(pages, 'Shareholders.vue'), {
+    route: '/shareholders',
+    mocks,
+  });
+  await settle(6);
+  return page;
+}
+async function aaaInSettings(mocks: Any) {
   const page = await mountPage(path.join(pages, 'Settings.vue'), {
     route: '/settings',
     mocks,
@@ -470,7 +483,7 @@ test('ui r156 2: the card: the list on a chosen day, the changes latest first in
     const { mocks } = server([]);
     const page = await settingsPage(mocks);
     try {
-      t.ok(page.one('s-corp-card'), `${lang}: the card`);
+      t.ok(page.one('s-corp'), `${lang}: the card`);
       fill(page.one('s-corp-asof'), '2026-06-30');
       await settle(2);
       t.deepEqual(
@@ -517,7 +530,7 @@ test('ui r156 2: the card: the list on a chosen day, the changes latest first in
         `${lang}: Withdraw on the latest only`
       );
       t.notOk(
-        CODES.test(flat(page.one('s-corp-card'))),
+        CODES.test(flat(page.one('s-corp'))),
         `${lang}: no API names on the card`
       );
       t.deepEqual(
@@ -529,8 +542,8 @@ test('ui r156 2: the card: the list on a chosen day, the changes latest first in
           !!page.one('s-corp-aaa-form'),
           !!page.one('s-corp-code-form'),
         ],
-        [true, true, true, false, false, false],
-        `${lang}: the owner: each form behind its button, none open (r156b)`
+        [true, false, true, false, false, false],
+        `${lang}: the owner: each form behind its button, none open (r156b); the opening AAA is Settings’ (set5)`
       );
     } finally {
       page.unmount();
@@ -541,7 +554,7 @@ test('ui r156 2: the card: the list on a chosen day, the changes latest first in
   try {
     t.deepEqual(
       [
-        !!reader.one('s-corp-card'),
+        !!reader.one('s-corp'),
         !!reader.one('s-corp-record'),
         !!reader.one('s-corp-aaa-form'),
         !!reader.one('s-corp-code-form'),
@@ -884,7 +897,10 @@ test('ui r156 5: every refusal in the session’s words by details.reason, no co
       const { mocks } = server([], {
         refuse: { status: r.status, code: r.code, details: r.details },
       });
-      const page = await settingsPage(mocks);
+      // task set5: the opening AAA is Settings'; the rest, the page's.
+      const page = await (r.form === 'aaa' ? aaaInSettings : settingsPage)(
+        mocks
+      );
       try {
         let errTest = '';
         if (r.form === 'record') {
@@ -945,7 +961,8 @@ test('ui r156 6: the opening AAA (the first-year line, cleared with empty) and t
     signIn(lang);
     const sent: Any[] = [];
     const { mocks } = server(sent);
-    const page = await settingsPage(mocks);
+    // task set5: the opening AAA in Settings, the payroll codes on the page.
+    let page = await aaaInSettings(mocks);
     try {
       await opened(page, 'aaa');
       t.equal(
@@ -1002,6 +1019,8 @@ test('ui r156 6: the opening AAA (the first-year line, cleared with empty) and t
         }),
         `${lang}: cleared, in words`
       );
+      page.unmount();
+      page = await settingsPage(mocks);
       await opened(page, 'code');
       fill(page.one('s-corp-code-party'), 'Jordan Sample');
       fill(page.one('s-corp-code-code'), 'Jordan Sample');
@@ -1041,7 +1060,7 @@ test('ui r156 7: a held S election shows the card from its day', async (t) => {
     server([], { rows: [], type: 'c-corp', held: '2027-01-01' }).mocks
   );
   try {
-    t.ok(page.one('s-corp-card'), 'the card, before the election’s day');
+    t.ok(page.one('s-corp'), 'the register, before the election’s day');
     t.equal(
       flat(page.one('s-corp-none')),
       fillIn(m, 'sCorp.shareholders.none', { date: '2027-01-01' }),
@@ -1054,23 +1073,32 @@ test('ui r156 7: a held S election shows the card from its day', async (t) => {
       '2027-01-01',
       'a change is dated from it by default'
     );
-    await opened(page, 'aaa');
+  } finally {
+    page.unmount();
+  }
+  // task set5: the opening AAA, in Settings.
+  signIn('en', { type: 'c-corp' });
+  const aaa = await aaaInSettings(
+    server([], { rows: [], type: 'c-corp', held: '2027-01-01' }).mocks
+  );
+  try {
+    await opened(aaa, 'aaa');
     t.equal(
-      flat(page.one('s-corp-aaa-first')),
+      flat(aaa.one('s-corp-aaa-first')),
       fillIn(m, 'sCorp.aaa.first', { year: '2027' }),
       'the opening AAA starts on that year'
     );
   } finally {
-    page.unmount();
+    aaa.unmount();
   }
   signIn('en', { type: 'c-corp' });
   const none = await settingsPage(
     server([], { rows: [], type: 'c-corp' }).mocks
   );
   try {
-    t.notOk(
-      none.one('s-corp-card'),
-      'a C corporation with nothing held: no card'
+    t.ok(
+      !none.one('s-corp') && none.one('shareholders-not-s-corp'),
+      'a C corporation with nothing held: no register, the page says why (set5)'
     );
   } finally {
     none.unmount();
@@ -1150,7 +1178,13 @@ test('ui r156 10: a new shareholder: the help line and the “isn’t a party”
 
 test('ui r156 9: every new word in en, vi and pl, with the same placeholders', (t) => {
   const keys = Object.keys(words('en')).filter((k) => k.startsWith('sCorp.'));
-  t.equal(keys.length, 75, 'seventy-five words (r156b: three buttons, Cancel)');
+  // task set5: sCorp.title and sCorp.what retired (the card's Settings
+  // title and intro; the page's own words are shareholders.*).
+  t.equal(
+    keys.length,
+    73,
+    'seventy-three words (r156b: three buttons, Cancel; set5: two retired)'
+  );
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1190,7 +1224,8 @@ test('ui r156 11 (r156b, Product/UX r156 S3-1, S3-2): each form behind its butto
   const sent: Any[] = [];
   const { mocks } = server(sent);
   const focus = recordFocus();
-  const page = await settingsPage(mocks);
+  // task set5: the opening AAA in Settings, then the register's page.
+  let page = await aaaInSettings(mocks);
   focus.at.page = page;
   try {
     await opened(page, 'aaa');
@@ -1232,12 +1267,10 @@ test('ui r156 11 (r156b, Product/UX r156 S3-1, S3-2): each form behind its butto
       [1, false, true, 1, '-1', 'status', 's-corp-notice'],
       'the opening AAA saved: the form closes; the notice under its button, focused'
     );
+    page.unmount();
+    page = await settingsPage(mocks);
+    focus.at.page = page;
     await opened(page, 'code');
-    t.equal(
-      page.byTest('s-corp-notice').length,
-      0,
-      'opening another form clears it'
-    );
     fill(page.one('s-corp-code-party'), 'Jordan Sample');
     fill(page.one('s-corp-code-code'), 'EMP-0007');
     fill(page.one('s-corp-code-reason'), 'Synthetic');
@@ -1252,6 +1285,11 @@ test('ui r156 11 (r156b, Product/UX r156 S3-1, S3-2): each form behind its butto
       'a payroll code saved: its notice under the payroll codes'
     );
     await opened(page, 'record');
+    t.equal(
+      page.byTest('s-corp-notice').length,
+      0,
+      'opening another form clears it'
+    );
     t.equal(
       focus.calls.at(-1),
       's-corp-kind-issued',
@@ -1333,7 +1371,10 @@ test('ui r156 11b (r156b, verifier-2 r120 S4-1): Cancel on the opening AAA and p
   ];
   for (const c of cases) {
     signIn('en');
-    const page = await settingsPage(server([], { refuse: c.refuse }).mocks);
+    // task set5: the opening AAA is Settings'; the payroll codes, the page's.
+    const page = await (c.form === 'aaa' ? aaaInSettings : settingsPage)(
+      server([], { refuse: c.refuse }).mocks
+    );
     try {
       await opened(page, c.form);
       c.fillIt(page);
@@ -1364,7 +1405,7 @@ test('ui r156 11b (r156b, verifier-2 r120 S4-1): Cancel on the opening AAA and p
 test('ui r156 12 (r156b, Product/UX r156 S4-3): the first-year line only for a year in the books (they begin with the fiscal year the company was set up in)', async (t) => {
   const m = words('en');
   const session = signIn('en');
-  const page = await settingsPage(server([]).mocks);
+  const page = await aaaInSettings(server([]).mocks);
   try {
     await opened(page, 'aaa');
     const line = () => [

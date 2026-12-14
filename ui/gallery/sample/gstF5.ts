@@ -885,6 +885,26 @@ export const IN_OLDER_CONFIRM: GstF5InvoiceNow = {
   ...listed(IN_OLDER_DOCS),
 };
 /**
+ * Sweep 5 (Product/UX's gallery S4 on L25): the same, and a debit note
+ * from one of the suppliers, posted before Pacioli kept the UEN too: its
+ * party row in "Confirm older UENs" lists it with the "(debit note)" mark.
+ */
+export const IN_OLDER_DEBIT_NOTE: GstF5InvoiceNow = {
+  ...IN_OLDER_CONFIRM,
+  counts: { ...IN_OLDER_CONFIRM.counts, inScope: 27, withLacks: 21 },
+  ...listed([
+    ...IN_OLDER_DOCS,
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0599',
+      '2026-01-28',
+      'Sample Tampines Printers',
+      [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')],
+      { isReturn: true }
+    ),
+  ]),
+};
+/**
  * The same, and one purchase from a supplier with no GST registration
  * number: "Need details added" (the agent's line, one row) above "Confirm
  * older UENs" (the owner's), each document in one group.

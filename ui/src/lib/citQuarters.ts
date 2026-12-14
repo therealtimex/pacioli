@@ -1,3 +1,4 @@
+import type { CitLedger, CitVndSource } from './citVnd';
 /**
  * issue 109 part 2 (ui r143): Vietnam's provisional corporate income tax
  * by quarter for a year, as `GET /api/view/cit-quarters` gives it
@@ -10,7 +11,6 @@
  */
 import { csvCell } from './vatReturn';
 import { wholeDong } from './pitReturn';
-import type { TaxLedgerRow } from './pitReturn';
 
 export interface CitQuarter {
   quarter: string;
@@ -63,17 +63,9 @@ export interface CitQuarters {
     shareNotMeasured?: string;
     perQuarter: string;
   };
-  ledger: {
-    account: string;
-    ties: boolean;
-    opening: string;
-    setAside: string;
-    paidInYear: string;
-    closing: string;
-    entries: TaxLedgerRow[];
-    payments: TaxLedgerRow[];
-    differences: TaxLedgerRow[];
-  };
+  ledger: CitLedger;
+  vndLedger?: CitLedger;
+  vndFrom?: CitVndSource;
   annualFinalisation: { produced: boolean; form: string };
   /** Decree 141/2026's check on the prior year (null before 2026). */
   exemption?: CitExemption | null;

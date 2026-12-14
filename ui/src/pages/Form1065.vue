@@ -210,10 +210,10 @@ watch(
       }}</span>
       <RouterLink
         v-if="isOwnerSignIn()"
-        :to="{ name: 'settings', query: { focus: 'partners' } }"
+        :to="{ name: 'partners', query: { focus: 'record' } }"
         class="link block"
         data-test="form-1065-record-partners"
-        >{{ t('f1065.refused.recordPartners') }}</RouterLink
+        >{{ t('f1065.refused.recordPartnersPage') }}</RouterLink
       >
     </Alert>
 

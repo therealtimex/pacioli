@@ -209,7 +209,7 @@ test('ui r156b 1: each check in the session’s words from its figures; the tool
         T('distChecks.wages.noCodeLinked', {
           year: 2026,
           party: 'Blake Sample',
-          card: T('distChecks.wages.cardLink'),
+          card: T('distChecks.wages.pageLink'),
         }),
         T('distChecks.wages.unread', {
           year: 2026,
@@ -677,7 +677,7 @@ test('ui r156b 3: the approval page: "For your tax preparer" under the ledger ro
   t.end();
 });
 
-test('ui r185 (Product/UX r156b S4 1 and 2): “this one included” only on the receiver’s row; no payroll code: Settings’ S corporation card, linked', async (t) => {
+test('ui r185 (Product/UX r156b S4 1 and 2): “this one included” only on the receiver’s row; no payroll code: the Shareholders page (set5), linked', async (t) => {
   const noCode: DistributionCheck = {
     ...WAGES_NO_PAYROLL,
     status: 'unknown',
@@ -723,12 +723,12 @@ test('ui r185 (Product/UX r156b S4 1 and 2): “this one included” only on the
           T('distChecks.wages.noCodeLinked', {
             year: 2026,
             party: 'Blake Sample',
-            card: m['distChecks.wages.cardLink'],
+            card: m['distChecks.wages.pageLink'],
           }),
-          m['distChecks.wages.cardLink'],
-          '/settings?focus=s-corp-codes',
+          m['distChecks.wages.pageLink'],
+          '/shareholders?focus=codes',
         ],
-        `${lang}: the words whole; the card a link to it`
+        `${lang}: the words whole; the Shareholders page a link to it`
       );
     } finally {
       page.unmount();

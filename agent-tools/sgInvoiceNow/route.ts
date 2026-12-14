@@ -108,7 +108,7 @@ export const INVOICENOW_ROUTE_REASONS = {
   UNCODED:
     'A line has no GST code, or a template that isn’t an IRAS sales code: per document, and it holds back the total it would have joined.',
   NAMED_CUSTOMER:
-    'A till sale to a customer other than the till’s default: not in the POS total until the accountant says otherwise (Q-IN-S4-2).',
+    'A till sale to a customer other than the till’s default: not in the POS total until the accountant says otherwise.',
   FOREIGN_CURRENCY:
     'Not in SGD: a total is in SGD only, so it goes per document with its SGD totals.',
   SRCA_S: 'A customer-accounting (SRCA-S) line: it never goes in a total.',

@@ -1,0 +1,57 @@
+{
+ "success": true,
+ "profitAndLoss": {
+  "fromDate": "2026-01-01",
+  "toDate": "2026-06-30",
+  "periodicity": "none",
+  "closingEntries": "excluded",
+  "currency": "VND",
+  "source": "reports/ProfitAndLoss (entry selection, periods, account tree); exact pesa sums",
+  "periods": [
+   {
+    "label": "2026-01..2026-06",
+    "fromDate": "2026-01-01",
+    "toDate": "2026-06-30",
+    "ledger": {
+     "from": "2026-01-01",
+     "to": "2026-06-30",
+     "closingEntries": "excluded",
+     "since": "fiscalYear"
+    }
+   }
+  ],
+  "comparative": null,
+  "income": {
+   "accounts": [],
+   "total": {
+    "amounts": [
+     "0.00"
+    ],
+    "total": "0.00"
+   },
+   "totalAccount": null
+  },
+  "expense": {
+   "accounts": [],
+   "total": {
+    "amounts": [
+     "0.00"
+    ],
+    "total": "0.00"
+   },
+   "totalAccount": null
+  },
+  "netProfit": {
+   "amounts": [
+    "0.00"
+   ],
+   "total": "0.00"
+  },
+  "ledger": {
+   "from": "2026-01-01",
+   "to": "2026-06-30",
+   "closingEntries": "excluded",
+   "since": "fiscalYear"
+  }
+ }
+}

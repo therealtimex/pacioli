@@ -24,6 +24,12 @@ import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { ToolContext } from '../types';
 import { storedOrganizationType } from 'models/organizationType';
 import { readStatutoryForm } from './forms';
+import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
+import {
+  CitVndFigures,
+  prepareCitVnd,
+  citVndIncomeStatement,
+} from '../cit/vndFigures';
 
 export const CIT_EXEMPTION_THRESHOLD = '1000000000';
 export const CIT_EXEMPTION_SOURCE = {
@@ -39,18 +45,35 @@ const money = (u: Units) => formatUnits(u, 0);
  * B02-DNN: lines 10 (net revenue), 21 (financial revenue) and 31 (other
  * income). Null before 2026.
  */
-export async function citExemptionCheck(ctx: ToolContext, year: number) {
+export async function citExemptionCheck(
+  ctx: ToolContext,
+  year: number,
+  supplied?: CitVndFigures
+) {
   if (year < 2026) return null;
   const prior = year - 1;
   // agent r187: a Circular 99 company (tt99) reads its own B02-DN, where
   // financial income is line 22 (21 is investment property).
   const tt99 = (await storedOrganizationType(ctx.fyo)) === 'tt99';
   const financialLine = tt99 ? '22' : '21';
-  const b02 = (await readStatutoryForm(ctx, {
-    form: tt99 ? 'VN-B02-DN' : 'VN-B02-DNN',
-    fromDate: `${prior}-01-01`,
-    toDate: `${prior}-12-31`,
-  })) as {
+  const source =
+    booksCurrency(ctx.fyo) !== 'VND'
+      ? supplied ?? (await prepareCitVnd(ctx, year))
+      : null;
+  const b02 = (
+    source
+      ? await citVndIncomeStatement(
+          ctx,
+          `${prior}-01-01`,
+          `${prior}-12-31`,
+          source
+        )
+      : await readStatutoryForm(ctx, {
+          form: tt99 ? 'VN-B02-DN' : 'VN-B02-DNN',
+          fromDate: `${prior}-01-01`,
+          toDate: `${prior}-12-31`,
+        })
+  ) as {
     out: { lines: { code: string; amounts?: { current?: unknown } }[] };
   };
   const line = (code: string): Units =>
@@ -61,6 +84,7 @@ export async function citExemptionCheck(ctx: ToolContext, year: number) {
   const other = line('31');
   const total = net + financial + other;
   const threshold = parseUnits(CIT_EXEMPTION_THRESHOLD) as Units;
+  const incomplete = !!source?.priorExcluded.length;
   const nothingBooked = total === ZERO && line('50') === ZERO;
   const within = total <= threshold;
   const caveat =
@@ -78,9 +102,17 @@ export async function citExemptionCheck(ctx: ToolContext, year: number) {
         : `B02-DNN ${prior}, lines 10 + 21 + 31 (point a: goods and services net of deductions, financial revenue, other income)`,
     },
     threshold: CIT_EXEMPTION_THRESHOLD,
-    withinThreshold: nothingBooked ? null : within,
+    withinThreshold: nothingBooked || incomplete ? null : within,
+    sourceIncomplete: incomplete,
     caveat,
-    issue: nothingBooked
+    issue: incomplete
+      ? {
+          code: 'CIT_EXEMPTION_SOURCE_INCOMPLETE',
+          basis: 'perDocument',
+          message:
+            'Prior-year revenue leaves out generated exchange differences. An accountant must confirm the exemption; no exemption is applied here.',
+        }
+      : nothingBooked
       ? {
           code: 'CIT_EXEMPTION_CHECK',
           basis: 'reproduction',

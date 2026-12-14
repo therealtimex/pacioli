@@ -131,6 +131,8 @@ const card =
       owner?: boolean;
       act?: (string | [string, string])[];
       lang?: 'vi';
+      /** task set5: the register (its page, h2) or the AAA (Settings, h4). */
+      part?: 'register' | 'aaa';
     } = {}
   ) =>
   () =>
@@ -139,6 +141,8 @@ const card =
         steps(o.act ?? [], () =>
           savedLine((onSaved) =>
             h(SCorpCard, {
+              part: o.part ?? 'register',
+              level: (o.part ?? 'register') === 'register' ? 2 : 4,
               shareholding:
                 o.shareholding === undefined ? holding() : o.shareholding,
               figures: o.figures === undefined ? FIGURES : o.figures,
@@ -158,7 +162,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'SCorpCard.vue',
   about:
-    'An S corporation’s card in Settings, as the Form 1120-S notes send the owner here: the shareholders on a chosen day and the changes in force, latest first; the owner records an issue or a transfer and withdraws the latest change; the opening AAA for a fiscal year; and which payroll code is which shareholder, for the no-wages check. Every write is the owner’s, with a reason. Here the party names and the saves are answered from sample data.',
+    'An S corporation’s card in two parts (task set5). The register, on the Shareholders page under Lists (its headings h2): the shareholders on a chosen day and the changes in force, latest first; the owner records an issue or a transfer and withdraws the latest change; and which payroll code is which shareholder, for the no-wages check. The opening AAA for a fiscal year, in its Settings row (h4, under the row’s h3). Every write is the owner’s, with a reason. Here the party names and the saves are answered from sample data.',
   states: [
     {
       id: 'default',
@@ -176,9 +180,15 @@ export default defineEntry({
       ),
     },
     {
+      id: 'aaa-stated',
+      kind: 'other',
+      label: 'The opening AAA (its Settings row): what is stated',
+      render: card({ setApprovalSettings: SAVED }, { part: 'aaa' }),
+    },
+    {
       id: 'read',
       kind: 'other',
-      label: 'Anyone but the owner: read only, no forms',
+      label: 'A named approver on the page: read only, no forms',
       render: card({ setApprovalSettings: SAVED }, { owner: false }),
     },
     {
@@ -230,10 +240,10 @@ export default defineEntry({
     {
       id: 'aaa',
       kind: 'other',
-      label: 'The opening AAA form open',
+      label: 'The opening AAA (its Settings row): the form open',
       render: card(
         { setApprovalSettings: SAVED },
-        { act: ['[data-test=s-corp-open-aaa]'] }
+        { part: 'aaa', act: ['[data-test=s-corp-open-aaa]'] }
       ),
     },
     {
