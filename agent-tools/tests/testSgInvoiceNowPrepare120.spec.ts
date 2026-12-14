@@ -40,7 +40,8 @@
  *     or less has print's warning as a manifest note
  *     (CUSTOMER_ACCOUNTING_BELOW_THRESHOLD), never in the bytes, kept when
  *     unchanged; none for the whole sale credited, 11,000.00 left, or an
- *     original of 10,000.00; only earlier, uncancelled credits count.
+ *     original of 10,000.00; only earlier, uncancelled credits count. The
+ *     shared rule finds nothing before 2019 or for a cancelled note.
  * 4f. The verifier's S4-3: a reason ending in ":" ends with a full stop
  *     before the statement; an sg-sales-2 file with ":." is revised under
  *     sg-sales-3, the reason mapperVersion.
@@ -119,6 +120,7 @@ import { postUiBatch } from '../approverPost';
 import { decideBatch, requestTillSessionBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { sgCustomerAccountingBelowThreshold } from '../print/sgTaxInvoice';
 import { invoiceNowBindingOf, pinnedInputsOf } from '../sgInvoiceNow/binding';
 import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
 import {
@@ -1775,6 +1777,53 @@ test('4e-3. #120 ca-threshold: two credits of 1,500.00: the second gets the note
     belowIn(await prepare(named(after)), after),
     [],
     'a credit of 1,000.00 after the cancelled one: it counts for nothing, 11,000.00 left, no note'
+  );
+  t.end();
+});
+
+test('4e-4. #120 ca-threshold: the one rule, sgCustomerAccountingBelowThreshold, called as prepare calls it: nothing for a credit of a sale before 2019 (whose file is refused anyway) or for a cancelled credit note', async (t) => {
+  // Mutations caught: the warning before 2019 (print's 2018 case credits
+  // too little to reach the threshold, and the mapper refuses the file);
+  // a cancelled note warned (prepare refuses cancelled documents first).
+  const rule = async (name: string) => {
+    const doc = (await fyo.doc.getDoc('SalesInvoice', name)) as Invoice;
+    await doc.load();
+    const found = await sgCustomerAccountingBelowThreshold(fyo, doc);
+    return found && [found.invoice, found.remainingText];
+  };
+  const old = await srcaSale('2018-06-15', 1000, 12);
+  const oldNote = await srcaCredit(old, '2026-08-15', 3);
+  t.equal(
+    await rule(oldNote),
+    null,
+    'a credit leaving 9,000.00 of a sale dated 2018: customer accounting hadn’t begun, nothing'
+  );
+  const m = await prepare(named(oldNote));
+  t.deepEqual(
+    [refusalOf(m, oldNote)?.code, m.files.length],
+    ['INVOICENOW_UNMAPPABLE', 0],
+    'and its file is refused: no rate before 2019'
+  );
+  const from2019 = await srcaSale('2019-01-01', 1000, 12);
+  t.deepEqual(
+    await rule(await srcaCredit(from2019, '2026-08-15', 3)),
+    [from2019, '9,000.00'],
+    'the same credit of a sale dated 1 Jan 2019: 9,000.00 left, found'
+  );
+
+  const sold = await srcaSale('2026-08-15', 1000, 12);
+  const note = await srcaCredit(sold, '2026-08-16', 3);
+  t.deepEqual(
+    await rule(note),
+    [sold, '9,000.00'],
+    'posted, a credit of 3,000.00: found'
+  );
+  await approve('SalesInvoice', note, 'cancel');
+  await run('cancel_document', { schemaName: 'SalesInvoice', name: note });
+  t.equal(
+    await rule(note),
+    null,
+    'the same credit note cancelled: it counts for nothing, nothing found'
   );
   t.end();
 });
