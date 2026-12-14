@@ -1,0 +1,803 @@
+/**
+ * #120, CIT slice 1: get_sg_form_cs_headline, the headline figures of
+ * Singapore's Form C-S (agent-tools/tools/sgFormCsHeadline.ts), on a
+ * synthetic Singapore company whose financial year runs 1 April to 31
+ * March (stated first year 2024-04-01..2025-03-31, so FY2025 is YA 2026 and
+ * FY2026 is YA 2027).
+ *
+ * FY2025 (to 31 March 2025):
+ * - revenue: Sales Income 120,000 (bank), 30,000 (Debtors), 20,000.50 and
+ *   100 on 31 March; Management Income 10,000: 180,100.50 (to enter
+ *   180,101). A sale of 999 on 1 April 2025 is FY2026's; one of 1,000,000
+ *   submitted then cancelled counts nowhere.
+ * - other income left out: interest 1,234.56 and a grant 5,000.
+ * - Cost of Goods Sold 60,000; Directors Fees 24,000; Salary-Executive
+ *   36,000, CPF 6,120, Bonus-Performance 3,000 (SDF 150, FWL 1,200 and
+ *   Staff Welfare 500 left out); Medical 800; Travel 2,000 and Staff
+ *   Transport 300; Entertainment 1,500 (Staff Meals 400 left out); rent
+ *   12,000; Tax Expenses 1 3,000.
+ * - year end: Stock in Hand 7,500, Debtors 30,000, VISA Receivable 250.
+ * Expected: item 1 38,365.06 (profit 35,365.06 + tax 3,000), 24
+ * 180,100.50, 25 120,100.50, 26 24,000, 27 45,120, 28 800, 29 2,300, 30
+ * 1,500, 31 7,500, 32 30,000.
+ *
+ * FY2026 walks revenue over the limits on the exact amount: 200,000.00,
+ * 200,000.01, 200,000.40 (to enter 200,000, still above), 5,000,000.00,
+ * 5,000,000.01, then a loss.
+ *
+ * All names, numbers and figures are made up.
+ */
+import { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Doc } from 'fyo/model/doc';
+import {
+  draftClosingEntries,
+  planYearEndClosing,
+} from 'models/closing/yearEnd';
+import { ModelNameEnum } from 'models/types';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { AGENT_TOOLS } from '../registry';
+import { SG_CIT_DEFAULTS, SG_FORM_CS_LABELS } from '../sgCit';
+import {
+  getSgFormCsHeadlineTool,
+  sgFormCsHeadlineOf,
+} from '../tools/sgFormCsHeadline';
+import { GST_F5_PREVIEW_NOTE } from '../tools/sgGstF5';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const SG_CHART = 'Singapore - Chart of Accounts';
+const fyo: Fyo = getTestFyo();
+const ctx = { fyo, store: undefined } as Any;
+const who = { agentId: 'sg-form-cs-120', reason: 'Form C-S test (synthetic)' };
+let seq = 0;
+const k = (s: string) => `sg-form-cs-120-${s}-${++seq}`;
+
+const CUSTOMER = 'Sample Customer Pte. Ltd.';
+const BANK = 'Sample Bank';
+const FY2025 = '2025-03-31';
+const FY2026 = '2026-03-31';
+
+/**
+ * The repo's internal-name check (testSgInvoiceNowPrepare120's), widened
+ * to the codes this work uses: the plan's owner questions (OQn), decisions
+ * and quotes (D1, L31, Q7), IRAS source codes (C3), issue numbers, sweeps
+ * and slices. The accountant's CIT-n labels don't match it.
+ */
+const INTERNAL_NAME =
+  /\bslice \d|question [A-Z]\d|\bQ-IN-|\blead[’']s [A-Z]{1,2}\d|accountant answers [A-Z]\d|\bOQ\d|\b[DLPQS]\d{1,2}\b|\bC\d{1,2}\b|#\d|\bsweep\b|\bslice\b|\bplan-\d/;
+/** A key that would carry a tax figure. */
+const TAX_KEY = /tax|rate|chargeable|exempt|rebate|payable/i;
+/** A label that would name one (the plan's). */
+const TAX_LABEL = /rate|chargeable|exempt|rebate|payable|tax ?due/i;
+
+const answers: Any[] = [];
+const refusals: AgentToolError[] = [];
+
+async function write(tool: string, input: Record<string, unknown>) {
+  return (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: k(tool),
+      ...who,
+      ...input,
+    })
+  ).result as Any;
+}
+
+async function cs(fiscalYearEnd: string | undefined, today: string) {
+  const r = await sgFormCsHeadlineOf(
+    ctx,
+    fiscalYearEnd ? { fiscalYearEnd } : {},
+    { today }
+  );
+  answers.push(r);
+  return r as Any;
+}
+
+async function refused(
+  fiscalYearEnd: string | undefined,
+  today: string
+): Promise<AgentToolError> {
+  try {
+    await sgFormCsHeadlineOf(ctx, fiscalYearEnd ? { fiscalYearEnd } : {}, {
+      today,
+    });
+  } catch (err) {
+    if (err instanceof AgentToolError) {
+      refusals.push(err);
+      return err;
+    }
+    throw err;
+  }
+  throw new Error('get_sg_form_cs_headline unexpectedly answered');
+}
+
+/** A journal entry: [account, debit, credit, party?]; posted unless draft. */
+async function journal(
+  date: string,
+  rows: [string, number, number, string?][],
+  how: 'post' | 'draft' | 'cancel' = 'post'
+): Promise<Doc> {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(date),
+    accounts: rows.map(([account, debit, credit, party]) => ({
+      account,
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+      ...(party ? { party } : {}),
+    })),
+  } as DocValueMap);
+  await doc.sync();
+  if (how === 'draft') return doc;
+  await doc.submit();
+  if (how === 'cancel') await doc.cancel();
+  return doc;
+}
+
+const item = (r: Any, n: number) => r.items.find((i: Any) => i.item === n);
+const exacts = (r: Any) =>
+  Object.fromEntries(r.items.map((i: Any) => [i.item, i.exact]));
+const toEnters = (r: Any) =>
+  Object.fromEntries(r.items.map((i: Any) => [i.item, i.toEnter]));
+const amounts = (rows: Any[] | undefined) =>
+  Object.fromEntries(
+    (rows ?? [])
+      .filter((a) => a.amount !== '0.00')
+      .map((a: Any) => [a.account, a.amount])
+  );
+const codes = (r: Any) => r.warnings.map((w: Any) => w.code);
+const questionIds = (r: Any) => r.ownerQuestions.map((q: Any) => q.id);
+const FIVE = [
+  'incorporated-in-singapore',
+  'only-normally-taxed-income',
+  'no-excluded-claims',
+  'investment-holding',
+  'dormant',
+];
+
+/** Every [path, key, value] in an answer. */
+function walk(
+  x: unknown,
+  at = '',
+  out: [string, string, unknown][] = []
+): [string, string, unknown][] {
+  if (Array.isArray(x)) x.forEach((v, i) => walk(v, `${at}[${i}]`, out));
+  else if (x && typeof x === 'object') {
+    for (const [key, v] of Object.entries(x)) {
+      out.push([`${at}.${key}`, key, v]);
+      walk(v, `${at}.${key}`, out);
+    }
+  }
+  return out;
+}
+const stringsOf = (x: unknown) =>
+  walk(x).filter(([, , v]) => typeof v === 'string') as [
+    string,
+    string,
+    string
+  ][];
+
+test('setup: a Singapore company on its own chart, financial year 1 April to 31 March', async (t) => {
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'Singapore',
+    companyName: 'Sample Trading Pte. Ltd.',
+    bankName: BANK,
+    fiscalYearStart: '2024-04-01',
+    fiscalYearEnd: FY2025,
+  });
+  t.equal(options.chartOfAccounts, SG_CHART);
+  await setupInstance(':memory:', options, fyo);
+  await write('create_party', { name: CUSTOMER, role: 'Customer' });
+  t.end();
+});
+
+test('refused: a year with no posted entries (drafts and cancelled entries only) never calls the company dormant', async (t) => {
+  const empty = await refused(FY2025, '2025-06-15');
+  await journal(
+    '2024-06-30',
+    [
+      [BANK, 500, 0],
+      ['Sales Income', 0, 500],
+    ],
+    'draft'
+  );
+  await journal(
+    '2024-07-31',
+    [
+      [BANK, 700, 0],
+      ['Sales Income', 0, 700],
+    ],
+    'cancel'
+  );
+  const still = await refused(FY2025, '2025-06-15');
+  for (const err of [empty, still]) {
+    t.deepEqual(
+      [err.code, err.details?.reason, err.details?.preview],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'SG_FORM_CS_NO_POSTED_ENTRIES',
+        GST_F5_PREVIEW_NOTE,
+      ]
+    );
+    t.ok(/dormant/.test(err.message) && /owner/.test(err.message));
+    t.notOk(
+      /\b(is|was|seems|looks|appears)( to be)? dormant\b|\bdormant company\b(?! may)/i.test(
+        err.message.replace('IRAS has a form for dormant companies', '')
+      ),
+      'the words never call the company dormant'
+    );
+    t.equal(
+      (err.details?.ownerQuestion as Any)?.id,
+      'dormant',
+      'they point to the owner question'
+    );
+    t.notOk('items' in (err.details ?? {}), 'nothing read');
+  }
+  t.end();
+});
+
+test('refused: no year ended yet, not a year end, a year of assessment not read, a company outside Singapore', async (t) => {
+  const none = await refused(undefined, '2025-01-15');
+  t.deepEqual(
+    [none.details?.reason, none.details?.currentYearEnd],
+    ['SG_FORM_CS_NO_ENDED_YEAR', FY2025]
+  );
+  for (const [date, nearest] of [
+    ['2024-12-31', FY2025],
+    ['2025-04-30', FY2025],
+    ['2025-12-31', FY2026],
+  ]) {
+    const err = await refused(date, '2026-06-15');
+    t.deepEqual(
+      [err.details?.reason, err.details?.field, err.details?.nearestYearEnd],
+      ['SG_FORM_CS_NOT_A_YEAR_END', 'fiscalYearEnd', nearest],
+      `${date} isn't a year end; ${nearest} is the nearest`
+    );
+  }
+  for (const [date, ya] of [
+    ['2024-03-31', 2025],
+    ['2027-03-31', 2028],
+  ] as const) {
+    const err = await refused(date, '2027-06-15');
+    t.deepEqual(
+      [err.details?.reason, err.details?.ya],
+      ['SG_FORM_CS_YA_NOT_READ', ya]
+    );
+  }
+  const settings = fyo.singles.SystemSettings!;
+  const country = settings.countryCode;
+  settings.countryCode = 'us';
+  try {
+    const err = await refused(FY2025, '2025-06-15');
+    t.deepEqual(
+      [err.code, err.details?.reason, err.details?.preview],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'SG_FORM_CS_NOT_SINGAPORE',
+        GST_F5_PREVIEW_NOTE,
+      ]
+    );
+  } finally {
+    settings.countryCode = country;
+  }
+  t.end();
+});
+
+test('FY2025 posted: sales, other income, costs, staff, tax and balances; a cancelled sale; an April sale', async (t) => {
+  await journal('2024-05-10', [
+    [BANK, 120000, 0],
+    ['Sales Income', 0, 120000],
+  ]);
+  await journal('2024-06-10', [
+    ['Debtors', 30000, 0, CUSTOMER],
+    ['Sales Income', 0, 30000],
+  ]);
+  await journal('2024-07-01', [
+    [BANK, 10000, 0],
+    ['Management Income', 0, 10000],
+  ]);
+  await journal('2025-02-15', [
+    [BANK, 20000.5, 0],
+    ['Sales Income', 0, 20000.5],
+  ]);
+  await journal(FY2025, [
+    [BANK, 100, 0],
+    ['Sales Income', 0, 100],
+  ]);
+  await journal('2025-04-01', [
+    [BANK, 999, 0],
+    ['Sales Income', 0, 999],
+  ]);
+  await journal(
+    '2024-12-01',
+    [
+      [BANK, 1000000, 0],
+      ['Sales Income', 0, 1000000],
+    ],
+    'cancel'
+  );
+  await journal('2024-08-01', [
+    [BANK, 1234.56, 0],
+    ['Fixed Deposit Interest Earned', 0, 1234.56],
+  ]);
+  await journal('2024-09-01', [
+    [BANK, 5000, 0],
+    ['Government Grants', 0, 5000],
+  ]);
+  await journal('2024-10-01', [
+    ['Cost of Goods Sold', 60000, 0],
+    [BANK, 0, 60000],
+  ]);
+  const staff: [string, number][] = [
+    ['Directors Fees', 24000],
+    ['Salary-Executive', 36000],
+    ['CPF', 6120],
+    ['Bonus-Performance', 3000],
+    ['SDF', 150],
+    ['FWL', 1200],
+    ['Staff Welfare', 500],
+    ['Medical Expenses', 800],
+    ['Travel Expenses', 2000],
+    ['Staff Transport', 300],
+    ['Entertainment Expenses', 1500],
+    ['Staff Meals', 400],
+    ['Rental-Premises', 12000],
+  ];
+  await journal('2024-10-31', [
+    ...staff.map(([a, v]) => [a, v, 0] as [string, number, number]),
+    [BANK, 0, staff.reduce((s, [, v]) => s + v, 0)],
+  ]);
+  await journal(FY2025, [
+    ['Tax Expenses 1', 3000, 0],
+    ['Income Tax Payable', 0, 3000],
+  ]);
+  await journal(FY2025, [
+    ['Stock in Hand', 7500, 0],
+    [BANK, 0, 7500],
+  ]);
+  await journal('2025-01-15', [
+    ['VISA Receivable', 250, 0],
+    [BANK, 0, 250],
+  ]);
+  t.pass('posted');
+  t.end();
+});
+
+test('FY2025 (YA 2026): the items, the accounts read and those left out', async (t) => {
+  const r = await cs(FY2025, '2025-06-15');
+  t.equal(r.preview, GST_F5_PREVIEW_NOTE);
+  t.deepEqual(r.financialYear, {
+    start: '2024-04-01',
+    end: FY2025,
+    months: 12,
+    ended: true,
+    figuresTo: FY2025,
+  });
+  t.deepEqual([r.ya.year, r.ya.dueDate], [2026, '2026-11-30']);
+  t.equal(r.currency, 'SGD');
+  t.deepEqual(
+    r.items.map((i: Any) => i.item),
+    [1, 24, 25, 26, 27, 28, 29, 30, 31, 32],
+    "IRAS's order"
+  );
+  t.deepEqual(
+    r.items.map((i: Any) => i.label),
+    r.items.map((i: Any) => SG_FORM_CS_LABELS[i.item]),
+    "IRAS's labels"
+  );
+  t.deepEqual(exacts(r), {
+    1: '38365.06',
+    24: '180100.50',
+    25: '120100.50',
+    26: '24000.00',
+    27: '45120.00',
+    28: '800.00',
+    29: '2300.00',
+    30: '1500.00',
+    31: '7500.00',
+    32: '30000.00',
+  });
+  t.deepEqual(toEnters(r), {
+    1: '38365',
+    24: '180101',
+    25: '120101',
+    26: '24000',
+    27: '45120',
+    28: '800',
+    29: '2300',
+    30: '1500',
+    31: '7500',
+    32: '30000',
+  });
+  t.deepEqual(r.revenue, item(r, 24), 'revenue is item 24');
+  t.deepEqual(amounts(r.revenue.accounts), {
+    'Management Income': '10000.00',
+    'Sales Income': '170100.50',
+  });
+  t.deepEqual(amounts(r.revenue.leftOut), {
+    'Fixed Deposit Interest Earned': '1234.56',
+    'Government Grants': '5000.00',
+  });
+  t.deepEqual(amounts(item(r, 1).accounts), { 'Tax Expenses 1': '3000.00' });
+  t.deepEqual(amounts(item(r, 27).accounts), {
+    'Salary-Executive': '36000.00',
+    CPF: '6120.00',
+    'Bonus-Performance': '3000.00',
+  });
+  t.deepEqual(amounts(item(r, 27).leftOut), {
+    SDF: '150.00',
+    FWL: '1200.00',
+    'Staff Welfare': '500.00',
+  });
+  t.deepEqual(amounts(item(r, 30).leftOut), { 'Staff Meals': '400.00' });
+  t.deepEqual(amounts(item(r, 32).leftOut), { 'VISA Receivable': '250.00' });
+  t.deepEqual(codes(r), ['INCOME_LEFT_OUT_OF_REVENUE']);
+  t.deepEqual(
+    [
+      r.eligibility.summary,
+      r.eligibility.lite.withinRevenue,
+      r.eligibility.cs.withinRevenue,
+    ],
+    ['lite-or-cs-if', true, true]
+  );
+  t.deepEqual(questionIds(r), FIVE);
+  t.equal(r.notFilled.length, 2);
+  t.deepEqual(r.notFilled[0].items[0], 2);
+  t.end();
+});
+
+test("the default year follows the company's financial year and today, never the calendar year", async (t) => {
+  const given = await cs(FY2025, '2025-06-15');
+  for (const today of ['2025-04-01', '2025-06-15', '2026-02-01', FY2026]) {
+    const r = await cs(undefined, today);
+    t.deepEqual(
+      [r.financialYear.start, r.financialYear.end, r.ya.year],
+      ['2024-04-01', FY2025, 2026],
+      `today ${today}: the latest year ended is 1 April 2024 to 31 March 2025`
+    );
+    t.deepEqual(r.items, given.items);
+  }
+  const later = await cs(undefined, '2026-04-01');
+  t.deepEqual(
+    [later.financialYear.end, later.ya.year],
+    [FY2026, 2027],
+    'on 1 April 2026, FY2026'
+  );
+  const late = await cs(FY2025, '2026-12-14');
+  t.ok(codes(late).includes('DUE_DATE_PASSED'), "YA 2026's due date passed");
+  t.notOk(codes(given).includes('DUE_DATE_PASSED'), 'not yet in June 2025');
+  t.end();
+});
+
+test('FY2026 (YA 2027): the revenue limits on the exact amount, "or below"', async (t) => {
+  const at = async () => cs(FY2026, '2026-06-15');
+  await journal('2025-08-01', [
+    [BANK, 199001, 0],
+    ['Sales Income', 0, 199001],
+  ]);
+  let r = await at();
+  t.deepEqual(
+    [r.revenue.exact, r.eligibility.lite.withinRevenue, r.eligibility.summary],
+    ['200000.00', true, 'lite-or-cs-if'],
+    '200,000.00 is within Form C-S (Lite)'
+  );
+  t.ok(codes(r).includes('YA_NOTES_NOT_PUBLISHED'), 'YA 2027 warns');
+  t.equal(r.ya.year, 2027);
+  t.deepEqual(amounts(r.revenue.accounts), { 'Sales Income': '200000.00' });
+
+  await journal('2025-09-01', [
+    [BANK, 0.01, 0],
+    ['Sales Income', 0, 0.01],
+  ]);
+  r = await at();
+  t.deepEqual(
+    [
+      r.revenue.exact,
+      r.revenue.toEnter,
+      r.eligibility.lite.withinRevenue,
+      r.eligibility.cs.withinRevenue,
+      r.eligibility.summary,
+    ],
+    ['200000.01', '200000', false, true, 'cs-if'],
+    '200,000.01 is above'
+  );
+
+  await journal('2025-09-02', [
+    [BANK, 0.39, 0],
+    ['Sales Income', 0, 0.39],
+  ]);
+  r = await at();
+  t.deepEqual(
+    [r.revenue.exact, r.revenue.toEnter, r.eligibility.summary],
+    ['200000.40', '200000', 'cs-if'],
+    '200,000.40 enters as 200,000 but is above: the exact amount decides'
+  );
+
+  await journal('2025-10-01', [
+    [BANK, 4799999.6, 0],
+    ['Sales Income', 0, 4799999.6],
+  ]);
+  r = await at();
+  t.deepEqual(
+    [
+      r.revenue.exact,
+      r.eligibility.cs.withinRevenue,
+      r.eligibility.summary,
+      r.eligibility.formC.aboveCsThreshold,
+    ],
+    ['5000000.00', true, 'cs-if', false],
+    '5,000,000.00 is within Form C-S'
+  );
+  t.deepEqual(questionIds(r), FIVE, 'no concession question at $5 million');
+
+  await journal('2025-11-01', [
+    [BANK, 0.01, 0],
+    ['Sales Income', 0, 0.01],
+  ]);
+  r = await at();
+  t.deepEqual(
+    [
+      r.revenue.exact,
+      r.eligibility.cs.withinRevenue,
+      r.eligibility.summary,
+      r.eligibility.formC.aboveCsThreshold,
+    ],
+    ['5000000.01', false, 'form-c-unless-concession', true],
+    '5,000,000.01 is above'
+  );
+  t.deepEqual(
+    questionIds(r),
+    [...FIVE, 'filed-form-cs-last-year'],
+    'the concession question above $5 million'
+  );
+  t.end();
+});
+
+test('FY2026: a loss year keeps its signs; the form still comes from revenue', async (t) => {
+  await journal(FY2026, [
+    ['Cost of Goods Sold', 6000000, 0],
+    [BANK, 0, 6000000],
+  ]);
+  const r = await cs(FY2026, '2026-06-15');
+  t.deepEqual(
+    [
+      item(r, 25).exact,
+      item(r, 25).toEnter,
+      item(r, 1).exact,
+      item(r, 1).toEnter,
+    ],
+    ['-999999.99', '-1000000', '-999999.99', '-1000000']
+  );
+  t.equal(r.eligibility.summary, 'form-c-unless-concession');
+  t.end();
+});
+
+test('FY2026 not ended: figures to date, with YEAR_NOT_ENDED', async (t) => {
+  const r = await cs(FY2026, '2025-08-15');
+  t.deepEqual(
+    [r.financialYear.ended, r.financialYear.figuresTo, r.revenue.exact],
+    [false, '2025-08-15', '200000.00'],
+    'to 15 August 2025: the April and August sales only'
+  );
+  const w = r.warnings.find((x: Any) => x.code === 'YEAR_NOT_ENDED');
+  t.equal(w?.figuresTo, '2025-08-15');
+  t.end();
+});
+
+test('a renamed account counts 0, named in ACCOUNT_NOT_IN_CHART, and nothing throws', async (t) => {
+  await fyo.db.rename(
+    ModelNameEnum.Account,
+    'Directors Fees',
+    'Directors Fees (old)'
+  );
+  await fyo.db.rename(
+    ModelNameEnum.Account,
+    'Tax Expenses',
+    'Income Tax (renamed)'
+  );
+  try {
+    const r = await cs(FY2025, '2025-06-15');
+    t.deepEqual(
+      [item(r, 26).exact, item(r, 1).exact],
+      ['0.00', '35365.06'],
+      'item 26 is 0; item 1 has no tax to add back'
+    );
+    t.deepEqual(
+      r.warnings
+        .filter((w: Any) => w.code === 'ACCOUNT_NOT_IN_CHART')
+        .map((w: Any) => [w.item, w.account]),
+      [
+        [1, 'Tax Expenses'],
+        [26, 'Directors Fees'],
+      ]
+    );
+  } finally {
+    await fyo.db.rename(
+      ModelNameEnum.Account,
+      'Income Tax (renamed)',
+      'Tax Expenses'
+    );
+    await fyo.db.rename(
+      ModelNameEnum.Account,
+      'Directors Fees (old)',
+      'Directors Fees'
+    );
+  }
+  t.equal(item(await cs(FY2025, '2025-06-15'), 26).exact, '24000.00', 'back');
+  t.end();
+});
+
+test('books not in SGD: BOOKS_NOT_SGD and its default', async (t) => {
+  const settings = fyo.singles.SystemSettings!;
+  const was = settings.currency;
+  settings.currency = 'USD';
+  try {
+    const r = await cs(FY2025, '2025-06-15');
+    t.ok(codes(r).includes('BOOKS_NOT_SGD'));
+    t.ok(r.defaults.some((d: Any) => d.question === 'CIT-15'));
+  } finally {
+    settings.currency = was;
+  }
+  t.end();
+});
+
+test('a first year over 12 months is refused (CIT-16); a short one warns', async (t) => {
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  try {
+    await settings.setAndSync(
+      'fiscalYearStart',
+      parseCalendarDate('2024-01-01')
+    );
+    const err = await refused(FY2025, '2025-06-15');
+    t.deepEqual(
+      [
+        err.details?.reason,
+        err.details?.months,
+        (err.details?.default as Any)?.question,
+      ],
+      ['SG_FORM_CS_YEAR_OVER_12_MONTHS', 15, 'CIT-16']
+    );
+    await settings.setAndSync(
+      'fiscalYearStart',
+      parseCalendarDate('2024-07-01')
+    );
+    const r = await cs(FY2025, '2025-06-15');
+    t.deepEqual(
+      [r.financialYear.months, codes(r).includes('SHORT_YEAR')],
+      [9, true]
+    );
+  } finally {
+    await settings.setAndSync(
+      'fiscalYearStart',
+      parseCalendarDate('2024-04-01')
+    );
+  }
+  t.equal((await cs(FY2025, '2025-06-15')).financialYear.months, 12);
+  t.end();
+});
+
+test('defaults: each one used, labelled CIT-n, once', async (t) => {
+  for (const r of answers) {
+    const labels = r.defaults.map((d: Any) => d.question);
+    t.equal(new Set(labels).size, labels.length, 'once each');
+    const fromItems = new Set(r.items.map((i: Any) => i.default));
+    const expected = [
+      'CIT-1',
+      'CIT-2',
+      'CIT-6',
+      'CIT-7',
+      'CIT-8',
+      'CIT-14',
+      ...(r.currency === 'SGD' ? [] : ['CIT-15']),
+      'CIT-17',
+    ];
+    if (
+      JSON.stringify(labels) !== JSON.stringify(expected) ||
+      ![...fromItems].every((d) => labels.includes(d)) ||
+      r.defaults.some((d: Any) => d.assumed !== SG_CIT_DEFAULTS[d.question])
+    ) {
+      t.fail(`defaults: ${JSON.stringify(labels)}`);
+      return t.end();
+    }
+  }
+  t.pass(
+    `${answers.length} answers: every default used is listed and labelled`
+  );
+  t.end();
+});
+
+test('owner questions: always asked, never answered from the books', async (t) => {
+  for (const r of answers) {
+    const keys = r.ownerQuestions.map((q: Any) => Object.keys(q).join(','));
+    if (
+      !FIVE.every((id) => questionIds(r).includes(id)) ||
+      keys.some((x: string) => x !== 'id,question,why,source') ||
+      walk(r.eligibility).some(([, key]) =>
+        /dormant|holding|incorporated|answer/i.test(key)
+      )
+    ) {
+      t.fail(`owner questions: ${JSON.stringify(r.ownerQuestions)}`);
+      return t.end();
+    }
+  }
+  t.pass(`${answers.length} answers: the questions carry no answer`);
+  t.end();
+});
+
+test('no tax figure anywhere: no tax key, no tax label, no 17% outside its owner question', async (t) => {
+  const bad: string[] = [];
+  for (const r of answers) {
+    for (const [at, key, v] of walk(r)) {
+      if (TAX_KEY.test(key)) bad.push(`key ${at}`);
+      if (key === 'label' && typeof v === 'string' && TAX_LABEL.test(v))
+        bad.push(`label ${at}`);
+    }
+    const others = {
+      ...r,
+      ownerQuestions: r.ownerQuestions.filter(
+        (q: Any) => q.id !== 'only-normally-taxed-income'
+      ),
+    };
+    if (/17 ?%|per ?cent/i.test(JSON.stringify(others))) bad.push('17%');
+  }
+  t.deepEqual(bad, []);
+  t.end();
+});
+
+test('no internal names in any string returned, refused or described', async (t) => {
+  const found = [
+    ...answers.flatMap((r) => stringsOf(r)),
+    ...refusals.flatMap((e) => [
+      ['message', 'message', e.message] as [string, string, string],
+      ...stringsOf(e.details),
+    ]),
+    ['description', 'description', getSgFormCsHeadlineTool.description] as [
+      string,
+      string,
+      string
+    ],
+  ]
+    .filter(([, , v]) => INTERNAL_NAME.test(v))
+    .map(([at, , v]) => `${at}: ${v}`);
+  t.deepEqual(found, []);
+  t.ok(answers.length > 10 && refusals.length > 5, 'checked many');
+  t.end();
+});
+
+test('live rows only: a posted year-end closing entry changes nothing', async (t) => {
+  const before = await cs(FY2025, '2025-06-15');
+  const plan = await planYearEndClosing(fyo, { toDate: FY2025 });
+  const names = await draftClosingEntries(fyo, plan);
+  for (const name of names) {
+    await (await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name)).submit();
+  }
+  t.ok(names.length > 0, 'the close posted');
+  const after = await cs(FY2025, '2025-06-15');
+  t.deepEqual(after.items, before.items, 'the same items');
+  t.deepEqual(codes(after), codes(before), 'the same warnings');
+  t.end();
+});
+
+test('the registry lists it as a read and invokeAgentTool reaches it', async (t) => {
+  t.equal(AGENT_TOOLS.get_sg_form_cs_headline?.kind, 'read');
+  const via = (
+    await invokeAgentTool(fyo, 'get_sg_form_cs_headline', {
+      fiscalYearEnd: FY2025,
+    })
+  ).result as Any;
+  t.deepEqual(via.items, (await cs(FY2025, '2025-06-15')).items);
+  t.end();
+});
+
+test('close the company', async (t) => {
+  await fyo.close();
+  t.end();
+});
