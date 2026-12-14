@@ -730,8 +730,8 @@ function addMonth(key: string): ReturnPeriod | null {
 /**
  * The returns a year needs so far (to today): the yearly notice at 1
  * billion or less, or 01/CNKD for each period from the crossing one; and
- * 01/BK-STK. Each with its due day and `when` (past, soon: within 30 days,
- * later). Pacioli doesn't know what was filed: it never says filed or late.
+ * 01/BK-STK. Each with its due day and `when` (past; next: the earliest
+ * due from today on; later). Pacioli doesn't know what was filed: it never says filed or late.
  */
 export async function householdReturnsCalendar(
   fyo: Fyo,
@@ -746,9 +746,9 @@ export async function householdReturnsCalendar(
   const asOf = `${year}-12-31` < day ? `${year}-12-31` : day;
   const filing = await filingKind(fyo, year);
   const yearTax = await householdTax(fyo, `${year}-01-01`, asOf, 'year');
-  const soon = iso(new Date(Date.parse(`${day}T00:00:00Z`) + 30 * 864e5));
-  const when = (d: string) => (d < day ? 'past' : d <= soon ? 'soon' : 'later');
   const entries: {
+    /** The page's `?return=`: the period's key, or "2026-bkstk". */
+    key: string;
     form: HouseholdReturnForm;
     formWords: HouseholdWords;
     period: {
@@ -761,10 +761,13 @@ export async function householdReturnsCalendar(
     due: string;
     dueBasis: string;
     dueWords: HouseholdWords;
-    when: string;
+    when: 'past' | 'next' | 'later';
+    accounts?: number;
+    missing?: number;
   }[] = [];
   const add = (form: HouseholdReturnForm, p: ReturnPeriod, words = W.due) =>
     entries.push({
+      key: form === '01/BK-STK' ? `${year}-bkstk` : p.key,
       form,
       formWords: HOUSEHOLD_RETURN_FORM_WORDS[form],
       period: {
@@ -780,7 +783,7 @@ export async function householdReturnsCalendar(
         date: ddmmyyyy(p.due),
         basis: p.dueBasis,
       }),
-      when: when(p.due),
+      when: p.due < day ? 'past' : 'later',
     });
   let firstDue: ReturnPeriod;
   if (yearTax.yearToDate.over) {
@@ -815,9 +818,17 @@ export async function householdReturnsCalendar(
           dueBasis: HOUSEHOLD_RETURN_DUE.bkstkFirst,
         };
   add('01/BK-STK', bk, under && year === 2026 ? W.due : W.dueWithFirst);
+  const bankList = await householdPaymentAccounts(fyo, day);
+  const bkEntry = entries[entries.length - 1];
+  bkEntry.accounts = bankList.rows.length;
+  bkEntry.missing = bankList.rows.filter((r) => r.missing).length;
   entries.sort(
     (a, b) => a.due.localeCompare(b.due) || a.form.localeCompare(b.form)
   );
+  // The next one due (S3-1): the earliest due date from today on, every
+  // return due that day. Nothing says filed or late.
+  const nextDue = entries.find((e) => e.due >= day)?.due;
+  for (const e of entries) if (e.due === nextDue) e.when = 'next';
   return {
     year,
     asOf,
@@ -1135,13 +1146,38 @@ export function returnArg(key: string) {
   return null;
 }
 
+const TABLE_YEARS = (() => {
+  const out: number[] = [];
+  const last = Number(HOUSEHOLD_TAX_CHECKED.through.slice(0, 4));
+  for (let y = Number(HOUSEHOLD_TAX_CHECKED.from.slice(0, 4)); y <= last; y++)
+    out.push(y);
+  return out;
+})();
+
+const TABLE_ONLY: HouseholdWords = {
+  en: 'Pacioli’s household tax table covers {years} only, so this card stays on {year}.',
+  vi: 'Bảng thuế hộ kinh doanh của Pacioli chỉ có năm {years}, nên thẻ này vẫn hiển thị năm {year}.',
+  pl: 'Tabela Pacioli dla gospodarstw obejmuje tylko rok {years}, więc ta karta zostaje przy roku {year}.',
+};
+const NOT_IN_TABLE: HouseholdWords = {
+  en: '{year} isn’t in Pacioli’s household tax table, which covers {years} only. No return is worked out.',
+  vi: 'Năm {year} không có trong bảng thuế hộ kinh doanh của Pacioli (chỉ có năm {years}). Chưa tính tờ khai.',
+  pl: 'Roku {year} nie ma w tabeli Pacioli dla gospodarstw (tylko {years}). Nie policzono deklaracji.',
+};
+
 /**
- * The page's returns card: the year's list (today's year), one return
- * opened (`asked`, or the next one due: the earliest return due today or
- * later, else the latest), and the bank list (the whole numbers for the
- * owner only, `reveal`). A year outside the table is said, not refused, as
- * the tax card does; an `asked` that isn't a period, or hasn't started, is
- * ignored for the default (`askedIgnored`).
+ * The page's returns card (Product/UX hh3 ask 1): the year's list, one
+ * return opened, and the bank list (the whole numbers for the owner only,
+ * `reveal`, lead L-1).
+ *
+ * The year shown (S2-2) is the year of the next return due: of the table's
+ * years up to today's, the earliest with a return due today or later, else
+ * the latest. So in January 2027 it is still 2026 (its notice and Q4 are
+ * due by 31/01), and after that, while 2027 isn't in the table, 2026 stays
+ * with `tableOnly` said. The return opened: `asked` ("2026", "2026-Q3",
+ * "2026-07" or "2026-bkstk": the bank list), or the next one due. An
+ * `asked` that isn't one, hasn't started or is refused falls back to the
+ * default, named in `askedIgnored` (never an error).
  */
 export async function householdReturnsCard(
   fyo: Fyo,
@@ -1149,73 +1185,84 @@ export async function householdReturnsCard(
   asked: string | undefined,
   reveal: boolean
 ) {
-  const year = Number(today.slice(0, 4));
+  const todayYear = Number(today.slice(0, 4));
   const bank = await householdPaymentAccounts(fyo, today, reveal);
-  const inTable =
-    `${year}-01-01` >= HOUSEHOLD_TAX_CHECKED.from &&
-    `${year}-12-31` <= HOUSEHOLD_TAX_CHECKED.through;
-  if (!inTable)
+  const years = TABLE_YEARS.filter((y) => y <= todayYear);
+  const yearsWords = TABLE_YEARS.join(', ');
+  const base = {
+    tableYears: TABLE_YEARS,
+    bank,
+    reading: HOUSEHOLD_RETURN_READING,
+  };
+  if (!years.length)
     return {
-      year,
+      ...base,
+      year: todayYear,
+      tableOnly: null,
       calendar: null,
+      openedKey: null,
       opened: null,
       askedIgnored: asked ?? null,
       refused: {
         reason: 'YEAR_NOT_IN_TABLE',
-        year,
-        words: fillReturnWords(
-          {
-            en: '{year} isn’t in Pacioli’s household tax table, which covers 2026 only. No return is worked out.',
-            vi: 'Năm {year} không có trong bảng thuế hộ kinh doanh của Pacioli (chỉ có năm 2026). Chưa tính tờ khai.',
-            pl: 'Roku {year} nie ma w tabeli Pacioli dla gospodarstw (tylko 2026). Nie policzono deklaracji.',
-          },
-          { year: String(year) }
-        ),
+        year: todayYear,
+        words: fillReturnWords(NOT_IN_TABLE, {
+          year: String(todayYear),
+          years: yearsWords,
+        }),
       },
-      bank,
-      reading: HOUSEHOLD_RETURN_READING,
     };
-  const calendar = await householdReturnsCalendar(fyo, year, today);
+  const calendars = new Map<number, Awaited<ReturnType<typeof householdReturnsCalendar>>>();
+  const calendarOf = async (y: number) => {
+    if (!calendars.has(y))
+      calendars.set(y, await householdReturnsCalendar(fyo, y, today));
+    return calendars.get(y)!;
+  };
+  let year = years[years.length - 1];
+  for (const y of years)
+    if ((await calendarOf(y)).entries.some((e) => e.due >= today)) {
+      year = y;
+      break;
+    }
+  const calendar = await calendarOf(year);
+  const tableOnly = TABLE_YEARS.includes(todayYear)
+    ? null
+    : fillReturnWords(TABLE_ONLY, { years: yearsWords, year: String(year) });
+
   const returns = calendar.entries.filter((e) => e.form !== '01/BK-STK');
-  const next =
-    returns.find((e) => e.due >= today) ?? returns[returns.length - 1];
-  let key = next?.period.key ?? String(year);
+  const next = returns.find((e) => e.due >= today) ?? returns[returns.length - 1];
+  const fallback = next?.key ?? String(year);
+  const open = async (key: string) => {
+    if (key === `${year}-bkstk`) return null;
+    const arg = returnArg(key);
+    if (!arg) throw fieldError('return', `"${key}" is not a period.`);
+    return householdReturn(fyo, arg, today);
+  };
+  let openedKey = fallback;
   let askedIgnored: string | null = null;
-  if (asked) {
-    const arg = returnArg(asked);
-    const start = arg
-      ? 'year' in arg
-        ? `${arg.year}-01-01`
-        : 'quarter' in arg
-        ? parseQuarter(arg.quarter!)!.from
-        : `${arg.month}-01`
-      : null;
-    if (!arg || !start || start > today) askedIgnored = asked;
-    else key = asked;
+  let opened: Awaited<ReturnType<typeof householdReturn>> | null = null;
+  if (asked && asked !== fallback) {
+    // A bank list of another year, a period not started or not in the
+    // table: refused by `open`, so the default instead.
+    const bankOfOther = /^\d{4}-bkstk$/.test(asked) && asked !== `${year}-bkstk`;
+    try {
+      if (bankOfOther) throw fieldError('return', 'not this year');
+      opened = await open(asked);
+      openedKey = asked;
+    } catch (e) {
+      if (!(e instanceof AgentToolError)) throw e;
+      askedIgnored = asked;
+    }
   }
-  let opened: unknown = null;
-  let refused: { reason: string; year: number; words: HouseholdWords } | null =
-    null;
-  try {
-    opened = await householdReturn(fyo, returnArg(key)!, today);
-  } catch (e) {
-    if (!(e instanceof AgentToolError)) throw e;
-    refused = {
-      reason: String(
-        (e.details as Record<string, unknown> | undefined)?.reason ?? e.code
-      ),
-      year: Number(key.slice(0, 4)),
-      words: { en: e.message, vi: e.message, pl: e.message },
-    };
-  }
+  if (openedKey === fallback) opened = await open(fallback);
   return {
+    ...base,
     year,
+    tableOnly,
     calendar,
-    openedKey: key,
+    openedKey,
     opened,
     askedIgnored,
-    refused,
-    bank,
-    reading: HOUSEHOLD_RETURN_READING,
+    refused: null,
   };
 }

@@ -177,7 +177,7 @@ export const getHouseholdReturnsTool: ReadTool = {
   name: 'get_household_returns',
   kind: 'read',
   description:
-    "#135: the returns a Vietnamese household business's year needs so far, a preview: 01/TKN-CNKD (due 31/01 of the next year) when the year's revenue is 1 billion đồng or less, else 01/CNKD for each quarter (or month) from the one it passed 1 billion (due the last day of the month after the quarter, or the 20th of the next month), and 01/BK-STK (31/07/2026 at 1 billion or less, Circular 50/2026 Art. 4(2); else with the year's first return). Each `entries` row: form, period, due, dueWords, `when` (past, soon: within 30 days, later). Pacioli doesn't know what was filed: it never says filed or late. Refused outside the table (only 2026) and for a company that is not a household.",
+    "#135: the returns a Vietnamese household business's year needs so far, a preview: 01/TKN-CNKD (due 31/01 of the next year) when the year's revenue is 1 billion đồng or less, else 01/CNKD for each quarter (or month) from the one it passed 1 billion (due the last day of the month after the quarter, or the 20th of the next month), and 01/BK-STK (31/07/2026 at 1 billion or less, Circular 50/2026 Art. 4(2); else with the year's first return). Each `entries` row: key, form, period, due, dueWords, `when` (past; next: the earliest due date from today, every return due that day; later); the 01/BK-STK row also `accounts` and `missing` (Bank accounts without details). Pacioli doesn't know what was filed: it never says filed or late. Refused outside the table (only 2026) and for a company that is not a household.",
   input: returnsInput,
   async run(ctx, args: InferShape<typeof returnsInput.shape>) {
     const year =

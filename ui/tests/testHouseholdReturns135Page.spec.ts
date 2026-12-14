@@ -1,0 +1,487 @@
+/**
+ * issue 135 (task hh3): the Household page's returns card, on synthetic
+ * samples dumped from the server (ui/gallery/sample/householdReturns.ts;
+ * shared rule 9: fake bank numbers), the server mocked. Product/UX hh3 ask 1:
+ * - the list: one row per return, the opened one marked (aria-current),
+ *   the next one due the only mark, nothing "late"; 01/BK-STK says when
+ *   details are missing; the line for periods with no return of their own;
+ * - the opened return: its heading, the header list (the tax code, or "Not
+ *   set" with the owner's link), the box codes in the heads (wrapping), the
+ *   row number in the group cell, the crossing note above the table, the
+ *   leasing note under row 1.3, the agents' line under it, [12]/[13] as one
+ *   line, the tie failing said with the figures kept, PIT "—" on taxable
+ *   income, the "not worked out" disclosure (aria-expanded), the reading
+ *   last;
+ * - 01/TKN-CNKD: revenue only, agents on [10], the refund block;
+ * - the bank list: whole numbers for the owner, the last four for others,
+ *   who entered each row; no Bank account: one line;
+ * - the year shown after the table's last year (S2-2);
+ * - the page: `?return=` in the address, read once more, F5 keeps it;
+ * - the words in en, vi and pl.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import { amt } from '../src/lib/format';
+import { HOUSEHOLD_S2A } from '../gallery/sample/household';
+import { TAX_CARD_CROSSING } from '../gallery/sample/householdTax';
+import {
+  RETURNS_AFTER_TABLE,
+  RETURNS_BANK,
+  RETURNS_BANK_VIEWER,
+  RETURNS_BEFORE,
+  RETURNS_CROSSING,
+  RETURNS_NEXT,
+  RETURNS_REFUND,
+  RETURNS_UNDER,
+} from '../gallery/sample/householdReturns';
+import type {
+  CnkdReturn,
+  HouseholdReturnsCard,
+} from '../src/lib/householdReturns';
+import type { HouseholdView } from '../src/lib/household';
+import { forgetCompiled, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const src = path.resolve(__dirname, '../src');
+const PAGE = path.join(src, 'pages/Household.vue');
+const CARD = path.join(src, 'components/HouseholdReturnsCard.vue');
+const OWNER_TOKEN = 'synthetic-owner-key';
+
+let shared: typeof import('../src/lib/session') | null = null;
+function ses() {
+  if (!shared) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  return shared;
+}
+function asOwner(lang: Lang = 'en') {
+  const s = ses();
+  s.signIn(OWNER_TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: { id: 'sample-hkd', name: 'Quán Thử (sample)', currency: 'VND' },
+    companyView: {
+      companyName: 'Quán Thử 135',
+      currency: 'VND',
+      country: 'Vietnam',
+      organizationType: 'household',
+    },
+  });
+}
+
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const en = () => words('en');
+const fill = (s: string, v: Record<string, string>) =>
+  Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), s);
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const money = (v: string) => amt(v, 'VND');
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+
+let reads: { name: string; query: Record<string, unknown> }[] = [];
+function mocks(answer: (q: Record<string, unknown>) => unknown = () => ({})) {
+  const api = {
+    view: async (_token: string, name: string, query: Any = {}) => {
+      reads.push({ name, query });
+      return answer(query);
+    },
+    setApprovalSettings: async () => ({ settings: {}, changed: true }),
+    bookPdf: async () => ({ bytes: new Uint8Array(), fileName: 'x.pdf' }),
+  };
+  return {
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+  };
+}
+
+const emitted: string[] = [];
+async function card(
+  c: HouseholdReturnsCard,
+  more: { canEdit?: boolean; lang?: Lang } = {}
+) {
+  asOwner(more.lang ?? 'en');
+  emitted.length = 0;
+  return mountPage(CARD, {
+    route: '/household',
+    props: {
+      card: c,
+      canEdit: more.canEdit ?? true,
+      onGroups: () => emitted.push('groups'),
+    },
+    mocks: mocks(),
+  });
+}
+
+test('issue 135 1: the list: the opened row marked, only the next one due marked, nothing late; missing bank details said', async (t) => {
+  const c = await card(RETURNS_CROSSING);
+  t.equal(
+    c.text('household-returns-heading'),
+    fill(en()['householdReturns.title'], { year: '2026' }),
+    'the heading names the year and says preview'
+  );
+  const rows = c.byTest('household-returns-entry');
+  t.deepEqual(
+    rows.map((r) => [r.props['data-form'], r.props['data-when']]),
+    [
+      ['01/BK-STK', 'past'],
+      ['01/CNKD', 'past'],
+      ['01/CNKD', 'next'],
+    ],
+    'one row per return, in due order'
+  );
+  t.deepEqual(
+    c
+      .byTest('household-returns-open')
+      .map((a) => a.props['aria-current'] ?? null),
+    [null, 'true', null],
+    'the opened return marked (aria-current)'
+  );
+  t.equal(
+    c.byTest('household-returns-next').length,
+    1,
+    'only the next one due is marked'
+  );
+  t.notOk(
+    /late|overdue|quá hạn/i.test(flat(c.one('household-returns-list'))),
+    'nothing reads late'
+  );
+  t.equal(
+    c.text('household-returns-bank-missing'),
+    fill(en()['householdReturns.bankMissing'], { n: '2' }),
+    'the 01/BK-STK row says details are missing'
+  );
+  t.equal(
+    c.text('household-returns-no-early'),
+    fill(en()['householdReturns.noEarlyReturn'], { period: 'Q3 2026' }),
+    'the periods before the crossing: one muted line'
+  );
+  c.unmount();
+  t.end();
+});
+
+test('issue 135 2: the crossing quarter opened: codes in the heads, row number in the group cell, notes where they apply, reading last', async (t) => {
+  const c = await card(RETURNS_CROSSING);
+  t.equal(
+    c.text('household-returns-opened-heading'),
+    '01/CNKD · Q3 2026',
+    'its heading names form and period'
+  );
+  t.equal(
+    c.one('household-returns-opened-heading')?.props.tabindex,
+    '-1',
+    'the heading can take focus'
+  );
+  t.ok(
+    c.text('household-returns-tax-code').includes('0000000135'),
+    'the tax code'
+  );
+  const table = flat(c.one('household-returns-cnkd'));
+  for (const code of ['[11]', '[14]', '[15]', '[16]', '[17]'])
+    t.ok(table.includes(code), `the head carries ${code}`);
+  t.notOk(table.includes('[12]'), '[12] is not a column');
+  t.deepEqual(
+    c.byTest('household-returns-cnkd-row').map((r) => r.props['data-row']),
+    ['1.1', '1.3', '1.4'],
+    'rows 1.1, 1.3 and 1.4'
+  );
+  t.ok(
+    flat(c.byTest('household-returns-cnkd-row')[0]).startsWith(
+      '1.1 Selling goods (a)'
+    ),
+    'the row number in the group cell'
+  );
+  const row11 = flat(c.byTest('household-returns-cnkd-row')[0]);
+  for (const v of ['800000000.00', '8000000.00', '630000000.00', '850000.00'])
+    t.ok(row11.includes(money(v)), `row 1.1 shows ${money(v)}`);
+  t.ok(
+    c.before('household-returns-note', 'household-returns-cnkd') &&
+      c.byTest('household-returns-note')[0].props['data-key'] ===
+        'crossingSpan',
+    'the crossing note directly above the table'
+  );
+  t.ok(
+    c.before('household-returns-leasing', 'household-returns-cnkd-total'),
+    'the leasing note under row 1.3, inside the table'
+  );
+  t.ok(
+    c.text('household-returns-zeros').includes('[12]') &&
+      c.text('household-returns-zeros').includes('[13]'),
+    '[12] and [13] as one line'
+  );
+  const below = c
+    .byTest('household-returns-note')
+    .map((n) => n.props['data-key'])
+    .slice(1);
+  t.deepEqual(
+    below,
+    ['agentsNoRow', 'allowanceLeft'],
+    'under the table: agents (no row) and the allowance left'
+  );
+  t.ok(
+    c.text('household-returns-no-group').length > 0,
+    'revenue with no group: the attention'
+  );
+  await c.click('household-returns-groups');
+  t.deepEqual(emitted, ['groups'], 'the owner is sent to the tax card');
+  const toggle = c.one('household-returns-not-covered-toggle');
+  t.equal(toggle?.props['aria-expanded'], 'false', 'the disclosure closed');
+  await c.click('household-returns-not-covered-toggle');
+  t.equal(
+    c.one('household-returns-not-covered-toggle')?.props['aria-expanded'],
+    'true',
+    'opened, focus kept on its button'
+  );
+  t.ok(
+    c.before('household-returns-opened', 'household-returns-reading'),
+    'the reading last'
+  );
+  c.unmount();
+  t.end();
+});
+
+test('issue 135 3: a named approver or a viewer: the facts, no links; the tax code not set', async (t) => {
+  const noCode: HouseholdReturnsCard = {
+    ...RETURNS_CROSSING,
+    opened: {
+      ...(RETURNS_CROSSING.opened as CnkdReturn),
+      header: {
+        ...(RETURNS_CROSSING.opened as CnkdReturn).header,
+        taxCode: null,
+      },
+    },
+  };
+  const o = await card(noCode);
+  t.ok(
+    o
+      .text('household-returns-tax-code')
+      .startsWith(en()['householdReturns.notSet']),
+    '"Not set"'
+  );
+  t.ok(
+    o.one('household-returns-tax-code-link'),
+    'the owner: a link to Settings'
+  );
+  o.unmount();
+  const v = await card(noCode, { canEdit: false });
+  t.notOk(v.one('household-returns-tax-code-link'), 'others: no link');
+  t.notOk(v.one('household-returns-groups'), 'others: no groups link');
+  t.ok(v.one('household-returns-no-group'), 'the fact still said');
+  v.unmount();
+  t.end();
+});
+
+test('issue 135 4: the tie failing, figures kept; PIT on taxable income; before the crossing; after the table', async (t) => {
+  const tie = await card({
+    ...RETURNS_CROSSING,
+    opened: {
+      ...(RETURNS_CROSSING.opened as CnkdReturn),
+      checks: [
+        { id: 'revenue', ties: false, differences: ['rows 1 ≠ revenue 2'] },
+      ],
+    },
+  });
+  t.equal(
+    tie.text('household-returns-tie'),
+    fill(en()['householdReturns.noTie'], { what: 'rows 1 ≠ revenue 2' }),
+    'the tie failing said'
+  );
+  t.ok(
+    tie.before('household-returns-attention', 'household-returns-cnkd'),
+    'above the table, which is still shown'
+  );
+  tie.unmount();
+
+  const next = RETURNS_NEXT.opened as CnkdReturn;
+  const inc = await card({
+    ...RETURNS_NEXT,
+    opened: {
+      ...next,
+      header: { ...next.header, pitMethod: 'taxableIncome' },
+      rows: next.rows.map((r) => ({
+        ...r,
+        cells: { ...r.cells, taxableRevenue: null, deducted: null, pit: null },
+      })),
+    },
+  });
+  const r = inc.byTest('household-returns-cnkd-row')[0];
+  const pit = (r.children as TestNode[]).filter(
+    (x) => x.props?.['data-col'] === 'pit'
+  );
+  t.equal(flat(pit[0]), '—', 'PIT: “—”, not 0');
+  inc.unmount();
+
+  const before = await card(RETURNS_BEFORE);
+  t.ok(before.text('household-returns-none').length > 0, 'no return: one line');
+  t.notOk(before.one('household-returns-cnkd'), 'no table');
+  before.unmount();
+
+  const after = await card(RETURNS_AFTER_TABLE);
+  t.ok(after.one('household-returns-table-only'), 'the table-only line');
+  t.equal(
+    after.one('household-returns-card')?.props['data-year'],
+    2026,
+    '2026 stays'
+  );
+  t.equal(after.byTest('household-returns-next').length, 0, 'nothing next');
+  after.unmount();
+  t.end();
+});
+
+test('issue 135 5: 01/TKN-CNKD: revenue only, agents on [10]; the refund block', async (t) => {
+  const u = await card(RETURNS_UNDER);
+  t.equal(
+    u.text('household-returns-opened-heading'),
+    '01/TKN-CNKD · 2026',
+    'its heading'
+  );
+  t.deepEqual(
+    u.byTest('household-returns-tkn-row').map((r) => r.props['data-line']),
+    ['[08]', '[08]', '[10]'],
+    'I.1 [08] per group, I.3 [10] agents'
+  );
+  t.ok(
+    u.text('household-returns-tkn-total').includes(money('510000000.00')),
+    '[13] 510 m'
+  );
+  t.notOk(u.one('household-returns-cnkd'), 'no tax columns');
+  t.notOk(u.one('household-returns-refund'), 'no refund');
+  u.unmount();
+  const b = await card(RETURNS_REFUND);
+  const block = flat(b.one('household-returns-refund'));
+  t.ok(
+    block.includes(money('11000000.00')) && block.includes(money('500000.00')),
+    'the refund block: VAT 11 m, PIT 500,000'
+  );
+  t.ok(b.one('household-returns-refund-words'), 'with its words');
+  b.unmount();
+  t.end();
+});
+
+test('issue 135 6: the bank list: whole numbers for the owner, the last four for others; who entered it; none in the chart', async (t) => {
+  const o = await card(RETURNS_BANK);
+  t.equal(
+    o.text('household-returns-opened-heading'),
+    '01/BK-STK · 2026',
+    'its heading'
+  );
+  const num = o.byTest('household-returns-bank-number').map((n) => flat(n));
+  t.ok(num[0].startsWith('000000000136'), 'the owner sees the whole number');
+  t.ok(
+    o.byTest('household-returns-bank-set').length >= 1,
+    'who entered it, when'
+  );
+  t.ok(
+    o.one('household-returns-bank-no-details'),
+    'a row without details says so'
+  );
+  o.unmount();
+  const v = await card(RETURNS_BANK_VIEWER, { canEdit: false });
+  t.ok(
+    flat(v.one('household-returns-bank-number')).startsWith('********0136'),
+    'others see the last four'
+  );
+  v.unmount();
+  const none = await card({
+    ...RETURNS_BANK,
+    bank: { ...RETURNS_BANK.bank, rows: [] },
+  });
+  t.ok(none.one('household-returns-bank-none'), 'no Bank account: one line');
+  t.notOk(none.one('household-returns-bank-table'), 'no empty table');
+  none.unmount();
+  t.end();
+});
+
+test('issue 135 7: the page: the return in the address, read once more, the card kept; F5 keeps it', async (t) => {
+  asOwner();
+  reads = [];
+  const view = (q: Record<string, unknown>): { household: HouseholdView } => ({
+    household: {
+      ...HOUSEHOLD_S2A,
+      taxCard: TAX_CARD_CROSSING,
+      returns: q.return === '2026-Q3' ? RETURNS_CROSSING : RETURNS_NEXT,
+    },
+  });
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-10-01&to=2026-12-31',
+    mocks: mocks(view),
+  });
+  t.deepEqual(
+    reads.map((r) => r.query),
+    [{ from: '2026-10-01', to: '2026-12-31' }],
+    'one read; no return in the address: the next due'
+  );
+  t.ok(
+    page.before('household-tax-card', 'household-returns-card'),
+    'under the tax card'
+  );
+  await page.push('/household?from=2026-10-01&to=2026-12-31&return=2026-Q3');
+  for (let i = 0; i < 10; i++) await settle(2);
+  t.deepEqual(
+    reads.map((r) => r.query.return ?? null),
+    [null, '2026-Q3'],
+    'read once more, for the return'
+  );
+  t.equal(
+    page.one('household-returns-opened')?.props['data-key'],
+    '2026-Q3',
+    'the card opens it'
+  );
+  page.unmount();
+  reads = [];
+  const again = await mountPage(PAGE, {
+    route: '/household?from=2026-10-01&to=2026-12-31&return=2026-Q3',
+    mocks: mocks(view),
+  });
+  t.equal(reads[0]?.query.return, '2026-Q3', 'the address’s return read (F5)');
+  again.unmount();
+  t.end();
+});
+
+test('issue 135 8: the words in en, vi and pl; no plural-category key names', (t) => {
+  const keys = Object.keys(en()).filter((k) =>
+    k.startsWith('householdReturns.')
+  );
+  t.ok(keys.length >= 30, 'the card’s words');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const missing = keys.filter((k) => !words(lang)[k]);
+    t.deepEqual(missing, [], `all in ${lang}`);
+  }
+  t.deepEqual(
+    keys.filter((k) => /\.(zero|one|two|few|many|other)$/.test(k)),
+    [],
+    'no key ends in a plural category'
+  );
+  t.end();
+});
+
+test('issue 135: teardown', (t) => {
+  const s = ses();
+  s.signOut();
+  Object.assign(s.session, { company: null, companyView: null, lang: 'en' });
+  t.equal(s.session.companyView, null, 'no company view left behind');
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});

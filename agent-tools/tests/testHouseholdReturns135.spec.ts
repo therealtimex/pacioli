@@ -48,6 +48,7 @@ import {
   householdPaymentAccounts,
   householdReturn,
   householdReturnsCalendar,
+  householdReturnsCard,
   paymentAccountStatus,
 } from '../householdReturns';
 import { invokeAgentTool } from '../invoke';
@@ -430,7 +431,7 @@ test("the year's returns: 01/CNKD from Q3, 01/BK-STK with the first; due dates o
     [
       ['01/BK-STK', '2026', '2026-10-31', 'past'],
       ['01/CNKD', '2026-Q3', '2026-10-31', 'past'],
-      ['01/CNKD', '2026-Q4', '2027-01-31', 'later'],
+      ['01/CNKD', '2026-Q4', '2027-01-31', 'next'],
     ],
     'Q3 and Q4, and the bank notice with the first return'
   );
@@ -443,6 +444,79 @@ test("the year's returns: 01/CNKD from Q3, 01/BK-STK with the first; due dates o
     JSON.stringify(cal.entries).match(/\blate\b|\bfiled\b/i),
     'never "late" or "filed"'
   );
+});
+
+test('the card: the year of the next return due (January 2027 stays on 2026); the bank list by its key', async (t) => {
+  const jan = await householdReturnsCard(quan.fyo, '2027-01-10', undefined, false);
+  t.deepEqual(
+    [jan.year, jan.openedKey, jan.refused, !!jan.tableOnly],
+    [2026, '2026-Q4', null, true],
+    'January 2027: 2026, Q4 opened, the table-only line'
+  );
+  t.deepEqual(
+    jan.calendar!.entries.filter((e) => e.when === 'next').map((e) => e.key),
+    ['2026-Q4'],
+    'Q4 is the next due'
+  );
+  const feb = await householdReturnsCard(quan.fyo, '2027-02-15', undefined, false);
+  t.deepEqual(
+    [feb.year, feb.openedKey, feb.calendar!.entries.some((e) => e.when === 'next')],
+    [2026, '2026-Q4', false],
+    'after 31/01/2027: 2026 stays, the latest return opened, nothing next'
+  );
+  const bk = await householdReturnsCard(quan.fyo, TODAY, '2026-bkstk', true);
+  t.deepEqual([bk.openedKey, bk.opened, bk.askedIgnored], ['2026-bkstk', null, null], 'the bank list opened by its key');
+  for (const asked of ['2025', '2025-bkstk', '2027-Q1', 'nonsense'])
+    t.deepEqual(
+      [(await householdReturnsCard(quan.fyo, TODAY, asked, false)).askedIgnored],
+      [asked],
+      `"${asked}": the default instead, named`
+    );
+  const cal = await householdReturnsCalendar(quan.fyo, 2026, TODAY);
+  const bkEntry = cal.entries.find((e) => e.form === '01/BK-STK')!;
+  t.deepEqual(
+    [bkEntry.key, typeof bkEntry.accounts, bkEntry.missing! <= bkEntry.accounts!],
+    ['2026-bkstk', 'number', true],
+    'the 01/BK-STK entry: its key and how many accounts lack details'
+  );
+});
+
+test('monthly (L-4): last year over 50 bn, 01/CNKD each month from the crossing', async (t) => {
+  const big = await company('Bán Sỉ Thử');
+  await items(big, [['Hàng Sỉ Thử', 'Bán sỉ', '5111']]);
+  await setup(big.fyo, groups([['Bán sỉ', 'goods']]));
+  let posted = true;
+  try {
+    await sale(big, '2025-12-10', 'Hàng Sỉ Thử', 51000);
+  } catch {
+    posted = false;
+  }
+  t.ok(posted, 'a 2025 sale of 51 bn posted');
+  await sale(big, '2026-01-10', 'Hàng Sỉ Thử', 600);
+  await sale(big, '2026-03-10', 'Hàng Sỉ Thử', 500);
+  await sale(big, '2026-04-10', 'Hàng Sỉ Thử', 100);
+  const cal = await householdReturnsCalendar(big.fyo, 2026, TODAY);
+  t.equal(cal.filing.kind, 'month', 'monthly');
+  const months = cal.entries.filter((e) => e.form === '01/CNKD');
+  t.deepEqual(
+    [months[0].key, months[0].due, months[1].key, months.length],
+    ['2026-03', '2026-04-20', '2026-04', 10],
+    'March (the crossing) to December, due the 20th'
+  );
+  const mar = await householdReturn(big.fyo, { month: '2026-03' }, TODAY);
+  t.deepEqual(
+    [mar.form, (mar as Any).due.date, (mar as Any).span.from],
+    ['01/CNKD', '2026-04-20', '2026-01-01'],
+    "March's return, from 1 January"
+  );
+  t.deepEqual(
+    (mar as Any).rows.map(cells),
+    [['1.1', M(1100), M(11), M(1100), M(1000), M(0.5)]],
+    'row 1.1: the year to March, the allowance, PIT 0.5 % × 100 m'
+  );
+  t.ok(keys(mar).includes('monthly'), 'said');
+  const q = await householdReturn(big.fyo, { quarter: '2026-Q2' }, TODAY);
+  t.ok(keys(q).includes('monthly'), 'a quarter asked of a monthly filer: said');
 });
 
 /* ------------------------------------------------------------------ */
@@ -544,6 +618,25 @@ test('back under at year end: 01/TKN-CNKD with the refund note', async (t) => {
     [q4.form, (q4 as Any).totals.total.vat, keys(q4).includes('backUnder')],
     ['01/CNKD', M(-11), true],
     "Q4's 01/CNKD gives it back (negative), said"
+  );
+});
+
+test('the card at 1 bn or less in July: 01/BK-STK is next, the notice opens', async (t) => {
+  const jul = await householdReturnsCard(small.fyo, '2026-07-01', undefined, false);
+  t.deepEqual(
+    jul.calendar!.entries.map((e) => [e.key, e.when]),
+    [
+      ['2026-bkstk', 'next'],
+      ['2026', 'later'],
+    ],
+    'BK-STK by 31/07 is next'
+  );
+  t.deepEqual([jul.openedKey, jul.opened?.form], ['2026', '01/TKN-CNKD'], 'the notice opens, not the bank list');
+  const cal = await householdReturnsCalendar(small.fyo, 2026, TODAY);
+  t.deepEqual(
+    [cal.entries[0].form, cal.entries[0].accounts, cal.entries[0].missing],
+    ['01/BK-STK', cal.entries[0].accounts, cal.entries[0].accounts],
+    'no details yet: every account missing'
   );
 });
 
