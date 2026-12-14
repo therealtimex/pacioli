@@ -338,6 +338,9 @@ test('1. the card clearing view: read as bank-lines is; the agent key is refused
           account: 'Card Clearing',
           onClearing: true,
           clearingAccount: 'Card Clearing',
+          // task set3 P3b: where the switch put its fees; no payment yet.
+          feeAccount: 'Merchant Fees',
+          posted: false,
           note: null,
         },
       ],
@@ -666,6 +669,62 @@ test('agent r205 (verifier r153 S4-1): the latest switch record for a method is 
     [true, n.bank],
     'a later record for the bank: it is read'
   );
+  t.end();
+});
+
+test('task set3 P3b (Product/UX P3a, card clearing): each method says where the switch put its fees, and whether it has takings posted (a cancelled payment is not)', async (t) => {
+  const fyo = companyFyo()!;
+  const methods = async () =>
+    (
+      (await call('GET', '/api/view/card-clearing', OWNER_KEY)).json
+        .methods as Any[]
+    ).map((m) => [m.name, m.feeAccount, m.posted]);
+  const before = await methods();
+  // Synthetic payment rows, as the view reads them (method, live, posted).
+  const party = 'Card Customer Example (synthetic)';
+  if (!(await fyo.db.exists('Party', party)))
+    await fyo.doc.getNewDoc('Party', { name: party, role: 'Customer' }).sync();
+  const row = (name: string, method: string, cancelled: boolean) =>
+    fyo.db.insert('Payment', {
+      name,
+      numberSeries: 'PAY-',
+      party,
+      paymentType: 'Receive',
+      account: n.income,
+      paymentAccount: 'Card Clearing',
+      paymentMethod: method,
+      submitted: true,
+      cancelled,
+      date: n.day,
+      amount: '10.00',
+      created: new Date().toISOString(),
+      modified: new Date().toISOString(),
+      createdBy: 'synthetic',
+      modifiedBy: 'synthetic',
+    });
+  await row('PAY-SET3-1', 'Card Three', true);
+  await row('PAY-SET3-2', 'Card', false);
+  try {
+    t.deepEqual(
+      [before, await methods()],
+      [
+        [
+          ['Card', 'Merchant Fees', false],
+          ['Card Three', null, false],
+          ['Card Two', null, false],
+        ],
+        [
+          ['Card', 'Merchant Fees', true],
+          ['Card Three', null, false],
+          ['Card Two', null, false],
+        ],
+      ],
+      'fees only for a method on clearing; posted once a live payment uses it'
+    );
+  } finally {
+    for (const name of ['PAY-SET3-1', 'PAY-SET3-2'])
+      await fyo.db.delete('Payment', name);
+  }
   t.end();
 });
 

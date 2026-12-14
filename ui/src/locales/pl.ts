@@ -1226,13 +1226,27 @@ export default language({
     'settings.agentSet.till.count.few': '{count} kasy',
     'settings.agentSet.till.count.many': '{count} kas',
     'settings.agentSet.till.count.other': '{count} kasy',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on':
+      'Rozliczanie kart jest włączone dla „{method}”.',
+    'settings.cardClearing.fees': 'Jej opłaty księguje się na {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'W dniu {date} firma nie jest fundacją prywatną, więc nie zapisuje się wartości inwestycji na ten dzień.',
+    'foundation.refused.from': 'Jest fundacją prywatną od {date}.',
+    'foundation.refused.notInYear':
+      'W {year} r. firma nie jest fundacją prywatną, więc nie ma kwoty do formularza 990-PF do zapisania.',
+    'foundation.refused.noSuchYear':
+      'Żaden rok obrotowy firmy nie zaczyna się w {year} r.',
+    'foundation.refused.beforeTheForm':
+      'Kwoty do formularza 990-PF nie sięgają {year} r.: wybierz późniejszy rok.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'imienny zatwierdzający ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Sprzedaż kartą czeka na koncie rozliczeniowym, aż wypłata operatora wpłynie do banku.',
     'settings.cardClearing.alreadyOn':
-      '„{method}” już korzysta z rozliczania kart: zapis niczego nie włączy.',
+      '„{method}” jest już objęta rozliczaniem kart: wpisz inną metodę albo wybierz Anuluj.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Określa, jak podgląd Form 1120-H mierzy test mieszkaniowy 85%.',
@@ -1240,7 +1254,7 @@ export default language({
     'settings.association.same':
       'To już jest ustawiony rodzaj: wybierz drugi albo Anuluj.',
     'lateFee.what':
-      'Ile kosztuje zaległa opłata; Twój agent przygotowuje opłaty za zwłokę według tej zasady.',
+      'Opłata naliczana od zaległej należności; Twój agent przygotowuje opłaty za zwłokę według tej zasady.',
     'lateFee.choice.none': 'Bez opłaty za zwłokę',
     'lateFee.choice.charge': 'Naliczaj opłatę za zwłokę',
     'lateFee.same':

@@ -13,8 +13,17 @@
  * Every write is the owner's, with a reason, recorded. With `owner` false
  * the card shows no forms, as a guard (only the owner opens Settings).
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 import { session, t } from '../lib/session';
+import { useScrollStop } from '../lib/scrollStop';
 import { api, handleError, token } from '../lib/useApi';
 import { mergeNames, partySuggester } from '../lib/partySuggest';
 import { ownerAct } from '../lib/companies';
@@ -306,9 +315,7 @@ const allocYears = computed(() =>
 /** A year with a change of shares in it (not the partners' first record). */
 const yearHasChange = (y: string) => {
   const span = taxYearSpan(Number(y), fyStart.value);
-  const first = [...changes.value]
-    .map((c) => c.effectiveFrom)
-    .sort()[0];
+  const first = [...changes.value].map((c) => c.effectiveFrom).sort()[0];
   return changes.value.some(
     (c) =>
       c.effectiveFrom !== first &&
@@ -483,6 +490,9 @@ watch(
     if (!open.value) rows.value = rowsFrom(props.partners);
   }
 );
+// task set3 P3b v2 (Product/UX P3b S4-2): a Tab stop only while it scrolls.
+const partnersBox = shallowRef<HTMLElement | null>(null);
+const partnersBoxStop = useScrollStop(partnersBox);
 </script>
 
 <template>
@@ -491,8 +501,20 @@ watch(
 
     <!-- The partners today, and who left. -->
     <section class="space-y-2" data-test="partners-today">
-      <h3 class="font-semibold">{{ t('partners.today.title') }}</h3>
-      <div v-if="today.length" class="overflow-x-auto">
+      <h4 id="partners-today-title" class="font-semibold">
+        {{ t('partners.today.title') }}
+      </h4>
+      <!-- task set3 P3b (G3 S10e item 1): a named box the keyboard can
+           scroll when the table can't fit. -->
+      <div
+        v-if="today.length"
+        ref="partnersBox"
+        class="overflow-x-auto"
+        role="region"
+        :tabindex="partnersBoxStop ? 0 : undefined"
+        aria-labelledby="partners-today-title"
+        data-test="partners-table-box"
+      >
         <table class="w-full text-sm" data-test="partners-table">
           <thead>
             <tr class="text-left">
@@ -521,7 +543,7 @@ watch(
               data-test="partners-row"
               :data-party="p.party"
             >
-              <td class="py-1 pr-3 break-words">{{ p.party }}</td>
+              <td class="py-1 pr-3 wrap-anywhere">{{ p.party }}</td>
               <td class="py-1 pr-3" :data-type="p.partnerType">
                 {{ t(typeKey(p.partnerType)) }}
               </td>
@@ -531,7 +553,10 @@ watch(
               <td class="py-1 pr-3 text-right tabular-nums">
                 {{ shown(p.lossPercent) }}
               </td>
-              <td class="py-1 tabular-nums">{{ day(p.since) }}</td>
+              <!-- G3 S10e item 4: a date never splits at its dash. -->
+              <td class="py-1 tabular-nums whitespace-nowrap">
+                {{ day(p.since) }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -557,7 +582,7 @@ watch(
       class="space-y-2"
       data-test="partners-changes"
     >
-      <h3 class="font-semibold">{{ t('partners.changes.title') }}</h3>
+      <h4 class="font-semibold">{{ t('partners.changes.title') }}</h4>
       <ul class="space-y-2">
         <li
           v-for="c in changes"
@@ -690,7 +715,7 @@ watch(
       tabindex="-1"
       data-test="partners-alloc"
     >
-      <h3 class="font-semibold">{{ t('partners.alloc.title') }}</h3>
+      <h4 class="font-semibold">{{ t('partners.alloc.title') }}</h4>
       <p class="text-sm">{{ t('partners.alloc.what') }}</p>
       <ul v-if="allocations.length" class="text-sm space-y-1">
         <li
@@ -700,10 +725,10 @@ watch(
           data-test="partners-alloc-year"
           :data-year="a.taxYear"
         >
-          {{ allocLine(a) }}<template v-if="a.why"
-            >{{ ' ' }}<span class="text-text-muted"
-              >“{{ a.why }}”</span
-            ></template
+          {{ allocLine(a)
+          }}<template v-if="a.why"
+            >{{ ' '
+            }}<span class="text-text-muted">“{{ a.why }}”</span></template
           >
         </li>
         <li class="text-text-muted" data-test="partners-alloc-others">
@@ -879,7 +904,7 @@ watch(
 
     <!-- How Pacioli uses them: the server's notes. -->
     <section class="space-y-1" data-test="partners-notes">
-      <h3 class="font-semibold">{{ t('partners.notes.title') }}</h3>
+      <h4 class="font-semibold">{{ t('partners.notes.title') }}</h4>
       <ul class="text-sm text-text-muted space-y-1 list-disc pl-5" lang="en">
         <li data-note="accounts">{{ partners.notes.accounts }}</li>
         <li data-note="guaranteedPayments">
@@ -923,11 +948,11 @@ watch(
         data-test="partners-record"
         @submit.prevent="record"
       >
-        <h3 class="font-semibold">
+        <h4 class="font-semibold">
           {{
             t(first ? 'partners.record.titleFirst' : 'partners.record.title')
           }}
-        </h3>
+        </h4>
         <div class="space-y-1 max-w-xs">
           <Label for="partners-date">{{ t('partners.record.from') }}</Label>
           <DateField

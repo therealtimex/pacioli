@@ -1124,13 +1124,27 @@ export default language({
     'settings.agentSet.people.cashiersValue': 'Ai được dùng quầy bán hàng.',
     'settings.agentSet.terms.days.other': '{count} ngày',
     'settings.agentSet.till.count.other': '{count} quầy',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on':
+      'Đã bật tài khoản trung gian thẻ cho “{method}”.',
+    'settings.cardClearing.fees': 'Phí ghi vào {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'Vào ngày {date}, công ty không phải là quỹ tư nhân, nên không ghi nhận giá trị đầu tư cho ngày đó.',
+    'foundation.refused.from': 'Công ty là quỹ tư nhân từ ngày {date}.',
+    'foundation.refused.notInYear':
+      'Năm {year}, công ty không phải là quỹ tư nhân, nên không có số liệu Form 990-PF nào để ghi.',
+    'foundation.refused.noSuchYear':
+      'Không có năm tài chính nào của công ty bắt đầu trong năm {year}.',
+    'foundation.refused.beforeTheForm':
+      'Số liệu Form 990-PF không có cho năm {year}: hãy chọn năm sau đó.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'một người duyệt có tên ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Doanh thu bằng thẻ nằm chờ trên tài khoản trung gian cho đến khi đơn vị xử lý thẻ chuyển tiền về ngân hàng.',
     'settings.cardClearing.alreadyOn':
-      '“{method}” đã dùng tài khoản trung gian thẻ: lưu sẽ không bật thêm gì.',
+      '“{method}” đã dùng tài khoản trung gian thẻ: hãy nhập phương thức khác, hoặc bấm Hủy.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Quyết định cách bản xem trước Form 1120-H đo kiểm tra nhà ở 85%.',

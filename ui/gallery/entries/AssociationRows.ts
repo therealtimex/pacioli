@@ -142,6 +142,23 @@ export default defineEntry({
       render: rows({ act: FEE_OPEN }),
     },
     {
+      id: 'fee-open-no-rule',
+      kind: 'other',
+      // task set3 P3b (Product/UX P3a S3-1): the choice in force.
+      label:
+        'No rule yet: Change opens on “no late fee”; the fields once a fee is picked',
+      render: rows({ now: { ...SET, lateFeeRule: null }, act: FEE_OPEN }),
+    },
+    {
+      id: 'fee-first-rule',
+      kind: 'other',
+      label: 'No rule yet, “charge a late fee” picked: the fields',
+      render: rows({
+        now: { ...SET, lateFeeRule: null },
+        act: [...FEE_OPEN, '[data-test=late-fee-charge]'],
+      }),
+    },
+    {
       id: 'fee-field-error',
       kind: 'other',
       label: 'No flat fee and no percent: said at the field, the row open',

@@ -307,9 +307,9 @@ function server(
     },
   };
 }
-async function settingsPage(mocks: Any) {
+async function settingsPage(mocks: Any, route = '/settings') {
   const page = await mountPage(path.join(pages, 'Settings.vue'), {
-    route: '/settings',
+    route,
     mocks,
   });
   await settle(8);
@@ -896,6 +896,45 @@ test('issue 129 10 (Product/UX S3-2): a rename that lapses approvals says who ac
     );
   } finally {
     page2.unmount();
+  }
+  t.end();
+});
+
+test('set3 P3b (lead note, hh3 S3-3): /settings?focus=company-tax opens the tax code row and focuses the tax code, as ?focus=uen; anyone else: the row closed, focus on its heading', async (t) => {
+  for (const lang of ['en', 'vi'] as Lang[]) {
+    signIn(lang, 'vn');
+    const s = server(PROFILES.vn);
+    const page = await settingsPage(s.mocks, '/settings?focus=company-tax');
+    try {
+      t.deepEqual(
+        [
+          rowOpen(page, 'company-tax'),
+          page.where('id', 'company-tax-value').length,
+          s.focus[s.focus.length - 1],
+        ],
+        [true, 1, '#company-tax-value'],
+        `${lang}, the owner: the row open, focus on the tax code`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  signIn('en', 'vn', 'viewer');
+  const s = server(PROFILES.vn);
+  const page = await settingsPage(s.mocks, '/settings?focus=company-tax');
+  try {
+    t.deepEqual(
+      [
+        rowOpen(page, 'company-tax'),
+        page.where('id', 'company-tax-value').length,
+        s.focus.includes('#company-tax-value'),
+        s.focus[s.focus.length - 1],
+      ],
+      [false, 0, false, '[data-row=company-tax] h3'],
+      'a viewer: the row closed, no field; focus on the row’s heading'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });

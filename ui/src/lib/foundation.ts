@@ -694,3 +694,34 @@ export function refusalWords(
     };
   return null;
 }
+
+/**
+ * Task set3 P3b (G3 S10e item 3): the refusals that aren't at a field, in
+ * the session's words, not "BUSINESS_RULE_VIOLATION: …": the company isn't
+ * a private foundation on that day or in that year, or the year is one the
+ * figures can't take. null for another error (shown as it comes).
+ */
+export function foundationRefusal(
+  details: Record<string, unknown> | undefined,
+  t: Words['t'],
+  asked: { date?: string; year?: string; lang?: string }
+): string | null {
+  const d = details ?? {};
+  const reason = typeof d.reason === 'string' ? d.reason : '';
+  const from = typeof d.foundationFrom === 'string' ? d.foundationFrom : '';
+  const day = (v: string) => (asked.lang ? formatDay(asked.lang, v) : v);
+  if (reason === 'VALUATION_NOT_A_FOUNDATION')
+    return [
+      t('foundation.refused.notOnDay', { date: day(asked.date ?? '') }),
+      from ? t('foundation.refused.from', { date: day(from) }) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  if (reason === 'FORM_990PF_NOT_A_FOUNDATION_YEAR')
+    return t('foundation.refused.notInYear', { year: asked.year ?? '' });
+  if (reason === 'FORM_990PF_NO_SUCH_YEAR')
+    return t('foundation.refused.noSuchYear', { year: asked.year ?? '' });
+  if (reason === 'FORM_990PF_YEAR_BEFORE_THE_FORM')
+    return t('foundation.refused.beforeTheForm', { year: asked.year ?? '' });
+  return null;
+}
