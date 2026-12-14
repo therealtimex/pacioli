@@ -1448,7 +1448,7 @@ test('4b-2. the L20 verifier’s S3-D3b: the tool’s description says the custo
   );
   t.ok(
     d.includes(
-      'INVOICENOW_CUSTOMER_ACCOUNTING (an SRCA-S document with no customer GST registration number signed at posting, or confirmed later by the owner: where its UEN also waits on the owner’s confirmation, the owner confirms the number with it on /invoicenow/confirm?party=<party>, not an agent; otherwise it stays refused until it is corrected with a credit note and a new invoice, which signs the number when it is posted)'
+      'INVOICENOW_CUSTOMER_ACCOUNTING (an SRCA-S document with no customer GST registration number signed at posting, or confirmed later by the owner: where its UEN also waits on the owner’s confirmation, the owner confirms the number with it on /invoicenow/confirm?party=<party>, not an agent; otherwise it stays refused, its way out a credit note and a new invoice, which signs the number when it is posted: the new invoice gets the file, and the original stays refused; for a credit note, ask the accountant how)'
     ),
     'INVOICENOW_CUSTOMER_ACCOUNTING: neither signed nor confirmed; the owner’s way out where the UEN waits too, else refused'
   );
@@ -3348,6 +3348,53 @@ test('16. outside Singapore, both tools refuse', async (t) => {
   await us.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+test('#120 L30 (the verifier’s S2-1): a correction files the new invoice, never the original; no description or doc says the original is refused only until it is corrected', (t) => {
+  // Nothing checks whether a document was credited: after the correction
+  // the original is still refused and flagged, and only the new invoice
+  // gets a file. Mutation caught: "until it is corrected" in a description.
+  const read = (rel: string) =>
+    fs.readFileSync(path.join(__dirname, rel), 'utf8');
+  const texts: [string, string][] = [
+    ['prepare_invoicenow_files', prepareInvoiceNowFilesTool.description],
+    ['check_invoicenow_readiness', checkInvoiceNowReadinessTool.description],
+    ['agent-tools/README.md', read('../README.md')],
+    ['docs/invoicenow-files.md', read('../../docs/invoicenow-files.md')],
+    [
+      'docs/invoicenow-stored-data.md',
+      read('../../docs/invoicenow-stored-data.md'),
+    ],
+    ['docs/statutory-forms.md', read('../../docs/statutory-forms.md')],
+  ];
+  t.deepEqual(
+    texts
+      .filter(([, x]) =>
+        /until (it is|it’s|it's) corrected|once (it is |it’s |it's )?corrected/i.test(
+          x
+        )
+      )
+      .map(([at]) => at),
+    [],
+    'no description or doc says the original is refused only until it is corrected'
+  );
+  const WAY =
+    'a credit note and a new invoice, which signs the number when it is posted: the new invoice gets the file, and the original stays refused';
+  t.deepEqual(
+    [
+      prepareInvoiceNowFilesTool.description,
+      checkInvoiceNowReadinessTool.description,
+    ].map((d) => [
+      d.includes(WAY),
+      d.includes('for a credit note, ask the accountant how'),
+    ]),
+    [
+      [true, true],
+      [true, true],
+    ],
+    'both descriptions: the way out, the new invoice filed and the original still refused, the accountant for a credit note'
+  );
   t.end();
 });
 

@@ -1150,8 +1150,9 @@ function draw(
   // customer's GST registration number (`sg.customerGstRegistrationNumber`:
   // a posted document's as signed at posting or confirmed later by the
   // owner; the party's now only on a draft, or on a posted one with none
-  // stored, sgTaxInvoice.ts), in the slot the From block's takes. Its taxId shows once, as that: no "UEN" or "Tax ID" row
-  // for the customer. Every other paper keeps the party's row.
+  // stored, sgTaxInvoice.ts), in the slot the From block's takes. Its taxId
+  // shows once, as that: no "UEN" or "Tax ID" row for the customer. Every
+  // other paper keeps the party's row.
   const customerGst = sg?.customerGstRegistrationNumber;
   const h2 = m.party
     ? partyBlock(
