@@ -190,11 +190,37 @@ test('ui r159 1: the helpers: the year, the years, the refusals, the way of a di
       '2025',
       '2025',
       '2024',
-      '2027',
+      // Task vp1: never after the table's last year (no 2027 form).
+      '2025',
       ['2026', '2025'],
       ['2027', '2026', '2025'],
     ],
     'Schedule C’s way (Q2): the latest ended year, never before 2025; this year back to 2025'
+  );
+  // Task vp1 (issue 154, Product/UX ga4 ask 4 S4-2): 1 January 2027 opens
+  // on 2025, the last year with a form, not 2026 (none yet).
+  t.deepEqual(
+    [
+      l.form1120YearOf(undefined, '2027-01-01'),
+      l.form1120YearOf(undefined, '2026-01-01'),
+      l.form1120YearOf('2026', '2027-01-01'),
+      l.form1120Years('2027-01-01', l.form1120YearOf(undefined, '2027-01-01')),
+    ],
+    ['2025', '2025', '2026', ['2027', '2026', '2025']],
+    'task vp1: the default year stays within the table; an address’s year and the list are kept'
+  );
+  // The UI's last year is the server's, for each of the three forms.
+  const { FORM_1120_YEARS } = await import('../../regional/forms/usForm1120');
+  const { FORM_1120S_YEARS } = await import(
+    '../../regional/forms/usForm1120S'
+  );
+  const { FORM_1065_YEARS } = await import('../../regional/forms/usForm1065');
+  t.deepEqual(
+    [FORM_1120_YEARS, FORM_1120S_YEARS, FORM_1065_YEARS].map((ys) =>
+      Math.max(...ys.map((y) => y.year))
+    ),
+    [l.FORM_1120_LAST_YEAR, l.FORM_1120_LAST_YEAR, l.FORM_1120_LAST_YEAR],
+    'task vp1: FORM_1120_LAST_YEAR is the last year of the server’s 1120, 1120-S and 1065 tables'
   );
   t.deepEqual(
     [
