@@ -182,6 +182,7 @@ import {
   type HouseholdTaxStatusValue,
 } from './household';
 import { householdTaxCard } from './householdTax';
+import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
 import {
@@ -1303,6 +1304,9 @@ const householdQuery = s.object({
   // #134 (task hh2): the tax card's own quarter, "2026-Q3"; default: the
   // quarter whose return comes due next.
   quarter: s.optional(s.string({ max: 7 })),
+  // #135 (task hh3): the returns card's opened return, "2026", "2026-Q3"
+  // or "2026-07"; default: the next one due.
+  return: s.optional(s.string({ max: 7 })),
 });
 // #114 round 3.
 const einvoicesQuery = s.object({
@@ -2427,7 +2431,7 @@ const ROUTES: Record<
 
   // #112 part 1: the household's page, in one read. The threshold is as at
   // `to`; a year its table lacks is said in thresholdRefusal, not refused.
-  async household(fyo, query) {
+  async household(fyo, query, _params, _cred, _body, who) {
     const q = parse<InferShape<typeof householdQuery.shape>>(
       householdQuery,
       query
@@ -2516,6 +2520,14 @@ const ROUTES: Record<
           fyo,
           await companyToday(fyo),
           q.quarter
+        ),
+        // #135 (task hh3): the returns card, a preview. The bank numbers
+        // whole for the owner only (lead's L-1); others read the last four.
+        returns: await householdReturnsCard(
+          fyo,
+          await companyToday(fyo),
+          q.return,
+          who?.kind === 'owner'
         ),
       },
     };

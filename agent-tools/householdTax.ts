@@ -615,6 +615,8 @@ export async function householdTax(
       revenue: money(revenue),
       revenueYearToDate: money(end.byGroup.get(g) ?? zero),
       allowanceUsed: money(A.allowance.get(g) ?? zero),
+      /** #135: the allowance the group had used the day before fromDate. */
+      allowanceUsedBefore: money(B.allowance.get(g) ?? zero),
       vat: vat === null ? null : money(vat),
       pit: pit === null ? null : money(pit),
     };
@@ -728,6 +730,8 @@ export async function householdTax(
     yearToDate: {
       revenue: money(end.total),
       over: A.over,
+      /** #135: whether the year was over the threshold the day before fromDate. */
+      overBefore: B.over,
       crossedOn,
     },
     groups,

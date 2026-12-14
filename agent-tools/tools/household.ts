@@ -21,8 +21,15 @@ import {
   HOUSEHOLD_TAX_CHECKED,
   HOUSEHOLD_TAX_WORDS,
 } from 'regional/vnHouseholdTax';
-import { InferShape, s } from '../spec';
-import { ReadTool } from '../types';
+import {
+  HOUSEHOLD_PAYMENT_ACCOUNT,
+  householdPaymentAccounts,
+  householdReturn,
+  householdReturnsCalendar,
+  setHouseholdPaymentAccount,
+} from '../householdReturns';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
 
 const asOfInput = s.object({
   asOf: s.optional(
@@ -121,5 +128,135 @@ export const getHouseholdTaxTool: ReadTool = {
     }
     const q = quarterOf(await companyToday(ctx.fyo));
     return householdTax(ctx.fyo, q.from, q.to, 'quarter');
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* #135 (task hh3): the returns' figures and the bank list              */
+/* ------------------------------------------------------------------ */
+
+const returnInput = s.object({
+  year: s.optional(
+    s.int({ description: 'A calendar year (2026): the yearly revenue notice, 01/TKN-CNKD.' })
+  ),
+  quarter: s.optional(
+    s.string({ max: 7, description: 'A quarter, "2026-Q3": its 01/CNKD.' })
+  ),
+  month: s.optional(
+    s.string({ max: 7, description: 'A month, "2026-07": its 01/CNKD (monthly filers).' })
+  ),
+});
+type ReturnArgs = InferShape<typeof returnInput.shape>;
+
+export const getHouseholdReturnTool: ReadTool = {
+  name: 'get_household_return',
+  kind: 'read',
+  description:
+    "#135: a Vietnamese household business's return for a period, a PREVIEW laid out as the form (`year` 2026, `quarter` \"2026-Q3\" or `month` \"2026-07\"; exactly one). `form`: 01/TKN-CNKD (Circular 89/2026 Appendix I) for a year whose revenue is 1 billion đồng or less (revenue only, by sector group (1)–(6), agents on I.3 [10]; `refund` when the year was over 1 billion in some period and ended at or under it); 01/CNKD (Circular 50/2026) for each quarter (or month, when last year's revenue was over 50 billion: `filing`, Decree 68/2026 Art. 10(1), Pacioli's reading) from the one the year passes 1 billion; `form: null` with `reason`: under (no return yet: the yearly notice, `notice`), beforeCrossing (`crossing`: that period's 01/CNKD covers the year from 1 January), over (a year above 1 billion has no notice). 01/CNKD's `rows`: per form row 1.1–1.6 (goods, services, leasing other than real estate, production, digital, other) the cells [11] revenue, [12] not subject, [13] 0 %, [14] VAT, [15] taxable revenue, [16] the allowance deducted, [17] PIT, from get_household_tax's figures (the same as the tax card and S2a-HKD); in the crossing period [11] and [15] run from 1 January (`span`); `totals` [18]/[19]/[20]; `allowanceLeft`; agents have no row (the paying organization files, Decree 68 Art. 8(7)); revenue with no sector group is `unplaced` (`complete` false). `header`: the taxpayer, the tax code (MST), the PIT method. `due` (Decree 68 Art. 8(1)(a), 8(3)(a)/(b)), `checks`, `notes` (en, vi, pl; what Pacioli doesn't work out is named). Sources are a reproduction (`sources.kind` secondary). Refused for a year outside the table (only 2026), a period not started, and a company that is not a household. Nothing is posted or filed; no personal returns.",
+  input: returnInput,
+  async run(ctx, args: ReturnArgs) {
+    const given = (['year', 'quarter', 'month'] as const).filter(
+      (k) => args[k] !== undefined
+    );
+    if (given.length !== 1)
+      throw fieldError(
+        given[1] ?? 'year',
+        'Give exactly one of year, quarter or month.'
+      );
+    return householdReturn(ctx.fyo, args);
+  },
+};
+
+const returnsInput = s.object({
+  year: s.optional(
+    s.int({ description: "The calendar year (default: the company's today's)." })
+  ),
+});
+
+export const getHouseholdReturnsTool: ReadTool = {
+  name: 'get_household_returns',
+  kind: 'read',
+  description:
+    "#135: the returns a Vietnamese household business's year needs so far, a preview: 01/TKN-CNKD (due 31/01 of the next year) when the year's revenue is 1 billion đồng or less, else 01/CNKD for each quarter (or month) from the one it passed 1 billion (due the last day of the month after the quarter, or the 20th of the next month), and 01/BK-STK (31/07/2026 at 1 billion or less, Circular 50/2026 Art. 4(2); else with the year's first return). Each `entries` row: form, period, due, dueWords, `when` (past, soon: within 30 days, later). Pacioli doesn't know what was filed: it never says filed or late. Refused outside the table (only 2026) and for a company that is not a household.",
+  input: returnsInput,
+  async run(ctx, args: InferShape<typeof returnsInput.shape>) {
+    const year =
+      args.year ?? Number((await companyToday(ctx.fyo)).slice(0, 4));
+    return householdReturnsCalendar(ctx.fyo, year);
+  },
+};
+
+export const getHouseholdBankAccountsNoticeTool: ReadTool = {
+  name: 'get_household_bank_accounts_notice',
+  kind: 'read',
+  description:
+    "#135: 01/BK-STK, a Vietnamese household business's bank accounts and e-wallets used for the business (Decree 68/2026 Art. 13(4); Circular 18/2026 Art. 4(1)(d)), a preview on a day (`asOf`): one row per Bank-type ledger account (not a group; a disabled one once it has details), with the details last recorded by set_household_payment_account (kind, the number as its last four only, holder, institution, closedOn), who set them and when, `missing` when none, and [09] `status`: first (never notified), changed (details differ from those last notified), closed (closedOn, or the ledger account disabled), notified (`notifiedOn`, the owner's statement). `toNotify`: the rows the next notice carries. Nothing is signed or sent. Refused for a company that is not a household.",
+  input: asOfInput,
+  async run(ctx, args: AsOfArgs) {
+    return householdPaymentAccounts(ctx.fyo, args.asOf);
+  },
+};
+
+const paymentAccountInput = s.object({
+  ...writeFields,
+  account: s.string({
+    max: 200,
+    description: 'The Bank-type ledger account, by name or account number (e.g. 1121).',
+  }),
+  kind: s.enum(['bank', 'eWallet'] as const, 'A bank account or an e-wallet.'),
+  number: s.string({
+    max: 64,
+    description:
+      'The account number or e-wallet ID (spaces dropped). A secret: kept masked in the tool-call log; answers give its last four.',
+  }),
+  holder: s.string({ max: 140, description: 'The account holder, as the bank has it.' }),
+  institution: s.string({
+    max: 140,
+    description: 'The bank, or the payment intermediary for an e-wallet.',
+  }),
+  notifiedOn: s.optional(
+    s.nullable(
+      s.date(
+        'The day the owner says they sent 01/BK-STK with these details (their statement; Pacioli sends nothing).'
+      )
+    )
+  ),
+  closedOn: s.optional(s.nullable(s.date('The day the account was closed.'))),
+});
+
+export const setHouseholdPaymentAccountTool: WriteTool = {
+  name: 'set_household_payment_account',
+  kind: 'write',
+  description:
+    "#135: record a Vietnamese household business's bank account or e-wallet details for 01/BK-STK, on its Bank-type ledger account: kind, number, holder, institution, and optionally notifiedOn (the owner's statement that they sent the notice) and closedOn. Each call adds a row; earlier rows stay as history, and the page shows who set each and when. The number is a secret input: the tool-call log keeps it masked and the answer gives its last four. Master data: nothing posts, nothing is signed or sent, no approval. Refused for an account that isn't a Bank ledger account or is a group (NOT_BANK_ACCOUNT), empty details, a date after today, closedOn before notifiedOn, and a company that is not a household. Returns the account's row as get_household_bank_accounts_notice gives it.",
+  input: paymentAccountInput,
+  secretInputs: ['number'],
+  async run(ctx, input: InferShape<typeof paymentAccountInput.shape>, call) {
+    if (call.reference?.schemaName === HOUSEHOLD_PAYMENT_ACCOUNT) {
+      const list = await householdPaymentAccounts(ctx.fyo);
+      const raw = (await ctx.fyo.db.getAllRaw(HOUSEHOLD_PAYMENT_ACCOUNT, {
+        fields: ['account'],
+        filters: { name: call.reference.name },
+      })) as { account: string }[];
+      return {
+        result: {
+          saved: call.reference.name,
+          account: list.rows.find((r) => r.account === raw[0]?.account) ?? null,
+          toNotify: list.toNotify,
+          resumed: true,
+        },
+        reference: call.reference,
+      };
+    }
+    const out = await setHouseholdPaymentAccount(ctx.fyo, input, {
+      agentId: input.agentId,
+      reason: input.reason,
+      toolCall: call.key,
+    });
+    await call.attach(HOUSEHOLD_PAYMENT_ACCOUNT, out.saved);
+    return {
+      result: out,
+      reference: { schemaName: HOUSEHOLD_PAYMENT_ACCOUNT, name: out.saved },
+    };
   },
 };

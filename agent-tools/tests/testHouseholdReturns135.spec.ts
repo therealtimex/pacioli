@@ -9,6 +9,29 @@
  *   600 m on 10/02 and 500 m on 10/05 (1.1 bn: over on 10/05, Q2); the May
  *   sale returned in full on 05/07 (0.6 bn: back under in Q3); goods 600 m
  *   on 10/11 (1.2 bn: over again on 10/11, Q4).
+ * - **Quán Thử 135**: crosses once, in Q3. Goods ("Bán tạp hóa") 300 m on
+ *   10/02 and 10/05, 200 m on 14/08, 100 m on 10/11; food ("Quán ăn") 100 m
+ *   on 10/03, 10/06 and 20/08 (1.1 bn: over on 20/08); renting out a van
+ *   ("Cho thuê xe", leasing) 50 m on 05/09; an insurance agency ("Đại lý
+ *   bảo hiểm", agents) 20 m on 06/09; a repair ("Sửa xe", no group) 35 m on
+ *   07/09. To 30/09: 1.205 bn; the year 1.305 bn.
+ * - **Nhỏ Thử**: at 1 bn or less: goods 400 m, food 100 m, agency 10 m.
+ * - **Hoàn Thử**: over in Q2 (600 m + 500 m), the May sale returned on
+ *   10/11: the year ends at 0.6 bn (the refund note).
+ *
+ * Worked by hand (VN-1's reading; the owner's groups: goods → goods 1 %
+ * / 0.5 %, food → production 3 % / 1.5 %, van → leasing 5 % / 5 %, agency
+ * → agents (VAT unconfirmed) / 5 %; the spread Pacioli's default, highest
+ * PIT rate first):
+ * - Quán Thử Q3 (the crossing quarter, from 1 January, L-2): the allowance
+ *   at 30/09 goes leasing 50 m, agents 20 m, production 300 m, goods 630 m.
+ *   Row 1.1: [11] 800 m, [14] 8 m, [15] 800 m, [16] 630 m, [17] 0.5 % ×
+ *   170 m = 850,000. Row 1.3: 50 m, 2.5 m, 50 m, 50 m, 0. Row 1.4: 300 m,
+ *   9 m, 300 m, 300 m, 0. Agents no row (20 m); the repair unplaced (35 m).
+ *   [18] VAT 19.5 m, PIT 850,000; nothing left of the allowance.
+ * - Quán Thử Q4: row 1.1 [11] 100 m, [14] 1 m, [16] 0, [17] 500,000.
+ * - Hoàn Thử: through Q3 the year was over: VAT 1 % × 1.1 bn = 11 m, PIT
+ *   0.5 % × 0.1 bn = 500,000: the refund note's figures.
  */
 import test from 'tape';
 import type { Fyo } from 'fyo';
@@ -16,7 +39,17 @@ import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
+import { makeCredential } from 'server/credentials';
+import { handleApprovalsRequest } from '../approverHttp';
+import { runInCompany } from '../companyContext';
+import { handleViewRequest } from '../viewHttp';
 import { decideBatch } from '../batches';
+import {
+  householdPaymentAccounts,
+  householdReturn,
+  householdReturnsCalendar,
+  paymentAccountStatus,
+} from '../householdReturns';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -34,6 +67,7 @@ interface Co {
   code: (c: string) => Promise<string>;
   read: (tool: string, input: Record<string, unknown>) => Promise<Any>;
   write: (tool: string, input: Record<string, unknown>) => Promise<Any>;
+  refusal: (tool: string, input: Record<string, unknown>) => Promise<string>;
 }
 
 async function company(name: string, organizationType = 'household') {
@@ -68,7 +102,18 @@ async function company(name: string, organizationType = 'household') {
       reason: 'household returns test',
       ...input,
     });
-  return { fyo, code, read, write } as Co;
+  const refusal = async (tool: string, input: Record<string, unknown>) => {
+    try {
+      await invokeAgentTool(fyo, tool, input);
+    } catch (e) {
+      const x = e as Any;
+      return `${String(x.code ?? '')}${
+        x.details?.reason ? `/${String(x.details.reason)}` : ''
+      } ${String(x.message)}`;
+    }
+    return '(not refused)';
+  };
+  return { fyo, code, read, write, refusal } as Co;
 }
 
 async function items(co: Co, list: [string, string, '5111' | '5113'][]) {
@@ -134,6 +179,43 @@ async function giveBack(co: Co, invoice: string, date: string) {
   await post(co, note.name);
 }
 
+const setup = (fyo: Fyo, householdTaxSetup: unknown) =>
+  handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      query: {},
+      body: {
+        householdTaxSetup,
+        approverId: 'Chủ Hộ',
+        approverKind: 'human',
+        reason: 'chủ hộ chọn nhóm',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+
+const groups = (lines: [string, string][]) => ({
+  year: 2026,
+  lines: lines.map(([businessLine, sectorGroup]) => ({
+    businessLine,
+    sectorGroup,
+  })),
+});
+
+/** A row's cells as [row, [11], [14], [15], [16], [17]]. */
+const cells = (r: Any) => [
+  r.row,
+  r.cells.revenue,
+  r.cells.vat,
+  r.cells.taxableRevenue,
+  r.cells.deducted,
+  r.cells.pit,
+];
+const keys = (x: Any) => (x.notes as Any[]).map((n) => n.key);
+const TODAY = '2026-12-14';
+
 /* ------------------------------------------------------------------ */
 
 let again: Co;
@@ -180,6 +262,589 @@ test('hh2 FU 8: the second crossing carries the year from 1 January again', asyn
     ),
     "Q4's catch-up note names 10/11/2026"
   );
+});
+
+/* ------------------------------------------------------------------ */
+/* One crossing, in Q3                                                 */
+/* ------------------------------------------------------------------ */
+
+let quan: Co;
+
+test('setup: Quán Thử 135, its groups and its year', async (t) => {
+  quan = await company('Quán Thử 135');
+  await items(quan, [
+    ['Hàng Quán Thử', 'Bán tạp hóa', '5111'],
+    ['Cơm Quán Thử', 'Quán ăn', '5113'],
+    ['Xe Thuê Thử', 'Cho thuê xe', '5113'],
+    ['Hoa Hồng Thử', 'Đại lý bảo hiểm', '5113'],
+    ['Sửa Xe Quán Thử', 'Sửa xe', '5113'],
+  ]);
+  const r = await setup(
+    quan.fyo,
+    groups([
+      ['Bán tạp hóa', 'goods'],
+      ['Quán ăn', 'production'],
+      ['Cho thuê xe', 'leasing'],
+      ['Đại lý bảo hiểm', 'agents'],
+    ])
+  );
+  t.equal(r.status, 200, 'the owner sets the groups');
+  for (const [date, item, m] of [
+    ['2026-02-10', 'Hàng Quán Thử', 300],
+    ['2026-03-10', 'Cơm Quán Thử', 100],
+    ['2026-05-10', 'Hàng Quán Thử', 300],
+    ['2026-06-10', 'Cơm Quán Thử', 100],
+    ['2026-08-14', 'Hàng Quán Thử', 200],
+    ['2026-08-20', 'Cơm Quán Thử', 100],
+    ['2026-09-05', 'Xe Thuê Thử', 50],
+    ['2026-09-06', 'Hoa Hồng Thử', 20],
+    ['2026-09-07', 'Sửa Xe Quán Thử', 35],
+    ['2026-11-10', 'Hàng Quán Thử', 100],
+  ] as const)
+    await sale(quan, date, item, m);
+  await quan.fyo.singles.AccountingSettings!.setAndSync('taxId', '0000000135');
+  t.pass('the year posted; a made-up tax code');
+});
+
+test('the crossing quarter: 01/CNKD from 1 January, by form row; agents no row; the repair unplaced', async (t) => {
+  const q3 = await householdReturn(quan.fyo, { quarter: '2026-Q3' }, TODAY);
+  t.deepEqual(
+    [q3.form, q3.reason, (q3 as Any).span],
+    ['01/CNKD', null, { from: '2026-01-01', to: '2026-09-30' }],
+    "Q3's return is 01/CNKD, its span from 1 January (L-2)"
+  );
+  t.deepEqual(
+    ((q3 as Any).rows as Any[]).map(cells),
+    [
+      ['1.1', M(800), M(8), M(800), M(630), M(0.85)],
+      ['1.3', M(50), M(2.5), M(50), M(50), M(0)],
+      ['1.4', M(300), M(9), M(300), M(300), M(0)],
+    ],
+    'rows 1.1, 1.3 and 1.4 as worked by hand'
+  );
+  const tot = (q3 as Any).totals;
+  t.deepEqual(
+    [
+      tot.total.code,
+      tot.total.revenue,
+      tot.total.vat,
+      tot.total.pit,
+      tot.exempted.vat,
+      tot.due.vat,
+      tot.due.pit,
+    ],
+    ['[18]', M(1150), M(19.5), M(0.85), M(0), M(19.5), M(0.85)],
+    '[18] totals, [19] nothing exempted, [20] still due'
+  );
+  t.deepEqual(
+    [
+      (q3 as Any).agents.revenue,
+      (q3 as Any).agents.row,
+      (q3 as Any).unplaced.amount,
+      (q3 as Any).complete,
+    ],
+    [M(20), null, M(35), false],
+    'agents have no row (20 m); the repair is unplaced (35 m); incomplete'
+  );
+  t.equal((q3 as Any).allowanceLeft, M(0), 'nothing left of the allowance');
+  t.ok(
+    [
+      'crossingSpan',
+      'agentsNoRow',
+      'leasingRealEstate',
+      'noGroup',
+      'allowanceLeft',
+      'notCovered',
+    ].every((k) => keys(q3).includes(k)),
+    'notes: the crossing span, agents, leasing, no group, the allowance left, not covered'
+  );
+  t.ok(
+    (q3 as Any).checks.every((c: Any) => c.ties),
+    `checks tie (${JSON.stringify((q3 as Any).checks)})`
+  );
+  t.deepEqual(
+    [
+      q3.header.taxpayer,
+      q3.header.taxCode,
+      q3.header.pitMethod,
+      (q3 as Any).due.date,
+    ],
+    ['Quán Thử 135', '0000000135', 'revenue', '2026-10-31'],
+    'the header, and due by 31/10 (Decree 68 Art. 8(3)(a))'
+  );
+  t.ok(
+    (q3 as Any).notes
+      .find((n: Any) => n.key === 'crossingSpan')
+      .words.vi.includes('20/08/2026'),
+    'the crossing note names 20/08/2026'
+  );
+  t.deepEqual(
+    [q3.preview, q3.filed, q3.sources.kind],
+    [true, false, 'secondary'],
+    'a preview, nothing filed, sources secondary'
+  );
+});
+
+test('Q4: its own quarter; the same figures as get_household_tax', async (t) => {
+  const q4 = await quan.read('get_household_return', { quarter: '2026-Q4' });
+  t.deepEqual(
+    q4.rows.map(cells),
+    [['1.1', M(100), M(1), M(100), M(0), M(0.5)]],
+    'row 1.1: 100 m, VAT 1 m, nothing deducted, PIT 500,000'
+  );
+  const tax = await quan.read('get_household_tax', { quarter: '2026-Q4' });
+  t.deepEqual(
+    [q4.totals.total.vat, q4.totals.total.pit],
+    [tax.totals.vat, tax.totals.pit],
+    "[18] = the tax card's totals"
+  );
+  t.notOk(keys(q4).includes('crossingSpan'), 'no crossing note');
+  t.equal(q4.span.from, '2026-10-01', 'its own days');
+});
+
+test('before the crossing, the year over: no return, said', async (t) => {
+  const q1 = await quan.read('get_household_return', { quarter: '2026-Q1' });
+  t.deepEqual(
+    [q1.form, q1.reason, q1.crossing.key],
+    [null, 'beforeCrossing', '2026-Q3'],
+    'Q1: none, Q3 carries it'
+  );
+  t.ok(
+    q1.notes
+      .find((n: Any) => n.key === 'beforeCrossing')
+      .words.vi.includes('quý 3/2026'),
+    'said in vi'
+  );
+  const y = await quan.read('get_household_return', { year: 2026 });
+  t.deepEqual(
+    [y.form, y.reason, y.crossing.key],
+    [null, 'over', '2026-Q3'],
+    'the year: no notice'
+  );
+});
+
+test("the year's returns: 01/CNKD from Q3, 01/BK-STK with the first; due dates only", async (t) => {
+  const cal = await householdReturnsCalendar(quan.fyo, 2026, TODAY);
+  t.deepEqual(
+    cal.entries.map((e) => [e.form, e.period.key, e.due, e.when]),
+    [
+      ['01/BK-STK', '2026', '2026-10-31', 'past'],
+      ['01/CNKD', '2026-Q3', '2026-10-31', 'past'],
+      ['01/CNKD', '2026-Q4', '2027-01-31', 'later'],
+    ],
+    'Q3 and Q4, and the bank notice with the first return'
+  );
+  t.deepEqual(
+    [cal.preview, cal.filed, cal.filing.kind],
+    [true, false, 'quarter'],
+    'quarterly, nothing filed'
+  );
+  t.notOk(
+    JSON.stringify(cal.entries).match(/\blate\b|\bfiled\b/i),
+    'never "late" or "filed"'
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* At 1 bn or less                                                     */
+/* ------------------------------------------------------------------ */
+
+let small: Co;
+
+test('at 1 bn or less: 01/TKN-CNKD, revenue only; a quarter has none; BK-STK by 31/07/2026', async (t) => {
+  small = await company('Nhỏ Thử');
+  await items(small, [
+    ['Hàng Nhỏ Thử', 'Bán tạp hóa', '5111'],
+    ['Cơm Nhỏ Thử', 'Quán ăn', '5113'],
+    ['Hoa Hồng Nhỏ', 'Đại lý bảo hiểm', '5113'],
+  ]);
+  await setup(
+    small.fyo,
+    groups([
+      ['Bán tạp hóa', 'goods'],
+      ['Quán ăn', 'production'],
+      ['Đại lý bảo hiểm', 'agents'],
+    ])
+  );
+  await sale(small, '2026-03-10', 'Hàng Nhỏ Thử', 400);
+  await sale(small, '2026-04-10', 'Cơm Nhỏ Thử', 100);
+  await sale(small, '2026-05-10', 'Hoa Hồng Nhỏ', 10);
+  const y = await householdReturn(small.fyo, { year: 2026 }, TODAY);
+  t.deepEqual(
+    [y.form, (y as Any).due.date, (y as Any).due.basis],
+    ['01/TKN-CNKD', '2027-01-31', 'Decree 68/2026 Art. 8(1)(a)'],
+    'the yearly notice, due 31/01/2027'
+  );
+  t.deepEqual(
+    (y as Any).lines.map((l: Any) => [
+      l.line,
+      l.group,
+      l.cells.revenue,
+      l.cells.notSubject,
+    ]),
+    [
+      ['[08]', 1, M(400), M(0)],
+      ['[08]', 4, M(100), M(0)],
+    ],
+    'I.1 [08]: groups (1) and (4)'
+  );
+  t.deepEqual(
+    [
+      (y as Any).agents.line,
+      (y as Any).agents.cells.revenue,
+      (y as Any).total.code,
+      (y as Any).total.revenue,
+    ],
+    ['[10]', M(10), '[13]', M(510)],
+    'agents on I.3 [10]; [13] 510 m'
+  );
+  t.ok(
+    keys(y).includes('revenueOnly') &&
+      !keys(y).includes('taxCodeMissing') === false,
+    'revenue only; the tax code is missing, said'
+  );
+  t.equal((y as Any).refund, null, 'no refund');
+  t.ok(
+    (y as Any).checks.every((c: Any) => c.ties),
+    'ties'
+  );
+  const q2 = await householdReturn(small.fyo, { quarter: '2026-Q2' }, TODAY);
+  t.deepEqual(
+    [q2.form, q2.reason, (q2 as Any).notice.due],
+    [null, 'under', '2027-01-31'],
+    'Q2: no return, the notice instead'
+  );
+  const cal = await householdReturnsCalendar(small.fyo, 2026, TODAY);
+  t.deepEqual(
+    cal.entries.map((e) => [e.form, e.due, e.dueBasis]),
+    [
+      ['01/BK-STK', '2026-07-31', 'Circular 50/2026 Art. 4(2)'],
+      ['01/TKN-CNKD', '2027-01-31', 'Decree 68/2026 Art. 8(1)(a)'],
+    ],
+    'BK-STK by 31/07/2026; the notice by 31/01/2027'
+  );
+});
+
+test('back under at year end: 01/TKN-CNKD with the refund note', async (t) => {
+  const back = await company('Hoàn Thử');
+  await items(back, [['Hàng Hoàn Thử', 'Bán tạp hóa', '5111']]);
+  await setup(back.fyo, groups([['Bán tạp hóa', 'goods']]));
+  await sale(back, '2026-02-10', 'Hàng Hoàn Thử', 600);
+  const may = await sale(back, '2026-05-10', 'Hàng Hoàn Thử', 500);
+  await giveBack(back, may, '2026-11-10');
+  const y = await householdReturn(back.fyo, { year: 2026 }, TODAY);
+  t.deepEqual(
+    [y.form, (y as Any).total.revenue, (y as Any).refund],
+    ['01/TKN-CNKD', M(600), { through: '2026-Q3', vat: M(11), pit: M(0.5) }],
+    'the notice; refund of what Q2–Q3 declared: VAT 11 m, PIT 500,000'
+  );
+  t.ok(keys(y).includes('refund'), 'said');
+  const q4 = await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY);
+  t.deepEqual(
+    [q4.form, (q4 as Any).totals.total.vat, keys(q4).includes('backUnder')],
+    ['01/CNKD', M(-11), true],
+    "Q4's 01/CNKD gives it back (negative), said"
+  );
+});
+
+test('the re-crossing year: returns from the first crossing on', async (t) => {
+  const cal = await householdReturnsCalendar(again.fyo, 2026, TODAY);
+  t.deepEqual(
+    cal.entries.filter((e) => e.form === '01/CNKD').map((e) => e.period.key),
+    ['2026-Q2', '2026-Q3', '2026-Q4'],
+    'Q2, Q3 and Q4'
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* Refusals and periods                                                */
+/* ------------------------------------------------------------------ */
+
+test('refused: other years, periods not started, a non-household; one period only', async (t) => {
+  t.match(
+    await quan.refusal('get_household_return', { year: 2025 }),
+    /YEAR_NOT_IN_TABLE/,
+    '2025 refused'
+  );
+  t.match(
+    await quan.refusal('get_household_return', { quarter: '2027-Q1' }),
+    /YEAR_NOT_IN_TABLE/,
+    '2027 refused'
+  );
+  t.match(
+    await quan.refusal('get_household_return', {
+      quarter: '2026-Q1',
+      year: 2026,
+    }),
+    /exactly one/,
+    'two periods refused'
+  );
+  t.match(
+    await quan.refusal('get_household_return', { quarter: '2026-Q5' }),
+    /not a quarter/,
+    'not a quarter'
+  );
+  t.match(
+    await quan.refusal('get_household_return', { month: '2026-13' }),
+    /not a month/,
+    'not a month'
+  );
+  let started = '';
+  try {
+    await householdReturn(quan.fyo, { quarter: '2026-Q4' }, '2026-09-30');
+  } catch (e) {
+    started = String((e as Any).message);
+  }
+  t.match(started, /hasn't started/, 'a quarter not started');
+  const firm = await company('Công Ty Thử 135', 'tt133');
+  t.match(
+    await firm.refusal('get_household_return', { year: 2026 }),
+    /NOT_HOUSEHOLD/,
+    'a company refused'
+  );
+  t.match(
+    await firm.refusal('get_household_bank_accounts_notice', {}),
+    /NOT_HOUSEHOLD/,
+    'its bank list too'
+  );
+});
+
+test('a month asked by a quarterly filer: its figures, with the note', async (t) => {
+  const m = await quan.read('get_household_return', { month: '2026-11' });
+  t.deepEqual(
+    [m.form, m.period.kind, m.due.date, m.filing.kind],
+    ['01/CNKD', 'month', '2026-12-20', 'quarter'],
+    'a month: due the 20th of the next month; the filer is quarterly'
+  );
+  t.ok(keys(m).includes('quarterly'), 'said');
+});
+
+/* ------------------------------------------------------------------ */
+/* 01/BK-STK                                                           */
+/* ------------------------------------------------------------------ */
+
+test('01/BK-STK: from the Bank accounts; the agent records details; statuses; the number masked', async (t) => {
+  const before = await quan.read('get_household_bank_accounts_notice', {});
+  t.ok(
+    before.rows.length >= 1,
+    `the chart's Bank accounts listed (${before.rows
+      .map((r: Any) => r.account)
+      .join(', ')})`
+  );
+  t.ok(
+    before.rows.every((r: Any) => r.missing && r.status === 'first'),
+    'none has details: missing, first notice'
+  );
+  t.equal(before.complete, false, 'incomplete');
+  const bank = before.rows[0].account as string;
+  const set = (extra: Record<string, unknown>) =>
+    quan.write('set_household_payment_account', {
+      account: bank,
+      kind: 'bank',
+      number: '0000 0000 0135',
+      holder: 'Chủ Hộ Thử',
+      institution: 'Ngân hàng Mẫu',
+      ...extra,
+    });
+  const first = await set({});
+  t.deepEqual(
+    [first.account.status, first.account.details.number, first.account.setBy],
+    ['first', '********0135', 'household-agent'],
+    'first notice; the answer gives the last four; who set it'
+  );
+  const calls = (await quan.fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['request'],
+    filters: { tool: 'set_household_payment_account' },
+  })) as Any[];
+  t.ok(
+    calls.length &&
+      calls.every(
+        (c) =>
+          !String(c.request).includes('000000000135') &&
+          !String(c.request).includes('0000 0000 0135')
+      ),
+    'the tool-call log keeps the number masked'
+  );
+  const told = await set({ notifiedOn: '2026-07-20' });
+  t.deepEqual(
+    [told.account.status, told.account.notifiedOn],
+    ['notified', '2026-07-20'],
+    'notified, the owner says'
+  );
+  t.ok(told.account.statusWords.vi.includes('20/07/2026'), 'said with the day');
+  const moved = await set({ number: '0000 0000 0136' });
+  t.equal(moved.account.status, 'changed', 'a new number: details changed');
+  const shut = await set({ number: '0000 0000 0136', closedOn: '2026-12-01' });
+  t.equal(shut.account.status, 'closed', 'closed');
+  const owner = await householdPaymentAccounts(quan.fyo, TODAY, true);
+  const row = owner.rows.find((r) => r.account === bank)!;
+  t.deepEqual(
+    [row.details!.number, row.history, owner.numbers],
+    ['000000000136', 4, 'whole'],
+    "the owner's page: the whole number, four rows of history"
+  );
+  t.match(
+    await quan.refusal('set_household_payment_account', {
+      idempotencyKey: 'hh3-cash',
+      agentId: 'a',
+      reason: 'r',
+      account: '1111',
+      kind: 'bank',
+      number: '0000',
+      holder: 'x',
+      institution: 'y',
+    }),
+    /NOT_BANK_ACCOUNT/,
+    'a cash account refused'
+  );
+  t.match(
+    await quan.refusal('set_household_payment_account', {
+      idempotencyKey: 'hh3-empty',
+      agentId: 'a',
+      reason: 'r',
+      account: bank,
+      kind: 'bank',
+      number: '0000',
+      holder: '  ',
+      institution: 'y',
+    }),
+    /VALIDATION_ERROR holder/,
+    'an empty holder refused'
+  );
+  t.match(
+    await quan.refusal('set_household_payment_account', {
+      idempotencyKey: 'hh3-future',
+      agentId: 'a',
+      reason: 'r',
+      account: bank,
+      kind: 'bank',
+      number: '0000',
+      holder: 'x',
+      institution: 'y',
+      notifiedOn: '2099-01-01',
+    }),
+    /after today/,
+    'a future day refused'
+  );
+});
+
+test('the page: the returns card; the bank number whole for the owner only', async (t) => {
+  const view = (token: string, query: Record<string, string> = {}) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'household',
+        params: {},
+        query: { from: '2026-01-01', to: '2026-12-31', ...query },
+        headers: { authorization: `Bearer ${token}` },
+      },
+      { getFyo: () => quan.fyo }
+    ) as Promise<{ status: number; payload: Any }>;
+  const ctx = {
+    id: 'main',
+    fyo: () => quan.fyo,
+    approverToken: () => APPROVER_TOKEN,
+    agentToken: () => undefined,
+  };
+  await runInCompany(ctx, async () => {
+    const owner = await view(APPROVER_TOKEN);
+    t.equal(owner.status, 200, 'the owner reads the page');
+    const card = owner.payload.household.returns;
+    t.ok(card.calendar.entries.length >= 3, 'the year’s returns listed');
+    t.equal(card.opened.form, '01/CNKD', 'a return opened by default');
+    const row = (c: Any) => c.bank.rows.find((r: Any) => r.details);
+    t.deepEqual(
+      [card.bank.numbers, row(card).details.number],
+      ['whole', '000000000136'],
+      'the owner sees the whole number'
+    );
+    const asked = await view(APPROVER_TOKEN, { return: '2026-Q3' });
+    t.deepEqual(
+      [
+        asked.payload.household.returns.openedKey,
+        asked.payload.household.returns.opened.span.from,
+      ],
+      ['2026-Q3', '2026-01-01'],
+      'the asked return opened'
+    );
+    const odd = await view(APPROVER_TOKEN, { return: '2027-Q1' });
+    t.equal(
+      odd.payload.household.returns.askedIgnored,
+      '2027-Q1',
+      'a period not started: ignored, said'
+    );
+    for (const kind of ['viewer', 'approver'] as const) {
+      const made = await makeCredential(
+        quan.fyo,
+        { kind, fullName: `Người ${kind} Thử` },
+        { approverId: 'Chủ Hộ', approverKind: 'human', reason: 'hh3 test' }
+      );
+      const other = await view(made.token);
+      t.equal(other.status, 200, `a ${kind} reads the page`);
+      const c = other.payload.household.returns;
+      t.deepEqual(
+        [c.bank.numbers, row(c).details.number],
+        ['lastFour', '********0136'],
+        `a ${kind} sees the last four only`
+      );
+    }
+  });
+});
+
+test('pure: [09] from the rows', (t) => {
+  const r = (o: Record<string, unknown>) =>
+    ({
+      name: '1',
+      account: 'a',
+      kind: 'bank',
+      number: '0001',
+      holder: 'h',
+      institution: 'i',
+      notifiedOn: null,
+      closedOn: null,
+      setBy: 's',
+      setAt: '2026-01-01',
+      reason: null,
+      toolCall: null,
+      ...o,
+    } as Any);
+  t.equal(
+    paymentAccountStatus([r({})], false, TODAY).status,
+    'first',
+    'never notified: first'
+  );
+  t.equal(
+    paymentAccountStatus([r({ notifiedOn: '2026-02-01' })], false, TODAY)
+      .status,
+    'notified',
+    'notified'
+  );
+  t.equal(
+    paymentAccountStatus(
+      [r({ notifiedOn: '2026-02-01' }), r({ holder: 'h2' })],
+      false,
+      TODAY
+    ).status,
+    'changed',
+    'holder changed'
+  );
+  t.equal(
+    paymentAccountStatus([r({ notifiedOn: '2026-02-01' }), r({})], false, TODAY)
+      .status,
+    'notified',
+    'saved again, same details'
+  );
+  t.equal(
+    paymentAccountStatus([r({ notifiedOn: '2026-02-01' })], true, TODAY).status,
+    'closed',
+    'ledger account disabled'
+  );
+  t.equal(
+    paymentAccountStatus([r({ closedOn: '2026-12-31' })], false, TODAY).status,
+    'first',
+    'closed later than the day: not yet'
+  );
+  t.end();
 });
 
 test('cleanup', async (t) => {
