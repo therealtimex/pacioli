@@ -816,7 +816,7 @@ export default language({
     'review.caNotOverThreshold.factOption':
       'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie rozliczenie przez nabywcę stosuje się tylko wtedy, gdy sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
     'review.caNotOverThreshold.step':
-      'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
+      'Jeśli nie ma takiej umowy, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
     'review.verification': 'Weryfikacja',
     'review.verificationHint': 'Co wiąże ten wniosek z tym, co podpisano: skróty, podpisy i kontrole.',
@@ -2300,11 +2300,13 @@ export default language({
     'gstF5.invoiceNow.status.seeDocuments.few': 'Zobacz',
     'gstF5.invoiceNow.status.seeDocuments.many': 'Zobacz',
     'gstF5.invoiceNow.status.seeDocuments.other': 'Zobacz',
+    'gstF5.invoiceNow.status.readFrom':
+      'Dane odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dane do InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
     'gstF5.invoiceNowData.readFrom':
-      'Odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
+      'Dane odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Twoja firma',
     'gstF5.invoiceNowData.company.addInSettings': 'Dodaj go w Ustawieniach',
     'gstF5.invoiceNowData.company.askAgent': 'Poproś agenta o uzupełnienie.',
@@ -4652,6 +4654,11 @@ export default language({
     // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
     'print.sgLacks.partyGstNumber':
       'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie.',
+    // Issue 120 L26: a posted document the owner's confirm page lists.
+    'print.sgLacks.partyGstNumberConfirm':
+      'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie. Albo właściciel potwierdzi numer na podstawie oryginalnego dokumentu na stronie „Potwierdź UEN na starszych fakturach”.',
+    'print.sgLacks.partyGstNumberConfirmOwner':
+      'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie. Albo potwierdź numer samodzielnie na podstawie oryginalnego dokumentu.',
     'print.sgLacks.uncodedPosted.one':
       'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.uncodedPosted.few':

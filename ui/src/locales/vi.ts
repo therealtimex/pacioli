@@ -2101,6 +2101,8 @@ export default language({
       'Thêm {count} hóa đơn có dòng chưa có mã GST.',
     'gstF5.invoiceNow.status.seeMissing': 'Xem còn thiếu gì',
     'gstF5.invoiceNow.status.seeDocuments.other': 'Xem',
+    'gstF5.invoiceNow.status.readFrom':
+      'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
@@ -4311,6 +4313,11 @@ export default language({
     // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
     'print.sgLacks.partyGstNumber':
       'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại.',
+    // Issue 120 L26: a posted document the owner's confirm page lists.
+    'print.sgLacks.partyGstNumberConfirm':
+      'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại. Hoặc chủ sở hữu xác nhận mã số theo chứng từ gốc tại trang Xác nhận UEN trên hóa đơn cũ.',
+    'print.sgLacks.partyGstNumberConfirmOwner':
+      'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại. Hoặc bạn tự xác nhận mã số theo chứng từ gốc.',
     'print.sgLacks.uncodedPosted.other':
       'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
     'print.sgLacks.uncodedDraft.other':

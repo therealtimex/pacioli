@@ -2634,6 +2634,8 @@ export default language({
     'gstF5.invoiceNow.status.seeMissing': 'See what’s missing',
     'gstF5.invoiceNow.status.seeDocuments.one': 'See it',
     'gstF5.invoiceNow.status.seeDocuments.other': 'See them',
+    'gstF5.invoiceNow.status.readFrom':
+      'Read from {date}: documents dated before it are outside InvoiceNow.',
     'gstF5.invoiceNowData.title': 'InvoiceNow data',
     'gstF5.invoiceNowData.lead':
       'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
@@ -4404,6 +4406,11 @@ export default language({
     // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
     'print.sgLacks.partyGstNumber':
       'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.',
+    // Issue 120 L26: a posted document the owner's confirm page lists.
+    'print.sgLacks.partyGstNumberConfirm':
+      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again. Or the owner confirms the number from the original document on Confirm older invoices’ UEN.',
+    'print.sgLacks.partyGstNumberConfirmOwner':
+      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again. Or confirm the number from the original document yourself.',
     'print.sgLacks.uncodedPosted.one':
       'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
     'print.sgLacks.uncodedPosted.other':

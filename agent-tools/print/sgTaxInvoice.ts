@@ -152,6 +152,16 @@ export interface SgTaxInvoiceLack {
    * A posted document with one recorded prints that and lacks nothing.
    */
   fixed: boolean;
+  /**
+   * Sweep 5 (L26): NO_PARTY_GST_NUMBER only, always present on it: true
+   * when the owner's page Confirm older invoices’ UEN lists this posted
+   * document (`onConfirmPage`), so the owner can confirm the number from
+   * the original document there; false otherwise (a draft, a document the
+   * page doesn't list, a cancelled one or a till sale, or when the page's
+   * read fails). The text names the page exactly when it is true. Absent
+   * on the other codes.
+   */
+  confirmPage?: boolean;
 }
 
 /**
@@ -474,7 +484,7 @@ const noPartyGstNumber = (
     : `${what} This invoice was posted before Pacioli recorded the customer's number with each invoice, so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`;
   if (!confirmable) return posted;
   const doc = creditNote ? 'credit note' : 'invoice';
-  return `${posted} That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices' UEN (/invoicenow/confirm?party=${encodeURIComponent(
+  return `${posted} That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
     party
   )}, the owner's sign-in only; an agent can't). Pacioli then keeps that number with the ${doc}, for its print and its InvoiceNow file.`;
 };
@@ -493,12 +503,22 @@ const noPartyGstNumber = (
  * for it. Any error from the import or the page's read (another of the
  * party's documents the InvoiceNow loader can't read, say) counts as not
  * listed, and the words are as before.
+ *
+ * Sweep 5 (4b verifier S4-3): the page never lists a cancelled document,
+ * nor a till sale (no PARTY_LEGAL_ID_NOT_CONFIRMED on one: readiness.ts
+ * skips a till sale's party lacks), so neither is looked up.
  */
 async function onConfirmPage(
   fyo: Fyo,
   party: string,
-  name: string
+  doc: { name: string; cancelled?: boolean; tillSession?: unknown }
 ): Promise<boolean> {
+  const { name } = doc;
+  if (
+    doc.cancelled ||
+    (typeof doc.tillSession === 'string' && doc.tillSession.trim())
+  )
+    return false;
   try {
     const { olderIdentityOf } = await import('../invoiceNowOlderIdentity');
     const { documents } = await olderIdentityOf(
@@ -1291,9 +1311,10 @@ export async function withSgTaxInvoice(
   const pointsOff = redeems ? including.sub(after).sub(grandTotal) : zero(fyo);
   // #120 SG9a: the customer's GST number; the Bill to prints it on every
   // tax invoice (Product/UX S3-2). Print sweep 2 (gstn follow-up 2): a
-  // posted document's as signed at posting, never the party's now; a
-  // draft's, or a posted one's with none signed, read live from the party
-  // (see SgTaxInvoice.customerGstRegistrationNumber).
+  // posted document's as signed at posting, or confirmed later by the
+  // owner, never the party's now; a draft's, or a posted one's with none
+  // stored, read live from the party (see
+  // SgTaxInvoice.customerGstRegistrationNumber).
   const party = typeof invoice.party === 'string' ? invoice.party : '';
   const draft = model.status === 'draft';
   const signedGst = draft
@@ -1399,26 +1420,35 @@ export async function withSgTaxInvoice(
   // GST number [S23 6.2]; after the customer's address. Print sweep 2: its
   // words by what the print reads (noPartyGstNumber); never `fixed`, since
   // it arises only where the number is read as it is now. Sweep 4b: a
-  // posted one the owner's confirm page lists names that page too.
+  // posted one the owner's confirm page lists names that page too. Sweep 5
+  // (L26): and says so in `confirmPage`, for the print page's own words.
   if (
     customerAccounting &&
     !customerAccounting.customerGstRegistrationNumber &&
     model.party
-  )
-    lacks.push(
-      lack(
+  ) {
+    const confirmPage =
+      !draft &&
+      !!stored.name &&
+      (await onConfirmPage(fyo, model.party.name, {
+        name: stored.name,
+        cancelled: Boolean(stored.cancelled),
+        tillSession: stored.tillSession,
+      }));
+    lacks.push({
+      ...lack(
         'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER',
         noPartyGstNumber(
           model.party.name,
           draft,
           Boolean(model.returnAgainst || stored.isReturn),
-          !draft &&
-            !!stored.name &&
-            (await onConfirmPage(fyo, model.party.name, stored.name))
+          confirmPage
         ),
         { party: model.party.name }
-      )
-    );
+      ),
+      confirmPage,
+    });
+  }
   const uncoded = lines.filter((l) => !l.code).map((l) => l.line);
   if (uncoded.length) {
     lacks.push(

@@ -36,7 +36,7 @@ import {
 } from '../lib/print';
 import { printState } from '../lib/printState';
 import type { Paper, PrintState } from '../lib/printState';
-import { session, t, tn } from '../lib/session';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { pack } from '../locales';
 import Alert from './ui/Alert.vue';
@@ -59,7 +59,16 @@ const props = withDefaults(
   }>(),
   { simplified: false, part: 'all', state: null }
 );
-const { busy, error, done, lacks, lacksCredit, lacksPaper, wayOut } =
+const {
+  busy,
+  error,
+  done,
+  lacks,
+  lacksCredit,
+  lacksPaper,
+  wayOut,
+  confirmPage,
+} =
   // eslint-disable-next-line vue/no-setup-props-destructure
   props.state ?? printState();
 
@@ -86,9 +95,17 @@ function lackWords(w: SgTaxInvoiceLack, credit: boolean): string {
         : t('print.sgLacks.partyAddressFixed', { party });
     }
     case 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER':
-      return t('print.sgLacks.partyGstNumber', {
-        party: String(w.party ?? ''),
-      });
+      // Issue 120 L26: where the owner's confirm page lists the document,
+      // the owner's words are followed by a link to it (confirmLink), and
+      // anyone else's say the owner confirms it there. Else as before.
+      return t(
+        !onConfirmPage(w)
+          ? 'print.sgLacks.partyGstNumber'
+          : isOwnerSignIn()
+          ? 'print.sgLacks.partyGstNumberConfirmOwner'
+          : 'print.sgLacks.partyGstNumberConfirm',
+        { party: String(w.party ?? '') }
+      );
     case 'SG_TAX_INVOICE_UNCODED_LINES': {
       const nums = (Array.isArray(w.lines) ? w.lines : []).map(String);
       // "2 and 3", as the page lists (GstF5Sheet's boxes).
@@ -107,6 +124,15 @@ function lackWords(w: SgTaxInvoiceLack, credit: boolean): string {
   }
 }
 
+/** Issue 120 L26: print's `confirmPage` on the GST number's lack. */
+const onConfirmPage = (w: SgTaxInvoiceLack) =>
+  (w as SgTaxInvoiceLack & { confirmPage?: unknown }).confirmPage === true;
+/** Issue 120 L26: the owner's link to the confirm page, after lack `i`. */
+const confirmLink = (i: number) =>
+  isOwnerSignIn() && confirmPage.value?.lack === i
+    ? { name: 'invoicenow-confirm', query: { party: confirmPage.value.party } }
+    : null;
+
 async function print(paper: Paper, event?: Event) {
   if (busy.value) return;
   // (g): the button that printed gets the focus back. Captured before
@@ -118,6 +144,7 @@ async function print(paper: Paper, event?: Event) {
   lacks.value = [];
   lacksCredit.value = false;
   wayOut.value = false;
+  confirmPage.value = null;
   try {
     const p = (
       await api.view<{ print: PrintResult }>(
@@ -142,6 +169,11 @@ async function print(paper: Paper, event?: Event) {
     // issue 120 SG6b-2: the answer's warnings are the printed paper's.
     const listed = sgLacksOf(p);
     lacks.value = listed.map((w) => lackWords(w, credit));
+    const c = listed.findIndex(
+      (w) => w.code === 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER' && onConfirmPage(w)
+    );
+    confirmPage.value =
+      c < 0 ? null : { lack: c, party: String(listed[c].party ?? '') };
     lacksCredit.value = credit;
     lacksPaper.value = paper;
     wayOut.value =
@@ -210,7 +242,15 @@ async function print(paper: Paper, event?: Event) {
         </p>
         <ul class="mt-1 list-disc pl-5 space-y-0.5">
           <li v-for="(lack, i) in lacks" :key="i" data-test="print-lack">
-            {{ lack }}
+            {{ lack
+            }}<span v-if="confirmLink(i)" class="block"
+              ><RouterLink
+                :to="confirmLink(i)!"
+                class="link"
+                data-test="print-confirm-page"
+                >{{ t('invoiceNowConfirm.title') }}</RouterLink
+              ></span
+            >
           </li>
         </ul>
         <p v-if="wayOut" class="mt-2" data-test="print-way-out">

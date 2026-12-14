@@ -24,6 +24,12 @@ export function printState() {
     lacksPaper: ref<Paper>('full'),
     /** issue 120 SG6b-2: the way out after the full print's list. */
     wayOut: ref(false),
+    /**
+     * Issue 120 L26: the lack (its place in `lacks`) whose document the
+     * owner's page Confirm older invoices’ UEN lists, and its party, for
+     * the owner's link there; null when none.
+     */
+    confirmPage: ref<{ lack: number; party: string } | null>(null),
   };
 }
 export type PrintState = ReturnType<typeof printState>;
