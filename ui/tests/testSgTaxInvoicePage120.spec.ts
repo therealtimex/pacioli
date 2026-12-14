@@ -25,6 +25,11 @@
  * 10. (SG9a part 2) an SRCA-S invoice's customer with no GST registration
  *    number: its item after the customer's address, in en, vi and pl; an
  *    answer without the code (an invoice with no SRCA-S line) has none.
+ * 11. (L26) that item's `confirmPage`: true, the words name the owner's
+ *    page Confirm older invoices’ UEN, the owner with a link to it, a named
+ *    approver in words only (a viewer can't print); false or absent, the
+ *    words as before, no link; a print for a company outside Singapore
+ *    unchanged.
  * The expected words are written out here, from the brief's table, not read
  * from the locale files: a changed word fails this spec.
  */
@@ -768,6 +773,167 @@ test('issue 120 SG9a part 2 10: the customer’s GST registration number, after 
       listOf(page)?.items,
       [EN.party],
       'no SRCA-S line: the address only, no GST number item'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 L26 11: the GST number’s item with confirmPage: the owner’s words and link to Confirm older invoices’ UEN, a named approver’s words only; false or absent, the words as before; en, vi and pl', async (t) => {
+  const OLD: Record<'en' | 'vi' | 'pl', string> = {
+    en: `The customer’s GST registration number (${PARTY}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.`,
+    vi: `Mã số đăng ký GST của khách hàng (${PARTY}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại.`,
+    pl: `Numeru rejestracyjnego GST klienta (${PARTY}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie.`,
+  };
+  const OWNER: Record<'en' | 'vi' | 'pl', string> = {
+    en: `${OLD.en} Or confirm the number from the original document yourself.`,
+    vi: `${OLD.vi} Hoặc bạn tự xác nhận mã số theo chứng từ gốc.`,
+    pl: `${OLD.pl} Albo potwierdź numer samodzielnie na podstawie oryginalnego dokumentu.`,
+  };
+  const OTHERS: Record<'en' | 'vi' | 'pl', string> = {
+    en: `${OLD.en} Or the owner confirms the number from the original document on Confirm older invoices’ UEN.`,
+    vi: `${OLD.vi} Hoặc chủ sở hữu xác nhận mã số theo chứng từ gốc tại trang Xác nhận UEN trên hóa đơn cũ.`,
+    pl: `${OLD.pl} Albo właściciel potwierdzi numer na podstawie oryginalnego dokumentu na stronie „Potwierdź UEN na starszych fakturach”.`,
+  };
+  /** The page's title, the link's words. */
+  const TITLE: Record<'en' | 'vi' | 'pl', string> = {
+    en: 'Confirm older invoices’ UEN',
+    vi: 'Xác nhận UEN trên hóa đơn cũ',
+    pl: 'Potwierdź UEN na starszych fakturach',
+  };
+  /** A link's path and its party, however the query is encoded. */
+  const target = (href: unknown) => {
+    const [where, query] = String(href).split('?');
+    return `${where} party=${new URLSearchParams(query).get('party')}`;
+  };
+  const TO = `/invoicenow/confirm party=${PARTY}`;
+  const shown = async (
+    who: 'owner' | 'approver',
+    lang: 'en' | 'vi' | 'pl',
+    confirmPage: boolean | undefined
+  ) => {
+    signedIn(who, lang);
+    answer = () =>
+      printed('SINV-SG-0012', [
+        lack('SG_TAX_INVOICE_NO_PARTY_ADDRESS', { party: PARTY }),
+        lack('SG_TAX_INVOICE_NO_PARTY_GST_NUMBER', {
+          party: PARTY,
+          ...(confirmPage === undefined ? {} : { confirmPage }),
+        } as Partial<SgTaxInvoiceLack>),
+      ]);
+    const page = await invoicePage('SINV-SG-0012');
+    try {
+      await page.click('print-send');
+      const items = page.byTest('print-lack');
+      return {
+        gst: flat(items[1]),
+        links: page.byTest('print-confirm-page').map((a) => ({
+          tag: a.tag,
+          to: target(a.props.href),
+          text: flat(a),
+          // Inside the GST number's item, not the address's.
+          inGstItem: allNodes(items[1]).includes(a),
+        })),
+        english: englishShown(page),
+      };
+    } finally {
+      page.unmount();
+    }
+  };
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    const owner = await shown('owner', lang, true);
+    t.deepEqual(
+      owner,
+      {
+        gst: `${OWNER[lang]} ${TITLE[lang]}`,
+        links: [{ tag: 'a', to: TO, text: TITLE[lang], inGstItem: true }],
+        english: [],
+      },
+      `${lang}: the owner, confirmPage true: the words, then the link to the confirm page for the party`
+    );
+    // A named approver prints too (a viewer can't: test 3).
+    t.deepEqual(
+      await shown('approver', lang, true),
+      { gst: OTHERS[lang], links: [], english: [] },
+      `${lang}: a named approver, confirmPage true: the words name the page and say the owner confirms it there; no link`
+    );
+    for (const confirmPage of [false, undefined])
+      t.deepEqual(
+        await shown('owner', lang, confirmPage),
+        { gst: OLD[lang], links: [], english: [] },
+        `${lang}: the owner, confirmPage ${String(
+          confirmPage
+        )}: the words as before, no link`
+      );
+  }
+  // A new print clears the link, as it clears the list.
+  signedIn('owner', 'en');
+  answer = () =>
+    printed('SINV-SG-0013', [
+      lack('SG_TAX_INVOICE_NO_PARTY_GST_NUMBER', {
+        party: PARTY,
+        confirmPage: true,
+      } as Partial<SgTaxInvoiceLack>),
+    ]);
+  const page = await invoicePage('SINV-SG-0013');
+  try {
+    await page.click('print-send');
+    const first = page.byTest('print-confirm-page').length;
+    answer = () => printed('SINV-SG-0013', []);
+    await page.click('print-send');
+    t.deepEqual(
+      [first, page.byTest('print-confirm-page').length, listOf(page)],
+      [1, 0, null],
+      'printed again with nothing lacking: no list, no link'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('issue 120 L26 11: a print for a company outside Singapore is unchanged: the done line, no list, no confirm page', async (t) => {
+  signedIn('owner', 'en');
+  const s = ses();
+  Object.assign(s.session, {
+    company: {
+      id: 'sample-us',
+      name: 'Sample US (sample)',
+      currency: 'USD',
+      timeZone: 'America/New_York',
+    },
+    companyView: {
+      companyName: 'Sample US',
+      currency: 'USD',
+      currencyDecimals: 2,
+      country: 'United States',
+    },
+  });
+  // print_document answers every other print with `warnings: []`.
+  answer = () => printed('SINV-US-0001', []);
+  const page = await invoicePage('SINV-US-0001');
+  try {
+    t.equal(
+      flat(page.one('print-send')),
+      'Print (PDF)',
+      'the button: Print (PDF)'
+    );
+    await page.click('print-send');
+    t.deepEqual(
+      [
+        flat(page.one('print-done')),
+        listOf(page),
+        page.byTest('print-confirm-page').length,
+        saved,
+      ],
+      [
+        'Saved SINV-US-0001.pdf (1 page). Nothing is kept on the server.',
+        null,
+        0,
+        ['SINV-US-0001.pdf'],
+      ],
+      'the PDF saved, the done line, no list and no confirm page'
     );
   } finally {
     page.unmount();

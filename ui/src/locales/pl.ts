@@ -4631,6 +4631,11 @@ export default language({
     // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
     'print.sgLacks.partyGstNumber':
       'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie.',
+    // Issue 120 L26: a posted document the owner's confirm page lists.
+    'print.sgLacks.partyGstNumberConfirm':
+      'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie. Albo właściciel potwierdzi numer na podstawie oryginalnego dokumentu na stronie „Potwierdź UEN na starszych fakturach”.',
+    'print.sgLacks.partyGstNumberConfirmOwner':
+      'Numeru rejestracyjnego GST klienta ({party}). IRAS wymaga go na fakturze (Tax Invoice) objętej rozliczeniem przez nabywcę. Agent może go dodać; potem wydrukuj ponownie. Albo potwierdź numer samodzielnie na podstawie oryginalnego dokumentu.',
     'print.sgLacks.uncodedPosted.one':
       'Kodu GST w wierszu {lines}, więc jego GST pokazuje „—”. Zaksięgowanej faktury nie można edytować: agent może ją skorygować fakturą korygującą i nową fakturą, do zatwierdzenia przez właściciela.',
     'print.sgLacks.uncodedPosted.few':

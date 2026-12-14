@@ -152,6 +152,16 @@ export interface SgTaxInvoiceLack {
    * A posted document with one recorded prints that and lacks nothing.
    */
   fixed: boolean;
+  /**
+   * Sweep 5 (L26): NO_PARTY_GST_NUMBER only, always present on it: true
+   * when the owner's page Confirm older invoices’ UEN lists this posted
+   * document (`onConfirmPage`), so the owner can confirm the number from
+   * the original document there; false otherwise (a draft, a document the
+   * page doesn't list, a cancelled one or a till sale, or when the page's
+   * read fails). The text names the page exactly when it is true. Absent
+   * on the other codes.
+   */
+  confirmPage?: boolean;
 }
 
 /**
@@ -1410,30 +1420,35 @@ export async function withSgTaxInvoice(
   // GST number [S23 6.2]; after the customer's address. Print sweep 2: its
   // words by what the print reads (noPartyGstNumber); never `fixed`, since
   // it arises only where the number is read as it is now. Sweep 4b: a
-  // posted one the owner's confirm page lists names that page too.
+  // posted one the owner's confirm page lists names that page too. Sweep 5
+  // (L26): and says so in `confirmPage`, for the print page's own words.
   if (
     customerAccounting &&
     !customerAccounting.customerGstRegistrationNumber &&
     model.party
-  )
-    lacks.push(
-      lack(
+  ) {
+    const confirmPage =
+      !draft &&
+      !!stored.name &&
+      (await onConfirmPage(fyo, model.party.name, {
+        name: stored.name,
+        cancelled: Boolean(stored.cancelled),
+        tillSession: stored.tillSession,
+      }));
+    lacks.push({
+      ...lack(
         'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER',
         noPartyGstNumber(
           model.party.name,
           draft,
           Boolean(model.returnAgainst || stored.isReturn),
-          !draft &&
-            !!stored.name &&
-            (await onConfirmPage(fyo, model.party.name, {
-              name: stored.name,
-              cancelled: Boolean(stored.cancelled),
-              tillSession: stored.tillSession,
-            }))
+          confirmPage
         ),
         { party: model.party.name }
-      )
-    );
+      ),
+      confirmPage,
+    });
+  }
   const uncoded = lines.filter((l) => !l.code).map((l) => l.line);
   if (uncoded.length) {
     lacks.push(

@@ -4591,6 +4591,9 @@ test('sweep 4b (print verifier S4-2): a posted SRCA-S invoice or credit note wit
   );
   names.unkeptListed = listed.name!;
   names.unkeptCancelled = cancelled.name!;
+  names.unkeptNote = listedNote.name!;
+  names.unkeptBefore = before.name!;
+  names.unkeptDraft = draft.name!;
   t.end();
 });
 
@@ -4684,6 +4687,7 @@ test('sweep 5 (the 4b verifier’s S4-3): a cancelled posted sale and a till sal
     [true, false, session.session, null],
     'the till sale: posted, not cancelled, in its session, no legal snapshot'
   );
+  names.unkeptTill = till.name!;
   const read = olderIdentityModule.olderIdentityOf;
   let calls = 0;
   (olderIdentityModule as Any).olderIdentityOf = async (
@@ -4745,6 +4749,71 @@ test('sweep 5 (the 4b verifier’s S4-3): a cancelled posted sale and a till sal
   } finally {
     (olderIdentityModule as Any).olderIdentityOf = read;
   }
+  t.end();
+});
+
+// L26: the print page words the lack from its code, so it needs to know,
+// not guess from the text, whether the confirm page lists the document.
+test('sweep 5 (L26): SG_TAX_INVOICE_NO_PARTY_GST_NUMBER carries confirmPage, from get_print_data and print_document alike: true for a sale or credit note the page lists, false for a posted sale it doesn’t list, a cancelled one, a till sale, a draft, and when the page’s read fails', async (t) => {
+  const confirmOf = async (name: string) => {
+    const data = (
+      await invokeAgentTool(fyo, 'get_print_data', {
+        schemaName: 'SalesInvoice',
+        name,
+      })
+    ).result as Any;
+    const dataLack = ((data.sgTaxInvoice?.lacks ?? []) as Any[]).find(
+      (x) => x.code === NO_GST_LACK
+    );
+    const warning = gstLack((await customerNumber(name)).r);
+    return [
+      dataLack?.confirmPage,
+      warning?.confirmPage,
+      // The text names the page exactly when confirmPage is true.
+      String(dataLack?.text).includes('/invoicenow/confirm?party='),
+    ];
+  };
+  t.deepEqual(
+    [
+      ['listed invoice', ...(await confirmOf(names.unkeptListed))],
+      ['listed credit note', ...(await confirmOf(names.unkeptNote))],
+      ['dated 31 Oct 2025', ...(await confirmOf(names.unkeptBefore))],
+      ['cancelled', ...(await confirmOf(names.unkeptCancelled))],
+      ['till sale', ...(await confirmOf(names.unkeptTill))],
+      ['draft', ...(await confirmOf(names.unkeptDraft))],
+    ],
+    [
+      ['listed invoice', true, true, true],
+      ['listed credit note', true, true, true],
+      ['dated 31 Oct 2025', false, false, false],
+      ['cancelled', false, false, false],
+      ['till sale', false, false, false],
+      ['draft', false, false, false],
+    ],
+    'confirmPage: true only where the page lists the document, in both answers, with the text'
+  );
+  const read = olderIdentityModule.olderIdentityOf;
+  (olderIdentityModule as Any).olderIdentityOf = async () => {
+    throw new Error('synthetic failure (sweep 5 L26)');
+  };
+  try {
+    t.deepEqual(
+      await confirmOf(names.unkeptListed),
+      [false, false, false],
+      'the page’s read fails: confirmPage false, the listed invoice still prints'
+    );
+  } finally {
+    (olderIdentityModule as Any).olderIdentityOf = read;
+  }
+  // Only the GST number's lack has it.
+  const other = (
+    (await rendered(names.unkeptListed)).r.warnings as Any[]
+  ).filter((w) => w.code !== NO_GST_LACK);
+  t.deepEqual(
+    other.filter((w) => 'confirmPage' in w).map((w) => w.code),
+    [],
+    'no other lack carries confirmPage'
+  );
   t.end();
 });
 
