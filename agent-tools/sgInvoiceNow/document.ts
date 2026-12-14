@@ -342,7 +342,7 @@ export const invoiceNowCustomerAccountingUnsigned = (input: {
 
 /** INVOICENOW_CUSTOMER_ACCOUNTING's words, for the loader and the mapper. */
 export const invoiceNowCustomerAccountingText = (name: string) =>
-  `${name} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes later (gstn piece 2).`;
+  `${name} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`;
 
 /**
  * #120 3b fix round (the verifier's S4 on Percent): a line whose posted GST
