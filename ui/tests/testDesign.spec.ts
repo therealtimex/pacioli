@@ -496,10 +496,13 @@ test('design: no two pieces of inline text run together for a screen reader', (t
   );
   // Issue 120 L36 tightened: the punctuation passes only when a space or
   // the text's end follows it.
-  t.equal(
-    gluedText(`<p><a>x</a>(y</p>`).length,
-    1,
-    'an opening bracket right after a link: caught'
+  t.deepEqual(
+    [
+      gluedText(`<p><a>x</a>(y</p>`).length,
+      gluedText(`<p><a>x</a>(<b>y</b>)</p>`).length,
+    ],
+    [1, 2],
+    'an opening bracket right after a link, before a word or as the whole text before another element: caught'
   );
   t.equal(
     gluedText(`<p><a>x</a>,y</p>`).length,
