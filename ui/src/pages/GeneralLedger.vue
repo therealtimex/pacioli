@@ -292,7 +292,14 @@ const typeName = (
     </PageHeader>
     <!-- Product/UX ga3 Q3: one form; Enter or Apply applies every field. -->
     <form data-test="gl-form" novalidate @submit.prevent="apply">
-      <FilterBar :active="active" id-base="gl-filters" @clear="clear">
+      <!-- Task gp1 (Product/UX ga2 S4-4): an empty period opens the bar,
+           narrow, since another period is the way out. -->
+      <FilterBar
+        :active="active"
+        id-base="gl-filters"
+        :expanded="block === 'empty'"
+        @clear="clear"
+      >
         <div class="space-y-1">
           <Label for="gl-from">{{ t('period.from') }}</Label>
           <DateField

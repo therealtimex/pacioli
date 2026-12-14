@@ -66,6 +66,12 @@ module.exports = {
       mono: ['var(--font-mono)'],
     },
     extend: {
+      // Task gp1 (issue 149, ga2 follow-up 5): `w-fit`, as wide as its
+      // content (a disclosure's summary, so its click area isn't the whole
+      // row). Tailwind 2's scale has no `fit`, so the class built nothing.
+      width: {
+        fit: 'fit-content',
+      },
       // G3 S3: a headline amount, with font-semibold and tnum (tabular).
       fontSize: {
         figure: ['var(--type-figure)', { lineHeight: '2rem' }],

@@ -18,7 +18,10 @@
  *
  * Wide, the title, its status and the intro are on the left and the
  * actions on the right. When there isn't room (a phone, the 560 px panel),
- * the actions wrap below the intro, from the left. A long title wraps,
+ * the actions wrap below the intro, from the left. One action alone (a
+ * Refresh, a Print) stays beside the title there, and the intro runs under
+ * both (task gp1, issue 149, Product/UX ga2 S4-5: a lone ghost button
+ * under the title read as a caption). A long title wraps,
  * inside an unbroken word too, and never widens the page.
  *
  * It's a div, not a `header` element: focusHeading counts focus inside a
@@ -182,5 +185,39 @@ function goBack(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>) {
 .ui-page-header-intro {
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
+}
+/* Task gp1: one action, under 640 px of content: the title and the action
+   share the first line (the title wraps in its own column), the intro runs
+   under both at the full width. The main column gives its two parts to the
+   grid (display: contents; it is a plain div). Two actions or more wrap
+   below the intro, as above. */
+@container content (max-width: 639px) {
+  .ui-page-header-row:has(> .ui-page-header-actions > :only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.25rem 1rem;
+  }
+  .ui-page-header-row:has(> .ui-page-header-actions > :only-child)
+    > .ui-page-header-main {
+    display: contents;
+  }
+  .ui-page-header-row:has(> .ui-page-header-actions > :only-child)
+    > .ui-page-header-main
+    > .ui-page-header-heading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .ui-page-header-row:has(> .ui-page-header-actions > :only-child)
+    > .ui-page-header-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ui-page-header-row:has(> .ui-page-header-actions > :only-child)
+    > .ui-page-header-main
+    > .ui-page-header-intro {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 </style>

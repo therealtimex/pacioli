@@ -297,7 +297,7 @@ const refresh = () =>
               >
             </div>
             <div class="overflow-x-auto">
-              <table class="tbl tbl-cards" role="table">
+              <table class="tbl tbl-cards tbl-cards-wide" role="table">
                 <thead role="rowgroup">
                   <tr role="row">
                     <th role="columnheader">{{ t('overdue.col.document') }}</th>
