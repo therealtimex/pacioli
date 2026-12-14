@@ -75,7 +75,8 @@ export const OI_BOTH: OlderIdentityView = {
     ...Array.from({ length: 4 }, (_, i) => purchase(i)),
   ],
   documentsToList: 13,
-  gstNumber: null,
+  // Task gstn piece 2: the party's GST number now, for reference.
+  gstNumber: 'M21234567K',
 };
 
 /** A supplier only, three purchases, nothing on the party now. */
