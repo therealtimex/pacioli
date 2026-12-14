@@ -6,25 +6,27 @@
  *   body row's and the footer's, with a 1 px edge on its right. A second
  *   header row's first cell (Debit, Budget, a period) scrolls with its
  *   figures: the trial balance at 390, Budgets from 640 px.
- * - A lone action stays beside the title below 640 px of content
- *   (PageHeader, Product/UX ga2 S4-5); two actions still wrap below.
+ * - A lone action (one control shown, whatever wraps it) stays beside the
+ *   title below 640 px of content (PageHeader, Product/UX ga2 S4-5 and
+ *   gp1 Q2); two controls, even in one wrapper, still wrap below.
  * - A `box-hug-content` box around a `tbl-cards-md` table hugs from
  *   768 px (the party statement at 1024 with the sidebar, ga2 S4-2).
  * - `w-fit` builds `width: fit-content` (ga2 follow-up 5).
  * - FilterBar's `expanded` opens the filters while a filter is the way
  *   out (an empty period, ga2 S4-4); the toggle still closes them.
  *
- * The layout checks render the app's own built CSS (ui/build.mjs, as
- * prebuilt) around the components' own markup (PageHeader rendered by
- * Vue) in Chromium. Synthetic only: no server, no company.
+ * The table checks render the app's own built CSS (ui/build.mjs, as
+ * prebuilt) around a statement's markup in Chromium; PageHeader's are the
+ * gallery's build (the component itself, counting its controls), served
+ * as `yarn gallery:preview` serves it. Synthetic only: no company.
  */
+import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
-import { createSSRApp, defineComponent, h, nextTick, ref } from 'vue';
-import { renderToString } from 'vue/server-renderer';
-import { routerKey } from 'vue-router';
+import { defineComponent, h, nextTick, ref } from 'vue';
+import type { DefineComponent } from 'vue';
 import { prebuilt } from './prebuilt';
 import { loadSfc, mountSfc, settle } from './sfc';
 
@@ -39,7 +41,7 @@ test('task gp1 (issue 149, ga2 S4-4): FilterBar `expanded` opens the filters; th
   const Host = defineComponent({
     setup: () => () =>
       h(
-        FilterBar,
+        FilterBar as DefineComponent,
         { active: 1, idBase: 'f', expanded: expanded.value },
         { default: () => h('input', { 'data-test': 'field' }) }
       ),
@@ -94,41 +96,6 @@ test('task gp1 (issue 149, ga2 S4-4): FilterBar `expanded` opens the filters; th
 
 /* -------------------------- the built CSS -------------------------- */
 
-/** The PageHeader's own markup, rendered by Vue, with `n` actions. */
-async function pageHeader(title: string, intro: string, n: number) {
-  const PageHeader = loadSfc(sfcPath('components/ui/PageHeader.vue'));
-  const app = createSSRApp(
-    defineComponent({
-      setup: () => () =>
-        h(
-          PageHeader,
-          { title, intro },
-          n
-            ? {
-                actions: () =>
-                  Array.from({ length: n }, (_, i) =>
-                    h(
-                      'button',
-                      {
-                        class: 'ui-btn',
-                        style: 'height: 40px; padding: 0 12px',
-                        'data-test': `act-${i}`,
-                      },
-                      i ? 'Download CSV' : 'Refresh'
-                    )
-                  ),
-              }
-            : {}
-        ),
-    })
-  );
-  app.config.warnHandler = () => undefined;
-  // No back link here: a router only so PageHeader's setup finds one.
-  app.provide(routerKey, {} as never);
-  app.component('RouterLink', { render: () => null });
-  return renderToString(app);
-}
-
 const cell = (s: string) =>
   `<td class="num" style="white-space:nowrap">${s}</td>`;
 /** A trial balance's shape: two header rows (the account spans both), a
@@ -153,23 +120,13 @@ const twoRowTable = (cls: string, test: string) => `
   <tfoot><tr><td>Total</td>${cell('9,876,543,210').repeat(6)}</tr></tfoot>
 </table></div>`;
 
-async function page(width: number, theme: 'light' | 'dark') {
+function page(width: number, theme: 'light' | 'dark') {
   return `<!doctype html><html data-theme="${theme}"><head><style>${CSS}</style></head>
 <body><div data-test="content" style="container-type:inline-size;container-name:content;padding:0 12px;${
     // 1024 with the sidebar open: about 720 px of content.
     width === 1024 ? 'width:720px' : ''
   }">
 <main>
-${await pageHeader(
-  'Báo giá',
-  'Báo giá đã gửi cho khách hàng, mới nhất trước.',
-  1
-)}
-<div data-test="two">${await pageHeader(
-    'Sổ cái',
-    'Mọi dòng đã ghi sổ trong kỳ.',
-    2
-  )}</div>
 ${twoRowTable('tbl tbl-statement tbl-sticky', 'tb')}
 ${twoRowTable('tbl tbl-cards tbl-cards-wide tbl-sticky', 'budget')}
 <div class="space-y-2 box-hug-content" data-test="hug">
@@ -183,9 +140,8 @@ ${twoRowTable('tbl tbl-cards tbl-cards-wide tbl-sticky', 'budget')}
 </main></div></body></html>`;
 }
 
-let CSS = '';
-
-test('task gp1 (issue 149): the built CSS: sticky account column only, with its edge; a lone action beside the title; the statement box hugs from 768 px; w-fit', async (t) => {
+/** A Chromium as testGallery and testApprovalUi find one, or why not. */
+async function findChromium() {
   const envChromium = process.env.PACIOLI_CHROMIUM ?? '';
   const { chromium } = await import('playwright');
   const linuxShell =
@@ -201,11 +157,21 @@ test('task gp1 (issue 149): the built CSS: sticky account column only, with its 
   }
   const noChromium =
     'SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright’s not downloaded): gp1’s layout checks did not run';
-  if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
-    t.skip(noChromium);
+  if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath)))
+    return noChromium;
+  return { chromium, linuxShell, chromiumPath, noChromium };
+}
+
+let CSS = '';
+
+test('task gp1 (issue 149): the built CSS: sticky account column only, with its edge; the statement box hugs from 768 px; w-fit', async (t) => {
+  const found = await findChromium();
+  if (typeof found === 'string') {
+    t.skip(found);
     t.end();
     return;
   }
+  const { chromium, linuxShell, chromiumPath, noChromium } = found;
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gp1-ui-'));
   fs.rmdirSync(out);
   prebuilt('ui', out);
@@ -236,7 +202,7 @@ test('task gp1 (issue 149): the built CSS: sticky account column only, with its 
     for (const theme of ['light', 'dark'] as const)
       for (const width of [390, 560, 1024, 1280]) {
         const p = await browser.newPage({ viewport: { width, height: 900 } });
-        await p.setContent(await page(width, theme));
+        await p.setContent(page(width, theme));
         const r = await p.evaluate(() => {
           const q = (s: string) => document.querySelector(s) as HTMLElement;
           const L = (e: Element) => Math.round(e.getBoundingClientRect().left);
@@ -268,33 +234,14 @@ test('task gp1 (issue 149): the built CSS: sticky account column only, with its 
                 ).backgroundColor !== cs.backgroundColor,
             };
           };
-          const header = (root: Element) => {
-            const h1 = root.querySelector('h1')!.getBoundingClientRect();
-            const acts = [
-              ...root.querySelectorAll('.ui-page-header-actions > *'),
-            ].map((a) => a.getBoundingClientRect());
-            const intro = root
-              .querySelector('.ui-page-header-intro')!
-              .getBoundingClientRect();
-            return {
-              beside: acts.every((a) => a.top < h1.bottom),
-              introUnder: acts.every((a) => intro.top >= a.bottom - 1),
-              introFull:
-                Math.round(intro.width) >=
-                Math.round(root.getBoundingClientRect().width) - 1,
-            };
-          };
           const hug = q('[data-test=hug]').getBoundingClientRect().width;
           const hugTable = q('[data-test=hug-table]');
           return {
             tb: sticky('tb'),
             budget: sticky('budget'),
-            one: header(q('main > .ui-page-header')),
-            two: header(q('[data-test=two] > .ui-page-header')),
             hug: Math.round(hug),
             hugTable: Math.round(hugTable.getBoundingClientRect().width),
             hugCards: getComputedStyle(hugTable).display === 'block',
-            content: Math.round(q('main').getBoundingClientRect().width),
             summary: Math.round(
               q('[data-test=summary]').getBoundingClientRect().width
             ),
@@ -345,19 +292,6 @@ test('task gp1 (issue 149): the built CSS: sticky account column only, with its 
             `${at}: Budgets from 640 px: the Budget heading under the totals no longer sticks`
           );
 
-        // PageHeader: one action beside the title below 640 px of content.
-        t.ok(r.one.beside, `${at}: a lone action sits beside the title`);
-        if (r.content < 640) {
-          t.ok(
-            r.one.introUnder && r.one.introFull,
-            `${at}: the intro runs under the title and the action, at the full width`
-          );
-          t.notOk(
-            r.two.beside,
-            `${at}: two actions still wrap below the intro`
-          );
-        }
-
         // The statement's box: hugs from 768 px, where the table stops being cards.
         if (width >= 768) {
           t.notOk(r.hugCards, `${at}: tbl-cards-md is a table from 768 px`);
@@ -378,6 +312,156 @@ test('task gp1 (issue 149): the built CSS: sticky account column only, with its 
       }
   } finally {
     await browser.close();
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+  t.end();
+});
+
+/* ---------------------- PageHeader, in the gallery ---------------------- */
+
+/** `yarn gallery:preview` on a build, as testGallery serves it. */
+async function preview(dir: string) {
+  const child = spawn(
+    process.execPath,
+    [path.join(UI, 'gallery', 'preview.mjs'), '--dir', dir, '--port', '0'],
+    { cwd: path.join(UI, '..'), stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  const base = await new Promise<string>((resolve, reject) => {
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d: Buffer) => {
+      out += String(d);
+      if (out.includes('\n')) resolve(out.split('\n')[0].replace(/\/$/, ''));
+    });
+    child.stderr.on('data', (d: Buffer) => (err += String(d)));
+    child.on('exit', (code) =>
+      reject(new Error(`preview exited ${String(code)}: ${err}`))
+    );
+  });
+  return { base, stop: () => child.kill() };
+}
+
+test('task gp1 (issue 149, Product/UX ga2 S4-5, gp1 Q2): PageHeader: one control shown, whatever wraps it, stays beside the title below 640 px at its own width, the intro under both; several controls (one wrapper or not) wrap below; counted again when the actions change', async (t) => {
+  const found = await findChromium();
+  if (typeof found === 'string') {
+    t.skip(found);
+    t.end();
+    return;
+  }
+  const { chromium, linuxShell, chromiumPath, noChromium } = found;
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gp1-gallery-'));
+  fs.rmdirSync(out);
+  prebuilt('gallery', out);
+  const server = await preview(out);
+  let browser: import('playwright').Browser;
+  try {
+    browser = await chromium.launch(
+      linuxShell ? {} : { executablePath: chromiumPath }
+    );
+  } catch (err) {
+    server.stop();
+    fs.rmSync(out, { recursive: true, force: true });
+    if (linuxShell && /Executable doesn't exist/i.test(String(err))) {
+      t.skip(noChromium);
+      t.end();
+      return;
+    }
+    throw err;
+  }
+  const read = () => {
+    const row = document.querySelector('.ui-page-header-row') as HTMLElement;
+    const h1 = row.querySelector('h1')!.getBoundingClientRect();
+    const acts = row.querySelector('.ui-page-header-actions') as HTMLElement;
+    const ctrls = [...acts.querySelectorAll('.ui-btn')].map((b) =>
+      b.getBoundingClientRect()
+    );
+    const intro = row.querySelector('.ui-page-header-intro');
+    const ir = intro?.getBoundingClientRect();
+    return {
+      lone: row.hasAttribute('data-lone'),
+      row: Math.round(row.getBoundingClientRect().width),
+      // Beside: every control starts above the title's last line ends.
+      beside: ctrls.every((c) => c.top < h1.bottom),
+      firstLine: Math.abs(ctrls[0].top - h1.top) <= 8,
+      // Its own width: the label on one line, the button not squeezed.
+      oneLine: ctrls.every((c) => c.height <= 44),
+      introUnder: ir ? ctrls.every((c) => ir.top >= c.bottom - 1) : null,
+      introFull: ir
+        ? Math.round(ir.width) >=
+          Math.round(row.getBoundingClientRect().width) - 1
+        : null,
+      page:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    };
+  };
+  try {
+    for (const theme of ['light', 'dark'] as const)
+      for (const width of [390, 560, 1024, 1280]) {
+        const p = await browser.newPage({ viewport: { width, height: 800 } });
+        const url = (scenario: string) =>
+          `${server.base}/index.html?frame=1&page=page-header&scenario=${scenario}&theme=${theme}&width=${width}`;
+        const at = `${width} ${theme}`;
+
+        await p.goto(url('lone'));
+        await p.waitForSelector('.ui-page-header-row');
+        await p.waitForTimeout(100);
+        const lone = await p.evaluate(read);
+        t.ok(lone.lone, `${at}: one Refresh inside a wrapper counts as one`);
+        t.ok(
+          lone.beside && lone.firstLine && lone.oneLine,
+          `${at}: it sits beside the title, at its first line, on one line`
+        );
+        t.equal(lone.page, 0, `${at}: nothing scrolls sideways`);
+        if (lone.row < 640)
+          t.ok(
+            lone.introUnder && lone.introFull,
+            `${at}: the intro runs under the title and the action, at the full width`
+          );
+
+        // A second control appears (a page's v-if): counted again.
+        const more = await p.evaluate(async () => {
+          const acts = document.querySelector(
+            '.ui-page-header-actions'
+          ) as HTMLElement;
+          const b = document.createElement('button');
+          b.className = 'ui-btn';
+          b.textContent = 'Download CSV';
+          acts.firstElementChild!.appendChild(b);
+          await new Promise((r) => setTimeout(r, 50));
+          const row = document.querySelector('.ui-page-header-row')!;
+          const two = row.hasAttribute('data-lone');
+          b.style.display = 'none';
+          await new Promise((r) => setTimeout(r, 50));
+          const hidden = row.hasAttribute('data-lone');
+          b.remove();
+          await new Promise((r) => setTimeout(r, 50));
+          return { two, hidden, back: row.hasAttribute('data-lone') };
+        });
+        t.deepEqual(
+          more,
+          { two: false, hidden: true, back: true },
+          `${at}: a second control makes two; hidden, it isn't counted; removed, one again`
+        );
+
+        for (const scenario of ['one-wrapper', 'actions']) {
+          await p.goto(url(scenario));
+          await p.waitForSelector('.ui-page-header-row');
+          await p.waitForTimeout(100);
+          const r = await p.evaluate(read);
+          t.notOk(
+            r.lone,
+            `${at}: ${scenario}: three controls are not one action`
+          );
+          if (r.row < 640)
+            t.notOk(r.beside, `${at}: ${scenario}: they wrap below the title`);
+          t.equal(r.page, 0, `${at}: ${scenario}: nothing scrolls sideways`);
+        }
+        await p.close();
+      }
+  } finally {
+    await browser.close();
+    server.stop();
     fs.rmSync(out, { recursive: true, force: true });
   }
   t.end();

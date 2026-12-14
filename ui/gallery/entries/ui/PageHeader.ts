@@ -131,6 +131,54 @@ export default defineEntry({
         ),
     },
     {
+      // Task gp1 (Product/UX ga2 S4-5, gp1 Q2): one control, inside a
+      // wrapper as CsvButton's: below 640 px it stays beside the title.
+      id: 'lone',
+      kind: 'other',
+      label: 'One action alone (a Refresh): beside the title at every width',
+      render: () =>
+        h(
+          PageHeader,
+          {
+            title: 'Khách hàng và nhà cung cấp',
+            intro:
+              'Báo giá đã gửi cho khách hàng, mới nhất trước; mở một báo giá để xem các dòng.',
+          },
+          {
+            actions: () =>
+              h('span', { class: 'inline-flex' }, [
+                h(
+                  Button,
+                  { variant: 'ghost', 'data-test': 'lone-action' },
+                  () => 'Làm mới'
+                ),
+              ]),
+          }
+        ),
+    },
+    {
+      // One wrapper holding three controls (ApprovalList's): not alone.
+      id: 'one-wrapper',
+      kind: 'other',
+      label: 'Three actions in one wrapper: they wrap below the intro',
+      render: () =>
+        h(
+          PageHeader,
+          {
+            title: 'Approvals',
+            intro: 'What waits for your decision, oldest first.',
+          },
+          {
+            actions: () =>
+              h('div', { class: 'flex flex-wrap gap-2' }, [
+                h(Button, { variant: 'outline' }, () => 'Approve selected'),
+                h(Button, { variant: 'outline' }, () => 'Reject selected'),
+                h(Button, { variant: 'ghost' }, () => 'Refresh'),
+              ]),
+          }
+        ),
+    },
+    {
       id: 'long-word',
       kind: 'other',
       label: 'Long: one unbroken word in the title',

@@ -297,13 +297,15 @@ const refresh = () =>
               >
             </div>
             <div class="overflow-x-auto">
-              <table class="tbl tbl-cards tbl-cards-wide" role="table">
+              <table class="tbl tbl-cards" role="table">
                 <thead role="rowgroup">
                   <tr role="row">
                     <th role="columnheader">{{ t('overdue.col.document') }}</th>
                     <th role="columnheader">{{ t('overdue.col.date') }}</th>
                     <th role="columnheader">{{ t('overdue.col.due') }}</th>
-                    <th class="num" role="columnheader">
+                    <!-- Task gp1 (Product/UX gp1 S3-1): the header wraps, so
+                         the table fits the 560 px panel in English. -->
+                    <th class="num th-wrap" role="columnheader">
                       {{ t('overdue.col.days') }}
                     </th>
                     <th class="num" role="columnheader">
