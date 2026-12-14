@@ -264,6 +264,15 @@ function goBack(e: MouseEvent, navigate: (e?: MouseEvent) => Promise<unknown>) {
     grid-column: 2;
     grid-row: 1;
   }
+  /* Product/UX gp1 ask 2 S4-1: at the row's end, so a message that shows
+     beside the action (CsvButton's failure) wraps under it and the button
+     stays where it was clicked. */
+  .ui-page-header-row[data-lone] > .ui-page-header-actions,
+  .ui-page-header-row[data-lone] > .ui-page-header-actions > * {
+    justify-self: end;
+    justify-content: flex-end;
+    text-align: end;
+  }
   .ui-page-header-row[data-lone]
     > .ui-page-header-main
     > .ui-page-header-intro {

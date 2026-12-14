@@ -444,6 +444,40 @@ test('task gp1 (issue 149, Product/UX ga2 S4-5, gp1 Q2): PageHeader: one control
           `${at}: a second control makes two; hidden, it isn't counted; removed, one again`
         );
 
+        // Product/UX gp1 ask 2 S4-1: a message shows beside the lone action
+        // (CsvButton's failure): the button stays where it was clicked, the
+        // message under it, nothing wider than the page.
+        const msg = await p.evaluate(async () => {
+          const btn = document.querySelector(
+            '[data-test=lone-action]'
+          ) as HTMLElement;
+          const before = btn.getBoundingClientRect();
+          const m = document.createElement('span');
+          m.setAttribute('role', 'alert');
+          m.textContent =
+            'Không tải được tệp CSV: máy chủ không trả lời. Hãy thử lại sau ít phút.';
+          btn.parentElement!.appendChild(m);
+          await new Promise((r) => setTimeout(r, 50));
+          const after = btn.getBoundingClientRect();
+          const mr = m.getBoundingClientRect();
+          const out = {
+            right: Math.round(after.right - before.right),
+            top: Math.round(after.top - before.top),
+            under: mr.top >= after.bottom - 1,
+            page:
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          };
+          m.remove();
+          return out;
+        });
+        if (lone.row < 640)
+          t.deepEqual(
+            msg,
+            { right: 0, top: 0, under: true, page: 0 },
+            `${at}: a message beside the lone action wraps under it; the button doesn't move`
+          );
+
         for (const scenario of ['one-wrapper', 'actions']) {
           await p.goto(url(scenario));
           await p.waitForSelector('.ui-page-header-row');

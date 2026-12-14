@@ -146,7 +146,7 @@ export default defineEntry({
           },
           {
             actions: () =>
-              h('span', { class: 'inline-flex' }, [
+              h('span', { class: 'inline-flex flex-wrap items-center gap-2' }, [
                 h(
                   Button,
                   { variant: 'ghost', 'data-test': 'lone-action' },
