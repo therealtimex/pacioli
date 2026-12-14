@@ -6,6 +6,11 @@
  * words and what is left on it. Read-only: an order never posts; the agent
  * drafts the invoices and transfers made from it, which are approved like
  * any other document.
+ *
+ * Task ga2 (G3 area 2, issue 144): the List template. PageHeader (title,
+ * intro, Refresh), the two tabs, then the table in StateBlock, 25 a page
+ * with Pager (the page in the address, the side kept; a new tab starts at
+ * page 1).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -24,9 +29,13 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import { documentTone, orderStateTone } from '../lib/statusTone';
-import Alert from '../components/ui/Alert.vue';
+import { useListPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import Badge from '../components/ui/Badge.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Button from '../components/ui/Button.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 
 usePageTitle(() => t('orders.title'));
@@ -77,14 +86,36 @@ function shown(o: OrderListRow) {
  */
 const tone = (o: OrderListRow) =>
   o.status === 'confirmed' ? orderStateTone(o.state) : documentTone(o.status);
+
+/** Task ga2: 25 a page; a new page moves focus to the list. */
+const { page, shown: onPage, total } = useListPage(
+  () => orders.data.value?.orders ?? [],
+  '#orders-panel'
+);
+/** StateBlock's state: a failure, still loading, nothing here, or rows. */
+const block = computed(() => {
+  if (orders.error.value) return 'error';
+  if (!orders.data.value) return 'loading';
+  return orders.data.value.orders.length ? 'ready' : 'empty';
+});
+/** Refresh: read again, keeping the rows shown until the answer. */
+const refresh = () =>
+  orders.loading.value ? undefined : orders.load({ keep: true });
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="orders">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('orders.title') }}</h1>
-      <p class="text-text-muted">{{ t('orders.intro') }}</p>
-    </div>
+  <main class="p-3 sm:p-6 space-y-4" data-test="orders">
+    <PageHeader :title="t('orders.title')" :intro="t('orders.intro')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="orders.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
     <Tabs
       :model-value="side"
       :items="[
@@ -118,141 +149,142 @@ const tone = (o: OrderListRow) =>
       controls="orders-panel"
       @update:model-value="(f) => setQuery({ show: f as OrderFilter })"
     />
-    <Alert v-if="orders.error.value" tone="error">{{
-      orders.error.value
-    }}</Alert>
-    <Skeleton
-      v-if="orders.loading.value && !orders.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
     <div
-      v-if="orders.data.value"
       id="orders-panel"
       role="tabpanel"
       :aria-labelledby="`orders-filter-${filter}`"
-      class="space-y-2"
     >
-      <p
-        v-if="!orders.data.value.orders.length"
-        class="text-text-muted"
-        data-test="orders-empty"
+      <StateBlock
+        :state="block"
+        :rows="4"
+        :error="errorWords(orders.error.value)"
+        retry-focus="block"
+        @retry="orders.load"
       >
-        {{ t(`orders.empty.${filter}`) }}
-      </p>
-      <table
-        v-else
-        class="tbl tbl-cards tbl-cards-md"
-        role="table"
-        data-test="orders-table"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('orders.col.order') }}</th>
-            <th role="columnheader">{{ t('ledger.col.date') }}</th>
-            <th role="columnheader">
-              {{
-                side === 'purchase'
-                  ? t('orders.col.supplier')
-                  : t('orders.col.customer')
-              }}
-            </th>
-            <th role="columnheader">{{ t('orders.col.expected') }}</th>
-            <th role="columnheader">{{ t('orders.col.state') }}</th>
-            <th class="num" role="columnheader">{{ t('orders.col.total') }}</th>
-            <th role="columnheader">{{ t('orders.col.left') }}</th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            v-for="o in orders.data.value.orders"
-            :key="o.name"
-            role="row"
-            :data-order="o.name"
-            data-test="order-row"
-          >
-            <td class="whitespace-nowrap" role="cell">
-              <router-link
-                :to="{ name: 'order', params: { name: o.name } }"
-                class="link id"
-                data-test="order-link"
-                >{{ o.name }}</router-link
-              >
-            </td>
-            <td
-              class="whitespace-nowrap"
-              role="cell"
-              :data-label="t('ledger.col.date')"
+        <template #empty
+          ><span data-test="orders-empty">{{
+            t(`orders.empty.${filter}`)
+          }}</span></template
+        >
+        <table
+          class="tbl tbl-cards tbl-cards-md"
+          role="table"
+          data-test="orders-table"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('orders.col.order') }}</th>
+              <th role="columnheader">{{ t('ledger.col.date') }}</th>
+              <th role="columnheader">
+                {{
+                  side === 'purchase'
+                    ? t('orders.col.supplier')
+                    : t('orders.col.customer')
+                }}
+              </th>
+              <th role="columnheader">{{ t('orders.col.expected') }}</th>
+              <th role="columnheader">{{ t('orders.col.state') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('orders.col.total') }}
+              </th>
+              <th role="columnheader">{{ t('orders.col.left') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="o in onPage"
+              :key="o.name"
+              role="row"
+              :data-order="o.name"
+              data-test="order-row"
             >
-              {{ day(o.date) }}
-            </td>
-            <td
-              class="break-words"
-              role="cell"
-              :data-label="
-                side === 'purchase'
-                  ? t('orders.col.supplier')
-                  : t('orders.col.customer')
-              "
-            >
-              {{ o.party }}
-            </td>
-            <td
-              class="whitespace-nowrap"
-              role="cell"
-              :data-label="t('orders.col.expected')"
-            >
-              {{ o.expectedDate ? day(o.expectedDate) : '—' }}
-            </td>
-            <td
-              role="cell"
-              :class="{ 'cell-none': !shown(o) }"
-              :data-label="t('orders.col.state')"
-            >
-              <Badge
-                v-if="shown(o)"
-                :variant="tone(o)"
-                data-test="order-state"
-                >{{ shown(o) }}</Badge
-              >
-            </td>
-            <td class="num" role="cell" :data-label="t('orders.col.total')">
-              {{ amt(o.grandTotal) }}
-              <span v-if="o.currency" class="text-text-muted text-xs">{{
-                o.currency
-              }}</span>
-            </td>
-            <td
-              role="cell"
-              :data-label="t('orders.col.left')"
-              data-test="order-left"
-            >
-              <template v-if="o.status === 'confirmed'">
-                <span v-if="linesLeft(o.lines).toDeliver" class="block">{{
-                  tn(
-                    side === 'purchase'
-                      ? 'orders.left.toReceive'
-                      : 'orders.left.toDeliver',
-                    linesLeft(o.lines).toDeliver
-                  )
-                }}</span>
-                {{ ' ' }}
-                <span v-if="linesLeft(o.lines).toBill" class="block">{{
-                  tn('orders.left.toBill', linesLeft(o.lines).toBill)
-                }}</span>
-                <span
-                  v-if="
-                    !linesLeft(o.lines).toDeliver && !linesLeft(o.lines).toBill
-                  "
-                  class="text-text-muted"
-                  >{{ t('orders.left.none') }}</span
+              <td class="whitespace-nowrap" role="cell">
+                <router-link
+                  :to="{ name: 'order', params: { name: o.name } }"
+                  class="link id"
+                  data-test="order-link"
+                  >{{ o.name }}</router-link
                 >
-              </template>
-              <span v-else class="text-text-muted">—</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              </td>
+              <td
+                class="whitespace-nowrap"
+                role="cell"
+                :data-label="t('ledger.col.date')"
+              >
+                {{ day(o.date) }}
+              </td>
+              <td
+                class="break-words"
+                role="cell"
+                :data-label="
+                  side === 'purchase'
+                    ? t('orders.col.supplier')
+                    : t('orders.col.customer')
+                "
+              >
+                {{ o.party }}
+              </td>
+              <td
+                class="whitespace-nowrap"
+                role="cell"
+                :data-label="t('orders.col.expected')"
+              >
+                {{ o.expectedDate ? day(o.expectedDate) : '—' }}
+              </td>
+              <td
+                role="cell"
+                :class="{ 'cell-none': !shown(o) }"
+                :data-label="t('orders.col.state')"
+              >
+                <Badge
+                  v-if="shown(o)"
+                  :variant="tone(o)"
+                  data-test="order-state"
+                  >{{ shown(o) }}</Badge
+                >
+              </td>
+              <td class="num" role="cell" :data-label="t('orders.col.total')">
+                {{ amt(o.grandTotal) }}
+                <span v-if="o.currency" class="text-text-muted text-xs">{{
+                  o.currency
+                }}</span>
+              </td>
+              <td
+                role="cell"
+                :data-label="t('orders.col.left')"
+                data-test="order-left"
+              >
+                <template v-if="o.status === 'confirmed'">
+                  <span v-if="linesLeft(o.lines).toDeliver" class="block">{{
+                    tn(
+                      side === 'purchase'
+                        ? 'orders.left.toReceive'
+                        : 'orders.left.toDeliver',
+                      linesLeft(o.lines).toDeliver
+                    )
+                  }}</span>
+                  {{ ' ' }}
+                  <span v-if="linesLeft(o.lines).toBill" class="block">{{
+                    tn('orders.left.toBill', linesLeft(o.lines).toBill)
+                  }}</span>
+                  <span
+                    v-if="
+                      !linesLeft(o.lines).toDeliver &&
+                      !linesLeft(o.lines).toBill
+                    "
+                    class="text-text-muted"
+                    >{{ t('orders.left.none') }}</span
+                  >
+                </template>
+                <span v-else class="text-text-muted">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <Pager :total="total" :page="page" class="mt-4">
+          <template #count>{{ tn('orders.count', total) }}</template>
+        </Pager>
+      </StateBlock>
     </div>
   </main>
 </template>

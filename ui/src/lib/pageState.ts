@@ -20,6 +20,17 @@ const CODE = /^[A-Z][A-Z0-9_]*:\s*/;
 /** Whether a read failed because the record isn't there. */
 export const isNotFound = (error: string) => /^NOT_FOUND:/.test(error);
 
+/**
+ * Task ga2 (Product/UX ga2 ask 2, S3-1): a view's refusal of a party it
+ * doesn't know (NOT_FOUND on the `party` field, e.g. a typo) is no failure
+ * to try again: the page says it at its party field, in the reader's
+ * language, and focuses the field.
+ */
+export function isUnknownParty(err: unknown): boolean {
+  const e = err as { code?: unknown; details?: { field?: unknown } } | null;
+  return !!e && e.code === 'NOT_FOUND' && e.details?.field === 'party';
+}
+
 /** A failure's words without the code in front. */
 export const errorWords = (error: string) => error.replace(CODE, '');
 
