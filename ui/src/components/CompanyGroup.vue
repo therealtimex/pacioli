@@ -439,7 +439,10 @@ const fiscalYearWords = computed(() =>
 );
 
 defineExpose({
-  /** issue 120 SG7: open the tax code row and focus the GST number. */
+  /**
+   * issue 120 SG7: open the tax code row (focus on its first field); the
+   * page's ?focus=gst-number and ?focus=uen then focus their field.
+   */
   openTax: () => taxRow.value?.start(),
 });
 const taxRow = ref<{ start(): void } | null>(null);
