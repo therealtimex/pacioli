@@ -1619,6 +1619,7 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
       inScope: 15,
       ready: 0,
       withLacks: 7,
+      reversed: 0,
       waitingOnCompany: 8,
       uncoded: 2,
       outOfScope: 6,
@@ -2601,6 +2602,316 @@ test('L23: InvoiceNow’s date floor, 1 November 2025: an October to December 20
       `${period.from} to ${period.to}: not in scope, refused, nothing read`
     );
   }
+  t.end();
+});
+
+/** Reversed originals: a listed document's `credits`, and its row whole. */
+const creditsOf = (r: Any, name: string) =>
+  (r.documents as Any[]).find((d) => d.name === name)?.credits;
+const docOf = (r: Any, name: string) =>
+  (r.documents as Any[]).find((d) => d.name === name);
+/** The lead's D2: the words name the reversed documents exactly when any. */
+function named(t: test.Test, r: Any, label: string) {
+  ties(t, r, label);
+  t.equal(
+    typeof r.reversedText === 'string',
+    r.counts.reversed > 0,
+    `${label}: reversedText exactly when counts.reversed is above 0, so never a bare ready`
+  );
+}
+/** A credit note returning `units` of each line of `original`. */
+async function reverse(
+  original: string,
+  date: string,
+  units: number,
+  state: 'posted' | 'draft' = 'posted'
+): Promise<Invoice> {
+  const sale = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    original
+  )) as Invoice;
+  const note = withReturnReason(await sale.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  for (const item of note.items as Doc[]) await item.set('quantity', -units);
+  await note.runFormulas();
+  await note.sync();
+  if (state === 'posted') await note.submit();
+  return note;
+}
+const NOT_READY_TWO =
+  'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.';
+const READY_TWO =
+  'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.';
+
+test('reversed originals: C2’s credits from its posted notes, at any date; its lacking note C3 leaves with it only once it is reversed in full; a draft counts for nothing; a cancelled note brings both back', async (t) => {
+  const partial = await check(AUGUST);
+  named(t, partial, 'partial');
+  const halfC2 = {
+    notes: [{ name: n.C3, date: '2026-08-05', grandTotal: '6000.00' }],
+    currency: 'SGD',
+    total: '12000.00',
+    credited: '6000.00',
+    left: '6000.00',
+    full: false,
+  };
+  t.deepEqual(
+    [
+      creditsOf(partial, n.C2),
+      row(partial, n.C2),
+      row(partial, n.C3),
+      Object.keys(docOf(partial, n.C3)),
+      partial.counts.reversed,
+      partial.reversedText,
+    ],
+    [
+      halfC2,
+      [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      ['schemaName', 'type', 'name', 'date', 'party', 'scope', 'lacks'],
+      0,
+      undefined,
+    ],
+    'C2, an SRCA-S sale of 12,000.00 (GST 0), half credited by C3: partial, 6,000.00 left, listed with its lack; C3 stays as it is, with neither credits nor a link; none reversed'
+  );
+
+  // The rest, as a draft dated after the period: it counts for nothing.
+  const rest = await reverse(n.C2, '2026-09-10', 1, 'draft');
+  const draft = await check(AUGUST);
+  named(t, draft, 'a draft note');
+  t.deepEqual(
+    [creditsOf(draft, n.C2), draft.counts.reversed],
+    [halfC2, 0],
+    'a draft note for the rest: still half credited'
+  );
+
+  // Posted, though dated after the period: C2 is reversed in full.
+  await rest.submit();
+  const full = await check(AUGUST);
+  named(t, full, 'reversed');
+  t.deepEqual(
+    [
+      creditsOf(full, n.C2),
+      row(full, n.C2),
+      docOf(full, n.C3).reverses,
+      row(full, n.C3),
+      full.counts.reversed,
+      full.ready,
+      full.reversedText,
+    ],
+    [
+      {
+        notes: [
+          { name: n.C3, date: '2026-08-05', grandTotal: '6000.00' },
+          { name: rest.name, date: '2026-09-10', grandTotal: '6000.00' },
+        ],
+        currency: 'SGD',
+        total: '12000.00',
+        credited: '12000.00',
+        left: '0.00',
+        full: true,
+      },
+      [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      n.C2,
+      [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      2,
+      false,
+      NOT_READY_TWO,
+    ],
+    'the note for the rest, posted, dated 10 September, counts in August: C2 reversed in full, its lack kept; C3, lacking data itself, leaves with it (reverses C2), its lack kept; both counted reversed; C4 still lacks, so not ready, in words naming the two'
+  );
+
+  // Cancelled: both back as they were.
+  await rest.cancel();
+  const back = await check(AUGUST);
+  named(t, back, 'cancelled');
+  t.deepEqual(
+    [
+      creditsOf(back, n.C2),
+      'reverses' in docOf(back, n.C3),
+      back.counts.reversed,
+      back.reversedText,
+    ],
+    [halfC2, false, 0, undefined],
+    'the note cancelled: C2 half credited again, C3 without its link, none reversed'
+  );
+  t.end();
+});
+
+const OCTOBER = { from: '2026-10-01', to: '2026-10-31' };
+const NOVEMBER = { from: '2026-11-01', to: '2026-11-30' };
+const DECEMBER = { from: '2026-12-01', to: '2026-12-10' };
+const CA_REVERSED = 'Sample Reversed Customer (synthetic)';
+
+test('reversed originals: an SRCA-S sale and its note, both posted without the customer’s number, the only documents lacking: ready, except the two, in words', async (t) => {
+  await write('create_party', { name: CA_REVERSED, role: 'Customer' });
+  await identify(CA_REVERSED, '202699999C');
+  await contact(CA_REVERSED, {
+    addressLine1: '9 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000009',
+    country: 'Singapore',
+  });
+  const sold = await invoice(
+    'sales',
+    CA_REVERSED,
+    '2026-11-02',
+    [[6000, 'SRCA-S', 2]],
+    {},
+    'draft'
+  );
+  await submitAsBeforeGstn(sold);
+  const note = await reverse(sold.name!, '2026-11-03', 2);
+  const r = await check(NOVEMBER);
+  named(t, r, 'November');
+  t.deepEqual(
+    [
+      listed(r),
+      creditsOf(r, sold.name!)?.full,
+      docOf(r, note.name!)?.reverses,
+      r.counts.withLacks,
+      r.counts.reversed,
+      r.companyLacks,
+      r.ready,
+      r.reversedText,
+    ],
+    [
+      [
+        [sold.name, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+        [note.name, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      ],
+      true,
+      sold.name,
+      2,
+      2,
+      [],
+      true,
+      READY_TWO,
+    ],
+    'the sale reversed in full by its note; the note, lacking the number too, leaves with it; nothing else lacks: ready, except the two, named'
+  );
+  t.end();
+});
+
+test('reversed originals: a paid sale reversed later; a legacy total not in whole cents; an invoice with negative lines and no link never counts', async (t) => {
+  // An invoice with a negative line and no link: not a note.
+  const unlinked = await invoice('sales', CA_NONE, '2026-10-15', [
+    [-6000, 'SRCA-S', 1],
+  ]);
+  const october = await check(OCTOBER);
+  named(t, october, 'October');
+  t.deepEqual(
+    [
+      lackOf(october, unlinked.name!, 'LINE_NEGATIVE_ON_INVOICE')?.lines,
+      Object.keys(docOf(october, unlinked.name!) ?? {}).filter(
+        (x) => x === 'credits' || x === 'reverses'
+      ),
+    ],
+    [[1], []],
+    'flagged LINE_NEGATIVE_ON_INVOICE itself, with neither credits nor a link'
+  );
+
+  // Each original listed by a lack of its own: its UUID blanked in the
+  // database (as in1c's), again before each read, as a note's posting
+  // saves its original.
+  const blank = async (...names: string[]) => {
+    for (const name of names) {
+      await fyo.db.update(ModelNameEnum.SalesInvoice, {
+        name,
+        documentUuid: null,
+      });
+      fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, name);
+    }
+  };
+  // A paid sale, then half credited: partial, though nothing is outstanding.
+  const paid = await invoice('sales', CA_NONE, '2026-12-01', [
+    [6000, 'SRCA-S', 2],
+  ]);
+  const pay = (await (paid as Any).getPayment()) as Any;
+  await pay.sync();
+  await pay.submit();
+  const outstanding = async () =>
+    String(
+      ((await fyo.db.get(ModelNameEnum.SalesInvoice, paid.name!)) as Any)
+        .outstandingAmount
+    );
+  const unpaid = await outstanding();
+  await reverse(paid.name!, '2026-12-02', 1);
+  await blank(paid.name!);
+  const half = await check(DECEMBER);
+  named(t, half, 'paid, half credited');
+  t.deepEqual(
+    [
+      unpaid,
+      creditsOf(half, paid.name!)?.left,
+      creditsOf(half, paid.name!)?.full,
+      half.counts.reversed,
+    ],
+    ['0', '6000.00', false, 0],
+    'paid in full, then half credited: nothing outstanding, but 6,000.00 not yet credited; the unlinked negative invoice of the same customer counts for nothing'
+  );
+  await reverse(paid.name!, '2026-12-03', 1);
+
+  // A legacy sale whose total isn't in whole cents (as before Pacioli
+  // rounded), reversed by two notes of its lines' amounts.
+  const legacy = await invoice('sales', CA_NONE, '2026-12-04', [
+    [6000, 'SRCA-S', 2],
+  ]);
+  await reverse(legacy.name!, '2026-12-05', 1);
+  await reverse(legacy.name!, '2026-12-06', 1);
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: legacy.name!,
+    grandTotal: '12000.004',
+  });
+  await blank(paid.name!, legacy.name!);
+  const r = await check(DECEMBER);
+  named(t, r, 'December');
+  const brief = (name: string) => {
+    const c = creditsOf(r, name);
+    return (
+      c && [
+        c.notes.map((x: Any) => [x.date, x.grandTotal]),
+        c.total,
+        c.credited,
+        c.left,
+        c.full,
+      ]
+    );
+  };
+  t.deepEqual(
+    [
+      brief(paid.name!),
+      brief(legacy.name!),
+      r.counts.reversed,
+      r.ready,
+      r.reversedText,
+    ],
+    [
+      [
+        [
+          ['2026-12-02', '6000.00'],
+          ['2026-12-03', '6000.00'],
+        ],
+        '12000.00',
+        '12000.00',
+        '0.00',
+        true,
+      ],
+      [
+        [
+          ['2026-12-05', '6000.00'],
+          ['2026-12-06', '6000.00'],
+        ],
+        '12000.00',
+        '12000.00',
+        '0.00',
+        true,
+      ],
+      2,
+      true,
+      READY_TWO,
+    ],
+    'the paid sale reversed later: full; the legacy total of 12,000.004 is 12,000.00 to the cent: full; both reversed, their notes signed and lacking nothing: ready, except the two, named'
+  );
   t.end();
 });
 
