@@ -817,8 +817,9 @@ function wayOut(l: GstF5UncodedLine): string {
         </ul>
       </section>
 
-      <!-- Issue 120, InvoiceNow slice 1: not ready, the readiness closes the
-           page; not printed, not in "To look at". -->
+      <!-- Issue 120, InvoiceNow slice 1: not ready, or ready with reversed
+           documents, the readiness closes the page; not printed, not in
+           "To look at". -->
       <InvoiceNowReadiness
         v-if="invoiceNow && inShowsSection"
         :data="invoiceNow"
