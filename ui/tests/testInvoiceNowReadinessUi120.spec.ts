@@ -42,6 +42,7 @@ import {
   GST_F5_QUARTER,
   GST_F5_UNREGISTERED,
   IN_COMPANY_ONLY,
+  IN_CUSTOMERS_CREDITED,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NONE,
@@ -5486,6 +5487,190 @@ test('issue 120 reversed 4c: the punctuation a note touches is in the note’s o
         [true, true],
       ],
       `${lang}: each note’s span an inline-block that wraps anywhere, so an over-long name wraps inside its box with its punctuation; one text, no element inside`
+    );
+    p.unmount();
+  }
+  forgetKept();
+  t.end();
+});
+
+/** A node's markup as structure: tags, the attributes that matter, texts. */
+const shape = (n: TestNode): string =>
+  n.kind === 'text'
+    ? n.text.replace(/\s+/g, ' ')
+    : n.kind === 'comment'
+    ? ''
+    : `<${n.tag} ${['class', 'data-test', 'data-note']
+        .map((k) => `${k}=${String(n.props[k] ?? '')}`)
+        .join(' ')}>${n.children.map(shape).join('')}</${n.tag}>`;
+
+test('issue 120 reversed 4d: under “Check the customer”, one line per partly credited invoice, its name first, by date; none under “Confirm older UENs” or “Need details added”', async (t) => {
+  const LINES: Record<typeof LANGS3[number], string[]> = {
+    en: [
+      'SINV-2026-0034 · Not yet credited: SGD 6,000.00 of SGD 12,000.00 (CN-2026-0012 so far).',
+      'SINV-2026-0037 · Not yet credited: SGD 8,000.00 of SGD 12,000.00 (CN-2026-0020, CN-2026-0021 so far).',
+    ],
+    vi: [
+      'SINV-2026-0034 · Chưa điều chỉnh giảm: 6.000,00 SGD trên 12.000,00 SGD (đến nay: CN-2026-0012).',
+      'SINV-2026-0037 · Chưa điều chỉnh giảm: 8.000,00 SGD trên 12.000,00 SGD (đến nay: CN-2026-0020, CN-2026-0021).',
+    ],
+    pl: [
+      'SINV-2026-0034 · Jeszcze nieskorygowane: 6000,00 SGD z 12 000,00 SGD (dotąd CN-2026-0012).',
+      'SINV-2026-0037 · Jeszcze nieskorygowane: 8000,00 SGD z 12 000,00 SGD (dotąd CN-2026-0020, CN-2026-0021).',
+    ],
+  };
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const p = await sheet(IN_CUSTOMERS_CREDITED, { lang, role });
+      const rows = of(group(p, 'customer').block, 'invoice-now-row');
+      t.deepEqual(
+        rows.map((r) => {
+          const kids = r.children.filter(
+            (c) => c.kind === 'element' && c.tag === 'p'
+          );
+          const tests = kids.map((c) => String(c.props['data-test'] ?? ''));
+          const lines = of(r, 'invoice-now-credited');
+          return {
+            docs: of(r, 'invoice-now-document').map(flat),
+            // The row's lines in order: its first line (no data-test), its
+            // reason, then the partial lines, then the accountant's line.
+            order: tests,
+            lines: lines.map(flat),
+            muted: lines.map((l) => classes(l).includes('text-text-muted')),
+            name: lines.map((l) => {
+              const [first, second] = l.children.filter(
+                (c) => c.kind !== 'comment'
+              );
+              return [
+                first.props['data-test'],
+                flat(first),
+                classes(first).includes('whitespace-nowrap'),
+                first.children.every((c) => c.kind === 'text'),
+                second.kind === 'text' && second.text === ' ',
+              ];
+            }),
+          };
+        }),
+        [
+          {
+            docs: [
+              'SINV-2026-0034',
+              'SINV-2026-0035',
+              'SINV-2026-0037',
+              'CN-2026-0012',
+            ],
+            order: [
+              '',
+              'invoice-now-lack',
+              'invoice-now-credited',
+              'invoice-now-credited',
+              'invoice-now-note',
+            ],
+            lines: LINES[lang],
+            muted: [true, true],
+            name: ['SINV-2026-0034', 'SINV-2026-0037'].map((n) => [
+              'invoice-now-credited-of',
+              `${n} ·`,
+              true,
+              true,
+              true,
+            ]),
+          },
+          {
+            docs: ['SINV-2026-0036'],
+            order: ['', 'invoice-now-lack'],
+            lines: [],
+            muted: [],
+            name: [],
+          },
+        ],
+        `${lang} ${role}: the customer’s row, after its reason and before the accountant’s line, a muted line per partly credited invoice in the row’s document order (by date, though listed out of order), its name plain in a nowrap span with its “·”, a space, the parts; the other customer’s row none`
+      );
+      // The same parts as a document row's line for that invoice: the
+      // invoice in "Need a correction" (a lack only a correction clears).
+      const [inv] = IN_CUSTOMERS_CREDITED.documents.filter(
+        (d) => d.name === 'SINV-2026-0034'
+      );
+      forgetKept();
+      const q = await sheet(
+        {
+          ...IN_CUSTOMERS_CREDITED,
+          documents: [{ ...inv, lacks: [inLack('LINE_NO_ITEM_NAME')] }],
+        },
+        { lang, role }
+      );
+      const docLine = of(group(q, 'correction').block, 'invoice-now-credited');
+      const partyLine = of(group(p, 'customer').block, 'invoice-now-credited');
+      const parts = (l: TestNode) =>
+        l.children
+          .filter((c) => c.props?.['data-test'] !== 'invoice-now-credited-of')
+          .map(shape)
+          .join('')
+          .trim();
+      t.deepEqual(
+        [docLine.length, parts(partyLine[0])],
+        [1, parts(docLine[0])],
+        `${lang} ${role}: after the name, the party row’s parts are the document row’s, markup and words`
+      );
+      q.unmount();
+      p.unmount();
+    }
+
+  // "Confirm older UENs" and "Need details added": a partly credited
+  // invoice gets no line; "Need a correction" still does.
+  const partial = IN_CUSTOMERS_CREDITED.documents.find(
+    (d) => d.name === 'SINV-2026-0034'
+  )!;
+  const docs = [
+    {
+      ...partial,
+      name: 'SINV-2026-0040',
+      party: 'Sample Older Customer',
+      lacks: [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')],
+    },
+    {
+      ...partial,
+      name: 'SINV-2026-0041',
+      party: 'Sample Older Customer',
+      date: '2026-03-10',
+      lacks: [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')],
+    },
+    {
+      ...partial,
+      name: 'SINV-2026-0042',
+      lacks: [inLack('LINE_NO_UNIT_CODE', { lines: [1] })],
+    },
+    {
+      ...partial,
+      name: 'SINV-2026-0043',
+      lacks: [inLack('LINE_NO_ITEM_NAME')],
+    },
+  ];
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(
+      { ...IN_CUSTOMERS_CREDITED, ...{ documents: docs } },
+      { role }
+    );
+    t.deepEqual(
+      ['confirm', 'details', 'correction'].map((g) => [
+        g,
+        of(group(p, g).block, 'invoice-now-document').map(flat),
+        of(group(p, g).block, 'invoice-now-credited').map(flat),
+      ]),
+      [
+        ['confirm', ['SINV-2026-0040', 'SINV-2026-0041'], []],
+        ['details', ['SINV-2026-0042'], []],
+        [
+          'correction',
+          ['SINV-2026-0043'],
+          [
+            'Not yet credited: SGD 6,000.00 of SGD 12,000.00 (CN-2026-0012 so far).',
+          ],
+        ],
+      ],
+      `${role}: partly credited, in “Confirm older UENs” (one row, two invoices) and “Need details added”: no line; in “Need a correction”: its line`
     );
     p.unmount();
   }
