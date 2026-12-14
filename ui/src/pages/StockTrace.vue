@@ -13,7 +13,6 @@ import { ApiError } from '../lib/api';
 import {
   TRACE_KINDS,
   serialStatusKey,
-  viewFieldIssues,
   type BatchWhereView,
   type ItemBatchesView,
   type ItemSerialsView,
@@ -21,6 +20,7 @@ import {
   type TraceKind,
   type TraceMovement,
 } from '../lib/stock';
+import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
@@ -65,12 +65,13 @@ watch(
 );
 function apply() {
   const f = form.value;
-  void router.replace({
-    query: {
-      [f.kind]: f.value.trim() || undefined,
-      asOf: f.asOf || undefined,
-    },
-  });
+  const query = {
+    [f.kind]: f.value.trim() || undefined,
+    asOf: f.asOf || undefined,
+  };
+  // Task vf1: a refusal of what the owner applied takes focus to its field.
+  refusedFocus.applied(sameQuery(route.query, query));
+  void router.replace({ query });
 }
 /** A link to look up a batch or a serial number here. */
 const traceTo = (kind: TraceKind, value: string) => ({
@@ -80,6 +81,10 @@ const traceTo = (kind: TraceKind, value: string) => ({
 
 /** The view's refusals, by field: the name looked up, or the date. */
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus(
+  { asOf: 'trace-as-of', value: 'trace-value' },
+  fieldErrors
+);
 type Found =
   | { kind: 'batch'; batch: BatchWhereView }
   | { kind: 'serial'; serial: SerialWhereView }
@@ -87,6 +92,7 @@ type Found =
 
 const found = useLoad<Found | null>(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   const a = asked.value;
   if (!a) return null;
   const tk = token();
@@ -119,6 +125,7 @@ const found = useLoad<Found | null>(async () => {
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       fieldErrors.value = { value: t('stock.trace.notFound', { value: a.value }) };
+      if (moveFocus) refusedFocus.focus();
       return null;
     }
     const issues = viewFieldIssues(err);
@@ -126,6 +133,7 @@ const found = useLoad<Found | null>(async () => {
     fieldErrors.value = issues.asOf
       ? { asOf: issues.asOf }
       : { value: Object.values(issues)[0] };
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });

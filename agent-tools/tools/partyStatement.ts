@@ -265,6 +265,9 @@ export async function partyStatement(
       {
         field: 'toDate',
         message: `must be on or after fromDate (${input.fromDate})`,
+        // Task vf1 (issue 153): the rule, for a page's own words.
+        rule: 'onOrAfter',
+        params: { after: 'fromDate', date: input.fromDate },
       },
     ]);
   }

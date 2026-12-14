@@ -9,6 +9,7 @@ import { IndivisibleError } from 'models/cooperative/indivisible';
 import { DistributionError } from 'models/cooperative/distribution';
 import { MemberTransactionError } from 'models/cooperative/memberTransaction';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
+import type { FieldRule } from './fieldRules';
 import {
   BaseError,
   ConflictError,
@@ -114,7 +115,17 @@ export interface FieldIssue {
    */
   code?: string;
   params?: Record<string, string | number | null>;
+  /**
+   * Task vf1 (issue 153): which input rule the value broke, for a page to
+   * say it in the owner's language; its bounds are in `params`. Set by the
+   * input check (spec.ts) and a few handwritten refusals; `message` stays
+   * the agent's sentence.
+   */
+  rule?: FieldRule;
 }
+
+export { FIELD_RULES } from './fieldRules';
+export type { FieldRule } from './fieldRules';
 
 export class AgentToolError extends Error {
   constructor(

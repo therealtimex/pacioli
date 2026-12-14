@@ -627,7 +627,13 @@ function parse<T>(
 function period(from: string, to: string) {
   if (to < from) {
     throw validationError([
-      { field: 'to', message: `must be on or after from (${from})` },
+      {
+        field: 'to',
+        message: `must be on or after from (${from})`,
+        // Task vf1 (issue 153): the rule, for a page's own words.
+        rule: 'onOrAfter',
+        params: { after: 'from', date: from },
+      },
     ]);
   }
 }
@@ -1672,6 +1678,7 @@ const yearQuery = {
   year: s.string({
     pattern: /^\d{4}$/,
     patternHint: 'a calendar year, e.g. 2026',
+    format: 'year',
   }),
 };
 const donorsQuery = s.object({

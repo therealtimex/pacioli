@@ -124,8 +124,8 @@ import {
   stockPostedTotal,
   VALUATION_METHODS,
   valuationKey,
-  viewFieldIssues,
 } from '../src/lib/stock';
+import { viewFieldIssues } from '../src/lib/fieldRefusal';
 import type {
   ReceivedNotBilledView,
   StockBalanceView,
@@ -7074,14 +7074,26 @@ test('ui r22: stock (#18) pages and stock documents, without a server', async (t
       viewFieldIssues(
         new ApiError(400, 'VALIDATION_ERROR', 'x', {
           field: 'item',
-          issues: [{ field: 'item', message: 'Item "Nope" does not exist' }],
+          // Task vf1 (issue 153): with its rule, as the view answers.
+          issues: [
+            {
+              field: 'item',
+              message: 'Item "Nope" does not exist',
+              rule: 'unknown',
+              params: { value: 'Nope' },
+            },
+          ],
         })
       ),
       viewFieldIssues(new ApiError(500, 'EXECUTION_ERROR', 'x')),
       viewFieldIssues(new Error('x')),
     ],
-    [{ item: 'Item "Nope" does not exist' }, null, null],
-    'a view’s refusal by field is said at the field; anything else is the page’s error'
+    [
+      { item: translate('en', 'fieldRefused.unknown', { value: 'Nope' }) },
+      null,
+      null,
+    ],
+    'a view’s refusal by field is said at the field, in the page’s words (task vf1); anything else is the page’s error'
   );
   // #58: the nav mounted (was: NavBar and router.ts read as text).
   const s22 = await navAt(['/stock/balance', '/stock/ledger', '/stock/tie']);

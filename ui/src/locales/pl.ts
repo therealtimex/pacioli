@@ -519,7 +519,34 @@ export default language({
     'overdue.side.payable': 'Dostawcy',
     'overdue.minDays': 'Co najmniej tyle dni po terminie',
     'overdue.minDaysRefused': 'Wpisz liczbę dni jako liczbę całkowitą od 1 do {max}.',
-    'overdue.asOfRefused': 'Wpisz datę.',
+    // Task vf1 (issue 153): a view's refusal of a field, by its rule.
+    'fieldRefused.required': 'Uzupełnij to pole.',
+    'fieldRefused.minLength': 'Wpisz co najmniej {min} znaków.',
+    'fieldRefused.maxLength': 'Wpisz najwyżej {max} znaków.',
+    'fieldRefused.year': 'Wpisz rok, na przykład {year}.',
+    'fieldRefused.pattern': 'Wpisz w formie, której wymaga to pole.',
+    'fieldRefused.date': 'Wpisz datę.',
+    'fieldRefused.calendarDate': 'Wpisz datę, która istnieje w kalendarzu.',
+    'fieldRefused.wholeRange': 'Wpisz liczbę całkowitą od {min} do {max}.',
+    'fieldRefused.wholeAtLeast':
+      'Wpisz liczbę całkowitą nie mniejszą niż {min}.',
+    'fieldRefused.wholeAtMost': 'Wpisz liczbę całkowitą nie większą niż {max}.',
+    'fieldRefused.whole': 'Wpisz liczbę całkowitą.',
+    'fieldRefused.number':
+      'Wpisz liczbę większą od zera, na przykład 2 lub 1,5.',
+    'fieldRefused.positive': 'Wpisz kwotę większą od zera.',
+    'fieldRefused.decimals': 'Użyj najwyżej {max} miejsc po przecinku.',
+    'fieldRefused.money': 'Wpisz kwotę, na przykład {example}.',
+    'fieldRefused.boolean': 'Wybierz tak lub nie.',
+    'fieldRefused.enum': 'Wybierz jedną z opcji.',
+    'fieldRefused.minItems': 'Wybierz co najmniej {min}.',
+    'fieldRefused.maxItems': 'Wybierz najwyżej {max}.',
+    'fieldRefused.onOrAfter':
+      'Wybierz datę końcową nie wcześniejszą niż data początkowa, {date}.',
+    'fieldRefused.unknown':
+      'W księgach nie ma pozycji o nazwie „{value}”. Wybierz z listy.',
+    'fieldRefused.fallback':
+      'Tej wartości nie można tu użyć. Zmień ją i spróbuj ponownie.',
     'overdue.dueHelp':
       'Dni po terminie liczy się od terminu płatności każdej faktury (z warunków płatności albo ustawionego na wersji roboczej); faktura bez terminu liczy się od swojej daty.',
     'overdue.none.receivable.one':
@@ -2397,6 +2424,14 @@ export default language({
       '{count} dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow:',
     'gstF5.invoiceNowData.reversed.count.other':
       '{count} dokumentu skorygowanego w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.countUnlisted.one':
+      '{count} dokument skorygowany w całości nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.few':
+      '{count} dokumenty skorygowane w całości nie dostają pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.many':
+      '{count} dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.other':
+      '{count} dokumentu skorygowanego w całości nie dostaje pliku InvoiceNow.',
     'gstF5.invoiceNowData.reversed.creditNotes.one':
       'faktura korygująca sprzedaży',
     'gstF5.invoiceNowData.reversed.creditNotes.few':

@@ -8,11 +8,8 @@
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import {
-  valuationKey,
-  viewFieldIssues,
-  type StockBalanceView,
-} from '../lib/stock';
+import { valuationKey, type StockBalanceView } from '../lib/stock';
+import { refusalFocus, sameQuery, viewFieldIssues } from '../lib/fieldRefusal';
 import { t } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -38,20 +35,26 @@ watch(
 );
 function apply() {
   const f = form.value;
-  void router.replace({
-    query: {
-      ...route.query,
-      asOf: f.asOf || undefined,
-      item: f.item.trim() || undefined,
-      location: f.location.trim() || undefined,
-    },
-  });
+  const query = {
+    ...route.query,
+    asOf: f.asOf || undefined,
+    item: f.item.trim() || undefined,
+    location: f.location.trim() || undefined,
+  };
+  // Task vf1: a refusal of what the owner applied takes focus to its field.
+  refusedFocus.applied(sameQuery(route.query, query));
+  void router.replace({ query });
 }
-/** The view's refusals, by field. */
+/** The view's refusals, by field, in the owner's words (task vf1). */
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus(
+  { asOf: 'stock-as-of', item: 'stock-item', location: 'stock-location' },
+  fieldErrors
+);
 
 const balance = useLoad(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   try {
     return (
       await api.view<{ stockBalance: StockBalanceView }>(
@@ -68,6 +71,7 @@ const balance = useLoad(async () => {
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });
