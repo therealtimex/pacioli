@@ -47,8 +47,9 @@ import {
   statementPage,
 } from '../lib/statement';
 import { useBackLink } from '../lib/backLink';
-import { useListPage, withoutPage } from '../lib/listPage';
-import { errorWords } from '../lib/pageState';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
+import { errorWords, isUnknownParty } from '../lib/pageState';
+import { focusAfter } from '../lib/focusHeading';
 import type { ContactsView } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
 import { viewFieldIssues } from '../lib/stock';
@@ -143,6 +144,14 @@ const st = useLoad(async () => {
       )
     ).partyStatement;
   } catch (err) {
+    // A name that isn't a party is said at its field, not as a failure.
+    if (isUnknownParty(err)) {
+      fieldErrors.value = {
+        party: t('statement.partyUnknown', { party: party.value }),
+      };
+      void focusAfter('#statement-party');
+      return null;
+    }
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
@@ -254,12 +263,15 @@ function clearPeriod() {
   const { from: _f, to: _t, ...rest } = withoutPage(route.query);
   void [_f, _t];
   void router.replace({ query: rest });
+  focusFirstFilter('period-from');
 }
 /** 50 lines a page; a new page moves focus to the statement. */
 const { page, total: lineCount } = useListPage(
   () => st.data.value?.lines ?? [],
   '#statement-box',
-  STATEMENT_PAGE_SIZE
+  STATEMENT_PAGE_SIZE,
+  // The caption above the box, so its name and Brought forward show together.
+  '#statement-caption'
 );
 const shown = computed(() =>
   st.data.value ? statementPage(st.data.value, page.value) : null
@@ -445,7 +457,9 @@ const csv = async () =>
         :aria-labelledby="both ? `statement-side-${side}` : undefined"
         class="space-y-4"
       >
-        <div class="space-y-2">
+        <!-- Product/UX ga2 ask 2 S4-1: the caption, box and Pager hug the
+             table together, so Next sits under the table's right edge. -->
+        <div class="space-y-2 box-hug-content">
           <!-- Product/UX ga2 Q3: the caption names the box; at 560 and 390 it
              is where the period shows while the FilterBar is closed. -->
           <p
@@ -466,7 +480,7 @@ const csv = async () =>
             tabindex="0"
             role="region"
             aria-labelledby="statement-caption"
-            class="overflow-x-auto box-hug-content"
+            class="overflow-x-auto"
           >
             <table
               class="tbl tbl-cards tbl-cards-md"

@@ -428,13 +428,26 @@ test('task ga2: Quotes and Orders show 25 a page, the page in the address; a new
       [5, 0, `${en('quotes.count.other', { count: 30 })} · Showing 26–30`],
       'page 2 of 30 quotes: the last 5, the count and the range'
     );
-    focusAsked.length = 0;
-    await q.push('/quotes?show=open');
+    // A new page looks the list up a turn later (lib/listPage toPageTop):
+    // the stub document records what is looked for.
+    const doc = (globalThis as Any).document;
+    const lookup = doc.querySelector;
+    const looked: string[] = [];
+    doc.querySelector = (sel: string) => {
+      looked.push(sel);
+      return null;
+    };
+    try {
+      await q.push('/quotes?show=open');
+      await new Promise((r) => setTimeout(r, 5));
+    } finally {
+      doc.querySelector = lookup;
+    }
     t.deepEqual(
       [
         allNodes(q.root).filter((n) => n.props['data-quote']).length,
         calls.length,
-        focusAsked.some((f) => f[0] === 'after' && f[1] === '#quotes-panel'),
+        looked.includes('#quotes-panel'),
       ],
       [25, reads, true],
       'page 1: 25 rows, not read again, focus to the list'
@@ -982,6 +995,205 @@ test('task ga2: a lead’s page: its status in the header, back to the leads; a 
     );
   } finally {
     gone.unmount();
+  }
+});
+
+test('task ga2 (Product/UX ga2 ask 2 S2-1): a new page focuses the list without scrolling, then brings its top into view', async (t) => {
+  const { toPageTop } = await import('../src/lib/listPage');
+  const log: unknown[][] = [];
+  const el = (name: string, tagName = 'DIV') => {
+    const attrs: Record<string, string> = {};
+    return {
+      tagName,
+      focus: (o?: unknown) => log.push([name, 'focus', o]),
+      hasAttribute: (a: string) => a in attrs,
+      setAttribute: (a: string, v: string) => {
+        attrs[a] = v;
+        log.push([name, 'set', a, v]);
+      },
+      scrollIntoView: (o?: unknown) => log.push([name, 'scroll', o]),
+    };
+  };
+  const doc = (found: Record<string, unknown>) => ({
+    querySelector: (sel: string) => found[sel] ?? null,
+  });
+  const box = el('box');
+  const caption = el('caption', 'P');
+  t.equal(
+    toPageTop('#box', '#caption', doc({ '#box': box, '#caption': caption })),
+    true,
+    'focused the list'
+  );
+  t.deepEqual(
+    log,
+    [
+      ['box', 'set', 'tabindex', '-1'],
+      ['box', 'focus', { preventScroll: true }],
+      ['caption', 'scroll', { block: 'start' }],
+    ],
+    'the box takes focus without scrolling; the caption above it scrolls to the top'
+  );
+  log.length = 0;
+  toPageTop('#list', '#list', doc({ '#list': el('list') }));
+  t.deepEqual(
+    log.map((l) => l.slice(0, 2)),
+    [
+      ['list', 'set'],
+      ['list', 'focus'],
+      ['list', 'scroll'],
+    ],
+    'no top of its own: the list itself scrolls to the top'
+  );
+  t.equal(toPageTop('#gone', '#gone', doc({})), false, 'no list: nothing');
+  t.end();
+});
+
+test('task ga2 (Product/UX ga2 ask 2 S3-1): an unknown party is NOT_FOUND on the party field, and nothing else is', (t) => {
+  const { isUnknownParty } =
+    require('../src/lib/pageState') as typeof import('../src/lib/pageState');
+  const notFound = (field: string) =>
+    new ApiError(404, 'NOT_FOUND', `${field}: no such thing`, { field });
+  t.deepEqual(
+    [
+      isUnknownParty(notFound('party')),
+      isUnknownParty(notFound('invoice')),
+      isUnknownParty(
+        new ApiError(400, 'VALIDATION_ERROR', 'party: bad', { field: 'party' })
+      ),
+      isUnknownParty(new Error('party')),
+      isUnknownParty(null),
+    ],
+    [true, false, false, false, false]
+  );
+  t.end();
+});
+
+/** A view that refuses the party as the server does (NOT_FOUND on party). */
+const unknownPartyApi = (answer: (view: string) => unknown) =>
+  stubApi((view, q) => {
+    if (q.party === 'Nobody Here')
+      throw new ApiError(
+        404,
+        'NOT_FOUND',
+        'party: Party "Nobody Here" does not exist',
+        {
+          field: 'party',
+          issues: [
+            { field: 'party', message: 'Party "Nobody Here" does not exist' },
+          ],
+        }
+      );
+    return answer(view);
+  });
+
+test('task ga2 (Product/UX ga2 ask 2 S3-1): a name that isn’t a party is said at its field on the statement and Contacts, with no error and no Try again', async (t) => {
+  signIn();
+  const words = en('statement.partyUnknown', { party: 'Nobody Here' });
+  const st = await mountPage(path.join(pages, 'PartyStatement.vue'), {
+    route: '/statement?party=Nobody%20Here&from=2026-11-01&to=2026-11-30',
+    mocks: mocks(
+      unknownPartyApi((view) =>
+        view === 'contacts'
+          ? { contacts: { party: { role: 'Customer' } } }
+          : { partyStatement: statementOf(0, '0.00') }
+      ).api
+    ),
+  });
+  try {
+    await waitFor(() => st.byTest('field-error').length > 0);
+    t.deepEqual(
+      [
+        flat(st.one('field-error')),
+        st.one('statement-party')?.props['aria-invalid'],
+        stateOf(st.root),
+        st.byTest('state-retry').length,
+        textOf(st.root).includes('does not exist'),
+      ],
+      [words, true, [], 0, false],
+      'statement: the words at the party field, the field invalid; no StateBlock, no Try again, not the server’s English'
+    );
+  } finally {
+    st.unmount();
+  }
+  const ct = await mountPage(path.join(pages, 'Contacts.vue'), {
+    route: '/contacts?party=Nobody%20Here',
+    mocks: mocks(
+      unknownPartyApi(() => ({
+        contacts: {
+          company: {
+            companyName: 'Sample Roasters',
+            email: null,
+            phone: null,
+            address: null,
+          },
+          party: null,
+        },
+        history: [],
+      })).api
+    ),
+  });
+  try {
+    await waitFor(() => ct.byTest('field-error').length > 0);
+    t.deepEqual(
+      [
+        flat(ct.one('field-error')),
+        ct.one('party-name')?.props['aria-invalid'],
+        stateOf(ct.root),
+        ct.byTest('state-retry').length,
+        textOf(ct.root).includes('does not exist'),
+      ],
+      [words, true, [], 0, false],
+      'Contacts: the same, at its party field'
+    );
+    t.equal(
+      flat(ct.one('party-clear')),
+      en('contacts.companyOnly'),
+      'its Clear says what it shows: the company only'
+    );
+    await ct.click('party-clear');
+    await waitFor(() => ct.byTest('field-error').length === 0);
+    t.deepEqual(
+      [ct.route().query.party, stateOf(ct.root)],
+      [undefined, ['ready']],
+      'Clear: the company’s contacts again, the words gone'
+    );
+  } finally {
+    ct.unmount();
+  }
+});
+
+test('task ga2 (Product/UX ga2 ask 2 S3-2): E-invoices: a new filter keeps the bar, the counts and the list shown while it reads', async (t) => {
+  signIn();
+  const { EINV_LIST } = await import('../gallery/sample/einvoices');
+  let reads = 0;
+  const { api } = stubApi(() => {
+    reads++;
+    // The first read answers; the next one (the filter's) never does.
+    return reads === 1
+      ? { einvoices: { ...EINV_LIST, truncated: false } }
+      : new Promise(() => undefined);
+  });
+  const m = await mountPage(path.join(pages, 'EInvoices.vue'), {
+    route: '/einvoices',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('einvoice-row').length > 0);
+    const rows = m.byTest('einvoice-row').length;
+    await m.push('/einvoices?from=2026-11-01');
+    await waitFor(() => reads === 2);
+    t.deepEqual(
+      [
+        stateOf(m.root),
+        m.byTest('filter-bar').length,
+        m.byTest('einvoice-count').length > 0,
+        m.byTest('einvoice-row').length,
+      ],
+      [['ready'], 1, true, rows],
+      'while the filter reads: still ready, the FilterBar, the counts and the rows shown'
+    );
+  } finally {
+    m.unmount();
   }
 });
 

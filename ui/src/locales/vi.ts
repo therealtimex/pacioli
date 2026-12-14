@@ -438,7 +438,9 @@ export default language({
     'statement.none': 'Không có chứng từ trong kỳ này.',
     'statement.emptyPeriod':
       'Không có phát sinh với {party} từ {from} đến {to}',
-    'statement.emptyPeriodHelp': 'Hãy chọn kỳ khác, hoặc kiểm tra lại tên.',
+    'statement.emptyPeriodHelp': 'Hãy chọn kỳ khác.',
+    'statement.partyUnknown':
+      'Không có khách hàng hoặc nhà cung cấp nào tên {party}: hãy kiểm tra lại tên.',
     'statement.against': 'đối trừ {document}',
     'statement.kind.Invoice': 'Hóa đơn',
     'statement.kind.CreditNote': 'Hóa đơn điều chỉnh giảm',

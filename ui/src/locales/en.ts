@@ -442,7 +442,9 @@ export default language({
     'statement.closing': 'Closing balance',
     'statement.none': 'No documents in this period.',
     'statement.emptyPeriod': 'Nothing with {party} from {from} to {to}',
-    'statement.emptyPeriodHelp': 'Pick another period, or check the name.',
+    'statement.emptyPeriodHelp': 'Pick another period.',
+    'statement.partyUnknown':
+      'No customer or supplier is called {party}: check the name.',
     'statement.against': 'against {document}',
     'statement.kind.Invoice': 'Invoice',
     'statement.kind.CreditNote': 'Credit note',

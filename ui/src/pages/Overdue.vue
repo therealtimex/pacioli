@@ -30,7 +30,7 @@ import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import { useListPage, withoutPage } from '../lib/listPage';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
 import { errorWords } from '../lib/pageState';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -89,6 +89,7 @@ function clear() {
   const { asOf: _a, min: _m, ...rest } = withoutPage(route.query);
   void [_a, _m];
   void router.replace({ query: rest });
+  focusFirstFilter('overdue-as-of');
 }
 
 const fieldErrors = ref<Record<string, string>>({});

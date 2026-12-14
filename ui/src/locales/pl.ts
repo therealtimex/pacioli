@@ -474,7 +474,9 @@ export default language({
     'statement.closing': 'Saldo zamknięcia',
     'statement.none': 'Brak dokumentów w tym okresie.',
     'statement.emptyPeriod': 'Brak dokumentów z {party} od {from} do {to}',
-    'statement.emptyPeriodHelp': 'Wybierz inny okres albo sprawdź nazwę.',
+    'statement.emptyPeriodHelp': 'Wybierz inny okres.',
+    'statement.partyUnknown':
+      'Nie ma klienta ani dostawcy o nazwie {party}: sprawdź nazwę.',
     'statement.against': 'do {document}',
     'statement.kind.Invoice': 'Faktura',
     'statement.kind.CreditNote': 'Faktura korygująca',

@@ -21,7 +21,7 @@ import { isOwnerSignIn, t } from '../lib/session';
 import { day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { useListPage, withoutPage } from '../lib/listPage';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
 import { errorWords } from '../lib/pageState';
 import { isLetterIssue, letterSentences } from '../lib/einvoiceSettings';
 import {
@@ -142,6 +142,7 @@ function clear() {
   const { state: _s, from: _f, to: _t, ...rest } = withoutPage(route.query);
   void [_s, _f, _t];
   void router.replace({ query: rest });
+  focusFirstFilter('einvoices-state');
 }
 /** The filters kept by the count links (the state is theirs to set). */
 const kept = computed(() => {
@@ -168,9 +169,11 @@ const refresh = () =>
 
 onMounted(view.load);
 // ui-dev S4-1 (r143's rule): watch the values, not the computed's object.
+// Product/UX ga2 ask 2 S3-2: keep what's shown until the answer, so the
+// FilterBar, its open state and focus, the notes and the counts stay put.
 watch(
   () => JSON.stringify(filters.value),
-  () => void view.load()
+  () => void view.load({ keep: true })
 );
 </script>
 

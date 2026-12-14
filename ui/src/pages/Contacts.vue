@@ -27,8 +27,10 @@ import {
 import { t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { useListPage, withoutPage } from '../lib/listPage';
-import { errorWords } from '../lib/pageState';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
+import { errorWords, isUnknownParty } from '../lib/pageState';
+import { focusAfter } from '../lib/focusHeading';
+import FieldError from '../components/ui/FieldError.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
@@ -49,14 +51,23 @@ const party = computed(() => String(route.query.party ?? '').trim());
 const partyInput = ref(party.value);
 watch(party, (p) => (partyInput.value = p));
 
-const contacts = useLoad(
-  async () =>
-    await api.view<{ contacts: ContactsView; history: AuditChange[] }>(
+/** A name that isn't a party: said at the field, with nothing read. */
+const partyError = ref('');
+const contacts = useLoad(async () => {
+  partyError.value = '';
+  try {
+    return await api.view<{ contacts: ContactsView; history: AuditChange[] }>(
       token(),
       'contacts',
       { party: party.value || undefined }
-    )
-);
+    );
+  } catch (err) {
+    if (!isUnknownParty(err)) throw err;
+    partyError.value = t('statement.partyUnknown', { party: party.value });
+    void focusAfter('#party-name');
+    return null;
+  }
+});
 const status = computed(() =>
   (LEAD_STATUSES as readonly string[]).includes(String(route.query.status))
     ? String(route.query.status)
@@ -82,6 +93,15 @@ function setQuery(q: Record<string, string | undefined>) {
 }
 onMounted(load);
 watch([tab, party, status], load);
+/** Clear removes itself: focus goes to the field (Product/UX ga2 S4-3). */
+function clearParty() {
+  setQuery({ party: undefined });
+  focusFirstFilter('party-name');
+}
+function clearStatus() {
+  setQuery({ status: undefined });
+  focusFirstFilter('lead-status');
+}
 
 /** Refresh: the tab shown, read again, keeping it shown until the answer. */
 const loading = computed(() =>
@@ -161,25 +181,31 @@ const leadsState = computed(() => {
               id="party-name"
               v-model="partyInput"
               size="sm"
+              :aria-invalid="!!partyError"
               data-test="party-name"
             />
+            <FieldError v-if="partyError" field="party">{{
+              partyError
+            }}</FieldError>
           </div>
           <Button variant="outline" size="sm" type="submit">{{
             t('period.apply')
           }}</Button>
-          <!-- Product/UX ga2 Q5: Clear, the company's alone (was "Company
-               only"). -->
+          <!-- Product/UX ga2 Q5: Clear, the company's alone. Its words say
+               what it shows (the verifier's ga2 S4-3): the party is the
+               tab's own row, not a filter. -->
           <Button
             v-if="party"
             variant="link"
             size="sm"
             type="button"
             data-test="party-clear"
-            @click="setQuery({ party: undefined })"
-            >{{ t('gl.clear') }}</Button
+            @click="clearParty"
+            >{{ t('contacts.companyOnly') }}</Button
           >
         </form>
         <StateBlock
+          v-if="!partyError"
           :state="contactsState"
           :rows="3"
           :error="errorWords(contacts.error.value)"
@@ -306,7 +332,7 @@ const leadsState = computed(() => {
         <FilterBar
           :active="status ? 1 : 0"
           id-base="leads-filters"
-          @clear="setQuery({ status: undefined })"
+          @clear="clearStatus"
         >
           <div class="space-y-1">
             <Label for="lead-status">{{ t('contacts.leadStatus') }}</Label>
