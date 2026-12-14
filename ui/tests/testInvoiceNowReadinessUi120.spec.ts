@@ -5209,10 +5209,11 @@ test('issue 120 reversed 3b: the count line ends in “:” over its list, and i
 test('issue 120 reversed 3c: each note but the last carries its comma inside its own box, so no line starts with a comma; the words as before', async (t) => {
   // Chrome breaks before and after an inline-block whatever the
   // punctuation (jsdom can't see breaks): each box is shown in brackets.
-  // The comma is in the note's link text (an element right before a
-  // text reads as run together: testDesign), the space before the next
-  // note outside, where the line may break; the name alone is on
-  // data-note.
+  // The comma is a static text in the box right after the note's link
+  // (not in its text, so not underlined; testDesign's L36 lets closing
+  // punctuation follow an element), the space before the next note
+  // outside, where the line may break; the name alone is on data-note,
+  // and is the link's whole text.
   const NOTES: Record<typeof LANGS3[number], [string, string]> = {
     en: ['credit note', 'credit notes'],
     vi: ['chứng từ hàng bán trả lại', 'chứng từ hàng bán trả lại'],
@@ -5243,7 +5244,7 @@ test('issue 120 reversed 3c: each note but the last carries its comma inside its
           boxes: `[SINV-2026-0702 ·] ${many} [CN-2026-0013,] [CN-2026-0014]`,
           line: `SINV-2026-0702 · ${many} CN-2026-0013, CN-2026-0014`,
           units: [
-            ['CN-2026-0013,', 'CN-2026-0013', 'CN-2026-0013,'],
+            ['CN-2026-0013,', 'CN-2026-0013', 'CN-2026-0013'],
             ['CN-2026-0014', 'CN-2026-0014', 'CN-2026-0014'],
           ],
         },
@@ -5251,8 +5252,8 @@ test('issue 120 reversed 3c: each note but the last carries its comma inside its
           boxes: `[SINV-2026-0706 ·] ${many} [CN-2026-0015,] [CN-2026-0016,] [CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017]`,
           line: `SINV-2026-0706 · ${many} CN-2026-0015, CN-2026-0016, CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017`,
           units: [
-            ['CN-2026-0015,', 'CN-2026-0015', 'CN-2026-0015,'],
-            ['CN-2026-0016,', 'CN-2026-0016', 'CN-2026-0016,'],
+            ['CN-2026-0015,', 'CN-2026-0015', 'CN-2026-0015'],
+            ['CN-2026-0016,', 'CN-2026-0016', 'CN-2026-0016'],
             [
               'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
               'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
@@ -5277,12 +5278,17 @@ test('issue 120 reversed 3c: each note but the last carries its comma inside its
             u.props['data-note'],
             flat(of(u, 'invoice-now-reversed-note')[0]),
           ]),
-          // Each unit's box, and only its link inside: no text beside it.
+          // Each unit's box: its link, then only its comma as a text (none
+          // after the last note).
           box: units.map(
-            (u) =>
+            (u, j) =>
               BOX.every((k) => classes(u).includes(k)) &&
-              u.children.length === 1 &&
-              u.children[0].props['data-test'] === 'invoice-now-reversed-note'
+              u.children[0]?.props['data-test'] ===
+                'invoice-now-reversed-note' &&
+              u.children
+                .slice(1)
+                .map((k) => (k.kind === 'text' ? k.text : `<${k.tag}>`))
+                .join('') === (j < units.length - 1 ? ',' : '')
           ),
           // No comma in a text node of the line outside the boxes.
           commaOutside: line.children.some(
@@ -5303,52 +5309,6 @@ test('issue 120 reversed 3c: each note but the last carries its comma inside its
       );
       p.unmount();
     }
-  forgetKept();
-  t.end();
-});
-
-test('issue 120 reversed 3d: each reversed note link’s accessible name is the note’s name, without the comma its text carries', async (t) => {
-  for (const data of [IN_REVERSED_TWO_NOTES, IN_REVERSED_LONG]) {
-    forgetKept();
-    const p = await sheet(data);
-    const units = of(
-      p.one('invoice-now-reversed'),
-      'invoice-now-reversed-note-unit'
-    );
-    t.deepEqual(
-      units.map((u) => {
-        const link = of(u, 'invoice-now-reversed-note')[0];
-        return [flat(link), link.props['aria-label']];
-      }),
-      units.map((u) => {
-        const name = String(u.props['data-note']);
-        const text = flat(of(u, 'invoice-now-reversed-note')[0]);
-        return [text, name];
-      }),
-      `en, ${data.documents
-        .filter((d) => d.reversed)
-        .map((d) => d.name)
-        .join(' and ')}: each note link’s aria-label is its data-note`
-    );
-    t.deepEqual(
-      units.map((u) =>
-        String(of(u, 'invoice-now-reversed-note')[0].props['aria-label'])
-      ),
-      data.documents
-        .filter((d) => d.reversed)
-        .flatMap((d) => d.credits!.notes.map((n) => n.name)),
-      'en: the names, in order, none with a comma'
-    );
-    t.notOk(
-      units.some((u) =>
-        String(
-          of(u, 'invoice-now-reversed-note')[0].props['aria-label']
-        ).includes(',')
-      ),
-      'en: no aria-label carries a comma'
-    );
-    p.unmount();
-  }
   forgetKept();
   t.end();
 });
