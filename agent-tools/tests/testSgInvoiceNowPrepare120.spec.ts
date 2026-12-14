@@ -22,6 +22,12 @@
  * 3. The lead's test (d): the period again is byte-identical, one row each,
  *    unchanged.
  * 4. Each refusal class, the run going on past each.
+ * 4b. Task gstn: an SRCA-S sale stored as before gstn (its customer without
+ *     a GST number) and one posted since (the number signed) are both
+ *     refused INVOICENOW_CUSTOMER_ACCOUNTING (L16) until the mapper writes
+ *     the signed number.
+ * 4c. Task rd1: a credit note returning part of an SR invoice with a
+ *     discount per unit on its line prepares one 381 file.
  * 5. Binding refusals: no approval, one never marked used, and the lead's
  *    (b): any other change by a direct row update.
  * 6. An approval decided under the earlier approver key is prepared and
@@ -64,7 +70,10 @@ import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { markInvoiceNowPrepared } from 'models/baseModels/Invoice/invoiceNow';
+import {
+  markInvoiceNowPrepared,
+  parseSnapshotGstNumber,
+} from 'models/baseModels/Invoice/invoiceNow';
 import {
   insertInvoiceNowFile,
   InvoiceNowFileError,
@@ -112,6 +121,7 @@ import {
   invoiceNowSelfCheck,
   setInvoiceNowPrepareSeamForTests,
 } from '../sgInvoiceNow/prepare';
+import { formatUnits } from '../decimal';
 import { recordSale } from '../till/tillWrites';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -330,6 +340,42 @@ async function postedBeforeIn2a(rate: number): Promise<string> {
     handler.getNewDoc = getNewDoc;
     if (name) handler.removeFromCache('SalesInvoice', name);
   }
+}
+
+/**
+ * Task gstn refuses an SRCA-S sale whose customer has no GST number at
+ * posting. A sale stored before that, as sgBeforeGstn.ts stores one: a
+ * placeholder number on the party for the posting only, then the party's
+ * own value back and the number taken out of the posted snapshot. Here
+ * through the approval gate, so the placeholder is on the party before
+ * the approval is requested (the gate posts exactly the approved content)
+ * and submit_document marks the approval used; sgBeforeGstn's
+ * submitAsBeforeGstn calls doc.submit() itself, after any approval.
+ */
+const GSTN_PLACEHOLDER = 'M20000000X';
+async function postedBeforeGstn(
+  party: string,
+  date: string,
+  lines: Line[]
+): Promise<string> {
+  const before = ((await fyo.db.get('Party', party)) as Row).taxId ?? null;
+  await fyo.db.update('Party', { name: party, taxId: GSTN_PLACEHOLDER });
+  let name: string;
+  try {
+    name = await post(party, date, lines);
+  } finally {
+    await fyo.db.update('Party', { name: party, taxId: before });
+  }
+  const raw = ((await fyo.db.get('SalesInvoice', name)) as Row)
+    .partyLegalRegistrationSnapshot as string;
+  const snapshot = JSON.parse(raw) as Row;
+  delete snapshot.gstRegistrationNumber;
+  await fyo.db.update('SalesInvoice', {
+    name,
+    partyLegalRegistrationSnapshot: JSON.stringify(snapshot),
+  });
+  fyo.doc.removeFromCache('SalesInvoice', name);
+  return name;
 }
 
 /** The document's posting approval row. */
@@ -1184,6 +1230,142 @@ test('4. each refusal class, with its code and words; the run goes on past each'
     'the run goes on: the named sale, already prepared, unchanged'
   );
   t.equal(listed.period, null, 'named only: no period');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 4b. SRCA-S before and after gstn; 4c. rd1                          */
+/* ------------------------------------------------------------------ */
+
+test('4b. task gstn: an SRCA-S sale stored as before gstn, its customer without a GST number, and one posted since, the number signed: both refused INVOICENOW_CUSTOMER_ACCOUNTING', async (t) => {
+  // L16 stands for both until the mapper writes the signed number (IBT-048).
+  const UNREGISTERED = 'Synthetic Unregistered Trade Buyer Pte. Ltd.';
+  await run('create_party', { name: UNREGISTERED, role: 'Customer' });
+  await run('set_party_legal_identity', {
+    party: UNREGISTERED,
+    legalRegistrationNumber: '202644444W',
+    isIndividual: false,
+  });
+  await run('set_party_contact', {
+    party: UNREGISTERED,
+    address: {
+      addressLine1: '6 Sample Lane',
+      city: 'Singapore',
+      postalCode: '000006',
+      country: 'Singapore',
+    },
+  });
+  const now = await failure(
+    post(UNREGISTERED, '2026-06-29', [
+      { rate: 6000, tax: 'SRCA-S', quantity: 2 },
+    ])
+  );
+  t.ok(
+    /SG_SRCA_S_NO_CUSTOMER_GST/.test(JSON.stringify(now)),
+    `posted the normal way today, gstn refuses it at posting (${now?.message})`
+  );
+  const older = await postedBeforeGstn(UNREGISTERED, '2026-06-29', [
+    { rate: 6000, tax: 'SRCA-S', quantity: 2 },
+  ]);
+  const snapshotOf = async (name: string) =>
+    ((await fyo.db.get('SalesInvoice', name)) as Row)
+      .partyLegalRegistrationSnapshot;
+  t.deepEqual(
+    [
+      parseSnapshotGstNumber(await snapshotOf(older)),
+      parseSnapshotGstNumber(await snapshotOf(n.srcaS)),
+    ],
+    [null, 'M81234567Y'],
+    'the older sale carries no GST number; the one posted since, its customer’s'
+  );
+  const m = await prepare(named(older, n.srcaS));
+  for (const [name, label] of [
+    [older, 'stored before gstn'],
+    [n.srcaS, 'posted since, the number signed'],
+  ]) {
+    const r = refusalOf(m, name);
+    t.equal(r?.code, 'INVOICENOW_CUSTOMER_ACCOUNTING', `${label}: refused`);
+    t.match(r?.text ?? '', /customer-accounting sale/, `${label}: in words`);
+    await nothingLeft(t, name, label);
+  }
+  t.end();
+});
+
+test('4c. task rd1: a credit note returning part of an SR invoice, its line discounted by an amount per unit, prepares one 381 file that ties', async (t) => {
+  const sold = await post(BUYER, '2026-06-28', [
+    { rate: 1000, tax: 'SR', quantity: 2 },
+  ]);
+  const note = await postNote(
+    sold,
+    '2026-06-30',
+    'Synthetic unit returned, 100 off it as agreed',
+    async (doc) => {
+      const line = (doc.items as Doc[])[0];
+      await line.set('quantity', -1);
+      await line.set('setItemDiscountAmount', true);
+      await line.set('itemDiscountAmount', fyo.pesa(100));
+    }
+  );
+  const m = await prepare(named(note));
+  t.deepEqual(m.refused, [], 'none refused (no RATE_MISMATCH)');
+  const f = fileOf(m, note);
+  t.deepEqual(
+    [f?.document.type, f?.version, f?.checks.f5Tie],
+    ['credit-note', 1, 'passed'],
+    'one credit note file, its F5 tie passed'
+  );
+  const xml = (await filesOf(note))[0].xml as string;
+  t.ok(
+    xml.includes('<cbc:CreditNoteTypeCode>381</cbc:CreditNoteTypeCode>'),
+    'a 381'
+  );
+  const lines = xml.match(
+    /<cac:CreditNoteLine>[\s\S]*?<\/cac:CreditNoteLine>/gu
+  );
+  t.equal(lines?.length, 1, 'one line');
+  const amountIn = (block: string, tag: string) =>
+    new RegExp(`<cbc:${tag} currencyID="SGD">([^<]*)</cbc:${tag}>`, 'u').exec(
+      block
+    )?.[1];
+  t.deepEqual(
+    [
+      amountIn(lines![0], 'LineExtensionAmount'),
+      amountIn(lines![0], 'PriceAmount'),
+    ],
+    ['900.00', '900.00'],
+    'the line: 1,000 less 100 off the unit, its net unit price 900.00'
+  );
+  const subtotal =
+    /<cac:TaxSubtotal>\s*<cbc:TaxableAmount currencyID="SGD">([^<]*)<\/cbc:TaxableAmount>\s*<cbc:TaxAmount currencyID="SGD">([^<]*)<\/cbc:TaxAmount>\s*<cac:TaxCategory>\s*<cbc:ID>([^<]*)<\/cbc:ID>/u.exec(
+      xml
+    );
+  t.deepEqual(
+    subtotal?.slice(1),
+    ['900.00', '81.00', 'SR'],
+    'its TaxSubtotal: SR 900.00 and 81.00'
+  );
+  const { file } = await invoiceNowDocumentOf(fyo, 'SalesInvoice', note, {
+    strict: true,
+  });
+  t.deepEqual(
+    file.parts.parts
+      .filter((p) => p.code)
+      .map((p) => [p.code, formatUnits(p.base, 2), formatUnits(p.gst, 2)]),
+    [['SR', '-900.00', '-81.00']],
+    'the F5 part: SR −900.00 and −81.00, the subtotal signed back'
+  );
+  t.deepEqual(
+    m.totals.byCode,
+    [
+      {
+        code: 'SR',
+        files: { base: '-900.00', gst: '-81.00' },
+        f5: { base: '-900.00', gst: '-81.00' },
+        tallies: true,
+      },
+    ],
+    'the totals tally'
+  );
   t.end();
 });
 
