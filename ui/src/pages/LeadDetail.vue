@@ -71,7 +71,7 @@ watch(
       <template #empty
         ><span data-test="not-found">{{ t('page.notFound') }}</span></template
       >
-      <Card v-if="lead.data.value" class="p-4 w-fit max-w-full">
+      <Card v-if="lead.data.value" class="p-4 box-hug">
         <dl class="text-sm space-y-2">
           <div class="flex gap-2">
             <dt class="text-text-muted shrink-0">{{ t('contacts.email') }}:</dt>
