@@ -175,6 +175,9 @@ export const INVOICENOW_ROUNDING_NOTE =
  * warning (sgTaxInvoice.ts, the lead's L18), its shared words, adapted to
  * a file: the file carries only §9.5.2's statement, and Pacioli writes no
  * 9.5.3(b) statement. `remaining` is en-SG with 2 decimals, as print's.
+ * Print sweep 2 (C, the verifier's S4-3): the check comes before the file
+ * is handed to the Access Point, which sends it to the customer as well as
+ * to IRAS.
  */
 export const invoiceNowBelowThresholdText = (
   original: string,
@@ -186,7 +189,7 @@ export const invoiceNowBelowThresholdText = (
   )} This file carries only IRAS's statement for a credit given, the customer's output tax adjustment [S23 §9.5.2]. ${sgBelowThresholdWays(
     original,
     '9.5.3(b)'
-  )} Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before this file goes to IRAS.`;
+  )} Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before the file is handed to the Access Point.`;
 
 /** The company lacks the file pins (the shared check's codes). */
 const COMPANY_IDENTITY_LACKS: readonly string[] = [

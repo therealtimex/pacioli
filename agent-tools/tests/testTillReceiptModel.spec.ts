@@ -19,11 +19,13 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, withReturnReason } from 'tests/helpers';
+import { postUiBatch } from '../approverPost';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { RECEIPT_LABELS, RECEIPT_WIDTH } from '../print/receipt';
+import { closeSession } from '../till/tillWrites';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -351,7 +353,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     // the session, with its refund paid in cash, as core-dev-2's VN session
     // does it (the return synced into the session before the payment).
     const e = await fyo.doc.getDoc('SalesInvoice', n.earlier);
-    const ret = (withReturnReason(await (e as Any).getReturnDoc())) as Doc;
+    const ret = withReturnReason(await (e as Any).getReturnDoc()) as Doc;
     await ret.set('date', day('2026-11-30'));
     await (ret.items as Doc[])[0].set('quantity', -1);
     await ret.set('tillSession', n.session);
@@ -780,5 +782,323 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     );
   });
 
+  // Print sweep 2 (D, the lead's L21): a line's discount on the receipt is
+  // the invoice's own for that line, in every country.
+  test('print sweep 2 (D): a US receipt’s line discount is the invoice’s own for that line: an amount (per unit, times the quantity) or a percentage, the discount before or after tax', async (t) => {
+    const { write } = tools(fyo);
+    const leaf = async (rootType: string) =>
+      (
+        (await fyo.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { rootType, isGroup: false },
+          orderBy: 'name',
+          order: 'asc',
+        })) as Any[]
+      )[0].name as string;
+    await write('update_accounting_settings', {
+      enableDiscounting: true,
+      discountAccount: await leaf('Expense'),
+    });
+    const tax = await write('create_tax_template', {
+      name: 'Sample Sales Tax 10 (synthetic)',
+      details: [{ account: await leaf('Liability'), rate: '10' }],
+    });
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Corner Muffin',
+        rate: fyo.pesa(100),
+        for: 'Both',
+        incomeAccount: await leaf('Income'),
+      })
+      .sync();
+    /** A till sale: 2 × 100.00 at 10% tax, with the line's discount. */
+    const sold = async (line: Record<string, unknown>, afterTax: boolean) => {
+      const inv = fyo.doc.getNewDoc('SalesInvoice', {
+        party: 'Walk-in Ada',
+        date: new Date(),
+        tillSession: u.session,
+        isPOS: true,
+        discountAfterTax: afterTax,
+      });
+      await inv.append('items', {
+        item: 'Corner Muffin',
+        quantity: 2,
+        rate: fyo.pesa(100),
+        tax: tax.name ?? 'Sample Sales Tax 10 (synthetic)',
+        ...line,
+      });
+      // A percentage after tax settles on a second pass: on the first,
+      // the stored total and tax leave its discount out (the core's
+      // formula order; not the receipt's).
+      await inv.runFormulas();
+      await inv.sync();
+      await inv.runFormulas();
+      await inv.sync();
+      return inv;
+    };
+    const amount = {
+      setItemDiscountAmount: true,
+      itemDiscountAmount: fyo.pesa(10),
+    };
+    const percent = { itemDiscountPercent: 10 };
+    const cases: [string, Record<string, unknown>, boolean, string][] = [
+      ['10.00 off each unit, before tax', amount, false, '20.00'],
+      ['10% off, before tax', percent, false, '20.00'],
+      ['10.00 off each unit, after tax', amount, true, '20.00'],
+      ['10% off, after tax: of 220.00 with tax', percent, true, '22.00'],
+    ];
+    for (const [what, line, afterTax, expected] of cases) {
+      const inv = await sold(line, afterTax);
+      const r = (await read('print_till_receipt', { invoice: inv.name }))
+        .receipt;
+      t.deepEqual(
+        [
+          r.lines[0].amount,
+          r.lines[0].discount,
+          r.lines[0].discountIncludesTax,
+        ],
+        ['200.00', expected, afterTax],
+        `${what}: the line’s discount ${expected}${
+          afterTax ? ', including its tax' : ''
+        }`
+      );
+      // The lead's S3-1 decision: after tax, the line's discount row says
+      // "incl. tax"; before tax, "Discount" as before.
+      const label = afterTax ? 'Discount incl. tax' : 'Discount';
+      const texts = await drawn(fyo, inv.name!);
+      const row = texts.findIndex((x) => /^2 \S+ × 100\.00$/.test(x));
+      t.deepEqual(
+        texts.slice(row + 1, row + 4),
+        ['200.00', label, `-${expected}`],
+        `${what}: drawn under the line as "${label}" -${expected}`
+      );
+      t.equal(
+        Math.round(
+          (Number(r.netTotal) -
+            Number(r.discountTotal) +
+            Number(r.taxTotal) -
+            Number(r.grandTotal)) *
+            100
+        ),
+        0,
+        `${what}: net − the discount row + tax is the total, as before`
+      );
+    }
+  });
+
   closeTestFyo(fyo, `${__filename}-US`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Print sweep 2 (D, the verifier's S2-1): a till sale posted through   */
+/* its session's close, reprinted after discounting is switched off     */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const { read, write } = tools(fyo);
+
+  test('print sweep 2 (D, S2-1): a discounted till sale posted through its session’s close keeps its line discounts when discounting is switched off and it is reprinted', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Receipt Close Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    const leaf = async (rootType: string) =>
+      (
+        (await fyo.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { rootType, isGroup: false },
+          orderBy: 'name',
+          order: 'asc',
+        })) as Any[]
+      )[0].name as string;
+    await write('update_accounting_settings', {
+      enableDiscounting: true,
+      discountAccount: await leaf('Expense'),
+    });
+    const tax = await write('create_tax_template', {
+      name: 'Sample Sales Tax 10 (synthetic)',
+      details: [{ account: await leaf('Liability'), rate: '10' }],
+    });
+    const income = await leaf('Income');
+    for (const name of ['Close Bagel', 'Close Scone'])
+      await fyo.doc
+        .getNewDoc('Item', {
+          name,
+          rate: fyo.pesa(100),
+          for: 'Both',
+          incomeAccount: income,
+        })
+        .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Walk-in Cy',
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    const opened = await openTillSession(fyo, {
+      cashier: 'Cy',
+      openingCount: [{ denomination: 50, count: 2 }],
+    });
+    const session = opened.session;
+
+    /**
+     * A till sale in the session, paid in cash: 2 × 100.00 of each item at
+     * 10% tax, the bagel 10.00 off each unit, the scone 10% off.
+     */
+    const sold = async (afterTax: boolean) => {
+      const inv = fyo.doc.getNewDoc('SalesInvoice', {
+        party: 'Walk-in Cy',
+        date: new Date(),
+        tillSession: session,
+        isPOS: true,
+        discountAfterTax: afterTax,
+      });
+      await inv.append('items', {
+        item: 'Close Bagel',
+        quantity: 2,
+        rate: fyo.pesa(100),
+        tax: tax.name,
+        setItemDiscountAmount: true,
+        itemDiscountAmount: fyo.pesa(10),
+      });
+      await inv.append('items', {
+        item: 'Close Scone',
+        quantity: 2,
+        rate: fyo.pesa(100),
+        tax: tax.name,
+        itemDiscountPercent: 10,
+      });
+      // A percentage after tax settles on a second pass (the core's
+      // formula order; see the US test above).
+      await inv.runFormulas();
+      await inv.sync();
+      await inv.runFormulas();
+      await inv.sync();
+      const grand = (inv.grandTotal as Any).float as number;
+      await payment(fyo, inv, {
+        method: 'Cash',
+        account: 'Cash',
+        amount: grand,
+        session,
+      });
+      return { name: inv.name!, grand };
+    };
+    // After tax: the bagel 220.00 − 20.00, the scone 220.00 − 22.00 (10%
+    // of the line with tax). Before tax: each 180.00 + 18.00 tax.
+    const after = await sold(true);
+    const before = await sold(false);
+    t.deepEqual(
+      [after.grand, before.grand],
+      [398, 396],
+      'the sales: 398.00 after tax, 396.00 before'
+    );
+
+    // The close: counted even (100.00 + 398.00 + 396.00 = 894.00); the
+    // session's batch approved by a Human and posted.
+    const closed = (await closeSession(fyo, session, {
+      idempotencyKey: `receipt-close-${++seq}-abcdefgh`,
+      closingCount: [
+        { denomination: '50', count: 17 },
+        { denomination: '10', count: 4 },
+        { denomination: '1', count: 4 },
+      ],
+      cashOut: null,
+      closedBy: 'Cy',
+      expectedDifference: '0.00',
+    })) as Any;
+    const batch = closed.batch.id as string;
+    await decideBatch(
+      fyo,
+      batch,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+    const posted = await postUiBatch(fyo, batch, 'Cy');
+    t.ok(
+      posted.result.complete,
+      `the session posted (${posted.result.posted})`
+    );
+    t.deepEqual(
+      await Promise.all(
+        [after.name, before.name].map((name) =>
+          fyo.getValue('SalesInvoice', name, 'submitted')
+        )
+      ),
+      [true, true],
+      'both sales posted with the session'
+    );
+
+    /** Each line's discount, and the row drawn under it, as reprinted. */
+    const reprint = async (name: string) => {
+      const r = (await read('print_till_receipt', { invoice: name })).receipt;
+      const texts = await drawn(fyo, name);
+      const under = (item: string) => {
+        const i = texts.indexOf(item);
+        return texts.slice(i + 2, i + 5);
+      };
+      return {
+        status: r.status,
+        model: r.lines.map((l: Any) => [
+          l.discount,
+          Boolean(l.discountIncludesTax),
+        ]),
+        drawn: [under('Close Bagel'), under('Close Scone')],
+      };
+    };
+    const asPosted = {
+      [after.name]: {
+        status: 'submitted',
+        model: [
+          ['20.00', true],
+          ['22.00', true],
+        ],
+        drawn: [
+          ['200.00', 'Discount incl. tax', '-20.00'],
+          ['200.00', 'Discount incl. tax', '-22.00'],
+        ],
+      },
+      [before.name]: {
+        status: 'submitted',
+        model: [
+          ['20.00', false],
+          ['20.00', false],
+        ],
+        drawn: [
+          ['200.00', 'Discount', '-20.00'],
+          ['200.00', 'Discount', '-20.00'],
+        ],
+      },
+    };
+    for (const name of [after.name, before.name])
+      t.deepEqual(
+        await reprint(name),
+        asPosted[name],
+        `${name} posted: each line’s discount as sold`
+      );
+
+    // The owner switches discounting off; the posted sales keep theirs.
+    await write('update_accounting_settings', { enableDiscounting: false });
+    t.equal(
+      Boolean(fyo.singles.AccountingSettings?.enableDiscounting),
+      false,
+      'discounting is off'
+    );
+    for (const name of [after.name, before.name])
+      t.deepEqual(
+        await reprint(name),
+        asPosted[name],
+        `${name} reprinted with discounting off: each line’s discount as it posted, not today’s setting (none)`
+      );
+  });
+
+  closeTestFyo(fyo, `${__filename}-US-posted`);
 }

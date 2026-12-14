@@ -113,6 +113,16 @@ const W = {
   unit: { en: 'pcs', vi: 'cái', pl: 'szt.' },
   total: { en: 'Total (SGD)', vi: 'Tổng cộng (SGD)', pl: 'Razem (SGD)' },
   tax: { en: 'Tax', vi: 'Thuế', pl: 'Podatek' },
+  /**
+   * A line's discount row: before tax, and (print sweep 2, S3-1) after,
+   * on a GST-registered company's receipt "GST", as its other GST words.
+   */
+  discount: { en: 'Discount', vi: 'Chiết khấu', pl: 'Rabat' },
+  discountInclGst: {
+    en: 'Discount incl. GST',
+    vi: 'Chiết khấu đã gồm GST',
+    pl: 'Rabat z GST',
+  },
   /** An unregistered company's tax ID line, as before. */
   uen: {
     en: 'UEN: 202612345K',
@@ -1505,6 +1515,163 @@ test('S4-5 (sweep-3a): the refund of a mixed sale, through the till’s return: 
         false,
       ],
       `${language}: each line negative after its mark; "${rows[language]}" -1.13; never the sentence`
+    );
+  }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Print sweep 2 (D, the lead's L21): a line's discount                */
+/* ------------------------------------------------------------------ */
+
+test('print sweep 2 (D): a line’s discount is the invoice’s own for that line: an amount (per unit, times the quantity) or a percentage, the discount before or after tax', async (t) => {
+  const [expense] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: expense.name,
+  });
+  /** A till sale: 2 × 100.00 on SR (9%), with the line's discount. */
+  const sold = async (line: Record<string, unknown>, afterTax: boolean) => {
+    const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: parseCalendarDate(DAY),
+      tillSession: n.session,
+      isPOS: true,
+      discountAfterTax: afterTax,
+      items: [
+        { item: SR_ITEM, rate: fyo.pesa(100), quantity: 2, tax: 'SR', ...line },
+      ],
+    } as DocValueMap);
+    // A percentage after tax settles on a second pass: on the first, the
+    // stored total and GST leave its discount out (the core's formula
+    // order; not the receipt's).
+    await inv.runFormulas();
+    await inv.sync();
+    await inv.runFormulas();
+    await inv.sync();
+    return inv;
+  };
+  const amount = {
+    setItemDiscountAmount: true,
+    itemDiscountAmount: fyo.pesa(10),
+  };
+  const percent = { itemDiscountPercent: 10 };
+  const cases: [string, Record<string, unknown>, boolean, string][] = [
+    ['10.00 off each unit, before tax', amount, false, '20.00'],
+    ['10% off, before tax', percent, false, '20.00'],
+    ['10.00 off each unit, after tax', amount, true, '20.00'],
+    ['10% off, after tax: of 218.00 with GST', percent, true, '21.80'],
+  ];
+  for (const [what, line, afterTax, expected] of cases) {
+    const inv = await sold(line, afterTax);
+    const { m } = await receipt(inv.name!);
+    t.deepEqual(
+      [m.lines[0].amount, m.lines[0].discount, m.lines[0].discountIncludesTax],
+      ['200.00', expected, afterTax],
+      `${what}: the line’s discount ${expected}${
+        afterTax ? ', including its GST' : ''
+      }`
+    );
+    // The lead's S3-1 decision: after tax, the line's discount row says
+    // "incl. GST" on this GST-registered company's receipt (the lead,
+    // 12-14), in the receipt's words; before tax, as before.
+    t.ok(m.sg, 'a GST-registered company’s receipt');
+    for (const language of LANGS) {
+      const { texts } = await receipt(inv.name!, language);
+      const label = (afterTax ? W.discountInclGst : W.discount)[language];
+      const qty = `2 ${W.unit[language]} × 100.00`;
+      const row = texts.indexOf(qty);
+      t.deepEqual(
+        texts.slice(row, row + 4),
+        [qty, '200.00', label, `-${expected}`],
+        `${what}: ${language}: drawn under the line as "${label}" -${expected}`
+      );
+    }
+    t.equal(
+      Math.round(
+        (Number(m.netTotal) -
+          Number(m.discountTotal) +
+          Number(m.taxTotal) -
+          Number(m.grandTotal)) *
+          100
+      ),
+      0,
+      `${what}: net − the discount row + GST is the total, as before`
+    );
+  }
+  t.end();
+});
+
+// The verifier's S3-3: on a return, Invoice.getDiscountAmount gives an
+// amount line and a percentage line opposite signs (the amount times the
+// negative quantity, the percentage of the negative amount, each negated),
+// so the receipt takes the line's discount without its sign, as the sale's.
+test('print sweep 2 (D, S3-3): a refund through the till’s return: an amount line’s discount and a percentage line’s are each shown as the sale’s, never with opposite signs', async (t) => {
+  const sale = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: CUSTOMER,
+    date: parseCalendarDate(DAY),
+    items: [
+      {
+        item: SR_ITEM,
+        rate: fyo.pesa(100),
+        quantity: 2,
+        tax: 'SR',
+        setItemDiscountAmount: true,
+        itemDiscountAmount: fyo.pesa(10),
+      },
+      {
+        item: ZR_ITEM,
+        rate: fyo.pesa(100),
+        quantity: 2,
+        tax: 'ZR',
+        itemDiscountPercent: 10,
+      },
+    ],
+  } as DocValueMap);
+  await sale.runFormulas();
+  await sale.sync();
+  await sale.submit();
+  const out = (await recordReturn(fyo, n.session, {
+    idempotencyKey: k('till-return'),
+    draftedBy: 'Sample Cashier',
+    returnAgainst: sale.name,
+    lines: [
+      { item: SR_ITEM, quantity: 2 },
+      { item: ZR_ITEM, quantity: 2 },
+    ],
+  })) as Any;
+  const refund = out.sale.invoice as string;
+  const { m } = await receipt(refund);
+  t.deepEqual(
+    [
+      m.isReturn,
+      m.lines.map((l) => [l.amount, l.discount, l.discountIncludesTax]),
+    ],
+    [
+      true,
+      [
+        ['-200.00', '20.00', false],
+        ['-200.00', '20.00', false],
+      ],
+    ],
+    'the model: each line negative, its discount 20.00 as the sale’s (10.00 off each of 2 units; 10% of 200.00), the same sign for both'
+  );
+  for (const language of LANGS) {
+    const { texts } = await receipt(refund, language);
+    /** The amount drawn on the line's discount row, under `item`. */
+    const off = (item: string) => {
+      const i = texts.indexOf(W.discount[language], texts.indexOf(item));
+      return i < 0 ? '(no discount row)' : texts[i + 1];
+    };
+    t.deepEqual(
+      [off(SR_ITEM), off(ZR_ITEM)],
+      ['-20.00', '-20.00'],
+      `${language}: each line’s discount drawn as -20.00`
     );
   }
   t.end();

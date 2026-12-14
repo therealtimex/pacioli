@@ -37,6 +37,7 @@ import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { parseSnapshotGstNumber } from 'models/baseModels/Invoice/invoiceNow';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -45,6 +46,7 @@ import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { confirmInvoiceNowLegacyIdentity } from '../invoiceNowLegacy';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
@@ -56,7 +58,7 @@ import {
 import * as sgGstF5Module from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
-import { submitAsBeforeGstn } from './sgBeforeGstn';
+import { asBeforeGstn, submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -2146,8 +2148,32 @@ const statements = (texts: string[]) =>
   );
 const MIXED_WARNING = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
+/** The lack's first two sentences, the same in every case. */
+const NO_PARTY_GST_WHAT = (party: string) =>
+  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2].`;
+/**
+ * Print sweep 2 (A): a posted SRCA-S invoice with no number signed (so
+ * posted before gstn, which refuses one without) reads the party now.
+ */
 const NO_PARTY_GST = (party: string) =>
-  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. Add it with set_party_gst_registration_number, then print again.`;
+  `${NO_PARTY_GST_WHAT(
+    party
+  )} This invoice was posted before Pacioli recorded the customer's number with each invoice, so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`;
+/** Print sweep 2 (A): a posted credit note with no number signed. */
+const NO_PARTY_GST_POSTED_NOTE = (party: string) =>
+  `${NO_PARTY_GST_WHAT(
+    party
+  )} This credit note was posted with no customer's number recorded with it (before Pacioli recorded it, or the customer had none then), so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`;
+/** Print sweep 2 (A): a draft SRCA-S invoice. */
+const NO_PARTY_GST_DRAFT = (party: string) =>
+  `${NO_PARTY_GST_WHAT(
+    party
+  )} Add it with set_party_gst_registration_number before this invoice is posted (Pacioli won't post it without one); posting records the number with the invoice, and its print keeps that number.`;
+/** Print sweep 2 (A): a draft SRCA-S credit note. */
+const NO_PARTY_GST_DRAFT_NOTE = (party: string) =>
+  `${NO_PARTY_GST_WHAT(
+    party
+  )} Add it with set_party_gst_registration_number before this credit note is posted; posting records the number with the credit note, and its print keeps that number.`;
 /** The A4's right margin (595.28 − 42) and its GST column (42 + 432). */
 const RIGHT_MARGIN = 553.28;
 const GST_COLUMN = 474;
@@ -3888,7 +3914,7 @@ test('sweep 2 (B2): no statement when the GST rounds to 0.00: neither the invoic
 const BELOW_CODE = 'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
 /** The agent's warning [S23 §9.5.3], word for word. */
 const BELOW = (original: string, remaining: string) =>
-  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b), which Pacioli doesn't print), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Check with the owner or their accountant before sending this credit note.`;
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b), which Pacioli doesn't print), unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3]. Check with the owner or their accountant before sending this credit note.`;
 /** An SRCA-S sale of `units` × 1,000.00 to CA_CUSTOMER, posted. */
 const srcaSale = (date: string, units: number) =>
   invoice(date, [[1000, 'SRCA-S', units]], {}, false, CA_CUSTOMER);
@@ -4068,6 +4094,497 @@ test('sweep 2 (A): a USD original is compared in SGD, at its stored rate', async
     warningText(r, BELOW_CODE),
     BELOW(sale.name!, '9,419.20'),
     '10,764.80 less 1,345.60 leaves S$9,419.20: warned'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Print sweep 2 (A, gstn follow-up 2): the customer's GST number as   */
+/* signed at posting                                                   */
+/* ------------------------------------------------------------------ */
+
+const SIGNED_CUSTOMER = 'Sample Signed Buyer Pte. Ltd. (synthetic)';
+const OLDER_CUSTOMER = 'Sample Older Buyer Pte. Ltd. (synthetic)';
+const DRAFT_CUSTOMER = 'Sample Draft Buyer Pte. Ltd. (synthetic)';
+const CONFIRMED_CUSTOMER = 'Sample Confirmed Buyer Pte. Ltd. (synthetic)';
+const CANCELLED_CUSTOMER = 'Sample Cancelled Buyer Pte. Ltd. (synthetic)';
+/** Made-up numbers in the GST registration number's shape. */
+const SIGNED_GST = 'M81234567Y';
+const LATER_GST = 'M82222222Z';
+/**
+ * The party's number set on the party itself, as no tool may once it has
+ * posted documents (set_party_gst_registration_number's lock): what the
+ * print would read if it read the party now.
+ */
+async function setTaxId(party: string, taxId: string | null) {
+  const doc = await fyo.doc.getDoc(ModelNameEnum.Party, party);
+  await doc.setAndSync('taxId', taxId);
+  // What a live read gets now (fyo.getValue), so a print reading the party
+  // now would show it.
+  const now = (await fyo.getValue(ModelNameEnum.Party, party, 'taxId')) ?? null;
+  if (now !== taxId) throw new Error(`${party}'s taxId reads ${String(now)}`);
+}
+/** The customer's number as the model and the paper give it. */
+async function customerNumber(name: string) {
+  const { r, m, texts } = await rendered(name);
+  return {
+    r,
+    top: m.sgTaxInvoice.customerGstRegistrationNumber as string | null,
+    ca:
+      (m.sgTaxInvoice.customerAccounting?.customerGstRegistrationNumber as
+        | string
+        | null
+        | undefined) ?? null,
+    drawn: texts.filter((x) => x.startsWith('GST Reg. No.: M8')),
+  };
+}
+const NO_GST_LACK = 'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER';
+const gstLack = (r: Any) =>
+  ((r.warnings as Any[]).find((w) => w.code === NO_GST_LACK) ?? null) as Any;
+
+test('print sweep 2 (A): a posted invoice and credit note signed with the customer’s number print it, even after the party’s number changes or is cleared; no lack', async (t) => {
+  await write('create_party', {
+    name: SIGNED_CUSTOMER,
+    role: 'Customer',
+    taxId: SIGNED_GST,
+  });
+  const sale = await invoice(
+    '2026-10-12',
+    [[800, 'SRCA-S', 2]],
+    {},
+    false,
+    SIGNED_CUSTOMER
+  );
+  const sr = await invoice(
+    '2026-10-12',
+    [[300, 'SR']],
+    {},
+    false,
+    SIGNED_CUSTOMER
+  );
+  const note = await srcaCredit(sale.name!, '2026-10-13', 1);
+  t.deepEqual(
+    [sale, sr, note].map((d) =>
+      parseSnapshotGstNumber(d.partyLegalRegistrationSnapshot)
+    ),
+    [SIGNED_GST, SIGNED_GST, SIGNED_GST],
+    'each signed the customer’s number at posting'
+  );
+  const states: [string, string | null][] = [
+    ['as posted', SIGNED_GST],
+    ['the party’s number changed', LATER_GST],
+    ['the party’s number cleared', null],
+  ];
+  for (const [what, taxId] of states) {
+    await setTaxId(SIGNED_CUSTOMER, taxId);
+    for (const [kind, doc] of [
+      ['the SRCA-S invoice', sale],
+      ['the credit note', note],
+    ] as const) {
+      const n = await customerNumber(doc.name!);
+      t.deepEqual(
+        [n.top, n.ca, n.drawn, gstLack(n.r)],
+        [SIGNED_GST, SIGNED_GST, [`GST Reg. No.: ${SIGNED_GST}`], null],
+        `${what}: ${kind} prints ${SIGNED_GST}, in the Bill to and customer accounting, and lacks nothing`
+      );
+    }
+    const plain = await customerNumber(sr.name!);
+    t.deepEqual(
+      [plain.top, plain.ca, plain.drawn],
+      [SIGNED_GST, null, [`GST Reg. No.: ${SIGNED_GST}`]],
+      `${what}: an SR invoice’s Bill to prints ${SIGNED_GST} too`
+    );
+  }
+  t.end();
+});
+
+// The verifier's S3-2: a cancelled document was posted and signed, so it
+// reads its signed number as a posted one does, never as a draft.
+test('print sweep 2 (A, S3-2): a cancelled SRCA-S invoice signed with the customer’s number prints it, after the party’s number changes or is cleared; no lack', async (t) => {
+  await write('create_party', {
+    name: CANCELLED_CUSTOMER,
+    role: 'Customer',
+    taxId: SIGNED_GST,
+  });
+  const sale = await invoice(
+    '2026-10-14',
+    [[700, 'SRCA-S', 2]],
+    {},
+    false,
+    CANCELLED_CUSTOMER
+  );
+  t.equal(
+    parseSnapshotGstNumber(sale.partyLegalRegistrationSnapshot),
+    SIGNED_GST,
+    'signed with the customer’s number at posting'
+  );
+  await sale.cancel();
+  t.deepEqual(
+    [
+      await fyo.getValue(ModelNameEnum.SalesInvoice, sale.name!, 'cancelled'),
+      (await rendered(sale.name!)).m.status,
+    ],
+    [true, 'cancelled'],
+    'cancelled; the print model says so'
+  );
+  const states: [string, string | null][] = [
+    ['the party’s number changed', LATER_GST],
+    ['the party’s number cleared', null],
+  ];
+  for (const [what, taxId] of states) {
+    await setTaxId(CANCELLED_CUSTOMER, taxId);
+    const n = await customerNumber(sale.name!);
+    t.deepEqual(
+      [n.top, n.ca, n.drawn, gstLack(n.r)],
+      [SIGNED_GST, SIGNED_GST, [`GST Reg. No.: ${SIGNED_GST}`], null],
+      `${what}: the cancelled invoice prints ${SIGNED_GST}, in the Bill to and customer accounting, and lacks nothing`
+    );
+  }
+  t.end();
+});
+
+test('print sweep 2 (A): a draft prints the party’s number as it is now, never its saved snapshot’s; without one, the lack says to add it before posting (an invoice and a credit note)', async (t) => {
+  await write('create_party', {
+    name: DRAFT_CUSTOMER,
+    role: 'Customer',
+    taxId: SIGNED_GST,
+  });
+  const sale = await invoice(
+    '2026-10-14',
+    [[700, 'SRCA-S', 2]],
+    {},
+    false,
+    DRAFT_CUSTOMER
+  );
+  const draft = await invoice(
+    '2026-10-14',
+    [[700, 'SRCA-S']],
+    {},
+    true,
+    DRAFT_CUSTOMER
+  );
+  const draftNote = await srcaCredit(sale.name!, '2026-10-15', 1, true);
+  const saved = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    draft.name!
+  )) as Invoice;
+  t.equal(
+    parseSnapshotGstNumber(saved.partyLegalRegistrationSnapshot),
+    SIGNED_GST,
+    'the saved draft’s snapshot holds the number it was saved with'
+  );
+  await setTaxId(DRAFT_CUSTOMER, LATER_GST);
+  for (const [kind, doc] of [
+    ['the draft invoice', draft],
+    ['the draft credit note', draftNote],
+  ] as const) {
+    const n = await customerNumber(doc.name!);
+    t.deepEqual(
+      [n.top, n.ca, n.drawn, gstLack(n.r)],
+      [LATER_GST, LATER_GST, [`GST Reg. No.: ${LATER_GST}`], null],
+      `${kind} prints the party’s number now, ${LATER_GST}, not the snapshot’s`
+    );
+  }
+  t.equal(
+    (await customerNumber(sale.name!)).top,
+    SIGNED_GST,
+    'the posted invoice beside them keeps the one it signed'
+  );
+  await setTaxId(DRAFT_CUSTOMER, null);
+  const lacks = [];
+  for (const doc of [draft, draftNote]) {
+    const n = await customerNumber(doc.name!);
+    const l = gstLack(n.r);
+    lacks.push([n.top, n.drawn, l?.text, l?.party, l?.draft, l?.fixed]);
+  }
+  t.deepEqual(
+    lacks,
+    [
+      [
+        null,
+        [],
+        NO_PARTY_GST_DRAFT(DRAFT_CUSTOMER),
+        DRAFT_CUSTOMER,
+        false,
+        false,
+      ],
+      [
+        null,
+        [],
+        NO_PARTY_GST_DRAFT_NOTE(DRAFT_CUSTOMER),
+        DRAFT_CUSTOMER,
+        false,
+        false,
+      ],
+    ],
+    'the party’s number cleared: neither prints one; each lacks it, its words saying to add it before posting; not fixed'
+  );
+  t.end();
+});
+
+test('print sweep 2 (A): a document posted with no number signed (as before gstn) reads the party as it is now, so a number added since reaches its print; without one, the lack says so; not fixed', async (t) => {
+  await write('create_party', {
+    name: OLDER_CUSTOMER,
+    role: 'Customer',
+    taxId: SIGNED_GST,
+  });
+  // Posted as before gstn: the party had a number, but nothing was signed.
+  const older = await asBeforeGstn(() =>
+    invoice('2026-10-16', [[600, 'SRCA-S', 2]], {}, false, OLDER_CUSTOMER)
+  );
+  const olderNote = await asBeforeGstn(() =>
+    srcaCredit(older.name!, '2026-10-17', 1)
+  );
+  t.deepEqual(
+    [older, olderNote].map((d) =>
+      parseSnapshotGstNumber(d.partyLegalRegistrationSnapshot)
+    ),
+    [null, null],
+    'neither signed a number'
+  );
+  for (const [taxId, what] of [
+    [SIGNED_GST, 'as posted'],
+    [LATER_GST, 'the party’s number changed since'],
+  ] as const) {
+    await setTaxId(OLDER_CUSTOMER, taxId);
+    for (const doc of [older, olderNote]) {
+      const n = await customerNumber(doc.name!);
+      t.deepEqual(
+        [n.top, n.ca, n.drawn, gstLack(n.r)],
+        [taxId, taxId, [`GST Reg. No.: ${taxId}`], null],
+        `${what}: ${doc.name} prints the party’s number now, ${taxId}`
+      );
+    }
+  }
+  await setTaxId(OLDER_CUSTOMER, null);
+  const lacks = [];
+  for (const doc of [older, olderNote]) {
+    const n = await customerNumber(doc.name!);
+    const l = gstLack(n.r);
+    lacks.push([n.top, n.drawn, l?.text, l?.party, l?.fixed]);
+  }
+  t.deepEqual(
+    lacks,
+    [
+      [null, [], NO_PARTY_GST(OLDER_CUSTOMER), OLDER_CUSTOMER, false],
+      [
+        null,
+        [],
+        NO_PARTY_GST_POSTED_NOTE(OLDER_CUSTOMER),
+        OLDER_CUSTOMER,
+        false,
+      ],
+    ],
+    'the party’s number cleared: each lacks it, the words saying adding it reaches the print; not fixed'
+  );
+  await setTaxId(OLDER_CUSTOMER, SIGNED_GST);
+  const again = await customerNumber(older.name!);
+  t.deepEqual(
+    [again.top, gstLack(again.r)],
+    [SIGNED_GST, null],
+    'added again: the older invoice prints it and lacks nothing'
+  );
+  // A credit note posted since gstn for a customer with none signs none:
+  // the same bytes as an older one, so it reads the party now too.
+  await setTaxId(OLDER_CUSTOMER, null);
+  const since = await srcaCredit(older.name!, '2026-10-18', 1);
+  t.equal(
+    parseSnapshotGstNumber(since.partyLegalRegistrationSnapshot),
+    null,
+    'a credit note posted since, for the customer with none: nothing signed'
+  );
+  const sinceLack = gstLack((await customerNumber(since.name!)).r);
+  t.deepEqual(
+    [sinceLack?.text, sinceLack?.fixed],
+    [NO_PARTY_GST_POSTED_NOTE(OLDER_CUSTOMER), false],
+    'it lacks the number with the same words'
+  );
+  await setTaxId(OLDER_CUSTOMER, LATER_GST);
+  t.equal(
+    (await customerNumber(since.name!)).top,
+    LATER_GST,
+    'and prints a number added since'
+  );
+  t.end();
+});
+
+test('print sweep 2 (A, after gstn piece 2): a sale posted before Pacioli kept its legal snapshot reads the party now until the owner confirms its GST number from the original invoice; then it prints that one, whatever the party has', async (t) => {
+  await write('create_party', {
+    name: CONFIRMED_CUSTOMER,
+    role: 'Customer',
+    taxId: SIGNED_GST,
+  });
+  // Posted as a company file before in2a stored a snapshot: none kept.
+  const older = await savedBeforeSg4b(() =>
+    invoice('2026-10-22', [[900, 'SRCA-S']], {}, false, CONFIRMED_CUSTOMER)
+  );
+  t.equal(
+    (await fyo.db.get(ModelNameEnum.SalesInvoice, older.name!))
+      .partyLegalRegistrationSnapshot ?? null,
+    null,
+    'no legal snapshot stored'
+  );
+  await setTaxId(CONFIRMED_CUSTOMER, LATER_GST);
+  t.equal(
+    (await customerNumber(older.name!)).top,
+    LATER_GST,
+    'before the confirmation: the party’s number now'
+  );
+  await confirmInvoiceNowLegacyIdentity(
+    fyo,
+    {
+      party: CONFIRMED_CUSTOMER,
+      legalRegistrationNumber: '202612345A',
+      isIndividual: false,
+      gstRegistrationNumber: SIGNED_GST,
+      documents: [{ schemaName: 'SalesInvoice', name: older.name! }],
+    },
+    {
+      approverId: 'owner (synthetic)',
+      approverKind: 'human',
+      reason: 'As on the original invoice (synthetic)',
+    }
+  );
+  for (const [what, taxId] of [
+    ['confirmed', LATER_GST],
+    ['the party’s number cleared since', null],
+  ] as const) {
+    await setTaxId(CONFIRMED_CUSTOMER, taxId);
+    const n = await customerNumber(older.name!);
+    t.deepEqual(
+      [n.top, n.ca, n.drawn, gstLack(n.r)],
+      [SIGNED_GST, SIGNED_GST, [`GST Reg. No.: ${SIGNED_GST}`], null],
+      `${what}: it prints the confirmed ${SIGNED_GST}, and lacks nothing`
+    );
+  }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Print sweep 2 (B, rd2 follow-up): an SG line's discount amount is   */
+/* per unit                                                            */
+/* ------------------------------------------------------------------ */
+
+test('print sweep 2 (B): an SG line’s discount given as an amount says "per unit", with the amount off each unit, in en, vi and pl; a percentage line’s is unchanged; its credit note signs it as its lines', async (t) => {
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  const doc = await invoice('2026-10-19', [
+    [
+      500,
+      'SR',
+      2,
+      { setItemDiscountAmount: true, itemDiscountAmount: fyo.pesa(100) },
+    ],
+    [500, 'SR', 1, { itemDiscountPercent: 10 }],
+    // A percentage line keeping a stale amount (rd2's case): a percentage.
+    [
+      400,
+      'SR',
+      1,
+      {
+        setItemDiscountAmount: false,
+        itemDiscountAmount: fyo.pesa(30),
+        itemDiscountPercent: 5,
+      },
+    ],
+  ]);
+  const stale = ((doc.items ?? []) as Doc[])[2];
+  t.deepEqual(
+    [
+      Boolean(stale.setItemDiscountAmount),
+      moneyToString(stale.itemDiscountAmount),
+      stale.itemDiscountPercent,
+    ],
+    [false, '30.00', 5],
+    'line 3 keeps a stale amount while its discount is 5%'
+  );
+  const { m, texts } = await printed(doc.name!);
+  t.deepEqual(
+    (m.sgTaxInvoice.lines as Any[]).map((l) => [
+      l.amount,
+      l.discount,
+      l.discountPerUnit,
+    ]),
+    [
+      ['800.00', '200.00', '100.00'],
+      ['450.00', '50.00', null],
+      ['380.00', '20.00', null],
+    ],
+    'the model: line 1 takes 200.00 off, 100.00 a unit; the percentage lines no amount per unit'
+  );
+  const said = (x: string[]) =>
+    x.filter((s) => s.startsWith('Discount') && s !== 'Discount');
+  t.deepEqual(
+    said(texts),
+    ['Discount 100.00 per unit', 'Discount 50.00', 'Discount 20.00'],
+    'en: "Discount 100.00 per unit" under line 1; the percentage lines as before'
+  );
+  const at = texts.indexOf('Discount 100.00 per unit');
+  t.deepEqual(
+    texts.slice(at - 4, at),
+    ['500.00', '800.00', '9%', 'SR'],
+    'under line 1, whose amount excluding GST is 800.00'
+  );
+  const vi = await printed(doc.name!, { language: 'vi' });
+  t.deepEqual(
+    vi.texts.filter((s) => s.startsWith('Chiết khấu ')),
+    ['Chiết khấu 100.00 mỗi đơn vị', 'Chiết khấu 50.00', 'Chiết khấu 20.00'],
+    'vi: "mỗi đơn vị"'
+  );
+  const pl = await printed(doc.name!, { language: 'pl' });
+  t.deepEqual(
+    pl.texts.filter((s) => s.startsWith('Rabat ')),
+    ['Rabat 100.00 za jednostkę', 'Rabat 50.00', 'Rabat 20.00'],
+    'pl: "za jednostkę"'
+  );
+
+  const note = await creditNote(doc.name!, '2026-10-20');
+  const cn = await printed(note.name!);
+  t.deepEqual(
+    [
+      (cn.m.sgTaxInvoice.lines as Any[]).map((l) => [
+        l.discount,
+        l.discountPerUnit,
+      ]),
+      said(cn.texts),
+    ],
+    [
+      [
+        ['-200.00', '-100.00'],
+        ['-50.00', null],
+        ['-20.00', null],
+      ],
+      ['Discount -100.00 per unit', 'Discount -50.00', 'Discount -20.00'],
+    ],
+    'its credit note: the amount per unit, negative as its lines and discounts are'
+  );
+  t.end();
+});
+
+test('print sweep 2 (B): with the discount after tax, an SG line’s discount amount prints no line discount, as before; the total’s discount carries it', async (t) => {
+  const doc = await invoice(
+    '2026-10-21',
+    [
+      [
+        500,
+        'SR',
+        2,
+        { setItemDiscountAmount: true, itemDiscountAmount: fyo.pesa(100) },
+      ],
+    ],
+    { discountAfterTax: true }
+  );
+  const { m, texts } = await printed(doc.name!);
+  t.deepEqual(
+    [
+      m.sgTaxInvoice.lines[0].discount,
+      m.sgTaxInvoice.lines[0].discountPerUnit,
+      texts.filter((s) => s.startsWith('Discount ')),
+    ],
+    [null, null, []],
+    'no line discount, so nothing per unit'
   );
   t.end();
 });
