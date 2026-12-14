@@ -746,8 +746,8 @@ export default language({
     'review.documents': 'Chứng từ',
     'review.caNotOverThreshold.title':
       'Bên mua kê khai với giá trị không quá 10.000 SGD',
-    'review.caNotOverThreshold.fact':
-      'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, IRAS chỉ áp dụng cơ chế bên mua kê khai khi bên bán và bên mua đã thỏa thuận bằng văn bản; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
+    'review.caNotOverThreshold.factOption':
+      'Các dòng SRCA-S có tổng {value} SGD trước GST. Với giá trị này, chỉ dùng cơ chế bên mua kê khai khi bên bán chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm; nếu không, hàng hóa này chịu thuế suất tiêu chuẩn (SR).',
     'review.caNotOverThreshold.step':
       'Nếu không có thỏa thuận như vậy, hãy hỏi kế toán trước khi phê duyệt.',
     'review.posts': 'Bút toán ghi vào sổ cái',
@@ -1996,8 +1996,8 @@ export default language({
       'IRAS chỉ áp dụng cơ chế bên mua kê khai khi khách hàng đã đăng ký GST; bán cho người khác thì chịu thuế suất tiêu chuẩn (SR). Hãy kiểm tra mã số của khách hàng, hoặc hỏi kế toán về mã thuế.',
     'gstF5.issue.caThreshold':
       'Các dòng theo cơ chế bên mua kê khai có tổng {value} trước GST: không quá 10.000 SGD.',
-    'gstF5.issue.caThresholdWhy':
-      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán và bên mua đã thỏa thuận bằng văn bản vẫn áp dụng. Hãy kiểm tra mã thuế với kế toán.',
+    'gstF5.issue.caThresholdWhyOption':
+      'IRAS áp dụng cơ chế bên mua kê khai khi giá trị trên 10.000 SGD, trừ khi bên bán chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm. Hãy kiểm tra mã thuế với kế toán.',
     'gstF5.notFromBooksNote':
       'Pacioli điền ô 1 đến 9, ô 13 và ô 17 từ sổ sách. Ô 10 đến 12, 14 đến 16 và 18 đến 21 không có trong sổ sách nên được làm mờ: bạn tự trả lời, hoặc hỏi kế toán.',
     'gstF5.notFromBooksNote14':
@@ -2098,6 +2098,8 @@ export default language({
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
+    'gstF5.invoiceNowData.readFrom':
+      'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Công ty của bạn',
     'gstF5.invoiceNowData.company.addInSettings': 'Thêm trong Cài đặt',
     'gstF5.invoiceNowData.company.askAgent': 'Hãy nhờ agent thêm vào.',
@@ -2127,6 +2129,10 @@ export default language({
       'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Đã ghi sổ, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Đã ghi sổ, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',
@@ -2303,6 +2309,8 @@ export default language({
       'Dòng {lines} dùng đơn vị tính chưa có mã đơn vị UN/ECE.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã. Kế toán sẽ cho biết nên dùng mẫu thuế GST nào khi điều chỉnh.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Dòng {lines} được ghi sổ với thuế suất GST khác thuế suất của mã.',
     'gstF5.invoiceNowData.lack.unknown':
       'Còn thiếu một thông tin InvoiceNow cần.',
     // issue 99 (task 99): Schedule C.
@@ -5083,8 +5091,8 @@ export default language({
       'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.sgCustomerAccounting.title':
       'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi hai bên đã thỏa thuận bằng văn bản), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi bạn chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',

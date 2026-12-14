@@ -1055,6 +1055,91 @@ export const IN_ALIGNED: GstF5InvoiceNow = {
   ]),
 };
 
+/**
+ * Issue 120 L24: October to December 2025, a quarter starting before 1
+ * November 2025: the view's `readFrom` says the check read it from that
+ * day (October's documents are outside InvoiceNow, though the boxes count
+ * them). A November sale posted without its customer's address, to check;
+ * a December purchase from a supplier with no GST registration number.
+ */
+export const IN_READ_FROM: GstF5InvoiceNow & { readFrom: string } = {
+  readFrom: '2025-11-01',
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 6, ready: 4, withLacks: 2 },
+  companyLacks: [],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2025-0311',
+      '2025-11-03',
+      'Sample Harbour Café',
+      [inLack('PARTY_NO_ADDRESS', { fixed: true })]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2025-0412',
+      '2025-12-08',
+      'Sample Kopi Supplies LLP',
+      [inLack('SUPPLIER_NO_GST_NUMBER')]
+    ),
+  ]),
+};
+
+/**
+ * Issue 120 L25: to correct, an invoice posted at another GST rate (its
+ * line asks the accountant), a credit note posted at another rate (the
+ * fact only; its note's own line asks) and an invoice with a negative
+ * line, which lacks nothing, so the group's line opens "Already posted";
+ * details, a credit note posted without its customer's GST number and a
+ * debit note from a supplier with no GST registration number, each marked
+ * beside its number.
+ */
+export const IN_NOTES_MARKED: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 12, ready: 7, withLacks: 5 },
+  companyLacks: [],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0801',
+      '2026-03-02',
+      'Sample Builder Pte. Ltd.',
+      [inLack('LINE_RATE_MISMATCH', { lines: [2], fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0802',
+      '2026-03-04',
+      'Sample Builder Pte. Ltd.',
+      [inLack('LINE_RATE_MISMATCH', { lines: [1], fixed: true })],
+      { isReturn: true }
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0803',
+      '2026-03-05',
+      'Sample Kopi Corner',
+      [inLack('LINE_NEGATIVE_ON_INVOICE', { lines: [3] })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0804',
+      '2026-03-06',
+      'Sample Contractor & Sons',
+      [inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true })],
+      { isReturn: true }
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0805',
+      '2026-03-09',
+      'Harbour Supplies (sample)',
+      [inLack('SUPPLIER_NO_GST_NUMBER')],
+      { isReturn: true }
+    ),
+  ]),
+};
+
 /** A return in a period ending before 1 November 2025: no invoiceNow. */
 export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
   ...GST_F5_CLAIMABLE,

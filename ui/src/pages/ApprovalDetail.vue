@@ -704,7 +704,7 @@ usePageTitle(() =>
             >
               <p data-test="ca-not-over-threshold-fact">
                 {{
-                  t('review.caNotOverThreshold.fact', {
+                  t('review.caNotOverThreshold.factOption', {
                     value: amt(
                       approval.customerAccountingNotOverThreshold.value,
                       'SGD'
