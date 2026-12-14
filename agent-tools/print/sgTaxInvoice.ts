@@ -432,6 +432,20 @@ const customerAccountingBefore2019 = (
     ? `${name} credits ${original}, dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and this credit note prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`
     : `${name} is dated ${date}, before customer accounting began on 1 January 2019, so Pacioli doesn't state a GST rate for it, and it prints no customer-accounting statement. Check how the sale was accounted for with the owner or their accountant.`;
 /**
+ * #120 ca-threshold: the words print's below-threshold warning shares with
+ * the InvoiceNow preparation's note (sgInvoiceNow/prepare.ts), so the two
+ * can't drift: what this credit leaves [S23 §9.5.3], `remaining` as
+ * `sgCustomerAccountingBelowThreshold` formats it.
+ */
+export const sgBelowThresholdLeft = (original: string, remaining: string) =>
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3].`;
+/**
+ * IRAS's two ways out [S23 §9.5.3], in print's words; `b` is what the
+ * parenthetical after 9.5.3(b) says.
+ */
+export const sgBelowThresholdWays = (original: string, b: string) =>
+  `IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (${b}), unless the supplier and the customer have agreed in writing to keep applying customer accounting.`;
+/**
  * Sweep 2 (A, the lead's L18): a credit note leaving its original's SRCA-S
  * value at S$10,000 or less [S23 §9.5.3] (agent words only).
  */
@@ -439,10 +453,13 @@ const customerAccountingBelowThreshold = (
   original: string,
   remaining: string
 ) =>
-  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b), which Pacioli doesn't print), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Check with the owner or their accountant before sending this credit note.`;
+  `${sgBelowThresholdLeft(original, remaining)} ${sgBelowThresholdWays(
+    original,
+    "9.5.3(b), which Pacioli doesn't print"
+  )} Check with the owner or their accountant before sending this credit note.`;
 
 const NO_REASON =
-  "IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.";
+  'IRAS asks a credit note to state the reason for the credit. This one was saved before Pacioli asked for a reason, so it has none. Tell the owner to state it on the credit note before sending it.';
 /**
  * SG4b allows a credit note returning all of an invoice saved before it:
  * the credit note reverses that invoice's GST.
@@ -811,6 +828,81 @@ async function customerAccountingLeft(
     remaining = remaining.add(await customerAccountingSgd(fyo, earlier));
   }
   return { original: originalSgd, remaining };
+}
+
+/** What `sgCustomerAccountingBelowThreshold` finds. */
+export interface SgCustomerAccountingBelowThreshold {
+  /** The original invoice (the note's returnAgainst). */
+  invoice: string;
+  /** Its SRCA-S value before GST, in SGD. */
+  original: Money;
+  /** What is left of it under customer accounting, in SGD, this note's credit included. */
+  remaining: Money;
+  /** `remaining` as the words write it: en-SG, 2 decimals ("9,000.00"). */
+  remainingText: string;
+}
+
+/**
+ * Sweep 2 (A, the lead's L18), the one rule since #120 ca-threshold: a
+ * sales credit note that leaves its original's SRCA-S value at S$10,000 or
+ * less before GST [S23 §9.5.3]. Print warns with it
+ * (SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD), and the InvoiceNow
+ * preparation adds it to a credit note's manifest notes (prepare.ts), from
+ * this one function, so the two can't disagree. Null unless:
+ * - the note credits an invoice (returnAgainst) and has an SRCA-S line;
+ * - it isn't cancelled (a cancelled note counts for nothing);
+ * - the rate date (the original's date, the note's own if that can't be
+ *   read, as print's statement reads it) is from 1 Jan 2019, when customer
+ *   accounting began;
+ * - the original can be read, and its SRCA-S value is over S$10,000;
+ * - what is left (customerAccountingLeft: a draft after every posted
+ *   credit, a posted note after the earlier ones by date, then number) is
+ *   S$10,000 or less, but above 0.00 to the cent: crediting the whole sale
+ *   is what IRAS asks first.
+ * `own` is the note's SRCA-S value in SGD as its print computes it; null
+ * reads it as an earlier credit's is read (customerAccountingSgd).
+ */
+export async function sgCustomerAccountingBelowThreshold(
+  fyo: Fyo,
+  note: Invoice,
+  own: Money | null = null
+): Promise<SgCustomerAccountingBelowThreshold | null> {
+  const invoice =
+    typeof note.returnAgainst === 'string' ? note.returnAgainst : '';
+  if (!invoice || note.cancelled) return null;
+  const srcaS = ((note.items ?? []) as Doc[]).some(
+    (item) => salesCodeOf((item.tax as string | undefined) || '') === 'SRCA-S'
+  );
+  if (!srcaS) return null;
+  const rateDate =
+    dateToISO(
+      await fyo.getValue(ModelNameEnum.SalesInvoice, invoice, 'date')
+    ) ??
+    dateToISO(note.date) ??
+    '';
+  if (sgGstRateOn(rateDate) === null) return null;
+  const left = await customerAccountingLeft(
+    fyo,
+    note,
+    own ?? (await customerAccountingSgd(fyo, note))
+  );
+  const threshold = fyo.pesa(SRCA_S_THRESHOLD);
+  if (
+    !left ||
+    !left.original.gt(threshold) ||
+    left.remaining.gt(threshold) ||
+    !roundHalfAwayFromZero(left.remaining, 2).gt(zero(fyo))
+  )
+    return null;
+  return {
+    invoice,
+    original: left.original,
+    remaining: left.remaining,
+    remainingText: formatAmount(moneyToString(left.remaining), {
+      locale: 'en-SG',
+      decimals: 2,
+    }),
+  };
 }
 
 /** The SGD block, or null (see the header). */
@@ -1251,33 +1343,17 @@ export async function withSgTaxInvoice(
   // original's SRCA-S value at S$10,000 or less; a warning, never a
   // refusal, for the agent only. Not when nothing is left (0.00 or
   // less): the whole sale is credited, which is what IRAS asks first.
-  if (
-    creditNote &&
-    caSgd &&
-    before2019 === null &&
-    model.status !== 'cancelled'
-  ) {
-    const left = await customerAccountingLeft(fyo, stored, caSgd);
-    const threshold = fyo.pesa(SRCA_S_THRESHOLD);
-    if (
-      left &&
-      left.original.gt(threshold) &&
-      !left.remaining.gt(threshold) &&
-      roundHalfAwayFromZero(left.remaining, 2).gt(zero(fyo))
-    )
-      lacks.push(
-        lack(
-          'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD',
-          customerAccountingBelowThreshold(
-            creditNote.invoice,
-            formatAmount(moneyToString(left.remaining), {
-              locale: 'en-SG',
-              decimals: 2,
-            })
-          )
-        )
-      );
-  }
+  // #120 ca-threshold: the rule is sgCustomerAccountingBelowThreshold's,
+  // shared with the InvoiceNow preparation; this print's own SRCA-S value
+  // is what it compares.
+  const below = await sgCustomerAccountingBelowThreshold(fyo, stored, caSgd);
+  if (below)
+    lacks.push(
+      lack(
+        'SG_CREDIT_NOTE_CUSTOMER_ACCOUNTING_BELOW_THRESHOLD',
+        customerAccountingBelowThreshold(below.invoice, below.remainingText)
+      )
+    );
 
   const sgTaxInvoice: SgTaxInvoice = {
     gstRegistrationNumber: allowed.number,
