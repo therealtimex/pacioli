@@ -990,7 +990,8 @@ const notChecked = computed(() => {
                      box (in the link's text: an element right before it
                      would read as run together), so no line starts with
                      ","; the space before the next note stays outside.
-                     The name alone is on data-note. --><template
+                     The name alone is on data-note, and is the link's
+                     accessible name. --><template
                   v-for="(n, i) in r.notes"
                   :key="n"
                   ><template v-if="i">{{ ' ' }}</template
@@ -1001,6 +1002,7 @@ const notChecked = computed(() => {
                     ><router-link
                       :to="docLink(r.schemaName, n)"
                       class="link"
+                      :aria-label="n"
                       data-test="invoice-now-reversed-note"
                       >{{ i < r.notes.length - 1 ? `${n},` : n }}</router-link
                     ></span
