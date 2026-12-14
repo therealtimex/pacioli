@@ -65,7 +65,8 @@
  * the GST row, the simplified check). SRCA-S, the supplier's side of
  * customer accounting, has a kind of its own, `customerAccounting`: such an
  * invoice (any SRCA-S line) shows the customer's GST registration number
- * (its Party Tax ID, read live), has no "Total including GST" row (on the
+ * (print sweep 2: as signed at posting; see `customerGstRegistrationNumber`),
+ * has no "Total including GST" row (on the
  * SGD block either), ends with the amount payable, and states the GST the
  * customer accounts for: the SRCA-S lines' GST base (less their share of
  * any discount, as an SR line's GST row base is) at the GST rate on the
@@ -99,6 +100,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { foreignBaseAmounts } from 'models/baseModels/Invoice/foreignInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { parseSnapshotGstNumber } from 'models/baseModels/Invoice/invoiceNow';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
@@ -143,6 +145,11 @@ export interface SgTaxInvoiceLack {
    * printedAddress), so adding the address now won't change this print;
    * false otherwise (a draft, or an invoice posted before #50, which prints
    * the current address). Always false for other codes.
+   *
+   * NO_PARTY_GST_NUMBER (print sweep 2) is always false too: it arises only
+   * where the print reads the customer's number as it is now (a draft, or a
+   * document posted with none recorded), so adding one reaches this print.
+   * A posted document with one recorded prints that and lacks nothing.
    */
   fixed: boolean;
 }
@@ -200,16 +207,36 @@ export interface SgTaxInvoiceLine {
   amount: string;
   /** That discount before tax, as the invoice took it; null when none. */
   discount: string | null;
+  /**
+   * Print sweep 2 (B, rd2 follow-up): when that discount is given as an
+   * amount, the amount off each unit (InvoiceItem.itemDiscountAmount, per
+   * unit since rd2, #133), signed as `discount`; the paper says "per unit"
+   * after it. Null otherwise: a percentage discount, or none. rd2's test,
+   * as printModel's line `discount`: the line sets its discount amount, and
+   * it isn't zero.
+   */
+  discountPerUnit: string | null;
 }
 
 export interface SgTaxInvoice {
   /** The company's GST registration number, as stored (SG5). */
   gstRegistrationNumber: string;
   /**
-   * #120 SG9a (Product/UX S3-2): the customer's GST registration number,
-   * its Party Tax ID read live, trimmed; null when none. The Bill to block
-   * prints it as "GST Reg. No." on every tax invoice and credit note, with
-   * no other tax id row for the customer.
+   * #120 SG9a (Product/UX S3-2): the customer's GST registration number;
+   * null when none. The Bill to block prints it as "GST Reg. No." on every
+   * tax invoice and credit note, with no other tax id row for the customer.
+   *
+   * Print sweep 2 (gstn follow-up 2): a posted (or cancelled) invoice or
+   * credit note prints the number signed at posting (task gstn: the legal
+   * snapshot's `gstRegistrationNumber`, `parseSnapshotGstNumber`), or the
+   * one the owner confirmed later from the original invoice on a document
+   * posted before the snapshot existed (gstn piece 2: the same key, with
+   * `confirmed-later` provenance), never the party's now. A draft reads its Party Tax ID as it is now, trimmed:
+   * the number posting will sign. A posted one with none signed reads the
+   * Party Tax ID as it is now, as before gstn: Pacioli can't tell one posted
+   * before gstn from one posted since for a customer with none (the
+   * snapshot and the signed content are the same bytes), so an older
+   * document keeps printing the number added since.
    */
   customerGstRegistrationNumber: string | null;
   /** print_document's `simplified`: a simplified tax invoice (IRAS 5.1.4). */
@@ -260,7 +287,7 @@ export interface SgTaxInvoice {
    * statement of the same figure, negative there, as its magnitude.
    */
   customerAccounting: {
-    /** The customer's GST registration number: its Party Tax ID, read live, trimmed; null when none. */
+    /** The customer's GST registration number, as the Bill to block's (`SgTaxInvoice.customerGstRegistrationNumber`); null when none. */
     customerGstRegistrationNumber: string | null;
     /** The SRCA-S lines' GST base (excluding GST, less their share of any discount), in the invoice's currency. */
     value: string;
@@ -412,12 +439,30 @@ const ADDRESS_TEXTS = {
 };
 
 /**
- * #120 SG9a (c): an SRCA-S invoice's customer has no GST registration
- * number (Party.taxId). set_party_gst_registration_number adds it (SG9a part
- * 2); the print reads it live, so a posted invoice then prints it.
+ * #120 SG9a (c): an SRCA-S document prints no customer's GST registration
+ * number. set_party_gst_registration_number adds it (SG9a part 2) to the
+ * party. Print sweep 2: the way out depends on what the print reads. A
+ * draft reads the party now, and posting records the number with it (gstn
+ * refuses to post an SRCA-S invoice without one; never a credit note). A
+ * posted one with none recorded reads the party now, so adding it reaches
+ * this print. An SRCA-S invoice posted since gstn always has one, so a
+ * posted invoice without one is older; a credit note can be either. A
+ * posted document with one recorded has no such lack.
  */
-const noPartyGstNumber = (party: string) =>
-  `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2]. Add it with set_party_gst_registration_number, then print again.`;
+const noPartyGstNumber = (
+  party: string,
+  draft: boolean,
+  creditNote: boolean
+) => {
+  const what = `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2].`;
+  if (draft)
+    return creditNote
+      ? `${what} Add it with set_party_gst_registration_number before this credit note is posted; posting records the number with the credit note, and its print keeps that number.`
+      : `${what} Add it with set_party_gst_registration_number before this invoice is posted (Pacioli won't post it without one); posting records the number with the invoice, and its print keeps that number.`;
+  return creditNote
+    ? `${what} This credit note was posted with no customer's number recorded with it (before Pacioli recorded it, or the customer had none then), so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`
+    : `${what} This invoice was posted before Pacioli recorded the customer's number with each invoice, so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`;
+};
 /** #120 SG9a: an invoice mixing SRCA-S lines with others (agent words only). */
 const customerAccountingMixed = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
@@ -443,10 +488,17 @@ export const sgBelowThresholdLeft = (original: string, remaining: string) =>
   `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3].`;
 /**
  * IRAS's two ways out [S23 §9.5.3], in print's words; `b` is what the
- * parenthetical after 9.5.3(b) says.
+ * parenthetical after 9.5.3(b) says. Print sweep 2 (C, the ca-threshold
+ * verifier's S4-4): the exception is IRAS's option to apply customer
+ * accounting regardless of value [S23 §9.3.3], which needs all four of its
+ * conditions: a supply over S$10,000 to that customer in the preceding
+ * calendar year (a), a written agreement (b), the two jointly notifying
+ * the Comptroller in writing (c), and at least 6 purchases in the
+ * preceding calendar year or 6 a year on average over the preceding 3
+ * (d); (a) and (d) are assessed yearly. In short, not listed at length.
  */
 export const sgBelowThresholdWays = (original: string, b: string) =>
-  `IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (${b}), unless the supplier and the customer have agreed in writing to keep applying customer accounting.`;
+  `IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (${b}), unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3].`;
 /**
  * Sweep 2 (A, the lead's L18): a credit note leaving its original's SRCA-S
  * value at S$10,000 or less [S23 §9.5.3] (agent words only).
@@ -1081,6 +1133,14 @@ export async function withSgTaxInvoice(
       rate: template ? await templateRate(invoice, template) : null,
       amount: moneyToString(value),
       discount: off.isZero() ? null : moneyToString(signedLike(off, negative)),
+      discountPerUnit:
+        off.isZero() ||
+        !item.setItemDiscountAmount ||
+        money(item.itemDiscountAmount, fyo).isZero()
+          ? null
+          : moneyToString(
+              signedLike(money(item.itemDiscountAmount, fyo), negative)
+            ),
     });
     values.push(value);
     bases.push(base);
@@ -1177,16 +1237,24 @@ export async function withSgTaxInvoice(
   const redeems =
     !model.returnAgainst && Boolean(invoice.redeemLoyaltyPoints) && points > 0;
   const pointsOff = redeems ? including.sub(after).sub(grandTotal) : zero(fyo);
-  // #120 SG9a: the customer's GST number read live from the party, as the
-  // F5's warning reads it; the Bill to prints it on every tax invoice
-  // (Product/UX S3-2).
+  // #120 SG9a: the customer's GST number; the Bill to prints it on every
+  // tax invoice (Product/UX S3-2). Print sweep 2 (gstn follow-up 2): a
+  // posted document's as signed at posting, never the party's now; a
+  // draft's, or a posted one's with none signed, read live from the party
+  // (see SgTaxInvoice.customerGstRegistrationNumber).
   const party = typeof invoice.party === 'string' ? invoice.party : '';
+  const draft = model.status === 'draft';
+  const signedGst = draft
+    ? null
+    : parseSnapshotGstNumber(stored.partyLegalRegistrationSnapshot);
   const customerGst =
-    (party
+    signedGst ??
+    ((party
       ? String(
           (await fyo.getValue(ModelNameEnum.Party, party, 'taxId')) ?? ''
         ).trim()
-      : '') || null;
+      : '') ||
+      null);
   const creditNote = model.returnAgainst
     ? {
         invoice: model.returnAgainst,
@@ -1276,7 +1344,9 @@ export async function withSgTaxInvoice(
       )
     );
   // #120 SG9a (c): a customer-accounting tax invoice shows the customer's
-  // GST number [S23 6.2]; after the customer's address.
+  // GST number [S23 6.2]; after the customer's address. Print sweep 2: its
+  // words by what the print reads (noPartyGstNumber); never `fixed`, since
+  // it arises only where the number is read as it is now.
   if (
     customerAccounting &&
     !customerAccounting.customerGstRegistrationNumber &&
@@ -1285,13 +1355,16 @@ export async function withSgTaxInvoice(
     lacks.push(
       lack(
         'SG_TAX_INVOICE_NO_PARTY_GST_NUMBER',
-        noPartyGstNumber(model.party.name),
+        noPartyGstNumber(
+          model.party.name,
+          draft,
+          Boolean(model.returnAgainst || stored.isReturn)
+        ),
         { party: model.party.name }
       )
     );
   const uncoded = lines.filter((l) => !l.code).map((l) => l.line);
   if (uncoded.length) {
-    const draft = model.status === 'draft';
     lacks.push(
       lack('SG_TAX_INVOICE_UNCODED_LINES', uncodedText(uncoded, draft), {
         lines: uncoded,

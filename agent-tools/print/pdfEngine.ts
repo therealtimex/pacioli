@@ -1312,13 +1312,15 @@ function draw(
       }
       const discount = sl ? sl.discount : line.discount;
       if (discount && !simplified) {
-        // Task rd2 (#133): outside the SG lines, a line's discount is the
-        // amount off each unit (InvoiceItem.itemDiscountAmount), so it says so.
-        const words = sl ? t.discount : t.discountPerUnit;
-        l.text(fillIn(words, { amount: money(discount) }), cols.item, {
-          color: GREY,
-          size: 8,
-        });
+        // Task rd2 (#133): a line's discount given as an amount is the
+        // amount off each unit (InvoiceItem.itemDiscountAmount), so it says
+        // so. Print sweep 2 (B): an SG line's too, by its `discountPerUnit`;
+        // its percentage discount keeps the line's discount, as before.
+        const perUnit = sl ? sl.discountPerUnit : line.discount;
+        const words = perUnit
+          ? fillIn(t.discountPerUnit, { amount: money(perUnit) })
+          : fillIn(t.discount, { amount: money(discount) });
+        l.text(words, cols.item, { color: GREY, size: 8 });
         l.y -= 10;
       }
       l.y -= 3;
