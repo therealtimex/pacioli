@@ -474,7 +474,7 @@ const noPartyGstNumber = (
     : `${what} This invoice was posted before Pacioli recorded the customer's number with each invoice, so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`;
   if (!confirmable) return posted;
   const doc = creditNote ? 'credit note' : 'invoice';
-  return `${posted} That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices' UEN (/invoicenow/confirm?party=${encodeURIComponent(
+  return `${posted} That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
     party
   )}, the owner's sign-in only; an agent can't). Pacioli then keeps that number with the ${doc}, for its print and its InvoiceNow file.`;
 };
@@ -493,12 +493,22 @@ const noPartyGstNumber = (
  * for it. Any error from the import or the page's read (another of the
  * party's documents the InvoiceNow loader can't read, say) counts as not
  * listed, and the words are as before.
+ *
+ * Sweep 5 (4b verifier S4-3): the page never lists a cancelled document,
+ * nor a till sale (no PARTY_LEGAL_ID_NOT_CONFIRMED on one: readiness.ts
+ * skips a till sale's party lacks), so neither is looked up.
  */
 async function onConfirmPage(
   fyo: Fyo,
   party: string,
-  name: string
+  doc: { name: string; cancelled?: boolean; tillSession?: unknown }
 ): Promise<boolean> {
+  const { name } = doc;
+  if (
+    doc.cancelled ||
+    (typeof doc.tillSession === 'string' && doc.tillSession.trim())
+  )
+    return false;
   try {
     const { olderIdentityOf } = await import('../invoiceNowOlderIdentity');
     const { documents } = await olderIdentityOf(
@@ -1415,7 +1425,11 @@ export async function withSgTaxInvoice(
           Boolean(model.returnAgainst || stored.isReturn),
           !draft &&
             !!stored.name &&
-            (await onConfirmPage(fyo, model.party.name, stored.name))
+            (await onConfirmPage(fyo, model.party.name, {
+              name: stored.name,
+              cancelled: Boolean(stored.cancelled),
+              tillSession: stored.tillSession,
+            }))
         ),
         { party: model.party.name }
       )

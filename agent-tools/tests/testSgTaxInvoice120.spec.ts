@@ -38,6 +38,7 @@ import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { parseSnapshotGstNumber } from 'models/baseModels/Invoice/invoiceNow';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -2994,7 +2995,7 @@ const taxIdOf = async (party: string, on = fyo) =>
 const lockedWords = (party: string, count: number, one: boolean) =>
   `gstRegistrationNumber: ${party} has ${count} posted ${
     one ? 'invoice or note' : 'invoices or notes'
-  }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's print, the GST F5 and the InvoiceNow check. If the number is wrong, tell the owner.`;
+  }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's or a payment's print, a sale's print while the company isn't GST-registered, the GST F5 and the InvoiceNow check. If the number is wrong, tell the owner.`;
 
 test('SG9a part 2 (A): adding a number to a party with none, after a posted SRCA-S invoice: saved, one PartyGstChanged record; the posted invoice’s A4 then shows it and loses the lack', async (t) => {
   await write('create_party', { name: LATE_CUSTOMER, role: 'Customer' });
@@ -3121,7 +3122,11 @@ test('sweep 4b: set_party_gst_registration_number’s description says what a ch
     'What a change reaches: drafts and documents posted later.',
     "Posting keeps the customer's number with a sale, and a posted sale's tax invoice and InvoiceNow file use that one, never the party's later number.",
     "The party's number as it is now is still read for a sale posted with none kept (before Pacioli kept it, or for a customer with none then): its tax invoice prints it, its InvoiceNow file doesn't carry it.",
-    "A sale the owner's confirm page lists (posted before Pacioli kept the customer's UEN, so with no stored identity; dated from 1 November 2025; not cancelled, not a till sale, in InvoiceNow's scope) can take its number from the owner instead: the owner confirms it from the original invoice, with the UEN, on /invoicenow/confirm?party=<party> (an agent can't)",
+    // Sweep 5 (4b S4-1): a payment's print and a sale's print while the
+    // company isn't GST-registered read it as it is now too (partyOf).
+    "It is read as it is now for a purchase invoice's or a payment's print, a sale's print while the company isn't GST-registered and the InvoiceNow check (SUPPLIER_NO_GST_NUMBER) too, and by the GST F5 (SRCA_S_CUSTOMER_NOT_REGISTERED).",
+    // Sweep 5 (4b S4-2): no prepared file is one of the page's conditions.
+    "A sale the owner's confirm page lists (posted before Pacioli kept the customer's UEN, so with no stored identity; dated from 1 November 2025; not cancelled, not a till sale, no prepared InvoiceNow file, in InvoiceNow's scope) can take its number from the owner instead: the owner confirms it from the original invoice, with the UEN, on /invoicenow/confirm?party=<party> (an agent can't)",
     'if it is wrong, tell the owner.',
   ];
   t.deepEqual(
@@ -4501,7 +4506,7 @@ test('print sweep 2 (A, after gstn piece 2): a sale posted before Pacioli kept i
 const UNKEPT_CUSTOMER = 'Sample Unkept Buyer Pte. Ltd. (synthetic)';
 /** The sentences a posted document the confirm page lists adds. */
 const CONFIRM_ROUTE = (party: string, doc: 'invoice' | 'credit note') =>
-  ` That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices' UEN (/invoicenow/confirm?party=${encodeURIComponent(
+  ` That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
     party
   )}, the owner's sign-in only; an agent can't). Pacioli then keeps that number with the ${doc}, for its print and its InvoiceNow file.`;
 
@@ -4585,6 +4590,7 @@ test('sweep 4b (print verifier S4-2): a posted SRCA-S invoice or credit note wit
     'outside the page’s reach (dated before 1 Nov 2025, cancelled) and a draft: today’s words, no confirm page'
   );
   names.unkeptListed = listed.name!;
+  names.unkeptCancelled = cancelled.name!;
   t.end();
 });
 
@@ -4632,6 +4638,113 @@ test('sweep 4b (verifier S3-1): when the confirm page’s read throws, a listed 
     NO_PARTY_GST(UNKEPT_CUSTOMER) + CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'invoice'),
     'the read restored: the confirm page is named again'
   );
+  t.end();
+});
+
+test('sweep 5 (the 4b verifier’s S4-4): the confirm page is named as its title writes it, Confirm older invoices’ UEN, with the curly apostrophe', async (t) => {
+  const text = String(
+    gstLack((await customerNumber(names.unkeptListed)).r)?.text
+  );
+  t.deepEqual(
+    [
+      text.includes('Confirm older invoices’ UEN (/invoicenow/confirm?party='),
+      text.includes("invoices' UEN"),
+    ],
+    [true, false],
+    'the curly apostrophe of the page’s title (ui en.ts invoiceNowConfirm.title), never a straight one'
+  );
+  t.end();
+});
+
+// The 4b verifier's S4-3: the page never lists a cancelled document or a
+// till sale, so print doesn't pay for its full read there.
+test('sweep 5 (the 4b verifier’s S4-3): a cancelled posted sale and a till sale never call the confirm page’s read, and keep today’s words; a listed sale still calls it once', async (t) => {
+  const session = await openTillSession(fyo, {
+    cashier: 'Sample Cashier',
+    openingCount: [{ denomination: 50, count: 1 }],
+  });
+  // A till sale posted, as the listed one, before a snapshot was kept.
+  const till = await savedBeforeSg4b(() =>
+    invoice(
+      '2025-11-06',
+      [[900, 'SRCA-S']],
+      { tillSession: session.session, isPOS: true },
+      false,
+      UNKEPT_CUSTOMER
+    )
+  );
+  const row = (await fyo.db.get(ModelNameEnum.SalesInvoice, till.name!)) as Any;
+  t.deepEqual(
+    [
+      !!row.submitted,
+      !!row.cancelled,
+      row.tillSession,
+      row.partyLegalRegistrationSnapshot ?? null,
+    ],
+    [true, false, session.session, null],
+    'the till sale: posted, not cancelled, in its session, no legal snapshot'
+  );
+  const read = olderIdentityModule.olderIdentityOf;
+  let calls = 0;
+  (olderIdentityModule as Any).olderIdentityOf = async (
+    ...args: Parameters<typeof read>
+  ) => {
+    calls++;
+    return await read(...args);
+  };
+  try {
+    const seen: Any[] = [];
+    for (const [label, name] of [
+      ['cancelled', names.unkeptCancelled],
+      ['till sale', till.name!],
+    ]) {
+      const before = calls;
+      const printed = gstLack((await customerNumber(name)).r)?.text;
+      const data = (
+        await invokeAgentTool(fyo, 'get_print_data', {
+          schemaName: 'SalesInvoice',
+          name,
+        })
+      ).result as Any;
+      const dataLack = ((data.sgTaxInvoice?.lacks ?? []) as Any[]).find(
+        (x) => x.code === NO_GST_LACK
+      );
+      seen.push([label, printed, dataLack?.text, calls - before]);
+    }
+    t.deepEqual(
+      seen,
+      [
+        [
+          'cancelled',
+          NO_PARTY_GST(UNKEPT_CUSTOMER),
+          NO_PARTY_GST(UNKEPT_CUSTOMER),
+          0,
+        ],
+        [
+          'till sale',
+          NO_PARTY_GST(UNKEPT_CUSTOMER),
+          NO_PARTY_GST(UNKEPT_CUSTOMER),
+          0,
+        ],
+      ],
+      'print_document and get_print_data: today’s words, and the read never called'
+    );
+    const before = calls;
+    t.deepEqual(
+      [
+        gstLack((await customerNumber(names.unkeptListed)).r)?.text,
+        calls - before,
+      ],
+      [
+        NO_PARTY_GST(UNKEPT_CUSTOMER) +
+          CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'invoice'),
+        1,
+      ],
+      'the listed sale: the read called once, the page named (the counter counts)'
+    );
+  } finally {
+    (olderIdentityModule as Any).olderIdentityOf = read;
+  }
   t.end();
 });
 
