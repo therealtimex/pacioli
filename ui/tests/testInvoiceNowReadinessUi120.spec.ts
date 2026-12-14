@@ -3827,7 +3827,9 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
   const WORDS: Record<typeof LANGS3[number], string> = {
     en: 'Read from 2025-11-01: documents dated before it are outside InvoiceNow.',
     vi: 'Đọc từ ngày 2025-11-01: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
-    pl: 'Odczytano od 01.11.2025: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
+    // Sweep 5 (the 4a verifier's S4-6): "Dane odczytano od", as the
+    // status line's own key.
+    pl: 'Dane odczytano od 01.11.2025: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
   };
   t.equal(IN_READ_FROM.readFrom, '2025-11-01', 'the sample: 2025-Q4');
   const { readFrom: _readFrom, ...without } = IN_READ_FROM;
@@ -3903,6 +3905,115 @@ test('issue 120 L24: a period read from 1 November 2025 says so, one muted line 
     }),
     [['date'], ['date'], ['date']],
     'gstF5.invoiceNowData.readFrom in en, vi and pl, with {date}'
+  );
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L27: a ready period read from 1 November 2025 says so on a muted line of its own under the status line, in the same note, its date as the page writes dates; the status line keeps the ready words alone; none without readFrom; a not-ready line leaves it to the section; owner and viewer, en, vi and pl', async (t) => {
+  const READY: Record<typeof LANGS3[number], string> = {
+    en: 'The 14 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+    vi: '14 hóa đơn bán và mua thuộc phạm vi InvoiceNow đã có đủ dữ liệu Pacioli kiểm tra. Pacioli chưa tạo và chưa gửi tệp InvoiceNow.',
+    pl: '14 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Pacioli nie tworzy jeszcze ani nie wysyła pliku InvoiceNow.',
+  };
+  const FROM: Record<typeof LANGS3[number], string> = {
+    en: 'Read from 2025-11-01: documents dated before it are outside InvoiceNow.',
+    vi: 'Đọc từ ngày 2025-11-01: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
+    pl: 'Dane odczytano od 01.11.2025: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
+  };
+  // 2025-Q4 with nothing to fix: ready, so no section and no link.
+  const readyFrom: GstF5InvoiceNow & { readFrom: string } = {
+    ...IN_READY,
+    readFrom: '2025-11-01',
+  };
+  const seen: string[][] = [];
+  const want: string[][] = [];
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const p = await sheet(readyFrom, { lang, role });
+      // Product/UX S3 (sweep 5): its own line, not joined to the ready
+      // words (at 390 px that took them from 3 to 5 lines). In the note,
+      // after the status line and outside it, muted, not announced.
+      const note = p.one('gst-f5-invoice-now')!;
+      const status = p.one('gst-f5-invoice-now-status')!;
+      const from = p.one('gst-f5-invoice-now-read-from');
+      const inNote = allNodes(note);
+      seen.push([
+        lang,
+        role,
+        flat(status),
+        flat(from),
+        String(
+          !!from &&
+            inNote.includes(from) &&
+            inNote.indexOf(from) > inNote.indexOf(status) &&
+            !allNodes(status).includes(from)
+        ),
+        String(
+          classes(from).includes('block') &&
+            classes(from).includes('text-text-muted') &&
+            from?.props.role === undefined &&
+            from?.props['aria-live'] === undefined
+        ),
+        String(p.byTest('gst-f5-invoice-now-data').length),
+        String(p.byTest('gst-f5-to-invoice-now').length),
+      ]);
+      want.push([
+        lang,
+        role,
+        READY[lang],
+        FROM[lang],
+        'true',
+        'true',
+        '0',
+        '0',
+      ]);
+      p.unmount();
+
+      // The same ready period without readFrom: the ready words alone, no
+      // read-from line.
+      forgetKept();
+      const q = await sheet(IN_READY, { lang, role });
+      seen.push([
+        lang,
+        role,
+        'without',
+        q.text('gst-f5-invoice-now-status'),
+        String(q.byTest('gst-f5-invoice-now-read-from').length),
+      ]);
+      want.push([lang, role, 'without', READY[lang], '0']);
+      q.unmount();
+
+      // Not ready with readFrom: the section's line says it, the status
+      // line doesn't (the grant is the ready line).
+      forgetKept();
+      const r = await sheet(IN_READ_FROM, { lang, role });
+      seen.push([
+        lang,
+        role,
+        'not ready',
+        String(r.text('gst-f5-invoice-now-status').includes(FROM[lang])),
+        String(r.byTest('gst-f5-invoice-now-read-from').length),
+        String(r.byTest('invoice-now-read-from').length),
+      ]);
+      want.push([lang, role, 'not ready', 'false', '0', '1']);
+      r.unmount();
+    }
+  t.deepEqual(
+    seen,
+    want,
+    'ready with readFrom: the status line the ready words alone, the read-from sentence on its own muted line after it in the note, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, no such line; not ready, only the section says it'
+  );
+
+  // The one new key: in each language, its {date} only.
+  t.deepEqual(
+    LANGS3.map((lang) => {
+      const w = words(lang)['gstF5.invoiceNow.status.readFrom'];
+      return [...w.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    }),
+    [['date'], ['date'], ['date']],
+    'gstF5.invoiceNow.status.readFrom in en, vi and pl, with {date}'
   );
   forgetKept();
   t.end();

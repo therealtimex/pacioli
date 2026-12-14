@@ -983,6 +983,12 @@ export default language({
     'pager.shown': 'Hiển thị {first}–{last}',
     'state.loaded': 'Đã tải xong',
     'state.failed': 'Không tải được. Không có gì bị thay đổi.',
+    'report.emptyPeriod': 'Không có gì được ghi sổ từ {from} đến {to}',
+    'report.emptyPeriodHelp': 'Hãy chọn kỳ khác.',
+    'pl.emptyPeriod': 'Không có doanh thu hay chi phí từ {from} đến {to}',
+    'gl.count.other': '{count} dòng',
+    'gl.balanceHint': 'Chọn một tài khoản hoặc một nhóm tài khoản để xem số dư lũy kế.',
+    'ledger.toTrialBalance': 'Mở bảng cân đối phát sinh',
     'settingsRow.change': 'Thay đổi',
     'settingsRow.changeLabel': 'Thay đổi {label}',
     'settingsRow.save': 'Lưu',
@@ -2095,6 +2101,8 @@ export default language({
       'Thêm {count} hóa đơn có dòng chưa có mã GST.',
     'gstF5.invoiceNow.status.seeMissing': 'Xem còn thiếu gì',
     'gstF5.invoiceNow.status.seeDocuments.other': 'Xem',
+    'gstF5.invoiceNow.status.readFrom':
+      'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
@@ -4340,6 +4348,11 @@ export default language({
     // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
     'print.sgLacks.partyGstNumber':
       'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại.',
+    // Issue 120 L26: a posted document the owner's confirm page lists.
+    'print.sgLacks.partyGstNumberConfirm':
+      'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại. Hoặc chủ sở hữu xác nhận mã số theo chứng từ gốc tại trang Xác nhận UEN trên hóa đơn cũ.',
+    'print.sgLacks.partyGstNumberConfirmOwner':
+      'Mã số đăng ký GST của khách hàng ({party}). IRAS yêu cầu Tax Invoice theo cơ chế bên mua kê khai phải ghi mã này. Agent có thể thêm mã này; sau đó hãy in lại. Hoặc bạn tự xác nhận mã số theo chứng từ gốc.',
     'print.sgLacks.uncodedPosted.other':
       'Mã GST ở dòng {lines}, nên ô GST hiện “—”. Hóa đơn đã ghi sổ thì không sửa được: agent có thể điều chỉnh bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới, để chủ sở hữu duyệt.',
     'print.sgLacks.uncodedDraft.other':
@@ -7911,5 +7924,32 @@ export default language({
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
     "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; chứng từ gốc ghi Nợ 1331 là {booked} VND. Nhờ kế toán kiểm tra khoản khấu trừ.",
     "vatReturn.issue.fctUndecided": "Thông tin nhà thầu còn thiếu cho {parties}; chưa tính thuế GTGT của họ cho đến khi trợ lý hoặc kế toán bổ sung.",
+    "citVnd.units": "Tờ khai và lựa chọn: VND. Đối chiếu sổ: {currency}.",
+    "citVnd.counts": "{entered} chứng từ giữ số VND đã nhập; {converted} chứng từ quy đổi theo tỷ giá riêng.",
+    "citVnd.sources": "Nguồn tỷ giá VND",
+    "citVnd.now": "Tỷ giá hiện tại",
+    "citVnd.before": "Tỷ giá ghi đầu tiên",
+    "citVnd.rateDetails": "Hiện hoặc ẩn chi tiết tỷ giá",
+    "citVnd.lineRate": "Tỷ giá trên dòng bút toán VND",
+    "citVnd.showAll": "Hiện tất cả {count}",
+    "citVnd.exchangeTitle": "Chênh lệch tỷ giá chưa tính",
+    "citVnd.exchangeHelp": "Chênh lệch tỷ giá tự sinh chưa được tính vào kết quả và thuế VND cho đến khi kế toán xác nhận cách xử lý.",
+    "citVnd.exchangeTotals.other": "{count} dòng: lãi {gains} {currency}; lỗ {losses} {currency}.",
+    "citVnd.exchange.gain": "lãi",
+    "citVnd.exchange.loss": "lỗ",
+    "citVnd.capOmission": "Giới hạn cũng chưa tính các chênh lệch tỷ giá này.",
+    "citVnd.ledgerTitle": "Đối chiếu sổ · {account} · {currency}",
+    "citVnd.ledger.opening": "Số dư đầu kỳ",
+    "citVnd.ledger.setAside": "Thuế TNDN đã ghi nhận",
+    "citVnd.ledger.fctWithheld": "Thuế TNDN nhà thầu đã khấu trừ",
+    "citVnd.ledger.paidInYear": "Thuế TNDN của công ty đã nộp trong năm",
+    "citVnd.ledger.fctPaidInYear": "Thuế TNDN nhà thầu đã nộp trong năm",
+    "citVnd.ledger.closing": "Số dư cuối kỳ",
+    "citVnd.ledger.entries": "Bút toán thuế TNDN",
+    "citVnd.ledger.payments": "Các khoản đã nộp",
+    "citVnd.ledger.differences": "Biến động khác cần kiểm tra",
+    "citVnd.q1Help": "Nhập VND, không nhập số {currency} trên sổ. Q1 đã ghi nhận: {amount} VND.",
+    "citVnd.amountHelp": "Nhập số VND nguyên đồng. Thuế ước tính và quyết toán giữ đơn vị VND.",
+    "citVnd.priorIncomplete": "Doanh thu năm trước chưa tính chênh lệch tỷ giá tự sinh. Nhờ kế toán xác nhận miễn thuế; bản xem trước không tự miễn thuế.",
   },
 });

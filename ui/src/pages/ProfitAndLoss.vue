@@ -18,6 +18,13 @@
  * no dates in the address the view picks the year to date and the bar
  * shows its dates; one column by default. R2: every figure opens its
  * account's ledger with the column's query (the view's `ledger`).
+ *
+ * Task ga3 (G3 area 3, issue 146): the Report template (docs/design.md,
+ * Page templates): PageHeader (back to Reports, Download CSV), the notes
+ * under the bar, the statement in StateBlock, and a period with nothing
+ * posted said in words, not a table of zeros. With up to four figure
+ * columns it stays a table at every width, the period once in its heading
+ * (lib/reportPage); cards up to 639 px only from five.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -52,9 +59,17 @@ import { defaultPeriod } from '../lib/views';
 import { session } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import {
+  reportState,
+  reportsBack,
+  statementTableClass,
+  wordsWithValues,
+} from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
 import FirstYearCompareNote from '../components/FirstYearCompareNote.vue';
 import CsvButton from '../components/CsvButton.vue';
@@ -183,6 +198,32 @@ const rows = computed(() => {
   const d = plData.value;
   return d ? (isGrouped(d) ? groupedPlRows(d) : plRows(d)) : [];
 });
+/** Task ga3: nothing posted in the period: no account in any column. */
+/** Product/UX ga3 ask 2 S2-1: how many columns each side has. */
+const sides = computed(() => ({
+  current: columns.value.filter((c) => !c.comparative).length,
+  comparative: columns.value.filter((c) => c.comparative).length,
+}));
+/** A comparison with more than one column a side: a row names each side. */
+const sideRow = computed(
+  () =>
+    !!periodic.value?.comparative &&
+    (sides.value.current > 1 || sides.value.comparative > 1)
+);
+/**
+ * No income or expense row in any column: the P&L says so in its own words
+ * (pl.emptyPeriod). Not "nothing posted": the period can still hold
+ * balance-sheet entries (verifier ga3 v1 S2: the owner's capital alone).
+ */
+const nothingPosted = computed(
+  () => !!plData.value && !rows.value.some((r) => r.kind === 'account')
+);
+const block = computed(() =>
+  reportState(
+    { data: pl.data.value, error: pl.error.value },
+    nothingPosted.value
+  )
+);
 /** The company's centres and projects, for the filter and the columns. */
 const dimOptions = ref<ReturnType<typeof filterOptions>>({
   costCenters: [],
@@ -276,11 +317,23 @@ watch(
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-screen-2xl p-3 sm:p-6 space-y-4"
-    data-test="profit-and-loss"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('pl.title') }}</h1>
+  <main class="p-3 sm:p-6 space-y-4" data-test="profit-and-loss">
+    <PageHeader :title="t('pl.title')" :back="reportsBack()">
+      <template v-if="!grouped" #actions>
+        <CsvButton
+          :fetch-csv="csv"
+          :file-name="
+            csvFileName(
+              'profit-and-loss',
+              period.from,
+              period.to,
+              periodicity === 'none' ? null : periodicity,
+              compare === 'none' ? null : compare
+            )
+          "
+        />
+      </template>
+    </PageHeader>
     <StatementBar
       id-base="pl"
       :from="period.from"
@@ -299,197 +352,203 @@ watch(
         id-base="pl-dims"
         @change="setDims"
       />
-      <CsvButton
-        v-if="!grouped"
-        :fetch-csv="csv"
-        :file-name="
-          csvFileName(
-            'profit-and-loss',
-            period.from,
-            period.to,
-            periodicity === 'none' ? null : periodicity,
-            compare === 'none' ? null : compare
-          )
-        "
-      />
     </StatementBar>
-    <p
-      v-if="withClosing"
-      class="text-sm text-text-muted"
-      data-test="pl-with-closing"
-    >
-      {{ t('pl.withClosingEntries') }}
-    </p>
-    <Alert v-if="pl.error.value" tone="error">{{ pl.error.value }}</Alert>
-    <Skeleton
-      v-if="pl.loading.value && !pl.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-    <p
+    <Notice v-if="withClosing" level="note" data-test="pl-with-closing">{{
+      t('pl.withClosingEntries')
+    }}</Notice>
+    <Notice
       v-if="periodic?.comparative"
-      class="text-sm text-text-muted"
+      level="note"
       data-test="pl-compare-range"
-    >
-      {{
+      >{{
         t('pl.compareRange', {
           from: periodic.comparative.fromDate,
           to: periodic.comparative.toDate,
         })
-      }}
-    </p>
+      }}</Notice
+    >
     <FirstYearCompareNote :data="periodic" />
     <!-- #42: by cost centre or project, what the columns are. -->
-    <p
-      v-if="grouped && !byFund"
-      class="text-sm text-text-muted"
-      data-test="pl-grouped-note"
+    <Notice v-if="grouped && plData" level="note" data-test="pl-grouped-note">{{
+      t(`pl.groupedNote.${groupBy}`)
+    }}</Notice>
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(pl.error.value)"
+      @retry="pl.load"
     >
-      {{ t(`pl.groupedNote.${groupBy}`) }}
-    </p>
-    <!-- #72 R1: a wide table scrolls in its own frame, not the page. -->
-    <!-- ui r186 (issue 104 P6): an association's statement by fund. -->
-    <template v-if="byFund">
-      <h2 class="text-lg font-semibold" data-test="fund-statement-title">
-        {{ t('fundStmt.plTitle') }}
-      </h2>
-      <FundStatement
-        id-base="pl-fund"
-        :title="t('fundStmt.plTitle')"
-        :columns="fundsOf(byFund)"
-        :rows="fundRows"
-      />
-    </template>
-    <Card
-      v-else-if="plData"
-      id="pl-panel"
-      tabindex="0"
-      as="div"
-      class="overflow-x-auto"
-      role="region"
-      :aria-label="t('statement.frame', { title: t('pl.title') })"
-      data-test="statement-frame"
-    >
-      <!-- Up to 639 px one card per row: the account, then every column
-           labelled with its period. -->
-      <table
-        class="tbl tbl-statement tbl-cards tbl-cards-wide tbl-sticky"
-        role="table"
-        data-test="pl-table"
+      <template #empty>
+        <span data-test="report-empty"
+          ><template
+            v-for="(w, k) in wordsWithValues('pl.emptyPeriod', {
+              from: day(period.from),
+              to: day(period.to),
+            })"
+            :key="k"
+            ><span v-if="w.value" class="whitespace-nowrap">{{ w.text }}</span
+            ><template v-else>{{ w.text }}</template></template
+          ></span
+        >
+      </template>
+      <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
+      <!-- ui r186 (issue 104 P6): an association's statement by fund. -->
+      <template v-if="byFund">
+        <h2 class="text-lg font-semibold" data-test="fund-statement-title">
+          {{ t('fundStmt.plTitle') }}
+        </h2>
+        <FundStatement
+          id-base="pl-fund"
+          :title="t('fundStmt.plTitle')"
+          :columns="fundsOf(byFund)"
+          :rows="fundRows"
+        />
+      </template>
+      <!-- #72 R1: a wide table scrolls in its own frame, not the page. -->
+      <Card
+        v-else-if="plData"
+        id="pl-panel"
+        tabindex="0"
+        as="div"
+        class="overflow-x-auto"
+        role="region"
+        :aria-label="t('statement.frame', { title: t('pl.title') })"
+        data-test="statement-frame"
       >
-        <thead role="rowgroup">
-          <!-- With a comparison, a first row names the two groups of
-               columns, so each column's own header is just its period. -->
-          <tr v-if="periodic?.comparative" role="row">
-            <th role="columnheader" rowspan="2" class="cell-account">
-              {{ t('pl.account') }}
-            </th>
-            <th
-              role="columnheader"
-              class="text-center"
-              :colspan="periodic.periods.length + 1"
-            >
-              {{
-                t('pl.range', {
-                  from: plData.fromDate,
-                  to: plData.toDate,
-                })
-              }}
-            </th>
-            <th
-              role="columnheader"
-              class="text-center text-text-muted"
-              :colspan="periodic.comparative.periods.length + 1"
-            >
-              {{
-                t('pl.compareGroup', {
-                  from: periodic.comparative.fromDate,
-                  to: periodic.comparative.toDate,
-                })
-              }}
-            </th>
-          </tr>
-          <tr role="row">
-            <th
-              v-if="!periodic?.comparative"
-              role="columnheader"
-              class="cell-account"
-            >
-              {{ t('pl.account') }}
-            </th>
-            <th
-              v-for="c in columns"
-              :key="c.key"
-              class="num"
-              :class="c.comparative ? 'text-text-muted' : ''"
-              role="columnheader"
-            >
-              <span v-if="c.labelKey" class="th-wrap">{{ t(c.label) }}</span>
-              <span
-                v-else-if="c.plain"
-                class="th-wrap"
-                data-test="pl-dim-column"
-                >{{ c.label }}</span
+        <!-- Task ga3: a table at every width up to four figure columns;
+             from five, one card per row up to 639 px, each figure labelled
+             with its period. -->
+        <table
+          :class="statementTableClass(columns.length)"
+          role="table"
+          data-test="pl-table"
+        >
+          <thead role="rowgroup">
+            <!-- With a comparison, a first row names the two groups of
+                 columns, so each column's own header is just its period. -->
+            <!-- Product/UX ga3 ask 2 S2-1: one column a side (Columns "One
+                 column") needs no group row: each column's heading is its
+                 own period, the comparison's muted, as the cash flow's. With
+                 more, each group spans its own side's columns. -->
+            <tr v-if="sideRow && periodic?.comparative" role="row">
+              <th role="columnheader" rowspan="2" class="cell-account">
+                {{ t('pl.account') }}
+              </th>
+              <th
+                role="columnheader"
+                class="text-center"
+                :colspan="sides.current"
               >
-              <!-- A range wraps at its dash, never inside a date. -->
-              <span v-else class="th-wrap"
-                ><template v-for="(d, k) in c.label.split('..')" :key="k"
-                  ><template v-if="k">{{ ' – ' }}</template
-                  ><span class="whitespace-nowrap">{{ day(d) }}</span></template
-                ></span
-              >
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            v-for="(r, i) in rows"
-            :key="i"
-            role="row"
-            :class="{
-              'font-semibold': r.isGroup,
-              'bg-surface-subtle': r.kind !== 'account',
-              'font-bold': r.kind === 'net',
-            }"
-            :data-kind="r.kind"
-            data-test="pl-row"
-          >
-            <td role="cell" class="cell-account">
-              <span
-                class="inline-block"
-                :class="INDENT[Math.min(r.level, INDENT.length - 1)]"
-                >{{ r.labelKey ? t(r.label) : r.label }}</span
-              >
-            </td>
-            <td
-              v-for="(c, j) in columns"
-              :key="c.key"
-              class="num"
-              :class="{ 'cell-none': r.values[j] === '' }"
-              role="cell"
-              :data-label="columnLabel(c)"
-            >
-              <router-link
-                v-if="r.values[j] !== '' && link(r.account, j)"
-                :to="link(r.account, j)!"
-                class="fig-link"
-                :aria-label="
-                  t('statement.openLedger', {
-                    amount: amt(r.values[j]),
-                    account: r.account ?? '',
-                    column: columnLabel(c),
+                {{
+                  t('pl.range', {
+                    from: plData.fromDate,
+                    to: plData.toDate,
                   })
-                "
-                data-test="pl-figure-link"
-                >{{ amt(r.values[j]) }}</router-link
+                }}
+              </th>
+              <th
+                role="columnheader"
+                class="text-center text-text-muted"
+                :colspan="sides.comparative"
               >
-              <template v-else>{{
-                r.values[j] === '' ? '' : amt(r.values[j])
-              }}</template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </Card>
+                {{
+                  t('pl.compareGroup', {
+                    from: periodic.comparative.fromDate,
+                    to: periodic.comparative.toDate,
+                  })
+                }}
+              </th>
+            </tr>
+            <tr role="row">
+              <th v-if="!sideRow" role="columnheader" class="cell-account">
+                {{ t('pl.account') }}
+              </th>
+              <th
+                v-for="c in columns"
+                :key="c.key"
+                class="num"
+                :class="c.comparative ? 'text-text-muted' : ''"
+                role="columnheader"
+              >
+                <span v-if="c.labelKey" class="th-wrap">{{ t(c.label) }}</span>
+                <span
+                  v-else-if="c.plain"
+                  class="th-wrap"
+                  data-test="pl-dim-column"
+                  >{{ c.label }}</span
+                >
+                <!-- A range wraps at its dash, never inside a date. -->
+                <span v-else class="th-wrap"
+                  ><template v-for="(d, k) in c.label.split('..')" :key="k"
+                    ><template v-if="k">{{ ' – ' }}</template
+                    ><span class="whitespace-nowrap">{{
+                      day(d)
+                    }}</span></template
+                  ></span
+                >
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="(r, i) in rows"
+              :key="i"
+              role="row"
+              :class="{
+                'font-semibold': r.isGroup,
+                'bg-surface-subtle': r.kind !== 'account',
+                'font-bold': r.kind === 'net',
+              }"
+              :data-kind="r.kind"
+              data-test="pl-row"
+            >
+              <td role="cell" class="cell-account">
+                <span
+                  class="inline-block"
+                  :class="INDENT[Math.min(r.level, INDENT.length - 1)]"
+                  >{{ r.labelKey ? t(r.label) : r.label }}</span
+                >
+              </td>
+              <td
+                v-for="(c, j) in columns"
+                :key="c.key"
+                class="num"
+                :class="{ 'cell-none': r.values[j] === '' }"
+                role="cell"
+                :data-label="columnLabel(c)"
+              >
+                <router-link
+                  v-if="r.values[j] !== '' && link(r.account, j)"
+                  :to="link(r.account, j)!"
+                  class="fig-link"
+                  :aria-label="
+                    t('statement.openLedger', {
+                      amount: amt(r.values[j]),
+                      account: r.account ?? '',
+                      column: columnLabel(c),
+                    })
+                  "
+                  data-test="pl-figure-link"
+                  >{{ amt(r.values[j]) }}</router-link
+                >
+                <template v-else>{{
+                  r.values[j] === '' ? '' : amt(r.values[j])
+                }}</template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+    </StateBlock>
   </main>
 </template>
+
+<style>
+/* Task ga3 (G3 area 3): with a comparison the header has two rows, the
+   account's cell spanning both, so the second row's first cell is a
+   period's and stays where it is. The shared rule (styles.css,
+   tbl-sticky) sticks every row's first cell. */
+[data-test='pl-table'] thead tr + tr > th:first-child {
+  position: static !important;
+}
+</style>

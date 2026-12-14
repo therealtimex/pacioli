@@ -21,12 +21,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
-import {
-  fillRowReason,
-  openRow,
-  rowOpen,
-  saveRow,
-} from './settingsRowDriver';
+import { fillRowReason, openRow, rowOpen, saveRow } from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -1410,6 +1405,150 @@ for (const lang of LANGS) {
       );
     } finally {
       page.unmount();
+    }
+    t.end();
+  });
+}
+
+for (const lang of LANGS) {
+  test(`v128: USD CIT fields describe VND and both sheets show separate USD ledger in ${lang}`, async (t) => {
+    const state = asOwner(lang);
+    state.company = { ...COMPANY('Vietnam'), currency: 'USD' } as Any;
+    const sample = await import('../gallery/sample/citVnd');
+    const page = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+      route: '/cit-quarters?year=2026',
+      mocks: apiMocks({
+        view: async () => ({ citQuarters: sample.CIT_USD_QUARTERS }),
+      }),
+    });
+    try {
+      await settle(8);
+      for (const key of ['priorYearInQ1', 'annualEstimate']) {
+        const input = page.one(`cit-quarters-${key}`);
+        t.ok(
+          String(input?.props['aria-describedby']).includes(
+            `cit-quarters-${key}-help`
+          )
+        );
+        const help = allNodes(page.root).find(
+          (n) => n.props.id === `cit-quarters-${key}-help`
+        );
+        t.ok(flat(help).includes('VND'), `${key} description names VND`);
+      }
+      const check = flat(page.one('cit-ledger-check'));
+      t.ok(check.includes('USD'));
+      t.notOk(check.includes('VND'), 'USD ledger section contains no VND');
+      t.ok(check.includes(words(lang)['citVnd.ledger.fctWithheld']));
+      t.ok(check.includes(words(lang)['citVnd.ledger.fctPaidInYear']));
+      t.ok(page.one('cit-rate-sources'));
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('v128 annual CIT: VND field description, USD-only check, and complete missing-rate refusal for owner and viewer', async (t) => {
+  const sample = await import('../gallery/sample/citVnd');
+  for (const role of ['owner', 'viewer']) {
+    const state = asOwner('en');
+    state.company = { ...COMPANY('Vietnam'), currency: 'USD' } as Any;
+    if (role === 'viewer') ses().signIn(TOKEN, 'Sample Viewer', 'viewer');
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2026',
+      mocks: returnMocks([], () => sample.CIT_USD_RETURN),
+    });
+    try {
+      await settle(8);
+      const help = allNodes(page.root).find(
+        (n) => n.props.id === 'cit-return-priorYearInQ1-help'
+      );
+      t.ok(flat(help).includes('VND'));
+      const check = flat(page.one('cit-ledger-check'));
+      t.ok(check.includes('USD'));
+      t.notOk(check.includes('VND'));
+      t.ok(page.one('cit-exchange-omission'));
+    } finally {
+      page.unmount();
+    }
+    const missing = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2026',
+      mocks: returnMocks(
+        [],
+        () =>
+          new ApiError(422, 'VALIDATION_ERROR', 'Sample missing rates', {
+            reason: 'VND_RATE_MISSING',
+            documents: [
+              {
+                referenceType: 'JournalEntry',
+                referenceName: 'JV-SAMPLE-MISSING',
+              },
+            ],
+          })
+      ),
+    });
+    try {
+      await settle(8);
+      t.ok(missing.one('cit-missing-rates'));
+      t.notOk(missing.one('cit-return-sheet'));
+      t.equal(!!missing.one('vat-return-rate-action'), role === 'owner');
+    } finally {
+      missing.unmount();
+    }
+  }
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`v128: Q1 field help names the actual EUR books currency in ${lang}`, async (t) => {
+    const sample = await import('../gallery/sample/citVnd');
+    for (const pageName of ['CitReturn', 'CitQuarters']) {
+      const state = asOwner(lang);
+      state.company = { ...COMPANY('Vietnam'), currency: 'EUR' } as Any;
+      const annual = pageName === 'CitReturn';
+      const page = await mountPage(path.join(pages, `${pageName}.vue`), {
+        route: annual ? '/cit-return?year=2026' : '/cit-quarters?year=2026',
+        mocks: annual
+          ? returnMocks([], () => sample.CIT_USD_RETURN)
+          : apiMocks({
+              view: async () => ({ citQuarters: sample.CIT_USD_QUARTERS }),
+            }),
+      });
+      try {
+        await settle(8);
+        const id = `${
+          annual ? 'cit-return' : 'cit-quarters'
+        }-priorYearInQ1-help`;
+        const help = flat(allNodes(page.root).find((n) => n.props.id === id));
+        t.ok(help.includes('EUR'), `${pageName}: actual books currency`);
+        t.notOk(help.includes('USD'), `${pageName}: no fixed USD`);
+        if (annual) {
+          const warning = page.one('cit-exchange-omission');
+          const item = allNodes(warning!).find(
+            (n) => n.props.id === 'cit-exchange-item-0'
+          );
+          t.ok(
+            flat(item).includes(words(lang)['citVnd.exchange.gain']),
+            'gain side is named'
+          );
+          t.notOk(
+            /[-−]50/.test(flat(item)),
+            'gain amount has no loss-like minus'
+          );
+          t.ok(
+            flat(warning).includes(
+              lang === 'en'
+                ? '1 line:'
+                : lang === 'pl'
+                ? '1 wiersz:'
+                : '1 dòng:'
+            ),
+            'singular omission count'
+          );
+        }
+      } finally {
+        page.unmount();
+      }
     }
     t.end();
   });

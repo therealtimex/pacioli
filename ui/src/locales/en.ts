@@ -1004,6 +1004,13 @@ export default language({
     'pager.shown': 'Showing {first}–{last}',
     'state.loaded': 'Loaded',
     'state.failed': 'This didn’t load. Nothing was changed.',
+    'report.emptyPeriod': 'Nothing posted from {from} to {to}',
+    'report.emptyPeriodHelp': 'Pick another period.',
+    'pl.emptyPeriod': 'No income or expenses from {from} to {to}',
+    'gl.count.one': '{count} line',
+    'gl.count.other': '{count} lines',
+    'gl.balanceHint': 'Choose an account or a group to see its running balance.',
+    'ledger.toTrialBalance': 'Open the trial balance',
     'settingsRow.change': 'Change',
     'settingsRow.changeLabel': 'Change {label}',
     'settingsRow.save': 'Save',
@@ -2627,6 +2634,8 @@ export default language({
     'gstF5.invoiceNow.status.seeMissing': 'See what’s missing',
     'gstF5.invoiceNow.status.seeDocuments.one': 'See it',
     'gstF5.invoiceNow.status.seeDocuments.other': 'See them',
+    'gstF5.invoiceNow.status.readFrom':
+      'Read from {date}: documents dated before it are outside InvoiceNow.',
     'gstF5.invoiceNowData.title': 'InvoiceNow data',
     'gstF5.invoiceNowData.lead':
       'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
@@ -4432,6 +4441,11 @@ export default language({
     // Issue 120 SG9a part 2: an SRCA-S invoice's customer has no GST number.
     'print.sgLacks.partyGstNumber':
       'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.',
+    // Issue 120 L26: a posted document the owner's confirm page lists.
+    'print.sgLacks.partyGstNumberConfirm':
+      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again. Or the owner confirms the number from the original document on Confirm older invoices’ UEN.',
+    'print.sgLacks.partyGstNumberConfirmOwner':
+      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again. Or confirm the number from the original document yourself.',
     'print.sgLacks.uncodedPosted.one':
       'A GST code on line {lines}, so its GST shows “—”. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve.',
     'print.sgLacks.uncodedPosted.other':
@@ -8080,5 +8094,33 @@ export default language({
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
     "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
     "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until your agent or accountant completes them.",
+    "citVnd.units": "Form and choices: VND. Ledger check: {currency}.",
+    "citVnd.counts": "{entered} documents as entered in VND; {converted} converted at each document’s rate.",
+    "citVnd.sources": "VND rate sources",
+    "citVnd.now": "Current rate",
+    "citVnd.before": "First recorded rate",
+    "citVnd.rateDetails": "Show or hide rate details",
+    "citVnd.lineRate": "The VND journal line’s own rate",
+    "citVnd.showAll": "Show all {count}",
+    "citVnd.exchangeTitle": "Exchange differences left out",
+    "citVnd.exchangeHelp": "Generated exchange differences are left out of the VND result and tax until an accountant confirms their treatment.",
+    "citVnd.exchangeTotals.one": "{count} line: gains {gains} {currency}; losses {losses} {currency}.",
+    "citVnd.exchangeTotals.other": "{count} lines: gains {gains} {currency}; losses {losses} {currency}.",
+    "citVnd.exchange.gain": "gain",
+    "citVnd.exchange.loss": "loss",
+    "citVnd.capOmission": "The cap also leaves out these exchange differences.",
+    "citVnd.ledgerTitle": "Ledger check · {account} · {currency}",
+    "citVnd.ledger.opening": "Opening balance",
+    "citVnd.ledger.setAside": "CIT set aside",
+    "citVnd.ledger.fctWithheld": "Contractor CIT withheld",
+    "citVnd.ledger.paidInYear": "Own CIT paid in the year",
+    "citVnd.ledger.fctPaidInYear": "Contractor CIT paid in the year",
+    "citVnd.ledger.closing": "Closing balance",
+    "citVnd.ledger.entries": "CIT entries",
+    "citVnd.ledger.payments": "Payments",
+    "citVnd.ledger.differences": "Other movements to check",
+    "citVnd.q1Help": "Enter VND, not the {currency} ledger amount. Q1 set aside: {amount} VND.",
+    "citVnd.amountHelp": "Enter whole VND. The estimate and finalised tax stay in VND.",
+    "citVnd.priorIncomplete": "The prior-year revenue leaves out generated exchange differences. Ask an accountant to confirm the exemption; no exemption is applied here.",
   },
 });

@@ -1,3 +1,4 @@
+import { CIT_USD_RETURN } from '../sample/citVnd';
 import { h } from 'vue';
 import CitReturnSheet from '../../src/components/CitReturnSheet.vue';
 import type { CitReturn } from '../../src/lib/citReturn';
@@ -36,6 +37,12 @@ export default defineEntry({
   about:
     'Vietnam’s annual corporate income tax return 03/TNDN, a preview (issue 109): what is left to pay, the indicators the books fill with their Vietnamese labels, the non-deductible accounts in [B4] and the payments in [G2], the interest cap for a company with related parties (issue 111), the 80% paid during the year, the lines and appendices the books don’t fill, and what to look at.',
   states: [
+    {
+      id: 'usd',
+      kind: 'other',
+      label: 'USD ledger, VND form and document rates',
+      render: () => sheet(CIT_USD_RETURN),
+    },
     {
       id: 'default',
       kind: 'default',

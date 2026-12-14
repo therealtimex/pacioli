@@ -1,0 +1,133 @@
+{
+ "success": true,
+ "format": "plain",
+ "trialBalance": {
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "currency": "VND",
+  "source": "reports/TrialBalance (entry selection, date buckets, account map); exact pesa sums",
+  "accounts": [
+   {
+    "account": "1111 - Tiền Việt Nam",
+    "label": "1111 - Tiền Việt Nam",
+    "accountNumber": "1111",
+    "rootType": "Asset",
+    "parentAccount": "111 - Tiền mặt",
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "600.00",
+    "credit": "0.00",
+    "closingDebit": "600.00",
+    "closingCredit": "0.00"
+   },
+   {
+    "account": "1121 - Tiền Việt Nam",
+    "label": "1121 - Tiền Việt Nam",
+    "accountNumber": "1121",
+    "rootType": "Asset",
+    "parentAccount": "112 - Tiền gửi Ngân hàng",
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "582018.00",
+    "credit": "784868.00",
+    "closingDebit": "0.00",
+    "closingCredit": "202850.00"
+   },
+   {
+    "account": "131 - Phải thu của khách hàng",
+    "label": "131 - Phải thu của khách hàng",
+    "accountNumber": "131",
+    "rootType": "Asset",
+    "parentAccount": "Tài sản",
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "1008972.00",
+    "credit": "628924.00",
+    "closingDebit": "380048.00",
+    "closingCredit": "0.00"
+   },
+   {
+    "account": "331 - Phải trả cho người bán",
+    "label": "331 - Phải trả cho người bán",
+    "accountNumber": "331",
+    "rootType": "Liability",
+    "parentAccount": "Nợ phải trả",
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "784796.00",
+    "credit": "1121578.00",
+    "closingDebit": "0.00",
+    "closingCredit": "336782.00"
+   },
+   {
+    "account": "5111 - Doanh thu bán hàng hóa",
+    "label": "5111 - Doanh thu bán hàng hóa",
+    "accountNumber": "5111",
+    "rootType": "Income",
+    "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "46930.00",
+    "credit": "1008996.00",
+    "closingDebit": "0.00",
+    "closingCredit": "962066.00"
+   },
+   {
+    "account": "611 - Mua hàng",
+    "label": "611 - Mua hàng",
+    "accountNumber": "611",
+    "rootType": "Expense",
+    "parentAccount": "Chi phí",
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "1121708.00",
+    "credit": "658.00",
+    "closingDebit": "1121050.00",
+    "closingCredit": "0.00"
+   }
+  ],
+  "rootTypeTotals": {
+   "Asset": {
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "1591590.00",
+    "credit": "1413792.00",
+    "closingDebit": "380648.00",
+    "closingCredit": "202850.00"
+   },
+   "Liability": {
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "784796.00",
+    "credit": "1121578.00",
+    "closingDebit": "0.00",
+    "closingCredit": "336782.00"
+   },
+   "Income": {
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "46930.00",
+    "credit": "1008996.00",
+    "closingDebit": "0.00",
+    "closingCredit": "962066.00"
+   },
+   "Expense": {
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "1121708.00",
+    "credit": "658.00",
+    "closingDebit": "1121050.00",
+    "closingCredit": "0.00"
+   }
+  },
+  "totals": {
+   "openingDebit": "0.00",
+   "openingCredit": "0.00",
+   "debit": "3545024.00",
+   "credit": "3545024.00",
+   "closingDebit": "1501698.00",
+   "closingCredit": "1501698.00"
+  },
+  "balanced": true
+ }
+}

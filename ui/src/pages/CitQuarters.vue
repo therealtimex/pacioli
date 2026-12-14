@@ -38,6 +38,8 @@ import {
   type CitQuarters,
 } from '../lib/citQuarters';
 import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
+import MissingVndRates from '../components/MissingVndRates.vue';
+import { amt } from '../lib/format';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -48,6 +50,17 @@ import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
 import CitQuartersSheet from '../components/CitQuartersSheet.vue';
 
+const foreignBooks = computed(() => !!session.company?.currency && session.company.currency !== 'VND');
+const q1Limit = ref<string | null>(null);
+const missingRates = ref<{ referenceType?: string; referenceName: string }[]>([]);
+async function showMissing(err: unknown) {
+  const details = (err as { details?: { reason?: string; documents?: typeof missingRates.value } }).details;
+  if (details?.reason !== 'VND_RATE_MISSING') return false;
+  missingRates.value = details.documents ?? [];
+  await nextTick();
+  setTimeout(() => document.getElementById('cit-missing-rates')?.focus(), 0);
+  return true;
+}
 const route = useRoute();
 const router = useRouter();
 
@@ -125,6 +138,7 @@ const q1Tag = computed(() => {
 
 const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
   if (!asked.value) return { refused: '' };
+  missingRates.value = [];
   try {
     const out = await api.view<{ citQuarters: CitQuarters }>(
       token(),
@@ -134,6 +148,8 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
     sawQ1(String(out.citQuarters.year), out.citQuarters.choices?.priorYearInQ1);
     return { cit: out.citQuarters };
   } catch (err) {
+    if (await showMissing(err)) return { refused: '' };
+    q1Limit.value = (err as { details?: { q1SetAsideVnd?: string } }).details?.q1SetAsideVnd ?? null;
     const type = formTypeRefusal(err);
     if (type) {
       typeRefused.value = type;
@@ -282,7 +298,9 @@ const fields = [
         class="space-y-1"
         :data-field="k"
       >
-        <Label :for="`cit-quarters-${k}`">{{ t(label) }}</Label>
+        <Label :for="`cit-quarters-${k}`"
+          >{{ t(label) }}{{ foreignBooks ? ' (VND)' : '' }}</Label
+        >
         <p
           v-if="k === 'priorYearInQ1' && (q1Tag || q1TagLine)"
           id="cit-quarters-tag-priorYearInQ1"
@@ -290,7 +308,7 @@ const fields = [
           :aria-hidden="q1Tag ? undefined : 'true'"
           data-test="cit-quarters-tag-priorYearInQ1"
         >
-          {{ q1Tag || '\u00a0' }}
+          {{ q1Tag || '\u00a0' }}{{ foreignBooks && q1Tag ? ' · VND' : '' }}
         </p>
         <Input
           :id="`cit-quarters-${k}`"
@@ -306,9 +324,21 @@ const fields = [
           :data-test="`cit-quarters-${k}`"
           @input="problems = { ...problems, [k]: undefined }"
         />
-        <HelpText :id="`cit-quarters-${k}-help`">{{ t(help) }}</HelpText>
+        <HelpText :id="`cit-quarters-${k}-help`">{{
+          foreignBooks
+            ? k === 'priorYearInQ1'
+              ? t('citVnd.q1Help', {
+                  currency: session.company?.currency ?? '',
+                  amount:
+                    q1Limit ?? cit?.quarters[0]?.setAside
+                      ? amt(q1Limit ?? cit?.quarters[0]?.setAside ?? '0', 'VND')
+                      : '—',
+                })
+              : t('citVnd.amountHelp')
+            : t(help)
+        }}</HelpText>
         <FieldError v-if="problems[k]" :field="k">{{
-          t(problems[k]!)
+          t(problems[k]!) + (foreignBooks ? ' (VND)' : '')
         }}</FieldError>
       </div>
       <div class="flex flex-wrap items-center gap-2 sm:col-span-2">
@@ -328,6 +358,18 @@ const fields = [
       </div>
     </form>
 
+    <div
+      v-if="missingRates.length"
+      id="cit-missing-rates"
+      tabindex="-1"
+      data-test="cit-missing-rates"
+    >
+      <MissingVndRates
+        :documents="missingRates"
+        :count="missingRates.length"
+        :owner="isOwnerSignIn()"
+      />
+    </div>
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
     <Alert
       v-if="refused && !hidden"
