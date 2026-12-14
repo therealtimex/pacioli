@@ -50,9 +50,15 @@ import {
   FieldIssue,
   validationError,
 } from '../errors';
-import { calculateVnPayroll, PayrollRun } from '../payroll/vnPayroll';
+import { calculateVnPayroll } from '../payroll/vnPayroll';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
+import {
+  pitRunsInBooks,
+  PitSourceRun,
+  changedPitRateMessage,
+} from '../payroll/vndPosting';
 import { employeeSpec, requireVietnam, runFields } from './payroll';
 import {
   accountKinds,
@@ -119,7 +125,14 @@ export const PIT_RETURN_SOURCE = {
 
 const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 
-const runSpec = s.object({
+export const pitRunSpec = s.object({
+  journalEntry: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'The payroll journal entry supplying this run’s VND rate; required for nonzero PIT on books kept outside VND. Give each entry once.',
+    })
+  ),
   ...runFields,
   employees: s.array(employeeSpec, { min: 1, max: 1000 }),
 });
@@ -130,7 +143,7 @@ const pitReturnInput = s.object({
     description:
       'The quarter declared, "YYYY-Qn" (the form’s [01] is a quarter only: Circular 89/2026 Art. 22.1(a)). From 2026-Q3.',
   }),
-  runs: s.array(runSpec, {
+  runs: s.array(pitRunSpec, {
     min: 1,
     max: 36,
     description:
@@ -176,9 +189,10 @@ export function collectRuns(
   people: Map<string, Person>;
   byMonth: Map<string, Units>;
   issues: FieldIssue[];
+  runs: PitSourceRun[];
 } {
   const issues: FieldIssue[] = [];
-  const runs: { index: number; run: PayrollRun }[] = [];
+  const runs: PitSourceRun[] = [];
   for (const [i, input] of inputs.entries()) {
     const month = `${input.period}-01`;
     if (
@@ -196,7 +210,8 @@ export function collectRuns(
     if (!out.ok)
       for (const x of out.issues)
         issues.push({ field: `runs[${i}].${x.field}`, message: x.message });
-    else runs.push({ index: i, run: out.run });
+    else
+      runs.push({ index: i, run: out.run, journalEntry: input.journalEntry });
   }
   const people = new Map<string, Person>();
   const byMonth = new Map<string, Units>();
@@ -239,7 +254,7 @@ export function collectRuns(
       people.set(row.code, person);
     }
   }
-  return { people, byMonth, issues };
+  return { people, byMonth, issues, runs };
 }
 
 /**
@@ -254,6 +269,7 @@ export async function pitLedgerTie(
     toDate: string;
     months: Set<string>;
     byMonth: Map<string, Units>;
+    runs?: PitSourceRun[];
     periodLabel: string;
     otherCode: string;
     otherWord: string;
@@ -267,6 +283,16 @@ export async function pitLedgerTie(
       `no account ${code} in this company's chart`,
       'NOT_FOUND'
     );
+  const fx =
+    booksCurrency(fyo) !== 'VND'
+      ? await pitRunsInBooks(
+          fyo,
+          opts.runs ?? [],
+          payrollPeriodOf,
+          account.name
+        )
+      : null;
+  const comparedRuns = fx?.byMonth ?? opts.byMonth;
   const payable = await getAccountByCode(fyo, VN_PAYROLL_ACCOUNTS.payable);
   const kinds = await accountKinds(fyo);
   // r183 (S3-1): a quarter's withholdings may be posted after it (a
@@ -319,10 +345,10 @@ export async function pitLedgerTie(
         })
       );
   }
-  const months = [...new Set([...opts.byMonth.keys(), ...ledgerByMonth.keys()])]
+  const months = [...new Set([...comparedRuns.keys(), ...ledgerByMonth.keys()])]
     .sort()
     .map((m) => {
-      const runsTax = opts.byMonth.get(m) ?? ZERO;
+      const runsTax = comparedRuns.get(m) ?? ZERO;
       const ledger = ledgerByMonth.get(m) ?? ZERO;
       return {
         month: m,
@@ -335,6 +361,25 @@ export async function pitLedgerTie(
   const ledgerTotal = [...ledgerByMonth.values()].reduce((a, b) => a + b, ZERO);
   const ties = differences.length === 0 && months.every((m) => m.ties);
   const out: Record<string, unknown>[] = [];
+  const drafts =
+    fx?.rateSources.filter((d) => d.draft).map((d) => d.referenceName) ?? [];
+  if (drafts.length)
+    out.push({
+      code: 'PIT_PAYROLL_DRAFT',
+      entries: drafts,
+      message: `${drafts.join(
+        ', '
+      )} are drafts: the ledger counts them once they are approved and posted.`,
+    });
+  const changedRates = fx && changedPitRateMessage(fx.rateSources);
+  if (changedRates)
+    out.push({
+      code: 'PIT_RATE_CHANGED',
+      entries: fx.rateSources
+        .filter((d) => d.history.length > 1)
+        .map((d) => d.referenceName),
+      message: changedRates,
+    });
   const named = (rows: Record<string, unknown>[]) =>
     rows
       .map(
@@ -385,6 +430,13 @@ export async function pitLedgerTie(
     code,
     ties,
     ledgerTotal,
+    ...(fx
+      ? {
+          currency: booksCurrency(fyo),
+          declaredTotal: fx.declaredTotal,
+          rateSources: fx.rateSources,
+        }
+      : {}),
     months,
     withholdings,
     latePostings,
@@ -399,11 +451,11 @@ export const getPitReturnTool: ReadTool = {
   name: 'get_pit_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the return of personal income tax withheld from wages, 05/KK-TNCN (Circular 89/2026/TT-BTC form), for a quarter "YYYY-Qn" from 2026-Q3 (the form and Art. 22.1(a) allow a quarter only; a month is refused with details.reason PIT_RETURN_QUARTERLY_ONLY). Read-only, from the quarter’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from, resident and not; [20]=[21]+[22] taxable income; [29]=[30]+[31] taxable income of those withheld from (basis "secondary"); [32]=[33]+[34] assessable income; [35] tax to withhold; [42]=[43]+[44] tax withheld. `notFilled` names what the books don’t tell ([23], [24]–[28], [36]–[41], [45]). `people`: per anonymous code, resident or not, the months, taxable and assessable income and tax. `ledger` ties each month’s tax to the credits on 3335 from that payroll period’s withholding entries (the period from the payroll call that drafted each entry, else its posting month; one posted late is named in `latePostings`, issue PIT_POSTED_LATE, up to 183 days after the quarter: one posted later than that isn’t read; one posted in the quarter for another quarter’s payroll in `otherQuarter`, left out) (3335 credited in an entry on 3341, as the payroll entry), leaving out payments (bank or cash; listed) and naming any other entry and any month that differs (`ties` false, issue LEDGER_DIFFERS). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter before 2026-Q3: BUSINESS_RULE_VIOLATION, details.reason PIT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the return of personal income tax withheld from wages, 05/KK-TNCN (Circular 89/2026/TT-BTC form), for a quarter "YYYY-Qn" from 2026-Q3 (the form and Art. 22.1(a) allow a quarter only; a month is refused with details.reason PIT_RETURN_QUARTERLY_ONLY). Read-only, from the quarter’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from, resident and not; [20]=[21]+[22] taxable income; [29]=[30]+[31] taxable income of those withheld from (basis "secondary"); [32]=[33]+[34] assessable income; [35] tax to withhold; [42]=[43]+[44] tax withheld. `notFilled` names what the books don’t tell ([23], [24]–[28], [36]–[41], [45]). `people`: per anonymous code, resident or not, the months, taxable and assessable income and tax. `ledger` ties each month’s tax to the credits on 3335 from that payroll period’s withholding entries (the period from the payroll call that drafted each entry, else its posting month; one posted late is named in `latePostings`, issue PIT_POSTED_LATE, up to 183 days after the quarter: one posted later than that isn’t read; one posted in the quarter for another quarter’s payroll in `otherQuarter`, left out) (3335 credited in an entry on 3341, as the payroll entry), leaving out payments (bank or cash; listed) and naming any other entry and any month that differs (`ties` false, issue LEDGER_DIFFERS). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: payroll runs and form figures are VND. On foreign-currency books, each nonzero-tax run needs journalEntry so the ledger check converts its PIT at that document’s recorded VND rate, in the books currency. Missing rates are refused together (VND_RATE_MISSING); changed rates and their histories are named in ledger.rateSources; a quarter before 2026-Q3: BUSINESS_RULE_VIOLATION, details.reason PIT_RETURN_FORM_NOT_VERIFIED.',
   input: pitReturnInput,
   async run(ctx, args: PitReturnArgs) {
     const { fyo } = ctx;
-    await requireVietnam(fyo, 'The PIT return 05/KK-TNCN');
+    await requireVietnam(fyo, 'The PIT return 05/KK-TNCN', true);
     const p = vatPeriod(args.period);
     if (p.kind === 'month')
       throw new AgentToolError(
@@ -432,12 +484,12 @@ export const getPitReturnTool: ReadTool = {
       );
 
     // The runs, recalculated.
-    const { people, byMonth, issues } = collectRuns(
-      args.runs,
-      p.fromDate,
-      p.toDate,
-      args.period
-    );
+    const {
+      people,
+      byMonth,
+      issues,
+      runs: calculatedRuns,
+    } = collectRuns(args.runs, p.fromDate, p.toDate, args.period);
     if (issues.length) throw validationError(issues);
 
     // The indicators.
@@ -537,6 +589,7 @@ export const getPitReturnTool: ReadTool = {
       toDate: p.toDate,
       months: quarterMonths,
       byMonth,
+      runs: calculatedRuns,
       periodLabel: args.period,
       otherCode: 'PIT_OTHER_QUARTER',
       otherWord: 'quarter',
@@ -578,7 +631,10 @@ export const getPitReturnTool: ReadTool = {
         account: code,
         ties,
         withheld: money(ledgerTotal),
-        declared42: money(v35),
+        declared42: money(tie.declaredTotal ?? v35),
+        ...(tie.currency
+          ? { currency: tie.currency, rateSources: tie.rateSources }
+          : {}),
         months,
         withholdings,
         latePostings,

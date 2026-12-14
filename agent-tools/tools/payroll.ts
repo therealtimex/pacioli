@@ -10,6 +10,13 @@
  * PREVIEW until a Vietnamese accountant has reviewed the rules.
  */
 import { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  VND_RATE,
+  VND_RATE_PATTERN,
+} from 'models/regionalModels/vn/vndFigures';
+import { formatUnits } from '../decimal';
+import { unitDecimals, vndToBooks } from '../payroll/vndPosting';
 import { storedOrganizationType } from 'models/organizationType';
 import {
   VN_PAYROLL_ACCOUNTS,
@@ -106,12 +113,16 @@ type CalcArgs = InferShape<typeof calcInput.shape>;
  * words-core2-r175 Q2): a return names itself (`subject`, as its page
  * does); payroll keeps its own sentence.
  */
-export async function requireVietnam(fyo: Fyo, subject?: string) {
+export async function requireVietnam(
+  fyo: Fyo,
+  subject?: string,
+  allowForeign = false
+) {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;
   const currency = companyCurrency(fyo);
-  if (country !== 'Vietnam' || currency !== 'VND') {
+  if (country !== 'Vietnam' || (!allowForeign && currency !== 'VND')) {
     throw fieldError(
       'region',
       !subject
@@ -141,7 +152,7 @@ export const calculateVnPayrollTool: ReadTool = {
     "PREVIEW (rules not yet reviewed by a Vietnamese accountant; every result says so). A Vietnamese payroll run from each employee's gross pay, insurance salary and dependants, by the rules in force on the payroll date: BHXH 8% / BHYT 1.5% / BHTN 1% from the employee and 17.5% / 3% / 1% from the employer (KPCĐ 2% when tradeUnionFee), BHXH and BHYT capped at 20 × the base salary, BHTN at 20 × the region's minimum wage; personal income tax on gross − exempt pay − employee insurance − family deductions (personal + per dependant), through the progressive brackets; net pay. Every amount is whole đồng, rounded half away from zero per amount. Returns per employee code the bases, the amounts and warnings (below the regional minimum, capped, negative net), the totals by column, and each rule applied with its legal source. Reads nothing from the books and posts nothing; create_draft_vn_payroll_entry drafts the entry. Employees are anonymous codes: never send a name, personal ID or bank detail.",
   input: calcInput,
   async run(ctx, args: CalcArgs) {
-    await requireVietnam(ctx.fyo);
+    await requireVietnam(ctx.fyo, undefined, true);
     return calculate(args);
   },
 };
@@ -163,6 +174,21 @@ const accountOverrides = s.object({
 const draftInput = s.object({
   ...writeFields,
   ...runFields,
+  vndRate: s.optional(
+    s.string({
+      max: 19,
+      pattern: VND_RATE_PATTERN,
+      description:
+        'For books kept in another currency: VND for one unit of that currency on the payroll date. Required with vndRateSource.',
+    })
+  ),
+  vndRateSource: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Where that payroll entry’s VND rate comes from, as the owner or accountant chooses.',
+    })
+  ),
   expenseAccount: s.string({
     max: 200,
     description:
@@ -251,10 +277,57 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
   name: 'create_draft_vn_payroll_entry',
   kind: 'write',
   description:
-    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves (on a Circular 99 company, tt99, unemployment insurance is 3386 instead of 3385); `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. Employees are anonymous codes.',
+    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves (on a Circular 99 company, tt99, unemployment insurance is 3386 instead of 3385); `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. On foreign-currency books give vndRate and vndRateSource; calculated payroll remains VND, the draft is converted by account to the books currency, and any minor-unit residual is disclosed on the existing rounding account. The draft and immutable rate are saved together. Employees are anonymous codes.',
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
+    await requireVietnam(fyo, undefined, true);
+    const foreign = companyCurrency(fyo) !== 'VND';
+    const rate = args.vndRate?.trim();
+    const source = args.vndRateSource?.trim();
+    if (
+      foreign &&
+      (!rate || !VND_RATE_PATTERN.test(rate) || !(Number(rate) > 0))
+    )
+      throw fieldError(
+        'vndRate',
+        `The payroll entry is in ${companyCurrency(
+          fyo
+        )}: give vndRate, the VND for one ${companyCurrency(
+          fyo
+        )} on the pay date.`
+      );
+    if (foreign && !source)
+      throw fieldError(
+        'vndRateSource',
+        'Say where the payroll entry’s VND rate comes from.'
+      );
+    if (!foreign && (rate || source))
+      throw fieldError(
+        'vndRate',
+        'These books are in VND; the payroll entry needs no VND rate.'
+      );
+    const saveRate = async (name: string) => {
+      if (!foreign) return;
+      const existing = (await fyo.db.getAllRaw(VND_RATE, {
+        fields: ['name'],
+        filters: { callKey: call.key },
+        limit: 1,
+      })) as unknown[];
+      if (!existing.length)
+        await fyo.doc
+          .getNewDoc(VND_RATE, {
+            referenceType: JOURNAL_ENTRY,
+            referenceName: name,
+            rate: rate!,
+            source: source!,
+            recordedBy: args.agentId || 'agent',
+            recordedAt: new Date(),
+            reason: args.reason || null,
+            callKey: call.key,
+          })
+          .sync();
+    };
     if (
       call.reference?.schemaName === JOURNAL_ENTRY &&
       (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
@@ -265,10 +338,18 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
         call.reference.name,
         'idempotencyKey'
       );
+      await saveRate(call.reference.name);
       return {
         result: {
           run: calculate(args),
           journalEntry: await serializeJournalEntry(fyo, doc),
+          ...(foreign
+            ? {
+                vndRate: { rate, source },
+                resumed: true,
+                statusNote: VN_PAYROLL_STATUS_NOTE,
+              }
+            : {}),
           drafts: doc.submitted
             ? []
             : [{ schemaName: JOURNAL_ENTRY, name: doc.name as string }],
@@ -277,7 +358,7 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
       };
     }
 
-    await requireVietnam(fyo);
+    await requireVietnam(fyo, undefined, true);
     const run = calculate(args);
 
     const index = await loadAccountIndex(fyo);
@@ -315,30 +396,70 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
     }
     if (issues.length) throw validationError(issues);
 
-    const lines = payrollLines(
+    let lines = payrollLines(
       run,
       (row) => expenseOf.get(row.code) as string,
       acc
     );
-    const name = await createDraftJournalEntry(fyo, {
-      date: run.payrollDate,
-      referenceNumber: args.referenceNumber ?? null,
-      referenceDate: null,
-      userRemark:
-        args.userRemark ??
-        `Lương tháng ${periodLabel(run.period)} (bảng tính bản xem trước)`,
-      lines,
+    let roundingAdjustment: {
+      amount: string;
+      currency: string;
+      account: string;
+    } | null = null;
+    if (foreign) {
+      const grouped = new Map<string, Units>();
+      for (const line of lines)
+        grouped.set(
+          line.account,
+          (grouped.get(line.account) ?? ZERO) + line.amount
+        );
+      lines = [...grouped]
+        .map(([account, amount]) => ({
+          account,
+          amount: vndToBooks(amount, rate!, unitDecimals(fyo)),
+        }))
+        .filter((l) => l.amount !== ZERO);
+      const residual = lines.reduce((n, l) => n + l.amount, ZERO);
+      if (residual !== ZERO) {
+        const account = String(
+          fyo.singles.AccountingSettings?.roundOffAccount ?? ''
+        );
+        if (!account)
+          throw fieldError(
+            'vndRate',
+            'Set a rounding account before drafting this payroll: its converted accounts differ by a minor unit.'
+          );
+        lines.push({ account, amount: -residual });
+        roundingAdjustment = {
+          account,
+          amount: formatUnits(-residual),
+          currency: companyCurrency(fyo),
+        };
+      }
+    }
+    return withDbTransaction(fyo, async () => {
+      const name = await createDraftJournalEntry(fyo, {
+        date: run.payrollDate,
+        referenceNumber: args.referenceNumber ?? null,
+        referenceDate: null,
+        userRemark:
+          args.userRemark ??
+          `Lương tháng ${periodLabel(run.period)} (bảng tính bản xem trước)`,
+        lines,
+      });
+      await call.attach(JOURNAL_ENTRY, name);
+      await saveRate(name);
+      const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+      return {
+        result: {
+          run,
+          journalEntry: await serializeJournalEntry(fyo, doc),
+          drafts: [{ schemaName: JOURNAL_ENTRY, name }],
+          statusNote: VN_PAYROLL_STATUS_NOTE,
+          ...(foreign ? { vndRate: { rate, source }, roundingAdjustment } : {}),
+        },
+        reference: { schemaName: JOURNAL_ENTRY, name },
+      };
     });
-    await call.attach(JOURNAL_ENTRY, name);
-    const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
-    return {
-      result: {
-        run,
-        journalEntry: await serializeJournalEntry(fyo, doc),
-        drafts: [{ schemaName: JOURNAL_ENTRY, name }],
-        statusNote: VN_PAYROLL_STATUS_NOTE,
-      },
-      reference: { schemaName: JOURNAL_ENTRY, name },
-    };
   },
 };

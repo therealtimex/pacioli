@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Task set3 (issue 142; Product/UX's settings audit §2 group 2, sketch
- * answer Q2, S2-2): Settings' Tax group, Vietnam only.
+ * answer Q2, S2-2): Settings' Tax group: Vietnam's rows, and (task set4)
+ * a US C or S corporation's tax depreciation.
  *
  * - Tax group (a micro-enterprise; tools r144b): change. The four groups
  *   and the day it applies from in the open row, then the row's reason;
@@ -13,6 +14,9 @@
  * - CIT return choices (task set2): open, to the CIT return, only where the
  *   menu shows that page (Vietnam, not a household: a household files no
  *   CIT, S2-2).
+ * - Tax depreciation (task set4, issue 143; Product/UX PRODUCTUX-1 Q6): a
+ *   US C or S corporation's, open, to its own form's page at the latest
+ *   saved year (one editor, on the page).
  *
  * Anyone but the owner reads: no Change. The group isn't there when it has
  * no row.
@@ -35,6 +39,7 @@ import {
 import { typeWords } from '../lib/organizationType';
 import { householdFromAfter, typesFor } from '../lib/typeHistory';
 import { session, t, tn } from '../lib/session';
+import { amt } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import DateField from './ui/DateField.vue';
 import FieldError from './ui/FieldError.vue';
@@ -51,12 +56,18 @@ const props = defineProps<{
   household: { status: string | null; effectiveFrom: string | null } | null;
   /** The CIT return's saved choices; null: no row (not VN, or a household). */
   cit: ApprovalSettings['citReturnChoices'] | null;
+  /** issue 143: a US C or S corporation's saved tax depreciation; null: no row. */
+  taxDep?: ApprovalSettings['taxDepreciation'] | null;
+  /** issue 143: an S corporation's is Form 1120-S's (line 14). */
+  sCorp?: boolean;
   owner: boolean;
   /** After a save, the page reads the settings again. */
   reload: () => Promise<boolean>;
 }>();
 
-const any = computed(() => !!(props.microGroup || props.household || props.cit));
+const any = computed(
+  () => !!(props.microGroup || props.household || props.cit || props.taxDep)
+);
 
 /* ------------------------------------------------------------ tax group */
 const groupRow = ref<{ start(): void } | null>(null);
@@ -286,6 +297,29 @@ const citValue = computed(() => {
   return parts.join(' · ');
 });
 
+/* ------------------------------------------------- tax depreciation */
+/** issue 143: "2025: $7,000.00 (and 1 earlier year)", or "Nothing saved". */
+const taxDepForm = computed(() => (props.sCorp ? '1120-S' : '1120'));
+const taxDepValue = computed(() => {
+  const [latest, ...earlier] = props.taxDep?.years ?? [];
+  if (!latest) return t('settings.taxDep.unset');
+  const one = t('settings.taxDep.value', {
+    year: latest.taxYear,
+    amount: amt(latest.amount, session.company?.currency ?? 'USD'),
+  });
+  return earlier.length
+    ? `${one} ${tn('settings.taxDep.earlier', earlier.length)}`
+    : one;
+});
+/** Open: the latest saved year, or the form's own default year. */
+const taxDepTo = computed(() => {
+  const latest = props.taxDep?.years[0];
+  return {
+    name: props.sCorp ? 'form-1120-s' : 'form-1120',
+    ...(latest ? { query: { taxYear: latest.taxYear } } : {}),
+  };
+});
+
 defineExpose({
   openStatus: () => statusRow.value?.start(),
   openGroup: () => groupRow.value?.start(),
@@ -430,6 +464,23 @@ defineExpose({
       :to="{ name: 'cit-return' }"
       :link-label="t('settings.cit.open')"
       data-row="cit-choices"
+    />
+
+    <SettingsRow
+      v-if="taxDep"
+      kind="open"
+      id-base="tax-depreciation"
+      :label="t('settings.taxDep.title', { form: taxDepForm })"
+      :value="taxDepValue"
+      :help="
+        t('settings.taxDep.what', {
+          form: taxDepForm,
+          line: sCorp ? '14' : '20',
+        })
+      "
+      :to="taxDepTo"
+      :link-label="t('settings.taxDep.open', { form: taxDepForm })"
+      data-row="tax-depreciation"
     />
   </SettingsGroup>
 </template>

@@ -8,7 +8,12 @@
  * in words, the opening AAA and the checks.
  */
 import { isUs } from './donors';
-import type { Form1120, Form1120Account, ScheduleLLine } from './form1120';
+import type {
+  Form1120,
+  Form1120Account,
+  ScheduleLLine,
+  TaxDepreciationFrom,
+} from './form1120';
 import type { CompanyView } from './views';
 
 export const S_CORPORATION = 's-corp';
@@ -63,6 +68,8 @@ export interface Form1120S {
   months: number;
   currency: string;
   taxDepreciation: string | null;
+  /** issue 143 (task set4): where line 14's figure came from. */
+  taxDepreciationFrom: TaxDepreciationFrom;
   source: {
     form: string;
     instructions: string;

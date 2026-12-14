@@ -111,6 +111,7 @@ import InvestmentValuation from './app/InvestmentValuation.json';
 import Form1120HCount from './app/Form1120HCount.json';
 import Form990PFFigure from './app/Form990PFFigure.json';
 import SCorpStatedFigure from './app/SCorpStatedFigure.json';
+import TaxDepreciationFigure from './app/TaxDepreciationFigure.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
@@ -307,6 +308,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   // #101 part 2 (tools r153): the owner's stated opening AAA and
   // shareholder payroll codes.
   SCorpStatedFigure as Schema,
+  // #143 (task set4): a US corporation's tax depreciation per tax year,
+  // saved by the owner (agent-tools/taxDepreciationFigures.ts).
+  TaxDepreciationFigure as Schema,
   ApproverKey as Schema,
   ApproverCredential as Schema,
   CredentialRead as Schema,

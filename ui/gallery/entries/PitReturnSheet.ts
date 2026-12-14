@@ -3,7 +3,12 @@ import PitReturnSheet from '../../src/components/PitReturnSheet.vue';
 import type { PitReturn } from '../../src/lib/pitReturn';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
-import { PIT_RETURN_DIFFERS, PIT_RETURN_Q3 } from '../sample/pitReturn';
+import {
+  PIT_RETURN_DIFFERS,
+  PIT_RETURN_Q3,
+  PIT_RETURN_USD,
+  PIT_RETURN_USD_RATE_CHANGED,
+} from '../sample/pitReturn';
 
 const sheet = (ret: PitReturn) => h(PitReturnSheet, { ret });
 
@@ -30,6 +35,19 @@ export default defineEntry({
   about:
     'Vietnam’s return of personal income tax withheld from wages, 05/KK-TNCN, a preview (issue 109): the form’s indicators [15]–[44] with their printed labels, people as counts, [29]–[31] marked secondary, what the books don’t tell, the people by anonymous code, and the tie to 3335 month by month.',
   states: [
+    {
+      id: 'usd-books',
+      kind: 'other',
+      label: 'VND form and two payroll-entry rates, USD ledger tie',
+      render: () => sheet(PIT_RETURN_USD),
+    },
+    {
+      id: 'usd-rate-changed',
+      kind: 'other',
+      label:
+        'A changed rate with a long source, a USD difference, and the VND form unchanged',
+      render: () => sheet(PIT_RETURN_USD_RATE_CHANGED),
+    },
     {
       id: 'default',
       kind: 'default',

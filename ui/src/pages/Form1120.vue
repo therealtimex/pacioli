@@ -4,15 +4,18 @@
  * a US C corporation, a read-only preview from
  * `GET /api/view/form-1120-summary` (agent-tools get_form_1120_summary).
  * The tax year (?taxYear=, Schedule C's list: this year back to 2025, the
- * refusals in words) and the tax depreciation for line 20 (?taxDepreciation=,
- * optional, never stored: Apply only changes the address, so CSV and Print
- * carry it). The preview sentence is always on top: Pacioli never files.
+ * refusals in words) and the tax depreciation for line 20: issue 143 (task
+ * set4) the owner's saved figure for the year, set on the card above the
+ * sheet; ?taxDepreciation= still gives a one-off figure for this view (an
+ * agent's link), so CSV and Print carry it. The preview sentence is always
+ * on top: Pacioli never files.
  * Print is the browser's (a print sheet keeps only the summary); the CSV
  * is the server's.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { t } from '../lib/session';
+import type { LocationQueryRaw } from 'vue-router';
+import { isOwnerSignIn, t } from '../lib/session';
 import { day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -29,13 +32,11 @@ import {
 } from '../lib/form1120';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
-import FieldError from '../components/ui/FieldError.vue';
-import HelpText from '../components/ui/HelpText.vue';
-import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import CsvButton from '../components/CsvButton.vue';
 import Form1120Sheet from '../components/Form1120Sheet.vue';
+import TaxDepreciationCard from '../components/TaxDepreciationCard.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -45,23 +46,29 @@ const years = computed(() => form1120Years(today(), year.value));
 const dep = computed(() => taxDepreciationOf(route.query.taxDepreciation));
 const query = computed(() => form1120Query(year.value, dep.value));
 
-/** What is typed, until Apply puts it in the address. */
-const depText = ref(dep.value ?? '');
-watch(dep, (v) => (depText.value = v ?? ''));
-const badDep = computed(
-  () => depText.value.trim() !== '' && taxDepreciationOf(depText.value) === null
-);
+const owner = computed(() => isOwnerSignIn());
 
+/**
+ * issue 143 (PRODUCTUX-1 S3-1): a link's figure belongs to its year, so
+ * another year drops it (that year reads its own saved figure).
+ */
 function setYear(y: string) {
   if (y === year.value) return;
-  void router.replace({ query: { ...route.query, taxYear: y } });
-}
-function applyDep() {
-  if (badDep.value) return;
-  const next: Record<string, string> = { taxYear: year.value };
-  const d = taxDepreciationOf(depText.value);
-  if (d) next.taxDepreciation = d;
+  const next: LocationQueryRaw = { ...route.query, taxYear: y };
+  delete next.taxDepreciation;
   void router.replace({ query: next });
+}
+/** The card: a one-off figure for this view (null: none), in the address. */
+function showDep(d: string | null) {
+  const next: Record<string, string> = { taxYear: year.value };
+  if (d) next.taxDepreciation = d;
+  if (d === dep.value) void view.load({ keep: true });
+  else void router.replace({ query: next });
+}
+/** The card saved, or "use the saved figure": drop the link's figure. */
+function dropDep() {
+  if (dep.value === null) void view.load({ keep: true });
+  else void router.replace({ query: { taxYear: year.value } });
 }
 
 type Answer = { f: Form1120 } | { refused: Form1120Refusal };
@@ -135,9 +142,14 @@ function print() {
 onBeforeUnmount(donePrinting);
 
 onMounted(view.load);
+// The same year read again (the card's figure): keep the sheet and the
+// card's notice while it reads.
 watch(
   () => JSON.stringify(query.value),
-  () => void view.load()
+  (now, was) =>
+    void view.load({
+      keep: JSON.parse(now).taxYear === JSON.parse(was).taxYear,
+    })
 );
 </script>
 
@@ -175,43 +187,6 @@ watch(
       </span>
     </div>
 
-    <form
-      class="flex flex-wrap items-end gap-4"
-      novalidate
-      data-test="form-1120-dep-form"
-      @submit.prevent="applyDep"
-    >
-      <div class="space-y-1">
-        <Label for="form-1120-dep">{{ t('f1120.taxDepreciation') }}</Label>
-        <Input
-          id="form-1120-dep"
-          v-model="depText"
-          inputmode="decimal"
-          size="sm"
-          aria-describedby="form-1120-dep-help"
-          :aria-invalid="badDep || undefined"
-          data-test="form-1120-dep"
-        />
-      </div>
-      <Button
-        type="submit"
-        variant="outline"
-        size="sm"
-        :disabled="badDep"
-        data-test="form-1120-apply"
-        >{{ t('scheduleC.apply') }}</Button
-      >
-      <HelpText id="form-1120-dep-help" class="w-full">{{
-        t('f1120.taxDepreciationHelp')
-      }}</HelpText>
-      <FieldError
-        v-if="badDep"
-        field="form-1120-dep"
-        class="w-full"
-        data-test="form-1120-bad-dep"
-        >{{ t('f1120.badDepreciation') }}</FieldError
-      >
-    </form>
 
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
     <Alert v-if="typeRefusal" tone="info" data-test="form-1120-refused">
@@ -233,6 +208,19 @@ watch(
       otherRefusal
     }}</Alert>
 
+    <!-- issue 143 (S3-4): only with a summary: never a Set the server refuses. -->
+    <TaxDepreciationCard
+      v-if="f"
+      :year="year"
+      line="20"
+      :figure="f.taxDepreciation"
+      :from="f.taxDepreciationFrom"
+      :currency="f.currency"
+      :owner="owner"
+      @saved="dropDep"
+      @use-saved="dropDep"
+      @show="showDep"
+    />
     <Form1120Sheet v-if="f" :f="f" />
   </main>
 </template>

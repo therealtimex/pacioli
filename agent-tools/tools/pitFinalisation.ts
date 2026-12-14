@@ -30,11 +30,12 @@ import { parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, validationError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
-import { employeeSpec, requireVietnam, runFields } from './payroll';
+import { requireVietnam } from './payroll';
 import {
   collectRuns,
   Person,
   pitLedgerTie,
+  pitRunSpec,
   TAX_RETURN_PREVIEW_NOTE,
 } from './pitReturn';
 import { taxMoney as money } from './taxLedger';
@@ -51,11 +52,6 @@ export const PIT_FINALISATION_SOURCE = {
 
 const u = (x: unknown) => parseUnits(String(x ?? 0)) ?? ZERO;
 
-const runSpec = s.object({
-  ...runFields,
-  employees: s.array(employeeSpec, { min: 1, max: 1000 }),
-});
-
 const input = s.object({
   year: s.int({
     min: 2000,
@@ -63,7 +59,7 @@ const input = s.object({
     description:
       'The tax year (calendar: the form’s [01] is "Năm"). From 2026, the first year on Circular 89/2026’s 05/QTT-TNCN; earlier years are refused.',
   }),
-  runs: s.array(runSpec, {
+  runs: s.array(pitRunSpec, {
     min: 1,
     max: 120,
     description:
@@ -98,11 +94,11 @@ export const getPitFinalisationTool: ReadTool = {
   name: 'get_pit_finalisation',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the employer’s annual finalisation of personal income tax withheld from wages, 05/QTT-TNCN with its annex 05-1/BK-QTT-TNCN (Circular 89/2026/TT-BTC forms), for a calendar `year` from 2026. Read-only, from the year’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from; [21] residents with a family deduction; [22]=[23]+[24] taxable income; [30]=[31]+[32] taxable income of those withheld from (basis "secondary"); [33]=[34]+[35] tax withheld. `notFilled` names what the books don’t tell ([20], [25], [26]–[29], [36], and Part II [37]–[45]: `partII` says what it needs). `annex`: 05-1’s rows for residents by anonymous code (never a name: [07]–[09] are left to the accountant) with [12] taxable income, [15] dependants, [16] family deduction, [18] insurance, [20] assessable income, [21] tax withheld, and the totals by code [26]–[35]. `quarters`: each quarter’s tax from the runs (Q3 on is get_pit_return’s [42]), against `filedQuarters` when given (issue QUARTER_DIFFERS). `ledger` ties each month’s tax to 3335 as get_pit_return does (LEDGER_DIFFERS, PIT_POSTED_LATE, PIT_OTHER_YEAR). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason PIT_FINALISATION_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the employer’s annual finalisation of personal income tax withheld from wages, 05/QTT-TNCN with its annex 05-1/BK-QTT-TNCN (Circular 89/2026/TT-BTC forms), for a calendar `year` from 2026. Read-only, from the year’s payroll `runs` (calculate_vn_payroll inputs, recalculated here; `resident` false for a non-resident) and the ledger. `indicators` by the form’s numbers with the Vietnamese label: [15] people paid, [16] residents; [17]=[18]+[19] people withheld from; [21] residents with a family deduction; [22]=[23]+[24] taxable income; [30]=[31]+[32] taxable income of those withheld from (basis "secondary"); [33]=[34]+[35] tax withheld. `notFilled` names what the books don’t tell ([20], [25], [26]–[29], [36], and Part II [37]–[45]: `partII` says what it needs). `annex`: 05-1’s rows for residents by anonymous code (never a name: [07]–[09] are left to the accountant) with [12] taxable income, [15] dependants, [16] family deduction, [18] insurance, [20] assessable income, [21] tax withheld, and the totals by code [26]–[35]. `quarters`: each quarter’s tax from the runs (Q3 on is get_pit_return’s [42]), against `filedQuarters` when given (issue QUARTER_DIFFERS). `ledger` ties each month’s tax to 3335 as get_pit_return does (LEDGER_DIFFERS, PIT_POSTED_LATE, PIT_OTHER_YEAR). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese companies: the runs, annual annex and filed-quarter amounts remain VND. On foreign-currency books each nonzero-tax run needs journalEntry; the ledger check uses that entry’s own VND rate and the books currency, refusing all missing rates together and naming changed histories; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason PIT_FINALISATION_FORM_NOT_VERIFIED.',
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
-    await requireVietnam(fyo, 'The PIT finalization 05/QTT-TNCN');
+    await requireVietnam(fyo, 'The PIT finalization 05/QTT-TNCN', true);
     const year = args.year;
     if (year < PIT_FINALISATION_FIRST_YEAR)
       throw new AgentToolError(
@@ -117,12 +113,12 @@ export const getPitFinalisationTool: ReadTool = {
     const fromDate = `${year}-01-01`;
     const toDate = `${year}-12-31`;
 
-    const { people, byMonth, issues } = collectRuns(
-      args.runs,
-      fromDate,
-      toDate,
-      String(year)
-    );
+    const {
+      people,
+      byMonth,
+      issues,
+      runs: calculatedRuns,
+    } = collectRuns(args.runs, fromDate, toDate, String(year));
     const filed = new Map<string, Units>();
     for (const [i, q] of (args.filedQuarters ?? []).entries()) {
       const m = /^(\d{4})-Q([1-4])$/.exec(q.quarter);
@@ -312,6 +308,7 @@ export const getPitFinalisationTool: ReadTool = {
       toDate,
       months,
       byMonth,
+      runs: calculatedRuns,
       periodLabel: String(year),
       otherCode: 'PIT_OTHER_YEAR',
       otherWord: 'year',
@@ -354,7 +351,10 @@ export const getPitFinalisationTool: ReadTool = {
         account: tie.code,
         ties: tie.ties,
         withheld: money(tie.ledgerTotal),
-        declared33: money(v33),
+        declared33: money(tie.declaredTotal ?? v33),
+        ...(tie.currency
+          ? { currency: tie.currency, rateSources: tie.rateSources }
+          : {}),
         months: tie.months,
         withholdings: tie.withholdings,
         latePostings: tie.latePostings,

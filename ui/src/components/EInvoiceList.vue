@@ -9,6 +9,10 @@
  *
  * ui r146 (tools r138): a credit note's row says which invoice it adjusts
  * and, queued behind it, that it waits for that one.
+ *
+ * Task ga2 (G3 area 2, issue 144): the page pages the rows 25 at a time
+ * and passes this page's (`pageRows`); the counts, the empty words and
+ * "the first N of M" stay about the whole list read.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
@@ -18,6 +22,7 @@ import {
   einvoiceTone,
   hasNumber,
   stateKey,
+  type EInvoiceEntry,
   type EInvoiceList,
   type EInvoiceState,
 } from '../lib/einvoices';
@@ -32,10 +37,14 @@ const props = defineProps<{
   query?: Record<string, string>;
   /** The list is limited by dates (its empty words say so). */
   dated?: boolean;
+  /** The rows of the page shown (task ga2); else every row read. */
+  pageRows?: EInvoiceEntry[] | null;
 }>();
 
 const counts = computed(() => countsShown(props.list.counts));
+/** Every row read; the page shows `shown`. */
 const rows = computed(() => props.list.invoices ?? []);
+const shown = computed(() => props.pageRows ?? rows.value);
 const stateWords = (s: string) => {
   const k = stateKey(s);
   return k ? t(k) : s;
@@ -98,7 +107,7 @@ const number = (series: string | null, n: string | null) =>
         </thead>
         <tbody role="rowgroup">
           <tr
-            v-for="r in rows"
+            v-for="r in shown"
             :key="r.invoice"
             role="row"
             :data-state="r.state"

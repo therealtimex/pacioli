@@ -13,10 +13,9 @@
  *   its heading (S3-3).
  * - What the preparer decides.
  * Never a signed amount in words (S3-2). On paper (the page's Print) the
- * preview sentence heads it, with the tax depreciation entered.
+ * preview sentence heads it, with which tax depreciation line 20 uses.
  */
 import { computed } from 'vue';
-import { useRoute } from 'vue-router';
 import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { scheduleCByKey } from '../lib/scheduleC';
@@ -31,7 +30,6 @@ import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
 const props = defineProps<{ f: Form1120 }>();
-const route = useRoute();
 
 const money = (v: string | null) =>
   v === null ? '' : amt(v, props.f.currency);
@@ -47,11 +45,20 @@ const zero = (v: string | null) => v === null || /^-?0(\.0+)?$/.test(v);
 /** A short (or long) year: said, with its dates. */
 const shortYear = computed(() => props.f.months !== 12);
 
-/** The tax depreciation entered for this preview, and the way back. */
-const booksDepreciation = computed(() => {
-  const q = { ...route.query };
-  delete q.taxDepreciation;
-  return { path: route.path, query: q };
+/** issue 143: which tax depreciation the sheet uses, for the print. */
+const depreciationSaid = computed(() => {
+  const from = props.f.taxDepreciationFrom?.from ?? 'none';
+  const year = props.f.taxYear;
+  if (from === 'saved' && props.f.taxDepreciation !== null)
+    return t('f1120.taxDepreciationSaved', {
+      year,
+      amount: money(props.f.taxDepreciation),
+    });
+  if (props.f.taxDepreciation !== null)
+    return t('f1120.taxDepreciationGiven', {
+      amount: money(props.f.taxDepreciation),
+    });
+  return t('f1120.taxDepreciationNone', { year });
 });
 
 /* ---- line 28 and the books ---- */
@@ -178,22 +185,13 @@ const onLine = (line: string, amount: string) => {
           {{ t('f1120.notFinalWhy', { n: f.unmapped.length }) }}
         </button>
       </p>
+      <!-- issue 143 (PRODUCTUX-1 Q5, S3-3): on paper only (the card says it
+           on screen), in all three cases. -->
       <p
-        v-if="f.taxDepreciation !== null"
-        class="text-sm"
+        class="form-1120-print-only text-sm"
         data-test="form-1120-tax-depreciation"
       >
-        {{
-          t('f1120.taxDepreciationGiven', {
-            amount: money(f.taxDepreciation),
-          })
-        }}
-        <RouterLink
-          :to="booksDepreciation"
-          class="link form-1120-screen-only"
-          data-test="form-1120-books-depreciation"
-          >{{ t('f1120.useBooksDepreciation') }}</RouterLink
-        >
+        {{ depreciationSaid }}
       </p>
     </header>
 

@@ -11,6 +11,24 @@
  * page draws no statement of its own. Its language is the server's default
  * (the company's). The page checks the statement's own sums and says
  * plainly if the ageing doesn't add up (it always should).
+ *
+ * Task ga2 (G3 area 2, issue 144): the Report template, a ledger of one
+ * party.
+ * - PageHeader: the title from the address (so it shows while loading),
+ *   back to where it was opened from (else Lists), and the PDF and CSV
+ *   buttons once a statement is shown.
+ * - The party is the statement's subject, not a filter: its field and Show
+ *   stay the page's own row, at every width (Product/UX ga2 S2-1). The
+ *   period alone is in a FilterBar (it applies on change; Clear goes back
+ *   to this month and keeps the party).
+ * - "It doesn't add up" is the page's one stop under the header.
+ * - StateBlock: no party asks for one; a period with nothing in it says so;
+ *   loading; a failure in words with Try again.
+ * - 50 lines a page (lead's OK on Q1; lib/statement statementPage): a page
+ *   after the first opens with Brought forward, one before the last ends
+ *   with Carried forward, each the view's own running balance; the page in
+ *   the address, Pager right under the statement, before the ageing
+ *   (Product/UX ga2 S3-1). The PDF and the CSV stay the whole statement.
  */
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -23,6 +41,15 @@ import {
   type Side,
 } from '../lib/statement';
 import { periodFrom } from '../lib/views';
+import {
+  STATEMENT_PAGE_SIZE,
+  statementIsEmpty,
+  statementPage,
+} from '../lib/statement';
+import { useBackLink } from '../lib/backLink';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
+import { errorWords, isUnknownParty } from '../lib/pageState';
+import { focusAfter } from '../lib/focusHeading';
 import type { ContactsView } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
 import { viewFieldIssues } from '../lib/stock';
@@ -39,9 +66,13 @@ import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import FieldError from '../components/ui/FieldError.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import CsvButton from '../components/CsvButton.vue';
 import PdfFrame from '../components/PdfFrame.vue';
@@ -65,7 +96,7 @@ watch(party, (p) => (partyInput.value = p));
 function setParty() {
   void router.replace({
     query: {
-      ...route.query,
+      ...withoutPage(route.query),
       party: partyInput.value.trim() || undefined,
       side: undefined,
     },
@@ -91,7 +122,7 @@ const side = computed<Side | undefined>(() =>
     : undefined
 );
 function setSide(v: string) {
-  void router.replace({ query: { ...route.query, side: v } });
+  void router.replace({ query: { ...withoutPage(route.query), side: v } });
 }
 
 const fieldErrors = ref<Record<string, string>>({});
@@ -113,6 +144,14 @@ const st = useLoad(async () => {
       )
     ).partyStatement;
   } catch (err) {
+    // A name that isn't a party is said at its field, not as a failure.
+    if (isUnknownParty(err)) {
+      fieldErrors.value = {
+        party: t('statement.partyUnknown', { party: party.value }),
+      };
+      void focusAfter('#statement-party');
+      return null;
+    }
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
@@ -124,12 +163,17 @@ async function loadAll() {
   await st.load();
 }
 onMounted(loadAll);
+// Another party, period or side reads again; another page doesn't.
 watch(
-  () => route.query,
+  () =>
+    JSON.stringify([party.value, period.value.from, period.value.to, q('side')]),
   () => {
     // Another party, period or side: the PDF held is not this one.
     pdf.value = null;
     showPdf.value = false;
+    // ...and it starts at page 1 (PeriodPicker keeps the rest of the address).
+    if (route.query.page)
+      void router.replace({ query: withoutPage(route.query) });
     void loadAll();
   }
 );
@@ -199,6 +243,48 @@ async function pdfAction(kind: 'view' | 'save' | 'print') {
   }
 }
 
+// ------------------------------------------------------- the template's parts
+const { back } = useBackLink(() => ({
+  to: { name: 'lists' },
+  label: t('nav.lists'),
+}));
+const title = computed(() =>
+  party.value ? t('statement.titleOf', { party: party.value }) : t('statement.title')
+);
+/** FilterBar: the period, if it isn't this month; Clear goes back to it. */
+const defaultPeriod = computed(() => thisMonth(today()));
+const periodActive = computed(() =>
+  period.value.from !== defaultPeriod.value.from ||
+  period.value.to !== defaultPeriod.value.to
+    ? 1
+    : 0
+);
+function clearPeriod() {
+  const { from: _f, to: _t, ...rest } = withoutPage(route.query);
+  void [_f, _t];
+  void router.replace({ query: rest });
+  focusFirstFilter('period-from');
+}
+/** 50 lines a page; a new page moves focus to the statement. */
+const { page, total: lineCount } = useListPage(
+  () => st.data.value?.lines ?? [],
+  '#statement-box',
+  STATEMENT_PAGE_SIZE,
+  // The caption above the box, so its name and Brought forward show together.
+  '#statement-caption'
+);
+const shown = computed(() =>
+  st.data.value ? statementPage(st.data.value, page.value) : null
+);
+/** A value the view refused is said at its field, with nothing read. */
+const refused = computed(() => Object.keys(fieldErrors.value).length > 0);
+const block = computed(() => {
+  if (!party.value) return 'empty';
+  if (role.error.value || st.error.value) return 'error';
+  if (!st.data.value) return 'loading';
+  return statementIsEmpty(st.data.value) ? 'empty' : 'ready';
+});
+
 const csv = async () =>
   (
     await api.view<{ partyStatement: PartyStatementView }>(
@@ -210,17 +296,80 @@ const csv = async () =>
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="party-statement"
-  >
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold break-words">
-        {{ party ? t('statement.titleOf', { party }) : t('statement.title') }}
-      </h1>
-      <p class="text-text-muted">{{ t('statement.intro') }}</p>
-    </div>
+  <main class="p-3 sm:p-6 space-y-4" data-test="party-statement">
+    <PageHeader :title="title" :intro="t('statement.intro')" :back="back">
+      <template v-if="st.data.value" #actions>
+        <Button
+          variant="outline"
+          size="sm"
+          :aria-expanded="showPdf"
+          :disabled="pdfBusy"
+          data-test="statement-pdf-view"
+          @click="pdfAction('view')"
+          >{{
+            t(showPdf ? 'statement.pdf.hide' : 'statement.pdf.view')
+          }}</Button
+        >
+        <Button
+          variant="outline"
+          size="sm"
+          :loading="pdfBusy"
+          data-test="statement-pdf-print"
+          @click="pdfAction('print')"
+          >{{ t('statement.pdf.print') }}</Button
+        >
+        <Button
+          variant="ghost"
+          size="sm"
+          :disabled="pdfBusy"
+          data-test="statement-pdf-save"
+          @click="pdfAction('save')"
+          >{{ t('statement.pdf.save') }}</Button
+        >
+        <CsvButton
+          :fetch-csv="csv"
+          :file-name="
+            csvFileName(
+              'statement',
+              st.data.value.party,
+              st.data.value.fromDate,
+              st.data.value.toDate
+            )
+          "
+        />
+      </template>
+    </PageHeader>
 
+    <!-- The page's one stop: the statement's own sums don't agree. -->
+    <Notice
+      v-if="problems.length"
+      level="stop"
+      :title="t('statement.problem.title')"
+      data-test="statement-problems"
+    >
+      <ul class="list-disc pl-5">
+        <li v-for="p in problems" :key="p">{{ t(p) }}</li>
+      </ul>
+    </Notice>
+    <template v-if="st.data.value">
+      <Alert v-if="pdfError" tone="error" data-test="statement-pdf-error">{{
+        pdfError
+      }}</Alert>
+      <PdfFrame
+        v-if="showPdf && pdf"
+        :key="pdf.fileName ?? ''"
+        :bytes="pdf.bytes"
+        :title="t('statement.pdf.frameTitle', { party: st.data.value.party })"
+      />
+      <PdfPrint
+        :bytes="printBytes"
+        :title="t('statement.pdf.frameTitle', { party: st.data.value.party })"
+        @printed="pdfBusy = false"
+        @error="frameFailed"
+      />
+    </template>
+
+    <!-- Product/UX ga2 S2-1: the party is the subject, always in view. -->
     <form
       class="flex flex-wrap items-end gap-3"
       data-test="statement-party-form"
@@ -244,10 +393,18 @@ const csv = async () =>
         t('statement.show')
       }}</Button>
     </form>
-    <PeriodPicker :from="period.from" :to="period.to" />
-    <FieldError v-if="fieldErrors.from || fieldErrors.to" field="period">{{
-      fieldErrors.from || fieldErrors.to
-    }}</FieldError>
+    <template v-if="party">
+      <FilterBar
+        :active="periodActive"
+        id-base="statement-filters"
+        @clear="clearPeriod"
+      >
+        <PeriodPicker :from="period.from" :to="period.to" />
+      </FilterBar>
+      <FieldError v-if="fieldErrors.from || fieldErrors.to" field="period">{{
+        fieldErrors.from || fieldErrors.to
+      }}</FieldError>
+    </template>
 
     <Tabs
       v-if="both"
@@ -271,310 +428,324 @@ const csv = async () =>
       @update:model-value="setSide"
     />
 
-    <p v-if="!party" class="text-text-muted" data-test="statement-ask">
-      {{ t('statement.ask') }}
-    </p>
-    <Alert v-if="role.error.value || st.error.value" tone="error">{{
-      role.error.value || st.error.value
-    }}</Alert>
-    <Skeleton
-      v-if="party && st.loading.value && !st.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-
-    <div
-      v-if="st.data.value"
-      id="statement-panel"
-      :role="both ? 'tabpanel' : undefined"
-      :aria-labelledby="both ? `statement-side-${side}` : undefined"
-      class="space-y-4"
+    <StateBlock
+      v-if="!refused"
+      :state="block"
+      :rows="6"
+      :error="errorWords(role.error.value || st.error.value)"
+      @retry="loadAll"
     >
-      <Alert v-if="problems.length" tone="error" data-test="statement-problems">
-        <p class="font-semibold">{{ t('statement.problem.title') }}</p>
-        <ul class="list-disc pl-5">
-          <li v-for="p in problems" :key="p">{{ t(p) }}</li>
-        </ul>
-      </Alert>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-sm text-text-muted" data-test="statement-period">
-          {{
-            t(`statement.sideLine.${st.data.value.side}`, {
-              from: day(st.data.value.fromDate),
-              to: day(st.data.value.toDate),
-            })
-          }}
-        </p>
-        <div
-          class="flex flex-wrap items-center gap-2"
-          data-test="statement-pdf"
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            :aria-expanded="showPdf"
-            :disabled="pdfBusy"
-            data-test="statement-pdf-view"
-            @click="pdfAction('view')"
-            >{{
-              t(showPdf ? 'statement.pdf.hide' : 'statement.pdf.view')
-            }}</Button
+      <template #empty>
+        <span v-if="!party" data-test="statement-ask">{{
+          t('statement.ask')
+        }}</span>
+        <span v-else-if="st.data.value" data-test="statement-empty">{{
+          t('statement.emptyPeriod', {
+            party: st.data.value.party,
+            from: day(st.data.value.fromDate),
+            to: day(st.data.value.toDate),
+          })
+        }}</span>
+      </template>
+      <template v-if="party" #empty-description>{{
+        t('statement.emptyPeriodHelp')
+      }}</template>
+      <div
+        v-if="st.data.value && shown"
+        id="statement-panel"
+        :role="both ? 'tabpanel' : undefined"
+        :aria-labelledby="both ? `statement-side-${side}` : undefined"
+        class="space-y-4"
+      >
+        <!-- Product/UX ga2 ask 2 S4-1: the caption, box and Pager hug the
+             table together, so Next sits under the table's right edge. -->
+        <div class="space-y-2 box-hug-content">
+          <!-- Product/UX ga2 Q3: the caption names the box; at 560 and 390 it
+             is where the period shows while the FilterBar is closed. -->
+          <p
+            id="statement-caption"
+            class="text-sm text-text-muted"
+            data-test="statement-period"
           >
-          <Button
-            variant="outline"
-            size="sm"
-            :loading="pdfBusy"
-            data-test="statement-pdf-print"
-            @click="pdfAction('print')"
-            >{{ t('statement.pdf.print') }}</Button
+            {{
+              t(`statement.sideLine.${st.data.value.side}`, {
+                from: day(st.data.value.fromDate),
+                to: day(st.data.value.toDate),
+              })
+            }}
+          </p>
+          <Card
+            id="statement-box"
+            as="div"
+            tabindex="0"
+            role="region"
+            aria-labelledby="statement-caption"
+            class="overflow-x-auto"
           >
-          <Button
-            variant="ghost"
-            size="sm"
-            :disabled="pdfBusy"
-            data-test="statement-pdf-save"
-            @click="pdfAction('save')"
-            >{{ t('statement.pdf.save') }}</Button
-          >
-          <CsvButton
-            :fetch-csv="csv"
-            :file-name="
-              csvFileName(
-                'statement',
-                st.data.value.party,
-                st.data.value.fromDate,
-                st.data.value.toDate
-              )
-            "
+            <table
+              class="tbl tbl-cards tbl-cards-md"
+              role="table"
+              data-test="statement-lines"
+            >
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('statement.col.date') }}</th>
+                  <th role="columnheader">{{ t('statement.col.document') }}</th>
+                  <th role="columnheader">{{ t('statement.col.kind') }}</th>
+                  <th class="num" role="columnheader">
+                    {{ t('statement.col.amount') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('statement.col.balance') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-if="shown.opening !== null"
+                  role="row"
+                  class="text-text-muted"
+                  data-test="statement-opening"
+                >
+                  <td role="cell" class="tnum whitespace-nowrap">
+                    {{ day(st.data.value.fromDate) }}
+                  </td>
+                  <td role="cell">{{ t('statement.opening') }}</td>
+                  <td role="cell" class="cell-none"></td>
+                  <td role="cell" class="cell-none"></td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('statement.col.balance')"
+                  >
+                    {{ amt(shown.opening, cur) }}
+                  </td>
+                </tr>
+                <tr
+                  v-if="shown.broughtForward !== null"
+                  role="row"
+                  class="text-text-muted"
+                  data-test="statement-brought"
+                >
+                  <td role="cell" class="cell-none"></td>
+                  <td role="cell">{{ t('gl.broughtForward') }}</td>
+                  <td role="cell" class="cell-none"></td>
+                  <td role="cell" class="cell-none"></td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('statement.col.balance')"
+                  >
+                    {{ amt(shown.broughtForward, cur) }}
+                  </td>
+                </tr>
+                <tr
+                  v-for="(l, i) in shown.lines"
+                  :key="shown.start + i"
+                  role="row"
+                  :data-document="l.name"
+                  data-test="statement-line"
+                >
+                  <td role="cell" class="tnum whitespace-nowrap">
+                    {{ day(l.date) }}
+                  </td>
+                  <td role="cell" :data-label="t('statement.col.document')">
+                    <router-link
+                      :to="docTo(l.schemaName, l.name)"
+                      class="link id whitespace-nowrap"
+                      >{{ l.name }}</router-link
+                    >
+                    <span
+                      v-if="l.against"
+                      class="block text-xs text-text-muted"
+                      >{{
+                        t('statement.against', { document: l.against })
+                      }}</span
+                    >
+                  </td>
+                  <td role="cell" :data-label="t('statement.col.kind')">
+                    {{ kindWords(l) }}
+                    <span
+                      v-if="l.foreign"
+                      class="block text-xs text-text-muted tnum"
+                      data-test="statement-foreign"
+                      >{{ amt(l.foreign.amount, l.foreign.currency) }}</span
+                    >
+                  </td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('statement.col.amount')"
+                  >
+                    {{ amt(l.amount, cur) }}
+                  </td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('statement.col.balance')"
+                  >
+                    {{ amt(l.balance, cur) }}
+                  </td>
+                </tr>
+                <tr
+                  v-if="shown.carriedForward !== null"
+                  role="row"
+                  class="font-semibold bg-surface-subtle"
+                  data-test="statement-carried"
+                >
+                  <td role="cell" class="cell-none"></td>
+                  <td role="cell">{{ t('gl.carriedForward') }}</td>
+                  <td role="cell" class="cell-none"></td>
+                  <td role="cell" class="cell-none"></td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('statement.col.balance')"
+                  >
+                    {{ amt(shown.carriedForward, cur) }}
+                  </td>
+                </tr>
+                <tr
+                  v-if="shown.closing !== null"
+                  role="row"
+                  class="font-semibold bg-surface-subtle"
+                  data-test="statement-closing"
+                >
+                  <td role="cell" class="tnum whitespace-nowrap">
+                    {{ day(st.data.value.toDate) }}
+                  </td>
+                  <td role="cell">{{ t('statement.closing') }}</td>
+                  <td role="cell" class="cell-none"></td>
+                  <td role="cell" class="cell-none"></td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('statement.col.balance')"
+                  >
+                    {{ amt(shown.closing, cur) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p
+              v-if="!lineCount"
+              class="p-3 text-sm text-text-muted"
+              data-test="statement-none"
+            >
+              {{ t('statement.none') }}
+            </p>
+          </Card>
+          <!-- Product/UX ga2 S3-1: the Pager under the lines it pages. -->
+          <Pager
+            :total="lineCount"
+            :page="page"
+            :page-size="STATEMENT_PAGE_SIZE"
           />
         </div>
-      </div>
-      <Alert v-if="pdfError" tone="error" data-test="statement-pdf-error">{{
-        pdfError
-      }}</Alert>
-      <PdfFrame
-        v-if="showPdf && pdf"
-        :key="pdf.fileName ?? ''"
-        :bytes="pdf.bytes"
-        :title="t('statement.pdf.frameTitle', { party: st.data.value.party })"
-      />
-      <PdfPrint
-        :bytes="printBytes"
-        :title="t('statement.pdf.frameTitle', { party: st.data.value.party })"
-        @printed="pdfBusy = false"
-        @error="frameFailed"
-      />
 
-      <Card as="div" class="overflow-x-auto">
-        <table
-          class="tbl tbl-cards tbl-cards-md"
-          role="table"
-          data-test="statement-lines"
-        >
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader">{{ t('statement.col.date') }}</th>
-              <th role="columnheader">{{ t('statement.col.document') }}</th>
-              <th role="columnheader">{{ t('statement.col.kind') }}</th>
-              <th class="num" role="columnheader">
-                {{ t('statement.col.amount') }}
-              </th>
-              <th class="num" role="columnheader">
-                {{ t('statement.col.balance') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <tr
-              role="row"
-              class="text-text-muted"
-              data-test="statement-opening"
-            >
-              <td role="cell" class="tnum whitespace-nowrap">
-                {{ day(st.data.value.fromDate) }}
-              </td>
-              <td role="cell">{{ t('statement.opening') }}</td>
-              <td role="cell" class="cell-none"></td>
-              <td role="cell" class="cell-none"></td>
-              <td
-                role="cell"
-                class="num"
-                :data-label="t('statement.col.balance')"
-              >
-                {{ amt(st.data.value.opening, cur) }}
-              </td>
-            </tr>
-            <tr
-              v-for="(l, i) in st.data.value.lines ?? []"
-              :key="i"
-              role="row"
-              :data-document="l.name"
-              data-test="statement-line"
-            >
-              <td role="cell" class="tnum whitespace-nowrap">
-                {{ day(l.date) }}
-              </td>
-              <td role="cell" :data-label="t('statement.col.document')">
-                <router-link
-                  :to="docTo(l.schemaName, l.name)"
-                  class="link id whitespace-nowrap"
-                  >{{ l.name }}</router-link
-                >
-                <span v-if="l.against" class="block text-xs text-text-muted">{{
-                  t('statement.against', { document: l.against })
-                }}</span>
-              </td>
-              <td role="cell" :data-label="t('statement.col.kind')">
-                {{ kindWords(l) }}
-                <span
-                  v-if="l.foreign"
-                  class="block text-xs text-text-muted tnum"
-                  data-test="statement-foreign"
-                  >{{ amt(l.foreign.amount, l.foreign.currency) }}</span
-                >
-              </td>
-              <td
-                role="cell"
-                class="num"
-                :data-label="t('statement.col.amount')"
-              >
-                {{ amt(l.amount, cur) }}
-              </td>
-              <td
-                role="cell"
-                class="num"
-                :data-label="t('statement.col.balance')"
-              >
-                {{ amt(l.balance, cur) }}
-              </td>
-            </tr>
-            <tr
-              role="row"
-              class="font-semibold bg-surface-subtle"
-              data-test="statement-closing"
-            >
-              <td role="cell" class="tnum whitespace-nowrap">
-                {{ day(st.data.value.toDate) }}
-              </td>
-              <td role="cell">{{ t('statement.closing') }}</td>
-              <td role="cell" class="cell-none"></td>
-              <td role="cell" class="cell-none"></td>
-              <td
-                role="cell"
-                class="num"
-                :data-label="t('statement.col.balance')"
-              >
-                {{ amt(st.data.value.closing, cur) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p
-          v-if="!(st.data.value.lines ?? []).length"
-          class="p-3 text-sm text-text-muted"
-          data-test="statement-none"
-        >
-          {{ t('statement.none') }}
-        </p>
-      </Card>
-
-      <section class="space-y-2" data-test="statement-ageing">
-        <h2 class="text-lg font-semibold">
-          {{ t('statement.ageing', { date: day(st.data.value.ageing.asOf) }) }}
-        </h2>
-        <Card as="div" class="overflow-x-auto">
-          <table
-            class="tbl tbl-cards tbl-cards-md"
-            role="table"
-            data-test="statement-buckets"
+        <section class="space-y-2" data-test="statement-ageing">
+          <h2 id="statement-ageing-title" class="text-lg font-semibold">
+            {{
+              t('statement.ageing', { date: day(st.data.value.ageing.asOf) })
+            }}
+          </h2>
+          <Card
+            as="div"
+            tabindex="0"
+            role="region"
+            aria-labelledby="statement-ageing-title"
+            class="overflow-x-auto box-hug-content"
           >
-            <thead role="rowgroup">
-              <tr role="row">
-                <th
-                  v-for="b in BUCKETS"
-                  :key="b"
-                  class="num"
-                  role="columnheader"
-                >
-                  {{ t(`statement.bucket.${b}`) }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('statement.bucket.onAccount') }}
-                </th>
-                <th class="num" role="columnheader">
-                  {{ t('statement.bucket.total') }}
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              <tr role="row">
-                <td
-                  v-for="b in BUCKETS"
-                  :key="b"
-                  class="num"
-                  role="cell"
-                  :data-bucket="b"
-                  :data-label="t(`statement.bucket.${b}`)"
-                >
-                  {{ amt(st.data.value.ageing.buckets[b], cur) }}
-                </td>
-                <td
-                  class="num"
-                  role="cell"
-                  data-bucket="onAccount"
-                  :data-label="t('statement.bucket.onAccount')"
-                >
-                  {{ amt(st.data.value.ageing.onAccount, cur) }}
-                </td>
-                <td
-                  class="num font-semibold"
-                  role="cell"
-                  data-bucket="total"
-                  :data-label="t('statement.bucket.total')"
-                >
-                  {{ amt(st.data.value.ageing.total, cur) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </Card>
-        <p
-          v-if="st.data.value.ageing.items.length"
-          class="text-sm text-text-muted"
-        >
-          {{ t('statement.ageingHelp') }}
-        </p>
-        <ul class="text-sm space-y-1" data-test="statement-aged-items">
-          <li
-            v-for="it in st.data.value.ageing.items"
-            :key="it.schemaName + it.name"
-            class="flex flex-wrap gap-x-2"
-            data-test="statement-aged-item"
-          >
-            <router-link
-              :to="docTo(it.schemaName, it.name)"
-              class="link id whitespace-nowrap"
-              >{{ it.name }}</router-link
+            <table
+              class="tbl tbl-cards tbl-cards-md"
+              role="table"
+              data-test="statement-buckets"
             >
-            <span class="text-text-muted" data-test="statement-aged-days">{{
-              it.bucket === 'onAccount'
-                ? t('statement.bucket.onAccount')
-                : it.bucket === 'notDue'
-                ? t('statement.notDueYet')
-                : tn('statement.daysOverdue', it.daysOverdue)
-            }}</span>
-            <!-- r50 (#45 tools, master 3a2058c6): the invoice's due date,
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th
+                    v-for="b in BUCKETS"
+                    :key="b"
+                    class="num"
+                    role="columnheader"
+                  >
+                    {{ t(`statement.bucket.${b}`) }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('statement.bucket.onAccount') }}
+                  </th>
+                  <th class="num" role="columnheader">
+                    {{ t('statement.bucket.total') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr role="row">
+                  <td
+                    v-for="b in BUCKETS"
+                    :key="b"
+                    class="num"
+                    role="cell"
+                    :data-bucket="b"
+                    :data-label="t(`statement.bucket.${b}`)"
+                  >
+                    {{ amt(st.data.value.ageing.buckets[b], cur) }}
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    data-bucket="onAccount"
+                    :data-label="t('statement.bucket.onAccount')"
+                  >
+                    {{ amt(st.data.value.ageing.onAccount, cur) }}
+                  </td>
+                  <td
+                    class="num font-semibold"
+                    role="cell"
+                    data-bucket="total"
+                    :data-label="t('statement.bucket.total')"
+                  >
+                    {{ amt(st.data.value.ageing.total, cur) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </Card>
+          <Notice v-if="st.data.value.ageing.items.length" level="note">{{
+            t('statement.ageingHelp')
+          }}</Notice>
+          <ul class="text-sm space-y-1" data-test="statement-aged-items">
+            <li
+              v-for="it in st.data.value.ageing.items"
+              :key="it.schemaName + it.name"
+              class="flex flex-wrap gap-x-2"
+              data-test="statement-aged-item"
+            >
+              <router-link
+                :to="docTo(it.schemaName, it.name)"
+                class="link id whitespace-nowrap"
+                >{{ it.name }}</router-link
+              >
+              <span class="text-text-muted" data-test="statement-aged-days">{{
+                it.bucket === 'onAccount'
+                  ? t('statement.bucket.onAccount')
+                  : it.bucket === 'notDue'
+                  ? t('statement.notDueYet')
+                  : tn('statement.daysOverdue', it.daysOverdue)
+              }}</span>
+              <!-- r50 (#45 tools, master 3a2058c6): the invoice's due date,
                  which the ageing counts from (its date when it has none). -->
-            <span
-              v-if="it.bucket !== 'onAccount'"
-              class="text-text-muted tnum"
-              data-test="statement-aged-due"
-              >{{ t('statement.dueOn', { date: day(it.dueDate) }) }}</span
-            >
-            <span class="tnum">{{ amt(it.outstanding, cur) }}</span>
-          </li>
-        </ul>
-      </section>
-    </div>
+              <span
+                v-if="it.bucket !== 'onAccount'"
+                class="text-text-muted tnum"
+                data-test="statement-aged-due"
+                >{{ t('statement.dueOn', { date: day(it.dueDate) }) }}</span
+              >
+              <span class="tnum">{{ amt(it.outstanding, cur) }}</span>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </StateBlock>
   </main>
 </template>

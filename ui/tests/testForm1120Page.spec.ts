@@ -165,16 +165,6 @@ const lineRow = (root: TestNode, line: string) =>
   allNodes(byTest(root, 'form-1120-page1')!).find(
     (n) => n.tag === 'tr' && n.props['data-line'] === line
   );
-/** Typing in an Input, as the browser sends it. */
-async function type(root: TestNode, id: string, value: string) {
-  const input = allNodes(root).find(
-    (n) => n.tag === 'input' && n.props.id === id
-  );
-  if (!input || typeof input.props.onInput !== 'function')
-    throw new Error(`no input #${id}`);
-  (input.props.onInput as (e: unknown) => void)({ target: { value } });
-  await settle(2);
-}
 async function choose(root: TestNode, id: string, value: string) {
   const sel = allNodes(root).find(
     (n) => n.tag === 'select' && n.props.id === id
@@ -369,9 +359,20 @@ test('ui r159 2: the sheet: page 1 by line with its accounts, the tie, the sched
       ),
     'what the preparer decides, by name'
   );
+  // issue 143 (PRODUCTUX-1 S3-3): print says which in all three cases.
+  t.deepEqual(
+    [
+      flat(s.one('form-1120-tax-depreciation')),
+      s.one('form-1120-tax-depreciation')?.props.class,
+    ],
+    [
+      w('f1120.taxDepreciationNone', { year: '2025' }),
+      'form-1120-print-only text-sm',
+    ],
+    'nothing given or saved: on paper, the books’ depreciation'
+  );
   t.notOk(
     s.one('form-1120-not-final') ||
-      s.one('form-1120-tax-depreciation') ||
       s.one('form-1120-short-year') ||
       s.one('form-1120-no-tax-account'),
     'none of the other states'
@@ -504,17 +505,14 @@ test('ui r159 5 (S3-3, Q3): tax depreciation, estimated tax not counted, last ye
     'en',
     '/form-1120?taxYear=2025&taxDepreciation=7000.00'
   );
-  t.ok(
-    dep
-      .text('form-1120-tax-depreciation')
-      .startsWith(w('f1120.taxDepreciationGiven', { amount: usd('7000.00') })),
-    'S4: line 20 uses the tax depreciation entered, said with the amount'
+  t.equal(
+    flat(dep.one('form-1120-tax-depreciation')),
+    w('f1120.taxDepreciationSaved', { year: '2025', amount: usd('7000.00') }),
+    'issue 143: line 20 uses the tax depreciation saved for the year, on paper'
   );
-  const back = dep.one('form-1120-books-depreciation');
-  t.deepEqual(
-    [back?.props.href, flat(back)],
-    ['/form-1120?taxYear=2025', en()['f1120.useBooksDepreciation']],
-    'the way back: the same address without it'
+  t.notOk(
+    dep.one('form-1120-books-depreciation'),
+    'the way back is the card’s now (PRODUCTUX-1 Q5)'
   );
   t.ok(
     flat(dep.one('form-1120-tie')).includes(
@@ -688,24 +686,35 @@ test('ui r159 7: the page: the year, the tax depreciation in the address, the pr
     'the years end at 2025'
   );
 
-  await type(page.root, 'form-1120-dep', '7,000.00');
-  await (
-    page.one('form-1120-dep-form')!.props.onSubmit as (e: unknown) => unknown
-  )({ preventDefault() {} });
-  await settle(4);
+  // issue 143: the card, above the sheet, in place of the one-off field.
   t.deepEqual(
-    [page.route().query, reads[reads.length - 1]],
     [
-      { taxYear: '2025', taxDepreciation: '7000.00' },
+      page.before('tax-dep', 'form-1120-sheet'),
+      flat(page.one('tax-dep-line')),
+      flat(page.one('tax-dep-open')),
+      page.one('form-1120-dep-form') ?? null,
+    ],
+    [true, w('taxDep.none', { line: '20', year: '2025' }), 'Set', null],
+    'nothing saved: the card says so, with Set'
+  );
+  page.unmount();
+  // An agent's link: its figure is the view's query, and the CSV carries it.
+  reads = [];
+  const linked = await mountPage(PAGE, {
+    route: '/form-1120?taxYear=2025&taxDepreciation=7000.00',
+    mocks: mocks(answer),
+  });
+  t.deepEqual(
+    reads,
+    [
       {
         name: 'form-1120-summary',
         query: { taxYear: '2025', taxDepreciation: '7000.00' },
       },
     ],
-    'Apply: the tax depreciation in the address and the view’s query, nothing saved'
+    'the address’s figure is the view’s query'
   );
-  t.ok(page.one('form-1120-tax-depreciation'), 'and the sheet says it');
-  await page.click('csv');
+  await linked.click('csv');
   await settle(4);
   t.deepEqual(
     reads[reads.length - 1],
@@ -715,13 +724,14 @@ test('ui r159 7: the page: the year, the tax depreciation in the address, the pr
     },
     'the CSV carries it'
   );
-  await type(page.root, 'form-1120-dep', '7.000,5');
-  t.ok(
-    page.one('form-1120-bad-dep') &&
-      page.one('form-1120-apply')?.props.disabled,
-    'a figure that isn’t one: said, and Apply waits'
+  // PRODUCTUX-1 S3-1: another year drops the link's figure.
+  await choose(linked.root, 'form-1120-year', '2026');
+  t.deepEqual(
+    linked.route().query,
+    { taxYear: '2026' },
+    'another year: the link’s figure dropped'
   );
-  page.unmount();
+  linked.unmount();
   const pageSrc = fs.readFileSync(PAGE, 'utf8');
   t.notOk(
     /api\.(post|put|patch|delete|approve|decide)\b|localStorage|sessionStorage/.test(
