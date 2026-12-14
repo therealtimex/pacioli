@@ -429,7 +429,7 @@ export const CIT_2026_STATED: CitQuarters = {
   ],
 };
 
-/** #128: two sample July payroll runs, their form in VND and ledger in USD. */
+/** Issue 128: two sample July payroll runs, their form in VND and ledger in USD. */
 export const PIT_RETURN_USD: PitReturn = {
   ...PIT_RETURN_Q3,
   indicators: PIT_RETURN_Q3.indicators.map((i) => {
