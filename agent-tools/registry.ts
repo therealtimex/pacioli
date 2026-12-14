@@ -131,9 +131,13 @@ import {
 } from './tools/grantDrafts';
 import { setEInvoiceSettingsTool } from './tools/einvoiceSettings';
 import {
+  getHouseholdBankAccountsNoticeTool,
+  getHouseholdReturnsTool,
+  getHouseholdReturnTool,
   getHouseholdTaxStatusTool,
   getHouseholdTaxTool,
   getHouseholdThresholdTool,
+  setHouseholdPaymentAccountTool,
 } from './tools/household';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
@@ -614,6 +618,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getHouseholdThresholdTool,
     getHouseholdTaxStatusTool,
     getHouseholdTaxTool,
+    // #135 (task hh3): the returns' figures and the bank list (01/BK-STK).
+    getHouseholdReturnTool,
+    getHouseholdReturnsTool,
+    getHouseholdBankAccountsNoticeTool,
+    setHouseholdPaymentAccountTool,
     getVatInvoiceListTool,
     getVatReturnTool,
     // #120 SG7: Singapore's GST F5 return, read-only (preview).

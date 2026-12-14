@@ -8,6 +8,8 @@
  * why; the 80% paid during the year; what to look at. Read-only.
  */
 import { computed } from 'vue';
+import CitLedgerCheck from './CitLedgerCheck.vue';
+import CitRateSources from './CitRateSources.vue';
 import { session, t, tn } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { formatAmount } from '../lib/money';
@@ -25,9 +27,11 @@ import {
   type CitReturnIndicator,
   type CitReturnIssue,
 } from '../lib/citReturn';
+import CitExchangeOmission from './CitExchangeOmission.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
+const focusSection = (id: string) => document.getElementById(id)?.focus();
 const props = defineProps<{ ret: CitReturn }>();
 
 const money = (v: string | null | undefined) =>
@@ -104,9 +108,10 @@ function provisionalWords(i: CitReturnIssue) {
  * the result (not again here).
  */
 const issues = computed(() =>
-  props.ret.issues.filter((i) => i.code !== 'CIT_LOSS_YEAR')
+  props.ret.issues.filter((i) => !['CIT_LOSS_YEAR', 'CIT_EXCHANGE_LEFT_OUT', 'VND_RATE_CHANGED'].includes(i.code))
 );
 function issueWords(i: CitReturnIssue) {
+  if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE') return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_RATE_CHECK')
     return t('citReturn.issue.rateCheck', {
       net: money(i.netRevenue),
@@ -176,6 +181,25 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
           })
         }}
       </p>
+      <p
+        v-if="ret.vndFrom"
+        class="text-sm text-text-muted"
+        data-test="cit-vnd-units"
+      >
+        {{ t('citVnd.units', { currency: ret.ledger?.currency ?? 'USD' }) }}
+        {{
+          t('citVnd.counts', {
+            entered: ret.vndFrom.asEntered,
+            converted: ret.vndFrom.converted,
+          })
+        }}
+        <a
+          href="#cit-rate-heading"
+          class="link"
+          @click.prevent="focusSection('cit-rate-heading')"
+          >{{ t('citVnd.sources') }}</a
+        >
+      </p>
       <p v-if="notOver" class="text-sm" data-test="cit-return-not-over">
         {{ t('citReturn.notOver') }}
       </p>
@@ -192,6 +216,12 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
     <p v-if="ret.loss" class="text-sm" data-test="cit-return-loss">
       {{ t('citReturn.loss', { amount: money(ret.loss) }) }}
     </p>
+
+    <CitExchangeOmission
+      v-if="ret.vndFrom?.excluded.length"
+      :rows="ret.vndFrom.excluded"
+      :currency="ret.ledger?.currency ?? 'USD'"
+    />
 
     <Card
       as="div"
@@ -384,6 +414,15 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
           </tbody>
         </table>
       </Card>
+      <p v-if="ret.vndFrom?.excluded.length" class="text-sm text-text-muted">
+        {{ t('citVnd.capOmission') }}
+        <a
+          href="#cit-exchange-heading"
+          class="link"
+          @click.prevent="focusSection('cit-exchange-heading')"
+          >{{ t('citVnd.exchangeTitle') }}</a
+        >
+      </p>
       <p v-if="!cap.prompt" class="text-sm" data-test="cit-return-cap-note">
         <template v-if="cap.over"
           ><template v-if="cap.baseNotPositive"
@@ -458,6 +497,12 @@ const entryLink = (name: string) => referenceLink('JournalEntry', name);
       </ul>
     </section>
 
+    <CitLedgerCheck
+      v-if="ret.ledger"
+      :ledger="ret.ledger"
+      :currency="ret.ledger.currency ?? 'USD'"
+    />
+    <CitRateSources v-if="ret.vndFrom" :source="ret.vndFrom" />
     <section class="space-y-1" data-test="cit-return-not-filled">
       <h2 class="text-lg font-semibold">
         {{ t('vatReturn.notFilledTitle') }}

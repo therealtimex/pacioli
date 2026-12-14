@@ -1,0 +1,89 @@
+{
+  "name": "HouseholdPaymentAccount",
+  "label": "Household Payment Account",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "account",
+      "label": "Ledger Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "default": "bank",
+      "options": [
+        { "value": "bank", "label": "Bank account" },
+        { "value": "eWallet", "label": "E-wallet" }
+      ]
+    },
+    {
+      "fieldname": "number",
+      "label": "Account Number or E-wallet ID",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "holder",
+      "label": "Account Holder",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "institution",
+      "label": "Bank or Payment Intermediary",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "notifiedOn",
+      "label": "Notified On (the owner's statement)",
+      "fieldtype": "Date",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closedOn",
+      "label": "Closed On",
+      "fieldtype": "Date",
+      "readOnly": true
+    },
+    {
+      "fieldname": "setBy",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "setAt",
+      "label": "Set At",
+      "fieldtype": "Datetime",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "toolCall",
+      "label": "Agent Tool Call",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["account", "setBy"],
+  "keywordFields": ["account"]
+}

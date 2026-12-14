@@ -52,7 +52,8 @@ const WORDS = {
   step: {
     en: 'If there’s no such agreement, ask your accountant before you approve.',
     vi: 'Nếu không có thỏa thuận như vậy, hãy hỏi kế toán trước khi phê duyệt.',
-    pl: 'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
+    // Sweep 5 (the 4b verifier's S4-5): "umowy", as factOption says.
+    pl: 'Jeśli nie ma takiej umowy, zapytaj księgowego przed zatwierdzeniem.',
   },
 };
 /** 8000.00 in each language's number format. */

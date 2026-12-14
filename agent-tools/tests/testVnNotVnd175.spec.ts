@@ -83,6 +83,8 @@ test('USD books: every Vietnamese return says it is in VND and gives nothing yet
         'get_pit_return',
         'get_pit_finalisation',
         'get_fct_return',
+        'get_cit_return',
+        'get_cit_quarters',
       ].includes(tool)
   )) {
     const e = await refusal(usd, tool, input);
@@ -138,6 +140,18 @@ test('USD books: an empty FCT preview stays VND with a USD ledger check', async 
     [r.currency, r.ledger.currency, r.ledger.ties],
     ['VND', 'USD', true]
   );
+  t.end();
+});
+
+test('USD books: empty annual and quarterly CIT are VND with a USD check', async (t) => {
+  for (const tool of ['get_cit_return', 'get_cit_quarters']) {
+    const r = (await invokeAgentTool(usd, tool, { year: 2026 })).result as Any;
+    t.deepEqual(
+      [r.currency, r.ledger.currency, r.ledger.ties],
+      ['VND', 'USD', true],
+      tool
+    );
+  }
   t.end();
 });
 

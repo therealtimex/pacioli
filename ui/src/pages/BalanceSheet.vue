@@ -19,6 +19,12 @@
  * fund (`groupBy=fund`, Columns "By fund"): one column per fund
  * (components/FundStatement.vue); when a fund doesn't balance, which one
  * (Product/UX words-r186 S18). No comparison by fund.
+ *
+ * Task ga3 (G3 area 3, issue 146): the Report template (docs/design.md,
+ * Page templates): PageHeader (back to Reports, Download CSV); one stop
+ * under it when the balance sheet (or its comparison, or a fund) doesn't
+ * balance; "it balances" and the dates as notes; the statement in
+ * StateBlock, a table at every width (two figure columns at most).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -43,9 +49,17 @@ import { amt, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import {
+  reportState,
+  reportsBack,
+  statementTableClass,
+  wordsWithValues,
+} from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import StatementBar from '../components/StatementBar.vue';
 import FundStatement from '../components/FundStatement.vue';
@@ -136,6 +150,13 @@ const bsData = computed(() =>
 );
 const rows = computed(() => (bsData.value ? bsRows(bsData.value) : []));
 const hasCompare = computed(() => Boolean(bsData.value?.comparative));
+/** Task ga3: the comparison's balance sheet doesn't balance. */
+const compareOff = computed(
+  () => !!bsData.value?.comparative && !bsData.value.comparative.balanced
+);
+const block = computed(() =>
+  reportState({ data: bs.data.value, error: bs.error.value })
+);
 async function csv() {
   return (await api.view<{ balanceSheet: BalanceSheet }>(token(), 'balance-sheet', params('csv'))).balanceSheet.csv;
 }
@@ -153,11 +174,57 @@ watch(
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="balance-sheet"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('bs.title') }}</h1>
+  <main class="p-3 sm:p-6 space-y-4" data-test="balance-sheet">
+    <PageHeader :title="t('bs.title')" :back="reportsBack()">
+      <template v-if="columns !== 'fund'" #actions>
+        <CsvButton
+          :fetch-csv="csv"
+          :file-name="
+            csvFileName(
+              'balance-sheet',
+              asAt,
+              compare === 'none'
+                ? null
+                : compare === 'date'
+                ? q('compareDate')
+                : compare
+            )
+          "
+        />
+      </template>
+    </PageHeader>
+    <!-- The page's one stop: it doesn't balance (as plainly as an
+         unbalanced batch), the comparison's too, or a fund's. -->
+    <Notice
+      v-if="bsData && (!bsData.balanced || compareOff)"
+      level="stop"
+      data-test="bs-not-balanced"
+    >
+      <p
+        v-if="!bsData.balanced"
+        class="font-semibold"
+        data-test="bs-unbalanced"
+      >
+        {{
+          t('bs.unbalanced', {
+            assets: amt(bsData.totalAsset),
+            both: amt(bsData.totalLiabilityAndEquity),
+          })
+        }}
+      </p>
+      <p
+        v-if="compareOff"
+        class="font-semibold"
+        data-test="bs-compare-unbalanced"
+      >
+        {{
+          t('bs.compareUnbalanced', { date: bsData.comparative?.date ?? '' })
+        }}
+      </p>
+    </Notice>
+    <Notice v-if="fundOff" level="stop" data-test="fund-not-balanced">{{
+      fundOff
+    }}</Notice>
     <StatementBar
       id-base="bs"
       :date="asAt"
@@ -168,89 +235,45 @@ watch(
       :columns="byFundOffered ? columns : undefined"
       :column-options="byFundOffered ? ['none', 'fund'] : []"
       @set="setBar"
-    >
-      <CsvButton
-        v-if="columns !== 'fund'"
-        :fetch-csv="csv"
-        :file-name="
-          csvFileName(
-            'balance-sheet',
-            asAt,
-            compare === 'none'
-              ? null
-              : compare === 'date'
-              ? q('compareDate')
-              : compare
-          )
-        "
-      />
-    </StatementBar>
-    <Alert v-if="bs.error.value" tone="error">{{ bs.error.value }}</Alert>
-    <Skeleton
-      v-if="bs.loading.value && !bs.data.value"
-      :label="t('app.loading')"
-      :lines="4"
     />
-    <!-- ui r186 (issue 104 P6): an association's balance sheet by fund. -->
-    <template v-if="byFund">
-      <h2 class="text-lg font-semibold" data-test="fund-statement-title">
-        {{ t('fundStmt.bsTitle') }}
-      </h2>
-      <Alert v-if="fundOff" tone="error" data-test="fund-not-balanced">{{
-        fundOff
-      }}</Alert>
-      <FundStatement
-        id-base="bs-fund"
-        :title="t('fundStmt.bsTitle')"
-        :columns="fundsOf(byFund)"
-        :rows="fundRows"
-      />
-    </template>
-    <template v-else-if="bsData">
-      <!-- Whether it balances: plain, as an unbalanced batch is. -->
-      <Alert v-if="bsData.balanced" tone="ok" data-test="bs-balanced">
-        {{
-          t('bs.balanced', {
-            assets: amt(bsData.totalAsset),
-            both: amt(bsData.totalLiabilityAndEquity),
-          })
-        }}
-      </Alert>
-      <Alert v-else tone="error" data-test="bs-unbalanced">
-        <strong
-          >⚠
-          {{
-            t('bs.unbalanced', {
-              assets: amt(bsData.totalAsset),
-              both: amt(bsData.totalLiabilityAndEquity),
-            })
-          }}</strong
-        >
-      </Alert>
-      <Alert
-        v-if="bsData.comparative && !bsData.comparative.balanced"
-        tone="error"
-        data-test="bs-compare-unbalanced"
-      >
-        <strong
-          >⚠
-          {{
-            t('bs.compareUnbalanced', { date: bsData.comparative.date })
-          }}</strong
-        >
-      </Alert>
-      <p class="text-sm text-text-muted" data-test="bs-dates">
-        {{
+    <template v-if="bsData">
+      <Notice v-if="bsData.balanced" level="note" data-test="bs-balanced">{{
+        t('bs.balanced', {
+          assets: amt(bsData.totalAsset),
+          both: amt(bsData.totalLiabilityAndEquity),
+        })
+      }}</Notice>
+      <Notice level="note" data-test="bs-dates"
+        >{{
           t('bs.asAt', {
             date: bsData.date,
             start: bsData.periodStart,
           })
-        }}
-        <template v-if="bsData.comparative">
+        }}<template v-if="bsData.comparative">
           · {{ t('bs.compareAsAt', { date: bsData.comparative.date }) }}
-        </template>
-      </p>
+        </template></Notice
+      >
+    </template>
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(bs.error.value)"
+      @retry="bs.load"
+    >
+      <!-- ui r186 (issue 104 P6): an association's balance sheet by fund. -->
+      <template v-if="byFund">
+        <h2 class="text-lg font-semibold" data-test="fund-statement-title">
+          {{ t('fundStmt.bsTitle') }}
+        </h2>
+        <FundStatement
+          id-base="bs-fund"
+          :title="t('fundStmt.bsTitle')"
+          :columns="fundsOf(byFund)"
+          :rows="fundRows"
+        />
+      </template>
       <Card
+        v-else-if="bsData"
         as="div"
         class="overflow-x-auto"
         tabindex="0"
@@ -259,26 +282,48 @@ watch(
         data-test="statement-frame"
       >
         <table
-          class="tbl tbl-statement tbl-cards tbl-cards-wide"
+          :class="statementTableClass(hasCompare ? 2 : 1)"
           role="table"
           data-test="bs-table"
         >
           <thead role="rowgroup">
             <tr role="row">
-              <th role="columnheader">{{ t('pl.account') }}</th>
+              <th role="columnheader" class="cell-account">
+                {{ t('pl.account') }}
+              </th>
+              <!-- Product/UX ga3 ask 2 S3-1: the heading wraps before its
+                   date, never inside it. -->
               <th class="num" role="columnheader">
-                {{ t('bs.balance', { date: bsData.date }) }}
+                <span class="th-wrap"
+                  ><template
+                    v-for="(w, k) in wordsWithValues('bs.balance', {
+                      date: bsData.date,
+                    })"
+                    :key="k"
+                    ><span v-if="w.value" class="whitespace-nowrap">{{
+                      w.text
+                    }}</span
+                    ><template v-else>{{ w.text }}</template></template
+                  ></span
+                >
               </th>
               <th
                 v-if="hasCompare"
                 class="num text-text-muted"
                 role="columnheader"
               >
-                {{
-                  t('bs.balance', {
-                    date: bsData.comparative?.date ?? '',
-                  })
-                }}
+                <span class="th-wrap"
+                  ><template
+                    v-for="(w, k) in wordsWithValues('bs.balance', {
+                      date: bsData.comparative?.date ?? '',
+                    })"
+                    :key="k"
+                    ><span v-if="w.value" class="whitespace-nowrap">{{
+                      w.text
+                    }}</span
+                    ><template v-else>{{ w.text }}</template></template
+                  ></span
+                >
               </th>
             </tr>
           </thead>
@@ -298,7 +343,7 @@ watch(
               :data-kind="r.kind"
               data-test="bs-row"
             >
-              <td role="cell">
+              <td role="cell" class="cell-account">
                 <span
                   class="inline-block"
                   :class="INDENT[Math.min(r.level, INDENT.length - 1)]"
@@ -382,6 +427,6 @@ watch(
           </tbody>
         </table>
       </Card>
-    </template>
+    </StateBlock>
   </main>
 </template>

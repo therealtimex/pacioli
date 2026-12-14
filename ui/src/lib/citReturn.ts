@@ -1,3 +1,4 @@
+import type { CitLedger, CitVndSource } from './citVnd';
 /**
  * issue 109 part 3 (ui r144): Vietnam's annual corporate income tax return,
  * 03/TNDN, a read-only preview from `GET /api/view/cit-return`
@@ -54,6 +55,9 @@ export interface CitReturnIssue {
   [k: string]: unknown;
 }
 export interface CitReturn {
+  ledger?: CitLedger;
+  vndFrom?: CitVndSource;
+  q1SetAside?: string;
   preview: string;
   form: string;
   year: number;

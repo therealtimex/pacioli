@@ -10,6 +10,8 @@
  * preview sentence heads it.
  */
 import { computed } from 'vue';
+import CitLedgerCheck from './CitLedgerCheck.vue';
+import CitRateSources from './CitRateSources.vue';
 import { session, t } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { accountCode } from '../lib/vatReturn';
@@ -20,6 +22,7 @@ import type { TaxLedgerRow } from '../lib/pitReturn';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
+const focusSection = (id: string) => document.getElementById(id)?.focus();
 const props = defineProps<{ cit: CitQuarters }>();
 
 const money = (v: string | null | undefined) =>
@@ -73,10 +76,19 @@ const q1SetAside = computed(() => {
   return /[1-9]/.test(v) && !v.trim().startsWith('-');
 });
 const shownIssues = computed(() =>
-  props.cit.issues.filter((i) => i.code !== 'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR')
+  props.cit.issues.filter(
+    (i) =>
+      ![
+        'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR',
+        'VND_RATE_CHANGED',
+        'CIT_EXCHANGE_LEFT_OUT',
+      ].includes(i.code)
+  )
 );
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: CitQuarters['issues'][number]) {
+  if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE')
+    return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_PROVISIONAL_SHORT')
     return t(
       i.against === 'annualFinalised'
@@ -154,6 +166,25 @@ const lists = computed(() =>
       </p>
       <p class="text-sm text-text-muted">
         {{ t('citQuarters.what', { currency: cit.currency }) }}
+      </p>
+      <p
+        v-if="cit.vndFrom"
+        class="text-sm text-text-muted"
+        data-test="cit-vnd-units"
+      >
+        {{ t('citVnd.units', { currency: cit.ledger?.currency ?? 'USD' }) }}
+        {{
+          t('citVnd.counts', {
+            entered: cit.vndFrom.asEntered,
+            converted: cit.vndFrom.converted,
+          })
+        }}
+        <a
+          href="#cit-rate-heading"
+          class="link"
+          @click.prevent="focusSection('cit-rate-heading')"
+          >{{ t('citVnd.sources') }}</a
+        >
       </p>
       <p class="tax-print-only text-sm">{{ t('vatReturn.preview') }}</p>
     </header>
@@ -370,7 +401,12 @@ const lists = computed(() =>
       </p>
     </section>
 
-    <section class="space-y-2" data-test="cit-quarters-ledger">
+    <CitLedgerCheck
+      v-if="cit.vndFrom || cit.ledger.fctWithheld !== undefined"
+      :ledger="cit.ledger"
+      :currency="cit.ledger.currency ?? cit.currency"
+    />
+    <section v-else class="space-y-2" data-test="cit-quarters-ledger">
       <h2 class="text-lg font-semibold">
         {{
           t('citQuarters.ledgerTitle', {
@@ -417,6 +453,8 @@ const lists = computed(() =>
         </ul>
       </div>
     </section>
+
+    <CitRateSources v-if="cit.vndFrom" :source="cit.vndFrom" />
 
     <p class="text-sm" data-test="cit-quarters-finalisation">
       {{ t('citQuarters.finalisation') }}

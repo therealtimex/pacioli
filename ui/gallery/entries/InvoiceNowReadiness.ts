@@ -14,6 +14,7 @@ import {
   IN_NOT_READY,
   IN_NOTES_MARKED,
   IN_OLDER_CONFIRM,
+  IN_OLDER_DEBIT_NOTE,
   IN_OLDER_MANY,
   IN_OLDER_MANY_CUSTOMERS,
   IN_OLDER_MIXED,
@@ -111,6 +112,14 @@ export default defineEntry({
       render: section(IN_OLDER_CONFIRM),
     },
     {
+      id: 'older-debit-note',
+      kind: 'other',
+      label:
+        'The same, and a supplier’s debit note posted before Pacioli kept the UEN: the supplier’s row in Confirm older UENs lists it marked “(debit note)”',
+      render: section(IN_OLDER_DEBIT_NOTE),
+      alone: true,
+    },
+    {
       id: 'older-mixed',
       kind: 'other',
       label:
@@ -201,6 +210,14 @@ export default defineEntry({
       label:
         'Issue 120 L25: an invoice at another GST rate (the accountant’s words), a credit note at another rate (the fact only, its note line asking), an invoice with a negative line (“Already posted”); a credit note and a debit note in Need details added, each marked',
       render: section(IN_NOTES_MARKED),
+    },
+    {
+      id: 'notes-marked-viewer',
+      kind: 'other',
+      label:
+        'A viewer: the same, “Already posted” in a viewer’s words (the agent corrects each one, the owner approves)',
+      render: section(IN_NOTES_MARKED, SIGNED_IN.viewer),
+      alone: true,
     },
     {
       id: 'notes-marked-vi',
