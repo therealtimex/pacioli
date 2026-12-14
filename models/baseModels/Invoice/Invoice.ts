@@ -27,6 +27,7 @@ import {
   FormulaMap,
   HiddenMap,
 } from 'fyo/model/types';
+import { isPesa } from 'fyo/utils';
 import { DEFAULT_CURRENCY } from 'fyo/utils/consts';
 import { ValidationError } from 'fyo/utils/errors';
 import { Transactional } from 'models/Transactional/Transactional';
@@ -1090,19 +1091,45 @@ export abstract class Invoice extends Transactional {
     );
   }
 
+  /**
+   * #145 (task c145): a draft's line totals the discounts are read from,
+   * worked out from each line's own formula before they are read. They are
+   * computed fields: a load recomputes them (so posting is right), but on a
+   * draft a new row starts at 0 (fyo applies a formula with dependsOn to a
+   * row only when a listed field changes or the value is null) and a tax
+   * set later leaves them stale. So the first save stored totals without a
+   * percentage discount after tax (itemTaxedTotal), or without an
+   * invoice-level percentage before tax (itemDiscountedTotal). Upstream did
+   * this for credit notes only (29ad8f91). A note's itemDiscountedTotal is
+   * the one getReturnDoc seeded, left as it is.
+   */
+  async refreshLineTotals() {
+    if (this.keepsStoredAmounts) return;
+    const field = this.discountAfterTax
+      ? 'itemTaxedTotal'
+      : this.isReturn
+      ? undefined
+      : 'itemDiscountedTotal';
+    if (!field) return;
+    for (const item of this.items ?? []) {
+      const formula = item.formulas?.[field]?.formula;
+      if (!formula) continue;
+      let value: unknown;
+      try {
+        value = await formula();
+      } catch {
+        // As fyo's own pass (_getValueFromFormula): a failing formula
+        // leaves the value as it is.
+        continue;
+      }
+      if (isPesa(value)) item[field] = value;
+    }
+  }
+
   /** #122: each line's reductions, and the tax the after-tax ones carve. */
   async computeTaxBase(way: TaxBaseState['way']): Promise<TaxBaseState> {
     const items = this.items ?? [];
-    if (this.isReturn && this.discountAfterTax && !this.keepsStoredAmounts) {
-      // A tax edit can leave this cached child total at zero while the
-      // parent formulas run. Derive it from the note's current terms before
-      // reading an after-tax percentage discount.
-      for (const item of items) {
-        item.itemTaxedTotal = (item.rate ?? this.fyo.pesa(0))
-          .mul(item.quantity ?? 1)
-          .mul(1 + (await this.lineTaxRate(item)) / 100);
-      }
-    }
+    await this.refreshLineTotals();
     if (way === 'old') return this.zeroTaxBase();
 
     const dec = this.taxBaseDecimals;
