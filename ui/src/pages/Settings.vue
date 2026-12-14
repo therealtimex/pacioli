@@ -655,6 +655,7 @@ onMounted(async () => {
       await focusAfter('#partners-allocation');
   }
   if (route?.query.focus === 'gst-number') await focusGstNumber();
+  if (route?.query.focus === 'uen') await focusUen();
   if (route?.query.focus === 'coop-charter') await focusCoopCharter();
   // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
   if (route?.query.focus === 'late-fee') {
@@ -744,6 +745,19 @@ async function focusGstNumber() {
   // task set1: the number is a row of the Company group now: open it.
   if (isOwnerSignIn()) companyGroup.value?.openTax();
   await focusAfter('#sg-ids-gst');
+}
+/**
+ * issue 120 sweep-3b (Product/UX S3 on the readiness screen): the InvoiceNow
+ * readiness section's "add the UEN in Settings" link: the tax row in view,
+ * open (the owner's), focus on its UEN field.
+ */
+async function focusUen() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-row=company-tax]')
+    ?.scrollIntoView?.({ block: 'start' });
+  if (isOwnerSignIn()) companyGroup.value?.openTax();
+  await focusAfter('#sg-ids-uen');
 }
 /**
  * task k113 (Product/UX Q1): links to the cooperative's charter: the card
