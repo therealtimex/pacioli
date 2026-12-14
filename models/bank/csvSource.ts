@@ -13,15 +13,22 @@ export function csvLineIndex(cells: string[], recordIndex: number): number {
 
 // Check parsed cells, after delimiter and quote handling, before projecting
 // onto mapped columns. Exports sometimes pad a row with empty cells.
+// #141 (task bg1): `countEmptyCells` counts those too, for exports that
+// write every row at the header's width (the payment apps), where a split
+// in a row ending in empty columns pushes only an empty cell out.
 export function csvWidthProblem(
   rows: string[][],
-  originalLines?: readonly number[]
+  originalLines?: readonly number[],
+  { countEmptyCells = false }: { countEmptyCells?: boolean } = {}
 ): string | null {
   const width = rows[0]?.length ?? 0;
   const problems: string[] = [];
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
-    if (row.length <= width || !row.slice(width).some((cell) => cell.trim()))
+    if (
+      row.length <= width ||
+      (!countEmptyCells && !row.slice(width).some((cell) => cell.trim()))
+    )
       continue;
     const line = originalLines?.[i - 1] ?? csvLineIndex(row, i) + 1;
     problems.push(

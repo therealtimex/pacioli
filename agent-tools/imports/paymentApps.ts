@@ -30,7 +30,7 @@
  * currency conversion rows convert it: it is then converted at the export's
  * figures. All amounts are worked in minor units (BigInt), never floats.
  */
-import { csvLineIndex } from 'models/bank/csvSource';
+import { csvLineIndex, csvWidthProblem } from 'models/bank/csvSource';
 import { fold } from './vatInvoices';
 import { parseBankAmount } from './bankLayouts';
 
@@ -288,11 +288,33 @@ class Builder {
   };
   converted: AppConversion[] = [];
   bad: string[] = [];
+  /** #141 (task bg1): rows with text beyond the header's cells. */
+  wide: { cells: string[]; line: number }[] = [];
+  /** The header row's cell count, set once the header is found. */
+  width = 0;
   foreign: number[] = [];
   foreignCurrencies = new Set<string>();
   sums = { gross: 0n, fees: 0n, transfers: 0n };
 
   constructor(readonly layout: PaymentAppLayout, readonly decimals: number) {}
+
+  /**
+   * #141 (task bg1, after set2b item 5): whether a row the parser reads
+   * has more cells than the header. An unquoted "2,345.67" splits into "2"
+   * and "345.67", so every column after it shifts and the gross reads as
+   * 2: such a row is kept aside, and the whole file stops (refusal).
+   *
+   * Unlike a bank layout's check, an empty extra cell counts: PayPal,
+   * Venmo and Eventbrite write every row at the header's width, and their
+   * rows end in empty columns (Venmo's Disclaimer, Eventbrite's payout
+   * columns on an order row), so a split there pushes out only an empty
+   * cell. A Venmo balance row split that way read $1,100.00 as $1.
+   */
+  isWide(cells: string[], line: number): boolean {
+    if (cells.length <= this.width) return false;
+    this.wide.push({ cells, line });
+    return true;
+  }
 
   add(
     row: number,
@@ -374,6 +396,15 @@ export interface AppParseError {
 }
 
 function refusal(b: Builder): AppParseError | null {
+  // The width first: a split row explains the misread cells after it.
+  const widthProblem = b.wide.length
+    ? csvWidthProblem(
+        [Array<string>(b.width).fill(''), ...b.wide.map((w) => w.cells)],
+        b.wide.map((w) => w.line),
+        { countEmptyCells: true }
+      )
+    : null;
+  if (widthProblem) return { error: `${b.layout}: ${widthProblem}` };
   if (b.bad.length) {
     return {
       error: `${b.layout}: ${b.bad.length} unreadable row(s): ${b.bad
@@ -497,6 +528,7 @@ export function parsePaypal(
   const { columns } = header;
   const fmt = options.dateFormat ?? 'MM/DD/YYYY';
   const b = new Builder('paypal', options.decimals);
+  b.width = (grid[header.row] ?? []).length;
   const rows: PaypalRow[] = [];
   let heldSkipped = false;
 
@@ -506,6 +538,7 @@ export function parsePaypal(
     const cell = (k: string) =>
       k in columns ? (r[columns[k]] ?? '').trim() : '';
     const row = csvLineIndex(r, i) + 1;
+    if (b.isWide(r, row)) continue;
     const date = parseAppDate(cell('date'), fmt);
     const id = cell('transactionId');
     if (!date || !id) {
@@ -829,6 +862,7 @@ export function parseVenmo(
   const fmt = options.dateFormat ?? 'MM/DD/YYYY';
   const d = options.decimals;
   const b = new Builder('venmo', d);
+  b.width = (grid[header.row] ?? []).length;
   let openingBalance: string | null = null;
   let closingBalance: string | null = null;
 
@@ -840,6 +874,10 @@ export function parseVenmo(
     const row = csvLineIndex(r, i) + 1;
     const begin = cell('beginningBalance');
     const end = cell('endingBalance');
+    // A transaction row, or a balance row (its balance is read): checked.
+    // Other summary rows are skipped below, as before.
+    const read = !!(begin || end || cell('id') || cell('datetime'));
+    if (read && b.isWide(r, row)) continue;
     if (begin && openingBalance === null) {
       const v = cellMinor(begin, d);
       if (v) openingBalance = fromMinor(v.units, d);
@@ -994,6 +1032,7 @@ export function parseEventbrite(
   const fmt = options.dateFormat ?? 'MM/DD/YYYY';
   const d = options.decimals;
   const b = new Builder('eventbrite', d);
+  b.width = (grid[header.row] ?? []).length;
   let netSales = 0n;
   let paidOut = 0n;
 
@@ -1007,6 +1046,7 @@ export function parseEventbrite(
     const isOrder = !!cell('gross') && !!cell('orderId');
     const isPayout = !isOrder && !!cell('payoutId') && !!cell('payoutAmount');
     if (!isOrder && !isPayout) continue; // totals, notes
+    if (b.isWide(r, row)) continue;
     if (currency !== options.currency) {
       b.foreign.push(row);
       b.foreignCurrencies.add(currency);
