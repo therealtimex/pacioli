@@ -19,7 +19,13 @@
 import path from 'path';
 import test from 'tape';
 import { translate } from '../src/lib/i18n';
-import { keepSearch, searchOf, withSearch } from '../src/lib/listSearch';
+import {
+  keepSearch,
+  searchEcho,
+  searchOf,
+  searchSaid,
+  withSearch,
+} from '../src/lib/listSearch';
 import { inboxQuery, inboxSearch } from '../src/lib/inbox';
 import {
   allNodes,
@@ -69,6 +75,26 @@ test('the address’s search: trimmed, cut to 200, page dropped, kept by a new t
     'a new tab keeps the search, not the page'
   );
   t.deepEqual(keepSearch({ page: '2' }, {}), {}, 'none to keep');
+  t.end();
+});
+
+test('the status line’s words and the title’s echo (Product/UX ls1 S2-1, S4-2)', (t) => {
+  const words = (text: string) => `none: ${text}`;
+  t.equal(searchSaid('zzz', true, words), 'none: zzz', 'nothing found: said');
+  t.equal(searchSaid('zzz', false, words), '', 'rows found: the Pager speaks');
+  t.equal(searchSaid('', true, words), '', 'no search: nothing to say');
+  t.equal(searchEcho('x'.repeat(40)), 'x'.repeat(40), '40 characters: whole');
+  t.equal(searchEcho('x'.repeat(41)), `${'x'.repeat(40)}…`, '41: cut, then …');
+  t.equal(
+    searchEcho(`${'a'.repeat(39)} tail`),
+    `${'a'.repeat(39)}…`,
+    'no space before the …'
+  );
+  t.equal(
+    [...searchEcho('đ'.repeat(60))].length,
+    41,
+    'counted in characters, not code units'
+  );
   t.end();
 });
 
@@ -463,6 +489,68 @@ test('each page: nothing found says so, with Clear; Clear empties the box and th
       t.ok(
         flat(m.root).indexOf(en('search.empty', { text: 'zzz' })) < 0,
         `${p.file}: the rows again`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('each page: nothing found is said in a status line outside the busy wrapper; rows found say nothing there (S2-1)', async (t) => {
+  signIn();
+  for (const p of PAGES) {
+    const s = fakeServer();
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.path,
+      mocks: mocks(s.api),
+    });
+    const said = () => m.one('search-said');
+    try {
+      await waitFor(() => rowsOf(m, p.row) > 0);
+      t.deepEqual(
+        [said()?.props.role, flat(said())],
+        ['status', ''],
+        `${p.file}: the line is there before any search, and says nothing`
+      );
+      t.notOk(
+        allNodes(m.one('search-reading')).some(
+          (n) => n.props['data-test'] === 'search-said'
+        ),
+        `${p.file}: not inside the aria-busy wrapper`
+      );
+      s.hold();
+      await type(m, p.box, 'zzz');
+      await enter(m);
+      await waitFor(() => searchReads(s.reads, p.view).includes('zzz'));
+      await settle();
+      t.equal(flat(said()), '', `${p.file}: while it reads: nothing yet`);
+      s.release();
+      await waitFor(() => flat(said()) !== '');
+      t.equal(
+        flat(said()),
+        en('search.empty', { text: 'zzz' }),
+        `${p.file}: the read ends with no rows: "${en('search.empty', {
+          text: 'zzz',
+        })}"`
+      );
+      await type(m, p.box, 'birch');
+      await enter(m);
+      await waitFor(() => rowsOf(m, p.row) > 0);
+      await settle();
+      t.equal(flat(said()), '', `${p.file}: rows found: the line is empty`);
+      const long = `${'q'.repeat(45)}`;
+      await type(m, p.box, long);
+      await enter(m);
+      await waitFor(() => flat(said()) !== '');
+      const title = en('search.empty', { text: `${'q'.repeat(40)}…` });
+      t.deepEqual(
+        [
+          flat(said()),
+          flat(blockOf(m)).includes(title),
+          input(m, p.box)?.props.value,
+        ],
+        [title, true, long],
+        `${p.file}: a long search: 40 characters and … in the title and the line, all of it in the box (S4-2)`
       );
     } finally {
       m.unmount();

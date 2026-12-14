@@ -1,9 +1,11 @@
 import { h } from 'vue';
 import ListSearchBox from '../../src/components/ListSearchBox.vue';
+import { t } from '../../src/lib/session';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 
-const box = (id: string, modelValue = '', label = 'Quote number or customer') =>
+/** Product/UX ls1 S4-1: the pages' own labels, in the gallery's language. */
+const box = (id: string, modelValue = '', label = t('search.quotes.label')) =>
   h(ListSearchBox, { id, label, modelValue });
 
 export default defineEntry({
@@ -45,7 +47,8 @@ export default defineEntry({
       kind: 'long',
       label: 'A long label and text',
       render: () =>
-        box('g-lsb-4', LONG_WORD, 'Document number, party or request'),
+        // The longest label: vi Orders' wraps at 18 rem.
+        box('g-lsb-4', LONG_WORD, t('search.orders.label')),
     },
   ],
 });

@@ -66,7 +66,11 @@ import { amt, day, daysAgo, whenParts } from '../lib/format';
 import { focusAfter } from '../lib/focusHeading';
 import { api, handleError, token } from '../lib/useApi';
 import { PAGE_SIZE, pageCount, pageQuery } from '../lib/paging';
-import { useListSearch } from '../lib/listSearch';
+import {
+  searchEcho,
+  searchSaid,
+  useListSearch,
+} from '../lib/listSearch';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
@@ -123,6 +127,15 @@ const block = computed(() =>
     : loading.value && !searching.value
     ? 'loading'
     : 'empty'
+);
+
+/** Product/UX ls1 S2-1: the search status line's words (searchSaid). */
+const said = computed(() =>
+  searchSaid(
+    search.value,
+    block.value === 'empty' && !loading.value,
+    (text) => t('search.empty', { text })
+  )
 );
 
 // #53: a filter by action (post, cancel, confirm an order), kept in the
@@ -572,6 +585,9 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
         </Select>
       </div>
     </FilterBar>
+    <!-- Product/UX ls1 S2-1: says "nothing matches" to a screen reader;
+         always here, outside the busy wrapper. -->
+    <p class="sr-only" role="status" data-test="search-said">{{ said }}</p>
 
     <div
       id="approvals-panel"
@@ -615,7 +631,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           <template #empty
             ><span data-test="empty">{{
               search
-                ? t('search.empty', { text: search })
+                ? t('search.empty', { text: searchEcho(search) })
                 : tab === 'waiting'
                 ? actionFilter === 'all'
                   ? t('inbox.empty.waiting')

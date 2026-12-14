@@ -36,7 +36,12 @@ import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { focusFirstFilter, useListPage } from '../lib/listPage';
-import { keepSearch, useListSearch } from '../lib/listSearch';
+import {
+  keepSearch,
+  searchEcho,
+  searchSaid,
+  useListSearch,
+} from '../lib/listSearch';
 import { errorWords } from '../lib/pageState';
 import Button from '../components/ui/Button.vue';
 import ListSearchBox from '../components/ListSearchBox.vue';
@@ -108,6 +113,14 @@ const block = computed(() => {
   if (!quotes.data.value) return 'loading';
   return quotes.data.value.quotes.length ? 'ready' : 'empty';
 });
+/** Product/UX ls1 S2-1: the search status line's words (searchSaid). */
+const said = computed(() =>
+  searchSaid(
+    search.value,
+    block.value === 'empty' && !quotes.loading.value,
+    (text) => t('search.empty', { text })
+  )
+);
 /** Refresh: read again, keeping the rows shown until the answer. */
 const refresh = () =>
   quotes.loading.value ? undefined : quotes.load({ keep: true });
@@ -172,6 +185,9 @@ const refresh = () =>
           >{{ t('search.clear') }}</Button
         >
       </div>
+      <!-- Product/UX ls1 S2-1: says "nothing matches" to a screen reader;
+           always here, outside the busy wrapper below. -->
+      <p class="sr-only" role="status" data-test="search-said">{{ said }}</p>
       <!-- Task ls1 (Product/UX ls1 S2-1): dimmed and busy while a search
            reads, the rows kept. -->
       <div
@@ -188,7 +204,9 @@ const refresh = () =>
           @retry="quotes.load"
         >
           <template #empty>{{
-            search ? t('search.empty', { text: search }) : t('quotes.empty')
+            search
+              ? t('search.empty', { text: searchEcho(search) })
+              : t('quotes.empty')
           }}</template>
           <template v-if="search" #empty-description>{{
             t('search.emptyHelp')

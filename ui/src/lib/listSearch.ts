@@ -24,6 +24,32 @@ export const SEARCH_DELAY = 400;
 /** The server's limit (agent-tools: `search` up to 200 characters). */
 export const SEARCH_MAX = 200;
 
+/** How much of a search the nothing-found title repeats (Product/UX ls1 S4-2). */
+export const SEARCH_ECHO = 40;
+
+/** The search as the nothing-found title repeats it: at most 40 characters, then "…". */
+export function searchEcho(search: string): string {
+  const chars = [...search];
+  return chars.length > SEARCH_ECHO
+    ? `${chars.slice(0, SEARCH_ECHO).join('').trimEnd()}…`
+    : search;
+}
+
+/**
+ * Product/UX ls1 S2-1: what the page's search status line says. The
+ * nothing-found title once a read with a search ends with no rows; else
+ * nothing (with rows the Pager's count speaks; with no search, nothing
+ * to say). The line is always there, outside the aria-busy wrapper, so a
+ * change of its words is announced.
+ */
+export function searchSaid(
+  search: string,
+  nothingFound: boolean,
+  words: (text: string) => string
+): string {
+  return search && nothingFound ? words(searchEcho(search)) : '';
+}
+
 /** The address's search: trimmed, at most SEARCH_MAX; '' for none. */
 export function searchOf(query: LocationQuery | LocationQueryRaw): string {
   const raw = Array.isArray(query.search) ? query.search[0] : query.search;
