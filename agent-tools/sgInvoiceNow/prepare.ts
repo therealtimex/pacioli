@@ -133,6 +133,13 @@ export const INVOICENOW_EARLIER_KEY_TEXT =
 export const INVOICENOW_TOTALS_NOTE =
   'Per IRAS code, the files’ TaxableAmount and TaxAmount (credit notes negative) beside the GST F5’s own figures for the same documents. Unchanged files count too: they are the files for these documents.';
 
+/**
+ * The verifier's S3-1: a code whose files don't tally with the F5 only
+ * because the F5 rounds a sum of amounts below the cent.
+ */
+export const INVOICENOW_ROUNDING_NOTE =
+  'Every document ties with the GST F5 on its own, and each file states its amounts to the cent. The GST F5 adds the documents’ unrounded amounts first (a document posted before Pacioli rounded GST to the cent can carry a fraction of a cent), then rounds the sum, so the files’ sum differs from it by that rounding alone. It isn’t a fault, and nothing was adjusted.';
+
 /** The company lacks the file pins (the shared check's codes). */
 const COMPANY_IDENTITY_LACKS: readonly string[] = [
   'COMPANY_NO_GST_NUMBER',
@@ -253,6 +260,9 @@ export interface InvoiceNowCodeTotal {
   files: { base: string; gst: string };
   f5: { base: string; gst: string };
   tallies: boolean;
+  /** Doesn't tally only from the F5's rounding of a sum (S3-1). */
+  roundingOnly?: true;
+  note?: string;
 }
 
 export interface InvoiceNowManifest {
@@ -278,6 +288,8 @@ export interface InvoiceNowManifest {
     byCode: InvoiceNowCodeTotal[];
     documents: number;
     tallies: boolean;
+    /** Every code that doesn't tally does so only from rounding (S3-1). */
+    roundingOnly?: true;
     note: string;
   };
   notSent: string;
@@ -321,15 +333,80 @@ export function setInvoiceNowPrepareSeamForTests(
 /* Small helpers                                                       */
 /* ------------------------------------------------------------------ */
 
-/** A per-document refusal raised inside the transaction: it rolls back. */
+/**
+ * What is stored for a document once a refusal has rolled back: its latest
+ * version, if any, and whether it is marked prepared (any marker part, as
+ * the cancellation guard reads it, invoiceNow.ts).
+ */
+export interface InvoiceNowPreparedState {
+  latestVersion: number | null;
+  marked: boolean;
+}
+
+const firstTime = (s: InvoiceNowPreparedState) =>
+  s.latestVersion === null && !s.marked;
+
+/**
+ * The verifier's S2-1: what a refusal left, in words. Before a document's
+ * first file, nothing was stored and it isn't marked; for a revision, the
+ * earlier version stays the latest and the document stays prepared, so it
+ * still can't be cancelled. No period at the end.
+ */
+export function invoiceNowNothingStoredWords(
+  s: InvoiceNowPreparedState
+): string {
+  if (firstTime(s)) return 'Nothing was stored and it isn’t marked prepared';
+  const stays = 'the document stays prepared (it can’t be cancelled)';
+  // Marked with no file: not reached while the marker and the first row
+  // are written together, but never said to be unmarked.
+  if (s.latestVersion === null) return `Nothing was stored, and ${stays}`;
+  return `Nothing new was stored: version ${s.latestVersion} stays the latest${
+    s.marked ? `, and ${stays}` : ''
+  }`;
+}
+
+/** The document's stored state, read after the rollback. */
+async function preparedStateOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<InvoiceNowPreparedState> {
+  const latest = await latestInvoiceNowFile(fyo, schemaName, name);
+  const row = (await fyo.db.get(schemaName, name)) as Record<string, unknown>;
+  return {
+    latestVersion: latest?.version ?? null,
+    marked: !!(
+      row.invoiceNowPreparedAt ||
+      row.invoiceNowPreparedBy ||
+      row.invoiceNowGstAtPreparation
+    ),
+  };
+}
+
+/**
+ * A per-document refusal raised inside the transaction: it rolls back. Its
+ * words may depend on what is stored once it has (`words`): they are
+ * composed after the rollback, from the stored rows.
+ */
 class PrepareRefusal extends Error {
   constructor(
     readonly code: string,
-    message: string,
+    readonly words: string | ((s: InvoiceNowPreparedState) => string),
     readonly moved?: string[]
   ) {
-    super(message);
+    super(
+      typeof words === 'string'
+        ? words
+        : words({ latestVersion: null, marked: false })
+    );
     this.name = 'PrepareRefusal';
+  }
+
+  /** The refusal's words, given what is stored now. */
+  async textFor(fyo: Fyo, schemaName: string, name: string) {
+    return typeof this.words === 'string'
+      ? this.words
+      : this.words(await preparedStateOf(fyo, schemaName, name));
   }
 }
 
@@ -382,13 +459,15 @@ function changedRefusal(
   moved: string[],
   more = ''
 ): PrepareRefusal {
+  const head = `${schemaName} ${name} changed while its file was being prepared (${moved
+    .map((m) => `${m}: ${movedWords(m)}`)
+    .join('; ')}).${more ? ` ${more}` : ''}`;
   return new PrepareRefusal(
     'INVOICENOW_CHANGED_DURING_PREPARATION',
-    `${schemaName} ${name} changed while its file was being prepared (${moved
-      .map((m) => `${m}: ${movedWords(m)}`)
-      .join('; ')}).${
-      more ? ` ${more}` : ''
-    } Nothing was stored and it isn’t marked prepared: prepare it again to build its file from what is stored now.`,
+    (s) =>
+      `${head} ${invoiceNowNothingStoredWords(s)}${
+        firstTime(s) ? ': prepare' : '. Prepare'
+      } it again to build its file from what is stored now.`,
     moved
   );
 }
@@ -449,13 +528,18 @@ function insertRefusal(
   if (code === 'INVOICENOW_FILE_NAME_TAKEN')
     return new PrepareRefusal(
       'INVOICENOW_FILE_NAME_TAKEN',
-      `${schemaName} ${name}: its file can’t be stored as version ${version}, because that file’s name is already another document’s (the same number among purchase invoices). Nothing was stored and it isn’t marked prepared. Report it as a fault in Pacioli, with the document’s number.`
+      (s) =>
+        `${schemaName} ${name}: its file can’t be stored as version ${version}, because that file’s name is already another document’s (the same number among purchase invoices). ${invoiceNowNothingStoredWords(
+          s
+        )}. Report it as a fault in Pacioli, with the document’s number.`
     );
+  const why = (err as Error).message;
   return new PrepareRefusal(
     'INVOICENOW_NOT_STORED',
-    `${schemaName} ${name}: Pacioli couldn’t store its file (${
-      (err as Error).message
-    }). Nothing was stored and it isn’t marked prepared. Report it as a fault in Pacioli, with the document’s number.`
+    (s) =>
+      `${schemaName} ${name}: Pacioli couldn’t store its file (${why}). ${invoiceNowNothingStoredWords(
+        s
+      )}. Report it as a fault in Pacioli, with the document’s number.`
   );
 }
 
@@ -803,7 +887,11 @@ async function prepareOne(
   });
   if (asBuilt.length) {
     const r = changedRefusal(schemaName, name, asBuilt);
-    return refused(document, { code: r.code, text: r.message, moved: r.moved });
+    return refused(document, {
+      code: r.code,
+      text: await r.textFor(fyo, schemaName, name),
+      moved: r.moved,
+    });
   }
 
   const base = {
@@ -938,11 +1026,16 @@ async function prepareOne(
           run.preparer.by
         );
       } catch (err) {
-        if (err instanceof ValidationError)
-          throw new PrepareRefusal(
-            'INVOICENOW_MARK_REFUSED',
-            `${schemaName} ${name} can’t be marked prepared: ${err.message} Nothing was stored.`
+        if (err instanceof ValidationError) {
+          const why = err.message;
+          throw new PrepareRefusal('INVOICENOW_MARK_REFUSED', (s) =>
+            s.marked
+              ? `${schemaName} ${name} failed the preparation marker’s check: ${why} ${invoiceNowNothingStoredWords(
+                  s
+                )}.`
+              : `${schemaName} ${name} can’t be marked prepared: ${why} Nothing was stored.`
           );
+        }
         throw err;
       }
       return ref;
@@ -951,7 +1044,7 @@ async function prepareOne(
     if (err instanceof PrepareRefusal)
       return refused(document, {
         code: err.code,
-        text: err.message,
+        text: await err.textFor(fyo, schemaName, name),
         ...(err.moved ? { moved: err.moved } : {}),
       });
     throw err;
@@ -1158,7 +1251,15 @@ export async function prepareInvoiceNowFiles(
   const refusedList: InvoiceNowManifestRefusal[] = [];
   const byCode = new Map<
     string,
-    { fileBase: Units; fileGst: Units; f5Base: Units; f5Gst: Units }
+    {
+      fileBase: Units;
+      fileGst: Units;
+      f5Base: Units;
+      f5Gst: Units;
+      // Each document's F5 part to the cent, summed: what the files carry.
+      f5BaseCents: Units;
+      f5GstCents: Units;
+    }
   >();
   for (const ref of refs) {
     const out = await prepareOne(run, ref.schemaName, ref.name);
@@ -1173,26 +1274,40 @@ export async function prepareInvoiceNowFiles(
         fileGst: ZERO,
         f5Base: ZERO,
         f5Gst: ZERO,
+        f5BaseCents: ZERO,
+        f5GstCents: ZERO,
       };
       sum.fileBase += t.fileBase;
       sum.fileGst += t.fileGst;
       sum.f5Base += t.f5Base;
       sum.f5Gst += t.f5Gst;
+      sum.f5BaseCents += roundHalfAwayFromZero(t.f5Base, 2);
+      sum.f5GstCents += roundHalfAwayFromZero(t.f5Gst, 2);
       byCode.set(t.code, sum);
     }
   }
 
   const totals: InvoiceNowCodeTotal[] = [...byCode.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([code, s]) => ({
-      code,
-      files: { base: money(s.fileBase), gst: money(s.fileGst) },
-      f5: { base: money(s.f5Base), gst: money(s.f5Gst) },
+    .map(([code, s]) => {
       // The F5 sums its parts, then rounds (sgGstF5.ts byCode, money).
-      tallies:
+      const tallies =
         s.fileBase === roundHalfAwayFromZero(s.f5Base, 2) &&
-        s.fileGst === roundHalfAwayFromZero(s.f5Gst, 2),
-    }));
+        s.fileGst === roundHalfAwayFromZero(s.f5Gst, 2);
+      // Each file ties with its part to the cent, so the files' sum is
+      // the parts' cents summed; when that alone differs, it is rounding.
+      const roundingOnly =
+        !tallies && s.fileBase === s.f5BaseCents && s.fileGst === s.f5GstCents;
+      return {
+        code,
+        files: { base: money(s.fileBase), gst: money(s.fileGst) },
+        f5: { base: money(s.f5Base), gst: money(s.f5Gst) },
+        tallies,
+        ...(roundingOnly
+          ? { roundingOnly: true as const, note: INVOICENOW_ROUNDING_NOTE }
+          : {}),
+      };
+    });
   const refusedByCode: Record<string, number> = {};
   for (const r of refusedList)
     refusedByCode[r.code] = (refusedByCode[r.code] ?? 0) + 1;
@@ -1220,6 +1335,10 @@ export async function prepareInvoiceNowFiles(
       byCode: totals,
       documents: files.length,
       tallies: totals.every((t) => t.tallies),
+      ...(totals.some((t) => !t.tallies) &&
+      totals.every((t) => t.tallies || t.roundingOnly)
+        ? { roundingOnly: true as const }
+        : {}),
       note: INVOICENOW_TOTALS_NOTE,
     },
     notSent: INVOICENOW_NOT_SENT,
