@@ -488,21 +488,30 @@ const noPartyGstNumber = (
  * counts, past its first 200 too (the page offers the rest next). Loaded
  * when asked: its loader (sgInvoiceNow/document.ts) imports printModel,
  * which imports this module.
+ *
+ * Sweep 4b verifier S3-1: the route is a hint, so the print never fails
+ * for it. Any error from the import or the page's read (another of the
+ * party's documents the InvoiceNow loader can't read, say) counts as not
+ * listed, and the words are as before.
  */
 async function onConfirmPage(
   fyo: Fyo,
   party: string,
   name: string
 ): Promise<boolean> {
-  const { olderIdentityOf } = await import('../invoiceNowOlderIdentity');
-  const { documents } = await olderIdentityOf(
-    fyo,
-    party,
-    Number.POSITIVE_INFINITY
-  );
-  return documents.some(
-    (d) => d.schemaName === ModelNameEnum.SalesInvoice && d.name === name
-  );
+  try {
+    const { olderIdentityOf } = await import('../invoiceNowOlderIdentity');
+    const { documents } = await olderIdentityOf(
+      fyo,
+      party,
+      Number.POSITIVE_INFINITY
+    );
+    return documents.some(
+      (d) => d.schemaName === ModelNameEnum.SalesInvoice && d.name === name
+    );
+  } catch {
+    return false;
+  }
 }
 /** #120 SG9a: an invoice mixing SRCA-S lines with others (agent words only). */
 const customerAccountingMixed = (invoice: string) =>

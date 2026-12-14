@@ -47,6 +47,7 @@ import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { confirmInvoiceNowLegacyIdentity } from '../invoiceNowLegacy';
+import * as olderIdentityModule from '../invoiceNowOlderIdentity';
 import { olderIdentityOf } from '../invoiceNowOlderIdentity';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
@@ -4582,6 +4583,54 @@ test('sweep 4b (print verifier S4-2): a posted SRCA-S invoice or credit note wit
       [NO_PARTY_GST_DRAFT(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false],
     ],
     'outside the page’s reach (dated before 1 Nov 2025, cancelled) and a draft: today’s words, no confirm page'
+  );
+  names.unkeptListed = listed.name!;
+  t.end();
+});
+
+// The 4b verifier's S3-1: the confirm page's read is a hint, so its failing
+// (another of the party's documents the InvoiceNow loader can't read, say)
+// never stops the print: the warning keeps today's words, without the page.
+test('sweep 4b (verifier S3-1): when the confirm page’s read throws, a listed invoice still prints, with the warning in today’s words and no confirm page; get_print_data too', async (t) => {
+  const read = olderIdentityModule.olderIdentityOf;
+  let calls = 0;
+  (olderIdentityModule as Any).olderIdentityOf = async () => {
+    calls++;
+    throw new Error('synthetic failure (4b S3-1)');
+  };
+  try {
+    const n = await customerNumber(names.unkeptListed);
+    const l = gstLack(n.r);
+    t.deepEqual(
+      [n.top, n.drawn, l?.text, l?.party, l?.fixed, calls],
+      [null, [], NO_PARTY_GST(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false, 1],
+      'the read was tried once and threw; the invoice prints, lacking the number in today’s words, without the confirm page; not fixed'
+    );
+    const data = (
+      await invokeAgentTool(fyo, 'get_print_data', {
+        schemaName: 'SalesInvoice',
+        name: names.unkeptListed,
+      })
+    ).result as Any;
+    const dataLack = ((data.sgTaxInvoice?.lacks ?? []) as Any[]).find(
+      (x) => x.code === NO_GST_LACK
+    );
+    t.deepEqual(
+      [
+        data.sgTaxInvoice?.customerAccounting?.customerGstRegistrationNumber,
+        dataLack?.text,
+        calls,
+      ],
+      [null, NO_PARTY_GST(UNKEPT_CUSTOMER), 2],
+      'get_print_data answers too: no customer number, the lack in today’s words'
+    );
+  } finally {
+    (olderIdentityModule as Any).olderIdentityOf = read;
+  }
+  t.equal(
+    gstLack((await customerNumber(names.unkeptListed)).r)?.text,
+    NO_PARTY_GST(UNKEPT_CUSTOMER) + CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'invoice'),
+    'the read restored: the confirm page is named again'
   );
   t.end();
 });
