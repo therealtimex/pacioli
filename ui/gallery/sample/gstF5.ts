@@ -1252,23 +1252,15 @@ const reversedSale = (
 const IN_REVERSED_0701 = reversedSale('SINV-2026-0701', '2026-03-02', [
   ['CN-2026-0012', '2026-03-20', '12000.00'],
 ]);
-const IN_REVERSED_0702 = reversedSale(
-  'SINV-2026-0702',
-  '2026-03-03',
-  [
-    ['CN-2026-0014', '2026-03-21', '4000.00'],
-    ['CN-2026-0013', '2026-03-21', '8000.00'],
-  ]
-);
+const IN_REVERSED_0702 = reversedSale('SINV-2026-0702', '2026-03-03', [
+  ['CN-2026-0014', '2026-03-21', '4000.00'],
+  ['CN-2026-0013', '2026-03-21', '8000.00'],
+]);
 /** Two rows still to correct: a sale with no item name, a purchase's country. */
 const IN_STILL_TO_CORRECT = [
-  inDoc(
-    'SalesInvoice',
-    'SINV-2026-0036',
-    '2026-03-18',
-    'Tan Bakery (sample)',
-    [inLack('LINE_NO_ITEM_NAME', { lines: [2] })]
-  ),
+  inDoc('SalesInvoice', 'SINV-2026-0036', '2026-03-18', 'Tan Bakery (sample)', [
+    inLack('LINE_NO_ITEM_NAME', { lines: [2] }),
+  ]),
   inDoc(
     'PurchaseInvoice',
     'PINV-2026-0019',

@@ -840,8 +840,8 @@ const notChecked = computed(() => {
             :key="`${r.schemaName}/${r.name}`"
             data-test="invoice-now-reversed-row"
           >
-            <p
-              ><span class="inline-block max-w-full wrap-anywhere"
+            <p>
+              <span class="inline-block max-w-full wrap-anywhere"
                 ><router-link
                   :to="docLink(r.schemaName, r.name)"
                   class="link"
@@ -850,8 +850,7 @@ const notChecked = computed(() => {
                 >
                 ·</span
               ><template v-if="r.notes.length"
-                >{{ ' ' }}{{ notesKind(r.schemaName, r.notes.length)
-                }}{{ ' '
+                >{{ ' ' }}{{ notesKind(r.schemaName, r.notes.length) }}{{ ' '
                 }}<template v-for="(n, i) in r.notes" :key="n"
                   ><template v-if="i">, </template
                   ><span class="inline-block max-w-full wrap-anywhere"
@@ -863,8 +862,8 @@ const notChecked = computed(() => {
                     ></span
                   ></template
                 ></template
-              ></p
-            >
+              >
+            </p>
             <p
               v-for="d in r.leaving"
               :key="d.name"
