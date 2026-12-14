@@ -1962,7 +1962,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: kurs VND wynosił {old} ({oldSource}); teraz {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Uzgodnienie księgi w {currency}: zaksięgowane faktury porównane z księgą. Deklaracja powyżej jest w VND.",
     'vatReturn.col.postedInvoices': "Zaksięgowane faktury",
-    'vatReturn.notFilled.23': "Ten podgląd nie obejmuje jeszcze VAT zagranicznych kontrahentów z ksiąg w walucie obcej. Księgowy musi dodać go na podstawie dokumentów płatności w VND.",
+    "vatReturn.notFilled.23": "VAT zagranicznych wykonawców nie jest uwzględniony bez ich danych. Poproś agenta lub księgowego o przygotowanie go z każdego dokumentu płatności w VND.",
     'vatReturn.notFilled.22': "wynosi 0 w tym podglądzie. Poproś księgowego o kwotę przeniesioną z ostatniej złożonej deklaracji, a potem poproś agenta o uwzględnienie jej w podglądzie.",
     'vatReturn.refused.missingRates': "Te dokumenty ({count}) wymagają kursów VND: {documents}. Zapisz kurs i jego źródło dla każdego dokumentu przez set_vnd_rates, a potem otwórz deklarację ponownie.",
     'vatReturn.missingRates.fact.one': "Ten dokument ({count}) nie ma jeszcze kursu VND. Nie można wyświetlić deklaracji.",
@@ -8452,5 +8452,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "Zapisany kurs VND się zmienił. Powyższe zapisy wskazują poprzednie i aktualne kursy; zaksięgowane kwoty pozostają bez zmian.",
     "pitReturn.problem.entryRequired": "{code} ({month}): podaj zapis księgowy tej listy płac.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Te zapisy są szkicami: księga uwzględni je po zatwierdzeniu i zaksięgowaniu.",
+    "vatReturn.issue.fctDeduction": "VAT wykonawców w [24] wynosi {declared} VND; dokumenty źródłowe obciążają 1331 kwotą {booked} VND. Poproś księgowego o sprawdzenie odliczenia.",
+    "vatReturn.issue.fctUndecided": "Dane wykonawców {parties} są niepełne; ich VAT pozostaje pominięty, dopóki agent lub księgowy ich nie uzupełni.",
   },
 });

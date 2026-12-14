@@ -1860,7 +1860,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: the VND rate was {old} ({oldSource}); it is now {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Ledger check in {currency}: the invoices as posted, compared with the ledger. The form above is in VND.",
     'vatReturn.col.postedInvoices': "Invoices as posted",
-    'vatReturn.notFilled.23': "Foreign contractor VAT on foreign-currency books is not included in this preview yet. An accountant must add it from the payment documents in VND.",
+    "vatReturn.notFilled.23": "Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.",
     'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for the amount carried forward on the last filed return, then ask your agent to include it in the preview.",
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
@@ -8043,5 +8043,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "A recorded VND rate changed. The entries above name the old and current rates; their posted ledger amounts stay unchanged.",
     "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
+    "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
+    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until your agent or accountant completes them.",
   },
 });

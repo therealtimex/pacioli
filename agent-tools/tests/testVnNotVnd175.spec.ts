@@ -78,9 +78,12 @@ async function refusal(
 test('USD books: every Vietnamese return says it is in VND and gives nothing yet', async (t) => {
   for (const [tool, input, name] of RETURNS.filter(
     ([tool]) =>
-      !['get_vat_return', 'get_pit_return', 'get_pit_finalisation'].includes(
-        tool
-      )
+      ![
+        'get_vat_return',
+        'get_pit_return',
+        'get_pit_finalisation',
+        'get_fct_return',
+      ].includes(tool)
   )) {
     const e = await refusal(usd, tool, input);
     t.deepEqual(
@@ -124,6 +127,17 @@ test('USD books: payroll calculation and zero-tax PIT stay in VND with a USD che
       tool
     );
   }
+  t.end();
+});
+
+test('USD books: an empty FCT preview stays VND with a USD ledger check', async (t) => {
+  const r = (
+    await invokeAgentTool(usd, 'get_fct_return', { period: '2026-07' })
+  ).result as Any;
+  t.deepEqual(
+    [r.currency, r.ledger.currency, r.ledger.ties],
+    ['VND', 'USD', true]
+  );
   t.end();
 });
 

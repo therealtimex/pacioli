@@ -1821,7 +1821,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: tỷ giá VND trước là {old} ({oldSource}); nay là {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Đối chiếu sổ bằng {currency}: so sánh hóa đơn đã ghi sổ với sổ cái. Tờ khai phía trên bằng VND.",
     'vatReturn.col.postedInvoices': "Hóa đơn đã ghi sổ",
-    'vatReturn.notFilled.23': "Bản xem trước này chưa bao gồm thuế GTGT nhà thầu từ sổ bằng ngoại tệ. Kế toán cần bổ sung số này từ chứng từ thanh toán bằng VND.",
+    "vatReturn.notFilled.23": "Chưa bao gồm thuế GTGT nhà thầu khi chưa có thông tin nhà thầu. Nhờ trợ lý hoặc kế toán lập từ từng chứng từ thanh toán bằng VND.",
     'vatReturn.notFilled.22': "bằng 0 trong bản xem trước. Hãy nhờ kế toán cung cấp số thuế còn được khấu trừ từ tờ khai đã nộp kỳ trước, rồi nhờ agent đưa số này vào bản xem trước.",
     'vatReturn.refused.missingRates': "{count} chứng từ sau cần tỷ giá VND: {documents}. Ghi tỷ giá và nguồn của từng chứng từ bằng set_vnd_rates, rồi mở lại tờ khai.",
     'vatReturn.missingRates.fact.other': "{count} chứng từ chưa có tỷ giá VND. Chưa thể hiển thị tờ khai.",
@@ -7874,5 +7874,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "Tỷ giá VND đã thay đổi. Các chứng từ bên trên nêu tỷ giá cũ và mới; số tiền đã ghi sổ không đổi.",
     "pitReturn.problem.entryRequired": "{code} ({month}): ghi chứng từ lương tương ứng.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
+    "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; chứng từ gốc ghi Nợ 1331 là {booked} VND. Nhờ kế toán kiểm tra khoản khấu trừ.",
+    "vatReturn.issue.fctUndecided": "Thông tin nhà thầu còn thiếu cho {parties}; chưa tính thuế GTGT của họ cho đến khi trợ lý hoặc kế toán bổ sung.",
   },
 });
