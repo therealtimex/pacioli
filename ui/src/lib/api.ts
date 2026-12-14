@@ -1168,6 +1168,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           party: string;
           legalRegistrationNumber: string | null;
           isIndividual: boolean;
+          /** Task gstn piece 2: the customer's, stored on the sales only. */
+          gstRegistrationNumber?: string | null;
           documents: {
             schemaName: 'SalesInvoice' | 'PurchaseInvoice';
             name: string;
@@ -1193,11 +1195,15 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         invoiceNowLegacyIdentityRequest?: {
           changed: boolean;
           actionId: string;
+          /** Task gstn: one per snapshot text (two when a GST number spans both sides). */
+          actionIds?: string[];
           confirmed: { schemaName: string; name: string }[];
           identity: {
             legalRegistrationNumber: string | null;
             isIndividual: boolean;
           };
+          /** Task gstn: the GST number stored on the sales, when one was sent. */
+          gstRegistrationNumber?: string;
         };
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;

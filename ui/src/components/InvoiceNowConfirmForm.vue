@@ -19,8 +19,10 @@
  *   the page reads the list again, names what dropped off, and keeps the
  *   entries (S2-1).
  * - The entries survive a document link and Back (S3-3, confirmKept).
- * - gstn (later) adds the customer's GST number under the UEN field, in the
- *   business branch; the view already carries its slot.
+ * - Task gstn piece 2: in the business branch, under the UEN field and
+ *   only when sales are listed, the customer's GST registration number,
+ *   optional. Sent only with a sale ticked; the server stores it on the
+ *   sales of the call only, and the summary and done words say so.
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -35,6 +37,7 @@ import {
   docKey,
   doneWords,
   emptyEntries,
+  gstToSend,
   refusalPlace,
   sidesKey,
   summaryWords,
@@ -179,8 +182,28 @@ const partyNowWords = computed(() => {
     : '';
 });
 
+/** gstn: the GST number this call would send, and the ticked sales. */
+const gstSent = computed(() =>
+  gstToSend(entries.choice, entries.gst, ticked.value)
+);
+const tickedSales = computed(
+  () => ticked.value.filter((d) => d.side === 'sales').length
+);
+const gstNowWords = computed(() =>
+  v.value?.gstNumber
+    ? t('invoiceNowConfirm.partyNow', { value: v.value.gstNumber })
+    : ''
+);
+
 const summary = computed(() =>
-  summaryWords(t, entries.choice, entries.number, ticked.value.length)
+  summaryWords(
+    t,
+    entries.choice,
+    entries.number,
+    ticked.value.length,
+    gstSent.value,
+    tickedSales.value
+  )
 );
 
 /* ---------------- sending ---------------- */
@@ -188,13 +211,19 @@ const summary = computed(() =>
 const tried = ref(false);
 const sending = ref(false);
 const numberError = ref('');
+const gstError = ref('');
 const error = ref('');
 /** S2-1: the documents that dropped off the list after a refusal. */
 const dropped = ref<string[]>([]);
 const done = ref<{
   identity: { legalRegistrationNumber: string | null; isIndividual: boolean };
   docs: ConfirmDocument[];
+  /** gstn: the GST number stored on the sales, if any. */
+  gst: string | null;
 } | null>(null);
+const doneSales = computed(
+  () => done.value?.docs.filter((d) => d.side === 'sales').length ?? 0
+);
 const doneShowAll = ref(false);
 
 const missingChoice = computed(() => tried.value && !entries.choice);
@@ -230,18 +259,21 @@ async function focus(id: string) {
 function choose(c: ConfirmChoice) {
   entries.choice = c;
   numberError.value = '';
+  gstError.value = '';
 }
 
 async function confirm() {
   tried.value = true;
   error.value = '';
   numberError.value = '';
+  gstError.value = '';
   if (missingDocs.value) return focus('inc-doc-0');
   if (missingChoice.value) return focus('inc-choice-business');
   if (missingNumber.value) return focus('inc-number');
   if (missingReason.value) return focus('inc-reason');
   const sent = ticked.value;
   const business = entries.choice === 'business';
+  const gst = gstSent.value;
   sending.value = true;
   try {
     const out = await api.setApprovalSettings(token(), {
@@ -249,6 +281,7 @@ async function confirm() {
         party: party.value,
         legalRegistrationNumber: business ? entries.number.trim() : null,
         isIndividual: !business,
+        ...(gst ? { gstRegistrationNumber: gst } : {}),
         documents: sent.map((d) => ({
           schemaName: d.schemaName,
           name: d.name,
@@ -263,6 +296,7 @@ async function confirm() {
         isIndividual: !business,
       },
       docs: sent,
+      gst: r?.gstRegistrationNumber ?? gst,
     };
     doneShowAll.value = false;
     dropped.value = [];
@@ -294,6 +328,9 @@ async function confirm() {
     } else if (place === 'number') {
       numberError.value = t('invoiceNowConfirm.error.number');
       await focus('inc-number');
+    } else if (place === 'gst' && sales.value.length) {
+      gstError.value = t('invoiceNowConfirm.error.gst');
+      await focus('inc-gst');
     } else {
       error.value = handleError(err);
     }
@@ -359,7 +396,9 @@ void view.load();
             {{ t('invoiceNowConfirm.done.heading') }}
           </h2>
           <p data-test="inc-done-body">
-            {{ doneWords(t, done.identity, done.docs.length) }}
+            {{
+              doneWords(t, done.identity, done.docs.length, done.gst, doneSales)
+            }}
           </p>
           <ul class="space-y-1 text-sm" data-test="inc-done-list">
             <li
@@ -611,7 +650,46 @@ void view.load();
                   numberError || t('invoiceNowConfirm.error.number')
                 }}</FieldError
               >
-              <!-- gstn (later): the customer's GST number goes here. -->
+              <!-- Task gstn piece 2: the customer's GST number, sales only. -->
+              <div v-if="sales.length" class="space-y-1 pt-3">
+                <Label for="inc-gst">{{
+                  t('invoiceNowConfirm.gstNumber')
+                }}</Label>
+                <Input
+                  id="inc-gst"
+                  v-model="entries.gst"
+                  autocomplete="off"
+                  :aria-invalid="!!gstError"
+                  :aria-describedby="
+                    [
+                      'inc-gst-hint',
+                      gstNowWords ? 'inc-gst-now' : '',
+                      gstError ? 'inc-gst-error' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                  "
+                  data-test="inc-gst"
+                />
+                <p
+                  id="inc-gst-hint"
+                  class="text-sm text-text-muted"
+                  data-test="inc-gst-hint"
+                >
+                  {{ t('invoiceNowConfirm.gstNumberHint') }}
+                </p>
+                <p
+                  v-if="gstNowWords"
+                  id="inc-gst-now"
+                  class="text-sm text-text-muted"
+                  data-test="inc-gst-now"
+                >
+                  {{ gstNowWords }}
+                </p>
+                <FieldError v-if="gstError" id="inc-gst-error" field="incGst">{{
+                  gstError
+                }}</FieldError>
+              </div>
             </div>
             <label class="radio break-words">
               <input

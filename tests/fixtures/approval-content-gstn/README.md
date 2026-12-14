@@ -7,6 +7,6 @@
 
 All names, figures and the fixture approver token are synthetic and public.
 
-`sg.json` holds each document's original canonical posting content and its SHA-256. `testInvoiceNowGstSnapshot120.spec.ts` copies the database, upgrades it, and checks that the posted document's content is byte-identical and its approval still verifies, and that the approved draft goes stale once (its snapshot gains the GST number, as the lead accepted for gstn).
+`sg.json` holds each document's original canonical posting content and its SHA-256. `agent-tools/tests/testInvoiceNowGstApprovals120.spec.ts` copies the database, upgrades it, and checks that the posted document's content is byte-identical and its approval still verifies, and that the approved draft goes stale once (its snapshot gains the GST number, as the lead accepted for gstn).
 
 To regenerate, copy `generate.ts` into a checkout of that base and run `IS_TEST=true ./scripts/runner.sh <generator>` there. The generator refuses to overwrite existing fixture files. Do not regenerate against current code and describe the result as pre-change fixtures.

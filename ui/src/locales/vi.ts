@@ -1737,6 +1737,10 @@ export default language({
     'invoiceNowConfirm.number': 'UEN hoặc số đăng ký, như trên hóa đơn',
     'invoiceNowConfirm.numberHint':
       'Doanh nghiệp nước ngoài có thể dùng số đăng ký của họ.',
+    'invoiceNowConfirm.gstNumber':
+      'Số đăng ký GST của khách hàng, như trên hóa đơn',
+    'invoiceNowConfirm.gstNumberHint':
+      'Chỉ điền nếu hóa đơn bán hàng có ghi số này; nếu không, để trống. Số này chỉ được lưu trên các hóa đơn bán hàng.',
     'invoiceNowConfirm.individual': 'Cá nhân',
     'invoiceNowConfirm.individualSales':
       'Khách hàng là cá nhân: InvoiceNow ghi NA.',
@@ -1748,6 +1752,12 @@ export default language({
       'Xác nhận UEN hoặc số đăng ký {number} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.businessOne':
       'Xác nhận UEN hoặc số đăng ký {number} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.businessGst':
+      'Xác nhận UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.businessGstOne':
+      'Xác nhận UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.businessGstSome':
+      'Xác nhận UEN hoặc số đăng ký {number} cho {count} chứng từ, và số đăng ký GST của khách hàng {gst} cho các hóa đơn bán hàng trong số đó ({sales}). Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.individual':
       'Xác nhận {count} chứng từ là của cá nhân (không có số). Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.individualOne':
@@ -1756,6 +1766,8 @@ export default language({
     'invoiceNowConfirm.error.choice': 'Hãy chọn doanh nghiệp hoặc cá nhân.',
     'invoiceNowConfirm.error.number':
       'Hãy nhập UEN hoặc số đăng ký trên hóa đơn gốc.',
+    'invoiceNowConfirm.error.gst':
+      'Không thể lưu số đăng ký GST này trên các chứng từ này. Hãy kiểm tra trên hóa đơn bán hàng gốc, hoặc để trống.',
     'invoiceNowConfirm.error.documents': 'Hãy chọn ít nhất một chứng từ.',
     'invoiceNowConfirm.dropped':
       '{numbers} không cần xác nhận nữa (đã được xác nhận, hoặc tệp đã được lập), nên đã bỏ khỏi danh sách. Chưa có gì được lưu. Hãy xác nhận lại cho các chứng từ còn lại.',
@@ -1766,6 +1778,12 @@ export default language({
       'UEN hoặc số đăng ký {number} đã được lưu trên {count} chứng từ.',
     'invoiceNowConfirm.done.businessOne':
       'UEN hoặc số đăng ký {number} đã được lưu trên 1 chứng từ.',
+    'invoiceNowConfirm.done.businessGst':
+      'UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} đã được lưu trên {count} chứng từ.',
+    'invoiceNowConfirm.done.businessGstOne':
+      'UEN hoặc số đăng ký {number} và số đăng ký GST của khách hàng {gst} đã được lưu trên 1 chứng từ.',
+    'invoiceNowConfirm.done.businessGstSome':
+      'UEN hoặc số đăng ký {number} đã được lưu trên {count} chứng từ, và số đăng ký GST của khách hàng {gst} trên các hóa đơn bán hàng trong số đó ({sales}).',
     'invoiceNowConfirm.done.individual':
       '{count} chứng từ đã được lưu là của cá nhân.',
     'invoiceNowConfirm.done.individualOne':

@@ -20,6 +20,10 @@
  * 9. the entries kept across leaving and coming back (S3-3);
  * 10. the page is the owner's only; its route maps ?party=; the words in
  *    en, vi and pl.
+ * gstn (task gstn piece 2): the customer's GST number in the business
+ *    branch, only with sales listed; the line above Confirm and the done
+ *    words name it, on all or on the sales among them; sent trimmed and
+ *    uppercased, and only with a sale ticked; a refusal at its field.
  */
 import fs from 'fs';
 import path from 'path';
@@ -33,7 +37,13 @@ import {
   OI_MANY,
   OI_SUPPLIER,
 } from '../gallery/sample/invoiceNowConfirm';
-import { confirmKept, confirmRouteProps } from '../src/lib/invoiceNowConfirm';
+import {
+  confirmKept,
+  confirmRouteProps,
+  doneWords,
+  gstToSend,
+  summaryWords,
+} from '../src/lib/invoiceNowConfirm';
 import type { OlderIdentityView } from '../src/lib/invoiceNowConfirm';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -1007,6 +1017,243 @@ test('lic 13 (verifier v3 S4-1): Show all focuses the first new row as drawn, sa
     g.getElementById = was;
     p.unmount();
   }
+});
+
+test('gstn 1: the GST field: in the business branch, only with sales listed', async (t) => {
+  asOwner();
+  const p = await open([OI_BOTH]);
+  try {
+    t.equal(byId(p, 'inc-gst'), null, 'nothing chosen: no GST field');
+    await change(p.one('inc-choice-individual'));
+    t.equal(byId(p, 'inc-gst'), null, 'an individual: no GST field');
+    await change(p.one('inc-choice-business'));
+    t.ok(byId(p, 'inc-gst'), 'a business with sales listed: the field');
+    t.equal(
+      p.text('inc-gst-hint'),
+      en()['invoiceNowConfirm.gstNumberHint'],
+      'its hint'
+    );
+    t.equal(
+      p.text('inc-gst-now'),
+      fill(en()['invoiceNowConfirm.partyNow'], { value: 'M21234567K' }),
+      'the party’s number now, said'
+    );
+    t.equal(
+      String(
+        byId(p, 'inc-gst')!.props.modelValue ??
+          byId(p, 'inc-gst')!.props.value ??
+          ''
+      ),
+      '',
+      'never filled in from the party'
+    );
+    t.equal(
+      byId(p, 'inc-gst')!.props['aria-describedby'],
+      'inc-gst-hint inc-gst-now',
+      'the hint and the party’s number describe it'
+    );
+  } finally {
+    p.unmount();
+  }
+  const q = await open([OI_SUPPLIER], undefined, OI_SUPPLIER.party.id);
+  try {
+    await change(q.one('inc-choice-business'));
+    t.equal(byId(q, 'inc-gst'), null, 'only purchases listed: no GST field');
+  } finally {
+    q.unmount();
+  }
+});
+
+test('gstn 2: typed with both sides ticked: the line names the sales; sent uppercased; the done words', async (t) => {
+  asOwner();
+  const both = { ...OI_BOTH, documents: [], documentsToList: 0 };
+  const p = await open([OI_BOTH, both], () => ({
+    settings: {},
+    changed: true,
+    actionId: 'APA-0120',
+    invoiceNowLegacyIdentityRequest: {
+      changed: true,
+      actionId: 'APA-0120',
+      actionIds: ['APA-0120', 'APA-0121'],
+      confirmed: [],
+      identity: { legalRegistrationNumber: '202612345A', isIndividual: false },
+      gstRegistrationNumber: 'M21234567K',
+    },
+  }));
+  try {
+    await business(p);
+    await type(p, 'inc-gst', ' m21234567k ');
+    t.equal(
+      p.text('inc-summary'),
+      fill(en()['invoiceNowConfirm.summary.businessGstSome'], {
+        number: '202612345A',
+        count: 13,
+        gst: 'M21234567K',
+        sales: 9,
+      }),
+      'the UEN on all 13, the GST number on the 9 sales, as stored'
+    );
+    await submit(p);
+    t.equal(posts.length, 1, 'one call');
+    t.equal(
+      posts[0].invoiceNowLegacyIdentity.gstRegistrationNumber,
+      'M21234567K',
+      'sent trimmed and uppercased'
+    );
+    t.equal(
+      p.text('inc-done-body'),
+      fill(en()['invoiceNowConfirm.done.businessGstSome'], {
+        number: '202612345A',
+        count: 13,
+        gst: 'M21234567K',
+        sales: 9,
+      }),
+      'done: the UEN on all, the GST number on the sales'
+    );
+  } finally {
+    p.unmount();
+  }
+});
+
+test('gstn 3: only sales ticked: the GST number on all; only purchases: not sent, not said', async (t) => {
+  asOwner();
+  const p = await open([OI_BOTH]);
+  try {
+    await business(p);
+    await type(p, 'inc-gst', 'M21234567K');
+    await p.click('inc-show-all');
+    const purchases = OI_BOTH.documents
+      .map((d, i) => (d.side === 'purchase' ? i : -1))
+      .filter((i) => i >= 0);
+    for (const i of purchases) await change(byId(p, `inc-doc-${i}`), false);
+    t.equal(
+      p.text('inc-summary'),
+      fill(en()['invoiceNowConfirm.summary.businessGst'], {
+        number: '202612345A',
+        count: 9,
+        gst: 'M21234567K',
+      }),
+      'nine sales: both numbers on all of them'
+    );
+    for (const i of purchases) await change(byId(p, `inc-doc-${i}`), true);
+    for (const [i, d] of OI_BOTH.documents.entries())
+      if (d.side === 'sales') await change(byId(p, `inc-doc-${i}`), false);
+    t.equal(
+      p.text('inc-summary'),
+      fill(en()['invoiceNowConfirm.summary.business'], {
+        number: '202612345A',
+        count: 4,
+      }),
+      'four purchases: the UEN only'
+    );
+    await submit(p);
+    t.equal(posts.length, 1, 'one call');
+    t.notOk(
+      'gstRegistrationNumber' in posts[0].invoiceNowLegacyIdentity,
+      'no GST number sent without a sale'
+    );
+  } finally {
+    p.unmount();
+  }
+});
+
+test('gstn 4: a GST number the server refuses: at its field, in the page’s words', async (t) => {
+  asOwner();
+  const p = await open(
+    [OI_BOTH],
+    () =>
+      new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'invoiceNowLegacyIdentity.gstRegistrationNumber: must be at most 20 characters',
+        { field: 'invoiceNowLegacyIdentity.gstRegistrationNumber' }
+      )
+  );
+  try {
+    await business(p);
+    await type(p, 'inc-gst', 'M21234567K');
+    await submit(p);
+    t.deepEqual(errors(p), ['incGst'], 'at the GST number');
+    t.equal(
+      flat(p.byTest('field-error')[0]),
+      en()['invoiceNowConfirm.error.gst'],
+      'in the page’s words'
+    );
+    t.equal(byId(p, 'inc-gst')!.props['aria-invalid'], true, 'marked');
+    t.notOk(p.one('inc-done'), 'nothing done');
+  } finally {
+    p.unmount();
+  }
+});
+
+test('gstn 5: the words: what is sent, each variant, in en, vi and pl', (t) => {
+  const sale = { side: 'sales' as const };
+  const buy = { side: 'purchase' as const };
+  t.equal(gstToSend('business', ' m2 ', [sale, buy]), 'M2', 'trimmed, upper');
+  t.equal(gstToSend('business', 'M2', [buy]), null, 'no sale ticked: none');
+  t.equal(gstToSend('individual', 'M2', [sale]), null, 'an individual: none');
+  t.equal(gstToSend('business', '  ', [sale]), null, 'empty: none');
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const w = words(lang);
+    const tr = (k: string, p: Record<string, string | number> = {}) =>
+      fill(w[k], p);
+    const id = { legalRegistrationNumber: 'U1', isIndividual: false };
+    t.equal(
+      summaryWords(tr, 'business', 'U1', 1, 'G1', 1),
+      fill(w['invoiceNowConfirm.summary.businessGstOne'], {
+        number: 'U1',
+        gst: 'G1',
+      }),
+      `${lang}: one sale`
+    );
+    t.equal(
+      doneWords(tr, id, 3, 'G1', 3),
+      fill(w['invoiceNowConfirm.done.businessGst'], {
+        number: 'U1',
+        gst: 'G1',
+        count: 3,
+      }),
+      `${lang}: done on all`
+    );
+    t.equal(
+      doneWords(tr, id, 1, 'G1', 1),
+      fill(w['invoiceNowConfirm.done.businessGstOne'], {
+        number: 'U1',
+        gst: 'G1',
+      }),
+      `${lang}: done on one`
+    );
+    t.equal(
+      doneWords(tr, id, 3, null, 0),
+      fill(w['invoiceNowConfirm.done.business'], { number: 'U1', count: 3 }),
+      `${lang}: no GST number: the words as before`
+    );
+    for (const k of [
+      'summary.businessGst',
+      'summary.businessGstOne',
+      'summary.businessGstSome',
+      'done.businessGst',
+      'done.businessGstOne',
+      'done.businessGstSome',
+    ]) {
+      const v = w[`invoiceNowConfirm.${k}`];
+      t.ok(
+        v.includes('{gst}') &&
+          v.includes('{number}') &&
+          (!k.endsWith('Some') || v.includes('{sales}')) &&
+          (k.endsWith('One') || v.includes('{count}')),
+        `${lang}: ${k} has its placeholders`
+      );
+    }
+    for (const k of ['gstNumber', 'gstNumberHint', 'error.gst'])
+      t.ok(
+        w[`invoiceNowConfirm.${k}`] &&
+          (lang === 'en' ||
+            w[`invoiceNowConfirm.${k}`] !== en()[`invoiceNowConfirm.${k}`]),
+        `${lang}: ${k} in its own words`
+      );
+  }
+  t.end();
 });
 
 test('cleanup: signed out; the globals this spec added taken back', (t) =>

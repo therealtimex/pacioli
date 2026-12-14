@@ -1857,6 +1857,10 @@ export default language({
     'invoiceNowConfirm.number': 'UEN lub numer rejestracyjny, jak na fakturze',
     'invoiceNowConfirm.numberHint':
       'Dla firmy zagranicznej wpisz jej numer rejestracyjny.',
+    'invoiceNowConfirm.gstNumber':
+      'Nr rejestracji GST klienta, jak na fakturze',
+    'invoiceNowConfirm.gstNumberHint':
+      'Tylko jeśli faktury sprzedaży go zawierały; jeśli nie, zostaw puste. Zapisuje się go tylko przy sprzedaży.',
     'invoiceNowConfirm.individual': 'Osoba fizyczna',
     'invoiceNowConfirm.individualSales':
       'Klient będący osobą prywatną: w InvoiceNow wpisuje się NA.',
@@ -1868,6 +1872,12 @@ export default language({
       'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}. Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.businessOne':
       'Potwierdza UEN lub numer rejestracyjny {number} dla 1 dokumentu. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.businessGst':
+      'Potwierdza UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} dla dokumentów: {count}. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.businessGstOne':
+      'Potwierdza UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} dla 1 dokumentu. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.businessGstSome':
+      'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}, a nr rejestracji GST klienta {gst} dla faktur sprzedaży wśród nich ({sales}). Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.individual':
       'Potwierdza, że dokumenty ({count}) dotyczą osoby fizycznej (bez numeru). Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.individualOne':
@@ -1876,6 +1886,8 @@ export default language({
     'invoiceNowConfirm.error.choice': 'Wybierz firmę albo osobę fizyczną.',
     'invoiceNowConfirm.error.number':
       'Wpisz UEN lub numer rejestracyjny z oryginalnej faktury.',
+    'invoiceNowConfirm.error.gst':
+      'Tego nr rejestracji GST nie można zapisać przy tych dokumentach. Sprawdź go na oryginalnych fakturach sprzedaży albo zostaw puste.',
     'invoiceNowConfirm.error.documents': 'Zaznacz co najmniej jeden dokument.',
     'invoiceNowConfirm.dropped':
       '{numbers} nie wymagają już potwierdzenia (zostały potwierdzone albo ich plik został przygotowany), więc usunięto je z listy. Nic nie zostało zapisane. Potwierdź ponownie pozostałe.',
@@ -1886,6 +1898,12 @@ export default language({
       'UEN lub numer rejestracyjny {number} zapisano na dokumentach: {count}.',
     'invoiceNowConfirm.done.businessOne':
       'UEN lub numer rejestracyjny {number} zapisano na 1 dokumencie.',
+    'invoiceNowConfirm.done.businessGst':
+      'UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} zapisano na dokumentach: {count}.',
+    'invoiceNowConfirm.done.businessGstOne':
+      'UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} zapisano na 1 dokumencie.',
+    'invoiceNowConfirm.done.businessGstSome':
+      'UEN lub numer rejestracyjny {number} zapisano na dokumentach: {count}, a nr rejestracji GST klienta {gst} na fakturach sprzedaży wśród nich ({sales}).',
     'invoiceNowConfirm.done.individual':
       'Dokumenty ({count}) zapisano jako dotyczące osoby fizycznej.',
     'invoiceNowConfirm.done.individualOne':
