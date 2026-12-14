@@ -1753,8 +1753,6 @@ const OWN_H1 = [
   'Loyalty.vue',
   'MemberBusiness.vue',
   'MonthEnd.vue',
-  'Overdue.vue',
-  'PartyStatement.vue',
   'PayrollTaxes.vue',
   'PitReturn.vue',
   'PriceListDetail.vue',

@@ -297,6 +297,12 @@ const PAGES: {
   { file: 'Quotes.vue', route: '/quotes', title: () => en('quotes.title') },
   { file: 'Orders.vue', route: '/orders', title: () => en('orders.title') },
   { file: 'EInvoices.vue', route: '/einvoices', title: () => en('einv.title') },
+  { file: 'Overdue.vue', route: '/overdue', title: () => en('overdue.title') },
+  {
+    file: 'PartyStatement.vue',
+    route: `/statement?party=${encodeURIComponent('Sample Customer')}`,
+    title: () => en('statement.titleOf', { party: 'Sample Customer' }),
+  },
 ];
 
 test('task ga2: each page’s title is PageHeader’s one h1, StateBlock loading while it reads', async (t) => {
@@ -563,6 +569,260 @@ test('task ga2: E-invoices: 25 a page; FilterBar’s Clear drops State, From, To
     );
   } finally {
     m.unmount();
+  }
+});
+
+/** n synthetic parties overdue, one invoice each. */
+const overdueOf = (n: number) => ({
+  asOf: '2026-12-13',
+  side: 'receivable',
+  minDaysOverdue: 1,
+  count: n,
+  parties: Array.from({ length: n }, (_, i) => ({
+    party: `Sample Customer ${i}`,
+    total: '10.00',
+    items: [
+      {
+        schemaName: 'SalesInvoice',
+        name: `SINV-${5000 + i}`,
+        date: '2026-11-01',
+        dueDate: '2026-11-01',
+        daysOverdue: 42,
+        outstanding: '10.00',
+      },
+    ],
+  })),
+});
+
+test('task ga2: Overdue: 25 parties a page without reading again; Apply and a new side start at page 1; Clear goes back to today and 1 day', async (t) => {
+  signIn();
+  const { api, calls } = stubApi(() => ({ overdue: overdueOf(30) }));
+  const m = await mountPage(path.join(pages, 'Overdue.vue'), {
+    route: '/overdue?asOf=2026-11-30&min=5&page=2',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('overdue-party').length > 0);
+    t.deepEqual(
+      [
+        m.byTest('overdue-party').length,
+        m.text('pager-count'),
+        m.text('filters-toggle').includes('2'),
+        m.before('overdue-summary', 'overdue-party'),
+      ],
+      [5, '26–30 of 30', true, true],
+      'page 2: 5 parties; two filters set (from the address); the summary first'
+    );
+    const reads = calls.length;
+    await m.push('/overdue?asOf=2026-11-30&min=5');
+    t.deepEqual(
+      [m.byTest('overdue-party').length, calls.length],
+      [25, reads],
+      'page 1: 25 parties, not read again'
+    );
+    await m.push('/overdue?asOf=2026-11-30&min=5&page=2');
+    const form = m.one('overdue-form');
+    await (form!.props.onSubmit as (e: unknown) => unknown)({
+      preventDefault() {},
+    });
+    await waitFor(() => m.route().query.page === undefined);
+    t.equal(m.route().query.page, undefined, 'Enter / Apply: page 1');
+    await m.push('/overdue?asOf=2026-11-30&min=5&page=2');
+    await m.clickWhere('data-side', 'payable');
+    t.deepEqual(
+      [m.route().query.side, m.route().query.page],
+      ['payable', undefined],
+      'a new side: page 1'
+    );
+    await m.click('filters-clear');
+    t.deepEqual(
+      [m.route().query.asOf, m.route().query.min, m.route().query.side],
+      [undefined, undefined, 'payable'],
+      'Clear: today and 1 day, the side kept'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+/** A statement of n lines, each +10.00 on an opening of 5.00. */
+const statementOf = (n: number, opening = '5.00') => ({
+  party: 'Sample Customer',
+  side: 'receivable',
+  currency: 'USD',
+  fromDate: '2026-01-01',
+  toDate: '2026-12-31',
+  opening,
+  lines: lines(n),
+  closing: n ? `${5 + 10 * n}.00` : opening,
+  ageing: {
+    asOf: '2026-12-31',
+    buckets: {
+      notDue: n ? `${5 + 10 * n}.00` : opening,
+      '1-30': '0.00',
+      '31-60': '0.00',
+      '61-90': '0.00',
+      over90: '0.00',
+    },
+    onAccount: '0.00',
+    total: n ? `${5 + 10 * n}.00` : opening,
+    difference: '0.00',
+    items: [],
+  },
+});
+const statementApi = (view: ReturnType<typeof statementOf>) =>
+  stubApi((name) =>
+    name === 'contacts'
+      ? { contacts: { party: { role: 'Customer' } } }
+      : { partyStatement: view }
+  );
+const rowBalance = (
+  m: { one: (id: string) => TestNode | null },
+  id: string
+) => {
+  const row = m.one(id);
+  if (!row) return null;
+  const cells = allNodes(row).filter((n) => n.props.role === 'cell');
+  return flat(cells[cells.length - 1]);
+};
+
+test('task ga2 (Q1): the statement, 50 lines a page: brought and carried forward at the view’s balances, the Pager before the ageing; the CSV and the read stay whole', async (t) => {
+  signIn();
+  const { amt } = await import('../src/lib/format');
+  const view = statementOf(120);
+  const all = view.lines;
+  const { api, calls } = statementApi(view);
+  const route = (page: number) =>
+    `/statement?party=${encodeURIComponent(
+      'Sample Customer'
+    )}&from=2026-01-01&to=2026-12-31${page > 1 ? `&page=${page}` : ''}`;
+  const m = await mountPage(path.join(pages, 'PartyStatement.vue'), {
+    route: route(2),
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('statement-line').length > 0);
+    t.deepEqual(
+      [
+        m.byTest('statement-line').length,
+        m.byTest('statement-opening').length,
+        rowBalance(m, 'statement-brought'),
+        m.byTest('statement-line')[0].props['data-document'],
+        rowBalance(m, 'statement-carried'),
+        m.byTest('statement-closing').length,
+        m.text('pager-count'),
+        m.before('pager', 'statement-ageing'),
+      ],
+      [
+        50,
+        0,
+        amt(all[49].balance, 'USD'),
+        'SINV-1051',
+        amt(all[99].balance, 'USD'),
+        0,
+        '51–100 of 120',
+        true,
+      ],
+      'page 2: brought forward at line 50’s balance, lines 51–100, carried forward at line 100’s; the Pager before the ageing'
+    );
+    const reads = calls.length;
+    await m.push(route(3));
+    t.deepEqual(
+      [
+        rowBalance(m, 'statement-brought'),
+        m.byTest('statement-line').length,
+        m.byTest('statement-carried').length,
+        rowBalance(m, 'statement-closing'),
+        calls.length,
+      ],
+      [amt(all[99].balance, 'USD'), 20, 0, amt(view.closing, 'USD'), reads],
+      'the last page: brought forward, 20 lines, the view’s closing balance; nothing read again'
+    );
+    await m.push(route(1));
+    t.deepEqual(
+      [
+        rowBalance(m, 'statement-opening'),
+        m.byTest('statement-brought').length,
+        rowBalance(m, 'statement-carried'),
+      ],
+      [amt('5.00', 'USD'), 0, amt(all[49].balance, 'USD')],
+      'page 1: the opening balance, carried forward at line 50’s'
+    );
+    t.ok(
+      calls
+        .filter(([, v]) => v === 'party-statement')
+        .every(([, , q]) => !('page' in q)),
+      'the view is asked for the whole statement, never a page'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga2 (Product/UX ga2 S2-1): with no party the field is the page’s own row and StateBlock asks; an empty period says so; Clear keeps the party', async (t) => {
+  signIn();
+  const none = await mountPage(path.join(pages, 'PartyStatement.vue'), {
+    route: '/statement',
+    mocks: mocks(statementApi(statementOf(0, '0.00')).api),
+  });
+  try {
+    t.deepEqual(
+      [
+        none.byTest('statement-party').length,
+        none.byTest('filter-bar').length,
+        stateOf(none.root),
+        none.text('statement-ask'),
+        h1Of(none.root),
+      ],
+      [1, 0, ['empty'], en('statement.ask'), en('statement.title')],
+      'no party: its field in view, no FilterBar, StateBlock asks for one'
+    );
+  } finally {
+    none.unmount();
+  }
+  const empty = await mountPage(path.join(pages, 'PartyStatement.vue'), {
+    route: `/statement?party=${encodeURIComponent(
+      'Sample Customer'
+    )}&from=2026-03-01&to=2026-03-31&page=2`,
+    mocks: mocks(statementApi(statementOf(0, '0.00')).api),
+  });
+  try {
+    await waitFor(() => empty.byTest('statement-empty').length > 0);
+    t.deepEqual(
+      [stateOf(empty.root), empty.byTest('statement-lines').length],
+      [['empty'], 0],
+      'nothing in the period: StateBlock empty, no table of zeros'
+    );
+    await empty.click('filters-clear');
+    t.deepEqual(
+      [
+        empty.route().query.party,
+        empty.route().query.from,
+        empty.route().query.page,
+      ],
+      ['Sample Customer', undefined, undefined],
+      'Clear: this month again, the party kept'
+    );
+  } finally {
+    empty.unmount();
+  }
+  const balance = await mountPage(path.join(pages, 'PartyStatement.vue'), {
+    route: `/statement?party=${encodeURIComponent('Sample Customer')}`,
+    mocks: mocks(statementApi(statementOf(0, '7.00')).api),
+  });
+  try {
+    await waitFor(() => balance.byTest('statement-lines').length > 0);
+    t.deepEqual(
+      [
+        stateOf(balance.root),
+        balance.byTest('statement-none').length,
+        rowBalance(balance, 'statement-closing') !== null,
+      ],
+      [['ready'], 1, true],
+      'a balance and no lines: the table stays (opening, none, closing)'
+    );
+  } finally {
+    balance.unmount();
   }
 });
 

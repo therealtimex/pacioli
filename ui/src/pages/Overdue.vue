@@ -7,6 +7,14 @@
  * statement; each document to its page. In the address; a value the view
  * refuses is said at its field. Read-only: sending a reminder is outside
  * Pacioli.
+ *
+ * Task ga2 (G3 area 2, issue 144): the List template. PageHeader (title,
+ * intro, Refresh), the side tabs, then As of and At least N days in a
+ * FilterBar inside a form (Enter or Apply applies; Clear drops typed
+ * values too and applies at once; what's set is read from the address:
+ * Product/UX ga2 Q2); how days are counted is a note; the list in
+ * StateBlock, the summary (how many, and the total) at its top, 25
+ * parties a page with Pager (the page in the address).
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -22,14 +30,18 @@ import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import Alert from '../components/ui/Alert.vue';
+import { useListPage, withoutPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
 import FieldError from '../components/ui/FieldError.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 
 usePageTitle(() => t('overdue.title'));
@@ -47,10 +59,11 @@ watch(
   () => route.query,
   () => (form.value = { asOf: asOf.value, min: minDays.value })
 );
+// A new filter or side starts at page 1 (no `page`).
 function apply() {
   void router.replace({
     query: {
-      ...route.query,
+      ...withoutPage(route.query),
       asOf: form.value.asOf || undefined,
       min: form.value.min && form.value.min !== '1' ? form.value.min : undefined,
     },
@@ -58,8 +71,24 @@ function apply() {
 }
 function setSide(v: string) {
   void router.replace({
-    query: { ...route.query, side: v === 'payable' ? 'payable' : undefined },
+    query: {
+      ...withoutPage(route.query),
+      side: v === 'payable' ? 'payable' : undefined,
+    },
   });
+}
+/** FilterBar: As of other than today, days other than 1, from the address. */
+const active = computed(
+  () =>
+    (q('asOf') && q('asOf') !== today() ? 1 : 0) +
+    (q('min') && q('min') !== '1' ? 1 : 0)
+);
+/** Clear: today and 1 day, typed values dropped too, applied at once. */
+function clear() {
+  form.value = { asOf: today(), min: '1' };
+  const { asOf: _a, min: _m, ...rest } = withoutPage(route.query);
+  void [_a, _m];
+  void router.replace({ query: rest });
 }
 
 const fieldErrors = ref<Record<string, string>>({});
@@ -81,8 +110,9 @@ const list = useLoad(async () => {
   }
 });
 onMounted(list.load);
+// Another date, days or side reads again; another page doesn't.
 watch(
-  () => route.query,
+  () => JSON.stringify([asOf.value, minDays.value, side.value]),
   () => void list.load()
 );
 const total = computed(() =>
@@ -105,14 +135,40 @@ const docTo = (schemaName: string, name: string) => ({
   name: 'document',
   params: { schemaName, name },
 });
+
+/** Task ga2: 25 parties a page; a new page moves focus to the list. */
+const { page, shown, total: parties } = useListPage(
+  () => list.data.value?.parties ?? [],
+  '#overdue-list'
+);
+/**
+ * StateBlock's state. A value the view refused is said at its field, with
+ * nothing read: no StateBlock then (`refused`).
+ */
+const refused = computed(() => Object.keys(fieldErrors.value).length > 0);
+const block = computed(() => {
+  if (list.error.value) return 'error';
+  if (!list.data.value) return 'loading';
+  return list.data.value.parties.length ? 'ready' : 'empty';
+});
+/** Refresh: read again, keeping the list shown until the answer. */
+const refresh = () =>
+  list.loading.value ? undefined : list.load({ keep: true });
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="overdue">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('overdue.title') }}</h1>
-      <p class="text-text-muted">{{ t('overdue.intro') }}</p>
-    </div>
+  <main class="p-3 sm:p-6 space-y-4" data-test="overdue">
+    <PageHeader :title="t('overdue.title')" :intro="t('overdue.intro')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="list.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
     <Tabs
       :model-value="side"
       :items="[
@@ -139,74 +195,72 @@ const docTo = (schemaName: string, name: string) => ({
       :aria-labelledby="`overdue-side-${side}`"
       class="space-y-4"
     >
-      <form
-        class="flex flex-wrap items-end gap-3"
-        data-test="overdue-form"
-        novalidate
-        @submit.prevent="apply"
-      >
-        <div class="space-y-1" data-field="asOf">
-          <Label for="overdue-as-of">{{ t('assets.asOf') }}</Label>
-          <Input
-            id="overdue-as-of"
-            v-model="form.asOf"
-            type="date"
+      <!-- Product/UX ga2 Q2: typed values apply by Enter or Apply. -->
+      <form data-test="overdue-form" novalidate @submit.prevent="apply">
+        <FilterBar :active="active" id-base="overdue-filters" @clear="clear">
+          <div class="space-y-1" data-field="asOf">
+            <Label for="overdue-as-of">{{ t('assets.asOf') }}</Label>
+            <Input
+              id="overdue-as-of"
+              v-model="form.asOf"
+              type="date"
+              size="sm"
+              class="tnum"
+              :aria-invalid="!!fieldErrors.asOf"
+              data-test="overdue-as-of"
+            />
+            <FieldError v-if="fieldErrors.asOf" field="asOf">{{
+              fieldErrors.asOf
+            }}</FieldError>
+          </div>
+          <div class="space-y-1" data-field="minDaysOverdue">
+            <Label for="overdue-min">{{ t('overdue.minDays') }}</Label>
+            <Input
+              id="overdue-min"
+              v-model="form.min"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              size="sm"
+              class="tnum w-24"
+              :aria-invalid="!!fieldErrors.minDaysOverdue"
+              data-test="overdue-min"
+            />
+            <FieldError
+              v-if="fieldErrors.minDaysOverdue"
+              field="minDaysOverdue"
+              >{{ fieldErrors.minDaysOverdue }}</FieldError
+            >
+          </div>
+          <Button
+            variant="outline"
             size="sm"
-            class="tnum"
-            :aria-invalid="!!fieldErrors.asOf"
-            data-test="overdue-as-of"
-          />
-          <FieldError v-if="fieldErrors.asOf" field="asOf">{{
-            fieldErrors.asOf
-          }}</FieldError>
-        </div>
-        <div class="space-y-1" data-field="minDaysOverdue">
-          <Label for="overdue-min">{{ t('overdue.minDays') }}</Label>
-          <Input
-            id="overdue-min"
-            v-model="form.min"
-            type="number"
-            inputmode="numeric"
-            min="1"
-            size="sm"
-            class="tnum w-24"
-            :aria-invalid="!!fieldErrors.minDaysOverdue"
-            data-test="overdue-min"
-          />
-          <FieldError
-            v-if="fieldErrors.minDaysOverdue"
-            field="minDaysOverdue"
-            >{{ fieldErrors.minDaysOverdue }}</FieldError
+            type="submit"
+            data-test="overdue-apply"
+            >{{ t('period.apply') }}</Button
           >
-        </div>
-        <Button variant="outline" size="sm" type="submit">{{
-          t('period.apply')
-        }}</Button>
+        </FilterBar>
       </form>
-      <p class="text-sm text-text-muted">{{ t('overdue.dueHelp') }}</p>
+      <Notice level="note">{{ t('overdue.dueHelp') }}</Notice>
 
-      <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
-      <Skeleton
-        v-if="list.loading.value && !list.data.value"
-        :label="t('app.loading')"
-        :lines="4"
-      />
-      <template v-if="list.data.value">
-        <EmptyState
-          v-if="!list.data.value.parties.length"
-          data-test="overdue-none"
-        >
-          {{
+      <StateBlock
+        v-if="!refused"
+        :state="block"
+        :rows="4"
+        :error="errorWords(list.error.value)"
+        retry-focus="block"
+        @retry="list.load"
+      >
+        <template #empty
+          ><span v-if="list.data.value" data-test="overdue-none">{{
             tn(
               `overdue.none.${list.data.value.side}`,
               list.data.value.minDaysOverdue,
-              {
-                date: day(list.data.value.asOf),
-              }
+              { date: day(list.data.value.asOf) }
             )
-          }}
-        </EmptyState>
-        <template v-else>
+          }}</span></template
+        >
+        <div v-if="list.data.value" id="overdue-list" class="space-y-4">
           <p class="font-semibold" data-test="overdue-summary">
             {{
               tn(
@@ -220,7 +274,7 @@ const docTo = (schemaName: string, name: string) => ({
             }}
           </p>
           <Card
-            v-for="p in list.data.value.parties"
+            v-for="p in shown"
             :key="p.party"
             class="p-4 space-y-2"
             :data-party="p.party"
@@ -307,8 +361,9 @@ const docTo = (schemaName: string, name: string) => ({
               </table>
             </div>
           </Card>
-        </template>
-      </template>
+          <Pager :total="parties" :page="page" />
+        </div>
+      </StateBlock>
     </div>
   </main>
 </template>
