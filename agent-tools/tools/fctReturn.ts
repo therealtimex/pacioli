@@ -540,12 +540,11 @@ export const getFctReturnTool: ReadTool = {
       citLedger: Units;
       bookVat: Units;
       bookCit: Units;
-      expectedVat: Units;
-      expectedCit: Units;
+      rated: { settled: Units; paid: Units; rate: string }[];
     }
     const seen = new Map<string, Seen>();
     const at = (party: string) => {
-      const s0 = seen.get(party) ?? {
+      const s0: Seen = seen.get(party) ?? {
         payments: [],
         withholdings: [],
         settled: ZERO,
@@ -554,8 +553,7 @@ export const getFctReturnTool: ReadTool = {
         citLedger: ZERO,
         bookVat: ZERO,
         bookCit: ZERO,
-        expectedVat: ZERO,
-        expectedCit: ZERO,
+        rated: [],
       };
       seen.set(party, s0);
       return s0;
@@ -680,26 +678,8 @@ export const getFctReturnTool: ReadTool = {
         if (converted) {
           s0.bookVat += booksShare(bookNet(vatAccounts), 'vat');
           s0.bookCit += booksShare(bookNet(citAccounts), 'cit');
-          const c = named.get(party);
-          if (c && DECIDED.every((k) => c[k] !== undefined)) {
-            const vr = rateOn(FCT_VAT_RATES[c.vatGroup!], p.fromDate)!;
-            const cr = rateOn(FCT_CIT_RATES[c.citLine!], p.fromDate)!;
-            const base = c.priceIncludesTax
-              ? settled
-              : grossUp(paid, vr.percent + cr.percent);
-            const cv = pct(base, vr.percent),
-              cg = pct(base, cr.percent);
-            s0.expectedVat += vndToBooks(
-              cv,
-              converted.source.rate,
-              unitDecimals(fyo)
-            );
-            s0.expectedCit += vndToBooks(
-              cg - pct(cg, c.treatyCitReliefPercent!),
-              converted.source.rate,
-              unitDecimals(fyo)
-            );
-          }
+          if (money_ > ZERO || vat > ZERO || citC > ZERO)
+            s0.rated.push({ settled, paid, rate: converted.source.rate });
         }
         if (money_ > ZERO) {
           s0.paid += paid;
@@ -751,7 +731,7 @@ export const getFctReturnTool: ReadTool = {
       // v2 (S4-1): a named contractor with nothing in the month is listed
       // at zero, not dropped.
       const movement = seen.has(c.party);
-      const s0 = seen.get(c.party) ?? {
+      const s0: Seen = seen.get(c.party) ?? {
         payments: [],
         withholdings: [],
         settled: ZERO,
@@ -760,8 +740,7 @@ export const getFctReturnTool: ReadTool = {
         citLedger: ZERO,
         bookVat: ZERO,
         bookCit: ZERO,
-        expectedVat: ZERO,
-        expectedCit: ZERO,
+        rated: [],
       };
       const missing = DECIDED.filter((k) => c[k] === undefined);
       if (missing.length) {
@@ -791,8 +770,34 @@ export const getFctReturnTool: ReadTool = {
       t13 += citNet;
       const actualVat = foreignBooks ? s0.bookVat : s0.vatLedger;
       const actualCit = foreignBooks ? s0.bookCit : s0.citLedger;
-      const expectedVat = foreignBooks ? s0.expectedVat : vat;
-      const expectedCit = foreignBooks ? s0.expectedCit : citNet;
+      // Reconcile the exact monthly form amount. Rounding a tax for each
+      // document first could invent or lose whole dong before conversion.
+      const weights = s0.rated
+        .map((d) => ({
+          rate: d.rate,
+          weight: c.priceIncludesTax ? d.settled : d.paid,
+        }))
+        .filter((d) => d.weight > ZERO);
+      const totalWeight = weights.reduce((n, d) => n + d.weight, ZERO);
+      const inBooks = (tax: Units) => {
+        if (tax !== ZERO && totalWeight === ZERO)
+          throw new Error(
+            'Nonzero FCT tax has no contributing payment document'
+          );
+        let allocated = ZERO,
+          result = ZERO;
+        for (const [i, d] of weights.entries()) {
+          const part =
+            i === weights.length - 1
+              ? tax - allocated
+              : wholeDown((tax * d.weight) / totalWeight);
+          allocated += part;
+          result += vndToBooks(part, d.rate, unitDecimals(fyo));
+        }
+        return result;
+      };
+      const expectedVat = foreignBooks ? inBooks(vat) : vat;
+      const expectedCit = foreignBooks ? inBooks(citNet) : citNet;
       const ties = actualVat === expectedVat && actualCit === expectedCit;
       if (!ties) {
         const parts: string[] = [];
@@ -842,6 +847,8 @@ export const getFctReturnTool: ReadTool = {
           ...(foreignBooks
             ? {
                 currency: companyCurrency(fyo),
+                basis:
+                  'For this preview, allocate the monthly whole-VND form tax by each document’s VND settlement (net paid when the price excludes tax), give the whole-VND remainder to the last document, then convert each share at its own rate.',
                 expectedVat: money(expectedVat),
                 expectedCit: money(expectedCit),
                 vndVat: money(s0.vatLedger),

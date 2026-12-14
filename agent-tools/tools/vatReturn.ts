@@ -498,6 +498,19 @@ export const getVatReturnTool: ReadTool = {
     const fctRows: Record<string, unknown>[] = [];
     const fctUndecided: Record<string, unknown>[] = [];
     const fctSources = new Map<string, DocumentVnd>();
+    const fctUsedRefs = new Set<string>();
+    const useFctRefs = (c: {
+      payments?: Record<string, unknown>[];
+      withholdings?: Record<string, unknown>[];
+    }) => {
+      for (const d of [...(c.payments ?? []), ...(c.withholdings ?? [])])
+        fctUsedRefs.add(
+          refKey({
+            referenceType: String(d.schemaName),
+            referenceName: String(d.name),
+          })
+        );
+    };
     const fctNamed = new Set((args.fctContractors ?? []).map((c) => c.party));
     let fctBase = ZERO;
     let fctVat = ZERO;
@@ -515,14 +528,21 @@ export const getVatReturnTool: ReadTool = {
             vatGroup: string;
             columns: Record<string, unknown>;
             withholdings: Record<string, unknown>[];
+            payments: Record<string, unknown>[];
           }[];
-          undecided: { party: string; missing: string[] }[];
+          undecided: {
+            party: string;
+            missing: string[];
+            payments: Record<string, unknown>[];
+            withholdings: Record<string, unknown>[];
+          }[];
           vndFrom?: { documents: DocumentVnd[] };
         };
         for (const d of fct.vndFrom?.documents ?? [])
           fctSources.set(refKey(d), d);
         for (const c of fct.contractors) {
           fctNamed.add(c.party);
+          useFctRefs(c);
           const vat = u(c.columns['9']);
           if (vat === ZERO) continue;
           const base = u(c.columns['7']);
@@ -539,6 +559,7 @@ export const getVatReturnTool: ReadTool = {
         }
         for (const x of fct.undecided) {
           fctNamed.add(x.party);
+          useFctRefs(x);
           fctUndecided.push({ month, party: x.party, missing: x.missing });
         }
       }
@@ -827,10 +848,9 @@ export const getVatReturnTool: ReadTool = {
           .join('; ')}.`,
       });
     const fctInput = foreignBooks
-      ? [...fctSources.values()].reduce(
-          (n, d) => n + u(d.byAccount[inAccount.name]),
-          ZERO
-        )
+      ? [...fctSources.values()]
+          .filter((d) => fctUsedRefs.has(refKey(d)))
+          .reduce((n, d) => n + u(d.byAccount[inAccount.name]), ZERO)
       : u(tie.fct.inputVat);
     if (fctVat > ZERO && fctInput !== fctVat)
       issues.push({

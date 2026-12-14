@@ -438,4 +438,80 @@ test('USD VAT also excludes the withholding of contractors supplied by stored de
   t.equal(out.ledger.outputVat.difference, '0.00');
 });
 
+test('USD FCT reconciles the rounded monthly form tax, not separately rounded document taxes', async (t) => {
+  const refs: string[] = [];
+  for (const date of ['2026-07-20', '2026-07-21']) {
+    const r = await write('create_draft_journal_entry', {
+      date,
+      lines: [
+        { account: '331', party: PARTY, debit: '10' },
+        { account: '1121-02', credit: '9' },
+        { account: '33311', credit: '0.50' },
+        { account: '3334', credit: '0.50' },
+      ],
+    });
+    refs.push(r.name);
+  }
+  await post(refs);
+  await write('set_vnd_rates', {
+    rates: refs.map((referenceName) => ({
+      referenceType: 'JournalEntry',
+      referenceName,
+      rate: '1',
+      source: 'Synthetic unit-rate rounding boundary',
+    })),
+  });
+  const out = await read('get_fct_return', {
+    period: '2026-07',
+    contractors: [contractor],
+  });
+  const c = out.contractors.find((c: Any) => c.party === PARTY);
+  t.equal(c.columns['9'], '1.00', 'the monthly whole-VND form amount');
+  t.equal(c.ledger.vat, '1.00');
+  t.equal(
+    c.ledger.expectedVat,
+    '1.00',
+    'allocation reconciles exactly the form amount before conversion'
+  );
+  t.equal(c.ledger.ties, true);
+});
+
+test('USD VAT contractor deduction excludes an unnamed supplier document on1331', async (t) => {
+  const party = 'Sample unnamed USD supplier128';
+  await write('create_party', { name: party, role: 'Supplier' });
+  const r = await write('create_draft_journal_entry', {
+    date: '2026-08-30',
+    lines: [
+      { account: '331', party, debit: '1000' },
+      { account: '1331', debit: '100' },
+      { account: '1121-02', credit: '1100' },
+    ],
+  });
+  await post([r.name]);
+  await write('set_vnd_rates', {
+    rates: [
+      {
+        referenceType: 'JournalEntry',
+        referenceName: r.name,
+        rate: '25000',
+        source: 'Sample unrelated supplier quote',
+      },
+    ],
+  });
+  const out = await read('get_vat_return', {
+    period: '2026-08',
+    fctContractors: [contractor],
+  });
+  const warning = out.issues.find((i: Any) => i.code === 'FCT_VAT_NOT_ON_1331');
+  t.ok(
+    warning,
+    'unrelated input VAT cannot hide the missing contractor deduction'
+  );
+  t.equal(
+    warning?.on1331,
+    '0.00',
+    'only named/stored contractors contribute to FCT input'
+  );
+});
+
 closeTestFyo(fyo, __filename);
