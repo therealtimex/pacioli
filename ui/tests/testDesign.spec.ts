@@ -411,12 +411,13 @@ function gluedText(template: string): string[] {
       if (b.props?.some((p) => p.type === 7 && /^else/.test(p.name))) continue;
       if (flexBox(n) || !inline(a) || !inline(b)) continue;
       // Issue 120 L36: closing punctuation in a static text right after an
-      // element is read with it ("CN-1," as in running text); a word, text
+      // element is read with it ("CN-1," as in running text), when a space
+      // or the text's end follows it; a word, an opening bracket, text
       // before an element, and an interpolation still count.
       if (
         a.type === 1 &&
         b.type === 2 &&
-        /^[,.;:)!?]/.test(String(b.content ?? ''))
+        /^[,.;:)!?]+(\s|$)/.test(String(b.content ?? ''))
       )
         continue;
       if (edge(a, 'end') === 'text' && edge(b, 'start') === 'text')
@@ -492,6 +493,32 @@ test('design: no two pieces of inline text run together for a screen reader', (t
     gluedText(`<p><a>x</a>word</p>`).length,
     1,
     'a word right after a link: caught'
+  );
+  // Issue 120 L36 tightened: the punctuation passes only when a space or
+  // the text's end follows it.
+  t.equal(
+    gluedText(`<p><a>x</a>(y</p>`).length,
+    1,
+    'an opening bracket right after a link: caught'
+  );
+  t.equal(
+    gluedText(`<p><a>x</a>,y</p>`).length,
+    1,
+    'a comma with no space after it, right after a link: caught'
+  );
+  t.deepEqual(
+    [';', ':', '!', '?'].map((c) => gluedText(`<p><a>x</a>${c} y</p>`)),
+    [[], [], [], []],
+    '“;”, “:”, “!” or “?” then a space, right after a link: passes'
+  );
+  t.deepEqual(
+    gluedText(
+      `<p><span class="inline-block"><router-link :to="x">{{ n }}</router-link
+        >,</span
+      >{{ ' ' }}<span class="inline-block">{{ m }}</span></p>`
+    ),
+    [],
+    'a comma as its box’s whole text after a link (the reversed list’s note), the space outside the box: passes'
   );
   t.equal(
     gluedText(`<p>(<a>x</a></p>`).length,
