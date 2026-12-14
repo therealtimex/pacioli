@@ -1465,6 +1465,7 @@ async function gstF5InvoiceNow(
             }
           : {}),
         ...(typeof d.reverses === 'string' ? { reverses: d.reverses } : {}),
+        ...(d.reversed === true ? { reversed: true } : {}),
       })),
       documentsListed: countOf(r.documentsListed),
       documentsToList: countOf(r.documentsToList),

@@ -1649,6 +1649,7 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
         })),
         ...(d.credits ? { credits: d.credits } : {}),
         ...(d.reverses ? { reverses: d.reverses } : {}),
+        ...(d.reversed ? { reversed: d.reversed } : {}),
       })),
       'each document: its side from the schema, a note from its type, each lack by code, level, lines and fixed; credits and reverses as the check gives them'
     );
@@ -1756,7 +1757,7 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
 
     // Reversed originals: counts.reversed, and each listed document's
     // credits and reverses, each value checked (stubbed to answer them).
-    const [d0, d1] = asked.documents as Any[];
+    const [d0, d1, d2] = asked.documents as Any[];
     AGENT_TOOLS[NAME] = {
       ...tool,
       run: async () => ({
@@ -1776,9 +1777,11 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
               left: '0.00',
               full: true,
             },
+            reversed: true,
           },
-          { ...d1, reverses: d0.name },
-          ...(asked.documents as Any[]).slice(2),
+          { ...d1, reverses: d0.name, reversed: true },
+          { ...d2, reversed: 'true' },
+          ...(asked.documents as Any[]).slice(3),
         ],
       }),
     } as typeof tool;
@@ -1792,6 +1795,9 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
         reversed.documents
           .filter((d: Any) => 'reverses' in d)
           .map((d: Any) => d.name),
+        reversed.documents
+          .filter((d: Any) => 'reversed' in d)
+          .map((d: Any) => [d.name, d.reversed]),
       ],
       [
         2,
@@ -1809,8 +1815,12 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
         d0.name,
         false,
         [d1.name],
+        [
+          [d0.name, true],
+          [d1.name, true],
+        ],
       ],
-      'counts.reversed, credits (each note mapped, every value a string, full a boolean) and reverses pass through, only where the check gives them'
+      'counts.reversed, credits (each note mapped, every value a string, full a boolean), reverses and the reversed flag (true only, never another value) pass through, only where the check gives them'
     );
 
     // A refusal, or any other error: no invoiceNow, the F5 as ever.
