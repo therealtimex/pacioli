@@ -54,6 +54,7 @@ import {
   reportState,
   reportsBack,
   statementTableClass,
+  wordsWithValues,
 } from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -287,20 +288,42 @@ watch(
         >
           <thead role="rowgroup">
             <tr role="row">
-              <th role="columnheader">{{ t('pl.account') }}</th>
+              <th role="columnheader" class="cell-account">
+                {{ t('pl.account') }}
+              </th>
+              <!-- Product/UX ga3 ask 2 S3-1: the heading wraps before its
+                   date, never inside it. -->
               <th class="num" role="columnheader">
-                {{ t('bs.balance', { date: bsData.date }) }}
+                <span class="th-wrap"
+                  ><template
+                    v-for="(w, k) in wordsWithValues('bs.balance', {
+                      date: bsData.date,
+                    })"
+                    :key="k"
+                    ><span v-if="w.value" class="whitespace-nowrap">{{
+                      w.text
+                    }}</span
+                    ><template v-else>{{ w.text }}</template></template
+                  ></span
+                >
               </th>
               <th
                 v-if="hasCompare"
                 class="num text-text-muted"
                 role="columnheader"
               >
-                {{
-                  t('bs.balance', {
-                    date: bsData.comparative?.date ?? '',
-                  })
-                }}
+                <span class="th-wrap"
+                  ><template
+                    v-for="(w, k) in wordsWithValues('bs.balance', {
+                      date: bsData.comparative?.date ?? '',
+                    })"
+                    :key="k"
+                    ><span v-if="w.value" class="whitespace-nowrap">{{
+                      w.text
+                    }}</span
+                    ><template v-else>{{ w.text }}</template></template
+                  ></span
+                >
               </th>
             </tr>
           </thead>
@@ -320,7 +343,7 @@ watch(
               :data-kind="r.kind"
               data-test="bs-row"
             >
-              <td role="cell">
+              <td role="cell" class="cell-account">
                 <span
                   class="inline-block"
                   :class="INDENT[Math.min(r.level, INDENT.length - 1)]"

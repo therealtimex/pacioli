@@ -38,3 +38,23 @@ export function reportState(
     return empty ? 'empty' : 'ready';
   return read.error ? 'error' : 'loading';
 }
+
+/**
+ * Product/UX ga3 ask 2 (S3-1, S3-3): words with values in them, as parts,
+ * so a page can keep each value (a date) whole on one line while the words
+ * around it wrap. The words are the locale's own, in its order.
+ */
+export function wordsWithValues(
+  key: string,
+  params: Record<string, string>
+): { text: string; value: boolean }[] {
+  const marked = Object.fromEntries(
+    Object.keys(params).map((k) => [k, `\u0001${k}\u0001`])
+  );
+  return t(key, marked)
+    .split('\u0001')
+    .map((s, i) =>
+      i % 2 ? { text: params[s] ?? s, value: true } : { text: s, value: false }
+    )
+    .filter((p) => p.text);
+}

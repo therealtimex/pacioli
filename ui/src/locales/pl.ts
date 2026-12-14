@@ -1060,6 +1060,7 @@ export default language({
     'state.failed': 'Nie udało się wczytać. Nic nie zostało zmienione.',
     'report.emptyPeriod': 'Nic nie zaksięgowano od {from} do {to}',
     'report.emptyPeriodHelp': 'Wybierz inny okres.',
+    'pl.emptyPeriod': 'Brak przychodów i kosztów od {from} do {to}',
     'gl.count.one': '{count} zapis',
     'gl.count.few': '{count} zapisy',
     'gl.count.many': '{count} zapisów',

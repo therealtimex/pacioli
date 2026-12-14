@@ -303,7 +303,8 @@ watch(
       :error="errorWords(cf.error.value)"
       @retry="cf.load"
     >
-      <template v-if="cf.data.value">
+      <!-- Product/UX ga3 ask 2 S3-2: 16 px between the block's parts. -->
+      <div v-if="cf.data.value" class="space-y-4">
         <details
           v-if="columnTieOuts.length"
           class="text-sm"
@@ -517,7 +518,7 @@ watch(
             }}
           </p>
         </Card>
-      </template>
+      </div>
     </StateBlock>
   </main>
 </template>

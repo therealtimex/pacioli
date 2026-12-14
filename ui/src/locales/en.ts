@@ -1006,6 +1006,7 @@ export default language({
     'state.failed': 'This didn’t load. Nothing was changed.',
     'report.emptyPeriod': 'Nothing posted from {from} to {to}',
     'report.emptyPeriodHelp': 'Pick another period.',
+    'pl.emptyPeriod': 'No income or expenses from {from} to {to}',
     'gl.count.one': '{count} line',
     'gl.count.other': '{count} lines',
     'gl.balanceHint': 'Choose an account or a group to see its running balance.',

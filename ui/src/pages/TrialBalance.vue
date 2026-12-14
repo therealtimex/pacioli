@@ -20,7 +20,11 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import { errorWords } from '../lib/pageState';
-import { reportState, reportsBack } from '../lib/reportPage';
+import {
+  reportState,
+  reportsBack,
+  wordsWithValues,
+} from '../lib/reportPage';
 import Tabs from '../components/ui/Tabs.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -91,7 +95,7 @@ watch([period, format], () => void tb.load());
       "
       :label="t('tb.format')"
       id-base="tb-format"
-      controls="tb-panel"
+      :controls="block === 'ready' ? 'tb-panel' : undefined"
       @update:model-value="(f) => setFormat(f as 'plain' | 'tt133')"
     />
     <StateBlock
@@ -102,12 +106,17 @@ watch([period, format], () => void tb.load());
       @retry="tb.load"
     >
       <template #empty>
-        <span data-test="report-empty">{{
-          t('report.emptyPeriod', {
-            from: day(period.from),
-            to: day(period.to),
-          })
-        }}</span>
+        <span data-test="report-empty"
+          ><template
+            v-for="(w, k) in wordsWithValues('report.emptyPeriod', {
+              from: day(period.from),
+              to: day(period.to),
+            })"
+            :key="k"
+            ><span v-if="w.value" class="whitespace-nowrap">{{ w.text }}</span
+            ><template v-else>{{ w.text }}</template></template
+          ></span
+        >
       </template>
       <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
       <Card

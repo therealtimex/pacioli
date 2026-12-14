@@ -985,6 +985,7 @@ export default language({
     'state.failed': 'Không tải được. Không có gì bị thay đổi.',
     'report.emptyPeriod': 'Không có gì được ghi sổ từ {from} đến {to}',
     'report.emptyPeriodHelp': 'Hãy chọn kỳ khác.',
+    'pl.emptyPeriod': 'Không có doanh thu hay chi phí từ {from} đến {to}',
     'gl.count.other': '{count} dòng',
     'gl.balanceHint': 'Chọn một tài khoản hoặc một nhóm tài khoản để xem số dư lũy kế.',
     'ledger.toTrialBalance': 'Mở bảng cân đối phát sinh',

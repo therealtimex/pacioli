@@ -64,6 +64,7 @@ import {
   reportState,
   reportsBack,
   statementTableClass,
+  wordsWithValues,
 } from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -198,6 +199,22 @@ const rows = computed(() => {
   return d ? (isGrouped(d) ? groupedPlRows(d) : plRows(d)) : [];
 });
 /** Task ga3: nothing posted in the period: no account in any column. */
+/** Product/UX ga3 ask 2 S2-1: how many columns each side has. */
+const sides = computed(() => ({
+  current: columns.value.filter((c) => !c.comparative).length,
+  comparative: columns.value.filter((c) => c.comparative).length,
+}));
+/** A comparison with more than one column a side: a row names each side. */
+const sideRow = computed(
+  () =>
+    !!periodic.value?.comparative &&
+    (sides.value.current > 1 || sides.value.comparative > 1)
+);
+/**
+ * No income or expense row in any column: the P&L says so in its own words
+ * (pl.emptyPeriod). Not "nothing posted": the period can still hold
+ * balance-sheet entries (verifier ga3 v1 S2: the owner's capital alone).
+ */
 const nothingPosted = computed(
   () => !!plData.value && !rows.value.some((r) => r.kind === 'account')
 );
@@ -362,12 +379,17 @@ watch(
       @retry="pl.load"
     >
       <template #empty>
-        <span data-test="report-empty">{{
-          t('report.emptyPeriod', {
-            from: day(period.from),
-            to: day(period.to),
-          })
-        }}</span>
+        <span data-test="report-empty"
+          ><template
+            v-for="(w, k) in wordsWithValues('pl.emptyPeriod', {
+              from: day(period.from),
+              to: day(period.to),
+            })"
+            :key="k"
+            ><span v-if="w.value" class="whitespace-nowrap">{{ w.text }}</span
+            ><template v-else>{{ w.text }}</template></template
+          ></span
+        >
       </template>
       <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
       <!-- ui r186 (issue 104 P6): an association's statement by fund. -->
@@ -404,14 +426,18 @@ watch(
           <thead role="rowgroup">
             <!-- With a comparison, a first row names the two groups of
                  columns, so each column's own header is just its period. -->
-            <tr v-if="periodic?.comparative" role="row">
+            <!-- Product/UX ga3 ask 2 S2-1: one column a side (Columns "One
+                 column") needs no group row: each column's heading is its
+                 own period, the comparison's muted, as the cash flow's. With
+                 more, each group spans its own side's columns. -->
+            <tr v-if="sideRow && periodic?.comparative" role="row">
               <th role="columnheader" rowspan="2" class="cell-account">
                 {{ t('pl.account') }}
               </th>
               <th
                 role="columnheader"
                 class="text-center"
-                :colspan="periodic.periods.length + 1"
+                :colspan="sides.current"
               >
                 {{
                   t('pl.range', {
@@ -423,7 +449,7 @@ watch(
               <th
                 role="columnheader"
                 class="text-center text-text-muted"
-                :colspan="periodic.comparative.periods.length + 1"
+                :colspan="sides.comparative"
               >
                 {{
                   t('pl.compareGroup', {
@@ -434,11 +460,7 @@ watch(
               </th>
             </tr>
             <tr role="row">
-              <th
-                v-if="!periodic?.comparative"
-                role="columnheader"
-                class="cell-account"
-              >
+              <th v-if="!sideRow" role="columnheader" class="cell-account">
                 {{ t('pl.account') }}
               </th>
               <th

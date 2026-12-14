@@ -350,7 +350,65 @@ test('task ga3 (audit finding 9): the P&L with one figure column is a table at e
   }
 });
 
-test('task ga3: a P&L period with nothing posted says so, not a table of zeros', async (t) => {
+test('task ga3 (Product/UX ga3 ask 2 S2-1): a one-column P&L with a comparison has one header row, a heading over each figure', async (t) => {
+  signIn();
+  const c = await statement(
+    'ProfitAndLoss.vue',
+    '/pl?compare=previousYear',
+    fixture('ga3-pl-compare.json'),
+    'pl-table'
+  );
+  try {
+    const rows = allNodes(c.table!).filter((n) => n.tag === 'tr');
+    const head = rows.filter((r) => r.children.some((x) => x.tag === 'th'));
+    const span = (n: TestNode) => Number(n.props.colspan ?? 1);
+    const ths = head[0]?.children.filter((x) => x.tag === 'th') ?? [];
+    const body = c.m.byTest('pl-row')[0];
+    const tds = body?.children.filter((x) => x.tag === 'td') ?? [];
+    t.deepEqual(
+      [
+        head.length,
+        ths.reduce((a, n) => a + span(n), 0),
+        tds.length,
+        classesOf(ths[2]).includes('text-text-muted'),
+      ],
+      [1, 3, 3, true],
+      'one row: the account, this period, the comparison (muted), over the 3 cells of each row'
+    );
+  } finally {
+    c.m.unmount();
+  }
+});
+
+test('task ga3 (Product/UX ga3 ask 2 S3-1): the balance sheet’s account cells keep their floor; its headings wrap before the date', async (t) => {
+  signIn();
+  const b = await statement(
+    'BalanceSheet.vue',
+    '/bs',
+    fixture('ga3-bs.json'),
+    'bs-table'
+  );
+  try {
+    const th = allNodes(b.table!).filter((n) => n.tag === 'th');
+    const row = b.m.byTest('bs-row')[0];
+    const first = row?.children.find((x) => x.tag === 'td');
+    const date = fixture('ga3-bs.json').balanceSheet.date;
+    t.deepEqual(
+      [
+        classesOf(th[0]).includes('cell-account'),
+        classesOf(first).includes('cell-account'),
+        allNodes(th[1])
+          .filter((n) => String(n.props.class ?? '') === 'whitespace-nowrap')
+          .map((n) => flat(n)),
+      ],
+      [true, true, [date]]
+    );
+  } finally {
+    b.m.unmount();
+  }
+});
+
+test('task ga3 (verifier v1 S2): a P&L period with no income or expenses says so, not a table of zeros', async (t) => {
   signIn();
   const e = await statement(
     'ProfitAndLoss.vue',
@@ -371,9 +429,17 @@ test('task ga3: a P&L period with nothing posted says so, not a table of zeros',
       [
         ['empty'],
         null,
-        en('report.emptyPeriod', { from: '2026-01-01', to: '2026-06-30' }),
+        en('pl.emptyPeriod', { from: '2026-01-01', to: '2026-06-30' }),
         true,
       ]
+    );
+    // Product/UX ga3 ask 2 S3-3: each date stays whole on its line.
+    t.deepEqual(
+      allNodes(e.m.one('report-empty')!)
+        .filter((n) => String(n.props.class ?? '') === 'whitespace-nowrap')
+        .map((n) => flat(n)),
+      ['2026-01-01', '2026-06-30'],
+      'the dates in nowrap spans'
     );
   } finally {
     e.m.unmount();
