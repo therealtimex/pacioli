@@ -575,14 +575,15 @@ export async function householdTax(
   const status = inForce?.status ?? null;
   const pitOnRevenue = status !== 'taxableIncome';
 
+  // hh2 FU 8 (task hh3): the last day the year's revenue went from 1 bn
+  // or less to over it, up to toDate. A year that crosses, goes back under
+  // after a return and crosses again keys on the later crossing.
   let crossedOn: string | null = null;
   let running = zero;
   for (const v of vouchers) {
+    const wasOver = running.gt(threshold);
     running = running.add(v.net);
-    if (running.gt(threshold)) {
-      crossedOn = v.date;
-      break;
-    }
+    if (!wasOver && running.gt(threshold)) crossedOn = v.date;
   }
 
   const groups = HOUSEHOLD_SECTOR_GROUPS.filter(
@@ -661,8 +662,10 @@ export async function householdTax(
     });
   if (hasNoLine) note('noLine', { amount: noLine!.revenueYearToDate });
   const under = !A.over && !B.over;
-  const catchUp =
-    A.over && !!crossedOn && crossedOn >= fromDate && before.total.gt(zero);
+  // The period the year passes 1 bn (not over the day before it, over at
+  // its end) carries the year's earlier revenue (hh2 FU 8: not keyed on
+  // the year's first crossing).
+  const catchUp = A.over && !B.over && before.total.gt(zero);
   const backUnder = B.over && !A.over;
   if (under) note('under');
   if (catchUp) note('catchUp', { date: ddmmyyyy(crossedOn!) });
