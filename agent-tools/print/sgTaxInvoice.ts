@@ -1291,9 +1291,10 @@ export async function withSgTaxInvoice(
   const pointsOff = redeems ? including.sub(after).sub(grandTotal) : zero(fyo);
   // #120 SG9a: the customer's GST number; the Bill to prints it on every
   // tax invoice (Product/UX S3-2). Print sweep 2 (gstn follow-up 2): a
-  // posted document's as signed at posting, never the party's now; a
-  // draft's, or a posted one's with none signed, read live from the party
-  // (see SgTaxInvoice.customerGstRegistrationNumber).
+  // posted document's as signed at posting, or confirmed later by the
+  // owner, never the party's now; a draft's, or a posted one's with none
+  // stored, read live from the party (see
+  // SgTaxInvoice.customerGstRegistrationNumber).
   const party = typeof invoice.party === 'string' ? invoice.party : '';
   const draft = model.status === 'draft';
   const signedGst = draft
