@@ -2615,9 +2615,9 @@ export default language({
     'gstF5.invoiceNow.status.uncoded.other':
       '{count} invoices or purchases have lines with no GST code, so whether they’re in InvoiceNow’s scope isn’t known yet.',
     'gstF5.invoiceNow.status.ready.one':
-      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
     'gstF5.invoiceNow.status.ready.other':
-      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. Pacioli doesn’t build or send the InvoiceNow file yet.',
+      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
     'gstF5.invoiceNow.status.none':
       'No posted invoices or purchases in this period are in InvoiceNow’s scope.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
@@ -2631,7 +2631,7 @@ export default language({
       'Read from {date}: documents dated before it are outside InvoiceNow.',
     'gstF5.invoiceNowData.title': 'InvoiceNow data',
     'gstF5.invoiceNowData.lead':
-      'Pacioli only checks the data: it builds no InvoiceNow file and sends nothing to IRAS.',
+      'This section only checks the data. The agent can make InvoiceNow files for some sales; Pacioli sends nothing.',
     'gstF5.invoiceNowData.readFrom':
       'Read from {date}: documents dated before it are outside InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Your company',
@@ -4401,7 +4401,7 @@ export default language({
       'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again.',
     // Issue 120 L26: a posted document the owner's confirm page lists.
     'print.sgLacks.partyGstNumberConfirm':
-      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again. Or the owner confirms the number from the original document on Confirm older invoices’ UEN.',
+      'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again. Or the owner can confirm the number from the original document on the page Confirm older invoices’ UEN.',
     'print.sgLacks.partyGstNumberConfirmOwner':
       'The customer’s GST registration number ({party}). IRAS asks a customer-accounting tax invoice to show it. The agent can add it; then print again. Or confirm the number from the original document yourself.',
     'print.sgLacks.uncodedPosted.one':

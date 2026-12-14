@@ -792,7 +792,7 @@ test('issue 120 L26 11: the GST number’s item with confirmPage: the owner’s 
     pl: `${OLD.pl} Albo potwierdź numer samodzielnie na podstawie oryginalnego dokumentu.`,
   };
   const OTHERS: Record<'en' | 'vi' | 'pl', string> = {
-    en: `${OLD.en} Or the owner confirms the number from the original document on Confirm older invoices’ UEN.`,
+    en: `${OLD.en} Or the owner can confirm the number from the original document on the page Confirm older invoices’ UEN.`,
     vi: `${OLD.vi} Hoặc chủ sở hữu xác nhận mã số theo chứng từ gốc tại trang Xác nhận UEN trên hóa đơn cũ.`,
     pl: `${OLD.pl} Albo właściciel potwierdzi numer na podstawie oryginalnego dokumentu na stronie „Potwierdź UEN na starszych fakturach”.`,
   };
