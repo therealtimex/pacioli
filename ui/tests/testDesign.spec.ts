@@ -515,6 +515,11 @@ test('design: no two pieces of inline text run together for a screen reader', (t
     '“;”, “:”, “!” or “?” then a space, right after a link: passes'
   );
   t.deepEqual(
+    [gluedText(`<p><a>x</a>), <b>y</b></p>`), gluedText(`<p><a>x</a>?! y</p>`)],
+    [[], []],
+    'repeated punctuation then a space (“), ”, “?! ”), right after a link: passes'
+  );
+  t.deepEqual(
     gluedText(
       `<p><span class="inline-block"><router-link :to="x">{{ n }}</router-link
         >,</span
