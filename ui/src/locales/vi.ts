@@ -3557,6 +3557,11 @@ export default language({
     'vat.col.number': 'Ký hiệu / số',
     'vat.col.taxId': 'MST',
     'vat.return': 'hóa đơn điều chỉnh giảm',
+    // Task vp1 (issue 154): a line with no VAT template; the count over the
+    // VAT invoice list and the GST register.
+    'vat.rate.none': 'Không có thuế suất',
+    'invoiceList.count.invoices.other': '{count} hóa đơn',
+    'invoiceList.count.lines.other': '{count} dòng',
     'activity.title': 'Hoạt động của agent',
     'activity.col.when': 'Thời điểm',
     'activity.col.tool': 'Công cụ',

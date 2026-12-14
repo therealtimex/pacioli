@@ -1639,6 +1639,19 @@ test('tools r147c 3 (Product/UX S2 on r147b): a micro book opened by its address
                     }),
               ];
         const said = flat(page.one('book-not-kept'));
+        // Task vp1 (issue 154, Product/UX ga4 ask 1 S3-2): the note's words
+        // in the always-present status line, so a screen reader hears them.
+        const status = page.one('book-not-kept-said');
+        t.deepEqual(
+          [status?.props.role, flat(status).startsWith(lines[0])],
+          ['status', true],
+          `${lang} ${c.name}: task vp1: said in the status line`
+        );
+        t.equal(
+          flat(status),
+          lines.join(' '),
+          `${lang} ${c.name}: task vp1: the note's lines, whole`
+        );
         const link = c.next === null;
         t.deepEqual(
           [

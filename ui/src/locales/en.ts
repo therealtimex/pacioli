@@ -3645,6 +3645,13 @@ export default language({
     'vat.col.number': 'Series / number',
     'vat.col.taxId': 'Tax code',
     'vat.return': 'credit note',
+    // Task vp1 (issue 154): a line with no VAT template; the count over the
+    // VAT invoice list and the GST register.
+    'vat.rate.none': 'No VAT rate',
+    'invoiceList.count.invoices.one': '{count} invoice',
+    'invoiceList.count.invoices.other': '{count} invoices',
+    'invoiceList.count.lines.one': '{count} line',
+    'invoiceList.count.lines.other': '{count} lines',
     'activity.title': 'Agent activity',
     'activity.col.when': 'When',
     'activity.col.tool': 'Tool',

@@ -211,9 +211,7 @@ test('ui r159 1: the helpers: the year, the years, the refusals, the way of a di
   );
   // The UI's last year is the server's, for each of the three forms.
   const { FORM_1120_YEARS } = await import('../../regional/forms/usForm1120');
-  const { FORM_1120S_YEARS } = await import(
-    '../../regional/forms/usForm1120S'
-  );
+  const { FORM_1120S_YEARS } = await import('../../regional/forms/usForm1120S');
   const { FORM_1065_YEARS } = await import('../../regional/forms/usForm1065');
   t.deepEqual(
     [FORM_1120_YEARS, FORM_1120S_YEARS, FORM_1065_YEARS].map((ys) =>

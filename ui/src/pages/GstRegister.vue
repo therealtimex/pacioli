@@ -16,6 +16,12 @@
  * attention above the table, one item per problem with its invoices each
  * once (Product/UX ask 4 S2-1: one item per line said the same sentence
  * 98 times on a phone), the company's own first.
+ *
+ * Task vp1 (issue 154, Product/UX ga4 ask 4 S3-2): 50 lines a page at
+ * every width, with the shared Pager and its count line ("70 invoices ·
+ * Showing 1–50"); the total row is the period's, on every page. Another
+ * kind or period starts again at page 1. Each problem's invoices are in
+ * number order (Product/UX ga4 ask 5 S4).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -30,7 +36,7 @@ import {
   type GstRegister,
 } from '../lib/gst';
 import { csvFileName } from '../lib/statements';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -38,10 +44,13 @@ import { usePeriod } from '../lib/period';
 import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
+import { useListPage, withoutPage } from '../lib/listPage';
+import { INVOICE_PAGE_SIZE, invoiceCountWords } from '../lib/invoiceCount';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import CsvButton from '../components/CsvButton.vue';
@@ -101,11 +110,25 @@ const issueGroups = computed(() => {
     if (!g) groups.push((g = { code: i.code, text, invoices: [] }));
     if (i.invoice && !g.invoices.includes(i.invoice)) g.invoices.push(i.invoice);
   }
+  // Task vp1 (Product/UX ga4 ask 5 S4): by number, so an owner finds theirs.
+  for (const g of groups)
+    g.invoices.sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true })
+    );
   return [
     ...groups.filter((g) => !g.invoices.length),
     ...groups.filter((g) => g.invoices.length),
   ];
 });
+/** Task vp1: 50 lines a page; a new page moves focus to the register. */
+const {
+  page,
+  shown,
+  total: lines,
+} = useListPage(() => r.value?.rows ?? [], '#gst-panel', INVOICE_PAGE_SIZE);
+const countWords = computed(() =>
+  invoiceCountWords(lines.value, r.value?.total.invoices ?? 0, tn)
+);
 /** No rows and nothing to say: the empty state. */
 const block = computed(() =>
   reportState(
@@ -113,11 +136,18 @@ const block = computed(() =>
     !!r.value && !r.value.rows.length && !r.value.issues.length
   )
 );
+// Task vp1: another kind starts at page 1.
 function setKind(v: string) {
-  void router.replace({ query: { ...route.query, kind: v } });
+  void router.replace({ query: withoutPage({ ...route.query, kind: v }) });
 }
 onMounted(reg.load);
 watch([kind, period, india], () => void reg.load());
+// Task vp1: another period starts at page 1. The read has already emptied
+// the register, so dropping `page` doesn't move focus off the date typed.
+watch(period, () => {
+  if (route.query.page !== undefined)
+    void router.replace({ query: withoutPage(route.query) });
+});
 </script>
 
 <template>
@@ -253,8 +283,8 @@ watch([kind, period, india], () => void reg.load());
               </thead>
               <tbody role="rowgroup">
                 <tr
-                  v-for="(row, k) in r.rows"
-                  :key="k"
+                  v-for="(row, k) in shown"
+                  :key="`${page}-${k}`"
                   role="row"
                   data-test="gst-row"
                   :data-invoice="row.invoice"
@@ -382,6 +412,18 @@ watch([kind, period, india], () => void reg.load());
               </tbody>
             </table>
           </Card>
+          <!-- The block has no gap of its own: Vat's 1 rem above the Pager. -->
+          <Pager
+            v-if="r.rows.length"
+            class="mt-4"
+            :total="lines"
+            :page="page"
+            :page-size="INVOICE_PAGE_SIZE"
+          >
+            <template #count
+              ><span data-test="gst-count">{{ countWords }}</span></template
+            >
+          </Pager>
         </template>
       </StateBlock>
       <Notice level="note" data-test="gst-help">{{ t('gst.help') }}</Notice>

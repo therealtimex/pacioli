@@ -3875,6 +3875,17 @@ export default language({
     'vat.col.number': 'Seria / numer',
     'vat.col.taxId': 'NIP',
     'vat.return': 'faktura korygująca',
+    // Task vp1 (issue 154): a line with no VAT template; the count over the
+    // VAT invoice list and the GST register.
+    'vat.rate.none': 'Bez stawki VAT',
+    'invoiceList.count.invoices.one': '{count} faktura',
+    'invoiceList.count.invoices.few': '{count} faktury',
+    'invoiceList.count.invoices.many': '{count} faktur',
+    'invoiceList.count.invoices.other': '{count} faktury',
+    'invoiceList.count.lines.one': '{count} pozycja',
+    'invoiceList.count.lines.few': '{count} pozycje',
+    'invoiceList.count.lines.many': '{count} pozycji',
+    'invoiceList.count.lines.other': '{count} pozycji',
     'activity.title': 'Działania agenta',
     'activity.col.when': 'Kiedy',
     'activity.col.tool': 'Narzędzie',

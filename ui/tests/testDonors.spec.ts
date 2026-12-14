@@ -881,3 +881,32 @@ test('#91: restore the shared session', (t) => {
     delete (globalThis as unknown as { navigator?: unknown }).navigator;
   t.end();
 });
+
+test('task vp1 (issue 154, Product/UX ga4 ask 4 S4-1): what the letters miss is said only when a letter is due', async (t) => {
+  const missing = (): DonorsView => ({
+    ...donors(),
+    letterMissing: ['address', 'ein'],
+  });
+  // A letter due (the check lists a contribution): said, as before.
+  const due = await mountDonors(missing);
+  t.equal(
+    due.text('donors-letter-missing'),
+    en()['donors.missing.both'],
+    'a letter due: the address and the EIN said'
+  );
+  due.unmount();
+  // Nothing to send this year (the check is clear): not said.
+  const none = await mountPage(path.join(pages, 'Donors.vue'), {
+    route: '/donors?year=2025',
+    mocks: mocks('en', true, undefined, missing),
+  });
+  try {
+    t.ok(none.one('donors-check-ok'), 'the check: nothing to send');
+    t.notOk(
+      none.one('donors-letter-missing'),
+      'no letter due: nothing said about what a letter lacks'
+    );
+  } finally {
+    none.unmount();
+  }
+});

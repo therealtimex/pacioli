@@ -7,25 +7,33 @@
  * statement's bar with the period, Sales / Purchases as its views (as the
  * trial balance's), both tables in StateBlock; a period with no invoice
  * said in words, not an empty list under a table of zeros. Each box hugs
- * its table (Product/UX ga4 ask 1 S3-1). The invoice list stays a table
- * that scrolls in its box on a phone: as cards it needs paging first
- * (Product/UX S2-1; follow-up). Its headers wrap (Product/UX ga4 ask 2
- * S3-1), so the VAT column stays on a phone and beside the sidebar.
+ * its table (Product/UX ga4 ask 1 S3-1). Its headers wrap (Product/UX ga4
+ * ask 2 S3-1), so the VAT column stays beside the sidebar.
+ *
+ * Task vp1 (issue 154, Product/UX ga4 ask 1 S2-1 a): the invoice list is
+ * cards below 640 px (`tbl-cards-wide`, the GST register's cells and
+ * order) and 50 lines a page at every width, with the shared Pager and its
+ * count line ("175 invoices · Showing 1–50"). The by-rate totals above are
+ * the whole period's, on every page. Another kind or period starts again
+ * at page 1. The rate "none" (a line with no VAT template) is said in words.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { VatListView } from '../lib/views';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { amt, day, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack, wordsWithValues } from '../lib/reportPage';
+import { useListPage, withoutPage } from '../lib/listPage';
+import { INVOICE_PAGE_SIZE, invoiceCountWords } from '../lib/invoiceCount';
 import Tabs from '../components/ui/Tabs.vue';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import StatementBar from '../components/StatementBar.vue';
 
@@ -54,19 +62,41 @@ const vat = useLoad(
       })
     ).vatInvoices
 );
+// Task vp1: another kind starts at page 1.
 function setKind(k: 'sales' | 'purchase') {
-  void router.replace({ query: { ...route.query, kind: k } });
+  void router.replace({ query: withoutPage({ ...route.query, kind: k }) });
 }
+/** Task vp1: 50 lines a page; a new page moves focus to the list. */
+const {
+  page,
+  shown,
+  total: lines,
+} = useListPage(
+  () => vat.data.value?.rows ?? [],
+  '#vat-list',
+  INVOICE_PAGE_SIZE
+);
+const countWords = computed(() =>
+  invoiceCountWords(lines.value, vat.data.value?.total.invoices ?? 0, tn)
+);
 const block = computed(() =>
   reportState(
     { data: vat.data.value, error: vat.error.value },
     !!vat.data.value && !vat.data.value.rows.length
   )
 );
-const rate = (r: string) => (/^\d+$/.test(r) ? `${r}%` : r);
+/** A number is a percentage; "none" (no VAT template) in words (task vp1). */
+const rate = (r: string) =>
+  /^\d+$/.test(r) ? `${r}%` : r === 'none' ? t('vat.rate.none') : r;
 
 onMounted(vat.load);
 watch([kind, period], () => void vat.load());
+// Task vp1: another period starts at page 1. The read has already emptied
+// the list, so dropping `page` doesn't move focus off the date typed.
+watch(period, () => {
+  if (route.query.page !== undefined)
+    void router.replace({ query: withoutPage(route.query) });
+});
 </script>
 
 <template>
@@ -162,8 +192,8 @@ watch([kind, period], () => void vat.load());
           </table>
         </Card>
 
-        <Card as="div" class="overflow-x-auto box-hug">
-          <table class="tbl" data-test="vat-rows">
+        <Card id="vat-list" as="div" class="overflow-x-auto box-hug">
+          <table class="tbl tbl-cards-wide" data-test="vat-rows">
             <thead>
               <tr>
                 <th>
@@ -194,8 +224,8 @@ watch([kind, period], () => void vat.load());
             </thead>
             <tbody>
               <tr
-                v-for="(r, i) in vat.data.value.rows"
-                :key="i"
+                v-for="(r, i) in shown"
+                :key="`${page}-${i}`"
                 :class="r.isReturn ? 'text-status-danger-fg' : ''"
                 data-test="vat-row"
               >
@@ -216,18 +246,34 @@ watch([kind, period], () => void vat.load());
                     t('vat.return')
                   }}</span>
                 </td>
-                <td class="whitespace-nowrap">
+                <td
+                  class="whitespace-nowrap"
+                  :class="
+                    r.invoiceSeries || r.invoiceNumber ? undefined : 'cell-none'
+                  "
+                  :data-label="t('vat.col.number')"
+                >
                   {{
                     [r.invoiceSeries, r.invoiceNumber].filter(Boolean).join(' ')
                   }}
                 </td>
-                <td class="whitespace-nowrap">
+                <td
+                  class="whitespace-nowrap"
+                  :data-label="t('ledger.col.date')"
+                >
                   {{ day(r.invoiceDate ?? r.date) }}
                 </td>
-                <td>{{ r.party }}</td>
-                <td>{{ r.taxId ?? '' }}</td>
-                <td>{{ rate(r.rate) }}</td>
-                <td class="num">
+                <td class="break-words" :data-label="t('doc.col.party')">
+                  {{ r.party }}
+                </td>
+                <td
+                  :class="r.taxId ? undefined : 'cell-none'"
+                  :data-label="t('vat.col.taxId')"
+                >
+                  {{ r.taxId ?? '' }}
+                </td>
+                <td :data-label="t('vat.col.rate')">{{ rate(r.rate) }}</td>
+                <td class="num" :data-label="t('vat.col.net')">
                   {{ amt(r.net) }}
                   <span
                     v-if="r.foreignBasis"
@@ -239,13 +285,18 @@ watch([kind, period], () => void vat.load());
                     {{ num(r.foreignBasis.exchangeRate) }}</span
                   >
                 </td>
-                <td class="num">
+                <td class="num" :data-label="t('vat.col.vat')">
                   {{ amt(r.vat) }}
                 </td>
               </tr>
             </tbody>
           </table>
         </Card>
+        <Pager :total="lines" :page="page" :page-size="INVOICE_PAGE_SIZE">
+          <template #count
+            ><span data-test="vat-count">{{ countWords }}</span></template
+          >
+        </Pager>
       </div>
     </StateBlock>
   </main>

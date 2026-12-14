@@ -106,6 +106,15 @@ const block = computed<'loading' | 'empty' | 'error' | 'ready'>(() => {
 const check = computed(() => data.data.value?.check ?? null);
 // 91b (Product/UX S4 1): one line per contribution.
 const missing = computed(() => checkRows(check.value));
+/**
+ * Task vp1 (issue 154, Product/UX ga4 ask 4 S4-1): what a letter lacks
+ * (the address, the EIN) is said only when a letter is due: the check lists
+ * a contribution needing an acknowledgment or a disclosure (each donor's
+ * "Letter due"). A year with nothing to send says nothing about letters.
+ */
+const letterMissing = computed(() =>
+  missing.value.length ? data.data.value?.donors.letterMissing ?? [] : []
+);
 const checkText = (m: { what: string; valueInReturn: string }) =>
   m.what === 'ack'
     ? t('donors.check.needsAck')
@@ -328,16 +337,16 @@ async function saveValue(c: DonorContribution, row: string) {
         }}</Notice>
         <!-- 91b (Product/UX S3 8): what the letter needs and the company lacks. -->
         <Notice
-          v-if="data.data.value.donors.letterMissing?.length"
+          v-if="letterMissing.length"
           level="attention"
           data-test="donors-letter-missing"
         >
           <!-- 91b v2 (Product/UX S4 1): one sentence, naming what is missing. -->
           {{
             t(
-              data.data.value.donors.letterMissing.length > 1
+              letterMissing.length > 1
                 ? 'donors.missing.both'
-                : `donors.missing.${data.data.value.donors.letterMissing[0]}`
+                : `donors.missing.${letterMissing[0]}`
             )
           }}
         </Notice>
