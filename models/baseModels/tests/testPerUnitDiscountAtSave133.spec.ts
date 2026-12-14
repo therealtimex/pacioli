@@ -279,6 +279,38 @@ test('a note against an invoice posted with more than the rate off is refused', 
   t.equal(await count(SI), before, 'nothing was stored');
 });
 
+test('a note whose own rate is lowered under the discount gets the invoice words, not blame for its invoice', async (t) => {
+  // Verifier c145 v1 S2: the invoice was posted correctly (100 off each of
+  // 2 × 1,000); the owner lowers the note's rate to 50, under the copied
+  // 100 off. The fix is on the note, so the words say so.
+  const inv = built(SI, 100);
+  await inv.runFormulas();
+  await inv.sync();
+  await inv.submit();
+  const posted = await load(SI, inv.name!);
+  const note = withReturnReason(await posted.getReturnDoc())!;
+  note.date = DATE;
+  await note.runFormulas();
+  await note.items![0].set('rate', fyo.pesa(50));
+  t.equal(
+    note.items![0].rate!.float,
+    50,
+    'the lower rate is accepted when set'
+  );
+  const before = await count(SI);
+  const message = await errorOf(() => note.sync());
+  t.equal(message, over('$ 100.00', '$ 50.00'), 'refused with the line words');
+  t.notOk(message.includes(posted.name!), 'the invoice is not named');
+  t.equal(await count(SI), before, 'nothing was stored');
+
+  await note.items![0].set('itemDiscountAmount', fyo.pesa(50));
+  await note.sync();
+  t.ok(
+    note.name && (await fyo.db.exists(SI, note.name)),
+    'with the discount lowered to the rate, the note saves'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

@@ -588,7 +588,11 @@ export abstract class Invoice extends Transactional {
     const line = `${i + 1} (${String(item.item ?? '')})`;
     const invoice = String(this.returnAgainst ?? '');
     if (!item.itemDiscountAmount!.isNegative()) {
-      if (this.isReturn) {
+      // Verifier c145 v1 S2: the note's words blame its invoice, so only
+      // when the invoice itself posted the item over its rate. A note
+      // whose own rate was lowered under the copied discount gets the
+      // invoice words, which are true for it.
+      if (this.isReturn && (await this.returnedLineOverRate(item))) {
         throw new ValidationError(
           this.fyo
             .t`Line ${line}: the discount amount (${amount}) is more than the rate (${rate}) on ${invoice}, so that line was charged below zero. A note can't return it. Cancel ${invoice} if nothing has been filed on it; otherwise make an adjusting entry with your accountant.`
@@ -608,6 +612,25 @@ export abstract class Invoice extends Transactional {
     throw new ValidationError(
       this.fyo
         .t`Line ${line}: the discount amount (${amount}) is below zero. A discount can't raise the price: set it to 0 or more, or raise the rate.`
+    );
+  }
+
+  /**
+   * Task c145 (verifier v1 S2): whether the invoice this note returns posted
+   * `item`'s item with a discount amount over its rate (before bg1's limit).
+   */
+  async returnedLineOverRate(item: InvoiceItem): Promise<boolean> {
+    if (!this.returnAgainst) return false;
+    const rows = (await this.fyo.db.getAllRaw(`${this.schemaName}Item`, {
+      fields: ['rate', 'setItemDiscountAmount', 'itemDiscountAmount'],
+      filters: { parent: this.returnAgainst, item: item.item ?? '' },
+    })) as Record<string, unknown>[];
+    return rows.some(
+      (row) =>
+        !!Number(row.setItemDiscountAmount) &&
+        this.fyo
+          .pesa((row.itemDiscountAmount as string) ?? 0)
+          .gt(this.fyo.pesa((row.rate as string) ?? 0).abs())
     );
   }
 
