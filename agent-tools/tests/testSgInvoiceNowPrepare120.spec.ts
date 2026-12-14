@@ -51,6 +51,9 @@
  *     row and no marker, and never in words naming the owner's page; a
  *     period straddling it selects from 1 November and says so; one
  *     starting on it is as before; one ending before it is refused.
+ *     4g-2 (the L23 verifier's S4-1): a named October 2025 draft and a
+ *     named October 2025 cancelled sale are refused on the floor too,
+ *     never INVOICENOW_NOT_POSTED or INVOICENOW_CANCELLED.
  * 5. Binding refusals: no approval, one never marked used, and the lead's
  *    (b): any other change by a direct row update.
  * 6. An approval decided under the earlier approver key is prepared and
@@ -2048,6 +2051,87 @@ test('4g. #120 L23: a document named but dated before 1 November 2025 is refused
     'a period ending 31 October 2025: refused, nothing prepared'
   );
   await nothingLeft(t, oct31, 'oct31 after the refusal');
+  t.end();
+});
+
+test('4g-2. #120 L23 (the verifier’s S4-1): an October 2025 draft and an October 2025 cancelled sale, each named, are refused on the floor, whatever their state: INVOICENOW_DATED_BEFORE_START, not INVOICENOW_NOT_POSTED or INVOICENOW_CANCELLED; no row, no marker', async (t) => {
+  // Mutation caught: the floor checked after the state (a draft gets
+  // INVOICENOW_NOT_POSTED's "post it, then prepare", which only leads to
+  // a second refusal on the floor; a cancelled one INVOICENOW_CANCELLED).
+  const octCancelled = await sale('2025-10-20', 420);
+  await approve(ModelNameEnum.SalesInvoice, octCancelled, 'cancel');
+  await run('cancel_document', {
+    schemaName: ModelNameEnum.SalesInvoice,
+    name: octCancelled,
+  });
+  const draft = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: BUYER,
+    date: parseCalendarDate('2025-10-22'),
+    items: [{ item: ITEM, quantity: 1, rate: fyo.pesa(10), tax: 'SR' }],
+  } as DocValueMap) as Invoice;
+  await draft.runFormulas();
+  await draft.sync();
+  const octDraft = draft.name!;
+  const [cancelledRow, draftRow] = (await Promise.all(
+    [octCancelled, octDraft].map(
+      async (name) =>
+        (
+          await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+            fields: ['submitted', 'cancelled'],
+            filters: { name },
+          })
+        )[0]
+    )
+  )) as { submitted: unknown; cancelled: unknown }[];
+  t.deepEqual(
+    [
+      [!!cancelledRow.submitted, !!cancelledRow.cancelled],
+      [!!draftRow.submitted, !!draftRow.cancelled],
+    ],
+    [
+      [true, true],
+      [false, false],
+    ],
+    'the October sale is cancelled, the October draft not posted'
+  );
+
+  const floorWords = (name: string, date: string) =>
+    `${name} is dated ${date}, before InvoiceNow began on 1 November 2025, the earliest date the requirement applies to any business [S15 5.5(a)]. It isn’t InvoiceNow data, so no file is made from it.`;
+  const out = await prepare(named(octDraft, octCancelled));
+  t.deepEqual(
+    [
+      out.refused.map((r) => [r.document.name, r.code, r.text, r.more]),
+      out.files,
+      out.counts.refusedByCode,
+    ],
+    [
+      [
+        [
+          octDraft,
+          'INVOICENOW_DATED_BEFORE_START',
+          floorWords(octDraft, '2025-10-22'),
+          undefined,
+        ],
+        [
+          octCancelled,
+          'INVOICENOW_DATED_BEFORE_START',
+          floorWords(octCancelled, '2025-10-20'),
+          undefined,
+        ],
+      ],
+      [],
+      { INVOICENOW_DATED_BEFORE_START: 2 },
+    ],
+    'the October draft and the October cancelled sale: each refused on the floor, in its words, never INVOICENOW_NOT_POSTED or INVOICENOW_CANCELLED; no file'
+  );
+  t.notOk(
+    /INVOICENOW_NOT_POSTED|INVOICENOW_CANCELLED|is a draft|is cancelled/.test(
+      JSON.stringify(out)
+    ),
+    'neither the draft’s nor the cancelled document’s refusal, nor their words'
+  );
+  await nothingLeft(t, octDraft, 'octDraft');
+  await nothingLeft(t, octCancelled, 'octCancelled');
   t.end();
 });
 
