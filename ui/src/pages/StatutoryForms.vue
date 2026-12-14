@@ -7,6 +7,14 @@
  * column, the accounts (and parties) and amounts, the formula, or the
  * statement figure it was built from. Then the coverage report. While the
  * mapping is a preview, a banner says it needs local review. Read-only.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): the Report template
+ * (docs/design.md, Page templates). PageHeader (back to Reports; the books
+ * link as its intro; CSV and Save as PDF), the form chosen as the page's
+ * own row (its subject, never in a bar), then the statement's bar: the
+ * period, or As at (on change, as the balance sheet's: lead's OK, Q5). The
+ * list and the form each in StateBlock; the form's preview an attention
+ * said first above it; what explains it notes; its warnings attentions.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -55,15 +63,17 @@ import { downloadBytes } from '../lib/download';
 import { fontMissing } from '../lib/print';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
-import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
-import PeriodPicker from '../components/PeriodPicker.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import StatementBar from '../components/StatementBar.vue';
 import CsvButton from '../components/CsvButton.vue';
 import FormTieAlert from '../components/FormTieAlert.vue';
 import Gstr1Tables from '../components/Gstr1Tables.vue';
@@ -298,12 +308,6 @@ const chosen = computed<FormSummary | null>(() => {
   if (otherType.value || noForms.value) return null;
   return all.find((f) => f.id === id) ?? all.find((f) => f.applies) ?? null;
 });
-const asOf = ref('');
-watch(
-  () => period.value.to,
-  (to) => (asOf.value = to),
-  { immediate: true }
-);
 
 const params = (format?: string) => {
   const f = chosen.value!;
@@ -457,9 +461,22 @@ async function savePdf() {
 function setForm(id: string) {
   void router.replace({ query: { ...route.query, form: id } });
 }
-function applyAsOf() {
-  void router.replace({ query: { ...route.query, to: asOf.value } });
+/** StatementBar's As at: a whole date, into the address (it reads). */
+function setBar(key: string, v: string) {
+  if (key === 'date' && v && v !== period.value.to)
+    void router.replace({ query: { ...route.query, to: v } });
 }
+/** The list's block: nothing for this company is its empty state. */
+const listBlock = computed(() =>
+  reportState({ data: list.data.value, error: list.error.value }, noForms.value)
+);
+/** The form's block: only for a form read here (not GSTR-1, not a period to choose). */
+const formAsked = computed(
+  () => !!chosen.value && !isGstr1.value && !interimOff.value
+);
+const formBlock = computed(() =>
+  reportState({ data: form.data.value, error: form.error.value })
+);
 
 const open = ref(new Set<string>());
 function toggle(code: string) {
@@ -670,13 +687,43 @@ watch(
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-screen-2xl p-3 sm:p-6 space-y-4"
-    data-test="statutory-forms"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('forms.title') }}</h1>
+  <main class="p-3 sm:p-6 space-y-4" data-test="statutory-forms">
+    <PageHeader :title="t('forms.title')" :back="reportsBack()">
+      <!-- task 108b (issue 108): a Vietnamese company's accounting books;
+        core2 r131b: a Circular 99 company's are Circular 99's. -->
+      <template v-if="vietnam && !hidden" #intro>
+        <router-link
+          class="link"
+          :to="{ name: 'accounting-books', query: periodQuery }"
+          data-test="forms-books-link"
+          >{{
+            t(dayType === 'tt99' ? 'forms.booksLink.tt99' : 'forms.booksLink')
+          }}</router-link
+        >
+      </template>
+      <template
+        v-if="chosen && !isGstr1 && !tt132Form && !printWaits && !interimOff"
+        #actions
+      >
+        <CsvButton
+          ref="csvButton"
+          :fetch-csv="csv"
+          :file-name="formFileName('csv')"
+          @run="pdfError = ''"
+        />
+        <Button
+          v-if="canPdf"
+          variant="outline"
+          size="sm"
+          :loading="pdfBusy"
+          data-test="form-pdf"
+          @click="savePdf"
+          >{{ t('forms.pdf') }}</Button
+        >
+      </template>
+    </PageHeader>
     <!-- task 112b: a hidden-chart type's books, not these forms. -->
-    <Alert v-if="hidden" tone="info" data-test="forms-hidden-chart">
+    <Notice v-if="hidden" level="note" data-test="forms-hidden-chart">
       {{ t(`forms.hiddenChart.${hidden}`) }}
       <!-- tools r144b: each sentence after a space (the template's own
         whitespace between tags is dropped). -->
@@ -712,9 +759,9 @@ watch(
           )
         }}</router-link
       >
-    </Alert>
+    </Notice>
     <!-- Product/UX r149 recheck S3 2: the earlier type's forms, by period. -->
-    <p v-if="earlierType" class="text-sm" data-test="forms-earlier-type">
+    <Notice v-if="earlierType" level="note" data-test="forms-earlier-type">
       {{
         t('forms.earlierTypeLine', {
           to: earlierType.to,
@@ -736,611 +783,599 @@ watch(
           })
         }}</router-link
       >
-    </p>
-    <!-- task 108b (issue 108): a Vietnamese company's accounting books;
-      core2 r131b: a Circular 99 company's are Circular 99's. -->
-    <p v-if="vietnam && !hidden" class="text-text-muted">
-      <router-link
-        class="link"
-        :to="{ name: 'accounting-books', query: periodQuery }"
-        data-test="forms-books-link"
-        >{{
-          t(dayType === 'tt99' ? 'forms.booksLink.tt99' : 'forms.booksLink')
-        }}</router-link
-      >
-    </p>
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
-    <Skeleton
-      v-if="list.loading.value && !list.data.value"
-      :label="t('app.loading')"
-      :lines="2"
-    />
+    </Notice>
 
-    <!-- Task u126 (issue 126): nothing for this company: said plainly. -->
-    <EmptyState v-if="noForms" data-test="forms-none">
-      {{ t('forms.none.title') }}
-      <template #description>{{ t('forms.none.what') }}</template>
-    </EmptyState>
-    <div
-      v-if="
-        list.data.value &&
-        !noForms &&
-        (hidden ? hidden === 'micro' && forms.length : true)
-      "
-      class="flex flex-wrap items-end gap-4"
+    <StateBlock
+      :state="listBlock"
+      :rows="2"
+      :error="errorWords(list.error.value)"
+      @retry="list.load"
     >
-      <div class="space-y-1 min-w-0 max-w-full">
-        <Label for="form-choice">{{ t('forms.choose') }}</Label>
-        <!-- A form's name is long: the select takes the width there is. -->
-        <Select
-          id="form-choice"
-          class="w-full max-w-full"
-          :model-value="chosen?.id ?? ''"
-          data-test="form-choice"
-          @update:model-value="setForm"
+      <!-- Task u126 (issue 126): nothing for this company: said plainly. -->
+      <template #empty
+        ><span data-test="forms-none">{{
+          t('forms.none.title')
+        }}</span></template
+      >
+      <template #empty-description>{{ t('forms.none.what') }}</template>
+      <div class="space-y-4">
+        <!-- The form chosen: the page's subject, its own row. -->
+        <div
+          v-if="hidden ? hidden === 'micro' && forms.length : true"
+          class="space-y-1 min-w-0 max-w-full"
         >
-          <option v-if="!chosen" value="" disabled data-test="form-choose-one">
-            {{ t('forms.chooseOne') }}
-          </option>
-          <option
-            v-for="f in forms"
-            :key="f.id"
-            :value="f.id"
-            :disabled="!f.applies"
+          <Label for="form-choice">{{ t('forms.choose') }}</Label>
+          <!-- A form's name is long: the select takes the width there is. -->
+          <Select
+            id="form-choice"
+            class="w-full max-w-full"
+            :model-value="chosen?.id ?? ''"
+            data-test="form-choice"
+            @update:model-value="setForm"
           >
-            {{ f.name.local }}{{ interimSetWords(f)
-            }}{{ f.applies ? '' : ` (${t('forms.notApplies')})` }}
-          </option>
-        </Select>
-      </div>
-      <PeriodPicker
-        v-if="chosen && formDates(chosen) === 'period'"
-        :from="period.from"
-        :to="period.to"
-      />
-      <form
-        v-else-if="chosen"
-        class="flex flex-wrap items-end gap-2"
-        data-test="as-of"
-        @submit.prevent="applyAsOf"
-      >
-        <div class="space-y-1">
-          <Label for="form-as-of">{{ t('forms.asOf') }}</Label>
-          <Input
-            id="form-as-of"
-            v-model="asOf"
-            type="date"
-            size="sm"
-            class="tnum"
-          />
+            <option
+              v-if="!chosen"
+              value=""
+              disabled
+              data-test="form-choose-one"
+            >
+              {{ t('forms.chooseOne') }}
+            </option>
+            <option
+              v-for="f in forms"
+              :key="f.id"
+              :value="f.id"
+              :disabled="!f.applies"
+            >
+              {{ f.name.local }}{{ interimSetWords(f)
+              }}{{ f.applies ? '' : ` (${t('forms.notApplies')})` }}
+            </option>
+          </Select>
         </div>
-        <Button variant="outline" size="sm" type="submit">{{
-          t('period.apply')
-        }}</Button>
-      </form>
-      <CsvButton
-        v-if="chosen && !isGstr1 && !tt132Form && !printWaits && !interimOff"
-        ref="csvButton"
-        :fetch-csv="csv"
-        @run="pdfError = ''"
-        :file-name="formFileName('csv')"
-      />
-      <Button
-        v-if="
-          chosen &&
-          !isGstr1 &&
-          canPdf &&
-          !tt132Form &&
-          !printWaits &&
-          !interimOff
-        "
-        variant="outline"
-        size="sm"
-        :loading="pdfBusy"
-        data-test="form-pdf"
-        @click="savePdf"
-        >{{ t('forms.pdf') }}</Button
-      >
-    </div>
-    <Alert v-if="pdfError" tone="error" data-test="form-pdf-error">{{
-      pdfError
-    }}</Alert>
+        <StatementBar
+          v-if="chosen"
+          id-base="form"
+          :from="formDates(chosen) === 'period' ? period.from : undefined"
+          :to="formDates(chosen) === 'period' ? period.to : undefined"
+          :date="formDates(chosen) === 'period' ? undefined : period.to"
+          compare="none"
+          :compare-options="[]"
+          compare-words="pl.compare"
+          data-test="form-bar"
+          @set="setBar"
+        />
+        <Alert v-if="pdfError" tone="error" data-test="form-pdf-error">{{
+          pdfError
+        }}</Alert>
 
-    <!-- core2 r135 (issue 110): an interim statement's periods, in its
-         fiscal year: a quarter (the fourth too) or the first half. -->
-    <div
-      v-if="chosen?.interim && chosen.periods?.length"
-      class="flex flex-wrap items-center gap-2"
-      role="group"
-      :aria-label="t('forms.interim.periods')"
-      data-test="form-interim-periods"
-    >
-      <span class="text-sm">{{ t('forms.interim.periods') }}</span>
-      <Button
-        v-for="p in chosen.periods"
-        :key="p.key"
-        type="button"
-        size="sm"
-        :variant="interimChoice?.key === p.key ? 'primary' : 'outline'"
-        :aria-pressed="interimChoice?.key === p.key ? 'true' : 'false'"
-        :id="`form-interim-${p.key}`"
-        :data-test="`form-interim-${p.key}`"
-        :data-period="p.key"
-        @click="chooseInterim(p)"
-        >{{ interimName(p) }}</Button
-      >
-    </div>
-    <Alert v-if="interimOff" tone="info" data-test="form-interim-off">{{
-      t('forms.interim.choosePeriod', {
-        form: chosen ? interimFormName(chosen) : '',
-      })
-    }}</Alert>
-    <Alert v-if="otherType" tone="info" data-test="forms-other-type">{{
-      otherTypeText(otherType)
-    }}</Alert>
-    <Gstr1Tables v-if="isGstr1" :from="period.from" :to="period.to" />
-    <Alert v-if="form.error.value" tone="error">{{ form.error.value }}</Alert>
-    <Skeleton
-      v-if="form.loading.value && !form.data.value"
-      :label="t('app.loading')"
-      :lines="6"
-    />
-    <template v-if="form.data.value">
-      <!-- The mapping is not reviewed yet: said first, in both languages. -->
-      <Alert
-        v-if="form.data.value.form.status === 'preview'"
-        tone="warn"
-        data-test="form-preview"
-      >
-        <p class="font-semibold">{{ t('forms.preview') }}</p>
-        <!-- ui r153 (verifier-2 r113 S4-2): the server's source note is
+        <!-- core2 r135 (issue 110): an interim statement's periods, in its
+             fiscal year: a quarter (the fourth too) or the first half. -->
+        <div
+          v-if="chosen?.interim && chosen.periods?.length"
+          class="flex flex-wrap items-center gap-2"
+          role="group"
+          :aria-label="t('forms.interim.periods')"
+          data-test="form-interim-periods"
+        >
+          <span class="text-sm">{{ t('forms.interim.periods') }}</span>
+          <Button
+            v-for="p in chosen.periods"
+            :id="`form-interim-${p.key}`"
+            :key="p.key"
+            type="button"
+            size="sm"
+            :variant="interimChoice?.key === p.key ? 'primary' : 'outline'"
+            :aria-pressed="interimChoice?.key === p.key ? 'true' : 'false'"
+            :data-test="`form-interim-${p.key}`"
+            :data-period="p.key"
+            @click="chooseInterim(p)"
+            >{{ interimName(p) }}</Button
+          >
+        </div>
+        <Notice v-if="interimOff" level="note" data-test="form-interim-off">{{
+          t('forms.interim.choosePeriod', {
+            form: chosen ? interimFormName(chosen) : '',
+          })
+        }}</Notice>
+        <Notice v-if="otherType" level="note" data-test="forms-other-type">{{
+          otherTypeText(otherType)
+        }}</Notice>
+        <Gstr1Tables v-if="isGstr1" :from="period.from" :to="period.to" />
+        <StateBlock
+          v-if="formAsked"
+          :state="formBlock"
+          :rows="8"
+          :error="errorWords(form.error.value)"
+          retry-focus="block"
+          @retry="form.load"
+        >
+          <div v-if="form.data.value" class="space-y-4">
+            <!-- The mapping is not reviewed yet: said first, in both languages. -->
+            <Notice
+              v-if="form.data.value.form.status === 'preview'"
+              level="attention"
+              :title="t('forms.preview')"
+              data-test="form-preview"
+            >
+              <!-- ui r153 (verifier-2 r113 S4-2): the server's source note is
              English; on a vi or pl page it sits under "Notes on the
              layout", marked as English, as the household page's. -->
-        <template v-if="form.data.value.form.statusNote">
-          <p v-if="session.lang === 'en'" class="mt-1">
-            {{ form.data.value.form.statusNote }}
-          </p>
-          <details v-else class="mt-1 text-sm" data-test="form-preview-note">
-            <summary class="cursor-pointer">
-              {{ t('forms.layoutNotes') }}
-            </summary>
-            <p class="mt-1" lang="en">
-              {{ form.data.value.form.statusNote }}
-            </p>
-          </details>
-        </template>
-      </Alert>
+              <template v-if="form.data.value.form.statusNote">
+                <p v-if="session.lang === 'en'" class="mt-1">
+                  {{ form.data.value.form.statusNote }}
+                </p>
+                <details
+                  v-else
+                  class="mt-1 text-sm"
+                  data-test="form-preview-note"
+                >
+                  <summary class="cursor-pointer">
+                    {{ t('forms.layoutNotes') }}
+                  </summary>
+                  <p class="mt-1" lang="en">
+                    {{ form.data.value.form.statusNote }}
+                  </p>
+                </details>
+              </template>
+            </Notice>
 
-      <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
+            <!-- ui r181 (issue 105; Product/UX 105-1 S3): a private foundation's
            year: these Form 990 lines are for reference; it files 990-PF. -->
-      <Alert
-        v-if="foundationYear && form.data.value.form.id.startsWith('US-990-')"
-        tone="info"
-        data-test="form-foundation-990"
-      >
-        <p>{{ t('forms.foundation990Lines') }}</p>
-        <p class="mt-1">{{ t('orgType.foundationNotCovered') }}</p>
-      </Alert>
+            <Notice
+              v-if="
+                foundationYear && form.data.value.form.id.startsWith('US-990-')
+              "
+              level="note"
+              data-test="form-foundation-990"
+              >{{ t('forms.foundation990Lines') }}{{ ' '
+              }}{{ t('orgType.foundationNotCovered') }}</Notice
+            >
 
-      <!-- core2 r135 (issue 110): the interim period read, and where the
+            <!-- core2 r135 (issue 110): the interim period read, and where the
            circular is unclear, the reading shown, as a question for the
            owner's accountant. -->
-      <template v-if="form.data.value.interim">
-        <p class="text-sm" data-test="form-interim">
-          {{
-            t('forms.interim.reads', {
-              period: interimInSentence(form.data.value.interim),
-              from: day(form.data.value.interim.fromDate),
-              to: day(form.data.value.interim.toDate),
-            })
-          }}
-        </p>
-        <p
-          v-for="r in form.data.value.interim.readings"
-          :key="r.question"
-          class="text-sm"
-          data-test="form-interim-reading"
-        >
-          {{ readingText(r) }}
-        </p>
-        <!-- v121 (issue 121): why a column's figures show as a dash. -->
-        <Alert
-          v-for="u in form.data.value.interim.indeterminate ?? []"
-          :key="`indeterminate-${u.column}`"
-          tone="warn"
-          data-test="form-interim-indeterminate"
-        >
-          {{
-            t('forms.interim.indeterminate', {
-              date: day(u.openingDate),
-              period: interimInSentence(form.data.value.interim),
-              from: day(u.fromDate),
-              // Product/UX v121 S2-1: the opening named.
-              entries: u.openingEntries.join(', '),
-            })
-          }}
-        </Alert>
-      </template>
-      <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
+            <template v-if="form.data.value.interim">
+              <Notice level="note" data-test="form-interim">
+                {{
+                  t('forms.interim.reads', {
+                    period: interimInSentence(form.data.value.interim),
+                    from: day(form.data.value.interim.fromDate),
+                    to: day(form.data.value.interim.toDate),
+                  })
+                }}
+              </Notice>
+              <Notice
+                v-for="r in form.data.value.interim.readings"
+                :key="r.question"
+                level="note"
+                data-test="form-interim-reading"
+              >
+                {{ readingText(r) }}
+              </Notice>
+              <!-- v121 (issue 121): why a column's figures show as a dash. -->
+              <Notice
+                v-for="u in form.data.value.interim.indeterminate ?? []"
+                :key="`indeterminate-${u.column}`"
+                level="attention"
+                data-test="form-interim-indeterminate"
+              >
+                {{
+                  t('forms.interim.indeterminate', {
+                    date: day(u.openingDate),
+                    period: interimInSentence(form.data.value.interim),
+                    from: day(u.fromDate),
+                    // Product/UX v121 S2-1: the opening named.
+                    entries: u.openingEntries.join(', '),
+                  })
+                }}
+              </Notice>
+            </template>
+            <!-- Product/UX r149 S2-2: a DNSN statement over a Circular 132 year:
            the figures on screen, not printed, in the books' words; no
            Circular 58 filing line. -->
-      <p v-if="tt132Form" class="text-sm" data-test="form-tt132">
-        {{ t('forms.tt132NotPrinted') }}
-      </p>
-      <!-- ui r149 (issue 116): who submits a DNSN statement, and by when. -->
-      <p
-        v-else-if="form.data.value.filing"
-        class="text-sm"
-        data-test="form-filing"
-      >
-        {{ filingWords(form.data.value.filing) }}
-      </p>
+            <Notice v-if="tt132Form" level="note" data-test="form-tt132">
+              {{ t('forms.tt132NotPrinted') }}
+            </Notice>
+            <!-- ui r149 (issue 116): who submits a DNSN statement, and by when. -->
+            <Notice
+              v-else-if="form.data.value.filing"
+              level="note"
+              data-test="form-filing"
+            >
+              {{ filingWords(form.data.value.filing) }}
+            </Notice>
 
-      <!-- r40 (#24): what the preparer should check before filing
+            <!-- r40 (#24): what the preparer should check before filing
            (GSTR-3B: journal entries on the GST accounts, not in the return;
            the register's issues), in words; the entries linked. -->
-      <Alert
-        v-if="form.data.value.warnings?.length"
-        tone="warn"
-        data-test="form-warnings"
-      >
-        <p class="font-semibold">{{ t('forms.warningsTitle') }}</p>
-        <ul class="list-disc pl-5 space-y-1">
-          <li
-            v-for="(w, k) in form.data.value.warnings"
-            :key="k"
-            class="break-words"
-            data-test="form-warning"
-            :data-code="w.code"
-          >
-            <template v-if="w.code === 'GST_JOURNAL_ENTRIES'">
-              {{
-                t('gst.issue.GST_JOURNAL_ENTRIES', {
-                  count: w.count ?? w.journalEntries?.length ?? 0,
-                  debit: amt(w.debit ?? '0'),
-                  credit: amt(w.credit ?? '0'),
-                })
-              }}
-              <span class="block">
-                <template v-for="(je, j) in w.journalEntries ?? []" :key="je"
-                  ><template v-if="j">{{ ', ' }}</template
-                  ><router-link
-                    class="link id"
-                    :to="{
-                      name: 'document',
-                      params: { schemaName: 'JournalEntry', name: je },
-                    }"
-                    data-test="form-warning-entry"
-                    >{{ je }}</router-link
-                  ></template
+            <Notice
+              v-if="form.data.value.warnings?.length"
+              level="attention"
+              :title="t('forms.warningsTitle')"
+              data-test="form-warnings"
+            >
+              <ul class="list-disc pl-5 space-y-1">
+                <li
+                  v-for="(w, k) in form.data.value.warnings"
+                  :key="k"
+                  class="break-words"
+                  data-test="form-warning"
+                  :data-code="w.code"
                 >
-              </span>
-            </template>
-            <template v-else>
-              <router-link
-                v-if="w.invoice"
-                class="link id"
-                :to="{
-                  name: 'document',
-                  params: { schemaName: 'SalesInvoice', name: w.invoice },
-                }"
-                >{{ w.invoice }}</router-link
-              ><template v-if="w.invoice">{{ ': ' }}</template
-              >{{ warningText(w) }}
-            </template>
-          </li>
-        </ul>
-      </Alert>
+                  <template v-if="w.code === 'GST_JOURNAL_ENTRIES'">
+                    {{
+                      t('gst.issue.GST_JOURNAL_ENTRIES', {
+                        count: w.count ?? w.journalEntries?.length ?? 0,
+                        debit: amt(w.debit ?? '0'),
+                        credit: amt(w.credit ?? '0'),
+                      })
+                    }}
+                    <span class="block">
+                      <template
+                        v-for="(je, j) in w.journalEntries ?? []"
+                        :key="je"
+                        ><template v-if="j">{{ ', ' }}</template
+                        ><router-link
+                          class="link id"
+                          :to="{
+                            name: 'document',
+                            params: { schemaName: 'JournalEntry', name: je },
+                          }"
+                          data-test="form-warning-entry"
+                          >{{ je }}</router-link
+                        ></template
+                      >
+                    </span>
+                  </template>
+                  <template v-else>
+                    <router-link
+                      v-if="w.invoice"
+                      class="link id"
+                      :to="{
+                        name: 'document',
+                        params: { schemaName: 'SalesInvoice', name: w.invoice },
+                      }"
+                      >{{ w.invoice }}</router-link
+                    ><template v-if="w.invoice">{{ ': ' }}</template
+                    >{{ warningText(w) }}
+                  </template>
+                </li>
+              </ul>
+            </Notice>
 
-      <!-- The form's own check does not tie: said before the form (shown
+            <!-- The form's own check does not tie: said before the form (shown
            only when there is something to say: FormTieAlert). -->
-      <FormTieAlert
-        :title="t('forms.tie.title')"
-        :lines="tieText"
-        :link-text="
-          form.data.value.leftOut.length
-            ? t('forms.tie.seeLeftOut', {
-                count: form.data.value.leftOut.length,
-              })
-            : t('forms.tie.seeCoverage')
-        "
-        @show="showLeftOut"
-      />
+            <FormTieAlert
+              :title="t('forms.tie.title')"
+              :lines="tieText"
+              :link-text="
+                form.data.value.leftOut.length
+                  ? t('forms.tie.seeLeftOut', {
+                      count: form.data.value.leftOut.length,
+                    })
+                  : t('forms.tie.seeCoverage')
+              "
+              @show="showLeftOut"
+            />
 
-      <header class="space-y-1">
-        <h2 class="text-xl font-semibold" :lang="localLang">
-          {{ form.data.value.form.name.local }}
-        </h2>
-        <p
-          v-if="
-            form.data.value.form.name.en !== form.data.value.form.name.local
-          "
-          class="text-text-muted"
-          lang="en"
-        >
-          {{ form.data.value.form.name.en }}
-        </p>
-        <p class="text-sm text-text-muted">
-          {{ form.data.value.form.basis }} · {{ form.data.value.currency }}
-        </p>
-      </header>
+            <header class="space-y-1">
+              <h2 class="text-xl font-semibold" :lang="localLang">
+                {{ form.data.value.form.name.local }}
+              </h2>
+              <p
+                v-if="
+                  form.data.value.form.name.en !==
+                  form.data.value.form.name.local
+                "
+                class="text-text-muted"
+                lang="en"
+              >
+                {{ form.data.value.form.name.en }}
+              </p>
+              <p class="text-sm text-text-muted">
+                {{ form.data.value.form.basis }} ·
+                {{ form.data.value.currency }}
+              </p>
+            </header>
 
-      <Card
-        tabindex="0"
-        as="div"
-        class="overflow-x-auto"
-        data-test="form-panel"
-      >
-        <table
-          class="tbl tbl-cards tbl-cards-wide"
-          role="table"
-          data-test="form-lines"
-        >
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader" class="cell-account">
-                {{ t('forms.col.line') }}
-              </th>
-              <th role="columnheader">{{ t('forms.col.code') }}</th>
-              <th role="columnheader">{{ t('forms.col.note') }}</th>
-              <th
-                v-for="c in form.data.value.columns"
-                :key="c.key"
-                class="num"
-                role="columnheader"
+            <Card
+              tabindex="0"
+              as="div"
+              class="overflow-x-auto"
+              data-test="form-panel"
+            >
+              <table
+                class="tbl tbl-cards tbl-cards-wide"
+                role="table"
+                data-test="form-lines"
               >
-                <span class="th-wrap" :lang="localLang">{{
-                  c.label.local
-                }}</span>
-                <span
-                  v-if="c.label.en !== c.label.local"
-                  class="th-wrap block text-xs font-normal"
-                  lang="en"
-                  >{{ c.label.en }}</span
-                >
-                <span
-                  v-if="!sharedPeriod"
-                  class="th-wrap block text-xs font-normal"
-                  >{{ columnText(c) }}</span
-                >
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <template v-for="l in form.data.value.lines" :key="l.code">
-              <tr
-                role="row"
-                :class="{
-                  'font-semibold': l.level <= 1 || l.top,
-                  'bg-surface-subtle': l.top,
-                  'text-text-muted': l.memo,
-                }"
-                :data-code="l.code"
-                data-test="form-line"
-              >
-                <td role="cell" class="cell-account">
-                  <span
-                    class="block"
-                    :class="INDENT[Math.min(l.level, INDENT.length - 1)]"
-                  >
-                    <span :lang="localLang">{{ l.label.local }}</span>
-                    <!-- English under, when it says something else (India's
-                         forms are English already). -->
-                    <span
-                      v-if="l.label.en !== l.label.local"
-                      class="block text-xs font-normal text-text-muted"
-                      lang="en"
-                      >{{ l.label.en }}</span
-                    >
-                    <!-- ui r144 (Product/UX r143): the source link under
-                         the line's name, so the amounts get the width. -->
-                    <Button
-                      v-if="hasTrace(l)"
-                      variant="link"
-                      size="sm"
-                      class="h-auto p-0 text-xs font-normal"
-                      :aria-expanded="open.has(l.code)"
-                      :aria-controls="`trace-${l.code}`"
-                      data-test="trace-toggle"
-                      @click="toggle(l.code)"
-                    >
-                      {{
-                        open.has(l.code)
-                          ? t('forms.hideTrace')
-                          : t('forms.showTrace')
-                      }}
-                    </Button>
-                  </span>
-                </td>
-                <td
-                  class="whitespace-nowrap tnum"
-                  role="cell"
-                  :data-label="t('forms.col.code')"
-                >
-                  {{ l.code }}
-                </td>
-                <td
-                  :class="{ 'cell-none': !l.note }"
-                  role="cell"
-                  :data-label="t('forms.col.note')"
-                >
-                  {{ l.note ?? '' }}
-                </td>
-                <td
-                  v-for="c in form.data.value.columns"
-                  :key="c.key"
-                  :class="{
-                    num: !fillOf(l, c.key),
-                    'cell-none': amountOf(l, c.key) === '',
-                    'text-sm min-w-[12rem]': !!fillOf(l, c.key),
-                  }"
-                  role="cell"
-                  :data-label="c.label.local"
-                  :data-test="fillOf(l, c.key) ? 'form-line-fill' : undefined"
-                >
-                  <router-link
-                    v-if="fillLink(l, c.key)"
-                    class="link"
-                    :to="{
-                      name: 'statutory-forms',
-                      query: { ...route.query, form: fillLink(l, c.key) },
-                    }"
-                    data-test="form-line-see"
-                    @click="pointerFollowed = true"
-                    >{{ amountOf(l, c.key) }}</router-link
-                  >
-                  <template v-else>{{ amountOf(l, c.key) }}</template>
-                </td>
-              </tr>
-              <!-- Where the figure comes from, column by column. -->
-              <tr
-                v-if="open.has(l.code)"
-                :id="`trace-${l.code}`"
-                role="row"
-                class="trace-row"
-                data-test="trace"
-              >
-                <td
-                  role="cell"
-                  :colspan="form.data.value.columns.length + 3"
-                  class="bg-surface-subtle"
-                >
-                  <div class="space-y-3 py-1 max-w-3xl">
-                    <p class="text-sm font-semibold">
-                      {{ t('forms.traceOf', { code: l.code }) }}
-                    </p>
-                    <div
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" class="cell-account">
+                      {{ t('forms.col.line') }}
+                    </th>
+                    <th role="columnheader">{{ t('forms.col.code') }}</th>
+                    <th role="columnheader">{{ t('forms.col.note') }}</th>
+                    <th
                       v-for="c in form.data.value.columns"
                       :key="c.key"
-                      class="space-y-1"
-                      :data-column="c.key"
+                      class="num"
+                      role="columnheader"
                     >
-                      <p class="text-sm font-semibold">
-                        <span lang="vi">{{ c.label.local }}</span>
-                        ({{ columnText(c) }}): {{ amountOf(l, c.key) || '—' }}
-                      </p>
-                      <template v-if="traceFor(l, c.key)">
-                        <p
-                          v-if="traceFor(l, c.key)!.formula"
-                          class="text-sm tnum"
-                          data-test="trace-formula"
+                      <span class="th-wrap" :lang="localLang">{{
+                        c.label.local
+                      }}</span>
+                      <span
+                        v-if="c.label.en !== c.label.local"
+                        class="th-wrap block text-xs font-normal"
+                        lang="en"
+                        >{{ c.label.en }}</span
+                      >
+                      <span
+                        v-if="!sharedPeriod"
+                        class="th-wrap block text-xs font-normal"
+                        >{{ columnText(c) }}</span
+                      >
+                    </th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup">
+                  <template v-for="l in form.data.value.lines" :key="l.code">
+                    <tr
+                      role="row"
+                      :class="{
+                        'font-semibold': l.level <= 1 || l.top,
+                        'bg-surface-subtle': l.top,
+                        'text-text-muted': l.memo,
+                      }"
+                      :data-code="l.code"
+                      data-test="form-line"
+                    >
+                      <td role="cell" class="cell-account">
+                        <span
+                          class="block"
+                          :class="INDENT[Math.min(l.level, INDENT.length - 1)]"
                         >
-                          {{ t('forms.formula', { formula: traceFor(l, c.key)!.formula! }) }}
-                        </p>
-                        <p
-                          v-if="traceFor(l, c.key)!.statement"
-                          class="text-sm"
-                          data-test="trace-statement"
+                          <span :lang="localLang">{{ l.label.local }}</span>
+                          <!-- English under, when it says something else (India's
+                         forms are English already). -->
+                          <span
+                            v-if="l.label.en !== l.label.local"
+                            class="block text-xs font-normal text-text-muted"
+                            lang="en"
+                            >{{ l.label.en }}</span
+                          >
+                          <!-- ui r144 (Product/UX r143): the source link under
+                         the line's name, so the amounts get the width. -->
+                          <Button
+                            v-if="hasTrace(l)"
+                            variant="link"
+                            size="sm"
+                            class="h-auto p-0 text-xs font-normal"
+                            :aria-expanded="open.has(l.code)"
+                            :aria-controls="`trace-${l.code}`"
+                            data-test="trace-toggle"
+                            @click="toggle(l.code)"
+                          >
+                            {{
+                              open.has(l.code)
+                                ? t('forms.hideTrace')
+                                : t('forms.showTrace')
+                            }}
+                          </Button>
+                        </span>
+                      </td>
+                      <td
+                        class="whitespace-nowrap tnum"
+                        role="cell"
+                        :data-label="t('forms.col.code')"
+                      >
+                        {{ l.code }}
+                      </td>
+                      <td
+                        :class="{ 'cell-none': !l.note }"
+                        role="cell"
+                        :data-label="t('forms.col.note')"
+                      >
+                        {{ l.note ?? '' }}
+                      </td>
+                      <td
+                        v-for="c in form.data.value.columns"
+                        :key="c.key"
+                        :class="{
+                          num: !fillOf(l, c.key),
+                          'cell-none': amountOf(l, c.key) === '',
+                          'text-sm min-w-[12rem]': !!fillOf(l, c.key),
+                        }"
+                        role="cell"
+                        :data-label="c.label.local"
+                        :data-test="
+                          fillOf(l, c.key) ? 'form-line-fill' : undefined
+                        "
+                      >
+                        <router-link
+                          v-if="fillLink(l, c.key)"
+                          class="link"
+                          :to="{
+                            name: 'statutory-forms',
+                            query: { ...route.query, form: fillLink(l, c.key) },
+                          }"
+                          data-test="form-line-see"
+                          @click="pointerFollowed = true"
+                          >{{ amountOf(l, c.key) }}</router-link
                         >
-                          {{
+                        <template v-else>{{ amountOf(l, c.key) }}</template>
+                      </td>
+                    </tr>
+                    <!-- Where the figure comes from, column by column. -->
+                    <tr
+                      v-if="open.has(l.code)"
+                      :id="`trace-${l.code}`"
+                      role="row"
+                      class="trace-row"
+                      data-test="trace"
+                    >
+                      <td
+                        role="cell"
+                        :colspan="form.data.value.columns.length + 3"
+                        class="bg-surface-subtle"
+                      >
+                        <div class="space-y-3 py-1 max-w-3xl">
+                          <p class="text-sm font-semibold">
+                            {{ t('forms.traceOf', { code: l.code }) }}
+                          </p>
+                          <div
+                            v-for="c in form.data.value.columns"
+                            :key="c.key"
+                            class="space-y-1"
+                            :data-column="c.key"
+                          >
+                            <p class="text-sm font-semibold">
+                              <span lang="vi">{{ c.label.local }}</span>
+                              ({{ columnText(c) }}):
+                              {{ amountOf(l, c.key) || '—' }}
+                            </p>
+                            <template v-if="traceFor(l, c.key)">
+                              <p
+                                v-if="traceFor(l, c.key)!.formula"
+                                class="text-sm tnum"
+                                data-test="trace-formula"
+                              >
+                                {{ t('forms.formula', { formula: traceFor(l, c.key)!.formula! }) }}
+                              </p>
+                              <p
+                                v-if="traceFor(l, c.key)!.statement"
+                                class="text-sm"
+                                data-test="trace-statement"
+                              >
+                                {{
                             t('forms.fromStatement', {
                               statement: t(`forms.statement.${traceFor(l, c.key)!.statement}`),
                               path: traceFor(l, c.key)!.path ?? '',
                               value: amt(traceFor(l, c.key)!.value ?? ''),
                             })
-                          }}
-                        </p>
-                        <p
-                          v-if="traceFor(l, c.key)!.none"
-                          class="text-sm"
-                          data-test="trace-none"
-                        >
-                          {{ t('forms.none', { reason: traceFor(l, c.key)!.none! }) }}
-                        </p>
-                        <div
-                          v-for="(x, k) in traceFor(l, c.key)!.terms ?? []"
-                          :key="k"
-                          class="text-sm"
-                          data-test="trace-term"
-                        >
-                          <p class="text-text-muted">{{ termText(x.term) }}</p>
-                          <p v-if="!x.accounts.length" class="text-text-muted">
-                            {{ t('forms.noAccounts') }}
-                          </p>
-                          <ul v-else class="space-y-0.5">
-                            <li
-                              v-for="(a, m) in x.accounts"
-                              :key="m"
-                              class="flex flex-wrap justify-between gap-x-4"
-                              data-test="trace-account"
-                            >
-                              <span class="break-words min-w-0"
-                                >{{ a.account
-                                }}<template v-if="a.party"
-                                  >{{ ' · ' }}{{ a.party }}</template
-                                ></span
+                                }}
+                              </p>
+                              <p
+                                v-if="traceFor(l, c.key)!.none"
+                                class="text-sm"
+                                data-test="trace-none"
                               >
-                              <span class="tnum">{{ amt(a.amount) }}</span>
-                            </li>
-                          </ul>
+                                {{ t('forms.none', { reason: traceFor(l, c.key)!.none! }) }}
+                              </p>
+                              <div
+                                v-for="(x, k) in traceFor(l, c.key)!.terms ?? []"
+                                :key="k"
+                                class="text-sm"
+                                data-test="trace-term"
+                              >
+                                <p class="text-text-muted">
+                                  {{ termText(x.term) }}
+                                </p>
+                                <p
+                                  v-if="!x.accounts.length"
+                                  class="text-text-muted"
+                                >
+                                  {{ t('forms.noAccounts') }}
+                                </p>
+                                <ul v-else class="space-y-0.5">
+                                  <li
+                                    v-for="(a, m) in x.accounts"
+                                    :key="m"
+                                    class="
+                                      flex flex-wrap
+                                      justify-between
+                                      gap-x-4
+                                    "
+                                    data-test="trace-account"
+                                  >
+                                    <span class="break-words min-w-0"
+                                      >{{ a.account
+                                      }}<template v-if="a.party"
+                                        >{{ ' · ' }}{{ a.party }}</template
+                                      ></span
+                                    >
+                                    <span class="tnum">{{
+                                      amt(a.amount)
+                                    }}</span>
+                                  </li>
+                                </ul>
+                              </div>
+                            </template>
+                          </div>
                         </div>
-                      </template>
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </Card>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </Card>
 
-      <!-- Coverage: accounts no line takes, or takes twice, or on one side. -->
-      <Card
-        id="form-coverage"
-        tabindex="-1"
-        class="p-4 space-y-2"
-        data-test="form-coverage"
-      >
-        <h2 class="font-semibold text-lg">{{ t('forms.coverage.title') }}</h2>
-        <p v-if="!coverageCount(form.data.value)" class="text-sm">
-          {{ t('forms.coverage.ok') }}
-        </p>
-        <template
-          v-for="kind in (['unmapped', 'overlapping', 'oneSided'] as const)"
-          :key="kind"
-        >
-          <div
-            v-if="form.data.value.coverage[kind].length"
-            :data-coverage="kind"
-          >
-            <p class="text-sm font-semibold">
-              {{
-                t(`forms.coverage.${kind}`, {
-                  count: form.data.value.coverage[kind].length,
-                })
-              }}
-            </p>
-            <ul class="text-sm list-disc pl-5">
-              <li v-for="a in form.data.value.coverage[kind]" :key="a.account">
-                {{ a.account }}
-              </li>
-            </ul>
-          </div>
-        </template>
-        <div
-          v-if="form.data.value.leftOut.length"
-          id="form-left-out"
-          tabindex="-1"
-          data-coverage="leftOut"
-        >
-          <p class="text-sm font-semibold">
-            {{
-              t('forms.coverage.leftOut', {
-                count: form.data.value.leftOut.length,
-              })
-            }}
-          </p>
-          <ul class="text-sm list-disc pl-5">
-            <li
-              v-for="(a, i) in form.data.value.leftOut"
-              :key="i"
-              class="break-words"
+            <!-- Coverage: accounts no line takes, or takes twice, or on one side. -->
+            <Card
+              id="form-coverage"
+              tabindex="-1"
+              class="p-4 space-y-2"
+              data-test="form-coverage"
             >
-              {{ a.account }} · {{ a.column }}: {{ amt(a.balance) }}
-            </li>
-          </ul>
-        </div>
-      </Card>
-    </template>
+              <h2 class="font-semibold text-lg">
+                {{ t('forms.coverage.title') }}
+              </h2>
+              <p v-if="!coverageCount(form.data.value)" class="text-sm">
+                {{ t('forms.coverage.ok') }}
+              </p>
+              <template
+                v-for="kind in (['unmapped', 'overlapping', 'oneSided'] as const)"
+                :key="kind"
+              >
+                <div
+                  v-if="form.data.value.coverage[kind].length"
+                  :data-coverage="kind"
+                >
+                  <p class="text-sm font-semibold">
+                    {{
+                      t(`forms.coverage.${kind}`, {
+                        count: form.data.value.coverage[kind].length,
+                      })
+                    }}
+                  </p>
+                  <ul class="text-sm list-disc pl-5">
+                    <li
+                      v-for="a in form.data.value.coverage[kind]"
+                      :key="a.account"
+                    >
+                      {{ a.account }}
+                    </li>
+                  </ul>
+                </div>
+              </template>
+              <div
+                v-if="form.data.value.leftOut.length"
+                id="form-left-out"
+                tabindex="-1"
+                data-coverage="leftOut"
+              >
+                <p class="text-sm font-semibold">
+                  {{
+                    t('forms.coverage.leftOut', {
+                      count: form.data.value.leftOut.length,
+                    })
+                  }}
+                </p>
+                <ul class="text-sm list-disc pl-5">
+                  <li
+                    v-for="(a, i) in form.data.value.leftOut"
+                    :key="i"
+                    class="break-words"
+                  >
+                    {{ a.account }} · {{ a.column }}: {{ amt(a.balance) }}
+                  </li>
+                </ul>
+              </div>
+            </Card>
+          </div>
+        </StateBlock>
+      </div>
+    </StateBlock>
   </main>
 </template>
