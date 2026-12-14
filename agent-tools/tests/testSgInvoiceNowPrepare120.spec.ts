@@ -1327,7 +1327,7 @@ test('4b. task gstn, the verifier’s S4 (1) and (3): posted as before gstn, an 
     [r?.code, r?.text, r?.more ?? []],
     [
       'INVOICENOW_CUSTOMER_ACCOUNTING',
-      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`,
+      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       [],
     ],
     'the older SRCA-S sale: refused through the real path, in the narrowed words, for that reason alone'

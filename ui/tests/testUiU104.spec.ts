@@ -10,8 +10,9 @@
  * 3. Delinquent units: the server's order, no "Not due" column, "—" for
  *    none, the totals in a tfoot, each unit to its ledger, the rule and
  *    the owner's link to it; a viewer gets the facts; nothing overdue.
- * 4. Settings, Association: the late-fee rule: checked at its fields, sent
- *    with the reason, cleared with null, the note always; no 4200 item.
+ * 4. Settings, Association: the late-fee rule, a change row (task set3
+ *    P3): checked at its fields, sent with the reason, cleared by its
+ *    "no late fee" choice, the note first; no 4200 item.
  * 5. The unit ledger's warning, its invoices linked, one and several.
  * 6. The nav, the routes and the words in en, vi and pl.
  */
@@ -44,6 +45,13 @@ import en from '../src/locales/en';
 import vi from '../src/locales/vi';
 import pl from '../src/locales/pl';
 import { allNodes, mountPage, settle, textOf } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowHasChange,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -136,6 +144,8 @@ function fill(n: TestNode | null | undefined, value: string) {
   for (const f of Array.isArray(h) ? h : [h])
     if (typeof f === 'function') f({ target: { value } });
 }
+const pick = (n: TestNode | null | undefined) =>
+  (n?.props.onChange as (() => void) | undefined)?.();
 async function click(n: TestNode | null | undefined) {
   if (!n) throw new Error('no button');
   for (const f of [n.props.onClick].flat())
@@ -1024,15 +1034,22 @@ test('u104 3: Delinquent units: order, columns, totals, links; the rule; a viewe
 
 /* ---------------- 4. Settings: the late-fee rule ---------------- */
 
-test('u104 4: the late-fee rule: checked at its fields, sent with the reason, cleared; the note always; no 4200 item', async (t) => {
+test('u104 4: the late-fee rule, a change row (task set3 P3, Product/UX S2-1): no fee or a fee, checked at its fields, sent with the reason, cleared by its choice; the note first; no 4200 item', async (t) => {
   for (const lang of LANGS) {
     const tt = T(lang);
     as(lang);
     const sent: Any[] = [];
-    const mount = (association: Any) =>
-      mountPage(path.join(components, 'LateFeeRule.vue'), {
+    let reloads = 0;
+    const mount = (association: Any, owner = true) =>
+      mountPage(path.join(components, 'AssociationRows.vue'), {
         route: '/settings',
-        props: { association },
+        props: {
+          association,
+          owner,
+          reload: () => {
+            reloads++;
+          },
+        },
         mocks: mocksWith(() => ({}), {
           setApprovalSettings: async (_tk: string, body: Any) => {
             sent.push(body);
@@ -1048,6 +1065,16 @@ test('u104 4: the late-fee rule: checked at its fields, sent with the reason, cl
       associationKindLabel: 'Condominium management association',
       lateFeeNote: 'server note',
     };
+    /** A part of the late-fee row (the row's value, help…). */
+    const inRow = (p: Any, part: string) => {
+      const row = p.where('data-row', 'late-fee')[0];
+      return row
+        ? flat(allNodes(row).find((n: Any) => n.props?.class === part))
+        : '';
+    };
+    const value = (p: Any) => inRow(p, 'ui-setting-value');
+    const said = (p: Any, part: string) =>
+      flat(p.where('id', `late-fee-${part}`)[0]);
 
     const page = await mount({
       ...base,
@@ -1058,22 +1085,35 @@ test('u104 4: the late-fee rule: checked at its fields, sent with the reason, cl
       await settle(4);
       t.deepEqual(
         [
-          page.text('late-fee-rule'),
-          page.text('late-fee-note'),
-          page.byTest('late-fee-clear').length,
+          value(page),
+          rowHasChange(page, 'late-fee'),
+          page.byTest('late-fee-note').length,
         ],
-        [tt('lateFee.none'), tt('lateFee.note'), 0],
-        `${lang}: no rule: said, the note, no Clear`
+        [tt('lateFee.none'), true, 0],
+        `${lang}: no rule: said in the row, Change, the note only once open`
       );
-      await submit(page, 'late-fee-form');
+      await openRow(page, 'late-fee');
+      t.deepEqual(
+        [
+          page.text('late-fee-note'),
+          page.one('late-fee-none')?.props.type,
+          page.one('late-fee-charge')?.props.type,
+          !!page.one('late-fee-grace'),
+        ],
+        [tt('lateFee.note'), 'radio', 'radio', true],
+        `${lang}: open: the note first, no fee / a fee as radios, the fields with a fee`
+      );
+      fillRowReason(page, 'late-fee', 'Synthetic: the board’s vote');
+      await saveRow(page, 'late-fee');
       t.deepEqual(
         [
           sent.length,
           errorAt(page, 'lateFeeRule.amount'),
           errorAt(page, 'lateFeeRule.item'),
+          rowOpen(page, 'late-fee'),
         ],
-        [0, tt('lateFee.err.fee'), tt('lateFee.err.item')],
-        `${lang}: no fee, no item: said at the fields, nothing sent`
+        [0, tt('lateFee.err.fee'), tt('lateFee.err.item'), true],
+        `${lang}: no fee, no item: said at the fields, nothing sent, the row open`
       );
       t.equal(
         page.one('late-fee-amount')!.props['aria-describedby'],
@@ -1095,14 +1135,8 @@ test('u104 4: the late-fee rule: checked at its fields, sent with the reason, cl
       fill(page.one('late-fee-percent'), '10');
       fill(page.one('late-fee-amount'), '25.00');
       choose(page.one('late-fee-item'), 'Late fee');
-      await submit(page, 'late-fee-form');
-      t.deepEqual(
-        [sent.length, errorAt(page, 'lateFeeReason')],
-        [0, tt('decide.needReason')],
-        `${lang}: no reason: asked at its field`
-      );
-      fill(page.one('late-fee-reason'), 'Synthetic: the board’s vote');
-      await submit(page, 'late-fee-form');
+      await saveRow(page, 'late-fee');
+      await settle(8);
       t.deepEqual(
         sent,
         [
@@ -1119,14 +1153,14 @@ test('u104 4: the late-fee rule: checked at its fields, sent with the reason, cl
             reason: 'Synthetic: the board’s vote',
           },
         ],
-        `${lang}: the rule sent with the owner and the reason`
+        `${lang}: the rule sent with the owner and the row's reason`
       );
       t.ok(
-        page
-          .text('late-fee-done')
-          .startsWith(tt('lateFee.done', { rule: '' }).trim()) &&
-          page.text('late-fee-done').includes(M(lang)('25.00')),
-        `${lang}: done, with the rule in words, in the section`
+        said(page, 'saved').includes(tt('lateFee.done', { rule: '' }).trim()) &&
+          said(page, 'saved').includes(M(lang)('25.00')) &&
+          !rowOpen(page, 'late-fee') &&
+          reloads === 1,
+        `${lang}: closed, said with the rule in words, the page reread`
       );
     } finally {
       page.unmount();
@@ -1140,39 +1174,53 @@ test('u104 4: the late-fee rule: checked at its fields, sent with the reason, cl
     });
     try {
       await settle(4);
-      t.deepEqual(
-        [set.text('late-fee-rule'), set.one('late-fee-save')!.props.disabled],
-        [lateFeeWords(RULE, tt, TN(lang), M(lang)), true],
-        `${lang}: the saved rule in words; Save off until something changes`
+      t.equal(
+        value(set),
+        lateFeeWords(RULE, tt, TN(lang), M(lang)),
+        `${lang}: the saved rule in words, as the row's value`
       );
-      fill(set.one('late-fee-grace'), '20');
+      await openRow(set, 'late-fee');
+      t.equal(
+        set.one('late-fee-grace')?.props.value ??
+          set.one('late-fee-grace')?.props.modelValue,
+        String(RULE.graceDays),
+        `${lang}: open: the fields hold the rule in force`
+      );
+      fillRowReason(set, 'late-fee', 'Synthetic: same again');
+      await saveRow(set, 'late-fee');
+      t.deepEqual(
+        [
+          sent.length,
+          said(set, 'error').includes(tt('lateFee.same')),
+          rowOpen(set, 'late-fee'),
+        ],
+        [0, true, true],
+        `${lang}: nothing changed: said in the row, nothing sent`
+      );
+      pick(set.one('late-fee-none'));
       await settle(4);
       t.equal(
-        set.one('late-fee-save')!.props.disabled,
-        false,
-        `${lang}: a change: Save on`
+        set.byTest('late-fee-grace').length,
+        0,
+        `${lang}: no fee: no fields`
       );
-      await click(set.one('late-fee-clear'));
+      await saveRow(set, 'late-fee');
+      await settle(8);
       t.deepEqual(
-        [sent.length, errorAt(set, 'lateFeeReason')],
-        [0, tt('decide.needReason')],
-        `${lang}: Clear without a reason: asked at the reason`
-      );
-      fill(set.one('late-fee-reason'), 'Synthetic: no fees this year');
-      await click(set.one('late-fee-clear'));
-      t.deepEqual(
-        [sent.map((b) => b.lateFeeRule), set.text('late-fee-done')],
+        [sent.map((b) => b.lateFeeRule), said(set, 'saved')],
         [[null], tt('lateFee.cleared')],
-        `${lang}: cleared with null, said`
+        `${lang}: no late fee: cleared with null, said (no second button)`
+      );
+      t.equal(
+        set.byTest('late-fee-clear').length,
+        0,
+        `${lang}: no Clear button`
       );
     } finally {
       set.unmount();
     }
 
-    for (const [rule, form] of [
-      [null, 0],
-      [RULE, 1],
-    ] as const) {
+    for (const rule of [null, RULE]) {
       const none = await mount({
         ...base,
         lateFeeRule: rule,
@@ -1180,37 +1228,54 @@ test('u104 4: the late-fee rule: checked at its fields, sent with the reason, cl
       });
       try {
         await settle(4);
-        t.deepEqual(
-          [
-            none.text('late-fee-no-item'),
-            none.byTest('late-fee-form').length,
-            none.byTest('late-fee-save').length,
-            none.byTest('late-fee-grace').length,
-            none.byTest('late-fee-clear').length,
-            none.text('late-fee-note'),
-          ],
-          [tt('lateFee.noItem'), form, 0, 0, form, tt('lateFee.note')],
-          `${lang}: no 4200 item${
-            rule ? ', a rule: Clear only' : ': no form'
-          } (S3-4)`
-        );
+        const help = inRow(none, 'ui-setting-help');
+        if (!rule) {
+          t.deepEqual(
+            [
+              rowHasChange(none, 'late-fee'),
+              help.includes(tt('lateFee.noItem')),
+            ],
+            [false, true],
+            `${lang}: no 4200 item, no rule: no Change; the help says how to get one`
+          );
+        } else {
+          await openRow(none, 'late-fee');
+          t.deepEqual(
+            [
+              !!none.one('late-fee-none'),
+              none.byTest('late-fee-charge').length,
+              none.byTest('late-fee-grace').length,
+              none.text('late-fee-no-item'),
+            ],
+            [true, 0, 0, tt('lateFee.noItem')],
+            `${lang}: no 4200 item, a rule: Change opens with only no late fee (S2-1)`
+          );
+        }
       } finally {
         none.unmount();
       }
     }
+
+    const viewer = await mount(
+      { ...base, lateFeeRule: RULE, lateFeeItems: ['Late fee'] },
+      false
+    );
+    try {
+      await settle(4);
+      t.equal(
+        rowHasChange(viewer, 'late-fee'),
+        false,
+        `${lang}: not the owner: no Change`
+      );
+    } finally {
+      viewer.unmount();
+    }
   }
-  const card = fs.readFileSync(
-    path.join(components, 'AssociationCard.vue'),
-    'utf8'
-  );
-  t.ok(
-    card.includes('<LateFeeRule') && card.includes(':aria-label='),
-    'in the Association card, after the kind’s form (each form named)'
-  );
   const settings = fs.readFileSync(path.join(pages, 'Settings.vue'), 'utf8');
   t.ok(
-    settings.includes("query.focus === 'late-fee'"),
-    'Settings takes ?focus=late-fee'
+    settings.includes("query.focus === 'late-fee'") &&
+      settings.includes('<AssociationRows'),
+    'Settings takes ?focus=late-fee and has the rows'
   );
   t.end();
 });

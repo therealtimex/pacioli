@@ -51,7 +51,8 @@ const byId = (id: string) => props.credentials.find((c) => c.id === id) ?? null;
 function choiceText(id: string): string {
   if (id === 'owner') return t('credentials.draftsFor.owner');
   const c = byId(id);
-  return c ? `${c.fullName} (${id})` : id;
+  // Not the owner: the sign-ins aren't read here (verifier P2 S4-2).
+  return c ? `${c.fullName} (${id})` : t('settings.draftsFor.named', { id });
 }
 const inline = (id: string) =>
   id === 'owner' ? t('credentials.draftsFor.ownerInline') : choiceText(id);
@@ -98,6 +99,7 @@ defineExpose({ start: () => row.value?.start() });
     ref="row"
     kind="change"
     id-base="drafts-for"
+    focus-checked="drafts-for"
     :label="t('credentials.draftsFor.title')"
     :value="value"
     :read-only="!owner"
