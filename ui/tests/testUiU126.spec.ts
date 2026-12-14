@@ -680,13 +680,15 @@ function card(
     actionId: 'APA-0009',
     partnershipAllocationRequest: { changed: true, actionId: 'APA-0009' },
   }),
-  openAllocYear?: string
+  openAllocYear?: string,
+  // task set5: the allocation is the card's Settings part now.
+  part: 'alloc' | 'register' = 'alloc'
 ) {
   return mountPage(
     path.resolve(__dirname, '../src/components/PartnersCard.vue'),
     {
       route: '/settings',
-      props: { partners, owner, openAllocYear },
+      props: { part, partners, owner, openAllocYear },
       mocks: {
         'lib/focusHeading': { ...focusHeading },
         'lib/build': { ...build, checkBuild: async () => false },
@@ -727,11 +729,11 @@ for (const lang of LANGS)
     let c = await card(PARTNERS(RECORDED), false, []);
     try {
       await settle(4);
-      t.equal(
-        // task set3 P3b (Product/UX S3): h4 under the Settings row's h3.
-        flat(allNodes(c.one('partners-alloc')).find((n) => n.tag === 'h4')),
-        T('partners.alloc.title'),
-        'the heading'
+      t.notOk(
+        // task set5: the part is its Settings row's body; the row's h3
+        // names it (partners.alloc.title), so no heading of its own.
+        allNodes(c.one('partners-alloc')).some((n) => /^h[1-6]$/.test(n.tag)),
+        'no heading of its own: the row names it'
       );
       t.deepEqual(
         c.byTest('partners-alloc-year').map(flat),
@@ -933,14 +935,13 @@ test('task u126 4d: the allocation words: en, vi and pl each their own, every pl
   t.end();
 });
 
-test('task u126 4e (Product/UX u126 Q1, B-S3-4): the section only where it can matter; then the notes’ split bullet goes', async (t) => {
+test('task u126 4e (Product/UX u126 Q1, B-S3-4): the section only where it can matter; set5: the register’s page always says the split', async (t) => {
   asOwner('en', { country: 'United States', organizationType: 'partnership' });
   const one = [CHANGES[1]];
   let c = await card(PARTNERS([], one), true, []);
   try {
     await settle(4);
     t.notOk(c.one('partners-alloc'), 'one record, nothing recorded: no section');
-    t.equal(c.where('data-note', 'split').length, 1, 'the split bullet stays');
   } finally {
     c.unmount();
   }
@@ -955,15 +956,33 @@ test('task u126 4e (Product/UX u126 Q1, B-S3-4): the section only where it can m
   try {
     await settle(4);
     t.ok(c.one('partners-alloc'), 'shares changed: the section');
-    t.equal(c.where('data-note', 'split').length, 0, 'its intro says it: no split bullet');
-    const kids = allNodes(c.one('partners')).map((n) => n.props['data-test']);
-    t.ok(
-      kids.indexOf('partners-changes') < kids.indexOf('partners-alloc') &&
-        kids.indexOf('partners-alloc') < kids.indexOf('partners-notes'),
-      'right after Changes, before the notes'
+    t.notOk(
+      c.one('partners-notes') || c.one('partners-today'),
+      'the Settings part: the section alone, not the register'
     );
   } finally {
     c.unmount();
+  }
+  // task set5: the register's part (its page) has no allocation section,
+  // so its notes say how a year is split, changed shares or not.
+  for (const changes of [one, undefined]) {
+    c = await card(
+      PARTNERS([], changes),
+      true,
+      [],
+      undefined,
+      undefined,
+      'register'
+    );
+    try {
+      await settle(4);
+      t.ok(
+        !c.one('partners-alloc') && c.where('data-note', 'split').length === 1,
+        `the register (${changes ? 'one record' : 'shares changed'}): no section, the split bullet`
+      );
+    } finally {
+      c.unmount();
+    }
   }
   t.end();
 });

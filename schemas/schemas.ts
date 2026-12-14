@@ -104,6 +104,7 @@ import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
 import HouseholdTaxSetup from './app/HouseholdTaxSetup.json';
 import HouseholdTaxSetupLine from './app/HouseholdTaxSetupLine.json';
 import HouseholdTaxSetupAllowance from './app/HouseholdTaxSetupAllowance.json';
+import HouseholdPaymentAccount from './app/HouseholdPaymentAccount.json';
 import Shareholding from './app/Shareholding.json';
 import PartnerShare from './app/PartnerShare.json';
 import PartnershipAllocation from './app/PartnershipAllocation.json';
@@ -287,6 +288,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   HouseholdTaxSetup as Schema,
   HouseholdTaxSetupLine as Schema,
   HouseholdTaxSetupAllowance as Schema,
+  // #135 (task hh3): a household's bank accounts and e-wallets for 01/BK-STK, each change a row.
+  HouseholdPaymentAccount as Schema,
   // #101 (tools r152): an S corporation's shareholders, each change a row
   // (models/sCorp/shareholding.ts); the approver's only.
   Shareholding as Schema,

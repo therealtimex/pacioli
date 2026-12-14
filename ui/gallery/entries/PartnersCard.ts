@@ -126,6 +126,8 @@ const card =
       owner?: boolean;
       act?: (string | [string, string])[];
       lang?: 'vi';
+      /** task set5: the register (its page, h2) or the split (Settings, h4). */
+      part?: 'register' | 'alloc';
     } = {}
   ) =>
   () =>
@@ -134,6 +136,8 @@ const card =
         steps(o.act ?? [], () =>
           savedLine((onSaved) =>
             h(PartnersCard, {
+              part: o.part ?? 'register',
+              level: (o.part ?? 'register') === 'register' ? 2 : 4,
               partners: o.now ?? partners(),
               owner: o.owner ?? true,
               onSaved,
@@ -149,7 +153,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'PartnersCard.vue',
   about:
-    'A partnership’s card in Settings: the partners today (type, share of profit and of losses, since when) and who left; the changes in force, latest first, in the server’s words, the latest of which can be withdrawn; and how Form 1065 splits a year whose shares change. The owner records one change: every partner from a day, the shares adding up to 100%, checked here first; every write needs a reason. Here the party names and the saves are answered from sample data.',
+    'A partnership’s card in two parts (task set5). The register, on the Partners page under Lists (its headings h2): the partners today (type, share of profit and of losses, since when) and who left; the changes in force, latest first, in the server’s words, the latest of which can be withdrawn. How Form 1065 splits a year whose shares change, in its Settings row (h4). The owner records one change: every partner from a day, the shares adding up to 100%, checked here first; every write needs a reason. Here the party names and the saves are answered from sample data.',
   states: [
     {
       id: 'default',
@@ -162,6 +166,21 @@ export default defineEntry({
       kind: 'other',
       label: 'No partner recorded yet',
       render: card({ setApprovalSettings: SAVED }, { now: EMPTY }),
+    },
+    {
+      id: 'alloc',
+      kind: 'other',
+      label: 'How a year is split (its Settings row)',
+      render: card({ setApprovalSettings: SAVED }, { part: 'alloc' }),
+    },
+    {
+      id: 'alloc-open',
+      kind: 'other',
+      label: 'How a year is split: the form open',
+      render: card(
+        { setApprovalSettings: SAVED },
+        { part: 'alloc', act: ['[data-test=partners-alloc-open]'] }
+      ),
     },
     {
       id: 'read',

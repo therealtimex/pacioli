@@ -1,3 +1,4 @@
+import { CIT_USD_QUARTERS } from '../sample/citVnd';
 import { h } from 'vue';
 import CitQuartersSheet from '../../src/components/CitQuartersSheet.vue';
 import type { CitQuarters } from '../../src/lib/citQuarters';
@@ -50,6 +51,12 @@ export default defineEntry({
   about:
     'Vietnam’s provisional corporate income tax by quarter, a preview (issue 109): the deadline unconfirmed, what each quarter set aside on 3334 and what was paid for it, the year against its estimate and the 80% (secondary) with the caveat on an earlier year’s tax in Q1, and the tie to 3334.',
   states: [
+    {
+      id: 'usd',
+      kind: 'other',
+      label: 'USD ledger, VND form and document rates',
+      render: () => sheet(CIT_USD_QUARTERS),
+    },
     {
       id: 'default',
       kind: 'default',

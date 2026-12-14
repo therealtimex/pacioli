@@ -23,6 +23,12 @@
  * quarter in the address (`?quarter=`, Product/UX hh2 S4-1: a change reads
  * the view once, keeping the page on screen). The sector groups' form is
  * behind its button on the card (S3-2), its saved line by the button.
+ *
+ * issue 135 (task hh3): the returns card (HouseholdReturnsCard) under the
+ * tax card, with its opened return in the address (`?return=`, Product/UX
+ * hh3 Q2): a change reads the view once, keeping the page on screen. Its
+ * owner's link to the sector groups moves focus to the tax card's button
+ * (S3-5: one place to fix them).
  */
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -40,6 +46,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import HouseholdSheet from '../components/HouseholdSheet.vue';
 import HouseholdTaxCard from '../components/HouseholdTaxCard.vue';
+import HouseholdReturnsCard from '../components/HouseholdReturnsCard.vue';
 
 const period = usePeriod();
 const route = useRoute();
@@ -47,6 +54,10 @@ const router = useRouter();
 /** The tax card's quarter, from the address ("2026-Q3"); none: the next due. */
 const quarter = computed(() =>
   typeof route.query.quarter === 'string' ? route.query.quarter : ''
+);
+/** The returns card's opened return ("2026-Q4"); none: the next due. */
+const returnKey = computed(() =>
+  typeof route.query.return === 'string' ? route.query.return : ''
 );
 
 /** ui r153: the server's NOT_HOUSEHOLD in words; else as handleError says. */
@@ -61,6 +72,7 @@ const view = useLoad<HouseholdView>(async () => {
         from: period.value.from,
         to: period.value.to,
         ...(quarter.value ? { quarter: quarter.value } : {}),
+        ...(returnKey.value ? { return: returnKey.value } : {}),
       }
     );
     return out.household;
@@ -78,6 +90,7 @@ watch(
   { immediate: true }
 );
 watch(quarter, () => void view.load({ keep: true }));
+watch(returnKey, () => void view.load({ keep: true }));
 function onQuarter(key: string) {
   void router.replace({ query: { ...route.query, quarter: key } });
 }
@@ -92,6 +105,15 @@ const groupsOpen = ref(false);
 function openGroups() {
   groupsOpen.value = true;
   taxSaved.value = '';
+}
+/** issue 135 (S3-5): to the tax card's sector groups button. */
+function toGroups() {
+  const el = document.querySelector<HTMLElement>(
+    '[data-test="household-tax-open"]'
+  );
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView?.({ block: 'center' });
 }
 async function onTaxSaved(changed: boolean) {
   groupsOpen.value = false;
@@ -161,6 +183,13 @@ async function savePdf(part: HouseholdPart) {
           @open="openGroups"
           @close="groupsOpen = false"
           @saved="onTaxSaved"
+        />
+        <HouseholdReturnsCard
+          v-if="h.returns"
+          :card="h.returns"
+          :can-edit="canSetStatus"
+          :busy="view.loading.value"
+          @groups="toGroups"
         />
       </template>
       <template #book-actions="{ part }">

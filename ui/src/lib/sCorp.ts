@@ -205,3 +205,49 @@ export function sCorpRefusal(
     });
   return null;
 }
+
+/**
+ * task set5 (issue 147): what decides whether the company keeps a
+ * shareholders register, read from GET /api/approvals/settings, for
+ * Settings' rows and the Shareholders page alike (once Settings' own
+ * computeds): an S corporation, one with an S election held (from its
+ * day), or one with shareholder rows or stated figures.
+ */
+export interface SCorpSettingsPart {
+  organizationType?: string | null;
+  organizationTypeChange?: { value: string; effectiveFrom: string } | null;
+  shareholding?: ShareholdingSettings | null;
+  sCorpStatedFigures?: unknown;
+}
+export function keepsShareholders(s: SCorpSettingsPart | null): boolean {
+  if (!s) return false;
+  return (
+    s.organizationType === S_CORP ||
+    s.organizationTypeChange?.value === S_CORP ||
+    (s.shareholding ?? null) !== null ||
+    (s.sCorpStatedFigures ?? null) !== null
+  );
+}
+/** The day the shareholders list opens on: today, or a held election's day. */
+export function shareholdersFirstDay(
+  s: SCorpSettingsPart | null,
+  today: string
+): string {
+  return s?.organizationType !== S_CORP &&
+    s?.organizationTypeChange?.value === S_CORP
+    ? s.organizationTypeChange.effectiveFrom
+    : today;
+}
+/**
+ * The year the opening AAA form starts on: the first year a shareholder
+ * counts in, else the held election's, else this one; the owner can type
+ * another.
+ */
+export function aaaFirstYear(
+  s: SCorpSettingsPart | null,
+  today: string
+): string {
+  return (
+    s?.shareholding?.history[0]?.effectiveFrom ?? shareholdersFirstDay(s, today)
+  ).slice(0, 4);
+}

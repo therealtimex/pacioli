@@ -193,10 +193,10 @@ function onPlace(place: string, amount: string) {
           >
           <RouterLink
             v-if="owner && c.check === 'not-a-partner'"
-            :to="{ name: 'settings', query: { focus: 'partners' } }"
+            :to="{ name: 'partners', query: { focus: 'record' } }"
             class="link text-xs form-1065-screen-only"
             data-test="form-1065-check-fix"
-            >{{ t('f1065.check.record') }}</RouterLink
+            >{{ t('f1065.check.recordPage') }}</RouterLink
           >
           <span
             v-else-if="owner && AGENT_FIXES.has(c.check)"

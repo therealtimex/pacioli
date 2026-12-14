@@ -6,6 +6,7 @@
  */
 import type { CompanyView } from './views';
 import type { HouseholdTaxCard } from './householdTax';
+import type { HouseholdReturnsCard } from './householdReturns';
 
 export const isHousehold = (cv: CompanyView | null | undefined) =>
   cv?.organizationType === 'household';
@@ -142,6 +143,8 @@ export interface HouseholdView {
    * owner's sector groups. Older answers (and some samples) have none.
    */
   taxCard?: HouseholdTaxCard | null;
+  /** issue 135 (task hh3): the returns card, a preview. */
+  returns?: HouseholdReturnsCard | null;
 }
 
 export interface HouseholdPart {
