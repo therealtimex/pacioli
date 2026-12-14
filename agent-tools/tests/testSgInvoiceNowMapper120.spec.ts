@@ -1964,6 +1964,14 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     'Sale made under customer accounting. Customer to account for GST of SGD 800.01.',
     'at 8%, on a base below the cent: 800.005 gives 800.01'
   );
+  // #120 sweep 6 (A6(b)): the file always states the GST, even 0.00, as
+  // IRAS asks of every customer-accounting file; print states none then
+  // (pdfEngine.ts caStatement). Mutation caught: a statement dropped at 0.
+  t.equal(
+    statement('invoice', U('0.05'), 9),
+    'Sale made under customer accounting. Customer to account for GST of SGD 0.00.',
+    'a GST under the half-cent: 0.00, stated (print states none)'
+  );
   t.end();
 });
 

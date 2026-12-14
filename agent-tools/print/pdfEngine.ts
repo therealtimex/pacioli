@@ -1147,8 +1147,10 @@ function draw(
     companyGst ? [[s.gstRegNo, companyGst]] : []
   );
   // #120 SG9a (Product/UX Q1, S3-2): a tax invoice or credit note shows the
-  // customer's GST registration number, read live, in the slot the From
-  // block's takes. Its taxId shows once, as that: no "UEN" or "Tax ID" row
+  // customer's GST registration number (`sg.customerGstRegistrationNumber`:
+  // a posted document's as signed at posting or confirmed later by the
+  // owner; the party's now only on a draft, or on a posted one with none
+  // stored, sgTaxInvoice.ts), in the slot the From block's takes. Its taxId shows once, as that: no "UEN" or "Tax ID" row
   // for the customer. Every other paper keeps the party's row.
   const customerGst = sg?.customerGstRegistrationNumber;
   const h2 = m.party
