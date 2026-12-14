@@ -562,20 +562,44 @@ export abstract class Invoice extends Transactional {
    * invoice, 2 × 1,000 at −100 per unit plus 1,000, got a −2,800 note): it
    * is refused, with the way out (the lead's call (a), plan-p3 §5;
    * get_line_discount_audit lists such invoices).
+   *
+   * Task c145 (#133): an amount over the rate is refused the same way, a
+   * note against an invoice posted with one too (the lead's (b)).
    */
   async validateLineDiscountAmounts() {
     const items = this.items ?? [];
+    const zero = this.fyo.pesa(0);
+    // Task c145 (bg1 piece 1 follow-ups 1 and 2, #133): an amount over the
+    // rate, too. InvoiceItem refuses one when it is set, but a line built
+    // with it, a draft stored before bg1, or a rate lowered afterwards got
+    // past that, and posted a line below zero.
     const i = items.findIndex(
-      (row) => row.setItemDiscountAmount && row.itemDiscountAmount?.isNegative()
+      (row) =>
+        row.setItemDiscountAmount &&
+        (row.itemDiscountAmount?.isNegative() ||
+          (row.itemDiscountAmount ?? zero).gt((row.rate ?? zero).abs()))
     );
     if (i === -1 || (await this.isStoredAsSubmitted())) {
       return;
     }
     const item = items[i];
     const amount = this.fyo.format(item.itemDiscountAmount!, 'Currency');
+    const rate = this.fyo.format((item.rate ?? zero).abs(), 'Currency');
     const line = `${i + 1} (${String(item.item ?? '')})`;
+    const invoice = String(this.returnAgainst ?? '');
+    if (!item.itemDiscountAmount!.isNegative()) {
+      if (this.isReturn) {
+        throw new ValidationError(
+          this.fyo
+            .t`Line ${line}: the discount amount (${amount}) is more than the rate (${rate}) on ${invoice}, so that line was charged below zero. A note can't return it. Cancel ${invoice} if nothing has been filed on it; otherwise make an adjusting entry with your accountant.`
+        );
+      }
+      throw new ValidationError(
+        this.fyo
+          .t`Line ${line}: the discount amount (${amount}) is taken off each unit, so it can't be more than the rate (${rate}). Lower the discount to ${rate} or less, raise the rate, or use Discount Percent.`
+      );
+    }
     if (this.isReturn) {
-      const invoice = String(this.returnAgainst ?? '');
       throw new ValidationError(
         this.fyo
           .t`Line ${line}: the discount amount (${amount}) is below zero, a surcharge on ${invoice}. A note can't return it: it would credit more than was charged. Cancel ${invoice} if nothing has been filed on it; otherwise make an adjusting entry with your accountant.`
