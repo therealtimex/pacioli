@@ -17,6 +17,10 @@
  * Scope [S15 7.1 to 7.4]:
  * - A document counts when it is submitted and not cancelled
  *   (`invoiceNowCounted`); the period goes by its date, as the F5's does.
+ * - #120 L23: a document dated before 1 November 2025 is outside
+ *   InvoiceNow (INVOICENOW_FROM, the one constant, with the words its
+ *   callers share): the earliest day the requirement applies to anyone
+ *   [S15 5.5(a)]. A period is read from it (`invoiceNowPeriod`).
  * - In scope, by the line's code on its own side: supplies SR, SRLVG,
  *   SRCA-S, ZR, ES33 and ESN33; purchases TX, TXCA and ZP.
  * - Out of scope, each with its reason [7.3]: OS (out-of-scope supplies);
@@ -211,6 +215,59 @@ export function invoiceNowCounted(status: {
   if (status.cancelled) return 'cancelled';
   return status.submitted ? 'counted' : 'draft';
 }
+
+/**
+ * #120 L23 (the lead's rule): InvoiceNow's date floor. A document dated
+ * before 1 November 2025 is outside InvoiceNow: that is the earliest day
+ * the requirement applies to any business, a newly incorporated company
+ * that registers for GST voluntarily [S15 5.5(a)]; every other business
+ * joins later. The one constant: check_invoicenow_readiness reads a period
+ * from it (so the GST F5 page's InvoiceNow section, which passes the
+ * return's own period, does too), and the file's preparation selects from
+ * it and refuses a document named before it. The owner's page to confirm
+ * an older UEN keeps the same floor (invoiceNowOlderIdentity.ts
+ * OLDER_IDENTITY_FROM, lic's, a spec holding it to this one), as does the
+ * F5 page's gate on the period's end (viewHttp GST_F5_INVOICENOW_FROM).
+ */
+export const INVOICENOW_FROM = '2025-11-01';
+
+/** Whether a document dated `date` (YYYY-MM-DD) is within InvoiceNow. */
+export const invoiceNowDated = (date: string) => date >= INVOICENOW_FROM;
+
+/**
+ * A period as InvoiceNow reads it, by each document's date: from the floor
+ * when it starts before it (`clamped`), from its own first day otherwise;
+ * null when it ends before the floor, so none of its documents is in.
+ */
+export function invoiceNowPeriod(
+  from: string,
+  to: string
+): { readFrom: string; clamped: boolean } | null {
+  if (!invoiceNowDated(to)) return null;
+  return invoiceNowDated(from)
+    ? { readFrom: from, clamped: false }
+    : { readFrom: INVOICENOW_FROM, clamped: true };
+}
+
+/** Why the floor, for the agent. */
+const INVOICENOW_FROM_WHY =
+  'Documents dated before 1 November 2025 are outside InvoiceNow: it is the earliest date the requirement applies to any business, a newly incorporated company that registers for GST voluntarily (IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5(a)); every other business joins later.';
+
+/** A period ending before the floor: the refusal's words; `after` ends it. */
+export const invoiceNowPeriodBeforeText = (
+  from: string,
+  to: string,
+  after: string
+) =>
+  `The period ${from} to ${to} ends before 1 November 2025, so none of its documents is InvoiceNow data. ${INVOICENOW_FROM_WHY} ${after}`;
+
+/** A period starting before the floor: what the answer says of it. */
+export const invoiceNowReadFromText = (from: string) =>
+  `${INVOICENOW_FROM_WHY} So Pacioli read this period from ${INVOICENOW_FROM}, not from ${from}: its documents dated before ${INVOICENOW_FROM} are left out.`;
+
+/** A document named but dated before the floor: why no file is made. */
+export const invoiceNowDatedBeforeText = (name: string, date: string) =>
+  `${name} is dated ${date}, before InvoiceNow began on 1 November 2025, the earliest date the requirement applies to any business [S15 5.5(a)]. It isn’t InvoiceNow data, so no file is made from it.`;
 
 export type InvoiceNowLineScope =
   | { kind: 'in' }
