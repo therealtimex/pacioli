@@ -28,6 +28,7 @@ import {
   IN_REVERSED_PARTIAL,
   IN_REVERSED_PURCHASE,
   IN_REVERSED_TWO_NOTES,
+  IN_REVERSED_UNLISTED,
   IN_STORED,
 } from '../sample/gstF5';
 
@@ -317,6 +318,11 @@ export default defineEntry({
       'reversed-many',
       'Twelve reversed sales: ten lines, then Show all 12',
       IN_REVERSED_MANY
+    ),
+    ...ownerAndViewer(
+      'reversed-unlisted',
+      'Reversed, none listed: three counted, all cut off the view’s list; the count line ends in “.” with no list under it, and the line above the tail says 3 more aren’t listed',
+      IN_REVERSED_UNLISTED
     ),
     {
       id: 'viewer',

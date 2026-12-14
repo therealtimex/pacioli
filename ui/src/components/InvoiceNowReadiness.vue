@@ -909,8 +909,15 @@ const notChecked = computed(() => {
            name never breaks inside unless it is longer than the line
            (inline-block, wrap-anywhere); the line breaks after a comma. -->
       <div v-if="reversedCount" data-test="invoice-now-reversed">
+        <!-- Ends in ":" over the list; in "." when the view's limit cut
+             every reversed document off it (the notListed line says so). -->
         <p data-test="invoice-now-reversed-count">
-          {{ tn(`${R}.count`, reversedCount) }}
+          {{
+            tn(
+              reversedRows.length ? `${R}.count` : `${R}.countUnlisted`,
+              reversedCount
+            )
+          }}
         </p>
         <ul
           v-if="reversedRows.length"

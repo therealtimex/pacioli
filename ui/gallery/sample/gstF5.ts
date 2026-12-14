@@ -1460,3 +1460,18 @@ export const IN_REVERSED_MANY: GstF5InvoiceNow = (() => {
     ...listed([...docs, IN_STILL_TO_CORRECT[0]]),
   };
 })();
+
+/**
+ * Not ready: three reversed sales counted, none among the documents the
+ * view listed (its limit cut them off), beside the two rows still to
+ * correct: the tail's count line ends in "." with no list under it, and
+ * the line before the tail says more documents aren't listed.
+ */
+export const IN_REVERSED_UNLISTED: GstF5InvoiceNow = {
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 14, ready: 9, withLacks: 5, reversed: 3 },
+  companyLacks: [],
+  documents: IN_STILL_TO_CORRECT,
+  documentsListed: IN_STILL_TO_CORRECT.length,
+  documentsToList: IN_STILL_TO_CORRECT.length + 3,
+};
