@@ -228,6 +228,12 @@ test('refused: a year with no posted entries (drafts and cancelled entries only)
       ]
     );
     t.ok(/dormant/.test(err.message) && /owner/.test(err.message));
+    t.ok(
+      /whether the company carried on business or had any income that year/.test(
+        err.message
+      ),
+      "it asks about business and income, as IRAS's definition does"
+    );
     t.notOk(
       /\b(is|was|seems|looks|appears)( to be)? dormant\b|\bdormant company\b(?! may)/i.test(
         err.message.replace('IRAS has a form for dormant companies', '')
@@ -378,6 +384,7 @@ test('FY2025 (YA 2026): the items, the accounts read and those left out', async 
     start: '2024-04-01',
     end: FY2025,
     months: 12,
+    days: 0,
     ended: true,
     figuresTo: FY2025,
   });
@@ -590,6 +597,12 @@ test('FY2026 (YA 2027): the revenue limits on the exact amount, "or below"', asy
     [...FIVE, 'filed-form-cs-last-year'],
     'the concession question above $5 million'
   );
+  t.ok(
+    /concession is for one year only: if revenue is above \$5 million again the next year, the company files Form C\./.test(
+      r.eligibility.words
+    ),
+    'the words say the concession is for one year only'
+  );
   t.end();
 });
 
@@ -723,6 +736,12 @@ test('a first year over 12 months is refused (CIT-16); a short one warns', async
       ['SG_FORM_CS_YEAR_OVER_12_MONTHS', '2025-03-21'],
       '21 March 2025 to 31 March 2026 is over 12 months'
     );
+    t.deepEqual(
+      [just.details?.months, just.details?.days],
+      [12, 11],
+      'its length by its dates: 12 months and 11 days'
+    );
+    t.ok(/is 12 months and 11 days, longer than 12 months/.test(just.message));
     t.ok(/attribute/.test(just.message) && !/splits/.test(just.message));
     // A leap year: from 29 February, 12 months end on 28 February.
     await stated('2024-02-29', '2025-02-28');
@@ -731,6 +750,23 @@ test('a first year over 12 months is refused (CIT-16); a short one warns', async
       [leap.financialYear.start, leap.financialYear.months, codes(leap)],
       ['2024-02-29', 12, ['INCOME_LEFT_OUT_OF_REVENUE']],
       '29 February 2024 to 28 February 2025 is 12 months: answered, no SHORT_YEAR (the tax entry of 31 March is outside it)'
+    );
+    // 11 months and 20 days: a rounded month count says 12; it's short.
+    await stated('2025-01-12', '2025-12-31');
+    const short = await cs('2025-12-31', '2026-06-15');
+    const warned = short.warnings.find((w: Any) => w.code === 'SHORT_YEAR');
+    t.deepEqual(
+      [
+        short.financialYear.months,
+        short.financialYear.days,
+        warned?.months,
+        warned?.days,
+      ],
+      [11, 20, 11, 20],
+      '12 January to 31 December 2025 is short: 11 months and 20 days'
+    );
+    t.ok(
+      /is 11 months and 20 days, shorter than 12 months/.test(warned?.message)
     );
     await stated('2024-02-29', '2025-03-01');
     t.equal(

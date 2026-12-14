@@ -210,7 +210,7 @@ export const SG_FORM_CS_WORDS: Record<SgFormCsSummary, string> = {
   'cs-if':
     "Revenue is above $200,000 and $5 million or below, so the company can file Form C-S if the owner's answers to the questions below allow it; otherwise it files Form C.",
   'form-c-unless-concession':
-    "Revenue is above $5 million, so the company files Form C, unless it filed Form C-S for the year of assessment before this one and the owner's answers to the questions below allow it to keep Form C-S for one more year.",
+    "Revenue is above $5 million, so the company files Form C, unless it filed Form C-S for the year of assessment before this one and the owner's answers to the questions below allow it to keep Form C-S under IRAS's concession for temporary changes in revenue. The concession is for one year only: if revenue is above $5 million again the next year, the company files Form C.",
 };
 
 /** A question only the owner can answer; never answered from the books. */
