@@ -525,7 +525,13 @@ export async function invoiceNowReadinessOf(ctx: ToolContext, args: Args) {
       : {}),
     ready: isReady,
     ...(reversed
-      ? { reversedText: invoiceNowReversedText(reversed, isReady) }
+      ? {
+          reversedText: invoiceNowReversedText(
+            listed.filter((d) => d.reversed && !d.reverses).length,
+            listed.filter((d) => d.reverses).length,
+            isReady
+          ),
+        }
       : {}),
     counts: {
       documents: inScope + uncoded + outOfScope,

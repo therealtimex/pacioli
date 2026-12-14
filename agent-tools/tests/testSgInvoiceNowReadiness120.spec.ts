@@ -1237,20 +1237,94 @@ test('pure, reversed originals: the money rule, by grand totals in the original�
     ['12000.00', '18000.00', '0.00', true],
     'more credited than the total: full, and left never goes below 0.00'
   );
+  // Every form, ready and not: the originals, then their notes only when
+  // some are counted, the head's number the total of both.
+  const reversedForms: [number, number, boolean, string][] = [
+    [
+      1,
+      0,
+      true,
+      'Ready, except 1 reversed document that gets no InvoiceNow file: an original whose posted credit or debit notes reverse it in full.',
+    ],
+    [
+      1,
+      0,
+      false,
+      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: an original whose posted credit or debit notes reverse it in full.',
+    ],
+    [
+      2,
+      0,
+      true,
+      'Ready, except 2 reversed documents that get no InvoiceNow file: originals whose posted credit or debit notes reverse them in full.',
+    ],
+    [
+      2,
+      0,
+      false,
+      'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: originals whose posted credit or debit notes reverse them in full.',
+    ],
+    [
+      1,
+      1,
+      true,
+      'Ready, except 2 reversed documents that get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      1,
+      1,
+      false,
+      'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      1,
+      2,
+      true,
+      'Ready, except 3 reversed documents that get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 2 of those notes, which lack data too.',
+    ],
+    [
+      1,
+      2,
+      false,
+      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 2 of those notes, which lack data too.',
+    ],
+    [
+      2,
+      1,
+      true,
+      'Ready, except 3 reversed documents that get no InvoiceNow file: 2 originals whose posted credit or debit notes reverse them in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      2,
+      1,
+      false,
+      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: 2 originals whose posted credit or debit notes reverse them in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      3,
+      2,
+      true,
+      'Ready, except 5 reversed documents that get no InvoiceNow file: 3 originals whose posted credit or debit notes reverse them in full, and 2 of those notes, which lack data too.',
+    ],
+    [
+      3,
+      2,
+      false,
+      'Not ready: other documents or the company still need something. Also, 5 reversed documents get no InvoiceNow file: 3 originals whose posted credit or debit notes reverse them in full, and 2 of those notes, which lack data too.',
+    ],
+  ];
   t.deepEqual(
+    reversedForms.map(([o, k, ready]) => invoiceNowReversedText(o, k, ready)),
+    reversedForms.map(([, , , text]) => text),
+    'the words naming reversed documents, ready or not: one original or more, with none, one or more of their notes'
+  );
+  t.deepEqual(
+    [invoiceNowReversedText(0, 2, true), invoiceNowReversedText(0, 1, false)],
     [
-      invoiceNowReversedText(1, true),
-      invoiceNowReversedText(2, true),
-      invoiceNowReversedText(1, false),
-      invoiceNowReversedText(3, false),
+      'Ready, except 2 reversed documents that get no InvoiceNow file: credit or debit notes that reverse their originals in full and lack data too.',
+      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: credit or debit notes that reverse their originals in full and lack data too.',
     ],
-    [
-      'Ready, except 1 reversed document that gets no InvoiceNow file: an original that posted credit or debit notes reversed in full.',
-      'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.',
-      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: an original that posted credit or debit notes reversed in full.',
-      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.',
-    ],
-    'the words naming reversed documents, ready or not, one or more'
+    'no original among them (a note is only counted with its original): the notes alone, never "0 originals"'
   );
   t.end();
 });
@@ -2760,10 +2834,14 @@ async function reverse(
   if (state === 'posted') await note.submit();
   return note;
 }
-const NOT_READY_TWO =
-  'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.';
-const READY_TWO =
-  'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.';
+/** An original reversed with one of its notes, which lacks data too. */
+const NOT_READY_WITH_NOTE =
+  'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.';
+const READY_WITH_NOTE =
+  'Ready, except 2 reversed documents that get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.';
+/** Two originals reversed, their notes lacking nothing, so not counted. */
+const READY_TWO_ORIGINALS =
+  'Ready, except 2 reversed documents that get no InvoiceNow file: originals whose posted credit or debit notes reverse them in full.';
 
 test('reversed originals: C2’s credits from its posted notes, at any date; its lacking note C3 leaves with it only once it is reversed in full; a draft counts for nothing; a cancelled note brings both back', async (t) => {
   const partial = await check(AUGUST);
@@ -2839,7 +2917,7 @@ test('reversed originals: C2’s credits from its posted notes, at any date; its
       [true, true],
       2,
       false,
-      NOT_READY_TWO,
+      NOT_READY_WITH_NOTE,
     ],
     'the note for the rest, posted, dated 10 September, counts in August: C2 reversed in full, its lack kept; C3, lacking data itself, leaves with it (reverses C2), its lack kept; both counted reversed; C4 still lacks, so not ready, in words naming the two'
   );
@@ -2910,9 +2988,9 @@ test('reversed originals: an SRCA-S sale and its note, both posted without the c
       2,
       [],
       true,
-      READY_TWO,
+      READY_WITH_NOTE,
     ],
-    'the sale reversed in full by its note; the note, lacking the number too, leaves with it; nothing else lacks: ready, except the two, named'
+    'the sale reversed in full by its note; the note, lacking the number too, leaves with it; nothing else lacks: ready, except the two, named, the note as one of those notes'
   );
   t.end();
 });
@@ -3033,9 +3111,9 @@ test('reversed originals: a paid sale reversed later; a legacy total not in whol
       ],
       2,
       true,
-      READY_TWO,
+      READY_TWO_ORIGINALS,
     ],
-    'the paid sale reversed later: full; the legacy total of 12,000.004 is 12,000.00 to the cent: full; both reversed, their notes signed and lacking nothing: ready, except the two, named'
+    'the paid sale reversed later: full; the legacy total of 12,000.004 is 12,000.00 to the cent: full; both reversed, their notes signed and lacking nothing: ready, except the two, named as originals only, since their notes get their files'
   );
   t.end();
 });
@@ -3137,7 +3215,7 @@ test('reversed originals: only one that needs a correction; a lack someone can s
       ],
       2,
       false,
-      NOT_READY_TWO,
+      NOT_READY_WITH_NOTE,
     ],
     'a lack to correct beside the one the agent clears: the purchase is reversed and its debit note leaves with it; the sale to check stays; not ready, the two named'
   );

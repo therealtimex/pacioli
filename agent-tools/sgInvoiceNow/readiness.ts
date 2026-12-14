@@ -374,21 +374,39 @@ export function invoiceNowNeedsCorrection(doc: {
 
 /**
  * #120, reversed originals: the readiness answer names the reversed
- * documents whenever there are any, so `ready` never hides them: an
- * original that needs a correction and that its posted credit or debit
- * notes reversed in full, and those of its notes that are listed. They keep
- * their lacks and get no InvoiceNow file while they stand. A note is only
- * ever counted with its original, so one alone is always an original.
+ * documents whenever there are any, so `ready` never hides them: the
+ * originals that need a correction and that their posted credit or debit
+ * notes reverse in full, and those of their notes that are listed, that is,
+ * that lack data themselves. They keep their lacks and get no InvoiceNow
+ * file while they stand.
+ * - The words say only what was counted: the notes are named only when
+ *   some are among them, since a note that lacks nothing isn't listed and
+ *   gets its file.
+ * - The head counts both, originals and notes, and its singular or plural
+ *   follows that total.
+ * - A note is only counted with its original, so `originals` is 0 only by
+ *   a caller's mistake; the words then name the notes alone, never "0
+ *   originals".
  */
 export function invoiceNowReversedText(
-  reversed: number,
+  originals: number,
+  notes: number,
   ready: boolean
 ): string {
+  const reversed = originals + notes;
   const one = reversed === 1;
   const what = `${reversed} reversed document${one ? '' : 's'}`;
-  const which = one
-    ? 'an original that posted credit or debit notes reversed in full'
-    : 'originals that posted credit or debit notes reversed in full, and those notes';
+  const reverse =
+    originals === 1
+      ? 'original whose posted credit or debit notes reverse it in full'
+      : 'originals whose posted credit or debit notes reverse them in full';
+  const which = !originals
+    ? 'credit or debit notes that reverse their originals in full and lack data too'
+    : !notes
+    ? `${originals === 1 ? 'an ' : ''}${reverse}`
+    : `${originals} ${reverse}, and ${notes} of those notes, which ${
+        notes === 1 ? 'lacks' : 'lack'
+      } data too`;
   return ready
     ? `Ready, except ${what} that get${
         one ? 's' : ''
