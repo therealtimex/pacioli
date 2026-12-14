@@ -1,3 +1,0 @@
-### Fixed
-
-- **Singapore: the warning under a saved UEN or GST registration number says "Saved" only after a save** ([#120](https://github.com/therealtimex/pacioli/issues/120), sweep 3b). In Settings, a UEN or GST registration number already saved that doesn't look right now reads "This doesn't look like a UEN: …" under the Company group's row and at its field, no longer "Saved, but …" when nothing was just saved. Typing the saved number again in lower case, with spaces around it, or with dashes in a GST registration number keeps its warning, since Pacioli would save the same number. On the GST F5 page, "Add it in Settings" next to a missing UEN (under InvoiceNow data) now opens Settings at the UEN field, no longer at the GST registration number.

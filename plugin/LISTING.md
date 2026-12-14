@@ -37,6 +37,7 @@ Your books stay on your computer. Pacioli keeps the company file in its own fold
 - It doesn't let an agent approve its own work. There is no approve tool, and an agent's credentials are refused where approvals are decided.
 - It doesn't send your books anywhere. It runs on this computer and answers only this computer.
 - It isn't a payroll or banking service. It records what happened; it doesn't move money.
+- It doesn't prepare personal tax returns; it prepares your business's figures for them.
 
 **The first run.** When you open Pacioli the first time, it shows you your approver token once. That is the password you approve with. Save it in your password manager; Pacioli doesn't show it again.
 
