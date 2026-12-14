@@ -224,6 +224,8 @@ import { getVatReturnTool } from './tools/vatReturn';
 import { getGstF5ReturnTool } from './tools/sgGstF5';
 import { getSgGstListingsTool } from './tools/sgGstListings';
 import { checkInvoiceNowReadinessTool } from './tools/sgInvoiceNowReadiness';
+import { prepareInvoiceNowFilesTool } from './tools/sgInvoiceNowPrepare';
+import { getInvoiceNowFileTool } from './tools/sgInvoiceNowFile';
 import { createDraftOpeningFromTt200Tool } from './tools/tt200Opening';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getPitFinalisationTool } from './tools/pitFinalisation';
@@ -614,6 +616,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getSgGstListingsTool,
     // Issue 120, InvoiceNow slice 1: the readiness check, read-only.
     checkInvoiceNowReadinessTool,
+    prepareInvoiceNowFilesTool,
+    getInvoiceNowFileTool,
     getPitReturnTool,
     getPitFinalisationTool,
     getFctReturnTool,
