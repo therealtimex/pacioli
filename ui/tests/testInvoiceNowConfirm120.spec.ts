@@ -389,10 +389,20 @@ test('lic 3: a business, its UEN, a reason: the line above Confirm, then the own
 
 test('lic 4: done: what was stored, the documents, what is left; nothing left: Back', async (t) => {
   asOwner();
+  // Left: the four purchases the owner unticked, and one sale past the
+  // first batch that shows up now (a sale with the purchase's name too).
+  const late = {
+    ...OI_BOTH.documents[0],
+    name: OI_BOTH.documents.find((d) => d.side === 'purchase')!.name,
+    date: '2026-11-30',
+  };
   const left: OlderIdentityView = {
     ...OI_BOTH,
-    documents: OI_BOTH.documents.filter((d) => d.side === 'purchase'),
-    documentsToList: 4,
+    documents: [
+      late,
+      ...OI_BOTH.documents.filter((d) => d.side === 'purchase'),
+    ],
+    documentsToList: 5,
   };
   const p = await open([OI_BOTH, left]);
   try {
@@ -418,13 +428,21 @@ test('lic 4: done: what was stored, the documents, what is left; nothing left: B
     t.equal(p.byTest('inc-done-item').length, 9, 'the nine named');
     t.equal(
       p.text('inc-remaining'),
-      fill(en()['invoiceNowConfirm.done.remaining'], { count: 4 }),
-      'four still need it'
+      fill(en()['invoiceNowConfirm.done.remaining'], { count: 5 }),
+      'five still need it'
     );
-    t.equal(p.byTest('inc-doc').length, 4, 'the four, listed again');
-    t.ok(
-      p.byTest('inc-doc-tick').every((n) => n.props.checked === true),
-      'ticked for the next press'
+    t.equal(p.byTest('inc-doc').length, 5, 'the five, listed');
+    t.deepEqual(
+      p.byTest('inc-doc-tick').map((n) => n.props.checked),
+      [true, false, false, false, false],
+      'verifier v2 S3-1: the purchases left out stay unticked (never armed with the number just declined for them); the new sale, of the same name, ticked'
+    );
+    t.equal(
+      p.text('inc-summary'),
+      fill(en()['invoiceNowConfirm.summary.businessOne'], {
+        number: '202612345A',
+      }),
+      'one ready for the next press'
     );
     t.equal(
       byId(p, 'inc-number')?.props.value,
@@ -481,8 +499,16 @@ test('lic 5 (S2-1): confirmed meanwhile: read again, the gone named, entries kep
   asOwner();
   const less: OlderIdentityView = {
     ...OI_BOTH,
-    documents: OI_BOTH.documents.slice(2),
-    documentsToList: 11,
+    // A purchase of the same name as a sale that went (S4-4): matched by
+    // schema and name, the sale is still named gone.
+    documents: [
+      ...OI_BOTH.documents.slice(2),
+      {
+        ...OI_BOTH.documents[OI_BOTH.documents.length - 1],
+        name: 'SINV-1001',
+      },
+    ],
+    documentsToList: 12,
   };
   const refusal = new ApiError(
     422,
@@ -518,7 +544,7 @@ test('lic 5 (S2-1): confirmed meanwhile: read again, the gone named, entries kep
       p.text('inc-summary'),
       fill(en()['invoiceNowConfirm.summary.business'], {
         number: '202612345A',
-        count: 11,
+        count: 12,
       }),
       'the rest, ready to confirm again'
     );

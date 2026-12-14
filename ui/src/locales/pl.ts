@@ -1856,9 +1856,9 @@ export default language({
     'invoiceNowConfirm.partyNow': 'Obecnie przy kontrahencie: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'osoba fizyczna',
     'invoiceNowConfirm.summary.business':
-      'Potwierdza UEN {number} dla dokumentów: {count}. Potem nie można tego zmienić.',
+      'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}. Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.businessOne':
-      'Potwierdza UEN {number} dla 1 dokumentu. Potem nie można tego zmienić.',
+      'Potwierdza UEN lub numer rejestracyjny {number} dla 1 dokumentu. Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.individual':
       'Potwierdza, że dokumenty ({count}) dotyczą osoby fizycznej (bez numeru). Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.individualOne':
@@ -1872,9 +1872,9 @@ export default language({
       '{numbers} nie wymagają już potwierdzenia (zostały potwierdzone albo ich plik został przygotowany), więc usunięto je z listy. Nic nie zostało zapisane. Potwierdź ponownie pozostałe.',
     'invoiceNowConfirm.done.heading': 'Potwierdzono',
     'invoiceNowConfirm.done.business':
-      'UEN {number} zapisano na dokumentach: {count}.',
+      'UEN lub numer rejestracyjny {number} zapisano na dokumentach: {count}.',
     'invoiceNowConfirm.done.businessOne':
-      'UEN {number} zapisano na 1 dokumencie.',
+      'UEN lub numer rejestracyjny {number} zapisano na 1 dokumencie.',
     'invoiceNowConfirm.done.individual':
       'Dokumenty ({count}) zapisano jako dotyczące osoby fizycznej.',
     'invoiceNowConfirm.done.individualOne':

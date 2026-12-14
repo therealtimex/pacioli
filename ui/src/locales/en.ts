@@ -2212,9 +2212,9 @@ export default language({
     'invoiceNowConfirm.partyNow': 'On the party now: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'an individual',
     'invoiceNowConfirm.summary.business':
-      'Confirms UEN {number} for {count} documents. You can’t change it afterwards.',
+      'Confirms UEN or registration number {number} for {count} documents. You can’t change it afterwards.',
     'invoiceNowConfirm.summary.businessOne':
-      'Confirms UEN {number} for 1 document. You can’t change it afterwards.',
+      'Confirms UEN or registration number {number} for 1 document. You can’t change it afterwards.',
     'invoiceNowConfirm.summary.individual':
       'Confirms {count} documents as an individual’s (no number). You can’t change it afterwards.',
     'invoiceNowConfirm.summary.individualOne':
@@ -2228,9 +2228,9 @@ export default language({
       '{numbers} no longer need this (already confirmed, or their file was prepared), so they’re off the list. Nothing was saved. Confirm again for the rest.',
     'invoiceNowConfirm.done.heading': 'Confirmed',
     'invoiceNowConfirm.done.business':
-      'UEN {number} is now stored on {count} documents.',
+      'UEN or registration number {number} is now stored on {count} documents.',
     'invoiceNowConfirm.done.businessOne':
-      'UEN {number} is now stored on 1 document.',
+      'UEN or registration number {number} is now stored on 1 document.',
     'invoiceNowConfirm.done.individual':
       '{count} documents are now stored as an individual’s.',
     'invoiceNowConfirm.done.individualOne':

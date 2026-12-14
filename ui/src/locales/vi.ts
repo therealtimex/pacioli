@@ -1736,9 +1736,9 @@ export default language({
     'invoiceNowConfirm.partyNow': 'Hiện ghi trên đối tác: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'cá nhân',
     'invoiceNowConfirm.summary.business':
-      'Xác nhận UEN {number} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+      'Xác nhận UEN hoặc số đăng ký {number} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.businessOne':
-      'Xác nhận UEN {number} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+      'Xác nhận UEN hoặc số đăng ký {number} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.individual':
       'Xác nhận {count} chứng từ là của cá nhân (không có số). Sau khi xác nhận, bạn không thể sửa lại.',
     'invoiceNowConfirm.summary.individualOne':
@@ -1752,9 +1752,9 @@ export default language({
       '{numbers} không cần xác nhận nữa (đã được xác nhận, hoặc tệp đã được lập), nên đã bỏ khỏi danh sách. Chưa có gì được lưu. Hãy xác nhận lại cho các chứng từ còn lại.',
     'invoiceNowConfirm.done.heading': 'Đã xác nhận',
     'invoiceNowConfirm.done.business':
-      'UEN {number} đã được lưu trên {count} chứng từ.',
+      'UEN hoặc số đăng ký {number} đã được lưu trên {count} chứng từ.',
     'invoiceNowConfirm.done.businessOne':
-      'UEN {number} đã được lưu trên 1 chứng từ.',
+      'UEN hoặc số đăng ký {number} đã được lưu trên 1 chứng từ.',
     'invoiceNowConfirm.done.individual':
       '{count} chứng từ đã được lưu là của cá nhân.',
     'invoiceNowConfirm.done.individualOne':

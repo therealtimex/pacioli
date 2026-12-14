@@ -176,7 +176,7 @@ export default defineEntry({
       id: 'done-some-left',
       kind: 'other',
       label:
-        'Confirmed, the purchases unticked: they stay, ticked, for the next press',
+        'Confirmed, the purchases left out: still listed, still unticked, the entries kept',
       render: page(
         {
           view: reads(OI_BOTH, OI_PURCHASES_LEFT),

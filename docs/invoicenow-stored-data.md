@@ -115,7 +115,7 @@ Invoices posted before Pacioli kept the party's UEN with each one have none stor
 - Every document is ticked; ten are shown, then "Show all". The owner chooses a business, with its UEN or registration number as on the invoice (an overseas business's number counts), or an individual (a private customer files NA; a sole proprietor supplier gives its GST registration number, checked apart), and gives a reason. What is on the party now is said, never filled in: the invoice is what counts.
 - The line above Confirm repeats what will be stored, on how many documents, and that it can't be changed afterwards.
 - If a ticked document no longer needs it (confirmed meanwhile, or its file prepared), the server refuses the whole call; the page reads the list again, names the documents that dropped off, says nothing was saved, and keeps the entries.
-- After a confirmation, the documents confirmed are listed; what is left (unticked, or past 200) comes back ticked with the entries kept; with nothing left, "Back to the GST F5 return".
+- After a confirmation, the documents confirmed are listed; what is left is listed again with the entries kept: a document the owner left out stays unticked (never armed with the number just declined for it), and only documents newly listed (past the first 200) come up ticked; with nothing left, "Back to the GST F5 return".
 - The entries are kept per party while the app is open: following a document's link and coming back keeps them.
 - The owner's only: the page is in `OWNER_PAGES` (a named approver goes home, a viewer to Approvals); the view isn't a viewer's.
 

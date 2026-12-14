@@ -228,9 +228,11 @@ async function confirm() {
     dropped.value = [];
     tried.value = false;
     showAll.value = false;
-    // What's left (unticked, or past 200) comes up ticked, the choice, the
-    // number and the reason kept for one more press.
-    entries.unticked = [];
+    // What's left keeps its ticks (verifier v2 S3-1): a document the owner
+    // left out stays unticked, never armed with the identity just declined
+    // for it; only the next batch past 200 comes up ticked (an untick of a
+    // document no longer listed matches nothing). The choice, the number
+    // and the reason are kept.
     await view.load();
     if (!v.value?.documentsToList) confirmKept.delete(party.value);
     await focus('inc-done');
@@ -239,10 +241,12 @@ async function confirm() {
     if (place === 'documents') {
       // S2-1: someone else got there; read again, name what dropped off,
       // keep everything else.
-      const before = sent.map((d) => d.name);
       await view.load();
-      const now = new Set(docs.value.map((d) => d.name));
-      dropped.value = before.filter((n) => !now.has(n));
+      // By schema and name (a sale and a purchase may share a name).
+      const now = new Set(docs.value.map(docKey));
+      dropped.value = sent
+        .filter((d) => !now.has(docKey(d)))
+        .map((d) => d.name);
       tried.value = false;
       if (!dropped.value.length) error.value = handleError(err);
       else if (docs.value.length) await focus('inc-dropped');
