@@ -1,0 +1,1872 @@
+/**
+ * #120 InvoiceNow 3b-6: `prepare_invoicenow_files`
+ * (agent-tools/tools/sgInvoiceNowPrepare.ts, agent-tools/sgInvoiceNow/
+ * prepare.ts), at the tool level, on a synthetic GST-registered Singapore
+ * company with the real approval gate. Every sale posts through the normal
+ * path (a draft, request_approval, the approver's signed decision,
+ * submit_document); the till sale through its session's close and batch
+ * approval. Each test names the mutation it catches.
+ *
+ * 1. Step 0: bad input, no GST number, and the company's lacks refused once
+ *    (INVOICENOW_COMPANY_LACKS), a Peppol ID stored before inf0 as
+ *    `0195:<bare UEN>` included (follow-up 1); the mapper's own check names
+ *    IMDA's form.
+ * 2. The F5 tie: 2026-04 (SR, ZR, ES33, a line discount, an invoice
+ *    discount, a credit note, a 3-line rounding case, a credit note without
+ *    a reason): every file prepared, the row recorded from the binding and
+ *    the pinned inputs, and the manifest's per-code totals equal to the
+ *    F5's.
+ * 3. The lead's test (d): the period again is byte-identical, one row each,
+ *    unchanged.
+ * 4. Each refusal class, the run going on past each.
+ * 5. Binding refusals: no approval, one never marked used, and the lead's
+ *    (b): any other change by a direct row update.
+ * 6. An approval decided under the earlier approver key is prepared and
+ *    recorded as earlierKey, in the row and the manifest.
+ * 7. The lead's test (a): an invoice posted before in2a, its identity
+ *    confirmed later, prepares as confirmed-later.
+ * 8. Cancellation: before preparation it works (and preparation then
+ *    refuses); after it, cancel_document gives INVOICENOW_PREPARED.
+ * 9. Revisions: a unit code, then the Peppol ID: versions 2 and 3, the same
+ *    UUID, the reasons named, supersedes; the marker keeps its first time
+ *    and preparer.
+ * 10. Idempotency: a replay; another input under the same key is a 409.
+ * 11. Concurrency: two calls through Promise.all: one v1, one unchanged.
+ * 12. The lead's test (c), through the test-only seam: a move between build
+ *     and commit (the identity snapshot, the Peppol ID, a unit code); the
+ *     insert throwing; markInvoiceNowPrepared throwing. Follow-up 2: a
+ *     version stored by another preparation, a version taken inside the
+ *     transaction, a UNIQUE failure and a name taken. Each leaves no row
+ *     and no marker of its own.
+ * 13. The bytes' own check refuses a TaxSubtotal or UUID that isn't the
+ *     document's.
+ * 14. The lead's test (c): marked exactly when it has a row, on every
+ *     sales document of the company.
+ * 15. Outside Singapore, the tool refuses.
+ *
+ * Set INVOICENOW_MANIFEST_OUT=<a file> to write test 2's manifest there.
+ *
+ * All names, numbers, addresses and identifiers are made up.
+ */
+import fs from 'fs';
+import { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Doc } from 'fyo/model/doc';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { markInvoiceNowPrepared } from 'models/baseModels/Invoice/invoiceNow';
+import {
+  insertInvoiceNowFile,
+  latestInvoiceNowFile,
+} from 'models/baseModels/InvoiceNowFile/InvoiceNowFile';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  openTillSession,
+  recordClosingCount,
+} from 'models/inventory/Point of Sale/tillSessionCore';
+import { ModelNameEnum } from 'models/types';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import {
+  getTestFyo,
+  getTestSetupWizardOptions,
+  withReturnReason,
+} from 'tests/helpers';
+import { parseCalendarDate } from 'utils/dates';
+import { DatabaseManager } from 'backend/database/manager';
+import { decideApproval } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
+import { postUiBatch } from '../approverPost';
+import { decideBatch, requestTillSessionBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { pinnedInputsOf } from '../sgInvoiceNow/binding';
+import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
+import {
+  InvoiceNowMapError,
+  invoiceNowSalesFile,
+  MAPPER_VERSION,
+} from '../sgInvoiceNow/mapper';
+import {
+  INVOICENOW_EARLIER_KEY_TEXT,
+  INVOICENOW_MANIFEST_FORMAT,
+  INVOICENOW_NOT_SENT,
+  InvoiceNowManifest,
+  InvoiceNowManifestFile,
+  InvoiceNowManifestRefusal,
+  InvoiceNowPrepareSeam,
+  invoiceNowSelfCheck,
+  setInvoiceNowPrepareSeamForTests,
+} from '../sgInvoiceNow/prepare';
+import { recordSale } from '../till/tillWrites';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = Record<string, any>;
+
+const fyo: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+const TOKEN = 'synthetic-3b6-prepare-approver-0123456789';
+const AGENT_TOKEN = 'synthetic-3b6-prepare-agent-0123456789';
+const ROTATED = 'synthetic-3b6-prepare-rotated-0123456789';
+
+const COMPANY = 'Synthetic Prepare Pte. Ltd.';
+const GST_NO = 'M91234567X';
+const UEN = '202612345A';
+const PEPPOL = '0195:SGUEN202612345A';
+const BUYER = 'Synthetic Prepare Buyer Pte. Ltd.';
+const BUYER_UEN = '202698765B';
+const PERSON = 'Synthetic Walk-in Person';
+const OVERSEAS = 'Synthetic Overseas Buyer Inc.';
+const SUPPLIER = 'Synthetic Prepare Supplier Pte. Ltd.';
+const NO_UEN = 'Synthetic Unregistered Buyer';
+const LOYAL = 'Synthetic Loyal Buyer Pte. Ltd.';
+const WALK_IN = 'Synthetic Till Walk-in';
+const ITEM = 'Synthetic consulting service';
+const HOURLY = 'Synthetic hourly support';
+const TILL_ITEM = 'Synthetic counter service';
+const TILL = 'Synthetic Front Till';
+const CASHIER = 'Synthetic Cashier';
+
+let seq = 0;
+const call = (tool: string, args: Row = {}, key?: string) =>
+  invokeAgentTool(
+    fyo,
+    tool,
+    tool.startsWith('get_') || tool.startsWith('list_')
+      ? args
+      : {
+          agentId: 'synthetic-agent',
+          reason: 'Synthetic InvoiceNow prepare test',
+          idempotencyKey: key ?? `3b6-prepare-${++seq}`,
+          ...args,
+        }
+  );
+const run = async (tool: string, args: Row = {}) =>
+  (await call(tool, args)).result as Row;
+const prepare = async (args: Row, key?: string) =>
+  (await call('prepare_invoicenow_files', args, key))
+    .result as InvoiceNowManifest;
+const named = (...names: string[]) => ({
+  documents: names.map((name) => ({ schemaName: 'SalesInvoice', name })),
+});
+
+/** The error a promise rejects with, as code, reason, message, details. */
+async function failure(p: Promise<unknown>): Promise<Row | null> {
+  try {
+    await p;
+    return null;
+  } catch (err) {
+    const e = err as Row;
+    return {
+      code: e.code,
+      reason: e.details?.reason,
+      message: String(e.message),
+      details: e.details,
+    };
+  }
+}
+
+async function approve(schemaName: string, name: string, action?: string) {
+  const req = await run('request_approval', {
+    schemaName,
+    name,
+    ...(action ? { action } : {}),
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'synthetic-owner',
+      approverKind: 'human',
+      reason: 'Checked synthetic document',
+    },
+    TOKEN
+  );
+  return req.approval.id as string;
+}
+
+/** A line: rate, code (null: none), and the line's other fields. */
+type Line = { rate: number; tax: string | null } & Row;
+
+/** A sale (or purchase) built as a draft, approved and posted. */
+async function post(
+  party: string,
+  date: string,
+  lines: Line[],
+  fields: Row = {},
+  schemaName: string = ModelNameEnum.SalesInvoice
+): Promise<string> {
+  const doc = fyo.doc.getNewDoc(schemaName, {
+    party,
+    date: parseCalendarDate(date),
+    items: lines.map(({ rate, tax, ...more }) => ({
+      item: ITEM,
+      quantity: 1,
+      rate: fyo.pesa(rate),
+      ...(tax ? { tax } : {}),
+      ...more,
+    })),
+  } as DocValueMap) as Invoice;
+  for (const [field, value] of Object.entries(fields))
+    await doc.set(field, value as never);
+  await doc.runFormulas();
+  await doc.sync();
+  await approve(schemaName, doc.name!);
+  await run('submit_document', { schemaName, name: doc.name! });
+  return doc.name!;
+}
+
+/** A credit note against `original`, its every line returned. */
+async function postNote(
+  original: string,
+  date: string,
+  reason: string,
+  edit?: (note: Invoice) => Promise<void>,
+  unreasoned = false
+): Promise<string> {
+  const sale = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    original
+  )) as Invoice;
+  const note = withReturnReason(await sale.getReturnDoc(), reason) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  if (edit) await edit(note);
+  await note.runFormulas();
+  await note.sync();
+  if (unreasoned) {
+    // As a note stored before task rsn asked for a reason: the check runs
+    // only before the first insert, so it is approved and posted without.
+    await fyo.db.update(ModelNameEnum.SalesInvoice, {
+      name: note.name!,
+      returnReason: null,
+    });
+    fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, note.name!);
+  }
+  await approve(ModelNameEnum.SalesInvoice, note.name!);
+  await run('submit_document', {
+    schemaName: ModelNameEnum.SalesInvoice,
+    name: note.name!,
+  });
+  return note.name!;
+}
+
+/** A plain SR sale to the buyer, approved and posted. */
+const sale = (date: string, rate = 100, more: Row = {}) =>
+  post(BUYER, date, [{ rate, tax: 'SR', ...more }]);
+
+/** As posted before #122, as testSgGstF5120's postedBefore122. */
+async function postedBefore122<T>(fn: () => Promise<T>): Promise<T> {
+  const proto = Invoice.prototype as { taxBaseWay: Invoice['taxBaseWay'] };
+  const was = proto.taxBaseWay;
+  proto.taxBaseWay = async function (this: Invoice) {
+    return this.keepsStoredAmounts ? await was.call(this) : 'old';
+  };
+  try {
+    return await fn();
+  } finally {
+    proto.taxBaseWay = was;
+  }
+}
+
+/** As posted before WP1.1, as testSgInvoiceNowMapper120's. */
+async function postedBeforeWp11<T>(fn: () => Promise<T>): Promise<T> {
+  const proto = Invoice.prototype;
+  const was = Object.getOwnPropertyDescriptor(proto, 'minorUnitDecimals')!;
+  Object.defineProperty(proto, 'minorUnitDecimals', {
+    configurable: true,
+    get: () => undefined,
+  });
+  try {
+    return await fn();
+  } finally {
+    Object.defineProperty(proto, 'minorUnitDecimals', was);
+  }
+}
+
+/**
+ * As code before in2a posted it (testSgInvoiceNowBinding120's
+ * postedBeforeIn2a): no legal snapshot field, so the approval signs no
+ * `invoiceNow` block and the posted snapshot is null.
+ */
+async function postedBeforeIn2a(rate: number): Promise<string> {
+  const full = fyo.schemaMap.SalesInvoice!;
+  const before = {
+    ...full,
+    fields: full.fields.filter(
+      (f) => f.fieldname !== 'partyLegalRegistrationSnapshot'
+    ),
+  };
+  const handler = fyo.doc;
+  const getNewDoc = handler.getNewDoc;
+  handler.getNewDoc = function (schemaName, data, cacheDoc, schema, ...rest) {
+    return getNewDoc.call(
+      this,
+      schemaName,
+      data,
+      cacheDoc,
+      schemaName === 'SalesInvoice' ? before : schema,
+      ...rest
+    );
+  };
+  let name: string | undefined;
+  try {
+    name = await sale('2026-06-02', rate);
+    return name;
+  } finally {
+    handler.getNewDoc = getNewDoc;
+    if (name) handler.removeFromCache('SalesInvoice', name);
+  }
+}
+
+/** The document's stored files, by version. */
+async function filesOf(name: string): Promise<Row[]> {
+  return (await fyo.db.getAllRaw(ModelNameEnum.InvoiceNowFile, {
+    fields: ['*'],
+    filters: { documentSchema: 'SalesInvoice', document: name },
+    orderBy: 'version',
+    order: 'asc',
+  })) as Row[];
+}
+
+/** The stored preparation marker: [at, by], or [null, null]. */
+async function markerOf(name: string): Promise<[unknown, unknown]> {
+  const row = (await fyo.db.get(ModelNameEnum.SalesInvoice, name)) as Row;
+  return [row.invoiceNowPreparedAt ?? null, row.invoiceNowPreparedBy ?? null];
+}
+
+/** No row and no marker for `name`. */
+async function nothingLeft(t: test.Test, name: string, label: string) {
+  t.deepEqual(
+    { rows: (await filesOf(name)).length, marker: await markerOf(name) },
+    { rows: 0, marker: [null, null] },
+    `${label}: no row and no marker`
+  );
+}
+
+const fileOf = (m: InvoiceNowManifest, name: string) =>
+  m.files.find((f) => f.document.name === name) as InvoiceNowManifestFile;
+const refusalOf = (m: InvoiceNowManifest, name: string) =>
+  m.refused.find((r) => r.document.name === name) as InvoiceNowManifestRefusal;
+
+/** This file's database connection, for SQL below the models. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function knexOf(): Promise<any> {
+  const proto = DatabaseManager.prototype;
+  const was = proto.call;
+  let manager: Row | undefined;
+  proto.call = function (this: Row, ...args: unknown[]) {
+    manager = this;
+    return (was as (...a: unknown[]) => unknown).apply(this, args);
+  } as typeof was;
+  try {
+    await fyo.db.exists('Party', 'none');
+  } finally {
+    proto.call = was;
+  }
+  return manager!.db.knex;
+}
+
+/** `fn` with the seam set, cleared after. */
+async function withSeam<T>(s: InvoiceNowPrepareSeam, fn: () => Promise<T>) {
+  setInvoiceNowPrepareSeamForTests(s);
+  try {
+    return await fn();
+  } finally {
+    setInvoiceNowPrepareSeamForTests(null);
+  }
+}
+
+/** `fn` with today's approver key `key`. */
+async function withKey<T>(key: string, fn: () => Promise<T>) {
+  process.env.PACIOLI_APPROVER_TOKEN = key;
+  try {
+    return await fn();
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  }
+}
+
+const setSingle = (fieldname: string, value: string | null) =>
+  fyo.db.update(ModelNameEnum.AccountingSettings, { [fieldname]: value });
+
+/* ------------------------------------------------------------------ */
+/* The company                                                         */
+/* ------------------------------------------------------------------ */
+
+const n: Record<string, string> = {};
+
+test('setup: a GST-registered Singapore company with the approval gate, parties, items, units and an address', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'Singapore',
+    companyName: COMPANY,
+    bankName: 'Synthetic Prepare Bank',
+    fiscalYearStart: '2026-01-01',
+    fiscalYearEnd: '2026-12-31',
+  });
+  await setupInstance(':memory:', options, fyo);
+  const s = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await s.setAndSync({
+    gstRegistrationNumber: GST_NO,
+    taxId: UEN,
+  } as DocValueMap);
+  await run('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  await run('set_company_peppol_id', { peppolId: PEPPOL });
+  await run('set_company_contact', {
+    address: {
+      addressLine1: '9 Sample Quay',
+      city: 'Singapore',
+      postalCode: '000009',
+      country: 'Singapore',
+    },
+  });
+  for (const [name, role, more] of [
+    [BUYER, 'Customer', { taxId: 'M81234567Y' }],
+    [PERSON, 'Customer', {}],
+    [OVERSEAS, 'Customer', { currency: 'USD' }],
+    [SUPPLIER, 'Supplier', { taxId: 'M71234567Z' }],
+    [NO_UEN, 'Customer', {}],
+    [LOYAL, 'Customer', {}],
+    [WALK_IN, 'Customer', {}],
+  ] as [string, string, Row][])
+    await run('create_party', { name, role, ...more });
+  for (const [party, number, individual] of [
+    [BUYER, BUYER_UEN, false],
+    [PERSON, null, true],
+    [OVERSEAS, 'US-SYN-0001', false],
+    [SUPPLIER, '202622222X', false],
+    [LOYAL, '202633333Y', false],
+  ] as [string, string | null, boolean][])
+    await run('set_party_legal_identity', {
+      party,
+      legalRegistrationNumber: number,
+      isIndividual: individual,
+    });
+  const contact = (party: string, address: Row) =>
+    run('set_party_contact', { party, address });
+  await contact(BUYER, {
+    addressLine1: '12 Sample Road',
+    city: 'Singapore',
+    postalCode: '000012',
+    country: 'Singapore',
+  });
+  await contact(PERSON, {
+    addressLine1: '7 Sample Street',
+    city: 'Singapore',
+    country: 'Singapore',
+  });
+  await contact(OVERSEAS, {
+    addressLine1: '1 Sample Avenue',
+    city: 'Sample City',
+    postalCode: '00001',
+    country: 'United States',
+  });
+  await contact(SUPPLIER, {
+    addressLine1: '3 Sample Lane',
+    city: 'Singapore',
+    postalCode: '000003',
+    country: 'Singapore',
+  });
+  await contact(NO_UEN, {
+    addressLine1: '4 Sample Lane',
+    city: 'Singapore',
+    postalCode: '000004',
+    country: 'Singapore',
+  });
+  await contact(LOYAL, {
+    addressLine1: '5 Sample Lane',
+    city: 'Singapore',
+    postalCode: '000005',
+    country: 'Singapore',
+  });
+  const item = (name: string, more: Row = {}) =>
+    run('create_item', {
+      name,
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: 'Sales Income',
+      expenseAccount: 'Legal and Professional Fees',
+      tax: null,
+      ...more,
+    });
+  await item(ITEM);
+  await item(HOURLY, { unit: 'Hour' });
+  await item(TILL_ITEM, { tax: 'SR' });
+  await run('set_unit_unece_code', { unit: 'Hour', uneceCode: 'HUR' });
+  t.equal(
+    ((await fyo.db.get('UOM', 'Unit')) as Row).uneceCode,
+    'C62',
+    'Unit is C62'
+  );
+  t.end();
+});
+
+test('setup: 2026-04, the F5 tie’s period: a mixed sale, its credit note, an individual, a rounding case, a note without a reason', async (t) => {
+  // SR, ZR and ES33; a 10% line discount; an invoice discount of 40.
+  n.mixed = await post(
+    BUYER,
+    '2026-04-06',
+    [
+      {
+        rate: 300,
+        tax: 'SR',
+        quantity: 2,
+        itemDiscountPercent: 10,
+        description: 'Synthetic advisory, April',
+      },
+      { rate: 80, tax: 'SR', quantity: 1.5, item: HOURLY },
+      { rate: 200, tax: 'ZR' },
+      { rate: 150, tax: 'ES33' },
+    ],
+    {
+      dueDate: parseCalendarDate('2026-05-06'),
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(40),
+      discountAfterTax: false,
+    }
+  );
+  // ZR and ES33 again, so the period's totals for them aren't nil once
+  // the credit note returns the mixed sale whole.
+  n.zeroRated = await post(BUYER, '2026-04-08', [
+    { rate: 120, tax: 'ZR' },
+    { rate: 75, tax: 'ES33' },
+    { rate: 50, tax: 'SR' },
+  ]);
+  n.note = await postNote(
+    n.mixed,
+    '2026-04-20',
+    'Synthetic advisory not delivered as agreed'
+  );
+  n.person = await post(PERSON, '2026-04-14', [
+    { rate: 45.5, tax: 'SR', quantity: 3 },
+  ]);
+  // Three SR lines of 1.5 at 6.67, kept below the cent as before WP1.1:
+  // the F5 part is 30.02, the lines to the cent 30.03.
+  n.rounding = await postedBeforeWp11(() =>
+    post(BUYER, '2026-04-27', [
+      { rate: 6.67, tax: 'SR', quantity: 1.5 },
+      { rate: 6.67, tax: 'SR', quantity: 1.5 },
+      { rate: 6.67, tax: 'SR', quantity: 1.5 },
+      { rate: 20, tax: 'OS' },
+    ])
+  );
+  // Stored before task rsn asked for a reason (L5: a reason is worded).
+  n.unreasoned = await postNote(
+    n.person,
+    '2026-04-28',
+    'Synthetic reason',
+    async (note) => {
+      await (note.items as Doc[])[0].set('quantity', -1);
+    },
+    true
+  );
+  t.equal(
+    ((await fyo.db.get(ModelNameEnum.SalesInvoice, n.unreasoned)) as Row)
+      .returnReason ?? null,
+    null,
+    'a credit note posted without a reason'
+  );
+  t.end();
+});
+
+test('setup: 2026-05, each refusal class beside documents that prepare; a till sale', async (t) => {
+  n.usd = await post(OVERSEAS, '2026-05-04', [{ rate: 100, tax: 'SR' }], {
+    exchangeRate: 1.35,
+  });
+  n.purchase = await post(
+    SUPPLIER,
+    '2026-05-05',
+    [{ rate: 600, tax: 'TX' }],
+    {},
+    ModelNameEnum.PurchaseInvoice
+  );
+  const program = 'Synthetic Points';
+  await run('create_loyalty_program', {
+    name: program,
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 1,
+    expiryDays: 365,
+    expenseAccount: 'General Expenses',
+  });
+  await run('set_customer_loyalty_program', { party: LOYAL, program });
+  n.earned = await post(LOYAL, '2026-05-06', [{ rate: 1000, tax: 'SR' }]);
+  n.loyalty = (
+    await run('create_draft_sales_invoice', {
+      party: LOYAL,
+      date: '2026-05-07',
+      items: [{ item: ITEM, quantity: 1, rate: '200.00', tax: 'SR' }],
+      redeemLoyaltyPoints: 50,
+    })
+  ).name as string;
+  await approve(ModelNameEnum.SalesInvoice, n.loyalty);
+  await run('submit_document', {
+    schemaName: ModelNameEnum.SalesInvoice,
+    name: n.loyalty,
+  });
+  n.oldWay = await postedBefore122(() =>
+    post(BUYER, '2026-05-08', [{ rate: 1000, tax: 'SR' }], {
+      setDiscountAmount: true,
+      discountAmount: fyo.pesa(100),
+      discountAfterTax: false,
+    })
+  );
+  n.srcaS = await post(BUYER, '2026-05-09', [
+    { rate: 6000, tax: 'SRCA-S', quantity: 2 },
+  ]);
+  n.osOnly = await post(BUYER, '2026-05-11', [{ rate: 70, tax: 'OS' }]);
+  n.uncoded = await post(BUYER, '2026-05-12', [{ rate: 30, tax: null }]);
+  n.noUen = await post(NO_UEN, '2026-05-13', [{ rate: 100, tax: 'SR' }]);
+  n.cancelled = await sale('2026-05-14', 400);
+  await approve(ModelNameEnum.SalesInvoice, n.cancelled, 'cancel');
+  await run('cancel_document', {
+    schemaName: ModelNameEnum.SalesInvoice,
+    name: n.cancelled,
+  });
+  const draft = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: BUYER,
+    date: parseCalendarDate('2026-05-15'),
+    items: [{ item: ITEM, quantity: 1, rate: fyo.pesa(10), tax: 'SR' }],
+  } as DocValueMap) as Invoice;
+  await draft.runFormulas();
+  await draft.sync();
+  n.draft = draft.name!;
+  // ESN33, still unused, given 9% (the verifier's S4), then a sale on it.
+  const esn33 = await fyo.doc.getDoc(ModelNameEnum.Tax, 'ESN33');
+  await (esn33.details as Doc[])[0].set('rate', 9);
+  await esn33.sync();
+  n.rateOff = await post(BUYER, '2026-05-19', [
+    { rate: 100, tax: 'SR' },
+    { rate: 300, tax: 'ESN33' },
+  ]);
+  n.good5 = await sale('2026-05-20', 250);
+
+  const [cash] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Cash', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await (
+    await fyo.doc.getDoc('PaymentMethod', 'Cash')
+  ).setAndSync('account', cash.name);
+  await run('create_location', { name: 'Synthetic Shop Floor' });
+  await run('set_till_settings', {
+    till: TILL,
+    customer: WALK_IN,
+    location: 'Synthetic Shop Floor',
+  });
+  const session = (
+    await openTillSession(fyo, {
+      till: TILL,
+      cashier: CASHIER,
+      openingCount: [],
+    })
+  ).session;
+  n.till = (
+    (await recordSale(fyo, session, {
+      idempotencyKey: '3b6-prepare-till-sale',
+      draftedBy: CASHIER,
+      customer: WALK_IN,
+      lines: [{ item: TILL_ITEM, quantity: 1, rate: '100' }],
+      payments: [{ method: 'Cash', amount: '109.00' }],
+      soldAt: '2026-05-18',
+    })) as Row
+  ).sale.invoice as string;
+  await recordClosingCount(fyo, {
+    session,
+    closingCount: [{ denomination: 1, count: 109 }],
+    by: CASHIER,
+  });
+  const req = await requestTillSessionBatch(fyo, {
+    session,
+    draftedBy: CASHIER,
+    key: '3b6-prepare-till-close',
+  });
+  await decideBatch(
+    fyo,
+    req.batch!.id,
+    {
+      decision: 'approve',
+      approverId: 'synthetic-owner',
+      approverKind: 'human',
+      reason: 'Counted',
+    },
+    TOKEN
+  );
+  const posted = await postUiBatch(fyo, req.batch!.id, 'synthetic-owner');
+  t.ok(posted.result.complete, 'the till session’s batch posted');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 1. Step 0                                                           */
+/* ------------------------------------------------------------------ */
+
+test('1. step 0: bad input, no GST number and the company’s lacks refuse the call once; a Peppol ID stored as 0195:<UEN> is a company lack (follow-up 1)', async (t) => {
+  const april = { from: '2026-04-01', to: '2026-04-30' };
+  for (const [label, args, field] of [
+    ['neither a period nor documents', {}, 'from'],
+    ['from alone', { from: '2026-04-01' }, 'to'],
+    ['to before from', { from: '2026-04-30', to: '2026-04-01' }, 'to'],
+    ['a document named twice', named(n.mixed, n.mixed), 'documents[1]'],
+    [
+      'a named document outside the period',
+      { ...named(n.good5), ...april },
+      'documents[0]',
+    ],
+  ] as [string, Row, string][]) {
+    const f = await failure(prepare(args));
+    t.deepEqual(
+      [f?.code, f?.details?.field],
+      ['VALIDATION_ERROR', field],
+      `${label}: VALIDATION_ERROR on ${field}`
+    );
+  }
+  const tooMany = await failure(
+    prepare({
+      documents: Array.from({ length: 201 }, (_, i) => ({
+        schemaName: 'SalesInvoice',
+        name: `SINV-${i}`,
+      })),
+    })
+  );
+  t.equal(tooMany?.code, 'VALIDATION_ERROR', '201 documents: VALIDATION_ERROR');
+
+  await setSingle('gstRegistrationNumber', '');
+  const noGst = await failure(prepare(april));
+  await setSingle('gstRegistrationNumber', GST_NO);
+  t.deepEqual(
+    [noGst?.code, noGst?.reason],
+    ['BUSINESS_RULE_VIOLATION', 'INVOICENOW_NO_GST_NUMBER'],
+    'no GST number: INVOICENOW_NO_GST_NUMBER'
+  );
+
+  // Mutation caught: drop the company-lack refusal (each document would
+  // be refused alone, or prepared, and the call would answer).
+  const lacking = async (field: string, value: string | null) => {
+    await setSingle(field, value);
+    try {
+      return await failure(prepare(april));
+    } finally {
+      await setSingle(field, field === 'taxId' ? UEN : PEPPOL);
+    }
+  };
+  const bare = await lacking('peppolId', '0195:202612345A');
+  t.deepEqual(
+    [bare?.code, bare?.reason],
+    ['BUSINESS_RULE_VIOLATION', 'INVOICENOW_COMPANY_LACKS'],
+    '0195:<bare UEN>: refused once, a company lack'
+  );
+  t.deepEqual(
+    (bare?.details?.lacks as Row[]).map((l) => l.code),
+    ['COMPANY_PEPPOL_ID_FORM'],
+    'its lack'
+  );
+  t.match(
+    String((bare?.details?.lacks as Row[])[0].text),
+    /isn’t in IMDA’s form.*0195:SGUEN202612345A.*for this UEN, 0195:SGUEN202612345A.*set_company_peppol_id/,
+    'naming IMDA’s form, the form for this UEN, and the way out'
+  );
+  t.match(bare?.message ?? '', /COMPANY_PEPPOL_ID_FORM/, 'the call names it');
+  const none = await lacking('peppolId', '');
+  t.deepEqual(
+    (none?.details?.lacks as Row[]).map((l) => l.code),
+    ['COMPANY_NO_PEPPOL_ID'],
+    'no Peppol ID: COMPANY_NO_PEPPOL_ID, in the shared check’s words'
+  );
+  const noUen = await lacking('taxId', '');
+  t.deepEqual(
+    (noUen?.details?.lacks as Row[]).map((l) => l.code),
+    ['COMPANY_NO_UEN'],
+    'no UEN: COMPANY_NO_UEN'
+  );
+  t.equal(
+    (await fyo.db.getAllRaw(ModelNameEnum.InvoiceNowFile, { fields: ['name'] }))
+      .length,
+    0,
+    'nothing was stored by any of them'
+  );
+
+  // The mapper's own check (follow-up 1). Mutation caught: the mapper back
+  // on the 0195: prefix alone.
+  const { file } = await invoiceNowDocumentOf(fyo, 'SalesInvoice', n.person, {
+    strict: true,
+  });
+  const pinned = await pinnedInputsOf(
+    fyo,
+    file.lines.map((l) => l.unit)
+  );
+  let refused: InvoiceNowMapError | null = null;
+  try {
+    invoiceNowSalesFile(file, {
+      ...pinned,
+      seller: { ...pinned.seller, peppolId: '0195:202612345A' },
+    });
+  } catch (err) {
+    refused = err as InvoiceNowMapError;
+  }
+  t.equal(refused?.code, 'INVOICENOW_UNMAPPABLE', 'the mapper refuses it');
+  t.match(
+    refused?.message ?? '',
+    /isn’t in IMDA’s form.*SGUEN, SGUXN or SGGST.*0195:SGUEN<UEN>/,
+    'naming IMDA’s form'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 2. The F5 tie                                                       */
+/* ------------------------------------------------------------------ */
+
+let aprilKey = '';
+let april: InvoiceNowManifest;
+
+test('2. the F5 tie: 2026-04 prepared whole; each row recorded from the binding and pinned inputs; the per-code totals equal the F5’s', async (t) => {
+  aprilKey = '3b6-prepare-april';
+  april = await prepare({ from: '2026-04-01', to: '2026-04-30' }, aprilKey);
+  if (process.env.INVOICENOW_MANIFEST_OUT)
+    fs.writeFileSync(
+      process.env.INVOICENOW_MANIFEST_OUT,
+      `${JSON.stringify(april, null, 2)}\n`
+    );
+  const period = [
+    n.mixed,
+    n.zeroRated,
+    n.person,
+    n.note,
+    n.rounding,
+    n.unreasoned,
+  ];
+  t.equal(april.format, INVOICENOW_MANIFEST_FORMAT, 'the manifest’s format');
+  t.equal(april.notSent, INVOICENOW_NOT_SENT, 'it says nothing was sent');
+  t.deepEqual(april.period, { from: '2026-04-01', to: '2026-04-30' });
+  t.deepEqual(
+    april.files.map((f) => f.document.name),
+    period,
+    'every document of the period, by date'
+  );
+  t.deepEqual(april.refused, [], 'none refused');
+  t.deepEqual(
+    [april.counts.prepared, april.counts.unchanged, april.counts.refused],
+    [6, 0, 0]
+  );
+  t.ok(
+    april.files.every(
+      (f) =>
+        f.version === 1 &&
+        !f.revision &&
+        !f.unchanged &&
+        f.supersedes === null &&
+        f.checks.irasSchematron ===
+          'not run by Pacioli; your Access Point validates the file'
+    ),
+    'each a first version'
+  );
+
+  for (const name of period) {
+    const f = fileOf(april, name);
+    const [row] = await filesOf(name);
+    const doc = (await fyo.db.get('SalesInvoice', name)) as Row;
+    const approvals = (await fyo.db.getAllRaw('AgentApproval', {
+      fields: ['name', 'contentHash'],
+      filters: { referenceName: name, action: 'submit' },
+    })) as Row[];
+    t.deepEqual(
+      {
+        name: row.name,
+        version: row.version,
+        documentUuid: row.documentUuid,
+        sha256: row.sha256,
+        approvalRef: row.approvalRef,
+        approvalKind: row.approvalKind,
+        approvalContentHash: row.approvalContentHash,
+        approvalSignatureCheck: row.approvalSignatureCheck,
+        identitySource: row.identitySource,
+        exportRun: row.exportRun,
+        idempotencyKey: row.idempotencyKey,
+        preparedBy: row.preparedBy,
+        preparedByKind: row.preparedByKind,
+        mapperVersion: row.mapperVersion,
+        supersedes: row.supersedes ?? null,
+        revisionReasons: row.revisionReasons ?? null,
+      },
+      {
+        name: `INF-${name}-v1`,
+        version: 1,
+        documentUuid: doc.documentUuid,
+        sha256: f.sha256,
+        approvalRef: approvals[0].name,
+        approvalKind: 'approval',
+        approvalContentHash: approvals[0].contentHash,
+        approvalSignatureCheck: 'valid',
+        identitySource: 'signed',
+        exportRun: april.exportRun,
+        idempotencyKey: aprilKey,
+        preparedBy: 'synthetic-agent',
+        preparedByKind: 'agent',
+        mapperVersion: MAPPER_VERSION,
+        supersedes: null,
+        revisionReasons: null,
+      },
+      `${name}: the row, from the binding and the write fields`
+    );
+    t.deepEqual(
+      [f.uuid, f.file, f.fileName, f.approval.ref],
+      [doc.documentUuid, row.name, `${row.name}.xml`, approvals[0].name],
+      `${name}: the manifest’s file`
+    );
+    t.deepEqual(
+      JSON.parse(row.sellerIdentity),
+      {
+        name: COMPANY,
+        uen: UEN,
+        gstNumber: GST_NO,
+        peppolId: PEPPOL,
+        gstRegistered: true,
+      },
+      `${name}: the pinned seller`
+    );
+    const validation = JSON.parse(row.validation);
+    t.equal(
+      validation.irasSchematron,
+      'not run by Pacioli',
+      `${name}: Schematron not run`
+    );
+    t.deepEqual(
+      [validation.pacioli, validation.f5Tie.result, validation.lacks],
+      ['passed', 'passed', []],
+      `${name}: Pacioli’s checks`
+    );
+    const marker = await markerOf(name);
+    t.ok(marker[0], `${name}: marked`);
+    t.equal(marker[1], 'synthetic-agent', `${name}: by the preparer`);
+  }
+  t.deepEqual(
+    JSON.parse((await filesOf(n.mixed))[0].unitCodes),
+    { Hour: 'HUR', Unit: 'C62' },
+    'the pinned unit codes'
+  );
+  t.equal(
+    JSON.parse((await filesOf(n.unreasoned))[0].validation).creditNoteReason,
+    'derived',
+    'a credit note without a reason: worded, recorded as derived (L5)'
+  );
+  t.ok(
+    fileOf(april, n.unreasoned).notes.some((x) => x.code === 'REASON_DERIVED'),
+    'and noted in the manifest'
+  );
+  t.ok(
+    fileOf(april, n.rounding).notes.some(
+      (x) => x.code === 'LINE_ROUNDING_RESIDUE' && x.amount === '-0.01'
+    ),
+    'the rounding case needed the residue'
+  );
+
+  const f5 = await run('get_gst_f5_return', { period: '2026-04' });
+  const rows = (f5.byCode.sales as Row[]).filter((r) => r.invoices > 0);
+  t.deepEqual(
+    april.totals.byCode.map((r) => r.code).sort(),
+    rows.map((r) => r.code).sort(),
+    'the same codes as the F5'
+  );
+  for (const r of rows) {
+    const total = april.totals.byCode.find((x) => x.code === r.code)!;
+    t.deepEqual(
+      [total.files, total.f5, total.tallies],
+      [{ base: r.base, gst: r.gst }, { base: r.base, gst: r.gst }, true],
+      `${r.code}: the files and the F5 both ${r.base} and ${r.gst}`
+    );
+  }
+  t.equal(april.totals.tallies, true, 'the whole tallies');
+  t.ok(
+    april.totals.byCode.find((x) => x.code === 'SR')!.files.base.length,
+    'SR is counted'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 3. The lead's test (d)                                              */
+/* ------------------------------------------------------------------ */
+
+test('3. the lead’s test (d): the period again is byte-identical, one row each, unchanged', async (t) => {
+  // Mutation caught: drop the unchanged short-circuit (the insert refuses
+  // the same bytes, and the document is refused).
+  const again = await prepare({ from: '2026-04-01', to: '2026-04-30' });
+  t.deepEqual(again.refused, [], 'none refused');
+  t.ok(
+    again.files.every((f) => f.unchanged && f.version === 1),
+    'each unchanged, version 1'
+  );
+  t.deepEqual(
+    again.files.map((f) => f.sha256),
+    april.files.map((f) => f.sha256),
+    'the same SHA-256s'
+  );
+  for (const name of [n.mixed, n.note, n.rounding]) {
+    const rows = await filesOf(name);
+    t.equal(rows.length, 1, `${name}: one row`);
+    const { file } = await invoiceNowDocumentOf(fyo, 'SalesInvoice', name, {
+      strict: true,
+    });
+    const rebuilt = invoiceNowSalesFile(
+      file,
+      await pinnedInputsOf(
+        fyo,
+        file.lines.map((l) => l.unit)
+      )
+    );
+    t.ok(
+      Buffer.from(rows[0].xml as string, 'utf8').equals(rebuilt.xml),
+      `${name}: the stored bytes are byte-identical to a rebuild`
+    );
+  }
+  t.deepEqual(
+    [again.counts.prepared, again.counts.unchanged],
+    [0, 6],
+    'counted as unchanged'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 4. Each refusal class                                               */
+/* ------------------------------------------------------------------ */
+
+test('4. each refusal class, with its code and words; the run goes on past each', async (t) => {
+  const may = await prepare({ from: '2026-05-01', to: '2026-05-31' });
+  const expect: [string, string, RegExp][] = [
+    [n.usd, 'INVOICENOW_FOREIGN_CURRENCY', /is in USD.*slice 3c/],
+    [n.loyalty, 'INVOICENOW_LOYALTY', /redeems loyalty points.*A6/],
+    [n.oldWay, 'INVOICENOW_OLD_DISCOUNT', /before Pacioli took discounts/],
+    [n.srcaS, 'INVOICENOW_CUSTOMER_ACCOUNTING', /customer-accounting sale/],
+    [n.osOnly, 'INVOICENOW_OUT_OF_SCOPE', /no line in InvoiceNow’s scope/],
+    [n.uncoded, 'INVOICENOW_UNCODED', /no line with an IRAS code/],
+    [n.noUen, 'INVOICENOW_LACKS', /lacks data IRAS needs.*PARTY_NO_LEGAL_ID/],
+    [n.cancelled, 'INVOICENOW_CANCELLED', /is cancelled/],
+    [n.draft, 'INVOICENOW_NOT_POSTED', /is a draft/],
+    [n.till, 'INVOICENOW_TILL_SALE', /is a till sale.*slice 4/],
+    [n.rateOff, 'INVOICENOW_RATE_MISMATCH', /ESN33, which is 0% GST/],
+  ];
+  for (const [name, code, words] of expect) {
+    const r = refusalOf(may, name);
+    t.equal(r?.code, code, `${name}: ${code}`);
+    t.match(r?.text ?? '', words, `${name}: in its words`);
+    await nothingLeft(t, name, name);
+  }
+  t.deepEqual(
+    refusalOf(may, n.noUen).lacks?.map((l) => l.code),
+    ['PARTY_NO_LEGAL_ID'],
+    'the lack itself'
+  );
+  t.deepEqual(
+    may.files.map((f) => f.document.name).sort(),
+    [n.earned, n.good5].sort(),
+    'the documents after each refusal still prepared'
+  );
+  t.equal(may.counts.refused, expect.length, 'every refusal counted');
+  t.equal(may.counts.refusedByCode.INVOICENOW_TILL_SALE, 1, 'by code');
+
+  const listed = await prepare({
+    documents: [
+      { schemaName: 'PurchaseInvoice', name: n.purchase },
+      { schemaName: 'SalesInvoice', name: 'SINV-NOT-THERE' },
+      { schemaName: 'SalesInvoice', name: n.good5 },
+    ],
+  });
+  t.equal(
+    refusalOf(listed, n.purchase).code,
+    'INVOICENOW_PURCHASE',
+    'a named purchase: INVOICENOW_PURCHASE'
+  );
+  t.match(
+    refusalOf(listed, n.purchase).text,
+    /is a purchase.*slice 3d/,
+    'in its words'
+  );
+  t.equal(
+    refusalOf(listed, 'SINV-NOT-THERE').code,
+    'INVOICENOW_NOT_FOUND',
+    'a missing one: INVOICENOW_NOT_FOUND'
+  );
+  t.deepEqual(
+    listed.files.map((f) => [f.document.name, f.unchanged]),
+    [[n.good5, true]],
+    'the run goes on: the named sale, already prepared, unchanged'
+  );
+  t.equal(listed.period, null, 'named only: no period');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 5. Binding refusals                                                 */
+/* ------------------------------------------------------------------ */
+
+test('5. no approval, an approval never marked used, and the lead’s (b): any other change refused', async (t) => {
+  n.gone = await sale('2026-06-03', 101);
+  const [gone] = (await fyo.db.getAllRaw('AgentApproval', {
+    fields: ['name'],
+    filters: { referenceName: n.gone },
+  })) as Row[];
+  await fyo.db.delete('AgentApproval', gone.name);
+  n.unused = await sale('2026-06-04', 102);
+  const [unused] = (await fyo.db.getAllRaw('AgentApproval', {
+    fields: ['name'],
+    filters: { referenceName: n.unused },
+  })) as Row[];
+  await fyo.db.update('AgentApproval', {
+    name: unused.name,
+    consumedAt: null,
+    consumedBy: null,
+    consumedByKey: null,
+  });
+  n.changed = await sale('2026-06-05', 103);
+  const [line] = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+    fields: ['name'],
+    filters: { parent: n.changed },
+  })) as Row[];
+  await fyo.db.update('SalesInvoiceItem', {
+    name: line.name,
+    rate: '104.00',
+    amount: '104.00',
+  });
+  const m = await prepare(named(n.gone, n.unused, n.changed));
+  t.equal(refusalOf(m, n.gone).code, 'INVOICENOW_NOT_APPROVED', 'no approval');
+  t.equal(
+    refusalOf(m, n.unused).code,
+    'INVOICENOW_APPROVAL_NOT_CONSUMED',
+    'never marked used'
+  );
+  t.match(
+    refusalOf(m, n.unused).text,
+    /same idempotency key/,
+    'with the way out'
+  );
+  t.equal(
+    refusalOf(m, n.changed).code,
+    'INVOICENOW_APPROVAL_MISMATCH',
+    'a posted line changed directly: mismatch'
+  );
+  for (const name of [n.gone, n.unused, n.changed])
+    await nothingLeft(t, name, name);
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 6. earlierKey                                                       */
+/* ------------------------------------------------------------------ */
+
+test('6. an approval decided under the earlier approver key is prepared, and the row and the manifest record it', async (t) => {
+  // Mutation caught: drop the earlierKey record (the row's
+  // approvalSignatureCheck fixed to valid, or the manifest's words).
+  n.earlier = await sale('2026-06-06', 105);
+  const m = await withKey(ROTATED, () => prepare(named(n.earlier)));
+  const f = fileOf(m, n.earlier);
+  t.equal(f?.approval.signatureCheck, 'earlierKey', 'the manifest says so');
+  t.equal(f?.approval.signatureNote, INVOICENOW_EARLIER_KEY_TEXT, 'in words');
+  t.match(
+    INVOICENOW_EARLIER_KEY_TEXT,
+    /earlier approver key.*today’s key can’t check.*posting gate checked it/,
+    'the words'
+  );
+  t.equal(
+    (await filesOf(n.earlier))[0].approvalSignatureCheck,
+    'earlierKey',
+    'the row records it'
+  );
+  t.notOk(
+    fileOf(april, n.mixed).approval.signatureNote,
+    'a valid one carries no note'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 7. The lead's test (a)                                              */
+/* ------------------------------------------------------------------ */
+
+test('7. the lead’s test (a): posted before in2a, its identity confirmed later by the owner, prepares as confirmed-later', async (t) => {
+  n.legacy = await postedBeforeIn2a(110);
+  const before = await prepare(named(n.legacy));
+  t.deepEqual(
+    [
+      refusalOf(before, n.legacy)?.code,
+      refusalOf(before, n.legacy)?.lacks?.map((l) => l.code),
+    ],
+    ['INVOICENOW_LACKS', ['PARTY_LEGAL_ID_NOT_CONFIRMED']],
+    'before the confirmation: the lack, the owner confirms it'
+  );
+  const confirmed = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      action: 'settings',
+      headers: { authorization: `Bearer ${TOKEN}` },
+      body: {
+        invoiceNowLegacyIdentity: {
+          party: BUYER,
+          legalRegistrationNumber: BUYER_UEN,
+          isIndividual: false,
+          documents: [{ schemaName: 'SalesInvoice', name: n.legacy }],
+        },
+        approverId: 'synthetic-owner',
+        approverKind: 'human',
+        reason: 'Confirmed number on original paper',
+      },
+    },
+    { getFyo: () => fyo }
+  );
+  t.equal(confirmed.status, 200, 'the owner confirms it');
+  const actionId = (confirmed.payload as Row).actionId as string;
+  const stored = JSON.parse(
+    ((await fyo.db.get('SalesInvoice', n.legacy)) as Row)
+      .partyLegalRegistrationSnapshot
+  );
+  const after = await prepare(named(n.legacy));
+  const f = fileOf(after, n.legacy);
+  t.equal(f?.approval.identitySource, 'confirmed-later', 'prepared');
+  const confirmation = {
+    confirmedAt: stored.provenance.confirmedAt,
+    confirmedBy: 'synthetic-owner',
+    reason: 'Confirmed number on original paper',
+    actionId,
+  };
+  t.deepEqual(
+    f?.approval.identityConfirmation,
+    confirmation,
+    'the manifest names the confirmation'
+  );
+  const [row] = await filesOf(n.legacy);
+  t.equal(row.identitySource, 'confirmed-later', 'the row records it');
+  t.deepEqual(
+    JSON.parse(row.validation).identityConfirmation,
+    confirmation,
+    'with the confirmation’s time, preparer, reason and action in validation'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 8. Cancellation                                                     */
+/* ------------------------------------------------------------------ */
+
+test('8. cancellation works before preparation, and preparation then refuses; after it, cancel_document gives INVOICENOW_PREPARED', async (t) => {
+  n.cancelFirst = await sale('2026-06-08', 120);
+  await approve('SalesInvoice', n.cancelFirst, 'cancel');
+  await run('cancel_document', {
+    schemaName: 'SalesInvoice',
+    name: n.cancelFirst,
+  });
+  t.ok(
+    ((await fyo.db.get('SalesInvoice', n.cancelFirst)) as Row).cancelled,
+    'before preparation, the cancel works'
+  );
+  const m = await prepare(named(n.cancelFirst));
+  t.equal(
+    refusalOf(m, n.cancelFirst).code,
+    'INVOICENOW_CANCELLED',
+    'a cancel committed first: preparation refuses'
+  );
+  await nothingLeft(t, n.cancelFirst, 'cancelled first');
+
+  n.preparedFirst = await sale('2026-06-09', 121);
+  await prepare(named(n.preparedFirst));
+  t.equal((await filesOf(n.preparedFirst)).length, 1, 'prepared');
+  const f = await failure(
+    (async () => {
+      await approve('SalesInvoice', n.preparedFirst, 'cancel');
+      await run('cancel_document', {
+        schemaName: 'SalesInvoice',
+        name: n.preparedFirst,
+      });
+    })()
+  );
+  t.ok(f, 'after preparation, the cancel is refused');
+  t.ok(
+    f?.details?.coreCode === 'INVOICENOW_PREPARED' ||
+      /InvoiceNow file has been prepared/.test(f?.message ?? ''),
+    `with INVOICENOW_PREPARED (${f?.code}: ${f?.message})`
+  );
+  t.notOk(
+    ((await fyo.db.get('SalesInvoice', n.preparedFirst)) as Row).cancelled,
+    'still posted'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 9. Revisions                                                        */
+/* ------------------------------------------------------------------ */
+
+test('9. revisions: a unit code, then the Peppol ID: versions 2 and 3 of the same UUID, the reason named; the marker keeps its first value', async (t) => {
+  // Mutations caught: version = latest (not latest + 1); revisionReasons
+  // always ['document'].
+  n.revised = await post(BUYER, '2026-06-10', [
+    { rate: 80, tax: 'SR', item: HOURLY, quantity: 2 },
+  ]);
+  const v1 = fileOf(await prepare(named(n.revised)), n.revised);
+  const marker = await markerOf(n.revised);
+  await run('set_unit_unece_code', { unit: 'Hour', uneceCode: 'HRS' });
+  const v2 = fileOf(
+    await prepare({ ...named(n.revised), agentId: 'synthetic-agent-2' }),
+    n.revised
+  );
+  t.deepEqual(
+    {
+      version: v2.version,
+      uuid: v2.uuid,
+      revision: v2.revision,
+      unchanged: v2.unchanged,
+      reasons: v2.revisionReasons,
+      supersedes: v2.supersedes,
+    },
+    {
+      version: 2,
+      uuid: v1.uuid,
+      revision: true,
+      unchanged: false,
+      reasons: ['unitCode:Hour'],
+      supersedes: `INF-${n.revised}-v1`,
+    },
+    'a changed unit code: version 2, the same UUID, the reason named'
+  );
+  t.notEqual(v2.sha256, v1.sha256, 'new bytes');
+  t.deepEqual(
+    await markerOf(n.revised),
+    marker,
+    'the marker keeps its first time and preparer'
+  );
+  const rows = await filesOf(n.revised);
+  t.deepEqual(
+    rows.map((r) => [r.version, r.preparedBy, r.supersedes ?? null]),
+    [
+      [1, 'synthetic-agent', null],
+      [2, 'synthetic-agent-2', `INF-${n.revised}-v1`],
+    ],
+    'each version keeps its own preparer'
+  );
+  t.deepEqual(
+    JSON.parse(rows[1].revisionReasons),
+    ['unitCode:Hour'],
+    'the row records the reason'
+  );
+
+  await run('set_company_peppol_id', { peppolId: '0195:SGUXN202612345A' });
+  const v3 = fileOf(await prepare(named(n.revised)), n.revised);
+  await run('set_company_peppol_id', { peppolId: PEPPOL });
+  await run('set_unit_unece_code', { unit: 'Hour', uneceCode: 'HUR' });
+  t.deepEqual(
+    [v3.version, v3.uuid, v3.revisionReasons, v3.supersedes],
+    [3, v1.uuid, ['seller.peppolId'], `INF-${n.revised}-v2`],
+    'a changed Peppol ID: version 3, the reason named'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 10. Idempotency                                                     */
+/* ------------------------------------------------------------------ */
+
+test('10. idempotency: the same key and input replay; the same key with other input is a 409', async (t) => {
+  n.idem = await sale('2026-06-11', 130);
+  const first = await call(
+    'prepare_invoicenow_files',
+    named(n.idem),
+    '3b6-prepare-idem'
+  );
+  const again = await call(
+    'prepare_invoicenow_files',
+    named(n.idem),
+    '3b6-prepare-idem'
+  );
+  t.equal(again.idempotency?.replayed, true, 'replayed');
+  t.deepEqual(
+    again.result,
+    JSON.parse(JSON.stringify(first.result)),
+    'the original manifest'
+  );
+  t.equal((await filesOf(n.idem)).length, 1, 'one row');
+  const other = await failure(
+    call('prepare_invoicenow_files', named(n.idem, n.mixed), '3b6-prepare-idem')
+  );
+  t.equal(other?.code, 'IDEMPOTENCY_KEY_REUSED', 'other input: refused');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 11. Concurrency                                                     */
+/* ------------------------------------------------------------------ */
+
+test('11. concurrency: two calls on one document through Promise.all give one v1, and the other reports unchanged', async (t) => {
+  n.race = await sale('2026-06-12', 140);
+  const [a, b] = await Promise.all([
+    prepare(named(n.race)),
+    prepare(named(n.race)),
+  ]);
+  const files = [fileOf(a, n.race), fileOf(b, n.race)];
+  t.deepEqual(
+    files.map((f) => [f.version, f.unchanged]).sort(),
+    [
+      [1, false],
+      [1, true],
+    ],
+    'one prepared v1, the other unchanged'
+  );
+  t.equal((await filesOf(n.race)).length, 1, 'exactly one row');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 12. The lead's test (c) and follow-up 2, through the seam           */
+/* ------------------------------------------------------------------ */
+
+test('12a. a move between build and commit: the identity snapshot, the Peppol ID, a unit code; each refused, nothing left', async (t) => {
+  // Mutation caught: skip the re-verify (each would be stored).
+  for (const [label, move, restore, moved] of [
+    [
+      'the identity snapshot',
+      async (name: string) => {
+        const raw = ((await fyo.db.get('SalesInvoice', name)) as Row)
+          .partyLegalRegistrationSnapshot as string;
+        await fyo.db.update('SalesInvoice', {
+          name,
+          partyLegalRegistrationSnapshot: ` ${raw}`,
+        });
+      },
+      async (name: string) => {
+        const raw = ((await fyo.db.get('SalesInvoice', name)) as Row)
+          .partyLegalRegistrationSnapshot as string;
+        await fyo.db.update('SalesInvoice', {
+          name,
+          partyLegalRegistrationSnapshot: raw.trim(),
+        });
+      },
+      ['partyLegalRegistrationSnapshot'],
+    ],
+    [
+      'the Peppol ID',
+      () => setSingle('peppolId', '0195:SGUEN202600001Z'),
+      () => setSingle('peppolId', PEPPOL),
+      ['seller.peppolId'],
+    ],
+    [
+      'a unit code',
+      () => fyo.db.update('UOM', { name: 'Unit', uneceCode: 'H87' }),
+      () => fyo.db.update('UOM', { name: 'Unit', uneceCode: 'C62' }),
+      ['unitCode:Unit'],
+    ],
+  ] as [
+    string,
+    (name: string) => Promise<unknown>,
+    (name: string) => Promise<unknown>,
+    string[]
+  ][]) {
+    const name = await sale('2026-06-15', 150);
+    const m = await withSeam({ afterBuild: () => move(name) }, () =>
+      prepare(named(name))
+    );
+    await restore(name);
+    const r = refusalOf(m, name);
+    t.deepEqual(
+      [r?.code, r?.moved],
+      ['INVOICENOW_CHANGED_DURING_PREPARATION', moved],
+      `${label}: refused, naming what moved`
+    );
+    t.match(r?.text ?? '', /changed while its file was being prepared/);
+    await nothingLeft(t, name, label);
+    const later = await prepare(named(name));
+    t.equal(
+      fileOf(later, name)?.version,
+      1,
+      `${label}: prepared once restored`
+    );
+  }
+  t.end();
+});
+
+test('12b. step 6: the insert throws (another UUID by then; a failure of its own); nothing is left', async (t) => {
+  const name = await sale('2026-06-16', 160);
+  const uuid = ((await fyo.db.get('SalesInvoice', name)) as Row).documentUuid;
+  const m = await withSeam(
+    {
+      beforeInsert: () =>
+        fyo.db.update('SalesInvoice', {
+          name,
+          documentUuid: '0b6e0000-0000-4000-8000-000000000001',
+        }),
+    },
+    () => prepare(named(name))
+  );
+  t.equal(
+    refusalOf(m, name)?.code,
+    'INVOICENOW_CHANGED_DURING_PREPARATION',
+    'the insert refused another UUID: a change during preparation'
+  );
+  t.equal(
+    ((await fyo.db.get('SalesInvoice', name)) as Row).documentUuid,
+    uuid,
+    'rolled back: the UUID as it was'
+  );
+  await nothingLeft(t, name, 'the insert refused');
+
+  const db = fyo.db as unknown as Row;
+  const f = await withSeam(
+    {
+      beforeInsert: () => {
+        const insert = fyo.db.insert.bind(fyo.db);
+        db.insert = (schemaName: string, map: DocValueMap) => {
+          if (schemaName === ModelNameEnum.InvoiceNowFile)
+            throw new Error('Synthetic storage failure');
+          return insert(schemaName, map);
+        };
+      },
+    },
+    async () => {
+      try {
+        return await failure(prepare(named(name)));
+      } finally {
+        delete db.insert;
+      }
+    }
+  );
+  t.ok(f, 'an insert failing for its own reason fails the call');
+  await nothingLeft(t, name, 'the insert failed');
+  t.end();
+});
+
+test('12c. step 7: markInvoiceNowPrepared throws; the row is rolled back', async (t) => {
+  // Mutations caught: mark before the insert (the marker would be set
+  // first, and nothing would throw), or outside the transaction (the row
+  // would stay).
+  const name = await sale('2026-06-17', 170);
+  const raw = ((await fyo.db.get('SalesInvoice', name)) as Row)
+    .partyLegalRegistrationSnapshot;
+  const m = await withSeam(
+    {
+      afterInsert: () =>
+        fyo.db.update('SalesInvoice', {
+          name,
+          partyLegalRegistrationSnapshot: JSON.stringify({
+            legalRegistrationNumber: null,
+            isIndividual: false,
+          }),
+        }),
+    },
+    () => prepare(named(name))
+  );
+  const r = refusalOf(m, name);
+  t.equal(r?.code, 'INVOICENOW_MARK_REFUSED', 'refused');
+  t.match(r?.text ?? '', /can’t be marked prepared: Confirm the legal/);
+  t.equal(
+    ((await fyo.db.get('SalesInvoice', name)) as Row)
+      .partyLegalRegistrationSnapshot,
+    raw,
+    'rolled back: the snapshot as it was'
+  );
+  await nothingLeft(t, name, 'the marker refused');
+  t.end();
+});
+
+test('12d. follow-up 2: another preparation’s version, before the transaction or inside it, a UNIQUE failure and a name taken are refused, never a raw SQLite error', async (t) => {
+  // Before the transaction: another preparation stores v1 and its marker.
+  const first = await sale('2026-06-18', 180);
+  const m = await withSeam(
+    {
+      afterBuild: async () => {
+        const { file } = await invoiceNowDocumentOf(
+          fyo,
+          'SalesInvoice',
+          first,
+          { strict: true }
+        );
+        const pinned = await pinnedInputsOf(
+          fyo,
+          file.lines.map((l) => l.unit)
+        );
+        const ours = invoiceNowSalesFile(file, pinned);
+        const [row] = await filesOf(n.mixed);
+        await withDbTransaction(fyo, async () => {
+          await insertInvoiceNowFile(fyo, {
+            schemaName: 'SalesInvoice',
+            document: first,
+            documentUuid: file.documentUuid as string,
+            fileType: 'Invoice',
+            xml: Buffer.concat([ours.xml, Buffer.from('<!-- other -->\n')]),
+            preparedBy: 'synthetic-other',
+            preparedByKind: 'agent',
+            approvalRef: row.approvalRef,
+            approvalKind: 'approval',
+            approvalContentHash: row.approvalContentHash,
+            approvalSignatureCheck: 'valid',
+            documentContentHash: row.documentContentHash,
+            identitySource: 'signed',
+            sellerIdentity: { ...pinned.seller, gstRegistered: true },
+            unitCodes: pinned.unitCodes,
+            mapperVersion: MAPPER_VERSION,
+          });
+          await markInvoiceNowPrepared(
+            fyo,
+            'SalesInvoice',
+            first,
+            'synthetic-other'
+          );
+        });
+      },
+    },
+    () => prepare(named(first))
+  );
+  t.deepEqual(
+    [refusalOf(m, first)?.code, refusalOf(m, first)?.moved],
+    ['INVOICENOW_CHANGED_DURING_PREPARATION', ['latestVersion']],
+    'a version stored between build and commit: refused'
+  );
+  t.match(
+    refusalOf(m, first)?.text ?? '',
+    /another preparation stored a version of its file first/,
+    'in words'
+  );
+  t.deepEqual(
+    [
+      (await filesOf(first)).map((r) => r.preparedBy),
+      (await markerOf(first))[1],
+    ],
+    [['synthetic-other'], 'synthetic-other'],
+    'only the other preparation’s row and marker'
+  );
+  const v2 = fileOf(await prepare(named(first)), first);
+  t.deepEqual(
+    [v2?.version, v2?.revisionReasons],
+    [2, ['document']],
+    'prepared again: version 2, its reason `document` (no pinned input moved)'
+  );
+
+  // Inside the transaction: a version taken just before the insert.
+  const second = await sale('2026-06-19', 190);
+  const taken = await withSeam(
+    {
+      beforeInsert: async () => {
+        const [row] = await filesOf(n.mixed);
+        const { file } = await invoiceNowDocumentOf(
+          fyo,
+          'SalesInvoice',
+          second,
+          { strict: true }
+        );
+        await insertInvoiceNowFile(fyo, {
+          ...JSON.parse(JSON.stringify(row)),
+          schemaName: 'SalesInvoice',
+          document: second,
+          documentUuid: file.documentUuid as string,
+          xml: '<synthetic/>',
+          sha256: undefined,
+          version: 1,
+          revisionReasons: null,
+          sellerIdentity: JSON.parse(row.sellerIdentity),
+          unitCodes: JSON.parse(row.unitCodes),
+          validation: null,
+          preparedAt: undefined,
+          covers: null,
+        });
+      },
+    },
+    () => prepare(named(second))
+  );
+  t.equal(
+    refusalOf(taken, second)?.code,
+    'INVOICENOW_CHANGED_DURING_PREPARATION',
+    'a version taken inside the transaction: refused'
+  );
+  await nothingLeft(t, second, 'a version taken: both rolled back');
+
+  // A UNIQUE failure at the table (the same row inserted twice).
+  // Mutation caught: drop the UNIQUE mapping (a raw database error).
+  const third = await sale('2026-06-20', 200);
+  const db = fyo.db as unknown as Row;
+  const unique = await withSeam(
+    {
+      beforeInsert: () => {
+        const insert = fyo.db.insert.bind(fyo.db);
+        db.insert = async (schemaName: string, map: DocValueMap) => {
+          if (schemaName === ModelNameEnum.InvoiceNowFile)
+            await insert(schemaName, map);
+          return insert(schemaName, map);
+        };
+      },
+    },
+    async () => {
+      try {
+        return await prepare(named(third));
+      } finally {
+        delete db.insert;
+      }
+    }
+  );
+  t.deepEqual(
+    [refusalOf(unique, third)?.code, refusalOf(unique, third)?.moved],
+    ['INVOICENOW_CHANGED_DURING_PREPARATION', ['latestVersion']],
+    'a UNIQUE failure: refused as another preparation’s version'
+  );
+  t.doesNotMatch(
+    refusalOf(unique, third)?.text ?? '',
+    /SQLITE|constraint|INSERT/i,
+    'no raw database text'
+  );
+  await nothingLeft(t, third, 'a UNIQUE failure');
+
+  // The name taken by another document's file (same number, purchases).
+  const fourth = await sale('2026-06-21', 210);
+  const knex = await knexOf();
+  const template = (
+    (await knex(ModelNameEnum.InvoiceNowFile)
+      .where({ name: `INF-${n.mixed}-v1` })
+      .select()) as Row[]
+  )[0];
+  const nameTaken = await withSeam(
+    {
+      beforeInsert: () =>
+        knex(ModelNameEnum.InvoiceNowFile).insert({
+          ...template,
+          name: `INF-${fourth}-v1`,
+          documentSchema: 'PurchaseInvoice',
+          document: fourth,
+        }),
+    },
+    () => prepare(named(fourth))
+  );
+  t.equal(
+    refusalOf(nameTaken, fourth)?.code,
+    'INVOICENOW_FILE_NAME_TAKEN',
+    'the name taken: its own refusal'
+  );
+  t.match(
+    refusalOf(nameTaken, fourth)?.text ?? '',
+    /already another document’s/,
+    'in words'
+  );
+  t.equal(
+    (
+      (await knex(ModelNameEnum.InvoiceNowFile)
+        .where({ name: `INF-${fourth}-v1` })
+        .select('name')) as Row[]
+    ).length,
+    0,
+    'rolled back'
+  );
+  await nothingLeft(t, fourth, 'the name taken');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 13. The bytes' own check                                            */
+/* ------------------------------------------------------------------ */
+
+test('13. the bytes’ own check refuses a TaxSubtotal that isn’t the F5 part, and a UUID that isn’t the document’s', async (t) => {
+  const { file } = await invoiceNowDocumentOf(fyo, 'SalesInvoice', n.mixed, {
+    strict: true,
+  });
+  const mapped = invoiceNowSalesFile(
+    file,
+    await pinnedInputsOf(
+      fyo,
+      file.lines.map((l) => l.unit)
+    )
+  );
+  const ok = invoiceNowSelfCheck(file, mapped);
+  t.equal(ok.ok, true, 'the real bytes pass');
+  const text = mapped.xml.toString('utf8');
+  const off = text.replace(
+    /(<cbc:TaxableAmount currencyID="SGD">)([^<]*)/u,
+    (_, open: string, v: string) => `${open}${(Number(v) + 1).toFixed(2)}`
+  );
+  const tie = invoiceNowSelfCheck(file, {
+    ...mapped,
+    xml: Buffer.from(off, 'utf8'),
+  });
+  t.equal(!tie.ok && tie.code, 'INVOICENOW_F5_MISMATCH', 'a subtotal off');
+  t.match((!tie.ok && tie.text) || '', /doesn’t tally with the GST F5/);
+  const uuid = invoiceNowSelfCheck(file, {
+    ...mapped,
+    xml: Buffer.from(
+      text.replace(file.documentUuid as string, '00000000-0000-4000-8000-0000'),
+      'utf8'
+    ),
+  });
+  t.equal(!uuid.ok && uuid.code, 'INVOICENOW_UNMAPPABLE', 'another UUID');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 14. Marker ⇔ row                                                    */
+/* ------------------------------------------------------------------ */
+
+test('14. the lead’s test (c): every sales document is marked exactly when it has at least one row', async (t) => {
+  const docs = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'invoiceNowPreparedAt', 'invoiceNowPreparedBy'],
+  })) as Row[];
+  const off: string[] = [];
+  let marked = 0;
+  for (const d of docs) {
+    const rows = (await filesOf(d.name)).length;
+    const isMarked = !!(d.invoiceNowPreparedAt || d.invoiceNowPreparedBy);
+    if (isMarked) marked++;
+    if (isMarked !== rows > 0) off.push(`${d.name}: ${rows} rows`);
+    const latest = await latestInvoiceNowFile(fyo, 'SalesInvoice', d.name);
+    if (latest && latest.version !== rows) off.push(`${d.name}: versions`);
+  }
+  t.deepEqual(off, [], `marked ⇔ a row, on all ${docs.length} documents`);
+  t.ok(marked > 10 && marked < docs.length, `${marked} marked, the rest not`);
+  t.end();
+});
+
+test('close the Singapore company', async (t) => {
+  await fyo.close();
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 15. Outside Singapore                                               */
+/* ------------------------------------------------------------------ */
+
+test('15. outside Singapore, the tool refuses', async (t) => {
+  const us: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  await setupInstance(
+    ':memory:',
+    {
+      ...getTestSetupWizardOptions(),
+      country: 'United States',
+      currency: 'USD',
+      companyName: 'Synthetic Prepare US Inc',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    },
+    us
+  );
+  const f = await failure(
+    invokeAgentTool(us, 'prepare_invoicenow_files', {
+      from: '2026-04-01',
+      to: '2026-04-30',
+      agentId: 'synthetic-agent',
+      reason: 'Synthetic InvoiceNow prepare test',
+      idempotencyKey: '3b6-prepare-us-1',
+    })
+  );
+  t.deepEqual(
+    [f?.code, f?.reason],
+    ['BUSINESS_RULE_VIOLATION', 'INVOICENOW_NOT_SINGAPORE'],
+    'refused'
+  );
+  t.match(
+    f?.message ?? '',
+    /isn't set up as a Singapore company \(its country is United States\).*Nothing was prepared/,
+    'in words'
+  );
+  await us.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
