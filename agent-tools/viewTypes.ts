@@ -2258,3 +2258,51 @@ export interface DelinquentUnitsAnswer {
 export interface DelinquentUnitsViewAnswer {
   delinquentUnits: DelinquentUnitsAnswer;
 }
+
+/* ------------------------------------------------------------------ */
+/* task set3: GET /api/view/settings (agent-tools/settingsView.ts)     */
+/* ------------------------------------------------------------------ */
+
+/** A document type's default series and the name its next document takes. */
+export interface SettingsViewNumbering {
+  schemaName: string;
+  prefix: string;
+  nextName: string;
+}
+
+export interface SettingsView {
+  selling: {
+    partialPayments: boolean;
+    paymentTerms: { salesDays: number | null; purchaseDays: number | null };
+    pricing: {
+      pricingRules: boolean;
+      coupons: boolean;
+      discounting: boolean;
+      discountAccount: string | null;
+    };
+    numbering: SettingsViewNumbering[];
+    tills: number;
+  };
+  stock: null | {
+    valuationMethod: string;
+    fixed: boolean;
+    defaultLocation: string | null;
+    stockInHand: string | null;
+    stockReceivedButNotBilled: string | null;
+    costOfGoodsSold: string | null;
+  };
+  accounts: {
+    exchangeGain: string | null;
+    exchangeLoss: string | null;
+    exchangeRevaluation: string | null;
+    writeOff: string | null;
+    roundOff: string | null;
+    discount: string | null;
+  };
+  payroll: { mappings: string[] };
+  approvals: {
+    ownerApproverName: string | null;
+    namedApprovers: number;
+    lockDate: string | null;
+  };
+}

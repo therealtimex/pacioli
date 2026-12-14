@@ -214,6 +214,7 @@ import {
 } from './ledgerAccounts';
 import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
+import { settingsView } from './settingsView';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
 import { TAX_DEPRECIATION_PATTERN } from './tools/usForm1120';
@@ -495,6 +496,8 @@ export const VIEW_ROUTES = [
   'accounts',
   'number-series',
   'number-series-history',
+  // task set3: the choices the agent sets, for Settings' read-only rows.
+  'settings',
   'contacts',
   'tax-templates',
   'payroll-mappings',
@@ -1783,6 +1786,11 @@ const ROUTES: Record<
         ? await serialized(() => configAuditsFor(fyo, 'Account', root))
         : [],
     };
+  },
+
+  async settings(fyo, query) {
+    parse(noQuery, query);
+    return { settingsView: await serialized(() => settingsView(fyo)) };
   },
 
   async 'number-series'(fyo, query) {
