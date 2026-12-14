@@ -31,7 +31,7 @@ Otherwise, one transaction (L13):
 3. Mark the document prepared (`markInvoiceNowPrepared`), the first time only.
 4. Commit.
 
-A failure at any step rolls everything back: no row and no marker. Another preparation storing a version first (`INVOICENOW_FILE_VERSION_TAKEN`, `INVOICENOW_FILE_UNCHANGED`, or a UNIQUE failure at the table) is reported as a change during preparation; prepare again. A file name already used by another document's file is `INVOICENOW_FILE_NAME_TAKEN`. One document's refusal doesn't stop the run.
+A failure at any step rolls the transaction back. Before the document's first file, that leaves no row and no marker. For a revision, it leaves no new row: the earlier version stays the latest, and the document stays marked prepared, so it still can't be cancelled. The refusal's words say which of the two it is, read from what is stored once it has rolled back. Another preparation storing a version first (`INVOICENOW_FILE_VERSION_TAKEN`, `INVOICENOW_FILE_UNCHANGED`, or a UNIQUE failure at the table) is reported as a change during preparation; prepare again. A file name already used by another document's file is `INVOICENOW_FILE_NAME_TAKEN`. One document's refusal doesn't stop the run.
 
 ## Revisions
 
@@ -49,14 +49,14 @@ A document is marked exactly when it has at least one row.
 
 `prepare_invoicenow_files` answers `pacioli.invoicenow.manifest/1`:
 
-- `exportRun` (one per call, the same for a resumed attempt), `period`, `preparedAt`, `preparedBy`, `preparedByKind`, `mapperVersion`;
+- `exportRun` (one per call), `period`, `preparedAt`, `preparedBy`, `preparedByKind`, `mapperVersion`;
 - `counts`: selected, files, prepared, revised, unchanged, refused, and refused by code;
-- `files`: each document, its UUID, version, SHA-256, size, `revision`, `unchanged`, `supersedes`, `revisionReasons`, its approval (with `signatureCheck`, and words for `earlierKey`), its checks (Pacioli's, the F5 tie, `irasSchematron`: not run by Pacioli; the Access Point validates the file), notes, `file` (the row name) and `fileName`;
+- `files`: each document, its UUID, version, SHA-256, size, `revision`, `unchanged`, `resumed` (see below), `supersedes`, `revisionReasons`, its approval (with `signatureCheck`, and words for `earlierKey`), its checks (Pacioli's, the F5 tie, `irasSchematron`: not run by Pacioli; the Access Point validates the file), notes, `file` (the row name) and `fileName`;
 - `refused`: each document with its code and words (and `lacks` or `moved` when they apply);
-- `totals`: per IRAS code, the files' base and GST (credit notes negative) next to the F5's, and whether they tally;
+- `totals`: per IRAS code, the files' base and GST (credit notes negative) next to the F5's, and whether they tally. Each file ties with the F5 to the cent, but a document posted before Pacioli rounded GST to the cent can carry a fraction of a cent, and the F5 rounds only the sum. So two or more such documents can leave the files' sum a cent from the F5's. Such a code says `roundingOnly`, with a note saying it isn't a fault, and so do the totals when that is the only difference;
 - `notSent`: that Pacioli sends nothing.
 
-The tool is idempotent on its key: the same key and input replay the manifest; other input under the same key is refused (409).
+The tool is idempotent on its key: the same key and input replay the manifest; other input under the same key is refused (409). The run is derived from the key. A call that failed part-way keeps the files it stored, each in its own transaction. Sent again with the same key and input, it runs again under the same `exportRun`. A file the failed attempt stored has the same bytes, so it isn't stored again: it is flagged `resumed` (not `unchanged`) and counted as prepared, because this call prepared it.
 
 ## What's stored, and for how long
 
