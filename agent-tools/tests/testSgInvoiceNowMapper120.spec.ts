@@ -24,7 +24,10 @@
  *    and the mapper alone), a code posted at another rate than its own
  *    (the verifier's S4), OS-only, uncoded, a lack in strict mode; and a
  *    draft, a cancelled document, one not found and another schema in
- *    postedPartsOf's words.
+ *    postedPartsOf's words. 4b (the L20 verifier's S4-D3c): the mapper's
+ *    own customer-accounting refusal names the owner's page only by the
+ *    check's PARTY_LEGAL_ID_NOT_CONFIRMED rule, never for a till sale or a
+ *    blank party.
  * 5. Golden bytes (agent-tools/tests/fixtures/invoicenow/): a sale with
  *    SR, ZR and ES33 lines, a line discount and an invoice discount, to a
  *    customer with a GST number (IBT-048 since sg-sales-2); a credit note
@@ -1497,6 +1500,60 @@ const GOLDEN: [string, string][] = [
   ['srcaS', 'sale-srca-s.xml'],
   ['srcaNote', 'credit-note-srca-s.xml'],
 ];
+
+test('4b. the L20 verifier’s S4-D3c: the mapper’s customer-accounting refusal names the owner’s page only by the check’s PARTY_LEGAL_ID_NOT_CONFIRMED rule: a till sale or a blank party reaching it gets the honest ending', async (t) => {
+  // Mutation caught: the mapper back to `legalIdentity === null` alone,
+  // with `party ?? ''` (the till and blank-party guards dropped).
+  const { file } = await strict(n.srcaOlder);
+  t.deepEqual(
+    [file.customerException, (await strict(n.till)).file.customerException],
+    [null, 'till'],
+    'the loader gives the check’s customerException: null on an ordinary sale, till on a till sale'
+  );
+  const pinned = await pinnedFor(file);
+  const ending = (over: Partial<InvoiceNowFileInput>) => {
+    try {
+      invoiceNowSalesFile({ ...file, refusals: [], ...over }, pinned);
+      return null;
+    } catch (err) {
+      const e = err as InvoiceNowMapError;
+      if (e.code !== 'INVOICENOW_CUSTOMER_ACCOUNTING') return e.code;
+      return /Confirm older invoices’ UEN \(\/invoicenow\/confirm\?party=/.test(
+        e.message
+      )
+        ? 'confirm'
+        : /A change to the customer now won’t reach it, so it stays refused\./.test(
+            e.message
+          )
+        ? 'honest'
+        : e.message;
+    }
+  };
+  t.deepEqual(
+    [
+      ending({}),
+      ending({ legalIdentity: null }),
+      ending({ legalIdentity: null, customerException: 'till' }),
+      ending({ legalIdentity: null, party: null }),
+      ending({ legalIdentity: null, party: '  ' }),
+    ],
+    ['honest', 'confirm', 'honest', 'honest', 'honest'],
+    'an identity stored: honest; none, a party named: the owner’s page; none on a till sale, or with no party or a blank one: honest, never the confirm page'
+  );
+  let confirmText = '';
+  try {
+    invoiceNowSalesFile({ ...file, refusals: [], legalIdentity: null }, pinned);
+  } catch (err) {
+    confirmText = (err as InvoiceNowMapError).message;
+  }
+  t.ok(
+    confirmText.includes(
+      `/invoicenow/confirm?party=${encodeURIComponent(BUYER)},`
+    ),
+    'the owner’s page for the posted party, as the loader words it'
+  );
+  t.end();
+});
 
 test('5. golden bytes: each file exactly as pinned, byte-identical twice (the lead’s test (d))', async (t) => {
   for (const [key, file] of GOLDEN) {

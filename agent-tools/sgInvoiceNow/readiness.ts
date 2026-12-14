@@ -950,6 +950,28 @@ const LEGAL_ID_RULE = {
 };
 
 /**
+ * Issue 120 (the L20 verifier's S4-D3c): whether the owner's one-time
+ * confirmation of the party's UEN is the way out, PARTY_LEGAL_ID_NOT_CONFIRMED:
+ * a posted document with no stored identity and a party named, not a till
+ * sale (IRAS doesn't ask a till sale for its customer's details [9.7 fn
+ * 11]). The check (legalIdLacks, reached only past those guards) and the
+ * file's mapper (mapper.ts, its customer-accounting refusal) share it, so
+ * the mapper names the owner's page only for a document the check flags.
+ * An out-of-scope document is never checked, so never flagged; a mapper
+ * input refused for customer accounting has an SRCA-S line, so is in scope.
+ */
+export const invoiceNowOwnerConfirmsLegalId = (doc: {
+  side: SgGstSide;
+  draft: boolean;
+  customerException: InvoiceNowCustomerException | null;
+  party: Pick<InvoiceNowParty, 'name' | 'legalIdentity'>;
+}) =>
+  !doc.draft &&
+  doc.party.legalIdentity === null &&
+  !blank(doc.party.name) &&
+  !(doc.side === 'sales' && doc.customerException !== null);
+
+/**
  * The party's legal identity (in1c), as the document carries it. A posted
  * document's snapshot is fixed by posting, so a later party edit doesn't
  * reach it; a posted document with no snapshot waits on the owner's
@@ -961,7 +983,7 @@ function legalIdLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
   const name = doc.party.name ?? '';
   const identity = doc.party.legalIdentity;
   const rule = LEGAL_ID_RULE[doc.side];
-  if (identity === null && !doc.draft)
+  if (invoiceNowOwnerConfirmsLegalId(doc))
     return [
       lack(
         'PARTY_LEGAL_ID_NOT_CONFIRMED',

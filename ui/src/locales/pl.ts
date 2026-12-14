@@ -2280,6 +2280,8 @@ export default language({
     'gstF5.invoiceNowData.title': 'Dane do InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
+    'gstF5.invoiceNowData.readFrom':
+      'Odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Twoja firma',
     'gstF5.invoiceNowData.company.addInSettings': 'Dodaj go w Ustawieniach',
     'gstF5.invoiceNowData.company.askAgent': 'Poproś agenta o uzupełnienie.',
@@ -2315,6 +2317,10 @@ export default language({
       'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
     'gstF5.invoiceNowData.correction.wayRateMixedViewer':
       'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayPosted':
+      'Są już zaksięgowane, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayPostedViewer':
+      'Są już zaksięgowane, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
@@ -2554,6 +2560,14 @@ export default language({
       'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.lineRateMismatch.other':
       'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.one':
+      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.few':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.many':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
+    'gstF5.invoiceNowData.lack.lineRateMismatchFact.other':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.
