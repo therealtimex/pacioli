@@ -617,13 +617,24 @@ test('ui r162 2: the card only with `partners`; today, who left, the changes in 
       // Task u126 (Product/UX u126 B-S3-4) kept the split bullet off the
       // card beside the allocation section; set5: that section is in
       // Settings, so the register's page says it.
+      // Task sw1 (issue 151, set5 FU 8): the notes are the page's own words
+      // in the owner's language, no longer the server's English (which it
+      // still sends, for agents: the synthetic NOTES here are never shown).
+      t.deepEqual(
+        ['accounts', 'guaranteedPayments', 'split'].map((k) =>
+          flat(allNodes(notes).find((x) => x.props['data-note'] === k)!)
+        ),
+        [
+          m['partners.notes.accounts'],
+          m['partners.notes.guaranteedPayments'],
+          m['partners.notes.split'],
+        ],
+        `${lang}: the notes in the page’s language`
+      );
       t.ok(
-        flat(notes).includes(NOTES.accounts) &&
-          flat(notes).includes(NOTES.split) &&
-          (notes.children ?? []).some(
-            (x: TestNode) => x.tag === 'ul' && x.props.lang === 'en'
-          ),
-        `${lang}: the server’s notes, marked English`
+        !flat(notes).includes('synthetic') &&
+          !allNodes(notes).some((x: TestNode) => x.props.lang === 'en'),
+        `${lang}: not the server’s notes, and not marked English`
       );
       t.ok(page.one('partners-open-record'), `${lang}: the owner records`);
     } finally {
@@ -1041,8 +1052,9 @@ test('ui r162 7: every new word in en, vi and pl, with the same placeholders; no
   // u126: 27 more (the allocation method, partners.alloc.*); task set5:
   // the page's intro, its empty state and its Settings link, with
   // partners.what retired (the card's intro, now the page's), and the
-  // named approver's owner-only line (verifier set5 S3-1).
-  t.equal(keys.length, 89, '89 words');
+  // named approver's owner-only line (verifier set5 S3-1); task sw1 (issue
+  // 151): the three notes, the server's English till then.
+  t.equal(keys.length, 92, '92 words');
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
@@ -1452,7 +1464,7 @@ test('ui r162 10: the refusals: another type in words with its return linked; no
   const missing = new ApiError(
     422,
     'BUSINESS_RULE_VIOLATION',
-    'No partners are recorded for the year to 2025-12-31. Record each partner and their share in Settings, Partners, first.',
+    'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share on the Partners page, under Lists.',
     { reason: 'CLOSING_PARTNERS_MISSING', field: 'toDate' }
   );
   for (const owner of [true, false]) {

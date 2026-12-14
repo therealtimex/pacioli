@@ -1,0 +1,1741 @@
+{
+ "statutoryForms": {
+  "count": 38,
+  "forms": [
+   {
+    "id": "VN-B01a-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo tình hình tài chính (Mẫu số B01a-DNN)",
+     "en": "Statement of financial position (form B01a-DNN)"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 1, Mẫu số B01a-DNN",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Số cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Số đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant.",
+    "checks": [
+     {
+      "id": "assets-equal-sources",
+      "label": {
+       "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (200 = 500)",
+       "en": "Total assets = total sources of funds (200 = 500)"
+      },
+      "lines": [
+       "200",
+       "500"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "VN-B01b-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo tình hình tài chính (Mẫu số B01b-DNN)",
+     "en": "Statement of financial position, short and long term (form B01b-DNN)"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 71.1, Điều 81 mục 2.2.2 và Phụ lục 1, Mẫu số B01b-DNN",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Số cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Số đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B01b-DNN: read from the circular's instructions (Điều 81 mục 2.2.2), not its printed form. Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines are empty.",
+    "checks": [
+     {
+      "id": "assets-equal-sources",
+      "label": {
+       "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (300 = 600)",
+       "en": "Total assets = total sources of funds (300 = 600)"
+      },
+      "lines": [
+       "300",
+       "600"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "VN-B02-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DNN)",
+     "en": "Income statement (form B02-DNN)"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Phụ lục 1, Mẫu số B02-DNN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant.",
+    "checks": [],
+    "applies": true
+   },
+   {
+    "id": "VN-B03-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DNN)",
+     "en": "Cash flow statement, indirect method (form B03-DNN)"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.4 và Phụ lục 1, Mẫu số B03-DNN (phương pháp gián tiếp)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B03-DNN: the line codes and labels were read from the circular's instructions (Điều 81 §2.4), not its printed form; lines 07, 15 and 25 are empty (interest is not separated); 23/24, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; realised exchange differences are on 08; 09 is the sum of 10–18 as the instructions write it.",
+    "checks": [
+     {
+      "id": "net-cash-equals-cash-flow",
+      "label": {
+       "local": "Lưu chuyển tiền thuần (50) bằng báo cáo lưu chuyển tiền tệ",
+       "en": "Net cash flow (50) equals the cash flow statement"
+      },
+      "lines": [
+       "50",
+       "K50"
+      ]
+     },
+     {
+      "id": "closing-cash-equals-b01a",
+      "label": {
+       "local": "Tiền cuối kỳ (70) bằng B01a-DNN mã số 110",
+       "en": "Closing cash (70) equals B01a-DNN line 110"
+      },
+      "lines": [
+       "70",
+       "K110"
+      ]
+     },
+     {
+      "id": "opening-cash-equals-b01a",
+      "label": {
+       "local": "Tiền đầu kỳ (60) bằng B01a-DNN mã số 110, số đầu năm",
+       "en": "Opening cash (60) equals B01a-DNN line 110's beginning of year"
+      },
+      "lines": [
+       "60",
+       "K60"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Bản thuyết minh báo cáo tài chính (Mẫu số B09-DNN)",
+     "en": "Notes to the financial statements (form B09-DNN)"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. This is the notes' outline: each section says whether Pacioli fills it (and which form) or the accountant writes it.",
+    "checks": [],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN-V03",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DNN) V.3: Các khoản phải thu",
+     "en": "Notes (B09-DNN) V.3: receivables"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. V.3: no line for related parties or bad debts (Pacioli knows neither).",
+    "checks": [],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN-V05",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DNN) V.5: Tăng, giảm tài sản cố định",
+     "en": "Notes (B09-DNN) V.5: fixed asset movements"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Số dư đầu năm",
+       "en": "Opening balance"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Tăng trong năm",
+       "en": "Increases"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Giảm trong năm",
+       "en": "Decreases"
+      }
+     },
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Số dư cuối năm",
+       "en": "Closing balance"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. V.5: increases and decreases are the period's debits and credits on 211 (cost) and credits and debits on 214 (depreciation), whatever the entry (a purchase, a disposal, a correction).",
+    "checks": [
+     {
+      "id": "cost-equals-211",
+      "label": {
+       "local": "Nguyên giá A + B + C = TK 211",
+       "en": "Cost A + B + C = account 211"
+      },
+      "lines": [
+       "KNG",
+       "K211"
+      ]
+     },
+     {
+      "id": "depreciation-equals-214",
+      "label": {
+       "local": "Hao mòn A + B + C = TK 214 (trừ 2147)",
+       "en": "Depreciation A + B + C = account 214 (not 2147)"
+      },
+      "lines": [
+       "KHM",
+       "K214"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN-V09",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DNN) V.9: Các khoản phải trả",
+     "en": "Notes (B09-DNN) V.9: payables"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. V.9: no line for related parties or overdue debts (Pacioli knows neither); c) is the total of other payables, not its sub-items.",
+    "checks": [],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN-V10",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DNN) V.10: Thuế và các khoản phải nộp nhà nước",
+     "en": "Notes (B09-DNN) V.10: taxes payable to the State"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Số phải nộp trong năm",
+       "en": "Payable in the year"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Số đã thực nộp trong năm",
+       "en": "Paid in the year"
+      }
+     },
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. V.10: \"payable in the year\" is the year's credits on each 333 account and \"paid\" its debits, so VAT offset against input VAT (133) counts as paid; a balance owed by the State is negative.",
+    "checks": [
+     {
+      "id": "taxes-equal-333",
+      "label": {
+       "local": "Cộng = TK 333",
+       "en": "Total = account 333"
+      },
+      "lines": [
+       "10T",
+       "K333"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN-V11",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DNN) V.11: Vay và nợ thuê tài chính",
+     "en": "Notes (B09-DNN) V.11: borrowings and finance lease liabilities"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Trong năm: Tăng",
+       "en": "In the year: increases"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Trong năm: Giảm",
+       "en": "In the year: decreases"
+      }
+     },
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. V.11: Pacioli keeps no term on a loan, so every loan (3411) is on a) and b) is empty; no line for related parties.",
+    "checks": [
+     {
+      "id": "borrowings-equal-341",
+      "label": {
+       "local": "Cộng = TK 341",
+       "en": "Total = account 341"
+      },
+      "lines": [
+       "11T",
+       "K341"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN-V13",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DNN) V.13: Bảng đối chiếu biến động của vốn chủ sở hữu",
+     "en": "Notes (B09-DNN) V.13: reconciliation of owners' equity"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Số dư đầu năm",
+       "en": "Opening balance"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Tăng vốn trong năm",
+       "en": "Increases in the year"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Giảm vốn trong năm",
+       "en": "Decreases in the year"
+      }
+     },
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Số dư cuối năm",
+       "en": "Closing balance"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. V.13: increases and decreases are the year's credits and debits on each equity account, closing entries left out; the year's profit (or loss) is one figure in column 6. A transfer between 4211 and 4212 shows as both an increase and a decrease of column 6.",
+    "checks": [],
+    "applies": true
+   },
+   {
+    "id": "VN-B09-DNN-VI",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DNN) VI: Thông tin bổ sung cho Báo cáo kết quả hoạt động kinh doanh",
+     "en": "Notes (B09-DNN) VI: notes to the income statement"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 81 mục 2.5 và Phụ lục 2, Mẫu số B09-DNN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. B09-DNN: the table's layout was read on a secondary copy of the printed form (Phụ lục 2), not the Ministry's. VI: from the accounts as B02-DNN reads them (closing entries left out). TT133 has no accounts for the sub-items of deductions, cost of sales, financial income and expense, or other income and expense, so those are their totals; interest is not separated.",
+    "checks": [
+     {
+      "id": "revenue-equals-b02",
+      "label": {
+       "local": "Tổng doanh thu (1) = B02-DNN mã số 01",
+       "en": "Total revenue (1) = B02-DNN line 01"
+      },
+      "lines": [
+       "1",
+       "K01"
+      ]
+     },
+     {
+      "id": "administration-equals-b02",
+      "label": {
+       "local": "Chi phí quản lý kinh doanh (6) = B02-DNN mã số 24",
+       "en": "Business administration expenses (6) = B02-DNN line 24"
+      },
+      "lines": [
+       "6",
+       "K24"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "VN-B01-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo tình hình tài chính (Mẫu số B01-DN)",
+     "en": "Statement of financial position (form B01-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B01-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Số cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Số đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B01-DN: Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines that need a term are empty; deposits of up to 3 months are not told from other 128 deposits (all on 123, 112 empty); 2281 is on 263 (125, its BCC part due within 12 months, is empty); 2292 is on 264.",
+    "checks": [
+     {
+      "id": "assets-equal-sources",
+      "label": {
+       "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (280 = 440)",
+       "en": "Total assets = total sources of funds (280 = 440)"
+      },
+      "lines": [
+       "280",
+       "440"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B02-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DN)",
+     "en": "Income statement (form B02-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B02-DN",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B02-DN: 21 (investment property sold), 24 (interest) and 70/71 (earnings per share) are empty, each with its reason.",
+    "checks": [],
+    "applies": false
+   },
+   {
+    "id": "VN-B03-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo lưu chuyển tiền tệ (Theo phương pháp gián tiếp) (Mẫu số B03-DN)",
+     "en": "Cash flow statement, indirect method (form B03-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B03-DN (phương pháp gián tiếp)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B03-DN: Pacioli's cash flow statement in the form's lines, as TT133's B03-DNN; 06, 14 (borrowing costs) and 27 (interest and dividends received, in operating) are empty; 23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36.",
+    "checks": [
+     {
+      "id": "net-cash-equals-cash-flow",
+      "label": {
+       "local": "Lưu chuyển tiền thuần (50) bằng báo cáo lưu chuyển tiền tệ",
+       "en": "Net cash flow (50) equals the cash flow statement"
+      },
+      "lines": [
+       "50",
+       "K50"
+      ]
+     },
+     {
+      "id": "closing-cash-equals-b01",
+      "label": {
+       "local": "Tiền cuối kỳ = B01-DN Mã số 110 (70 = 110)",
+       "en": "Closing cash = B01-DN line 110 (70 = 110)"
+      },
+      "lines": [
+       "70",
+       "K110"
+      ]
+     },
+     {
+      "id": "opening-cash-equals-b01",
+      "label": {
+       "local": "Tiền đầu kỳ (60) bằng B01-DN mã số 110, số đầu năm",
+       "en": "Opening cash (60) equals B01-DN line 110's beginning of year"
+      },
+      "lines": [
+       "60",
+       "K60"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Bản thuyết minh Báo cáo tài chính (Mẫu số B09-DN)",
+     "en": "Notes to the financial statements (form B09-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. This is the notes' outline: each section says whether Pacioli fills it (and which form) or the accountant writes it. The printed form has no section VI (V is followed by VII).",
+    "checks": [],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-V01",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) V.1: Tiền và các khoản tương đương tiền",
+     "en": "Notes (B09-DN) V.1: cash and cash equivalents"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. V.1: cash equivalents are empty, as B01-DN 112 (Pacioli does not tell a deposit of up to 3 months from other 128 deposits); the details by bank are for the accountant.",
+    "checks": [
+     {
+      "id": "cash-equals-b01",
+      "label": {
+       "local": "Cộng = B01-DN mã số 110",
+       "en": "Total = B01-DN line 110"
+      },
+      "lines": [
+       "1T",
+       "K110"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-V03",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) V.3: Phải thu của khách hàng",
+     "en": "Notes (B09-DN) V.3: receivables from customers"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. V.3: the carrying amounts only; the provision columns are for the accountant (2293 is not kept by customer). Every receivable is short-term (Pacioli keeps no term).",
+    "checks": [],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-V09",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) V.9–V.11, V.13: Tăng, giảm tài sản cố định và bất động sản đầu tư",
+     "en": "Notes (B09-DN) V.9–V.11, V.13: fixed asset and investment property movements"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Số dư đầu năm",
+       "en": "Opening balance"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Tăng trong năm",
+       "en": "Increases"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Giảm trong năm",
+       "en": "Decreases"
+      }
+     },
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Số dư cuối năm",
+       "en": "Closing balance"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. V.9–V.11, V.13: one table, a section each; increases and decreases are the year's debits and credits on the cost account (211, 213, 212, 217) and credits and debits on its 214 sub-account, whatever the entry (a purchase, a disposal, a correction): the form's rows by cause (bought, built, sold, moved to investment property) and columns by kind of asset are for the accountant.",
+    "checks": [
+     {
+      "id": "cost-equals-accounts",
+      "label": {
+       "local": "Nguyên giá A + B + C + D = TK 211, 212, 213, 217",
+       "en": "Cost A + B + C + D = accounts 211, 212, 213, 217"
+      },
+      "lines": [
+       "KNG",
+       "KTK"
+      ]
+     },
+     {
+      "id": "depreciation-equals-214",
+      "label": {
+       "local": "Hao mòn A + B + C + D = TK 214",
+       "en": "Depreciation A + B + C + D = account 214"
+      },
+      "lines": [
+       "KHM",
+       "K214"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-V16",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) V.16: Vay và nợ thuê tài chính",
+     "en": "Notes (B09-DN) V.16: borrowings and finance lease liabilities"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Trong năm: Tăng",
+       "en": "In the year: increases"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Trong năm: Giảm",
+       "en": "In the year: decreases"
+      }
+     },
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. V.16: Pacioli keeps no term on a loan, so every loan (3411) is on a) and b) is empty; the \"able to repay\" amounts, the parties of 10% or more and the lease schedule by term are for the accountant.",
+    "checks": [
+     {
+      "id": "borrowings-equal-341",
+      "label": {
+       "local": "Cộng + đ) = TK 341",
+       "en": "Total + đ) = account 341"
+      },
+      "lines": [
+       "KV",
+       "K341"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-V17",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) V.17: Phải trả người bán",
+     "en": "Notes (B09-DN) V.17: payables to suppliers"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. V.17: every payable is short-term (Pacioli keeps no term); overdue and related-party details are for the accountant.",
+    "checks": [],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-V19",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) V.19: Thuế và các khoản phải nộp nhà nước",
+     "en": "Notes (B09-DN) V.19: taxes payable to the State"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Đầu năm",
+       "en": "Beginning of year"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Số phải nộp trong năm",
+       "en": "Payable in the year"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Số đã thực nộp trong năm",
+       "en": "Paid in the year"
+      }
+     },
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Cuối năm",
+       "en": "End of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. V.19: \"payable in the year\" is the year's credits on each 333 account and \"paid\" its debits, so VAT offset against input VAT (133) counts as paid. Pacioli reads each tax net: a tax the State owes is a negative balance on its line in a), and b) (receivable) is left for the accountant; every amount is short-term (Pacioli keeps no term). The global minimum tax top-up note is for the accountant.",
+    "checks": [
+     {
+      "id": "taxes-equal-333",
+      "label": {
+       "local": "Cộng a) = TK 333",
+       "en": "Total a) = account 333"
+      },
+      "lines": [
+       "19aT",
+       "K333"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-V27",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) V.27 a): Bảng đối chiếu biến động của vốn chủ sở hữu",
+     "en": "Notes (B09-DN) V.27 a): reconciliation of owners' equity"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "periodOpening",
+      "label": {
+       "local": "Số dư đầu năm nay",
+       "en": "Opening balance this year"
+      }
+     },
+     {
+      "key": "increase",
+      "label": {
+       "local": "Tăng trong năm nay",
+       "en": "Increases this year"
+      }
+     },
+     {
+      "key": "decrease",
+      "label": {
+       "local": "Giảm trong năm nay",
+       "en": "Decreases this year"
+      }
+     },
+     {
+      "key": "periodClosing",
+      "label": {
+       "local": "Số dư cuối năm nay",
+       "en": "Closing balance this year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. V.27 a): this year's rows only (last year's are last year's notes); increases and decreases are the year's credits and debits on each equity account, closing entries left out; the year's profit (or loss) is one figure in column 7. A transfer between 4211 and 4212 shows as both an increase and a decrease of column 7. Column 8 (other items) is 419, treasury shares, negative.",
+    "checks": [],
+    "applies": false
+   },
+   {
+    "id": "VN-B09-DN-VII",
+    "country": "Vietnam",
+    "name": {
+     "local": "Thuyết minh BCTC (B09-DN) VII: Thông tin bổ sung cho Báo cáo kết quả hoạt động kinh doanh",
+     "en": "Notes (B09-DN) VII: notes to the income statement"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B09-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09-DN: the tables' layout was read on the printed form's PDF on the same host; the review should check every table against the Ministry's form. VII: from the accounts as B02-DN reads them (closing entries left out). Circular 99's chart has no accounts for most sub-items (construction and subsidy revenue, kinds of deduction, of cost of sales, of financial income and expense, of other income and expense), so those are their totals; interest is not separated. 4 (investment property sold) and 10 (costs by element) are for the accountant.",
+    "checks": [
+     {
+      "id": "revenue-equals-b02",
+      "label": {
+       "local": "Tổng doanh thu (1) = B02-DN mã số 01",
+       "en": "Total revenue (1) = B02-DN line 01"
+      },
+      "lines": [
+       "1a",
+       "K01"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B01a-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo tình hình tài chính giữa niên độ (Dạng đầy đủ) (Mẫu số B01a-DN)",
+     "en": "Interim statement of financial position, full (form B01a-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B01a-DN (dạng đầy đủ)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Số cuối {unit}",
+       "en": "End of {unit}"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Số đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B01a-DN: An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it. 420b is the profit after tax arising in the period (its income and expense, without closing entries, as on B02a-DN) and 420a the rest of 420, as Appendix IV reads them on a quarter's statement; in Số đầu năm, as on the annual form. As on B01-DN: Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines that need a term are empty; deposits of up to 3 months are not told from other 128 deposits (all on 123, 112 empty); 2281 is on 263 (125, its BCC part due within 12 months, is empty); 2292 is on 264.",
+    "checks": [
+     {
+      "id": "assets-equal-sources",
+      "label": {
+       "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (280 = 440)",
+       "en": "Total assets = total sources of funds (280 = 440)"
+      },
+      "lines": [
+       "280",
+       "440"
+      ]
+     }
+    ],
+    "applies": false,
+    "interim": true,
+    "interimSet": "full"
+   },
+   {
+    "id": "VN-B02a-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo kết quả hoạt động kinh doanh giữa niên độ (Dạng đầy đủ) (Mẫu số B02a-DN)",
+     "en": "Interim income statement, full (form B02a-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B02a-DN (dạng đầy đủ)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "{period} - Năm nay",
+       "en": "{period}, this year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "{period} - Năm trước",
+       "en": "{period}, last year"
+      }
+     },
+     {
+      "key": "ytd",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm nay",
+       "en": "Year to the end of this {unit}, this year"
+      }
+     },
+     {
+      "key": "ytdComparative",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm trước",
+       "en": "Year to the end of this {unit}, last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B02a-DN: An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it. The period and the same dates a year earlier, then the year to the period's end and the same a year earlier. As on B02-DN: 21 (investment property sold), 24 (interest) and 70/71 (earnings per share) are empty, each with its reason.",
+    "checks": [],
+    "applies": false,
+    "interim": true,
+    "interimSet": "full"
+   },
+   {
+    "id": "VN-B03a-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo lưu chuyển tiền tệ giữa niên độ (Dạng đầy đủ) (Theo phương pháp gián tiếp) (Mẫu số B03a-DN)",
+     "en": "Interim cash flow statement, full, indirect method (form B03a-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B03a-DN (dạng đầy đủ, phương pháp gián tiếp)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "ytd",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm nay",
+       "en": "Year to the end of this {unit}, this year"
+      }
+     },
+     {
+      "key": "ytdComparative",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm trước",
+       "en": "Year to the end of this {unit}, last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B03a-DN: An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it. The printed form has the year to date only (this year and last). As on B03-DN: Pacioli's cash flow statement in the form's lines, as TT133's B03-DNN; 06, 14 (borrowing costs) and 27 (interest and dividends received, in operating) are empty; 23/24, 25/26, 31/32 and 33/34 show each account's net for the period, not the gross received and paid; dividends paid through 332 are on 36.",
+    "checks": [
+     {
+      "id": "net-cash-equals-cash-flow",
+      "label": {
+       "local": "Lưu chuyển tiền thuần (50) bằng báo cáo lưu chuyển tiền tệ",
+       "en": "Net cash flow (50) equals the cash flow statement"
+      },
+      "lines": [
+       "50",
+       "K50"
+      ]
+     },
+     {
+      "id": "closing-cash-equals-b01",
+      "label": {
+       "local": "Tiền cuối kỳ = B01-DN Mã số 110 (70 = 110)",
+       "en": "Closing cash = B01-DN line 110 (70 = 110)"
+      },
+      "lines": [
+       "70",
+       "K110"
+      ]
+     },
+     {
+      "id": "opening-cash-equals-b01",
+      "label": {
+       "local": "Tiền đầu kỳ (60) bằng B01-DN mã số 110, số đầu năm",
+       "en": "Opening cash (60) equals B01-DN line 110's beginning of year"
+      },
+      "lines": [
+       "60",
+       "K60"
+      ]
+     }
+    ],
+    "applies": false,
+    "interim": true,
+    "interimSet": "full"
+   },
+   {
+    "id": "VN-B01b-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo tình hình tài chính giữa niên độ (Dạng tóm lược) (Mẫu số B01b-DN)",
+     "en": "Interim statement of financial position, condensed (form B01b-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B01b-DN (dạng tóm lược)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Số cuối {unit}",
+       "en": "End of {unit}"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Số đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B01b-DN: An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it. The condensed set (dạng tóm lược): the company chooses it or the full set (Circular 99, Art. 16(1)); its lines are the full form's, read the same way. Its 21 lines are B01a-DN's section totals, with the same codes.",
+    "checks": [
+     {
+      "id": "assets-equal-sources",
+      "label": {
+       "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (280 = 440)",
+       "en": "Total assets = total sources of funds (280 = 440)"
+      },
+      "lines": [
+       "280",
+       "440"
+      ]
+     }
+    ],
+    "applies": false,
+    "interim": true,
+    "interimSet": "condensed"
+   },
+   {
+    "id": "VN-B02b-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo kết quả hoạt động kinh doanh giữa niên độ (Dạng tóm lược) (Mẫu số B02b-DN)",
+     "en": "Interim income statement, condensed (form B02b-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B02b-DN (dạng tóm lược)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "{period} - Năm nay",
+       "en": "{period}, this year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "{period} - Năm trước",
+       "en": "{period}, last year"
+      }
+     },
+     {
+      "key": "ytd",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm nay",
+       "en": "Year to the end of this {unit}, this year"
+      }
+     },
+     {
+      "key": "ytdComparative",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm trước",
+       "en": "Year to the end of this {unit}, last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B02b-DN: An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it. The condensed set (dạng tóm lược): the company chooses it or the full set (Circular 99, Art. 16(1)); its lines are the full form's, read the same way. 01, 50 and 60 are B02a-DN's; 31 is B02-DN's 22 and 31 together, as Pacioli reads the printed words.",
+    "checks": [],
+    "applies": false,
+    "interim": true,
+    "interimSet": "condensed"
+   },
+   {
+    "id": "VN-B03b-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo lưu chuyển tiền tệ giữa niên độ (Dạng tóm lược) (Mẫu số B03b-DN)",
+     "en": "Interim cash flow statement, condensed (form B03b-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B03b-DN (dạng tóm lược)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "{period} - Năm nay",
+       "en": "{period}, this year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "{period} - Năm trước",
+       "en": "{period}, last year"
+      }
+     },
+     {
+      "key": "ytd",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm nay",
+       "en": "Year to the end of this {unit}, this year"
+      }
+     },
+     {
+      "key": "ytdComparative",
+      "label": {
+       "local": "Luỹ kế từ đầu năm đến cuối {unit} này - Năm trước",
+       "en": "Year to the end of this {unit}, last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B03b-DN: An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it. The condensed set (dạng tóm lược): the company chooses it or the full set (Circular 99, Art. 16(1)); its lines are the full form's, read the same way. The quarter and the year to date, this year and last, as printed; 62 is empty.",
+    "checks": [
+     {
+      "id": "net-cash-equals-cash-flow",
+      "label": {
+       "local": "Lưu chuyển tiền thuần (50) bằng báo cáo lưu chuyển tiền tệ",
+       "en": "Net cash flow (50) equals the cash flow statement"
+      },
+      "lines": [
+       "50",
+       "K50"
+      ]
+     },
+     {
+      "id": "closing-cash-equals-b01",
+      "label": {
+       "local": "Tiền cuối kỳ = B01-DN Mã số 110 (70 = 110)",
+       "en": "Closing cash = B01-DN line 110 (70 = 110)"
+      },
+      "lines": [
+       "70",
+       "K110"
+      ]
+     },
+     {
+      "id": "opening-cash-equals-b01",
+      "label": {
+       "local": "Tiền đầu kỳ (60) bằng B01-DN mã số 110, số đầu năm",
+       "en": "Opening cash (60) equals B01-DN line 110's beginning of year"
+      },
+      "lines": [
+       "60",
+       "K60"
+      ]
+     }
+    ],
+    "applies": false,
+    "interim": true,
+    "interimSet": "condensed"
+   },
+   {
+    "id": "VN-B09a-DN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Bản thuyết minh Báo cáo tài chính chọn lọc (Mẫu số B09a-DN)",
+     "en": "Selected notes to the interim financial statements (form B09a-DN)"
+    },
+    "basis": "Thông tư 99/2025/TT-BTC, Điều 15, 16, 17 và Phụ lục IV, Mẫu số B09a-DN (cho cả dạng đầy đủ và dạng tóm lược)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "{period}",
+       "en": "{period}"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 99/2025/TT-BTC and has not yet been reviewed by a Vietnamese accountant. The form's Mã số and labels were read from Appendix IV's printed form, and the accounts from its method text, both as reproduced on a private legal host (secondary), not the Official Gazette. B09a-DN: An interim statement is for one quarter of the fiscal year (the fourth too) or its first half (Circular 99, Art. 15(2)); the printed form gives the annual form's lines, so they are read as on it. The selected notes go with the full and the condensed set alike. They hold no figures: Pacioli fills the fiscal year, the currency and the regime (II.1, II.2, III.1), and says where the equity movements and the dividends paid are (VI.3, VI.6). The accountant writes the rest; each such line says so.",
+    "checks": [],
+    "applies": false,
+    "interim": true
+   },
+   {
+    "id": "VN-B01-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo tình hình tài chính (Mẫu số B01-DNSN)",
+     "en": "Statement of financial position (form B01-DNSN)"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 10 (Mẫu số B01-DNSN)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Số cuối năm",
+       "en": "End of year"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Số đầu năm",
+       "en": "Beginning of year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: Layout read from a reproduction of TT58 (expertis.vn), not from the Official Gazette: secondary. The TT133 accounts under each line are Pacioli's own reading of TT58's instructions, until an accountant has reviewed them. 110 is cash and non-term deposits (111, 112, without monetary gold, which is in 150 with term deposits). 120 adds the deductible VAT (133), as TT58 says. 140 is the net book value (211 less 214's depreciation of it). 150 takes every other asset (investments, investment property, construction in progress, prepaid expenses, taxes paid ahead). 410 is the owner's capital (411, less treasury shares 419, with exchange differences 413); 420 the undistributed profit (421, 911 and the year's profit not yet closed); 430 the funds (418). TT58 says how to fill the year's end only; the start of the year (Số đầu năm) is the previous year's end, as for B01a-DNN.",
+    "checks": [
+     {
+      "id": "assets-equal-sources",
+      "label": {
+       "local": "Tổng cộng tài sản = Tổng cộng nguồn vốn (200 = 500)",
+       "en": "Total assets = total sources of funds (200 = 500)"
+      },
+      "lines": [
+       "200",
+       "500"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "VN-B02-DNSN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DNSN)",
+     "en": "Income statement (form B02-DNSN)"
+    },
+    "basis": "Thông tư 58/2026/TT-BTC, Điều 10 (Mẫu số B02-DNSN)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Năm nay",
+       "en": "This year"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Năm trước",
+       "en": "Last year"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: Layout read from a reproduction of TT58 (expertis.vn), not from the Official Gazette: secondary. The TT133 accounts under each line are Pacioli's own reading of TT58's instructions, until an accountant has reviewed them. 01 is S2b-DNSN's revenue and income (511, 515, 711: credits − debits, a return or deduction lowering it); 02 its costs (632, 635, 642, 811); 10 the CIT expense (821). Closing entries (911) are left out, so a closed year reads as an open one.",
+    "checks": [],
+    "applies": false
+   },
+   {
+    "id": "VN-F01-DNN",
+    "country": "Vietnam",
+    "name": {
+     "local": "Bảng cân đối tài khoản (Mẫu số F01-DNN)",
+     "en": "Statement of account balances (form F01-DNN)"
+    },
+    "basis": "Thông tư 133/2016/TT-BTC, Điều 83 và Phụ lục 1, Mẫu số F01-DNN (phụ biểu của báo cáo tình hình tài chính)",
+    "kind": "period",
+    "layout": "accountTable",
+    "columns": [
+     {
+      "key": "openingDebit",
+      "label": {
+       "local": "Số dư đầu năm - Nợ",
+       "en": "Opening balance, debit"
+      }
+     },
+     {
+      "key": "openingCredit",
+      "label": {
+       "local": "Số dư đầu năm - Có",
+       "en": "Opening balance, credit"
+      }
+     },
+     {
+      "key": "periodDebit",
+      "label": {
+       "local": "Số phát sinh trong năm - Nợ",
+       "en": "Movements, debit"
+      }
+     },
+     {
+      "key": "periodCredit",
+      "label": {
+       "local": "Số phát sinh trong năm - Có",
+       "en": "Movements, credit"
+      }
+     },
+     {
+      "key": "closingDebit",
+      "label": {
+       "local": "Số dư cuối năm - Nợ",
+       "en": "Closing balance, debit"
+      }
+     },
+     {
+      "key": "closingCredit",
+      "label": {
+       "local": "Số dư cuối năm - Có",
+       "en": "Closing balance, credit"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant. F01-DNN: read from the circular's instructions (Điều 83), not its printed form; accounts of levels 1 and 2 that have a balance or a movement.",
+    "checks": [
+     {
+      "id": "opening-debit-equals-credit",
+      "label": {
+       "local": "Số dư đầu năm: tổng Nợ bằng tổng Có",
+       "en": "Opening balances: debits equal credits"
+      },
+      "lines": [
+       "TC",
+       "TC"
+      ],
+      "columns": [
+       "openingDebit",
+       "openingCredit"
+      ]
+     },
+     {
+      "id": "period-debit-equals-credit",
+      "label": {
+       "local": "Số phát sinh: tổng Nợ bằng tổng Có",
+       "en": "Movements: debits equal credits"
+      },
+      "lines": [
+       "TC",
+       "TC"
+      ],
+      "columns": [
+       "periodDebit",
+       "periodCredit"
+      ]
+     },
+     {
+      "id": "closing-debit-equals-credit",
+      "label": {
+       "local": "Số dư cuối năm: tổng Nợ bằng tổng Có",
+       "en": "Closing balances: debits equal credits"
+      },
+      "lines": [
+       "TC",
+       "TC"
+      ],
+      "columns": [
+       "closingDebit",
+       "closingCredit"
+      ]
+     }
+    ],
+    "applies": true
+   },
+   {
+    "id": "IN-SCH3-BS",
+    "country": "India",
+    "name": {
+     "local": "Balance Sheet (Schedule III, Division I)",
+     "en": "Balance Sheet (Schedule III, Division I)"
+    },
+    "basis": "Companies Act, 2013, Schedule III, Division I (Part I)",
+    "kind": "position",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Figures as at the end of the current reporting period",
+       "en": "Figures as at the end of the current reporting period"
+      }
+     },
+     {
+      "key": "opening",
+      "label": {
+       "local": "Figures as at the end of the previous reporting period",
+       "en": "Figures as at the end of the previous reporting period"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Preview, needs local review: mapped from the India chart of accounts by group, not yet reviewed by an Indian accountant. The chart does not record maturity, so long-term and short-term follow the mapping (see the line notes).",
+    "checks": [
+     {
+      "id": "equity-liabilities-equal-assets",
+      "label": {
+       "local": "Total equity and liabilities = total assets (I.T = II.T)",
+       "en": "Total equity and liabilities = total assets (I.T = II.T)"
+      },
+      "lines": [
+       "I.T",
+       "II.T"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "IN-SCH3-PL",
+    "country": "India",
+    "name": {
+     "local": "Statement of Profit and Loss (Schedule III, Division I)",
+     "en": "Statement of Profit and Loss (Schedule III, Division I)"
+    },
+    "basis": "Companies Act, 2013, Schedule III, Division I (Part II)",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Figures for the current reporting period",
+       "en": "Figures for the current reporting period"
+      }
+     },
+     {
+      "key": "comparative",
+      "label": {
+       "local": "Figures for the previous reporting period",
+       "en": "Figures for the previous reporting period"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Preview, needs local review: mapped from the India chart of accounts by group, not yet reviewed by an Indian accountant. The chart does not record maturity, so long-term and short-term follow the mapping (see the line notes).",
+    "checks": [
+     {
+      "id": "profit-equals-statement",
+      "label": {
+       "local": "Profit for the period = the statement of profit and loss (XV = PL)",
+       "en": "Profit for the period = the statement of profit and loss (XV = PL)"
+      },
+      "lines": [
+       "XV",
+       "PL"
+      ]
+     }
+    ],
+    "applies": false
+   },
+   {
+    "id": "IN-GSTR-3B",
+    "country": "India",
+    "name": {
+     "local": "GSTR-3B",
+     "en": "GSTR-3B"
+    },
+    "basis": "Central Goods and Services Tax Rules, 2017, rule 61(5), Form GSTR-3B",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "Tax period",
+       "en": "Tax period"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Preview, needs local review: built from the GST law's published tables and the India chart, not yet reviewed by an Indian tax practitioner. The figures come from posted invoices only; journal entries on the GST accounts are not in the return.",
+    "checks": [],
+    "applies": false
+   },
+   {
+    "id": "US-990-PVIII",
+    "country": "United States",
+    "name": {
+     "local": "Form 990, Part VIII: Statement of Revenue (column A)",
+     "en": "Form 990, Part VIII: Statement of Revenue (column A)"
+    },
+    "basis": "IRS Form 990 and its Instructions, Part VIII; mapped to the US nonprofit chart (#89) by account number",
+    "kind": "period",
+    "columns": [
+     {
+      "key": "current",
+      "label": {
+       "local": "(A) Total revenue",
+       "en": "(A) Total revenue"
+      }
+     }
+    ],
+    "status": "preview",
+    "statusNote": "Preview: review with a US preparer. Not a filing.",
+    "checks": [],
+    "applies": false
+   }
+  ]
+ }
+}

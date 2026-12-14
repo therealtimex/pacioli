@@ -518,6 +518,8 @@ export default language({
     'overdue.side.receivable': 'Klienci',
     'overdue.side.payable': 'Dostawcy',
     'overdue.minDays': 'Co najmniej tyle dni po terminie',
+    'overdue.minDaysRefused': 'Wpisz liczbę dni jako liczbę całkowitą od 1 do {max}.',
+    'overdue.asOfRefused': 'Wpisz datę.',
     'overdue.dueHelp':
       'Dni po terminie liczy się od terminu płatności każdej faktury (z warunków płatności albo ustawionego na wersji roboczej); faktura bez terminu liczy się od swojej daty.',
     'overdue.none.receivable.one':
@@ -1048,6 +1050,15 @@ export default language({
     'gl.next': 'Następna strona',
     'gl.shown': 'Zapisy od {first} do {last} z {count}',
     'filters.toggle': 'Filtry',
+    // Task ls1 (issue 148): the lists' search box.
+    'search.approvals.label':
+      'Numer dokumentu, kontrahent lub wniosek',
+    'search.quotes.label': 'Numer oferty lub klient',
+    'search.orders.label': 'Numer zamówienia, klient lub dostawca',
+    'search.empty': 'Nic nie pasuje do „{text}”.',
+    'search.emptyHelp':
+      'Wpisz część nazwy lub numeru. Wielkość liter i znaki diakrytyczne nie mają znaczenia.',
+    'search.clear': 'Wyczyść wyszukiwanie',
     'filters.set.one': 'Ustawiono {count} filtr',
     'filters.set.few': 'Ustawiono {count} filtry',
     'filters.set.many': 'Ustawiono {count} filtrów',
@@ -2385,10 +2396,6 @@ export default language({
       'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'Zmiana danych klienta teraz nie obejmie tego dokumentu: potwierdzasz ten numer na tej samej stronie co UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':
@@ -3338,6 +3345,12 @@ export default language({
     'partners.alloc.savedNoId': 'Zapisano: {what}',
     'partners.alloc.same': 'Nic się nie zmieniło: {what}',
     'partners.notes.title': 'Jak Pacioli używa tych udziałów',
+    'partners.notes.accounts':
+      'Wszyscy wspólnicy mają jedno wspólne konto Partners’ Capital i jedno konto Partners’ Drawings. Każdy wiersz wskazuje swojego wspólnika, więc księga według wspólników pokazuje saldo każdego z nich (dane księgowe).',
+    'partners.notes.guaranteedPayments':
+      'Płatności gwarantowane to kwoty, które spółka płaci wspólnikowi za pracę lub za korzystanie z jego kapitału, niezależnie od zysku (Schedule K-1, pola 4a i 4b).',
+    'partners.notes.split':
+      'Gdy udziały zmieniają się w ciągu roku, zamknięcie roku w Pacioli dzieli wynik ksiąg według dni. Podgląd formularza 1065 dzieli natomiast rok przy każdej zmianie (śródroczne zamknięcie ksiąg, domyślne według przepisów wykonawczych do sekcji 706), chyba że właściciel zapisze, że wspólnicy wybrali na piśmie podział według dni na ten rok. Twój amerykański doradca podatkowy sprawdza, której metody używa zeznanie.',
     'partners.record.openFirst': 'Zapisz wspólników…',
     'partners.record.open': 'Zapisz zmianę wspólników…',
     'partners.record.titleFirst': 'Wspólnicy',
@@ -3798,6 +3811,8 @@ export default language({
     'vat.title': 'Rejestry faktur VAT',
     'vat.kind.sales': 'Sprzedaż (bán ra)',
     'vat.kind.purchase': 'Zakupy (mua vào)',
+    'vat.emptySales': 'Brak faktur sprzedaży od {from} do {to}',
+    'vat.emptyPurchase': 'Brak faktur zakupu od {from} do {to}',
     'vat.accounts': 'VAT odczytany z {accounts}',
     'vat.col.rate': 'Stawka',
     'vat.col.invoices': 'Faktury',

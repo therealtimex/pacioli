@@ -117,7 +117,11 @@ export class InvoiceNowMapError extends Error {
 
 /** What 3b-6's validation summary records beside a file. */
 export interface InvoiceNowFileNote {
-  code: 'REASON_DERIVED' | 'LINE_ROUNDING_RESIDUE' | 'OS_LINES_PROVISIONAL';
+  code:
+    | 'REASON_DERIVED'
+    | 'REASON_WITHOUT_WORDS'
+    | 'LINE_ROUNDING_RESIDUE'
+    | 'OS_LINES_PROVISIONAL';
   text: string;
   /** LINE_ROUNDING_RESIDUE: the IRAS code, the line and the cents moved. */
   taxCode?: string;
@@ -209,7 +213,9 @@ export const invoiceNowCustomerAccountingRateDate = (
  * them) gives way to it (#120 ca-threshold, the verifier's S4-3: never
  * "returned:."), and a reason already ending in ".", "!", "?" or "…"
  * ("..." included) gets none. A reason of those marks alone leaves the
- * statement. Without a statement the reason is written as signed.
+ * statement. Without a statement the reason is written as signed. A
+ * reason with no letter or digit is noted beside the file
+ * (REASON_WITHOUT_WORDS, invoiceNowSalesFile), never changed in it.
  */
 function noteOf(reason: string | null, statement: string | null) {
   if (!reason || !statement) return reason ?? statement;
@@ -549,6 +555,21 @@ export function invoiceNowSalesFile(
       rate
     );
   }
+  // #120 sweep 6 (B5): a reason with no letter or digit (":;,", " : ")
+  // leaves the Note as the statement alone, or as those marks; posting
+  // allows it (only a blank one is refused). Noted, never refused, and the
+  // bytes are the same with or without the note (MAPPER_VERSION stays).
+  if (credit && input.returnReason && !/[\p{L}\p{N}]/u.test(input.returnReason))
+    notes.push({
+      code: 'REASON_WITHOUT_WORDS',
+      text: `The credit note’s reason, "${
+        input.returnReason
+      }", has no words, so its Note ${
+        statement
+          ? 'carries the customer-accounting statement alone'
+          : 'is those marks alone'
+      }. Check with the owner whether to correct the credit note before the file goes to the Access Point.`,
+    });
   const note = noteOf(credit ? input.returnReason : null, statement);
   // A5 (provisional): an OS line inside an in-scope document stays a line,
   // with its own TaxSubtotal: the document is in scope whole [S15 7.4].

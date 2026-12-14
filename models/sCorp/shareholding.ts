@@ -376,7 +376,7 @@ function daysWithoutWords(stretches: ShareDaysOver['stretches']): string {
     days === 1 ? "that day's" : "those days'"
   } part would go to no one. The owner records the shareholders for ${
     days === 1 ? 'that day' : 'those days'
-  } in Settings.`;
+  } on the Shareholders page, under Lists.`;
 }
 
 /**

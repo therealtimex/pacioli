@@ -633,7 +633,7 @@ test('a members’ capital row names a member who holds capital that day (Produc
     await msg('2026-07-01', B),
     {
       reason: 'MEMBER_CAPITAL_PARTY',
-      message: `X: ${B} left the cooperative on 2026-06-30, so no new members' capital can be recorded for them on 2026-07-01. After leaving, their capital can only be returned: what they held on 2026-06-30, less what has been returned since. If they have rejoined, record that on the Members card from 2026-07-01 or earlier first. Nothing was saved.`,
+      message: `X: ${B} left the cooperative on 2026-06-30, so no new members' capital can be recorded for them on 2026-07-01. After leaving, their capital can only be returned: what they held on 2026-06-30, less what has been returned since. If they have rejoined, record that on the Members page, under Lists, from 2026-07-01 or earlier first. Nothing was saved.`,
     },
     'new capital after leaving (task r113 W1)'
   );
@@ -658,7 +658,7 @@ test('a members’ capital row names a member who holds capital that day (Produc
         C,
         '2026-03-15',
         'not a member',
-        `Record ${C} as an official member, or an associate member with capital, from 2026-03-15 or earlier on the Members card first.`
+        `Record ${C} as an official member, or an associate member with capital, from 2026-03-15 or earlier on the Members page, under Lists, first.`
       ),
     },
     'before being admitted'
@@ -671,7 +671,7 @@ test('a members’ capital row names a member who holds capital that day (Produc
         D,
         '2026-03-15',
         'not a member',
-        `Record ${D} as an official member, or an associate member with capital, from 2026-03-15 or earlier on the Members card first.`
+        `Record ${D} as an official member, or an associate member with capital, from 2026-03-15 or earlier on the Members page, under Lists, first.`
       ),
     },
     'never a member'

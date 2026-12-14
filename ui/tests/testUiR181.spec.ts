@@ -957,8 +957,8 @@ test('ui r181 5: setup says what isn’t covered for a private foundation only; 
       t.ok(pf.reads.includes('statutory-form'), `${lang}: the form read`);
       t.equal(
         flat(pf.page.one('form-foundation-990')),
-        // the test renderer joins the two paragraphs with no space
-        `${m['forms.foundation990Lines']}${m['orgType.foundationNotCovered']}`,
+        // Task ga4: one note, the two sentences after a space.
+        `${m['forms.foundation990Lines']} ${m['orgType.foundationNotCovered']}`,
         `${lang}: a foundation’s year: for reference, 990-PF, and the gap`
       );
     } finally {

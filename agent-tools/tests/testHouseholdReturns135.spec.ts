@@ -36,6 +36,7 @@
 import test from 'tape';
 import type { Fyo } from 'fyo';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { companyToday } from 'models/companyTimeZone';
 import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
@@ -810,7 +811,14 @@ test('01/BK-STK: from the Bank accounts; the agent records details; statuses; th
   t.equal(moved.account.status, 'changed', 'a new number: details changed');
   const shut = await set({ number: '0000 0000 0136', closedOn: '2026-12-01' });
   t.equal(shut.account.status, 'closed', 'closed');
-  const owner = await householdPaymentAccounts(quan.fyo, TODAY, true);
+  // The tool stamps setAt with the real clock and keeps rows set on or
+  // before the day read, so read on the company's real today, the day the
+  // tool itself uses (a pinned TODAY drops them once that day has passed).
+  const owner = await householdPaymentAccounts(
+    quan.fyo,
+    await companyToday(quan.fyo),
+    true
+  );
   const row = owner.rows.find((r) => r.account === bank)!;
   t.deepEqual(
     [row.details!.number, row.history, owner.numbers],

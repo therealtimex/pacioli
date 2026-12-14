@@ -857,11 +857,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'income-distribution': 'full',
   'stock-ledger': 'full',
   vat: 'full',
-  'vat-return': 'full',
   'gst-f5-return': 'full',
-  'pit-return': 'full',
-  'cit-quarters': 'full',
-  'cit-return': 'full',
   'schedule-c': '72',
   'form-1120': '72',
   'form-1120-s': '72',
@@ -938,6 +934,13 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   lead: '72',
   'customer-loyalty': '56',
   // 48 rem: forms, settings, month end.
+  // Task ga4 (G3 area 3 part 2, issue 150; lead's OK Q3): the VN tax
+  // returns are 48 rem: AppShell's statement rule made them 48 once their
+  // return showed and 64 before, so the page jumped when it arrived.
+  'vat-return': '48',
+  'pit-return': '48',
+  'cit-quarters': '48',
+  'cit-return': '48',
   signin: '48',
   'setup-company': '48',
   'new-journal-entry': '48',

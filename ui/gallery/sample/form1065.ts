@@ -1381,7 +1381,7 @@ export const FORM_1065_CHECKS: Form1065 = {
       check: 'not-a-partner',
       partner: 'Partner C (sample)',
       amount: null,
-      note: "Partner C (sample) is named on a partner account but isn't recorded as a partner: their K-1 has no box 1. Record them in Settings, Partners, or correct the row's name.",
+      note: "Partner C (sample) is named on a partner account but isn't recorded as a partner: their K-1 has no box 1. Record them on the Partners page, under Lists, or correct the row's name.",
     },
     {
       check: 'capital-not-named',

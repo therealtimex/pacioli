@@ -1260,7 +1260,8 @@ test('ui r143 2g: Reports → Vietnam: both pages, for a Vietnamese company; tit
       n.PAGE_WIDTHS['pit-return'],
       n.PAGE_WIDTHS['cit-quarters'],
     ],
-    ['pitReturn.title', 'citQuarters.title', 'full', 'full']
+    // Task ga4 (lead's OK Q3): 48 rem, the width they had with a return.
+    ['pitReturn.title', 'citQuarters.title', '48', '48']
   );
   const c = await import('../src/lib/credentials');
   t.ok(

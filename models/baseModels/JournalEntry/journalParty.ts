@@ -172,7 +172,8 @@ async function distributionLine(
       'JOURNAL_PARTY_NOT_ALLOWED',
       `${label}: a distribution names a shareholder, and ${party} holds no ` +
         `shares on ${day} as recorded. Have the owner record their shares ` +
-        `in Settings first, or name the shareholder of that day.`,
+        `on the Shareholders page, under Lists, first, or name the ` +
+        `shareholder of that day.`,
       'NOT_A_SHAREHOLDER'
     );
   }
@@ -292,7 +293,7 @@ async function memberCapitalLine(
   const why = status ? 'an associate member without capital' : 'not a member';
   const wayOut = status
     ? `Change ${party}'s kind to associate member with capital, from ${day} or earlier, first.`
-    : `Record ${party} as an official member, or an associate member with capital, from ${day} or earlier on the Members card first.`;
+    : `Record ${party} as an official member, or an associate member with capital, from ${day} or earlier on the Members page, under Lists, first.`;
   throw new JournalPartyError(
     'JOURNAL_PARTY_NOT_ALLOWED',
     `${head} ${party} isn't one: ${why}. ${wayOut} Nothing was saved.`,
@@ -325,7 +326,7 @@ async function afterLeavingLine(
   if (lines.some((l) => amount(l.credit).isPositive()))
     throw new JournalPartyError(
       'JOURNAL_PARTY_NOT_ALLOWED',
-      `${label}: ${party} left the cooperative on ${left}, so no new members' capital can be recorded for them on ${day}. After leaving, their capital can only be returned: what they held on ${left}, less what has been returned since. If they have rejoined, record that on the Members card from ${day} or earlier first. Nothing was saved.`,
+      `${label}: ${party} left the cooperative on ${left}, so no new members' capital can be recorded for them on ${day}. After leaving, their capital can only be returned: what they held on ${left}, less what has been returned since. If they have rejoined, record that on the Members page, under Lists, from ${day} or earlier first. Nothing was saved.`,
       'MEMBER_CAPITAL_PARTY'
     );
   const out = lines.reduce((a, l) => a.add(amount(l.debit)), fyo.pesa(0));

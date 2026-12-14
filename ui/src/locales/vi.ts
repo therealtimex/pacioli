@@ -479,6 +479,8 @@ export default language({
     'overdue.side.receivable': 'Khách hàng',
     'overdue.side.payable': 'Nhà cung cấp',
     'overdue.minDays': 'Quá hạn ít nhất (ngày)',
+    'overdue.minDaysRefused': 'Nhập số ngày là số nguyên từ 1 đến {max}.',
+    'overdue.asOfRefused': 'Nhập một ngày.',
     'overdue.dueHelp':
       'Số ngày quá hạn tính từ hạn thanh toán của từng hóa đơn (theo điều khoản thanh toán, hoặc đặt trên chứng từ nháp); hóa đơn không có hạn thì tính từ ngày hóa đơn.',
     'overdue.none.receivable.other':
@@ -976,6 +978,14 @@ export default language({
     'gl.next': 'Trang sau',
     'gl.shown': 'Dòng {first} đến {last} trên {count}',
     'filters.toggle': 'Bộ lọc',
+    // Task ls1 (issue 148): the lists' search box.
+    'search.approvals.label': 'Số chứng từ, đối tượng hoặc yêu cầu',
+    'search.quotes.label': 'Số báo giá hoặc khách hàng',
+    'search.orders.label': 'Số đơn hàng, khách hàng hoặc nhà cung cấp',
+    'search.empty': 'Không có kết quả nào khớp với “{text}”.',
+    'search.emptyHelp':
+      'Thử nhập một phần tên hoặc số. Không phân biệt chữ hoa và dấu.',
+    'search.clear': 'Xóa tìm kiếm',
     'filters.set.other': 'Đã đặt {count} bộ lọc',
     'pager.label': 'Phân trang',
     'pager.range': '{first}–{last} trên {total}',
@@ -2179,10 +2189,6 @@ export default language({
       'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này: bạn xác nhận số này trên cùng trang với UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':
@@ -3061,6 +3067,12 @@ export default language({
     'partners.alloc.savedNoId': 'Đã ghi: {what}',
     'partners.alloc.same': 'Không có gì thay đổi: {what}',
     'partners.notes.title': 'Pacioli dùng các tỷ lệ này thế nào',
+    'partners.notes.accounts':
+      'Mọi thành viên dùng chung một tài khoản Partners’ Capital và một tài khoản Partners’ Drawings. Mỗi dòng ghi tên thành viên của dòng đó, nên sổ cái theo thành viên cho thấy số dư riêng của từng người (số liệu sổ sách).',
+    'partners.notes.guaranteedPayments':
+      'Khoản thanh toán bảo đảm là khoản công ty hợp danh trả cho thành viên vì công việc hoặc vì việc dùng vốn của họ, dù lãi bao nhiêu (Schedule K-1, ô 4a và 4b).',
+    'partners.notes.split':
+      'Khi tỷ lệ thay đổi trong năm, bút toán khóa sổ cuối năm của Pacioli chia kết quả sổ sách theo số ngày. Bản xem trước Mẫu 1065 thì chia năm tại mỗi lần thay đổi (khóa sổ tạm thời, cách mặc định theo quy định thi hành mục 706), trừ khi chủ sở hữu ghi nhận rằng các thành viên đã chọn bằng văn bản chia theo số ngày cho năm đó. Người lập tờ khai tại Mỹ của bạn kiểm tra tờ khai dùng cách nào.',
     'partners.record.openFirst': 'Ghi nhận các thành viên…',
     'partners.record.open': 'Ghi nhận thay đổi thành viên…',
     'partners.record.titleFirst': 'Các thành viên',
@@ -3515,6 +3527,8 @@ export default language({
     'vat.title': 'Bảng kê hóa đơn VAT',
     'vat.kind.sales': 'Bán ra',
     'vat.kind.purchase': 'Mua vào',
+    'vat.emptySales': 'Không có hóa đơn bán ra từ {from} đến {to}',
+    'vat.emptyPurchase': 'Không có hóa đơn mua vào từ {from} đến {to}',
     'vat.accounts': 'Thuế VAT lấy từ {accounts}',
     'vat.col.rate': 'Thuế suất',
     'vat.col.invoices': 'Số hóa đơn',

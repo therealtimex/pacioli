@@ -210,10 +210,4 @@ watch([period, format], () => void tb.load());
     max-width: 9rem;
   }
 }
-/* The header has two rows: the account's cell spans both, so the second
-   row's first cell is a figure's (Debit) and stays where it is. The shared
-   rule (styles.css, tbl-sticky) sticks every row's first cell. */
-[data-test='tb-table'] thead tr + tr > th:first-child {
-  position: static !important;
-}
 </style>

@@ -1,0 +1,3 @@
+### Changed
+
+- **Vietnam's tax pages have the new page header** (Refs #150). The VAT invoice lists, the VAT, PIT and CIT returns and the statutory forms now open with the same header as the other reports: back to Reports, and Download CSV, Print or Save as PDF at the top once there's a form to save. The "preview, not filed" sentence sits right under the period, above every figure. The VAT, PIT and CIT returns keep one width whether or not the return has shown, a VAT list with no invoices in the period says so, and a statutory form's "as at" date takes your date format and applies as soon as it's whole.
