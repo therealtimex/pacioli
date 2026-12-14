@@ -47,6 +47,8 @@ import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { confirmInvoiceNowLegacyIdentity } from '../invoiceNowLegacy';
+import * as olderIdentityModule from '../invoiceNowOlderIdentity';
+import { olderIdentityOf } from '../invoiceNowOlderIdentity';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
@@ -56,6 +58,7 @@ import {
   sgSimplifiedCheck,
 } from '../print/sgTaxInvoice';
 import * as sgGstF5Module from '../tools/sgGstF5';
+import { setPartyGstRegistrationNumber } from '../tools/sgParty';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 import { asBeforeGstn, submitAsBeforeGstn } from './sgBeforeGstn';
@@ -2991,7 +2994,7 @@ const taxIdOf = async (party: string, on = fyo) =>
 const lockedWords = (party: string, count: number, one: boolean) =>
   `gstRegistrationNumber: ${party} has ${count} posted ${
     one ? 'invoice or note' : 'invoices or notes'
-  }, and a Singapore tax invoice prints the customer's GST registration number as it is now, so changing or removing it would change how those print. To correct one of them, issue a credit note and a new invoice, for the owner to approve.`;
+  }, so its GST registration number can't be changed or removed here. A sale posted with the number keeps it, but some read the party's number as it is now: a sale posted without one, a purchase invoice's print, the GST F5 and the InvoiceNow check. If the number is wrong, tell the owner.`;
 
 test('SG9a part 2 (A): adding a number to a party with none, after a posted SRCA-S invoice: saved, one PartyGstChanged record; the posted invoice’s A4 then shows it and loses the lack', async (t) => {
   await write('create_party', { name: LATE_CUSTOMER, role: 'Customer' });
@@ -3104,6 +3107,36 @@ test('SG9a part 2 (A): with posted invoices or notes, changing or removing the n
     ],
     [false, null, { taxId: LATE_GST }, { taxId: LATE_GST }, LATE_GST, 1],
     'the same number: changed false, no record; the refusals changed nothing'
+  );
+  t.end();
+});
+
+// Sweep 4b (item 1): the tool's description says what a change reaches, as
+// the code does: a posted sale keeps the number kept with it; the party's
+// now is read only where a reader reads it live; the owner's confirm page
+// only where it lists the sale.
+test('sweep 4b: set_party_gst_registration_number’s description says what a change reaches and names the confirm page only for a sale it lists; no “would print differently”', (t) => {
+  const d = setPartyGstRegistrationNumber.description;
+  const says = [
+    'What a change reaches: drafts and documents posted later.',
+    "Posting keeps the customer's number with a sale, and a posted sale's tax invoice and InvoiceNow file use that one, never the party's later number.",
+    "The party's number as it is now is still read for a sale posted with none kept (before Pacioli kept it, or for a customer with none then): its tax invoice prints it, its InvoiceNow file doesn't carry it.",
+    "A sale the owner's confirm page lists (posted before Pacioli kept the customer's UEN, so with no stored identity; dated from 1 November 2025; not cancelled, not a till sale, in InvoiceNow's scope) can take its number from the owner instead: the owner confirms it from the original invoice, with the UEN, on /invoicenow/confirm?party=<party> (an agent can't)",
+    'if it is wrong, tell the owner.',
+  ];
+  t.deepEqual(
+    says.filter((x) => !d.includes(x)),
+    [],
+    'each sentence is in the description'
+  );
+  t.deepEqual(
+    [
+      'would print differently',
+      'correct one with a credit note',
+      'a tax invoice reads it as it is now',
+    ].filter((x) => d.includes(x)),
+    [],
+    'none of the old, partly true words'
   );
   t.end();
 });
@@ -4457,6 +4490,148 @@ test('print sweep 2 (A, after gstn piece 2): a sale posted before Pacioli kept i
       `${what}: it prints the confirmed ${SIGNED_GST}, and lacks nothing`
     );
   }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Sweep 4b (print verifier S4-2): the no-number warning names the     */
+/* owner's confirm page where the page lists the document              */
+/* ------------------------------------------------------------------ */
+
+const UNKEPT_CUSTOMER = 'Sample Unkept Buyer Pte. Ltd. (synthetic)';
+/** The sentences a posted document the confirm page lists adds. */
+const CONFIRM_ROUTE = (party: string, doc: 'invoice' | 'credit note') =>
+  ` That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices' UEN (/invoicenow/confirm?party=${encodeURIComponent(
+    party
+  )}, the owner's sign-in only; an agent can't). Pacioli then keeps that number with the ${doc}, for its print and its InvoiceNow file.`;
+
+test('sweep 4b (print verifier S4-2): a posted SRCA-S invoice or credit note with no number, which the owner’s confirm page lists (no stored identity, dated from 1 Nov 2025), names the page; one dated before it, a cancelled one and a draft keep today’s words; never fixed', async (t) => {
+  await write('create_party', { name: UNKEPT_CUSTOMER, role: 'Customer' });
+  // Posted as a company file before in2a stored a snapshot: none kept.
+  const listed = await savedBeforeSg4b(() =>
+    invoice('2025-11-01', [[900, 'SRCA-S']], {}, false, UNKEPT_CUSTOMER)
+  );
+  const listedNote = await savedBeforeSg4b(() =>
+    srcaCredit(listed.name!, '2025-11-03', 1)
+  );
+  const before = await savedBeforeSg4b(() =>
+    invoice('2025-10-31', [[900, 'SRCA-S']], {}, false, UNKEPT_CUSTOMER)
+  );
+  const cancelled = await savedBeforeSg4b(() =>
+    invoice('2025-11-04', [[900, 'SRCA-S']], {}, false, UNKEPT_CUSTOMER)
+  );
+  await cancelled.cancel();
+  const draft = await invoice(
+    '2025-11-05',
+    [[900, 'SRCA-S']],
+    {},
+    true,
+    UNKEPT_CUSTOMER
+  );
+  const stored = async (name: string) =>
+    ((await fyo.db.get(ModelNameEnum.SalesInvoice, name))
+      .partyLegalRegistrationSnapshot as string | null | undefined) ?? null;
+  t.deepEqual(
+    [
+      await stored(listed.name!),
+      await stored(listedNote.name!),
+      await stored(before.name!),
+      await stored(cancelled.name!),
+      await taxIdOf(UNKEPT_CUSTOMER),
+      (await rendered(cancelled.name!)).m.status,
+    ],
+    [null, null, null, null, null, 'cancelled'],
+    'no legal snapshot kept on the posted ones; the customer has no number; one is cancelled'
+  );
+  t.deepEqual(
+    (await olderIdentityOf(fyo, UNKEPT_CUSTOMER)).documents.map((d) => d.name),
+    [listed.name, listedNote.name],
+    'the confirm page lists the invoice and the credit note dated from 1 Nov 2025: not the one dated 31 Oct 2025, the cancelled one or the draft'
+  );
+  const lackOf = async (name: string) => {
+    const l = gstLack((await customerNumber(name)).r);
+    return [l?.text, l?.party, l?.fixed];
+  };
+  t.deepEqual(
+    await lackOf(listed.name!),
+    [
+      NO_PARTY_GST(UNKEPT_CUSTOMER) + CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'invoice'),
+      UNKEPT_CUSTOMER,
+      false,
+    ],
+    'the listed invoice: today’s words, then the confirm page; not fixed'
+  );
+  t.deepEqual(
+    await lackOf(listedNote.name!),
+    [
+      NO_PARTY_GST_POSTED_NOTE(UNKEPT_CUSTOMER) +
+        CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'credit note'),
+      UNKEPT_CUSTOMER,
+      false,
+    ],
+    'the listed credit note: today’s words, then the confirm page; not fixed'
+  );
+  t.deepEqual(
+    [
+      await lackOf(before.name!),
+      await lackOf(cancelled.name!),
+      await lackOf(draft.name!),
+    ],
+    [
+      [NO_PARTY_GST(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false],
+      [NO_PARTY_GST(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false],
+      [NO_PARTY_GST_DRAFT(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false],
+    ],
+    'outside the page’s reach (dated before 1 Nov 2025, cancelled) and a draft: today’s words, no confirm page'
+  );
+  names.unkeptListed = listed.name!;
+  t.end();
+});
+
+// The 4b verifier's S3-1: the confirm page's read is a hint, so its failing
+// (another of the party's documents the InvoiceNow loader can't read, say)
+// never stops the print: the warning keeps today's words, without the page.
+test('sweep 4b (verifier S3-1): when the confirm page’s read throws, a listed invoice still prints, with the warning in today’s words and no confirm page; get_print_data too', async (t) => {
+  const read = olderIdentityModule.olderIdentityOf;
+  let calls = 0;
+  (olderIdentityModule as Any).olderIdentityOf = async () => {
+    calls++;
+    throw new Error('synthetic failure (4b S3-1)');
+  };
+  try {
+    const n = await customerNumber(names.unkeptListed);
+    const l = gstLack(n.r);
+    t.deepEqual(
+      [n.top, n.drawn, l?.text, l?.party, l?.fixed, calls],
+      [null, [], NO_PARTY_GST(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false, 1],
+      'the read was tried once and threw; the invoice prints, lacking the number in today’s words, without the confirm page; not fixed'
+    );
+    const data = (
+      await invokeAgentTool(fyo, 'get_print_data', {
+        schemaName: 'SalesInvoice',
+        name: names.unkeptListed,
+      })
+    ).result as Any;
+    const dataLack = ((data.sgTaxInvoice?.lacks ?? []) as Any[]).find(
+      (x) => x.code === NO_GST_LACK
+    );
+    t.deepEqual(
+      [
+        data.sgTaxInvoice?.customerAccounting?.customerGstRegistrationNumber,
+        dataLack?.text,
+        calls,
+      ],
+      [null, NO_PARTY_GST(UNKEPT_CUSTOMER), 2],
+      'get_print_data answers too: no customer number, the lack in today’s words'
+    );
+  } finally {
+    (olderIdentityModule as Any).olderIdentityOf = read;
+  }
+  t.equal(
+    gstLack((await customerNumber(names.unkeptListed)).r)?.text,
+    NO_PARTY_GST(UNKEPT_CUSTOMER) + CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'invoice'),
+    'the read restored: the confirm page is named again'
+  );
   t.end();
 });
 

@@ -57,6 +57,21 @@
  *   whose UEN only the owner confirms. Its words say what the page does;
  *   its accessible name adds the party. A viewer gets no link, and keeps
  *   the words saying the owner confirms it.
+ * Issue 120 L24: a period starting before 1 November 2025 (2025-Q4) is
+ * read from that day, while the return's boxes cover the whole period;
+ * the view's `readFrom` then says so, one muted line under the lead, its
+ * date as the page writes dates. None without it.
+ * Issue 120 L25 (the lead's ui grant, 12-14):
+ * - a credit note's (or debit note's) rate line in "Need a correction"
+ *   says the fact only: its note's own line asks the accountant, once
+ *   (Product/UX S4-1, the verifier's S4-D1); an invoice's keeps the
+ *   accountant's words;
+ * - a credit or debit note listed by document carries its mark, as the
+ *   rows by party do (Product/UX S4-3);
+ * - "Need a correction"'s line opens "Posted without it" only where every
+ *   row was posted without data or at another GST rate: a row that lacks
+ *   nothing (a negative price or quantity on an invoice) gets the plain
+ *   "Already posted" (the verifier's S4-E1).
  */
 import { computed, inject, reactive } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -67,7 +82,7 @@ import {
   GST_F5_KEPT_OPEN,
   INVOICENOW_GROUPS,
   INVOICENOW_ROWS_SHOWN,
-  correctionRates,
+  clearedOutside,
   invoiceNowGroups,
   invoiceNowLackKey,
   invoiceNowReasonKey,
@@ -82,13 +97,23 @@ import {
 } from '../lib/gstF5';
 
 const props = defineProps<{
-  data: GstF5InvoiceNow;
+  /**
+   * Issue 120 L24: with the view's `readFrom` (YYYY-MM-DD), only for a
+   * period starting before 1 November 2025.
+   */
+  data: GstF5InvoiceNow & { readFrom?: string };
   /** The page lists the uncoded lines, for "See the lines" to go to. */
   uncodedListed: boolean;
 }>();
 const emit = defineEmits<{ (e: 'uncoded'): void }>();
 
 const owner = computed(() => isOwnerSignIn());
+/** Issue 120 L24: the day the section was read from, in the page's way. */
+const readFrom = computed(() =>
+  typeof props.data.readFrom === 'string' && props.data.readFrom
+    ? day(props.data.readFrom)
+    : ''
+);
 const groups = computed(() => invoiceNowGroups(props.data));
 const shown = computed(() =>
   INVOICENOW_GROUPS.filter((g) => groups.value[g].length > 0)
@@ -113,12 +138,23 @@ const open = inject(
 const rowsOf = (g: GstF5InvoiceNowGroup) =>
   open[g] ? groups.value[g] : groups.value[g].slice(0, INVOICENOW_ROWS_SHOWN);
 
-/** A lack in the page's words (S2-1), never the check's. */
+/** The rate's words, which ask the accountant which template to use. */
+const RATE_KEY = 'gstF5.invoiceNowData.lack.lineRateMismatch';
+
+/**
+ * A lack in the page's words (S2-1), never the check's. Issue 120 L25
+ * (`factOnly`): on a row whose note line asks the accountant, the rate's
+ * fact alone, so the row asks once.
+ */
 function lackWords(
   l: GstF5InvoiceNowLack,
-  side: GstF5InvoiceNowDocument['side'] | null
+  side: GstF5InvoiceNowDocument['side'] | null,
+  factOnly = false
 ): string {
-  const { key, plural } = invoiceNowLackKey(l, side);
+  const found = invoiceNowLackKey(l, side);
+  const plural = found.plural;
+  const key =
+    factOnly && found.key === RATE_KEY ? `${RATE_KEY}Fact` : found.key;
   if (!plural) return t(key);
   return tn(key, l.lines.length, {
     lines: listNames(l.lines.map(String), pack(session.lang).locale),
@@ -153,16 +189,45 @@ function companyWay(code: string): string {
 const titleOf = (g: GstF5InvoiceNowGroup) =>
   t(`gstF5.invoiceNowData.${g}.title`, { count: groups.value[g].length });
 
+/**
+ * Issue 120 L25 (the verifier's S4-E1): a lack to correct where nothing
+ * is missing: the document carries what it posted, which InvoiceNow can't
+ * take as it is.
+ */
+const LACKS_NOTHING: readonly string[] = ['LINE_NEGATIVE_ON_INVOICE'];
+
+/**
+ * "Need a correction"'s opener, by its rows' lacks to correct (a lack
+ * cleared outside the document doesn't count, as lib/gstF5's
+ * correctionRates): L20, "posted with GST at a rate other than their
+ * codes'" when every row was ('wayRate'), beside "posted without it" when
+ * some were posted without data ('wayRateMixed'), "posted without it"
+ * alone otherwise ('way'); L25, the plain "Already posted" ('wayPosted')
+ * when a row was posted neither without data nor at another rate, so
+ * neither opener is true of it.
+ */
+function correctionWay(
+  docs: readonly GstF5InvoiceNowDocument[]
+): 'way' | 'wayRate' | 'wayRateMixed' | 'wayPosted' {
+  const rows = docs.map((d) => d.lacks.filter((l) => !clearedOutside(l)));
+  const rate = (l: GstF5InvoiceNowLack) => l.code === 'LINE_RATE_MISMATCH';
+  const missing = (l: GstF5InvoiceNowLack) =>
+    !rate(l) && !LACKS_NOTHING.includes(l.code);
+  if (rows.some((ls) => !ls.some((l) => rate(l) || missing(l))))
+    return 'wayPosted';
+  if (!rows.some((ls) => ls.some(rate))) return 'way';
+  return rows.some((ls) => ls.some(missing)) ? 'wayRateMixed' : 'wayRate';
+}
+
 /** A group's way-out line: the owner's words, or a viewer's. */
 function wayOf(g: GstF5InvoiceNowGroup): string {
   const D = 'gstF5.invoiceNowData';
-  if (g === 'correction') {
-    // L20: rows posted at another GST rate weren't posted without anything.
-    const rates = correctionRates(groups.value.correction);
-    const way =
-      rates === 'only' ? 'wayRate' : rates === 'mixed' ? 'wayRateMixed' : 'way';
-    return t(`${D}.correction.${way}${owner.value ? '' : 'Viewer'}`);
-  }
+  if (g === 'correction')
+    return t(
+      `${D}.correction.${correctionWay(groups.value.correction)}${
+        owner.value ? '' : 'Viewer'
+      }`
+    );
   if (g === 'customer')
     // "as above" only when the correction group is above it.
     return groups.value.correction.length
@@ -342,6 +407,18 @@ const creditNote = computed(() => {
   const w = t('docType.SalesInvoice.return');
   return w.charAt(0).toLocaleLowerCase(pack(session.lang).locale) + w.slice(1);
 });
+/**
+ * Issue 120 L25 (Product/UX S4-3): a note's mark, now on the rows listed
+ * by document too: "credit note" on a sale's; "debit note" (the purchase
+ * return's own words) on a purchase's, which "Confirm older UENs"'s
+ * supplier rows used to mark "credit note".
+ */
+const debitNote = computed(() => {
+  const w = t('docType.PurchaseInvoice.return');
+  return w.charAt(0).toLocaleLowerCase(pack(session.lang).locale) + w.slice(1);
+});
+const noteMark = (d: GstF5InvoiceNowDocument) =>
+  d.side === 'sales' ? creditNote.value : debitNote.value;
 
 /** More documents than the view listed (it lists at most 200). */
 const notListed = computed(() =>
@@ -396,6 +473,13 @@ const notChecked = computed(() => {
     </h2>
     <p class="text-sm text-text-muted" data-test="invoice-now-lead">
       {{ t('gstF5.invoiceNowData.lead') }}
+    </p>
+    <p
+      v-if="readFrom"
+      class="text-sm text-text-muted"
+      data-test="invoice-now-read-from"
+    >
+      {{ t('gstF5.invoiceNowData.readFrom', { date: readFrom }) }}
     </p>
 
     <div
@@ -496,7 +580,7 @@ const notChecked = computed(() => {
                       data-test="invoice-now-document"
                       >{{ d.name }}</router-link
                     ><span v-if="d.isReturn" data-test="invoice-now-type">
-                      ({{ creditNote }})</span
+                      ({{ noteMark(d) }})</span
                     ></span
                   ></template
                 >
@@ -569,14 +653,25 @@ const notChecked = computed(() => {
             data-test="invoice-now-row"
           >
             <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <router-link
-                :to="{
-                  name: 'document',
-                  params: { schemaName: d.schemaName, name: d.name },
-                }"
-                class="link wrap-anywhere font-medium"
-                data-test="invoice-now-document"
-                >{{ d.name }}</router-link
+              <!-- L25: a note's mark beside its number, as the rows by
+                   party have it, in one flex item; the mark never breaks
+                   inside, the number still wraps when it must. -->
+              <span class="wrap-anywhere" data-test="invoice-now-item"
+                ><router-link
+                  :to="{
+                    name: 'document',
+                    params: { schemaName: d.schemaName, name: d.name },
+                  }"
+                  class="link font-medium"
+                  data-test="invoice-now-document"
+                  >{{ d.name }}</router-link
+                ><span
+                  v-if="d.isReturn"
+                  class="whitespace-nowrap"
+                  data-test="invoice-now-type"
+                >
+                  ({{ noteMark(d) }})</span
+                ></span
               >
               <span data-test="invoice-now-date">{{ day(d.date) }}</span>
               <span
@@ -592,7 +687,7 @@ const notChecked = computed(() => {
               :data-code="l.code"
               data-test="invoice-now-lack"
             >
-              {{ lackWords(l, d.side) }}
+              {{ lackWords(l, d.side, noteLine(g, d)) }}
             </p>
             <p
               v-if="confirmLine(g, d)"

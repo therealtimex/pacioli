@@ -241,7 +241,7 @@ function issueWords(i: GstF5Issue): string {
     case 'SRCA_S_NOT_OVER_THRESHOLD':
       return [
         t('gstF5.issue.caThreshold', { value: money(s(i.value)) }),
-        t('gstF5.issue.caThresholdWhy'),
+        t('gstF5.issue.caThresholdWhyOption'),
         ...boxesLine(i),
       ].join(' ');
     case 'GST_LEDGER_DIFFERS':

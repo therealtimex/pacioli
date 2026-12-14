@@ -29,7 +29,9 @@
  *     one is refused INVOICENOW_CUSTOMER_ACCOUNTING through the real path,
  *     in the narrowed words, and the SR one prepares without IBT-048. A
  *     file for a customer with a number has it in its approval and in
- *     IBT-048.
+ *     IBT-048. 4b-2 (the L20 verifier's S3-D3b): the tool's description
+ *     says that number is the one signed at posting, or confirmed later by
+ *     the owner, for the file and for INVOICENOW_CUSTOMER_ACCOUNTING.
  * 4c. Task rd1: a credit note returning part of an SR invoice with a
  *     discount per unit on its line prepares one 381 file; the verifier's
  *     S4 (2): two units returned, 100 off each, PriceAmount = net ÷ 2.
@@ -51,6 +53,9 @@
  *     row and no marker, and never in words naming the owner's page; a
  *     period straddling it selects from 1 November and says so; one
  *     starting on it is as before; one ending before it is refused.
+ *     4g-2 (the L23 verifier's S4-1): a named October 2025 draft and a
+ *     named October 2025 cancelled sale are refused on the floor too,
+ *     never INVOICENOW_NOT_POSTED or INVOICENOW_CANCELLED.
  * 5. Binding refusals: no approval, one never marked used, and the lead's
  *    (b): any other change by a direct row update.
  * 6. An approval decided under the earlier approver key is prepared and
@@ -149,6 +154,7 @@ import {
 } from '../sgInvoiceNow/prepare';
 import { formatUnits } from '../decimal';
 import { recordSale } from '../till/tillWrites';
+import { prepareInvoiceNowFilesTool } from '../tools/sgInvoiceNowPrepare';
 import { asBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1390,6 +1396,31 @@ test('4b. task gstn, the verifier’s S4 (1) and (3): posted as before gstn, an 
   t.end();
 });
 
+test('4b-2. the L20 verifier’s S3-D3b: the tool’s description says the customer’s GST number (IBT-048) is the one signed at posting, or confirmed later by the owner, for the file and for INVOICENOW_CUSTOMER_ACCOUNTING; never “signed at posting” alone', (t) => {
+  // Mutation caught: either phrase back to "signed at posting" alone.
+  const d = prepareInvoiceNowFilesTool.description;
+  t.ok(
+    d.includes(
+      'The customer’s GST registration number (IBT-048) is the one signed at posting, or confirmed later by the owner with an older invoice’s UEN, never read from the customer now'
+    ),
+    'IBT-048: signed at posting, or confirmed later by the owner; never read from the customer now'
+  );
+  t.ok(
+    d.includes(
+      'INVOICENOW_CUSTOMER_ACCOUNTING (an SRCA-S document with no customer GST registration number signed at posting, or confirmed later by the owner: where its UEN also waits on the owner’s confirmation, the owner confirms the number with it on /invoicenow/confirm?party=<party>, not an agent; otherwise it stays refused)'
+    ),
+    'INVOICENOW_CUSTOMER_ACCOUNTING: neither signed nor confirmed; the owner’s way out where the UEN waits too, else refused'
+  );
+  t.deepEqual(
+    [
+      ...d.matchAll(/signed at posting(?!, or confirmed later by the owner)/g),
+    ].map((m) => d.slice(Math.max(0, m.index! - 60), m.index! + 40)),
+    [],
+    'no “signed at posting” without “or confirmed later by the owner”'
+  );
+  t.end();
+});
+
 test('4c. task rd1: a credit note returning part of an SR invoice, its line discounted by an amount per unit, prepares one 381 file that ties', async (t) => {
   const sold = await post(BUYER, '2026-06-28', [
     { rate: 1000, tax: 'SR', quantity: 2 },
@@ -2048,6 +2079,87 @@ test('4g. #120 L23: a document named but dated before 1 November 2025 is refused
     'a period ending 31 October 2025: refused, nothing prepared'
   );
   await nothingLeft(t, oct31, 'oct31 after the refusal');
+  t.end();
+});
+
+test('4g-2. #120 L23 (the verifier’s S4-1): an October 2025 draft and an October 2025 cancelled sale, each named, are refused on the floor, whatever their state: INVOICENOW_DATED_BEFORE_START, not INVOICENOW_NOT_POSTED or INVOICENOW_CANCELLED; no row, no marker', async (t) => {
+  // Mutation caught: the floor checked after the state (a draft gets
+  // INVOICENOW_NOT_POSTED's "post it, then prepare", which only leads to
+  // a second refusal on the floor; a cancelled one INVOICENOW_CANCELLED).
+  const octCancelled = await sale('2025-10-20', 420);
+  await approve(ModelNameEnum.SalesInvoice, octCancelled, 'cancel');
+  await run('cancel_document', {
+    schemaName: ModelNameEnum.SalesInvoice,
+    name: octCancelled,
+  });
+  const draft = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: BUYER,
+    date: parseCalendarDate('2025-10-22'),
+    items: [{ item: ITEM, quantity: 1, rate: fyo.pesa(10), tax: 'SR' }],
+  } as DocValueMap) as Invoice;
+  await draft.runFormulas();
+  await draft.sync();
+  const octDraft = draft.name!;
+  const [cancelledRow, draftRow] = (await Promise.all(
+    [octCancelled, octDraft].map(
+      async (name) =>
+        (
+          await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+            fields: ['submitted', 'cancelled'],
+            filters: { name },
+          })
+        )[0]
+    )
+  )) as { submitted: unknown; cancelled: unknown }[];
+  t.deepEqual(
+    [
+      [!!cancelledRow.submitted, !!cancelledRow.cancelled],
+      [!!draftRow.submitted, !!draftRow.cancelled],
+    ],
+    [
+      [true, true],
+      [false, false],
+    ],
+    'the October sale is cancelled, the October draft not posted'
+  );
+
+  const floorWords = (name: string, date: string) =>
+    `${name} is dated ${date}, before InvoiceNow began on 1 November 2025, the earliest date the requirement applies to any business [S15 5.5(a)]. It isn’t InvoiceNow data, so no file is made from it.`;
+  const out = await prepare(named(octDraft, octCancelled));
+  t.deepEqual(
+    [
+      out.refused.map((r) => [r.document.name, r.code, r.text, r.more]),
+      out.files,
+      out.counts.refusedByCode,
+    ],
+    [
+      [
+        [
+          octDraft,
+          'INVOICENOW_DATED_BEFORE_START',
+          floorWords(octDraft, '2025-10-22'),
+          undefined,
+        ],
+        [
+          octCancelled,
+          'INVOICENOW_DATED_BEFORE_START',
+          floorWords(octCancelled, '2025-10-20'),
+          undefined,
+        ],
+      ],
+      [],
+      { INVOICENOW_DATED_BEFORE_START: 2 },
+    ],
+    'the October draft and the October cancelled sale: each refused on the floor, in its words, never INVOICENOW_NOT_POSTED or INVOICENOW_CANCELLED; no file'
+  );
+  t.notOk(
+    /INVOICENOW_NOT_POSTED|INVOICENOW_CANCELLED|is a draft|is cancelled/.test(
+      JSON.stringify(out)
+    ),
+    'neither the draft’s nor the cancelled document’s refusal, nor their words'
+  );
+  await nothingLeft(t, octDraft, 'octDraft');
+  await nothingLeft(t, octCancelled, 'octCancelled');
   t.end();
 });
 

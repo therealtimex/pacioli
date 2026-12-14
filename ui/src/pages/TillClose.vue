@@ -501,7 +501,7 @@ async function close() {
                 class="mt-1"
                 data-test="till-close-sg-customer-accounting-way-out"
               >
-                {{ t('till.close.sgCustomerAccounting.wayOut') }}
+                {{ t('till.close.sgCustomerAccounting.wayOutOption') }}
               </p>
             </div>
           </Alert>
