@@ -112,6 +112,18 @@ Refused, nothing written (`InvoiceNowFileError`, `code`):
 - `INVOICENOW_FILE_UNCHANGED`: the same bytes as the latest version (a new version only when the bytes change).
 - `INVOICENOW_FILE_NAME_TAKEN`: the name is already used (the same document name in the other schema).
 
+## The owner's screen: confirm older invoices' UEN (task inf0, piece 2)
+
+Invoices posted before Pacioli kept the party's UEN with each one have none stored; the InvoiceNow check flags them `PARTY_LEGAL_ID_NOT_CONFIRMED`. Only the owner may say what the UEN was, from the original invoice, once (`invoiceNowLegacyIdentity` on `POST /api/approvals/settings`, in2a; never an agent's). The page `/invoicenow/confirm?party=<party>` (`ui/src/pages/InvoiceNowConfirm.vue`, `ui/src/components/InvoiceNowConfirmForm.vue`) does it for one party, both sides on one page:
+
+- It reads `GET /api/view/invoicenow-older-identity?party` (see [VIEW.md](../agent-tools/VIEW.md)): the party's documents that need the confirmation, oldest first, at most 200 (the confirmation's maximum), and how many there are in all ("And 37 more after these: confirm them next.").
+- Every document is ticked; ten are shown, then "Show all". The owner chooses a business, with its UEN or registration number as on the invoice (an overseas business's number counts), or an individual (a private customer files NA; a sole proprietor supplier gives its GST registration number, checked apart), and gives a reason. What is on the party now is said, never filled in: the invoice is what counts.
+- The line above Confirm repeats what will be stored, on how many documents, and that it can't be changed afterwards.
+- If a ticked document no longer needs it (confirmed meanwhile, or its file prepared), the server refuses the whole call; the page reads the list again, names the documents that dropped off, says nothing was saved, and keeps the entries.
+- After a confirmation, the documents confirmed are listed; what is left is listed again with the entries kept: a document the owner left out stays unticked (never armed with the number just declined for it), and only documents newly listed (past the first 200) come up ticked; with nothing left, "Back to the GST F5 return".
+- The entries are kept per party while the app is open: following a document's link and coming back keeps them.
+- The owner's only: the page is in `OWNER_PAGES` (a named approver goes home, a viewer to Approvals); the view isn't a viewer's.
+
 ## Printing
 
 On Singapore papers, the party's GST number is labelled GST Reg. No. The separate legal number is labelled UEN only when the printed address says Singapore; otherwise it uses the language's legal-registration label. The same rule applies to statements. Each field prints its own row even if values are equal. Individuals print no NA row. Posted invoices use their legal snapshot; a missing old snapshot stays missing until owner confirmation.

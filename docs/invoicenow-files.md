@@ -7,7 +7,22 @@ Two agent tools (`agent-tools/tools/sgInvoiceNowPrepare.ts`, the work in `agent-
 - `prepare_invoicenow_files` (write): prepares the files for a period (`from`..`to`), for named documents (200 at most), or for both (each named document must lie in the period). Answers a manifest.
 - `get_invoicenow_file` (read): one stored file by its row name, such as `INF-SINV-1001-v1`, with its exact text. `Buffer.from(xml, 'utf8')` is the file's bytes, and their SHA-256 is `sha256`.
 
-What's in scope today: SGD sales invoices and credit notes posted through the approval gate. Refused, each with its code and words: foreign currency (slice 3c), purchases (3d), till sales (slice 4), customer-accounting sales (SRCA-S, L16), loyalty redemptions, discounts posted before #122, documents with no line in scope or no IRAS code, a rate that isn't the code's, data IRAS needs that's missing, drafts and cancelled documents.
+What's in scope today: SGD sales invoices and credit notes posted through the approval gate, customer-accounting (SRCA-S) ones included when the customer's GST registration number was recorded at posting. Refused, each with its code and words: foreign currency (slice 3c), purchases (3d), till sales (slice 4), customer-accounting documents without the customer's GST number recorded at posting (`INVOICENOW_CUSTOMER_ACCOUNTING`), loyalty redemptions, discounts posted before #122, documents with no line in scope or no IRAS code, a rate that isn't the code's, data IRAS needs that's missing, drafts and cancelled documents.
+
+## The customer's GST number (IBT-048)
+
+A sale posted since task gstn signs the customer's GST registration number with its approval and keeps it in the posted legal snapshot, when the customer had one ([InvoiceNow stored data](invoicenow-stored-data.md)). The file writes that number as the buyer's GST number (IBT-048: `cac:PartyTaxScheme/cbc:CompanyID`, with `cac:TaxScheme/cbc:ID` `GST`, as for the seller's). It is never read from the customer now: a number added or changed on the party after posting doesn't reach the file. A document with no number signed (the customer had none, or it was posted before gstn) has no IBT-048, which IRAS leaves optional on sales.
+
+## Customer-accounting (SRCA-S) files
+
+IRAS asks the supplier's customer-accounting tax invoice to carry the customer's GST number (IBT-048), the statement in the Invoice Note (IBT-022), and the code SRCA-S at rate 0 on the lines and the subtotal (S15 §11.21). A document with an SRCA-S line and the number signed is prepared that way:
+
+- the SRCA-S subtotal is the document's GST F5 part (Box 1's value, no output tax for the supplier), so the file ties to the F5 as any other;
+- an invoice's Note is "Sale made under customer accounting. Customer to account for GST of SGD x." and a credit note's is its reason, then "Customer accounting: Customer to account for output tax adjustment of -SGD x to IRAS." (S23 §9.5.2), the words the printed tax invoice and credit note use;
+- x is the SRCA-S value at the GST rate on the original invoice's date (an invoice's own, a credit note's original's), as print states it: 7% to 2022, 8% in 2023, 9% from 2024, to the cent;
+- PINT SG allows one Note (ibr-sr-51), so a credit note's reason and statement share it, the reason first.
+
+A document dated before 2019, or a credit note on one, is refused (`INVOICENOW_UNMAPPABLE`): customer accounting began on 1 January 2019, so Pacioli states no rate. A customer-accounting document with no number signed is refused (`INVOICENOW_CUSTOMER_ACCOUNTING`): it was posted before Pacioli recorded the number, or for a customer with none. The owner's confirmation of the number for an older document comes later.
 
 ## A file is bound to what was approved
 
@@ -36,6 +51,8 @@ A failure at any step rolls the transaction back. Before the document's first fi
 ## Revisions
 
 A document's file changes only when its bytes do. Each version is a new row; earlier ones are kept. Every version carries the document's UUID, so the Access Point and IRAS see a revision of the same invoice (S15 §11.10). A version from 2 on names the version it supersedes and why: `seller.uen`, `seller.gstNumber`, `seller.peppolId`, `seller.name`, `unitCode:<unit>`, `mapperVersion`, or `document` when none of these moved.
+
+The mapper is `sg-sales-2` since the customer's GST number was added (IBT-048). A file prepared under `sg-sales-1` for a customer with a signed number gets new bytes when prepared again: version 2, the reason `mapperVersion`. A file with no number signed keeps its bytes, and stays unchanged.
 
 Whether a revision is handed to the Access Point is the owner's decision.
 

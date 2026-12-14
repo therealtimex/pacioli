@@ -38,7 +38,12 @@ if (new URLSearchParams(window.location.search).has('frame')) {
       { path: '/:any(.*)*', component: { render: () => null } },
     ],
   });
-  createApp(Frame).use(router).mount('#app');
+  // Mounted once the first navigation lands (Product/UX, task inf0 lic
+  // re-check S3-1): mounted before it, a page sets up on a route with no
+  // name, then useLoad's own-route guard drops every later read (a state's
+  // read after its press never ran).
+  const app = createApp(Frame).use(router);
+  void router.isReady().then(() => app.mount('#app'));
 } else {
   createApp(Gallery).mount('#app');
 }

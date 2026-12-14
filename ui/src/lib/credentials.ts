@@ -167,6 +167,8 @@ export const OWNER_PAGES: ReadonlySet<string> = new Set([
   'agent-key',
   'till-cashiers',
   'credentials',
+  // issue 120 (task inf0, lic): confirming older invoices' UEN.
+  'invoicenow-confirm',
 ]);
 
 /**

@@ -1840,6 +1840,60 @@ export default language({
     'vatReturn.line.42': 'VAT, o którego zwrot się wnioskuje',
     'vatReturn.line.43': 'VAT do odliczenia przeniesiony na następny okres',
     // issue 120 SG7: Singapore's GST F5 return page (a preview).
+    // issue 120 (task inf0, lic): confirming older invoices’ UEN.
+    'invoiceNowConfirm.title': 'Potwierdź UEN na starszych fakturach',
+    'invoiceNowConfirm.sides.sales': 'Klient',
+    'invoiceNowConfirm.sides.purchase': 'Dostawca',
+    'invoiceNowConfirm.sides.both': 'Klient i dostawca',
+    'invoiceNowConfirm.lead':
+      'Te faktury zaksięgowano, zanim Pacioli zaczął zapisywać UEN przy każdej z nich. Sprawdź go na oryginalnej fakturze i potwierdź tutaj. Tylko Ty możesz to zrobić i nie da się tego cofnąć.',
+    'invoiceNowConfirm.documents': 'Dokumenty ({count})',
+    'invoiceNowConfirm.sales': 'Sprzedaż ({count})',
+    'invoiceNowConfirm.purchases': 'Zakupy ({count})',
+    'invoiceNowConfirm.more':
+      'Po nich zostaje jeszcze {count}: potwierdź je w następnej kolejności.',
+    'invoiceNowConfirm.choice': 'Kogo dotyczą te faktury?',
+    'invoiceNowConfirm.business': 'Firma',
+    'invoiceNowConfirm.number': 'UEN lub numer rejestracyjny, jak na fakturze',
+    'invoiceNowConfirm.numberHint':
+      'Dla firmy zagranicznej wpisz jej numer rejestracyjny.',
+    'invoiceNowConfirm.individual': 'Osoba fizyczna',
+    'invoiceNowConfirm.individualSales':
+      'Klient będący osobą prywatną: w InvoiceNow wpisuje się NA.',
+    'invoiceNowConfirm.individualPurchases':
+      'Jednoosobowa działalność bez UEN: InvoiceNow używa jej numeru rejestracji GST, sprawdzanego osobno.',
+    'invoiceNowConfirm.partyNow': 'Obecnie przy kontrahencie: {value}',
+    'invoiceNowConfirm.partyNowIndividual': 'osoba fizyczna',
+    'invoiceNowConfirm.summary.business':
+      'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.businessOne':
+      'Potwierdza UEN lub numer rejestracyjny {number} dla 1 dokumentu. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.individual':
+      'Potwierdza, że dokumenty ({count}) dotyczą osoby fizycznej (bez numeru). Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.individualOne':
+      'Potwierdza, że 1 dokument dotyczy osoby fizycznej (bez numeru). Potem nie można tego zmienić.',
+    'invoiceNowConfirm.confirm': 'Potwierdź',
+    'invoiceNowConfirm.error.choice': 'Wybierz firmę albo osobę fizyczną.',
+    'invoiceNowConfirm.error.number':
+      'Wpisz UEN lub numer rejestracyjny z oryginalnej faktury.',
+    'invoiceNowConfirm.error.documents': 'Zaznacz co najmniej jeden dokument.',
+    'invoiceNowConfirm.dropped':
+      '{numbers} nie wymagają już potwierdzenia (zostały potwierdzone albo ich plik został przygotowany), więc usunięto je z listy. Nic nie zostało zapisane. Potwierdź ponownie pozostałe.',
+    'invoiceNowConfirm.error.notSaved':
+      'Nic nie zostało zapisane: jednego z tych dokumentów nie można teraz tu potwierdzić. Sprawdź listę i potwierdź ponownie.',
+    'invoiceNowConfirm.done.heading': 'Potwierdzono',
+    'invoiceNowConfirm.done.business':
+      'UEN lub numer rejestracyjny {number} zapisano na dokumentach: {count}.',
+    'invoiceNowConfirm.done.businessOne':
+      'UEN lub numer rejestracyjny {number} zapisano na 1 dokumencie.',
+    'invoiceNowConfirm.done.individual':
+      'Dokumenty ({count}) zapisano jako dotyczące osoby fizycznej.',
+    'invoiceNowConfirm.done.individualOne':
+      '1 dokument zapisano jako dotyczący osoby fizycznej.',
+    'invoiceNowConfirm.done.remaining':
+      'Pozostałe dokumenty tego kontrahenta do potwierdzenia: {count}.',
+    'invoiceNowConfirm.backToF5': 'Wróć do deklaracji GST F5',
+    'invoiceNowConfirm.empty': 'Nic więcej do potwierdzenia dla: {party}.',
     'gstF5.title': 'Deklaracja GST F5 (podgląd)',
     'gstF5.tabTitle': 'Deklaracja GST F5 {from} – {to}',
     'gstF5.preview': 'Podgląd: singapurski księgowy musi to sprawdzić przed użyciem. Pacioli nigdy nie składa ani nie wysyła deklaracji podatkowej.',
