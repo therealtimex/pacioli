@@ -439,7 +439,19 @@ test('FY2025 (YA 2026): the items, the accounts read and those left out', async 
   });
   t.deepEqual(amounts(item(r, 30).leftOut), { 'Staff Meals': '400.00' });
   t.deepEqual(amounts(item(r, 32).leftOut), { 'VISA Receivable': '250.00' });
-  t.deepEqual(codes(r), ['INCOME_LEFT_OUT_OF_REVENUE']);
+  t.deepEqual(codes(r), [
+    'INCOME_LEFT_OUT_OF_REVENUE',
+    'TAX_EXPENSES_ADDED_BACK',
+  ]);
+  const added = r.warnings.find(
+    (w: Any) => w.code === 'TAX_EXPENSES_ADDED_BACK'
+  );
+  t.deepEqual(
+    added.accounts,
+    [{ account: 'Tax Expenses 1', amount: '3000.00' }],
+    'the Tax Expenses accounts added back, named for the owner to confirm'
+  );
+  t.ok(/income tax/.test(added.message) && /owner/.test(added.message));
   t.deepEqual(
     [
       r.eligibility.summary,
@@ -449,8 +461,28 @@ test('FY2025 (YA 2026): the items, the accounts read and those left out', async 
     ['lite-or-cs-if', true, true]
   );
   t.deepEqual(questionIds(r), FIVE);
-  t.equal(r.notFilled.length, 2);
-  t.deepEqual(r.notFilled[0].items[0], 2);
+  const covered = [
+    ...r.items.map((i: Any) => i.item),
+    ...r.notFilled.flatMap((n: Any) => n.items),
+  ].sort((a: number, b: number) => a - b);
+  t.deepEqual(
+    covered,
+    Array.from({ length: 48 }, (_, i) => i + 1),
+    'items 1 to 48, each once: in items or not filled (21 to 23 included)'
+  );
+  const dormant = r.ownerQuestions.find((q: Any) => q.id === 'dormant');
+  t.deepEqual(
+    [dormant.source.quotes, dormant.source.also[0].quotes],
+    [
+      [
+        'Therefore, dormant companies can file Form C-S or Form for Dormant Company instead.',
+      ],
+      [
+        'A dormant company is one that does not carry on business and has no income for the whole of the basis period.',
+      ],
+    ],
+    "the dormant question quotes IRAS's forms and its definition"
+  );
   t.end();
 });
 
@@ -563,8 +595,8 @@ test('FY2026 (YA 2027): the revenue limits on the exact amount, "or below"', asy
 
 test('FY2026: a loss year keeps its signs; the form still comes from revenue', async (t) => {
   await journal(FY2026, [
-    ['Cost of Goods Sold', 6000000, 0],
-    [BANK, 0, 6000000],
+    ['Cost of Goods Sold', 6000000.51, 0],
+    [BANK, 0, 6000000.51],
   ]);
   const r = await cs(FY2026, '2026-06-15');
   t.deepEqual(
@@ -574,7 +606,12 @@ test('FY2026: a loss year keeps its signs; the form still comes from revenue', a
       item(r, 1).exact,
       item(r, 1).toEnter,
     ],
-    ['-999999.99', '-1000000', '-999999.99', '-1000000']
+    ['-1000000.50', '-1000001', '-1000000.50', '-1000001'],
+    'a negative half dollar rounds away from zero'
+  );
+  t.notOk(
+    codes(r).includes('TAX_EXPENSES_ADDED_BACK'),
+    'no Tax Expenses to add back: no warning'
   );
   t.equal(r.eligibility.summary, 'form-c-unless-concession');
   t.end();
@@ -651,6 +688,10 @@ test('books not in SGD: BOOKS_NOT_SGD and its default', async (t) => {
 
 test('a first year over 12 months is refused (CIT-16); a short one warns', async (t) => {
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  const stated = async (start: string, end: string) => {
+    await settings.setAndSync('fiscalYearStart', parseCalendarDate(start));
+    await settings.setAndSync('fiscalYearEnd', parseCalendarDate(end));
+  };
   try {
     await settings.setAndSync(
       'fiscalYearStart',
@@ -674,13 +715,38 @@ test('a first year over 12 months is refused (CIT-16); a short one warns', async
       [r.financialYear.months, codes(r).includes('SHORT_YEAR')],
       [9, true]
     );
-  } finally {
-    await settings.setAndSync(
-      'fiscalYearStart',
-      parseCalendarDate('2024-04-01')
+    // 12 months and 11 days: a rounded month count says 12; the dates don't.
+    await stated('2025-03-21', FY2026);
+    const just = await refused(FY2026, '2026-06-15');
+    t.deepEqual(
+      [just.details?.reason, (just.details?.financialYear as Any)?.start],
+      ['SG_FORM_CS_YEAR_OVER_12_MONTHS', '2025-03-21'],
+      '21 March 2025 to 31 March 2026 is over 12 months'
     );
+    t.ok(/attribute/.test(just.message) && !/splits/.test(just.message));
+    // A leap year: from 29 February, 12 months end on 28 February.
+    await stated('2024-02-29', '2025-02-28');
+    const leap = await cs('2025-02-28', '2025-06-15');
+    t.deepEqual(
+      [leap.financialYear.start, leap.financialYear.months, codes(leap)],
+      ['2024-02-29', 12, ['INCOME_LEFT_OUT_OF_REVENUE']],
+      '29 February 2024 to 28 February 2025 is 12 months: answered, no SHORT_YEAR (the tax entry of 31 March is outside it)'
+    );
+    await stated('2024-02-29', '2025-03-01');
+    t.equal(
+      (await refused('2025-03-01', '2025-06-15')).details?.reason,
+      'SG_FORM_CS_YEAR_OVER_12_MONTHS',
+      '29 February 2024 to 1 March 2025 is over'
+    );
+  } finally {
+    await stated('2024-04-01', FY2025);
   }
-  t.equal((await cs(FY2025, '2025-06-15')).financialYear.months, 12);
+  const twelve = await cs(FY2025, '2025-06-15');
+  t.deepEqual(
+    [twelve.financialYear.months, codes(twelve).includes('SHORT_YEAR')],
+    [12, false],
+    '1 April to 31 March: 12 months, answered'
+  );
   t.end();
 });
 
