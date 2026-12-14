@@ -20,6 +20,9 @@ export default language({
     'invoiceNow.identityMissing': 'Chưa lưu',
     'invoiceNow.yes': 'Có',
     'invoiceNow.no': 'Không',
+    'field.partyGstRegistrationNumber': "Số đăng ký GST của khách hàng",
+    'own.refused.srcaSNoCustomerGst':
+      "Hóa đơn này có dòng mã SRCA-S (khách hàng tự kê khai GST) nhưng khách hàng chưa có số đăng ký GST. Hóa đơn thuế theo cơ chế này phải ghi số đó. Hãy ghi số đăng ký GST của khách hàng, hoặc dùng mã GST khác nếu giao dịch này không theo cơ chế khách hàng tự kê khai. Chưa có gì thay đổi.",
     'own.refused.invoiceNowPrepared':
       'Tệp InvoiceNow của hóa đơn này đã được lập. Bạn không thể hủy hóa đơn này. Hãy nhờ agent của bạn lập phiếu ghi có để điều chỉnh.',
     'settings.log.action.confirm_invoicenow_legacy_identity':

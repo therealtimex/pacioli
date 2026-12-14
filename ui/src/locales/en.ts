@@ -21,6 +21,9 @@ export default language({
     'invoiceNow.identityMissing': 'Not recorded',
     'invoiceNow.yes': 'Yes',
     'invoiceNow.no': 'No',
+    'field.partyGstRegistrationNumber': "Customer GST Reg. No.",
+    'own.refused.srcaSNoCustomerGst':
+      "This sale has a line on SRCA-S (customer accounting), and the customer has no GST registration number. A customer-accounting tax invoice must show it. Record the customer's GST registration number, or use another GST code if this sale isn't under customer accounting. Nothing was changed.",
     'own.refused.invoiceNowPrepared':
       'This InvoiceNow file has been prepared. You cannot cancel this invoice. Ask your agent to draft a credit note to correct it.',
     'settings.log.action.confirm_invoicenow_legacy_identity':

@@ -28,6 +28,9 @@ export default language({
     'invoiceNow.identityMissing': 'Nie zapisano',
     'invoiceNow.yes': 'Tak',
     'invoiceNow.no': 'Nie',
+    'field.partyGstRegistrationNumber': "Nr rejestracji GST klienta",
+    'own.refused.srcaSNoCustomerGst':
+      "Ta sprzedaż ma pozycję z kodem SRCA-S (rozliczenie przez klienta), a klient nie ma numeru rejestracji GST. Faktura podatkowa w tym trybie musi go zawierać. Zapisz numer rejestracji GST klienta albo użyj innego kodu GST, jeśli ta sprzedaż nie jest rozliczana przez klienta. Nic nie zostało zmienione.",
     'own.refused.invoiceNowPrepared':
       'Plik InvoiceNow został przygotowany. Nie można anulować tej faktury. Poproś agenta o przygotowanie korekty.',
     'settings.log.action.confirm_invoicenow_legacy_identity':
