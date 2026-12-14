@@ -4977,8 +4977,8 @@ export default language({
       'Biên nhận của các lần bán này không ghi giá đã gồm GST, và tờ khai GST F5 không tính các lần bán này vào ô 1 đến 5. Hãy nhờ agent gán mã GST cho từng mặt hàng; các lần bán sau sẽ dùng mã đó.',
     'till.close.sgCustomerAccounting.title':
       'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi hai bên đã thỏa thuận bằng văn bản), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi bạn chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
     'till.close.nothing':
       'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
     'till.close.nothingCounted': 'Đã đếm: {amount}.',

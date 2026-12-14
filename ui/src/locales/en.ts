@@ -5083,8 +5083,8 @@ export default language({
       "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
     'till.close.sgCustomerAccounting.title':
       'Sold this session under customer accounting, SRCA-S (number of sales):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you apply it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',
