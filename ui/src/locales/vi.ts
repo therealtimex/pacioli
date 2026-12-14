@@ -1068,7 +1068,7 @@ export default language({
     'settings.agentSet.terms.value': 'Bán hàng: {sales} · Mua hàng: {purchase}',
     'settings.agentSet.terms.none': 'đến hạn ngay ngày lập hóa đơn',
     'settings.agentSet.terms.noneAtAll':
-      'Không có: hóa đơn đến hạn ngay ngày lập',
+      'Không có thời hạn mặc định; thời hạn riêng của khách hàng hoặc nhà cung cấp vẫn áp dụng',
     'settings.agentSet.numbers.title': 'Số chứng từ',
     'settings.agentSet.numbers.what':
       'Số mà chứng từ tiếp theo của mỗi loại sẽ nhận.',
@@ -1105,7 +1105,7 @@ export default language({
     'settings.agentSet.acc.discountWhat': 'Nơi ghi sổ chiết khấu trên hóa đơn.',
     'settings.agentSet.acc.writeOff': 'Xóa nợ và làm tròn',
     'settings.agentSet.acc.writeOffWhat':
-      'Nơi ghi các khoản nhỏ không thu được và chênh lệch làm tròn.',
+      'Nơi ghi các khoản nợ được xóa và chênh lệch làm tròn.',
     'settings.agentSet.acc.writeOffLine': 'Xóa nợ: {account}',
     'settings.agentSet.acc.roundOffLine': 'Làm tròn: {account}',
     'settings.agentSet.acc.payroll': 'Ánh xạ bảng lương',
@@ -1119,6 +1119,26 @@ export default language({
     'settings.agentSet.people.cashiersValue': 'Ai được dùng quầy bán hàng.',
     'settings.agentSet.terms.days.other': '{count} ngày',
     'settings.agentSet.till.count.other': '{count} quầy',
+    // task set3 P3: verifier P2 follow-ups.
+    'settings.draftsFor.named': 'một người duyệt có tên ({id})',
+    // task set3 P3: card clearing, a change row.
+    'settings.cardClearing.short':
+      'Doanh thu bằng thẻ nằm chờ trên tài khoản trung gian cho đến khi đơn vị xử lý thẻ chuyển tiền về ngân hàng.',
+    'settings.cardClearing.alreadyOn':
+      '“{method}” đã dùng tài khoản trung gian thẻ: lưu sẽ không bật thêm gì.',
+    // task set3 P3: an association's kind and late-fee rows.
+    'settings.association.what':
+      'Quyết định cách bản xem trước Form 1120-H đo kiểm tra nhà ở 85%.',
+    'settings.association.choose': 'Hãy chọn một loại, hoặc Hủy.',
+    'settings.association.same':
+      'Đó đã là loại hiện tại: hãy chọn loại kia, hoặc Hủy.',
+    'lateFee.what':
+      'Khoản phí quá hạn bị tính phí trễ hạn thế nào; agent của bạn soạn phí theo quy định này.',
+    'lateFee.choice.none': 'Không tính phí trễ hạn',
+    'lateFee.choice.charge': 'Tính phí trễ hạn',
+    'lateFee.same': 'Đó đã là quy định hiện tại: hãy sửa một ô, hoặc Hủy.',
+    'lateFee.sameNone':
+      'Chưa có quy định nào để xóa: hãy chọn Tính phí trễ hạn, hoặc Hủy.',
     'company.title': 'Công ty',
     'company.notSet': 'Chưa có',
     'company.saved': 'Đã lưu.',

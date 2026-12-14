@@ -409,6 +409,21 @@ function findFocusTarget(sel: string): boolean {
   // task set1: a SettingsRow focuses its editor's first field.
   if ((m = /^#([\w-]+) :is\(/.exec(sel)))
     return nodes.some((n) => n.props.id === m![1]);
+  // task set3 P3 (S3-1): a row opens on its radio group's checked choice.
+  if (
+    (m = /^#([\w-]+) input\[type=radio\]\[name="([\w-]+)"\]:checked$/.exec(sel))
+  ) {
+    const edit = nodes.find((n) => n.props.id === m![1]);
+    return (
+      !!edit &&
+      allNodes(edit).some(
+        (n) =>
+          n.props.type === 'radio' &&
+          n.props.name === m![2] &&
+          !!n.props.checked
+      )
+    );
+  }
   // The shell's <main> isn't mounted here: the page's own heading.
   if (sel === 'main h1') return nodes.some((n) => n.tag === 'h1');
   throw new Error(`focusAfter mock: no lookup for ${sel}`);

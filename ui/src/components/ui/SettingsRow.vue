@@ -68,6 +68,12 @@ const props = withDefaults(
     readOnly?: boolean;
     /** change: open when it first shows (a page that opens one row). */
     startOpen?: boolean;
+    /**
+     * change: the `name` of the radio group that is the row's first field
+     * (task set3 P3, Product/UX S3-1): opened, focus goes to its checked
+     * choice, as Tab does in a radio group; none checked, the first field.
+     */
+    focusChecked?: string;
     /** agent: where it is managed; open: where Open goes. */
     to?: RouteLocationRaw;
     /** The link's words (agent: needed with `to`; open: else Open). */
@@ -85,6 +91,7 @@ const props = withDefaults(
     saved: '',
     readOnly: false,
     startOpen: false,
+    focusChecked: '',
     to: undefined,
     linkLabel: '',
     why: '',
@@ -126,10 +133,23 @@ const handle: SettingsRowHandle = {
   },
 };
 
+/** Focus the open row's first field (its checked radio: focusChecked). */
+async function focusFirst() {
+  const first = `#${id('edit')} :is(input, select, textarea, button)`;
+  if (
+    props.focusChecked &&
+    (await focusAfter(
+      `#${id('edit')} input[type=radio][name="${props.focusChecked}"]:checked`
+    ))
+  )
+    return;
+  await focusAfter(first);
+}
+
 /** Open the row (Change), if the open one lets it; focus its first field. */
 function start() {
   if (open.value) {
-    void focusAfter(`#${id('edit')} :is(input, select, textarea, button)`);
+    void focusFirst();
     return;
   }
   if (rows && !rows.request(handle)) return;
@@ -138,7 +158,7 @@ function start() {
   tried.value = false;
   reason.value = '';
   emit('open');
-  void focusAfter(`#${id('edit')} :is(input, select, textarea, button)`);
+  void focusFirst();
 }
 
 function cancel() {

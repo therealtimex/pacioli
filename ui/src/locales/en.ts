@@ -1092,7 +1092,7 @@ export default language({
     'settings.agentSet.terms.value': 'Sales: {sales} · Purchases: {purchase}',
     'settings.agentSet.terms.none': 'due on the invoice date',
     'settings.agentSet.terms.noneAtAll':
-      'None: invoices fall due on their date',
+      'None: no default; a customer’s or supplier’s own terms still apply',
     'settings.agentSet.numbers.title': 'Document numbers',
     'settings.agentSet.numbers.what':
       'The number the next document of each kind will take.',
@@ -1130,7 +1130,7 @@ export default language({
     'settings.agentSet.acc.discountWhat': 'Where invoice discounts are booked.',
     'settings.agentSet.acc.writeOff': 'Write-off and round-off',
     'settings.agentSet.acc.writeOffWhat':
-      'Where small unpaid amounts and rounding go.',
+      'Where unpaid amounts you write off, and rounding, are booked.',
     'settings.agentSet.acc.writeOffLine': 'Write-off: {account}',
     'settings.agentSet.acc.roundOffLine': 'Round-off: {account}',
     'settings.agentSet.acc.payroll': 'Payroll mapping',
@@ -1147,6 +1147,26 @@ export default language({
     'settings.agentSet.terms.days.other': '{count} days',
     'settings.agentSet.till.count.one': '{count} till',
     'settings.agentSet.till.count.other': '{count} tills',
+    // task set3 P3: verifier P2 follow-ups.
+    'settings.draftsFor.named': 'a named approver ({id})',
+    // task set3 P3: card clearing, a change row.
+    'settings.cardClearing.short':
+      'Card sales wait on a clearing account until the processor’s payout reaches the bank.',
+    'settings.cardClearing.alreadyOn':
+      '“{method}” is already on card clearing: saving turns nothing on.',
+    // task set3 P3: an association's kind and late-fee rows.
+    'settings.association.what':
+      'Sets how the Form 1120-H preview measures the 85% homes test.',
+    'settings.association.choose': 'Choose a kind, or Cancel.',
+    'settings.association.same':
+      'That is already the kind: choose the other one, or Cancel.',
+    'lateFee.what':
+      'What an overdue assessment is charged; your agent drafts the fees by this rule.',
+    'lateFee.choice.none': 'No late fee',
+    'lateFee.choice.charge': 'Charge a late fee',
+    'lateFee.same': 'That is already the rule: change a field, or Cancel.',
+    'lateFee.sameNone':
+      'There is no rule to clear: choose Charge a late fee, or Cancel.',
     'company.title': 'Company',
     'company.notSet': 'Not set',
     'company.saved': 'Saved.',

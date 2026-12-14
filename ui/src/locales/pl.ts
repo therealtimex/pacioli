@@ -1158,7 +1158,7 @@ export default language({
     'settings.agentSet.terms.value': 'Sprzedaż: {sales} · Zakupy: {purchase}',
     'settings.agentSet.terms.none': 'płatne w dniu wystawienia',
     'settings.agentSet.terms.noneAtAll':
-      'Brak: faktury są płatne w dniu wystawienia',
+      'Brak domyślnego terminu; własny termin klienta lub dostawcy nadal obowiązuje',
     'settings.agentSet.numbers.title': 'Numeracja dokumentów',
     'settings.agentSet.numbers.what':
       'Numer, który otrzyma następny dokument każdego rodzaju.',
@@ -1200,7 +1200,7 @@ export default language({
       'Gdzie księgowane są rabaty z faktur.',
     'settings.agentSet.acc.writeOff': 'Odpisy i zaokrąglenia',
     'settings.agentSet.acc.writeOffWhat':
-      'Gdzie trafiają drobne niezapłacone kwoty i zaokrąglenia.',
+      'Gdzie księgowane są odpisane niezapłacone kwoty i zaokrąglenia.',
     'settings.agentSet.acc.writeOffLine': 'Odpisy: {account}',
     'settings.agentSet.acc.roundOffLine': 'Zaokrąglenia: {account}',
     'settings.agentSet.acc.payroll': 'Mapowanie listy płac',
@@ -1222,6 +1222,27 @@ export default language({
     'settings.agentSet.till.count.few': '{count} kasy',
     'settings.agentSet.till.count.many': '{count} kas',
     'settings.agentSet.till.count.other': '{count} kasy',
+    // task set3 P3: verifier P2 follow-ups.
+    'settings.draftsFor.named': 'imienny zatwierdzający ({id})',
+    // task set3 P3: card clearing, a change row.
+    'settings.cardClearing.short':
+      'Sprzedaż kartą czeka na koncie rozliczeniowym, aż wypłata operatora wpłynie do banku.',
+    'settings.cardClearing.alreadyOn':
+      '„{method}” już korzysta z rozliczania kart: zapis niczego nie włączy.',
+    // task set3 P3: an association's kind and late-fee rows.
+    'settings.association.what':
+      'Określa, jak podgląd Form 1120-H mierzy test mieszkaniowy 85%.',
+    'settings.association.choose': 'Wybierz rodzaj albo Anuluj.',
+    'settings.association.same':
+      'To już jest ustawiony rodzaj: wybierz drugi albo Anuluj.',
+    'lateFee.what':
+      'Ile kosztuje zaległa opłata; Twój agent przygotowuje opłaty za zwłokę według tej zasady.',
+    'lateFee.choice.none': 'Bez opłaty za zwłokę',
+    'lateFee.choice.charge': 'Naliczaj opłatę za zwłokę',
+    'lateFee.same':
+      'To już jest obowiązująca zasada: zmień jakieś pole albo Anuluj.',
+    'lateFee.sameNone':
+      'Nie ma zasady do usunięcia: wybierz Naliczaj opłatę za zwłokę albo Anuluj.',
     'company.title': 'Firma',
     'company.notSet': 'Nie ustawiono',
     'company.saved': 'Zapisano.',

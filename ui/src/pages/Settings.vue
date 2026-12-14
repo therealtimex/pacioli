@@ -74,8 +74,8 @@ import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import SCorpCard from '../components/SCorpCard.vue';
 import PartnersCard from '../components/PartnersCard.vue';
 import CoopCharterCard from '../components/CoopCharterCard.vue';
-import CardClearingCard from '../components/CardClearingCard.vue';
-import AssociationCard from '../components/AssociationCard.vue';
+import CardClearingRow from '../components/CardClearingRow.vue';
+import AssociationRows from '../components/AssociationRows.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import CompanyGroup from '../components/CompanyGroup.vue';
@@ -249,10 +249,12 @@ const household = ref<{
 const citChoices = ref<ApprovalSettings['citReturnChoices'] | null>(null);
 const taxGroup = ref<{ openStatus(): void; openGroup(): void } | null>(null);
 const draftsRow = ref<{ start(): void } | null>(null);
-/**
- * S2-2: the CIT return's choices only where the menu shows the CIT page
- * (Vietnam, not a household: a household files no CIT).
- */
+const cardRow = ref<{ start(): void } | null>(null);
+/** task set3 P3: an association's kind and late-fee rows. */
+const associationRows = ref<{
+  openKind(): void;
+  openLateFee(): void;
+} | null>(null);
 /** "You (Name) and 2 named approvers", or only you (task set3). */
 const whoApproves = computed(() => {
   const name = ownerName.value || t('settings.who.owner');
@@ -261,6 +263,10 @@ const whoApproves = computed(() => {
     ? tn('settings.who.value', n, { name })
     : t('settings.who.onlyYou', { name });
 });
+/**
+ * S2-2: the CIT return's choices only where the menu shows the CIT page
+ * (Vietnam, not a household: a household files no CIT).
+ */
 const citShown = computed(() =>
   citChoices.value && orgType.value !== 'household' ? citChoices.value : null
 );
@@ -671,12 +677,6 @@ async function load(): Promise<boolean> {
   }
 }
 /**
- * issue 120 SG5: the read a card waits for after its save, and whether it
- * worked (the page's error says when it didn't). Sweep-3b (the sweep-1
- * verifier's S4-1): this read's own answer, so another failing meanwhile
- * ("Show older", another card's read) doesn't flip it.
- */
-/**
  * task set3: the agent's choices (GET /api/view/settings). An older server,
  * or any refusal, leaves their rows out, never the page.
  */
@@ -696,6 +696,12 @@ async function readCredentials(tk: string): Promise<Credential[]> {
     return [];
   }
 }
+/**
+ * issue 120 SG5: the read a card waits for after its save, and whether it
+ * worked (the page's error says when it didn't). Sweep-3b (the sweep-1
+ * verifier's S4-1): this read's own answer, so another failing meanwhile
+ * ("Show older", another card's read) doesn't flip it.
+ */
 async function reloadSettings(): Promise<boolean> {
   return load();
 }
@@ -727,21 +733,11 @@ onMounted(async () => {
   if (route?.query.focus === 'uen') await focusUen();
   if (route?.query.focus === 'coop-charter') await focusCoopCharter();
   // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
-  if (route?.query.focus === 'late-fee') {
-    await nextTick();
-    document
-      .querySelector<HTMLElement>('[data-test=late-fee]')
-      ?.scrollIntoView?.({ block: 'start' });
-    if (!(await focusAfter('#late-fee-grace')))
-      await focusAfter('#late-fee-rule');
-  }
-  if (route?.query.focus === 'association') {
-    await nextTick();
-    document
-      .querySelector<HTMLElement>('[data-test=association-card]')
-      ?.scrollIntoView?.({ block: 'start' });
-    await focusAfter('#association-kind');
-  }
+  // task set3 P3: Delinquent units' and Units' links open their rows.
+  if (route?.query.focus === 'late-fee')
+    await focusRow('late-fee', () => associationRows.value?.openLateFee());
+  if (route?.query.focus === 'association')
+    await focusRow('association', () => associationRows.value?.openKind());
 });
 /**
  * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
@@ -780,11 +776,8 @@ async function focusEInvoice() {
  * link: the card-clearing card in view, focus on its method's field.
  */
 async function focusCardClearing() {
-  await nextTick();
-  document
-    .querySelector<HTMLElement>('[data-test=card-clearing-settings]')
-    ?.scrollIntoView?.({ block: 'start' });
-  await focusAfter('#card-clearing-method-name');
+  // task set3 P3: the row opens, focus on the method's field.
+  await focusRow('card-clearing', () => cardRow.value?.start());
 }
 /**
  * ui r161 (issue 101, words-r161): Form 1120-S's Settings links: the S
@@ -2028,25 +2021,15 @@ function zoneChange(a: ApproverAction): string {
         :to="{ name: 'coop-members' }"
         data-row="coop-members"
       />
-      <!-- ui r186 (issue 104 P6): an association's kind and late-fee rule
-           (task set3 P3 makes them change rows); units on their page. -->
-      <SettingsRow
+      <!-- task set3 P3 (Product/UX S2-1): an association's kind and its
+           late-fee rule, change rows; units on their page. -->
+      <AssociationRows
         v-if="association"
-        kind="open"
-        id-base="association"
-        :label="t('settings.association.title')"
-        :value="
-          association.associationKind
-            ? t(`settings.association.kind.${association.associationKind}`)
-            : t('settings.owners.associationUnset')
-        "
-        data-row="association"
-        data-test="association-card"
-      >
-        <template #body>
-          <AssociationCard :association="association" @saved="load" />
-        </template>
-      </SettingsRow>
+        ref="associationRows"
+        :association="association"
+        :owner="isOwnerSignIn()"
+        :reload="load"
+      />
       <SettingsRow
         v-if="association"
         kind="open"
@@ -2078,6 +2061,7 @@ function zoneChange(a: ApproverAction): string {
       <SettingsRow
         kind="change"
         id-base="second-approver"
+        focus-checked="second-approver"
         :label="t('settings.second.title')"
         :value="t(current ? 'settings.on' : 'settings.off')"
         :read-only="!isOwnerSignIn()"
@@ -2132,6 +2116,7 @@ function zoneChange(a: ApproverAction): string {
       <SettingsRow
         kind="change"
         id-base="po-threshold"
+        focus-checked="po-threshold"
         :label="t('settings.threshold.title')"
         :read-only="!isOwnerSignIn()"
         :dirty="thresholdDirty"
@@ -2228,16 +2213,12 @@ function zoneChange(a: ApproverAction): string {
          and people (SettingsAgentGroups, from GET /api/view/settings). -->
     <SettingsAgentGroups v-if="current !== null" :view="view" selling>
       <template #selling>
-        <!-- ui r157 (issue 74): card clearing (task set3 P3: a change row). -->
-        <SettingsRow
-          kind="open"
-          id-base="card-clearing"
-          :label="t('cardClearing.settings.title')"
-          data-row="card-clearing"
-          data-test="card-clearing-card"
-        >
-          <template #body><CardClearingCard @saved="load" /></template>
-        </SettingsRow>
+        <!-- ui r157 (issue 74): card clearing, a change row (task set3 P3). -->
+        <CardClearingRow
+          ref="cardRow"
+          :owner="isOwnerSignIn()"
+          :reload="load"
+        />
         <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template
              and series (task set3 P3: a change row). -->
         <SettingsRow
@@ -2361,7 +2342,7 @@ function zoneChange(a: ApproverAction): string {
       id="settings-confirm"
       :open="confirming"
       :dismissal="
-        pending.kind === 'second' || pending.kind === 'threshold'
+        !sending && (pending.kind === 'second' || pending.kind === 'threshold')
           ? 'quick'
           : 'explicit'
       "
