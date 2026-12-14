@@ -1,0 +1,628 @@
+<script setup lang="ts">
+/**
+ * Issue 120, task inf0 piece 2 (lic): the owner confirms the UEN on a
+ * party's older invoices, from the original invoice, once (Product/UX's
+ * sketch, team/task/inf0/PRODUCTUX-lic-sketch.md: option A, one page per
+ * party, both sides).
+ *
+ * - One read, `GET /api/view/invoicenow-older-identity?party`: the party's
+ *   documents the InvoiceNow check flags as needing the owner's
+ *   confirmation, both sides, oldest first, at most 200 (S2-2: never more
+ *   than the confirmation takes; "and N more after these").
+ * - The write is the owner's audited settings call, unchanged:
+ *   `invoiceNowLegacyIdentity` with the owner act's reason. The page is in
+ *   OWNER_PAGES: a viewer and a named approver are sent elsewhere by the
+ *   router, with its one-line notice.
+ * - The line above Confirm repeats what will be stored and says it's final
+ *   (S2-3), as the button's description.
+ * - A document someone else confirmed meanwhile refuses the whole call:
+ *   the page reads the list again, names what dropped off, and keeps the
+ *   entries (S2-1).
+ * - The entries survive a document link and Back (S3-3, confirmKept).
+ * - gstn (later) adds the customer's GST number under the UEN field, in the
+ *   business branch; the view already carries its slot.
+ */
+import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { session, t } from '../lib/session';
+import { api, handleError, token } from '../lib/useApi';
+import { ownerAct } from '../lib/companies';
+import { amt, day } from '../lib/format';
+import { useLoad } from '../lib/useLoad';
+import {
+  CONFIRM_SHOWN,
+  confirmKept,
+  docKey,
+  doneWords,
+  emptyEntries,
+  refusalPlace,
+  sidesKey,
+  summaryWords,
+} from '../lib/invoiceNowConfirm';
+import type {
+  ConfirmChoice,
+  ConfirmDocument,
+  ConfirmEntries,
+  OlderIdentityView,
+} from '../lib/invoiceNowConfirm';
+import Alert from './ui/Alert.vue';
+import Button from './ui/Button.vue';
+import FieldError from './ui/FieldError.vue';
+import Input from './ui/Input.vue';
+import Label from './ui/Label.vue';
+import PageHeader from './ui/PageHeader.vue';
+import StateBlock from './ui/StateBlock.vue';
+import Textarea from './ui/Textarea.vue';
+
+/** The party (the page's `?party=`). */
+const props = defineProps<{ party?: string }>();
+const router = useRouter();
+const party = computed(() => props.party ?? '');
+
+const F5 = { name: 'gst-f5-return' } as const;
+const back = computed(() => ({ to: F5, label: t('gstF5.title') }));
+
+const view = useLoad<OlderIdentityView>(async () => {
+  const out = await api.view<{ olderIdentity: OlderIdentityView }>(
+    token(),
+    'invoicenow-older-identity',
+    { party: party.value }
+  );
+  return out.olderIdentity;
+});
+
+/** The owner's entries, kept for this party across a document link and Back. */
+const entries = reactive<ConfirmEntries>(emptyEntries());
+watch(
+  party,
+  (p) => {
+    Object.assign(entries, confirmKept.get(p) ?? emptyEntries());
+    done.value = null;
+    dropped.value = [];
+    void view.load();
+  },
+  { immediate: false }
+);
+watch(
+  entries,
+  () => {
+    if (party.value) confirmKept.set(party.value, { ...entries });
+  },
+  { deep: true }
+);
+
+const v = computed(() => view.data.value);
+const docs = computed<ConfirmDocument[]>(() => v.value?.documents ?? []);
+const more = computed(() =>
+  Math.max(0, (v.value?.documentsToList ?? 0) - docs.value.length)
+);
+const ticked = computed(() =>
+  docs.value.filter((d) => !entries.unticked.includes(docKey(d)))
+);
+const sales = computed(() => docs.value.filter((d) => d.side === 'sales'));
+const purchases = computed(() =>
+  docs.value.filter((d) => d.side === 'purchase')
+);
+const bothSides = computed(
+  () => !!sales.value.length && !!purchases.value.length
+);
+const sidesWords = computed(() => {
+  const key = sidesKey(v.value?.party.sides ?? []);
+  return key ? t(key) : '';
+});
+
+/** Rows shown: the first ten across both sides until "Show all". */
+const showAll = ref(false);
+const shownKeys = computed(
+  () =>
+    new Set(
+      (showAll.value ? docs.value : docs.value.slice(0, CONFIRM_SHOWN)).map(
+        docKey
+      )
+    )
+);
+const shown = (list: ConfirmDocument[]) =>
+  list.filter((d) => shownKeys.value.has(docKey(d)));
+
+function toggle(d: ConfirmDocument, on: boolean) {
+  const key = docKey(d);
+  entries.unticked = on
+    ? entries.unticked.filter((k) => k !== key)
+    : [...entries.unticked, key];
+}
+
+const total = (d: ConfirmDocument) => {
+  const money = amt(d.total, d.currency);
+  const own = session.company?.currency ?? null;
+  return d.currency && d.currency !== own ? `${money} ${d.currency}` : money;
+};
+const mark = (d: ConfirmDocument) =>
+  d.isReturn
+    ? t(
+        d.schemaName === 'SalesInvoice'
+          ? 'docType.SalesInvoice.return'
+          : 'docType.PurchaseInvoice.return'
+      )
+    : '';
+
+const partyNowWords = computed(() => {
+  const now = v.value?.partyNow;
+  if (!now) return '';
+  if (now.isIndividual)
+    return t('invoiceNowConfirm.partyNow', {
+      value: t('invoiceNowConfirm.partyNowIndividual'),
+    });
+  return now.legalRegistrationNumber
+    ? t('invoiceNowConfirm.partyNow', { value: now.legalRegistrationNumber })
+    : '';
+});
+
+const summary = computed(() =>
+  summaryWords(t, entries.choice, entries.number, ticked.value.length)
+);
+
+/* ---------------- sending ---------------- */
+
+const tried = ref(false);
+const sending = ref(false);
+const numberError = ref('');
+const error = ref('');
+/** S2-1: the documents that dropped off the list after a refusal. */
+const dropped = ref<string[]>([]);
+const done = ref<{
+  identity: { legalRegistrationNumber: string | null; isIndividual: boolean };
+  docs: ConfirmDocument[];
+} | null>(null);
+const doneShowAll = ref(false);
+
+const missingChoice = computed(() => tried.value && !entries.choice);
+const missingNumber = computed(
+  () => tried.value && entries.choice === 'business' && !entries.number.trim()
+);
+const missingReason = computed(() => tried.value && !entries.reason.trim());
+const missingDocs = computed(() => tried.value && !ticked.value.length);
+
+async function focus(id: string) {
+  await nextTick();
+  if (typeof document !== 'undefined') document.getElementById(id)?.focus();
+}
+
+function choose(c: ConfirmChoice) {
+  entries.choice = c;
+  numberError.value = '';
+}
+
+async function confirm() {
+  tried.value = true;
+  error.value = '';
+  numberError.value = '';
+  if (missingDocs.value) return focus('inc-doc-0');
+  if (missingChoice.value) return focus('inc-choice-business');
+  if (missingNumber.value) return focus('inc-number');
+  if (missingReason.value) return focus('inc-reason');
+  const sent = ticked.value;
+  const business = entries.choice === 'business';
+  sending.value = true;
+  try {
+    const out = await api.setApprovalSettings(token(), {
+      invoiceNowLegacyIdentity: {
+        party: party.value,
+        legalRegistrationNumber: business ? entries.number.trim() : null,
+        isIndividual: !business,
+        documents: sent.map((d) => ({
+          schemaName: d.schemaName,
+          name: d.name,
+        })),
+      },
+      ...ownerAct(session.name, entries.reason),
+    });
+    const r = out.invoiceNowLegacyIdentityRequest;
+    done.value = {
+      identity: r?.identity ?? {
+        legalRegistrationNumber: business ? entries.number.trim() : null,
+        isIndividual: !business,
+      },
+      docs: sent,
+    };
+    doneShowAll.value = false;
+    dropped.value = [];
+    tried.value = false;
+    showAll.value = false;
+    // What's left (unticked, or past 200) comes up ticked, the choice, the
+    // number and the reason kept for one more press.
+    entries.unticked = [];
+    await view.load();
+    if (!v.value?.documentsToList) confirmKept.delete(party.value);
+    await focus('inc-done');
+  } catch (err) {
+    const place = refusalPlace(err);
+    if (place === 'documents') {
+      // S2-1: someone else got there; read again, name what dropped off,
+      // keep everything else.
+      const before = sent.map((d) => d.name);
+      await view.load();
+      const now = new Set(docs.value.map((d) => d.name));
+      dropped.value = before.filter((n) => !now.has(n));
+      tried.value = false;
+      if (!dropped.value.length) error.value = handleError(err);
+      else if (docs.value.length) await focus('inc-dropped');
+    } else if (place === 'number') {
+      numberError.value = t('invoiceNowConfirm.error.number');
+      await focus('inc-number');
+    } else {
+      error.value = handleError(err);
+    }
+  } finally {
+    sending.value = false;
+  }
+}
+
+/** "Back to the GST F5 return": a step back when it was the page before. */
+function backToF5() {
+  const before = (router.options.history.state as { back?: unknown } | null)
+    ?.back;
+  const f5 = router.resolve(F5).path;
+  if (typeof before === 'string' && router.resolve(before).path === f5)
+    router.back();
+  else void router.push(F5);
+}
+
+const state = computed(() =>
+  view.loading.value && !v.value
+    ? 'loading'
+    : view.error.value && !v.value
+    ? 'error'
+    : 'ready'
+);
+
+Object.assign(entries, confirmKept.get(party.value) ?? emptyEntries());
+void view.load();
+</script>
+
+<template>
+  <div class="max-w-2xl space-y-4" data-test="invoicenow-confirm">
+    <PageHeader :back="back" :title="t('invoiceNowConfirm.title')" />
+    <StateBlock
+      :state="state"
+      :rows="5"
+      :error="view.error.value"
+      :on-retry="view.load"
+    >
+      <template v-if="v">
+        <div class="space-y-1">
+          <p class="font-medium break-words" data-test="inc-party">
+            {{ v.party.name }}
+          </p>
+          <p
+            v-if="sidesWords"
+            class="text-sm text-text-muted"
+            data-test="inc-sides"
+          >
+            {{ sidesWords }}
+          </p>
+        </div>
+
+        <!-- Done: what was confirmed, then the way back (or what's left). -->
+        <section
+          v-if="done"
+          class="space-y-2"
+          role="status"
+          data-test="inc-done-notice"
+        >
+          <h2
+            id="inc-done"
+            tabindex="-1"
+            class="text-lg font-semibold"
+            data-test="inc-done"
+          >
+            {{ t('invoiceNowConfirm.done.heading') }}
+          </h2>
+          <p data-test="inc-done-body">
+            {{ doneWords(t, done.identity, done.docs.length) }}
+          </p>
+          <ul class="space-y-1 text-sm" data-test="inc-done-list">
+            <li
+              v-for="d in doneShowAll
+                ? done.docs
+                : done.docs.slice(0, CONFIRM_SHOWN)"
+              :key="docKey(d)"
+              data-test="inc-done-item"
+            >
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: d.schemaName, name: d.name },
+                }"
+                class="link font-medium whitespace-nowrap"
+                >{{ d.name }}</router-link
+              >
+              · {{ day(d.date) }}
+            </li>
+          </ul>
+          <Button
+            v-if="!doneShowAll && done.docs.length > CONFIRM_SHOWN"
+            variant="ghost"
+            :aria-expanded="false"
+            data-test="inc-done-show-all"
+            @click="doneShowAll = true"
+            >{{
+              t('gstF5.invoiceNowData.showAll', { count: done.docs.length })
+            }}</Button
+          >
+          <p v-if="v.documentsToList" data-test="inc-remaining">
+            {{
+              t('invoiceNowConfirm.done.remaining', {
+                count: v.documentsToList,
+              })
+            }}
+          </p>
+          <Button v-else data-test="inc-back" @click="backToF5">{{
+            t('invoiceNowConfirm.backToF5')
+          }}</Button>
+        </section>
+
+        <!-- Nothing (left) to confirm. -->
+        <div
+          v-if="!v.documentsToList && !done"
+          class="space-y-3"
+          data-test="inc-empty"
+        >
+          <p>
+            {{ t('invoiceNowConfirm.empty', { party: v.party.name }) }}
+          </p>
+          <Button data-test="inc-back" @click="backToF5">{{
+            t('invoiceNowConfirm.backToF5')
+          }}</Button>
+        </div>
+
+        <form
+          v-if="v.documentsToList"
+          class="space-y-5"
+          novalidate
+          data-test="inc-form"
+          @submit.prevent="confirm"
+        >
+          <p v-if="!done" class="text-sm" data-test="inc-lead">
+            {{ t('invoiceNowConfirm.lead') }}
+          </p>
+          <p
+            v-if="dropped.length"
+            id="inc-dropped"
+            tabindex="-1"
+            role="alert"
+            data-test="inc-dropped"
+          >
+            {{
+              t('invoiceNowConfirm.dropped', { numbers: dropped.join(', ') })
+            }}
+          </p>
+
+          <fieldset class="space-y-2" data-test="inc-documents">
+            <legend class="text-sm font-medium mb-1">
+              {{ t('invoiceNowConfirm.documents', { count: ticked.length }) }}
+            </legend>
+            <FieldError v-if="missingDocs" field="incDocuments">{{
+              t('invoiceNowConfirm.error.documents')
+            }}</FieldError>
+            <template
+              v-for="group in [
+                { side: 'sales', list: sales },
+                { side: 'purchase', list: purchases },
+              ]"
+              :key="group.side"
+            >
+              <template v-if="group.list.length">
+                <h3
+                  v-if="bothSides"
+                  class="text-sm font-medium text-text-muted pt-1"
+                  :data-test="`inc-side-${group.side}`"
+                >
+                  {{
+                    t(
+                      group.side === 'sales'
+                        ? 'invoiceNowConfirm.sales'
+                        : 'invoiceNowConfirm.purchases',
+                      { count: group.list.length }
+                    )
+                  }}
+                </h3>
+                <div
+                  v-for="d in shown(group.list)"
+                  :key="docKey(d)"
+                  class="flex min-h-11 items-start gap-3 sm:items-center"
+                  data-test="inc-doc"
+                >
+                  <input
+                    :id="`inc-doc-${docs.indexOf(d)}`"
+                    type="checkbox"
+                    class="mt-1 h-5 w-5 shrink-0 sm:mt-0"
+                    :checked="!entries.unticked.includes(docKey(d))"
+                    :aria-label="d.name"
+                    data-test="inc-doc-tick"
+                    @change="
+                      toggle(d, ($event.target as HTMLInputElement).checked)
+                    "
+                  />
+                  <div
+                    class="
+                      min-w-0
+                      flex-1
+                      sm:grid sm:grid-cols-[1fr_auto_auto] sm:gap-6
+                    "
+                  >
+                    <p>
+                      <router-link
+                        :to="{
+                          name: 'document',
+                          params: { schemaName: d.schemaName, name: d.name },
+                        }"
+                        class="link font-medium whitespace-nowrap"
+                        data-test="inc-doc-link"
+                        >{{ d.name }}</router-link
+                      ><template v-if="d.isReturn"
+                        >{{ ' '
+                        }}<span
+                          class="whitespace-nowrap"
+                          data-test="inc-doc-mark"
+                          >{{ mark(d) }}</span
+                        ></template
+                      >
+                    </p>
+                    <p
+                      class="text-sm text-text-muted sm:text-base sm:text-text"
+                    >
+                      <span data-test="inc-doc-date">{{ day(d.date) }}</span
+                      ><span class="sm:hidden"> · </span
+                      ><span
+                        class="tabular-nums sm:hidden"
+                        data-test="inc-doc-total-narrow"
+                        >{{ total(d) }}</span
+                      >
+                    </p>
+                    <p
+                      class="hidden tabular-nums text-right sm:block"
+                      data-test="inc-doc-total"
+                    >
+                      {{ total(d) }}
+                    </p>
+                  </div>
+                </div>
+              </template>
+            </template>
+            <Button
+              v-if="!showAll && docs.length > CONFIRM_SHOWN"
+              variant="ghost"
+              :aria-expanded="false"
+              data-test="inc-show-all"
+              @click="showAll = true"
+              >{{
+                t('gstF5.invoiceNowData.showAll', { count: docs.length })
+              }}</Button
+            >
+            <p v-if="more" class="text-sm" data-test="inc-more">
+              {{ t('invoiceNowConfirm.more', { count: more }) }}
+            </p>
+          </fieldset>
+
+          <fieldset class="space-y-2" data-test="inc-choice">
+            <legend class="text-sm font-medium mb-1">
+              {{ t('invoiceNowConfirm.choice') }}
+            </legend>
+            <FieldError v-if="missingChoice" field="incChoice">{{
+              t('invoiceNowConfirm.error.choice')
+            }}</FieldError>
+            <label class="radio break-words">
+              <input
+                id="inc-choice-business"
+                type="radio"
+                name="inc-choice"
+                value="business"
+                :checked="entries.choice === 'business'"
+                data-test="inc-choice-business"
+                @change="choose('business')"
+              />
+              <span class="min-w-0 flex-1" data-test="radio-words">{{
+                t('invoiceNowConfirm.business')
+              }}</span>
+            </label>
+            <div
+              v-if="entries.choice === 'business'"
+              class="space-y-1 pl-7"
+              data-test="inc-business"
+            >
+              <Label for="inc-number">{{
+                t('invoiceNowConfirm.number')
+              }}</Label>
+              <Input
+                id="inc-number"
+                v-model="entries.number"
+                autocomplete="off"
+                :aria-invalid="missingNumber || !!numberError"
+                aria-describedby="inc-number-hint"
+                data-test="inc-number"
+              />
+              <p
+                id="inc-number-hint"
+                class="text-sm text-text-muted"
+                data-test="inc-number-hint"
+              >
+                {{ t('invoiceNowConfirm.numberHint') }}
+              </p>
+              <FieldError
+                v-if="missingNumber || numberError"
+                field="incNumber"
+                >{{
+                  numberError || t('invoiceNowConfirm.error.number')
+                }}</FieldError
+              >
+              <!-- gstn (later): the customer's GST number goes here. -->
+            </div>
+            <label class="radio break-words">
+              <input
+                type="radio"
+                name="inc-choice"
+                value="individual"
+                :checked="entries.choice === 'individual'"
+                data-test="inc-choice-individual"
+                @change="choose('individual')"
+              />
+              <span class="min-w-0 flex-1" data-test="radio-words">{{
+                t('invoiceNowConfirm.individual')
+              }}</span>
+            </label>
+            <div class="space-y-1 pl-7 text-sm text-text-muted">
+              <p v-if="sales.length" data-test="inc-individual-sales">
+                {{ t('invoiceNowConfirm.individualSales') }}
+              </p>
+              <p v-if="purchases.length" data-test="inc-individual-purchases">
+                {{ t('invoiceNowConfirm.individualPurchases') }}
+              </p>
+            </div>
+            <p
+              v-if="partyNowWords"
+              class="text-sm text-text-muted"
+              data-test="inc-party-now"
+            >
+              {{ partyNowWords }}
+            </p>
+          </fieldset>
+
+          <div class="space-y-1">
+            <Label for="inc-reason">{{ t('companies.act.reason') }}</Label>
+            <Textarea
+              id="inc-reason"
+              v-model="entries.reason"
+              rows="2"
+              :aria-invalid="missingReason"
+              data-test="inc-reason"
+            />
+            <FieldError v-if="missingReason" field="incReason">{{
+              t('credentials.reasonRequired')
+            }}</FieldError>
+          </div>
+
+          <Alert v-if="error" tone="error" data-test="inc-error">{{
+            error
+          }}</Alert>
+          <div class="space-y-2">
+            <p
+              v-if="summary"
+              id="inc-summary"
+              aria-live="polite"
+              data-test="inc-summary"
+            >
+              {{ summary }}
+            </p>
+            <Button
+              type="submit"
+              :loading="sending"
+              :aria-describedby="summary ? 'inc-summary' : undefined"
+              data-test="inc-confirm"
+              >{{ t('invoiceNowConfirm.confirm') }}</Button
+            >
+          </div>
+        </form>
+      </template>
+    </StateBlock>
+  </div>
+</template>

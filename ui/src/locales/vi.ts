@@ -1648,6 +1648,58 @@ export default language({
     'vatReturn.line.42': 'Thuế GTGT đề nghị hoàn',
     'vatReturn.line.43': 'Thuế GTGT còn được khấu trừ chuyển kỳ sau',
     // issue 120 SG7: Singapore's GST F5 return page (a preview).
+    // issue 120 (task inf0, lic): confirming older invoices’ UEN.
+    'invoiceNowConfirm.title': 'Xác nhận UEN trên hóa đơn cũ',
+    'invoiceNowConfirm.sides.sales': 'Khách hàng',
+    'invoiceNowConfirm.sides.purchase': 'Nhà cung cấp',
+    'invoiceNowConfirm.sides.both': 'Khách hàng và nhà cung cấp',
+    'invoiceNowConfirm.lead':
+      'Các hóa đơn này được ghi sổ trước khi Pacioli lưu UEN kèm từng hóa đơn. Hãy kiểm tra UEN trên hóa đơn gốc và xác nhận tại đây. Chỉ bạn mới làm được, và không sửa lại được.',
+    'invoiceNowConfirm.documents': 'Chứng từ ({count})',
+    'invoiceNowConfirm.sales': 'Bán hàng ({count})',
+    'invoiceNowConfirm.purchases': 'Mua hàng ({count})',
+    'invoiceNowConfirm.more':
+      'Còn {count} chứng từ nữa sau các chứng từ này: hãy xác nhận tiếp.',
+    'invoiceNowConfirm.choice': 'Các hóa đơn này là của ai?',
+    'invoiceNowConfirm.business': 'Doanh nghiệp',
+    'invoiceNowConfirm.number': 'UEN hoặc số đăng ký, như trên hóa đơn',
+    'invoiceNowConfirm.numberHint':
+      'Doanh nghiệp nước ngoài có thể dùng số đăng ký của họ.',
+    'invoiceNowConfirm.individual': 'Cá nhân',
+    'invoiceNowConfirm.individualSales':
+      'Khách hàng là cá nhân: InvoiceNow ghi NA.',
+    'invoiceNowConfirm.individualPurchases':
+      'Chủ doanh nghiệp tư nhân không có UEN: InvoiceNow dùng số đăng ký GST của họ, được kiểm tra riêng.',
+    'invoiceNowConfirm.partyNow': 'Hiện ghi trên đối tác: {value}',
+    'invoiceNowConfirm.partyNowIndividual': 'cá nhân',
+    'invoiceNowConfirm.summary.business':
+      'Xác nhận UEN {number} cho {count} chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.businessOne':
+      'Xác nhận UEN {number} cho 1 chứng từ. Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.individual':
+      'Xác nhận {count} chứng từ là của cá nhân (không có số). Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.summary.individualOne':
+      'Xác nhận 1 chứng từ là của cá nhân (không có số). Sau khi xác nhận, bạn không thể sửa lại.',
+    'invoiceNowConfirm.confirm': 'Xác nhận',
+    'invoiceNowConfirm.error.choice': 'Hãy chọn doanh nghiệp hoặc cá nhân.',
+    'invoiceNowConfirm.error.number':
+      'Hãy nhập UEN hoặc số đăng ký trên hóa đơn gốc.',
+    'invoiceNowConfirm.error.documents': 'Hãy chọn ít nhất một chứng từ.',
+    'invoiceNowConfirm.dropped':
+      '{numbers} không cần xác nhận nữa (đã được xác nhận, hoặc tệp đã được lập), nên đã bỏ khỏi danh sách. Chưa có gì được lưu. Hãy xác nhận lại cho các chứng từ còn lại.',
+    'invoiceNowConfirm.done.heading': 'Đã xác nhận',
+    'invoiceNowConfirm.done.business':
+      'UEN {number} đã được lưu trên {count} chứng từ.',
+    'invoiceNowConfirm.done.businessOne':
+      'UEN {number} đã được lưu trên 1 chứng từ.',
+    'invoiceNowConfirm.done.individual':
+      '{count} chứng từ đã được lưu là của cá nhân.',
+    'invoiceNowConfirm.done.individualOne':
+      '1 chứng từ đã được lưu là của cá nhân.',
+    'invoiceNowConfirm.done.remaining':
+      'Còn {count} chứng từ của đối tác này cần xác nhận.',
+    'invoiceNowConfirm.backToF5': 'Quay lại tờ khai GST F5',
+    'invoiceNowConfirm.empty': 'Không còn gì cần xác nhận cho {party}.',
     'gstF5.title': 'Tờ khai GST F5 (bản xem trước)',
     'gstF5.tabTitle': 'Tờ khai GST F5 {from} – {to}',
     'gstF5.preview': 'Bản xem trước: kế toán Singapore phải rà soát trước khi sử dụng. Pacioli không bao giờ nộp hay gửi tờ khai thuế.',

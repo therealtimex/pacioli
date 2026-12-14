@@ -1147,6 +1147,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * page; only the keys given change (null or [] clears one).
          */
         citReturnChoices?: Record<string, unknown>;
+        /**
+         * issue 120 (task inf0, lic): the owner confirms the UEN (or an
+         * individual) on a party's older invoices, up to 200 at once.
+         */
+        invoiceNowLegacyIdentity?: {
+          party: string;
+          legalRegistrationNumber: string | null;
+          isIndividual: boolean;
+          documents: {
+            schemaName: 'SalesInvoice' | 'PurchaseInvoice';
+            name: string;
+          }[];
+        };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1163,6 +1176,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         };
         /** task u104: what a late-fee rule write did. */
         lateFeeRuleRequest?: { changed: boolean; actionId: string | null };
+        /** issue 120 (task inf0, lic): what the UEN confirmation stored. */
+        invoiceNowLegacyIdentityRequest?: {
+          changed: boolean;
+          actionId: string;
+          confirmed: { schemaName: string; name: string }[];
+          identity: {
+            legalRegistrationNumber: string | null;
+            isIndividual: boolean;
+          };
+        };
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;
         /** issue 101 (ui r156): what an S corporation write did. */

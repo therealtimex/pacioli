@@ -1,0 +1,153 @@
+/**
+ * Issue 120, task inf0 piece 2 (lic): the owner's page to confirm older
+ * invoices' party UEN (pages/InvoiceNowConfirm.vue), its pure parts.
+ *
+ * The view: GET /api/view/invoicenow-older-identity?party (the server's
+ * agent-tools/invoiceNowOlderIdentity.ts). The write: the owner's
+ * POST /api/approvals/settings `invoiceNowLegacyIdentity`, unchanged.
+ */
+import { ApiError } from './api';
+
+export type ConfirmSide = 'sales' | 'purchase';
+
+export interface ConfirmDocument {
+  schemaName: 'SalesInvoice' | 'PurchaseInvoice';
+  name: string;
+  side: ConfirmSide;
+  isReturn: boolean;
+  date: string;
+  total: string;
+  currency: string | null;
+}
+
+export interface OlderIdentityView {
+  party: { id: string; name: string; sides: ConfirmSide[] };
+  partyNow: { legalRegistrationNumber: string | null; isIndividual: boolean };
+  documents: ConfirmDocument[];
+  documentsToList: number;
+  /** gstn's slot (the customer's GST number), empty until that task. */
+  gstNumber: null;
+}
+
+export type ConfirmChoice = '' | 'business' | 'individual';
+
+/** What the owner has entered: kept across a document link and Back (S3-3). */
+export interface ConfirmEntries {
+  choice: ConfirmChoice;
+  number: string;
+  reason: string;
+  /** `${schemaName}/${name}` of the documents the owner unticked. */
+  unticked: string[];
+}
+
+export const emptyEntries = (): ConfirmEntries => ({
+  choice: '',
+  number: '',
+  reason: '',
+  unticked: [],
+});
+
+/**
+ * Kept for the page's session (Product/UX S3-3), by party, in this module
+ * (as lib/gstF5.ts gstF5Kept): following a document's link and coming Back
+ * keeps the ticks, the choice, the number and the reason. Cleared once a
+ * confirmation saves.
+ */
+export const confirmKept = new Map<string, ConfirmEntries>();
+
+/** The confirmation's maximum per call (the server's, 200). */
+export const CONFIRM_MAX = 200;
+/** Rows shown before "Show all" (the F5 groups' pattern). */
+export const CONFIRM_SHOWN = 10;
+
+/** The route's props: `?party=` as the page's `party` ('' when none). */
+export const confirmRouteProps = (r: {
+  query: Record<string, unknown>;
+}): { party: string } => ({
+  party: typeof r.query.party === 'string' ? r.query.party : '',
+});
+
+export const docKey = (d: Pick<ConfirmDocument, 'schemaName' | 'name'>) =>
+  `${d.schemaName}/${d.name}`;
+
+/** The sides line's key: one side, or both. */
+export function sidesKey(sides: readonly ConfirmSide[]): string | null {
+  const sales = sides.includes('sales');
+  const purchase = sides.includes('purchase');
+  if (sales && purchase) return 'invoiceNowConfirm.sides.both';
+  if (sales) return 'invoiceNowConfirm.sides.sales';
+  if (purchase) return 'invoiceNowConfirm.sides.purchase';
+  return null;
+}
+
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * The line above Confirm (Product/UX S2-3): what will be stored, updated
+ * as the owner types; null until there is something to say.
+ */
+export function summaryWords(
+  t: T,
+  choice: ConfirmChoice,
+  number: string,
+  count: number
+): string | null {
+  if (!count) return null;
+  if (choice === 'individual')
+    return t(
+      count === 1
+        ? 'invoiceNowConfirm.summary.individualOne'
+        : 'invoiceNowConfirm.summary.individual',
+      { count }
+    );
+  const n = number.trim();
+  if (choice === 'business' && n)
+    return t(
+      count === 1
+        ? 'invoiceNowConfirm.summary.businessOne'
+        : 'invoiceNowConfirm.summary.business',
+      { number: n, count }
+    );
+  return null;
+}
+
+/** The done notice's body. */
+export function doneWords(
+  t: T,
+  identity: { legalRegistrationNumber: string | null; isIndividual: boolean },
+  count: number
+): string {
+  if (identity.isIndividual || !identity.legalRegistrationNumber)
+    return t(
+      count === 1
+        ? 'invoiceNowConfirm.done.individualOne'
+        : 'invoiceNowConfirm.done.individual',
+      { count }
+    );
+  return t(
+    count === 1
+      ? 'invoiceNowConfirm.done.businessOne'
+      : 'invoiceNowConfirm.done.business',
+    { number: identity.legalRegistrationNumber, count }
+  );
+}
+
+/** Where a refusal belongs on the page (mapped by field and code, never the message). */
+export type RefusalPlace =
+  | 'documents'
+  | 'number'
+  | 'party'
+  | 'company'
+  | 'other';
+
+export function refusalPlace(err: unknown): RefusalPlace {
+  if (!(err instanceof ApiError)) return 'other';
+  const field = String(
+    (err.details as { field?: unknown } | null | undefined)?.field ?? ''
+  );
+  if (/documents$/.test(field)) return 'documents';
+  if (/legalRegistrationNumber$/.test(field)) return 'number';
+  if (/party$/.test(field)) return 'party';
+  if (field === 'company' || field.endsWith('.company')) return 'company';
+  return 'other';
+}

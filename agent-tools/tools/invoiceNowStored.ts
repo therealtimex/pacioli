@@ -100,9 +100,7 @@ function peppolIdShape(value: string | null) {
   throw fieldError(
     'peppolId',
     uen
-      ? `${
-          value ?? ''
-        } is a UEN, not a Peppol ID. For a business with a UEN, IMDA’s Peppol ID is 0195:SGUEN${bare}. Give the ID the Access Point registered, or null.`
+      ? `${bare} is a UEN, not a Peppol ID. For a business with a UEN, IMDA’s Peppol ID is 0195:SGUEN${bare}. Give the ID the Access Point registered, or null.`
       : 'Give the Peppol ID as the Access Point registered it: the scheme 0195:, then SGUEN, SGUXN or SGGST and the number, such as 0195:SGUEN202612345A; or null.'
   );
 }
