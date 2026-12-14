@@ -288,7 +288,7 @@ class Builder {
   };
   converted: AppConversion[] = [];
   bad: string[] = [];
-  /** #141 (task bg1): rows with text beyond the header's cells. */
+  /** #141 (task bg1): rows with more cells than the header (see isWide). */
   wide: { cells: string[]; line: number }[] = [];
   /** The header row's cell count, set once the header is found. */
   width = 0;
