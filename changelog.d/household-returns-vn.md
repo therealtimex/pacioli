@@ -1,3 +1,0 @@
-### Added
-
-- **A Vietnamese household business's returns, worked out as a preview** (Refs #135). For a household business, Pacioli now lays out each return's figures in its form's rows: the yearly revenue notice 01/TKN-CNKD while the year stays at 1 billion đồng or less, and the quarterly (or monthly) 01/CNKD from the quarter the year passes 1 billion, with the due date of each. The return for the quarter the year crosses covers the year from 1 January. It also lists the business's bank accounts and e-wallets for the 01/BK-STK notice, with who recorded each one and when; the account numbers stay in the company's books. The layouts were read from published copies of the circulars, not the signed texts, and nothing is filed or sent.

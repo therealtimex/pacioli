@@ -1,3 +1,0 @@
-### Fixed
-
-- **Singapore: customer-accounting statements use the GST rate of the original invoice's date** ([#120](https://github.com/therealtimex/pacioli/issues/120), sweep 2). The statement under a customer-accounting invoice ("Customer to account for GST of …") and IRAS's statement on its credit note now work out the GST at the rate on the original invoice's date: 7% up to 2022, 8% in 2023 and 9% from 2024, where it was always 9%. A 2024 credit note for a 2023 sale now states 8% of the credit. A document dated before customer accounting began on 1 January 2019, or a credit note for one, prints no statement.
