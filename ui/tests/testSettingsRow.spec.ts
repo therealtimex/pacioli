@@ -332,6 +332,73 @@ test('SettingsRow G3 S7: a failed save keeps the editor open, with the reason, a
   m.unmount();
 });
 
+test('SettingsRow task set3 (set1 FU 6, Product/UX Q6): saving ends refused at a field: the row stays open, says nothing of its own, keeps the reason; the next good save closes it', async (t) => {
+  const fieldError = ref(false);
+  const { m, saving, saved } = oneRow({
+    get fieldError() {
+      return fieldError.value;
+    },
+  });
+  press(byId(m.root, 'n-change'));
+  await settle();
+  type(m.root, 'n-reason', 'New GSTIN.');
+  submit(m.root, 'n');
+  saving.value = true;
+  await settle();
+  focused.length = 0;
+  // The page puts the core's refusal at its field and marks the row.
+  fieldError.value = true;
+  saved.value = true;
+  saving.value = false;
+  await settle();
+  t.ok(isOpen(m.root, 'n'), 'still open');
+  t.equal(byId(m.root, 'n-error'), null, 'no Alert of the row’s own');
+  t.equal(textOf(byId(m.root, 'n-saved')!).trim(), '', 'and no “Saved”');
+  t.equal(
+    byId(m.root, 'n-reason')?.props.value,
+    'New GSTIN.',
+    'the reason kept'
+  );
+  t.deepEqual(focused, [], 'focus stays with the page (it focuses its field)');
+
+  fieldError.value = false;
+  submit(m.root, 'n');
+  saving.value = true;
+  await settle();
+  saving.value = false;
+  await settle();
+  t.notOk(isOpen(m.root, 'n'), 'the next good save closes it');
+  t.equal(textOf(byId(m.root, 'n-saved')!).trim(), 'Saved.', 'and says Saved');
+  m.unmount();
+});
+
+test('SettingsRow task set3 (Product/UX Q1): an open row without `to` has no button; its `body` slot sits inside the row, under its words', async (t) => {
+  const m = mountSfc(
+    defineComponent({
+      render: () =>
+        h(
+          Row,
+          {
+            kind: 'open',
+            idBase: 'b',
+            label: 'Shareholders',
+            value: 'A 60%, B 40%',
+          },
+          { body: () => h('form', { 'data-test': 'register-form' }) }
+        ),
+    }),
+    {}
+  );
+  await settle();
+  const row = rowOf(m.root, 'b');
+  t.equal(within(row, 'setting-open'), null, 'no Open button without `to`');
+  const body = within(row, 'setting-body');
+  t.ok(body, 'the body, inside the row');
+  t.ok(within(body, 'register-form'), 'holding the register’s form');
+  t.ok(textOf(row!).includes('A 60%, B 40%'), 'under what is in force');
+  m.unmount();
+});
+
 /** Rows in groups as a page puts them; `dirty` per row, as the page knows. */
 function page(groups: string[][], dirty: Ref<Record<string, boolean>>) {
   return mountSfc(

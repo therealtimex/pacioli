@@ -110,7 +110,15 @@ function refusalWords(err: unknown): string {
  */
 type Said = string | { words: string; unread: string };
 
-async function run(id: string, work: () => Promise<Said>): Promise<void> {
+/**
+ * `atField` (task set3, set1 FU 6): a refusal the row's field says itself
+ * (true: handled; the row stays open with no error box).
+ */
+async function run(
+  id: string,
+  work: () => Promise<Said>,
+  atField?: (err: unknown) => boolean
+): Promise<void> {
   const s = st(id);
   s.saving = true;
   s.error = '';
@@ -128,7 +136,7 @@ async function run(id: string, work: () => Promise<Said>): Promise<void> {
         ? said.words
         : t('company.savedReadFailed', { saved: said.unread });
   } catch (err) {
-    s.error = refusalWords(err);
+    if (!atField?.(err)) s.error = refusalWords(err);
   } finally {
     s.saving = false;
   }
@@ -196,13 +204,18 @@ const taxTyped = ref('');
  * before anything is sent (from the first Save on, as the name's).
  */
 const taxTried = ref(false);
+/**
+ * Task set3 (set1 FU 6): a code the server refuses (India's GSTIN, which
+ * only the core checks) is said at the field too, the row kept open.
+ */
+const taxRefused = ref<string | null>(null);
 const taxIssue = computed(() =>
   taxTried.value
     ? taxCodeIssue(
         cc.value,
         taxTyped.value,
         !!props.company?.taxCode?.household
-      )
+      ) ?? taxRefused.value
     : null
 );
 const sg = computed(() =>
@@ -277,6 +290,7 @@ const taxDirty = computed(() =>
 function openTax() {
   taxTyped.value = props.company?.taxCode?.value ?? '';
   taxTried.value = false;
+  taxRefused.value = null;
   sgTyped.value = {
     uen: sg.value.uen ?? '',
     gstRegistrationNumber: sg.value.gstRegistrationNumber ?? '',
@@ -326,14 +340,25 @@ function saveTax(reason: string) {
     return;
   }
   s.error = '';
-  void run('company-tax', async () => {
-    const out = await api.setApprovalSettings(token(), {
-      companyTaxCode: { value: typedOrNull(taxTyped.value) },
-      ...ownerAct(session.name, reason),
-    });
-    const req = out.companyTaxCodeRequest;
-    return savedWords('company-tax', req?.lapsed ?? 0, !!req?.changed);
-  });
+  taxRefused.value = null;
+  void run(
+    'company-tax',
+    async () => {
+      const out = await api.setApprovalSettings(token(), {
+        companyTaxCode: { value: typedOrNull(taxTyped.value) },
+        ...ownerAct(session.name, reason),
+      });
+      const req = out.companyTaxCodeRequest;
+      return savedWords('company-tax', req?.lapsed ?? 0, !!req?.changed);
+    },
+    (err) => {
+      const key = err instanceof ApiError ? taxRefusalKey(err.details) : null;
+      if (!key) return false;
+      taxRefused.value = key;
+      void focusAfter('#company-tax-value');
+      return true;
+    }
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -517,6 +542,7 @@ const taxRow = ref<{ start(): void } | null>(null);
         :dirty="taxDirty"
         :saving="st('company-tax').saving"
         :error="st('company-tax').error"
+        :field-error="!!taxRefused"
         :saved="st('company-tax').saved"
         data-row="company-tax"
         @open="openTax"
@@ -590,6 +616,7 @@ const taxRow = ref<{ start(): void } | null>(null);
                 .join(' ') || undefined
             "
             data-test="company-tax-value"
+            @update:model-value="taxRefused = null"
           />
           <FieldError
             v-if="taxIssue"

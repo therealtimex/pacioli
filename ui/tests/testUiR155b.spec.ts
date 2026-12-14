@@ -410,6 +410,8 @@ test('ui r155b 2: no day: asked at the field, nothing sent; this year’s: named
           `${lang} ${which}: the notice says the day`
         );
         if (which === 'next') {
+          // task set3 (FU 7): the why is in the open row.
+          await openRow(page, 'org-type');
           t.equal(
             flat(page.one('org-type-held-why')),
             m['settings.orgType.heldWhySElection'],
@@ -461,12 +463,13 @@ test('ui r155b 3: another type sends no day and keeps “today”; with an S ele
   const heldSent: Any[] = [];
   const held = await settingsPage('en', server(heldSent, { held: true }));
   try {
+    // task set3 (FU 7): the why is in the open row.
+    await openRow(held, 'org-type');
     t.equal(
       flat(held.one('org-type-held-why')),
       m['settings.orgType.heldWhySElection'],
       'a held S election: its own why on load'
     );
-    await openRow(held, 'org-type');
     await choose(held.root, 'org-type-new', 's-corp');
     t.notOk(held.one('org-type-s-from'), 'held: no day asked again');
     // ui r185 (Product/UX v0.4.11 S3, words-r185 W2): nothing to change:

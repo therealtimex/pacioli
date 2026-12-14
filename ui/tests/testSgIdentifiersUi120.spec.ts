@@ -584,9 +584,13 @@ test('#120 SG5 3c: the row waits for the page’s read: if it fails, “Saved.�
     );
     // Another card's save reads the settings again: the warning shows
     // under the row, and focus stays where that save put it.
+    // task set3 (Q3): the sign-off is a change row: "Above an amount".
+    await openRow(page, 'po-threshold');
+    (page.one('threshold-above')?.props.onChange as () => void)();
+    await settle();
     fill(page.one('threshold-amount'), '500');
-    fill(page.one('threshold-reason'), 'Synthetic: a threshold');
-    await page.click('threshold-set');
+    fillRowReason(page, 'po-threshold', 'Synthetic: a threshold');
+    await saveRow(page, 'po-threshold');
     await (page.one('settings-send')?.props.onClick as () => unknown)();
     await settle(8);
     t.deepEqual(
