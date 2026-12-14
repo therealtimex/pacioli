@@ -16,6 +16,9 @@
  *    a reason): every file prepared, the row recorded from the binding and
  *    the pinned inputs, and the manifest's per-code totals equal to the
  *    F5's.
+ * 2b. The verifier's S3-1: two documents posted before WP1.1 whose GST is
+ *     below the cent each tie, and the totals say a cent's difference is
+ *     the F5's rounding alone.
  * 3. The lead's test (d): the period again is byte-identical, one row each,
  *    unchanged.
  * 4. Each refusal class, the run going on past each.
@@ -31,6 +34,8 @@
  *    UUID, the reasons named, supersedes; the marker keeps its first time
  *    and preparer.
  * 10. Idempotency: a replay; another input under the same key is a 409.
+ * 10b. The verifier's S3-2: an attempt that failed part-way, resumed under
+ *     the same key: the same run, the file it stored flagged resumed.
  * 11. Concurrency: two calls through Promise.all: one v1, one unchanged.
  * 12. The lead's test (c), through the test-only seam: a move between build
  *     and commit (the identity snapshot, the Peppol ID, a unit code); the
@@ -38,6 +43,9 @@
  *     version stored by another preparation, a version taken inside the
  *     transaction, a UNIQUE failure and a name taken. Each leaves no row
  *     and no marker of its own.
+ *     The verifier's fix round: when approval.consumedAt moves; a refused
+ *     revision says the earlier version stays and the document stays
+ *     prepared (S2-1); the insert's fallback, INVOICENOW_NOT_STORED.
  * 13. The bytes' own check refuses a TaxSubtotal or UUID that isn't the
  *     document's.
  * 14. get_invoicenow_file (the coordinator's L19): a stored file's bytes and
@@ -59,6 +67,7 @@ import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { markInvoiceNowPrepared } from 'models/baseModels/Invoice/invoiceNow';
 import {
   insertInvoiceNowFile,
+  InvoiceNowFileError,
   latestInvoiceNowFile,
 } from 'models/baseModels/InvoiceNowFile/InvoiceNowFile';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -94,6 +103,8 @@ import {
   INVOICENOW_EARLIER_KEY_TEXT,
   INVOICENOW_MANIFEST_FORMAT,
   INVOICENOW_NOT_SENT,
+  INVOICENOW_ROUNDING_NOTE,
+  invoiceNowExportRun,
   InvoiceNowManifest,
   InvoiceNowManifestFile,
   InvoiceNowManifestRefusal,
@@ -319,6 +330,15 @@ async function postedBeforeIn2a(rate: number): Promise<string> {
     handler.getNewDoc = getNewDoc;
     if (name) handler.removeFromCache('SalesInvoice', name);
   }
+}
+
+/** The document's posting approval row. */
+async function approvalOf(name: string): Promise<Row> {
+  const [a] = (await fyo.db.getAllRaw('AgentApproval', {
+    fields: ['name', 'consumedAt'],
+    filters: { referenceName: name, action: 'submit' },
+  })) as Row[];
+  return a;
 }
 
 /** The document's stored files, by version. */
@@ -995,6 +1015,66 @@ test('2. the F5 tie: 2026-04 prepared whole; each row recorded from the binding 
 });
 
 /* ------------------------------------------------------------------ */
+/* 2b. Rounding across documents (the verifier's S3-1)                */
+/* ------------------------------------------------------------------ */
+
+test('2b. two documents posted before WP1.1, each with GST below the cent, tie one by one; the totals say the cent’s difference is the F5’s rounding', async (t) => {
+  // Mutation caught: roundingOnly never set (a difference with no reason).
+  const july = [
+    await postedBeforeWp11(() =>
+      post(BUYER, '2026-07-06', [{ rate: 5.5, tax: 'SR' }])
+    ),
+    await postedBeforeWp11(() =>
+      post(BUYER, '2026-07-07', [{ rate: 5.5, tax: 'SR' }])
+    ),
+  ];
+  const m = await prepare({ from: '2026-07-01', to: '2026-07-31' });
+  t.deepEqual(m.refused, [], 'none refused');
+  t.deepEqual(
+    m.files.map((f) => [f.document.name, f.checks.f5Tie]),
+    july.map((name) => [name, 'passed']),
+    'each document ties with the F5 on its own'
+  );
+  const f5 = await run('get_gst_f5_return', { period: '2026-07' });
+  const sr = (f5.byCode.sales as Row[]).find((r) => r.code === 'SR')!;
+  t.deepEqual(
+    [sr.base, sr.gst],
+    ['11.00', '0.99'],
+    'the F5: 0.495 twice, 0.99'
+  );
+  t.deepEqual(
+    m.totals.byCode,
+    [
+      {
+        code: 'SR',
+        files: { base: '11.00', gst: '1.00' },
+        f5: { base: '11.00', gst: '0.99' },
+        tallies: false,
+        roundingOnly: true,
+        note: INVOICENOW_ROUNDING_NOTE,
+      },
+    ],
+    'the files carry 0.50 each; the code says the difference is rounding'
+  );
+  t.deepEqual(
+    [m.totals.tallies, m.totals.roundingOnly],
+    [false, true],
+    'the totals: not tallying, from rounding alone'
+  );
+  t.match(
+    INVOICENOW_ROUNDING_NOTE,
+    /Every document ties with the GST F5 on its own.*rounds the sum.*It isn’t a fault/,
+    'its words'
+  );
+  t.notOk(
+    april.totals.roundingOnly ||
+      april.totals.byCode.some((x) => x.roundingOnly || x.note),
+    'a period that tallies carries neither'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
 /* 3. The lead's test (d)                                              */
 /* ------------------------------------------------------------------ */
 
@@ -1402,6 +1482,69 @@ test('10. idempotency: the same key and input replay; the same key with other in
 });
 
 /* ------------------------------------------------------------------ */
+/* 10b. A resumed attempt (the verifier's S3-2)                       */
+/* ------------------------------------------------------------------ */
+
+test('10b. an attempt that failed part-way, resumed under the same key: the same run, the file it stored flagged resumed and counted prepared', async (t) => {
+  // Mutations caught: the run not derived from the key (another run on the
+  // resumed attempt); resumed files reported as unchanged.
+  const key = '3b6-prepare-resume';
+  const [one, two] = [
+    await sale('2026-06-26', 157),
+    await sale('2026-06-27', 158),
+  ];
+  const failed = await withSeam(
+    {
+      beforeInsert: ({ name }) => {
+        if (name === two) throw new Error('Synthetic stop mid-run');
+      },
+    },
+    () => failure(prepare(named(one, two), key))
+  );
+  t.ok(failed, 'the first attempt fails on the second document');
+  const [kept] = await filesOf(one);
+  t.deepEqual(
+    [
+      (await filesOf(one)).length,
+      kept.exportRun,
+      kept.idempotencyKey,
+      (await filesOf(two)).length,
+    ],
+    [1, invoiceNowExportRun(key), key, 0],
+    'the first document’s file stands, under the run the key gives; the second has none'
+  );
+  const resumed = await prepare(named(one, two), key);
+  t.equal(resumed.exportRun, kept.exportRun, 'the same run');
+  t.deepEqual(
+    [one, two].map((name) => {
+      const f = fileOf(resumed, name);
+      return [f.version, f.unchanged, f.resumed ?? false];
+    }),
+    [
+      [1, false, true],
+      [1, false, false],
+    ],
+    'the earlier attempt’s file flagged resumed; the second prepared now'
+  );
+  t.deepEqual(
+    [resumed.counts.prepared, resumed.counts.unchanged, resumed.counts.files],
+    [2, 0, 2],
+    'both counted as prepared by this call'
+  );
+  t.deepEqual(
+    [(await filesOf(one)).length, (await filesOf(two))[0]?.exportRun],
+    [1, kept.exportRun],
+    'one row each, under one run'
+  );
+  const again = await prepare(named(one, two));
+  t.ok(
+    again.files.every((f) => f.unchanged && !f.resumed),
+    'under another key: unchanged, not resumed'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
 /* 11. Concurrency                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -1428,8 +1571,9 @@ test('11. concurrency: two calls on one document through Promise.all give one v1
 /* 12. The lead's test (c) and follow-up 2, through the seam           */
 /* ------------------------------------------------------------------ */
 
-test('12a. a move between build and commit: the identity snapshot, the Peppol ID, a unit code; each refused, nothing left', async (t) => {
+test('12a. a move between build and commit: the identity snapshot, the Peppol ID, a unit code, when the approval was marked used; each refused, nothing left', async (t) => {
   // Mutation caught: skip the re-verify (each would be stored).
+  const consumed: Record<string, string> = {};
   for (const [label, move, restore, moved] of [
     [
       'the identity snapshot',
@@ -1463,6 +1607,25 @@ test('12a. a move between build and commit: the identity snapshot, the Peppol ID
       () => fyo.db.update('UOM', { name: 'Unit', uneceCode: 'C62' }),
       ['unitCode:Unit'],
     ],
+    // The verifier's S3-3. Mutation caught: the re-verify ignoring
+    // approval.consumedAt.
+    [
+      'when the approval was marked used',
+      async (name: string) => {
+        const a = await approvalOf(name);
+        consumed[name] = a.consumedAt as string;
+        await fyo.db.update('AgentApproval', {
+          name: a.name,
+          consumedAt: new Date('2026-06-30T00:00:00.000Z'),
+        });
+      },
+      async (name: string) =>
+        fyo.db.update('AgentApproval', {
+          name: (await approvalOf(name)).name,
+          consumedAt: new Date(consumed[name]),
+        }),
+      ['approval.consumedAt'],
+    ],
   ] as [
     string,
     (name: string) => Promise<unknown>,
@@ -1485,7 +1648,13 @@ test('12a. a move between build and commit: the identity snapshot, the Peppol ID
       ['INVOICENOW_CHANGED_DURING_PREPARATION', moved],
       `${label}: refused, naming what moved`
     );
-    t.match(r?.text ?? '', /changed while its file was being prepared/);
+    t.ok(
+      (r?.text ?? '').endsWith(
+        ').' +
+          ' Nothing was stored and it isn’t marked prepared: prepare it again to build its file from what is stored now.'
+      ),
+      `${label}: before the first file, its words say nothing was stored and it isn’t marked (${r?.text})`
+    );
     await nothingLeft(t, name, label);
     const later = await prepare(named(name));
     t.equal(
@@ -1494,6 +1663,110 @@ test('12a. a move between build and commit: the identity snapshot, the Peppol ID
       `${label}: prepared once restored`
     );
   }
+  t.end();
+});
+
+test('12a-2. the verifier’s S2-1: a refused revision says version 1 stays the latest and the document stays prepared; INVOICENOW_NOT_STORED, first and revision', async (t) => {
+  // Mutation caught: the old words back ("Nothing was stored and it isn’t
+  // marked prepared") for a document prepared since version 1.
+  const REVISION =
+    'Nothing new was stored: version 1 stays the latest, and the document stays prepared (it can’t be cancelled).';
+  const name = await sale('2026-06-24', 155);
+  t.equal(fileOf(await prepare(named(name)), name)?.version, 1, 'version 1');
+  const marker = await markerOf(name);
+  // New bytes (another Peppol ID), and the snapshot moves meanwhile.
+  await setSingle('peppolId', '0195:SGUEN202600001Z');
+  const raw = ((await fyo.db.get('SalesInvoice', name)) as Row)
+    .partyLegalRegistrationSnapshot as string;
+  const m = await withSeam(
+    {
+      afterBuild: async () => {
+        await fyo.db.update('SalesInvoice', {
+          name,
+          partyLegalRegistrationSnapshot: ` ${raw}`,
+        });
+      },
+    },
+    () => prepare(named(name))
+  );
+  await fyo.db.update('SalesInvoice', {
+    name,
+    partyLegalRegistrationSnapshot: raw,
+  });
+  const r = refusalOf(m, name);
+  t.equal(r?.code, 'INVOICENOW_CHANGED_DURING_PREPARATION', 'refused');
+  t.equal(
+    r?.text,
+    `SalesInvoice ${name} changed while its file was being prepared (partyLegalRegistrationSnapshot: its customer’s legal identity). ${REVISION} Prepare it again to build its file from what is stored now.`,
+    'a revision: the words say version 1 stays and the document stays prepared'
+  );
+  t.doesNotMatch(
+    r?.text ?? '',
+    /isn’t marked prepared/,
+    'never “isn’t marked”'
+  );
+  t.deepEqual(
+    [(await filesOf(name)).length, await markerOf(name)],
+    [1, marker],
+    'version 1 alone, the marker as it was'
+  );
+
+  // The insert's fallback (the verifier's S4): a refusal the helper gives
+  // that prepare doesn't map, for a revision and then a first file.
+  const db = fyo.db as unknown as Row;
+  const failing = (doc: string) =>
+    withSeam(
+      {
+        beforeInsert: () => {
+          const insert = fyo.db.insert.bind(fyo.db);
+          db.insert = (schemaName: string, ...rest: unknown[]) => {
+            if (schemaName === ModelNameEnum.InvoiceNowFile)
+              throw new InvoiceNowFileError(
+                'INVOICENOW_FILE_INVALID',
+                'Synthetic refusal from the record'
+              );
+            return (insert as (...a: unknown[]) => unknown)(
+              schemaName,
+              ...rest
+            );
+          };
+        },
+      },
+      async () => {
+        try {
+          return await prepare(named(doc));
+        } finally {
+          delete db.insert;
+        }
+      }
+    );
+  const revised = refusalOf(await failing(name), name);
+  t.deepEqual(
+    [revised?.code, revised?.text],
+    [
+      'INVOICENOW_NOT_STORED',
+      `SalesInvoice ${name}: Pacioli couldn’t store its file (Synthetic refusal from the record). ${REVISION} Report it as a fault in Pacioli, with the document’s number.`,
+    ],
+    'NOT_STORED for a revision: version 1 stays, the document stays prepared'
+  );
+  t.deepEqual(
+    [(await filesOf(name)).length, await markerOf(name)],
+    [1, marker],
+    'still version 1 alone'
+  );
+  await setSingle('peppolId', PEPPOL);
+
+  const fresh = await sale('2026-06-25', 156);
+  const first = refusalOf(await failing(fresh), fresh);
+  t.deepEqual(
+    [first?.code, first?.text],
+    [
+      'INVOICENOW_NOT_STORED',
+      `SalesInvoice ${fresh}: Pacioli couldn’t store its file (Synthetic refusal from the record). Nothing was stored and it isn’t marked prepared. Report it as a fault in Pacioli, with the document’s number.`,
+    ],
+    'NOT_STORED before the first file: its words as before'
+  );
+  await nothingLeft(t, fresh, 'NOT_STORED');
   t.end();
 });
 
@@ -1635,8 +1908,8 @@ test('12d. follow-up 2: another preparation’s version, before the transaction 
   );
   t.match(
     refusalOf(m, first)?.text ?? '',
-    /another preparation stored a version of its file first/,
-    'in words'
+    /another preparation stored a version of its file first\)\. Nothing new was stored: version 1 stays the latest, and the document stays prepared \(it can’t be cancelled\)\. Prepare it again/,
+    'in words: the other preparation’s version 1 stays, and the document is prepared now'
   );
   t.deepEqual(
     [
