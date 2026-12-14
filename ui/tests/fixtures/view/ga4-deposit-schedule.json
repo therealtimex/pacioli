@@ -1,0 +1,27 @@
+{
+ "depositSchedule": {
+  "preview": true,
+  "words": "Preview from the books: not a filed return or a payment. A US preparer reviews it first.",
+  "year": 2026,
+  "schedule": {
+   "value": null,
+   "basis": null,
+   "lookback": {
+    "from": "2024-07-01",
+    "to": "2025-06-30",
+    "covered": false,
+    "total": null
+   },
+   "note": "The books don't cover the lookback period (2024-07-01 to 2025-06-30), so the schedule can't be read from them: state it (monthly or semiweekly)."
+  },
+  "dues": [],
+  "nextDay": [],
+  "becameSemiweekly": null,
+  "notes": [
+   "The books don't cover the lookback period (2024-07-01 to 2025-06-30), so the schedule can't be read from them: state it (monthly or semiweekly). Until then, no due date or late flag is given.",
+   "Pub 15's accuracy-of-deposits rule (a shortfall up to $100 or 2%, made up by its date) isn't applied, and no penalty is computed: that's the preparer's call."
+  ],
+  "priorQuarterZero": [],
+  "quarter": null
+ }
+}

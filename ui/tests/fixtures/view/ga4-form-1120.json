@@ -1,0 +1,1002 @@
+{
+ "form1120": {
+  "status": "preview",
+  "complete": true,
+  "statusNote": "Preview: check with a US preparer. Not a filing.",
+  "taxYear": "2025",
+  "fromDate": "2025-01-01",
+  "toDate": "2025-12-31",
+  "months": 12,
+  "currency": "USD",
+  "source": {
+   "form": "Form 1120 (2025), https://www.irs.gov/pub/irs-pdf/f1120.pdf (Created 9/26/25)",
+   "instructions": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120",
+   "checkedOn": "2026-12-10"
+  },
+  "taxDepreciation": null,
+  "taxDepreciationFrom": {
+   "from": "none",
+   "saved": null,
+   "note": "Line 20 is the books' depreciation: no tax depreciation is passed or saved for 2025."
+  },
+  "page1": [
+   {
+    "line": "1a",
+    "label": "Gross receipts or sales",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "1b",
+    "label": "Returns and allowances",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "1c",
+    "label": "Balance. Subtract line 1b from line 1a",
+    "kind": "total",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "2",
+    "label": "Cost of goods sold (attach Form 1125-A)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "3",
+    "label": "Gross profit. Subtract line 2 from line 1c",
+    "kind": "total",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "4",
+    "label": "Dividends and inclusions (Schedule C, line 23)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "5",
+    "label": "Interest",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "6",
+    "label": "Gross rents",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "7",
+    "label": "Gross royalties",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "8",
+    "label": "Capital gain net income (attach Schedule D (Form 1120))",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "9",
+    "label": "Net gain or (loss) from Form 4797, Part II, line 17 (attach Form 4797)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "10",
+    "label": "Other income (see instructions—attach statement)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "11",
+    "label": "Total income. Add lines 3 through 10",
+    "kind": "total",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "12",
+    "label": "Compensation of officers (see instructions—attach Form 1125-E)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "13",
+    "label": "Salaries and wages (less employment credits)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "14",
+    "label": "Repairs and maintenance",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "15",
+    "label": "Bad debts",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "16",
+    "label": "Rents",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "17",
+    "label": "Taxes and licenses",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "18",
+    "label": "Interest (see instructions)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "19",
+    "label": "Charitable contributions",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "20",
+    "label": "Depreciation from Form 4562 not claimed on Form 1125-A or elsewhere on return (attach Form 4562)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "21",
+    "label": "Depletion",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "22",
+    "label": "Advertising",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "23",
+    "label": "Pension, profit-sharing, etc., plans",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "24",
+    "label": "Employee benefit programs",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "25",
+    "label": "Energy efficient commercial buildings deduction (attach Form 7205)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "26",
+    "label": "Other deductions (attach statement)",
+    "kind": "account",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "27",
+    "label": "Total deductions. Add lines 12 through 26",
+    "kind": "total",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "28",
+    "label": "Taxable income before net operating loss deduction and special deductions. Subtract line 27 from line 11",
+    "kind": "total",
+    "amount": "0.00",
+    "note": null,
+    "accounts": []
+   },
+   {
+    "line": "29a",
+    "label": "Net operating loss deduction (see instructions)",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "29b",
+    "label": "Special deductions (Schedule C, line 24)",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "29c",
+    "label": "Add lines 29a and 29b",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "30",
+    "label": "Taxable income. Subtract line 29c from line 28",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "31",
+    "label": "Total tax (Schedule J, line 12)",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "32",
+    "label": "First installment of section 1062 applicable net tax liability",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "33",
+    "label": "Total payments, credits, and section 1062 applicable net tax liability (Schedule J, line 23)",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "34",
+    "label": "Estimated tax penalty",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "35",
+    "label": "Amount owed",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   },
+   {
+    "line": "36",
+    "label": "Overpayment",
+    "kind": "listed",
+    "amount": null,
+    "note": "The preparer’s: never computed by Pacioli.",
+    "accounts": []
+   }
+  ],
+  "meals": {
+   "line": "26",
+   "total": "0.00",
+   "percent": 50,
+   "deductible": "0.00",
+   "notDeductible": "0.00",
+   "source": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Line 26, Meals"
+  },
+  "tie": {
+   "netIncomePerBooks": "0.00",
+   "line28": "0.00",
+   "differences": [],
+   "ties": true,
+   "difference": "0.00",
+   "note": "Line 28 is the net income per books plus each difference named."
+  },
+  "outside": [],
+  "unmapped": [],
+  "scheduleL": {
+   "lines": [
+    {
+     "line": "1",
+     "label": "Cash",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "2a",
+     "label": "Trade notes and accounts receivable",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "2b",
+     "label": "Less allowance for bad debts",
+     "less": true,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": {
+      "beginning": "0.00",
+      "end": "0.00"
+     },
+     "accounts": []
+    },
+    {
+     "line": "3",
+     "label": "Inventories",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "4",
+     "label": "U.S. government obligations",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "5",
+     "label": "Tax-exempt securities (see instructions)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "6",
+     "label": "Other current assets (attach statement)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "7",
+     "label": "Loans to shareholders",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "8",
+     "label": "Mortgage and real estate loans",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "9",
+     "label": "Other investments (attach statement)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "10a",
+     "label": "Buildings and other depreciable assets",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "10b",
+     "label": "Less accumulated depreciation",
+     "less": true,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": {
+      "beginning": "0.00",
+      "end": "0.00"
+     },
+     "accounts": []
+    },
+    {
+     "line": "11a",
+     "label": "Depletable assets",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "11b",
+     "label": "Less accumulated depletion",
+     "less": true,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": {
+      "beginning": "0.00",
+      "end": "0.00"
+     },
+     "accounts": []
+    },
+    {
+     "line": "12",
+     "label": "Land (net of any amortization)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "13a",
+     "label": "Intangible assets (amortizable only)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "13b",
+     "label": "Less accumulated amortization",
+     "less": true,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": {
+      "beginning": "0.00",
+      "end": "0.00"
+     },
+     "accounts": []
+    },
+    {
+     "line": "14",
+     "label": "Other assets (attach statement)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "15",
+     "label": "Total assets",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "16",
+     "label": "Accounts payable",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "17",
+     "label": "Mortgages, notes, bonds payable in less than 1 year",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "18",
+     "label": "Other current liabilities (attach statement)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "19",
+     "label": "Loans from shareholders",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "20",
+     "label": "Mortgages, notes, bonds payable in 1 year or more",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "21",
+     "label": "Other liabilities (attach statement)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "22a",
+     "label": "Capital stock: Preferred stock",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "22b",
+     "label": "Capital stock: Common stock",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "23",
+     "label": "Additional paid-in capital",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "24",
+     "label": "Retained earnings—Appropriated (attach statement)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "25",
+     "label": "Retained earnings—Unappropriated",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "26",
+     "label": "Adjustments to shareholders’ equity (attach statement)",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "27",
+     "label": "Less cost of treasury stock",
+     "less": true,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    },
+    {
+     "line": "28",
+     "label": "Total liabilities and shareholders’ equity",
+     "less": false,
+     "beginning": "0.00",
+     "end": "0.00",
+     "net": null,
+     "accounts": []
+    }
+   ],
+   "unmapped": [],
+   "tie": {
+    "totalAssets": {
+     "beginning": "0.00",
+     "end": "0.00"
+    },
+    "line15": {
+     "beginning": "0.00",
+     "end": "0.00"
+    },
+    "line28": {
+     "beginning": "0.00",
+     "end": "0.00"
+    },
+    "ties": true,
+    "note": "Schedule L is the books’ balance sheet: line 15 is its total assets, and line 28 equals line 15. Income and expense not yet closed are in retained earnings (line 25)."
+   }
+  },
+  "estimatedTax": {
+   "accounts": [],
+   "payments": [],
+   "installments": [
+    {
+     "installment": 1,
+     "printed": "2025-04-15",
+     "due": "2025-04-15",
+     "paid": "0.00"
+    },
+    {
+     "installment": 2,
+     "printed": "2025-06-15",
+     "due": "2025-06-16",
+     "paid": "0.00"
+    },
+    {
+     "installment": 3,
+     "printed": "2025-09-15",
+     "due": "2025-09-15",
+     "paid": "0.00"
+    },
+    {
+     "installment": 4,
+     "printed": "2025-12-15",
+     "due": "2025-12-15",
+     "paid": "0.00"
+    }
+   ],
+   "total": "0.00",
+   "line": "Schedule J, line 14",
+   "earlierYear": {
+    "payments": [],
+    "total": "0.00"
+   },
+   "paidToExpense": [],
+   "note": "No account holds the federal income tax payments yet: set the account that holds them. Pacioli doesn’t guess.",
+   "source": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Estimated Tax Payments: \"The installments are due by the 15th day of the 4th, 6th, 9th, and 12th months of the tax year. If any date falls on a Saturday, Sunday, or legal holiday, the installment is due on the next regular business day.\"; Schedule J, Line 14: \"Enter any estimated tax payments the corporation made for the current tax year.\""
+  },
+  "scheduleM1": {
+   "lines": [
+    {
+     "line": "1",
+     "label": "Net income (loss) per books",
+     "kind": "total",
+     "amount": "0.00",
+     "note": null
+    },
+    {
+     "line": "2",
+     "label": "Federal income tax per books",
+     "kind": "account",
+     "amount": "0.00",
+     "note": null
+    },
+    {
+     "line": "3",
+     "label": "Excess of capital losses over capital gains",
+     "kind": "listed",
+     "amount": null,
+     "note": "The preparer’s: Pacioli doesn’t net capital gains and losses (Schedule D)."
+    },
+    {
+     "line": "4",
+     "label": "Income subject to tax not recorded on books this year (itemize)",
+     "kind": "listed",
+     "amount": null,
+     "note": "The preparer’s: income taxable this year that the books don’t have."
+    },
+    {
+     "line": "5",
+     "label": "Expenses recorded on books this year not deducted on this return (itemize)",
+     "kind": "account",
+     "amount": "0.00",
+     "note": null
+    },
+    {
+     "line": "5a",
+     "label": "Depreciation",
+     "kind": "listed",
+     "amount": null,
+     "note": "The preparer’s: when the books’ depreciation is more than the tax figure (Form 4562)."
+    },
+    {
+     "line": "5b",
+     "label": "Charitable contributions",
+     "kind": "listed",
+     "amount": null,
+     "note": "The preparer’s: charitable contributions over the year’s limit."
+    },
+    {
+     "line": "5c",
+     "label": "Travel and entertainment",
+     "kind": "account",
+     "amount": "0.00",
+     "note": null
+    },
+    {
+     "line": "6",
+     "label": "Add lines 1 through 5",
+     "kind": "total",
+     "amount": "0.00",
+     "note": null
+    },
+    {
+     "line": "7",
+     "label": "Income recorded on books this year not included on this return (itemize)",
+     "kind": "account",
+     "amount": "0.00",
+     "note": null
+    },
+    {
+     "line": "8",
+     "label": "Deductions on this return not charged against book income this year (itemize)",
+     "kind": "listed",
+     "amount": null,
+     "note": "The preparer’s: deductions the books don’t have."
+    },
+    {
+     "line": "8a",
+     "label": "Depreciation",
+     "kind": "listed",
+     "amount": null,
+     "note": "The preparer’s: when the tax depreciation (Form 4562) is more than the books’."
+    },
+    {
+     "line": "8b",
+     "label": "Charitable contributions",
+     "kind": "listed",
+     "amount": null,
+     "note": "The preparer’s: a carryover of charitable contributions deducted this year."
+    },
+    {
+     "line": "9",
+     "label": "Add lines 7 and 8",
+     "kind": "total",
+     "amount": "0.00",
+     "note": null
+    },
+    {
+     "line": "10",
+     "label": "Income (page 1, line 28)—line 6 less line 9",
+     "kind": "total",
+     "amount": "0.00",
+     "note": null
+    }
+   ],
+   "items": [],
+   "tie": {
+    "line10": "0.00",
+    "line28": "0.00",
+    "ties": true,
+    "difference": "0.00",
+    "note": "Line 10 equals page 1, line 28. The listed lines count as 0 here; the preparer’s figures change both."
+   },
+   "state": "notRequired",
+   "note": "Not required: Schedule K question 13 is Yes (receipts and assets under the limit). Shown anyway."
+  },
+  "scheduleM2": {
+   "lines": [
+    {
+     "line": "1",
+     "label": "Balance at beginning of year",
+     "amount": "0.00"
+    },
+    {
+     "line": "2",
+     "label": "Net income (loss) per books",
+     "amount": "0.00"
+    },
+    {
+     "line": "3",
+     "label": "Other increases (itemize)",
+     "amount": "0.00"
+    },
+    {
+     "line": "4",
+     "label": "Add lines 1, 2, and 3",
+     "amount": "0.00"
+    },
+    {
+     "line": "5a",
+     "label": "Distributions: Cash",
+     "amount": "0.00"
+    },
+    {
+     "line": "5b",
+     "label": "Distributions: Stock",
+     "amount": "0.00"
+    },
+    {
+     "line": "5c",
+     "label": "Distributions: Property",
+     "amount": "0.00"
+    },
+    {
+     "line": "6",
+     "label": "Other decreases (itemize)",
+     "amount": "0.00"
+    },
+    {
+     "line": "7",
+     "label": "Add lines 5 and 6",
+     "amount": "0.00"
+    },
+    {
+     "line": "8",
+     "label": "Balance at end of year (line 4 less line 7)",
+     "amount": "0.00"
+    }
+   ],
+   "items": [],
+   "tie": {
+    "line8": "0.00",
+    "scheduleL25": "0.00",
+    "ties": true,
+    "difference": "0.00",
+    "note": "Line 8 is Schedule L line 25 at the year’s end. A difference is shown, never forced.",
+    "reasons": []
+   },
+   "paidFromLastYear": {
+    "payments": [],
+    "total": "0.00",
+    "note": null
+   }
+  },
+  "schedules": {
+   "smallCorporation": {
+    "small": true,
+    "totalReceipts": "0.00",
+    "totalAssets": "0.00",
+    "limit": "250000.00",
+    "source": "Form 1120 (2025), https://www.irs.gov/pub/irs-pdf/f1120.pdf (Created 9/26/25), Schedule K, question 13; Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Schedule L",
+    "question13": true
+   },
+   "L": "notRequired",
+   "M1": "notRequired",
+   "M2": "notRequired",
+   "M3": "notRequired",
+   "distributions": {
+    "cash": "0.00",
+    "property": "0.00"
+   },
+   "note": "Total receipts and total assets at the year's end are both under 250,000.00: Schedule K question 13 is Yes, and Schedules L, M-1 and M-2 aren't required (shown anyway). Question 13 then asks for the year's cash distributions and the book value of property distributions.",
+   "limits": [
+    {
+     "id": "smallCorporation",
+     "when": "Schedules L, M-1 and M-2 are not required when total receipts (page 1, line 1a plus lines 4 through 10) for the tax year and total assets at its end are both under the amount (Schedule K, question 13 answered Yes)",
+     "amount": "250000.00",
+     "source": "Form 1120 (2025), https://www.irs.gov/pub/irs-pdf/f1120.pdf (Created 9/26/25), Schedule K, question 13; Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Schedule L",
+     "checkedOn": "2026-12-10"
+    },
+    {
+     "id": "scheduleM3",
+     "when": "Schedule M-3 instead of Schedule M-1 at total assets on the last day of the tax year of the amount or more",
+     "amount": "10000000.00",
+     "source": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Item A, Schedule M-3 (Form 1120)",
+     "checkedOn": "2026-12-10"
+    },
+    {
+     "id": "form1125E",
+     "when": "Form 1125-E (Compensation of Officers) at total receipts of the amount or more",
+     "amount": "500000.00",
+     "source": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Line 12",
+     "checkedOn": "2026-12-10"
+    },
+    {
+     "id": "meals",
+     "when": "the deductible share of non-entertainment meals, in percent",
+     "amount": "50.00",
+     "source": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Line 26, Meals",
+     "checkedOn": "2026-12-10"
+    },
+    {
+     "id": "charity",
+     "when": "charitable contributions: generally at most this percent of taxable income figured without them (listed, never applied)",
+     "amount": "10.00",
+     "source": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Line 19, Limitation on deduction",
+     "checkedOn": "2026-12-10"
+    },
+    {
+     "id": "estimatedTax",
+     "when": "estimated tax installments are required when the expected tax is the amount or more; due the 15th day of the 4th, 6th, 9th and 12th months of the tax year",
+     "amount": "500.00",
+     "source": "Instructions for Form 1120 (2025), https://www.irs.gov/instructions/i1120, Estimated Tax Payments",
+     "checkedOn": "2026-12-10"
+    }
+   ]
+  },
+  "forThePreparer": [
+   {
+    "item": "lines-29a-36",
+    "line": "29a–36",
+    "amount": null,
+    "note": "The net operating loss and special deductions, the tax (Schedule J), payments and credits, any penalty: the preparer’s. Pacioli computes no tax."
+   },
+   {
+    "item": "schedule-j-line-13",
+    "line": "Schedule J, 13",
+    "amount": null,
+    "note": "Last year’s overpayment credited to this year: on last year’s return, not in this year’s books."
+   },
+   {
+    "item": "form-2220",
+    "line": "Schedule J, 14",
+    "amount": null,
+    "note": "Whether estimated tax was required (expected tax of 500.00 or more) and paid on time: Form 2220, Underpayment of Estimated Tax by Corporations."
+   }
+  ]
+ }
+}

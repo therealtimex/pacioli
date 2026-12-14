@@ -1,0 +1,578 @@
+{
+ "gstRegister": {
+  "kind": "sales",
+  "fromDate": "2026-10-01",
+  "toDate": "2026-11-30",
+  "currency": "INR",
+  "companyGstin": null,
+  "companyState": null,
+  "headAccounts": {
+   "igst": [
+    "IGST"
+   ],
+   "cgst": [
+    "CGST"
+   ],
+   "sgst": [
+    "SGST"
+   ],
+   "cess": []
+  },
+  "otherTaxAccounts": [
+   "Exempt"
+  ],
+  "rows": [
+   {
+    "invoice": "SINV-1001",
+    "date": "2026-10-01",
+    "party": "Jennifer",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "26804.23",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 12,
+    "taxableValue": "9628.93",
+    "igst": "0.00",
+    "cgst": "577.74",
+    "sgst": "577.74",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "100820",
+      "unit": "Unit",
+      "quantity": 1,
+      "taxableValue": "9628.93",
+      "igst": "0.00",
+      "cgst": "577.74",
+      "sgst": "577.74",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1001",
+    "date": "2026-10-01",
+    "party": "Jennifer",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "26804.23",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 18,
+    "taxableValue": "13576.12",
+    "igst": "0.00",
+    "cgst": "1221.85",
+    "sgst": "1221.85",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "611693",
+      "unit": "Unit",
+      "quantity": 4,
+      "taxableValue": "13576.12",
+      "igst": "0.00",
+      "cgst": "1221.85",
+      "sgst": "1221.85",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1002",
+    "date": "2026-10-02",
+    "party": "William",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "43318.99",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 12,
+    "taxableValue": "38677.67",
+    "igst": "0.00",
+    "cgst": "2320.66",
+    "sgst": "2320.66",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "62034990",
+      "unit": "Unit",
+      "quantity": 7,
+      "taxableValue": "38677.67",
+      "igst": "0.00",
+      "cgst": "2320.66",
+      "sgst": "2320.66",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1003",
+    "date": "2026-10-02",
+    "party": "Michael",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "403.03",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 18,
+    "taxableValue": "341.55",
+    "igst": "0.00",
+    "cgst": "30.74",
+    "sgst": "30.74",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "999712",
+      "unit": "Unit",
+      "quantity": 5,
+      "taxableValue": "341.55",
+      "igst": "0.00",
+      "cgst": "30.74",
+      "sgst": "30.74",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1004",
+    "date": "2026-10-03",
+    "party": "Jennifer",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "4585.39",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 12,
+    "taxableValue": "4094.09",
+    "igst": "0.00",
+    "cgst": "245.65",
+    "sgst": "245.65",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "62034990",
+      "unit": "Unit",
+      "quantity": 1,
+      "taxableValue": "4094.09",
+      "igst": "0.00",
+      "cgst": "245.65",
+      "sgst": "245.65",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1005",
+    "date": "2026-10-04",
+    "party": "Linda",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "9620.30",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 18,
+    "taxableValue": "8152.80",
+    "igst": "0.00",
+    "cgst": "733.75",
+    "sgst": "733.75",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "999712",
+      "unit": "Unit",
+      "quantity": 6,
+      "taxableValue": "385.02",
+      "igst": "0.00",
+      "cgst": "34.65",
+      "sgst": "34.65",
+      "cess": "0.00"
+     },
+     {
+      "hsnCode": "611693",
+      "unit": "Unit",
+      "quantity": 2,
+      "taxableValue": "7767.78",
+      "igst": "0.00",
+      "cgst": "699.10",
+      "sgst": "699.10",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1006",
+    "date": "2026-10-04",
+    "party": "Patricia",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "246.71",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 18,
+    "taxableValue": "209.07",
+    "igst": "0.00",
+    "cgst": "18.82",
+    "sgst": "18.82",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "999712",
+      "unit": "Unit",
+      "quantity": 3,
+      "taxableValue": "209.07",
+      "igst": "0.00",
+      "cgst": "18.82",
+      "sgst": "18.82",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1007",
+    "date": "2026-10-05",
+    "party": "James",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "40313.34",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 12,
+    "taxableValue": "35994.06",
+    "igst": "0.00",
+    "cgst": "2159.64",
+    "sgst": "2159.64",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "62034990",
+      "unit": "Unit",
+      "quantity": 4,
+      "taxableValue": "17456.12",
+      "igst": "0.00",
+      "cgst": "1047.37",
+      "sgst": "1047.37",
+      "cess": "0.00"
+     },
+     {
+      "hsnCode": "100820",
+      "unit": "Unit",
+      "quantity": 2,
+      "taxableValue": "18537.94",
+      "igst": "0.00",
+      "cgst": "1112.27",
+      "sgst": "1112.27",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1008",
+    "date": "2026-10-06",
+    "party": "Mary",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "335.46",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 18,
+    "taxableValue": "284.28",
+    "igst": "0.00",
+    "cgst": "25.59",
+    "sgst": "25.59",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "999712",
+      "unit": "Unit",
+      "quantity": 4,
+      "taxableValue": "284.28",
+      "igst": "0.00",
+      "cgst": "25.59",
+      "sgst": "25.59",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1009",
+    "date": "2026-10-06",
+    "party": "Michael",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "3557.34",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 18,
+    "taxableValue": "3014.70",
+    "igst": "0.00",
+    "cgst": "271.32",
+    "sgst": "271.32",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "999712",
+      "unit": "Unit",
+      "quantity": 3,
+      "taxableValue": "225.63",
+      "igst": "0.00",
+      "cgst": "20.31",
+      "sgst": "20.31",
+      "cess": "0.00"
+     },
+     {
+      "hsnCode": "640520",
+      "unit": "Unit",
+      "quantity": 1,
+      "taxableValue": "2789.07",
+      "igst": "0.00",
+      "cgst": "251.01",
+      "sgst": "251.01",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1010",
+    "date": "2026-10-07",
+    "party": "Robert",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "4861.77",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 18,
+    "taxableValue": "2823.87",
+    "igst": "0.00",
+    "cgst": "254.15",
+    "sgst": "254.15",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "62179090",
+      "unit": "Unit",
+      "quantity": 1,
+      "taxableValue": "2823.87",
+      "igst": "0.00",
+      "cgst": "254.15",
+      "sgst": "254.15",
+      "cess": "0.00"
+     }
+    ]
+   },
+   {
+    "invoice": "SINV-1010",
+    "date": "2026-10-07",
+    "party": "Robert",
+    "gstin": null,
+    "gstType": "Unregistered",
+    "registered": false,
+    "partyState": null,
+    "placeOfSupply": null,
+    "interState": false,
+    "isReturn": false,
+    "returnAgainst": null,
+    "invoiceValue": "4861.77",
+    "supply": "taxable",
+    "exportType": null,
+    "shippingBill": null,
+    "rate": 12,
+    "taxableValue": "1365.72",
+    "igst": "0.00",
+    "cgst": "81.94",
+    "sgst": "81.94",
+    "cess": "0.00",
+    "otherTax": "0.00",
+    "afterTaxAdjustment": "0.00",
+    "hsn": [
+     {
+      "hsnCode": "100820",
+      "unit": "Unit",
+      "quantity": 2,
+      "taxableValue": "1365.72",
+      "igst": "0.00",
+      "cgst": "81.94",
+      "sgst": "81.94",
+      "cess": "0.00"
+     }
+    ]
+   }
+  ],
+  "issues": [
+   {
+    "invoice": "",
+    "code": "COMPANY_STATE_UNKNOWN",
+    "message": "The company's state is not known: set its GSTIN (update_accounting_settings gstin) or its address (set_company_contact). Supplies charged no GST cannot be told inter-state from intra-state."
+   },
+   {
+    "invoice": "SINV-1001",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1001: the place of supply is not known; give Jennifer an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1001",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1001: the place of supply is not known; give Jennifer an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1002",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1002: the place of supply is not known; give William an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1003",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1003: the place of supply is not known; give Michael an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1004",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1004: the place of supply is not known; give Jennifer an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1005",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1005: the place of supply is not known; give Linda an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1006",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1006: the place of supply is not known; give Patricia an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1007",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1007: the place of supply is not known; give James an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1008",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1008: the place of supply is not known; give Mary an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1009",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1009: the place of supply is not known; give Michael an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1010",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1010: the place of supply is not known; give Robert an address with its state, or its GSTIN."
+   },
+   {
+    "invoice": "SINV-1010",
+    "code": "PLACE_OF_SUPPLY_UNKNOWN",
+    "message": "SINV-1010: the place of supply is not known; give Robert an address with its state, or its GSTIN."
+   }
+  ],
+  "total": {
+   "invoices": 70,
+   "taxableValue": "962181.02",
+   "igst": "0.00",
+   "cgst": "69909.20",
+   "sgst": "69909.20",
+   "cess": "0.00",
+   "otherTax": "0.00",
+   "afterTaxAdjustment": "0.00"
+  }
+ }
+}

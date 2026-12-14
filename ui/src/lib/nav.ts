@@ -862,7 +862,6 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'form-1120': '72',
   'form-1120-s': '72',
   'form-1065': '72',
-  'payroll-taxes': 'full',
   'gst-register': 'full',
   'statutory-forms': 'full',
   'accounting-books': 'full',
@@ -887,6 +886,10 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   contacts: '72',
   'party-statement': '72',
   overdue: '72',
+  // Task ga4 (Product/UX ask 4 Q1): the quarter's 941 and the year's 940
+  // the same width; at full, AppShell's statement rule made the quarter
+  // 48 rem and the year 64.
+  'payroll-taxes': '72',
   donors: '72',
   restrictions: '72',
   foundation: '72',
