@@ -82,9 +82,12 @@
  *   after it ("credit notes" or "debit notes"), every name a link for the
  *   owner and a viewer alike, ten then Show all. A note that leaves with
  *   its invoice gets one more muted line there, naming its own lack;
- * - a row still in a group whose notes credit it in part gets one muted
- *   line after its lacks: what isn't credited yet, of the total, and the
- *   notes so far.
+ * - an invoice its notes credit in part gets one muted line after its
+ *   lacks: what isn't credited yet, of the total, and the notes so far.
+ *   Only where a credit note is the way out (Product/UX): on its own row
+ *   in "Need a correction", and under its customer's row in "Check the
+ *   customer", led there by its name; not in "Need details added" or
+ *   "Confirm older UENs".
  */
 import { computed, inject, reactive, ref } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
