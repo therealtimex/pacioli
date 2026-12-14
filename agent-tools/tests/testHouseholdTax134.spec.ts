@@ -984,6 +984,27 @@ test('pure: the spread and the year’s tax to a day', async (t) => {
     5000,
     'whole đồng'
   );
+  const exactly = taxAt(new Map([['goods', p(1000)]]), p(1000), B, null, 0);
+  t.deepEqual(
+    [exactly.over, exactly.vat.get('goods')?.float],
+    [false, 0],
+    'exactly 1 bn is not over it (Decree 68 Art. 3: "trên 1 tỷ")'
+  );
+  const neg = taxAt(
+    new Map([
+      ['goods', p(-50)],
+      ['other', p(1200)],
+    ]),
+    p(1150),
+    B,
+    null,
+    0
+  );
+  t.deepEqual(
+    [neg.pit.get('goods')?.float, neg.pit.get('other')?.float],
+    [0, 2_000_000],
+    'a group whose returns exceed its sales: no negative PIT'
+  );
   t.end();
 });
 

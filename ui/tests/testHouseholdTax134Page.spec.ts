@@ -260,6 +260,27 @@ test('issue 134 3: under 1 billion; in progress with own amounts; taxable income
   const u = await card({ card: TAX_CARD_UNDER });
   t.notOk(u.one('household-tax-attention'), 'under: no attention notice');
   t.ok(u.one('household-tax-open'), 'the button stays, at the foot');
+  const u2 = await card({
+    card: {
+      ...TAX_CARD_UNDER,
+      tax: {
+        ...TAX_CARD_UNDER.tax!,
+        unassigned: [
+          {
+            businessLine: 'Sửa xe',
+            revenue: '5000000.00',
+            revenueYearToDate: '5000000.00',
+          },
+        ],
+        noLine: { revenue: '1000000.00', revenueYearToDate: '1000000.00' },
+      },
+    },
+  });
+  t.notOk(
+    u2.one('household-tax-attention'),
+    'under 1 bn with a line with no group: still no attention notice'
+  );
+  u2.unmount();
   t.ok(
     u.before('household-tax-reading', 'household-tax-open'),
     'after the reading'
