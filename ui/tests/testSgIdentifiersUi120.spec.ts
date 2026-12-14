@@ -153,10 +153,19 @@ function server(
 ) {
   const sent: Any[] = [];
   // The page's reads to fail next (a read after a save that fails), and
-  // (sweep-3b) numbers someone else saved before the next read.
-  const ctl: { failReads: number; meanwhile: SgIdentifiers | null } = {
+  // (sweep-3b) numbers someone else saved before the next read; the next
+  // settings read held until `gate` settles; the log's reads to fail next
+  // ("Show older").
+  const ctl: {
+    failReads: number;
+    meanwhile: SgIdentifiers | null;
+    gate: Promise<void> | null;
+    failActions: number;
+  } = {
     failReads: 0,
     meanwhile: null,
+    gate: null,
+    failActions: 0,
   };
   let now: SgIdentifiers | null = o.ids === undefined ? SAVED : o.ids;
   // Task set1: the Company group's profile, its tax code from the pair
@@ -195,6 +204,11 @@ function server(
       throw new Error(`no view ${route}`);
     },
     approvalSettings: async () => {
+      if (ctl.gate) {
+        const gate = ctl.gate;
+        ctl.gate = null;
+        await gate;
+      }
       if (ctl.failReads > 0) {
         ctl.failReads--;
         throw new ApiError(503, 'UNAVAILABLE', 'server words', {});
@@ -205,7 +219,13 @@ function server(
       }
       return { settings: settingsNow() };
     },
-    approverActions: async () => ({ actions: o.actions ?? [] }),
+    approverActions: async () => {
+      if (ctl.failActions > 0) {
+        ctl.failActions--;
+        throw new ApiError(503, 'UNAVAILABLE', 'server words', {});
+      }
+      return { actions: o.actions ?? [] };
+    },
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
       if (o.refuse) {
@@ -1024,7 +1044,64 @@ test('#120 sweep-3b 4: a reread without the save’s new warning (the numbers ch
   t.end();
 });
 
-test('#120 sweep-3b 5: /settings?focus=uen opens the tax row and focuses the UEN; ?focus=gst-number the GST number (Product/UX S3 on the readiness screen)', async (t) => {
+test('#120 sweep-3b 5: the row’s reread works while “Show older” fails at the same time: “Saved.”, the stored warning under the row, not “couldn’t read” (the sweep-1 verifier’s S4-1)', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  // A full page of log rows, so the log offers “Show older”.
+  const actions = Array.from({ length: 20 }, (_, i) => ({
+    id: `APA-${String(100 + i)}`,
+    action: 'set_sg_identifiers',
+    approverId: 'Sample Owner',
+    approverKind: 'human',
+    reason: 'Synthetic',
+    detail: {
+      before: { uen: null, gstRegistrationNumber: null },
+      after: { uen: '201888888A', gstRegistrationNumber: null },
+    },
+    at: '2026-12-11T10:00:00.000Z',
+  }));
+  const s = server({ ids: EMPTY, actions });
+  const page = await settingsPage(s.mocks);
+  try {
+    let release = () => {};
+    s.ctl.gate = new Promise<void>((r) => (release = r));
+    await openRow(page, ROW);
+    fill(page.one('sg-ids-uen'), '1234');
+    await saveSg(page, 'Synthetic: a short UEN');
+    // The save is sent; the row's reread waits. "Show older" fails now.
+    t.deepEqual(
+      [s.sent.length, s.ctl.gate, savedOf(page)],
+      [1, null, ''],
+      'saved; the row waits for its reread'
+    );
+    s.ctl.failActions = 1;
+    await page.click('actions-more');
+    t.ok(
+      flat(page.root).includes('UNAVAILABLE: server words'),
+      '“Show older” failed meanwhile: the page says so'
+    );
+    release();
+    await settle(8);
+    t.deepEqual(
+      [
+        savedOf(page),
+        page.byTest('sg-ids-stored-warning').map(flat),
+        s.focus.at(-1),
+      ],
+      [
+        T('sgIds.saved').replace('{id}', 'APA-0120'),
+        [T('sgIds.warnStored.SG_UEN_SHAPE')],
+        `#${ROW}-change`,
+      ],
+      'its own reread worked: “Saved.”, the warning under the row, focus on Change; not “couldn’t read the settings again”'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('#120 sweep-3b 6: /settings?focus=uen opens the tax row and focuses the UEN; ?focus=gst-number the GST number (Product/UX S3 on the readiness screen)', async (t) => {
   signIn('en');
   for (const [focus, field] of [
     ['uen', '#sg-ids-uen'],

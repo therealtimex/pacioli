@@ -584,7 +584,8 @@ const shown = ref(PAGE);
 const more = ref(false);
 const loadingMore = ref(false);
 
-async function load() {
+/** Read the page's settings and log; true when this read worked. */
+async function load(): Promise<boolean> {
   loading.value = true;
   error.value = '';
   try {
@@ -622,19 +623,22 @@ async function load() {
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
     actions.value = a.actions;
     more.value = a.actions.length >= shown.value;
+    return true;
   } catch (err) {
     error.value = handleError(err);
+    return false;
   } finally {
     loading.value = false;
   }
 }
 /**
  * issue 120 SG5: the read a card waits for after its save, and whether it
- * worked (the page's error says when it didn't).
+ * worked (the page's error says when it didn't). Sweep-3b (the sweep-1
+ * verifier's S4-1): this read's own answer, so another failing meanwhile
+ * ("Show older", another card's read) doesn't flip it.
  */
 async function reloadSettings(): Promise<boolean> {
-  await load();
-  return !error.value;
+  return load();
 }
 onMounted(async () => {
   await load();
