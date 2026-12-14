@@ -410,6 +410,15 @@ function gluedText(template: string): string[] {
       if (a.type !== 1 && b.type !== 1) continue;
       if (b.props?.some((p) => p.type === 7 && /^else/.test(p.name))) continue;
       if (flexBox(n) || !inline(a) || !inline(b)) continue;
+      // Issue 120 L36: closing punctuation in a static text right after an
+      // element is read with it ("CN-1," as in running text); a word, text
+      // before an element, and an interpolation still count.
+      if (
+        a.type === 1 &&
+        b.type === 2 &&
+        /^[,.;:)!?]/.test(String(b.content ?? ''))
+      )
+        continue;
       if (edge(a, 'end') === 'text' && edge(b, 'start') === 'text')
         out.push(
           `${b.loc.start.line}: ${a.loc.source.slice(
@@ -466,6 +475,33 @@ test('design: no two pieces of inline text run together for a screen reader', (t
     ),
     [],
     'flex items are separate already'
+  );
+  // Issue 120 L36: closing punctuation right after an element passes; a
+  // word after it, or text right before it, is still caught.
+  t.deepEqual(
+    gluedText(`<p><a>x</a>, <a>y</a></p>`),
+    [],
+    'a comma right after a link, a space before the next: passes'
+  );
+  t.deepEqual(
+    [gluedText(`<p><a>x</a>.</p>`), gluedText(`<p><a>x</a>)</p>`)],
+    [[], []],
+    'a full stop or a closing bracket right after a link: passes'
+  );
+  t.equal(
+    gluedText(`<p><a>x</a>word</p>`).length,
+    1,
+    'a word right after a link: caught'
+  );
+  t.equal(
+    gluedText(`<p>(<a>x</a></p>`).length,
+    1,
+    'an opening bracket right before a link: caught'
+  );
+  t.equal(
+    gluedText(`<p><a>x</a>{{ ',' }}</p>`).length,
+    1,
+    'an interpolation right after a link, even a comma: caught as before'
   );
   const content = templateOf(
     path.join(src, 'components', 'DocumentContent.vue')

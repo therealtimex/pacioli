@@ -42,6 +42,7 @@ import {
   GST_F5_QUARTER,
   GST_F5_UNREGISTERED,
   IN_COMPANY_ONLY,
+  IN_CUSTOMERS_CREDITED,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NONE,
@@ -61,6 +62,7 @@ import {
   IN_REVERSED_PARTIAL,
   IN_REVERSED_PURCHASE,
   IN_REVERSED_TWO_NOTES,
+  IN_REVERSED_UNLISTED,
   IN_STORED,
   IN_UNCODED_ONLY,
   inDoc,
@@ -5000,6 +5002,317 @@ test('issue 120 reversed 3: the tail names the reversed invoices first, one line
   t.end();
 });
 
+test('issue 120 reversed 3b: the count line ends in “:” over its list, and in “.” when the view’s limit cut every reversed document off it', async (t) => {
+  /** The tail's count line, whether its list renders, and its rows. */
+  const seen = (p: Page) => {
+    const tail = reversedTail(p);
+    return {
+      count: tail.count,
+      list: allNodes(tail.block!).some((n) => n.tag === 'ul'),
+      rows: tail.rows.length,
+      notListed: p.byTest('invoice-now-not-listed').length,
+    };
+  };
+  /** IN_REVERSED_UNLISTED, `n` reversed documents counted, none listed. */
+  const unlisted = (n: number): GstF5InvoiceNow => ({
+    ...IN_REVERSED_UNLISTED,
+    counts: { ...IN_REVERSED_UNLISTED.counts, reversed: n },
+    documentsToList: IN_REVERSED_UNLISTED.documentsListed + n,
+  });
+  const CASES: [
+    typeof LANGS3[number],
+    string,
+    GstF5InvoiceNow,
+    ReturnType<typeof seen>
+  ][] = [
+    [
+      'en',
+      'two listed',
+      IN_REVERSED_TWO_NOTES,
+      {
+        count: '2 reversed documents get no InvoiceNow file:',
+        list: true,
+        rows: 2,
+        notListed: 0,
+      },
+    ],
+    [
+      'en',
+      'one listed',
+      IN_REVERSED_ONE,
+      {
+        count: '1 reversed document gets no InvoiceNow file:',
+        list: true,
+        rows: 1,
+        notListed: 0,
+      },
+    ],
+    [
+      'en',
+      'three, none listed',
+      IN_REVERSED_UNLISTED,
+      {
+        count: '3 reversed documents get no InvoiceNow file.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'en',
+      'one, none listed',
+      unlisted(1),
+      {
+        count: '1 reversed document gets no InvoiceNow file.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'vi',
+      'two listed',
+      IN_REVERSED_TWO_NOTES,
+      {
+        count:
+          '2 chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow:',
+        list: true,
+        rows: 2,
+        notListed: 0,
+      },
+    ],
+    [
+      'vi',
+      'three, none listed',
+      IN_REVERSED_UNLISTED,
+      {
+        count:
+          '3 chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'pl',
+      'one listed (one)',
+      IN_REVERSED_ONE,
+      {
+        count: '1 dokument skorygowany w całości nie dostaje pliku InvoiceNow:',
+        list: true,
+        rows: 1,
+        notListed: 0,
+      },
+    ],
+    [
+      'pl',
+      'two listed (few)',
+      IN_REVERSED_TWO_NOTES,
+      {
+        count:
+          '2 dokumenty skorygowane w całości nie dostają pliku InvoiceNow:',
+        list: true,
+        rows: 2,
+        notListed: 0,
+      },
+    ],
+    [
+      'pl',
+      'twelve listed (many), ten shown',
+      IN_REVERSED_MANY,
+      {
+        count:
+          '12 dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow:',
+        list: true,
+        rows: 10,
+        notListed: 0,
+      },
+    ],
+    [
+      'pl',
+      'one, none listed (one)',
+      unlisted(1),
+      {
+        count: '1 dokument skorygowany w całości nie dostaje pliku InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'pl',
+      'three, none listed (few)',
+      IN_REVERSED_UNLISTED,
+      {
+        count:
+          '3 dokumenty skorygowane w całości nie dostają pliku InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+    [
+      'pl',
+      'five, none listed (many)',
+      unlisted(5),
+      {
+        count:
+          '5 dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow.',
+        list: false,
+        rows: 0,
+        notListed: 1,
+      },
+    ],
+  ];
+  for (const [lang, label, data, want] of CASES)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const p = await sheet(data, { lang, role });
+      t.deepEqual(
+        seen(p),
+        want,
+        `${lang} ${role}, ${label}: ${
+          want.list
+            ? 'the line ends in “:”, its list under it'
+            : 'the line ends in “.”, no list; the line above the tail says more aren’t listed'
+        }`
+      );
+      p.unmount();
+    }
+
+  // Each unlisted sentence is its listed one with "." for ":", in every
+  // form each language has.
+  const forms: Record<typeof LANGS3[number], string[]> = {
+    en: ['one', 'other'],
+    vi: ['other'],
+    pl: ['one', 'few', 'many', 'other'],
+  };
+  t.deepEqual(
+    LANGS3.flatMap((lang) =>
+      forms[lang].map((f) => {
+        const w = words(lang);
+        const listed = w[`${REV}.count.${f}`];
+        return [
+          `${lang}.${f}`,
+          listed.endsWith(':') &&
+            w[`${REV}.countUnlisted.${f}`] === `${listed.slice(0, -1)}.`,
+        ];
+      })
+    ),
+    LANGS3.flatMap((lang) => forms[lang].map((f) => [`${lang}.${f}`, true])),
+    'countUnlisted: the count’s sentence ending in “.” instead of “:”, in each plural form'
+  );
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 3c: each note but the last carries its comma inside its own box, so no line starts with a comma; the words as before', async (t) => {
+  // Chrome breaks before and after an inline-block whatever the
+  // punctuation (jsdom can't see breaks): each box is shown in brackets.
+  // The comma is a static text in the box right after the note's link
+  // (not in its text, so not underlined; testDesign's L36 lets closing
+  // punctuation follow an element), the space before the next note
+  // outside, where the line may break; the name alone is on data-note,
+  // and is the link's whole text.
+  const NOTES: Record<typeof LANGS3[number], [string, string]> = {
+    en: ['credit note', 'credit notes'],
+    vi: ['chứng từ hàng bán trả lại', 'chứng từ hàng bán trả lại'],
+    pl: ['faktura korygująca sprzedaży', 'faktury korygujące sprzedaży'],
+  };
+  const BOX = ['inline-block', 'max-w-full', 'wrap-anywhere'];
+  const bracketed = (n: TestNode): string =>
+    n.kind === 'text'
+      ? n.text
+      : classes(n).includes('inline-block')
+      ? `[${textOf(n)}]`
+      : n.children.map(bracketed).join('');
+  for (const lang of LANGS3)
+    for (const [data, rows] of [
+      [IN_REVERSED_TWO_NOTES, ['0701', '0702']],
+      [IN_REVERSED_LONG, ['0706']],
+    ] as const) {
+      forgetKept();
+      const p = await sheet(data, { lang });
+      const [one, many] = NOTES[lang];
+      const want: Record<string, Any> = {
+        '0701': {
+          boxes: `[SINV-2026-0701 ·] ${one} [CN-2026-0012]`,
+          line: `SINV-2026-0701 · ${one} CN-2026-0012`,
+          units: [['CN-2026-0012', 'CN-2026-0012', 'CN-2026-0012']],
+        },
+        '0702': {
+          boxes: `[SINV-2026-0702 ·] ${many} [CN-2026-0013,] [CN-2026-0014]`,
+          line: `SINV-2026-0702 · ${many} CN-2026-0013, CN-2026-0014`,
+          units: [
+            ['CN-2026-0013,', 'CN-2026-0013', 'CN-2026-0013'],
+            ['CN-2026-0014', 'CN-2026-0014', 'CN-2026-0014'],
+          ],
+        },
+        '0706': {
+          boxes: `[SINV-2026-0706 ·] ${many} [CN-2026-0015,] [CN-2026-0016,] [CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017]`,
+          line: `SINV-2026-0706 · ${many} CN-2026-0015, CN-2026-0016, CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017`,
+          units: [
+            ['CN-2026-0015,', 'CN-2026-0015', 'CN-2026-0015'],
+            ['CN-2026-0016,', 'CN-2026-0016', 'CN-2026-0016'],
+            [
+              'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
+              'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
+              'CN-2026-SAMPLE-HARBOURFRONT-WHOLESALE-000017',
+            ],
+          ],
+        },
+      };
+      const seen = of(
+        p.one('invoice-now-reversed'),
+        'invoice-now-reversed-row'
+      ).map((r) => {
+        const line = allNodes(r).find((n) => n.tag === 'p')!;
+        const units = of(line, 'invoice-now-reversed-note-unit');
+        return {
+          boxes: bracketed(line).replace(/\s+/g, ' ').trim(),
+          line: flat(line),
+          // Each unit: its text with its comma, its name alone, its
+          // link's text.
+          units: units.map((u) => [
+            flat(u),
+            u.props['data-note'],
+            flat(of(u, 'invoice-now-reversed-note')[0]),
+          ]),
+          // Each unit's box: its link, then only its comma as a text (none
+          // after the last note).
+          box: units.map(
+            (u, j) =>
+              BOX.every((k) => classes(u).includes(k)) &&
+              u.children[0]?.props['data-test'] ===
+                'invoice-now-reversed-note' &&
+              u.children
+                .slice(1)
+                .map((k) => (k.kind === 'text' ? k.text : `<${k.tag}>`))
+                .join('') === (j < units.length - 1 ? ',' : '')
+          ),
+          // No comma in a text node of the line outside the boxes.
+          commaOutside: line.children.some(
+            (k) => k.kind === 'text' && k.text.includes(',')
+          ),
+        };
+      });
+      t.deepEqual(
+        seen,
+        rows.map((id) => ({
+          ...want[id],
+          box: want[id].units.map(() => true),
+          commaOutside: false,
+        })),
+        `${lang}, ${rows.join(
+          ' and '
+        )}: each note’s box holds its comma (not the last’s), the space outside; the line reads as before`
+      );
+      p.unmount();
+    }
+  forgetKept();
+  t.end();
+});
+
 test('issue 120 reversed 4: a row credited in part says what isn’t credited yet, after its lacks', async (t) => {
   for (const role of ['owner', 'viewer'] as const) {
     forgetKept();
@@ -5180,6 +5493,244 @@ test('issue 120 reversed 4c: the punctuation a note touches is in the note’s o
         [true, true],
       ],
       `${lang}: each note’s span an inline-block that wraps anywhere, so an over-long name wraps inside its box with its punctuation; one text, no element inside`
+    );
+    p.unmount();
+  }
+  forgetKept();
+  t.end();
+});
+
+/** A node's markup as structure: tags, the attributes that matter, texts. */
+const shape = (n: TestNode): string =>
+  n.kind === 'text'
+    ? n.text.replace(/\s+/g, ' ')
+    : n.kind === 'comment'
+    ? ''
+    : `<${n.tag} ${['class', 'data-test', 'data-note']
+        .map((k) => `${k}=${String(n.props[k] ?? '')}`)
+        .join(' ')}>${n.children.map(shape).join('')}</${n.tag}>`;
+
+test('issue 120 reversed 4d: under “Check the customer”, one line per partly credited invoice, its name first, by date; none under “Confirm older UENs” or “Need details added”', async (t) => {
+  const LINES: Record<typeof LANGS3[number], string[]> = {
+    en: [
+      'SINV-2026-0034 · Not yet credited: SGD 6,000.00 of SGD 12,000.00 (CN-2026-0012 so far).',
+      'SINV-2026-0037 · Not yet credited: SGD 8,000.00 of SGD 12,000.00 (CN-2026-0020, CN-2026-0021 so far).',
+    ],
+    vi: [
+      'SINV-2026-0034 · Chưa điều chỉnh giảm: 6.000,00 SGD trên 12.000,00 SGD (đến nay: CN-2026-0012).',
+      'SINV-2026-0037 · Chưa điều chỉnh giảm: 8.000,00 SGD trên 12.000,00 SGD (đến nay: CN-2026-0020, CN-2026-0021).',
+    ],
+    pl: [
+      'SINV-2026-0034 · Jeszcze nieskorygowane: 6000,00 SGD z 12 000,00 SGD (dotąd CN-2026-0012).',
+      'SINV-2026-0037 · Jeszcze nieskorygowane: 8000,00 SGD z 12 000,00 SGD (dotąd CN-2026-0020, CN-2026-0021).',
+    ],
+  };
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const p = await sheet(IN_CUSTOMERS_CREDITED, { lang, role });
+      const rows = of(group(p, 'customer').block, 'invoice-now-row');
+      t.deepEqual(
+        rows.map((r) => {
+          const kids = r.children.filter(
+            (c) => c.kind === 'element' && c.tag === 'p'
+          );
+          const tests = kids.map((c) => String(c.props['data-test'] ?? ''));
+          const lines = of(r, 'invoice-now-credited');
+          return {
+            docs: of(r, 'invoice-now-document').map(flat),
+            // The row's lines in order: its first line (no data-test), its
+            // reason, then the partial lines, then the accountant's line.
+            order: tests,
+            lines: lines.map(flat),
+            muted: lines.map((l) => classes(l).includes('text-text-muted')),
+            name: lines.map((l) => {
+              const [first, second] = l.children.filter(
+                (c) => c.kind !== 'comment'
+              );
+              return [
+                first.props['data-test'],
+                flat(first),
+                classes(first).includes('whitespace-nowrap'),
+                first.children.every((c) => c.kind === 'text'),
+                second.kind === 'text' && second.text === ' ',
+              ];
+            }),
+          };
+        }),
+        [
+          {
+            docs: [
+              'SINV-2026-0034',
+              'SINV-2026-0035',
+              'SINV-2026-0037',
+              'CN-2026-0012',
+            ],
+            order: [
+              '',
+              'invoice-now-lack',
+              'invoice-now-credited',
+              'invoice-now-credited',
+              'invoice-now-note',
+            ],
+            lines: LINES[lang],
+            muted: [true, true],
+            name: ['SINV-2026-0034', 'SINV-2026-0037'].map((n) => [
+              'invoice-now-credited-of',
+              `${n} ·`,
+              true,
+              true,
+              true,
+            ]),
+          },
+          {
+            docs: ['SINV-2026-0036'],
+            order: ['', 'invoice-now-lack'],
+            lines: [],
+            muted: [],
+            name: [],
+          },
+        ],
+        `${lang} ${role}: the customer’s row, after its reason and before the accountant’s line, a muted line per partly credited invoice in the row’s document order (by date, though listed out of order), its name plain in a nowrap span with its “·”, a space, the parts; the other customer’s row none`
+      );
+      // The same parts as a document row's line for that invoice: the
+      // invoice in "Need a correction" (a lack only a correction clears).
+      const [inv] = IN_CUSTOMERS_CREDITED.documents.filter(
+        (d) => d.name === 'SINV-2026-0034'
+      );
+      forgetKept();
+      const q = await sheet(
+        {
+          ...IN_CUSTOMERS_CREDITED,
+          documents: [{ ...inv, lacks: [inLack('LINE_NO_ITEM_NAME')] }],
+        },
+        { lang, role }
+      );
+      const docLine = of(group(q, 'correction').block, 'invoice-now-credited');
+      const partyLine = of(group(p, 'customer').block, 'invoice-now-credited');
+      const parts = (l: TestNode) =>
+        l.children
+          .filter((c) => c.props?.['data-test'] !== 'invoice-now-credited-of')
+          .map(shape)
+          .join('')
+          .trim();
+      t.deepEqual(
+        [docLine.length, parts(partyLine[0])],
+        [1, parts(docLine[0])],
+        `${lang} ${role}: after the name, the party row’s parts are the document row’s, markup and words`
+      );
+      q.unmount();
+      p.unmount();
+    }
+
+  // "Confirm older UENs" and "Need details added": a partly credited
+  // invoice gets no line; "Need a correction" still does.
+  const partial = IN_CUSTOMERS_CREDITED.documents.find(
+    (d) => d.name === 'SINV-2026-0034'
+  )!;
+  const docs = [
+    {
+      ...partial,
+      name: 'SINV-2026-0040',
+      party: 'Sample Older Customer',
+      lacks: [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')],
+    },
+    {
+      ...partial,
+      name: 'SINV-2026-0041',
+      party: 'Sample Older Customer',
+      date: '2026-03-10',
+      lacks: [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')],
+    },
+    {
+      ...partial,
+      name: 'SINV-2026-0042',
+      lacks: [inLack('LINE_NO_UNIT_CODE', { lines: [1] })],
+    },
+    {
+      ...partial,
+      name: 'SINV-2026-0043',
+      lacks: [inLack('LINE_NO_ITEM_NAME')],
+    },
+  ];
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(
+      { ...IN_CUSTOMERS_CREDITED, ...{ documents: docs } },
+      { role }
+    );
+    t.deepEqual(
+      ['confirm', 'details', 'correction'].map((g) => [
+        g,
+        of(group(p, g).block, 'invoice-now-document').map(flat),
+        of(group(p, g).block, 'invoice-now-credited').map(flat),
+      ]),
+      [
+        ['confirm', ['SINV-2026-0040', 'SINV-2026-0041'], []],
+        ['details', ['SINV-2026-0042'], []],
+        [
+          'correction',
+          ['SINV-2026-0043'],
+          [
+            'Not yet credited: SGD 6,000.00 of SGD 12,000.00 (CN-2026-0012 so far).',
+          ],
+        ],
+      ],
+      `${role}: partly credited, in “Confirm older UENs” (one row, two invoices) and “Need details added”: no line; in “Need a correction”: its line`
+    );
+    p.unmount();
+  }
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 4e: on a customer’s row, the partial lines come right after the reasons, before the number line, the owner’s confirm line and the accountant’s line', async (t) => {
+  // SINV-2026-0034 (credited in part) also posted without the customer's
+  // GST number and waiting on its older UEN: the row gets the not-signed
+  // and the confirm lines; the credit note in the row, the accountant's.
+  const data: GstF5InvoiceNow = {
+    ...IN_CUSTOMERS_CREDITED,
+    documents: IN_CUSTOMERS_CREDITED.documents.map((d) =>
+      d.name === 'SINV-2026-0034'
+        ? {
+            ...d,
+            lacks: [
+              ...d.lacks,
+              inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
+              inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+            ],
+          }
+        : d
+    ),
+  };
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(data, { role });
+    const [row] = of(group(p, 'customer').block, 'invoice-now-row');
+    const order = row.children
+      .filter((c) => c.kind === 'element' && c.tag === 'p')
+      .map((c) => String(c.props['data-test'] ?? ''));
+    t.deepEqual(
+      [
+        order.filter((x, i) => x !== order[i - 1]),
+        order.filter((x) => x === 'invoice-now-credited').length,
+        of(row, 'invoice-now-credited').map((l) =>
+          flat(of(l, 'invoice-now-credited-of')[0])
+        ),
+      ],
+      [
+        [
+          '',
+          'invoice-now-lack',
+          'invoice-now-credited',
+          'invoice-now-not-signed',
+          'invoice-now-confirm',
+          'invoice-now-note',
+        ],
+        2,
+        ['SINV-2026-0034 ·', 'SINV-2026-0037 ·'],
+      ],
+      `${role}: the row’s lines in order: its first line, the reasons, the two partial lines, the not-signed line, the owner’s confirm line, the accountant’s line`
     );
     p.unmount();
   }
@@ -5605,6 +6156,7 @@ test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders
   ];
   const plurals = [
     `${REV}.count`,
+    `${REV}.countUnlisted`,
     `${REV}.creditNotes`,
     `${REV}.debitNotes`,
     'gstF5.invoiceNow.status.readyExcept',
