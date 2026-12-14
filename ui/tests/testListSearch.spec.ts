@@ -352,7 +352,18 @@ test('each page: 400 ms after the last key, the search goes in; the box keeps wh
         `${p.file}: not before 400 ms`
       );
       await waitFor(() => m.route().query.search === 'ngu');
-      // The search "ngu" arrives as more is typed: the box keeps it all.
+      // Enter puts "ngu y" in; before the address has it, more is typed:
+      // when "ngu y" arrives, the box keeps "ngu yen" (not written back).
+      await type(m, p.box, 'ngu y');
+      await enter(m);
+      await type(m, p.box, 'ngu yen');
+      await settle();
+      t.deepEqual(
+        [m.route().query.search, input(m, p.box)?.props.value],
+        ['ngu y', 'ngu yen'],
+        `${p.file}: its own search arriving leaves what was typed since`
+      );
+      await waitFor(() => m.route().query.search === 'ngu yen');
       await type(m, p.box, 'nguyen');
       await settle();
       t.equal(
