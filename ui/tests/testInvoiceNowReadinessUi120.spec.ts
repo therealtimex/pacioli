@@ -3330,10 +3330,11 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
       p.byTest('invoice-now-company-lack').map(flat),
       p.byTest('invoice-now-group').map((b) => b.props['data-group']),
       group(p, 'correction').rows.map((r) => [r.name, r.lacks]),
+      group(p, 'correction').way,
     ],
     [
       [
-        'Your company’s Peppol ID isn’t in IMDA’s form. It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. Ask your agent to add it.',
+        'Your company’s Peppol ID isn’t in IMDA’s form. It’s the ID your InvoiceNow Access Point registers for your company, in IMDA’s form: usually 0195:SGUEN and your UEN. Ask your agent to set it again.',
       ],
       ['correction', 'customer', 'details', 'confirm'],
       [
@@ -3344,8 +3345,9 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
           ],
         ],
       ],
+      'Posted with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
     ],
-    'Your company: the Peppol ID’s form, with the Peppol ID’s way out; the rate in Need a correction'
+    'Your company: the Peppol ID’s form, its way out to set it again; the rate in Need a correction, the group’s line saying so'
   );
   const details = group(p, 'details');
   const detailRows = of(details.block, 'invoice-now-row');
@@ -3486,6 +3488,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
         [
           q.byTest('invoice-now-company-lack').map(flat),
           group(q, 'correction').rows.map((r) => r.lacks),
+          group(q, 'correction').way,
           group(q, 'details').rows.map((r) => r.lacks),
           group(q, 'details').way,
           q.byTest('invoice-now-not-signed').length,
@@ -3498,12 +3501,17 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
             `${w[`${L}.companyPeppolIdForm`]} ${
               w[
                 `gstF5.invoiceNowData.company.${
-                  role === 'owner' ? 'peppolWay' : 'peppolWayViewer'
+                  role === 'owner' ? 'peppolFormWay' : 'peppolFormWayViewer'
                 }`
               ]
             }`,
           ],
           [[rateWords]],
+          w[
+            `gstF5.invoiceNowData.correction.${
+              role === 'owner' ? 'wayRate' : 'wayRateViewer'
+            }`
+          ],
           [
             [w[`${L}.customerGstNumberNotSigned`]],
             [w[`${L}.customerGstNumberNotSigned`]],
@@ -3526,7 +3534,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
               ])
             : [],
         ],
-        `${lang}, ${role}: the Peppol ID’s form, the rate, the numbers not signed, the details’ line, ${
+        `${lang}, ${role}: the Peppol ID’s form and its way out, the rate and its group’s line, the numbers not signed, the details’ line, ${
           role === 'owner' ? 'the four links' : 'no link'
         }`
       );
@@ -3560,6 +3568,163 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
     'a unit code beside a number not signed: the agent’s line, as before'
   );
   m.unmount();
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L20 words (S4-2, f): a Peppol ID not in IMDA’s form is set again, not added; “Need a correction” says when it corrects a GST rate; en, vi and pl', async (t) => {
+  const g = await import('../src/lib/gstF5');
+  const CO = 'gstF5.invoiceNowData.company';
+  const CR = 'gstF5.invoiceNowData.correction';
+  const last = (s: string) => s.slice(s.lastIndexOf('. ') + 2);
+  const opener = (s: string) => s.slice(0, s.indexOf('. ') + 1);
+  const rest = (s: string) => s.slice(s.indexOf('. ') + 2);
+  const form = (s: string) => s.slice(s.indexOf('0195:'), s.lastIndexOf('. '));
+
+  // The Peppol ID set but not in IMDA's form: the missing ID's words (what
+  // it is, the form written the same way), then set again, not added.
+  t.deepEqual(
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      return (['', 'Viewer'] as const).map((v) => {
+        const set = w[`${CO}.peppolFormWay${v}`];
+        const add = w[`${CO}.peppolWay${v}`];
+        return [
+          set.startsWith(add.slice(0, add.indexOf(':'))),
+          form(set) === form(add) && form(set).startsWith('0195:SGUEN'),
+          last(set) !== last(add),
+        ];
+      });
+    }),
+    LANGS3.map(() => [
+      [true, true, true],
+      [true, true, true],
+    ]),
+    'the ID’s form: the missing ID’s terms and its form as written (0195:SGUEN…), its last sentence its own, owner and viewer, in en, vi and pl'
+  );
+  t.ok(
+    LANGS3.every(
+      (lang) =>
+        last(words(lang)[`${CO}.peppolFormWay`]) !==
+        last(words(lang)[`${CO}.peppolFormWayViewer`])
+    ),
+    'a viewer reads who acts (the owner asks the agent), in en, vi and pl'
+  );
+
+  // Need a correction: the rate's opener in place of "posted without it",
+  // or beside it; the rest of the line word for word.
+  const MISSING: Record<typeof LANGS3[number], string> = {
+    en: 'without it',
+    vi: 'khi còn thiếu',
+    pl: 'bez tych danych',
+  };
+  t.deepEqual(
+    LANGS3.map((lang) => {
+      const w = words(lang);
+      return (['', 'Viewer'] as const).map((v) => {
+        const base = w[`${CR}.way${v}`];
+        const only = w[`${CR}.wayRate${v}`];
+        const mixed = w[`${CR}.wayRateMixed${v}`];
+        return [
+          rest(only) === rest(base) && rest(mixed) === rest(base),
+          opener(base).includes(MISSING[lang]),
+          !opener(only).includes(MISSING[lang]),
+          opener(mixed).includes(MISSING[lang]) &&
+            opener(mixed) !== opener(base),
+        ];
+      });
+    }),
+    LANGS3.map(() => [
+      [true, true, true, true],
+      [true, true, true, true],
+    ]),
+    'the rate’s lines: the rest of the group’s line word for word; rate only: nothing “missing”; beside rows posted without data: both, owner and viewer, in en, vi and pl'
+  );
+
+  // Which line: by each row's lacks to correct; a lack cleared outside the
+  // document (a number not signed, a unit code) doesn't count.
+  const sale = (lacks: GstF5InvoiceNowLack[]) =>
+    inDoc('SalesInvoice', 'S', '2026-03-01', 'Sample Customer', lacks);
+  const buy = (lacks: GstF5InvoiceNowLack[]) =>
+    inDoc('PurchaseInvoice', 'P', '2026-03-02', 'Sample Supplier', lacks);
+  const rate = () => inLack('LINE_RATE_MISMATCH', { lines: [2], fixed: true });
+  const noUen = () => inLack('PARTY_NO_LEGAL_ID', { fixed: true });
+  const noUuid = () => inLack('DOCUMENT_NO_UUID', { fixed: true });
+  const notSigned = () =>
+    inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true });
+  const CASES: GstF5InvoiceNowDocument[][] = [
+    [],
+    [sale([rate()])],
+    [
+      sale([rate(), notSigned()]),
+      buy([rate(), inLack('LINE_NO_UNIT_CODE', { lines: [1] })]),
+    ],
+    [sale([rate()]), buy([noUen()])],
+    [sale([rate(), noUuid()])],
+    [buy([noUen()]), sale([noUuid()])],
+  ];
+  t.deepEqual(
+    [
+      CASES.flat().every((d) => g.invoiceNowGroup(d) === 'correction'),
+      CASES.map((c) => g.correctionRates(c)),
+    ],
+    [true, [null, 'only', 'only', 'mixed', 'mixed', null]],
+    'none; a rate; a rate beside a number not signed or a unit code: only; beside a UEN posted without, or a UUID on the same row: mixed; no rate: none'
+  );
+
+  // On the page: the owner, a missing ID (its words as before) and a mixed
+  // group; a viewer, the ID's form and a rate only; no rate: as before.
+  const of2 = (
+    companyLacks: { code: string }[],
+    documents: GstF5InvoiceNowDocument[]
+  ) => ({
+    ...IN_ALIGNED,
+    companyLacks,
+    documents,
+    documentsListed: documents.length,
+    documentsToList: documents.length,
+  });
+  const W = en();
+  const seen: [string[], string][] = [];
+  for (const [inv, role] of [
+    [of2([{ code: 'COMPANY_NO_PEPPOL_ID' }], CASES[3]), 'owner'],
+    [of2([{ code: 'COMPANY_PEPPOL_ID_FORM' }], CASES[1]), 'viewer'],
+    [of2([{ code: 'COMPANY_PEPPOL_ID_FORM' }], CASES[5]), 'owner'],
+  ] as const) {
+    forgetKept();
+    const q = await sheet(inv, { role });
+    seen.push([
+      q.byTest('invoice-now-company-lack').map(flat),
+      group(q, 'correction').way,
+    ]);
+    q.unmount();
+  }
+  t.deepEqual(
+    seen,
+    [
+      [
+        [
+          `${W[`gstF5.invoiceNowData.lack.companyNoPeppolId`]} ${
+            W[`${CO}.peppolWay`]
+          }`,
+        ],
+        'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+      ],
+      [
+        [
+          'Your company’s Peppol ID isn’t in IMDA’s form. It’s the ID your InvoiceNow Access Point registers for your company, in IMDA’s form: usually 0195:SGUEN and your UEN. The owner asks the agent to set it again.',
+        ],
+        'Posted with GST at a rate other than their codes’, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+      ],
+      [
+        [
+          'Your company’s Peppol ID isn’t in IMDA’s form. It’s the ID your InvoiceNow Access Point registers for your company, in IMDA’s form: usually 0195:SGUEN and your UEN. Ask your agent to set it again.',
+        ],
+        W[`${CR}.way`],
+      ],
+    ],
+    'the owner: no Peppol ID, added as before; a rate beside a UEN posted without; a viewer: the ID’s form set again, a rate only; the owner, no rate: the line as before'
+  );
   forgetKept();
   t.end();
 });
