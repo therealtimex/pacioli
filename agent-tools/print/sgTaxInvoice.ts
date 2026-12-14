@@ -114,7 +114,7 @@ import { AgentToolError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
 import { sgIdentifiers } from '../sgIdentifiers';
-import { SRCA_S_THRESHOLD } from '../tools/sgGstF5';
+import { SG_CA_REGARDLESS_OF_VALUE, SRCA_S_THRESHOLD } from '../tools/sgGstF5';
 import { formatAmount } from './numberFormat';
 import type { PrintModel } from './printModel';
 
@@ -537,9 +537,11 @@ export const sgBelowThresholdLeft = (original: string, remaining: string) =>
  * the Comptroller in writing (c), and at least 6 purchases in the
  * preceding calendar year or 6 a year on average over the preceding 3
  * (d); (a) and (d) are assessed yearly. In short, not listed at length.
+ * Sweep 4b: the clause is SG_CA_REGARDLESS_OF_VALUE (tools/sgGstF5.ts),
+ * which the F5's SRCA_S_NOT_OVER_THRESHOLD reads too.
  */
 export const sgBelowThresholdWays = (original: string, b: string) =>
-  `IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (${b}), unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3].`;
+  `IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (${b}), unless ${SG_CA_REGARDLESS_OF_VALUE}.`;
 /**
  * Sweep 2 (A, the lead's L18): a credit note leaving its original's SRCA-S
  * value at S$10,000 or less [S23 §9.5.3] (agent words only).
