@@ -204,10 +204,18 @@ const missingNumber = computed(
 const missingReason = computed(() => tried.value && !entries.reason.trim());
 const missingDocs = computed(() => tried.value && !ticked.value.length);
 
-/** Show all: focus on the first row it showed (Product/UX S3-2). */
+/**
+ * Show all: focus on the first row it showed, as the page draws them
+ * (Product/UX S3-2): sales above purchases, while the first ten are the
+ * oldest across both sides (verifier v3 S4-1).
+ */
 async function showAllRows() {
+  const before = new Set(shownKeys.value);
   showAll.value = true;
-  await focus(`inc-doc-${CONFIRM_SHOWN}`);
+  const first = [...sales.value, ...purchases.value].find(
+    (d) => !before.has(docKey(d))
+  );
+  if (first) await focus(`inc-doc-${docs.value.indexOf(first)}`);
 }
 async function showAllDone() {
   doneShowAll.value = true;

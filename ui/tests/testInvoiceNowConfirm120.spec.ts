@@ -957,5 +957,55 @@ test('lic 12 (PUX as-built S2-1, S3-1..3, S4-1, S4-2): rows, labels, focus, the 
   }
 });
 
+test('lic 13 (verifier v3 S4-1): Show all focuses the first new row as drawn, sales above purchases', async (t) => {
+  asOwner();
+  const day = (n: number) => `2026-03-${String(n).padStart(2, '0')}`;
+  const doc = (side: 'sales' | 'purchase', n: number) => ({
+    schemaName:
+      side === 'sales'
+        ? ('SalesInvoice' as const)
+        : ('PurchaseInvoice' as const),
+    name: `${side === 'sales' ? 'SINV' : 'PINV'}-${n}`,
+    side,
+    isReturn: false,
+    date: day(n),
+    total: '100.00',
+    currency: 'SGD',
+  });
+  // The server's order: oldest first across both sides. The first ten are
+  // six sales and four purchases; then a purchase (day 11), then a sale
+  // (day 12), which the page draws above every purchase.
+  const dated: OlderIdentityView = {
+    ...OI_BOTH,
+    documents: [
+      ...[1, 2, 3, 4, 5, 6].map((n) => doc('sales', n)),
+      ...[7, 8, 9, 10, 11].map((n) => doc('purchase', n)),
+      doc('sales', 12),
+    ],
+    documentsToList: 12,
+  };
+  const focused: string[] = [];
+  const g = (globalThis as Any).document;
+  const p = await open([dated]);
+  const was = g.getElementById;
+  g.getElementById = (id: string) => ({ focus: () => void focused.push(id) });
+  try {
+    await p.click('inc-show-all');
+    t.deepEqual(
+      focused,
+      ['inc-doc-11'],
+      'SINV-12, drawn first of the two new rows'
+    );
+    t.deepEqual(
+      p.byTest('inc-doc-link').map(flat).slice(5, 8),
+      ['SINV-6', 'SINV-12', 'PINV-7'],
+      'SINV-12 drawn under the sales, above the purchases'
+    );
+  } finally {
+    g.getElementById = was;
+    p.unmount();
+  }
+});
+
 test('cleanup: signed out; the globals this spec added taken back', (t) =>
   takeBack(t, before, shared));
