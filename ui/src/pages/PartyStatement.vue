@@ -466,7 +466,7 @@ const csv = async () =>
             tabindex="0"
             role="region"
             aria-labelledby="statement-caption"
-            class="overflow-x-auto"
+            class="overflow-x-auto box-hug-content"
           >
             <table
               class="tbl tbl-cards tbl-cards-md"
@@ -640,7 +640,7 @@ const csv = async () =>
             tabindex="0"
             role="region"
             aria-labelledby="statement-ageing-title"
-            class="overflow-x-auto"
+            class="overflow-x-auto box-hug-content"
           >
             <table
               class="tbl tbl-cards tbl-cards-md"
