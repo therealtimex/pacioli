@@ -197,3 +197,37 @@ test('isolate: the ui session a spec signs in is put back; its own load-time sig
   );
   t.end();
 });
+
+test('isolate: a clock one file pins (tests/pinClock.ts) is its own: the next file loads and runs on the run’s (task ck1)', (t) => {
+  const files = [fixture('pinFirst'), fixture('pinSecond')];
+  const on = runTape(true, files);
+  t.equal(on.status, 0, 'with the harness: both files pass');
+  for (const what of [
+    'at its load: its own clock',
+    'in its tests: its own clock',
+    'new Date() and Date() too',
+    "luxon's now too",
+    'a child that inherits the env: the same clock',
+    'at its load: not the file before’s clock',
+    'in its tests: not the file before’s clock',
+    'nor its pin in the env',
+  ])
+    t.ok(
+      on.tap
+        .split('\n')
+        .some((l) => /^ok \d+ /.test(l) && l.replace(/^ok \d+ /, '') === what),
+      `ran: ${what}`
+    );
+  t.notOk(
+    on.tap.includes('isolate: tests/harness/fixtures/pinFirst'),
+    'pinned while it loaded: its setup, not a leak'
+  );
+  const off = runTape(false, files);
+  t.notEqual(off.status, 0, 'without it the pin stays (control)');
+  t.ok(
+    /^not ok \d+ at its load: not the file before’s clock$/m.test(off.tap) &&
+      /^not ok \d+ in its tests: not the file before’s clock$/m.test(off.tap),
+    'and the checks name it'
+  );
+  t.end();
+});

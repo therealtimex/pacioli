@@ -331,6 +331,8 @@ const BROWSER_GLOBALS = [
   'CSS',
   'getComputedStyle',
   'requestAnimationFrame',
+  // Task ck1 (#152): a file's own clock (tests/pinClock.ts).
+  'Date',
 ] as const;
 /**
  * Named in the file's leak comment: the stores and the browser's identity,
@@ -339,6 +341,7 @@ const BROWSER_GLOBALS = [
  * mountPage stubs them, the same each time, on every mount.
  */
 const NAMED_GLOBALS = new Set([
+  'Date',
   'window',
   'navigator',
   'localStorage',
@@ -440,6 +443,13 @@ function setSession(target: SessionState) {
     } else s[k] = v === undefined ? v : JSON.parse(JSON.stringify(v));
   }
 }
+
+/** Task ck1: the env a file's own clock sets (tests/pinClock.ts). */
+const CLOCK_ENV = [
+  'PACIOLI_TEST_NOW',
+  'PACIOLI_TEST_CLOCK_OFFSET',
+  'NODE_OPTIONS',
+] as const;
 
 /* ------------------------------------------------------------------ */
 /* Each spec file, bracketed                                           */
@@ -572,6 +582,14 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     if (umaskNow() !== umask0) setup.umask = umaskNow();
     if (process.cwd() !== cwd0) setup.cwd = process.cwd();
     setup.globals = globalsDelta(globals0, globalsNow());
+    // Task ck1 (#152): a clock the file pinned while it loaded is its
+    // setup, for its own tests only: the next file loads on the run's.
+    if (setup.globals.has('Date')) {
+      setGlobals(new Map([['Date', globals0.get('Date') ?? null]]));
+      const clockEnv: Env = {};
+      for (const k of CLOCK_ENV) if (k in setup.env) clockEnv[k] = env0[k];
+      setEnv({ ...envNow(), ...clockEnv });
+    }
     const sessionLoaded = sessionNow();
     if (sessionLoaded && sessionPristine)
       setup.session = sessionDelta(session0 ?? sessionPristine, sessionLoaded);

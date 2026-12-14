@@ -1064,11 +1064,17 @@ async function checkFilters(
     issues.push({
       field: 'item',
       message: `Item "${input.item}" does not exist`,
+      // Task vf1 (issue 153): the rule, for a page's own words.
+      rule: 'unknown',
+      params: { value: input.item },
     });
   if (input.location && !(await fyo.db.exists('Location', input.location))) {
     issues.push({
       field: 'location',
       message: `Location "${input.location}" does not exist`,
+      // Task vf1 (issue 153): the rule, for a page's own words.
+      rule: 'unknown',
+      params: { value: input.location },
     });
   }
   if (issues.length) throw validationError(issues);
@@ -1096,6 +1102,9 @@ export const getStockLedgerTool: ReadTool = {
         {
           field: 'toDate',
           message: `must be on or after fromDate (${input.fromDate})`,
+          // Task vf1 (issue 153): the rule, for a page's own words.
+          rule: 'onOrAfter',
+          params: { after: 'fromDate', date: input.fromDate },
         },
       ]);
     }

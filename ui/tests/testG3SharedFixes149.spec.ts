@@ -83,11 +83,12 @@ test('task gp1 (issue 149, ga2 S4-4): FilterBar `expanded` opens the filters; th
   m2.unmount();
 
   // The two call sites: the statement's and the general ledger's empty
-  // period (both say "pick another period").
+  // period (both say "pick another period"); task vf1 (sw1 S4-1): or a
+  // refused field (testFieldRefusalPages153 mounts it).
   for (const page of ['PartyStatement', 'GeneralLedger']) {
     const src = fs.readFileSync(sfcPath(`pages/${page}.vue`), 'utf8');
     t.ok(
-      /<FilterBar[^>]*:expanded="block === 'empty'"/.test(src),
+      /<FilterBar[^>]*:expanded="block === 'empty'( \|\| refused)?"/.test(src),
       `${page}: the bar is expanded while its period is empty`
     );
   }

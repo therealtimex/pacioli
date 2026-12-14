@@ -480,7 +480,32 @@ export default language({
     'overdue.side.payable': 'Nhà cung cấp',
     'overdue.minDays': 'Quá hạn ít nhất (ngày)',
     'overdue.minDaysRefused': 'Nhập số ngày là số nguyên từ 1 đến {max}.',
-    'overdue.asOfRefused': 'Nhập một ngày.',
+    // Task vf1 (issue 153): a view's refusal of a field, by its rule.
+    'fieldRefused.required': 'Hãy điền mục này.',
+    'fieldRefused.minLength': 'Nhập ít nhất {min} ký tự.',
+    'fieldRefused.maxLength': 'Nhập tối đa {max} ký tự.',
+    'fieldRefused.year': 'Nhập một năm, ví dụ {year}.',
+    'fieldRefused.pattern': 'Nhập đúng dạng mà ô này yêu cầu.',
+    'fieldRefused.date': 'Nhập một ngày.',
+    'fieldRefused.calendarDate': 'Nhập một ngày có thật trên lịch.',
+    'fieldRefused.wholeRange': 'Nhập số nguyên từ {min} đến {max}.',
+    'fieldRefused.wholeAtLeast': 'Nhập số nguyên từ {min} trở lên.',
+    'fieldRefused.wholeAtMost': 'Nhập số nguyên không quá {max}.',
+    'fieldRefused.whole': 'Nhập một số nguyên.',
+    'fieldRefused.number': 'Nhập một số lớn hơn 0, ví dụ 2 hoặc 1,5.',
+    'fieldRefused.positive': 'Nhập số tiền lớn hơn 0.',
+    'fieldRefused.decimals': 'Dùng tối đa {max} chữ số thập phân.',
+    'fieldRefused.money': 'Nhập một số tiền, ví dụ {example}.',
+    'fieldRefused.boolean': 'Chọn có hoặc không.',
+    'fieldRefused.enum': 'Chọn một trong các lựa chọn.',
+    'fieldRefused.minItems': 'Chọn ít nhất {min}.',
+    'fieldRefused.maxItems': 'Chọn tối đa {max}.',
+    'fieldRefused.onOrAfter':
+      'Chọn ngày kết thúc từ ngày bắt đầu {date} trở đi.',
+    'fieldRefused.unknown':
+      'Sổ sách không có mục nào tên “{value}”. Hãy chọn trong danh sách.',
+    'fieldRefused.fallback':
+      'Không dùng được giá trị này ở đây. Hãy sửa rồi thử lại.',
     'overdue.dueHelp':
       'Số ngày quá hạn tính từ hạn thanh toán của từng hóa đơn (theo điều khoản thanh toán, hoặc đặt trên chứng từ nháp); hóa đơn không có hạn thì tính từ ngày hóa đơn.',
     'overdue.none.receivable.other':

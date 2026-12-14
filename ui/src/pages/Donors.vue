@@ -37,7 +37,7 @@ import { focusAfter } from '../lib/focusHeading';
 import { amt, day, today } from '../lib/format';
 import { pdfBytes } from '../lib/print';
 import { session, t, tn } from '../lib/session';
-import { viewFieldIssues } from '../lib/stock';
+import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -62,16 +62,20 @@ const year = computed(() => donorYear(route.query.year, today()));
 const form = ref({ year: year.value });
 watch(year, (y) => (form.value = { year: y }));
 function apply() {
-  void router.replace({
-    query: { ...route.query, year: form.value.year || undefined },
-  });
+  const query = { ...route.query, year: form.value.year || undefined };
+  // Task vf1: a refusal of what the owner applied takes focus to its field
+  // (the read follows the year: the same year reads nothing new).
+  refusedFocus.applied(donorYear(query.year, today()) === year.value);
+  void router.replace({ query });
 }
 
 // 91b (Product/UX S3 4): a US company's page, as the GST register is India's.
 const us = computed(() => isUs(session.companyView?.country));
 const fieldErrors = ref<Record<string, string>>({});
+const refusedFocus = refusalFocus({ year: 'donors-year' }, fieldErrors);
 const data = useLoad(async () => {
   fieldErrors.value = {};
+  const moveFocus = refusedFocus.take();
   if (!us.value) return null;
   try {
     const [donors, check] = await Promise.all([
@@ -85,6 +89,7 @@ const data = useLoad(async () => {
     const issues = viewFieldIssues(err);
     if (!issues) throw err;
     fieldErrors.value = issues;
+    if (moveFocus) refusedFocus.focus();
     return null;
   }
 });

@@ -485,7 +485,32 @@ export default language({
     'overdue.side.payable': 'Suppliers',
     'overdue.minDays': 'At least this many days overdue',
     'overdue.minDaysRefused': 'Enter a whole number of days from 1 to {max}.',
-    'overdue.asOfRefused': 'Enter a date.',
+    // Task vf1 (issue 153): a view's refusal of a field, by its rule.
+    'fieldRefused.required': 'Fill this in.',
+    'fieldRefused.minLength': 'Enter at least {min} characters.',
+    'fieldRefused.maxLength': 'Enter at most {max} characters.',
+    'fieldRefused.year': 'Enter a year, such as {year}.',
+    'fieldRefused.pattern': 'Enter it in the form the field shows.',
+    'fieldRefused.date': 'Enter a date.',
+    'fieldRefused.calendarDate': 'Enter a date that exists on the calendar.',
+    'fieldRefused.wholeRange': 'Enter a whole number from {min} to {max}.',
+    'fieldRefused.wholeAtLeast': 'Enter a whole number of at least {min}.',
+    'fieldRefused.wholeAtMost': 'Enter a whole number of at most {max}.',
+    'fieldRefused.whole': 'Enter a whole number.',
+    'fieldRefused.number': 'Enter a number above zero, such as 2 or 1.5.',
+    'fieldRefused.positive': 'Enter an amount above zero.',
+    'fieldRefused.decimals': 'Use at most {max} decimal places.',
+    'fieldRefused.money': 'Enter an amount, such as {example}.',
+    'fieldRefused.boolean': 'Choose yes or no.',
+    'fieldRefused.enum': 'Choose one of the options.',
+    'fieldRefused.minItems': 'Choose at least {min}.',
+    'fieldRefused.maxItems': 'Choose at most {max}.',
+    'fieldRefused.onOrAfter':
+      'Pick an end date on or after the start date, {date}.',
+    'fieldRefused.unknown':
+      'Nothing in your books is called “{value}”. Pick one from the list.',
+    'fieldRefused.fallback':
+      'This value can’t be used here. Change it and try again.',
     'overdue.dueHelp':
       'Days overdue count from each invoice’s due date (its payment terms, or set on the draft); an invoice with no due date counts from its date.',
     'overdue.none.receivable.one':

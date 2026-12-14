@@ -27,6 +27,33 @@
  */
 'use strict';
 
+/**
+ * A `Date` whose "now" is `now()`: the one construction of the shifted
+ * clock, here for the run's pin and in tests/pinClock.ts for one file's
+ * (task ck1, #152). A function, not a class: `Date()` without `new` must
+ * still work (it returns the time as a string). Instances keep the real
+ * Date.prototype, so `instanceof Date` holds whichever `Date` made them.
+ */
+function shiftedDate(RealDate, now) {
+  function TestDate(...args) {
+    if (!new.target) return new RealDate(now()).toString();
+    return Reflect.construct(
+      RealDate,
+      args.length === 0 ? [now()] : args,
+      new.target
+    );
+  }
+  Object.setPrototypeOf(TestDate, RealDate);
+  TestDate.prototype = RealDate.prototype;
+  Object.defineProperty(TestDate, 'length', { value: 7 });
+  Object.defineProperty(TestDate, 'name', { value: 'Date' });
+  TestDate.now = now;
+  TestDate.parse = RealDate.parse;
+  TestDate.UTC = RealDate.UTC;
+  return TestDate;
+}
+module.exports = { shiftedDate };
+
 const pin = process.env.PACIOLI_TEST_NOW;
 
 if (pin && !globalThis.__pacioliTestClock) {
@@ -56,25 +83,7 @@ if (pin && !globalThis.__pacioliTestClock) {
   }
 
   const now = () => RealDate.now() + offset;
-
-  // A function, not a class: `Date()` without `new` must still work (it
-  // returns the time as a string). Instances keep Date.prototype, so
-  // `instanceof Date` holds whichever `Date` made them.
-  function TestDate(...args) {
-    if (!new.target) return new RealDate(now()).toString();
-    return Reflect.construct(
-      RealDate,
-      args.length === 0 ? [now()] : args,
-      new.target
-    );
-  }
-  Object.setPrototypeOf(TestDate, RealDate);
-  TestDate.prototype = RealDate.prototype;
-  Object.defineProperty(TestDate, 'length', { value: 7 });
-  Object.defineProperty(TestDate, 'name', { value: 'Date' });
-  TestDate.now = now;
-  TestDate.parse = RealDate.parse;
-  TestDate.UTC = RealDate.UTC;
+  const TestDate = shiftedDate(RealDate, now);
 
   globalThis.Date = TestDate;
   globalThis.__pacioliTestClock = { pin, target, offset, RealDate };
