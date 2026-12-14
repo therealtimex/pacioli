@@ -350,11 +350,12 @@ test('who sees what: each sign-in finds only what it lists; nothing about the re
       ['a named approver', approver],
       ['a viewer', viewer],
     ] as const) {
-      for (const tab of [
+      const tabs: Record<string, string>[] = [
         { waiting: '1', order: 'asc' },
         { waiting: '0' },
         {},
-      ]) {
+      ];
+      for (const tab of tabs) {
         const listed = await ids(tab, token);
         for (const search of searches) {
           const found = await ids({ ...tab, search }, token);

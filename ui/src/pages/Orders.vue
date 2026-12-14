@@ -11,6 +11,13 @@
  * intro, Refresh), the two tabs, then the table in StateBlock, 25 a page
  * with Pager (the page in the address, the side kept; a new tab starts at
  * page 1).
+ *
+ * Task ls1 (#148): the List template's search box, the tab's own row
+ * under the tabs, never folded (the page's only filter): part of the
+ * number or the party (customer or supplier), read by the server
+ * (capitals and accents ignored), kept in the address (`?search=`,
+ * lib/listSearch) and by a new tab. A new search starts at page 1 and
+ * keeps the rows shown, dimmed, until its answer.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -29,10 +36,12 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import { documentTone, orderStateTone } from '../lib/statusTone';
-import { useListPage } from '../lib/listPage';
+import { focusFirstFilter, useListPage } from '../lib/listPage';
+import { keepSearch, useListSearch } from '../lib/listSearch';
 import { errorWords } from '../lib/pageState';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
+import ListSearchBox from '../components/ListSearchBox.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -49,12 +58,14 @@ const filter = computed<OrderFilter>(() =>
     ? (route.query.show as OrderFilter)
     : 'open'
 );
+const { search, box, commit, typed } = useListSearch();
 const orders = useLoad(
   async () =>
     (
       await api.view<{ orders: OrdersView }>(token(), 'orders', {
         side: side.value,
         filter: filter.value,
+        search: search.value,
         limit: '500',
       })
     ).orders
@@ -62,15 +73,30 @@ const orders = useLoad(
 function setQuery(next: { side?: OrderSide; show?: OrderFilter }) {
   const s = next.side ?? side.value;
   const f = next.show ?? filter.value;
+  // A new tab keeps the search (task ls1) and starts at page 1.
   void router.replace({
-    query: {
+    query: keepSearch(route.query, {
       ...(s === 'purchase' ? { side: 'purchase' } : {}),
       ...(f === 'open' ? {} : { show: f }),
-    },
+    }),
   });
 }
 onMounted(orders.load);
 watch([side, filter], () => void orders.load());
+/**
+ * Task ls1 (Product/UX ls1 S2-1): a new search keeps what is shown, dimmed
+ * and aria-busy, until its answer; never the skeleton on each pause.
+ */
+watch(search, () => void orders.load({ keep: true }));
+const searching = computed(
+  () => orders.loading.value && !!orders.data.value
+);
+/** Clear search: the search goes; focus back in the box. */
+function clearSearch() {
+  box.value = '';
+  commit();
+  focusFirstFilter('orders-search');
+}
 
 /**
  * Its state in words while confirmed, else its status; words only (#75,
@@ -153,8 +179,38 @@ const refresh = () =>
       id="orders-panel"
       role="tabpanel"
       :aria-labelledby="`orders-filter-${filter}`"
+      class="space-y-3"
     >
+      <!-- Task ls1 (Product/UX ls1 Q1, S3-1): the search is the tab's own
+           row, under the tabs, never folded behind Filters: the page's
+           only filter. Clear beside it while it's set (as Contacts). -->
+      <div class="flex flex-wrap items-end gap-x-2 gap-y-1">
+        <ListSearchBox
+          id="orders-search"
+          :label="t('search.orders.label')"
+          :model-value="box"
+          @update:model-value="
+            (v) => {
+              box = v;
+              typed();
+            }
+          "
+          @submit="commit"
+        />
+        <Button
+          v-if="search"
+          variant="link"
+          size="sm"
+          type="button"
+          data-test="search-clear-row"
+          @click="clearSearch"
+          >{{ t('search.clear') }}</Button
+        >
+      </div>
       <StateBlock
+        class="transition-opacity"
+        :class="searching ? 'opacity-60' : ''"
+        :aria-busy="searching ? 'true' : undefined"
         :state="block"
         :rows="4"
         :error="errorWords(orders.error.value)"
@@ -163,9 +219,23 @@ const refresh = () =>
       >
         <template #empty
           ><span data-test="orders-empty">{{
-            t(`orders.empty.${filter}`)
+            search
+              ? t('search.empty', { text: search })
+              : t(`orders.empty.${filter}`)
           }}</span></template
         >
+        <template v-if="search" #empty-description>{{
+          t('search.emptyHelp')
+        }}</template>
+        <template v-if="search" #empty-action>
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="search-clear"
+            @click="clearSearch"
+            >{{ t('search.clear') }}</Button
+          >
+        </template>
         <table
           class="tbl tbl-cards tbl-cards-md"
           role="table"

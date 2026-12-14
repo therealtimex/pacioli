@@ -72,8 +72,11 @@ export function useListPage<T>(
   const page = computed(() => pageOf(route.query.page, total.value, size));
   const shown = computed(() => pageRows(rows(), page.value, size));
   watch(
-    () => route.query.page,
-    (now, before) => {
+    () => [route.query.page, String(route.query.search ?? '')] as const,
+    ([now, search], [before, searched]) => {
+      // Task ls1 (Product/UX ls1 S2-2, S3-3): a new search drops `page`
+      // but never moves focus: it stays in the search box.
+      if (search !== searched) return;
       // A turn later, so the new page's rows are rendered.
       if (now !== before && total.value)
         setTimeout(() => toPageTop(focus, top), 0);

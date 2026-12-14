@@ -13,6 +13,13 @@
  * intro, Refresh), the tabs, then the table in StateBlock, 25 a page with
  * Pager (the page in the address; a new tab starts at page 1); "Showing
  * the newest" is a note under it.
+ *
+ * Task ls1 (#148): the List template's search box, the tab's own row
+ * under the tabs, never folded (the page's only filter): part of the
+ * number or the customer, read by the server (capitals and accents
+ * ignored), kept in the address (`?search=`, lib/listSearch) and by a
+ * new tab. A new search starts at page 1 and keeps the rows shown,
+ * dimmed, until its answer.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -28,9 +35,11 @@ import { t, tn } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { useListPage } from '../lib/listPage';
+import { focusFirstFilter, useListPage } from '../lib/listPage';
+import { keepSearch, useListSearch } from '../lib/listSearch';
 import { errorWords } from '../lib/pageState';
 import Button from '../components/ui/Button.vue';
+import ListSearchBox from '../components/ListSearchBox.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
@@ -44,12 +53,14 @@ const filter = computed<QuoteFilter>(() =>
     ? (route.query.show as QuoteFilter)
     : 'all'
 );
+const { search, box, commit, typed } = useListSearch();
 const quotes = useLoad(
   async () =>
     (
       await api.view<{ quotes: QuotesView }>(token(), 'quotes', {
         invoiced: quoteFilterParam(filter.value),
         ordered: quoteOrderedParam(filter.value),
+        search: search.value,
         limit: '500',
       })
     ).quotes
@@ -64,11 +75,27 @@ const quotes = useLoad(
 const liveInvoices = (q: QuoteSummary) =>
   q.invoices.filter((inv) => inv.status !== 'Cancelled');
 function setFilter(f: QuoteFilter) {
-  // A new tab starts at page 1 (no `page`).
-  void router.replace({ query: f === 'all' ? {} : { show: f } });
+  // A new tab starts at page 1 (no `page`); it keeps the search.
+  void router.replace({
+    query: keepSearch(route.query, f === 'all' ? {} : { show: f }),
+  });
 }
 onMounted(quotes.load);
 watch(filter, () => void quotes.load());
+/**
+ * Task ls1 (Product/UX ls1 S2-1): a new search keeps what is shown, dimmed
+ * and aria-busy, until its answer; never the skeleton on each pause.
+ */
+watch(search, () => void quotes.load({ keep: true }));
+const searching = computed(
+  () => quotes.loading.value && !!quotes.data.value
+);
+/** Clear search: the search goes; focus back in the box. */
+function clearSearch() {
+  box.value = '';
+  commit();
+  focusFirstFilter('quotes-search');
+}
 
 /** Task ga2: 25 a page; a new page moves focus to the list. */
 const { page, shown, total } = useListPage(
@@ -117,15 +144,59 @@ const refresh = () =>
       id="quotes-panel"
       role="tabpanel"
       :aria-labelledby="`quotes-filter-${filter}`"
+      class="space-y-3"
     >
+      <!-- Task ls1 (Product/UX ls1 Q1, S3-1): the search is the tab's own
+           row, under the tabs, never folded behind Filters: the page's
+           only filter. Clear beside it while it's set (as Contacts). -->
+      <div class="flex flex-wrap items-end gap-x-2 gap-y-1">
+        <ListSearchBox
+          id="quotes-search"
+          :label="t('search.quotes.label')"
+          :model-value="box"
+          @update:model-value="
+            (v) => {
+              box = v;
+              typed();
+            }
+          "
+          @submit="commit"
+        />
+        <Button
+          v-if="search"
+          variant="link"
+          size="sm"
+          type="button"
+          data-test="search-clear-row"
+          @click="clearSearch"
+          >{{ t('search.clear') }}</Button
+        >
+      </div>
       <StateBlock
+        class="transition-opacity"
+        :class="searching ? 'opacity-60' : ''"
+        :aria-busy="searching ? 'true' : undefined"
         :state="block"
         :rows="4"
         :error="errorWords(quotes.error.value)"
         retry-focus="block"
         @retry="quotes.load"
       >
-        <template #empty>{{ t('quotes.empty') }}</template>
+        <template #empty>{{
+          search ? t('search.empty', { text: search }) : t('quotes.empty')
+        }}</template>
+        <template v-if="search" #empty-description>{{
+          t('search.emptyHelp')
+        }}</template>
+        <template v-if="search" #empty-action>
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="search-clear"
+            @click="clearSearch"
+            >{{ t('search.clear') }}</Button
+          >
+        </template>
         <table
           class="tbl tbl-cards tbl-cards-wide"
           role="table"

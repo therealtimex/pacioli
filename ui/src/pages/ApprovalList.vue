@@ -16,6 +16,11 @@
  *   page in the address (`?page=`), so Back lands on it. A new tab or
  *   filter starts at page 1; Refresh keeps the page; a page past the end
  *   shows the last page that has rows.
+ * - **Search** (task ls1, #148): the List template's box, first in the
+ *   FilterBar on both tabs: part of a document's number or party, or the
+ *   request's id, matched by the server on what was signed (capitals and
+ *   accents ignored). It's in the address (`?search=`, lib/listSearch),
+ *   kept by a new tab or filter; a new search starts at page 1.
  *
  * Task 70 v2 (Product/UX on v1, lead's v2 items):
  * - A decided row names the decision ("Approved by …"), not the badge's
@@ -61,9 +66,11 @@ import { amt, day, daysAgo, whenParts } from '../lib/format';
 import { focusAfter } from '../lib/focusHeading';
 import { api, handleError, token } from '../lib/useApi';
 import { PAGE_SIZE, pageCount, pageQuery } from '../lib/paging';
+import { useListSearch } from '../lib/listSearch';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import FilterBar from '../components/ui/FilterBar.vue';
+import ListSearchBox from '../components/ListSearchBox.vue';
 import Label from '../components/ui/Label.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import Pager from '../components/ui/Pager.vue';
@@ -76,6 +83,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 
 const route = useRoute();
 const router = useRouter();
+const { search, box, commit, typed } = useListSearch();
 const rows = ref<InboxListRow[]>([]);
 const total = ref(0);
 const waitingCount = ref<number | null>(null);
@@ -84,6 +92,12 @@ const oldest = ref<string | null>(null);
 // Loading from the start: the list is asked for at mount.
 const loading = ref(true);
 const failed = ref('');
+/**
+ * Task ls1 (Product/UX ls1 S2-1): a read for a new search keeps what is
+ * shown (the rows, or nothing found), dimmed and aria-busy, never the
+ * skeleton on each pause while someone types.
+ */
+const searching = ref(false);
 
 const place = computed(() => inboxPlace(route.query.status));
 const tab = computed<InboxTab>(() => place.value.tab);
@@ -106,7 +120,7 @@ const block = computed(() =>
     ? 'ready'
     : failed.value
     ? 'error'
-    : loading.value
+    : loading.value && !searching.value
     ? 'loading'
     : 'empty'
 );
@@ -167,7 +181,8 @@ async function load() {
           filter.value,
           actionFilter.value,
           (at - 1) * PAGE_SIZE,
-          PAGE_SIZE
+          PAGE_SIZE,
+          search.value
         )
       ),
       // Review the oldest: the oldest waiting request of any action.
@@ -196,15 +211,23 @@ async function load() {
   }
 }
 
-function go(next: { tab?: InboxTab; filter?: DecidedFilter; action?: string }) {
+function go(next: {
+  tab?: InboxTab;
+  filter?: DecidedFilter;
+  action?: string;
+  search?: string;
+}) {
   const nt = next.tab ?? tab.value;
   const nf = next.filter ?? (next.tab ? 'decided' : filter.value);
   const na = next.action ?? actionFilter.value;
+  // Task ls1: a new tab or filter keeps the search.
+  const ns = next.search ?? search.value;
   const status = statusWord(nt, nf);
   void router.replace({
     query: {
       ...(status ? { status } : {}),
       ...(na === 'all' ? {} : { action: na }),
+      ...(ns ? { search: ns } : {}),
     },
   });
 }
@@ -282,12 +305,31 @@ watch(newOpen, (open) => {
 // A new tab, filter or page starts empty (loading), never under the last
 // one's rows. A new page (Pager) moves focus to the list.
 watch(
-  () => [tab.value, filter.value, actionFilter.value, page.value] as const,
+  () =>
+    [
+      tab.value,
+      filter.value,
+      actionFilter.value,
+      search.value,
+      page.value,
+    ] as const,
   async (now, before) => {
     // v3 (S3 1): opening a request changes the route while the list is
     // still mounted; that isn't a new tab or filter.
     if (route.path !== listRoutePath) return;
-    const onlyPage = now.slice(0, 3).every((v, i) => v === before[i]);
+    const onlyPage = now.slice(0, 4).every((v, i) => v === before[i]);
+    // Task ls1: only the search changed: keep what is shown, dimmed.
+    const onlySearch =
+      now.slice(0, 3).every((v, i) => v === before[i]) && now[3] !== before[3];
+    if (onlySearch) {
+      searching.value = true;
+      try {
+        await load();
+      } finally {
+        searching.value = false;
+      }
+      return;
+    }
     rows.value = [];
     await load();
     if (onlyPage && rows.value.length) void focusAfter('#approvals-panel');
@@ -297,15 +339,18 @@ watch(
 const activeFilters = computed(
   () =>
     (tab.value === 'decided' && filter.value !== 'decided' ? 1 : 0) +
-    (actionFilter.value !== 'all' ? 1 : 0)
+    (actionFilter.value !== 'all' ? 1 : 0) +
+    (search.value ? 1 : 0)
 );
 async function clearFilters() {
-  go({ filter: 'decided', action: 'all' });
+  box.value = '';
+  go({ filter: 'decided', action: 'all', search: '' });
   // Product/UX ga1 S4-1: Clear filters removes itself; focus goes to the
   // first filter, or to the Filters button when the fields are folded.
   await nextTick();
   if (typeof document === 'undefined') return;
   const first =
+    document.getElementById?.('list-search') ??
     document.getElementById?.('list-decided') ??
     document.getElementById?.('list-action');
   if (first?.offsetParent) first.focus();
@@ -486,6 +531,18 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
       id-base="inbox-filters"
       @clear="clearFilters"
     >
+      <ListSearchBox
+        id="list-search"
+        :label="t('search.approvals.label')"
+        :model-value="box"
+        @update:model-value="
+          (v) => {
+            box = v;
+            typed();
+          }
+        "
+        @submit="commit"
+      />
       <div v-if="tab === 'decided'" class="space-y-1">
         <Label for="list-decided">{{ t('inbox.filter.label') }}</Label>
         <Select
@@ -538,16 +595,23 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
         >
       </Alert>
       <StateBlock
+        class="transition-opacity"
+        :class="searching ? 'opacity-60' : ''"
+        :aria-busy="searching ? 'true' : undefined"
         :state="block"
         :rows="6"
         :error="`${t('inbox.loadError')} ${failed}`"
-        :empty-icon="tab === 'waiting' ? 'check-circle' : 'folder-open'"
+        :empty-icon="
+          tab === 'waiting' && !search ? 'check-circle' : 'folder-open'
+        "
         retry-focus="none"
         @retry="loading || retry()"
       >
         <template #empty
           ><span data-test="empty">{{
-            tab === 'waiting'
+            search
+              ? t('search.empty', { text: search })
+              : tab === 'waiting'
               ? actionFilter === 'all'
                 ? t('inbox.empty.waiting')
                 : t('inbox.empty.waitingAction')
@@ -556,8 +620,19 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
               : t('inbox.empty.decidedFilter')
           }}</span></template
         >
-        <template v-if="tab === 'waiting'" #empty-description>
+        <template v-if="search" #empty-action>
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="search-clear"
+            @click="clearFilters"
+            >{{ t('gl.clear') }}</Button
+          >
+        </template>
+        <template v-if="search || tab === 'waiting'" #empty-description>
+          <template v-if="search">{{ t('search.emptyHelp') }}</template>
           <RouterLink
+            v-else
             :to="{
               name: 'list',
               query: {
