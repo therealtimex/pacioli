@@ -1960,6 +1960,184 @@ test('in1c: a snapshot the parser can’t read records no identity: PARTY_NO_LEG
   t.end();
 });
 
+const AUGUST = { from: '2026-08-01', to: '2026-08-31' };
+const CA_SIGNED = 'Sample Builder Pte. Ltd. (synthetic)';
+const CA_NONE = 'Sample Contractor & Sons (synthetic)';
+
+test('L20: the three codes on posted documents, as the file’s preparation refuses them; drafts not checked', async (t) => {
+  await write('create_party', {
+    name: CA_SIGNED,
+    role: 'Customer',
+    taxId: 'M81111111A',
+  });
+  await identify(CA_SIGNED, '202677777A');
+  await contact(CA_SIGNED, {
+    addressLine1: '7 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000007',
+    country: 'Singapore',
+  });
+  await write('create_party', { name: CA_NONE, role: 'Customer' });
+  await identify(CA_NONE, '202688888B');
+  await contact(CA_NONE, {
+    addressLine1: '8 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000008',
+    country: 'Singapore',
+  });
+  // C1: customer accounting, the customer's number signed at posting.
+  n.C1 = (
+    await invoice('sales', CA_SIGNED, '2026-08-03', [[6000, 'SRCA-S', 2]])
+  ).name!;
+  // C2: one stored as before Pacioli signed the number (sgBeforeGstn), to
+  // a customer with none; C3: a credit note on it, posted now, with none
+  // to sign.
+  const c2 = await invoice(
+    'sales',
+    CA_NONE,
+    '2026-08-04',
+    [[6000, 'SRCA-S', 2]],
+    {},
+    'draft'
+  );
+  await submitAsBeforeGstn(c2);
+  n.C2 = c2.name!;
+  const note = withReturnReason(await c2.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2026-08-05'));
+  await (note.items as Doc[])[0].set('quantity', -1);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  n.C3 = note.name!;
+  // C4: the pack's ESN33, still unused, given 9% as the Tax form would
+  // (the file's own rule: the verifier's S4 on Percent), then a sale on it.
+  const esn33 = await fyo.doc.getDoc(ModelNameEnum.Tax, 'ESN33');
+  await (esn33.details as Doc[])[0].set('rate', 9);
+  await esn33.sync();
+  n.C4 = (
+    await invoice('sales', CUSTOMER, '2026-08-06', [
+      [100, 'SR'],
+      [300, 'ESN33'],
+    ])
+  ).name!;
+  // A draft SRCA-S sale to the customer with no number: not checked.
+  await invoice(
+    'sales',
+    CA_NONE,
+    '2026-08-07',
+    [[6000, 'SRCA-S', 2]],
+    {},
+    'draft'
+  );
+
+  const r = await check(AUGUST);
+  ties(t, r, 'August');
+  t.deepEqual(
+    [
+      listed(r),
+      r.counts.ready,
+      r.counts.notCounted,
+      r.companyLacks,
+      r.documents.some((d: Any) =>
+        d.lacks.some((l: Any) => l.code === 'CUSTOMER_NO_GST_NUMBER')
+      ),
+    ],
+    [
+      [
+        [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+        [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+        [n.C4, 'in', ['LINE_RATE_MISMATCH', [2], true]],
+      ],
+      1,
+      { drafts: 1, cancelled: 0 },
+      [],
+      false,
+    ],
+    'C1 signed: ready; C2 and its credit note C3 with none signed: fixed; C4’s line 2 at another rate: fixed; the draft counted aside, never checked (no CUSTOMER_NO_GST_NUMBER from the tool)'
+  );
+  t.ok(
+    lackOf(r, n.C3, 'CUSTOMER_GST_NUMBER_NOT_SIGNED').text.startsWith(
+      'The document is a customer-accounting credit note (a line on SRCA-S)'
+    ) &&
+      lackOf(r, n.C4, 'LINE_RATE_MISMATCH').text.startsWith(
+        'Line 2 was posted with GST at another rate than its code’s (ESN33 is 0% GST)'
+      ),
+    'the credit note says so; the rate names the code and its rate'
+  );
+
+  // The file's loader (strict) on the same documents: it refuses the same
+  // ones, and the rate rule finds the same line.
+  const strictOf = async (name: string) =>
+    (
+      await invoiceNowDocumentOf(fyo, ModelNameEnum.SalesInvoice, name, {
+        strict: true,
+      })
+    ).file;
+  const codes = async (name: string) =>
+    (await strictOf(name)).refusals.map((x) => x.code);
+  t.deepEqual(
+    [
+      (await codes(n.C1)).includes('INVOICENOW_CUSTOMER_ACCOUNTING'),
+      (await codes(n.C2)).includes('INVOICENOW_CUSTOMER_ACCOUNTING'),
+      (await codes(n.C3)).includes('INVOICENOW_CUSTOMER_ACCOUNTING'),
+      (await codes(n.C4)).includes('INVOICENOW_RATE_MISMATCH'),
+      invoiceNowRateMismatches((await strictOf(n.C4)).lines).map((m) => m.line),
+      lackOf(r, n.C4, 'LINE_RATE_MISMATCH').lines,
+      (await codes(n.C1)).includes('INVOICENOW_RATE_MISMATCH'),
+    ],
+    [false, true, true, true, [2], [2], false],
+    'readiness and the loader agree: C1 neither; C2 and C3 refused for customer accounting; C4 for its rate, the same line'
+  );
+
+  // The customer's number added now doesn't reach a posted document.
+  await write('set_party_gst_registration_number', {
+    party: CA_NONE,
+    gstRegistrationNumber: 'M82222222B',
+  });
+  const later = await check(AUGUST);
+  t.deepEqual(
+    [row(later, n.C2), row(later, n.C3)],
+    [
+      [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+    ],
+    'the customer’s number added now: posting fixed it, so C2 and C3 still lack it'
+  );
+
+  // A Peppol ID not in IMDA's form, stored before Pacioli checked it (the
+  // setter refuses one now): the company's lack, said once.
+  await fyo.db.update(ModelNameEnum.AccountingSettings, {
+    peppolId: '202612345K',
+  });
+  const form = await check(AUGUST);
+  ties(t, form, 'the Peppol ID’s form');
+  t.deepEqual(
+    [
+      form.companyLacks.map((l: Any) => [l.code, l.level, l.fixed]),
+      form.ready,
+      form.counts.ready,
+      form.counts.waitingOnCompany,
+      form.documents.some((d: Any) =>
+        d.lacks.some((l: Any) => l.code === 'COMPANY_PEPPOL_ID_FORM')
+      ),
+    ],
+    [[['COMPANY_PEPPOL_ID_FORM', 'company', false]], false, 0, 1, false],
+    'the company lacks it, said once; C1 waits on it; on no document'
+  );
+  t.ok(
+    form.companyLacks[0].text.includes('202612345K isn’t in IMDA’s form') &&
+      form.companyLacks[0].text.includes('set_company_peppol_id'),
+    form.companyLacks[0].text
+  );
+  await write('set_company_peppol_id', { peppolId: PEPPOL_ID });
+  t.deepEqual(
+    (await check(AUGUST)).companyLacks,
+    [],
+    'set again in IMDA’s form: no lack'
+  );
+  t.end();
+});
+
 test('close the company', async (t) => {
   await fyo.close();
   t.end();
