@@ -72,8 +72,11 @@ import {
   InvoiceNowDocument,
   invoiceNowCompanyLacks,
   invoiceNowCounted,
+  invoiceNowCredits,
   invoiceNowLacks,
   invoiceNowLineScope,
+  invoiceNowNeedsCorrection,
+  invoiceNowReversedText,
   invoiceNowScope,
   INVOICENOW_FROM,
   INVOICENOW_IN_SCOPE,
@@ -1130,6 +1133,327 @@ test('pure, L20: LINE_RATE_MISMATCH, the lines the file’s rule finds posted at
 /* ------------------------------------------------------------------ */
 
 const fyo: Fyo = getTestFyo();
+test('pure, reversed originals: the money rule, by grand totals in the original’s currency, in whole cents', (t) => {
+  const sgd = (grandTotal: number | string) => ({
+    grandTotal,
+    currency: 'SGD',
+  });
+  const note = (
+    name: string,
+    date: string,
+    grandTotal: number | string,
+    currency = 'SGD'
+  ) => ({ name, date, grandTotal, currency });
+  const brief = (c: ReturnType<typeof invoiceNowCredits>) =>
+    c && [c.total, c.credited, c.left, c.full];
+  t.deepEqual(
+    invoiceNowCredits(sgd(12000), [note('CN-1', '2026-08-05', -12000)]),
+    {
+      notes: [{ name: 'CN-1', date: '2026-08-05', grandTotal: '12000.00' }],
+      currency: 'SGD',
+      total: '12000.00',
+      credited: '12000.00',
+      left: '0.00',
+      full: true,
+    },
+    'one note equal to the total: full, nothing left, the amount positive'
+  );
+  t.deepEqual(
+    brief(invoiceNowCredits(sgd(12000), [note('CN-1', '2026-08-05', -6000)])),
+    ['12000.00', '6000.00', '6000.00', false],
+    'a note for half: partial, half left'
+  );
+  t.deepEqual(
+    invoiceNowCredits(sgd('12000.00'), [
+      note('CN-2', '2026-09-10', '-6000.00'),
+      note('CN-1b', '2026-08-05', -2000),
+      note('CN-1a', '2026-08-05', -4000),
+    ]),
+    {
+      notes: [
+        { name: 'CN-1a', date: '2026-08-05', grandTotal: '4000.00' },
+        { name: 'CN-1b', date: '2026-08-05', grandTotal: '2000.00' },
+        { name: 'CN-2', date: '2026-09-10', grandTotal: '6000.00' },
+      ],
+      currency: 'SGD',
+      total: '12000.00',
+      credited: '12000.00',
+      left: '0.00',
+      full: true,
+    },
+    'three notes adding up to the total: full; the notes by date, then name'
+  );
+  t.deepEqual(
+    [
+      brief(
+        invoiceNowCredits(sgd('100.004'), [note('CN', '2026-08-05', -100)])
+      ),
+      brief(
+        invoiceNowCredits(sgd(100), [
+          note('CN-a', '2026-08-05', '-49.996'),
+          note('CN-b', '2026-08-06', '-50.004'),
+        ])
+      ),
+      brief(invoiceNowCredits(sgd('100.01'), [note('CN', '2026-08-05', -100)])),
+      brief(invoiceNowCredits(sgd(0.3), [note('CN', '2026-08-05', 0.1 + 0.2)])),
+      brief(invoiceNowCredits(sgd('0.005'), [note('CN', '2026-08-05', 0)])),
+    ],
+    [
+      ['100.00', '100.00', '0.00', true],
+      ['100.00', '100.00', '0.00', true],
+      ['100.01', '100.00', '0.01', false],
+      ['0.30', '0.30', '0.00', true],
+      ['0.01', '0.00', '0.01', false],
+    ],
+    'each document to the cent first: 0.004 left is nothing (full), and so are two notes of 49.996 and 50.004; 0.01 left is partial; 0.1 + 0.2 is 0.30; 0.005 is a cent'
+  );
+  t.deepEqual(
+    [
+      brief(
+        invoiceNowCredits(sgd(12000), [
+          note('CN-1', '2026-08-05', -6000),
+          note('CN-USD', '2026-08-06', -6000, 'USD'),
+        ])
+      ),
+      invoiceNowCredits(sgd(12000), [
+        note('CN-1', '2026-08-05', -6000),
+        note('CN-USD', '2026-08-06', -6000, 'USD'),
+      ])?.notes.map((x) => x.name),
+      invoiceNowCredits(sgd(12000), [
+        note('CN-USD', '2026-08-06', -12000, 'USD'),
+      ]),
+      invoiceNowCredits(sgd(12000), []),
+    ],
+    [['12000.00', '6000.00', '6000.00', false], ['CN-1'], null, null],
+    'a note in another currency isn’t counted: partial, and not listed; with no note counted, no credits'
+  );
+  t.deepEqual(
+    brief(
+      invoiceNowCredits(sgd(12000), [
+        note('CN-1', '2026-08-05', -9000),
+        note('CN-2', '2026-08-06', -9000),
+      ])
+    ),
+    ['12000.00', '18000.00', '0.00', true],
+    'more credited than the total: full, and left never goes below 0.00'
+  );
+  t.deepEqual(
+    [
+      brief(
+        invoiceNowCredits(sgd('0.01'), [note('CN-1', '2026-08-05', '-0.005')])
+      ),
+      brief(
+        invoiceNowCredits(sgd('100.015'), [
+          note('CN-1', '2026-08-05', '-100.015'),
+        ])
+      ),
+    ],
+    [
+      ['0.01', '0.01', '0.00', true],
+      ['100.02', '100.02', '0.00', true],
+    ],
+    'a note stored negative at half a cent rounds away from zero, as a positive one does: full'
+  );
+  // Every form, ready and not: the originals, then their notes only when
+  // some are counted, the head's number the total of both.
+  const reversedForms: [number, number, boolean, string][] = [
+    [
+      1,
+      0,
+      true,
+      'Ready, except 1 reversed document that gets no InvoiceNow file: an original whose posted credit or debit notes reverse it in full.',
+    ],
+    [
+      1,
+      0,
+      false,
+      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: an original whose posted credit or debit notes reverse it in full.',
+    ],
+    [
+      2,
+      0,
+      true,
+      'Ready, except 2 reversed documents that get no InvoiceNow file: originals whose posted credit or debit notes reverse them in full.',
+    ],
+    [
+      2,
+      0,
+      false,
+      'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: originals whose posted credit or debit notes reverse them in full.',
+    ],
+    [
+      1,
+      1,
+      true,
+      'Ready, except 2 reversed documents that get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      1,
+      1,
+      false,
+      'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      1,
+      2,
+      true,
+      'Ready, except 3 reversed documents that get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 2 of those notes, which lack data too.',
+    ],
+    [
+      1,
+      2,
+      false,
+      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 2 of those notes, which lack data too.',
+    ],
+    [
+      2,
+      1,
+      true,
+      'Ready, except 3 reversed documents that get no InvoiceNow file: 2 originals whose posted credit or debit notes reverse them in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      2,
+      1,
+      false,
+      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: 2 originals whose posted credit or debit notes reverse them in full, and 1 of those notes, which lacks data too.',
+    ],
+    [
+      3,
+      2,
+      true,
+      'Ready, except 5 reversed documents that get no InvoiceNow file: 3 originals whose posted credit or debit notes reverse them in full, and 2 of those notes, which lack data too.',
+    ],
+    [
+      3,
+      2,
+      false,
+      'Not ready: other documents or the company still need something. Also, 5 reversed documents get no InvoiceNow file: 3 originals whose posted credit or debit notes reverse them in full, and 2 of those notes, which lack data too.',
+    ],
+  ];
+  t.deepEqual(
+    reversedForms.map(([o, k, ready]) => invoiceNowReversedText(o, k, ready)),
+    reversedForms.map(([, , , text]) => text),
+    'the words naming reversed documents, ready or not: one original or more, with none, one or more of their notes'
+  );
+  t.deepEqual(
+    [invoiceNowReversedText(0, 2, true), invoiceNowReversedText(0, 1, false)],
+    [
+      'Ready, except 2 reversed documents that get no InvoiceNow file: credit or debit notes that reverse their originals in full and lack data too.',
+      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: credit or debit notes that reverse their originals in full and lack data too.',
+    ],
+    'no original among them (a note is only counted with its original): the notes alone, never "0 originals"'
+  );
+  t.end();
+});
+
+test('pure, reversed originals: only a document that needs a correction is reversed, by the GST F5 page’s own rule for "Need a correction"', (t) => {
+  const lack = (code: string, fixed = true) => ({ code, fixed });
+  const cases: [
+    string,
+    'sales' | 'purchase',
+    { code: string; fixed: boolean }[],
+    boolean
+  ][] = [
+    ['nothing lacking', 'sales', [], false],
+    [
+      'a unit code the agent adds',
+      'sales',
+      [lack('LINE_NO_UNIT_CODE', false)],
+      false,
+    ],
+    [
+      'the supplier’s GST number',
+      'purchase',
+      [lack('SUPPLIER_NO_GST_NUMBER', false)],
+      false,
+    ],
+    [
+      'a draft’s customer GST number',
+      'sales',
+      [lack('CUSTOMER_NO_GST_NUMBER', false)],
+      false,
+    ],
+    [
+      'an address read as it is now',
+      'sales',
+      [lack('PARTY_NO_ADDRESS', false)],
+      false,
+    ],
+    [
+      'an older UEN the owner confirms',
+      'sales',
+      [lack('PARTY_LEGAL_ID_NOT_CONFIRMED', false)],
+      false,
+    ],
+    [
+      'a number not signed, beside an older UEN',
+      'sales',
+      [
+        lack('CUSTOMER_GST_NUMBER_NOT_SIGNED'),
+        lack('PARTY_LEGAL_ID_NOT_CONFIRMED', false),
+      ],
+      false,
+    ],
+    [
+      'a number not signed, an identity stored',
+      'sales',
+      [lack('CUSTOMER_GST_NUMBER_NOT_SIGNED')],
+      true,
+    ],
+    [
+      'a sale’s customer address as posted (check the customer)',
+      'sales',
+      [lack('PARTY_NO_POSTAL_CODE')],
+      false,
+    ],
+    [
+      'a sale posted without its customer’s UEN (check the customer)',
+      'sales',
+      [lack('PARTY_NO_LEGAL_ID')],
+      false,
+    ],
+    [
+      'a purchase’s supplier address as posted',
+      'purchase',
+      [lack('PARTY_NO_ADDRESS')],
+      true,
+    ],
+    [
+      'a purchase posted without its supplier’s UEN',
+      'purchase',
+      [lack('PARTY_NO_LEGAL_ID')],
+      true,
+    ],
+    [
+      'a sale’s customer UEN and its UUID',
+      'sales',
+      [lack('PARTY_NO_LEGAL_ID'), lack('DOCUMENT_NO_UUID')],
+      true,
+    ],
+    [
+      'a rate mismatch and a unit code',
+      'sales',
+      [lack('LINE_RATE_MISMATCH'), lack('LINE_NO_UNIT_CODE', false)],
+      true,
+    ],
+    [
+      'a UUID and the supplier’s GST number',
+      'purchase',
+      [lack('DOCUMENT_NO_UUID'), lack('SUPPLIER_NO_GST_NUMBER', false)],
+      true,
+    ],
+  ];
+  t.deepEqual(
+    cases.map(([label, side, lacks]) => [
+      label,
+      invoiceNowNeedsCorrection({ side, lacks }),
+    ]),
+    cases.map(([label, , , needs]) => [label, needs]),
+    'a lack nothing outside the document clears, unless a sale’s are all its customer’s as posted'
+  );
+  t.end();
+});
+
 const who = {
   agentId: 'sg-invoicenow-120',
   reason: 'InvoiceNow slice 1 test (synthetic)',
@@ -1495,6 +1819,7 @@ test('the counts, the company’s lacks once (no UEN yet), the documents with la
       inScope: 15,
       ready: 0,
       withLacks: 7,
+      reversed: 0,
       waitingOnCompany: 8,
       uncoded: 2,
       outOfScope: 6,
@@ -2477,6 +2802,535 @@ test('L23: InvoiceNow’s date floor, 1 November 2025: an October to December 20
       `${period.from} to ${period.to}: not in scope, refused, nothing read`
     );
   }
+  t.end();
+});
+
+/** Reversed originals: a listed document's `credits`, and its row whole. */
+const creditsOf = (r: Any, name: string) =>
+  (r.documents as Any[]).find((d) => d.name === name)?.credits;
+const docOf = (r: Any, name: string) =>
+  (r.documents as Any[]).find((d) => d.name === name);
+/**
+ * Reversed documents are named whenever there are any, both ways: the
+ * words exactly when counts.reversed is above 0 (none when it is 0), so a
+ * ready answer with reversed documents always names them.
+ */
+function named(t: test.Test, r: Any, label: string) {
+  ties(t, r, label);
+  t.equal(
+    typeof r.reversedText === 'string',
+    r.counts.reversed > 0,
+    `${label}: reversedText exactly when counts.reversed is above 0`
+  );
+  t.notOk(
+    r.ready === true &&
+      r.counts.reversed > 0 &&
+      typeof r.reversedText !== 'string',
+    `${label}: never ready with reversed documents left unnamed`
+  );
+  if (typeof r.reversedText === 'string')
+    t.equal(
+      Number(/(\d+) reversed documents?\b/.exec(r.reversedText)?.[1]),
+      r.counts.reversed,
+      `${label}: the words' number is counts.reversed`
+    );
+  // counts.reversed is counted before the limit: equal to the rows marked
+  // reversed when every row to list is listed, at least them otherwise.
+  const marked = (r.documents as Any[]).filter(
+    (d) => d.reversed === true
+  ).length;
+  if (r.documentsToList === r.documentsListed)
+    t.equal(
+      r.counts.reversed,
+      marked,
+      `${label}: counts.reversed is the rows marked reversed`
+    );
+  else
+    t.ok(
+      r.counts.reversed >= marked,
+      `${label}: counts.reversed, of all rows to list, at least the rows marked reversed`
+    );
+}
+/** A credit note returning `units` of each line of `original`. */
+async function reverse(
+  original: string,
+  date: string,
+  units: number,
+  state: 'posted' | 'draft' = 'posted',
+  schemaName: string = ModelNameEnum.SalesInvoice
+): Promise<Invoice> {
+  const sale = (await fyo.doc.getDoc(schemaName, original)) as Invoice;
+  const note = withReturnReason(await sale.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate(date));
+  for (const item of note.items as Doc[]) await item.set('quantity', -units);
+  await note.runFormulas();
+  await note.sync();
+  if (state === 'posted') await note.submit();
+  return note;
+}
+/** An original reversed with one of its notes, which lacks data too. */
+const NOT_READY_WITH_NOTE =
+  'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.';
+const READY_WITH_NOTE =
+  'Ready, except 2 reversed documents that get no InvoiceNow file: 1 original whose posted credit or debit notes reverse it in full, and 1 of those notes, which lacks data too.';
+/** Two originals reversed, their notes lacking nothing, so not counted. */
+const READY_TWO_ORIGINALS =
+  'Ready, except 2 reversed documents that get no InvoiceNow file: originals whose posted credit or debit notes reverse them in full.';
+
+test('reversed originals: C2’s credits from its posted notes, at any date; its lacking note C3 leaves with it only once it is reversed in full; a draft counts for nothing; a cancelled note brings both back', async (t) => {
+  const partial = await check(AUGUST);
+  named(t, partial, 'partial');
+  const halfC2 = {
+    notes: [{ name: n.C3, date: '2026-08-05', grandTotal: '6000.00' }],
+    currency: 'SGD',
+    total: '12000.00',
+    credited: '6000.00',
+    left: '6000.00',
+    full: false,
+  };
+  t.deepEqual(
+    [
+      creditsOf(partial, n.C2),
+      row(partial, n.C2),
+      row(partial, n.C3),
+      Object.keys(docOf(partial, n.C3)),
+      partial.counts.reversed,
+      partial.reversedText,
+    ],
+    [
+      halfC2,
+      [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      ['schemaName', 'type', 'name', 'date', 'party', 'scope', 'lacks'],
+      0,
+      undefined,
+    ],
+    'C2, an SRCA-S sale of 12,000.00 (GST 0), half credited by C3: partial, 6,000.00 left, listed with its lack; C3 stays as it is, with neither credits nor a link; none reversed'
+  );
+
+  // The rest, as a draft dated after the period: it counts for nothing.
+  const rest = await reverse(n.C2, '2026-09-10', 1, 'draft');
+  const draft = await check(AUGUST);
+  named(t, draft, 'a draft note');
+  t.deepEqual(
+    [creditsOf(draft, n.C2), draft.counts.reversed],
+    [halfC2, 0],
+    'a draft note for the rest: still half credited'
+  );
+
+  // Posted, though dated after the period: C2 is reversed in full.
+  await rest.submit();
+  const full = await check(AUGUST);
+  named(t, full, 'reversed');
+  t.deepEqual(
+    [
+      creditsOf(full, n.C2),
+      row(full, n.C2),
+      docOf(full, n.C3).reverses,
+      row(full, n.C3),
+      [docOf(full, n.C2).reversed, docOf(full, n.C3).reversed],
+      full.counts.reversed,
+      full.ready,
+      full.reversedText,
+    ],
+    [
+      {
+        notes: [
+          { name: n.C3, date: '2026-08-05', grandTotal: '6000.00' },
+          { name: rest.name, date: '2026-09-10', grandTotal: '6000.00' },
+        ],
+        currency: 'SGD',
+        total: '12000.00',
+        credited: '12000.00',
+        left: '0.00',
+        full: true,
+      },
+      [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      n.C2,
+      [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      [true, true],
+      2,
+      false,
+      NOT_READY_WITH_NOTE,
+    ],
+    'the note for the rest, posted, dated 10 September, counts in August: C2 reversed in full, its lack kept; C3, lacking data itself, leaves with it (reverses C2), its lack kept; both counted reversed; C4 still lacks, so not ready, in words naming the two'
+  );
+
+  // Cancelled: both back as they were.
+  await rest.cancel();
+  const back = await check(AUGUST);
+  named(t, back, 'cancelled');
+  t.deepEqual(
+    [
+      creditsOf(back, n.C2),
+      'reverses' in docOf(back, n.C3),
+      'reversed' in docOf(back, n.C2) || 'reversed' in docOf(back, n.C3),
+      back.counts.reversed,
+      back.reversedText,
+    ],
+    [halfC2, false, false, 0, undefined],
+    'the note cancelled: C2 half credited again, C3 without its link, neither marked, none reversed'
+  );
+  t.end();
+});
+
+const OCTOBER = { from: '2026-10-01', to: '2026-10-31' };
+const NOVEMBER = { from: '2026-11-01', to: '2026-11-30' };
+const DECEMBER = { from: '2026-12-01', to: '2026-12-10' };
+const CA_REVERSED = 'Sample Reversed Customer (synthetic)';
+
+test('reversed originals: an SRCA-S sale and its note, both posted without the customer’s number, the only documents lacking: ready, except the two, in words', async (t) => {
+  await write('create_party', { name: CA_REVERSED, role: 'Customer' });
+  await identify(CA_REVERSED, '202699999C');
+  await contact(CA_REVERSED, {
+    addressLine1: '9 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000009',
+    country: 'Singapore',
+  });
+  const sold = await invoice(
+    'sales',
+    CA_REVERSED,
+    '2026-11-02',
+    [[6000, 'SRCA-S', 2]],
+    {},
+    'draft'
+  );
+  await submitAsBeforeGstn(sold);
+  const note = await reverse(sold.name!, '2026-11-03', 2);
+  const r = await check(NOVEMBER);
+  named(t, r, 'November');
+  t.deepEqual(
+    [
+      listed(r),
+      creditsOf(r, sold.name!)?.full,
+      docOf(r, note.name!)?.reverses,
+      r.counts.withLacks,
+      r.counts.reversed,
+      r.companyLacks,
+      r.ready,
+      r.reversedText,
+    ],
+    [
+      [
+        [sold.name, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+        [note.name, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      ],
+      true,
+      sold.name,
+      2,
+      2,
+      [],
+      true,
+      READY_WITH_NOTE,
+    ],
+    'the sale reversed in full by its note; the note, lacking the number too, leaves with it; nothing else lacks: ready, except the two, named, the note as one of those notes'
+  );
+  t.end();
+});
+
+test('reversed originals: a paid sale reversed later; a legacy total not in whole cents; an invoice with negative lines and no link never counts', async (t) => {
+  // An invoice with a negative line and no link: not a note.
+  const unlinked = await invoice('sales', CA_NONE, '2026-10-15', [
+    [-6000, 'SRCA-S', 1],
+  ]);
+  const october = await check(OCTOBER);
+  named(t, october, 'October');
+  t.deepEqual(
+    [
+      lackOf(october, unlinked.name!, 'LINE_NEGATIVE_ON_INVOICE')?.lines,
+      Object.keys(docOf(october, unlinked.name!) ?? {}).filter(
+        (x) => x === 'credits' || x === 'reverses'
+      ),
+    ],
+    [[1], []],
+    'flagged LINE_NEGATIVE_ON_INVOICE itself, with neither credits nor a link'
+  );
+
+  // Each original listed by a lack of its own: its UUID blanked in the
+  // database (as in1c's), again before each read, as a note's posting
+  // saves its original.
+  const blank = async (...names: string[]) => {
+    for (const name of names) {
+      await fyo.db.update(ModelNameEnum.SalesInvoice, {
+        name,
+        documentUuid: null,
+      });
+      fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, name);
+    }
+  };
+  // A paid sale, then half credited: partial, though nothing is outstanding.
+  const paid = await invoice('sales', CA_NONE, '2026-12-01', [
+    [6000, 'SRCA-S', 2],
+  ]);
+  const pay = (await (paid as Any).getPayment()) as Any;
+  await pay.sync();
+  await pay.submit();
+  const outstanding = async () =>
+    String(
+      ((await fyo.db.get(ModelNameEnum.SalesInvoice, paid.name!)) as Any)
+        .outstandingAmount
+    );
+  const unpaid = await outstanding();
+  await reverse(paid.name!, '2026-12-02', 1);
+  await blank(paid.name!);
+  const half = await check(DECEMBER);
+  named(t, half, 'paid, half credited');
+  t.deepEqual(
+    [
+      unpaid,
+      creditsOf(half, paid.name!)?.left,
+      creditsOf(half, paid.name!)?.full,
+      half.counts.reversed,
+    ],
+    ['0', '6000.00', false, 0],
+    'paid in full, then half credited: nothing outstanding, but 6,000.00 not yet credited; the unlinked negative invoice of the same customer counts for nothing'
+  );
+  await reverse(paid.name!, '2026-12-03', 1);
+
+  // A legacy sale whose total isn't in whole cents (as before Pacioli
+  // rounded), reversed by two notes of its lines' amounts.
+  const legacy = await invoice('sales', CA_NONE, '2026-12-04', [
+    [6000, 'SRCA-S', 2],
+  ]);
+  await reverse(legacy.name!, '2026-12-05', 1);
+  await reverse(legacy.name!, '2026-12-06', 1);
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: legacy.name!,
+    grandTotal: '12000.004',
+  });
+  await blank(paid.name!, legacy.name!);
+  const r = await check(DECEMBER);
+  named(t, r, 'December');
+  const brief = (name: string) => {
+    const c = creditsOf(r, name);
+    return (
+      c && [
+        c.notes.map((x: Any) => [x.date, x.grandTotal]),
+        c.total,
+        c.credited,
+        c.left,
+        c.full,
+      ]
+    );
+  };
+  t.deepEqual(
+    [
+      brief(paid.name!),
+      brief(legacy.name!),
+      r.counts.reversed,
+      r.ready,
+      r.reversedText,
+    ],
+    [
+      [
+        [
+          ['2026-12-02', '6000.00'],
+          ['2026-12-03', '6000.00'],
+        ],
+        '12000.00',
+        '12000.00',
+        '0.00',
+        true,
+      ],
+      [
+        [
+          ['2026-12-05', '6000.00'],
+          ['2026-12-06', '6000.00'],
+        ],
+        '12000.00',
+        '12000.00',
+        '0.00',
+        true,
+      ],
+      2,
+      true,
+      READY_TWO_ORIGINALS,
+    ],
+    'the paid sale reversed later: full; the legacy total of 12,000.004 is 12,000.00 to the cent: full; both reversed, their notes signed and lacking nothing: ready, except the two, named as originals only, since their notes get their files'
+  );
+  const first = await check({ ...DECEMBER, limit: 1 });
+  named(t, first, 'December, limit 1');
+  t.deepEqual(
+    [
+      first.documents.map((d: Any) => [d.name, d.reversed]),
+      first.documentsListed,
+      first.documentsToList,
+      first.counts.reversed,
+      first.reversedText,
+    ],
+    [[[paid.name, true]], 1, 2, 2, READY_TWO_ORIGINALS],
+    'a limit below the reversed rows: one listed, but counts.reversed and the words keep both'
+  );
+  t.end();
+});
+
+const LATE_OCTOBER = { from: '2026-10-20', to: '2026-10-26' };
+const NO_NUMBER_SUPPLIER = 'Sample Unnumbered Supplier (synthetic)';
+const UNADDRESSED = 'Sample Unaddressed Customer (synthetic)';
+
+test('reversed originals: only one that needs a correction; a lack someone can still clear, or a customer to check, keeps it and its note where they are', async (t) => {
+  await write('create_party', { name: NO_NUMBER_SUPPLIER, role: 'Supplier' });
+  await identify(NO_NUMBER_SUPPLIER, '202611111D');
+  await contact(NO_NUMBER_SUPPLIER, {
+    addressLine1: '11 Sample Road',
+    city: 'Singapore',
+    postalCode: '000011',
+    country: 'Singapore',
+  });
+  await write('create_party', { name: UNADDRESSED, role: 'Customer' });
+  await identify(UNADDRESSED, '202622222E');
+  // A purchase whose only lack the agent clears (the supplier's GST
+  // number), reversed in full by its debit note.
+  const bought = await invoice('purchase', NO_NUMBER_SUPPLIER, '2026-10-20', [
+    [600, 'TX'],
+  ]);
+  const debit = await reverse(
+    bought.name!,
+    '2026-10-21',
+    1,
+    'posted',
+    ModelNameEnum.PurchaseInvoice
+  );
+  // A sale whose only lack is its customer's address as posted (checked
+  // against the customer), reversed in full by its credit note.
+  const sold = await invoice('sales', UNADDRESSED, '2026-10-22', [
+    [1000, 'SR'],
+  ]);
+  const credit = await reverse(sold.name!, '2026-10-23', 1);
+  const marks = (r: Any) =>
+    [bought.name!, debit.name!, sold.name!, credit.name!].map((name) => [
+      name,
+      creditsOf(r, name)?.full ?? null,
+      docOf(r, name)?.reverses ?? null,
+      docOf(r, name)?.reversed ?? null,
+    ]);
+
+  const r = await check(LATE_OCTOBER);
+  named(t, r, 'late October');
+  t.deepEqual(
+    [listed(r), marks(r), r.counts.reversed, r.ready, r.reversedText],
+    [
+      [
+        [bought.name, 'in', ['SUPPLIER_NO_GST_NUMBER', [], false]],
+        [debit.name, 'in', ['SUPPLIER_NO_GST_NUMBER', [], false]],
+        [sold.name, 'in', ['PARTY_NO_ADDRESS', [], true]],
+        [credit.name, 'in', ['PARTY_NO_ADDRESS', [], true]],
+      ],
+      [
+        [bought.name, true, null, null],
+        [debit.name, null, null, null],
+        [sold.name, true, null, null],
+        [credit.name, null, null, null],
+      ],
+      0,
+      false,
+      undefined,
+    ],
+    'both reversed in full (credits full), but neither needs a correction: the purchase’s lack the agent clears, the sale’s customer to check; not reversed, their notes unlinked, none counted, not ready'
+  );
+
+  // The purchase also lacks its UUID now, which nothing outside it clears:
+  // it needs a correction, so it is reversed, and its debit note with it.
+  await fyo.db.update(ModelNameEnum.PurchaseInvoice, {
+    name: bought.name!,
+    documentUuid: null,
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.PurchaseInvoice, bought.name!);
+  const later = await check(LATE_OCTOBER);
+  named(t, later, 'late October, the UUID blanked');
+  t.deepEqual(
+    [
+      row(later, bought.name!),
+      marks(later),
+      later.counts.reversed,
+      later.ready,
+      later.reversedText,
+    ],
+    [
+      [
+        bought.name,
+        'in',
+        ['SUPPLIER_NO_GST_NUMBER', [], false],
+        ['DOCUMENT_NO_UUID', [], true],
+      ],
+      [
+        [bought.name, true, null, true],
+        [debit.name, null, bought.name, true],
+        [sold.name, true, null, null],
+        [credit.name, null, null, null],
+      ],
+      2,
+      false,
+      NOT_READY_WITH_NOTE,
+    ],
+    'a lack to correct beside the one the agent clears: the purchase is reversed and its debit note leaves with it; the sale to check stays; not ready, the two named'
+  );
+  const cut = await check({ ...LATE_OCTOBER, limit: 1 });
+  named(t, cut, 'late October, limit 1');
+  t.deepEqual(
+    [
+      cut.documents.map((d: Any) => [d.name, d.reversed]),
+      cut.documentsListed,
+      cut.documentsToList,
+      cut.counts.reversed,
+      cut.reversedText,
+    ],
+    [[[bought.name, true]], 1, 4, 2, NOT_READY_WITH_NOTE],
+    'a limit that keeps the reversed purchase but cuts its listed debit note: counts.reversed and the words still count the note'
+  );
+  t.ok(
+    (AGENT_TOOLS[TOOL].description as string).includes(
+      'A credit or debit note dated in a later period than its original is listed in that period as it is, not as reversed.'
+    ),
+    'the description states the limit: a note in a later period than its original is listed as it is'
+  );
+  t.end();
+});
+
+const LATE_DECEMBER = { from: '2026-12-20', to: '2026-12-31' };
+
+test('reversed originals: a USD sale reversed in full by its USD credit note, compared in its own currency, not the company’s', async (t) => {
+  const sold = await invoice(
+    'sales',
+    USD_CUSTOMER,
+    '2026-12-21',
+    [[100, 'SR']],
+    { exchangeRate: 1.35 }
+  );
+  const credit = await reverse(sold.name!, '2026-12-22', 1);
+  // Listed by a lack nothing outside it clears: its UUID blanked.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: sold.name!,
+    documentUuid: null,
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, sold.name!);
+  const r = await check(LATE_DECEMBER);
+  named(t, r, 'late December, in USD');
+  const c = creditsOf(r, sold.name!);
+  t.deepEqual(
+    [
+      c?.notes.map((x: Any) => x.name),
+      c?.currency,
+      c?.total,
+      c?.credited,
+      c?.full,
+      docOf(r, sold.name!)?.reversed,
+      r.counts.reversed,
+      r.reversedText,
+    ],
+    [
+      [credit.name],
+      'USD',
+      '109.00',
+      '109.00',
+      true,
+      true,
+      1,
+      'Ready, except 1 reversed document that gets no InvoiceNow file: an original whose posted credit or debit notes reverse it in full.',
+    ],
+    'the USD sale and its USD note compared in USD: credits in USD, full, reversed; its note lacks nothing and isn’t counted'
+  );
   t.end();
 });
 
