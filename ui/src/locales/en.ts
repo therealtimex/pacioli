@@ -1012,8 +1012,9 @@ export default language({
     'gl.balanceHint': 'Choose an account or a group to see its running balance.',
     'ledger.toTrialBalance': 'Open the trial balance',
     'gl.accountUnknown':
-      'No account is called {account}: give its name or its number.',
+      'No account is called {account}: pick it from the list, or give its number.',
     'budgets.totalsFor': 'Totals for {range}.',
+    'projects.unknown': 'No project has this name: remove it, or add another.',
     'settingsRow.change': 'Change',
     'settingsRow.changeLabel': 'Change {label}',
     'settingsRow.save': 'Save',

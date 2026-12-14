@@ -272,7 +272,8 @@ const typeName = (
 <template>
   <main class="p-3 sm:p-6 space-y-4" data-test="general-ledger">
     <PageHeader :title="t('gl.title')" :back="reportsBack()">
-      <template #actions>
+      <!-- Product/UX ga3 ask 4 S4-2: nothing to download while refused. -->
+      <template v-if="!refused" #actions>
         <CsvButton
           :fetch-csv="csv"
           :file-name="
@@ -647,8 +648,30 @@ const typeName = (
                     {{ drcr(l.balance) }}
                   </td>
                 </tr>
+                <!-- Product/UX ga3 ask 4 S4-1: the last page ends with the
+                     closing balance and its date, as the Ledger does. -->
                 <tr
-                  v-if="withAccount"
+                  v-if="withAccount && gl.data.value.nextOffset == null"
+                  class="bg-surface-subtle font-semibold"
+                  role="row"
+                  data-test="gl-closing-row"
+                >
+                  <td class="whitespace-nowrap" role="cell">
+                    {{ day(gl.data.value.toDate) }}
+                  </td>
+                  <td :colspan="lead + 1" role="cell">
+                    {{ t('ledger.closing') }}
+                  </td>
+                  <td
+                    class="num"
+                    role="cell"
+                    :data-label="t('ledger.col.balance')"
+                  >
+                    {{ drcr(gl.data.value.closingBalance) }}
+                  </td>
+                </tr>
+                <tr
+                  v-else-if="withAccount"
                   class="bg-surface-subtle font-semibold"
                   role="row"
                   data-test="gl-carried-forward"

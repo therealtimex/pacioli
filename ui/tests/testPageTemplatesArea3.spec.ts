@@ -26,7 +26,14 @@ import {
   reportState,
   statementTableClass,
 } from '../src/lib/reportPage';
-import { allNodes, forgetCompiled, mountPage, textOf, waitFor } from './sfc';
+import {
+  allNodes,
+  forgetCompiled,
+  mountPage,
+  settle,
+  textOf,
+  waitFor,
+} from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1302,4 +1309,131 @@ test('task ga3 (Product/UX ga3 ask 3 S3): words with values write each date the 
     session!.session.lang = was;
   }
   t.end();
+});
+
+test('task ga3 (Product/UX ga3 ask 4 S4-1/S4-2): the general ledger’s last page ends with the closing balance and its date; no CSV while the account is refused', async (t) => {
+  signIn();
+  const acct = '131 - Phải thu của khách hàng';
+  const s = stubApi((v, q) =>
+    v === 'general-ledger' ? glOf(q, { account: acct }) : {}
+  );
+  const last = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31&account=131&page=3',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(last.root).includes('ready'));
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fmt =
+      require('../src/lib/format') as typeof import('../src/lib/format');
+    t.deepEqual(
+      [
+        cellsOf(last.one('gl-closing-row')),
+        last.one('gl-carried-forward'),
+        !!last.one('gl-brought-forward'),
+      ],
+      [
+        [fmt.day('2026-12-31'), en('ledger.closing'), fmt.drcr('120000.00')],
+        null,
+        true,
+      ],
+      'page 3 of 3: Brought forward, then the closing balance with its date; no Carried forward'
+    );
+  } finally {
+    last.unmount();
+  }
+  const bad = stubApi((v) => {
+    if (v === 'general-ledger')
+      throw new ApiError(404, 'NOT_FOUND', 'account: "999zz" does not exist', {
+        field: 'account',
+      });
+    return {};
+  });
+  const r = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31&account=999zz',
+    mocks: mocks(bad.api),
+  });
+  try {
+    await waitFor(() => !!r.one('gl-refused'));
+    t.equal(r.one('csv'), null, 'refused: no Download CSV');
+  } finally {
+    r.unmount();
+  }
+});
+
+test('task ga3 (Product/UX ga3 ask 4 S3-2): a project the address names but no project has is marked at its place; the rest are compared; no failure, no Try again', async (t) => {
+  signIn();
+  const gone = 'Hội chợ 2024 (synthetic, renamed)';
+  const kept = ['Hội chợ 2025 (synthetic)', 'Hội chợ 2026 (synthetic)'];
+  const s = stubApi((v, q) => {
+    if (v !== 'project-comparison') return {};
+    const asked = JSON.parse(String(q.projects)) as string[];
+    const i = asked.indexOf(gone);
+    if (i >= 0)
+      throw new ApiError(
+        404,
+        'NOT_FOUND',
+        `projects: project "${gone}" does not exist (see list_dimensions)`,
+        {
+          field: `projects[${i}]`,
+          issues: [
+            {
+              field: `projects[${i}]`,
+              message: `project "${gone}" does not exist (see list_dimensions)`,
+            },
+          ],
+        }
+      );
+    return fixture('ga3-projects.json');
+  });
+  const m = await mountPage(path.join(pages, 'ProjectComparison.vue'), {
+    route: `/budgets/projects?projects=${encodeURIComponent(
+      gone
+    )}&projects=${encodeURIComponent(kept[0])}&projects=${encodeURIComponent(
+      kept[1]
+    )}`,
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    const chip = m
+      .byTest('projects-chosen')
+      .find((n) => n.props['data-project'] === gone);
+    const sent = s.calls
+      .filter((c) => c[1] === 'project-comparison')
+      .map((c) => JSON.parse(String(c[2].projects)));
+    t.deepEqual(
+      [
+        !!chip &&
+          allNodes(chip).some(
+            (n) => n.props['data-test'] === 'projects-unknown'
+          ),
+        flat(m.one('projects-unknown')),
+        m.byTest('projects-unknown').length,
+        sent.pop(),
+        stateOf(m.root),
+        !!m.one('projects-table'),
+        flat(m.root).includes('list_dimensions'),
+      ],
+      [true, en('projects.unknown'), 1, kept, ['ready'], true, false],
+      'marked at its own chip (with its Remove); the other two compared; no server English'
+    );
+  } finally {
+    m.unmount();
+  }
+  const only = await mountPage(path.join(pages, 'ProjectComparison.vue'), {
+    route: `/budgets/projects?projects=${encodeURIComponent(gone)}`,
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => !!only.one('projects-unknown'));
+    await settle(4);
+    t.deepEqual(
+      [stateOf(only.root), flat(only.root).includes(en('app.retry'))],
+      [[], false],
+      'only an unknown name: marked; no StateBlock, no Try again'
+    );
+  } finally {
+    only.unmount();
+  }
 });

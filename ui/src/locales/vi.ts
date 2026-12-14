@@ -990,8 +990,9 @@ export default language({
     'gl.balanceHint': 'Chọn một tài khoản hoặc một nhóm tài khoản để xem số dư lũy kế.',
     'ledger.toTrialBalance': 'Mở bảng cân đối phát sinh',
     'gl.accountUnknown':
-      'Không có tài khoản nào tên hoặc số hiệu {account}: hãy kiểm tra lại.',
+      'Không có tài khoản nào tên hoặc số hiệu {account}: hãy chọn trong danh sách hoặc nhập số hiệu.',
     'budgets.totalsFor': 'Tổng cộng cho {range}.',
+    'projects.unknown': 'Không có dự án nào tên này: hãy bỏ nó, hoặc thêm dự án khác.',
     'settingsRow.change': 'Thay đổi',
     'settingsRow.changeLabel': 'Thay đổi {label}',
     'settingsRow.save': 'Lưu',

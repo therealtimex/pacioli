@@ -1294,9 +1294,17 @@ test('task ga3 (G3 area 3): accounting books on the Report template: back to Rep
         inHeader('book-pdf'),
         !!page.one('statement-bar'),
         !!page.one('book-choice'),
+        // Product/UX ga3 ask 4 S3-1: the Book row, the bar and the book
+        // stand apart (they touched at 0 px).
+        String(page.one('book-chosen')?.props.class)
+          .split(' ')
+          .includes('space-y-4'),
+        allNodes(page.one('book-chosen')!).some(
+          (n) => n.props['data-test'] === 'statement-bar'
+        ),
       ],
-      [true, true, true, true, true, true],
-      'a book: back to All books; CSV and Save as PDF in the header; the period in StatementBar; the book its own row'
+      [true, true, true, true, true, true, true, true],
+      'a book: back to All books; CSV and Save as PDF in the header; the period in StatementBar; the book its own row; the three spaced'
     );
   } finally {
     page.unmount();

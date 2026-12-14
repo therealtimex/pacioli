@@ -671,7 +671,8 @@ const bookSaid = computed(
         </details>
       </template>
 
-      <template v-if="chosen">
+      <!-- Product/UX ga3 ask 4 S3-1: the Book row, the bar and what follows stand apart. -->
+      <div v-if="chosen" class="space-y-4" data-test="book-chosen">
         <!-- The book is the page's subject: its own row, above the bar. -->
         <div class="space-y-1 min-w-0 max-w-full">
           <Label for="book-choice">{{ t('books.choose') }}</Label>
@@ -908,7 +909,7 @@ const bookSaid = computed(
             <AccountingBookSheet :book="book.data.value" />
           </div>
         </StateBlock>
-      </template>
+      </div>
     </StateBlock>
   </main>
 </template>

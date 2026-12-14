@@ -68,6 +68,7 @@ import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
+import FieldError from '../components/ui/FieldError.vue';
 import Notice from '../components/ui/Notice.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
@@ -169,16 +170,13 @@ async function add(name: string) {
   );
 }
 
-const comparison = useLoad<{
-  data: ProjectComparison | null;
-  conflict: BudgetsConflict | null;
-}>(async () => {
-  if (!chosen.value.length) return { data: null, conflict: null };
+/** A comparison of these projects, or the budgets' conflict to settle. */
+async function compare(names: string[]) {
   try {
     const data = await api.view<ProjectComparison>(
       token(),
       'project-comparison',
-      comparisonParams(chosen.value, budgetsChosen.value)
+      comparisonParams(names, budgetsChosen.value)
     );
     return { data, conflict: null };
   } catch (err) {
@@ -188,6 +186,46 @@ const comparison = useLoad<{
         : null;
     if (!conflict) throw err;
     return { data: null, conflict };
+  }
+}
+/**
+ * Product/UX ga3 ask 4 S3-2: the names in the address no project has (a
+ * stale link after a rename), from the view's NOT_FOUND issues, one per
+ * name, at `projects[i]`.
+ */
+function unknownProjects(err: unknown, names: string[]): string[] {
+  const e = err as {
+    code?: unknown;
+    details?: { issues?: { field?: unknown; message?: unknown }[] };
+  } | null;
+  const issues = e?.details?.issues;
+  if (!e || e.code !== 'NOT_FOUND' || !Array.isArray(issues)) return [];
+  return issues.flatMap((x) => {
+    const at = /^projects\[(\d+)\]$/.exec(String(x.field));
+    return at && /does not exist/.test(String(x.message)) && names[+at[1]]
+      ? [names[+at[1]]]
+      : [];
+  });
+}
+/** The chosen names no project has: marked at their place, left out. */
+const unknown = ref<string[]>([]);
+const comparison = useLoad<{
+  data: ProjectComparison | null;
+  conflict: BudgetsConflict | null;
+}>(async () => {
+  unknown.value = [];
+  if (!chosen.value.length) return { data: null, conflict: null };
+  try {
+    return await compare(chosen.value);
+  } catch (err) {
+    const missing = unknownProjects(err, chosen.value);
+    if (!missing.length) throw err;
+    unknown.value = missing;
+    void focusAfter(
+      () => `[data-test="projects-chosen"][data-project="${esc(missing[0])}"]`
+    );
+    const rest = chosen.value.filter((n) => !missing.includes(n));
+    return rest.length ? await compare(rest) : { data: null, conflict: null };
   }
 });
 const c = computed(() => comparison.data.value?.data ?? null);
@@ -399,6 +437,12 @@ watch(
           <span v-if="markOf(name)" class="text-xs text-text-muted"
             >({{ markOf(name) }})</span
           >
+          <FieldError
+            v-if="unknown.includes(name)"
+            field="projects"
+            data-test="projects-unknown"
+            >{{ t('projects.unknown') }}</FieldError
+          >
           <Button
             class="pc-arrow"
             variant="ghost"
@@ -463,7 +507,7 @@ watch(
     }}</Notice>
 
     <StateBlock
-      v-if="chosen.length"
+      v-if="chosen.length > unknown.length"
       :state="block"
       :rows="4"
       :error="errorWords(comparison.error.value)"
