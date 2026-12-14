@@ -2159,7 +2159,8 @@ export default language({
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.reversed.notYetCredited':
-      'Chưa điều chỉnh giảm: {left} {currency} trên {total} {currency} (đến nay: {notes}).',
+      'Chưa điều chỉnh giảm: {left} trên {total} (đến nay: {notes}).',
+    'gstF5.invoiceNowData.reversed.money': '{amount} {currency}',
     'gstF5.invoiceNowData.reversed.count.other':
       '{count} chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow:',
     'gstF5.invoiceNowData.reversed.creditNotes.other':

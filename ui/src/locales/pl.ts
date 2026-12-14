@@ -2377,7 +2377,8 @@ export default language({
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.reversed.notYetCredited':
-      'Jeszcze nieskorygowane: {left} {currency} z {total} {currency} (dotąd {notes}).',
+      'Jeszcze nieskorygowane: {left} z {total} (dotąd {notes}).',
+    'gstF5.invoiceNowData.reversed.money': '{amount} {currency}',
     'gstF5.invoiceNowData.reversed.count.one':
       '{count} dokument skorygowany w całości nie dostaje pliku InvoiceNow:',
     'gstF5.invoiceNowData.reversed.count.few':

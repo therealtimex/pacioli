@@ -32,6 +32,7 @@ import type {
   GstF5InvoiceNowLack,
   GstF5Return,
 } from '../src/lib/gstF5';
+import { amt } from '../src/lib/format';
 import { gstF5Kept } from '../src/lib/gstF5';
 import {
   GST_F5_BEFORE_INVOICENOW,
@@ -5054,6 +5055,76 @@ test('issue 120 reversed 4: a row credited in part says what isn’t credited ye
     'credited in full but not flagged reversed (the view’s call): no line'
   );
   full.unmount();
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 4b: the partial line keeps each note’s name and each amount with its currency whole', async (t) => {
+  // The sentence before it was split around its placeholders: the line
+  // reads exactly as it did, in every language; only where it may break
+  // changed.
+  const BEFORE: Record<typeof LANGS3[number], string> = {
+    en: 'Not yet credited: {currency} {left} of {currency} {total} ({notes} so far).',
+    vi: 'Chưa điều chỉnh giảm: {left} {currency} trên {total} {currency} (đến nay: {notes}).',
+    pl: 'Jeszcze nieskorygowane: {left} {currency} z {total} {currency} (dotąd {notes}).',
+  };
+  const NOTE = ['inline-block', 'max-w-full', 'wrap-anywhere'];
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const p = await sheet(IN_REVERSED_PARTIAL, { lang, role });
+      const money = (v: string, c: string) =>
+        lang === 'en' ? `${c} ${amt(v, c)}` : `${amt(v, c)} ${c}`;
+      const seen = p.byTest('invoice-now-credited').map((line, i) => {
+        const c = IN_REVERSED_PARTIAL.documents[i].credits!;
+        const names = c.notes.map((n) => n.name);
+        const amounts = of(line, 'invoice-now-credited-amount');
+        // Outside the amounts' units, no currency code: none split off.
+        const outside = line.children
+          .filter(
+            (k) => k.props?.['data-test'] !== 'invoice-now-credited-amount'
+          )
+          .map((k) => textOf(k))
+          .join('');
+        return [
+          textOf(line).trim() ===
+            fill(BEFORE[lang], {
+              currency: c.currency,
+              left: amt(c.left, c.currency),
+              total: amt(c.total, c.currency),
+              notes: names.join(', '),
+            }),
+          of(line, 'invoice-now-credited-note').map((n) => [
+            textOf(n),
+            NOTE.every((k) => classes(n).includes(k)),
+          ]),
+          amounts.map((a) => [
+            textOf(a),
+            classes(a).includes('whitespace-nowrap'),
+          ]),
+          outside.includes(c.currency),
+          textOf(line).includes(names.join(', ')),
+        ];
+      });
+      t.deepEqual(
+        seen,
+        IN_REVERSED_PARTIAL.documents.map((d) => {
+          const c = d.credits!;
+          return [
+            true,
+            c.notes.map((n) => [n.name, true]),
+            [
+              [money(c.left, c.currency), true],
+              [money(c.total, c.currency), true],
+            ],
+            false,
+            true,
+          ];
+        }),
+        `${lang} ${role}: the words as before; each note’s name in its own wrapping span, two joined by “, ”; each amount with its currency in one nowrap unit, in the language’s order`
+      );
+      p.unmount();
+    }
   forgetKept();
   t.end();
 });

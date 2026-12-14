@@ -2698,7 +2698,8 @@ export default language({
       'Ask your accountant how to correct this note.',
     // Issue 120, reversed invoices: the partial line and the tail.
     'gstF5.invoiceNowData.reversed.notYetCredited':
-      'Not yet credited: {currency} {left} of {currency} {total} ({notes} so far).',
+      'Not yet credited: {left} of {total} ({notes} so far).',
+    'gstF5.invoiceNowData.reversed.money': '{currency} {amount}',
     'gstF5.invoiceNowData.reversed.count.one':
       '{count} reversed document gets no InvoiceNow file:',
     'gstF5.invoiceNowData.reversed.count.other':

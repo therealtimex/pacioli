@@ -441,14 +441,47 @@ const noteMark = (d: GstF5InvoiceNowDocument) =>
 const R = 'gstF5.invoiceNowData.reversed';
 const partly = (d: GstF5InvoiceNowDocument) =>
   !!d.credits && !d.credits.full && d.credits.notes.length > 0;
-function notYetCredited(d: GstF5InvoiceNowDocument): string {
+/**
+ * The partial line in parts, so each amount stays whole with its currency
+ * (the locale's `money` order) and the line breaks only after a comma or a
+ * space, inside a note's name only when it is longer than the line. The
+ * words are split around marks put in their placeholders, as SignedPosting
+ * splits a sentence around its list.
+ */
+type CreditedPart =
+  | { kind: 'text'; words: string }
+  | { kind: 'money'; words: string }
+  | { kind: 'notes'; notes: string[] };
+function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
   const c = d.credits!;
-  return t(`${R}.notYetCredited`, {
-    currency: c.currency,
-    left: amt(c.left, c.currency),
-    total: amt(c.total, c.currency),
-    notes: c.notes.map((n) => n.name).join(', '),
+  const money = (v: string): CreditedPart => ({
+    kind: 'money',
+    words: t(`${R}.money`, { currency: c.currency, amount: amt(v, c.currency) }),
   });
+  const slots: Record<string, () => CreditedPart> = {
+    '\u0001': () => money(c.left),
+    '\u0002': () => money(c.total),
+    '\u0003': () => ({ kind: 'notes', notes: c.notes.map((n) => n.name) }),
+  };
+  const words = t(`${R}.notYetCredited`, {
+    left: '\u0001',
+    total: '\u0002',
+    notes: '\u0003',
+  });
+  const parts: CreditedPart[] = [];
+  let text = '';
+  for (const ch of words) {
+    const slot = slots[ch];
+    if (!slot) {
+      text += ch;
+      continue;
+    }
+    if (text) parts.push({ kind: 'text', words: text });
+    text = '';
+    parts.push(slot());
+  }
+  if (text) parts.push({ kind: 'text', words: text });
+  return parts;
 }
 
 /**
@@ -764,7 +797,23 @@ const notChecked = computed(() => {
               class="text-text-muted"
               data-test="invoice-now-credited"
             >
-              {{ notYetCredited(d) }}
+              <template v-for="(p, i) in creditedParts(d)" :key="i"
+                ><span
+                  v-if="p.kind === 'money'"
+                  class="whitespace-nowrap"
+                  data-test="invoice-now-credited-amount"
+                  >{{ p.words }}</span
+                ><template v-else-if="p.kind === 'notes'"
+                  ><template v-for="(n, j) in p.notes" :key="n"
+                    ><template v-if="j">, </template
+                    ><span
+                      class="inline-block max-w-full wrap-anywhere"
+                      data-test="invoice-now-credited-note"
+                      >{{ n }}</span
+                    ></template
+                  ></template
+                ><template v-else>{{ p.words }}</template></template
+              >
             </p>
             <p
               v-if="notSignedLine(g, d)"
