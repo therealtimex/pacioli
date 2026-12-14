@@ -442,6 +442,15 @@ const R = 'gstF5.invoiceNowData.reversed';
 const partly = (d: GstF5InvoiceNowDocument) =>
   !!d.credits && !d.credits.full && d.credits.notes.length > 0;
 /**
+ * Issue 120 (Product/UX, the partial line by party, with its S4): the line
+ * shows where a credit note is the way out, "Need a correction" and "Check
+ * the customer" (on a customer's row, one per partly credited invoice, by
+ * date); not in "Need details added" (data outside the document clears
+ * it) nor "Confirm older UENs" (the owner's confirmation does).
+ */
+const creditedLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
+  partly(d) && (g === 'correction' || g === 'customer');
+/**
  * The partial line in parts, so each amount stays whole with its currency
  * (the locale's `money` order) and the line breaks only after a comma or a
  * space, inside a note's name only when it is longer than the line. The
@@ -727,6 +736,40 @@ const notChecked = computed(() => {
               <p v-for="w in r.reasons" :key="w" data-test="invoice-now-lack">
                 {{ w }}
               </p>
+              <!-- Issue 120: each partly credited invoice's line, right
+                   after the reasons: its name first, plain and whole with
+                   its "·", then the parts as a document row's (keep the
+                   two alike: the spec compares them). -->
+              <p
+                v-for="d in r.docs.filter((x) => creditedLine(g, x))"
+                :key="`${d.schemaName}/${d.name}`"
+                class="text-text-muted"
+                data-test="invoice-now-credited"
+              >
+                <span
+                  class="whitespace-nowrap"
+                  data-test="invoice-now-credited-of"
+                  >{{ d.name }} ·</span
+                >{{ ' '
+                }}<template v-for="(p, i) in creditedParts(d)" :key="i"
+                  ><span
+                    v-if="p.kind === 'money'"
+                    class="whitespace-nowrap"
+                    data-test="invoice-now-credited-amount"
+                    >{{ p.words }}</span
+                  ><template v-else-if="p.kind === 'notes'"
+                    ><template v-for="(u, j) in p.units" :key="u.name"
+                      ><template v-if="j">{{ ' ' }}</template
+                      ><span
+                        class="inline-block max-w-full wrap-anywhere"
+                        :data-note="u.name"
+                        data-test="invoice-now-credited-note"
+                        >{{ u.words }}</span
+                      ></template
+                    ></template
+                  ><template v-else>{{ p.words }}</template></template
+                >
+              </p>
               <!-- L20: the owner's confirm page for the row's party, after
                    its reason ("Confirm older UENs": the group's line says
                    who confirms). -->
@@ -822,7 +865,7 @@ const notChecked = computed(() => {
               {{ lackWords(l, d.side, noteLine(g, d)) }}
             </p>
             <p
-              v-if="partly(d)"
+              v-if="creditedLine(g, d)"
               class="text-text-muted"
               data-test="invoice-now-credited"
             >

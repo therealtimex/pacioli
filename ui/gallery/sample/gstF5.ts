@@ -1475,3 +1475,57 @@ export const IN_REVERSED_UNLISTED: GstF5InvoiceNow = {
   documentsListed: IN_STILL_TO_CORRECT.length,
   documentsToList: IN_STILL_TO_CORRECT.length + 3,
 };
+
+/**
+ * Issue 120 (Product/UX, the partial line by party): "Check the customer",
+ * a customer's sales posted without its address, two credited in part
+ * (one by a credit note, one by two; listed out of date order, drawn by
+ * date) and the credit note itself, posted without the address too; and
+ * another customer's sale, not credited. The customer's row gets one
+ * muted line per partly credited invoice after its reason, its name
+ * first, before the accountant's line; the other row gets none.
+ */
+export const IN_CUSTOMERS_CREDITED: GstF5InvoiceNow = (() => {
+  const sale = (
+    name: string,
+    date: string,
+    party: string,
+    more: Partial<GstF5InvoiceNowDocument> = {}
+  ) =>
+    inDoc(
+      'SalesInvoice',
+      name,
+      date,
+      party,
+      [inLack('PARTY_NO_ADDRESS', { fixed: true })],
+      more
+    );
+  const A = 'Sample Retail Buyer A';
+  const documents = [
+    sale('SINV-2026-0037', '2026-03-09', A, {
+      credits: inCredits('SGD', '12000.00', [
+        ['CN-2026-0020', '2026-03-21', '1500.00'],
+        ['CN-2026-0021', '2026-03-22', '2500.00'],
+      ]),
+    }),
+    sale('SINV-2026-0034', '2026-03-06', A, {
+      credits: inCredits('SGD', '12000.00', [
+        ['CN-2026-0012', '2026-03-20', '6000.00'],
+      ]),
+    }),
+    sale('SINV-2026-0035', '2026-03-07', A),
+    sale('SINV-2026-0036', '2026-03-08', 'Sample Events Customer Pte. Ltd.'),
+    sale('CN-2026-0012', '2026-03-20', A, { isReturn: true }),
+  ];
+  return {
+    ready: false,
+    counts: {
+      ...NO_COUNTS,
+      inScope: 20,
+      ready: 15,
+      withLacks: documents.length,
+    },
+    companyLacks: [],
+    ...listed(documents),
+  };
+})();

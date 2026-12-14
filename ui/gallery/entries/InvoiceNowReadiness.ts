@@ -10,6 +10,7 @@ import {
   IN_ALIGNED_CUSTOMER_NUMBER,
   IN_COMPANY_ONLY,
   IN_CUSTOMERS,
+  IN_CUSTOMERS_CREDITED,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NOT_READY,
@@ -128,6 +129,11 @@ export default defineEntry({
       render: section(IN_CUSTOMERS, { ...SIGNED_IN.owner, lang: 'pl' }),
       alone: true,
     },
+    ...ownerAndViewer(
+      'customers-credited',
+      '“Check the customer” with sales credited in part (Product/UX, the partial line by party): under the row’s reason, one muted line per partly credited invoice, by date, its name first (SGD 6,000.00 of 12,000.00 left after one credit note, 8,000.00 after two), before the accountant’s line; the sale not credited, and the other customer’s, get none',
+      IN_CUSTOMERS_CREDITED
+    ),
     {
       id: 'stored',
       kind: 'other',
