@@ -36,7 +36,6 @@ import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
 import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
-import { getCitQuartersTool } from './citQuarters';
 import {
   checkNonDeductibleCode,
   citRateOf,
@@ -57,12 +56,36 @@ import { findForm } from 'regional/forms';
 import { storedOrganizationType } from 'models/organizationType';
 import { assertFormForCompany, readStatutoryForm } from './forms';
 import { getTrialBalance } from './trialBalance';
+import { booksCurrency } from 'models/regionalModels/vn/vndFigures';
+import {
+  prepareCitVnd,
+  citVndIncomeStatement,
+  citVndIssues,
+} from '../cit/vndFigures';
+import { readCitQuarters } from './citQuarters';
 import { taxMoney as money } from './taxLedger';
 import { hasRelatedParty, interestCapBlock } from './interestCap';
 import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
+
+/** The quarter reader fields consumed by annual finalisation. */
+interface QuarterPayment {
+  schemaName?: unknown;
+  name: string;
+  date: string;
+  settles?: Record<string, string>;
+}
+interface QuarterRead {
+  ledger: Record<string, unknown> & { payments: QuarterPayment[] };
+  vndLedger?: Record<string, unknown> & { payments: QuarterPayment[] };
+  openingOwed: { amount: string };
+  quarters: { setAside: string }[];
+  exemption?: unknown;
+  issues: { code: string; [key: string]: unknown }[];
+  yearTotals: { requiredShare: unknown; meetsShare: boolean | null };
+}
 
 export const CIT_RETURN_SOURCE = {
   read: 'Circular 89/2026/TT-BTC, the signed text: form 03/TNDN pp. 270–273 (indicators and formulas; note 3 on G2), appendices pp. 274–299',
@@ -276,11 +299,11 @@ export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
   description:
-    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. #111 P3 (core2 r184): a company with a related party (#111 P2) also gets `interestCap`, the interest cap of Decree 255/2026 Art. 16(3) as a preview block: from `interestAccounts` (635) and `interestIncomeAccounts` (515), B02 line 30 and the year’s 214 credits, the base, the cap (30%; 0 when the base is 0 or below), `over` and a note; until interestAccounts is given, a `prompt`. No figure on the form moves: where the excess goes is the accountant’s. Task fx111: exchange differences Pacioli posted itself on the named accounts (a foreign-currency entry’s generated exchange line, a revaluation’s lines) are left out of the interest, shown as their own rows (interestAccountsTotal, exchangeLosses, interestIncomeAccountsTotal, exchangeGains) with exchangeDifferences { losses, gains, entries } and exchangeNote; one entered by hand still counts. #130: a choice not passed (nonDeductibleAccounts, interestAccounts, interestIncomeAccounts, rate, priorYearInQ1) is the owner’s saved one from the CIT page (the accounts per company, the rate and the Q1 amount per year); a passed one wins, for this answer only (an empty list: none; an empty rate: the general 20%, unstated). A refusal at a saved list says so (details.savedChoice). `choices` names each one’s value and `from`: argument, saved (with savedOn and actionId) or none. Vietnamese VND companies only; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
+    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. #111 P3 (core2 r184): a company with a related party (#111 P2) also gets `interestCap`, the interest cap of Decree 255/2026 Art. 16(3) as a preview block: from `interestAccounts` (635) and `interestIncomeAccounts` (515), B02 line 30 and the year’s 214 credits, the base, the cap (30%; 0 when the base is 0 or below), `over` and a note; until interestAccounts is given, a `prompt`. No figure on the form moves: where the excess goes is the accountant’s. Task fx111: exchange differences Pacioli posted itself on the named accounts (a foreign-currency entry’s generated exchange line, a revaluation’s lines) are left out of the interest, shown as their own rows (interestAccountsTotal, exchangeLosses, interestIncomeAccountsTotal, exchangeGains) with exchangeDifferences { losses, gains, entries } and exchangeNote; one entered by hand still counts. #130: a choice not passed (nonDeductibleAccounts, interestAccounts, interestIncomeAccounts, rate, priorYearInQ1) is the owner’s saved one from the CIT page (the accounts per company, the rate and the Q1 amount per year); a passed one wins, for this answer only (an empty list: none; an empty rate: the general 20%, unstated). A refusal at a saved list says so (details.savedChoice). `choices` names each one’s value and `from`: argument, saved (with savedOn and actionId) or none. Vietnamese companies: form figures, saved choices and payment allocations remain VND. Foreign books use per-document VND figures, with source histories in vndFrom and a separate books-currency ledger check. Missing source rates refuse together; exchange differences are listed separately and omitted pending accountant confirmation; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are its own B02-DN’s lines 50 and 10, and the exemption check reads B02-DN 10 + 22 + 31; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
   input: citReturn,
   async run(ctx, args: CitReturnArgs) {
     const { fyo } = ctx;
-    await requireVietnam(fyo, 'The CIT return (03/TNDN)');
+    await requireVietnam(fyo, 'The CIT return (03/TNDN)', true);
     // agent r187: A1 is line 50 of the company's own income statement:
     // B02-DNN (Circular 133), or B02-DN for a Circular 99 company (tt99,
     // core2 r123). Any other type is refused, as get_statutory_form
@@ -327,12 +350,23 @@ export const getCitReturnTool: ReadTool = {
     const from = `${y}-01-01`;
     const to = `${y}-12-31`;
 
+    const figures =
+      booksCurrency(fyo) !== 'VND'
+        ? await prepareCitVnd(ctx, y, {
+            annual: true,
+            citAccount: args.citAccount,
+          })
+        : null;
     // A1: line 50 of B02-DNN, or of B02-DN on tt99.
-    const b02 = (await readStatutoryForm(ctx, {
-      form: b02Form,
-      fromDate: from,
-      toDate: to,
-    })) as {
+    const b02 = (
+      figures
+        ? await citVndIncomeStatement(ctx, from, to, figures)
+        : await readStatutoryForm(ctx, {
+            form: b02Form,
+            fromDate: from,
+            toDate: to,
+          })
+    ) as {
       out: { lines: { code: string; amounts?: { current?: unknown } }[] };
     };
     const line = (code: string) =>
@@ -347,13 +381,17 @@ export const getCitReturnTool: ReadTool = {
     let b4 = ZERO;
     const counted = new Set<string>();
     if (named.length) {
-      const tb = (await getTrialBalance.run(ctx, {
-        bookStartOpening: false,
-        fromDate: from,
-        toDate: to,
-        excludeClosingEntries: true,
-        closingAccounts: ['911'],
-      })) as {
+      const tb = (
+        figures
+          ? { accounts: figures.tb(from, to) }
+          : await getTrialBalance.run(ctx, {
+              bookStartOpening: false,
+              fromDate: from,
+              toDate: to,
+              excludeClosingEntries: true,
+              closingAccounts: ['911'],
+            })
+      ) as {
         accounts: {
           accountNumber?: unknown;
           debit?: unknown;
@@ -403,13 +441,15 @@ export const getCitReturnTool: ReadTool = {
       : await sayingSavedChoice(chosen.report, async () =>
           interestCapBlock(fyo, {
             tb: (
-              (await getTrialBalance.run(ctx, {
-                bookStartOpening: false,
-                fromDate: from,
-                toDate: to,
-                excludeClosingEntries: true,
-                closingAccounts: ['911'],
-              })) as {
+              (figures
+                ? { accounts: figures.tb(from, to) }
+                : await getTrialBalance.run(ctx, {
+                    bookStartOpening: false,
+                    fromDate: from,
+                    toDate: to,
+                    excludeClosingEntries: true,
+                    closingAccounts: ['911'],
+                  })) as {
                 accounts: {
                   accountNumber?: unknown;
                   debit?: unknown;
@@ -418,8 +458,7 @@ export const getCitReturnTool: ReadTool = {
               }
             ).accounts,
             profit: line('30'),
-            from,
-            to,
+            ...(!figures ? { from, to } : {}),
             interestAccounts: chosen.interestAccounts,
             interestIncomeAccounts: chosen.interestIncomeAccounts,
           })
@@ -441,21 +480,28 @@ export const getCitReturnTool: ReadTool = {
     const e = e1;
 
     // G: get_cit_quarters for the year, its 80% against E.
-    const quarters = (await getCitQuartersTool.run(ctx, {
-      year: y,
-      annualEstimate: money(e),
-      annualFinalised: money(e),
-      // task set2b: passed only when the caller passed it; otherwise the
-      // quarters read the same saved amount themselves (and a refusal at
-      // it says it is the saved one).
-      ...(args.priorYearInQ1 !== undefined
-        ? { priorYearInQ1: args.priorYearInQ1 }
-        : {}),
-      ...(args.citAccount !== undefined ? { citAccount: args.citAccount } : {}),
-      ...(args.fctPayments !== undefined
-        ? { fctPayments: args.fctPayments }
-        : {}),
-    })) as Any;
+    const quarters = (await readCitQuarters(
+      ctx,
+      {
+        year: y,
+        annualEstimate: money(e),
+        annualFinalised: money(e),
+        // task set2b: passed only when the caller passed it; otherwise the
+        // quarters read the same saved amount themselves (and a refusal at
+        // it says it is the saved one).
+        ...(args.priorYearInQ1 !== undefined
+          ? { priorYearInQ1: args.priorYearInQ1 }
+          : {}),
+        ...(args.citAccount !== undefined
+          ? { citAccount: args.citAccount }
+          : {}),
+        ...(args.fctPayments !== undefined
+          ? { fctPayments: args.fctPayments }
+          : {}),
+      },
+      figures ? { figures } : {}
+    )) as unknown as QuarterRead;
+    const sourceLedger = quarters.vndLedger ?? quarters.ledger;
     const opening = u(quarters.openingOwed.amount);
     const g1 = opening < ZERO ? -opening : ZERO;
     const cutoff = `${y + 1}-03-31`;
@@ -463,7 +509,7 @@ export const getCitReturnTool: ReadTool = {
     const g2Rows: Record<string, unknown>[] = [];
     const lateRows: Record<string, unknown>[] = [];
     let g2 = ZERO;
-    for (const p of quarters.ledger.payments as Any[]) {
+    for (const p of sourceLedger.payments) {
       const forYear = Object.entries(p.settles ?? {})
         .filter(([k]) => own.includes(k))
         .reduce((a, [, v]) => a + u(v), ZERO);
@@ -523,7 +569,8 @@ export const getCitReturnTool: ReadTool = {
       if (fromQuarters.has(String(i.code)))
         issues.push({ ...i, from: 'get_cit_quarters' });
 
-    const books = { basis: 'books' };
+    if (figures) issues.push(...citVndIssues(figures));
+    const books = { basis: figures ? 'documentsVND' : 'books' };
     return {
       // #130 (task set2): each choice's value and where it came from.
       choices: chosen.report,
@@ -538,6 +585,13 @@ export const getCitReturnTool: ReadTool = {
       source: CIT_RETURN_SOURCE,
       exemption: quarters.exemption ?? null,
       currency: 'VND',
+      ...(figures
+        ? {
+            vndFrom: figures.summary(),
+            ledger: quarters.ledger,
+            q1SetAside: quarters.quarters[0]?.setAside ?? '0',
+          }
+        : {}),
       indicators: [
         ind(
           'A1',
@@ -680,7 +734,7 @@ export const getCitReturnTool: ReadTool = {
       provisional: {
         share: quarters.yearTotals.requiredShare,
         meetsShare: quarters.yearTotals.meetsShare,
-        issues: (quarters.issues as Any[]).filter((i) =>
+        issues: quarters.issues.filter((i) =>
           [
             'CIT_PROVISIONAL_SHORT',
             'CIT_SHARE_NEEDS_DEADLINE',
