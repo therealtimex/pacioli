@@ -4107,6 +4107,7 @@ const SIGNED_CUSTOMER = 'Sample Signed Buyer Pte. Ltd. (synthetic)';
 const OLDER_CUSTOMER = 'Sample Older Buyer Pte. Ltd. (synthetic)';
 const DRAFT_CUSTOMER = 'Sample Draft Buyer Pte. Ltd. (synthetic)';
 const CONFIRMED_CUSTOMER = 'Sample Confirmed Buyer Pte. Ltd. (synthetic)';
+const CANCELLED_CUSTOMER = 'Sample Cancelled Buyer Pte. Ltd. (synthetic)';
 /** Made-up numbers in the GST registration number's shape. */
 const SIGNED_GST = 'M81234567Y';
 const LATER_GST = 'M82222222Z';
@@ -4192,6 +4193,51 @@ test('print sweep 2 (A): a posted invoice and credit note signed with the custom
       [plain.top, plain.ca, plain.drawn],
       [SIGNED_GST, null, [`GST Reg. No.: ${SIGNED_GST}`]],
       `${what}: an SR invoice’s Bill to prints ${SIGNED_GST} too`
+    );
+  }
+  t.end();
+});
+
+// The verifier's S3-2: a cancelled document was posted and signed, so it
+// reads its signed number as a posted one does, never as a draft.
+test('print sweep 2 (A, S3-2): a cancelled SRCA-S invoice signed with the customer’s number prints it, after the party’s number changes or is cleared; no lack', async (t) => {
+  await write('create_party', {
+    name: CANCELLED_CUSTOMER,
+    role: 'Customer',
+    taxId: SIGNED_GST,
+  });
+  const sale = await invoice(
+    '2026-10-14',
+    [[700, 'SRCA-S', 2]],
+    {},
+    false,
+    CANCELLED_CUSTOMER
+  );
+  t.equal(
+    parseSnapshotGstNumber(sale.partyLegalRegistrationSnapshot),
+    SIGNED_GST,
+    'signed with the customer’s number at posting'
+  );
+  await sale.cancel();
+  t.deepEqual(
+    [
+      await fyo.getValue(ModelNameEnum.SalesInvoice, sale.name!, 'cancelled'),
+      (await rendered(sale.name!)).m.status,
+    ],
+    [true, 'cancelled'],
+    'cancelled; the print model says so'
+  );
+  const states: [string, string | null][] = [
+    ['the party’s number changed', LATER_GST],
+    ['the party’s number cleared', null],
+  ];
+  for (const [what, taxId] of states) {
+    await setTaxId(CANCELLED_CUSTOMER, taxId);
+    const n = await customerNumber(sale.name!);
+    t.deepEqual(
+      [n.top, n.ca, n.drawn, gstLack(n.r)],
+      [SIGNED_GST, SIGNED_GST, [`GST Reg. No.: ${SIGNED_GST}`], null],
+      `${what}: the cancelled invoice prints ${SIGNED_GST}, in the Bill to and customer accounting, and lacks nothing`
     );
   }
   t.end();
