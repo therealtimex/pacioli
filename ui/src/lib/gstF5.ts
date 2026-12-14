@@ -602,7 +602,12 @@ export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
  *   document whose only lack is that confirmation, so the owner's work
  *   per party isn't listed under the agent's line, one row per party.
  * Each document is in one group. In1c's DOCUMENT_NO_UUID is in
- * `correction`, its words saying to report it.
+ * `correction`, its words saying to report it. Issue 120 L20 (the lead,
+ * 12-14): LINE_RATE_MISMATCH is in `correction`; a customer GST number not
+ * signed at posting (CUSTOMER_GST_NUMBER_NOT_SIGNED) waits on the owner's
+ * confirmation in a later version, which no correction needs, so it is a
+ * detail (`details`, its row's own line); a draft's
+ * CUSTOMER_NO_GST_NUMBER, cleared by the party's number, too.
  */
 export type GstF5InvoiceNowGroup =
   | 'correction'
@@ -630,12 +635,29 @@ export const INVOICENOW_PARTY_ADDRESS: readonly string[] = [
  */
 export const INVOICENOW_OWNER_CONFIRMS = 'PARTY_LEGAL_ID_NOT_CONFIRMED';
 
-/** A lack that data outside the document clears, reaching it at once. */
-export const clearedOutside = (l: GstF5InvoiceNowLack) =>
+/**
+ * Issue 120 L20: an SRCA-S document posted without its customer's GST
+ * registration number signed. Nothing reaches it now; the owner's
+ * confirmation of the number for an older document comes in a later
+ * version (no link until then).
+ */
+export const INVOICENOW_NOT_SIGNED = 'CUSTOMER_GST_NUMBER_NOT_SIGNED';
+
+/** A lack the agent clears with data outside the document, reaching it at once. */
+const agentAdds = (l: GstF5InvoiceNowLack) =>
   l.code === 'SUPPLIER_NO_GST_NUMBER' ||
+  l.code === 'CUSTOMER_NO_GST_NUMBER' ||
   l.code === 'LINE_NO_UNIT_CODE' ||
-  l.code === INVOICENOW_OWNER_CONFIRMS ||
   (INVOICENOW_PARTY_ADDRESS.includes(l.code) && !l.fixed);
+
+/**
+ * A lack that needs no correction: data outside the document clears it, or
+ * the owner's confirmation (now, or for a number not signed, later).
+ */
+export const clearedOutside = (l: GstF5InvoiceNowLack) =>
+  agentAdds(l) ||
+  l.code === INVOICENOW_OWNER_CONFIRMS ||
+  l.code === INVOICENOW_NOT_SIGNED;
 
 /**
  * A sale's lack the owner checks against the customer (a business is
@@ -715,6 +737,22 @@ export const onlySupplierGst = (docs: readonly GstF5InvoiceNowDocument[]) =>
   docs.every((d) => d.lacks.every((l) => l.code === 'SUPPLIER_NO_GST_NUMBER'));
 
 /**
+ * Issue 120 L20: "Need details added" with nothing the agent can add (its
+ * rows lack only numbers not signed, beside an older UEN the owner
+ * confirms): its line says the agent can't, not to ask the agent.
+ */
+export const nothingAgentAdds = (docs: readonly GstF5InvoiceNowDocument[]) =>
+  docs.length > 0 && docs.every((d) => !d.lacks.some(agentAdds));
+
+/**
+ * Issue 120 L20: a document posted without its customer's GST number
+ * signed: its row gets its own muted line ("Check the customer", "Need
+ * details added"), with no link until the owner can confirm it.
+ */
+export const notSigned = (d: GstF5InvoiceNowDocument) =>
+  d.lacks.some((l) => l.code === INVOICENOW_NOT_SIGNED);
+
+/**
  * Issue 120 in1c: a document the owner confirms the UEN of, next to other
  * lacks: its row gets the owner's line ("Check the customer", "Need
  * details added"; `confirm` says it once, for the group).
@@ -731,6 +769,7 @@ const LACK = 'gstF5.invoiceNowData.lack';
 const COMPANY_LACK_KEYS: Record<string, string> = {
   COMPANY_NO_UEN: 'companyNoUen',
   COMPANY_NO_PEPPOL_ID: 'companyNoPeppolId',
+  COMPANY_PEPPOL_ID_FORM: 'companyPeppolIdForm',
   COMPANY_NO_ADDRESS: 'companyNoAddress',
   COMPANY_NO_ADDRESS_LINE: 'companyNoStreet',
   COMPANY_NO_POSTAL_CODE: 'companyNoPostalCode',
@@ -745,13 +784,22 @@ const PARTY_LACK_KEYS: Record<string, string> = {
   PARTY_NO_LEGAL_ID: 'partyNoLegalId',
   PARTY_LEGAL_ID_NOT_CONFIRMED: 'partyLegalIdNotConfirmed',
 };
+/** Issue 120 L20: the customer's GST number, a sale's only: one side. */
+const CUSTOMER_LACK_KEYS: Record<string, string> = {
+  CUSTOMER_GST_NUMBER_NOT_SIGNED: 'customerGstNumberNotSigned',
+  CUSTOMER_NO_GST_NUMBER: 'customerNoGstNumber',
+};
 /** Issue 120 in1c: lacks said in one tense, never "Fixed". */
 const ONE_TENSE: readonly string[] = [
   'COMPANY_NO_UEN',
   'COMPANY_NO_PEPPOL_ID',
+  'COMPANY_PEPPOL_ID_FORM',
   'PARTY_NO_NAME',
   'PARTY_NO_LEGAL_ID',
   'PARTY_LEGAL_ID_NOT_CONFIRMED',
+  'CUSTOMER_GST_NUMBER_NOT_SIGNED',
+  'CUSTOMER_NO_GST_NUMBER',
+  'LINE_RATE_MISMATCH',
 ];
 const LINE_LACK_KEYS: Record<string, string> = {
   LINE_NO_GST_CODE: 'lineNoGstCode',
@@ -759,6 +807,7 @@ const LINE_LACK_KEYS: Record<string, string> = {
   LINE_NO_ITEM_NAME: 'lineNoItemName',
   LINE_NEGATIVE_ON_INVOICE: 'lineNegative',
   LINE_NO_UNIT_CODE: 'lineNoUnitCode',
+  LINE_RATE_MISMATCH: 'lineRateMismatch',
 };
 
 /**
@@ -789,6 +838,8 @@ export function invoiceNowLackKey(
   }
   if (l.code === 'SUPPLIER_NO_GST_NUMBER')
     return { key: `${LACK}.supplierNoGstNumber`, plural: false };
+  if (CUSTOMER_LACK_KEYS[l.code])
+    return { key: `${LACK}.${CUSTOMER_LACK_KEYS[l.code]}`, plural: false };
   if (l.code === 'DOCUMENT_NO_EXCHANGE_RATE')
     return { key: `${LACK}.noExchangeRate`, plural: false };
   if (l.code === 'DOCUMENT_NO_UUID')

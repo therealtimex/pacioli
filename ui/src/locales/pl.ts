@@ -2125,12 +2125,20 @@ export default language({
       'Właściciel prosi agenta o ich uzupełnienie.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
-    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
-    // confirm.way) goes when the owner's legacy confirmation form lands.
-    'gstF5.invoiceNowData.details.confirm':
-      'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
+    'gstF5.invoiceNowData.details.wayNotSigned':
+      'Twój agent nie może dodać tych danych do zaksięgowanych dokumentów.',
+    'gstF5.invoiceNowData.details.wayNotSignedViewer':
+      'Agent nie może dodać tych danych do zaksięgowanych dokumentów.',
+    // Issue 120 L20: the owner's confirm page has landed, so the owner's
+    // lines (details.confirmOwner, confirm.wayOwner) link to it.
+    'gstF5.invoiceNowData.details.confirmOwner':
+      'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.details.notSigned':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu. Późniejsza wersja Pacioli pozwoli Ci potwierdzić ten numer.',
+    'gstF5.invoiceNowData.details.notSignedViewer':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu. Późniejsza wersja Pacioli pozwoli właścicielowi potwierdzić ten numer.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':
@@ -2143,10 +2151,12 @@ export default language({
       'Pokaż wszystkich dostawców ({count})',
     'gstF5.invoiceNowData.confirm.suppliers.showFirst':
       'Pokaż tylko pierwszych {count} dostawców',
-    'gstF5.invoiceNowData.confirm.way':
-      'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
+    'gstF5.invoiceNowData.confirm.wayOwner':
+      'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'Właściciel potwierdza każdy numer UEN na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.confirm.link': 'Potwierdź UEN',
+    'gstF5.invoiceNowData.confirm.linkLabel': 'Potwierdź UEN dla {party}',
     'gstF5.invoiceNowData.confirm.rowLack.customer.one':
       'Brak numeru UEN klienta: dokument zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
     'gstF5.invoiceNowData.confirm.rowLack.customer.few':
@@ -2207,6 +2217,8 @@ export default language({
     'gstF5.invoiceNowData.lack.companyNoUen': 'Twoja firma nie ma numeru UEN.',
     'gstF5.invoiceNowData.lack.companyNoPeppolId':
       'Twoja firma nie ma identyfikatora Peppol.',
+    'gstF5.invoiceNowData.lack.companyPeppolIdForm':
+      'Identyfikator Peppol Twojej firmy nie ma formatu IMDA.',
     'gstF5.invoiceNowData.lack.companyNoAddress': 'Twoja firma nie ma adresu.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
       'Twoja firma nie miała adresu, gdy dokument zaksięgowano.',
@@ -2258,6 +2270,10 @@ export default language({
       'W adresie dostawcy brakowało kraju, gdy dokument zaksięgowano.',
     'gstF5.invoiceNowData.lack.supplierNoGstNumber':
       'Dostawca nie ma numeru rejestracji GST.',
+    'gstF5.invoiceNowData.lack.customerGstNumberNotSigned':
+      'Numer rejestracji GST klienta nie został zapisany z dokumentem, gdy go zaksięgowano.',
+    'gstF5.invoiceNowData.lack.customerNoGstNumber':
+      'Klient nie ma numeru rejestracji GST, którego wymaga sprzedaż rozliczana przez nabywcę.',
     'gstF5.invoiceNowData.lack.noExchangeRate':
       'Dokument jest w innej walucie i nie ma kursu, więc nie da się wyliczyć jego sum w SGD.',
     'gstF5.invoiceNowData.lack.lineNoGstCode.one':
@@ -2310,6 +2326,14 @@ export default language({
       'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.one':
+      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.few':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.many':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.other':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Zapytaj księgowego, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.

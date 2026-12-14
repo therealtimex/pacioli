@@ -2441,12 +2441,20 @@ export default language({
       'The owner asks the agent to add them.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'The owner asks the agent to add each supplier’s GST registration number.',
-    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
-    // confirm.way) goes when the owner's legacy confirmation form lands.
-    'gstF5.invoiceNowData.details.confirm':
-      'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+    'gstF5.invoiceNowData.details.wayNotSigned':
+      'Your agent can’t add these to posted documents.',
+    'gstF5.invoiceNowData.details.wayNotSignedViewer':
+      'The agent can’t add these to posted documents.',
+    // Issue 120 L20: the owner's confirm page has landed, so the owner's
+    // lines (details.confirmOwner, confirm.wayOwner) link to it.
+    'gstF5.invoiceNowData.details.confirmOwner':
+      'You confirm it from the original invoice; your agent can’t.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'The owner confirms it from the original invoice.',
+    'gstF5.invoiceNowData.details.notSigned':
+      'A change to the customer now won’t reach it. A later version of Pacioli will let you confirm the number.',
+    'gstF5.invoiceNowData.details.notSignedViewer':
+      'A change to the customer now won’t reach it. A later version of Pacioli will let the owner confirm the number.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title': 'Confirm older UENs ({count})',
@@ -2458,10 +2466,12 @@ export default language({
       'Show all {count} suppliers',
     'gstF5.invoiceNowData.confirm.suppliers.showFirst':
       'Show the first {count} suppliers only',
-    'gstF5.invoiceNowData.confirm.way':
-      'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+    'gstF5.invoiceNowData.confirm.wayOwner':
+      'You confirm each UEN from the original invoice; your agent can’t.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'The owner confirms each UEN from the original invoice.',
+    'gstF5.invoiceNowData.confirm.link': 'Confirm the UEN',
+    'gstF5.invoiceNowData.confirm.linkLabel': 'Confirm the UEN for {party}',
     'gstF5.invoiceNowData.confirm.rowLack.customer.one':
       'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
     'gstF5.invoiceNowData.confirm.rowLack.customer.other':
@@ -2500,6 +2510,8 @@ export default language({
     'gstF5.invoiceNowData.lack.companyNoUen': 'Your company has no UEN.',
     'gstF5.invoiceNowData.lack.companyNoPeppolId':
       'Your company has no Peppol ID.',
+    'gstF5.invoiceNowData.lack.companyPeppolIdForm':
+      'Your company’s Peppol ID isn’t in IMDA’s form.',
     'gstF5.invoiceNowData.lack.companyNoAddress':
       'Your company has no address.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
@@ -2552,6 +2564,10 @@ export default language({
       'The supplier’s address had no country when it was posted.',
     'gstF5.invoiceNowData.lack.supplierNoGstNumber':
       'The supplier has no GST registration number.',
+    'gstF5.invoiceNowData.lack.customerGstNumberNotSigned':
+      'The customer’s GST registration number wasn’t kept with it when it was posted.',
+    'gstF5.invoiceNowData.lack.customerNoGstNumber':
+      'The customer has no GST registration number, which a customer-accounting sale needs.',
     'gstF5.invoiceNowData.lack.noExchangeRate':
       'It is in another currency with no exchange rate, so its totals in SGD can’t be worked out.',
     'gstF5.invoiceNowData.lack.lineNoGstCode.one':
@@ -2584,6 +2600,10 @@ export default language({
       'Line {lines} is in a unit with no UN/ECE unit code.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Lines {lines} are in units with no UN/ECE unit code.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.one':
+      'Line {lines} was posted with GST at another rate than its code’s. Ask your accountant which GST template the correction should use.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.other':
+      'Lines {lines} were posted with GST at another rate than their codes’. Ask your accountant which GST template the correction should use.',
     'gstF5.invoiceNowData.lack.unknown':
       'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
