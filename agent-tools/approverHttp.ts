@@ -182,6 +182,7 @@ import {
   agentToken,
   decideApproval,
   describeApproval,
+  documentContentOf,
   getApproval,
   listApprovalRecords,
   requireApproverToken,
@@ -1547,7 +1548,12 @@ async function listAll(
         batch: false,
         found: () =>
           Promise.resolve(
-            matchesSearch(words, [r.id, r.name, ...partiesOf(r.snapshot)])
+            matchesSearch(words, [
+              r.id,
+              r.name,
+              // A cancel's or confirm's content wraps the document as signed.
+              ...partiesOf(documentContentOf(r.snapshot) ?? {}),
+            ])
           ),
         describe: once(async () => ({
           kind: 'single' as const,
@@ -1582,7 +1588,7 @@ async function listAll(
             [b.id].concat(
               ...(await getBatchItems(fyo, b.id)).map((i) => [
                 i.name,
-                ...partiesOf(i.snapshot),
+                ...partiesOf(documentContentOf(i.snapshot) ?? {}),
               ])
             )
           ),

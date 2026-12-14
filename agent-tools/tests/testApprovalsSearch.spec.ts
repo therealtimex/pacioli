@@ -25,6 +25,7 @@ import { makeCredential } from 'server/credentials';
 import setupInstance from 'setup/setupInstance';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
+import { setPurchaseOrderApprovalAbove } from '../selfApproval';
 import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -305,6 +306,64 @@ test('the search is checked: up to 200 characters', async (t) => {
     200,
     '200: fine'
   );
+});
+
+test('a cancel request and a purchase order’s confirm request: found by the party as signed (wrapped content)', async (t) => {
+  // Đông Hải's invoice was approved above: post it, then ask to cancel it.
+  await write('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: n.siDong,
+  });
+  const cancel = (
+    await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: n.siDong,
+      action: 'cancel',
+    })
+  ).approval.id as string;
+  // A purchase order to Đỗ Supplies over the sign-off threshold.
+  await write('create_party', { name: 'Đỗ Supplies', role: 'Supplier' });
+  await setPurchaseOrderApprovalAbove(fyo, {
+    value: '50.00',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'sign-off above 50',
+  });
+  const po = (
+    await write('create_draft_purchase_order', {
+      party: 'Đỗ Supplies',
+      date: '2026-03-07',
+      items: [{ item: 'LS Service', quantity: 2, rate: '100.00', tax: null }],
+    })
+  ).name as string;
+  const confirm = (
+    await write('request_approval', {
+      schemaName: 'PurchaseOrder',
+      name: po,
+      action: 'confirm',
+    })
+  ).approval.id as string;
+  t.deepEqual(
+    [await ids({ action: 'cancel' }), await ids({ action: 'confirm' })],
+    [[cancel], [confirm]],
+    'both listed, under their actions'
+  );
+  t.deepEqual(
+    await ids({ search: 'ĐÔNG hai' }),
+    [cancel, n.askDong],
+    'the cancel request by its party, capitals and accents ignored, beside the submit'
+  );
+  t.deepEqual(
+    await ids({ action: 'cancel', search: 'dong' }),
+    [cancel],
+    'with the action filter'
+  );
+  t.deepEqual(
+    await ids({ search: 'do supplies' }),
+    [confirm],
+    'the confirm request by its supplier'
+  );
+  t.deepEqual(await ids({ search: po }), [confirm], 'and by its number');
 });
 
 test('who sees what: each sign-in finds only what it lists; nothing about the requests changes', async (t) => {

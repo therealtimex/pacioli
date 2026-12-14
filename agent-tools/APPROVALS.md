@@ -209,7 +209,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 | `order` | `asc` or `desc` (default) |
 | `limit`, `offset` | the page (default 50, at most 500; `limit=0` gives the counts only) |
 | `selfApproved` | as on the other lists |
-| `search` | task ls1 (#148): up to 200 characters; every word in the request's id (`APR-…`, `APB-…`) or in a document's number or party, as signed (the snapshots, never the live document; a journal entry's rows' parties; each item of a batch). Capitals and accents are ignored, Vietnamese included (`nguyen` finds `Nguyễn`, `dong` finds `Đông`). Applied with the filters above and before `status` and paging; a blank search is no search |
+| `search` | task ls1 (#148): up to 200 characters; every word in the request's id (`APR-…`, `APB-…`) or in a document's number or party, as signed (the snapshots, never the live document; a journal entry’s rows’ parties; a cancel’s or confirm’s wrapped document; each item of a batch). Capitals and accents are ignored, Vietnamese included (`nguyen` finds `Nguyễn`, `dong` finds `Đông`). Applied with the filters above and before `status` and paging; a blank search is no search |
 
 **A search only drops rows.** The owner, a named approver and a viewer list the same requests, and a search keeps those its words match: nobody finds what they couldn't already list. `waitingCount` ignores it, and `limit=0` with a search is not the counts-only answer below.
 
