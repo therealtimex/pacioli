@@ -340,12 +340,18 @@ const inLine = computed(() => {
       };
     case 'ready':
       // Reversed documents: the exception inside the ready sentence, never
-      // a bare ready, and the link to the section that lists them.
+      // a bare ready, and the link to the section that lists them. Every
+      // in-scope document reversed: its own sentence, with no claim that
+      // any has the data (the view never counts more reversed than in
+      // scope; more would read the same).
       if (s.reversed)
         return {
-          text: tn(`${S}.readyExcept`, s.total, {
-            reversed: tn(`${S}.readyExcept.reversed`, s.reversed),
-          }),
+          text:
+            s.reversed >= s.total
+              ? tn(`${S}.readyExcept.allReversed`, s.total)
+              : tn(`${S}.readyExcept`, s.total, {
+                  reversed: tn(`${S}.readyExcept.reversed`, s.reversed),
+                }),
           link: tn(`${S}.seeDocuments`, s.reversed),
           to: 'section' as const,
         };

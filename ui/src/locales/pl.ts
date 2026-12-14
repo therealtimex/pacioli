@@ -2298,21 +2298,29 @@ export default language({
     'gstF5.invoiceNow.status.ready.other':
       '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
     'gstF5.invoiceNow.status.readyExcept.one':
-      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
     'gstF5.invoiceNow.status.readyExcept.few':
-      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
     'gstF5.invoiceNow.status.readyExcept.many':
-      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
     'gstF5.invoiceNow.status.readyExcept.other':
-      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Agent może tworzyć pliki sprzedaży; Pacioli ich nie wysyła.',
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
     'gstF5.invoiceNow.status.readyExcept.reversed.one':
-      '{count} dokumentu skorygowanego w całości, który nie dostaje pliku InvoiceNow',
+      '{count} dokumentu skorygowanego w całości',
     'gstF5.invoiceNow.status.readyExcept.reversed.few':
-      '{count} dokumentów skorygowanych w całości, które nie dostają pliku InvoiceNow',
+      '{count} dokumentów skorygowanych w całości',
     'gstF5.invoiceNow.status.readyExcept.reversed.many':
-      '{count} dokumentów skorygowanych w całości, które nie dostają pliku InvoiceNow',
+      '{count} dokumentów skorygowanych w całości',
     'gstF5.invoiceNow.status.readyExcept.reversed.other':
-      '{count} dokumentu skorygowanego w całości, który nie dostaje pliku InvoiceNow',
+      '{count} dokumentu skorygowanego w całości',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.one':
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow jest skorygowana w całości, więc nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.few':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow są skorygowane w całości, więc żadna nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.many':
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow jest skorygowanych w całości, więc żadna nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.other':
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow jest skorygowanych w całości, więc żadna nie dostaje pliku InvoiceNow.',
     'gstF5.invoiceNow.status.none':
       'Żadna zaksięgowana faktura sprzedaży ani zakupu z tego okresu nie wchodzi w zakres InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.one':

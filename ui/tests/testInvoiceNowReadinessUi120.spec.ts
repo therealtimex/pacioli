@@ -37,6 +37,7 @@ import { gstF5Kept } from '../src/lib/gstF5';
 import {
   GST_F5_BEFORE_INVOICENOW,
   IN_ALIGNED,
+  IN_ALL_REVERSED,
   GST_F5_CLAIMABLE,
   GST_F5_QUARTER,
   GST_F5_UNREGISTERED,
@@ -5218,7 +5219,7 @@ test('issue 120 reversed 6: ready with reversed documents: the exception in the 
     t.deepEqual(
       [p.text('gst-f5-invoice-now-status'), p.text('gst-f5-to-invoice-now')],
       [
-        'The 12 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 2 reversed ones, which get no InvoiceNow file. The agent can make sales files; Pacioli sends none. See them',
+        'The 12 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 2 reversed ones. Pacioli sends no files. See them',
         'See them',
       ],
       `${role}, state 4: one sentence, the exception inside it, then See them`
@@ -5276,8 +5277,8 @@ test('issue 120 reversed 6: ready with reversed documents: the exception in the 
   );
   t.equal(
     one.text('gst-f5-invoice-now-status'),
-    'The 1 invoice or purchase in InvoiceNow’s scope has the data Pacioli checks, except 1 reversed one, which gets no InvoiceNow file. The agent can make sales files; Pacioli sends none. See it',
-    'one and one: the singular forms, “See it”'
+    'The 1 invoice or purchase in InvoiceNow’s scope is reversed, so it gets no InvoiceNow file. See it',
+    'one in scope and it reversed: every one reversed, its own sentence in the singular, “See it”'
   );
   one.unmount();
   forgetKept();
@@ -5302,7 +5303,7 @@ test('issue 120 reversed 6: ready with reversed documents: the exception in the 
       twelveOne.text('gst-f5-to-invoice-now'),
     ],
     [
-      `The 12 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 1 reversed one, which gets no InvoiceNow file. The agent can make sales files; Pacioli sends none. ${
+      `The 12 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 1 reversed one. Pacioli sends no files. ${
         en()['gstF5.invoiceNow.status.seeDocuments.one']
       }`,
       'See it',
@@ -5344,6 +5345,195 @@ test('issue 120 reversed 6: ready with reversed documents: the exception in the 
   t.end();
 });
 
+test('issue 120 reversed 6b: state 4’s words; every in-scope document reversed: its own sentence, See them, the section', async (t) => {
+  const S = 'gstF5.invoiceNow.status';
+  const X = `${S}.readyExcept`;
+  // State 4's words as agreed, every form: the shorter exception, with no
+  // agent clause, and the all-reversed sentence.
+  const WORDS: Record<string, string> = {
+    [`en ${X}.one`]:
+      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks, except {reversed}. Pacioli sends no files.',
+    [`en ${X}.other`]:
+      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except {reversed}. Pacioli sends no files.',
+    [`en ${X}.reversed.one`]: '{count} reversed one',
+    [`en ${X}.reversed.other`]: '{count} reversed ones',
+    [`en ${X}.allReversed.one`]:
+      'The {count} invoice or purchase in InvoiceNow’s scope is reversed, so it gets no InvoiceNow file.',
+    [`en ${X}.allReversed.other`]:
+      'The {count} invoices and purchases in InvoiceNow’s scope are reversed, so none gets an InvoiceNow file.',
+    [`vi ${X}.other`]:
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ {reversed}. Pacioli không gửi tệp nào.',
+    [`vi ${X}.reversed.other`]:
+      '{count} chứng từ đã bị điều chỉnh giảm toàn bộ',
+    [`vi ${X}.allReversed.other`]:
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đều đã bị điều chỉnh giảm toàn bộ, nên không có tệp InvoiceNow nào.',
+    [`pl ${X}.one`]:
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    [`pl ${X}.few`]:
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow mają dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    [`pl ${X}.many`]:
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    [`pl ${X}.other`]:
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz {reversed}. Pacioli nie wysyła żadnych plików.',
+    [`pl ${X}.reversed.one`]: '{count} dokumentu skorygowanego w całości',
+    [`pl ${X}.reversed.few`]: '{count} dokumentów skorygowanych w całości',
+    [`pl ${X}.reversed.many`]: '{count} dokumentów skorygowanych w całości',
+    [`pl ${X}.reversed.other`]: '{count} dokumentu skorygowanego w całości',
+    [`pl ${X}.allReversed.one`]:
+      '{count} faktura sprzedaży lub zakupu w zakresie InvoiceNow jest skorygowana w całości, więc nie dostaje pliku InvoiceNow.',
+    [`pl ${X}.allReversed.few`]:
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow są skorygowane w całości, więc żadna nie dostaje pliku InvoiceNow.',
+    [`pl ${X}.allReversed.many`]:
+      '{count} faktur sprzedaży i zakupu w zakresie InvoiceNow jest skorygowanych w całości, więc żadna nie dostaje pliku InvoiceNow.',
+    [`pl ${X}.allReversed.other`]:
+      '{count} faktury sprzedaży i zakupu w zakresie InvoiceNow jest skorygowanych w całości, więc żadna nie dostaje pliku InvoiceNow.',
+  };
+  const have = Object.fromEntries(
+    LANGS3.flatMap((lang) =>
+      Object.entries(words(lang))
+        .filter(([k]) => k.startsWith(`${X}.`))
+        .map(([k, v]) => [`${lang} ${k}`, v])
+    )
+  );
+  t.deepEqual(
+    have,
+    WORDS,
+    'state 4, every form in en, vi and pl: the words as agreed'
+  );
+
+  // The status budget: the en state-4 line with its link, for a two-digit
+  // total and reversed count, stays within 142 characters, the most the
+  // budget's measurement fits on 3 lines at 390 px.
+  const STATE4_MAX = 142;
+  const state4 = (total: number, reversed: number) =>
+    `${fill(en()[`${X}.other`], {
+      count: total,
+      reversed: fill(
+        en()[`${X}.reversed.${reversed === 1 ? 'one' : 'other'}`],
+        {
+          count: reversed,
+        }
+      ),
+    })} ${en()[`${S}.seeDocuments.${reversed === 1 ? 'one' : 'other'}`]}`;
+  const all = (total: number) =>
+    `${fill(en()[`${X}.allReversed.other`], { count: total })} ${
+      en()[`${S}.seeDocuments.other`]
+    }`;
+  t.deepEqual(
+    [state4(12, 2).length, state4(99, 98).length, all(99).length].map((n) => [
+      n,
+      n <= STATE4_MAX,
+    ]),
+    [
+      [138, true],
+      [139, true],
+      [107, true],
+    ],
+    'the en state-4 line with its link: 138 characters for 12 and 2, 139 for two-digit counts, the all-reversed one shorter; each within 3 lines at 390 px'
+  );
+
+  // Every in-scope document reversed: the sentence by the total, the link
+  // by the reversed count (the same number here), the section with its tail.
+  const allOf = (n: number): GstF5InvoiceNow =>
+    n === 2
+      ? IN_ALL_REVERSED
+      : {
+          ...IN_ALL_REVERSED,
+          counts: {
+            ...IN_ALL_REVERSED.counts,
+            inScope: n,
+            withLacks: n,
+            reversed: n,
+          },
+          documents: IN_ALL_REVERSED.documents.slice(0, Math.min(n, 2)),
+          documentsListed: Math.min(n, 2),
+          documentsToList: Math.min(n, 2),
+        };
+  const CASES: [typeof LANGS3[number], number, string][] = [
+    ['en', 1, 'one'],
+    ['en', 2, 'other'],
+    ['vi', 1, 'other'],
+    ['vi', 2, 'other'],
+    ['pl', 1, 'one'],
+    ['pl', 2, 'few'],
+    ['pl', 5, 'many'],
+  ];
+  for (const role of ['owner', 'viewer'] as const)
+    for (const [lang, n, form] of CASES) {
+      forgetKept();
+      const p = await sheet(allOf(n), { lang, role, ret: GST_F5_CLAIMABLE });
+      const w = words(lang);
+      const link = w[`${S}.seeDocuments.${form}`];
+      t.deepEqual(
+        [
+          p.text('gst-f5-invoice-now-status'),
+          p.text('gst-f5-to-invoice-now'),
+          p.byTest('gst-f5-invoice-now-data').length,
+          p.byTest('invoice-now-groups').length,
+          p.byTest('invoice-now-reversed').length,
+        ],
+        [
+          `${fill(w[`${X}.allReversed.${form}`], { count: n })} ${link}`,
+          link,
+          1,
+          0,
+          1,
+        ],
+        `${role}, ${lang}, ${n} in scope, all reversed: the ${form} all-reversed sentence, then ${link}; the section with only its tail`
+      );
+      p.unmount();
+    }
+
+  // Fewer reversed than in scope: the exception inside the ready sentence;
+  // all of them: no "has the data" claim.
+  const seen: string[] = [];
+  for (const [lang, data] of [
+    ['en', IN_ALL_REVERSED],
+    ['vi', IN_ALL_REVERSED],
+    ['pl', IN_ALL_REVERSED],
+    [
+      'en',
+      {
+        ...IN_ALL_REVERSED,
+        counts: {
+          ...IN_ALL_REVERSED.counts,
+          ready: 1,
+          withLacks: 1,
+          reversed: 1,
+        },
+      },
+    ],
+    ['en', IN_READY_REVERSED],
+    ['vi', IN_READY_REVERSED],
+    ['pl', IN_READY_REVERSED],
+  ] as const) {
+    forgetKept();
+    const p = await sheet(data, { lang, ret: GST_F5_CLAIMABLE });
+    seen.push(p.text('gst-f5-invoice-now-status'));
+    p.unmount();
+  }
+  const pl = words('pl');
+  t.deepEqual(
+    seen,
+    [
+      'The 2 invoices and purchases in InvoiceNow’s scope are reversed, so none gets an InvoiceNow file. See them',
+      '2 hóa đơn bán và mua thuộc phạm vi InvoiceNow đều đã bị điều chỉnh giảm toàn bộ, nên không có tệp InvoiceNow nào. Xem',
+      `2 faktury sprzedaży i zakupu w zakresie InvoiceNow są skorygowane w całości, więc żadna nie dostaje pliku InvoiceNow. ${
+        pl[`${S}.seeDocuments.few`]
+      }`,
+      'The 2 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 1 reversed one. Pacioli sends no files. See it',
+      'The 12 invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except 2 reversed ones. Pacioli sends no files. See them',
+      '12 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ 2 chứng từ đã bị điều chỉnh giảm toàn bộ. Pacioli không gửi tệp nào. Xem',
+      `12 faktur sprzedaży i zakupu w zakresie InvoiceNow ma dane, które sprawdza Pacioli, oprócz 2 dokumentów skorygowanych w całości. Pacioli nie wysyła żadnych plików. ${
+        pl[`${S}.seeDocuments.few`]
+      }`,
+    ],
+    '2 of 2 reversed: the all-reversed sentence in en, vi and pl; 1 of 2 and 2 of 12: the exception, in en, vi and pl'
+  );
+  forgetKept();
+  t.end();
+});
+
 test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders with no key missing', async (t) => {
   const forms: Record<string, string[]> = {
     en: ['one', 'other'],
@@ -5354,6 +5544,7 @@ test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders
     `${REV}.notYetCredited`,
     `${REV}.leavingCredit`,
     `${REV}.leavingDebit`,
+    `${REV}.money`,
   ];
   const plurals = [
     `${REV}.count`,
@@ -5361,6 +5552,7 @@ test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders
     `${REV}.debitNotes`,
     'gstF5.invoiceNow.status.readyExcept',
     'gstF5.invoiceNow.status.readyExcept.reversed',
+    'gstF5.invoiceNow.status.readyExcept.allReversed',
   ];
   const missing: string[] = [];
   for (const lang of LANGS3) {
@@ -5386,6 +5578,7 @@ test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders
         ['purchase', IN_REVERSED_PURCHASE],
         ['long', IN_REVERSED_LONG],
         ['leaving', IN_REVERSED_LEAVING],
+        ['all', IN_ALL_REVERSED],
       ] as const) {
         forgetKept();
         const p = await sheet(data, { lang, role, ret: GST_F5_CLAIMABLE });
@@ -5422,7 +5615,7 @@ test('issue 120 reversed 7: en, vi and pl, owner and viewer: every state renders
       reversedTail(pl).rows.map((r) => r.line),
     ],
     [
-      '12 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ 2 chứng từ đã bị điều chỉnh giảm toàn bộ, không có tệp InvoiceNow. Agent tạo được tệp bán hàng; Pacioli không gửi. Xem',
+      '12 hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ 2 chứng từ đã bị điều chỉnh giảm toàn bộ. Pacioli không gửi tệp nào. Xem',
       '2 chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow:',
       '1 dokument skorygowany w całości nie dostaje pliku InvoiceNow:',
       [

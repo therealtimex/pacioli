@@ -15,6 +15,7 @@ import {
   GST_F5_SG9A,
   GST_F5_SG9B,
   GST_F5_UNREGISTERED,
+  IN_ALL_REVERSED,
   IN_COMPANY_ONLY,
   IN_DOCUMENTS_ONLY,
   IN_NONE,
@@ -213,6 +214,25 @@ export default defineEntry({
         ...SIGNED_IN.owner,
         lang: 'pl',
       }),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-all-reversed',
+      kind: 'other',
+      label:
+        'InvoiceNow, ready with every in-scope document reversed: its own sentence, See them; the section with its tail only',
+      render: withInvoiceNow(GST_F5_CLAIMABLE, IN_ALL_REVERSED),
+      alone: true,
+    },
+    {
+      id: 'invoicenow-all-reversed-viewer',
+      kind: 'other',
+      label: 'InvoiceNow, every in-scope document reversed, a viewer: the same',
+      render: withInvoiceNow(
+        GST_F5_CLAIMABLE,
+        IN_ALL_REVERSED,
+        SIGNED_IN.viewer
+      ),
       alone: true,
     },
     {

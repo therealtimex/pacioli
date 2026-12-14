@@ -2107,9 +2107,11 @@ export default language({
     'gstF5.invoiceNow.status.ready.other':
       '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra. Agent tạo được tệp bán hàng; Pacioli không gửi.',
     'gstF5.invoiceNow.status.readyExcept.other':
-      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ {reversed}. Agent tạo được tệp bán hàng; Pacioli không gửi.',
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow có đủ dữ liệu Pacioli kiểm tra, trừ {reversed}. Pacioli không gửi tệp nào.',
     'gstF5.invoiceNow.status.readyExcept.reversed.other':
-      '{count} chứng từ đã bị điều chỉnh giảm toàn bộ, không có tệp InvoiceNow',
+      '{count} chứng từ đã bị điều chỉnh giảm toàn bộ',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.other':
+      '{count} hóa đơn bán và mua thuộc phạm vi InvoiceNow đều đã bị điều chỉnh giảm toàn bộ, nên không có tệp InvoiceNow nào.',
     'gstF5.invoiceNow.status.none':
       'Không có hóa đơn bán hay mua đã ghi sổ nào trong kỳ này thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNow.status.alsoUncoded.other':

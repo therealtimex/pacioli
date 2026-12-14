@@ -1351,6 +1351,18 @@ export const IN_READY_REVERSED: GstF5InvoiceNow = {
 };
 
 /**
+ * Ready, every in-scope document reversed: the two reversed sales are the
+ * whole scope, so the status line says they are all reversed, with no
+ * claim that any has the data; the section holds only its tail.
+ */
+export const IN_ALL_REVERSED: GstF5InvoiceNow = {
+  ready: true,
+  counts: { ...NO_COUNTS, inScope: 2, ready: 0, withLacks: 2, reversed: 2 },
+  companyLacks: [],
+  ...listed([IN_REVERSED_0701, IN_REVERSED_0702]),
+};
+
+/**
  * Not ready (state 5): a purchase posted without its supplier's country,
  * reversed by its debit note, beside a sale still to correct.
  */

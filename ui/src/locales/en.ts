@@ -2636,13 +2636,16 @@ export default language({
       'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks. The agent can make sales files; Pacioli sends none.',
     // Issue 120, reversed invoices: ready, naming the reversed ones.
     'gstF5.invoiceNow.status.readyExcept.one':
-      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks, except {reversed}. The agent can make sales files; Pacioli sends none.',
+      'The {count} invoice or purchase in InvoiceNow’s scope has the data Pacioli checks, except {reversed}. Pacioli sends no files.',
     'gstF5.invoiceNow.status.readyExcept.other':
-      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except {reversed}. The agent can make sales files; Pacioli sends none.',
-    'gstF5.invoiceNow.status.readyExcept.reversed.one':
-      '{count} reversed one, which gets no InvoiceNow file',
+      'The {count} invoices and purchases in InvoiceNow’s scope have the data Pacioli checks, except {reversed}. Pacioli sends no files.',
+    'gstF5.invoiceNow.status.readyExcept.reversed.one': '{count} reversed one',
     'gstF5.invoiceNow.status.readyExcept.reversed.other':
-      '{count} reversed ones, which get no InvoiceNow file',
+      '{count} reversed ones',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.one':
+      'The {count} invoice or purchase in InvoiceNow’s scope is reversed, so it gets no InvoiceNow file.',
+    'gstF5.invoiceNow.status.readyExcept.allReversed.other':
+      'The {count} invoices and purchases in InvoiceNow’s scope are reversed, so none gets an InvoiceNow file.',
     'gstF5.invoiceNow.status.none':
       'No posted invoices or purchases in this period are in InvoiceNow’s scope.',
     'gstF5.invoiceNow.status.alsoUncoded.one':
