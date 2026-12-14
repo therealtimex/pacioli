@@ -224,7 +224,7 @@ const top = computed(() =>
 );
 /** "811 Chi phí khác"; a name that starts with its code, as it is. */
 const accountWords = (a: ExpenseAccount) =>
-  a.name.startsWith(a.accountNumber ?? '\u0000')
+  !a.accountNumber || a.name.startsWith(a.accountNumber)
     ? a.name
     : `${a.accountNumber} ${a.name}`;
 /** Codes in the address the chart doesn't list (kept, and shown). */
@@ -482,8 +482,8 @@ watch(
   { immediate: true }
 );
 
-async function csv() {
-  return ret.value ? citReturnCsv(ret.value) : undefined;
+function csv() {
+  return Promise.resolve(ret.value ? citReturnCsv(ret.value) : undefined);
 }
 const PRINTING = 'cit-return-printing';
 const donePrinting = () => document.body.classList.remove(PRINTING);

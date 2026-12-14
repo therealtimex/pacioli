@@ -1,0 +1,123 @@
+{
+  "base": "dd2b627904d89afc33a33a93356ccbffbfacba5a",
+  "posted": {
+    "name": "SINV-1001",
+    "approval": "APR-0001",
+    "content": {
+      "schemaName": "SalesInvoice",
+      "name": "SINV-1001",
+      "party": "Synthetic Buyer",
+      "date": "2026-03-10",
+      "account": "Debtors",
+      "currency": "SGD",
+      "exchangeRate": "1",
+      "isReturn": false,
+      "returnAgainst": null,
+      "makeAutoPayment": false,
+      "makeAutoStockTransfer": false,
+      "discountAmount": "0.00",
+      "discountPercent": "0",
+      "discountAfterTax": false,
+      "items": [
+        {
+          "item": "Synthetic goods",
+          "description": null,
+          "account": "Discounts",
+          "quantity": "1",
+          "rate": "12000.00",
+          "amount": "12000.00",
+          "tax": "SRCA-S",
+          "itemDiscountAmount": "0.00",
+          "itemDiscountPercent": "0",
+          "transferUnit": "Unit",
+          "transferQuantity": "1",
+          "unitConversionFactor": "1",
+          "pricingRule": null
+        }
+      ],
+      "taxes": [],
+      "netTotal": "12000.00",
+      "grandTotal": "12000.00",
+      "baseGrandTotal": "12000.00",
+      "partyAddress": null,
+      "companyAddress": null,
+      "coupons": [],
+      "loyaltyProgram": null,
+      "redeemLoyaltyPoints": false,
+      "loyaltyPoints": "0",
+      "discountAccount": null,
+      "loyaltyExpenseAccount": null,
+      "sourceFiles": [],
+      "invoiceNow": {
+        "partyLegalIdentity": {
+          "legalRegistrationNumber": "202612345A",
+          "isIndividual": false
+        }
+      }
+    },
+    "hash": "87efc5d0016d54c70259452970726f34bb30f1af43c39801d7fee5caf47e9ea3"
+  },
+  "draft": {
+    "name": "SINV-1002",
+    "approval": "APR-0002",
+    "content": {
+      "schemaName": "SalesInvoice",
+      "name": "SINV-1002",
+      "party": "Synthetic Buyer",
+      "date": "2026-03-11",
+      "account": "Debtors",
+      "currency": "SGD",
+      "exchangeRate": "1",
+      "isReturn": false,
+      "returnAgainst": null,
+      "makeAutoPayment": false,
+      "makeAutoStockTransfer": false,
+      "discountAmount": "0.00",
+      "discountPercent": "0",
+      "discountAfterTax": false,
+      "items": [
+        {
+          "item": "Synthetic goods",
+          "description": null,
+          "account": "Discounts",
+          "quantity": "1",
+          "rate": "12000.00",
+          "amount": "12000.00",
+          "tax": "SR",
+          "itemDiscountAmount": "0.00",
+          "itemDiscountPercent": "0",
+          "transferUnit": "Unit",
+          "transferQuantity": "1",
+          "unitConversionFactor": "1",
+          "pricingRule": null
+        }
+      ],
+      "taxes": [
+        {
+          "account": "GST-Output",
+          "rate": "9",
+          "amount": "1080.00"
+        }
+      ],
+      "netTotal": "12000.00",
+      "grandTotal": "13080.00",
+      "baseGrandTotal": "13080.00",
+      "partyAddress": null,
+      "companyAddress": null,
+      "coupons": [],
+      "loyaltyProgram": null,
+      "redeemLoyaltyPoints": false,
+      "loyaltyPoints": "0",
+      "discountAccount": null,
+      "loyaltyExpenseAccount": null,
+      "sourceFiles": [],
+      "invoiceNow": {
+        "partyLegalIdentity": {
+          "legalRegistrationNumber": "202612345A",
+          "isIndividual": false
+        }
+      }
+    },
+    "hash": "659147d49b33f8733aa677a4bd4559bfeb2fa9208128c1ab5f0fb3bd71327888"
+  }
+}

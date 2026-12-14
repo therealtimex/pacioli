@@ -24,7 +24,7 @@
  *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
  *   for USD/EUR), or plain numbers from xlsx:csv.
  */
-import { csvLineIndex } from 'models/bank/csvSource';
+import { csvLineIndex, csvWidthProblem } from 'models/bank/csvSource';
 import { BankCsvMapping } from 'models/bank/csv';
 import { invalidDateMessage, ungroupSpaces } from './csvImport';
 import { fold } from './vatInvoices';
@@ -269,6 +269,14 @@ export function normalizeStatement(
   });
 
   // Transactions.
+  // #141 (task set2b item 5): a dated row with text beyond the header's
+  // cells has split on an unquoted delimiter ("2,345.67" read as 2 and
+  // 345.67): the whole statement stops, as a mapped import does.
+  const headerWidth = Math.max(
+    ...grid.slice(h, h + span).map((r) => (r ?? []).length)
+  );
+  const wide: string[][] = [];
+  const wideLines: number[] = [];
   const out: string[] = [];
   const skippedRows: number[] = [];
   const sourceLines: number[] = [];
@@ -297,6 +305,11 @@ export function normalizeStatement(
       } else {
         skippedRows.push(i + 1);
       }
+      continue;
+    }
+    if (row.slice(headerWidth).some((x) => (x ?? '').trim())) {
+      wide.push(row);
+      wideLines.push(i + 1);
       continue;
     }
     let moneyIn = '';
@@ -341,6 +354,10 @@ export function normalizeStatement(
         .join(',')
     );
   }
+  const widthProblem = wide.length
+    ? csvWidthProblem([Array<string>(headerWidth).fill(''), ...wide], wideLines)
+    : null;
+  if (widthProblem) return { error: `${layout}: ${widthProblem}` };
   if (bad.length)
     return {
       error: `${layout}: ${bad.length} unreadable row(s): ${bad
