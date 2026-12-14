@@ -182,6 +182,7 @@ import {
   agentToken,
   decideApproval,
   describeApproval,
+  documentContentOf,
   getApproval,
   listApprovalRecords,
   requireApproverToken,
@@ -214,8 +215,11 @@ import {
   decideBatch,
   describeBatch,
   getBatch,
+  getBatchItems,
   listBatches,
 } from './batches';
+import { partiesOf } from './approvalOverview';
+import { matchesSearch, searchWords } from './textSearch';
 import { importSourceOf } from './tools/csvImport';
 import { claimReceiptsOf } from './tools/expenseClaims';
 import { bearerOf } from './http';
@@ -1402,6 +1406,9 @@ const allSpec = s.object({
   ),
   // Task 70: the #53 action filter, on the server so paging stays right.
   action: s.optional(s.enum(APPROVAL_ACTIONS)),
+  // Task ls1 (#148): part of a document's number or party, or the
+  // request's id; capitals and accents ignored (textSearch).
+  search: s.optional(s.string({ max: 200 })),
 });
 
 /**
@@ -1450,6 +1457,11 @@ export async function countWaiting(fyo: Fyo): Promise<number> {
  *   asked-again, lapsed, superseded, rejected or invalid).
  * - `action` (task 70, #53): submit, cancel or confirm.
  * - `selfApproved` as on the other lists.
+ * - `search` (task ls1, #148): every word in the request's id, or in a
+ *   document's number or party as signed (the snapshots, never the live
+ *   document), capitals and accents ignored. It only drops rows, so a
+ *   sign-in finds nothing it doesn't already list; `waitingCount` ignores
+ *   it, and a search never takes the counts-only answer below.
  *
  * Each row is as the old lists give it, with `kind` 'single' or 'batch' and
  * `overview`. Only the page's rows are described, and with `status` every
@@ -1477,7 +1489,10 @@ async function listAll(
     ...(q.offset !== undefined && q.offset !== '' ? { offset: Number(q.offset) } : {}),
     ...(q.status ? { status: q.status } : {}),
     ...(q.action ? { action: q.action } : {}),
+    // Task ls1: a blank search is no search (an emptied box's address).
+    ...(q.search?.trim() ? { search: q.search } : {}),
   });
+  const words = searchWords(opts.search);
   const selfApproved = selfApprovedFilter(q);
   const limit = opts.limit ?? 50;
   const offset = opts.offset ?? 0;
@@ -1489,7 +1504,8 @@ async function listAll(
       waiting === true &&
       selfApproved === undefined &&
       !opts.status &&
-      !opts.action
+      !opts.action &&
+      !words.length
     ) {
       return { count: 0, total: waitingCount, waitingCount, offset, limit, requests: [] };
     }
@@ -1501,6 +1517,8 @@ async function listAll(
       action: string;
       batch: boolean;
       describe: () => Promise<InboxRow>;
+      /** Task ls1: whether the search finds it (signed content only). */
+      found: () => Promise<boolean>;
     };
     /** Described once: the filter and the page share it. */
     const once = (f: () => Promise<InboxRow>) => {
@@ -1528,6 +1546,15 @@ async function listAll(
         place: placeOf(r.status),
         action: r.action ?? 'submit',
         batch: false,
+        found: () =>
+          Promise.resolve(
+            matchesSearch(words, [
+              r.id,
+              r.name,
+              // A cancel's or confirm's content wraps the document as signed.
+              ...partiesOf(documentContentOf(r.snapshot) ?? {}),
+            ])
+          ),
         describe: once(async () => ({
           kind: 'single' as const,
           ...(await describeApproval(fyo, r, {
@@ -1552,6 +1579,19 @@ async function listAll(
         place: placeOf(b.status, b.supersededBy),
         action: b.action ?? 'submit',
         batch: true,
+        // Its id, then each item as signed: its number and parties (the
+        // items are read only when the id alone doesn't match).
+        found: async () =>
+          matchesSearch(words, [b.id]) ||
+          matchesSearch(
+            words,
+            [b.id].concat(
+              ...(await getBatchItems(fyo, b.id)).map((i) => [
+                i.name,
+                ...partiesOf(documentContentOf(i.snapshot) ?? {}),
+              ])
+            )
+          ),
         describe: once(() =>
           describeBatch(fyo, b, {
             checkCurrent: b.status === 'pending' ? 'quick' : false,
@@ -1573,6 +1613,13 @@ async function listAll(
         (!decided || r.status === 'approved' || r.status === 'rejected') &&
         (!opts.action || r.action === opts.action)
     );
+    if (words.length) {
+      // Task ls1 (#148): before `status`, so only the rows found are
+      // described for the badge's word.
+      const out: Row[] = [];
+      for (const r of kept) if (await r.found()) out.push(r);
+      kept = out;
+    }
     const status = opts.status;
     if (status) {
       // Task 70 v2 (S3 1): by the word the row's badge shows, which needs

@@ -976,6 +976,14 @@ export default language({
     'gl.next': 'Trang sau',
     'gl.shown': 'Dòng {first} đến {last} trên {count}',
     'filters.toggle': 'Bộ lọc',
+    // Task ls1 (issue 148): the lists' search box.
+    'search.approvals.label': 'Số chứng từ, đối tượng hoặc yêu cầu',
+    'search.quotes.label': 'Số báo giá hoặc khách hàng',
+    'search.orders.label': 'Số đơn hàng, khách hàng hoặc nhà cung cấp',
+    'search.empty': 'Không có kết quả nào khớp với “{text}”.',
+    'search.emptyHelp':
+      'Thử nhập một phần tên hoặc số. Không phân biệt chữ hoa và dấu.',
+    'search.clear': 'Xóa tìm kiếm',
     'filters.set.other': 'Đã đặt {count} bộ lọc',
     'pager.label': 'Phân trang',
     'pager.range': '{first}–{last} trên {total}',
