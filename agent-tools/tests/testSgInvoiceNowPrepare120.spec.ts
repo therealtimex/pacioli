@@ -1209,7 +1209,7 @@ test('4. each refusal class, with its code and words; the run goes on past each'
     [
       n.usd,
       'INVOICENOW_FOREIGN_CURRENCY',
-      /is in USD\. Pacioli prepares InvoiceNow files only for SGD documents: it doesn’t make a file in another currency, the one with the SGD totals IRAS asks of it\.$/,
+      /is in USD\. Pacioli prepares InvoiceNow files for SGD documents only: a document in another currency needs a file that also gives its totals in SGD, as IRAS asks, and Pacioli doesn’t make that kind of file\.$/,
     ],
     [
       n.loyalty,
