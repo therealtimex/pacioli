@@ -760,8 +760,8 @@ export default language({
     'review.documents': 'Documents',
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
-    'review.caNotOverThreshold.fact':
-      'The SRCA-S lines come to S${value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
+    'review.caNotOverThreshold.factOption':
+      'The SRCA-S lines come to S${value} before GST. At this value customer accounting applies only when the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met; otherwise these goods are standard-rated (SR).',
     'review.caNotOverThreshold.step':
       'If there’s no such agreement, ask your accountant before you approve.',
     'review.posts': 'What posts to the ledger',
@@ -2462,8 +2462,8 @@ export default language({
       'IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer’s number, or ask your accountant about the code.',
     'gstF5.issue.caThreshold':
       'Its customer-accounting lines come to {value} before GST: S$10,000 or less.',
-    'gstF5.issue.caThresholdWhy':
-      'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
+    'gstF5.issue.caThresholdWhyOption':
+      'IRAS applies customer accounting above S$10,000, unless the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met. Check the code with your accountant.',
     'gstF5.notFromBooksNote':
       'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
     'gstF5.notFromBooksNote14':
