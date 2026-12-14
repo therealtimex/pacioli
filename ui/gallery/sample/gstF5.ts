@@ -453,6 +453,7 @@ const LEVEL: Record<string, string> = {
   COMPANY: 'company',
   PARTY: 'party',
   SUPPLIER: 'party',
+  CUSTOMER: 'party',
   DOCUMENT: 'document',
   LINE: 'line',
 };
@@ -972,6 +973,87 @@ export const IN_OLDER_MANY_CUSTOMERS: GstF5InvoiceNow = (() => {
     ...listed(documents),
   };
 })();
+
+/**
+ * Issue 120 L20 (readiness alignment): what the file's preparation refuses,
+ * said by readiness too: a Peppol ID not in IMDA's form; a line posted at
+ * another GST rate (to correct); customer-accounting sales and a credit
+ * note posted without the customer's GST registration number (details,
+ * each with its own line, no link; nothing the agent can add); older UENs
+ * the owner confirms, linked to the party's confirm page for the owner,
+ * from a "Check the customer" row, a "Need details added" row and each
+ * "Confirm older UENs" row, party names that need encoding in the link (a
+ * space, "&").
+ */
+export const IN_ALIGNED: GstF5InvoiceNow = {
+  ready: false,
+  counts: {
+    ...NO_COUNTS,
+    inScope: 9,
+    ready: 0,
+    withLacks: 7,
+    waitingOnCompany: 2,
+  },
+  companyLacks: [{ code: 'COMPANY_PEPPOL_ID_FORM' }],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0701',
+      '2026-03-02',
+      'Sample Builder Pte. Ltd.',
+      [inLack('LINE_RATE_MISMATCH', { lines: [2], fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0702',
+      '2026-03-03',
+      'Sample Contractor & Sons',
+      [inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true })]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0703',
+      '2026-03-05',
+      'Sample Contractor & Sons',
+      [inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true })],
+      { isReturn: true }
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0704',
+      '2026-03-06',
+      'Sample Older Builder & Co',
+      [
+        inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+        inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
+      ]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0705',
+      '2026-03-09',
+      'Sample Walk-in Buyer',
+      [
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+        inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+      ]
+    ),
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0706',
+      '2026-03-10',
+      'Sample Older Customer Pte. Ltd.',
+      [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2026-0707',
+      '2026-03-12',
+      'Sample Supplier & Partners LLP',
+      [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')]
+    ),
+  ]),
+};
 
 /** A return in a period ending before 1 November 2025: no invoiceNow. */
 export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
