@@ -43,8 +43,14 @@
  * provisional tax, and paying it would meet the 80% for the year. Stated
  * as `priorYearInQ1`, it is taken out of Q1 and the 80%; unstated, the 80%
  * line carries a caveat and Q1's set-aside entries are named.
+ *
+ * #130 (task set2b): not passed, `priorYearInQ1` is the owner's amount
+ * saved for the year on the CIT return page, as get_cit_return reads it;
+ * `choices` says which. The saved amounts are read from the model, not
+ * agent-tools/citReturnChoices.ts, which imports `amountArg` from here.
  */
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
 import { parseUnits, Units, WHOLE, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s } from '../spec';
@@ -126,6 +132,9 @@ const cit = s.object({
 });
 type CitArgs = InferShape<typeof cit.shape>;
 
+export const CIT_QUARTERS_CHOICES_NOTE =
+  'priorYearInQ1 passed in the call wins; otherwise it is the owner’s amount saved for the year on the CIT return page; neither: none. Pass "0" for none over a saved amount.';
+
 export function amountArg(
   field: string,
   value: string | undefined
@@ -159,7 +168,7 @@ export const getCitQuartersTool: ReadTool = {
   name: 'get_cit_quarters',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. Vietnamese VND companies only.',
+    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. #130 (task set2b): `priorYearInQ1` not passed is the owner’s amount saved for the year on the CIT return page (as get_cit_return reads it; "0" passed: none); `choices.priorYearInQ1` gives its value and `from`: argument, saved (with savedOn and actionId) or none. A saved amount above Q1’s set-aside is refused with details.savedChoice and savedValue. Vietnamese VND companies only.',
   input: cit,
   async run(ctx, args: CitArgs) {
     const { fyo } = ctx;
@@ -174,8 +183,31 @@ export const getCitQuartersTool: ReadTool = {
         `no account ${code} in this company's chart`,
         { field: 'citAccount', preview: TAX_RETURN_PREVIEW_NOTE }
       );
-    const prior = amountArg('priorYearInQ1', args.priorYearInQ1);
     const y = args.year;
+    // #130 (task set2b): an argument wins; else the owner's saved amount
+    // for the year; else none.
+    const saved =
+      args.priorYearInQ1 === undefined
+        ? (await savedCitReturnChoices(fyo, y)).priorYearInQ1
+        : null;
+    const prior = amountArg(
+      'priorYearInQ1',
+      args.priorYearInQ1 ?? saved?.value
+    );
+    const choices = {
+      note: CIT_QUARTERS_CHOICES_NOTE,
+      priorYearInQ1:
+        args.priorYearInQ1 !== undefined
+          ? { value: args.priorYearInQ1, from: 'argument' }
+          : saved
+          ? {
+              value: saved.value,
+              from: 'saved',
+              savedOn: saved.savedOn,
+              actionId: saved.actionId,
+            }
+          : { value: null, from: 'none' },
+    };
     const qs = [1, 2, 3, 4].map((q) => quarter(y, q));
     const yearFrom = `${y}-01-01`;
     const yearTo = `${y}-12-31`;
@@ -294,7 +326,14 @@ export const getCitQuartersTool: ReadTool = {
     if (prior !== null && prior > pos(setAside[0]))
       throw fieldError(
         'priorYearInQ1',
-        `${money(prior)} is more than Q1's set-aside, ${money(setAside[0])}`
+        `${money(prior)} is more than Q1's set-aside, ${money(setAside[0])}${
+          saved
+            ? ' (the owner’s saved choice on the CIT page; pass priorYearInQ1 to use another amount, "0" for none, or ask the owner to save a new one)'
+            : ''
+        }`,
+        'VALIDATION_ERROR',
+        // #130 (task set2b): a saved amount the ledger has since outgrown.
+        saved ? { savedChoice: 'priorYearInQ1', savedValue: saved.value } : {}
       );
     const priorYear = prior ?? ZERO;
 
@@ -471,6 +510,8 @@ export const getCitQuartersTool: ReadTool = {
       preview: TAX_RETURN_PREVIEW_NOTE,
       year: y,
       source: CIT_QUARTERS_SOURCE,
+      // #130 (task set2b): where priorYearInQ1 came from.
+      choices,
       exemption,
       currency: 'VND',
       deadline: CIT_DEADLINE,

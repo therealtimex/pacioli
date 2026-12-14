@@ -10,10 +10,17 @@
  * address, so a reload reads the same once. No deadline date: it is
  * unconfirmed. The preview sentence is always on top; Print and CSV as
  * the VAT return.
+ *
+ * issue 130 (task set2b): the earlier year's tax in Q1 is the owner's
+ * amount saved on the CIT return page when the address names none. The
+ * view says which (`choices`); the field fills with the saved amount and
+ * its tag says Saved, or From the link when the address names one. "Show"
+ * leaves an untouched saved amount out of the address, so it stays the
+ * saved one (and another year reads its own).
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import { today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -24,8 +31,10 @@ import {
   citQuartersCsv,
   citQuartersFileName,
   citQuery,
+  citQ1Tag,
   citRefusalKey,
   type CitInputs,
+  type CitQ1Source,
   type CitQuarters,
 } from '../lib/citQuarters';
 import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
@@ -75,6 +84,44 @@ const form = ref<CitInputs>({
   year: citInputsOf(route.query).year || defaultYear(),
 });
 const problems = ref<Partial<Record<keyof CitInputs, string>>>({});
+/**
+ * issue 130 (task set2b): the Q1 amount the last read used, for its year;
+ * `filledQ1` is the saved amount the page put in the field (null: none,
+ * or the owner has typed over it).
+ */
+const shownQ1 = ref<{ year: string; source: CitQ1Source } | null>(null);
+const filledQ1 = ref<string | null>(null);
+/** The field as the page left it: the owner hasn't typed there. */
+const untouched = () =>
+  form.value.priorYearInQ1.trim() === '' ||
+  form.value.priorYearInQ1 === filledQ1.value;
+/** A read's Q1 amount: a saved one fills an untouched field. */
+function sawQ1(year: string, source: CitQ1Source | undefined) {
+  shownQ1.value = source ? { year, source } : null;
+  if (year !== form.value.year || !untouched()) return;
+  if (source?.from === 'saved' && source.value) {
+    form.value.priorYearInQ1 = source.value;
+    filledQ1.value = source.value;
+  } else if (filledQ1.value !== null) {
+    form.value.priorYearInQ1 = '';
+    filledQ1.value = null;
+  }
+}
+/**
+ * Product/UX set2b S3-1: the tag's line stays (empty, hidden from readers)
+ * while the owner changes the field, until the next read, so the field
+ * doesn't jump under the cursor.
+ */
+const q1TagLine = computed(
+  () =>
+    !!shownQ1.value &&
+    shownQ1.value.source.from !== 'none' &&
+    shownQ1.value.year === form.value.year
+);
+const q1Tag = computed(() => {
+  const tag = citQ1Tag(form.value, shownQ1.value);
+  return tag ? t(tag === 'saved' ? 'citReturn.choices.tagSaved' : 'citReturn.choices.tagLink') : '';
+});
 
 const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
   if (!asked.value) return { refused: '' };
@@ -84,6 +131,7 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
       'cit-quarters',
       asked.value
     );
+    sawQ1(String(out.citQuarters.year), out.citQuarters.choices?.priorYearInQ1);
     return { cit: out.citQuarters };
   } catch (err) {
     const type = formTypeRefusal(err);
@@ -95,14 +143,31 @@ const view = useLoad<{ cit: CitQuarters } | { refused: string }>(async () => {
     if (refused) return { refused };
     // The view's own field refusal (the prior year above Q1's set-aside).
     const field = (err as ApiError | null)?.details as
-      | { field?: unknown }
+      | { field?: unknown; savedChoice?: unknown; savedValue?: unknown }
       | undefined;
     if (
       err instanceof ApiError &&
       err.code === 'VALIDATION_ERROR' &&
       field?.field === 'priorYearInQ1'
     ) {
-      problems.value = { priorYearInQ1: 'citQuarters.problem.priorAboveQ1' };
+      // issue 130 (task set2b): the owner's saved amount, since outgrown
+      // by the ledger: shown in the field, said to be the saved one.
+      const saved =
+        field.savedChoice === 'priorYearInQ1' &&
+        typeof field.savedValue === 'string'
+          ? field.savedValue
+          : null;
+      if (saved !== null)
+        sawQ1(asked.value?.year ?? '', { value: saved, from: 'saved' });
+      problems.value = {
+        priorYearInQ1:
+          saved !== null
+            ? // Product/UX set2b S3-2: only the owner saves it.
+              isOwnerSignIn()
+              ? 'citQuarters.problem.savedPriorAboveQ1'
+              : 'citQuarters.problem.savedPriorAboveQ1NotOwner'
+            : 'citQuarters.problem.priorAboveQ1',
+      };
       return { refused: '' };
     }
     throw err;
@@ -129,6 +194,9 @@ async function show() {
     return;
   }
   problems.value = {};
+  // issue 130 (task set2b): the saved amount, untouched, stays saved.
+  if (filledQ1.value !== null && form.value.priorYearInQ1 === filledQ1.value)
+    delete q.query.priorYearInQ1;
   if (JSON.stringify(q.query) === JSON.stringify(asked.value))
     return void view.load();
   void router.replace({ query: q.query });
@@ -144,8 +212,8 @@ watch(
   { immediate: true }
 );
 
-async function csv() {
-  return cit.value ? citQuartersCsv(cit.value) : undefined;
+function csv() {
+  return Promise.resolve(cit.value ? citQuartersCsv(cit.value) : undefined);
 }
 const PRINTING = 'cit-quarters-printing';
 const donePrinting = () => document.body.classList.remove(PRINTING);
@@ -215,13 +283,26 @@ const fields = [
         :data-field="k"
       >
         <Label :for="`cit-quarters-${k}`">{{ t(label) }}</Label>
+        <p
+          v-if="k === 'priorYearInQ1' && (q1Tag || q1TagLine)"
+          id="cit-quarters-tag-priorYearInQ1"
+          class="text-xs text-text-muted"
+          :aria-hidden="q1Tag ? undefined : 'true'"
+          data-test="cit-quarters-tag-priorYearInQ1"
+        >
+          {{ q1Tag || '\u00a0' }}
+        </p>
         <Input
           :id="`cit-quarters-${k}`"
           v-model="form[k]"
           inputmode="numeric"
           autocomplete="off"
           :aria-invalid="!!problems[k]"
-          :aria-describedby="`cit-quarters-${k}-help`"
+          :aria-describedby="
+            k === 'priorYearInQ1' && q1Tag
+              ? `cit-quarters-${k}-help cit-quarters-tag-${k}`
+              : `cit-quarters-${k}-help`
+          "
           :data-test="`cit-quarters-${k}`"
           @input="problems = { ...problems, [k]: undefined }"
         />

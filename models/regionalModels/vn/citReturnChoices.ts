@@ -11,6 +11,7 @@
  * approval gate.
  */
 import type { Fyo } from 'fyo';
+import { companyTimeZone, dateIn } from 'models/companyTimeZone';
 
 export const CIT_RETURN_CHOICE = 'CitReturnChoice';
 
@@ -54,10 +55,11 @@ export const codesOf = (v: unknown): string[] =>
     .map((c) => c.trim())
     .filter(Boolean);
 
-const dayOf = (v: unknown): string | null => {
+/** task set2b (#84): the day a row was saved, in the company's zone. */
+const dayOf = (v: unknown, timeZone: string): string | null => {
   if (!v) return null;
   const d = v instanceof Date ? v : new Date(String(v));
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  return Number.isNaN(d.getTime()) ? null : dateIn(d, timeZone);
 };
 
 const NONE: SavedCitReturnChoices = {
@@ -91,6 +93,7 @@ export async function savedCitReturnChoices(
   );
   const y = String(year);
   const out: SavedCitReturnChoices = { ...NONE };
+  const zone = rows.length ? (await companyTimeZone(fyo)).timeZone : 'UTC';
   for (const r of rows) {
     const choice = String(r.choice) as CitChoice;
     if (!CIT_CHOICES.includes(choice)) continue;
@@ -98,7 +101,7 @@ export async function savedCitReturnChoices(
     const meta = {
       name: String(r.name),
       actionId: r.actionId ? String(r.actionId) : null,
-      savedOn: dayOf(r.created),
+      savedOn: dayOf(r.created, zone),
     };
     const raw = String(r.value ?? '').trim();
     if (isAccountChoice(choice)) {
