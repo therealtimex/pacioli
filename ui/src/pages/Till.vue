@@ -1094,7 +1094,7 @@ const payWords = computed(() => {
               v-show="results.length"
               id="till-results"
               role="listbox"
-              class="till-results"
+              class="till-results scroll-reveal"
               :aria-label="t('till.scan.results')"
               data-test="till-results"
             >
