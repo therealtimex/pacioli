@@ -1,0 +1,3 @@
+### Fixed
+
+- **A line discount given as an amount, after tax, shows on the line as it posts: off each unit** (Refs #133). A line of 2 units with 100 off showed 100 taken off once, while the ledger and totals took 200; a credit note's line went the wrong way. No posted amount changes. A credit note against an invoice posted with a discount below zero (which raised the price) is now refused, because it would credit more than was charged; the way out is to cancel the invoice or make an adjusting entry. A new read-only check, `get_line_discount_audit`, lists both kinds of document for review with your accountant.
