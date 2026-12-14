@@ -20,6 +20,7 @@ import path from 'path';
 import { parse as parseTemplate } from '@vue/compiler-dom';
 import test from 'tape';
 import { applyTheme, storedTheme, THEME_KEY } from '../src/lib/theme';
+import { SHOW_MS, watchScrolling } from '../src/lib/scrollReveal';
 import { allNodes, loadSfc, mountSfc, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -715,6 +716,218 @@ test('design #77 (the Human, 12-13): Menu and Hide menu each start with their ic
     ],
     ['Icon list', 'Icon sidebar-simple'],
     "Menu shows the menu's three lines (list) and Hide menu a sidebar (sidebar-simple), each before its word (docs/design.md, Icons)"
+  );
+  t.end();
+});
+
+test('design #77 (the Human, 12-13): scrollbars are thin everywhere; what scrolls down hides its own until needed, and a table that scrolls sideways keeps it', (t) => {
+  const styles = fs.readFileSync(path.join(src, 'styles.css'), 'utf8');
+  const rule = (selector: string) => {
+    const at = styles.indexOf(`\n${selector} {`);
+    if (at < 0) return null;
+    const open = styles.indexOf('{', at);
+    return styles
+      .slice(open + 1, styles.indexOf('}', open))
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+  const thumb = 'scrollbar-color: var(--color-scrollbar) transparent;';
+  const hidden = 'scrollbar-color: transparent transparent;';
+  t.deepEqual(
+    [
+      rule(':where(*)'),
+      rule(':root'),
+      rule(':root[data-scrolling]'),
+      rule('body,\n.scroll-reveal :where(*)'),
+      rule('.scroll-reveal'),
+      rule(
+        '.scroll-reveal:hover,\n.scroll-reveal:focus-within,\n.scroll-reveal[data-scrolling]'
+      ),
+    ],
+    ['scrollbar-width: thin;', hidden, thumb, thumb, hidden, thumb],
+    'every element thin; the page (the root) hidden until it scrolls; everything in the page shows a faint thumb (--color-scrollbar) on no track, so a table that scrolls sideways says so; scroll-reveal hides it, keeping its space, until the pointer is over it, focus is in it or it scrolls'
+  );
+
+  // Every box that scrolls down is scroll-reveal; nothing else is.
+  type Node = {
+    type: number;
+    props?: { type: number; name: string; value?: { content: string } }[];
+    children?: Node[];
+  };
+  const revealed: string[] = [];
+  const missing: string[] = [];
+  for (const f of files(src).filter((x) => x.endsWith('.vue'))) {
+    const text = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(ui, f);
+    const classLists: string[][] = [];
+    const visit = (n: Node) => {
+      const attr = (name: string) =>
+        n.props?.find((p) => p.type === 6 && p.name === name)?.value?.content;
+      const classes = (attr('class') ?? '').split(/\s+/).filter(Boolean);
+      classLists.push(classes);
+      if (classes.includes('scroll-reveal'))
+        revealed.push(
+          `${rel}:${
+            attr('data-test') ??
+            attr('id') ??
+            classes.find((c) => c !== 'scroll-reveal')
+          }`
+        );
+      if (
+        classes.some((c) => /^overflow-(y-)?(auto|scroll)$/.test(c)) &&
+        !classes.includes('scroll-reveal')
+      )
+        missing.push(`${rel}: <… class="${classes.join(' ')}">`);
+      (n.children ?? []).forEach(visit);
+    };
+    visit(
+      parseTemplate(templateOf(f), {
+        whitespace: 'condense',
+      }) as unknown as Node
+    );
+    const style = text.slice(text.indexOf('<style'));
+    for (const m of style.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/overflow(-y)?:\s*(auto|scroll)/.test(m[2])) continue;
+      const cls = [...m[1].matchAll(/\.([\w-]+)/g)].pop()?.[1];
+      if (
+        !cls ||
+        !classLists.some((c) => c.includes(cls) && c.includes('scroll-reveal'))
+      )
+        missing.push(`${rel}: .${cls ?? m[1].trim()} scrolls down`);
+    }
+  }
+  t.deepEqual(
+    missing,
+    [],
+    'every box that scrolls down (overflow-y auto or scroll, in its class or its CSS) has scroll-reveal'
+  );
+  t.deepEqual(
+    revealed.sort(),
+    [
+      'src/components/AppShell.vue:sidebar',
+      'src/components/MenuDrawer.vue:app-menu',
+      'src/components/ReviewLayout.vue:review-aside',
+      'src/components/ui/Dialog.vue:ui-dialog-body',
+      'src/pages/CitReturn.vue:max-h-48',
+      'src/pages/CitReturn.vue:max-h-64',
+      'src/pages/Till.vue:till-results',
+    ],
+    "scroll-reveal: the sidebar, the Menu panel, a document's side panel, a dialog's body, the CIT return's two lists in a box and the till's search results"
+  );
+
+  const hiding: string[] = [];
+  for (const f of files(src)) {
+    const text = fs.readFileSync(f, 'utf8');
+    for (const m of text.matchAll(
+      /scrollbar-width:\s*none|::-webkit-scrollbar|scrollbar-color:\s*transparent/g
+    ))
+      hiding.push(`${path.relative(ui, f)}: ${m[0]}`);
+  }
+  t.deepEqual(
+    hiding,
+    [
+      'src/styles.css: scrollbar-color: transparent',
+      'src/styles.css: scrollbar-color: transparent',
+    ],
+    'nothing else hides or restyles a scrollbar: the two transparent thumbs are the page at rest and scroll-reveal at rest'
+  );
+
+  for (const entry of ['src/main.ts', 'gallery/main.ts'])
+    t.ok(
+      /\bwatchScrolling\(\)/.test(
+        fs.readFileSync(path.join(ui, entry), 'utf8')
+      ),
+      `${entry} starts lib/scrollReveal's watchScrolling, so what is hidden until needed shows while it scrolls`
+    );
+  t.end();
+});
+
+test('design #77: lib/scrollReveal marks the page or a scroll-reveal box while it scrolls, for a second after the last scroll', (t) => {
+  const attrs = (o: { a: Map<string, string> }) => [...o.a.keys()];
+  const el = (classes: string[] = []) => {
+    const a = new Map<string, string>();
+    return {
+      a,
+      classList: { contains: (c: string) => classes.includes(c) },
+      setAttribute: (n: string, v: string) => void a.set(n, v),
+      removeAttribute: (n: string) => void a.delete(n),
+    };
+  };
+  const root = el();
+  const body = el();
+  const box = el(['scroll-reveal', 'ui-dialog-body']);
+  const table = el(['overflow-x-auto']);
+  let listener: ((e: { target: unknown }) => void) | null = null;
+  let options: unknown = null;
+  const doc = {
+    documentElement: root,
+    body,
+    addEventListener: (
+      _: 'scroll',
+      fn: (e: { target: unknown }) => void,
+      o: unknown
+    ) => {
+      listener = fn;
+      options = o;
+    },
+    removeEventListener: () => {
+      listener = null;
+    },
+  };
+  let now = 0;
+  let next = 1;
+  const due = new Map<number, { at: number; fn: () => void }>();
+  const timers = {
+    setTimeout: (fn: () => void, ms: number) => {
+      due.set(next, { at: now + ms, fn });
+      return next++;
+    },
+    clearTimeout: (id: number) => void due.delete(id),
+  };
+  const tick = (ms: number) => {
+    now += ms;
+    for (const [id, d] of [...due])
+      if (d.at <= now) {
+        due.delete(id);
+        d.fn();
+      }
+  };
+  const stop = watchScrolling(doc, timers);
+  const scroll = (target: unknown) => listener?.({ target });
+  t.deepEqual(
+    options,
+    { capture: true, passive: true },
+    'on capture (scroll events do not bubble), passive'
+  );
+  scroll(doc);
+  scroll(box);
+  scroll(table);
+  t.deepEqual(
+    [attrs(root), attrs(box), attrs(table)],
+    [['data-scrolling'], ['data-scrolling'], []],
+    "the page's scroll marks <html>; a scroll-reveal box is marked; a table that scrolls sideways is left alone (it keeps its scrollbar)"
+  );
+  tick(SHOW_MS - 100);
+  scroll(doc);
+  tick(500);
+  t.deepEqual(
+    [attrs(root), attrs(box)],
+    [['data-scrolling'], []],
+    'the box stops a second after its last scroll; the page, scrolled again, stays'
+  );
+  tick(SHOW_MS);
+  t.deepEqual(attrs(root), [], 'the page stops a second after its last scroll');
+  scroll(body);
+  t.deepEqual(
+    attrs(root),
+    ['data-scrolling'],
+    "a scroll on <body> is the page's"
+  );
+  stop();
+  t.deepEqual(
+    [attrs(root), due.size, listener],
+    [[], 0, null],
+    'stopping takes every mark off, clears the timers and stops listening'
   );
   t.end();
 });

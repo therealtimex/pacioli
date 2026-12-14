@@ -13,10 +13,13 @@ Use `set_party_legal_identity {party, legalRegistrationNumber, isIndividual, ...
 ## Invoice identity and receipt provenance
 
 - `Invoice.documentUuid`: generated on first posting, retained on cancellation and on the same stored record. An amended copy or return is a new record with a new UUID. The migration fills missing UUIDs on previously posted sales and purchase invoices, including cancelled ones. Never-posted drafts remain empty.
-- `Invoice.partyLegalRegistrationSnapshot`: Singapore only, JSON `{legalRegistrationNumber: string|null, isIndividual: boolean}`. A draft follows the party; posting fixes it. Older posted documents have null until explicitly confirmed by the owner. Readers must not fall back to today's party for those invoices.
+- `Invoice.partyLegalRegistrationSnapshot`: Singapore only, JSON `{legalRegistrationNumber: string|null, isIndividual: boolean, gstRegistrationNumber?: string}`. A draft follows the party; posting fixes it. Older posted documents have null until explicitly confirmed by the owner. Readers must not fall back to today's party for those invoices.
+- `gstRegistrationNumber` (task gstn): on a sale (invoice or credit note) only, the customer's GST registration number (`Party.taxId`, trimmed), present only when the party has one. A sale posted before gstn has no key and keeps none: there is no live fallback. Read it with `parseSnapshotGstNumber(snapshot)`; `get_invoicenow_stored_data {schemaName: 'SalesInvoice', name}` returns it as `invoice.partyGstRegistrationNumber`.
 - `PurchaseInvoice.receivedByPeppol` and `supplierDocumentUuid`: Singapore only. Optional receipt provenance, accepted by `create_draft_purchase_invoice` and `update_draft_invoice`, returned by invoice reads. A supplier UUID is distinct from Pacioli's UUID. A stored supplier UUID must have UUID format.
 
-Singapore approvals sign `invoiceNow: {partyLegalIdentity, receivedByPeppol?, supplierDocumentUuid?}`; receipt keys are present only on purchases. Changing legal identity or receipt provenance after approval makes it stale. Non-Singapore posting content is unchanged, including its canonical bytes and hash. UUID and preparation markers are system fields, not editable signed posting inputs.
+Singapore approvals sign `invoiceNow: {partyLegalIdentity, partyGstRegistrationNumber?, receivedByPeppol?, supplierDocumentUuid?}`; receipt keys are present only on purchases. `partyGstRegistrationNumber` (task gstn, IBT-048) is present only on a sale whose snapshot has the number, and absent otherwise, so an approval signed before it keeps its exact bytes. A draft approved before gstn whose customer has a GST number goes stale once, when it is next saved: the owner approves it again with the number shown.
+
+**Customer accounting (L-gstn-1):** a Singapore sales invoice with a line on SRCA-S posts only when the customer has a GST registration number (S15 §11.21). Without one, posting and the approval request are refused with `SG_SRCA_S_NO_CUSTOMER_GST` (on `party`); the way out is `set_party_gst_registration_number`, or another GST code if the sale isn't under customer accounting. Drafts still save; credit notes are never refused; the number's shape isn't checked (SG5's warning only). Changing legal identity or receipt provenance after approval makes it stale. Non-Singapore posting content is unchanged, including its canonical bytes and hash. UUID and preparation markers are system fields, not editable signed posting inputs.
 
 Read one invoice with `get_invoicenow_stored_data {schemaName, name}` or the normal invoice read tools. System fields cannot be replaced through ordinary document saves. The existing DocumentContent summary shows the signed legal identity and purchase receipt fields; absent identity reads as Not recorded.
 
@@ -30,6 +33,7 @@ Use the existing authenticated owner endpoint, `POST /api/approvals/settings`:
     "party": "Synthetic Buyer",
     "legalRegistrationNumber": "202612345A",
     "isIndividual": false,
+    "gstRegistrationNumber": "M21234567K",
     "documents": [{ "schemaName": "SalesInvoice", "name": "SINV-1001" }]
   },
   "approverId": "owner name",
@@ -42,9 +46,11 @@ Use the company's owner approver key; an agent key or named approver cannot do t
 
 The stored snapshot adds `provenance: {kind: 'confirmed-later', confirmedAt, confirmedBy, approverKind, reason}`. An ApproverAction records the before/after values. No signed approval, ledger row or total is changed. The new identity appears on a reprint; existing approvals remain stored exactly as signed.
 
+`gstRegistrationNumber` (optional, task gstn piece 2) is the customer's GST registration number as the sales invoices showed it. It is trimmed and uppercased, then stored as the snapshot's `gstRegistrationNumber` on the call's **sales** documents only, under the same `confirmed-later` provenance. The signed content's `invoiceNow.partyGstRegistrationNumber` and the InvoiceNow file's IBT-048 then read it, as they read a number kept at posting. Leave it out, or send null, when the invoices showed none: the snapshot and the single ApproverAction are then exactly as before. It is refused (field `gstRegistrationNumber`) for an individual, and when none of the documents is a sale. When a call gives a number and has documents on both sides, the sales and the purchases get different snapshot texts. Two ApproverActions are then recorded, one for each text, so the InvoiceNow binding still finds exactly one action for each document. The answer's `actionIds` lists them, and `actionId` is the first. Not covered: a sale posted between in2a and gstn piece 1, which has a signed snapshot but no GST number. It has no confirmation path yet, because adding the key would change its signed content.
+
 ## Other master data
 
-- `AccountingSettings.peppolId` (Singapore): `set_company_peppol_id {peppolId, ...writeFields}`; include the four-digit scheme, e.g. `0195:202612345A`, or null to clear.
+- `AccountingSettings.peppolId` (Singapore): `set_company_peppol_id {peppolId, ...writeFields}`; give the ID as the company's InvoiceNow Access Point registered it, in IMDA's form: scheme `0195`, then `SGUEN`, `SGUXN` or `SGGST` and the number, e.g. `0195:SGUEN202612345A` for a business with a UEN (IRAS SBDH Sender, TX2 §5.5); or null to clear. It's stored in capitals. A bare UEN, with or without `0195:`, is refused, and the refusal gives the right form.
 - `UOM.uneceCode`: `set_unit_unece_code {unit, uneceCode, ...writeFields}` and `list_units`. Two or three letters/digits are accepted; that is a shape check, not validation against the official list. Only Unit defaults to C62. Other units stay empty until explicitly coded. Existing nonempty codes are preserved.
 
 Both setters record audited master-data changes without posting.
@@ -71,6 +77,57 @@ Call only after successful file preparation, inside the mapper's transaction tha
 There is no public agent setter. Repeated calls preserve the first preparation timestamp and preparer. File regeneration/versioning is for 3b; this marker alone is not an export audit log.
 
 Any stored marker component counts as prepared. The core refuses cancellation if the company is Singapore and GST registered now **or** was GST registered at preparation. A later GST-settings edit, an in-memory marker edit, or direct cancelled-flag save cannot reopen cancellation. Before preparation, cancellation keeps its existing behavior.
+
+## Stored files: `InvoiceNowFile` (task inf0)
+
+One row per prepared InvoiceNow XML file (`schemas/app/InvoiceNowFile.json`, `models/baseModels/InvoiceNowFile/InvoiceNowFile.ts`). Rows are insert-only: every update, rename and delete through `fyo.db` (a doc's sync or delete included) is refused with `INVOICENOW_FILE_IMMUTABLE`, and so is any insert that doesn't come from the helper below (a new doc's sync, a bare `fyo.db.insert`). No agent tool or route writes the table; the list view has `create: false`. Reads are open.
+
+Server code (the sg lane's 3b-6) stores a file with:
+
+```ts
+insertInvoiceNowFile(fyo, {
+  kind, // 'document' (default) | 'aggregate'
+  schemaName, // 'SalesInvoice' | 'PurchaseInvoice'
+  document, documentUuid, covers, // covers: an aggregate's [{schemaName, name}]
+  version, revisionReasons, // version optional: refused unless latest + 1
+  fileType, xml, sha256, // xml: the UTF-8 Buffer or its text; sha256 optional
+  preparedAt, preparedBy, preparedByKind, // 'agent' | 'human' | 'delegate' | 'system'
+  idempotencyKey, exportRun,
+  approvalRef, approvalKind, approvalContentHash, approvalSignatureCheck,
+  documentContentHash, identitySource,
+  sellerIdentity, unitCodes, validation, // stored as JSON
+  mapperVersion,
+}); // → { name, version, sha256 }
+```
+
+Call it inside the one transaction per document (L13), with `markInvoiceNowPrepared`; it writes the row only and doesn't check the binding. It derives what can be derived: the name `INF-<document>-v<version>`, the version (the latest plus one), `supersedes` (the latest version's name), and `sha256` and `size` from the XML's bytes. The text is stored as given, so `Buffer.from(row.xml, 'utf8')` gives the bytes back exactly, a byte order mark included; bytes that aren't UTF-8 are refused. `latestInvoiceNowFile(fyo, schemaName, document)` gives the latest `{name, version, sha256}` for the re-verify fingerprint.
+
+How the files are prepared, bound to their approval, revised and kept, and the two agent tools that prepare and read them: [InvoiceNow files](invoicenow-files.md).
+
+The document's schema is stored in the column `documentSchema` (a field named `schemaName` would shadow every Doc's own); the helper takes `schemaName`.
+
+Refused, nothing written (`InvoiceNowFileError`, `code`):
+
+- `INVOICENOW_FILE_INVALID`: a missing or malformed field. One document needs `approvalRef`, `approvalKind`, `approvalContentHash`, `approvalSignatureCheck` (`valid` or `earlierKey`), `documentContentHash` and `identitySource`, and covers nothing; an aggregate lists what it covers. Version 2 on needs `revisionReasons`; version 1 has none.
+- `INVOICENOW_FILE_NOT_UTF8`, `INVOICENOW_FILE_HASH_MISMATCH` (a given `sha256` that isn't the bytes').
+- `INVOICENOW_FILE_DOCUMENT`: one document that isn't posted, is cancelled, or has another UUID.
+- `INVOICENOW_FILE_VERSION_TAKEN`: a given version that isn't next (another preparation got there first).
+- `INVOICENOW_FILE_UNCHANGED`: the same bytes as the latest version (a new version only when the bytes change).
+- `INVOICENOW_FILE_NAME_TAKEN`: the name is already used (the same document name in the other schema).
+
+## The owner's screen: confirm older invoices' UEN (task inf0, piece 2)
+
+Invoices posted before Pacioli kept the party's UEN with each one have none stored; the InvoiceNow check flags them `PARTY_LEGAL_ID_NOT_CONFIRMED`. Only the owner may say what the UEN was, from the original invoice, once (`invoiceNowLegacyIdentity` on `POST /api/approvals/settings`, in2a; never an agent's). The page `/invoicenow/confirm?party=<party>` (`ui/src/pages/InvoiceNowConfirm.vue`, `ui/src/components/InvoiceNowConfirmForm.vue`) does it for one party, both sides on one page:
+
+- It reads `GET /api/view/invoicenow-older-identity?party` (see [VIEW.md](../agent-tools/VIEW.md)): the party's documents that need the confirmation, oldest first, at most 200 (the confirmation's maximum), and how many there are in all ("And 37 more after these: confirm them next.").
+- Every document is ticked; ten are shown, then "Show all". The owner chooses a business, with its UEN or registration number as on the invoice (an overseas business's number counts), or an individual (a private customer files NA; a sole proprietor supplier gives its GST registration number, checked apart), and gives a reason. What is on the party now is said, never filled in: the invoice is what counts.
+- For a business with sales listed, the customer's GST registration number as on the sales invoices can be given too (task gstn piece 2). It is optional and goes under the UEN field, with the party's number now shown but never filled in. It is stored on the ticked sales only. It is sent only when a sale is ticked, and the line above Confirm and the done notice say whether it goes on every document or on the sales among them.
+- The line above Confirm repeats what will be stored, on how many documents, and that it can't be changed afterwards.
+- If a ticked document no longer needs it (confirmed meanwhile, or its file prepared), the server refuses the whole call; the page reads the list again, names the documents that dropped off, says nothing was saved, and keeps the entries.
+- After a confirmation, the documents confirmed are listed; what is left is listed again with the entries kept: a document the owner left out stays unticked (never armed with the number just declined for it), and only documents newly listed (past the first 200) come up ticked; with nothing left, "Back to the GST F5 return".
+- The entries are kept per party while the app is open: following a document's link and coming back keeps them.
+- The owner's only: the page is in `OWNER_PAGES` (a named approver goes home, a viewer to Approvals); the view isn't a viewer's.
+- The GST F5 return's "InvoiceNow data" links to it for the owner (#120 L20): each "Confirm older UENs" row, and the owner's line on a "Need details added" or "Check the customer" row, has a "Confirm the UEN" link to its party's page. The readiness check's words for `PARTY_LEGAL_ID_NOT_CONFIRMED` give the agent the same path.
 
 ## Printing
 

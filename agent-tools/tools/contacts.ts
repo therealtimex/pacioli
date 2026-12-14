@@ -179,7 +179,7 @@ const addressInput = s.object(
 );
 type AddressIn = InferShape<typeof addressInput.shape>;
 
-const contactFields = {
+export const contactFields = {
   email: s.optional(
     s.nullable(
       s.string({
@@ -205,7 +205,7 @@ const contactFields = {
     s.nullable(addressInput, 'Omit to keep; null to remove the address.')
   ),
 };
-type ContactIn = {
+export type ContactIn = {
   email?: string | null;
   phone?: string | null;
   address?: AddressIn | null;
@@ -534,50 +534,8 @@ export const setCompanyContactTool: WriteTool = {
         reference: call.reference,
       };
     }
-    requireSomething(input);
-    if (input.address) checkAddress(input.address);
-    const before = await companyContact(fyo);
     const reference = { schemaName: PRINT_SETTINGS, name: PRINT_SETTINGS };
-    const next = input.address ? normalized(input.address) : null;
-
-    const noChange =
-      (input.email === undefined || input.email === before.email) &&
-      (input.phone === undefined || input.phone === before.phone) &&
-      (input.address === undefined ||
-        (input.address === null
-          ? before.address === null
-          : sameAddress(before.address, next!)));
-    if (noChange) {
-      return {
-        result: await companyResult(fyo, { changed: [], auditRecord: null }),
-        reference,
-      };
-    }
-
-    const auditRecord = await withDbTransaction(fyo, async () => {
-      // The cached single, so fyo.singles.PrintSettings follows the change
-      // (a rollback empties the cache: models/dbTransaction).
-      const ps = await fyo.doc.getDoc(PRINT_SETTINGS);
-      if (input.email !== undefined) await ps.set('email', input.email);
-      if (input.phone !== undefined) await ps.set('phone', input.phone);
-      if (input.address === null) {
-        await ps.set('address', null);
-      } else if (next && !sameAddress(before.address, next)) {
-        const address = await writeAddress(
-          fyo,
-          { kind: 'company' },
-          before.address?.name ?? null,
-          next,
-          `${before.companyName ?? 'Company'} company address`
-        );
-        await ps.set('address', address);
-      }
-      await ps.sync();
-      // 91b v3 (Product/UX S4): a Single's set(null) + sync leaves the
-      // stored row, so null answered and changed nothing: delete it.
-      for (const field of ['email', 'phone', 'address'] as const)
-        if (input[field] === null) await fyo.db.delete(PRINT_SETTINGS, field);
-      const after = await companyContact(fyo);
+    const done = await writeCompanyContact(fyo, input, async (before, after) => {
       const record = await recordConfigAudit(fyo, {
         tool: 'set_company_contact',
         kind: 'ContactChanged',
@@ -592,17 +550,85 @@ export const setCompanyContactTool: WriteTool = {
       await call.attach(PRINT_SETTINGS, PRINT_SETTINGS);
       return record;
     });
-    const after = await companyContact(fyo);
     return {
       result: {
-        ...after,
-        changed: changedFields(before, after),
-        auditRecord,
+        ...done.after,
+        changed: done.changed,
+        auditRecord: done.recordId,
       },
       reference,
     };
   },
 };
+
+/**
+ * Task set1 (#129): the company's contact write, one for the agent
+ * (set_company_contact, an AuditRecord) and the owner (POST
+ * /api/approvals/settings companyContact, an ApproverAction), so both
+ * change the same values the same way. `record` writes the caller's record
+ * in the same transaction and returns its id.
+ *
+ * Nothing else happens here, on purpose: approved, unposted invoices sign
+ * the company's address (and, in Vietnam with e-invoicing on, its email)
+ * in their posting content, so the change makes their approvals stale by
+ * the content rule the gate already applies (agent-tools/approvals.ts).
+ * companyChangeLapses (agent-tools/companyProfile.ts) counts them first.
+ */
+export async function writeCompanyContact(
+  fyo: Fyo,
+  input: ContactIn,
+  record: (
+    before: ContactOut,
+    after: ContactOut
+  ) => Promise<string>
+): Promise<{
+  before: ContactOut & { companyName: string | null };
+  after: ContactOut & { companyName: string | null };
+  changed: string[];
+  recordId: string | null;
+}> {
+  requireSomething(input);
+  if (input.address) checkAddress(input.address);
+  const before = await companyContact(fyo);
+  const next = input.address ? normalized(input.address) : null;
+
+  const noChange =
+    (input.email === undefined || input.email === before.email) &&
+    (input.phone === undefined || input.phone === before.phone) &&
+    (input.address === undefined ||
+      (input.address === null
+        ? before.address === null
+        : sameAddress(before.address, next!)));
+  if (noChange) return { before, after: before, changed: [], recordId: null };
+
+  const recordId = await withDbTransaction(fyo, async () => {
+    // The cached single, so fyo.singles.PrintSettings follows the change
+    // (a rollback empties the cache: models/dbTransaction).
+    const ps = await fyo.doc.getDoc(PRINT_SETTINGS);
+    if (input.email !== undefined) await ps.set('email', input.email);
+    if (input.phone !== undefined) await ps.set('phone', input.phone);
+    if (input.address === null) {
+      await ps.set('address', null);
+    } else if (next && !sameAddress(before.address, next)) {
+      const address = await writeAddress(
+        fyo,
+        { kind: 'company' },
+        before.address?.name ?? null,
+        next,
+        `${before.companyName ?? 'Company'} company address`
+      );
+      await ps.set('address', address);
+    }
+    await ps.sync();
+    // 91b v3 (Product/UX S4): a Single's set(null) + sync leaves the
+    // stored row, so null answered and changed nothing: delete it.
+    for (const field of ['email', 'phone', 'address'] as const)
+      if (input[field] === null) await fyo.db.delete(PRINT_SETTINGS, field);
+    return record(before, await companyContact(fyo));
+  });
+  const after = await companyContact(fyo);
+  return { before, after, changed: changedFields(before, after), recordId };
+}
 
 /* ------------------------------------------------------------------ */
 /* Resume helpers                                                      */

@@ -42,6 +42,21 @@
  * - how many more the view didn't list, then, muted: the documents whose
  *   scope isn't known (to the page's own uncoded lines), those out of
  *   scope by reason, and the drafts and cancelled ones not checked.
+ * Issue 120 L20 (readiness alignment, the lead 12-14):
+ * - a Peppol ID not in IMDA's form in "Your company", its way out to set
+ *   it again; a line posted at another GST rate in "Need a correction",
+ *   the group's line then saying so (alone, or beside data missing); an
+ *   SRCA-S document posted without its customer's GST number in "Need
+ *   details added", its row with its own muted line and no link of its
+ *   own (the owner confirms the number with the UEN, on the same page,
+ *   where the document waits on both; otherwise nothing reaches it), the
+ *   group's line saying the agent can't add it when it can add nothing;
+ * - the owner's confirm page (`invoicenow-confirm`, its party's id): for
+ *   the owner only, a link on each "Confirm older UENs" row, and on the
+ *   owner's line of a "Need details added" or "Check the customer" row
+ *   whose UEN only the owner confirms. Its words say what the page does;
+ *   its accessible name adds the party. A viewer gets no link, and keeps
+ *   the words saying the owner confirms it.
  */
 import { computed, inject, reactive } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -52,9 +67,12 @@ import {
   GST_F5_KEPT_OPEN,
   INVOICENOW_GROUPS,
   INVOICENOW_ROWS_SHOWN,
+  correctionRates,
   invoiceNowGroups,
   invoiceNowLackKey,
   invoiceNowReasonKey,
+  nothingAgentAdds,
+  notSigned,
   onlySupplierGst,
   ownerConfirms,
   type GstF5InvoiceNow,
@@ -124,6 +142,9 @@ function companyWay(code: string): string {
   const C = 'gstF5.invoiceNowData.company';
   if (code === 'COMPANY_NO_PEPPOL_ID')
     return t(`${C}.${owner.value ? 'peppolWay' : 'peppolWayViewer'}`);
+  // L20: an ID set but not in IMDA's form is set again, not added.
+  if (code === 'COMPANY_PEPPOL_ID_FORM')
+    return t(`${C}.${owner.value ? 'peppolFormWay' : 'peppolFormWayViewer'}`);
   if (owner.value) return t(`${C}.askAgent`);
   return t(inSettings(code) ? `${C}.ownerAdds` : `${C}.ownerAsksAgent`);
 }
@@ -135,8 +156,13 @@ const titleOf = (g: GstF5InvoiceNowGroup) =>
 /** A group's way-out line: the owner's words, or a viewer's. */
 function wayOf(g: GstF5InvoiceNowGroup): string {
   const D = 'gstF5.invoiceNowData';
-  if (g === 'correction')
-    return t(`${D}.correction.${owner.value ? 'way' : 'wayViewer'}`);
+  if (g === 'correction') {
+    // L20: rows posted at another GST rate weren't posted without anything.
+    const rates = correctionRates(groups.value.correction);
+    const way =
+      rates === 'only' ? 'wayRate' : rates === 'mixed' ? 'wayRateMixed' : 'way';
+    return t(`${D}.correction.${way}${owner.value ? '' : 'Viewer'}`);
+  }
   if (g === 'customer')
     // "as above" only when the correction group is above it.
     return groups.value.correction.length
@@ -145,9 +171,14 @@ function wayOf(g: GstF5InvoiceNowGroup): string {
   // A viewer reads who acts: the owner asks the agent, or (in1c) confirms
   // an older document's UEN, which no agent can.
   const viewer = owner.value ? '' : 'Viewer';
-  if (g === 'confirm') return t(`${D}.confirm.way${viewer}`);
-  return onlySupplierGst(groups.value.details)
-    ? t(`${D}.details.waySupplierGst${viewer}`)
+  if (g === 'confirm')
+    return t(`${D}.confirm.${owner.value ? 'wayOwner' : 'wayViewer'}`);
+  if (onlySupplierGst(groups.value.details))
+    return t(`${D}.details.waySupplierGst${viewer}`);
+  // L20: rows whose numbers weren't signed (beside an older UEN the owner
+  // confirms), nothing the agent can add: it can't add them.
+  return nothingAgentAdds(groups.value.details)
+    ? t(`${D}.details.wayNotSigned${viewer}`)
     : t(`${D}.details.way${viewer}`);
 }
 
@@ -164,9 +195,39 @@ const confirmLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
   ownerConfirms(d) && (g === 'customer' || g === 'details');
 const confirmWords = computed(() =>
   t(
-    `gstF5.invoiceNowData.details.${owner.value ? 'confirm' : 'confirmViewer'}`
+    `gstF5.invoiceNowData.details.${
+      owner.value ? 'confirmOwner' : 'confirmViewer'
+    }`
   )
 );
+
+/**
+ * Issue 120 L20: the owner's confirm page for a party (its id, the posted
+ * party link), linked for the owner only; none for a row without a party.
+ */
+const confirmLink = (party: string | null) =>
+  owner.value && party
+    ? { name: 'invoicenow-confirm', query: { party } }
+    : null;
+/** The link's accessible name: its words, then the party. */
+const confirmLabel = (party: string | null) =>
+  t('gstF5.invoiceNowData.confirm.linkLabel', { party: party ?? '' });
+
+/**
+ * Issue 120 L20: a row posted without its customer's GST number gets its
+ * own muted line, with no link of its own: not in a group to correct (the
+ * new invoice signs it). Where the document also waits on its UEN's
+ * confirmation, the owner confirms the number on the same page (the UEN's
+ * link); otherwise nothing reaches it, and no file is made for it.
+ */
+const notSignedLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
+  notSigned(d) && (g === 'customer' || g === 'details');
+const notSignedWords = (confirmable: boolean) =>
+  t(
+    `gstF5.invoiceNowData.details.${
+      confirmable ? 'notSignedConfirm' : 'notSigned'
+    }${owner.value ? '' : 'Viewer'}`
+  );
 
 /**
  * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer", one row per
@@ -191,6 +252,10 @@ interface PartyRow {
   notes: number;
   /** In1c: a sale whose UEN only the owner confirms, for the owner's line. */
   confirm: boolean;
+  /** L20: a sale posted without its customer's GST number, nothing reaching it. */
+  notSigned: boolean;
+  /** L20: one whose number the owner confirms with its UEN. */
+  notSignedConfirm: boolean;
 }
 function partyRowsOf(g: PartyGroup): PartyRow[] {
   const rows = new Map<string, PartyRow>();
@@ -204,6 +269,8 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
       reasons: [],
       notes: 0,
       confirm: false,
+      notSigned: false,
+      notSignedConfirm: false,
     };
     row.docs.push(d);
     for (const l of d.lacks) {
@@ -212,6 +279,9 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
     }
     if (noteLine(g, d)) row.notes++;
     if (confirmLine(g, d)) row.confirm = true;
+    if (notSignedLine(g, d))
+      if (ownerConfirms(d)) row.notSignedConfirm = true;
+      else row.notSigned = true;
     rows.set(key, row);
   }
   // In1c: "Confirm older UENs" says its one lack for the row's documents,
@@ -349,7 +419,7 @@ const notChecked = computed(() => {
           >{{ ' '
           }}<template v-if="owner && inSettings(l.code)"
             ><RouterLink
-              to="/settings?focus=gst-number"
+              to="/settings?focus=uen"
               class="link"
               data-test="invoice-now-settings"
               >{{ t('gstF5.invoiceNowData.company.addInSettings') }}</RouterLink
@@ -434,12 +504,48 @@ const notChecked = computed(() => {
               <p v-for="w in r.reasons" :key="w" data-test="invoice-now-lack">
                 {{ w }}
               </p>
+              <!-- L20: the owner's confirm page for the row's party, after
+                   its reason ("Confirm older UENs": the group's line says
+                   who confirms). -->
+              <p v-if="g === 'confirm' && confirmLink(r.party)">
+                <router-link
+                  :to="confirmLink(r.party)!"
+                  class="link"
+                  :aria-label="confirmLabel(r.party)"
+                  data-test="invoice-now-confirm-link"
+                  >{{ t('gstF5.invoiceNowData.confirm.link') }}</router-link
+                >
+              </p>
               <p
                 v-if="r.confirm"
                 class="text-text-muted"
                 data-test="invoice-now-confirm"
               >
-                {{ confirmWords }}
+                {{ confirmWords
+                }}<template v-if="confirmLink(r.party)"
+                  >{{ ' '
+                  }}<router-link
+                    :to="confirmLink(r.party)!"
+                    class="link"
+                    :aria-label="confirmLabel(r.party)"
+                    data-test="invoice-now-confirm-link"
+                    >{{ t('gstF5.invoiceNowData.confirm.link') }}</router-link
+                  ></template
+                >
+              </p>
+              <p
+                v-if="r.notSignedConfirm"
+                class="text-text-muted"
+                data-test="invoice-now-not-signed"
+              >
+                {{ notSignedWords(true) }}
+              </p>
+              <p
+                v-if="r.notSigned"
+                class="text-text-muted"
+                data-test="invoice-now-not-signed"
+              >
+                {{ notSignedWords(false) }}
               </p>
               <p
                 v-if="r.notes"
@@ -493,7 +599,24 @@ const notChecked = computed(() => {
               class="text-text-muted"
               data-test="invoice-now-confirm"
             >
-              {{ confirmWords }}
+              {{ confirmWords
+              }}<template v-if="confirmLink(d.party)"
+                >{{ ' '
+                }}<router-link
+                  :to="confirmLink(d.party)!"
+                  class="link"
+                  :aria-label="confirmLabel(d.party)"
+                  data-test="invoice-now-confirm-link"
+                  >{{ t('gstF5.invoiceNowData.confirm.link') }}</router-link
+                ></template
+              >
+            </p>
+            <p
+              v-if="notSignedLine(g, d)"
+              class="text-text-muted"
+              data-test="invoice-now-not-signed"
+            >
+              {{ notSignedWords(ownerConfirms(d)) }}
             </p>
             <p
               v-if="noteLine(g, d)"

@@ -3,6 +3,7 @@ import { ModelMap } from 'fyo/model/types';
 import { Account } from './baseModels/Account/Account';
 import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
 import { AuditRecord } from './baseModels/AuditRecord/AuditRecord';
+import { InvoiceNowFile } from './baseModels/InvoiceNowFile/InvoiceNowFile';
 import { AccountingSettings } from './baseModels/AccountingSettings/AccountingSettings';
 import { Address } from './baseModels/Address/Address';
 import { Defaults } from './baseModels/Defaults/Defaults';
@@ -81,6 +82,7 @@ export const models = {
   AccountingLedgerEntry,
   AccountingSettings,
   AuditRecord,
+  InvoiceNowFile,
   Address,
   Batch,
   Defaults,

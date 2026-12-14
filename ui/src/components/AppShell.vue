@@ -60,7 +60,7 @@ defineExpose({ focusMenu });
          sections, the account; Hide). -->
     <aside
       v-if="hasNav && !sidebarHidden"
-      class="sidebar bg-chrome border-r border-border"
+      class="sidebar scroll-reveal bg-chrome border-r border-border"
       data-test="sidebar"
     >
       <ShellNav mode="side" @hide="emit('hide')" @sign-out="emit('sign-out')" />

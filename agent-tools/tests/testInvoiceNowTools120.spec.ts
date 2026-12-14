@@ -109,7 +109,7 @@ test('master data setters audited and readable; taxId not moved; only Unit defau
     'GST number untouched'
   );
   t.ok(
-    (await run('set_company_peppol_id', { peppolId: '0195:202612345A' }))
+    (await run('set_company_peppol_id', { peppolId: '0195:SGUEN202612345A' }))
       .auditRecord,
     'Peppol setting audited'
   );
@@ -121,7 +121,7 @@ test('master data setters audited and readable; taxId not moved; only Unit defau
   const stored = await run('get_invoicenow_stored_data', {
     party: 'Synthetic Buyer',
   });
-  t.equal(stored.peppolId, '0195:202612345A');
+  t.equal(stored.peppolId, '0195:SGUEN202612345A');
   t.equal(stored.parties[0].legacyTaxIdClassification, 'gst-only');
   t.equal(stored.parties[0].legalRegistrationNumber, '202612345A');
   const units = await run('list_units');
@@ -135,7 +135,7 @@ test('master data setters audited and readable; taxId not moved; only Unit defau
     null,
     'Peppol clear persists after reload'
   );
-  await run('set_company_peppol_id', { peppolId: '0195:202612345A' });
+  await run('set_company_peppol_id', { peppolId: '0195:SGUEN202612345A' });
   await run('set_unit_unece_code', { unit: 'Kg', uneceCode: null });
   t.equal(
     ((await fyo.db.get('UOM', 'Kg')) as Row).uneceCode,
@@ -146,8 +146,44 @@ test('master data setters audited and readable; taxId not moved; only Unit defau
 
   await rejects(
     run('set_company_peppol_id', { peppolId: 'missing-scheme' }),
-    /scheme/i
+    /scheme 0195/i
   );
+  // inf0 (in2a follow-up): IMDA's form is 0195:SGUEN/SGUXN/SGGST + number.
+  for (const bare of ['0195:202612345A', '202612345A']) {
+    await rejects(
+      run('set_company_peppol_id', { peppolId: bare }),
+      (err: Error) =>
+        err.message.includes('202612345A is a UEN, not a Peppol ID') &&
+        !err.message.includes('0195:202612345A is') &&
+        err.message.includes('0195:SGUEN202612345A'),
+      `a bare UEN (${bare}) is refused with the right form`
+    );
+  }
+  for (const wrong of [
+    '9915:SGUEN202612345A',
+    '0195:SGXYZ202612345A',
+    '0195:SGUEN',
+  ]) {
+    await rejects(
+      run('set_company_peppol_id', { peppolId: wrong }),
+      /scheme 0195/,
+      `${wrong} is refused`
+    );
+  }
+  t.equal(
+    (await run('get_invoicenow_stored_data')).peppolId,
+    '0195:SGUEN202612345A',
+    'a refused ID leaves the stored one'
+  );
+  for (const ok of ['0195:SGUXN12345678', '0195:sggstM91234567X']) {
+    await run('set_company_peppol_id', { peppolId: ok });
+    t.equal(
+      (await run('get_invoicenow_stored_data')).peppolId,
+      ok.toUpperCase(),
+      `${ok} is accepted, in capitals`
+    );
+  }
+  await run('set_company_peppol_id', { peppolId: '0195:SGUEN202612345A' });
   await rejects(
     run('set_unit_unece_code', { unit: 'Kg', uneceCode: '?' }),
     /UN\/ECE/i

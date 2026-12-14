@@ -179,6 +179,12 @@ import {
   waitFor,
 } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowReasonField,
+  saveRow,
+} from './settingsRowDriver';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -400,6 +406,24 @@ function findFocusTarget(sel: string): boolean {
     return nodes.some((n) => n.props.id === m![1]);
   if ((m = /^\[data-test="([\w-]+)"\]$/.exec(sel)))
     return nodes.some((n) => n.props['data-test'] === m![1]);
+  // task set1: a SettingsRow focuses its editor's first field.
+  if ((m = /^#([\w-]+) :is\(/.exec(sel)))
+    return nodes.some((n) => n.props.id === m![1]);
+  // task set3 P3 (S3-1): a row opens on its radio group's checked choice.
+  if (
+    (m = /^#([\w-]+) input\[type=radio\]\[name="([\w-]+)"\]:checked$/.exec(sel))
+  ) {
+    const edit = nodes.find((n) => n.props.id === m![1]);
+    return (
+      !!edit &&
+      allNodes(edit).some(
+        (n) =>
+          n.props.type === 'radio' &&
+          n.props.name === m![2] &&
+          !!n.props.checked
+      )
+    );
+  }
   // The shell's <main> isn't mounted here: the page's own heading.
   if (sel === 'main h1') return nodes.some((n) => n.tag === 'h1');
   throw new Error(`focusAfter mock: no lookup for ${sel}`);
@@ -21075,7 +21099,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         ['cost centres', 'dimensions', 'dims-cost-centers'],
         ['companies', 'companies', 'companies'],
         ['month end', 'month-end', 'check-items'],
-        ['settings', 'settings', 'second-switch'],
+        ['settings', 'settings', 'second-approver'],
         ['home', '', 'home-charts'],
       ]) {
         await p76.goto(`${server!.url}/#/${hash}`);
@@ -26328,21 +26352,34 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     await until(() => sp.byTest('po-threshold').length > 0);
     const before = flat(sp.byTest('threshold-state')[0]);
     const issues: string[] = [];
+    // task set3 (Q3, S3-2): a change row; "None" or "Above an amount".
+    await openRow(sp, 'po-threshold');
+    const pick = (id: string) =>
+      (sp.byTest(id)[0]?.props.onChange as () => void)();
+    fillRowReason(sp, 'po-threshold', reason);
     if (amount !== null) {
+      pick('threshold-above');
+      await settle();
       fire(sp.byTest('threshold-amount')[0], 'abc');
-      fire(sp.byTest('threshold-reason')[0], reason);
-      await sp.click('threshold-set');
+      await saveRow(sp, 'po-threshold');
       issues.push(
         ...sp
           .byTest('field-error')
           .map((n) => `${n.props['data-field']} ${flat(n)}`)
       );
       fire(sp.byTest('threshold-amount')[0], amount);
-    } else fire(sp.byTest('threshold-reason')[0], reason);
-    await sp.click(amount === null ? 'threshold-clear' : 'threshold-set');
+    } else pick('threshold-none');
+    await saveRow(sp, 'po-threshold');
     const dialog = flat(sp.byTest('settings-confirm')[0]);
     void (sp.byTest('settings-send')[0]?.props.onClick as () => unknown)();
-    await until(() => sp.byTest('settings-notice').length > 0);
+    // Said in the row (its Saved line), which closes.
+    const rowSaved = () =>
+      flat(
+        allNodes(sp.byTest('po-threshold')[0]).find(
+          (n) => n.props['data-test'] === 'setting-saved'
+        )
+      );
+    await until(() => rowSaved().length > 0);
     const after = flat(sp.byTest('threshold-state')[0]);
     await until(() => sp.byTest('actions-table').length > 0);
     // The newest action's change, as the log labels it.
@@ -26376,11 +26413,11 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
         reason: 'r73: purchase orders above 100',
       },
       true,
-      translate('en', 'settings.threshold.state', {
-        state: translate('en', 'settings.threshold.above', {
-          amount: usd('100.00'),
-        }),
-      }),
+      // task set3: the row's value (its label is the title).
+      // Its first letter up: the row's value on its own.
+      ((w: string) => w.charAt(0).toUpperCase() + w.slice(1))(
+        translate('en', 'settings.threshold.above', { amount: usd('100.00') })
+      ),
       `${translate('en', 'settings.threshold.title')}: ${translate(
         'en',
         'settings.threshold.none'
@@ -26580,9 +26617,9 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     [sent[sent.length - 1]?.purchaseOrderApprovalAbove, cleared.after],
     [
       null,
-      translate('en', 'settings.threshold.state', {
-        state: translate('en', 'settings.threshold.none'),
-      }),
+      ((w: string) => w.charAt(0).toUpperCase() + w.slice(1))(
+        translate('en', 'settings.threshold.none')
+      ),
     ],
     'cleared: null is sent; no purchase order needs a sign-off'
   );
@@ -35617,12 +35654,17 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         handleError: String,
       },
     };
-    const readCard = (sp: Awaited<ReturnType<typeof mountApp>>) => ({
-      source: sp.one('time-zone')?.props['data-source'],
-      state: sp.text('zone-state'),
-      from: sp.text('zone-source'),
-      country: sp.byTest('zone-country').length,
-    });
+    // task set1: the zone is a row of the Company group; "use the
+    // country's" shows in its editor, so the row is opened to count it.
+    const readCard = async (sp: Awaited<ReturnType<typeof mountApp>>) => {
+      await openRow(sp, 'zone');
+      return {
+        source: sp.where('data-row', 'time-zone')[0]?.props['data-source'],
+        state: sp.text('zone-state'),
+        from: sp.text('zone-source'),
+        country: sp.byTest('zone-country').length,
+      };
+    };
     const newestRow = (sp: Awaited<ReturnType<typeof mountApp>>) => {
       const tbl = sp.byTest('actions-table')[0];
       const head = allNodes(tbl)
@@ -35649,9 +35691,11 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
       name: string | null,
       reason: string
     ) => {
+      await openRow(sp, 'zone');
       if (name !== null) fire(sp.one('zone-name') ?? undefined, name);
-      fire(sp.one('zone-reason') ?? undefined, reason);
-      await sp.click(name === null ? 'zone-country' : 'zone-set');
+      else await sp.click('zone-country');
+      fillRowReason(sp, 'zone', reason);
+      await saveRow(sp, 'zone');
       const dialog = flat(sp.one('settings-confirm') ?? undefined);
       void (sp.one('settings-send')?.props.onClick as () => unknown)();
       await until(
@@ -35663,11 +35707,11 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     };
     ses.session.companyView = { ...real };
     const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
-    await until(() => sp.byTest('time-zone').length > 0);
-    const fallbackCard = readCard(sp);
+    await until(() => sp.byTest('zone-state').length > 0);
+    const fallbackCard = await readCard(sp);
     // Nothing typed: said at the field, nothing sent.
-    fire(sp.one('zone-reason') ?? undefined, 'r133: none');
-    await sp.click('zone-set');
+    fillRowReason(sp, 'zone', 'r133: none');
+    await saveRow(sp, 'zone');
     const empty = [
       sp
         .byTest('field-error')
@@ -35677,7 +35721,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     // ui r136 (Product/UX S3 1): an offset is said at the field, in the
     // page's words; nothing opens and nothing is sent.
     fire(sp.one('zone-name') ?? undefined, 'Etc/GMT+7');
-    await sp.click('zone-set');
+    await saveRow(sp, 'zone');
     await settle();
     // The dialog's box is on the page only while it is open.
     const refusedOpen = sp.byTest('settings-confirm').length > 0;
@@ -35691,7 +35735,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     );
     await until(() => sp.byTest('settings-notice').length > 0);
     const setNotice = sp.text('settings-notice');
-    const setCard = readCard(sp);
+    const setCard = await readCard(sp);
     const viewAfterSet = [
       ses.session.companyView?.timeZone,
       ses.session.companyView?.timeZoneSource,
@@ -35706,7 +35750,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
       [
         {
           source: 'fallback',
-          state: 'Now: UTC',
+          state: 'UTC',
           from: settingsFallbackWords,
           country: 0,
         },
@@ -35714,7 +35758,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         false,
         'Etc/GMT+7',
       ],
-      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name is shown as it is (never "GMT+7", whose sign reads the wrong way), and (ui r136) typed, it opens no confirmation'
+      'Settings, fallback: "UTC" (no "Now:", task set1) and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name is shown as it is (never "GMT+7", whose sign reads the wrong way), and (ui r136) typed, it opens no confirmation'
     );
     t.deepEqual(
       refused,
@@ -35740,7 +35784,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh). Recorded as APA-….',
         {
           source: 'set',
-          state: 'Now: Ho Chi Minh (Asia/Ho_Chi_Minh)',
+          state: 'Ho Chi Minh (Asia/Ho_Chi_Minh)',
           from: 'Picked for this company.',
           country: 1,
         },
@@ -35767,10 +35811,10 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
 
     // Back to the country's: the company is on UTC again.
     const sp2 = await mountApp('Settings.vue', '/settings', {}, mocks);
-    await until(() => sp2.byTest('zone-country').length > 0);
+    await until(() => sp2.byTest('zone-state').length > 0);
     const backDialog = await choose(sp2, null, 'r133: back');
     await until(() => sp2.byTest('settings-notice').length > 0);
-    const backCard = readCard(sp2);
+    const backCard = await readCard(sp2);
     await until(
       () =>
         newestRow(sp2).change.startsWith('Time zone') &&
@@ -35799,7 +35843,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         true,
         {
           source: 'fallback',
-          state: 'Now: UTC',
+          state: 'UTC',
           from: settingsFallbackWords,
           country: 0,
         },
@@ -36673,29 +36717,31 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       {},
       mocks
     );
-    await until(() => sp.byTest('time-zone').length > 0);
-    await until(() => focusedAfter.length > before);
+    await until(() => sp.byTest('zone-state').length > 0);
+    await until(() => focusedAfter.length > before + 1);
     const landed = focusedAfter.slice(before);
     const fallbackFrom = sp.text('zone-source');
     const offer = [
       sp.one('zone-computer')?.props['data-zone'],
       sp.text('zone-computer'),
     ];
-    // This computer's zone, one tap: the confirmation names it.
-    fire(sp.one('zone-reason') ?? undefined, 'r135: this computer');
+    // This computer's zone, one tap (task set1: it fills the row's field,
+    // and Save asks): the confirmation names it.
+    fillRowReason(sp, 'zone', 'r135: this computer');
     await sp.click('zone-computer');
+    await saveRow(sp, 'zone');
     const computerDialog = flat(sp.one('settings-confirm') ?? undefined);
     await sp.click('settings-cancel');
     // A typed place, any case: the list's spelling, in the field and the
     // confirmation.
     fire(sp.one('zone-name') ?? undefined, 'los angeles');
-    await sp.click('zone-set');
+    await saveRow(sp, 'zone');
     const typedDialog = flat(sp.one('settings-confirm') ?? undefined);
     const typedField = sp.one('zone-name')?.props.value;
     await sp.click('settings-cancel');
     // ui r136 (S3 1): an alias, as the browser reads it, in the confirmation.
     fire(sp.one('zone-name') ?? undefined, 'US/Pacific');
-    await sp.click('zone-set');
+    await saveRow(sp, 'zone');
     const aliasDialog = flat(sp.one('settings-confirm') ?? undefined);
     await sp.click('settings-cancel');
     // A refused name: the server's words from the quoted name on; after
@@ -36703,7 +36749,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
     // takes focus.
     refuseZone = true;
     fire(sp.one('zone-name') ?? undefined, 'America/Chicago');
-    await sp.click('zone-set');
+    await saveRow(sp, 'zone');
     void (sp.one('settings-send')?.props.onClick as () => unknown)();
     await until(() => sp.byTest('settings-error').length > 0);
     refuseZone = false;
@@ -36739,7 +36785,8 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
         typedDialog.includes('los angeles'),
       ],
       [
-        ['#zone-name'],
+        // task set1: the row opens (its first field), then the zone field.
+        ['#zone-edit :is(input, select, textarea, button)', '#zone-name'],
         'UTC until you pick one: United States has several time zones.',
         [
           LA,
@@ -36789,14 +36836,16 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
         timeZoneSource: 'set',
       });
       const sp2 = await mountApp('Settings.vue', '/settings', {}, mocks);
-      await until(() => sp2.byTest('zone-country').length > 0);
+      await until(() => sp2.byTest('zone-state').length > 0);
+      await openRow(sp2, 'zone');
       const button = [
         sp2.text('zone-country'),
         sp2.one('zone-country')?.props['data-utc'],
       ];
       const offerWhenSet = sp2.one('zone-computer')?.props['data-zone'];
-      fire(sp2.one('zone-reason') ?? undefined, 'r135: back to UTC');
+      fillRowReason(sp2, 'zone', 'r135: back to UTC');
       await sp2.click('zone-country');
+      await saveRow(sp2, 'zone');
       const backDialog = flat(sp2.one('settings-confirm') ?? undefined);
       void (sp2.one('settings-send')?.props.onClick as () => unknown)();
       await until(() => sp2.byTest('settings-notice').length > 0);
@@ -37327,17 +37376,20 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
     ses.session.company = { id: 'synth', name: 'Synth', currency: 'USD' };
     ses.session.companyView = withZones(real);
     const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
-    await until(() => sp.byTest('time-zone').length > 0);
-    // S4 4: one tap with no reason: focus to the Reason field, nothing opens.
+    await until(() => sp.byTest('zone-state').length > 0);
+    // S4 4: one tap with no reason: focus to the Reason field, nothing
+    // opens (task set1: the row's Reason, on its Save).
+    await openRow(sp, 'zone');
     let mark = focusedAfter.length;
     await sp.click('zone-computer');
+    await saveRow(sp, 'zone');
     await until(() => focusedAfter.length > mark);
     const tapNoReason = {
       focus: focusedAfter.slice(mark),
       open: isOpen(sp),
-      invalid: sp.one('zone-reason')?.props['aria-invalid'],
+      invalid: rowReasonField(sp, 'zone')?.props['aria-invalid'],
     };
-    fire(sp.one('zone-reason'), 'r136: names');
+    fillRowReason(sp, 'zone', 'r136: names');
     const six: Record<string, unknown>[] = [];
     for (const name of [
       'hanoi',
@@ -37350,7 +37402,7 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
     ]) {
       fire(sp.one('zone-name'), name);
       mark = focusedAfter.length;
-      await sp.click('zone-set');
+      await saveRow(sp, 'zone');
       await until(() => focusedAfter.length > mark);
       six.push({
         name,
@@ -37364,7 +37416,7 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
     fire(sp.one('zone-name'), 'Saigon');
     await settle();
     const clearedOnEdit = zoneErrors(sp).length;
-    await sp.click('zone-set');
+    await saveRow(sp, 'zone');
     const saigon = [
       isOpen(sp),
       flat(sp.one('settings-confirm')).includes(
@@ -37424,11 +37476,12 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
     for (const lang of ['vi', 'pl'] as const) {
       ses.session.lang = lang;
       const p = await mountApp('Settings.vue', '/settings', {}, mocks);
-      await until(() => p.byTest('time-zone').length > 0);
-      fire(p.one('zone-reason'), 'r136');
+      await until(() => p.byTest('zone-state').length > 0);
+      await openRow(p, 'zone');
+      fillRowReason(p, 'zone', 'r136');
       fire(p.one('zone-name'), 'hanoi');
       mark = focusedAfter.length;
-      await p.click('zone-set');
+      await saveRow(p, 'zone');
       await until(() => focusedAfter.length > mark);
       inLang.push({
         lang,
@@ -37489,9 +37542,10 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
         timeZoneSource: 'set',
       });
       const p = await mountApp('Settings.vue', '/settings', {}, mocks);
-      await until(() => p.byTest('time-zone').length > 0);
+      await until(() => p.byTest('zone-state').length > 0);
+      await openRow(p, 'zone');
       byZone[zone] = [
-        p.one('time-zone')?.props['data-source'],
+        p.where('data-row', 'time-zone')[0]?.props['data-source'],
         p.byTest('zone-country').length,
         p.byTest('zone-computer').length,
       ];

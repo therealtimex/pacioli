@@ -18,6 +18,7 @@ import {
 import type { Clearing } from '../src/lib/cardClearing';
 import { VIEWER_PAGES } from '../src/lib/credentials';
 import { allNodes, mountPage, settle, textOf } from './sfc';
+import { fillRowReason, openRow, rowOpen, saveRow } from './settingsRowDriver';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -819,7 +820,7 @@ test('ui r157 5: the day the page opens on is the company’s today, not the pro
   t.end();
 });
 
-test('ui r157 6: Settings: the switch: a reason first; the body; the answer in words; the refusals', async (t) => {
+test('ui r157 6: Settings: card clearing, a change row (task set3 P3): a reason first; the body; the answer in words; the refusals', async (t) => {
   for (const lang of LANGS) {
     const m = words(lang);
     signIn(lang);
@@ -835,17 +836,21 @@ test('ui r157 6: Settings: the switch: a reason first; the body; the answer in w
         m['cardClearing.settings.noMethods'],
         `${lang}: no card method yet`
       );
-      await submit(page, 'card-clearing-form');
+      await openRow(page, 'card-clearing');
+      await saveRow(page, 'card-clearing');
       t.deepEqual(
         [
-          flat(page.one('card-clearing-form')).includes(m['decide.needReason']),
+          flat(page.where('id', 'card-clearing-edit')[0]).includes(
+            m['decide.needReason']
+          ),
           s.sent.length,
         ],
         [true, 0],
         `${lang}: a reason first; nothing sent`
       );
-      fill(page.one('card-clearing-reason'), 'Synthetic: card terminal');
-      await submit(page, 'card-clearing-form');
+      fillRowReason(page, 'card-clearing', 'Synthetic: card terminal');
+      await saveRow(page, 'card-clearing');
+      await settle(8);
       t.deepEqual(
         s.sent[0]?.[1],
         {
@@ -856,7 +861,8 @@ test('ui r157 6: Settings: the switch: a reason first; the body; the answer in w
         },
         `${lang}: on, for "Card" (no method sent), the owner’s act`
       );
-      const done = flat(page.one('card-clearing-done'));
+      t.notOk(rowOpen(page, 'card-clearing'), `${lang}: saved: the row closes`);
+      const done = flat(page.where('id', 'card-clearing-saved')[0]);
       t.deepEqual(
         [
           done.includes(
@@ -906,16 +912,21 @@ test('ui r157 6: Settings: the switch: a reason first; the body; the answer in w
   });
   await settle(8);
   try {
+    await openRow(page, 'card-clearing');
     fill(page.one('card-clearing-method-name'), ' Bank ');
-    fill(page.one('card-clearing-reason'), 'Synthetic');
-    await submit(page, 'card-clearing-form');
+    fillRowReason(page, 'card-clearing', 'Synthetic');
+    await saveRow(page, 'card-clearing');
+    await settle(8);
     t.deepEqual(
-      [s.sent[0]?.[1].cardClearing, flat(page.one('card-clearing-refused'))],
       [
-        { on: true, method: 'Bank' },
-        fillIn(words('en'), REFUSALS[3].key, { method: 'Bank' }),
+        s.sent[0]?.[1].cardClearing,
+        flat(page.where('id', 'card-clearing-error')[0]).includes(
+          fillIn(words('en'), REFUSALS[3].key, { method: 'Bank' })
+        ),
+        rowOpen(page, 'card-clearing'),
       ],
-      'a named method is sent trimmed; "Bank" refused in words (agent r202)'
+      [{ on: true, method: 'Bank' }, true, true],
+      'a named method is sent trimmed; "Bank" refused in words in the open row (agent r202)'
     );
   } finally {
     page.unmount();
@@ -1225,16 +1236,27 @@ test('ui r185 (sweep 479–481, words-r185 W4): Save once on; no “fees 0.00”
       });
       await settle(8);
       try {
+        // task set3 P3: the row's one Save; an open row says when saving
+        // turns nothing on (it was the button's words).
+        await openRow(page, 'card-clearing');
         if (typed) {
           fill(page.one('card-clearing-method-name'), typed);
           await settle(2);
         }
         t.equal(
-          flat(page.one('card-clearing-save')),
-          m[key],
+          flat(page.one('card-clearing-already-on')),
+          key === 'cardClearing.settings.saveOn'
+            ? T('settings.cardClearing.alreadyOn', {
+                method: m['cardClearing.cardName'],
+              })
+            : '',
           `${lang}: ${methods.map((x) => x.name).join(', ')}, “${
             typed || 'Card'
-          }”: ${key}`
+          }”: ${
+            key === 'cardClearing.settings.saveOn'
+              ? 'already on, said'
+              : 'nothing said'
+          }`
         );
       } finally {
         page.unmount();
@@ -1579,9 +1601,9 @@ test('ui r156c 13 (Product/UX r157b S4-2): “in Settings.” links to the card 
   await settle(8);
   try {
     t.deepEqual(
-      focused,
-      ['#card-clearing-method-name'],
-      '?focus=card-clearing: the card’s method field takes focus'
+      [focused, rowOpen(page, 'card-clearing')],
+      [['#card-clearing-edit :is(input, select, textarea, button)'], true],
+      '?focus=card-clearing: the row opens, its method field (the first) takes focus (task set3 P3)'
     );
   } finally {
     page.unmount();

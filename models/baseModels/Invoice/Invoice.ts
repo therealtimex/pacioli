@@ -2,6 +2,7 @@ import {
   assertInvoiceNowCancellable,
   keepInvoiceNowSystemFields,
   legalSnapshotFormula,
+  srcaSNoCustomerGst,
   INVOICE_NOW_SYSTEM_FIELDS,
 } from './invoiceNow';
 import { assertNoPostedAllocations } from 'models/allocations/allocations';
@@ -480,6 +481,7 @@ export abstract class Invoice extends Transactional {
     // #42 P2: the lines' cost centres and projects; a quote's too (lead
     // core2-task r86), its lines stored unchanged left alone.
     await assertLineDimensions(this);
+    await this.validateLineDiscountAmounts();
     if (this.isQuote) {
       return;
     }
@@ -529,6 +531,10 @@ export abstract class Invoice extends Transactional {
       !this.cancelled &&
       !(await this.isStoredAsSubmitted())
     ) {
+      // task gstn (#120, L-gstn-1 = A): a Singapore SRCA-S sale posts only
+      // with the customer's GST registration number (invoiceNow.ts).
+      const srcaS = await srcaSNoCustomerGst(this);
+      if (srcaS) throw srcaS;
       const problems = await orderQuantityProblems(this.fyo, [this]);
       // #19 in the core (lead r32): made from a receipt or shipment, it
       // posts only while that one is posted.
@@ -540,6 +546,44 @@ export abstract class Invoice extends Transactional {
         throw new ValidationError(problems.join('; '));
       }
     }
+  }
+
+  /**
+   * Task rd2 (#133, lead): a line's discount amount below zero adds to the
+   * price, a surcharge in effect. InvoiceItem refuses one when it is set; a
+   * draft stored with one before still opens, and is refused here when it
+   * is saved or posted. A posted document is left as it is (cancelling it
+   * still works).
+   *
+   * A return copies its invoice's terms, so a note against an invoice
+   * posted with one (before this) carries it too. The note takes a
+   * discount by size, so it would credit more than was charged (a 3,200
+   * invoice, 2 × 1,000 at −100 per unit plus 1,000, got a −2,800 note): it
+   * is refused, with the way out (the lead's call (a), plan-p3 §5;
+   * get_line_discount_audit lists such invoices).
+   */
+  async validateLineDiscountAmounts() {
+    const items = this.items ?? [];
+    const i = items.findIndex(
+      (row) => row.setItemDiscountAmount && row.itemDiscountAmount?.isNegative()
+    );
+    if (i === -1 || (await this.isStoredAsSubmitted())) {
+      return;
+    }
+    const item = items[i];
+    const amount = this.fyo.format(item.itemDiscountAmount!, 'Currency');
+    const line = `${i + 1} (${String(item.item ?? '')})`;
+    if (this.isReturn) {
+      const invoice = String(this.returnAgainst ?? '');
+      throw new ValidationError(
+        this.fyo
+          .t`Line ${line}: the discount amount (${amount}) is below zero, a surcharge on ${invoice}. A note can't return it: it would credit more than was charged. Cancel ${invoice} if nothing has been filed on it; otherwise make an adjusting entry with your accountant.`
+      );
+    }
+    throw new ValidationError(
+      this.fyo
+        .t`Line ${line}: the discount amount (${amount}) is below zero. A discount can't raise the price: set it to 0 or more, or raise the rate.`
+    );
   }
 
   /**
@@ -1936,10 +1980,13 @@ export abstract class Invoice extends Transactional {
       return rate.mul(quantity);
     }
 
+    // Pacioli (task rd2, #133): the discount amount is per unit, as the
+    // line's own formula (InvoiceItem.itemDiscountedTotal) and posting
+    // take it; upstream took it once off the line here.
     if (!this.discountAfterTax) {
       const amount = rate.mul(quantity);
       if (row.setItemDiscountAmount) {
-        return amount.sub(itemDiscountAmount);
+        return amount.sub(itemDiscountAmount.mul(quantity));
       }
 
       return amount.mul(1 - itemDiscountPercent / 100);
@@ -1947,7 +1994,7 @@ export abstract class Invoice extends Transactional {
 
     const taxedTotal = rate.mul(quantity).mul(1 + totalTaxRate / 100);
     if (row.setItemDiscountAmount) {
-      return taxedTotal.sub(itemDiscountAmount);
+      return taxedTotal.sub(itemDiscountAmount.mul(quantity));
     }
 
     return taxedTotal.mul(1 - itemDiscountPercent / 100);

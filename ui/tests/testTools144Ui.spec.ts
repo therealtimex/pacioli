@@ -19,6 +19,13 @@ import { LANGUAGES } from '../src/locales';
 import { today } from '../src/lib/format';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowHasChange,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -221,17 +228,20 @@ test('tools r144 1a: Settings shows a held change: "From {date}: {type}", why, a
         ) && /Micro|siêu nhỏ|Mikro/i.test(held),
         `${lang}: ${held}`
       );
+      // task set1: the type is a row; Change opens it on today's type.
       t.ok(
-        flat(page.one('org-type')).includes(m['settings.orgType.heldWhy']),
+        page.where('id', 'org-type-change')[0],
+        `${lang}: Change is offered for the take-back`
+      );
+      await openRow(page, 'org-type');
+      // task set3 (FU 7): the why is in the open row.
+      t.ok(
+        flat((page.where('data-row', 'org-type')[0] ?? null)).includes(m['settings.orgType.heldWhy']),
         `${lang}: why it waits`
       );
       t.ok(
         page.one('org-type-take-back'),
         `${lang}: today’s type takes it back`
-      );
-      t.notOk(
-        page.one('org-type-change')?.props.disabled,
-        `${lang}: Change is offered for the take-back`
       );
     } finally {
       page.unmount();
@@ -244,11 +254,16 @@ test('tools r144 1a: Settings shows a held change: "From {date}: {type}", why, a
   });
   try {
     await settle(6);
+    await openRow(none, 'org-type');
+    fillRowReason(none, 'org-type', 'Synthetic reason');
+    await saveRow(none, 'org-type');
     t.deepEqual(
       [
         !!none.one('org-type-held'),
         !!none.one('org-type-take-back'),
-        !!none.one('org-type-change')?.props.disabled,
+        flat(none.one('setting-error')).includes(
+          words('en')['company.orgType.pickAnother']
+        ),
       ],
       [false, false, true],
       'nothing held: no "From", no take-back, Change waits for another type'
@@ -269,9 +284,10 @@ test('tools r144 1b: Settings: "Yes, change it" to micro says held and from whic
       mocks: heldServer(sent),
     });
     const ask = async (value: string) => {
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', value);
-      fill(page.one('org-type-reason'), 'Synthetic reason');
-      await page.click('org-type-change');
+      fillRowReason(page, 'org-type', 'Synthetic reason');
+      await saveRow(page, 'org-type');
       const title = flat(page.one('settings-confirm'));
       const send = flat(page.one('settings-send'));
       await page.click('settings-send');
@@ -447,8 +463,14 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
     });
     try {
       await settle(6);
+      // task set3: the tax group is a change row of the Tax group.
       const card = page.one('micro-tax-group');
-      t.ok(card, `${lang}: the tax group on the type card`);
+      t.ok(card, `${lang}: the tax group's row`);
+      t.ok(
+        page.where('data-group', 'tax')[0] &&
+          allNodes(page.where('data-group', 'tax')[0]).includes(card!),
+        `${lang}: in the Tax group`
+      );
       t.ok(
         flat(page.one('micro-tax-group-state')).length > 0 &&
           flat(page.one('micro-tax-group-state')) ===
@@ -461,10 +483,11 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
             )[lang],
         `${lang}: none yet, in the server's words`
       );
+      await openRow(page, 'micro-tax-group');
       const choices = page.byTest('micro-tax-group-choice');
       t.equal(choices.length, 4, `${lang}: the four groups`);
       t.ok(
-        flat(page.one('micro-tax-group-form')).includes(
+        flat(page.where('id', 'micro-tax-group-edit')[0]).includes(
           fillIn(m, 'settings.microGroup.option', {
             group: '2',
             words: GROUPS[1].words[lang as 'en'],
@@ -474,10 +497,9 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
       );
       for (const h of [choices[1].props.onChange].flat())
         if (typeof h === 'function') h({ target: { checked: true } });
-      fill(page.one('micro-tax-group-reason'), 'Synthetic: our methods');
-      for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
-        if (typeof h === 'function')
-          await h({ preventDefault() {}, stopPropagation() {} });
+      await settle();
+      fillRowReason(page, 'micro-tax-group', 'Synthetic: our methods');
+      await saveRow(page, 'micro-tax-group');
       await settle(8);
       t.deepEqual(
         sent.map((b) => [b.microTaxGroup, b.approverKind, b.reason]),
@@ -494,8 +516,13 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
         ],
         `${lang}: group 2 from the stretch's first day, with the reason`
       );
+      // task set3: said in the row (its Saved line), not a page notice.
       t.equal(
-        flat(page.one('settings-notice')),
+        flat(
+          allNodes(page.one('micro-tax-group')!).find(
+            (n) => n.props['data-test'] === 'setting-saved'
+          )
+        ),
         fillIn(m, 'settings.microGroup.saved', {
           group: '2',
           words: mid(GROUPS[1].words[lang as 'en'], lang),
@@ -527,13 +554,9 @@ test('tools r144b 1c: Settings: a micro-enterprise’s tax group on the type car
   try {
     await settle(6);
     t.deepEqual(
-      [
-        !!named.one('micro-tax-group'),
-        !!named.one('micro-tax-group-form'),
-        !!named.one('micro-tax-group-owner-only'),
-      ],
-      [true, false, true],
-      'a named approver: the group shown, no form, "only the owner"'
+      [!!named.one('micro-tax-group'), rowHasChange(named, 'micro-tax-group')],
+      [true, false],
+      'a named approver: the group shown, no Change (task set3: a row)'
     );
   } finally {
     named.unmount();
@@ -559,14 +582,14 @@ test('tools r145 1e (verifier-2 r144b S3 1, S4 1): the day the owner chooses is 
     route: '/settings',
     mocks: microServer(sent),
   });
+  // task set3: the row's own Save (its form), after Change.
   const submit = async () => {
-    for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
-      if (typeof h === 'function')
-        await h({ preventDefault() {}, stopPropagation() {} });
+    await saveRow(page, 'micro-tax-group');
     await settle(8);
   };
   try {
     await settle(6);
+    await openRow(page, 'micro-tax-group');
     const choices = page.byTest('micro-tax-group-choice');
     for (const h of [choices[2].props.onChange].flat())
       if (typeof h === 'function') h({ target: { checked: true } });
@@ -575,17 +598,17 @@ test('tools r145 1e (verifier-2 r144b S3 1, S4 1): the day the owner chooses is 
     await settle(2);
     await submit();
     t.deepEqual(
-      [sent.length, !!page.one('micro-tax-group-form')],
+      [sent.length, rowOpen(page, 'micro-tax-group')],
       [0, true],
-      'no reason: nothing posted, the form stays'
+      'no reason: nothing posted, the row stays open'
     );
     t.ok(
-      flat(page.one('micro-tax-group-form')).includes(
+      flat(page.where('id', 'micro-tax-group-edit')[0]).includes(
         words('en')['decide.needReason']
       ),
       'and it says a reason is needed'
     );
-    fill(page.one('micro-tax-group-reason'), 'Synthetic: methods changed');
+    fillRowReason(page, 'micro-tax-group', 'Synthetic: methods changed');
     await submit();
     t.deepEqual(
       sent.map((b) => b.microTaxGroup),
@@ -613,9 +636,10 @@ test('tools r144b 1d: Settings: the confirmation says a change into micro waits 
   });
   try {
     await settle(6);
+    await openRow(page, 'org-type');
     await choose(page.root, 'org-type-new', 'micro');
-    fill(page.one('org-type-reason'), 'Synthetic reason');
-    await page.click('org-type-change');
+    fillRowReason(page, 'org-type', 'Synthetic reason');
+    await saveRow(page, 'org-type');
     t.equal(
       flat(page.one('settings-confirm-waits')),
       fillIn(m, 'settings.orgType.confirmWaitsNext', { date: NEXT }),
@@ -623,8 +647,9 @@ test('tools r144b 1d: Settings: the confirmation says a change into micro waits 
     );
     await page.click('settings-cancel');
     await settle(4);
+    await openRow(page, 'org-type');
     await choose(page.root, 'org-type-new', 'tt133');
-    await page.click('org-type-change');
+    await saveRow(page, 'org-type');
     t.notOk(page.one('settings-confirm-waits'), 'a take-back: nothing waits');
   } finally {
     page.unmount();
@@ -1058,13 +1083,12 @@ test('tools r146 2: a first group on a company micro since setup starts at the f
   });
   try {
     await settle(6);
+    await openRow(page, 'micro-tax-group');
     const choices = page.byTest('micro-tax-group-choice');
     for (const h of [choices[0].props.onChange].flat())
       if (typeof h === 'function') h({ target: { checked: true } });
-    fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
-    for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
-      if (typeof h === 'function')
-        await h({ preventDefault() {}, stopPropagation() {} });
+    fillRowReason(page, 'micro-tax-group', 'Synthetic: first group');
+    await saveRow(page, 'micro-tax-group');
     await settle(8);
     t.deepEqual(
       sent.map((b) => b.microTaxGroup.effectiveFrom),
@@ -1091,9 +1115,10 @@ test('tools r146 5: the confirmation names the one day that applies', async (t) 
       });
       try {
         await settle(6);
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', 'micro');
-        fill(page.one('org-type-reason'), 'Synthetic reason');
-        await page.click('org-type-change');
+        fillRowReason(page, 'org-type', 'Synthetic reason');
+        await saveRow(page, 'org-type');
         t.equal(
           flat(page.one('settings-confirm-waits')),
           fillIn(m, key, { date: D(lang, day) }),
@@ -1116,9 +1141,10 @@ test('tools r146b (verifier-2 S2-1): a company set up a year before: "this fisca
   });
   try {
     await settle(6);
+    await openRow(held, 'org-type');
     await choose(held.root, 'org-type-new', 'micro');
-    fill(held.one('org-type-reason'), 'Synthetic reason');
-    await held.click('org-type-change');
+    fillRowReason(held, 'org-type', 'Synthetic reason');
+    await saveRow(held, 'org-type');
     t.equal(
       flat(held.one('settings-confirm-waits')),
       fillIn(m, 'settings.orgType.confirmWaitsNow', {
@@ -1137,13 +1163,12 @@ test('tools r146b (verifier-2 S2-1): a company set up a year before: "this fisca
   });
   try {
     await settle(6);
+    await openRow(page, 'micro-tax-group');
     const choices = page.byTest('micro-tax-group-choice');
     for (const h of [choices[0].props.onChange].flat())
       if (typeof h === 'function') h({ target: { checked: true } });
-    fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
-    for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
-      if (typeof h === 'function')
-        await h({ preventDefault() {}, stopPropagation() {} });
+    fillRowReason(page, 'micro-tax-group', 'Synthetic: first group');
+    await saveRow(page, 'micro-tax-group');
     await settle(8);
     t.deepEqual(
       sent.map((b) => b.microTaxGroup.effectiveFrom),
@@ -1159,13 +1184,12 @@ test('tools r146b (verifier-2 S2-1): a company set up a year before: "this fisca
 /* tools r147: a group's From, no earlier than it may apply */
 
 async function saveFirstGroup(page: Any) {
+  await openRow(page, 'micro-tax-group');
   const choices = page.byTest('micro-tax-group-choice');
   for (const h of [choices[0].props.onChange].flat())
     if (typeof h === 'function') h({ target: { checked: true } });
-  fill(page.one('micro-tax-group-reason'), 'Synthetic: first group');
-  for (const h of [page.one('micro-tax-group-form')!.props.onSubmit].flat())
-    if (typeof h === 'function')
-      await h({ preventDefault() {}, stopPropagation() {} });
+  fillRowReason(page, 'micro-tax-group', 'Synthetic: first group');
+  await saveRow(page, 'micro-tax-group');
   await settle(8);
 }
 
@@ -1224,13 +1248,15 @@ test('tools r147 1: a From the group can’t apply from is refused in the sessio
         const fieldError = allNodes(page.root).find(
           (n) => n.props.id === 'micro-tax-group-from-error'
         );
-        const alert = page.one('micro-tax-group-error');
+        // task set3: any other refusal is the row's own alert ("Not
+        // saved", then the server's words).
+        const alert = page.where('id', 'micro-tax-group-error')[0] ?? null;
         t.deepEqual(
           [
             fieldError ? flat(fieldError) : null,
             input.props['aria-invalid'] ?? null,
             input.props['aria-describedby'] ?? null,
-            alert ? flat(alert) : null,
+            alert ? flat(alert).replace(m['settingsRow.notSaved'], '') : null,
           ],
           reason === 'SOMETHING_ELSE'
             ? [
@@ -1676,8 +1702,11 @@ test('tools r147c 4 (the bookkeeper’s v0.4.9 check, item 3): on a posted TT133
       await settle(6);
       const what = () => flat(page.one('org-type-what'));
       const keeps = fillIn(m, 'settings.orgType.whatKeeps', { chart: TT133 });
+      // task set3 (FU 7): what the type decides is in the open row.
+      await openRow(page, 'org-type');
       const seen: string[] = [what()];
       for (const v of ['micro', 'household', 'tt99', 'tt133']) {
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', v);
         seen.push(what());
       }
@@ -1698,9 +1727,10 @@ test('tools r147c 4 (the bookkeeper’s v0.4.9 check, item 3): on a posted TT133
       // ui r153: the confirmation says it too, before "Yes"; micro's doesn't.
       const finalLine: string[] = [];
       for (const v of ['household', 'micro']) {
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', v);
-        fill(page.one('org-type-reason'), 'Synthetic reason');
-        await page.click('org-type-change');
+        fillRowReason(page, 'org-type', 'Synthetic reason');
+        await saveRow(page, 'org-type');
         await settle(2);
         finalLine.push(flat(page.one('settings-confirm-household')));
         await page.click('settings-cancel');
@@ -1977,6 +2007,7 @@ test('tools r148 2 (Product/UX r147c S4s, verifier-2 r108 S4-2): the words', asy
           .filter(Boolean);
       const shown = (id: string) =>
         allNodes(page.root).some((n) => n.props?.id === id);
+      await openRow(page, 'org-type');
       const before = ids();
       await choose(page.root, 'org-type-new', 'household');
       const after = ids();

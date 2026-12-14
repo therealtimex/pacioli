@@ -124,6 +124,7 @@ export interface PrintLine {
     rate: string;
     conversionFactor: number;
   } | null;
+  /** The amount off each unit, when the line's discount is an amount. */
   discount: string | null;
   amount: string;
   tax: string | null;
@@ -519,9 +520,12 @@ async function storedModel(
       unit: str(row.unit),
       entered: lineInUnit(row).inUnit ?? null,
       rate: moneyToString(row.rate),
-      discount: isZero(row.itemDiscountAmount)
-        ? null
-        : moneyToString(row.itemDiscountAmount),
+      // Task rd2 (#133): the amount off each unit, only when the line takes
+      // its discount as an amount (a percentage line can keep a stale one).
+      discount:
+        !row.setItemDiscountAmount || isZero(row.itemDiscountAmount)
+          ? null
+          : moneyToString(row.itemDiscountAmount),
       amount: moneyToString(row.amount),
       tax: str(row.tax),
     })),

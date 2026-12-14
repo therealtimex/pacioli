@@ -15,7 +15,7 @@
  * S1a-HKD, S2a-HKD with its business-line groups, or (core2 r131) S2b-HKD
  * for taxable income; with no status, the revenue lines under a plain
  * heading and a line saying why. A status taking effect inside the period
- * is said. The owner's tax status form goes in the `tax-status-actions`
+ * is said. The owner's Change (to Settings, task set3) goes in the `tax-status-actions`
  * slot; `canSetStatus` says whether this sign-in may set it.
  *
  * task 112b: a period that spans a change of status shows each status's

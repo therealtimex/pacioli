@@ -72,6 +72,7 @@ import {
   recordSale,
   tillError,
 } from '../till/tillWrites';
+import { submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1630,7 +1631,8 @@ async function thrown(write: Promise<unknown>): Promise<Any> {
       await row.set('quantity', quantity);
     }
     await inv.sync();
-    await inv.submit();
+    // task gstn: as posted before L-gstn-1 (sgBeforeGstn.ts).
+    await submitAsBeforeGstn(inv);
     const shp = ca.doc.getNewDoc(ModelNameEnum.Shipment, {
       party: L17.customer,
       date,

@@ -32,6 +32,42 @@ a {
   color: inherit;
 }
 
+/* Scrollbars (docs/design.md, Scrollbars): thin everywhere, as RealTimeX,
+   a faint thumb of the text colour on no track. What scrolls down hides
+   its scrollbar until needed; a table that scrolls sideways keeps its own.
+   Where the system hides scrollbars until you scroll (a Mac with only a
+   trackpad), it still does. */
+:where(*) {
+  scrollbar-width: thin;
+}
+/* The page's own scrollbar (the window's takes the root's colour): only
+   while the page scrolls (lib/scrollReveal marks it). The pointer is
+   always over the page, so hover can't be the sign. */
+:root {
+  scrollbar-color: transparent transparent;
+}
+:root[data-scrolling] {
+  scrollbar-color: var(--color-scrollbar) transparent;
+}
+/* Everything in the page shows its thumb, so a table that scrolls
+   sideways says so. */
+body,
+.scroll-reveal :where(*) {
+  scrollbar-color: var(--color-scrollbar) transparent;
+}
+/* A vertical scroll area (the sidebar, the Menu panel, a dialog's body, a
+   document's side panel, a list in a box): hidden until the pointer is
+   over it, focus is in it, or it scrolls. Its space stays, so nothing
+   moves when it shows. */
+.scroll-reveal {
+  scrollbar-color: transparent transparent;
+}
+.scroll-reveal:hover,
+.scroll-reveal:focus-within,
+.scroll-reveal[data-scrolling] {
+  scrollbar-color: var(--color-scrollbar) transparent;
+}
+
 .num {
   font-variant-numeric: tabular-nums;
   text-align: right;

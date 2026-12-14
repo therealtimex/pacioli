@@ -56,6 +56,7 @@ import {
 import * as sgGstF5Module from '../tools/sgGstF5';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
+import { submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -225,7 +226,9 @@ async function invoice(
     await doc.set(field, value as never);
   await doc.runFormulas();
   await doc.sync();
-  if (!draft) await doc.submit();
+  // task gstn: an SRCA-S sale for a customer without a GST number, as
+  // posted before L-gstn-1 (sgBeforeGstn.ts).
+  if (!draft) await submitAsBeforeGstn(doc);
   return doc;
 }
 
@@ -4549,7 +4552,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '2 Unit',
       '400.00',
       '800.00',
-      'Discount 120.00',
+      // task rd2 (#133): a non-SG line's amount discount prints per unit.
+      'Discount 120.00 per unit',
       'Sample Service (synthetic)',
       '1 Unit',
       '99.99',
@@ -4590,7 +4594,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '4 Unit',
       '12.50',
       '50.00',
-      'Discount 5.00',
+      // task rd2 (#133): a non-SG line's amount discount prints per unit.
+      'Discount 5.00 per unit',
       'Net total',
       '1,049.99',
       'Grand total (EUR)',
@@ -4626,7 +4631,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '-4 Unit',
       '12.50',
       '-50.00',
-      'Discount 5.00',
+      // task rd2 (#133): a non-SG line's amount discount prints per unit.
+      'Discount 5.00 per unit',
       'Net total',
       '-383.33',
       'Grand total (EUR)',

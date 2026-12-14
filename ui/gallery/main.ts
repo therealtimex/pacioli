@@ -6,6 +6,7 @@
 import { createApp } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import '../src/styles.css';
+import { watchScrolling } from '../src/lib/scrollReveal';
 import Frame from './Frame.vue';
 import Gallery from './Gallery.vue';
 import { manifest } from './registry';
@@ -16,6 +17,9 @@ import { APP_ROUTES } from './routes';
 (window as unknown as { pacioliGallery: unknown }).pacioliGallery = {
   manifest: manifest(),
 };
+
+// As in the app: scrollbars hidden until needed show while they scroll.
+watchScrolling();
 
 if (new URLSearchParams(window.location.search).has('frame')) {
   // Components that link (Button with `to`, Card as a router-link) need a
@@ -34,7 +38,12 @@ if (new URLSearchParams(window.location.search).has('frame')) {
       { path: '/:any(.*)*', component: { render: () => null } },
     ],
   });
-  createApp(Frame).use(router).mount('#app');
+  // Mounted once the first navigation lands (Product/UX, task inf0 lic
+  // re-check S3-1): mounted before it, a page sets up on a route with no
+  // name, then useLoad's own-route guard drops every later read (a state's
+  // read after its press never ran).
+  const app = createApp(Frame).use(router);
+  void router.isReady().then(() => app.mount('#app'));
 } else {
   createApp(Gallery).mount('#app');
 }

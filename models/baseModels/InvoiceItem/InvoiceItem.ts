@@ -677,18 +677,42 @@ export abstract class InvoiceItem extends Doc {
       );
     },
     itemDiscountAmount: (value: DocValue) => {
-      if ((value as Money).lte(this.amount!)) {
+      // Pacioli (task rd1, #133 follow-up): a return line's amount is
+      // negative (2 units back at 1,000 is −2,000), while its discount is
+      // entered as on the invoice, a positive amount. Upstream compared the
+      // discount with the signed amount, so a return refused every positive
+      // discount and took a negative one at least the line's size. A return
+      // line now compares sizes, and refuses a discount below zero.
+      // Task rd2 (#133, lead): an invoice line refuses one too; upstream
+      // took it, a surcharge in effect. A draft that already holds one still
+      // opens; Invoice.validate refuses saving or posting it.
+      // Task bg1 (#133, rd2 follow-up 1): the amount is per unit (every
+      // posting path multiplies it by the quantity), so it is compared with
+      // the rate, not the line: 1,500 off each of 2 × 1,000 took the line to
+      // −1,000. The rate is positive on an invoice and a return alike.
+      const discount = value as Money;
+      const rate = (this.rate ?? this.fyo.pesa(0)).abs();
+      if (discount.isNegative()) {
+        throw new ValidationError(
+          this.fyo.t`Discount Amount (${this.fyo.format(
+            discount,
+            'Currency'
+          )}) cannot be less than zero.`
+        );
+      }
+
+      if (discount.lte(rate)) {
         return;
       }
 
       throw new ValidationError(
         this.fyo.t`Discount Amount (${this.fyo.format(
-          value,
+          discount,
           'Currency'
-        )}) cannot be greated than Amount (${this.fyo.format(
-          this.amount!,
+        )}) is taken off each unit, so it cannot be greater than the rate (${this.fyo.format(
+          rate,
           'Currency'
-        )}).`
+        )}). Enter the discount for one unit, or use Discount Percent.`
       );
     },
     itemDiscountPercent: (value: DocValue) => {
@@ -1149,8 +1173,16 @@ function getDiscountedTotalAfterTaxation(
   /**
    * If Discount is applied after taxation
    * Use different formulas depending on how discount is set
-   * - if amount : Taxed Total - Discount Amount
+   * - if amount : Taxed Total - Discount Amount * Quantity
    * - if percent: Taxed Total * (1 - Discount Percent / 100)
+   *
+   * Pacioli (task rd2, #133, lead OK 12-14): the amount is per unit, as
+   * every posting path takes it (Invoice.getItemDiscountAmount and
+   * getDiscountAmount multiply it by the quantity; upstream e7ec18f36 and
+   * 2b6e8c035 moved those and the before-tax total, and missed this one).
+   * Upstream took it once off the line, so a 2-unit line showed 100 off
+   * while 200 posted, and a return's line went the wrong way (−1,090 −
+   * 100). A return's quantity is negative, so its sign now comes out right.
    */
   const taxedTotal = getTaxedTotalBeforeDiscounting(
     totalTaxRate,
@@ -1159,7 +1191,7 @@ function getDiscountedTotalAfterTaxation(
   );
 
   if (setItemDiscountAmount) {
-    return taxedTotal.sub(itemDiscountAmount);
+    return taxedTotal.sub(itemDiscountAmount.mul(quantity));
   }
 
   return taxedTotal.mul(1 - itemDiscountPercent / 100);
@@ -1192,8 +1224,11 @@ function getRate(
   const isItemDiscountedTotal = !isItemTaxedTotal;
   const discountBeforeTax = !discountAfterTax;
 
+  // Pacioli (task rd2, #133): the rate worked back from a typed-in total
+  // takes the discount amount per unit, the inverse of the line formulas
+  // (upstream still inverted the old once-per-line ones).
   if (isItemDiscountedTotal && discountBeforeTax && setItemDiscountAmount) {
-    return itemDiscountedTotal.add(itemDiscountAmount).div(quantity);
+    return itemDiscountedTotal.div(quantity).add(itemDiscountAmount);
   }
 
   if (isItemDiscountedTotal && discountBeforeTax && !setItemDiscountAmount) {
@@ -1202,7 +1237,7 @@ function getRate(
 
   if (isItemDiscountedTotal && discountAfterTax && setItemDiscountAmount) {
     return itemDiscountedTotal
-      .add(itemDiscountAmount)
+      .add(itemDiscountAmount.mul(quantity))
       .div(quantity * (1 + totalTaxRate / 100));
   }
 
@@ -1219,8 +1254,8 @@ function getRate(
   if (isItemTaxedTotal && discountBeforeTax && setItemDiscountAmount) {
     return itemTaxedTotal
       .div(1 + totalTaxRate / 100)
-      .add(itemDiscountAmount)
-      .div(quantity);
+      .div(quantity)
+      .add(itemDiscountAmount);
   }
 
   if (isItemTaxedTotal && discountBeforeTax && !setItemDiscountAmount) {

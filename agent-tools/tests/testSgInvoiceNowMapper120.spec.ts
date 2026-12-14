@@ -19,30 +19,39 @@
  *    readiness.ts's invoiceNowDerivedReason.
  * 4. Refusals, each with its code: foreign currency, purchase, till sale,
  *    loyalty, an invoice posted the old way with a discount, customer
- *    accounting (an SRCA-S sale, and one with SR beside SRCA-S: the
- *    lead's L16, refused by the loader and the mapper alone), a code
- *    posted at another rate than its own (the verifier's S4), OS-only,
- *    uncoded, a lack in strict mode; and a draft, a cancelled document,
- *    one not found and another schema in postedPartsOf's words.
+ *    accounting without the customer's GST number signed (an SRCA-S sale
+ *    posted as before gstn: the lead's L16, narrowed, refused by the loader
+ *    and the mapper alone), a code posted at another rate than its own
+ *    (the verifier's S4), OS-only, uncoded, a lack in strict mode; and a
+ *    draft, a cancelled document, one not found and another schema in
+ *    postedPartsOf's words.
  * 5. Golden bytes (agent-tools/tests/fixtures/invoicenow/): a sale with
- *    SR, ZR and ES33 lines, a line discount and an invoice discount; a
- *    credit note against it; an individual buyer; a sale on SR and SRLVG,
- *    two codes that charge GST. Each byte-identical twice (the lead's
- *    test (d)).
+ *    SR, ZR and ES33 lines, a line discount and an invoice discount, to a
+ *    customer with a GST number (IBT-048 since sg-sales-2); a credit note
+ *    against it (IBT-048 too); an individual buyer; a sale on SR and SRLVG,
+ *    two codes that charge GST, to a customer with no GST number (no
+ *    IBT-048); an SRCA-S sale and a credit note returning part of it
+ *    (#120 ibt048). Each byte-identical twice (the lead's test (d)).
  * 6. The F5 tie: for 2026-04, the files' TaxSubtotals summed per code
  *    (credit notes negative) equal get_gst_f5_return's byCode; a 3-line
  *    rounding case needs the residue.
  * 7. Elements, read back with a minimal reader: the endpoints, C5UID and
  *    NA, the BillingReference, CreditedQuantity, the unit codes, the XSD
  *    order; no DueDate on a CreditNote, even given one; the TaxTotal of
- *    two codes with GST; the customer-accounting statement, a pure function no file
- *    reaches (L16).
+ *    two codes with GST; the customer-accounting statement, a pure
+ *    function, at the rate it is given.
  * 8. The SBDH around a real file: DOCUMENT_UUID = cbc:UUID; a credit
  *    note's BillingReference doesn't confuse it; a UBL with two own UUIDs
  *    is refused (the verifier's D-S4-2).
  * 9. The mapper's own refusals: the F5 tie, the pinned inputs.
  * 10. The verifier's D-S4-4: the rate check's boundary, a pure test of
  *    `invoiceNowRateMismatches` (a millionth of the currency).
+ * 11. #120 ibt048: IBT-048 is the number signed at posting, never the
+ *    party's now, and absent when none was signed; a signed SRCA-S
+ *    invoice, a mixed one and credit notes are mapped: SRCA-S at 0, the
+ *    F5 part as the subtotal, IBT-022 with IRAS's statement at the rate on
+ *    the original invoice's date (9% for 2024 on, 8% for 2023), a credit
+ *    note's reason first; before 2019 no file.
  *
  * To rewrite the golden files after a deliberate change (and a bump of
  * MAPPER_VERSION), run with INVOICENOW_GOLDEN_OUT=<a folder>, read the
@@ -56,7 +65,10 @@ import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { parseLegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
+import {
+  parseLegalIdentity,
+  parseSnapshotGstNumber,
+} from 'models/baseModels/Invoice/invoiceNow';
 import type { LegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
 import {
   openTillSession,
@@ -91,6 +103,7 @@ import {
   InvoiceNowStrictLoaded,
 } from '../sgInvoiceNow/document';
 import {
+  invoiceNowCustomerAccountingRateDate,
   invoiceNowCustomerAccountingStatement,
   InvoiceNowMapError,
   invoiceNowSalesFile,
@@ -113,6 +126,7 @@ import {
   partyContact,
 } from '../tools/contacts';
 import { postedPartsOf } from '../tools/sgGstF5';
+import { asBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -148,6 +162,8 @@ const UUID = {
   note: '5a1e0001-0000-4000-8000-000000000002',
   person: '5a1e0001-0000-4000-8000-000000000004',
   srlvg: '5a1e0001-0000-4000-8000-000000000005',
+  srcaS: '5a1e0001-0000-4000-8000-000000000006',
+  srcaNote: '5a1e0001-0000-4000-8000-000000000007',
 };
 
 let seq = 0;
@@ -837,14 +853,43 @@ test('setup: 2026-05, the refused: foreign currency, a purchase, loyalty, the ol
       discountAfterTax: false,
     })
   );
-  // Customer accounting (L16): over S$10,000, alone and beside an SR line.
+  // Customer accounting, over S$10,000, alone and beside an SR line, its
+  // customer's GST number signed (task gstn): mapped since #120 ibt048.
   n.srcaS = await post(BUYER, '2026-05-09', [
     { rate: 6000, tax: 'SRCA-S', quantity: 2 },
   ]);
+  await fixUuid(n.srcaS, UUID.srcaS);
   n.srcaMixed = await post(BUYER, '2026-05-10', [
     { rate: 400, tax: 'SR' },
     { rate: 11000, tax: 'SRCA-S' },
   ]);
+  // A credit note returning one of its two units, and a 2023 sale (8%)
+  // with a 2026 credit note on it (the original's rate).
+  n.srcaNote = await postNote(
+    n.srcaS,
+    '2026-05-22',
+    'Synthetic unit of prescribed goods returned',
+    async (note) => {
+      await (note.items as Doc[])[0].set('quantity', -1);
+    }
+  );
+  await fixUuid(n.srcaNote, UUID.srcaNote);
+  n.srca2023 = await post(BUYER, '2023-06-20', [
+    { rate: 1000, tax: 'SRCA-S', quantity: 12 },
+  ]);
+  n.srca2023Note = await postNote(
+    n.srca2023,
+    '2026-05-23',
+    'Synthetic unit returned from the 2023 delivery',
+    async (note) => {
+      await (note.items as Doc[])[0].set('quantity', -1);
+    }
+  );
+  // The same customer, as code before gstn posted a sale (sgBeforeGstn.ts
+  // asBeforeGstn): no number signed, though the customer has one.
+  n.srcaOlder = await asBeforeGstn(() =>
+    post(BUYER, '2026-05-21', [{ rate: 6000, tax: 'SRCA-S', quantity: 2 }])
+  );
   n.osOnly = await post(BUYER, '2026-05-11', [{ rate: 70, tax: 'OS' }]);
   n.uncoded = await post(BUYER, '2026-05-12', [{ rate: 30, tax: null }]);
   n.noUen = await post(NO_UEN, '2026-05-13', [{ rate: 100, tax: 'SR' }]);
@@ -984,7 +1029,7 @@ async function postedRefs(): Promise<InvoiceNowRef[]> {
 
 test('1. 3b-1: the shared loader’s readiness input equals the builder before 3b-1, on every posted document', async (t) => {
   const refs = await postedRefs();
-  t.equal(refs.length, 19, 'every posted document, sales and purchases');
+  t.equal(refs.length, 23, 'every posted document, sales and purchases');
   const ids = await sgIdentifiers(fyo);
   const identity = {
     gstRegistrationNumber: ids?.gstRegistrationNumber ?? null,
@@ -1252,8 +1297,7 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
     ['till', 'SalesInvoice', ['INVOICENOW_TILL_SALE']],
     ['loyalty', 'SalesInvoice', ['INVOICENOW_LOYALTY']],
     ['oldWay', 'SalesInvoice', ['INVOICENOW_OLD_DISCOUNT']],
-    ['srcaS', 'SalesInvoice', ['INVOICENOW_CUSTOMER_ACCOUNTING']],
-    ['srcaMixed', 'SalesInvoice', ['INVOICENOW_CUSTOMER_ACCOUNTING']],
+    ['srcaOlder', 'SalesInvoice', ['INVOICENOW_CUSTOMER_ACCOUNTING']],
     ['rateOff', 'SalesInvoice', ['INVOICENOW_RATE_MISMATCH']],
     ['osOnly', 'SalesInvoice', ['INVOICENOW_OUT_OF_SCOPE']],
     ['uncoded', 'SalesInvoice', ['INVOICENOW_UNCODED', 'INVOICENOW_LACKS']],
@@ -1282,26 +1326,46 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
       );
     }
   }
-  // L16: customer accounting, refused by the mapper on its own too; the
-  // readiness answer for it is unchanged.
-  for (const key of ['srcaS', 'srcaMixed']) {
-    const { file } = await strict(n[key]);
-    t.match(
-      file.refusals[0].text,
-      /must carry the customer’s GST registration number \(IBT-048\) \[S15 §11\.21\], and Pacioli doesn’t record that number with the posted document yet/,
-      `${key}: why, citing S15 §11.21`
+  // L16, narrowed (#120 ibt048): customer accounting with no customer GST
+  // number signed, refused by the mapper on its own too, in the narrowed
+  // words; the readiness answer for it is unchanged. Its customer has a
+  // number now: never read.
+  {
+    const { file } = await strict(n.srcaOlder);
+    t.deepEqual(
+      [
+        parseSnapshotGstNumber(
+          ((await fyo.db.get(ModelNameEnum.SalesInvoice, n.srcaOlder)) as Row)
+            .partyLegalRegistrationSnapshot
+        ),
+        file.partyGstRegistrationNumber,
+        ((await fyo.db.get('Party', BUYER)) as Row).taxId,
+      ],
+      [null, null, 'M81234567Y'],
+      'srcaOlder: no number signed, none in its input, though its customer has one'
     );
-    let code: string | null = null;
+    t.equal(
+      file.refusals[0].text,
+      `${n.srcaOlder} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
+      'srcaOlder: the narrowed words, citing S15 §11.21'
+    );
+    let refused: InvoiceNowMapError | null = null;
     try {
       invoiceNowSalesFile({ ...file, refusals: [] }, await pinnedFor(file));
     } catch (err) {
-      code = err instanceof InvoiceNowMapError ? err.code : String(err);
+      refused = err as InvoiceNowMapError;
     }
-    t.equal(
-      code,
-      'INVOICENOW_CUSTOMER_ACCOUNTING',
-      `${key}: the mapper refuses it on its own, its input’s refusals cleared`
+    t.deepEqual(
+      [refused?.code, refused?.message],
+      ['INVOICENOW_CUSTOMER_ACCOUNTING', file.refusals[0].text],
+      'srcaOlder: the mapper refuses it on its own, its input’s refusals cleared, in the same words'
     );
+    for (const key of ['srcaS', 'srcaMixed', 'srcaNote', 'srca2023Note'])
+      t.deepEqual(
+        (await strict(n[key])).file.refusals,
+        [],
+        `${key}: the number signed, not refused`
+      );
   }
   // The verifier's S4: a code posted at another rate than its own, refused
   // by the loader and by the mapper on its own, never a Percent beside
@@ -1327,11 +1391,6 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
     invoiceNowRateMismatches((await strict(n.sale)).file.lines),
     [],
     'the mixed sale: every line at its code’s rate'
-  );
-  t.deepEqual(
-    (await strict(n.srcaMixed)).file.parts.parts.map((p) => p.code),
-    ['SR', 'SRCA-S'],
-    'the mixed document: an SR part beside SRCA-S, refused whole'
   );
   const readyCa = await invoiceNowDocumentOf(fyo, 'SalesInvoice', n.srcaS, {
     strict: false,
@@ -1435,6 +1494,8 @@ const GOLDEN: [string, string][] = [
   ['note', 'credit-note.xml'],
   ['person', 'sale-individual.xml'],
   ['srlvg', 'sale-sr-srlvg.xml'],
+  ['srcaS', 'sale-srca-s.xml'],
+  ['srcaNote', 'credit-note-srca-s.xml'],
 ];
 
 test('5. golden bytes: each file exactly as pinned, byte-identical twice (the lead’s test (d))', async (t) => {
@@ -1458,7 +1519,11 @@ test('5. golden bytes: each file exactly as pinned, byte-identical twice (the le
       `${key}: no time in the bytes`
     );
   }
-  t.equal(MAPPER_VERSION, 'sg-sales-1', 'the mapper version');
+  t.equal(
+    MAPPER_VERSION,
+    'sg-sales-3',
+    'the mapper version (#120 ibt048, then ca-threshold’s noteOf)'
+  );
   t.end();
 });
 
@@ -1552,6 +1617,8 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     ['note', note],
     ['person', person],
     ['srlvg', srlvg],
+    ['srcaS', readXml((await mapped(n.srcaS)).xml)],
+    ['srcaNote', readXml((await mapped(n.srcaNote)).xml)],
   ] as [string, XNode][])
     t.deepEqual(
       outOfOrder(root),
@@ -1620,10 +1687,11 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     [
       textAt(buyer, 'cac:PartyLegalEntity', 'cbc:RegistrationName'),
       textAt(buyer, 'cac:PartyLegalEntity', 'cbc:CompanyID'),
-      kid(buyer, 'cac:PartyTaxScheme'),
+      textAt(buyer, 'cac:PartyTaxScheme', 'cbc:CompanyID'),
+      textAt(buyer, 'cac:PartyTaxScheme', 'cac:TaxScheme', 'cbc:ID'),
     ],
-    [BUYER, BUYER_UEN, undefined],
-    'the buyer: the posted party and its number; no GST number (L16)'
+    [BUYER, BUYER_UEN, 'M81234567Y', 'GST'],
+    'the buyer: the posted party and its number; its GST number as signed (IBT-048, #120 ibt048)'
   );
   t.deepEqual(
     kids(sale, 'cac:InvoiceLine').map((l) => [
@@ -1774,29 +1842,60 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     'the totals: 250.00 before GST, 272.50 with both codes’ GST'
   );
 
-  // L16: the customer-accounting statement, a pure function no file
-  // reaches until the customer's GST number is carried (IBT-048).
+  // The customer-accounting statement, a pure function, at the rate it is
+  // given (test 11: the rate on the original invoice's date).
   const statement = invoiceNowCustomerAccountingStatement;
   const U = (x: string) => parseUnits(x) as Units;
   t.equal(
-    statement('invoice', U('12000')),
+    statement('invoice', U('12000'), 9),
     'Sale made under customer accounting. Customer to account for GST of SGD 1080.00.',
     'on an invoice: the paper’s sentence, 9% of 12,000 [S15 §11.21]'
   );
   t.equal(
-    statement('credit-note', U('-1000')),
+    statement('invoice', U('12000'), 8),
+    'Sale made under customer accounting. Customer to account for GST of SGD 960.00.',
+    'at 8%: 960.00'
+  );
+  t.equal(
+    statement('credit-note', U('-1000'), 9),
     'Customer accounting: Customer to account for output tax adjustment of -SGD 90.00 to IRAS.',
     'on a credit note: IRAS’s statement, the GST on a credit of 1,000 [S23 §9.5.2]'
   );
   t.equal(
-    statement('credit-note', U('1000')),
-    statement('credit-note', U('-1000')),
+    statement('credit-note', U('1000'), 9),
+    statement('credit-note', U('-1000'), 9),
     'the base’s sign doesn’t matter'
   );
   t.equal(
-    statement('invoice', U('10000.50')),
+    statement('invoice', U('10000.50'), 9),
     'Sale made under customer accounting. Customer to account for GST of SGD 900.05.',
     'the GST to the cent, half away from zero (900.045)'
+  );
+  // #120 ca-threshold (the verifier's S4 on its M4): more than one
+  // assertion pins the rounding. A credit note's half-cent goes away from
+  // zero too, and just under a half-cent goes down; 7% on .50 is a
+  // half-cent; 8% never gives one on a whole-cent base, so a base below
+  // the cent does (a document posted before WP1.1).
+  // Mutations caught: truncation; rounding up; rounding the signed value.
+  t.equal(
+    statement('credit-note', U('-10000.50'), 9),
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 900.05 to IRAS.',
+    'a credit note’s -900.045: -SGD 900.05, away from zero, never -900.04'
+  );
+  t.equal(
+    statement('credit-note', U('-10000.49'), 9),
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 900.04 to IRAS.',
+    'just under a half-cent, -900.0441: -SGD 900.04'
+  );
+  t.equal(
+    statement('invoice', U('10000.50'), 7),
+    'Sale made under customer accounting. Customer to account for GST of SGD 700.04.',
+    'at 7%: 700.035 gives 700.04'
+  );
+  t.equal(
+    statement('invoice', U('10000.0625'), 8),
+    'Sale made under customer accounting. Customer to account for GST of SGD 800.01.',
+    'at 8%, on a base below the cent: 800.005 gives 800.01'
   );
   t.end();
 });
@@ -1992,6 +2091,315 @@ test('10. D-S4-4: the rate check’s boundary: on a base of 1.00 at 9%, GST 0.09
     invoiceNowRateMismatches([line('0.09000000001')]),
     [],
     'GST 0.09 + 1e-11 on 1.00: not flagged, far under the millionth (the scan isn’t rounded)'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 11. #120 ibt048: IBT-048 and customer-accounting files              */
+/* ------------------------------------------------------------------ */
+
+/** The buyer's PartyTaxScheme (IBT-048), or undefined. */
+const buyerTaxScheme = (root: XNode) =>
+  at(root, 'cac:AccountingCustomerParty', 'cac:Party', 'cac:PartyTaxScheme');
+
+/** Each TaxSubtotal: code, Percent, TaxableAmount, TaxAmount. */
+const subtotalsOf = (root: XNode) =>
+  kids(kid(root, 'cac:TaxTotal'), 'cac:TaxSubtotal').map((s) => [
+    textAt(s, 'cac:TaxCategory', 'cbc:ID'),
+    textAt(s, 'cac:TaxCategory', 'cbc:Percent'),
+    textAt(s, 'cbc:TaxableAmount'),
+    textAt(s, 'cbc:TaxAmount'),
+  ]);
+
+/** Each line: its code, Percent and LineExtensionAmount. */
+const linesOf = (root: XNode) =>
+  [...kids(root, 'cac:InvoiceLine'), ...kids(root, 'cac:CreditNoteLine')].map(
+    (l) => [
+      textAt(l, 'cac:Item', 'cac:ClassifiedTaxCategory', 'cbc:ID'),
+      textAt(l, 'cac:Item', 'cac:ClassifiedTaxCategory', 'cbc:Percent'),
+      textAt(l, 'cbc:LineExtensionAmount'),
+    ]
+  );
+
+test('11. ibt048: IBT-048 is the signed number, never the party’s now; a signed SRCA-S document is mapped, SRCA-S at 0 and IRAS’s statement at the original invoice’s date rate; before 2019 no file', async (t) => {
+  // IBT-048 on sales that aren't customer accounting: written when signed,
+  // left out when not [R9 Annex B: optional on sales].
+  // Mutations caught: IBT-048 read live from the party; always written.
+  const gstOf = async (key: string) => {
+    const root = readXml((await mapped(n[key])).xml);
+    const scheme = buyerTaxScheme(root);
+    return scheme
+      ? [
+          textAt(scheme, 'cbc:CompanyID'),
+          textAt(scheme, 'cac:TaxScheme', 'cbc:ID'),
+        ]
+      : null;
+  };
+  const signed = [
+    ['sale', 'M81234567Y'],
+    ['note', 'M81234567Y'],
+    ['srcaS', 'M81234567Y'],
+    ['srcaNote', 'M81234567Y'],
+  ];
+  const unsigned = ['person', 'srlvg', 'unreasoned'];
+  const check = async (label: string) => {
+    for (const [key, number] of signed) {
+      t.equal(
+        (await strict(n[key])).file.partyGstRegistrationNumber,
+        number,
+        `${label}, ${key}: the input’s number, as signed`
+      );
+      t.deepEqual(
+        await gstOf(key),
+        [number, 'GST'],
+        `${label}, ${key}: IBT-048 is the signed number, scheme GST`
+      );
+    }
+    for (const key of unsigned) {
+      t.equal(
+        (await strict(n[key])).file.partyGstRegistrationNumber,
+        null,
+        `${label}, ${key}: none signed, none in the input`
+      );
+      t.equal(
+        await gstOf(key),
+        null,
+        `${label}, ${key}: no PartyTaxScheme for the buyer`
+      );
+    }
+  };
+  await check('as posted');
+  // The parties' numbers now: another for the buyer, one for the retail
+  // customer, who had none at posting. The files don't move.
+  await fyo.db.update('Party', { name: BUYER, taxId: 'M80000000A' });
+  await fyo.db.update('Party', { name: RETAIL, taxId: 'M70000000B' });
+  try {
+    await check('the parties’ numbers changed since');
+  } finally {
+    await fyo.db.update('Party', { name: BUYER, taxId: 'M81234567Y' });
+    await fyo.db.update('Party', { name: RETAIL, taxId: null });
+  }
+
+  // A signed SRCA-S invoice: IBT-048, SRCA-S at 0 on the subtotal and the
+  // line, the F5 part as the subtotal, the statement in the Note at 9% for
+  // a 2024+ date [S15 §11.21].
+  // Mutation caught: the SRCA-S refusal kept for signed documents.
+  const srca = await mapped(n.srcaS);
+  const root = readXml(srca.xml);
+  t.equal(
+    textAt(root, 'cbc:Note'),
+    'Sale made under customer accounting. Customer to account for GST of SGD 1080.00.',
+    'srcaS: IBT-022, IRAS’s statement, 9% of 12,000.00'
+  );
+  t.deepEqual(
+    subtotalsOf(root),
+    [['SRCA-S', '0', '12000.00', '0.00']],
+    'srcaS: one TaxSubtotal, SRCA-S at 0 (IBT-118, IBT-119)'
+  );
+  t.deepEqual(
+    linesOf(root),
+    [['SRCA-S', '0', '12000.00']],
+    'srcaS: its line SRCA-S at 0 (IBT-151, IBT-152)'
+  );
+  t.deepEqual(
+    [
+      textAt(root, 'cac:TaxTotal', 'cbc:TaxAmount'),
+      textAt(root, 'cac:LegalMonetaryTotal', 'cbc:TaxExclusiveAmount'),
+      textAt(root, 'cac:LegalMonetaryTotal', 'cbc:TaxInclusiveAmount'),
+      textAt(root, 'cac:LegalMonetaryTotal', 'cbc:PayableAmount'),
+    ],
+    ['0.00', '12000.00', '12000.00', '12000.00'],
+    'srcaS: no GST in the totals, as IRAS’s Example 35'
+  );
+  const srcaFile = (await strict(n.srcaS)).file;
+  t.deepEqual(
+    srcaFile.parts.parts
+      .filter((p) => p.code)
+      .map((p) => [p.code, formatUnits(p.base, 2), formatUnits(p.gst, 2)]),
+    [['SRCA-S', '12000.00', '0.00']],
+    'srcaS: the F5 part, Box 1’s value and no output tax for the supplier, is the subtotal'
+  );
+  t.deepEqual(
+    invoiceNowRateMismatches(srcaFile.lines),
+    [],
+    'srcaS: no rate mismatch, SRCA-S at 0% (the verifier’s S4 check accepts it)'
+  );
+
+  // Beside an SR line: both parts, the statement on the SRCA-S part only.
+  const mixed = readXml((await mapped(n.srcaMixed)).xml);
+  t.deepEqual(
+    [textAt(mixed, 'cbc:Note'), subtotalsOf(mixed)],
+    [
+      'Sale made under customer accounting. Customer to account for GST of SGD 990.00.',
+      [
+        ['SR', '9', '400.00', '36.00'],
+        ['SRCA-S', '0', '11000.00', '0.00'],
+      ],
+    ],
+    'srcaMixed: SR at 9 beside SRCA-S at 0; the statement 9% of 11,000.00 only'
+  );
+
+  // A 2023 sale: 8%.
+  // Mutation caught: the statement's rate fixed at 9%.
+  const y2023 = readXml((await mapped(n.srca2023)).xml);
+  t.deepEqual(
+    [textAt(y2023, 'cbc:IssueDate'), textAt(y2023, 'cbc:Note')],
+    [
+      '2023-06-20',
+      'Sale made under customer accounting. Customer to account for GST of SGD 960.00.',
+    ],
+    'srca2023: the rate on its date, 8% of 12,000.00'
+  );
+
+  // Credit notes: the reason, then IRAS's statement for a credit given
+  // [S23 §9.5.2], at the original's date rate, in the one Note PINT SG
+  // allows (ibr-sr-51).
+  // Mutations caught: the reason dropped; the statement on the note's own
+  // date.
+  const note = readXml((await mapped(n.srcaNote)).xml);
+  t.equal(
+    textAt(note, 'cbc:Note'),
+    'Synthetic unit of prescribed goods returned. Customer accounting: Customer to account for output tax adjustment of -SGD 540.00 to IRAS.',
+    'srcaNote: its reason, then the statement, 9% of 6,000.00 credited'
+  );
+  t.equal(kids(note, 'cbc:Note').length, 1, 'srcaNote: one Note');
+  t.deepEqual(
+    [subtotalsOf(note), linesOf(note)],
+    [[['SRCA-S', '0', '6000.00', '0.00']], [['SRCA-S', '0', '6000.00']]],
+    'srcaNote: SRCA-S at 0, magnitudes'
+  );
+  const note2023 = readXml((await mapped(n.srca2023Note)).xml);
+  t.deepEqual(
+    [
+      textAt(note2023, 'cbc:IssueDate'),
+      textAt(
+        note2023,
+        'cac:BillingReference',
+        'cac:InvoiceDocumentReference',
+        'cbc:IssueDate'
+      ),
+      textAt(note2023, 'cbc:Note'),
+    ],
+    [
+      '2026-05-23',
+      '2023-06-20',
+      'Synthetic unit returned from the 2023 delivery. Customer accounting: Customer to account for output tax adjustment of -SGD 80.00 to IRAS.',
+    ],
+    'srca2023Note: dated 2026, the GST on its credit at its original’s 8%, not 9%'
+  );
+  const noteFile = (await strict(n.srcaNote)).file;
+  const pinned = await pinnedFor(noteFile);
+  t.equal(
+    textAt(
+      readXml(
+        invoiceNowSalesFile(
+          { ...noteFile, returnReason: 'Synthetic unit returned.' },
+          pinned
+        ).xml
+      ),
+      'cbc:Note'
+    ),
+    'Synthetic unit returned. Customer accounting: Customer to account for output tax adjustment of -SGD 540.00 to IRAS.',
+    'a reason ending in a full stop gets no second one'
+  );
+  // #120 ca-threshold, the verifier's S4-3: a trailing ":", ";" or ","
+  // gives way to the full stop; "…" or "..." gets none.
+  // Mutation caught: noteOf keeping a trailing ":".
+  const noteWith = (returnReason: string, file = noteFile, pins = pinned) =>
+    textAt(
+      readXml(invoiceNowSalesFile({ ...file, returnReason }, pins).xml),
+      'cbc:Note'
+    );
+  const CA =
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 540.00 to IRAS.';
+  t.deepEqual(
+    [
+      'Synthetic unit returned:',
+      'Synthetic unit returned;',
+      'Synthetic unit returned,',
+      'Synthetic unit returned : ',
+      'Synthetic unit returned, ;',
+      'Synthetic unit returned…',
+      'Synthetic unit returned...',
+      'Synthetic unit returned?:',
+      'Returned: see unit 2',
+    ].map((r) => noteWith(r)),
+    [
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned… ${CA}`,
+      `Synthetic unit returned... ${CA}`,
+      `Synthetic unit returned? ${CA}`,
+      `Returned: see unit 2. ${CA}`,
+    ],
+    'a trailing ":", ";" or "," (and the spaces around it) gives way to the full stop; "…" and "..." get none; a colon inside stays'
+  );
+  t.equal(
+    noteWith(' : '),
+    CA,
+    'a reason of those marks alone: the statement alone, never ". Customer accounting"'
+  );
+  const srNote = (await strict(n.note)).file;
+  t.equal(
+    noteWith(
+      'Synthetic advisory not delivered:',
+      srNote,
+      await pinnedFor(srNote)
+    ),
+    'Synthetic advisory not delivered:',
+    'no statement (not customer accounting): the reason as signed, so only an SRCA-S credit note’s bytes can change'
+  );
+  t.deepEqual(
+    [
+      invoiceNowCustomerAccountingRateDate(srcaFile),
+      invoiceNowCustomerAccountingRateDate((await strict(n.srca2023Note)).file),
+      invoiceNowCustomerAccountingRateDate({
+        ...noteFile,
+        original: { name: n.srcaS, date: null },
+      }),
+    ],
+    ['2026-05-09', '2023-06-20', '2026-05-22'],
+    'the rate date: an invoice’s own, a credit note’s original’s, its own when the original’s is unknown (as print)'
+  );
+
+  // Before customer accounting began (1 Jan 2019): no rate, so no file,
+  // in words.
+  const refusal = (input: InvoiceNowFileInput) => {
+    try {
+      invoiceNowSalesFile(input, pinned);
+      return null;
+    } catch (err) {
+      return err instanceof InvoiceNowMapError
+        ? [err.code, err.message]
+        : String(err);
+    }
+  };
+  t.deepEqual(
+    refusal({ ...srcaFile, date: '2018-12-31' }),
+    [
+      'INVOICENOW_UNMAPPABLE',
+      `${n.srcaS}: it is a customer-accounting sale (SRCA-S), and its statement takes the GST rate on its date, 2018-12-31, before customer accounting began on 1 January 2019, when Pacioli states no rate (its print states none either). Check how the sale was accounted for with the owner or their accountant, so no file is made.`,
+    ],
+    'an SRCA-S invoice dated 2018-12-31: refused in words'
+  );
+  t.match(
+    String(
+      refusal({
+        ...noteFile,
+        original: { name: n.srcaS, date: '2018-06-15' },
+      })?.[1]
+    ),
+    /the original invoice’s date, 2018-06-15, before customer accounting began/,
+    'a credit note on a sale dated before 2019: refused, naming the original’s date'
+  );
+  t.equal(
+    refusal({ ...srcaFile, date: '2019-01-01' }),
+    null,
+    'dated 1 Jan 2019: mapped (7%)'
   );
   t.end();
 });

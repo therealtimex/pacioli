@@ -67,6 +67,9 @@
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
+ *   GET /api/view/invoicenow-older-identity?party  #120 inf0 (lic): one
+ *                                                party's older invoices whose
+ *                                                UEN the owner confirms
  *   GET /api/view/gst-f5?period&fromDate&toDate  get_gst_f5_return (#120 SG7,
  *                                                preview), and beside it
  *                                                check_invoicenow_readiness
@@ -178,6 +181,7 @@ import {
   requireHousehold,
   type HouseholdTaxStatusValue,
 } from './household';
+import { olderIdentityOf } from './invoiceNowOlderIdentity';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
@@ -214,6 +218,7 @@ import {
 } from './ledgerAccounts';
 import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
+import { settingsView } from './settingsView';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
 import { TAX_DEPRECIATION_PATTERN } from './tools/usForm1120';
@@ -454,6 +459,9 @@ export const VIEW_ROUTES = [
   'gstr-1',
   // #120 SG7: Singapore's GST F5 return (preview).
   'gst-f5',
+  // #120 task inf0 (lic): one party's older invoices whose UEN the owner
+  // confirms (agent-tools/invoiceNowOlderIdentity.ts).
+  'invoicenow-older-identity',
   'sales-tax',
   '1099-totals',
   'form-990-summary',
@@ -495,6 +503,8 @@ export const VIEW_ROUTES = [
   'accounts',
   'number-series',
   'number-series-history',
+  // task set3: the choices the agent sets, for Settings' read-only rows.
+  'settings',
   'contacts',
   'tax-templates',
   'payroll-mappings',
@@ -1310,6 +1320,10 @@ const vatReturnQuery = s.object({
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
 });
+// #120 task inf0 (lic): the party whose older invoices are listed.
+const olderIdentityQuery = s.object({
+  party: s.string({ min: 1, max: 200, description: 'The party’s id.' }),
+});
 // #120 SG7: get_gst_f5_return's own input, as text; the tool checks it.
 const gstF5Query = s.object({
   period: s.optional(s.string({ max: 7, description: 'YYYY-MM or YYYY-Qn.' })),
@@ -1783,6 +1797,11 @@ const ROUTES: Record<
         ? await serialized(() => configAuditsFor(fyo, 'Account', root))
         : [],
     };
+  },
+
+  async settings(fyo, query) {
+    parse(noQuery, query);
+    return { settingsView: await serialized(() => settingsView(fyo)) };
   },
 
   async 'number-series'(fyo, query) {
@@ -2835,6 +2854,19 @@ const ROUTES: Record<
     const gstF5Return = await read(fyo, 'get_gst_f5_return', defined(q));
     const invoiceNow = await gstF5InvoiceNow(fyo, gstF5Return);
     return { gstF5Return, ...(invoiceNow ? { invoiceNow } : {}) };
+  },
+
+  // #120 task inf0 (lic): the owner's page to confirm older invoices' UEN,
+  // one party at a time, both sides. The write stays the owner's
+  // POST /api/approvals/settings (invoiceNowLegacyIdentity).
+  async 'invoicenow-older-identity'(fyo, query) {
+    const q = parse<InferShape<typeof olderIdentityQuery.shape>>(
+      olderIdentityQuery,
+      query
+    );
+    return {
+      olderIdentity: await serialized(() => olderIdentityOf(fyo, q.party)),
+    };
   },
 
   // r183: the input is the JSON body (POST); get_pit_return checks it.

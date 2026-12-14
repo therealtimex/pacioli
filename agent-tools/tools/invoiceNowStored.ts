@@ -4,6 +4,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import {
   classifyLegacyTaxId,
   legalIdentity,
+  parseSnapshotGstNumber,
   text,
 } from 'models/baseModels/Invoice/invoiceNow';
 import { isSingaporeCompany } from 'regional/sg';
@@ -86,6 +87,24 @@ export const setPartyLegalIdentity: WriteTool = {
     });
   },
 };
+/**
+ * The company's Peppol ID in IMDA's form (in2a follow-up, IRAS SBDH Sender
+ * TX2 §5.5): scheme 0195, then the registration type SGUEN, SGUXN or SGGST
+ * and the number, such as 0195:SGUEN202612345A. A bare UEN (with or without
+ * 0195:) is refused with the form it should take.
+ */
+export const PEPPOL_ID_SHAPE = /^0195:SG(UEN|UXN|GST)[A-Z0-9][A-Z0-9-]{3,30}$/u;
+function peppolIdShape(value: string | null) {
+  if (value && PEPPOL_ID_SHAPE.test(value)) return;
+  const bare = value?.replace(/^0195:/u, '') ?? '';
+  const uen = /^[A-Z0-9]{8,10}$/u.test(bare) && !bare.startsWith('SG');
+  throw fieldError(
+    'peppolId',
+    uen
+      ? `${bare} is a UEN, not a Peppol ID. For a business with a UEN, IMDA’s Peppol ID is 0195:SGUEN${bare}. Give the ID the Access Point registered, or null.`
+      : 'Give the Peppol ID as the Access Point registered it: the scheme 0195:, then SGUEN, SGUXN or SGGST and the number, such as 0195:SGUEN202612345A; or null.'
+  );
+}
 const peppolInput = s.object({
   ...writeFields,
   peppolId: s.nullable(s.string({ min: 1, max: 200 })),
@@ -95,15 +114,11 @@ export const setCompanyPeppolId: WriteTool = {
   kind: 'write',
   input: peppolInput,
   description:
-    'Singapore: set the company Peppol participant ID, including scheme (for example 0195:202612345A); null clears it. Audited master data, no posting or transmission.',
+    'Singapore: set the company Peppol participant ID as the InvoiceNow Access Point registers it: IMDA scheme 0195, then SGUEN, SGUXN or SGGST and the number (for example 0195:SGUEN202612345A for a business with a UEN). A bare UEN, with or without 0195:, is refused with the right form. Stored in capitals; null clears it. Audited master data, no posting or transmission.',
   async run({ fyo }, input: InferShape<typeof peppolInput.shape>, call) {
     requireSingapore(fyo);
-    const value = text(input.peppolId);
-    if (input.peppolId !== null && (!value || !/^\d{4}:.+$/u.test(value)))
-      throw fieldError(
-        'peppolId',
-        'Give the scheme and participant ID, such as 0195:202612345A, or null.'
-      );
+    const value = text(input.peppolId)?.toUpperCase() ?? null;
+    if (input.peppolId !== null) peppolIdShape(value);
     const doc = await loadDoc(
       fyo,
       'AccountingSettings',
@@ -210,7 +225,7 @@ export const getInvoiceNowStoredData: ReadTool = {
     name: s.optional(s.string({ min: 1, max: 200 })),
   }),
   description:
-    'Singapore InvoiceNow stored data, without preparing or sending anything: company Peppol ID, units and a party legacy GST-number review list (up to 500, truncated says if more). Optional party selects one. Optional schemaName and name together read one invoice UUID, frozen legal identity, receipt provenance and preparation marker. Legacy UEN candidates are never copied automatically. No taxId is moved.',
+    'Singapore InvoiceNow stored data, without preparing or sending anything: company Peppol ID, units and a party legacy GST-number review list (up to 500, truncated says if more). Optional party selects one. Optional schemaName and name together read one invoice UUID, frozen legal identity, receipt provenance and preparation marker; on a sale also partyGstRegistrationNumber, the customer GST registration number as signed at posting (null when none was: the party had none, or the sale was posted before it was recorded; never read from the party now). Legacy UEN candidates are never copied automatically. No taxId is moved.',
   async run(
     { fyo },
     input: { party?: string; schemaName?: string; name?: string }
@@ -261,7 +276,22 @@ export const getInvoiceNowStoredData: ReadTool = {
               'invoiceNowPreparedAt',
               'invoiceNowPreparedBy',
               'invoiceNowGstAtPreparation',
-            ].map((k) => [k, invoice[k] ?? null])
+            ]
+              .map((k): [string, unknown] => [k, invoice[k] ?? null])
+              // task gstn (#120): a sale's customer GST number as signed at
+              // posting (null when none was signed; never today's party).
+              .concat(
+                input.schemaName === 'SalesInvoice'
+                  ? [
+                      [
+                        'partyGstRegistrationNumber',
+                        parseSnapshotGstNumber(
+                          invoice.partyLegalRegistrationSnapshot
+                        ),
+                      ] as [string, unknown],
+                    ]
+                  : []
+              )
           )
         : null,
     };

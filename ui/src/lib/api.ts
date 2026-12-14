@@ -23,6 +23,11 @@ import type {
   EInvoiceSettingsRequest,
 } from './einvoiceSettings';
 import type { SgIdentifiers, SgIdentifiersRequest } from './sgIdentifiers';
+import type {
+  CompanyAddressInput,
+  CompanyChangeRequest,
+  CompanyProfile,
+} from './companyProfile';
 import type { DonorLetterOut } from './donors';
 import type { LateFeeRuleView, PropertyUnitView } from './association';
 import { dispositionName, sourceState } from './sources';
@@ -1142,11 +1147,34 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           uen?: string | null;
           gstRegistrationNumber?: string | null;
         };
+        /** task set1 (issue 129): the company's tax code; null clears it. */
+        companyTaxCode?: { value: string | null };
+        /** task set1 (issue 129): address, email, phone; null clears one. */
+        companyContact?: {
+          email?: string | null;
+          phone?: string | null;
+          address?: CompanyAddressInput | null;
+        };
         /**
          * issue 130 (task set2): the CIT return's choices, saved on the CIT
          * page; only the keys given change (null or [] clears one).
          */
         citReturnChoices?: Record<string, unknown>;
+        /**
+         * issue 120 (task inf0, lic): the owner confirms the UEN (or an
+         * individual) on a party's older invoices, up to 200 at once.
+         */
+        invoiceNowLegacyIdentity?: {
+          party: string;
+          legalRegistrationNumber: string | null;
+          isIndividual: boolean;
+          /** Task gstn piece 2: the customer's, stored on the sales only. */
+          gstRegistrationNumber?: string | null;
+          documents: {
+            schemaName: 'SalesInvoice' | 'PurchaseInvoice';
+            name: string;
+          }[];
+        };
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1163,6 +1191,20 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         };
         /** task u104: what a late-fee rule write did. */
         lateFeeRuleRequest?: { changed: boolean; actionId: string | null };
+        /** issue 120 (task inf0, lic): what the UEN confirmation stored. */
+        invoiceNowLegacyIdentityRequest?: {
+          changed: boolean;
+          actionId: string;
+          /** Task gstn: one per snapshot text (two when a GST number spans both sides). */
+          actionIds?: string[];
+          confirmed: { schemaName: string; name: string }[];
+          identity: {
+            legalRegistrationNumber: string | null;
+            isIndividual: boolean;
+          };
+          /** Task gstn: the GST number stored on the sales, when one was sent. */
+          gstRegistrationNumber?: string;
+        };
         /** tools r144: what a type request did (only when one was sent). */
         organizationTypeRequest?: OrganizationTypeRequest;
         /** issue 101 (ui r156): what an S corporation write did. */
@@ -1210,6 +1252,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         einvoiceRequest?: EInvoiceSettingsRequest;
         /** issue 120 SG5: what the UEN and GST number write did. */
         sgIdentifiersRequest?: SgIdentifiersRequest;
+        /** task set1 (issue 129): what the Company group's writes did. */
+        companyTaxCodeRequest?: CompanyChangeRequest;
+        companyContactRequest?: CompanyChangeRequest & {
+          changedFields: string[];
+        };
         /** issue 130 (task set2): what saving the CIT return's choices did. */
         citReturnChoicesRequest?: {
           year: string;
@@ -1728,6 +1775,8 @@ export interface ApprovalSettings {
    * other company.
    */
   sgIdentifiers?: SgIdentifiers;
+  /** task set1 (issue 129): what the company is (absent from an older server). */
+  company?: CompanyProfile;
   /** ui r160 (core r116): asked with a proposed pair; nothing is saved. */
   einvoicePreview?: EInvoicePreview | null;
   /**
@@ -1736,6 +1785,28 @@ export interface ApprovalSettings {
    * company.
    */
   microTaxGroup?: MicroTaxGroupSettings;
+  /**
+   * issue 112 (agent-tools/household.ts): a household's tax status in
+   * force; absent for any other company (task set3 reads it for Settings).
+   */
+  householdTaxStatus?: {
+    asOf: string;
+    status: string | null;
+    effectiveFrom: string | null;
+  };
+  /**
+   * issue 130 (task set2): the CIT return's saved choices, Vietnam only:
+   * the company's accounts and, by year, the rate and Q1 amount.
+   */
+  citReturnChoices?: {
+    nonDeductibleAccounts: string[];
+    interestAccounts: string[];
+    interestIncomeAccounts: string[];
+    years: Record<
+      string,
+      { rate: string | null; priorYearInQ1: string | null }
+    >;
+  };
 }
 
 /** One of Circular 58/2026's four tax groups (Art. 4(1)). */

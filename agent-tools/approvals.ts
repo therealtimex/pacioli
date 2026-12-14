@@ -103,6 +103,7 @@ import {
   pricingDriftFacts,
 } from './tools/pricingApply';
 import { customerAccountingNotOverThreshold } from './tools/sgGstF5';
+import { srcaSNoCustomerGst } from 'models/baseModels/Invoice/invoiceNow';
 import {
   documentFacts,
   overviewOf,
@@ -1847,6 +1848,25 @@ export async function requestApproval(
   // core2 r183 (r179's follow-up): an older Vietnamese draft on the other
   // side's VAT template; the core refuses it at submit.
   if (action === 'submit') assertVatSideRequestable(doc, 'name');
+  // task gstn (#120, L-gstn-1 = A): a Singapore SRCA-S sale whose customer
+  // has no GST registration number; the core refuses it at submit.
+  if (action === 'submit') {
+    const srcaS = await srcaSNoCustomerGst(doc);
+    if (srcaS)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `party: ${srcaS.message
+          .replace(' and post again,', ' and ask for approval again,')
+          .replace(/Nothing was posted\.$/, 'No approval was requested.')}`,
+        {
+          field: 'party',
+          schemaName: doc.schemaName,
+          name: doc.name as string,
+          coreCode: srcaS.code,
+          party: srcaS.party,
+        }
+      );
+  }
   // #111 P5 (core2 r185): a profit remittance not yet paid whose year
   // doesn't allow it; the core refuses it at submit.
   if (action === 'submit') await assertRemittanceRequestable(doc, 'name');

@@ -7,6 +7,12 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -270,6 +276,7 @@ test('ui r155b 1: S corporation chosen: the rule in place of “today”, the tw
     const page = await settingsPage(lang, server([]));
     try {
       t.notOk(page.one('org-type-s-from'), `${lang}: no day asked before`);
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', 's-corp');
       const what = flat(page.one('org-type-what'));
       t.ok(
@@ -318,10 +325,11 @@ test('ui r155b 1: S corporation chosen: the rule in place of “today”, the tw
         `${lang}: this year’s choice is described by the late line`
       );
       t.notOk(
-        API_NAMES.test(flat(page.one('org-type'))),
+        API_NAMES.test(flat((page.where('data-row', 'org-type')[0] ?? null))),
         `${lang}: no API name on the card`
       );
       // Back to the type it is: no day asked.
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', 'c-corp');
       t.notOk(page.one('org-type-s-from'), `${lang}: gone with C corporation`);
     } finally {
@@ -338,9 +346,10 @@ test('ui r155b 2: no day: asked at the field, nothing sent; this year’s: named
       const sent: Any[] = [];
       const page = await settingsPage(lang, server(sent));
       try {
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', 's-corp');
-        fill(page.one('org-type-reason'), 'Synthetic reason');
-        await page.click('org-type-change');
+        fillRowReason(page, 'org-type', 'Synthetic reason');
+        await saveRow(page, 'org-type');
         await settle(2);
         t.deepEqual(
           [
@@ -356,7 +365,7 @@ test('ui r155b 2: no day: asked at the field, nothing sent; this year’s: named
           page.one('org-type-s-from-missing'),
           `${lang} ${which}: the ask goes once a day is chosen`
         );
-        await page.click('org-type-change');
+        await saveRow(page, 'org-type');
         await settle(2);
         const day = which === 'this' ? THIS : NEXT;
         const confirm = flat(page.one('settings-confirm-s-election'));
@@ -401,13 +410,15 @@ test('ui r155b 2: no day: asked at the field, nothing sent; this year’s: named
           `${lang} ${which}: the notice says the day`
         );
         if (which === 'next') {
+          // task set3 (FU 7): the why is in the open row.
+          await openRow(page, 'org-type');
           t.equal(
             flat(page.one('org-type-held-why')),
             m['settings.orgType.heldWhySElection'],
             `${lang}: the held S election’s own why, not micro’s`
           );
           t.notOk(
-            flat(page.one('org-type')).includes(m['settings.orgType.heldWhy']),
+            flat((page.where('data-row', 'org-type')[0] ?? null)).includes(m['settings.orgType.heldWhy']),
             `${lang}: no Circular 58 line`
           );
         }
@@ -428,14 +439,15 @@ test('ui r155b 3: another type sends no day and keeps “today”; with an S ele
   const sent: Any[] = [];
   const page = await settingsPage('en', server(sent));
   try {
+    await openRow(page, 'org-type');
     await choose(page.root, 'org-type-new', 'sole-proprietor');
     t.ok(
       flat(page.one('org-type-what')).includes(m['settings.orgType.whatToday']),
       'a sole proprietor takes effect today'
     );
     t.notOk(page.one('org-type-s-from'), 'no day asked');
-    fill(page.one('org-type-reason'), 'Synthetic reason');
-    await page.click('org-type-change');
+    fillRowReason(page, 'org-type', 'Synthetic reason');
+    await saveRow(page, 'org-type');
     await settle(2);
     t.notOk(page.one('settings-confirm-s-election'), 'no day confirmed');
     await page.click('settings-send');
@@ -451,6 +463,8 @@ test('ui r155b 3: another type sends no day and keeps “today”; with an S ele
   const heldSent: Any[] = [];
   const held = await settingsPage('en', server(heldSent, { held: true }));
   try {
+    // task set3 (FU 7): the why is in the open row.
+    await openRow(held, 'org-type');
     t.equal(
       flat(held.one('org-type-held-why')),
       m['settings.orgType.heldWhySElection'],
@@ -471,10 +485,20 @@ test('ui r155b 3: another type sends no day and keeps “today”; with an S ele
       ) && !what.includes(m['settings.orgType.whatToday']),
       `held: the S election’s held line, not today: ${what.slice(-90)}`
     );
-    t.equal(
-      held.one('org-type-change')?.props.disabled,
-      true,
-      'held: Change is off'
+    // task set1: the type is a row; its Save says the held line in the
+    // row, and nothing asks.
+    fillRowReason(held, 'org-type', 'Synthetic reason');
+    await saveRow(held, 'org-type');
+    t.ok(
+      !held.one('settings-confirm') &&
+        flat(held.one('setting-error')).includes(
+          fillIn(m, 'settings.orgType.sElectionHeld', {
+            date: NEXT,
+            c: 'C corporation',
+            s: 'S corporation',
+          })
+        ),
+      'held: Save says why, and asks nothing'
     );
     t.deepEqual(heldSent, [], 'held: nothing sent');
   } finally {
@@ -494,10 +518,11 @@ test('ui r155b 4: the S election’s refusals in the session’s words, with the
     for (const c of cases) {
       const page = await settingsPage(lang, server([], { refuse: c }));
       try {
+        await openRow(page, 'org-type');
         await choose(page.root, 'org-type-new', 's-corp');
         await pick(page, 'org-type-s-from-this');
-        fill(page.one('org-type-reason'), 'Synthetic reason');
-        await page.click('org-type-change');
+        fillRowReason(page, 'org-type', 'Synthetic reason');
+        await saveRow(page, 'org-type');
         await settle(2);
         await page.click('settings-send');
         await settle(6);

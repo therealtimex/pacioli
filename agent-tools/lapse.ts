@@ -66,11 +66,16 @@ async function currentContent(fyo: Fyo, schemaName: string, name: string) {
  * The approval or batch under which a submit of the draft would post now
  * (approved, unused, not lapsed, current content, this posting's origin).
  */
-async function coverOf(
+export async function coverOf(
   fyo: Fyo,
   schemaName: string,
   name: string
-): Promise<{ id: string; kind: 'approval' | 'batch' } | null> {
+): Promise<{
+  id: string;
+  kind: 'approval' | 'batch';
+  /** task set1 (#129): the content it signed (its shape shows what's in it). */
+  snapshot: Record<string, unknown>;
+} | null> {
   const content = await currentContent(fyo, schemaName, name);
   if (!content) return null;
   const origin = currentOrigin();
@@ -82,7 +87,7 @@ async function coverOf(
     if (a.status !== 'approved' || a.consumedAt) continue;
     if (originOf(a) !== origin || !contentMatches(a, content)) continue;
     if (await lapseOf(fyo, a.id)) continue;
-    return { id: a.id, kind: 'approval' };
+    return { id: a.id, kind: 'approval', snapshot: a.snapshot };
   }
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
     fields: ['name'],
@@ -99,7 +104,7 @@ async function coverOf(
     if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
       continue;
     if (await lapseOf(fyo, batch.id)) continue;
-    return { id: batch.id, kind: 'batch' };
+    return { id: batch.id, kind: 'batch', snapshot: item.snapshot };
   }
   return null;
 }

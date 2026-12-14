@@ -87,6 +87,12 @@ export function refusalWords(
     'INVOICENOW_PREPARED'
   )
     return t('own.refused.invoiceNowPrepared');
+  // task gstn (issue 120): an SRCA-S sale whose customer has no GST number.
+  if (
+    (details as { coreCode?: unknown } | null)?.coreCode ===
+    'SG_SRCA_S_NO_CUSTOMER_GST'
+  )
+    return t('own.refused.srcaSNoCustomerGst');
   // #95: a viewer's, a named approver's or the owner key's refusals (their
   // codes are core-dev's issue/95-viewers, not yet in the server's list).
   const person = credentialRefusalKey(code);

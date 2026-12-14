@@ -21,6 +21,9 @@ export default language({
     'invoiceNow.identityMissing': 'Not recorded',
     'invoiceNow.yes': 'Yes',
     'invoiceNow.no': 'No',
+    'field.partyGstRegistrationNumber': "Customer GST Reg. No.",
+    'own.refused.srcaSNoCustomerGst':
+      "This sale has a line on SRCA-S (customer accounting), and the customer has no GST registration number. A customer-accounting tax invoice must show it. Record the customer's GST registration number, or use another GST code if this sale isn't under customer accounting. Nothing was changed.",
     'own.refused.invoiceNowPrepared':
       'This InvoiceNow file has been prepared. You cannot cancel this invoice. Ask your agent to draft a credit note to correct it.',
     'settings.log.action.confirm_invoicenow_legacy_identity':
@@ -1008,6 +1011,230 @@ export default language({
     'settingsRow.fixed': 'Fixed',
     'settingsRow.open': 'Open',
     'settingsRow.openLabel': 'Open {label}',
+    // task set3 (issue 142): Settings' groups and the agent's read-only rows.
+    'settings.second.short':
+      'Whether someone else must approve a draft made in the approval pages.',
+    'settings.second.same':
+      'That is already the setting: choose the other one, or Cancel.',
+    'settings.second.onChoice': 'On: someone else must approve',
+    'settings.second.offChoice': 'Off: whoever made the draft may approve it',
+    'settings.threshold.short':
+      'Purchase orders above this wait for a Human’s approval.',
+    'settings.threshold.noneChoice': 'None: no purchase order needs a sign-off',
+    'settings.threshold.aboveChoice': 'Above an amount',
+    'settings.threshold.zeroHelpRow':
+      '0 means every purchase order with a positive total needs a sign-off.',
+    'settings.threshold.same':
+      'That is already the setting: change it, or Cancel.',
+    'settings.zone.short': 'Times on these pages are shown in this zone.',
+    'settings.orgType.short':
+      'It decides the chart of accounts and the company’s reports.',
+    'settings.household.what':
+      'Decides which book Pacioli keeps for the household business.',
+    'settings.household.value': '{status}, from {date}',
+    'settings.household.unset': 'Not set yet',
+    'settings.cit.title': 'CIT return choices',
+    'settings.cit.what':
+      'Saved on the CIT return page: the accounts it leaves out or caps, and each year’s rate.',
+    'settings.cit.open': 'CIT return',
+    'settings.cit.rate': '{year}: rate {rate}%',
+    'settings.who.title': 'Who approves',
+    'settings.who.onlyYou': 'Only you ({name})',
+    'settings.who.owner': 'the owner',
+    'settings.lock.title': 'Books closed up to',
+    'settings.lock.none': 'Not closed yet',
+    'settings.lock.open': 'Month end',
+    'settings.lock.what': 'Nothing dated on or before this day can post.',
+    'settings.draftsFor.what':
+      'Who counts as having asked for the agent’s drafts, for the second-approver rule.',
+    'settings.owners.shareholder': '{party}: {shares} shares ({percent}%)',
+    'settings.owners.noShareholders': 'No shareholders recorded yet',
+    'settings.owners.partner': '{party}: {percent}',
+    'settings.owners.partnerSplit':
+      '{party}: {profit} of profit, {loss} of losses',
+    'settings.owners.noPartners': 'No partners recorded yet',
+    'settings.owners.charter':
+      'In force from {date}: {use} of the surplus goes by use',
+    'settings.owners.noCharter': 'No charter recorded yet',
+    'settings.owners.members': 'Members',
+    'settings.owners.membersValue':
+      'The register of members and their capital.',
+    'settings.owners.units': 'Units and owners',
+    'settings.owners.unitsValue': 'The register of units and who owns each.',
+    'settings.owners.associationUnset': 'Not chosen yet',
+    'household.taxStatusChange': 'Change',
+    'household.taxStatusChangeLabel': 'Change the tax status in Settings',
+    'credentials.draftsFor.moved':
+      'Whom the agent drafts for is set in Settings, under Approvals.',
+    'credentials.draftsFor.movedLink': 'Open it in Settings',
+    'settings.cit.nonDeductible.one': '{count} non-deductible account',
+    'settings.cit.nonDeductible.other': '{count} non-deductible accounts',
+    'settings.cit.interest.one': '{count} interest-expense account',
+    'settings.cit.interest.other': '{count} interest-expense accounts',
+    'settings.cit.interestIncome.one': '{count} interest-income account',
+    'settings.cit.interestIncome.other': '{count} interest-income accounts',
+    'settings.who.value.one': 'You ({name}) and {count} named approver',
+    'settings.who.value.other': 'You ({name}) and {count} named approvers',
+    'settings.group.tax': 'Tax',
+    'settings.group.owners': 'Owners and members',
+    'settings.group.approvals': 'Approvals',
+    'settings.group.selling': 'Selling',
+    'settings.group.stock': 'Stock',
+    'settings.group.accounts': 'Accounts Pacioli posts to',
+    'settings.group.people': 'Your agent and people',
+    'settings.agentSet.notSet': 'Not set: ask your agent',
+    'settings.agentSet.partPay.title': 'Part payments',
+    'settings.agentSet.partPay.what':
+      'On: an invoice can be paid in several payments. Off: each payment settles whole invoices.',
+    'settings.agentSet.terms.title': 'Payment terms',
+    'settings.agentSet.terms.what':
+      'An invoice falls due this many days after its date, unless the customer or supplier has terms of their own.',
+    'settings.agentSet.terms.value': 'Sales: {sales} · Purchases: {purchase}',
+    'settings.agentSet.terms.none': 'due on the invoice date',
+    'settings.agentSet.terms.noneAtAll':
+      'None: no default; a customer’s or supplier’s own terms still apply',
+    'settings.agentSet.numbers.title': 'Document numbers',
+    'settings.agentSet.numbers.what':
+      'The number the next document of each kind will take.',
+    'settings.agentSet.numbers.line': '{type}: next {name}',
+    'settings.agentSet.pricing.title': 'Discounts and pricing',
+    'settings.agentSet.pricing.what':
+      'Which price and discount tools invoices can use.',
+    'settings.agentSet.pricing.value':
+      'Pricing rules: {rules} · Coupons: {coupons} · Discounts: {discounts}',
+    'settings.agentSet.till.title': 'Till',
+    'settings.agentSet.till.what': 'Where cashiers take payments in person.',
+    'settings.agentSet.stock.valuation': 'Stock valuation',
+    'settings.agentSet.stock.valuationWhat':
+      'How the cost of stock sold is worked out.',
+    'settings.agentSet.stock.fixedWhy':
+      'Fixed once stock has posted: changing it would revalue what is already in the books.',
+    'settings.agentSet.stock.fifo': 'First in, first out (FIFO)',
+    'settings.agentSet.stock.movingAverage': 'Moving average',
+    'settings.agentSet.stock.location': 'Default location',
+    'settings.agentSet.stock.locationWhat':
+      'Where stock goes when a document names no place.',
+    'settings.agentSet.stock.accounts': 'Stock accounts',
+    'settings.agentSet.stock.accountsWhat':
+      'Where stock receipts and sales are booked.',
+    'settings.agentSet.stock.inHand': 'Stock in hand: {account}',
+    'settings.agentSet.stock.notBilled': 'Received, not billed yet: {account}',
+    'settings.agentSet.stock.cogs': 'Cost of goods sold: {account}',
+    'settings.agentSet.acc.exchange': 'Exchange gain, loss and revaluation',
+    'settings.agentSet.acc.exchangeWhat':
+      'Where differences in exchange rates are booked.',
+    'settings.agentSet.acc.gain': 'Gain: {account}',
+    'settings.agentSet.acc.loss': 'Loss: {account}',
+    'settings.agentSet.acc.revaluation': 'Revaluation: {account}',
+    'settings.agentSet.acc.discount': 'Discounts',
+    'settings.agentSet.acc.discountWhat': 'Where invoice discounts are booked.',
+    'settings.agentSet.acc.writeOff': 'Write-off and round-off',
+    'settings.agentSet.acc.writeOffWhat':
+      'Where unpaid amounts you write off, and rounding, are booked.',
+    'settings.agentSet.acc.writeOffLine': 'Write-off: {account}',
+    'settings.agentSet.acc.roundOffLine': 'Round-off: {account}',
+    'settings.agentSet.acc.payroll': 'Payroll mapping',
+    'settings.agentSet.acc.payrollWhat':
+      'How a payroll sheet’s columns are booked.',
+    'settings.agentSet.people.agentKey': 'Agent key',
+    'settings.agentSet.people.agentKeyValue':
+      'How your agent signs in to these books.',
+    'settings.agentSet.people.signIns': 'Sign-ins',
+    'settings.agentSet.people.signInsValue': 'Named approvers and viewers.',
+    'settings.agentSet.people.cashiers': 'Cashiers',
+    'settings.agentSet.people.cashiersValue': 'Who can use the till.',
+    'settings.agentSet.terms.days.one': '{count} day',
+    'settings.agentSet.terms.days.other': '{count} days',
+    'settings.agentSet.till.count.one': '{count} till',
+    'settings.agentSet.till.count.other': '{count} tills',
+    // task set3 P3: verifier P2 follow-ups.
+    'settings.draftsFor.named': 'a named approver ({id})',
+    // task set3 P3: card clearing, a change row.
+    'settings.cardClearing.short':
+      'Card sales wait on a clearing account until the processor’s payout reaches the bank.',
+    'settings.cardClearing.alreadyOn':
+      '“{method}” is already on card clearing: saving turns nothing on.',
+    // task set3 P3: an association's kind and late-fee rows.
+    'settings.association.what':
+      'Sets how the Form 1120-H preview measures the 85% homes test.',
+    'settings.association.choose': 'Choose a kind, or Cancel.',
+    'settings.association.same':
+      'That is already the kind: choose the other one, or Cancel.',
+    'lateFee.what':
+      'What an overdue assessment is charged; your agent drafts the fees by this rule.',
+    'lateFee.choice.none': 'No late fee',
+    'lateFee.choice.charge': 'Charge a late fee',
+    'lateFee.same': 'That is already the rule: change a field, or Cancel.',
+    'lateFee.sameNone':
+      'There is no rule to clear: choose Charge a late fee, or Cancel.',
+    'company.title': 'Company',
+    'company.notSet': 'Not set',
+    'company.saved': 'Saved.',
+    'company.unchanged': 'Nothing changed: this is what was already saved.',
+    'company.savedReadFailed': '{saved} The page couldn’t read the settings again: reload it to see them.',
+    'company.lapsed.one': '{count} approved invoice now needs approval again.',
+    'company.lapsed.other': '{count} approved invoices now need approval again.',
+    'company.lapsedNext': 'Ask your agent to request approval for them again.',
+    'company.lapsedSee': 'See them in Approvals, under “Changed since request”',
+    'company.lapse.address.one': 'Approved invoices that aren’t posted yet carry the company’s address. Saving a new one means {count} approved invoice will need approval again.',
+    'company.lapse.address.other': 'Approved invoices that aren’t posted yet carry the company’s address. Saving a new one means {count} approved invoices will need approval again.',
+    'company.lapse.taxCode.one': 'Approved invoices waiting to be posted print this tax code on their e-invoice. Saving a new one means {count} approved invoice will need approval again.',
+    'company.lapse.taxCode.other': 'Approved invoices waiting to be posted print this tax code on their e-invoice. Saving a new one means {count} approved invoices will need approval again.',
+    'company.lapse.email.one': 'Approved invoices waiting to be posted print this email on their e-invoice. Saving a new one means {count} approved invoice will need approval again.',
+    'company.lapse.email.other': 'Approved invoices waiting to be posted print this email on their e-invoice. Saving a new one means {count} approved invoices will need approval again.',
+    'company.lapse.name.one': 'Approved invoices waiting to be posted print this name on their e-invoice. Saving a new one means {count} approved invoice will need approval again.',
+    'company.lapse.name.other': 'Approved invoices waiting to be posted print this name on their e-invoice. Saving a new one means {count} approved invoices will need approval again.',
+    'company.name.label': 'Name',
+    'company.name.help': 'On every invoice and report.',
+    'company.name.field': 'New name',
+    'company.tax.label.vn': 'Tax code (MST)',
+    'company.tax.label.us': 'EIN',
+    'company.tax.label.sg': 'UEN and GST registration number',
+    'company.tax.label.in': 'GSTIN',
+    'company.tax.label.pl': 'NIP',
+    'company.tax.label.default': 'Tax code',
+    'company.tax.help.vn': '10 digits, or 13 for a dependent unit, such as 0101234567 or 0101234567-001.',
+    'company.tax.help.vnHousehold': '10 digits, 13 for a dependent unit, or the owner’s 12-digit personal identification number.',
+    'company.tax.help.us': '9 digits, such as 12-3456789.',
+    'company.tax.help.in': '15 characters, such as 27AAPFU0939F1ZV.',
+    'company.tax.help.pl': '10 digits, such as 123-456-32-18.',
+    'company.tax.refused.TAX_CODE_VN_SHAPE': 'A Vietnamese tax code (MST) is 10 digits, or 13 for a dependent unit, such as 0101234567 or 0101234567-001.',
+    'company.tax.refused.TAX_CODE_VN_HOUSEHOLD_SHAPE': 'A household business’s tax code is 10 digits, 13 for a dependent unit, or the owner’s 12-digit personal identification number.',
+    'company.tax.refused.TAX_CODE_EIN_SHAPE': 'An EIN is 9 digits, such as 12-3456789.',
+    'company.tax.refused.TAX_CODE_GSTIN_SHAPE': 'This isn’t a GSTIN: one is 15 characters (the state code, the PAN, the entity number, a letter or digit, and a check character), such as 27AAPFU0939F1ZV.',
+    'company.tax.refused.TAX_CODE_NIP_SHAPE': 'A NIP is 10 digits, such as 123-456-32-18.',
+    'company.tax.refused.TAX_CODE_NIP_CHECK': 'This NIP’s last digit doesn’t match the others, so a digit is wrong. Check it against the company’s registration.',
+    'company.tax.sgValue': 'UEN {uen} · GST registration number {gst}',
+    'company.tax.what': 'Printed on every invoice and return.',
+    'company.tax.whatSg': 'Printed on tax invoices and the GST F5 return.',
+    'company.tax.emptyClears': 'Leave it empty to remove it.',
+    'company.emptyClears': 'Leave it empty to remove it.',
+    'company.address.label': 'Address',
+    'company.address.help': 'Printed on every invoice.',
+    'company.address.addressLine1': 'Address line 1',
+    'company.address.addressLine2': 'Address line 2 (optional)',
+    'company.address.city': 'City or town',
+    'company.address.state': 'State or province (optional)',
+    'company.address.postalCode': 'Postal code (optional)',
+    'company.address.country': 'Country',
+    'company.address.required': 'Fill this in.',
+    'company.email.label': 'Email',
+    'company.email.help': 'Printed on invoices, so customers can write back.',
+    'company.phone.label': 'Phone',
+    'company.phone.help': 'Printed on invoices.',
+    'company.country.label': 'Country',
+    'company.currency.label': 'Currency',
+    'company.fiscalYear.label': 'Fiscal year',
+    'company.fiscalYear.value': '{start} to {end}',
+    'company.fiscalYear.why': 'Set when the company was made. Every year runs the same months.',
+    'company.chart.label': 'Chart of accounts',
+    'company.chart.why': 'It comes with the organization type.',
+    'company.fixedWhy': 'Set when the company was made.',
+    'company.zone.countryChosen': 'Save to use the country’s time zone.',
+    'company.zone.utcChosen': 'Save to go back to UTC.',
+    'company.orgType.pickAnother': 'Choose a type other than the one the company has.',
+    'company.log.change': '{what}: {before} → {after}',
+    'company.log.noChange': 'Company details: no change',
     'needsYou.heading': 'Needs you',
     'needsYou.none': 'Nothing needs you right now.',
     'needsYou.actionName': '{action}: {title}',
@@ -1465,6 +1692,12 @@ export default language({
       "Saved, but this doesn't look like a UEN: one is 9 or 10 letters and digits ending in a letter, such as 201888888A. Check it against the company's ACRA BizFile record.",
     'sgIds.warn.SG_GST_NUMBER_SHAPE':
       "Saved, but this doesn't look like a GST registration number: it is usually the company's UEN, or a number such as M21234567K. Check the company's GST registration letter.",
+    // issue 120 sweep-3b (Product/UX g3 S10e): a stored value's warning, at
+    // any time; "Saved, but" follows a save only.
+    'sgIds.warnStored.SG_UEN_SHAPE':
+      "This doesn't look like a UEN: one is 9 or 10 letters and digits ending in a letter, such as 201888888A. Check it against the company's ACRA BizFile record.",
+    'sgIds.warnStored.SG_GST_NUMBER_SHAPE':
+      "This doesn't look like a GST registration number: it is usually the company's UEN, or a number such as M21234567K. Check the company's GST registration letter.",
     'sgIds.save': 'Save',
     'sgIds.saved': 'Saved. Recorded as {id}.',
     'sgIds.unchanged': 'Nothing changed: these are the numbers already saved.',
@@ -2119,6 +2352,82 @@ export default language({
     'vatReturn.line.42': 'VAT refund requested',
     'vatReturn.line.43': 'Deductible VAT carried forward to the next period',
     // issue 120 SG7: Singapore's GST F5 return page (a preview).
+    // issue 120 (task inf0, lic): confirming older invoices’ UEN.
+    'invoiceNowConfirm.title': 'Confirm older invoices’ UEN',
+    'invoiceNowConfirm.sides.sales': 'Customer',
+    'invoiceNowConfirm.sides.purchase': 'Supplier',
+    'invoiceNowConfirm.sides.both': 'Customer and supplier',
+    'invoiceNowConfirm.lead':
+      'These invoices were posted before Pacioli kept the UEN with each one. Check it on the original invoice and confirm it here. Only you can, and it’s final.',
+    'invoiceNowConfirm.documents': 'Documents ({count})',
+    'invoiceNowConfirm.sales': 'Sales ({count})',
+    'invoiceNowConfirm.purchases': 'Purchases ({count})',
+    'invoiceNowConfirm.more':
+      'And {count} more after these: confirm them next.',
+    'invoiceNowConfirm.choice': 'Who issued or received these invoices?',
+    'invoiceNowConfirm.business': 'A business',
+    'invoiceNowConfirm.number': 'UEN or registration number, as on the invoice',
+    'invoiceNowConfirm.numberHint':
+      'An overseas business’s registration number is fine.',
+    'invoiceNowConfirm.gstNumber':
+      'Customer’s GST registration number, as on the invoice',
+    'invoiceNowConfirm.gstNumberHint':
+      'Only if the sales invoices showed one; leave it empty if not. It’s stored on the sales only.',
+    'invoiceNowConfirm.individual': 'An individual',
+    'invoiceNowConfirm.individualSales':
+      'A customer who is a private person: InvoiceNow files NA for them.',
+    'invoiceNowConfirm.individualPurchases':
+      'A sole proprietor without a UEN: InvoiceNow uses their GST registration number, which is checked separately.',
+    'invoiceNowConfirm.partyNow': 'On the party now: {value}',
+    'invoiceNowConfirm.partyNowIndividual': 'an individual',
+    'invoiceNowConfirm.partyNowUen':
+      'On the party now: UEN or registration number {value}',
+    'invoiceNowConfirm.partyNowGst':
+      'On the party now: GST registration number {value}',
+    'invoiceNowConfirm.summary.business':
+      'Confirms UEN or registration number {number} for {count} documents. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessOne':
+      'Confirms UEN or registration number {number} for 1 document. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessGst':
+      'Confirms UEN or registration number {number} and customer GST registration number {gst} for {count} documents. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessGstOne':
+      'Confirms UEN or registration number {number} and customer GST registration number {gst} for 1 document. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessGstSome':
+      'Confirms UEN or registration number {number} for {count} documents, and customer GST registration number {gst} for the sales among them ({sales}). You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.individual':
+      'Confirms {count} documents as an individual’s (no number). You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.individualOne':
+      'Confirms 1 document as an individual’s (no number). You can’t change it afterwards.',
+    'invoiceNowConfirm.confirm': 'Confirm',
+    'invoiceNowConfirm.error.choice': 'Choose a business or an individual.',
+    'invoiceNowConfirm.error.number':
+      'Type the UEN or registration number from the original invoice.',
+    'invoiceNowConfirm.error.gst':
+      'This GST registration number can’t be stored on these documents. Check it on the original sales invoices, or leave it empty.',
+    'invoiceNowConfirm.error.documents': 'Tick at least one document.',
+    'invoiceNowConfirm.dropped':
+      '{numbers} no longer need this (already confirmed, or their file was prepared), so they’re off the list. Nothing was saved. Confirm again for the rest.',
+    'invoiceNowConfirm.error.notSaved':
+      'Nothing was saved: one of these documents can’t be confirmed here now. Check the list, then confirm again.',
+    'invoiceNowConfirm.done.heading': 'Confirmed',
+    'invoiceNowConfirm.done.business':
+      'UEN or registration number {number} is now stored on {count} documents.',
+    'invoiceNowConfirm.done.businessOne':
+      'UEN or registration number {number} is now stored on 1 document.',
+    'invoiceNowConfirm.done.businessGst':
+      'UEN or registration number {number} and customer GST registration number {gst} are now stored on {count} documents.',
+    'invoiceNowConfirm.done.businessGstOne':
+      'UEN or registration number {number} and customer GST registration number {gst} are now stored on 1 document.',
+    'invoiceNowConfirm.done.businessGstSome':
+      'UEN or registration number {number} is now stored on {count} documents, and customer GST registration number {gst} on the sales among them ({sales}).',
+    'invoiceNowConfirm.done.individual':
+      '{count} documents are now stored as an individual’s.',
+    'invoiceNowConfirm.done.individualOne':
+      '1 document is now stored as an individual’s.',
+    'invoiceNowConfirm.done.remaining':
+      '{count} more of this party’s documents still need it.',
+    'invoiceNowConfirm.backToF5': 'Back to the GST F5 return',
+    'invoiceNowConfirm.empty': 'Nothing left to confirm for {party}.',
     'gstF5.title': 'GST F5 return (preview)',
     'gstF5.tabTitle': 'GST F5 return {from} – {to}',
     'gstF5.preview': 'Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return.',
@@ -2276,6 +2585,10 @@ export default language({
       'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. Ask your agent to add it.',
     'gstF5.invoiceNowData.company.peppolWayViewer':
       'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. The owner asks the agent to add it.',
+    'gstF5.invoiceNowData.company.peppolFormWay':
+      'It’s the ID your InvoiceNow Access Point registers for your company, in IMDA’s form: usually 0195:SGUEN and your UEN. Ask your agent to set it again.',
+    'gstF5.invoiceNowData.company.peppolFormWayViewer':
+      'It’s the ID your InvoiceNow Access Point registers for your company, in IMDA’s form: usually 0195:SGUEN and your UEN. The owner asks the agent to set it again.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} invoice or purchase waits only on these.',
     'gstF5.invoiceNowData.company.waiting.other':
@@ -2285,6 +2598,14 @@ export default language({
       'Posted without it, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
     'gstF5.invoiceNowData.correction.wayViewer':
       'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.wayRate':
+      'Posted with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayRateViewer':
+      'Posted with GST at a rate other than their codes’, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.wayRateMixed':
+      'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayRateMixedViewer':
+      'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
     'gstF5.invoiceNowData.correction.note':
       'Ask your accountant how to correct this note.',
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
@@ -2310,12 +2631,24 @@ export default language({
       'The owner asks the agent to add them.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'The owner asks the agent to add each supplier’s GST registration number.',
-    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
-    // confirm.way) goes when the owner's legacy confirmation form lands.
-    'gstF5.invoiceNowData.details.confirm':
-      'You confirm it from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+    'gstF5.invoiceNowData.details.wayNotSigned':
+      'Your agent can’t add these to posted documents.',
+    'gstF5.invoiceNowData.details.wayNotSignedViewer':
+      'The agent can’t add these to posted documents.',
+    // Issue 120 L20: the owner's confirm page has landed, so the owner's
+    // lines (details.confirmOwner, confirm.wayOwner) link to it.
+    'gstF5.invoiceNowData.details.confirmOwner':
+      'You confirm it from the original invoice; your agent can’t.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'The owner confirms it from the original invoice.',
+    'gstF5.invoiceNowData.details.notSigned':
+      'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+    'gstF5.invoiceNowData.details.notSignedViewer':
+      'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
+    'gstF5.invoiceNowData.details.notSignedConfirm':
+      'A change to the customer now won’t reach it: you confirm the number on the same page as the UEN.',
+    'gstF5.invoiceNowData.details.notSignedConfirmViewer':
+      'A change to the customer now won’t reach it: the owner confirms the number on the same page as the UEN.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title': 'Confirm older UENs ({count})',
@@ -2327,10 +2660,12 @@ export default language({
       'Show all {count} suppliers',
     'gstF5.invoiceNowData.confirm.suppliers.showFirst':
       'Show the first {count} suppliers only',
-    'gstF5.invoiceNowData.confirm.way':
-      'You confirm each UEN from the original invoice; your agent can’t. Pacioli doesn’t have a screen for this yet.',
+    'gstF5.invoiceNowData.confirm.wayOwner':
+      'You confirm each UEN from the original invoice; your agent can’t.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'The owner confirms each UEN from the original invoice.',
+    'gstF5.invoiceNowData.confirm.link': 'Confirm the UEN',
+    'gstF5.invoiceNowData.confirm.linkLabel': 'Confirm the UEN for {party}',
     'gstF5.invoiceNowData.confirm.rowLack.customer.one':
       'The customer’s UEN isn’t recorded: the document was posted before Pacioli kept UENs.',
     'gstF5.invoiceNowData.confirm.rowLack.customer.other':
@@ -2369,6 +2704,8 @@ export default language({
     'gstF5.invoiceNowData.lack.companyNoUen': 'Your company has no UEN.',
     'gstF5.invoiceNowData.lack.companyNoPeppolId':
       'Your company has no Peppol ID.',
+    'gstF5.invoiceNowData.lack.companyPeppolIdForm':
+      'Your company’s Peppol ID isn’t in IMDA’s form.',
     'gstF5.invoiceNowData.lack.companyNoAddress':
       'Your company has no address.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
@@ -2421,6 +2758,10 @@ export default language({
       'The supplier’s address had no country when it was posted.',
     'gstF5.invoiceNowData.lack.supplierNoGstNumber':
       'The supplier has no GST registration number.',
+    'gstF5.invoiceNowData.lack.customerGstNumberNotSigned':
+      'The customer’s GST registration number wasn’t kept with it when it was posted.',
+    'gstF5.invoiceNowData.lack.customerNoGstNumber':
+      'The customer has no GST registration number, which a customer-accounting sale needs.',
     'gstF5.invoiceNowData.lack.noExchangeRate':
       'It is in another currency with no exchange rate, so its totals in SGD can’t be worked out.',
     'gstF5.invoiceNowData.lack.lineNoGstCode.one':
@@ -2453,6 +2794,10 @@ export default language({
       'Line {lines} is in a unit with no UN/ECE unit code.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Lines {lines} are in units with no UN/ECE unit code.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.one':
+      'Line {lines} was posted with GST at a rate other than its code’s. The accountant says which GST template the correction should use.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.other':
+      'Lines {lines} were posted with GST at rates other than their codes’. The accountant says which GST template the correction should use.',
     'gstF5.invoiceNowData.lack.unknown':
       'Something InvoiceNow needs is missing.',
     'orgType.tt133': 'Small or medium enterprise (Circular 133/2016)',
@@ -2498,7 +2843,6 @@ export default language({
     'settings.orgType.whatToday':
       'The change takes effect today.',
     'settings.orgType.householdToday': 'This takes effect today: from today Circular 133’s books and forms stop for this company, and it keeps Circular 152’s household books instead.',
-    'settings.orgType.state': 'Now: {type}',
     'settings.orgType.none': 'none set',
     'settings.orgType.new': 'Type',
     'settings.orgType.change': 'Change the type',
@@ -2876,8 +3220,8 @@ export default language({
     'home.household.overAllYear': 'Revenue was over 1 billion đồng last year: e-invoices with the tax authority’s code are required.',
     'home.household.near': 'Revenue this year is at {percent}% of the 1-billion threshold.',
     'home.household.open': 'See the household books',
-    'household.taxStatusUnsetOwner': 'Not set yet. Choose it below.',
-    'household.taxStatusUnsetOther': 'Not set yet. The owner sets it on this page.',
+    'household.taxStatusUnsetOwner': 'Not set yet. Set it with Change.',
+    'household.taxStatusUnsetOther': 'Not set yet. The owner sets it in Settings.',
     'household.taxStatusChoose': 'Set the tax status',
     'household.taxStatusName.notSubject': 'Not subject to VAT or PIT',
     'household.taxStatusName.revenuePercent': 'VAT and PIT as a % of revenue',
@@ -2907,10 +3251,12 @@ export default language({
     'citQuarters.finalised': 'The year’s CIT as finalised',
     'citQuarters.finalisedHelp': 'The tax for the year from 03/TNDN, its [E] (Reports → CIT return): the 80% is then measured against it. Leave empty until the return is final.',
     'citQuarters.priorYearField': 'An earlier year’s tax booked in Q1',
-    'citQuarters.priorYearHelp': 'A finalisation shortfall for an earlier year, set aside on 3334 in Q1: it isn’t this year’s provisional tax. Leave empty if there is none.',
+    'citQuarters.priorYearHelp': 'A finalisation shortfall for an earlier year, set aside on 3334 in Q1: it isn’t this year’s provisional tax. The amount saved on the CIT return page fills in here. Leave empty if there is none, or give 0 for none in this view.',
     'citQuarters.problem.year': 'Choose a year from 2026.',
     'citQuarters.problem.amount': 'An amount in whole đồng, 0 or more.',
     'citQuarters.problem.priorAboveQ1': 'More than Q1 set aside on 3334: the earlier year’s tax is part of Q1’s set-aside.',
+    'citQuarters.problem.savedPriorAboveQ1': 'The amount saved on the CIT return page is more than Q1 set aside on 3334. Change it there, or give another amount here (0 for none) for this view.',
+    'citQuarters.problem.savedPriorAboveQ1NotOwner': 'The owner’s amount saved on the CIT return page is more than Q1 set aside on 3334. Give another amount here (0 for none) for this view.',
     'citQuarters.refused.notVietnam': 'This is for a company in Vietnam keeping its books in VND.',
     'citQuarters.heading': 'Provisional corporate income tax, {year}',
     'citQuarters.what': 'What each quarter set aside on 3334 and what was paid for it, in {currency}. There is no quarterly return: the tax is paid by quarter and finalised for the year.',
@@ -5911,7 +6257,6 @@ export default language({
     'settings.zone.title': 'Time zone',
     'settings.zone.what':
       'The times on this company’s pages (approvals, history, the till, alerts) are shown in this zone, whatever the browser’s is. Posting and due dates are calendar dates: they don’t change. Agents can’t change this.',
-    'settings.zone.state': 'Now: {zone}',
     'settings.zone.source.set': 'Picked for this company.',
     'settings.zone.source.country': 'The country’s time zone.',
     'settings.zone.source.fallback':
