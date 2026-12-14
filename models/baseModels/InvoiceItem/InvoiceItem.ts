@@ -683,9 +683,12 @@ export abstract class InvoiceItem extends Doc {
       // discount with the signed amount, so a return refused every positive
       // discount and took a negative one at least the line's size. A return
       // line now compares sizes, and refuses a discount below zero.
+      // Task rd2 (#133, lead): an invoice line refuses one too; upstream
+      // took it, a surcharge in effect. A draft that already holds one still
+      // opens; Invoice.validate refuses saving or posting it.
       const discount = value as Money;
       const amount = this.amount ?? this.fyo.pesa(0);
-      if (this.isReturn && discount.isNegative()) {
+      if (discount.isNegative()) {
         throw new ValidationError(
           this.fyo.t`Discount Amount (${this.fyo.format(
             discount,

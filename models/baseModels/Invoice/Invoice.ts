@@ -480,6 +480,7 @@ export abstract class Invoice extends Transactional {
     // #42 P2: the lines' cost centres and projects; a quote's too (lead
     // core2-task r86), its lines stored unchanged left alone.
     await assertLineDimensions(this);
+    await this.validateLineDiscountAmounts();
     if (this.isQuote) {
       return;
     }
@@ -540,6 +541,34 @@ export abstract class Invoice extends Transactional {
         throw new ValidationError(problems.join('; '));
       }
     }
+  }
+
+  /**
+   * Task rd2 (#133, lead): a line's discount amount below zero adds to the
+   * price, a surcharge in effect. InvoiceItem refuses one when it is set; a
+   * draft stored with one before still opens, and is refused here when it
+   * is saved or posted. A posted document is left as it is (cancelling it
+   * still works), and so is a return: its line copies the invoice's terms,
+   * so a note against an invoice posted with one can still be made.
+   */
+  async validateLineDiscountAmounts() {
+    if (this.isReturn) {
+      return;
+    }
+    const items = this.items ?? [];
+    const i = items.findIndex(
+      (row) => row.setItemDiscountAmount && row.itemDiscountAmount?.isNegative()
+    );
+    if (i === -1 || (await this.isStoredAsSubmitted())) {
+      return;
+    }
+    const item = items[i];
+    const amount = this.fyo.format(item.itemDiscountAmount!, 'Currency');
+    throw new ValidationError(
+      this.fyo.t`Line ${i + 1} (${String(
+        item.item ?? ''
+      )}): the discount amount (${amount}) is below zero. A discount can't raise the price: set it to 0 or more, or raise the rate.`
+    );
   }
 
   /**
