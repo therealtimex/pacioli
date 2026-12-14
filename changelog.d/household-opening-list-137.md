@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam: a household's opening list of stock and equipment, form 01/BK-HTK, as a preview** (Refs #137). Your agent can list the stock, machinery and equipment you held on 31/12/2025 (or the day before you switched to PIT on taxable income), laid out as the form: each stocked item with its unit, quantity and value from the stock ledger, and each asset in service from the fixed-asset register at its remaining value (cost less depreciation, its cost beside it). It checks both against the ledger and says whether you need the form. Nothing is posted or sent, and the asset value is Pacioli's reading until an accountant confirms it.
