@@ -719,6 +719,80 @@ test('design #77 (the Human, 12-13): Menu and Hide menu each start with their ic
   t.end();
 });
 
+test('design #77 (the Human, 12-13): scrollbars are thin everywhere, and only the menu hides its own until the pointer or focus is in it', (t) => {
+  const styles = fs.readFileSync(path.join(src, 'styles.css'), 'utf8');
+  const rule = (selector: string) => {
+    const at = styles.indexOf(`\n${selector} {`);
+    if (at < 0) return null;
+    const open = styles.indexOf('{', at);
+    return styles
+      .slice(open + 1, styles.indexOf('}', open))
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+  t.deepEqual(
+    [
+      rule(':where(*)'),
+      rule(':root'),
+      rule('.scroll-reveal'),
+      rule('.scroll-reveal:hover,\n.scroll-reveal:focus-within'),
+    ],
+    [
+      'scrollbar-width: thin;',
+      'scrollbar-color: var(--color-scrollbar) transparent;',
+      'scrollbar-color: transparent transparent;',
+      'scrollbar-color: var(--color-scrollbar) transparent;',
+    ],
+    'every element thin; the root a faint thumb (--color-scrollbar) on no track, inherited everywhere; scroll-reveal hides it (keeping its space) until the pointer is over it or focus is in it'
+  );
+
+  type Node = {
+    type: number;
+    props?: { type: number; name: string; value?: { content: string } }[];
+    children?: Node[];
+  };
+  const revealed: string[] = [];
+  for (const f of files(src).filter((x) => x.endsWith('.vue'))) {
+    const visit = (n: Node) => {
+      const attr = (name: string) =>
+        n.props?.find((p) => p.type === 6 && p.name === name)?.value?.content;
+      if ((attr('class') ?? '').split(/\s+/).includes('scroll-reveal'))
+        revealed.push(
+          `${path.relative(ui, f)}:${attr('data-test') ?? attr('id') ?? '?'}`
+        );
+      (n.children ?? []).forEach(visit);
+    };
+    visit(
+      parseTemplate(templateOf(f), {
+        whitespace: 'condense',
+      }) as unknown as Node
+    );
+  }
+  t.deepEqual(
+    revealed.sort(),
+    [
+      'src/components/AppShell.vue:sidebar',
+      'src/components/MenuDrawer.vue:app-menu',
+    ],
+    'only the sidebar and the Menu panel hide their scrollbar until needed; pages, tables and dialogs keep theirs (the sign that there is more)'
+  );
+
+  const hiding: string[] = [];
+  for (const f of files(src)) {
+    const text = fs.readFileSync(f, 'utf8');
+    for (const m of text.matchAll(
+      /scrollbar-width:\s*none|::-webkit-scrollbar|scrollbar-color:\s*transparent/g
+    ))
+      hiding.push(`${path.relative(ui, f)}: ${m[0]}`);
+  }
+  t.deepEqual(
+    hiding,
+    ['src/styles.css: scrollbar-color: transparent'],
+    'nothing else hides or restyles a scrollbar: the one transparent thumb is scroll-reveal at rest'
+  );
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* #77: the Pacioli design gallery (ui/gallery/)                        */
 /* ------------------------------------------------------------------ */
