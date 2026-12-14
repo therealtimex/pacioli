@@ -1,0 +1,21 @@
+{
+ "success": true,
+ "format": "plain",
+ "trialBalance": {
+  "fromDate": "2026-01-01",
+  "toDate": "2026-06-30",
+  "currency": "VND",
+  "source": "reports/TrialBalance (entry selection, date buckets, account map); exact pesa sums",
+  "accounts": [],
+  "rootTypeTotals": {},
+  "totals": {
+   "openingDebit": "0.00",
+   "openingCredit": "0.00",
+   "debit": "0.00",
+   "credit": "0.00",
+   "closingDebit": "0.00",
+   "closingCredit": "0.00"
+  },
+  "balanced": true
+ }
+}

@@ -1,0 +1,379 @@
+{
+ "success": true,
+ "changesInEquity": {
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "currency": "VND",
+  "source": "reports/statements/changesInEquity (live ledger rows, classification models/statements/classification); exact pesa sums",
+  "columns": [
+   {
+    "key": "capital",
+    "label": "Capital"
+   },
+   {
+    "key": "sharePremium",
+    "label": "Additional paid-in capital"
+   },
+   {
+    "key": "otherEquity",
+    "label": "Other equity"
+   },
+   {
+    "key": "retainedEarnings",
+    "label": "Retained earnings"
+   },
+   {
+    "key": "unclosedProfit",
+    "label": "Profit not yet closed"
+   }
+  ],
+  "rows": [
+   {
+    "row": "opening",
+    "label": "Opening balance",
+    "amounts": {
+     "capital": "0.00",
+     "sharePremium": "0.00",
+     "otherEquity": "0.00",
+     "retainedEarnings": "0.00",
+     "unclosedProfit": "0.00"
+    },
+    "total": "0.00"
+   },
+   {
+    "row": "profit",
+    "label": "Profit for the period",
+    "amounts": {
+     "capital": "0.00",
+     "sharePremium": "0.00",
+     "otherEquity": "0.00",
+     "retainedEarnings": "0.00",
+     "unclosedProfit": "-158984.00"
+    },
+    "total": "-158984.00"
+   },
+   {
+    "row": "contributions",
+    "label": "Owner contributions",
+    "amounts": {
+     "capital": "0.00",
+     "sharePremium": "0.00",
+     "otherEquity": "0.00",
+     "retainedEarnings": "0.00",
+     "unclosedProfit": "0.00"
+    },
+    "total": "0.00"
+   },
+   {
+    "row": "distributions",
+    "label": "Draws and dividends",
+    "amounts": {
+     "capital": "0.00",
+     "sharePremium": "0.00",
+     "otherEquity": "0.00",
+     "retainedEarnings": "0.00",
+     "unclosedProfit": "0.00"
+    },
+    "total": "0.00"
+   },
+   {
+    "row": "other",
+    "label": "Other movements",
+    "amounts": {
+     "capital": "0.00",
+     "sharePremium": "0.00",
+     "otherEquity": "0.00",
+     "retainedEarnings": "0.00",
+     "unclosedProfit": "0.00"
+    },
+    "total": "0.00"
+   },
+   {
+    "row": "profitClosed",
+    "label": "Profit closed to equity",
+    "amounts": {
+     "capital": "0.00",
+     "sharePremium": "0.00",
+     "otherEquity": "0.00",
+     "retainedEarnings": "0.00",
+     "unclosedProfit": "0.00"
+    },
+    "total": "0.00"
+   },
+   {
+    "row": "closing",
+    "label": "Closing balance",
+    "amounts": {
+     "capital": "0.00",
+     "sharePremium": "0.00",
+     "otherEquity": "0.00",
+     "retainedEarnings": "0.00",
+     "unclosedProfit": "-158984.00"
+    },
+    "total": "-158984.00"
+   }
+  ],
+  "accounts": [
+   {
+    "account": "4111 - Vốn góp của chủ sở hữu",
+    "label": "4111 - Vốn góp của chủ sở hữu",
+    "rootType": "Equity",
+    "component": "capital",
+    "movement": "contributions",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "4112 - Thặng dư vốn cổ phần",
+    "label": "4112 - Thặng dư vốn cổ phần",
+    "rootType": "Equity",
+    "component": "sharePremium",
+    "movement": "contributions",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "4118 - Vốn khác",
+    "label": "4118 - Vốn khác",
+    "rootType": "Equity",
+    "component": "capital",
+    "movement": "contributions",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ",
+    "label": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ",
+    "rootType": "Equity",
+    "component": "otherEquity",
+    "movement": "other",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động",
+    "label": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động",
+    "rootType": "Equity",
+    "component": "otherEquity",
+    "movement": "other",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "418 - Các quỹ thuộc vốn chủ sở hữu",
+    "label": "418 - Các quỹ thuộc vốn chủ sở hữu",
+    "rootType": "Equity",
+    "component": "otherEquity",
+    "movement": "other",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "419 - Cổ phiếu quỹ",
+    "label": "419 - Cổ phiếu quỹ",
+    "rootType": "Equity",
+    "component": "otherEquity",
+    "movement": "other",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước",
+    "label": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước",
+    "rootType": "Equity",
+    "component": "retainedEarnings",
+    "movement": "other",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+    "label": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+    "rootType": "Equity",
+    "component": "retainedEarnings",
+    "movement": "other",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   },
+   {
+    "account": "911 - Xác định kết quả kinh doanh",
+    "label": "911 - Xác định kết quả kinh doanh",
+    "rootType": "Equity",
+    "component": "retainedEarnings",
+    "movement": "other",
+    "opening": "0.00",
+    "profit": "0.00",
+    "contributions": "0.00",
+    "distributions": "0.00",
+    "other": "0.00",
+    "profitClosed": "0.00",
+    "closing": "0.00"
+   }
+  ],
+  "closingEntries": [],
+  "openingEntries": [],
+  "openingEntryDetails": [],
+  "comparative": null,
+  "basis": {
+   "chart": "TT133",
+   "accounts": [
+    {
+     "account": "4111 - Vốn góp của chủ sở hữu",
+     "label": "4111 - Vốn góp của chủ sở hữu",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4111",
+     "component": "capital",
+     "movement": "contributions",
+     "source": "chart",
+     "from": "4111 - Vốn góp của chủ sở hữu"
+    },
+    {
+     "account": "4112 - Thặng dư vốn cổ phần",
+     "label": "4112 - Thặng dư vốn cổ phần",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4112",
+     "component": "sharePremium",
+     "movement": "contributions",
+     "source": "chart",
+     "from": "4112 - Thặng dư vốn cổ phần"
+    },
+    {
+     "account": "4118 - Vốn khác",
+     "label": "4118 - Vốn khác",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4118",
+     "component": "capital",
+     "movement": "contributions",
+     "source": "chart",
+     "from": "4118 - Vốn khác"
+    },
+    {
+     "account": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ",
+     "label": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4131",
+     "component": "otherEquity",
+     "movement": "other",
+     "source": "chart",
+     "from": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ"
+    },
+    {
+     "account": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động",
+     "label": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4132",
+     "component": "otherEquity",
+     "movement": "other",
+     "source": "chart",
+     "from": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động"
+    },
+    {
+     "account": "418 - Các quỹ thuộc vốn chủ sở hữu",
+     "label": "418 - Các quỹ thuộc vốn chủ sở hữu",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "418",
+     "component": "otherEquity",
+     "movement": "other",
+     "source": "chart",
+     "from": "418 - Các quỹ thuộc vốn chủ sở hữu"
+    },
+    {
+     "account": "419 - Cổ phiếu quỹ",
+     "label": "419 - Cổ phiếu quỹ",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "419",
+     "component": "otherEquity",
+     "movement": "other",
+     "source": "chart",
+     "from": "419 - Cổ phiếu quỹ"
+    },
+    {
+     "account": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước",
+     "label": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4211",
+     "component": "retainedEarnings",
+     "movement": "other",
+     "source": "chart",
+     "from": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước"
+    },
+    {
+     "account": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+     "label": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4212",
+     "component": "retainedEarnings",
+     "movement": "other",
+     "source": "chart",
+     "from": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay"
+    },
+    {
+     "account": "911 - Xác định kết quả kinh doanh",
+     "label": "911 - Xác định kết quả kinh doanh",
+     "rootType": "Equity",
+     "accountType": null,
+     "accountNumber": "911",
+     "component": "retainedEarnings",
+     "movement": "other",
+     "source": "chart",
+     "from": "911 - Xác định kết quả kinh doanh"
+    }
+   ],
+   "settings": []
+  }
+ }
+}

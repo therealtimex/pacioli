@@ -1,0 +1,1195 @@
+{
+ "success": true,
+ "cashFlow": {
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "periodicity": "none",
+  "method": "indirect",
+  "currency": "VND",
+  "source": "reports/statements/cashFlow (live ledger rows, classification models/statements/classification); exact pesa sums",
+  "periods": [
+   {
+    "label": "2026-01..2026-12",
+    "fromDate": "2026-01-01",
+    "toDate": "2026-12-31",
+    "ledger": {
+     "from": "2026-01-01",
+     "to": "2026-12-31",
+     "closingEntries": "excluded"
+    }
+   }
+  ],
+  "comparative": null,
+  "operating": {
+   "netProfit": {
+    "amounts": [
+     "-158984.00"
+    ],
+    "total": "-158984.00"
+   },
+   "adjustments": [],
+   "workingCapital": [
+    {
+     "line": "receivables",
+     "label": "Trade receivables",
+     "amounts": [
+      "-380048.00"
+     ],
+     "total": "-380048.00",
+     "accounts": [
+      {
+       "account": "131 - Phải thu của khách hàng",
+       "label": "131 - Phải thu của khách hàng",
+       "amounts": [
+        "-380048.00"
+       ],
+       "total": "-380048.00",
+       "moved": {
+        "amounts": [
+         "0.00"
+        ],
+        "total": "0.00"
+       }
+      }
+     ]
+    },
+    {
+     "line": "payables",
+     "label": "Trade payables",
+     "amounts": [
+      "336782.00"
+     ],
+     "total": "336782.00",
+     "accounts": [
+      {
+       "account": "331 - Phải trả cho người bán",
+       "label": "331 - Phải trả cho người bán",
+       "amounts": [
+        "336782.00"
+       ],
+       "total": "336782.00",
+       "moved": {
+        "amounts": [
+         "0.00"
+        ],
+        "total": "0.00"
+       }
+      }
+     ]
+    }
+   ],
+   "total": {
+    "amounts": [
+     "-202250.00"
+    ],
+    "total": "-202250.00"
+   }
+  },
+  "investing": {
+   "lines": [],
+   "total": {
+    "amounts": [
+     "0.00"
+    ],
+    "total": "0.00"
+   }
+  },
+  "financing": {
+   "lines": [],
+   "total": {
+    "amounts": [
+     "0.00"
+    ],
+    "total": "0.00"
+   }
+  },
+  "unclassified": {
+   "accounts": [],
+   "total": {
+    "amounts": [
+     "0.00"
+    ],
+    "total": "0.00"
+   }
+  },
+  "netCashFromActivities": {
+   "amounts": [
+    "-202250.00"
+   ],
+   "total": "-202250.00"
+  },
+  "exchangeEffect": {
+   "amounts": [
+    "0.00"
+   ],
+   "total": "0.00"
+  },
+  "netChange": {
+   "amounts": [
+    "-202250.00"
+   ],
+   "total": "-202250.00"
+  },
+  "openingCash": {
+   "amounts": [
+    "0.00"
+   ],
+   "total": "0.00"
+  },
+  "openingBalances": {
+   "amounts": [
+    "0.00"
+   ],
+   "total": "0.00"
+  },
+  "closingCash": {
+   "amounts": [
+    "-202250.00"
+   ],
+   "total": "-202250.00"
+  },
+  "reconciles": true,
+  "tiesOut": {
+   "amounts": [
+    true
+   ],
+   "total": true
+  },
+  "basis": {
+   "chart": "TT133",
+   "cashAccounts": [
+    "1111 - Tiền Việt Nam",
+    "1112 - Ngoại tệ",
+    "1113 - Vàng tiền tệ",
+    "1121 - Tiền Việt Nam",
+    "1122 - Ngoại tệ",
+    "1123 - Vàng tiền tệ"
+   ],
+   "accounts": [
+    {
+     "account": "1111 - Tiền Việt Nam",
+     "label": "1111 - Tiền Việt Nam",
+     "rootType": "Asset",
+     "accountType": "Cash",
+     "accountNumber": "1111",
+     "section": "cash",
+     "line": null,
+     "source": "chart",
+     "from": "1111 - Tiền Việt Nam"
+    },
+    {
+     "account": "1112 - Ngoại tệ",
+     "label": "1112 - Ngoại tệ",
+     "rootType": "Asset",
+     "accountType": "Cash",
+     "accountNumber": "1112",
+     "section": "cash",
+     "line": null,
+     "source": "chart",
+     "from": "1112 - Ngoại tệ"
+    },
+    {
+     "account": "1113 - Vàng tiền tệ",
+     "label": "1113 - Vàng tiền tệ",
+     "rootType": "Asset",
+     "accountType": "Cash",
+     "accountNumber": "1113",
+     "section": "cash",
+     "line": null,
+     "source": "chart",
+     "from": "1113 - Vàng tiền tệ"
+    },
+    {
+     "account": "1121 - Tiền Việt Nam",
+     "label": "1121 - Tiền Việt Nam",
+     "rootType": "Asset",
+     "accountType": "Bank",
+     "accountNumber": "1121",
+     "section": "cash",
+     "line": null,
+     "source": "chart",
+     "from": "1121 - Tiền Việt Nam"
+    },
+    {
+     "account": "1122 - Ngoại tệ",
+     "label": "1122 - Ngoại tệ",
+     "rootType": "Asset",
+     "accountType": "Bank",
+     "accountNumber": "1122",
+     "section": "cash",
+     "line": null,
+     "source": "chart",
+     "from": "1122 - Ngoại tệ"
+    },
+    {
+     "account": "1123 - Vàng tiền tệ",
+     "label": "1123 - Vàng tiền tệ",
+     "rootType": "Asset",
+     "accountType": "Bank",
+     "accountNumber": "1123",
+     "section": "cash",
+     "line": null,
+     "source": "chart",
+     "from": "1123 - Vàng tiền tệ"
+    },
+    {
+     "account": "121 - Chứng khoán kinh doanh",
+     "label": "121 - Chứng khoán kinh doanh",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "121",
+     "section": "investing",
+     "line": "investments",
+     "source": "chart",
+     "from": "121 - Chứng khoán kinh doanh"
+    },
+    {
+     "account": "1281 - Tiền gửi có kỳ hạn",
+     "label": "1281 - Tiền gửi có kỳ hạn",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "1281",
+     "section": "investing",
+     "line": "investments",
+     "source": "chart",
+     "from": "1281 - Tiền gửi có kỳ hạn"
+    },
+    {
+     "account": "1288 - Các khoản đầu tư khác nắm giữ đến ngày đáo hạn",
+     "label": "1288 - Các khoản đầu tư khác nắm giữ đến ngày đáo hạn",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "1288",
+     "section": "investing",
+     "line": "investments",
+     "source": "chart",
+     "from": "1288 - Các khoản đầu tư khác nắm giữ đến ngày đáo hạn"
+    },
+    {
+     "account": "131 - Phải thu của khách hàng",
+     "label": "131 - Phải thu của khách hàng",
+     "rootType": "Asset",
+     "accountType": "Receivable",
+     "accountNumber": "131",
+     "section": "operating",
+     "line": "receivables",
+     "source": "chart",
+     "from": "131 - Phải thu của khách hàng"
+    },
+    {
+     "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+     "label": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+     "rootType": "Asset",
+     "accountType": "Tax",
+     "accountNumber": "1331",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ"
+    },
+    {
+     "account": "1332 - Thuế GTGT được khấu trừ của TSCĐ",
+     "label": "1332 - Thuế GTGT được khấu trừ của TSCĐ",
+     "rootType": "Asset",
+     "accountType": "Tax",
+     "accountNumber": "1332",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "1332 - Thuế GTGT được khấu trừ của TSCĐ"
+    },
+    {
+     "account": "1361 - Vốn kinh doanh ở đơn vị trực thuộc",
+     "label": "1361 - Vốn kinh doanh ở đơn vị trực thuộc",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "1361",
+     "section": "operating",
+     "line": "otherReceivables",
+     "source": "chart",
+     "from": "1361 - Vốn kinh doanh ở đơn vị trực thuộc"
+    },
+    {
+     "account": "1368 - Phải thu nội bộ khác",
+     "label": "1368 - Phải thu nội bộ khác",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "1368",
+     "section": "operating",
+     "line": "otherReceivables",
+     "source": "chart",
+     "from": "1368 - Phải thu nội bộ khác"
+    },
+    {
+     "account": "1381 - Tài sản thiếu chờ xử lý",
+     "label": "1381 - Tài sản thiếu chờ xử lý",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "1381",
+     "section": "operating",
+     "line": "otherReceivables",
+     "source": "chart",
+     "from": "1381 - Tài sản thiếu chờ xử lý"
+    },
+    {
+     "account": "1386 - Cầm cố, thế chấp, ký quỹ, ký cược",
+     "label": "1386 - Cầm cố, thế chấp, ký quỹ, ký cược",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "1386",
+     "section": "operating",
+     "line": "otherReceivables",
+     "source": "chart",
+     "from": "1386 - Cầm cố, thế chấp, ký quỹ, ký cược"
+    },
+    {
+     "account": "1388 - Phải thu khác",
+     "label": "1388 - Phải thu khác",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "1388",
+     "section": "operating",
+     "line": "otherReceivables",
+     "source": "chart",
+     "from": "1388 - Phải thu khác"
+    },
+    {
+     "account": "141 - Tạm ứng",
+     "label": "141 - Tạm ứng",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "141",
+     "section": "operating",
+     "line": "otherReceivables",
+     "source": "chart",
+     "from": "141 - Tạm ứng"
+    },
+    {
+     "account": "151 - Hàng mua đang đi đường",
+     "label": "151 - Hàng mua đang đi đường",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "151",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "151 - Hàng mua đang đi đường"
+    },
+    {
+     "account": "152 - Nguyên liệu, vật liệu",
+     "label": "152 - Nguyên liệu, vật liệu",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "152",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "152 - Nguyên liệu, vật liệu"
+    },
+    {
+     "account": "153 - Công cụ, dụng cụ",
+     "label": "153 - Công cụ, dụng cụ",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "153",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "153 - Công cụ, dụng cụ"
+    },
+    {
+     "account": "154 - Chi phí sản xuất, kinh doanh dở dang",
+     "label": "154 - Chi phí sản xuất, kinh doanh dở dang",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "154",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "154 - Chi phí sản xuất, kinh doanh dở dang"
+    },
+    {
+     "account": "155 - Thành phẩm",
+     "label": "155 - Thành phẩm",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "155",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "155 - Thành phẩm"
+    },
+    {
+     "account": "1561 - Giá mua hàng hóa",
+     "label": "1561 - Giá mua hàng hóa",
+     "rootType": "Asset",
+     "accountType": "Stock",
+     "accountNumber": "1561",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "1561 - Giá mua hàng hóa"
+    },
+    {
+     "account": "1562 - Chi phí thu mua hàng hóa",
+     "label": "1562 - Chi phí thu mua hàng hóa",
+     "rootType": "Asset",
+     "accountType": "Stock",
+     "accountNumber": "1562",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "1562 - Chi phí thu mua hàng hóa"
+    },
+    {
+     "account": "1567 - Hàng hóa bất động sản",
+     "label": "1567 - Hàng hóa bất động sản",
+     "rootType": "Asset",
+     "accountType": "Stock",
+     "accountNumber": "1567",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "1567 - Hàng hóa bất động sản"
+    },
+    {
+     "account": "157 - Hàng gửi đi bán",
+     "label": "157 - Hàng gửi đi bán",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "157",
+     "section": "operating",
+     "line": "inventories",
+     "source": "chart",
+     "from": "157 - Hàng gửi đi bán"
+    },
+    {
+     "account": "2111 - TSCĐ hữu hình",
+     "label": "2111 - TSCĐ hữu hình",
+     "rootType": "Asset",
+     "accountType": "Fixed Asset",
+     "accountNumber": "2111",
+     "section": "investing",
+     "line": "fixedAssets",
+     "source": "chart",
+     "from": "2111 - TSCĐ hữu hình"
+    },
+    {
+     "account": "2112 - TSCĐ thuê tài chính",
+     "label": "2112 - TSCĐ thuê tài chính",
+     "rootType": "Asset",
+     "accountType": "Fixed Asset",
+     "accountNumber": "2112",
+     "section": "investing",
+     "line": "fixedAssets",
+     "source": "chart",
+     "from": "2112 - TSCĐ thuê tài chính"
+    },
+    {
+     "account": "2113 - TSCĐ vô hình",
+     "label": "2113 - TSCĐ vô hình",
+     "rootType": "Asset",
+     "accountType": "Fixed Asset",
+     "accountNumber": "2113",
+     "section": "investing",
+     "line": "fixedAssets",
+     "source": "chart",
+     "from": "2113 - TSCĐ vô hình"
+    },
+    {
+     "account": "2141 - Hao mòn TSCĐ hữu hình",
+     "label": "2141 - Hao mòn TSCĐ hữu hình",
+     "rootType": "Asset",
+     "accountType": "Accumulated Depreciation",
+     "accountNumber": "2141",
+     "section": "operating",
+     "line": "depreciation",
+     "source": "chart",
+     "from": "2141 - Hao mòn TSCĐ hữu hình"
+    },
+    {
+     "account": "2142 - Hao mòn TSCĐ thuê tài chính",
+     "label": "2142 - Hao mòn TSCĐ thuê tài chính",
+     "rootType": "Asset",
+     "accountType": "Accumulated Depreciation",
+     "accountNumber": "2142",
+     "section": "operating",
+     "line": "depreciation",
+     "source": "chart",
+     "from": "2142 - Hao mòn TSCĐ thuê tài chính"
+    },
+    {
+     "account": "2143 - Hao mòn TSCĐ vô hình",
+     "label": "2143 - Hao mòn TSCĐ vô hình",
+     "rootType": "Asset",
+     "accountType": "Accumulated Depreciation",
+     "accountNumber": "2143",
+     "section": "operating",
+     "line": "depreciation",
+     "source": "chart",
+     "from": "2143 - Hao mòn TSCĐ vô hình"
+    },
+    {
+     "account": "2147 - Hao mòn bất động sản đầu tư",
+     "label": "2147 - Hao mòn bất động sản đầu tư",
+     "rootType": "Asset",
+     "accountType": "Accumulated Depreciation",
+     "accountNumber": "2147",
+     "section": "operating",
+     "line": "depreciation",
+     "source": "chart",
+     "from": "2147 - Hao mòn bất động sản đầu tư"
+    },
+    {
+     "account": "217 - Bất động sản đầu tư",
+     "label": "217 - Bất động sản đầu tư",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "217",
+     "section": "investing",
+     "line": "investments",
+     "source": "chart",
+     "from": "217 - Bất động sản đầu tư"
+    },
+    {
+     "account": "2281 - Đầu tư vào công ty liên doanh, liên kết",
+     "label": "2281 - Đầu tư vào công ty liên doanh, liên kết",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2281",
+     "section": "investing",
+     "line": "investments",
+     "source": "chart",
+     "from": "2281 - Đầu tư vào công ty liên doanh, liên kết"
+    },
+    {
+     "account": "2288 - Đầu tư khác",
+     "label": "2288 - Đầu tư khác",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2288",
+     "section": "investing",
+     "line": "investments",
+     "source": "chart",
+     "from": "2288 - Đầu tư khác"
+    },
+    {
+     "account": "2291 - Dự phòng giảm giá chứng khoán kinh doanh",
+     "label": "2291 - Dự phòng giảm giá chứng khoán kinh doanh",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2291",
+     "section": "operating",
+     "line": "provisions",
+     "source": "chart",
+     "from": "2291 - Dự phòng giảm giá chứng khoán kinh doanh"
+    },
+    {
+     "account": "2292 - Dự phòng tổn thất đầu tư vào đơn vị khác",
+     "label": "2292 - Dự phòng tổn thất đầu tư vào đơn vị khác",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2292",
+     "section": "operating",
+     "line": "provisions",
+     "source": "chart",
+     "from": "2292 - Dự phòng tổn thất đầu tư vào đơn vị khác"
+    },
+    {
+     "account": "2293 - Dự phòng phải thu khó đòi",
+     "label": "2293 - Dự phòng phải thu khó đòi",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2293",
+     "section": "operating",
+     "line": "provisions",
+     "source": "chart",
+     "from": "2293 - Dự phòng phải thu khó đòi"
+    },
+    {
+     "account": "2294 - Dự phòng giảm giá hàng tồn kho",
+     "label": "2294 - Dự phòng giảm giá hàng tồn kho",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2294",
+     "section": "operating",
+     "line": "provisions",
+     "source": "chart",
+     "from": "2294 - Dự phòng giảm giá hàng tồn kho"
+    },
+    {
+     "account": "2411 - Mua sắm TSCĐ",
+     "label": "2411 - Mua sắm TSCĐ",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2411",
+     "section": "investing",
+     "line": "fixedAssets",
+     "source": "chart",
+     "from": "2411 - Mua sắm TSCĐ"
+    },
+    {
+     "account": "2412 - Xây dựng cơ bản",
+     "label": "2412 - Xây dựng cơ bản",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2412",
+     "section": "investing",
+     "line": "fixedAssets",
+     "source": "chart",
+     "from": "2412 - Xây dựng cơ bản"
+    },
+    {
+     "account": "2413 - Sửa chữa lớn TSCĐ",
+     "label": "2413 - Sửa chữa lớn TSCĐ",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "2413",
+     "section": "investing",
+     "line": "fixedAssets",
+     "source": "chart",
+     "from": "2413 - Sửa chữa lớn TSCĐ"
+    },
+    {
+     "account": "242 - Chi phí trả trước",
+     "label": "242 - Chi phí trả trước",
+     "rootType": "Asset",
+     "accountType": null,
+     "accountNumber": "242",
+     "section": "operating",
+     "line": "prepaid",
+     "source": "chart",
+     "from": "242 - Chi phí trả trước"
+    },
+    {
+     "account": "331 - Phải trả cho người bán",
+     "label": "331 - Phải trả cho người bán",
+     "rootType": "Liability",
+     "accountType": "Payable",
+     "accountNumber": "331",
+     "section": "operating",
+     "line": "payables",
+     "source": "chart",
+     "from": "331 - Phải trả cho người bán"
+    },
+    {
+     "account": "33311 - Thuế GTGT đầu ra",
+     "label": "33311 - Thuế GTGT đầu ra",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "33311",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "33311 - Thuế GTGT đầu ra"
+    },
+    {
+     "account": "33312 - Thuế GTGT hàng nhập khẩu",
+     "label": "33312 - Thuế GTGT hàng nhập khẩu",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "33312",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "33312 - Thuế GTGT hàng nhập khẩu"
+    },
+    {
+     "account": "3332 - Thuế tiêu thụ đặc biệt",
+     "label": "3332 - Thuế tiêu thụ đặc biệt",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "3332",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "3332 - Thuế tiêu thụ đặc biệt"
+    },
+    {
+     "account": "3333 - Thuế xuất, nhập khẩu",
+     "label": "3333 - Thuế xuất, nhập khẩu",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "3333",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "3333 - Thuế xuất, nhập khẩu"
+    },
+    {
+     "account": "3334 - Thuế thu nhập doanh nghiệp",
+     "label": "3334 - Thuế thu nhập doanh nghiệp",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "3334",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "3334 - Thuế thu nhập doanh nghiệp"
+    },
+    {
+     "account": "3335 - Thuế thu nhập cá nhân",
+     "label": "3335 - Thuế thu nhập cá nhân",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "3335",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "3335 - Thuế thu nhập cá nhân"
+    },
+    {
+     "account": "3336 - Thuế tài nguyên",
+     "label": "3336 - Thuế tài nguyên",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "3336",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "3336 - Thuế tài nguyên"
+    },
+    {
+     "account": "3337 - Thuế nhà đất, tiền thuê đất",
+     "label": "3337 - Thuế nhà đất, tiền thuê đất",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "3337",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "3337 - Thuế nhà đất, tiền thuê đất"
+    },
+    {
+     "account": "33381 - Thuế bảo vệ môi trường",
+     "label": "33381 - Thuế bảo vệ môi trường",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "33381",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "33381 - Thuế bảo vệ môi trường"
+    },
+    {
+     "account": "33382 - Các loại thuế khác",
+     "label": "33382 - Các loại thuế khác",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "33382",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "33382 - Các loại thuế khác"
+    },
+    {
+     "account": "3339 - Phí, lệ phí và các khoản phải nộp khác",
+     "label": "3339 - Phí, lệ phí và các khoản phải nộp khác",
+     "rootType": "Liability",
+     "accountType": "Tax",
+     "accountNumber": "3339",
+     "section": "operating",
+     "line": "taxes",
+     "source": "chart",
+     "from": "3339 - Phí, lệ phí và các khoản phải nộp khác"
+    },
+    {
+     "account": "3341 - Phải trả công nhân viên",
+     "label": "3341 - Phải trả công nhân viên",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3341",
+     "section": "operating",
+     "line": "employees",
+     "source": "chart",
+     "from": "3341 - Phải trả công nhân viên"
+    },
+    {
+     "account": "3348 - Phải trả người lao động khác",
+     "label": "3348 - Phải trả người lao động khác",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3348",
+     "section": "operating",
+     "line": "employees",
+     "source": "chart",
+     "from": "3348 - Phải trả người lao động khác"
+    },
+    {
+     "account": "335 - Chi phí phải trả",
+     "label": "335 - Chi phí phải trả",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "335",
+     "section": "operating",
+     "line": "accruals",
+     "source": "chart",
+     "from": "335 - Chi phí phải trả"
+    },
+    {
+     "account": "3361 - Phải trả nội bộ về vốn kinh doanh",
+     "label": "3361 - Phải trả nội bộ về vốn kinh doanh",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3361",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3361 - Phải trả nội bộ về vốn kinh doanh"
+    },
+    {
+     "account": "3368 - Phải trả nội bộ khác",
+     "label": "3368 - Phải trả nội bộ khác",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3368",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3368 - Phải trả nội bộ khác"
+    },
+    {
+     "account": "3381 - Tài sản thừa chờ giải quyết",
+     "label": "3381 - Tài sản thừa chờ giải quyết",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3381",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3381 - Tài sản thừa chờ giải quyết"
+    },
+    {
+     "account": "3382 - Kinh phí công đoàn",
+     "label": "3382 - Kinh phí công đoàn",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3382",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3382 - Kinh phí công đoàn"
+    },
+    {
+     "account": "3383 - Bảo hiểm xã hội",
+     "label": "3383 - Bảo hiểm xã hội",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3383",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3383 - Bảo hiểm xã hội"
+    },
+    {
+     "account": "3384 - Bảo hiểm y tế",
+     "label": "3384 - Bảo hiểm y tế",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3384",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3384 - Bảo hiểm y tế"
+    },
+    {
+     "account": "3385 - Bảo hiểm thất nghiệp",
+     "label": "3385 - Bảo hiểm thất nghiệp",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3385",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3385 - Bảo hiểm thất nghiệp"
+    },
+    {
+     "account": "3386 - Nhận ký quỹ, ký cược",
+     "label": "3386 - Nhận ký quỹ, ký cược",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3386",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3386 - Nhận ký quỹ, ký cược"
+    },
+    {
+     "account": "3387 - Doanh thu chưa thực hiện",
+     "label": "3387 - Doanh thu chưa thực hiện",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3387",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3387 - Doanh thu chưa thực hiện"
+    },
+    {
+     "account": "3388 - Phải trả, phải nộp khác",
+     "label": "3388 - Phải trả, phải nộp khác",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3388",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3388 - Phải trả, phải nộp khác"
+    },
+    {
+     "account": "3389 - Hàng đã nhận chưa có hóa đơn",
+     "label": "3389 - Hàng đã nhận chưa có hóa đơn",
+     "rootType": "Liability",
+     "accountType": "Stock Received But Not Billed",
+     "accountNumber": "3389",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3389 - Hàng đã nhận chưa có hóa đơn"
+    },
+    {
+     "account": "3411 - Các khoản đi vay",
+     "label": "3411 - Các khoản đi vay",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3411",
+     "section": "financing",
+     "line": "borrowings",
+     "source": "chart",
+     "from": "3411 - Các khoản đi vay"
+    },
+    {
+     "account": "3412 - Nợ thuê tài chính",
+     "label": "3412 - Nợ thuê tài chính",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3412",
+     "section": "financing",
+     "line": "borrowings",
+     "source": "chart",
+     "from": "3412 - Nợ thuê tài chính"
+    },
+    {
+     "account": "3521 - Dự phòng bảo hành sản phẩm hàng hóa",
+     "label": "3521 - Dự phòng bảo hành sản phẩm hàng hóa",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3521",
+     "section": "operating",
+     "line": "provisions",
+     "source": "chart",
+     "from": "3521 - Dự phòng bảo hành sản phẩm hàng hóa"
+    },
+    {
+     "account": "3522 - Dự phòng bảo hành công trình xây dựng",
+     "label": "3522 - Dự phòng bảo hành công trình xây dựng",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3522",
+     "section": "operating",
+     "line": "provisions",
+     "source": "chart",
+     "from": "3522 - Dự phòng bảo hành công trình xây dựng"
+    },
+    {
+     "account": "3524 - Dự phòng phải trả khác",
+     "label": "3524 - Dự phòng phải trả khác",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3524",
+     "section": "operating",
+     "line": "provisions",
+     "source": "chart",
+     "from": "3524 - Dự phòng phải trả khác"
+    },
+    {
+     "account": "3531 - Quỹ khen thưởng",
+     "label": "3531 - Quỹ khen thưởng",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3531",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3531 - Quỹ khen thưởng"
+    },
+    {
+     "account": "3532 - Quỹ phúc lợi",
+     "label": "3532 - Quỹ phúc lợi",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3532",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3532 - Quỹ phúc lợi"
+    },
+    {
+     "account": "3533 - Quỹ phúc lợi đã hình thành TSCĐ",
+     "label": "3533 - Quỹ phúc lợi đã hình thành TSCĐ",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3533",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3533 - Quỹ phúc lợi đã hình thành TSCĐ"
+    },
+    {
+     "account": "3534 - Quỹ thưởng ban quản lý điều hành công ty",
+     "label": "3534 - Quỹ thưởng ban quản lý điều hành công ty",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3534",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3534 - Quỹ thưởng ban quản lý điều hành công ty"
+    },
+    {
+     "account": "3561 - Quỹ phát triển khoa học và công nghệ",
+     "label": "3561 - Quỹ phát triển khoa học và công nghệ",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3561",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3561 - Quỹ phát triển khoa học và công nghệ"
+    },
+    {
+     "account": "3562 - Quỹ phát triển khoa học và công nghệ đã hình thành TSCĐ",
+     "label": "3562 - Quỹ phát triển khoa học và công nghệ đã hình thành TSCĐ",
+     "rootType": "Liability",
+     "accountType": null,
+     "accountNumber": "3562",
+     "section": "operating",
+     "line": "otherPayables",
+     "source": "chart",
+     "from": "3562 - Quỹ phát triển khoa học và công nghệ đã hình thành TSCĐ"
+    },
+    {
+     "account": "4111 - Vốn góp của chủ sở hữu",
+     "label": "4111 - Vốn góp của chủ sở hữu",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4111",
+     "section": "financing",
+     "line": "ownerContributions",
+     "source": "equity",
+     "from": "4111 - Vốn góp của chủ sở hữu"
+    },
+    {
+     "account": "4112 - Thặng dư vốn cổ phần",
+     "label": "4112 - Thặng dư vốn cổ phần",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4112",
+     "section": "financing",
+     "line": "ownerContributions",
+     "source": "equity",
+     "from": "4112 - Thặng dư vốn cổ phần"
+    },
+    {
+     "account": "4118 - Vốn khác",
+     "label": "4118 - Vốn khác",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4118",
+     "section": "financing",
+     "line": "ownerContributions",
+     "source": "equity",
+     "from": "4118 - Vốn khác"
+    },
+    {
+     "account": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ",
+     "label": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4131",
+     "section": "operating",
+     "line": "unrealisedExchange",
+     "source": "chart",
+     "from": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ"
+    },
+    {
+     "account": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động",
+     "label": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4132",
+     "section": "operating",
+     "line": "unrealisedExchange",
+     "source": "chart",
+     "from": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động"
+    },
+    {
+     "account": "418 - Các quỹ thuộc vốn chủ sở hữu",
+     "label": "418 - Các quỹ thuộc vốn chủ sở hữu",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "418",
+     "section": "financing",
+     "line": "otherEquity",
+     "source": "equity",
+     "from": "418 - Các quỹ thuộc vốn chủ sở hữu"
+    },
+    {
+     "account": "419 - Cổ phiếu quỹ",
+     "label": "419 - Cổ phiếu quỹ",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "419",
+     "section": "financing",
+     "line": "otherEquity",
+     "source": "equity",
+     "from": "419 - Cổ phiếu quỹ"
+    },
+    {
+     "account": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước",
+     "label": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4211",
+     "section": "financing",
+     "line": "otherEquity",
+     "source": "equity",
+     "from": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước"
+    },
+    {
+     "account": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+     "label": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+     "rootType": "Equity",
+     "accountType": "Equity",
+     "accountNumber": "4212",
+     "section": "financing",
+     "line": "otherEquity",
+     "source": "equity",
+     "from": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay"
+    },
+    {
+     "account": "911 - Xác định kết quả kinh doanh",
+     "label": "911 - Xác định kết quả kinh doanh",
+     "rootType": "Equity",
+     "accountType": null,
+     "accountNumber": "911",
+     "section": "financing",
+     "line": "otherEquity",
+     "source": "equity",
+     "from": "911 - Xác định kết quả kinh doanh"
+    }
+   ],
+   "unclassified": [],
+   "settings": [],
+   "closingEntries": [],
+   "revaluationEntries": [],
+   "openingEntries": [],
+   "openingEntryDetails": []
+  },
+  "ledger": {
+   "from": "2026-01-01",
+   "to": "2026-12-31",
+   "closingEntries": "excluded"
+  }
+ }
+}

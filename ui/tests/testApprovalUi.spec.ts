@@ -1775,10 +1775,25 @@ test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
     await waitFor(() => m.byTest(table).length > 0);
     const tbl = m.byTest(table)[0];
     const cls = String(tbl?.props.class ?? '').split(/\s+/);
+    // Task ga3 (G3 area 3, issue 146): a statement with up to four figure
+    // columns (this balance sheet's one) stays a table at every width, the
+    // period said once in its heading; with more (this P&L's), cards.
+    const figures = (tbl ? allNodes(tbl) : []).filter(
+      (n) => n.tag === 'th' && String(n.props.class ?? '').includes('num')
+    ).length;
     t.ok(
-      ['tbl', 'tbl-cards', 'tbl-cards-wide'].every((c) => cls.includes(c)) &&
-        tbl?.props.role === 'table',
-      `${page}: cards up to 639 px, still a table`
+      (page === 'BalanceSheet.vue'
+        ? ['tbl', 'tbl-statement', 'tbl-sticky'].every((c) =>
+            cls.includes(c)
+          ) && !cls.includes('tbl-cards-wide')
+        : ['tbl', 'tbl-cards', 'tbl-cards-wide'].every((c) =>
+            cls.includes(c)
+          )) && tbl?.props.role === 'table',
+      `${page}: ${
+        page === 'BalanceSheet.vue'
+          ? `${figures} figure column(s): a table at every width`
+          : 'cards up to 639 px, still a table'
+      }`
     );
     const rows = m.byTest(row);
     const unlabelled = rows.flatMap((r) =>
