@@ -247,6 +247,7 @@ const household = ref<{
   effectiveFrom: string | null;
 } | null>(null);
 const citChoices = ref<ApprovalSettings['citReturnChoices'] | null>(null);
+const taxDep = ref<ApprovalSettings['taxDepreciation'] | null>(null);
 const taxGroup = ref<{ openStatus(): void; openGroup(): void } | null>(null);
 const draftsRow = ref<{ start(): void } | null>(null);
 const cardRow = ref<{ start(): void } | null>(null);
@@ -639,6 +640,7 @@ async function load(): Promise<boolean> {
     ownerName.value = s.settings.ownerApproverName ?? null;
     household.value = s.settings.householdTaxStatus ?? null;
     citChoices.value = s.settings.citReturnChoices ?? null;
+    taxDep.value = s.settings.taxDepreciation ?? null;
     current.value = s.settings.requireSecondApprover;
     threshold.value = s.settings.purchaseOrderApprovalAbove ?? null;
     tz.value = s.settings.timeZone
@@ -1924,7 +1926,7 @@ function zoneChange(a: ApproverAction): string {
       </SettingsRow>
     </CompanyGroup>
 
-    <!-- task set3 (issue 142): Tax, Vietnam only (TaxGroup). -->
+    <!-- task set3 (issue 142): Tax (TaxGroup): Vietnam's rows; set4 (issue 143) a US corporation's tax depreciation. -->
     <TaxGroup
       v-if="current !== null"
       ref="taxGroup"
@@ -1932,6 +1934,8 @@ function zoneChange(a: ApproverAction): string {
       :this-year-start="thisYearStart"
       :household="household"
       :cit="citShown"
+      :tax-dep="taxDep"
+      :s-corp="orgType === 's-corp'"
       :owner="isOwnerSignIn()"
       :reload="reloadSettings"
     />

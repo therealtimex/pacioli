@@ -19,6 +19,11 @@ export const FORM_1120S_CORP: Form1120S = {
   months: 12,
   currency: 'USD',
   taxDepreciation: null,
+  taxDepreciationFrom: {
+    from: 'none',
+    saved: null,
+    note: "Line 14 is the books' depreciation: no tax depreciation is passed or saved for 2025.",
+  },
   source: {
     form: 'Form 1120-S (2025), www.irs.gov/pub/irs-pdf/f1120s.pdf',
     instructions:

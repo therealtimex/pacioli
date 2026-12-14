@@ -133,8 +133,8 @@ const RULE: Record<BookTaxKey, string> = {
   taxExemptInterest: 'tax-exempt interest per books: not taxable income',
   bookDepreciation:
     'the books’ depreciation, deducted as booked: a different tax figure (Form 4562) is the preparer’s',
-  taxDepreciation:
-    'the tax depreciation given (Form 4562) less the books’ depreciation: deducted on the return, not in the books',
+  // Its rule is said in bookTaxItems (#143: "given" or "saved").
+  taxDepreciation: '',
   outsideByCompany: 'set outside the form by the company',
 };
 
@@ -153,7 +153,9 @@ export function bookTaxItems(
    * the difference; equal: neither. Absent: bookDepreciation listed, as
    * before.
    */
-  taxDepreciation?: bigint
+  taxDepreciation?: bigint,
+  /** #143 (task set4): whether that figure was passed or the owner's saved one. */
+  taxSaid: 'given' | 'saved' = 'given'
 ): BookTaxItem[] {
   // Signed toward the books' income: + lowered it (expense), - raised it.
   const groups = new Map<string, { key: BookTaxKey; rows: PlacedPLRow[] }>();
@@ -215,8 +217,8 @@ export function bookTaxItems(
       .sort((a, b) => a.account.localeCompare(b.account)),
     rule:
       key === 'bookDepreciation'
-        ? 'the books’ depreciation less the tax depreciation given (Form 4562): deducted in the books, not on the return'
-        : RULE.taxDepreciation,
+        ? `the books’ depreciation less the tax depreciation ${taxSaid} (Form 4562): deducted in the books, not on the return`
+        : `the tax depreciation ${taxSaid} (Form 4562) less the books’ depreciation: deducted on the return, not in the books`,
     figures,
   };
   // In BOOK_TAX_KEYS order: after the keys before it.

@@ -54,9 +54,31 @@ const SAVE_MICRO: (string | [string, string])[] = [
   '[data-row=tax-group] [data-test=setting-save]',
 ];
 
+/** issue 143 (task set4): a US S corporation's two saved years. */
+const TAX_DEP: NonNullable<ApprovalSettings['taxDepreciation']> = {
+  years: [
+    {
+      taxYear: '2026',
+      amount: '7000.00',
+      source: `Form 4562, 2026, from our preparer (sample)`,
+      savedOn: '2027-02-10',
+      actionId: 'APA-0301',
+    },
+    {
+      taxYear: '2025',
+      amount: '4000.00',
+      source: `Form 4562, 2025 (sample)`,
+      savedOn: '2026-02-12',
+      actionId: 'APA-0300',
+    },
+  ],
+};
+
 const group =
   (
     o: {
+      taxDep?: typeof TAX_DEP | null;
+      sCorp?: boolean;
       micro?: MicroTaxGroupSettings | null;
       household?: typeof HOUSEHOLD | null;
       cit?: typeof CIT | null;
@@ -67,19 +89,23 @@ const group =
     } = {}
   ) =>
   () =>
-    as({ ...SIGNED_IN.vnOwner, lang: o.lang }, () =>
-      answered(o.a ?? { setApprovalSettings: SAVED }, () =>
-        steps(o.act ?? [], () =>
-          h(TaxGroup, {
-            microGroup: o.micro === undefined ? MICRO : o.micro,
-            thisYearStart: '2026-01-01',
-            household: o.household ?? null,
-            cit: o.cit === undefined ? CIT : o.cit,
-            owner: o.owner ?? true,
-            reload: () => Promise.resolve(true),
-          })
+    as(
+      { ...(o.taxDep ? SIGNED_IN.owner : SIGNED_IN.vnOwner), lang: o.lang },
+      () =>
+        answered(o.a ?? { setApprovalSettings: SAVED }, () =>
+          steps(o.act ?? [], () =>
+            h(TaxGroup, {
+              microGroup: o.micro === undefined ? MICRO : o.micro,
+              thisYearStart: '2026-01-01',
+              household: o.household ?? null,
+              cit: o.cit === undefined ? CIT : o.cit,
+              taxDep: o.taxDep ?? null,
+              sCorp: o.sCorp ?? false,
+              owner: o.owner ?? true,
+              reload: () => Promise.resolve(true),
+            })
+          )
         )
-      )
     );
 
 export default defineEntry({
@@ -88,7 +114,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'TaxGroup.vue',
   about:
-    'Settings’ Tax group, Vietnam only (issue 142): a micro-enterprise’s tax group and a household business’s tax status change with a reason and the day they take effect; a day the group can’t apply from is said at its field. The CIT return’s saved choices are read only and open the CIT return page; a household has no CIT row.',
+    'Settings’ Tax group, Vietnam only (issue 142): a micro-enterprise’s tax group and a household business’s tax status change with a reason and the day they take effect; a day the group can’t apply from is said at its field. The CIT return’s saved choices are read only and open the CIT return page; a household has no CIT row. A US C or S corporation’s tax depreciation (issue 143) is read only here and opens its own form’s page at the latest saved year.',
   states: [
     {
       id: 'default',
@@ -153,6 +179,19 @@ export default defineEntry({
         a: { setApprovalSettings: refused(0, 'NETWORK', 'offline') },
         act: SAVE_MICRO,
       }),
+    },
+    {
+      id: 'us-s-corp',
+      kind: 'other',
+      label:
+        'A US S corporation: its tax depreciation, the latest year and how many earlier',
+      render: group({ micro: null, cit: null, taxDep: TAX_DEP, sCorp: true }),
+    },
+    {
+      id: 'us-c-corp-unset',
+      kind: 'other',
+      label: 'A US C corporation with nothing saved',
+      render: group({ micro: null, cit: null, taxDep: { years: [] } }),
     },
     {
       id: 'reader',

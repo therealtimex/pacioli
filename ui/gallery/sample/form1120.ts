@@ -27,6 +27,11 @@ export const FORM_1120_CORP: Form1120 = {
     checkedOn: '2026-12-10',
   },
   taxDepreciation: null,
+  taxDepreciationFrom: {
+    from: 'none',
+    saved: null,
+    note: "Line 20 is the books' depreciation: no tax depreciation is passed or saved for 2025.",
+  },
   page1: [
     {
       line: '1a',
@@ -1198,11 +1203,21 @@ export const FORM_1120_CORP: Form1120 = {
   ],
 };
 
-/** The tax depreciation entered for this preview (7,000.00). */
+/** The tax depreciation saved for the year (7,000.00), issue 143. */
 export const FORM_1120_TAX_DEPRECIATION: Form1120 = {
   ...FORM_1120_CORP,
   ...{
     taxDepreciation: '7000.00',
+    taxDepreciationFrom: {
+      from: 'saved' as const,
+      saved: {
+        amount: '7000.00',
+        source: 'Form 4562, 2025, from our preparer',
+        savedOn: '2026-02-10',
+        actionId: 'APA-0001',
+      },
+      note: "Line 20 uses the owner's saved tax depreciation for 2025, 7,000.00 (from 'Form 4562, 2025, from our preparer'). Pass taxDepreciation to read another figure; only the owner saves one.",
+    },
     page1: [
       {
         line: '1a',
