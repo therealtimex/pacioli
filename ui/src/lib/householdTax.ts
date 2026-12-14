@@ -132,6 +132,8 @@ export interface HouseholdTaxCard {
   quarters: TaxQuarter[];
   tax: HouseholdTax | null;
   refused: { reason: string; year: number; words: Words3 } | null;
+  /** The address's quarter when it wasn't one or hadn't started. */
+  askedIgnored?: string | null;
   setup: TaxSetupView | null;
 }
 

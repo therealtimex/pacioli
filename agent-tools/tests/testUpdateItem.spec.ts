@@ -83,6 +83,8 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
         description: 'A lamp',
         barcode: null,
         itemCode: null,
+        // issue 134 (task hh2): the business line, in the audit too.
+        businessLine: null,
       },
       {
         ...accounts,
@@ -90,6 +92,8 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
         description: 'A lamp',
         barcode: null,
         itemCode: null,
+        // issue 134 (task hh2): the business line, in the audit too.
+        businessLine: null,
       },
       true,
       '12.50',
@@ -128,6 +132,8 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
         description: null,
         barcode: null,
         itemCode: null,
+        // issue 134 (task hh2): the business line, in the audit too.
+        businessLine: null,
       },
       null,
     ],

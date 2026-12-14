@@ -958,13 +958,32 @@ test("the page's tax card: its own quarter, the next due by default, none in the
     [null, 'YEAR_NOT_IN_TABLE', true],
     'a 2027 quarter: said, no figures'
   );
-  let future = '';
-  try {
-    await householdTaxCard(shop.fyo, '2026-10-15', '2027-Q1');
-  } catch (e) {
-    future = String((e as Error).message);
+  t.equal(q127.setup, null, 'no form for a year the table lacks');
+  // Product/UX hh2 ask 2 S3-4: an address the select never gives doesn't
+  // fail the page.
+  for (const [asked, why] of [
+    ['2027-Q1', 'a future quarter'],
+    ['2026-Q9', 'not a quarter'],
+  ]) {
+    const c = await householdTaxCard(shop.fyo, '2026-10-15', asked);
+    t.deepEqual(
+      [c.quarter.key, c.askedIgnored, !!c.tax],
+      ['2026-Q3', asked, true],
+      `${why} in the address: the next due instead, said`
+    );
   }
-  t.ok(/not started yet/.test(future), 'a future quarter is refused');
+  const q425 = await householdTaxCard(shop.fyo, '2026-10-15', '2025-Q4');
+  t.deepEqual(
+    [
+      q425.quarter.key,
+      q425.refused?.reason,
+      q425.setup,
+      q425.quarters[0].quarter,
+      q425.quarters[0].inTable,
+    ],
+    ['2025-Q4', 'YEAR_NOT_IN_TABLE', null, '2025-Q4', false],
+    'a 2025 quarter: refused like 2027, no crash; the select shows it'
+  );
 });
 
 test('pure: the spread and the year’s tax to a day', async (t) => {
@@ -1052,6 +1071,62 @@ test('pure: the spread and the year’s tax to a day', async (t) => {
     [neg.pit.get('goods')?.float, neg.pit.get('other')?.float],
     [0, 2_000_000],
     'a group whose returns exceed its sales: no negative PIT'
+  );
+  t.end();
+});
+
+test("Product/UX hh2 ask 2 S2-1: the agent gives an item its business line (create_item, update_item); the owner's form lists it", async (t) => {
+  const co = await company('Hộ Thử Mặt Hàng (synthetic)');
+  const made = await co.write('create_item', {
+    name: 'Rửa xe máy',
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: await co.code('5113'),
+    expenseAccount: await co.code('632'),
+    tax: null,
+    businessLine: '  Rửa xe  ',
+  });
+  t.equal(made.businessLine, 'Rửa xe', 'create_item: the line, trimmed');
+  const lines = async () =>
+    (
+      (await settings(co.fyo, undefined)).payload.settings.householdTaxSetup
+        .lines as Any[]
+    ).map((l) => l.businessLine);
+  t.deepEqual(await lines(), ['Rửa xe'], "the owner's form has its row");
+  const moved = await co.write('update_item', {
+    name: 'Rửa xe máy',
+    businessLine: 'Dịch vụ xe',
+  });
+  t.deepEqual(
+    [moved.changed, moved.before.businessLine, moved.after.businessLine],
+    [true, 'Rửa xe', 'Dịch vụ xe'],
+    'update_item: changed, in the audit before and after'
+  );
+  t.deepEqual(await lines(), ['Dịch vụ xe'], 'the form follows');
+  const same = await co.write('update_item', {
+    name: 'Rửa xe máy',
+    businessLine: 'Dịch vụ xe',
+  });
+  t.equal(same.changed, false, 'the same line again: nothing changed');
+  const cleared = await co.write('update_item', {
+    name: 'Rửa xe máy',
+    businessLine: null,
+  });
+  t.deepEqual(
+    [cleared.after.businessLine, cleared.item.businessLine],
+    [null, null],
+    'null clears it'
+  );
+  t.ok(
+    /businessLine/.test(
+      await co.refusal('update_item', {
+        idempotencyKey: 'hh2-none',
+        agentId: 'household-agent',
+        reason: 'x',
+        name: 'Rửa xe máy',
+      })
+    ),
+    'nothing given: the refusal lists businessLine among the fields'
   );
   t.end();
 });

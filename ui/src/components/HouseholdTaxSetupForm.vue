@@ -47,7 +47,10 @@ const props = defineProps<{
   setup: TaxSetupView;
   status: HouseholdTaxStatusValue | null;
 }>();
-const emit = defineEmits<{ (e: 'saved'): void; (e: 'cancel'): void }>();
+const emit = defineEmits<{
+  (e: 'saved', changed: boolean): void;
+  (e: 'cancel'): void;
+}>();
 
 const lang = computed(() => session.lang);
 const w = (x: { en: string; vi: string; pl: string }) => wordsIn(x, lang.value);
@@ -169,7 +172,7 @@ async function save() {
   const own = ownActive.value;
   sending.value = true;
   try {
-    await api.setApprovalSettings(token(), {
+    const out = await api.setApprovalSettings(token(), {
       householdTaxSetup: {
         year: props.setup.year,
         lines: props.setup.lines
@@ -190,7 +193,8 @@ async function save() {
       },
       ...ownerAct(session.name, reason.value),
     });
-    emit('saved');
+    // Product/UX hh2 ask 2 S3-2: the same setup again records nothing.
+    emit('saved', out.householdTaxSetupRequest?.changed !== false);
   } catch (err) {
     error.value = handleError(err);
   } finally {

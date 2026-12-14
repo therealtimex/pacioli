@@ -117,10 +117,11 @@ async function onStatusSaved() {
   await nextTick();
   statusSavedEl.value?.focus();
 }
-async function onTaxSaved() {
+async function onTaxSaved(changed: boolean) {
   openForm.value = '';
   await view.load({ keep: true });
-  taxSaved.value = t('householdTax.saved');
+  // Product/UX hh2 ask 2 S3-2: the same setup again records nothing.
+  taxSaved.value = t(changed ? 'householdTax.saved' : 'householdTax.unchanged');
 }
 /** The part whose PDF is being made, and the part a PDF failed for. */
 const pdfBusy = ref('');

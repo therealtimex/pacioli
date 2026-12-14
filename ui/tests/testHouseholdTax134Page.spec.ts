@@ -695,6 +695,109 @@ test('issue 134 8: the page: the quarter in the address, read once more, the car
   t.end();
 });
 
+test('Product/UX hh2 ask 2 S3-1..S3-4: nothing worked out yet; others told the fact; no rows, no opener; an ignored quarter said; nothing changed', async (t) => {
+  const none = {
+    ...TAX_CARD_CROSSING,
+    tax: {
+      ...TAX_CARD_CROSSING.tax!,
+      groups: [],
+      unassigned: [
+        {
+          businessLine: 'Bán tạp hóa',
+          revenue: '450000000.00',
+          revenueYearToDate: '900000000.00',
+        },
+      ],
+      totals: { vat: '0.00', pit: '0.00', complete: false },
+      allowance: { ...TAX_CARD_CROSSING.tax!.allowance, used: [] },
+    },
+  };
+  const n = await card({ card: none });
+  t.equal(
+    n.text('household-tax-summary'),
+    fill(en()['householdTax.nothingYet'], { date: day('2026-10-31') }),
+    'S3-1: no bold zeros, nothing worked out yet'
+  );
+  t.notOk(
+    n
+      .byTest('household-tax-note')
+      .some((x) =>
+        ['defaultSpread', 'lowestTaxChosen', 'chosenSpread'].includes(
+          String(x.props['data-key'])
+        )
+      ),
+    'S3-1: no spread note with nothing to spread'
+  );
+  t.ok(n.one('household-tax-attention'), 'the attention notice leads');
+  n.unmount();
+
+  const o = await card({
+    card: TAX_CARD_CROSSING,
+    status: null,
+    canEdit: false,
+  });
+  t.equal(
+    o.text('household-tax-one-line'),
+    en()['householdTax.needsStatusOther'],
+    'S3-3: no status, for others: the fact'
+  );
+  o.unmount();
+
+  const empty = await card({
+    card: {
+      ...TAX_CARD_UNDER,
+      setup: { ...TAX_CARD_UNDER.setup!, lines: [] },
+    },
+  });
+  t.notOk(
+    empty.one('household-tax-open'),
+    'S3-2: no business lines, no opener'
+  );
+  empty.unmount();
+
+  const ign = await card({
+    card: { ...TAX_CARD_CROSSING, askedIgnored: '2026-Q9' },
+  });
+  t.equal(
+    ign.text('household-tax-asked-ignored'),
+    fill(en()['householdTax.askedIgnored'], { quarter: '2026-Q9' }),
+    'S3-4: the address’s quarter, said, the next due shown'
+  );
+  ign.unmount();
+
+  asOwner();
+  const got: boolean[] = [];
+  const m = mocks();
+  (m['lib/useApi'].api as Any).setApprovalSettings = async () => ({
+    settings: {},
+    changed: false,
+    actionId: null,
+    householdTaxSetupRequest: {
+      year: 2026,
+      allowanceMode: 'lowestTax',
+      changed: false,
+      actionId: null,
+    },
+  });
+  const f = await mountPage(FORM, {
+    props: {
+      setup: TAX_CARD_UNDER.setup,
+      status: 'revenuePercent',
+      onSaved: (c: boolean) => got.push(c),
+    },
+    mocks: m,
+  });
+  typeInto(f.where('id', 'household-tax-setup-reason')[0], 'x');
+  await settle();
+  await (
+    f.one('household-tax-setup-form')!.props.onSubmit as (e: unknown) => unknown
+  )({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await settle(2);
+  t.deepEqual(got, [false], 'S3-2: the form says nothing changed');
+  f.unmount();
+  t.end();
+});
+
 test('issue 134 9: amounts as the reader writes them; the lowest-tax split; when the allowance is a choice', (t) => {
   t.equal(parseDong('600.000.000'), 600000000n, 'vi dots');
   t.equal(parseDong('600,000,000'), 600000000n, 'en commas');

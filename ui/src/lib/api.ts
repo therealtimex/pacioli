@@ -1265,6 +1265,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           actionId: string | null;
           words: string;
         };
+        /** issue 134: what saving the sector groups did. */
+        householdTaxSetupRequest?: {
+          year: number;
+          allowanceMode: string;
+          changed: boolean;
+          actionId: string | null;
+        };
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */

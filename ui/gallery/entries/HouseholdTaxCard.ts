@@ -136,6 +136,41 @@ export default defineEntry({
       render: () => card(TAX_CARD_AGENTS),
     },
     {
+      id: 'nothing-yet',
+      kind: 'other',
+      label:
+        'Status set, no group chosen yet: nothing worked out, the notice first',
+      render: () =>
+        card({
+          ...TAX_CARD_CROSSING,
+          tax: {
+            ...TAX_CARD_CROSSING.tax!,
+            groups: [],
+            unassigned: [
+              {
+                businessLine: 'Bán tạp hóa',
+                revenue: '450000000.00',
+                revenueYearToDate: '900000000.00',
+              },
+              {
+                businessLine: 'Quán ăn',
+                revenue: '200000000.00',
+                revenueYearToDate: '400000000.00',
+              },
+            ],
+            totals: { vat: '0.00', pit: '0.00', complete: false },
+            allowance: { ...TAX_CARD_CROSSING.tax!.allowance, used: [] },
+          },
+          setup: {
+            ...TAX_CARD_CROSSING.setup!,
+            lines: TAX_CARD_CROSSING.setup!.lines.map((l) => ({
+              ...l,
+              sectorGroup: null,
+            })),
+          },
+        }),
+    },
+    {
       id: 'viewer',
       kind: 'other',
       label: 'A named approver or a viewer: the facts, no button',

@@ -824,7 +824,13 @@ export async function householdTaxSetupView(fyo: Fyo, day: string) {
       g,
       (byGroup.get(g) ?? zero).add(revenueByLine.get(line) ?? zero)
     );
-  const limit = fyo.pesa(allowanceOn(`${year}-12-31`).amount);
+  // Product/UX hh2 ask 2 S3-4: a year before any allowance row (2025) has
+  // none; nothing to spread then.
+  const limit = HOUSEHOLD_THRESHOLDS.some(
+    (r) => r.inForce && r.from <= `${year}-12-31`
+  )
+    ? fyo.pesa(allowanceOn(`${year}-12-31`).amount)
+    : zero;
   const lowest = spreadAllowance(byGroup, limit, null);
   const noLine = revenueByLine.get(NO_BUSINESS_LINE) ?? zero;
   return {
@@ -910,21 +916,19 @@ export async function householdTaxCard(
     inTable: inTaxTable(q.from, q.to),
   }));
   const nextDue = quarters.find((q) => q.due >= today) ?? todayQ;
+  // Product/UX hh2 ask 2 S3-4: a quarter in the address that isn't one, or
+  // hasn't started, doesn't fail the page: the card opens on the next due
+  // (`askedIgnored` says which was asked). A past quarter outside the
+  // table (2025) is shown, refused.
   let chosen = nextDue;
+  let askedIgnored: string | null = null;
   if (asked) {
     const q = parseQuarter(asked);
-    if (!q)
-      throw fieldError(
-        'quarter',
-        `"${asked}" is not a quarter; write it as 2026-Q3.`
-      );
-    if (q.from > today)
-      throw fieldError(
-        'quarter',
-        `${asked} has not started yet (today is ${today}); choose a quarter up to ${todayQ.quarter}.`
-      );
-    chosen = q;
+    if (!q || q.from > today) askedIgnored = asked;
+    else chosen = q;
   }
+  if (!options.some((o) => o.quarter === chosen.quarter))
+    options.unshift({ ...chosen, inTable: inTaxTable(chosen.from, chosen.to) });
   const inProgress = chosen.to > today;
   const asOf = inProgress ? today : chosen.to;
   const quarter = {
@@ -951,7 +955,9 @@ export async function householdTaxCard(
         year: Number(year),
         words: fill(HOUSEHOLD_TAX_WORDS.yearNotInTable, { year }),
       },
-      setup: await householdTaxSetupView(fyo, setupDay),
+      askedIgnored,
+      // No form for a year the table lacks: nothing to set for it.
+      setup: null,
     };
   }
   return {
@@ -959,6 +965,7 @@ export async function householdTaxCard(
     quarters: options,
     tax: await householdTax(fyo, chosen.from, asOf, 'quarter'),
     refused: null,
+    askedIgnored,
     setup: await householdTaxSetupView(fyo, setupDay),
   };
 }

@@ -56,7 +56,7 @@ const emit = defineEmits<{
   (e: 'quarter', key: string): void;
   (e: 'open'): void;
   (e: 'close'): void;
-  (e: 'saved'): void;
+  (e: 'saved', changed: boolean): void;
 }>();
 
 const tax = computed(() => props.card.tax);
@@ -139,11 +139,14 @@ const attention = computed(() => {
   return { lines, noLine };
 });
 
+/** Product/UX hh2 ask 2 S3-1: no group chosen yet, so nothing worked out. */
+const nothingYet = computed(() => !!tax.value && !tax.value.groups.length);
+const SPREAD_NOTES = ['defaultSpread', 'lowestTaxChosen', 'chosenSpread'];
 const notes = computed(() => {
   const x = tax.value;
   if (!x) return [];
   return CARD_NOTES.flatMap((k) =>
-    k === 'notSubject'
+    k === 'notSubject' || (nothingYet.value && SPREAD_NOTES.includes(k))
       ? []
       : x.notes.filter((n) => n.key === k).map((n) => ({ key: k, text: w(n.words) }))
   );
@@ -223,6 +226,14 @@ watch(
       </div>
     </div>
 
+    <p
+      v-if="card.askedIgnored"
+      class="text-sm text-text-muted"
+      data-test="household-tax-asked-ignored"
+    >
+      {{ t('householdTax.askedIgnored', { quarter: card.askedIgnored }) }}
+    </p>
+
     <p v-if="card.refused" data-test="household-tax-refused">
       {{ w(card.refused.words) }}
     </p>
@@ -231,7 +242,11 @@ watch(
       <p data-test="household-tax-one-line">
         {{
           !status
-            ? t('householdTax.needsStatus')
+            ? t(
+                canEdit
+                  ? 'householdTax.needsStatus'
+                  : 'householdTax.needsStatusOther'
+              )
             : notSubjectNote
             ? w(notSubjectNote.words)
             : t('householdTax.notSubject')
@@ -240,7 +255,14 @@ watch(
     </template>
 
     <template v-else-if="tax">
-      <p class="hh-tax-summary" data-test="household-tax-summary">
+      <p
+        v-if="nothingYet"
+        class="hh-tax-summary"
+        data-test="household-tax-summary"
+      >
+        {{ t('householdTax.nothingYet', { date: day(q.dueDate) }) }}
+      </p>
+      <p v-else class="hh-tax-summary" data-test="household-tax-summary">
         <span>{{ t('householdTax.payBy', { date: day(q.dueDate) }) }}</span>
         {{ ' ' }}
         <span
@@ -446,12 +468,13 @@ watch(
       :setup="card.setup"
       :status="status"
       @cancel="cancel"
-      @saved="emit('saved')"
+      @saved="(changed: boolean) => emit('saved', changed)"
     />
     <div
       v-else-if="
         canEdit &&
         card.setup &&
+        card.setup.lines.length &&
         !card.refused &&
         !oneLine &&
         !(attention && attention.lines.length)
@@ -493,7 +516,8 @@ watch(
 .hh-tax-group {
   overflow-wrap: anywhere;
 }
-.hh-tax[aria-busy='true'] table {
+.hh-tax[aria-busy='true'] table,
+.hh-tax[aria-busy='true'] .hh-tax-summary {
   opacity: 0.6;
 }
 </style>
