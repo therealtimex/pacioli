@@ -449,12 +449,13 @@ const partly = (d: GstF5InvoiceNowDocument) =>
  * splits a sentence around its list. Chrome breaks before and after an
  * inline-block whatever the punctuation (a word joiner doesn't stop it), so
  * the punctuation a note touches with no space between, en "(" or vi ")."
- * and the comma after it, goes with the note in one nowrap unit.
+ * and the comma after it, is part of the note's own text: its box carries
+ * it, and an over-long name wraps inside the box with it.
  */
 type CreditedPart =
   | { kind: 'text'; words: string }
   | { kind: 'money'; words: string }
-  | { kind: 'notes'; notes: string[]; before: string; after: string };
+  | { kind: 'notes'; units: { name: string; words: string }[] };
 function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
   const c = d.credits!;
   const money = (v: string): CreditedPart => ({
@@ -466,9 +467,7 @@ function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
     '\u0002': () => money(c.total),
     '\u0003': () => ({
       kind: 'notes',
-      notes: c.notes.map((n) => n.name),
-      before: '',
-      after: '',
+      units: c.notes.map((n) => ({ name: n.name, words: n.name })),
     }),
   };
   const words = t(`${R}.notYetCredited`, {
@@ -489,19 +488,27 @@ function creditedParts(d: GstF5InvoiceNowDocument): CreditedPart[] {
     parts.push(slot());
   }
   if (text) parts.push({ kind: 'text', words: text });
-  // The words touching the notes, up to a space, move into their units.
+  // The words touching the notes, up to a space, move into the first
+  // note's text and the last's; each note but the last takes its comma.
   parts.forEach((p, i) => {
     if (p.kind !== 'notes') return;
     const prev = parts[i - 1];
     const next = parts[i + 1];
+    let before = '';
+    let after = '';
     if (prev?.kind === 'text') {
-      p.before = /\S*$/.exec(prev.words)![0];
-      prev.words = prev.words.slice(0, prev.words.length - p.before.length);
+      before = /\S*$/.exec(prev.words)![0];
+      prev.words = prev.words.slice(0, prev.words.length - before.length);
     }
     if (next?.kind === 'text') {
-      p.after = /^\S*/.exec(next.words)![0];
-      next.words = next.words.slice(p.after.length);
+      after = /^\S*/.exec(next.words)![0];
+      next.words = next.words.slice(after.length);
     }
+    const last = p.units.length - 1;
+    p.units = p.units.map((u, j) => ({
+      name: u.name,
+      words: `${j ? '' : before}${u.name}${j < last ? ',' : after}`,
+    }));
   });
   return parts.filter((p) => p.kind !== 'text' || p.words);
 }
@@ -826,22 +833,13 @@ const notChecked = computed(() => {
                   data-test="invoice-now-credited-amount"
                   >{{ p.words }}</span
                 ><template v-else-if="p.kind === 'notes'"
-                  ><template v-for="(n, j) in p.notes" :key="n"
+                  ><template v-for="(u, j) in p.units" :key="u.name"
                     ><template v-if="j">{{ ' ' }}</template
                     ><span
-                      class="whitespace-nowrap"
-                      data-test="invoice-now-credited-unit"
-                      ><template v-if="!j">{{ p.before }}</template
-                      ><span
-                        class="
-                          inline-block
-                          max-w-full
-                          wrap-anywhere
-                          whitespace-normal
-                        "
-                        data-test="invoice-now-credited-note"
-                        >{{ n }}</span
-                      >{{ j < p.notes.length - 1 ? ',' : p.after }}</span
+                      class="inline-block max-w-full wrap-anywhere"
+                      :data-note="u.name"
+                      data-test="invoice-now-credited-note"
+                      >{{ u.words }}</span
                     ></template
                   ></template
                 ><template v-else>{{ p.words }}</template></template
