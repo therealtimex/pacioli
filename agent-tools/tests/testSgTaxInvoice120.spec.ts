@@ -4360,6 +4360,135 @@ test('print sweep 2 (A): a document posted with no number signed (as before gstn
   t.end();
 });
 
+/* ------------------------------------------------------------------ */
+/* Print sweep 2 (B, rd2 follow-up): an SG line's discount amount is   */
+/* per unit                                                            */
+/* ------------------------------------------------------------------ */
+
+test('print sweep 2 (B): an SG line’s discount given as an amount says "per unit", with the amount off each unit, in en, vi and pl; a percentage line’s is unchanged; its credit note signs it as its lines', async (t) => {
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: 'Other Income',
+  });
+  const doc = await invoice('2026-10-19', [
+    [
+      500,
+      'SR',
+      2,
+      { setItemDiscountAmount: true, itemDiscountAmount: fyo.pesa(100) },
+    ],
+    [500, 'SR', 1, { itemDiscountPercent: 10 }],
+    // A percentage line keeping a stale amount (rd2's case): a percentage.
+    [
+      400,
+      'SR',
+      1,
+      {
+        setItemDiscountAmount: false,
+        itemDiscountAmount: fyo.pesa(30),
+        itemDiscountPercent: 5,
+      },
+    ],
+  ]);
+  const stale = ((doc.items ?? []) as Doc[])[2];
+  t.deepEqual(
+    [
+      Boolean(stale.setItemDiscountAmount),
+      moneyToString(stale.itemDiscountAmount),
+      stale.itemDiscountPercent,
+    ],
+    [false, '30.00', 5],
+    'line 3 keeps a stale amount while its discount is 5%'
+  );
+  const { m, texts } = await printed(doc.name!);
+  t.deepEqual(
+    (m.sgTaxInvoice.lines as Any[]).map((l) => [
+      l.amount,
+      l.discount,
+      l.discountPerUnit,
+    ]),
+    [
+      ['800.00', '200.00', '100.00'],
+      ['450.00', '50.00', null],
+      ['380.00', '20.00', null],
+    ],
+    'the model: line 1 takes 200.00 off, 100.00 a unit; the percentage lines no amount per unit'
+  );
+  const said = (x: string[]) =>
+    x.filter((s) => s.startsWith('Discount') && s !== 'Discount');
+  t.deepEqual(
+    said(texts),
+    ['Discount 100.00 per unit', 'Discount 50.00', 'Discount 20.00'],
+    'en: "Discount 100.00 per unit" under line 1; the percentage lines as before'
+  );
+  const at = texts.indexOf('Discount 100.00 per unit');
+  t.deepEqual(
+    texts.slice(at - 4, at),
+    ['500.00', '800.00', '9%', 'SR'],
+    'under line 1, whose amount excluding GST is 800.00'
+  );
+  const vi = await printed(doc.name!, { language: 'vi' });
+  t.deepEqual(
+    vi.texts.filter((s) => s.startsWith('Chiết khấu ')),
+    ['Chiết khấu 100.00 mỗi đơn vị', 'Chiết khấu 50.00', 'Chiết khấu 20.00'],
+    'vi: "mỗi đơn vị"'
+  );
+  const pl = await printed(doc.name!, { language: 'pl' });
+  t.deepEqual(
+    pl.texts.filter((s) => s.startsWith('Rabat ')),
+    ['Rabat 100.00 za jednostkę', 'Rabat 50.00', 'Rabat 20.00'],
+    'pl: "za jednostkę"'
+  );
+
+  const note = await creditNote(doc.name!, '2026-10-20');
+  const cn = await printed(note.name!);
+  t.deepEqual(
+    [
+      (cn.m.sgTaxInvoice.lines as Any[]).map((l) => [
+        l.discount,
+        l.discountPerUnit,
+      ]),
+      said(cn.texts),
+    ],
+    [
+      [
+        ['-200.00', '-100.00'],
+        ['-50.00', null],
+        ['-20.00', null],
+      ],
+      ['Discount -100.00 per unit', 'Discount -50.00', 'Discount -20.00'],
+    ],
+    'its credit note: the amount per unit, negative as its lines and discounts are'
+  );
+  t.end();
+});
+
+test('print sweep 2 (B): with the discount after tax, an SG line’s discount amount prints no line discount, as before; the total’s discount carries it', async (t) => {
+  const doc = await invoice(
+    '2026-10-21',
+    [
+      [
+        500,
+        'SR',
+        2,
+        { setItemDiscountAmount: true, itemDiscountAmount: fyo.pesa(100) },
+      ],
+    ],
+    { discountAfterTax: true }
+  );
+  const { m, texts } = await printed(doc.name!);
+  t.deepEqual(
+    [
+      m.sgTaxInvoice.lines[0].discount,
+      m.sgTaxInvoice.lines[0].discountPerUnit,
+      texts.filter((s) => s.startsWith('Discount ')),
+    ],
+    [null, null, []],
+    'no line discount, so nothing per unit'
+  );
+  t.end();
+});
+
 test('SG6b-2 3: the one check (sgSimplifiedCheck) agrees with print_document on every simplified print in this file, printed or refused', async (t) => {
   const seen = new Set<string>();
   for (const a of asked) {

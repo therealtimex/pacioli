@@ -207,6 +207,15 @@ export interface SgTaxInvoiceLine {
   amount: string;
   /** That discount before tax, as the invoice took it; null when none. */
   discount: string | null;
+  /**
+   * Print sweep 2 (B, rd2 follow-up): when that discount is given as an
+   * amount, the amount off each unit (InvoiceItem.itemDiscountAmount, per
+   * unit since rd2, #133), signed as `discount`; the paper says "per unit"
+   * after it. Null otherwise: a percentage discount, or none. rd2's test,
+   * as printModel's line `discount`: the line sets its discount amount, and
+   * it isn't zero.
+   */
+  discountPerUnit: string | null;
 }
 
 export interface SgTaxInvoice {
@@ -1115,6 +1124,14 @@ export async function withSgTaxInvoice(
       rate: template ? await templateRate(invoice, template) : null,
       amount: moneyToString(value),
       discount: off.isZero() ? null : moneyToString(signedLike(off, negative)),
+      discountPerUnit:
+        off.isZero() ||
+        !item.setItemDiscountAmount ||
+        money(item.itemDiscountAmount, fyo).isZero()
+          ? null
+          : moneyToString(
+              signedLike(money(item.itemDiscountAmount, fyo), negative)
+            ),
     });
     values.push(value);
     bases.push(base);
