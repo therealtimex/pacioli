@@ -9,6 +9,14 @@
  * preview sentence is always on top: Pacioli never files or submits a
  * return. Print is the browser's (a print sheet keeps only the form); the
  * CSV is plain, in the form's order.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): the Report template
+ * (docs/design.md, Page templates). PageHeader (back to Reports; CSV and
+ * Print once there's a return), the filing period as the page's own bar
+ * (on change, open at every width: StatementBar has no month or quarter),
+ * the preview an attention right under it, above every figure (lead's OK,
+ * Q2), the form's own refusals a note in the return's place, and the
+ * return in StateBlock.
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -33,10 +41,14 @@ import {
   type VatReturn,
 } from '../lib/vatReturn';
 import { hiddenChartType } from '../lib/organizationType';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import VatReturnSheet from '../components/VatReturnSheet.vue';
@@ -101,6 +113,19 @@ const refused = computed(() =>
     : null
 );
 
+const block = computed(() =>
+  reportState({ data: view.data.value, error: view.error.value })
+);
+/** The form's own refusal, in words (not books in another currency: a list). */
+const refusedWords = computed(() =>
+  refused.value && refused.value !== 'vatReturn.refused.missingRates'
+    ? t(refused.value, {
+        currency:
+          session.companyView?.currency ?? session.company?.currency ?? '',
+      })
+    : ''
+);
+
 function csv() {
   return Promise.resolve(ret.value ? vatReturnCsv(ret.value) : undefined);
 }
@@ -162,26 +187,24 @@ watch(period, () => {
 </script>
 
 <template>
-  <main
-    class="vat-return mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="vat-return"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('vatReturn.title') }}</h1>
-    <Alert tone="warn" data-test="vat-return-preview">{{
-      t('vatReturn.preview')
-    }}</Alert>
-    <Alert v-if="notTheirs" tone="info" data-test="vat-return-not-theirs">{{
-      t(notTheirs, {
-        group: String(
-          microGroup.data.value?.group ??
-            microGroup.data.value?.next?.group ??
-            ''
-        ),
-        date: microGroup.data.value?.next?.effectiveFrom ?? '',
-      })
-    }}</Alert>
+  <main class="vat-return p-3 sm:p-6 space-y-4" data-test="vat-return">
+    <PageHeader :title="t('vatReturn.title')" :back="reportsBack()">
+      <template v-if="ret" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="vatReturnFileName(ret)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="vat-return-print"
+          @click="print"
+          >{{ t('vatReturn.print') }}</Button
+        >
+      </template>
+    </PageHeader>
 
-    <div class="vat-return-controls flex flex-wrap items-end gap-4">
+    <div
+      class="vat-return-controls flex flex-wrap items-start gap-x-4 gap-y-3"
+      data-test="vat-return-period"
+    >
       <div class="space-y-1">
         <Label for="vat-return-declares">{{ t('vatReturn.declares') }}</Label>
         <Select
@@ -225,36 +248,48 @@ watch(period, () => {
           </template>
         </Select>
       </div>
-      <span v-if="ret" class="inline-flex flex-wrap gap-2">
-        <CsvButton :fetch-csv="csv" :file-name="vatReturnFileName(ret)" />
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="vat-return-print"
-          @click="print"
-          >{{ t('vatReturn.print') }}</Button
-        >
-      </span>
     </div>
-
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <MissingVndRates
-      v-if="
-        view.data.value &&
-        'refused' in view.data.value &&
-        refused === 'vatReturn.refused.missingRates'
-      "
-      :documents="view.data.value.documents"
-      :count="view.data.value.count"
-      :owner="isOwnerSignIn()"
-    />
-    <Alert v-else-if="refused" tone="info" data-test="vat-return-refused">{{
-      t(refused, {
-        currency:
-          session.companyView?.currency ?? session.company?.currency ?? '',
+    <Notice level="attention" data-test="vat-return-preview">{{
+      t('vatReturn.preview')
+    }}</Notice>
+    <Notice v-if="notTheirs" level="note" data-test="vat-return-not-theirs">{{
+      t(notTheirs, {
+        group: String(
+          microGroup.data.value?.group ??
+            microGroup.data.value?.next?.group ??
+            ''
+        ),
+        date: microGroup.data.value?.next?.effectiveFrom ?? '',
       })
-    }}</Alert>
+    }}</Notice>
 
-    <VatReturnSheet v-if="ret" :ret="ret" />
+    <!-- Product/UX ga4 ask 1 S3-2: a period that lands on a refusal says
+         so to a screen reader (the note isn't announced; StateBlock says
+         only "Loaded"). Always there, empty with a return. -->
+    <p role="status" class="sr-only" data-test="vat-return-said">
+      {{ refusedWords }}
+    </p>
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
+    >
+      <MissingVndRates
+        v-if="
+          view.data.value &&
+          'refused' in view.data.value &&
+          refused === 'vatReturn.refused.missingRates'
+        "
+        :documents="view.data.value.documents"
+        :count="view.data.value.count"
+        :owner="isOwnerSignIn()"
+      />
+      <Notice v-else-if="refused" level="note" data-test="vat-return-refused">{{
+        refusedWords
+      }}</Notice>
+      <VatReturnSheet v-if="ret" :ret="ret" />
+    </StateBlock>
   </main>
 </template>

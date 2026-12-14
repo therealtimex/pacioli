@@ -11,6 +11,13 @@
  * the columns the return needs are sent, and the read log keeps the read's
  * kind, never the runs. Nothing is read until "Show the return": the
  * preview sentence is always on top. Print and CSV as the VAT return.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): the Report template, as the VAT
+ * return's page: PageHeader (CSV and Print once there's a return), the
+ * quarter and region as the page's own bar, the preview an attention right
+ * under it (lead's OK, Q2), the runs form its own row under that (Show
+ * reads), what's wrong with the runs an error at the field, and the
+ * return, once asked for, in StateBlock.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -34,7 +41,12 @@ import {
   type Region,
   type RunProblem,
 } from '../lib/pitReturn';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Label from '../components/ui/Label.vue';
@@ -108,6 +120,14 @@ const refused = computed(() =>
     : null
 );
 
+/** The return's block: only once Show has asked for it. */
+const asked = computed(
+  () => view.loading.value || !!view.data.value || !!view.error.value
+);
+const block = computed(() =>
+  reportState({ data: view.data.value, error: view.error.value })
+);
+
 /** Read the runs; say what isn't right at the field, else ask the view. */
 async function show() {
   problems.value = parseRuns(runs.value, quarter.value, region.value).problems;
@@ -163,19 +183,24 @@ onBeforeUnmount(donePrinting);
 </script>
 
 <template>
-  <main
-    class="pit-return mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="pit-return"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('pitReturn.title') }}</h1>
-    <Alert tone="warn" data-test="pit-return-preview">{{
-      t('vatReturn.preview')
-    }}</Alert>
-    <Alert tone="info" data-test="pit-return-runs-from">{{
-      t('pitReturn.runsFrom')
-    }}</Alert>
+  <main class="pit-return p-3 sm:p-6 space-y-4" data-test="pit-return">
+    <PageHeader :title="t('pitReturn.title')" :back="reportsBack()">
+      <template v-if="ret" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="pitReturnFileName(ret)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="pit-return-print"
+          @click="print"
+          >{{ t('vatReturn.print') }}</Button
+        >
+      </template>
+    </PageHeader>
 
-    <div class="flex flex-wrap items-end gap-4">
+    <div
+      class="flex flex-wrap items-start gap-x-4 gap-y-3"
+      data-test="pit-return-period"
+    >
       <div class="space-y-1">
         <Label for="pit-return-quarter">{{ t('vatReturn.quarter') }}</Label>
         <Select
@@ -206,13 +231,23 @@ onBeforeUnmount(donePrinting);
     <HelpText id="pit-return-region-help">{{
       t('pitReturn.regionHelp')
     }}</HelpText>
-
-    <Alert v-if="foreignBooks" tone="info" data-test="pit-return-foreign-input">{{
-      t('pitReturn.foreignInput', {
-        currency:
-          session.companyView?.currency ?? session.company?.currency ?? '',
-      })
-    }}</Alert>
+    <Notice level="attention" data-test="pit-return-preview">{{
+      t('vatReturn.preview')
+    }}</Notice>
+    <Notice level="note" data-test="pit-return-runs-from">{{
+      t('pitReturn.runsFrom')
+    }}</Notice>
+    <Notice
+      v-if="foreignBooks"
+      level="note"
+      data-test="pit-return-foreign-input"
+      >{{
+        t('pitReturn.foreignInput', {
+          currency:
+            session.companyView?.currency ?? session.company?.currency ?? '',
+        })
+      }}</Notice
+    >
     <div class="space-y-1" data-field="runs">
       <Label for="pit-return-runs">{{ t('pitReturn.runs') }}</Label>
       <Textarea
@@ -263,16 +298,6 @@ onBeforeUnmount(donePrinting);
         @click="template"
         >{{ t('pitReturn.template') }}</Button
       >
-      <span v-if="ret" class="inline-flex flex-wrap gap-2">
-        <CsvButton :fetch-csv="csv" :file-name="pitReturnFileName(ret)" />
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="pit-return-print"
-          @click="print"
-          >{{ t('vatReturn.print') }}</Button
-        >
-      </span>
     </div>
 
     <Alert
@@ -287,34 +312,38 @@ onBeforeUnmount(donePrinting);
         <li v-for="(p, i) in problems" :key="i">{{ problemText(p) }}</li>
       </ul>
     </Alert>
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <div
-      v-if="
-        view.data.value &&
-        'refused' in view.data.value &&
-        refused === 'vatReturn.refused.missingRates'
-      "
-      data-test="pit-return-missing-rates"
+    <StateBlock
+      v-if="asked"
+      :state="block"
+      :rows="8"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
     >
-      <MissingVndRates
-        :documents="view.data.value.documents"
-        :count="view.data.value.count"
-        :owner="isOwnerSignIn()"
-      />
-    </div>
-    <Alert v-else-if="refused" tone="info" data-test="pit-return-refused">{{
-      t(refused, {
-        ...(view.data.value && 'refused' in view.data.value
-          ? view.data.value.params
-          : {}),
-        currency:
-          session.companyView?.currency ?? session.company?.currency ?? '',
-      })
-    }}</Alert>
-    <p v-if="view.loading.value" class="text-text-muted">
-      {{ t('app.loading') }}
-    </p>
-
-    <PitReturnSheet v-if="ret" :ret="ret" />
+      <div
+        v-if="
+          view.data.value &&
+          'refused' in view.data.value &&
+          refused === 'vatReturn.refused.missingRates'
+        "
+        data-test="pit-return-missing-rates"
+      >
+        <MissingVndRates
+          :documents="view.data.value.documents"
+          :count="view.data.value.count"
+          :owner="isOwnerSignIn()"
+        />
+      </div>
+      <Notice v-else-if="refused" level="note" data-test="pit-return-refused">{{
+        t(refused, {
+          ...(view.data.value && 'refused' in view.data.value
+            ? view.data.value.params
+            : {}),
+          currency:
+            session.companyView?.currency ?? session.company?.currency ?? '',
+        })
+      }}</Notice>
+      <PitReturnSheet v-if="ret" :ret="ret" />
+    </StateBlock>
   </main>
 </template>
