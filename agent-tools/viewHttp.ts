@@ -1375,7 +1375,9 @@ const textOf = (v: unknown) => (typeof v === 'string' ? v : null);
  * - each lack by its code, level, lines and `fixed`, never the check's
  *   English `text` (the lane's S2-1: the page words every lack from its
  *   code); a document's side from its schema, and whether it is a note
- *   from its type.
+ *   from its type;
+ * - (#120 L24) `readFrom`, only when the check gave it (a period starting
+ *   before 1 November 2025), never its `readFromText`.
  * The agent's own answer (the tool's) is unchanged.
  */
 async function gstF5InvoiceNow(
@@ -1401,6 +1403,10 @@ async function gstF5InvoiceNow(
     const c = (r.counts ?? {}) as Payload;
     const notCounted = (c.notCounted ?? {}) as Payload;
     return {
+      // #120 L24: the day the check read the period from, only when it
+      // starts before GST_F5_INVOICENOW_FROM (the tool gives it then); the
+      // page words it, never the tool's readFromText.
+      ...(typeof r.readFrom === 'string' ? { readFrom: r.readFrom } : {}),
       ready: r.ready === true,
       counts: {
         inScope: countOf(c.inScope),
@@ -3618,6 +3624,9 @@ const ROUTES: Record<
       query
     );
     const switched = new Map<string, string>();
+    // task set3 P3b (Product/UX P3a, card clearing): where the switch put
+    // each method's fees, from the same record.
+    const feesOf = new Map<string, string>();
     for (const r of (await fyo.db.getAllRaw('AuditRecord', {
       fields: ['after', 'created'],
       filters: { kind: 'SettingChanged' },
@@ -3630,10 +3639,27 @@ const ROUTES: Record<
       } catch {
         after = null;
       }
-      const c = after?.cardClearing as { method?: unknown; clearingAccount?: unknown } | undefined;
-      if (c && typeof c.method === 'string' && typeof c.clearingAccount === 'string')
+      const c = after?.cardClearing as
+        | { method?: unknown; clearingAccount?: unknown; feeAccount?: unknown }
+        | undefined;
+      if (c && typeof c.method === 'string' && typeof c.clearingAccount === 'string') {
         switched.set(c.method, c.clearingAccount);
+        if (typeof c.feeAccount === 'string') feesOf.set(c.method, c.feeAccount);
+      }
     }
+    // task set3 P3b (Product/UX P3a CC4): whether a method has takings
+    // posted, which stay where they posted when card clearing goes on.
+    const posted = new Set(
+      (
+        (await fyo.db.getAllRaw('Payment', {
+          fields: ['paymentMethod'],
+          filters: { submitted: true, cancelled: false },
+          groupBy: 'paymentMethod',
+        })) as { paymentMethod: string | null }[]
+      )
+        .map((r) => r.paymentMethod)
+        .filter((x): x is string => !!x)
+    );
     const methods = (
       (await fyo.db.getAllRaw('PaymentMethod', {
         fields: ['name', 'type', 'account'],
@@ -3657,7 +3683,15 @@ const ROUTES: Record<
           : clearingAccount
           ? `"${m.name}" posts to ${account}, not to its clearing account ${clearingAccount}: its card sales don't wait on clearing, so they aren't counted here.`
           : `Card clearing isn't on for "${m.name}": it posts to ${account}, so its card sales aren't counted here.`;
-        return { name: m.name, account, onClearing, clearingAccount, note };
+        return {
+          name: m.name,
+          account,
+          onClearing,
+          clearingAccount,
+          feeAccount: onClearing ? feesOf.get(m.name) ?? null : null,
+          posted: posted.has(m.name),
+          note,
+        };
       });
     if (q.method && !methods.some((m) => m.name === q.method))
       throw new AgentToolError(

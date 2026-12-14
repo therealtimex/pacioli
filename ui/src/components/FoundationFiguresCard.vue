@@ -18,6 +18,7 @@ import {
   figuresShown,
   list,
   recordedWords,
+  foundationRefusal,
   refusalWords,
 } from '../lib/foundation';
 import type { DistributionView, FigureKind } from '../lib/foundation';
@@ -217,7 +218,17 @@ async function record(k: FigureKind) {
       const field = mapped.field === 'value' ? 'amount' : 'source';
       issue.value = { kind: k, field, words: mapped.words };
       await focus(id(k, field));
-    } else error.value = { kind: k, words: handleError(err) };
+    } else
+      error.value = {
+        kind: k,
+        // task set3 P3b (G3 S10e item 3): the year's refusals in words.
+        words:
+          (err instanceof ApiError
+            ? foundationRefusal(err.details as Record<string, unknown>, t, {
+                year: year.value,
+              })
+            : null) ?? handleError(err),
+      };
   } finally {
     sending.value = null;
   }

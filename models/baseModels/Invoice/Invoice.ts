@@ -27,6 +27,7 @@ import {
   FormulaMap,
   HiddenMap,
 } from 'fyo/model/types';
+import { isPesa } from 'fyo/utils';
 import { DEFAULT_CURRENCY } from 'fyo/utils/consts';
 import { ValidationError } from 'fyo/utils/errors';
 import { Transactional } from 'models/Transactional/Transactional';
@@ -561,20 +562,48 @@ export abstract class Invoice extends Transactional {
    * invoice, 2 × 1,000 at −100 per unit plus 1,000, got a −2,800 note): it
    * is refused, with the way out (the lead's call (a), plan-p3 §5;
    * get_line_discount_audit lists such invoices).
+   *
+   * Task c145 (#133): an amount over the rate is refused the same way, a
+   * note against an invoice posted with one too (the lead's (b)).
    */
   async validateLineDiscountAmounts() {
     const items = this.items ?? [];
+    const zero = this.fyo.pesa(0);
+    // Task c145 (bg1 piece 1 follow-ups 1 and 2, #133): an amount over the
+    // rate, too. InvoiceItem refuses one when it is set, but a line built
+    // with it, a draft stored before bg1, or a rate lowered afterwards got
+    // past that, and posted a line below zero.
     const i = items.findIndex(
-      (row) => row.setItemDiscountAmount && row.itemDiscountAmount?.isNegative()
+      (row) =>
+        row.setItemDiscountAmount &&
+        (row.itemDiscountAmount?.isNegative() ||
+          (row.itemDiscountAmount ?? zero).gt((row.rate ?? zero).abs()))
     );
     if (i === -1 || (await this.isStoredAsSubmitted())) {
       return;
     }
     const item = items[i];
     const amount = this.fyo.format(item.itemDiscountAmount!, 'Currency');
+    const rate = this.fyo.format((item.rate ?? zero).abs(), 'Currency');
     const line = `${i + 1} (${String(item.item ?? '')})`;
+    const invoice = String(this.returnAgainst ?? '');
+    if (!item.itemDiscountAmount!.isNegative()) {
+      // Verifier c145 v1 S2: the note's words blame its invoice, so only
+      // when the invoice itself posted the item over its rate. A note
+      // whose own rate was lowered under the copied discount gets the
+      // invoice words, which are true for it.
+      if (this.isReturn && (await this.returnedLineOverRate(item))) {
+        throw new ValidationError(
+          this.fyo
+            .t`Line ${line}: the discount amount (${amount}) is more than the rate (${rate}) on ${invoice}, so that line was charged below zero. A note can't return it. Cancel ${invoice} if nothing has been filed on it; otherwise make an adjusting entry with your accountant.`
+        );
+      }
+      throw new ValidationError(
+        this.fyo
+          .t`Line ${line}: the discount amount (${amount}) is taken off each unit, so it can't be more than the rate (${rate}). Lower the discount to ${rate} or less, raise the rate, or use Discount Percent.`
+      );
+    }
     if (this.isReturn) {
-      const invoice = String(this.returnAgainst ?? '');
       throw new ValidationError(
         this.fyo
           .t`Line ${line}: the discount amount (${amount}) is below zero, a surcharge on ${invoice}. A note can't return it: it would credit more than was charged. Cancel ${invoice} if nothing has been filed on it; otherwise make an adjusting entry with your accountant.`
@@ -583,6 +612,25 @@ export abstract class Invoice extends Transactional {
     throw new ValidationError(
       this.fyo
         .t`Line ${line}: the discount amount (${amount}) is below zero. A discount can't raise the price: set it to 0 or more, or raise the rate.`
+    );
+  }
+
+  /**
+   * Task c145 (verifier v1 S2): whether the invoice this note returns posted
+   * `item`'s item with a discount amount over its rate (before bg1's limit).
+   */
+  async returnedLineOverRate(item: InvoiceItem): Promise<boolean> {
+    if (!this.returnAgainst) return false;
+    const rows = (await this.fyo.db.getAllRaw(`${this.schemaName}Item`, {
+      fields: ['rate', 'setItemDiscountAmount', 'itemDiscountAmount'],
+      filters: { parent: this.returnAgainst, item: item.item ?? '' },
+    })) as Record<string, unknown>[];
+    return rows.some(
+      (row) =>
+        !!Number(row.setItemDiscountAmount) &&
+        this.fyo
+          .pesa((row.itemDiscountAmount as string) ?? 0)
+          .gt(this.fyo.pesa((row.rate as string) ?? 0).abs())
     );
   }
 
@@ -1090,19 +1138,45 @@ export abstract class Invoice extends Transactional {
     );
   }
 
+  /**
+   * #145 (task c145): a draft's line totals the discounts are read from,
+   * worked out from each line's own formula before they are read. They are
+   * computed fields: a load recomputes them (so posting is right), but on a
+   * draft a new row starts at 0 (fyo applies a formula with dependsOn to a
+   * row only when a listed field changes or the value is null) and a tax
+   * set later leaves them stale. So the first save stored totals without a
+   * percentage discount after tax (itemTaxedTotal), or without an
+   * invoice-level percentage before tax (itemDiscountedTotal). Upstream did
+   * this for credit notes only (29ad8f91). A note's itemDiscountedTotal is
+   * the one getReturnDoc seeded, left as it is.
+   */
+  async refreshLineTotals() {
+    if (this.keepsStoredAmounts) return;
+    const field = this.discountAfterTax
+      ? 'itemTaxedTotal'
+      : this.isReturn
+      ? undefined
+      : 'itemDiscountedTotal';
+    if (!field) return;
+    for (const item of this.items ?? []) {
+      const formula = item.formulas?.[field]?.formula;
+      if (!formula) continue;
+      let value: unknown;
+      try {
+        value = await formula();
+      } catch {
+        // As fyo's own pass (_getValueFromFormula): a failing formula
+        // leaves the value as it is.
+        continue;
+      }
+      if (isPesa(value)) item[field] = value;
+    }
+  }
+
   /** #122: each line's reductions, and the tax the after-tax ones carve. */
   async computeTaxBase(way: TaxBaseState['way']): Promise<TaxBaseState> {
     const items = this.items ?? [];
-    if (this.isReturn && this.discountAfterTax && !this.keepsStoredAmounts) {
-      // A tax edit can leave this cached child total at zero while the
-      // parent formulas run. Derive it from the note's current terms before
-      // reading an after-tax percentage discount.
-      for (const item of items) {
-        item.itemTaxedTotal = (item.rate ?? this.fyo.pesa(0))
-          .mul(item.quantity ?? 1)
-          .mul(1 + (await this.lineTaxRate(item)) / 100);
-      }
-    }
+    await this.refreshLineTotals();
     if (way === 'old') return this.zeroTaxBase();
 
     const dec = this.taxBaseDecimals;

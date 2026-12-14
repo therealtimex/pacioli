@@ -182,15 +182,17 @@ async function send() {
 </script>
 
 <template>
+  <!-- task set3 P3b (G3 S10e item 1): an unbroken name wraps, in the
+       register's table cell too, where break-words doesn't narrow it. -->
   <form
-    class="space-y-3 max-w-xl"
+    class="space-y-3 max-w-xl min-w-0"
     novalidate
     aria-labelledby="coop-member-form-title"
     data-test="coop-member-form"
     :data-action="action"
     @submit.prevent="send"
   >
-    <h3 id="coop-member-form-title" class="font-semibold break-words">
+    <h3 id="coop-member-form-title" class="font-semibold wrap-anywhere">
       {{ title }}
     </h3>
     <div v-if="action === 'admit'" class="space-y-1">

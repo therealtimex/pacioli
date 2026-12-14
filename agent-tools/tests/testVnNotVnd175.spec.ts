@@ -41,7 +41,7 @@ const RETURNS: [string, Record<string, unknown>, string][] = [
   [
     'get_pit_return',
     {
-      period: '2026-07',
+      period: '2026-Q3',
       runs: [{ period: '2026-07', region: 'I', employees: [EMPLOYEE] }],
     },
     'The PIT return 05/KK-TNCN',
@@ -76,7 +76,15 @@ async function refusal(
 }
 
 test('USD books: every Vietnamese return says it is in VND and gives nothing yet', async (t) => {
-  for (const [tool, input, name] of RETURNS.slice(1)) {
+  for (const [tool, input, name] of RETURNS.filter(
+    ([tool]) =>
+      ![
+        'get_vat_return',
+        'get_pit_return',
+        'get_pit_finalisation',
+        'get_fct_return',
+      ].includes(tool)
+  )) {
     const e = await refusal(usd, tool, input);
     t.deepEqual(
       [e.code, e.message],
@@ -102,15 +110,33 @@ test('USD books: every Vietnamese return says it is in VND and gives nothing yet
   t.end();
 });
 
-test('USD books: payroll keeps its own sentence', async (t) => {
-  const e = await refusal(usd, 'calculate_vn_payroll', {
-    period: '2026-07',
-    region: 'I',
-    employees: [EMPLOYEE],
-  });
-  t.equal(
-    e.message,
-    'region: Vietnamese payroll needs a company in Vietnam keeping its books in VND; this one is Vietnam, USD'
+test('USD books: payroll calculation and zero-tax PIT stay in VND with a USD check', async (t) => {
+  const employee = { ...EMPLOYEE, grossPay: '10000000' };
+  const run = { period: '2026-07', region: 'I', employees: [employee] };
+  const payroll = (await invokeAgentTool(usd, 'calculate_vn_payroll', run))
+    .result as Any;
+  t.equal(payroll.currency, 'VND');
+  for (const [tool, input] of [
+    ['get_pit_return', { period: '2026-Q3', runs: [run] }],
+    ['get_pit_finalisation', { year: 2026, runs: [run] }],
+  ] as const) {
+    const answer = (await invokeAgentTool(usd, tool, input)).result as Any;
+    t.deepEqual(
+      [answer.currency, answer.ledger.currency, answer.ledger.ties],
+      ['VND', 'USD', true],
+      tool
+    );
+  }
+  t.end();
+});
+
+test('USD books: an empty FCT preview stays VND with a USD ledger check', async (t) => {
+  const r = (
+    await invokeAgentTool(usd, 'get_fct_return', { period: '2026-07' })
+  ).result as Any;
+  t.deepEqual(
+    [r.currency, r.ledger.currency, r.ledger.ties],
+    ['VND', 'USD', true]
   );
   t.end();
 });

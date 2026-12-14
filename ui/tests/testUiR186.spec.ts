@@ -1031,6 +1031,13 @@ test('ui r186 5: the kind of association, a change row (task set3 P3): K7 names 
       );
       pick(kinds()[1]);
       await settle(4);
+      // task set3 P3b v3 (the verifier's P3b v2 S4): another kind: the
+      // error about the same kind goes.
+      t.equal(
+        flat(page.where('id', 'association-error')[0]),
+        '',
+        `${lang}: another kind: the error about the same kind goes`
+      );
       t.equal(
         page.text('association-tick-change'),
         tt('settings.association.confirmKind', {

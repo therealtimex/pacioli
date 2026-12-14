@@ -76,7 +76,7 @@ import PartnersCard from '../components/PartnersCard.vue';
 import CoopCharterCard from '../components/CoopCharterCard.vue';
 import CardClearingRow from '../components/CardClearingRow.vue';
 import AssociationRows from '../components/AssociationRows.vue';
-import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
+import EInvoiceRow from '../components/EInvoiceRow.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import CompanyGroup from '../components/CompanyGroup.vue';
 import TaxGroup from '../components/TaxGroup.vue';
@@ -251,6 +251,7 @@ const taxDep = ref<ApprovalSettings['taxDepreciation'] | null>(null);
 const taxGroup = ref<{ openStatus(): void; openGroup(): void } | null>(null);
 const draftsRow = ref<{ start(): void } | null>(null);
 const cardRow = ref<{ start(): void } | null>(null);
+const einvRow = ref<{ start(): void } | null>(null);
 /** task set3 P3: an association's kind and late-fee rows. */
 const associationRows = ref<{
   openKind(): void;
@@ -733,6 +734,8 @@ onMounted(async () => {
   if (route?.query.focus === 'household-tax-status')
     await focusRow('household-tax-status', () => taxGroup.value?.openStatus());
   if (route?.query.focus === 'uen') await focusUen();
+  // task set3 P3b (lead note, hh3 S3-3): the Household page's tax code link.
+  if (route?.query.focus === 'company-tax') await focusCompanyTax();
   if (route?.query.focus === 'coop-charter') await focusCoopCharter();
   // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
   // task set3 P3: Delinquent units' and Units' links open their rows.
@@ -764,14 +767,11 @@ async function focusRow(row: string, open: () => void) {
 }
 /**
  * ui r158b (Product/UX r158 S3-2): the e-invoice page's "Set them in
- * Settings." link: the e-invoice card in view, focus on its button.
+ * Settings." link: the e-invoice row in view; task set3 P3b: it opens,
+ * focus on the template (a reader: the row's heading).
  */
 async function focusEInvoice() {
-  await nextTick();
-  document
-    .querySelector<HTMLElement>('[data-test=einv-settings-card]')
-    ?.scrollIntoView?.({ block: 'start' });
-  await focusAfter('[data-test=einv-settings-open]');
+  await focusRow('einvoice', () => einvRow.value?.start());
 }
 /**
  * ui r156c (Product/UX r157b S4-2): the card-clearing page's "in Settings."
@@ -832,6 +832,15 @@ async function focusUen() {
     ?.scrollIntoView?.({ block: 'start' });
   if (isOwnerSignIn()) companyGroup.value?.openTax();
   await focusAfter('#sg-ids-uen');
+}
+/**
+ * task set3 P3b (lead note from hh3, Product/UX hh3 S3-3): the Household
+ * page's tax code link: the tax code row in view, open (the owner's), focus
+ * on the tax code, as ?focus=uen does; a reader's focus goes to its heading.
+ */
+async function focusCompanyTax() {
+  await focusRow('company-tax', () => companyGroup.value?.openTax());
+  if (isOwnerSignIn()) await focusAfter('#company-tax-value');
 }
 /**
  * task k113 (Product/UX Q1): links to the cooperative's charter: the card
@@ -2224,23 +2233,14 @@ function zoneChange(a: ApproverAction): string {
           :reload="load"
         />
         <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template
-             and series (task set3 P3: a change row). -->
-        <SettingsRow
+             and series, a change row (task set3 P3b). -->
+        <EInvoiceRow
           v-if="einvoice"
-          kind="open"
-          id-base="einv-settings"
-          :label="t('einvSettings.title')"
-          data-row="einvoice"
-          data-test="einv-settings-card"
-        >
-          <template #body>
-            <EInvoiceSettingsCard
-              :settings="einvoice"
-              :owner="isOwnerSignIn()"
-              @saved="load"
-            />
-          </template>
-        </SettingsRow>
+          ref="einvRow"
+          :settings="einvoice"
+          :owner="isOwnerSignIn()"
+          :reload="load"
+        />
       </template>
     </SettingsAgentGroups>
 

@@ -862,36 +862,14 @@ test('ui r157 6: Settings: card clearing, a change row (task set3 P3): a reason 
         `${lang}: on, for "Card" (no method sent), the owner’s act`
       );
       t.notOk(rowOpen(page, 'card-clearing'), `${lang}: saved: the row closes`);
-      const done = flat(page.where('id', 'card-clearing-saved')[0]);
-      t.deepEqual(
-        [
-          done.includes(
-            fillIn(m, 'cardClearing.settings.done', {
-              method: m['cardClearing.cardName'],
-              clearing: 'Card Clearing',
-              fees: 'Merchant Fees',
-            })
-          ),
-          done.includes(
-            fillIn(m, 'cardClearing.settings.made', {
-              account: 'Card Clearing',
-            })
-          ),
-          done.includes(
-            fillIn(m, 'cardClearing.settings.used', {
-              account: 'Merchant Fees',
-            })
-          ),
-          done.includes(
-            fillIn(m, 'cardClearing.settings.methodMade', {
-              method: m['cardClearing.cardName'],
-            })
-          ),
-          done.includes(m['cardClearing.settings.before']),
-          done.includes('server note'),
-        ],
-        [true, true, true, true, true, false],
-        `${lang}: the answer in words from its fields, not the server’s English notes`
+      // task set3 P3b (Product/UX P3a): one sentence, what is now true;
+      // what was made or reused stays in the log and the agent's answer.
+      t.equal(
+        flat(page.where('id', 'card-clearing-saved')[0]),
+        fillIn(m, 'settings.cardClearing.on', {
+          method: m['cardClearing.cardName'],
+        }),
+        `${lang}: the saved line: on for Card, one sentence, not the server’s English notes`
       );
     } finally {
       page.unmount();
@@ -1653,6 +1631,128 @@ test('ui r180 1 (the bookkeeper’s v0.4.13 S4; verifier-2 r126 S4-1): “No car
       );
     } finally {
       none.unmount();
+    }
+  }
+  signIn('en');
+  t.end();
+});
+
+test('set3 P3b (Product/UX P3a, card clearing): where fees post in the value; earlier takings said before Save when there are some; “already on” sends nothing; a method left on its account said as that', async (t) => {
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const T = tr(lang);
+    signIn(lang);
+    const settings = async (s: ReturnType<typeof server>) => {
+      const page = await mountPage(path.join(pages, 'Settings.vue'), {
+        route: '/settings',
+        mocks: s.mocks,
+      });
+      await settle(8);
+      return page;
+    };
+    // (a) The value: each method's line, and where its fees post.
+    let s = server({
+      cardView: r204([{ ...ON, feeAccount: 'Merchant Fees', posted: true }]),
+    });
+    let page = await settings(s);
+    try {
+      t.equal(
+        flat(page.one('card-clearing-method-line')),
+        `${T('cardClearing.state.on', {
+          method: m['cardClearing.cardName'],
+          account: 'Card Clearing',
+          clearing: 'Card Clearing',
+        })} ${T('settings.cardClearing.fees', { fees: 'Merchant Fees' })}`,
+        `${lang}: the value: where its takings wait, then where its fees post`
+      );
+      // (b) Already on: said in the row, nothing sent, the row open.
+      await openRow(page, 'card-clearing');
+      fillRowReason(page, 'card-clearing', 'Synthetic: again');
+      await saveRow(page, 'card-clearing');
+      t.deepEqual(
+        [
+          s.sent.length,
+          // The row's error, under its "Not saved" title, as every row's.
+          flat(page.where('id', 'card-clearing-error')[0]).endsWith(
+            T('settings.cardClearing.alreadyOn', {
+              method: m['cardClearing.cardName'],
+            })
+          ),
+          rowOpen(page, 'card-clearing'),
+          !!page.one('card-clearing-already-on'),
+        ],
+        [0, true, true, false],
+        `${lang}: already on: said once, in the row; nothing sent; open`
+      );
+      // task set3 P3b v2 (Product/UX P3b S4-1): another method typed: the
+      // error said for the one before goes.
+      fill(page.one('card-clearing-method-name'), 'Card (Processor B)');
+      await settle(4);
+      t.equal(
+        flat(page.where('id', 'card-clearing-error')[0]),
+        '',
+        `${lang}: another method typed: the error about the last one goes`
+      );
+    } finally {
+      page.unmount();
+    }
+    // (c) Earlier takings: said when the method has some, or the server
+    // can't tell; not when it has none, nor for a method Save would make.
+    const cases: [Any, string, boolean, string][] = [
+      [{ ...NEVER, posted: true }, '', true, 'takings posted'],
+      [{ ...NEVER }, '', true, 'an older server (can’t tell)'],
+      [{ ...NEVER, posted: false }, '', false, 'none posted'],
+      [{ ...NEVER, posted: true }, 'Card (New)', false, 'a method Save makes'],
+    ];
+    for (const [method, typed, shown, what] of cases) {
+      page = await settings(server({ cardView: r204([method]) }));
+      try {
+        await openRow(page, 'card-clearing');
+        if (typed) {
+          fill(page.one('card-clearing-method-name'), typed);
+          await settle(2);
+        }
+        t.equal(
+          flat(page.one('card-clearing-before')),
+          shown ? m['cardClearing.settings.before'] : '',
+          `${lang}: ${what}: ${shown ? 'said before Save' : 'nothing said'}`
+        );
+      } finally {
+        page.unmount();
+      }
+    }
+    // (d) The switch left an existing method on its own account.
+    s = server({ cardView: r204([{ ...NEVER, name: 'Card (Processor A)' }]) });
+    const api = (s.mocks['lib/useApi'] as Any).api;
+    const switchOn = api.setCardClearing;
+    api.setCardClearing = async (tk: string, body: Any) => {
+      const out = await switchOn(tk, body);
+      out.cardClearing.method = {
+        name: 'Card (Processor A)',
+        account: 'Bank',
+        created: false,
+        onClearing: false,
+      };
+      return out;
+    };
+    page = await settings(s);
+    try {
+      await openRow(page, 'card-clearing');
+      fill(page.one('card-clearing-method-name'), 'Card (Processor A)');
+      fillRowReason(page, 'card-clearing', 'Synthetic: processor A');
+      await saveRow(page, 'card-clearing');
+      await settle(8);
+      t.equal(
+        flat(page.where('id', 'card-clearing-saved')[0]),
+        fillIn(m, 'cardClearing.settings.methodElsewhere', {
+          method: 'Card (Processor A)',
+          account: 'Bank',
+          clearing: 'Card Clearing',
+        }),
+        `${lang}: left on its account: said as that, not “on”`
+      );
+    } finally {
+      page.unmount();
     }
   }
   signIn('en');

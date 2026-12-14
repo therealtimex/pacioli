@@ -8,6 +8,11 @@
  * was made from it (or only cancelled orders or invoices), which the Open
  * tab lists. Read-only: a quote never posts, and the approver surface has
  * no "convert" (an agent converts with convert_quote_to_invoice).
+ *
+ * Task ga2 (G3 area 2, issue 144): the List template. PageHeader (title,
+ * intro, Refresh), the tabs, then the table in StateBlock, 25 a page with
+ * Pager (the page in the address; a new tab starts at page 1); "Showing
+ * the newest" is a note under it.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -23,8 +28,13 @@ import { t, tn } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/ui/Alert.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import { useListPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
+import Button from '../components/ui/Button.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 
 const route = useRoute();
@@ -54,18 +64,41 @@ const quotes = useLoad(
 const liveInvoices = (q: QuoteSummary) =>
   q.invoices.filter((inv) => inv.status !== 'Cancelled');
 function setFilter(f: QuoteFilter) {
+  // A new tab starts at page 1 (no `page`).
   void router.replace({ query: f === 'all' ? {} : { show: f } });
 }
 onMounted(quotes.load);
 watch(filter, () => void quotes.load());
+
+/** Task ga2: 25 a page; a new page moves focus to the list. */
+const { page, shown, total } = useListPage(
+  () => quotes.data.value?.quotes ?? [],
+  '#quotes-panel'
+);
+/** StateBlock's state: a failure, still loading, nothing here, or rows. */
+const block = computed(() => {
+  if (quotes.error.value) return 'error';
+  if (!quotes.data.value) return 'loading';
+  return quotes.data.value.quotes.length ? 'ready' : 'empty';
+});
+/** Refresh: read again, keeping the rows shown until the answer. */
+const refresh = () =>
+  quotes.loading.value ? undefined : quotes.load({ keep: true });
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="quotes">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('quotes.title') }}</h1>
-      <p class="text-text-muted">{{ t('quotes.intro') }}</p>
-    </div>
+  <main class="p-3 sm:p-6 space-y-4" data-test="quotes">
+    <PageHeader :title="t('quotes.title')" :intro="t('quotes.intro')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="quotes.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
     <Tabs
       :model-value="filter"
       :items="
@@ -80,116 +113,123 @@ watch(filter, () => void quotes.load());
       controls="quotes-panel"
       @update:model-value="(f) => setFilter(f as QuoteFilter)"
     />
-    <Alert v-if="quotes.error.value" tone="error">{{
-      quotes.error.value
-    }}</Alert>
-    <Skeleton
-      v-if="quotes.loading.value && !quotes.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
     <div
-      v-if="quotes.data.value"
       id="quotes-panel"
       role="tabpanel"
       :aria-labelledby="`quotes-filter-${filter}`"
-      class="space-y-2"
     >
-      <p v-if="!quotes.data.value.quotes.length" class="text-text-muted">
-        {{ t('quotes.empty') }}
-      </p>
-      <table
-        v-else
-        class="tbl tbl-cards tbl-cards-wide"
-        role="table"
-        data-test="quotes-table"
+      <StateBlock
+        :state="block"
+        :rows="4"
+        :error="errorWords(quotes.error.value)"
+        retry-focus="block"
+        @retry="quotes.load"
       >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('quotes.col.quote') }}</th>
-            <th role="columnheader">{{ t('ledger.col.date') }}</th>
-            <th role="columnheader">{{ t('quotes.col.customer') }}</th>
-            <th class="num" role="columnheader">{{ t('quotes.col.total') }}</th>
-            <th role="columnheader">{{ t('quotes.col.invoices') }}</th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            v-for="q in quotes.data.value.quotes"
-            :key="q.name"
-            role="row"
-            :data-quote="q.name"
-          >
-            <td class="whitespace-nowrap" role="cell">
-              <router-link
-                :to="{ name: 'quote', params: { name: q.name } }"
-                class="link id"
-                >{{ q.name }}</router-link
-              >
-            </td>
-            <td
-              class="whitespace-nowrap"
-              role="cell"
-              :data-label="t('ledger.col.date')"
+        <template #empty>{{ t('quotes.empty') }}</template>
+        <table
+          class="tbl tbl-cards tbl-cards-wide"
+          role="table"
+          data-test="quotes-table"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('quotes.col.quote') }}</th>
+              <th role="columnheader">{{ t('ledger.col.date') }}</th>
+              <th role="columnheader">{{ t('quotes.col.customer') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('quotes.col.total') }}
+              </th>
+              <th role="columnheader">{{ t('quotes.col.invoices') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="q in shown"
+              :key="q.name"
+              role="row"
+              :data-quote="q.name"
             >
-              {{ day(q.date) }}
-            </td>
-            <td
-              class="break-words"
-              role="cell"
-              :data-label="t('quotes.col.customer')"
-            >
-              {{ q.party }}
-            </td>
-            <td class="num" role="cell" :data-label="t('quotes.col.total')">
-              {{ amt(q.grandTotal) }}
-            </td>
-            <td
-              role="cell"
-              :data-label="t('quotes.col.invoices')"
-              data-test="quote-outcome"
-            >
-              <span
-                v-if="!liveInvoices(q).length && !q.orderedAs"
-                class="text-text-muted"
-                >{{ t('quotes.nothingYet') }}</span
-              >
-              <p v-if="q.orderedAs" data-test="quote-ordered">
-                {{
-                  t(
-                    q.orderedAsStatus === 'draft'
-                      ? 'quotes.orderDrafted'
-                      : 'quotes.ordered'
-                  )
-                }}{{ ' '
-                }}<router-link
-                  :to="{ name: 'order', params: { name: q.orderedAs } }"
+              <td class="whitespace-nowrap" role="cell">
+                <router-link
+                  :to="{ name: 'quote', params: { name: q.name } }"
                   class="link id"
-                  >{{ q.orderedAs }}</router-link
-                ><template v-if="q.orderedMore"
-                  >{{ ' '
-                  }}{{ tn('quotes.orderedMore', q.orderedMore) }}</template
+                  >{{ q.name }}</router-link
                 >
-              </p>
-              <ul v-if="liveInvoices(q).length" class="flex flex-wrap gap-x-3">
-                <li v-for="inv in liveInvoices(q)" :key="inv.name">
-                  <router-link
-                    :to="{
-                      name: 'document',
-                      params: { schemaName: 'SalesInvoice', name: inv.name },
-                    }"
+              </td>
+              <td
+                class="whitespace-nowrap"
+                role="cell"
+                :data-label="t('ledger.col.date')"
+              >
+                {{ day(q.date) }}
+              </td>
+              <td
+                class="break-words"
+                role="cell"
+                :data-label="t('quotes.col.customer')"
+              >
+                {{ q.party }}
+              </td>
+              <td class="num" role="cell" :data-label="t('quotes.col.total')">
+                {{ amt(q.grandTotal) }}
+              </td>
+              <td
+                role="cell"
+                :data-label="t('quotes.col.invoices')"
+                data-test="quote-outcome"
+              >
+                <span
+                  v-if="!liveInvoices(q).length && !q.orderedAs"
+                  class="text-text-muted"
+                  >{{ t('quotes.nothingYet') }}</span
+                >
+                <p v-if="q.orderedAs" data-test="quote-ordered">
+                  {{
+                    t(
+                      q.orderedAsStatus === 'draft'
+                        ? 'quotes.orderDrafted'
+                        : 'quotes.ordered'
+                    )
+                  }}{{ ' '
+                  }}<router-link
+                    :to="{ name: 'order', params: { name: q.orderedAs } }"
                     class="link id"
-                    >{{ inv.name }}</router-link
+                    >{{ q.orderedAs }}</router-link
+                  ><template v-if="q.orderedMore"
+                    >{{ ' '
+                    }}{{ tn('quotes.orderedMore', q.orderedMore) }}</template
                   >
-                </li>
-              </ul>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="quotes.data.value.truncated" class="text-sm text-text-muted">
-        {{ t('quotes.truncated', { count: quotes.data.value.quotes.length }) }}
-      </p>
+                </p>
+                <ul
+                  v-if="liveInvoices(q).length"
+                  class="flex flex-wrap gap-x-3"
+                >
+                  <li v-for="inv in liveInvoices(q)" :key="inv.name">
+                    <router-link
+                      :to="{
+                        name: 'document',
+                        params: { schemaName: 'SalesInvoice', name: inv.name },
+                      }"
+                      class="link id"
+                      >{{ inv.name }}</router-link
+                    >
+                  </li>
+                </ul>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <Pager :total="total" :page="page" class="mt-4">
+          <template #count>{{ tn('quotes.count', total) }}</template>
+        </Pager>
+        <Notice
+          v-if="quotes.data.value?.truncated"
+          level="note"
+          class="mt-2"
+          data-test="quotes-truncated"
+          >{{ t('quotes.truncated', { count: total }) }}</Notice
+        >
+      </StateBlock>
     </div>
   </main>
 </template>

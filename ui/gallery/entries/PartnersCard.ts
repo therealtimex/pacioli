@@ -2,6 +2,7 @@ import { h } from 'vue';
 import PartnersCard from '../../src/components/PartnersCard.vue';
 import type { PartnersSettings } from '../../src/lib/api';
 import { as, savedLine, SIGNED_IN, steps } from '../as';
+import { LONG_WORD } from '../demo';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { defineEntry } from '../types';
@@ -254,14 +255,12 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      // G3 S10e finding: a partner's name with one unbroken word (LONG_WORD)
-      // makes the table scroll sideways in an unnamed box at 560 and 390;
-      // raised, not fixed here, so this state's long name wraps between
-      // its words.
-      label: 'A partner with a long name that wraps between its words',
+      // G3 S10e item 1 (task set3 P3b): a name with one unbroken word wraps
+      // in its cell; the table's box is named and takes focus if it scrolls.
+      label: 'A partner with a long name and one unbroken word',
       render: card(
         { setApprovalSettings: SAVED },
-        { now: partners(LONG_NAME) }
+        { now: partners(`${LONG_NAME} ${LONG_WORD}`) }
       ),
     },
     {

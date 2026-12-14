@@ -10,13 +10,16 @@
  */
 import { computed } from 'vue';
 import { session, t, tn } from '../lib/session';
-import { amt, day, today } from '../lib/format';
+import { amt, day, today, num } from '../lib/format';
 import { accountCode, bracketIds } from '../lib/vatReturn';
 import type { PitIndicator, PitReturn, TaxLedgerRow } from '../lib/pitReturn';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
 const props = defineProps<{ ret: PitReturn }>();
+const ledgerCurrency = computed(
+  () => props.ret.ledger.currency ?? props.ret.currency
+);
 
 /** A count of people as a number; an amount in the return's currency. */
 const shown = (i: PitIndicator) =>
@@ -63,7 +66,7 @@ const lists = computed(() =>
 );
 /** An entry's line: its payroll month, and the posting date when later. */
 function rowWords(k: string, d: TaxLedgerRow) {
-  const amount = amt(d.amount, props.ret.currency);
+  const amount = amt(d.amount, ledgerCurrency.value);
   if (k === 'paymentsLeftOut')
     return t('pitReturn.ledger.paid', { date: day(d.date), amount });
   if (k === 'differences')
@@ -231,6 +234,13 @@ function rowWords(k: string, d: TaxLedgerRow) {
           })
         }}
       </h2>
+      <p
+        v-if="ret.ledger.currency"
+        class="text-sm"
+        data-test="pit-return-ledger-currency"
+      >
+        {{ t('pitReturn.ledgerCurrency', { currency: ledgerCurrency }) }}
+      </p>
       <p class="flex flex-wrap items-center gap-2 text-sm">
         <Badge
           :variant="ret.ledger.ties ? 'success' : 'warning'"
@@ -240,10 +250,15 @@ function rowWords(k: string, d: TaxLedgerRow) {
           }}</Badge
         >
         <span>{{
-          t('pitReturn.ledgerTotals', {
-            ledger: amt(ret.ledger.withheld, ret.currency),
-            declared: amt(ret.ledger.declared42, ret.currency),
-          })
+          t(
+            ret.ledger.currency
+              ? 'pitReturn.foreignLedgerTotals'
+              : 'pitReturn.ledgerTotals',
+            {
+              ledger: amt(ret.ledger.withheld, ledgerCurrency),
+              declared: amt(ret.ledger.declared42, ledgerCurrency),
+            }
+          )
         }}</span>
       </p>
       <Card
@@ -282,15 +297,48 @@ function rowWords(k: string, d: TaxLedgerRow) {
               :data-ties="m.ties ? 'true' : 'false'"
             >
               <th scope="row" class="th-row">{{ m.month }}</th>
-              <td class="num">{{ amt(m.fromRuns, ret.currency) }}</td>
-              <td class="num">{{ amt(m.ledger, ret.currency) }}</td>
+              <td class="num">{{ amt(m.fromRuns, ledgerCurrency) }}</td>
+              <td class="num">{{ amt(m.ledger, ledgerCurrency) }}</td>
               <td class="num" :class="{ 'font-semibold': !m.ties }">
-                {{ amt(m.difference, ret.currency) }}
+                {{ amt(m.difference, ledgerCurrency) }}
               </td>
             </tr>
           </tbody>
         </table>
       </Card>
+      <ul
+        v-if="ret.ledger.rateSources?.length"
+        class="list-disc pl-5 space-y-1 text-sm"
+        data-test="pit-return-rate-sources"
+      >
+        <li
+          v-for="d in ret.ledger.rateSources"
+          :key="d.referenceName"
+          class="wrap-anywhere"
+        >
+          <router-link
+            :to="{
+              name: 'document',
+              params: { schemaName: 'JournalEntry', name: d.referenceName },
+            }"
+            class="link"
+            >{{ d.referenceName }}</router-link
+          >
+          {{
+            t('pitReturn.entryRate', {
+              rate: num(d.rate),
+              currency: ledgerCurrency,
+              source: d.source ?? t('pitReturn.lineRate'),
+            })
+          }}
+          <span v-if="d.history.length > 1">{{
+            t('pitReturn.rateChanged', {
+              rate: num(d.history[0].rate),
+              source: d.history[0].source,
+            })
+          }}</span>
+        </li>
+      </ul>
       <div
         v-for="l in lists"
         :key="l.k"
