@@ -138,8 +138,10 @@ for (const kind of [SI, PI, SQ] as Kind[]) {
     }
     await line.set('itemDiscountAmount', fyo.pesa(0));
     t.equal(line.itemDiscountAmount!.float, 0, '0 accepted');
-    await line.set('itemDiscountAmount', fyo.pesa(2000));
-    t.equal(line.itemDiscountAmount!.float, 2000, 'the line amount accepted');
+    // Task bg1 (#133): the amount is per unit, so its top is the rate
+    // (1,000), no longer the line (2,000).
+    await line.set('itemDiscountAmount', fyo.pesa(1000));
+    t.equal(line.itemDiscountAmount!.float, 1000, 'the rate accepted');
   });
 
   test(`rd2 ${kind}: a draft stored with one opens, and saving it is refused`, async (t) => {
@@ -156,14 +158,10 @@ for (const kind of [SI, PI, SQ] as Kind[]) {
       'saving: refused'
     );
 
-    // The way out the message names: 0 or more (reopened: a refused save
-    // leaves the instance's modified time moved, as any refusal in
-    // validate does upstream).
-    const again = (await fyo.doc.getDoc(kind, stored.name!, {
-      skipDocumentCache: true,
-    })) as Invoice;
-    await again.items![1].set('itemDiscountAmount', fyo.pesa(50));
-    await again.sync();
+    // The way out the message names: 0 or more, on the same instance (task
+    // bg1: a refused save no longer leaves its modified time moved).
+    await stored.items![1].set('itemDiscountAmount', fyo.pesa(50));
+    await stored.sync();
     const saved = (await fyo.doc.getDoc(kind, stored.name!, {
       skipDocumentCache: true,
     })) as Invoice;
