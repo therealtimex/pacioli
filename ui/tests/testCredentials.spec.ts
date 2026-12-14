@@ -55,6 +55,12 @@ import {
   textOf,
   waitFor,
 } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 import type { TestNode } from './sfc';
 
 const src = path.resolve(__dirname, '../src');
@@ -630,7 +636,11 @@ test('#95: Settings links to the sign-ins', async (t) => {
     }),
   });
   try {
-    const open = page.one('settings-sign-ins-open');
+    // task set3: a row of "Your agent and people", Open to the sign-ins.
+    const row = page.where('data-row', 'sign-ins')[0];
+    const open = row
+      ? allNodes(row).find((n) => n.props['data-test'] === 'setting-open')
+      : undefined;
     t.equal(open?.props.href, '/settings/sign-ins', 'Open sign-ins');
   } finally {
     page.unmount();
@@ -1376,7 +1386,7 @@ test('#95 P2: an agent’s request says whom it was drafted for', async (t) => {
 // #95 P2's batch line: rendered in testCredentialsFollowups (r139: a
 // render pin, not a source pin).
 
-test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', async (t) => {
+test('#95 P2 (task set3): Sign-ins says whom the agent drafts for, warns when unsaid, and links to its row in Settings', async (t) => {
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     const m = words(lang);
     as('owner', lang, 'Sample Owner');
@@ -1385,7 +1395,6 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
       route: '/settings/sign-ins',
       mocks: mocks(credentialsApi({ requireSecond: true, draftsFor: null })),
     });
-    const byId = (id: string) => page.where('id', id)[0];
     try {
       for (
         let i = 0;
@@ -1403,9 +1412,55 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
         m['credentials.draftsFor.unset'],
         `${lang}: not said`
       );
-      await page.click('credentials-drafts-for-edit');
+      t.equal(
+        page.one('credentials-drafts-for-settings')?.props.href,
+        '/settings?focus=drafts-for',
+        `${lang}: set in Settings: the link opens its row`
+      );
+      t.deepEqual(
+        [
+          page.byTest('credentials-drafts-for-edit').length,
+          page.byTest('credentials-drafts-for-form').length,
+        ],
+        [0, 0],
+        `${lang}: no form here any more`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('#95 P2 (task set3): Settings, Approvals: whom the agent drafts for is a change row, the same call', async (t) => {
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const m = words(lang);
+    as('owner', lang, 'Sample Owner');
+    calls.length = 0;
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings?focus=drafts-for',
+      mocks: mocks({
+        ...credentialsApi({ requireSecond: true, draftsFor: null }),
+        approverActions: async () => ({ actions: [] }),
+      }),
+    });
+    const row = () => page.where('data-row', 'drafts-for')[0];
+    const inRow = (id: string) =>
+      row() ? allNodes(row()).filter((n) => n.props['data-test'] === id) : [];
+    try {
+      await waitFor(() => !!row() && rowOpen(page, 'drafts-for'));
+      t.ok(
+        allNodes(page.where('data-group', 'approvals')[0]).includes(row()),
+        `${lang}: in the Approvals group`
+      );
+      t.ok(rowOpen(page, 'drafts-for'), `${lang}: ?focus=drafts-for opens it`);
+      t.equal(
+        flat(inRow('drafts-for-warn')[0]),
+        m['credentials.draftsFor.warn'],
+        `${lang}: warned in the row`
+      );
       const choices = page
-        .byTest('credentials-drafts-for-choice')
+        .byTest('drafts-for-choice')
         .map((n) => n.props.value);
       t.deepEqual(
         choices,
@@ -1413,15 +1468,14 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
         `${lang}: the owner, the one live approver (no viewer, no revoked), not said`
       );
       t.ok(
-        flat(page.one('credentials-drafts-for-form')).includes(
+        flat(page.where('id', 'drafts-for-edit')[0]).includes(
           'Sample Approver (CRED-0003)'
         ),
         `${lang}: the approver by name and id`
       );
-      // No reason: refused at the field, nothing sent.
       const pick = (v: string) => {
         const n = page
-          .byTest('credentials-drafts-for-choice')
+          .byTest('drafts-for-choice')
           .find((x) => x.props.value === v);
         const h = n?.props['onUpdate:modelValue'] ?? n?.props.onChange;
         for (const f of Array.isArray(h) ? h : [h])
@@ -1432,25 +1486,25 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
                 : { target: { value: v, checked: true } }
             );
       };
+      // No reason: nothing sent, the row stays open.
       pick('CRED-0003');
       await settle();
-      await submit(page.one('credentials-drafts-for-form'));
-      t.equal(
-        calls.filter((c) => c.what === 'setApprovalSettings').length,
-        0,
+      await saveRow(page, 'drafts-for');
+      t.deepEqual(
+        [
+          calls.filter((c) => c.what === 'setApprovalSettings').length,
+          rowOpen(page, 'drafts-for'),
+        ],
+        [0, true],
         `${lang}: no reason, nothing sent`
       );
-      t.equal(
-        page.where('data-field', 'draftsForReason').length,
-        1,
-        `${lang}: the reason's field says why`
-      );
-      fire(
-        byId('credentials-drafts-for-reason'),
+      fillRowReason(
+        page,
+        'drafts-for',
         'Sample Approver runs the agent (synthetic)'
       );
-      await settle();
-      await submit(page.one('credentials-drafts-for-form'));
+      await saveRow(page, 'drafts-for');
+      await settle(6);
       const set = calls.find((c) => c.what === 'setApprovalSettings');
       t.deepEqual(
         set && [
@@ -1462,33 +1516,27 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
         `${lang}: sent as agentDraftsFor, with the reason, nothing else set`
       );
       t.equal(
-        page.text('credentials-drafts-for-is'),
+        flat(inRow('setting-value')[0]),
         fill(m['credentials.draftsFor.is'], {
           who: 'Sample Approver (CRED-0003)',
         }),
         `${lang}: now said`
       );
+      t.equal(inRow('drafts-for-warn').length, 0, `${lang}: the warning goes`);
       t.equal(
-        page.byTest('credentials-drafts-for-warn').length,
-        0,
-        `${lang}: the warning goes`
-      );
-      t.equal(
-        page.text('credentials-notice'),
+        flat(inRow('setting-saved')[0]),
         fill(m['credentials.draftsFor.saved'], {
           who: 'Sample Approver (CRED-0003)',
-        })
+        }),
+        `${lang}: Saved, in the row`
       );
       // Back to not said: null, not ''.
       calls.length = 0;
-      await page.click('credentials-drafts-for-edit');
+      await openRow(page, 'drafts-for');
       pick('');
-      fire(
-        byId('credentials-drafts-for-reason'),
-        'Not known any more (synthetic)'
-      );
-      await settle();
-      await submit(page.one('credentials-drafts-for-form'));
+      fillRowReason(page, 'drafts-for', 'Not known any more (synthetic)');
+      await saveRow(page, 'drafts-for');
+      await settle(6);
       const cleared = calls.find((c) => c.what === 'setApprovalSettings');
       t.equal(
         cleared?.args[1].agentDraftsFor,
@@ -1496,25 +1544,19 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
         `${lang}: not said is null`
       );
       t.equal(
-        page.text('credentials-notice'),
-        m['credentials.draftsFor.cleared']
+        flat(inRow('setting-saved')[0]),
+        m['credentials.draftsFor.cleared'],
+        `${lang}: cleared, said`
       );
-      t.equal(
-        page.byTest('credentials-drafts-for-warn').length,
-        1,
-        `${lang}: warned again`
-      );
+      t.equal(inRow('drafts-for-warn').length, 1, `${lang}: warned again`);
       // The owner, said inside the sentence.
-      await page.click('credentials-drafts-for-edit');
+      await openRow(page, 'drafts-for');
       pick('owner');
-      fire(
-        byId('credentials-drafts-for-reason'),
-        'The owner runs the agent (synthetic)'
-      );
-      await settle();
-      await submit(page.one('credentials-drafts-for-form'));
+      fillRowReason(page, 'drafts-for', 'The owner runs the agent (synthetic)');
+      await saveRow(page, 'drafts-for');
+      await settle(6);
       t.equal(
-        page.text('credentials-drafts-for-is'),
+        flat(inRow('setting-value')[0]),
         fill(m['credentials.draftsFor.is'], {
           who: m['credentials.draftsFor.ownerInline'],
         }),
@@ -1524,6 +1566,10 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
       page.unmount();
     }
   }
+  t.end();
+});
+
+test('#95 P2: a revoked approver still said: named, and marked', async (t) => {
   // A revoked approver still said: named, and marked. Lead's LA fix: the
   // time is the company's zone (#84), set here, so the pin holds on any
   // machine; a zone west of UTC puts 01:00Z on the day before.

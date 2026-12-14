@@ -28,6 +28,7 @@ import type {
 import { viewerMayOpen } from '../src/lib/credentials';
 import { FUND_WORDS } from '../../models/fund/fundStatements';
 import { allNodes, mountPage, settle, textOf } from './sfc';
+import { fillRowReason, openRow, rowOpen, saveRow } from './settingsRowDriver';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
@@ -121,6 +122,8 @@ function asOwner(lang: Lang, reportingPack: string | null) {
 const T = (lang: Lang) => (k: string, p?: Any) => translate(lang, k, p);
 const money = (v: string) => `$${v}`;
 
+const pick = (n: TestNode | null | undefined) =>
+  (n?.props.onChange as (() => void) | undefined)?.();
 function choose(n: TestNode | null | undefined, value: string) {
   if (!n) throw new Error('no select');
   for (const f of [n.props.onChange].flat())
@@ -969,17 +972,24 @@ test('ui r186 4: a unit’s ledger: owner words, credit note, the tie under “A
 
 /* ---------------- 5. Settings' Association card ---------------- */
 
-test('ui r186 5: the Association card: K7 names both meanings; sent with a reason, never without', async (t) => {
+test('ui r186 5: the kind of association, a change row (task set3 P3): K7 names both meanings; sent with the row’s reason; the same kind said, not sent', async (t) => {
   for (const lang of LANGS) {
     const tt = T(lang);
     asOwner(lang, 'us-hoa');
     const sent: Any[] = [];
-    const page = await mountPage(path.join(components, 'AssociationCard.vue'), {
+    let reloads = 0;
+    const page = await mountPage(path.join(components, 'AssociationRows.vue'), {
       route: '/settings',
       props: {
         association: {
           associationKind: 'condominium',
           associationKindLabel: 'Condominium management association',
+          lateFeeRule: null,
+          lateFeeItems: [],
+        },
+        owner: true,
+        reload: () => {
+          reloads++;
         },
       },
       mocks: mocksWith(() => ({}), {
@@ -989,19 +999,37 @@ test('ui r186 5: the Association card: K7 names both meanings; sent with a reaso
         },
       }),
     });
+    const kinds = () => page.byTest('association-kind-choice');
     try {
       await settle(4);
-      t.equal(
-        page.one('association-save')!.props.disabled,
-        true,
-        `${lang}: nothing changed: Save off`
+      await openRow(page, 'association');
+      t.deepEqual(
+        [
+          kinds().map((n: Any) => [n.props.type, n.props.checked]),
+          page.byTest('association-tick-change').length,
+        ],
+        [
+          [
+            ['radio', true],
+            ['radio', false],
+          ],
+          0,
+        ],
+        `${lang}: open: the two kinds as radios, the one in force chosen; no K7 yet`
       );
-      t.equal(
-        page.byTest('association-tick-change').length,
-        0,
-        `${lang}: no K7 yet`
+      fillRowReason(page, 'association', 'Synthetic: the board’s minutes');
+      await saveRow(page, 'association');
+      t.deepEqual(
+        [
+          sent.length,
+          flat(page.where('id', 'association-error')[0]).includes(
+            tt('settings.association.same')
+          ),
+        ],
+        [0, true],
+        `${lang}: the same kind: said in the row, nothing sent`
       );
-      choose(page.one('association-kind'), 'residential');
+      pick(kinds()[1]);
       await settle(4);
       t.equal(
         page.text('association-tick-change'),
@@ -1011,15 +1039,8 @@ test('ui r186 5: the Association card: K7 names both meanings; sent with a reaso
         }),
         `${lang}: K7 names the old and new meaning`
       );
-      await submit(page, 'association-submit');
-      t.equal(sent.length, 0, `${lang}: no reason: nothing sent`);
-      t.equal(
-        errorAt(page, 'associationReason'),
-        tt('decide.needReason'),
-        `${lang}: the reason asked for at its field`
-      );
-      fill(page.one('association-reason'), 'Synthetic: the board’s minutes');
-      await submit(page, 'association-submit');
+      await saveRow(page, 'association');
+      await settle(8);
       t.deepEqual(
         sent,
         [
@@ -1030,14 +1051,22 @@ test('ui r186 5: the Association card: K7 names both meanings; sent with a reaso
             reason: 'Synthetic: the board’s minutes',
           },
         ],
-        `${lang}: the kind sent with the owner and the reason`
+        `${lang}: the kind sent with the owner and the row’s reason`
       );
-      t.equal(
-        page.text('association-done'),
-        tt('settings.association.done', {
-          label: tt('settings.association.kind.residential'),
-        }),
-        `${lang}: done, said`
+      t.deepEqual(
+        [
+          flat(page.where('id', 'association-saved')[0]),
+          rowOpen(page, 'association'),
+          reloads,
+        ],
+        [
+          tt('settings.association.done', {
+            label: tt('settings.association.kind.residential'),
+          }),
+          false,
+          1,
+        ],
+        `${lang}: closed, said, the page reread`
       );
     } finally {
       page.unmount();

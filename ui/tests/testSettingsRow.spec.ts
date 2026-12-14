@@ -19,11 +19,13 @@ import type { TestNode } from './sfc';
 
 const UI = path.resolve(__dirname, '../src/components/ui');
 const focused: string[] = [];
+let checkedThere = true;
 const Row = loadSfc(path.join(UI, 'SettingsRow.vue'), {
   '../../lib/focusHeading': {
     focusAfter: async (sel: string) => {
       focused.push(sel);
-      return true;
+      // task set3 P3 S3-1: whether a checked radio is there to take focus.
+      return !sel.includes(':checked') || checkedThere;
     },
   },
 }) as DefineComponent;
@@ -247,6 +249,46 @@ test('SettingsRow G3 S7: Change opens the row in place and gives way to it, with
   m.unmount();
 });
 
+test('SettingsRow task set3 P3 (Product/UX S3-1): with focusChecked, the row opens on its checked radio, as Tab does in a radio group; none checked, its first field; without it, as before', async (t) => {
+  const { m } = oneRow({ focusChecked: 'n-choice' });
+  focused.length = 0;
+  checkedThere = true;
+  press(byId(m.root, 'n-change'));
+  await settle();
+  t.deepEqual(
+    focused,
+    ['#n-edit input[type=radio][name="n-choice"]:checked'],
+    'focus on the choice in force'
+  );
+  press(within(byId(m.root, 'n-edit'), 'setting-cancel'));
+  await settle();
+  focused.length = 0;
+  checkedThere = false;
+  press(byId(m.root, 'n-change'));
+  await settle();
+  t.deepEqual(
+    focused,
+    [
+      '#n-edit input[type=radio][name="n-choice"]:checked',
+      '#n-edit :is(input, select, textarea, button)',
+    ],
+    'none checked: the first field'
+  );
+  checkedThere = true;
+  m.unmount();
+  const plain = oneRow();
+  focused.length = 0;
+  press(byId(plain.m.root, 'n-change'));
+  await settle();
+  t.deepEqual(
+    focused,
+    ['#n-edit :is(input, select, textarea, button)'],
+    'without focusChecked: the first field, as before'
+  );
+  plain.m.unmount();
+  t.end();
+});
+
 test('SettingsRow G3 S7: the reason is required; Save emits `save` with it; saving waits, then the row closes, says Saved and puts focus back on Change', async (t) => {
   const { m, saving, saved, events } = oneRow();
   press(byId(m.root, 'n-change'));
@@ -329,6 +371,73 @@ test('SettingsRow G3 S7: a failed save keeps the editor open, with the reason, a
   );
   t.deepEqual(focused, ['#n-error'], 'focus goes to it');
   t.equal(textOf(byId(m.root, 'n-saved')!).trim(), '', 'nothing said saved');
+  m.unmount();
+});
+
+test('SettingsRow task set3 (set1 FU 6, Product/UX Q6): saving ends refused at a field: the row stays open, says nothing of its own, keeps the reason; the next good save closes it', async (t) => {
+  const fieldError = ref(false);
+  const { m, saving, saved } = oneRow({
+    get fieldError() {
+      return fieldError.value;
+    },
+  });
+  press(byId(m.root, 'n-change'));
+  await settle();
+  type(m.root, 'n-reason', 'New GSTIN.');
+  submit(m.root, 'n');
+  saving.value = true;
+  await settle();
+  focused.length = 0;
+  // The page puts the core's refusal at its field and marks the row.
+  fieldError.value = true;
+  saved.value = true;
+  saving.value = false;
+  await settle();
+  t.ok(isOpen(m.root, 'n'), 'still open');
+  t.equal(byId(m.root, 'n-error'), null, 'no Alert of the row’s own');
+  t.equal(textOf(byId(m.root, 'n-saved')!).trim(), '', 'and no “Saved”');
+  t.equal(
+    byId(m.root, 'n-reason')?.props.value,
+    'New GSTIN.',
+    'the reason kept'
+  );
+  t.deepEqual(focused, [], 'focus stays with the page (it focuses its field)');
+
+  fieldError.value = false;
+  submit(m.root, 'n');
+  saving.value = true;
+  await settle();
+  saving.value = false;
+  await settle();
+  t.notOk(isOpen(m.root, 'n'), 'the next good save closes it');
+  t.equal(textOf(byId(m.root, 'n-saved')!).trim(), 'Saved.', 'and says Saved');
+  m.unmount();
+});
+
+test('SettingsRow task set3 (Product/UX Q1): an open row without `to` has no button; its `body` slot sits inside the row, under its words', async (t) => {
+  const m = mountSfc(
+    defineComponent({
+      render: () =>
+        h(
+          Row,
+          {
+            kind: 'open',
+            idBase: 'b',
+            label: 'Shareholders',
+            value: 'A 60%, B 40%',
+          },
+          { body: () => h('form', { 'data-test': 'register-form' }) }
+        ),
+    }),
+    {}
+  );
+  await settle();
+  const row = rowOf(m.root, 'b');
+  t.equal(within(row, 'setting-open'), null, 'no Open button without `to`');
+  const body = within(row, 'setting-body');
+  t.ok(body, 'the body, inside the row');
+  t.ok(within(body, 'register-form'), 'holding the register’s form');
+  t.ok(textOf(row!).includes('A 60%, B 40%'), 'under what is in force');
   m.unmount();
 });
 

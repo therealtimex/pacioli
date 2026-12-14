@@ -343,11 +343,15 @@ export function invoiceNowSalesFile(
     );
   // L16, narrowed: a customer-accounting document without the signed
   // customer GST number is refused here too, whatever refusals its input
-  // carries (document.ts).
+  // carries (document.ts). With none (no till sale reaches this line), the
+  // owner can still confirm the number where no identity is stored.
   if (invoiceNowCustomerAccountingUnsigned(input))
     throw new InvoiceNowMapError(
       'INVOICENOW_CUSTOMER_ACCOUNTING',
-      invoiceNowCustomerAccountingText(input.name)
+      invoiceNowCustomerAccountingText(
+        input.name,
+        input.legalIdentity === null ? input.party ?? '' : null
+      )
     );
   // The verifier's S4: Percent is the code's rate, so a line posted at
   // another (document.ts invoiceNowRateMismatches) is refused, never

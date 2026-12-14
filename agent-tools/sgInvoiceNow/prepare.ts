@@ -19,12 +19,20 @@
  *   Today's company address isn't one: a file reads only the address each
  *   document was posted with, and the strict check names a document posted
  *   without it.
+ * - #120 L23, InvoiceNow's date floor (readiness.ts INVOICENOW_FROM, 1 Nov
+ *   2025): a period ending before it is refused as the readiness check
+ *   refuses it (INVOICENOW_PERIOD_BEFORE_START); a period starting before
+ *   it selects from the floor, and the manifest says so (`readFrom`,
+ *   `readFromText`).
  *
  * Each document, in turn, in the company's write queue (the tool runs
  * there, as every write tool does: invoke.ts serialized):
- * 1. Its stored row: a draft, a cancelled or a missing document is refused
- *    in the binding's words (INVOICENOW_NOT_POSTED, INVOICENOW_CANCELLED,
- *    INVOICENOW_NOT_FOUND).
+ * 1. Its stored row: one dated before InvoiceNow's floor is refused first,
+ *    whatever its state, INVOICENOW_DATED_BEFORE_START (L23): it is never
+ *    loaded, so none of the loader's words (those naming the owner's page
+ *    to confirm an older UEN among them) is given for it. A draft, a
+ *    cancelled or a missing document is refused in the binding's words
+ *    (INVOICENOW_NOT_POSTED, INVOICENOW_CANCELLED, INVOICENOW_NOT_FOUND).
  * 2. Built in memory, read-only: the shared loader in strict mode
  *    (document.ts: its refusals, each in its own words: a purchase, another
  *    currency, a till sale (L14), loyalty, the old discount, customer
@@ -116,7 +124,15 @@ import {
   InvoiceNowSalesFile,
   MAPPER_VERSION,
 } from './mapper';
-import { invoiceNowCompanyLacks, InvoiceNowLack } from './readiness';
+import {
+  invoiceNowCompanyLacks,
+  invoiceNowDated,
+  invoiceNowDatedBeforeText,
+  InvoiceNowLack,
+  invoiceNowPeriod,
+  invoiceNowPeriodBeforeText,
+  invoiceNowReadFromText,
+} from './readiness';
 import { escapeText } from './xml';
 
 /* ------------------------------------------------------------------ */
@@ -159,6 +175,9 @@ export const INVOICENOW_ROUNDING_NOTE =
  * warning (sgTaxInvoice.ts, the lead's L18), its shared words, adapted to
  * a file: the file carries only §9.5.2's statement, and Pacioli writes no
  * 9.5.3(b) statement. `remaining` is en-SG with 2 decimals, as print's.
+ * Print sweep 2 (C, the verifier's S4-3): the check comes before the file
+ * is handed to the Access Point, which sends it to the customer as well as
+ * to IRAS.
  */
 export const invoiceNowBelowThresholdText = (
   original: string,
@@ -170,7 +189,7 @@ export const invoiceNowBelowThresholdText = (
   )} This file carries only IRAS's statement for a credit given, the customer's output tax adjustment [S23 §9.5.2]. ${sgBelowThresholdWays(
     original,
     '9.5.3(b)'
-  )} Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before this file goes to IRAS.`;
+  )} Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before the file is handed to the Access Point.`;
 
 /** The company lacks the file pins (the shared check's codes). */
 const COMPANY_IDENTITY_LACKS: readonly string[] = [
@@ -323,6 +342,12 @@ export interface InvoiceNowManifest {
   format: typeof INVOICENOW_MANIFEST_FORMAT;
   exportRun: string;
   period: { from: string; to: string } | null;
+  /**
+   * L23: a period starting before InvoiceNow's floor, chosen without
+   * documents, is selected from the floor: its first day read, and why.
+   */
+  readFrom?: string;
+  readFromText?: string;
   preparedAt: string;
   preparedBy: string;
   preparedByKind: InvoiceNowPreparedByKind;
@@ -915,7 +940,15 @@ async function prepareOne(
     date: row ? calendarDateString(row.date) ?? null : null,
   };
 
-  // 1. A missing, cancelled or draft document: the binding's words.
+  // 1. L23: dated before InvoiceNow's floor, whatever its state: not
+  // InvoiceNow data, and never loaded.
+  if (document.date !== null && !invoiceNowDated(document.date))
+    return refused(document, {
+      code: 'INVOICENOW_DATED_BEFORE_START',
+      text: invoiceNowDatedBeforeText(name, document.date),
+    });
+
+  // A missing, cancelled or draft document: the binding's words.
   if (!row || row.cancelled || !row.submitted) {
     const b = await invoiceNowBindingOf(fyo, schemaName, name);
     if (!b.ok) return refused(document, b);
@@ -1216,7 +1249,11 @@ interface Selected {
 async function select(
   fyo: Fyo,
   args: InvoiceNowPrepareArgs
-): Promise<{ refs: Selected[]; period: { from: string; to: string } | null }> {
+): Promise<{
+  refs: Selected[];
+  period: { from: string; to: string } | null;
+  readFrom: string | null;
+}> {
   const period =
     args.from !== undefined || args.to !== undefined
       ? { from: args.from ?? '', to: args.to ?? '' }
@@ -1233,6 +1270,18 @@ async function select(
     );
   if (period && period.from > period.to)
     throw fieldError('to', `${period.to} is before from ${period.from}`);
+  // L23: InvoiceNow's floor, as check_invoicenow_readiness reads it.
+  const span = period ? invoiceNowPeriod(period.from, period.to) : null;
+  if (period && !span)
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      invoiceNowPeriodBeforeText(
+        period.from,
+        period.to,
+        'Nothing was prepared.'
+      ),
+      { field: 'from', reason: 'INVOICENOW_PERIOD_BEFORE_START' }
+    );
 
   if (args.documents) {
     const seen = new Set<string>();
@@ -1264,17 +1313,19 @@ async function select(
         name: d.name,
       })),
       period,
+      readFrom: null,
     };
   }
 
   const p = period as { from: string; to: string };
+  const { readFrom, clamped } = span as { readFrom: string; clamped: boolean };
   const rows = (
     (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
       fields: ['name', 'date'],
     })) as { name: string; date: unknown }[]
   )
     .map((r) => ({ name: r.name, date: calendarDateString(r.date) ?? '' }))
-    .filter((r) => r.date >= p.from && r.date <= p.to)
+    .filter((r) => r.date >= readFrom && r.date <= p.to)
     .sort((a, b) =>
       a.date === b.date ? (a.name < b.name ? -1 : 1) : a.date < b.date ? -1 : 1
     );
@@ -1284,6 +1335,7 @@ async function select(
       name: r.name,
     })),
     period: p,
+    readFrom: clamped ? readFrom : null,
   };
 }
 
@@ -1317,7 +1369,7 @@ export async function prepareInvoiceNowFiles(
       'INVOICENOW_NO_GST_NUMBER',
       "InvoiceNow is for GST-registered businesses, and this company has no GST registration number in Settings, so Pacioli doesn't prepare InvoiceNow files for it. Nothing was prepared. If the company is registered, the owner adds its GST registration number in Settings; then ask again."
     );
-  const { refs, period } = await select(fyo, args);
+  const { refs, period, readFrom } = await select(fyo, args);
   const companyLacks = invoiceNowCompanyLacksForFiles(context);
   if (companyLacks.length)
     throw refuseCall(
@@ -1406,6 +1458,9 @@ export async function prepareInvoiceNowFiles(
     format: INVOICENOW_MANIFEST_FORMAT,
     exportRun: run.exportRun,
     period,
+    ...(readFrom && period
+      ? { readFrom, readFromText: invoiceNowReadFromText(period.from) }
+      : {}),
     preparedAt: run.preparedAt.toISOString(),
     preparedBy: preparer.by,
     preparedByKind: preparer.kind,

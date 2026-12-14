@@ -35,6 +35,14 @@
  *   puts focus on its field.
  * - The log words every action, not only the three settings.
  *
+ * task set3 (issue 142; Product/UX's settings audit §2, sketch answer):
+ * the page in nine groups, every setting a SettingsRow: Company; Tax;
+ * Owners and members; Approvals; Selling; Stock; Accounts Pacioli posts
+ * to; Your agent and people; Approver actions. The agent's choices are
+ * read only, from GET /api/view/settings. Second approver and the
+ * purchase order sign-off are change rows whose Save opens the same
+ * confirmation (Q3: Cancel or Esc goes back to the open row; Yes saves it).
+ *
  * ui r136 (Product/UX on r135):
  * - A name is checked against the list before the confirmation (S3 1): a
  *   place, an older name or an alias the browser reads ("US/Pacific") is
@@ -50,6 +58,7 @@ import { useRoute } from 'vue-router';
 import {
   ApiError,
   isTokenRefusal,
+  type ApprovalSettings,
   type ApproverAction,
   type AssociationSettings,
   type MicroTaxGroupSettings,
@@ -61,16 +70,26 @@ import {
   type ShareholdingSettings,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
-import { isOwnerSignIn, session, t } from '../lib/session';
-import MicroTaxGroupForm from '../components/MicroTaxGroupForm.vue';
+import { isOwnerSignIn, session, t, tn } from '../lib/session';
 import SCorpCard from '../components/SCorpCard.vue';
 import PartnersCard from '../components/PartnersCard.vue';
 import CoopCharterCard from '../components/CoopCharterCard.vue';
-import CardClearingCard from '../components/CardClearingCard.vue';
-import AssociationCard from '../components/AssociationCard.vue';
+import CardClearingRow from '../components/CardClearingRow.vue';
+import AssociationRows from '../components/AssociationRows.vue';
 import EInvoiceSettingsCard from '../components/EInvoiceSettingsCard.vue';
 import type { EInvoiceSettings } from '../lib/einvoiceSettings';
 import CompanyGroup from '../components/CompanyGroup.vue';
+import TaxGroup from '../components/TaxGroup.vue';
+import DraftsForRow from '../components/DraftsForRow.vue';
+import SettingsAgentGroups from '../components/SettingsAgentGroups.vue';
+import SettingsGroup from '../components/ui/SettingsGroup.vue';
+import type { SettingsView } from '../../../agent-tools/viewTypes';
+import type { Credential } from '../lib/credentials';
+import {
+  charterLine,
+  partnersLine,
+  shareholdersLine,
+} from '../lib/settingsSummary';
 import SettingsRow from '../components/ui/SettingsRow.vue';
 import { provideSettingsRows } from '../lib/settingsRows';
 import { companyLogWords } from '../lib/companyProfile';
@@ -78,7 +97,7 @@ import type { CompanyProfile } from '../lib/companyProfile';
 import { sgLogWords } from '../lib/sgIdentifiers';
 import type { SgIdentifiers } from '../lib/sgIdentifiers';
 import { groupWordsIn } from '../lib/accountingBooks';
-import { amt, today, whenBare, zoned } from '../lib/format';
+import { amt, num, today, whenBare, zoned } from '../lib/format';
 import {
   computerZone,
   countryZoneCase,
@@ -107,15 +126,12 @@ import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
-import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
-import Switch from '../components/ui/Switch.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
-import Textarea from '../components/ui/Textarea.vue';
 
 const current = ref<boolean | null>(null);
 /** ui r186 (core r138): an association's kind; absent for another company. */
@@ -125,7 +141,6 @@ const threshold = ref<string | null>(null);
 const thAmount = ref('');
 const thReason = ref('');
 const thIssue = ref('');
-const thReasonMissing = ref(false);
 /** #84: the company's time zone now, and where it came from. */
 const tz = ref<{
   timeZone: string;
@@ -221,6 +236,40 @@ const einvoice = ref<EInvoiceSettings | null>(null);
 const sgIds = ref<SgIdentifiers | null>(null);
 /** task set1 (issue 129): what the company is (null from an older server). */
 const company = ref<CompanyProfile | null>(null);
+/** task set3: the agent's choices (null: not read, an older server). */
+const view = ref<SettingsView | null>(null);
+/** task set3: the drafts-for row's choices (the owner's sign-ins). */
+const credentials = ref<Credential[]>([]);
+const draftsFor = ref<string | null | undefined>(undefined);
+const ownerName = ref<string | null>(null);
+const household = ref<{
+  status: string | null;
+  effectiveFrom: string | null;
+} | null>(null);
+const citChoices = ref<ApprovalSettings['citReturnChoices'] | null>(null);
+const taxGroup = ref<{ openStatus(): void; openGroup(): void } | null>(null);
+const draftsRow = ref<{ start(): void } | null>(null);
+const cardRow = ref<{ start(): void } | null>(null);
+/** task set3 P3: an association's kind and late-fee rows. */
+const associationRows = ref<{
+  openKind(): void;
+  openLateFee(): void;
+} | null>(null);
+/** "You (Name) and 2 named approvers", or only you (task set3). */
+const whoApproves = computed(() => {
+  const name = ownerName.value || t('settings.who.owner');
+  const n = view.value?.approvals.namedApprovers ?? 0;
+  return n > 0
+    ? tn('settings.who.value', n, { name })
+    : t('settings.who.onlyYou', { name });
+});
+/**
+ * S2-2: the CIT return's choices only where the menu shows the CIT page
+ * (Vietnam, not a household: a household files no CIT).
+ */
+const citShown = computed(() =>
+  citChoices.value && orgType.value !== 'household' ? citChoices.value : null
+);
 /** The page's rows open one at a time, across its groups (G3 S7). */
 provideSettingsRows();
 const companyGroup = ref<{ openTax(): void } | null>(null);
@@ -229,14 +278,75 @@ const typeRow = ref<{ start(): void } | null>(null);
 /** task set1: the time zone row's "the country's zone" choice. */
 const tzUseCountry = ref(false);
 /** A row's error: its own check's, or the confirmation's refusal. */
-const rowChecks = ref<{ zone: string; orgType: string }>({
+type RowKind = 'zone' | 'orgType' | 'second' | 'threshold';
+const rowChecks = ref<Record<RowKind, string>>({
   zone: '',
   orgType: '',
+  second: '',
+  threshold: '',
 });
-function rowError(kind: 'zone' | 'orgType'): string {
+function rowError(kind: RowKind): string {
   if (rowChecks.value[kind]) return rowChecks.value[kind];
+  // task set3 (Q3): second approver's and the sign-off's refusal is said in
+  // their row, not in the confirmation (closed on a refusal).
+  if (kind === 'second' || kind === 'threshold')
+    return pending.value.kind === kind ? rowRefused.value : '';
   return pending.value.kind === kind ? sendError.value : '';
 }
+/** task set3: what a second-approver or sign-off save said (the row's Saved). */
+const rowSaved = ref<{ second: string; threshold: string }>({
+  second: '',
+  threshold: '',
+});
+/** task set3 (Q3): the refusal of a row whose confirmation then closed. */
+const rowRefused = ref('');
+/* ---- task set3 (Q3): Second approver, a change row (On / Off radios) ---- */
+const secondNew = ref<boolean | null>(null);
+function openSecondRow() {
+  secondNew.value = current.value;
+  rowChecks.value.second = '';
+  rowSaved.value.second = '';
+  if (pending.value.kind === 'second') rowRefused.value = '';
+}
+function saveSecondRow(why: string) {
+  rowChecks.value.second = '';
+  rowRefused.value = '';
+  // No confirmation when nothing changes: the row says so.
+  if (secondNew.value === current.value) {
+    rowChecks.value.second = t('settings.second.same');
+    return;
+  }
+  reason.value = why;
+  ask();
+}
+/* ---- task set3 (Q3, S3-2): the sign-off, none or above an amount ---- */
+const thMode = ref<'none' | 'above'>('none');
+function openThresholdRow() {
+  thMode.value = threshold.value === null ? 'none' : 'above';
+  thAmount.value = threshold.value ?? '';
+  thIssue.value = '';
+  rowChecks.value.threshold = '';
+  rowSaved.value.threshold = '';
+  if (pending.value.kind === 'threshold') rowRefused.value = '';
+}
+async function saveThresholdRow(why: string) {
+  rowChecks.value.threshold = '';
+  rowRefused.value = '';
+  thReason.value = why;
+  const clear = thMode.value === 'none';
+  if (clear && threshold.value === null) {
+    rowChecks.value.threshold = t('settings.threshold.same');
+    return;
+  }
+  askThreshold(clear);
+  // A wrong amount is said at its field, which takes focus.
+  if (thIssue.value) await focusAfter('#threshold-amount');
+}
+const thresholdDirty = computed(() =>
+  thMode.value === 'none'
+    ? threshold.value !== null
+    : thAmount.value.trim() !== (threshold.value ?? '')
+);
 function openZoneRow() {
   tzName.value = '';
   tzIssue.value = '';
@@ -408,88 +518,6 @@ const otSElectionWords = computed(() => {
         now: typeLabel(orgType.value),
       });
 });
-/** The group in force, in words, or the server's words asking for one. */
-const microGroupLine = computed(() => {
-  const m = microGroup.value;
-  if (!m) return '';
-  // tools r147b (Product/UX S2 on r147): before the first day a group may
-  // apply from, why this year has none, then the group set for that day
-  // (or the words asking for one from it).
-  const waits =
-    m.group === null && !!m.earliestFrom && m.earliestFrom > m.asOf
-      ? m.regime?.regime === 'TT132'
-        ? t('settings.microGroup.tt132Wait', {
-            start: m.regime.fiscalYearStart,
-            date: m.earliestFrom,
-          })
-        : t('settings.microGroup.notYet', { date: m.earliestFrom })
-      : '';
-  // tools r147c (the lead's call): a group recorded from an earlier day
-  // than it may apply says both days.
-  const recorded = (recordedFrom?: string | null, appliesFrom?: string | null) =>
-    recordedFrom && appliesFrom && recordedFrom !== appliesFrom
-      ? ` ${t('settings.microGroup.recorded', {
-          recorded: recordedFrom,
-          date: appliesFrom,
-        })}`
-      : '';
-  if (waits && m.next) {
-    return `${waits} ${t('settings.microGroup.next', {
-      date: m.next.effectiveFrom,
-      group: String(m.next.group),
-      words: groupWordsIn(m.next.words, session.lang),
-    })}${recorded(m.next.recordedFrom, m.next.effectiveFrom)}`;
-  }
-  if (m.group === null) {
-    const w = (m.missing ?? {}) as Record<string, string>;
-    const ask = w[session.lang] ?? w.en ?? '';
-    return waits ? `${waits} ${ask}` : ask;
-  }
-  const g = m.groups.find((x) => x.group === m.group);
-  const applies = m.appliesFrom ?? m.effectiveFrom;
-  const state = t('settings.microGroup.state', {
-    group: String(m.group),
-    words: groupWordsIn(g?.words, session.lang),
-    date: applies ?? m.asOf,
-  });
-  const note = recorded(m.effectiveFrom, applies);
-  return note ? `${state}.${note}` : state;
-});
-/**
- * The form's first day: with no group yet, where the micro period starts
- * (micro since setup: this fiscal year's start, tools r146); else the day
- * shown. tools r147: never before the first day a group may apply from (a
- * Circular 132 year, or before the books start, is refused).
- */
-const microGroupFrom = computed(() => {
-  const m = microGroup.value;
-  if (!m) return '';
-  const yearStart = thisYearStart.value ?? m.asOf;
-  const day =
-    m.group !== null
-      ? m.asOf
-      : m.stretchFrom ?? (yearStart <= m.asOf ? yearStart : m.asOf);
-  return m.earliestFrom && m.earliestFrom > day ? m.earliestFrom : day;
-});
-async function onGroupSaved(out: {
-  group: number;
-  effectiveFrom: string;
-  changed: boolean;
-  actionId: string | null;
-}) {
-  await load();
-  const g = microGroup.value?.groups.find((x) => x.group === out.group);
-  notice.value = out.changed
-    ? t('settings.microGroup.saved', {
-        group: String(out.group),
-        words: groupWordsIn(g?.words, session.lang),
-        date: out.effectiveFrom,
-        id: out.actionId ?? '',
-      })
-    : t('settings.unchanged');
-  await nextTick();
-  document.querySelector<HTMLElement>('[data-test=settings-notice]')?.focus();
-}
 /**
  * tools r144b (Product/UX S3 1): a change into or out of micro waits for a
  * fiscal year's start; the confirmation says which, before "Yes".
@@ -556,12 +584,19 @@ function thresholdWords(v: unknown): string {
     amount: amt(v, companyCurrency.value || null),
   });
 }
+/**
+ * task set3: the same words as a row's value, on their own: first letter
+ * up ("Off (no purchase order needs one)").
+ */
+function thresholdValue(v: unknown): string {
+  const w = thresholdWords(v);
+  return w.charAt(0).toLocaleUpperCase(session.lang) + w.slice(1);
+}
 const THRESHOLD = /^\d+(\.\d{1,6})?$/;
 const actions = ref<ApproverAction[]>([]);
 const loading = ref(false);
 const error = ref('');
 const reason = ref('');
-const reasonMissing = ref(false);
 const confirming = ref(false);
 /**
  * ui r144 (verifier-2 r99 S4-4): the server refused what the confirmation
@@ -576,7 +611,6 @@ watch(confirming, (open) => {
 const sending = ref(false);
 const sendError = ref('');
 const notice = ref('');
-const reasonBox = ref<{ focus(): void } | null>(null);
 // The log, a page at a time (newest first): the route takes a limit, so
 // "Show older" asks for one more page.
 const PAGE = 20;
@@ -590,10 +624,21 @@ async function load(): Promise<boolean> {
   error.value = '';
   try {
     const tk = token();
-    const [s, a] = await Promise.all([
+    const [s, a, v, c] = await Promise.all([
       api.approvalSettings(tk),
       api.approverActions(tk, shown.value),
+      // task set3: the agent's choices, and the owner's sign-ins for the
+      // drafts-for row; either missing (an older server, a named
+      // approver) leaves its rows out, not the page.
+      readSettingsView(tk),
+      isOwnerSignIn() ? readCredentials(tk) : Promise.resolve([]),
     ]);
+    view.value = v;
+    credentials.value = c;
+    draftsFor.value = s.settings.agentDraftsFor;
+    ownerName.value = s.settings.ownerApproverName ?? null;
+    household.value = s.settings.householdTaxStatus ?? null;
+    citChoices.value = s.settings.citReturnChoices ?? null;
     current.value = s.settings.requireSecondApprover;
     threshold.value = s.settings.purchaseOrderApprovalAbove ?? null;
     tz.value = s.settings.timeZone
@@ -632,6 +677,26 @@ async function load(): Promise<boolean> {
   }
 }
 /**
+ * task set3: the agent's choices (GET /api/view/settings). An older server,
+ * or any refusal, leaves their rows out, never the page.
+ */
+async function readSettingsView(tk: string): Promise<SettingsView | null> {
+  try {
+    return (await api.view<{ settingsView: SettingsView }>(tk, 'settings'))
+      .settingsView;
+  } catch {
+    return null;
+  }
+}
+/** task set3: the owner's sign-ins, for the drafts-for row's choices. */
+async function readCredentials(tk: string): Promise<Credential[]> {
+  try {
+    return (await api.credentials(tk)).credentials;
+  } catch {
+    return [];
+  }
+}
+/**
  * issue 120 SG5: the read a card waits for after its save, and whether it
  * worked (the page's error says when it didn't). Sweep-3b (the sweep-1
  * verifier's S4-1): this read's own answer, so another failing meanwhile
@@ -659,35 +724,41 @@ onMounted(async () => {
       await focusAfter('#partners-allocation');
   }
   if (route?.query.focus === 'gst-number') await focusGstNumber();
+  // task set3 (Q5): Sign-ins' and the Household page's links open their row.
+  if (route?.query.focus === 'drafts-for') await focusRow('drafts-for', () =>
+    draftsRow.value?.start()
+  );
+  if (route?.query.focus === 'household-tax-status')
+    await focusRow('household-tax-status', () => taxGroup.value?.openStatus());
   if (route?.query.focus === 'uen') await focusUen();
   if (route?.query.focus === 'coop-charter') await focusCoopCharter();
   // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
-  if (route?.query.focus === 'late-fee') {
-    await nextTick();
-    document
-      .querySelector<HTMLElement>('[data-test=late-fee]')
-      ?.scrollIntoView?.({ block: 'start' });
-    if (!(await focusAfter('#late-fee-grace')))
-      await focusAfter('#late-fee-rule');
-  }
-  if (route?.query.focus === 'association') {
-    await nextTick();
-    document
-      .querySelector<HTMLElement>('[data-test=association-card]')
-      ?.scrollIntoView?.({ block: 'start' });
-    await focusAfter('#association-kind');
-  }
+  // task set3 P3: Delinquent units' and Units' links open their rows.
+  if (route?.query.focus === 'late-fee')
+    await focusRow('late-fee', () => associationRows.value?.openLateFee());
+  if (route?.query.focus === 'association')
+    await focusRow('association', () => associationRows.value?.openKind());
 });
 /**
  * tools r146 (Product/UX S4 on r144b): Forms' and Books' "Set the tax
  * group" link: the card's tax group in view, focus on its first choice.
  */
 async function focusTaxGroup() {
+  // task set3: the tax group is a row of the Tax group: opened (the
+  // owner's), focus on its first choice.
+  await focusRow('tax-group', () => taxGroup.value?.openGroup());
+}
+/**
+ * task set3: a row in view and, for the owner, open (the row puts focus on
+ * its first field); a reader's focus goes to its heading.
+ */
+async function focusRow(row: string, open: () => void) {
   await nextTick();
   document
-    .querySelector<HTMLElement>('[data-test=micro-tax-group]')
+    .querySelector<HTMLElement>(`[data-row=${row}]`)
     ?.scrollIntoView?.({ block: 'start' });
-  await focusAfter('[data-test=micro-tax-group-choice]');
+  if (isOwnerSignIn()) open();
+  else await focusAfter(`[data-row=${row}] h3`);
 }
 /**
  * ui r158b (Product/UX r158 S3-2): the e-invoice page's "Set them in
@@ -705,11 +776,8 @@ async function focusEInvoice() {
  * link: the card-clearing card in view, focus on its method's field.
  */
 async function focusCardClearing() {
-  await nextTick();
-  document
-    .querySelector<HTMLElement>('[data-test=card-clearing-settings]')
-    ?.scrollIntoView?.({ block: 'start' });
-  await focusAfter('#card-clearing-method-name');
+  // task set3 P3: the row opens, focus on the method's field.
+  await focusRow('card-clearing', () => cardRow.value?.start());
 }
 /**
  * ui r161 (issue 101, words-r161): Form 1120-S's Settings links: the S
@@ -809,7 +877,6 @@ const next = computed(() => !current.value);
 function ask() {
   sendError.value = '';
   notice.value = '';
-  reasonMissing.value = false;
   pending.value = { kind: 'second' };
   confirming.value = true;
 }
@@ -821,9 +888,14 @@ function askThreshold(clear: boolean) {
   const v = thAmount.value.trim();
   thIssue.value =
     !clear && !THRESHOLD.test(v) ? 'settings.threshold.badAmount' : '';
-  thReasonMissing.value = !thReason.value.trim();
-  if (thIssue.value || thReasonMissing.value) return;
-  pending.value = { kind: 'threshold', value: clear ? null : v };
+  if (thIssue.value) return;
+  const value = clear ? null : v;
+  // No confirmation when nothing changes (Q3): the row says so.
+  if (value !== null && threshold.value !== null && toUnits(value) === toUnits(threshold.value)) {
+    rowChecks.value.threshold = t('settings.threshold.same');
+    return;
+  }
+  pending.value = { kind: 'threshold', value };
   confirming.value = true;
 }
 /** #84: set the zone (a name, checked by the server) or go back to the country's. */
@@ -1278,6 +1350,11 @@ async function goBack() {
   confirming.value = false;
   if (pending.value.kind === 'zone' && tzRefused.value)
     await focusAfter('#zone-name');
+  // task set3 (Q3): back to the open row, its field and reason kept, on Save.
+  if (pending.value.kind === 'second')
+    await focusAfter('[data-row=second-approver] [data-test=setting-save]');
+  if (pending.value.kind === 'threshold')
+    await focusAfter('[data-row=po-threshold] [data-test=setting-save]');
 }
 /** A zone in words, with where it came from (the log, the state line). */
 function zoneState(zone: unknown, source: unknown): string {
@@ -1301,13 +1378,8 @@ const activeReason = computed(() =>
 );
 
 async function send() {
-  if (pending.value.kind === 'second' && !reason.value.trim()) {
-    reasonMissing.value = true;
-    await nextTick();
-    reasonBox.value?.focus();
-    return;
-  }
   sending.value = true;
+  rowRefused.value = '';
   sendError.value = '';
   try {
     const who = {
@@ -1353,6 +1425,23 @@ async function send() {
       thAmount.value = '';
     }
     await load();
+    // task set3 (Q3): the row closes and says it; no page notice.
+    if (p.kind === 'second' || p.kind === 'threshold') {
+      rowSaved.value[p.kind] = !out.changed
+        ? t('settings.unchanged')
+        : p.kind === 'second'
+        ? t('settings.changed', {
+            state: t(
+              out.settings.requireSecondApprover ? 'settings.on' : 'settings.off'
+            ),
+            id: out.actionId ?? '',
+          })
+        : t('settings.threshold.changed', {
+            state: thresholdWords(out.settings.purchaseOrderApprovalAbove),
+            id: out.actionId ?? '',
+          });
+      return;
+    }
     const typeRequest =
       p.kind === 'orgType'
         ? typeRequestWords(out.organizationTypeRequest, out.actionId ?? '', {
@@ -1364,22 +1453,10 @@ async function send() {
       ? typeRequest
       : !out.changed
       ? t('settings.unchanged')
-      : p.kind === 'second'
-      ? t('settings.changed', {
-          state: t(
-            out.settings.requireSecondApprover ? 'settings.on' : 'settings.off'
-          ),
-          id: out.actionId ?? '',
-        })
       : p.kind === 'orgType'
       ? typeChanged(out.settings.organizationType, out.actionId ?? '')
-      : p.kind === 'zone'
-      ? t('settings.zone.changed', {
+      : t('settings.zone.changed', {
           zone: zoneState(out.settings.timeZone, out.settings.timeZoneSource),
-          id: out.actionId ?? '',
-        })
-      : t('settings.threshold.changed', {
-          state: thresholdWords(out.settings.purchaseOrderApprovalAbove),
           id: out.actionId ?? '',
         });
     await nextTick();
@@ -1392,7 +1469,7 @@ async function send() {
       /^timeZone:/.test(err.message.trim());
     // ui r135 (S4 1): from the quoted name on, without "VALIDATION_ERROR:
     // timeZone:"; kept at the field too (S3 3).
-    tzRefused.value = zoneRefused ? zoneRefusal((err as ApiError).message) : '';
+    tzRefused.value = zoneRefused ? zoneRefusal(err.message) : '';
     const typeRefused =
       pending.value.kind === 'orgType' &&
       err instanceof ApiError &&
@@ -1404,6 +1481,17 @@ async function send() {
       err.status >= 400 &&
       err.status < 500 &&
       !isTokenRefusal(err);
+    // task set3 (Q3): a refused second approver or sign-off: the
+    // confirmation closes and the open row says why.
+    const k = pending.value.kind;
+    if ((k === 'second' || k === 'threshold') && sendRefused.value) {
+      rowRefused.value =
+        err instanceof ApiError && !isTokenRefusal(err)
+          ? refusalText(err, 'settings.refused', t)
+          : handleError(err);
+      confirming.value = false;
+      return;
+    }
     sendError.value = zoneRefused
       ? t('settings.refused', { message: tzRefused.value })
       : typeRefused
@@ -1463,7 +1551,7 @@ const ACTION_WORDS = new Set([
 ]);
 function actionWords(a: ApproverAction): string {
   if (!ACTION_WORDS.has(a.action)) return a.action;
-  const d = (a.detail ?? {}) as Record<string, unknown>;
+  const d = a.detail ?? {};
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   return t(`settings.log.action.${a.action}`, {
     name: str(d.fullName) || str(d.name) || str(d.cashier),
@@ -1528,15 +1616,16 @@ function zoneChange(a: ApproverAction): string {
               : zoneWords(tz.timeZone, session.lang)
           }}</span></template
         >
+        <!-- set1 FU 7 (Product/UX set1 S4-2): one line closed, where the
+             zone came from; what it does is in the open row. -->
         <template #help
-          ><span>{{ t('settings.zone.what') }}</span
-          >{{ ' '
-          }}<span data-test="zone-source">{{
+          ><span data-test="zone-source">{{
             tz.timeZoneSource === 'fallback'
               ? fallbackWhy
               : t(`settings.zone.source.${tz.timeZoneSource}`)
           }}</span></template
         >
+        <HelpText data-test="zone-what">{{ t('settings.zone.what') }}</HelpText>
         <div class="space-y-1" data-field="timeZone">
           <Label for="zone-name">{{ t('settings.zone.field') }}</Label>
           <Input
@@ -1651,10 +1740,9 @@ function zoneChange(a: ApproverAction): string {
             }}
           </span>
         </template>
+        <!-- set1 FU 7: one line closed (what it decides, or the change
+             that waits); the rest is in the open row. -->
         <template #help>
-          <span class="block" aria-live="polite" data-test="org-type-what">{{
-            otWhat
-          }}</span>
           <span
             v-if="otHeld"
             class="block font-semibold"
@@ -1667,39 +1755,46 @@ function zoneChange(a: ApproverAction): string {
               })
             }}
           </span>
-          <span
-            v-if="otHeld"
-            class="block text-sm text-text-muted"
-            data-test="org-type-held-why"
-          >
-            {{
-              otHeld.value === PRIVATE_FOUNDATION ||
-              orgType === PRIVATE_FOUNDATION
-                ? t('settings.orgType.heldWhyFoundation', {
-                    date: otHeld.effectiveFrom,
-                    now: typeInSentence(orgType, t),
-                  })
-                : t(
-                    otHeld.value === S_CORP
-                      ? 'settings.orgType.heldWhySElection'
-                      : 'settings.orgType.heldWhy'
-                  )
-            }}
-          </span>
-          <span
-            v-if="otNotCoveredState"
-            class="block text-sm"
-            data-test="org-type-not-covered"
-          >
-            {{ t('orgType.foundationNotCovered') }}
-          </span>
+          <span v-else class="block" data-test="org-type-short">{{
+            t('settings.orgType.short')
+          }}</span>
           <span
             v-if="!otCanChange && otLater"
             class="block"
             data-test="org-type-later"
             >{{ otLater }}</span
           >
+          <!-- What Pacioli doesn't cover yet: a limit, said to every reader,
+               so it stays when the row is closed. -->
+          <span
+            v-if="otNotCoveredState"
+            class="block"
+            data-test="org-type-not-covered"
+            >{{ t('orgType.foundationNotCovered') }}</span
+          >
         </template>
+        <p class="text-sm" aria-live="polite" data-test="org-type-what">
+          {{ otWhat }}
+        </p>
+        <p
+          v-if="otHeld"
+          class="text-sm text-text-muted"
+          data-test="org-type-held-why"
+        >
+          {{
+            otHeld.value === PRIVATE_FOUNDATION ||
+            orgType === PRIVATE_FOUNDATION
+              ? t('settings.orgType.heldWhyFoundation', {
+                  date: otHeld.effectiveFrom,
+                  now: typeInSentence(orgType, t),
+                })
+              : t(
+                  otHeld.value === S_CORP
+                    ? 'settings.orgType.heldWhySElection'
+                    : 'settings.orgType.heldWhy'
+                )
+          }}
+        </p>
         <div v-if="otCanChange" class="space-y-1" data-field="organizationType">
           <Label for="org-type-new">{{ t('settings.orgType.new') }}</Label>
           <Select
@@ -1829,337 +1924,431 @@ function zoneChange(a: ApproverAction): string {
       </SettingsRow>
     </CompanyGroup>
 
-    <Card
+    <!-- task set3 (issue 142): Tax, Vietnam only (TaxGroup). -->
+    <TaxGroup
       v-if="current !== null"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="second-approver"
+      ref="taxGroup"
+      :micro-group="microGroup"
+      :this-year-start="thisYearStart"
+      :household="household"
+      :cit="citShown"
+      :owner="isOwnerSignIn()"
+      :reload="reloadSettings"
+    />
+
+    <!-- task set3 (Product/UX Q1): Owners and members. A register's forms
+         sit under its summary row (the row's body) until it has a page. -->
+    <SettingsGroup
+      v-if="
+        current !== null &&
+        (sCorpCard || partners || cooperative || association)
+      "
+      id-base="set-owners"
+      :title="t('settings.group.owners')"
+      data-group="owners"
     >
-      <div class="space-y-1">
-        <h2 class="font-semibold text-lg">{{ t('settings.second.title') }}</h2>
-        <p>{{ t('settings.second.what') }}</p>
-        <p class="font-semibold" data-test="second-state">
-          {{
-            t('settings.second.state', {
-              state: t(current ? 'settings.on' : 'settings.off'),
-            })
-          }}
-        </p>
-      </div>
-      <div class="flex items-center gap-3">
-        <Switch
-          id="second-switch"
-          :checked="!!current"
-          data-test="second-switch"
-          @toggle="ask"
-        />
-        <Label for="second-switch">{{ t('settings.second.switch') }}</Label>
-      </div>
-    </Card>
-
-    <!-- #53: the purchase order sign-off threshold. -->
-    <Card
-      v-if="current !== null"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="po-threshold"
-    >
-      <div class="space-y-1">
-        <h2 class="font-semibold text-lg">
-          {{ t('settings.threshold.title') }}
-        </h2>
-        <p>{{ t('settings.threshold.what') }}</p>
-        <p class="font-semibold" data-test="threshold-state">
-          {{
-            t('settings.threshold.state', { state: thresholdWords(threshold) })
-          }}
-        </p>
-      </div>
-      <div class="space-y-1" data-field="threshold">
-        <Label for="threshold-amount">{{
-          t('settings.threshold.amount', { currency: companyCurrency })
-        }}</Label>
-        <Input
-          id="threshold-amount"
-          v-model="thAmount"
-          inputmode="decimal"
-          autocomplete="off"
-          class="w-48 tnum"
-          :aria-invalid="!!thIssue"
-          aria-describedby="threshold-help"
-          data-test="threshold-amount"
-        />
-        <HelpText id="threshold-help">{{
-          t('settings.threshold.zeroHelp')
-        }}</HelpText>
-        <FieldError v-if="thIssue" field="threshold">{{
-          t(thIssue)
-        }}</FieldError>
-      </div>
-      <div class="space-y-2">
-        <Label for="threshold-reason">{{ t('settings.reason') }}</Label>
-        <Textarea
-          id="threshold-reason"
-          v-model="thReason"
-          rows="2"
-          maxlength="2000"
-          :aria-invalid="thReasonMissing"
-          data-test="threshold-reason"
-          @input="thReasonMissing = false"
-        />
-        <FieldError v-if="thReasonMissing" field="thresholdReason">{{
-          t('decide.needReason')
-        }}</FieldError>
-        <HelpText>{{
-          t('settings.reasonHelp', { name: session.name })
-        }}</HelpText>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <Button data-test="threshold-set" @click="askThreshold(false)">
-          {{ t('settings.threshold.set') }}
-        </Button>
-        <Button
-          v-if="threshold !== null"
-          variant="outline"
-          data-test="threshold-clear"
-          @click="askThreshold(true)"
-        >
-          {{ t('settings.threshold.clear') }}
-        </Button>
-      </div>
-    </Card>
-
-    <!-- tools r144b: a micro-enterprise's tax group, set here by the owner
-         (task set1: its own card, where the organization type's was). -->
-    <Card v-if="current !== null && microGroup" class="p-4 sm:p-6 space-y-4">
-      <section class="space-y-2" data-test="micro-tax-group">
-        <h3 class="font-semibold">{{ t('settings.microGroup.title') }}</h3>
-        <p class="text-sm text-text-muted">
-          {{ t('settings.microGroup.what') }}
-        </p>
-        <p class="font-semibold" data-test="micro-tax-group-state">
-          {{ microGroupLine }}
-        </p>
-        <MicroTaxGroupForm
-          v-if="isOwnerSignIn()"
-          :key="`${microGroup.group}|${microGroup.effectiveFrom}|${microGroup.asOf}`"
-          :groups="microGroup.groups"
-          :current="microGroup.group"
-          :default-from="microGroupFrom"
-          @saved="onGroupSaved"
-        />
-        <p v-else class="text-sm" data-test="micro-tax-group-owner-only">
-          {{ t('settings.microGroup.ownerOnly') }}
-        </p>
-      </section>
-    </Card>
-
-    <!-- ui r156 (issue 101 part 4a): an S corporation's shareholders, its
-         opening AAA and payroll codes; the owner's to record. -->
-    <Card
-      v-if="current !== null && sCorpCard"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="s-corp-card"
-    >
-      <h2 class="font-semibold text-lg">{{ t('sCorp.title') }}</h2>
-      <SCorpCard
-        :shareholding="shareholding"
-        :figures="sCorpFigures"
-        :owner="isOwnerSignIn()"
-        :first-day="sCorpFirstDay"
-        :first-year="sCorpFirstYear"
-        @saved="load"
-      />
-    </Card>
-
-    <!-- ui r162 (issue 100 P5): a partnership's partners and their shares;
-         the owner's to record. -->
-    <Card
-      v-if="current !== null && partners"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="partners-card"
-    >
-      <h2 class="font-semibold text-lg">{{ t('partners.title') }}</h2>
-      <!-- task u126 (Product/UX u126 Q1): ?focus=partners-allocation&year=
-           opens the allocation method's form on that year. -->
-      <PartnersCard
-        :partners="partners"
-        :owner="isOwnerSignIn()"
-        :open-alloc-year="
-          route?.query.focus === 'partners-allocation'
-            ? String(route.query.year ?? '')
-            : undefined
-        "
-        @saved="load"
-      />
-    </Card>
-
-    <!-- task k113 (issue 113 C7; Product/UX Q1): a cooperative's one card,
-         its charter; the members are on their own page (S2-1). -->
-    <Card
-      v-if="current !== null && cooperative"
-      class="p-4 sm:p-6 space-y-4"
-      data-test="coop-charter-card"
-    >
-      <h2 class="font-semibold text-lg">{{ t('coop.card.title') }}</h2>
-      <Alert tone="warn" data-test="coop-preview">{{
-        t('coop.preview')
-      }}</Alert>
-      <CoopCharterCard
-        :cooperative="cooperative"
-        :owner="isOwnerSignIn()"
-        @saved="load"
-      />
-    </Card>
-
-    <!-- ui r186 (issue 104 P6, core r138): an association's kind. -->
-    <Card
-      v-if="association"
-      class="p-4 sm:p-6 space-y-3"
-      data-test="association-card"
-    >
-      <h2 class="font-semibold text-lg">
-        {{ t('settings.association.title') }}
-      </h2>
-      <AssociationCard :association="association" @saved="load" />
-    </Card>
-
-    <!-- ui r157 (issue 74): card clearing, the owner's switch (on only). -->
-    <Card
-      v-if="current !== null"
-      class="p-4 sm:p-6 space-y-3"
-      data-test="card-clearing-card"
-    >
-      <h2 class="font-semibold text-lg">
-        {{ t('cardClearing.settings.title') }}
-      </h2>
-      <CardClearingCard @saved="load" />
-    </Card>
-
-    <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template and
-         series, the owner's to set. -->
-    <Card
-      v-if="current !== null && einvoice"
-      class="p-4 sm:p-6 space-y-3"
-      data-test="einv-settings-card"
-    >
-      <h2 class="font-semibold text-lg">{{ t('einvSettings.title') }}</h2>
-      <EInvoiceSettingsCard
-        :settings="einvoice"
-        :owner="isOwnerSignIn()"
-        @saved="load"
-      />
-    </Card>
-
-    <!-- #95: who else signs in: named approvers and viewers (their page). -->
-    <Card class="p-4 sm:p-6 space-y-2" data-test="settings-sign-ins">
-      <h2 class="font-semibold text-lg">{{ t('settings.signIns.title') }}</h2>
-      <p class="text-sm text-text-muted">{{ t('settings.signIns.intro') }}</p>
-      <Button
-        variant="outline"
-        size="sm"
-        :to="{ name: 'credentials' }"
-        data-test="settings-sign-ins-open"
-        >{{ t('settings.signIns.open') }}</Button
+      <SettingsRow
+        v-if="sCorpCard"
+        kind="open"
+        id-base="s-corp"
+        :label="t('sCorp.title')"
+        :value="shareholdersLine(shareholding, t, num)"
+        data-row="s-corp"
+        data-test="s-corp-card"
       >
-    </Card>
+        <template #body>
+          <SCorpCard
+            :shareholding="shareholding"
+            :figures="sCorpFigures"
+            :owner="isOwnerSignIn()"
+            :first-day="sCorpFirstDay"
+            :first-year="sCorpFirstYear"
+            @saved="load"
+          />
+        </template>
+      </SettingsRow>
+      <!-- task u126: ?focus=partners-allocation&year= opens the allocation
+           method's form on that year. -->
+      <SettingsRow
+        v-if="partners"
+        kind="open"
+        id-base="partners"
+        :label="t('partners.title')"
+        :value="partnersLine(partners, t, num)"
+        data-row="partners"
+        data-test="partners-card"
+      >
+        <template #body>
+          <PartnersCard
+            :partners="partners"
+            :owner="isOwnerSignIn()"
+            :open-alloc-year="
+              route?.query.focus === 'partners-allocation'
+                ? String(route.query.year ?? '')
+                : undefined
+            "
+            @saved="load"
+          />
+        </template>
+      </SettingsRow>
+      <!-- task k113: a cooperative's charter; its members on their page. -->
+      <SettingsRow
+        v-if="cooperative"
+        kind="open"
+        id-base="coop-charter"
+        :label="t('coop.card.title')"
+        :value="charterLine(cooperative, t, num)"
+        data-row="coop-charter"
+        data-test="coop-charter-card"
+      >
+        <template #body>
+          <Alert tone="warn" data-test="coop-preview">{{
+            t('coop.preview')
+          }}</Alert>
+          <CoopCharterCard
+            :cooperative="cooperative"
+            :owner="isOwnerSignIn()"
+            @saved="load"
+          />
+        </template>
+      </SettingsRow>
+      <SettingsRow
+        v-if="cooperative"
+        kind="open"
+        id-base="coop-members"
+        :label="t('settings.owners.members')"
+        :value="t('settings.owners.membersValue')"
+        :to="{ name: 'coop-members' }"
+        data-row="coop-members"
+      />
+      <!-- task set3 P3 (Product/UX S2-1): an association's kind and its
+           late-fee rule, change rows; units on their page. -->
+      <AssociationRows
+        v-if="association"
+        ref="associationRows"
+        :association="association"
+        :owner="isOwnerSignIn()"
+        :reload="load"
+      />
+      <SettingsRow
+        v-if="association"
+        kind="open"
+        id-base="units"
+        :label="t('settings.owners.units')"
+        :value="t('settings.owners.unitsValue')"
+        :to="{ name: 'units' }"
+        data-row="units"
+      />
+    </SettingsGroup>
 
-    <section class="space-y-2" data-test="approver-actions">
-      <h2 class="font-semibold text-lg">{{ t('settings.log.title') }}</h2>
-      <p v-if="!loading && !actions.length" class="text-text-muted">
-        {{ t('settings.log.empty') }}
-      </p>
-      <!-- Up to 639 px (the 560 px panel, a phone) each action is a card,
+    <!-- task set3 (Q3): Approvals. -->
+    <SettingsGroup
+      v-if="current !== null"
+      id-base="set-approvals"
+      :title="t('settings.group.approvals')"
+      data-group="approvals"
+    >
+      <SettingsRow
+        v-if="view"
+        kind="open"
+        id-base="who-approves"
+        :label="t('settings.who.title')"
+        :value="whoApproves"
+        :to="{ name: 'credentials' }"
+        :link-label="t('settings.agentSet.people.signIns')"
+        data-row="who-approves"
+      />
+      <SettingsRow
+        kind="change"
+        id-base="second-approver"
+        focus-checked="second-approver"
+        :label="t('settings.second.title')"
+        :value="t(current ? 'settings.on' : 'settings.off')"
+        :read-only="!isOwnerSignIn()"
+        :dirty="secondNew !== current"
+        :saving="sending && pending.kind === 'second'"
+        :error="rowError('second')"
+        :saved="rowSaved.second"
+        data-row="second-approver"
+        data-test="second-approver"
+        @open="openSecondRow"
+        @save="saveSecondRow"
+      >
+        <template #value
+          ><span data-test="second-state">{{
+            t(current ? 'settings.on' : 'settings.off')
+          }}</span></template
+        >
+        <template #help>{{ t('settings.second.short') }}</template>
+        <HelpText>{{ t('settings.second.what') }}</HelpText>
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium mb-1">
+            {{ t('settings.second.switch') }}
+          </legend>
+          <label
+            v-for="o in [true, false]"
+            :key="String(o)"
+            class="radio break-words"
+          >
+            <input
+              type="radio"
+              name="second-approver"
+              :checked="secondNew === o"
+              autocomplete="off"
+              :data-test="o ? 'second-on' : 'second-off'"
+              @change="secondNew = o"
+            />
+            <span class="min-w-0 flex-1" data-test="radio-words">{{
+              t(o ? 'settings.second.onChoice' : 'settings.second.offChoice')
+            }}</span>
+          </label>
+        </fieldset>
+      </SettingsRow>
+      <DraftsForRow
+        v-if="draftsFor !== undefined"
+        ref="draftsRow"
+        :drafts-for="draftsFor"
+        :require-second-approver="!!current"
+        :credentials="credentials"
+        :owner="isOwnerSignIn()"
+        :reload="reloadSettings"
+      />
+      <SettingsRow
+        kind="change"
+        id-base="po-threshold"
+        focus-checked="po-threshold"
+        :label="t('settings.threshold.title')"
+        :read-only="!isOwnerSignIn()"
+        :dirty="thresholdDirty"
+        :saving="sending && pending.kind === 'threshold'"
+        :error="rowError('threshold')"
+        :field-error="!!thIssue"
+        :saved="rowSaved.threshold"
+        data-row="po-threshold"
+        data-test="po-threshold"
+        @open="openThresholdRow"
+        @save="saveThresholdRow"
+      >
+        <template #value
+          ><span data-test="threshold-state">{{
+            thresholdValue(threshold)
+          }}</span></template
+        >
+        <template #help>{{ t('settings.threshold.short') }}</template>
+        <HelpText>{{ t('settings.threshold.what') }}</HelpText>
+        <fieldset class="space-y-2" data-field="threshold">
+          <legend class="text-sm font-medium mb-1">
+            {{ t('settings.threshold.title') }}
+          </legend>
+          <label class="radio break-words">
+            <input
+              type="radio"
+              name="po-threshold"
+              :checked="thMode === 'none'"
+              autocomplete="off"
+              data-test="threshold-none"
+              @change="(thMode = 'none'), (thIssue = '')"
+            />
+            <span class="min-w-0 flex-1" data-test="radio-words">{{
+              t('settings.threshold.noneChoice')
+            }}</span>
+          </label>
+          <label class="radio break-words">
+            <input
+              type="radio"
+              name="po-threshold"
+              :checked="thMode === 'above'"
+              autocomplete="off"
+              data-test="threshold-above"
+              @change="thMode = 'above'"
+            />
+            <span class="min-w-0 flex-1" data-test="radio-words">{{
+              t('settings.threshold.aboveChoice')
+            }}</span>
+          </label>
+          <div v-if="thMode === 'above'" class="ui-setting-field">
+            <Label for="threshold-amount">{{
+              t('settings.threshold.amount', { currency: companyCurrency })
+            }}</Label>
+            <Input
+              id="threshold-amount"
+              v-model="thAmount"
+              inputmode="decimal"
+              autocomplete="off"
+              class="w-48 tnum"
+              :aria-invalid="!!thIssue || undefined"
+              :aria-describedby="
+                thIssue ? 'threshold-help threshold-issue' : 'threshold-help'
+              "
+              data-test="threshold-amount"
+              @update:model-value="thIssue = ''"
+            />
+            <HelpText id="threshold-help">{{
+              t('settings.threshold.zeroHelpRow')
+            }}</HelpText>
+            <FieldError v-if="thIssue" id="threshold-issue" field="threshold">{{
+              t(thIssue)
+            }}</FieldError>
+          </div>
+        </fieldset>
+      </SettingsRow>
+      <SettingsRow
+        v-if="view"
+        kind="open"
+        id-base="books-closed"
+        :label="t('settings.lock.title')"
+        :value="
+          view.approvals.lockDate
+            ? view.approvals.lockDate
+            : t('settings.lock.none')
+        "
+        :help="t('settings.lock.what')"
+        :to="{ name: 'month-end' }"
+        :link-label="t('settings.lock.open')"
+        data-row="books-closed"
+      />
+    </SettingsGroup>
+
+    <!-- task set3: Selling, Stock, Accounts Pacioli posts to, Your agent
+         and people (SettingsAgentGroups, from GET /api/view/settings). -->
+    <SettingsAgentGroups v-if="current !== null" :view="view" selling>
+      <template #selling>
+        <!-- ui r157 (issue 74): card clearing, a change row (task set3 P3). -->
+        <CardClearingRow
+          ref="cardRow"
+          :owner="isOwnerSignIn()"
+          :reload="load"
+        />
+        <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template
+             and series (task set3 P3: a change row). -->
+        <SettingsRow
+          v-if="einvoice"
+          kind="open"
+          id-base="einv-settings"
+          :label="t('einvSettings.title')"
+          data-row="einvoice"
+          data-test="einv-settings-card"
+        >
+          <template #body>
+            <EInvoiceSettingsCard
+              :settings="einvoice"
+              :owner="isOwnerSignIn()"
+              @saved="load"
+            />
+          </template>
+        </SettingsRow>
+      </template>
+    </SettingsAgentGroups>
+
+    <SettingsGroup
+      id-base="set-log"
+      :title="t('settings.log.title')"
+      data-group="log"
+      data-test="approver-actions"
+    >
+      <div class="settings-log">
+        <p v-if="!loading && !actions.length" class="text-text-muted">
+          {{ t('settings.log.empty') }}
+        </p>
+        <!-- Up to 639 px (the 560 px panel, a phone) each action is a card,
            every fact labelled. A second-approver change reads "Off → On";
            #53's threshold names itself ("Purchase order sign-off: …"). -->
-      <table
-        v-else-if="actions.length"
-        class="tbl tbl-cards tbl-cards-wide"
-        role="table"
-        data-test="actions-table"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('settings.log.id') }}</th>
-            <th role="columnheader">{{ zoned(t('settings.log.at')) }}</th>
-            <th role="columnheader">{{ t('settings.log.who') }}</th>
-            <th role="columnheader">
-              {{ t('settings.log.change') }}
-            </th>
-            <th role="columnheader">{{ t('settings.log.reason') }}</th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr v-for="a in actions" :key="a.id" role="row" :data-id="a.id">
-            <td class="id whitespace-nowrap" role="cell">{{ a.id }}</td>
-            <td
-              class="whitespace-nowrap"
-              role="cell"
-              :data-label="zoned(t('settings.log.at'))"
-            >
-              {{ whenBare(a.at) }}
-            </td>
-            <td role="cell" :data-label="t('settings.log.who')">
-              {{
-                a.approverKind === 'system'
-                  ? t('approverKind.system')
-                  : t('decision.label', {
-                      kind: t(`approverKind.${a.approverKind}`),
-                      id: a.approverId,
-                    })
-              }}
-            </td>
-            <td role="cell" :data-label="t('settings.log.change')">
-              {{
-                a.action === 'set_require_second_approver'
-                  ? change(a)
-                  : a.action === 'set_purchase_order_approval_above'
-                  ? thresholdChange(a)
-                  : a.action === 'set_company_time_zone'
-                  ? zoneChange(a)
-                  : a.action === 'approver_key_replaced'
-                  ? keyChange(a)
-                  : a.action === 'set_organization_type'
-                  ? typeChange(a)
-                  : a.action === 'set_micro_tax_group'
-                  ? groupChange(a)
-                  : a.action === 'set_sg_identifiers'
-                  ? sgLogWords(a.detail, t)
-                  : a.action === 'set_company_tax_code' ||
-                    a.action === 'set_company_contact'
-                  ? companyLogWords(a.action, a.detail, t)
-                  : actionWords(a)
-              }}
-            </td>
-            <td
-              class="break-words"
-              role="cell"
-              :data-label="t('settings.log.reason')"
-            >
-              {{
-                a.action === 'approver_key_replaced'
-                  ? t('settings.log.keyReplacedReason')
-                  : a.reason
-              }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <Button
-        v-if="more"
-        variant="outline"
-        :loading="loadingMore"
-        data-test="actions-more"
-        @click="showOlder"
-      >
-        {{ t('settings.log.more') }}
-      </Button>
-    </section>
+        <table
+          v-else-if="actions.length"
+          class="tbl tbl-cards tbl-cards-wide"
+          role="table"
+          data-test="actions-table"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('settings.log.id') }}</th>
+              <th role="columnheader">{{ zoned(t('settings.log.at')) }}</th>
+              <th role="columnheader">{{ t('settings.log.who') }}</th>
+              <th role="columnheader">
+                {{ t('settings.log.change') }}
+              </th>
+              <th role="columnheader">{{ t('settings.log.reason') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr v-for="a in actions" :key="a.id" role="row" :data-id="a.id">
+              <td class="id whitespace-nowrap" role="cell">{{ a.id }}</td>
+              <td
+                class="whitespace-nowrap"
+                role="cell"
+                :data-label="zoned(t('settings.log.at'))"
+              >
+                {{ whenBare(a.at) }}
+              </td>
+              <td role="cell" :data-label="t('settings.log.who')">
+                {{
+                  a.approverKind === 'system'
+                    ? t('approverKind.system')
+                    : t('decision.label', {
+                        kind: t(`approverKind.${a.approverKind}`),
+                        id: a.approverId,
+                      })
+                }}
+              </td>
+              <td role="cell" :data-label="t('settings.log.change')">
+                {{
+                  a.action === 'set_require_second_approver'
+                    ? change(a)
+                    : a.action === 'set_purchase_order_approval_above'
+                    ? thresholdChange(a)
+                    : a.action === 'set_company_time_zone'
+                    ? zoneChange(a)
+                    : a.action === 'approver_key_replaced'
+                    ? keyChange(a)
+                    : a.action === 'set_organization_type'
+                    ? typeChange(a)
+                    : a.action === 'set_micro_tax_group'
+                    ? groupChange(a)
+                    : a.action === 'set_sg_identifiers'
+                    ? sgLogWords(a.detail, t)
+                    : a.action === 'set_company_tax_code' ||
+                      a.action === 'set_company_contact'
+                    ? companyLogWords(a.action, a.detail, t)
+                    : actionWords(a)
+                }}
+              </td>
+              <td
+                class="break-words"
+                role="cell"
+                :data-label="t('settings.log.reason')"
+              >
+                {{
+                  a.action === 'approver_key_replaced'
+                    ? t('settings.log.keyReplacedReason')
+                    : a.reason
+                }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <Button
+          v-if="more"
+          variant="outline"
+          :loading="loadingMore"
+          data-test="actions-more"
+          @click="showOlder"
+        >
+          {{ t('settings.log.more') }}
+        </Button>
+      </div>
+    </SettingsGroup>
 
     <Dialog
       id="settings-confirm"
       :open="confirming"
-      dismissal="explicit"
+      :dismissal="
+        !sending && (pending.kind === 'second' || pending.kind === 'threshold')
+          ? 'quick'
+          : 'explicit'
+      "
       role="alertdialog"
       data-test="settings-confirm"
+      @close="goBack"
     >
       <template #title>
         {{
@@ -2244,31 +2433,8 @@ function zoneChange(a: ApproverAction): string {
             })
           }}
         </p>
-        <!-- #76 S3-10: the second approver's reason is asked here. -->
-        <div v-if="pending.kind === 'second'" class="space-y-2">
-          <Label for="settings-reason">{{ t('settings.reason') }}</Label>
-          <Textarea
-            id="settings-reason"
-            ref="reasonBox"
-            v-model="reason"
-            rows="2"
-            maxlength="2000"
-            :aria-invalid="reasonMissing"
-            aria-describedby="settings-reason-help"
-            data-test="settings-confirm-reason"
-            @input="reasonMissing = false"
-          />
-          <FieldError
-            v-if="reasonMissing"
-            field="reason"
-            data-test="settings-confirm-reason-missing"
-            >{{ t('decide.needReason') }}</FieldError
-          >
-          <HelpText id="settings-reason-help">{{
-            t('settings.reasonHelp', { name: session.name })
-          }}</HelpText>
-        </div>
-        <p v-else class="whitespace-pre-wrap break-words">
+        <!-- task set3 (Q3): the reason comes from the row, shown read only. -->
+        <p class="whitespace-pre-wrap break-words">
           {{ t('decide.confirmReason', { reason: activeReason }) }}
         </p>
         <Alert
@@ -2306,3 +2472,12 @@ function zoneChange(a: ApproverAction): string {
     </Dialog>
   </main>
 </template>
+
+<style>
+/* task set3: the approver actions sit in their group's card, padded like a
+   row; the table keeps its own card form below 640 px. */
+.settings-log {
+  padding: 0.875rem 1rem;
+  min-width: 0;
+}
+</style>

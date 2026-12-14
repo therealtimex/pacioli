@@ -1,0 +1,303 @@
+<script setup lang="ts">
+/**
+ * Task set3 (issue 142; Product/UX's settings audit §2 groups 5–8, sketch
+ * answer Q4 and S4-3): what the agent sets, read only, from one read
+ * (GET /api/view/settings):
+ *
+ * - Selling: part payments, payment terms, document numbers (sales invoices
+ *   first, then each type the company uses, one per line), discounts and
+ *   pricing (which switches are on; the account is said once, in group 7),
+ *   the till (only with one); then the page's own Selling rows (the slot:
+ *   card clearing, e-invoices).
+ * - Stock, only while stock is on: the valuation (Fixed once stock has
+ *   posted), the default location, the stock accounts.
+ * - Accounts Pacioli posts to: exchange gain, loss and revaluation;
+ *   discounts; write-off and round-off; payroll mappings (only when set).
+ * - Your agent and people: Agent key, Sign-ins, Cashiers (with a till).
+ *
+ * Every row here is "Set by your agent" or Fixed: the owner changes them by
+ * asking the agent. It shows nothing until the view is read (an older
+ * server: the page goes on without these groups).
+ */
+import { computed } from 'vue';
+import type { SettingsView } from '../../../agent-tools/viewTypes';
+import { t, tn } from '../lib/session';
+import SettingsGroup from './ui/SettingsGroup.vue';
+import SettingsRow from './ui/SettingsRow.vue';
+
+const props = defineProps<{
+  view: SettingsView | null;
+  /** Show the Selling group's own rows even before the view is read. */
+  selling?: boolean;
+}>();
+
+const notSet = () => t('settings.agentSet.notSet');
+const acc = (v: string | null | undefined) => v || notSet();
+const onOff = (on: boolean) => t(on ? 'settings.on' : 'settings.off');
+
+const days = (n: number | null) =>
+  n === null
+    ? t('settings.agentSet.terms.none')
+    : tn('settings.agentSet.terms.days', n);
+const termsValue = computed(() => {
+  const p = props.view?.selling.paymentTerms;
+  if (!p) return '';
+  if (p.salesDays === null && p.purchaseDays === null)
+    return t('settings.agentSet.terms.noneAtAll');
+  return t('settings.agentSet.terms.value', {
+    sales: days(p.salesDays),
+    purchase: days(p.purchaseDays),
+  });
+});
+/** A document type in words: ours, else its name. */
+function typeName(schema: string): string {
+  const key = `docType.${schema}`;
+  const w = t(key);
+  return w === key ? schema : w;
+}
+const pricingValue = computed(() => {
+  const p = props.view?.selling.pricing;
+  if (!p) return '';
+  return t('settings.agentSet.pricing.value', {
+    rules: onOff(p.pricingRules),
+    coupons: onOff(p.coupons),
+    discounts: onOff(p.discounting),
+  });
+});
+const VALUATION: Record<'FIFO' | 'MovingAverage', string> = {
+  FIFO: 'settings.agentSet.stock.fifo',
+  MovingAverage: 'settings.agentSet.stock.movingAverage',
+};
+const valuationValue = computed(() => {
+  const m = props.view?.stock?.valuationMethod;
+  return m ? t(VALUATION[m]) : '';
+});
+const tills = computed(() => props.view?.selling.tills ?? 0);
+</script>
+
+<template>
+  <SettingsGroup
+    v-if="view || selling"
+    id-base="set-selling"
+    :title="t('settings.group.selling')"
+    data-group="selling"
+  >
+    <template v-if="view">
+      <SettingsRow
+        kind="agent"
+        id-base="set-part-pay"
+        :label="t('settings.agentSet.partPay.title')"
+        :value="onOff(view.selling.partialPayments)"
+        :help="t('settings.agentSet.partPay.what')"
+        data-row="part-payments"
+      />
+      <SettingsRow
+        kind="agent"
+        id-base="set-terms"
+        :label="t('settings.agentSet.terms.title')"
+        :value="termsValue"
+        :help="t('settings.agentSet.terms.what')"
+        data-row="payment-terms"
+      />
+      <SettingsRow
+        v-if="view.selling.numbering.length"
+        kind="agent"
+        id-base="set-numbers"
+        :label="t('settings.agentSet.numbers.title')"
+        :help="t('settings.agentSet.numbers.what')"
+        data-row="document-numbers"
+      >
+        <template #value
+          ><span
+            v-for="n in view.selling.numbering"
+            :key="n.schemaName"
+            class="block"
+            :data-schema="n.schemaName"
+            data-test="numbering-line"
+            >{{
+              t('settings.agentSet.numbers.line', {
+                type: typeName(n.schemaName),
+                name: n.nextName,
+              })
+            }}</span
+          ></template
+        >
+      </SettingsRow>
+      <SettingsRow
+        kind="agent"
+        id-base="set-pricing"
+        :label="t('settings.agentSet.pricing.title')"
+        :value="pricingValue"
+        :help="t('settings.agentSet.pricing.what')"
+        data-row="pricing"
+      />
+      <SettingsRow
+        v-if="tills"
+        kind="agent"
+        id-base="set-till"
+        :label="t('settings.agentSet.till.title')"
+        :value="tn('settings.agentSet.till.count', tills)"
+        :help="t('settings.agentSet.till.what')"
+        :to="{ name: 'till-cashiers' }"
+        :link-label="t('settings.agentSet.people.cashiers')"
+        data-row="till"
+      />
+    </template>
+    <slot name="selling" />
+  </SettingsGroup>
+
+  <template v-if="view">
+    <SettingsGroup
+      v-if="view.stock"
+      id-base="set-stock"
+      :title="t('settings.group.stock')"
+      data-group="stock"
+    >
+      <SettingsRow
+        :kind="view.stock.fixed ? 'fixed' : 'agent'"
+        id-base="set-valuation"
+        :label="t('settings.agentSet.stock.valuation')"
+        :value="valuationValue"
+        :why="view.stock.fixed ? t('settings.agentSet.stock.fixedWhy') : ''"
+        :help="
+          view.stock.fixed ? '' : t('settings.agentSet.stock.valuationWhat')
+        "
+        data-row="stock-valuation"
+      />
+      <SettingsRow
+        kind="agent"
+        id-base="set-location"
+        :label="t('settings.agentSet.stock.location')"
+        :value="acc(view.stock.defaultLocation)"
+        :help="t('settings.agentSet.stock.locationWhat')"
+        data-row="stock-location"
+      />
+      <SettingsRow
+        kind="agent"
+        id-base="set-stock-accounts"
+        :label="t('settings.agentSet.stock.accounts')"
+        :help="t('settings.agentSet.stock.accountsWhat')"
+        data-row="stock-accounts"
+      >
+        <template #value
+          ><span class="block">{{
+            t('settings.agentSet.stock.inHand', {
+              account: acc(view.stock.stockInHand),
+            })
+          }}</span
+          ><span class="block">{{
+            t('settings.agentSet.stock.notBilled', {
+              account: acc(view.stock.stockReceivedButNotBilled),
+            })
+          }}</span
+          ><span class="block">{{
+            t('settings.agentSet.stock.cogs', {
+              account: acc(view.stock.costOfGoodsSold),
+            })
+          }}</span></template
+        >
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup
+      id-base="set-accounts"
+      :title="t('settings.group.accounts')"
+      data-group="accounts"
+    >
+      <SettingsRow
+        kind="agent"
+        id-base="set-acc-exchange"
+        :label="t('settings.agentSet.acc.exchange')"
+        :help="t('settings.agentSet.acc.exchangeWhat')"
+        data-row="exchange-accounts"
+      >
+        <template #value
+          ><span class="block">{{
+            t('settings.agentSet.acc.gain', {
+              account: acc(view.accounts.exchangeGain),
+            })
+          }}</span
+          ><span class="block">{{
+            t('settings.agentSet.acc.loss', {
+              account: acc(view.accounts.exchangeLoss),
+            })
+          }}</span
+          ><span class="block">{{
+            t('settings.agentSet.acc.revaluation', {
+              account: acc(view.accounts.exchangeRevaluation),
+            })
+          }}</span></template
+        >
+      </SettingsRow>
+      <SettingsRow
+        kind="agent"
+        id-base="set-acc-discount"
+        :label="t('settings.agentSet.acc.discount')"
+        :value="acc(view.accounts.discount)"
+        :help="t('settings.agentSet.acc.discountWhat')"
+        data-row="discount-account"
+      />
+      <SettingsRow
+        kind="agent"
+        id-base="set-acc-writeoff"
+        :label="t('settings.agentSet.acc.writeOff')"
+        :help="t('settings.agentSet.acc.writeOffWhat')"
+        data-row="writeoff-accounts"
+      >
+        <template #value
+          ><span class="block">{{
+            t('settings.agentSet.acc.writeOffLine', {
+              account: acc(view.accounts.writeOff),
+            })
+          }}</span
+          ><span class="block">{{
+            t('settings.agentSet.acc.roundOffLine', {
+              account: acc(view.accounts.roundOff),
+            })
+          }}</span></template
+        >
+      </SettingsRow>
+      <SettingsRow
+        v-if="view.payroll.mappings.length"
+        kind="agent"
+        id-base="set-acc-payroll"
+        :label="t('settings.agentSet.acc.payroll')"
+        :value="view.payroll.mappings.join(', ')"
+        :help="t('settings.agentSet.acc.payrollWhat')"
+        data-row="payroll-mapping"
+      />
+    </SettingsGroup>
+  </template>
+
+  <SettingsGroup
+    id-base="set-people"
+    :title="t('settings.group.people')"
+    data-group="people"
+  >
+    <SettingsRow
+      kind="open"
+      id-base="set-agent-key"
+      :label="t('settings.agentSet.people.agentKey')"
+      :value="t('settings.agentSet.people.agentKeyValue')"
+      :to="{ name: 'agent-key' }"
+      data-row="agent-key"
+    />
+    <SettingsRow
+      kind="open"
+      id-base="set-sign-ins"
+      :label="t('settings.agentSet.people.signIns')"
+      :value="t('settings.agentSet.people.signInsValue')"
+      :to="{ name: 'credentials' }"
+      data-row="sign-ins"
+    />
+    <SettingsRow
+      v-if="tills"
+      kind="open"
+      id-base="set-cashiers"
+      :label="t('settings.agentSet.people.cashiers')"
+      :value="t('settings.agentSet.people.cashiersValue')"
+      :to="{ name: 'till-cashiers' }"
+      data-row="cashiers"
+    />
+  </SettingsGroup>
+</template>

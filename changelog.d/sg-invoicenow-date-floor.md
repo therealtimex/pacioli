@@ -1,0 +1,3 @@
+### Changed
+
+- **Singapore: InvoiceNow leaves out documents dated before 1 November 2025** (Refs #120). InvoiceNow applies from 1 November 2025 at the earliest, so Pacioli no longer checks or prepares anything dated before then. On the GST F5 page, the InvoiceNow data for the October to December 2025 quarter now covers November and December only, matching the page for confirming older invoices' UEN, so it no longer sends you there for October invoices the page doesn't list. Preparing InvoiceNow files skips October and earlier, and refuses a document dated before 1 November 2025 if you name it. The GST F5 return itself still counts every document.

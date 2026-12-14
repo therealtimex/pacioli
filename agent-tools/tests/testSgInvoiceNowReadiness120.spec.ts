@@ -35,8 +35,16 @@
  * P4 EP 40, P5 OP 30, P6 NR 20, P7 ME 5000 and P8 EP 10 + NR 5 (out of
  * scope, P8 under both reasons).
  *
+ * #120 L23, InvoiceNow's date floor: an October to December 2025 quarter
+ * with two October sales (one with no stored identity, one SRCA-S with no
+ * number) and their two November counterparts, 1 November's on the
+ * floor's day: read from 1 November and said so; a period ending 31
+ * October refused; the owner's page to confirm an older UEN agrees.
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
+import fs from 'fs';
+import path from 'path';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -50,6 +58,11 @@ import test from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
+import {
+  olderIdentityOf,
+  OLDER_IDENTITY_FROM,
+} from '../invoiceNowOlderIdentity';
+import { WHOLE } from '../decimal';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { AGENT_TOOLS } from '../registry';
@@ -62,15 +75,25 @@ import {
   invoiceNowLacks,
   invoiceNowLineScope,
   invoiceNowScope,
+  INVOICENOW_FROM,
   INVOICENOW_IN_SCOPE,
   INVOICENOW_NOT_YET,
   INVOICENOW_OUT_OF_SCOPE,
 } from '../sgInvoiceNow/readiness';
+import {
+  invoiceNowCustomerAccountingText,
+  invoiceNowDocumentOf,
+  InvoiceNowFileLine,
+  invoiceNowRateMismatches,
+} from '../sgInvoiceNow/document';
+import { invoiceNowCompanyLacksForFiles } from '../sgInvoiceNow/prepare';
+import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';
 import { GST_F5_INVOICENOW } from '../tools/sgGstF5';
 import {
   INVOICENOW_CUSTOMER_EXCEPTION_WHY,
   INVOICENOW_READINESS_NOTE,
 } from '../tools/sgInvoiceNowReadiness';
+import { asBeforeGstn, submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -723,6 +746,377 @@ test('pure, in1c: the company’s Peppol ID, the document UUID, the unit codes',
     ),
     [],
     'out of scope: nothing'
+  );
+  t.end();
+});
+
+test('pure, L20: COMPANY_PEPPOL_ID_FORM, a Peppol ID set but not in IMDA’s form: prepare’s own rule, shared, its shape only', (t) => {
+  const c = data().company;
+  // Each in both checks: the rule's verdict, readiness's lack, prepare's.
+  const ids = [
+    PEPPOL_ID,
+    '0195:SGUXN T26UF0001A',
+    '0195:SGUXNT26UF0001A',
+    '0195:SGGSTM91234567X',
+    '0195:SGUEN201999999Z',
+    '202612345K',
+    '0195:202612345K',
+    'SGUEN202612345K',
+    '0195:sguen202612345k',
+    '0195:SGABC202612345K',
+    '0195:SGUEN',
+    '9999:SGUEN202612345K',
+  ];
+  const said = ids.map((id) => {
+    const lacks = invoiceNowCompanyLacks({ ...c, peppolId: id });
+    const form = lacks.filter((l) => l.code === 'COMPANY_PEPPOL_ID_FORM');
+    const files = invoiceNowCompanyLacksForFiles({
+      identity: { gstRegistrationNumber: GST_NO, uen: UEN, peppolId: id },
+      company: {
+        email: null,
+        phone: null,
+        address: { ...ADDRESS } as Any,
+      },
+      units: new Map(),
+    });
+    return [
+      id,
+      !PEPPOL_ID_SHAPE.test(id),
+      form.length === 1,
+      files.some((l) => l.code === 'COMPANY_PEPPOL_ID_FORM'),
+      lacks.some((l) => l.code === 'COMPANY_NO_PEPPOL_ID'),
+    ];
+  });
+  t.deepEqual(
+    said,
+    ids.map((id) => {
+      const bad = !PEPPOL_ID_SHAPE.test(id);
+      return [id, bad, bad, bad, false];
+    }),
+    'each ID: readiness’s lack exactly when prepare’s rule refuses it, as prepare’s own step 0 does; never “no Peppol ID”'
+  );
+  t.deepEqual(
+    said.map((x) => x[1]),
+    [
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ],
+    'the form: 0195:, then SGUEN, SGUXN or SGGST and the number; a bare UEN, no scheme, lower case, another type or no number are not'
+  );
+  t.notOk(
+    invoiceNowCompanyLacks({ ...c, peppolId: '0195:SGUEN201999999Z' }).length,
+    'its shape only, as prepare’s: a UEN in it that isn’t the company’s is no lack'
+  );
+  const [form] = invoiceNowCompanyLacks({ ...c, peppolId: '202612345K' });
+  t.deepEqual(
+    [form.code, form.level, form.lines, form.fixed],
+    ['COMPANY_PEPPOL_ID_FORM', 'company', [], false],
+    'company level, not fixed: setting it reaches every document'
+  );
+  t.equal(
+    form.text,
+    'The company’s Peppol ID 202612345K isn’t in IMDA’s form, and IRAS needs it in every invoice’s data: the seller’s electronic address on a sale (IBT-034) and the buyer’s on a purchase (IBT-049, IRASC5-027). IMDA’s form is the scheme 0195:, then SGUEN, SGUXN or SGGST and the number: for a business with a UEN, 0195:SGUEN<UEN>, such as 0195:SGUEN202612345A. The agent sets it again with set_company_peppol_id, as the Access Point gives it.',
+    'its words: the ID, IRAS’s rule, IMDA’s form, the way out as COMPANY_NO_PEPPOL_ID’s (set_company_peppol_id)'
+  );
+  t.deepEqual(
+    [
+      codesOf(data({ company: { ...c, peppolId: '202612345K' } })),
+      codesOf(
+        data({
+          company: { ...c, peppolId: '202612345K' },
+          lines: [line(1, 'OS')],
+        })
+      ),
+      codesOf(data({ company: { ...c, peppolId: '  ' } })),
+    ],
+    [['COMPANY_PEPPOL_ID_FORM'], [], ['COMPANY_NO_PEPPOL_ID']],
+    'an in-scope document has it, an out-of-scope one nothing; a blank ID is “no Peppol ID”, not its form'
+  );
+  // The rule is imported, never copied (the brief: share the check).
+  const src = fs.readFileSync(
+    path.resolve(__dirname, '../sgInvoiceNow/readiness.ts'),
+    'utf8'
+  );
+  t.ok(
+    src.includes(
+      "import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';"
+    ) && !/0195:SG\(|SGUEN\|/.test(src),
+    'readiness imports PEPPOL_ID_SHAPE and holds no copy of the pattern'
+  );
+  t.end();
+});
+
+test('pure, L20: an SRCA-S sale or credit note without the customer’s GST number signed at posting; a draft’s number now', (t) => {
+  const srca = [line(1, 'SRCA-S')];
+  const signed = (
+    v: string | null | undefined,
+    over: Partial<InvoiceNowDocument> = {}
+  ) => {
+    const d = data({ lines: srca, ...over });
+    return data({
+      lines: srca,
+      ...over,
+      party: {
+        ...d.party,
+        ...(v === undefined ? {} : { signedGstRegistrationNumber: v }),
+      },
+    });
+  };
+  t.deepEqual(
+    [
+      codesOf(signed(null)),
+      codesOf(signed(null, { isReturn: true })),
+      codesOf(signed('  ')),
+      codesOf(signed('M81234567Y')),
+      codesOf(signed('M81234567Y', { isReturn: true })),
+      codesOf(signed(undefined)),
+      codesOf(signed(null, { lines: [line(1, 'SR')] })),
+      codesOf(signed(null, { lines: [line(1, 'SR'), line(2, 'SRCA-S')] })),
+      codesOf(signed(null, { customerException: 'till' })),
+      codesOf(signed(null, { side: 'purchase', lines: [line(1, 'TX')] })),
+    ],
+    [
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      [],
+      [],
+      [],
+      [],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['SUPPLIER_NO_GST_NUMBER'],
+    ],
+    'none signed: an SRCA-S invoice, an SRCA-S credit note, a blank number, a mixed sale, a till sale (the file needs it all the same); signed, or not read (the file’s strict check): nothing; no SRCA-S line, or a purchase: nothing'
+  );
+  const [sale] = invoiceNowLacks(signed(null));
+  const [note] = invoiceNowLacks(signed(null, { isReturn: true }));
+  t.deepEqual(
+    [sale.level, sale.lines, sale.fixed, note.fixed],
+    ['party', [], true, true],
+    'party level, fixed by posting'
+  );
+  t.equal(
+    sale.text,
+    'The document is a customer-accounting sale (a line on SRCA-S), and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).',
+    'a stored identity, no number: not kept at posting, IRAS’s rule, a change now won’t reach it, so no file; an ordinary sale’s file is made without it; no promise'
+  );
+
+  // No stored identity (posted before Pacioli kept the UEN): the owner's
+  // page lists it for its UEN and confirms the number with it. A till sale
+  // has no UEN asked of it, so the page doesn't list it: the honest words.
+  const older = (over: Partial<InvoiceNowDocument> = {}) => {
+    const d = signed(null, over);
+    return { ...d, party: { ...d.party, legalIdentity: null } };
+  };
+  const notSignedOf = (d: InvoiceNowDocument) =>
+    invoiceNowLacks(d).find((l) => l.code === 'CUSTOMER_GST_NUMBER_NOT_SIGNED');
+  t.deepEqual(
+    [
+      codesOf(older()),
+      codesOf(older({ isReturn: true })),
+      codesOf(older({ customerException: 'till' })),
+    ],
+    [
+      ['PARTY_LEGAL_ID_NOT_CONFIRMED', 'CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['PARTY_LEGAL_ID_NOT_CONFIRMED', 'CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+      ['CUSTOMER_GST_NUMBER_NOT_SIGNED'],
+    ],
+    'no stored identity: the UEN to confirm beside the number; a till sale: the number only'
+  );
+  t.deepEqual(
+    [
+      notSignedOf(older())?.text,
+      notSignedOf(older({ isReturn: true }))?.text.slice(0, 92),
+      notSignedOf(older({ customerException: 'till' }))?.text,
+    ],
+    [
+      `The document is a customer-accounting sale (a line on SRCA-S), posted before Pacioli kept the customer’s UEN and GST registration number with each invoice, so the number isn’t kept with it. IRAS needs it in the document’s data (IBT-048) [S15 11.21], and a change to the customer now won’t reach this document. The owner confirms the number from the original invoice in the same confirmation as the customer’s UEN, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+        CUSTOMER
+      )}, the owner’s sign-in only); an agent can’t. Until then Pacioli makes no InvoiceNow file for it.`,
+      'The document is a customer-accounting credit note (a line on SRCA-S), posted before Pacioli ',
+      sale.text,
+    ],
+    'no stored identity: the owner confirms the number with the UEN, on the page for its party, not an agent; a till sale (not on the page): the honest words'
+  );
+  // The file's refusal says the same, by the same rule.
+  t.deepEqual(
+    [
+      invoiceNowCustomerAccountingText('SINV-1', CUSTOMER).includes(
+        `/invoicenow/confirm?party=${encodeURIComponent(CUSTOMER)}`
+      ),
+      /stays refused|without the customer’s GST registration number \(IBT-048\)/.test(
+        invoiceNowCustomerAccountingText('SINV-1', CUSTOMER)
+      ),
+      invoiceNowCustomerAccountingText('SINV-1', null).endsWith(
+        'A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).'
+      ),
+      invoiceNowCustomerAccountingText('SINV-1', null).includes(
+        '/invoicenow/confirm'
+      ),
+    ],
+    [true, false, true, false],
+    'the file’s refusal: the page for a document with no stored identity; the honest words, and an ordinary sale’s file without the number, otherwise'
+  );
+  t.ok(
+    note.text.startsWith(
+      'The document is a customer-accounting credit note (a line on SRCA-S), and the customer’s GST registration number wasn’t kept'
+    ),
+    'a credit note says so'
+  );
+  t.notOk(
+    [sale.text, note.text].some((x) => /gstn|piece 2|L1[56]/.test(x)),
+    'no internal task names'
+  );
+
+  // A draft: the customer's number now (a later caller; the tool checks
+  // posted documents only).
+  const draft = (
+    gst: string | null,
+    over: Partial<InvoiceNowDocument> = {}
+  ) => {
+    const d = data({ lines: srca, draft: true, documentUuid: null, ...over });
+    return { ...d, party: { ...d.party, gstRegistrationNumber: gst } };
+  };
+  t.deepEqual(
+    [
+      codesOf(draft(null)),
+      codesOf(draft(null, { isReturn: true })),
+      codesOf(draft('M81234567Y')),
+      codesOf(draft(null, { lines: [line(1, 'SR')] })),
+      codesOf({
+        ...draft(null),
+        party: { ...draft(null).party, signedGstRegistrationNumber: null },
+      }),
+    ],
+    [
+      ['CUSTOMER_NO_GST_NUMBER'],
+      ['CUSTOMER_NO_GST_NUMBER'],
+      [],
+      [],
+      ['CUSTOMER_NO_GST_NUMBER'],
+    ],
+    'a draft: its customer’s number now, never “not signed”'
+  );
+  const [d1] = invoiceNowLacks(draft(null));
+  const [d2] = invoiceNowLacks(draft(null, { isReturn: true }));
+  t.deepEqual(
+    [d1.level, d1.fixed, d1.text, d2.text],
+    [
+      'party',
+      false,
+      `The customer ${CUSTOMER} has no GST registration number (its Tax ID), and IRAS needs it in the data of a customer-accounting sale (a line on SRCA-S) (IBT-048) [S15 11.21]. Add it with set_party_gst_registration_number before posting: posting is refused without it.`,
+      `The customer ${CUSTOMER} has no GST registration number (its Tax ID), and IRAS needs it in the data of a customer-accounting credit note (a line on SRCA-S) (IBT-048) [S15 11.21]. Add it with set_party_gst_registration_number before posting: the note keeps the number it is posted with, and a number added later won’t reach it.`,
+    ],
+    'a draft’s words: present tense, add it before posting'
+  );
+  t.end();
+});
+
+test('pure, L20: LINE_RATE_MISMATCH, the lines the file’s rule finds posted at another rate, carried with their numbers', (t) => {
+  const two = [line(1, 'SR'), line(2, 'ESN33')];
+  const off = (
+    lines: { line: number; code: string; rate: number }[],
+    over: Partial<InvoiceNowDocument> = {}
+  ) => invoiceNowLacks(data({ lines: two, rateMismatches: lines, ...over }));
+  t.deepEqual(
+    [
+      codesOf(data({ lines: two })),
+      codesOf(data({ lines: two, rateMismatches: [] })),
+    ],
+    [[], []],
+    'none found, or not read: nothing'
+  );
+  const [one] = off([{ line: 2, code: 'ESN33', rate: 0 }]);
+  t.deepEqual(
+    [one.code, one.level, one.lines, one.fixed],
+    ['LINE_RATE_MISMATCH', 'line', [2], true],
+    'line level, its line, fixed by posting'
+  );
+  t.equal(
+    one.text,
+    'Line 2 was posted with GST at a rate other than its code’s (ESN33 is 0% GST), and IRAS’s data states each line’s GST rate beside its amounts (IBT-152), so they would disagree. Its GST template doesn’t have the code’s rate. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve. Ask the accountant which GST template the new invoice should use.',
+    'its words: IRAS’s rule, then the way out: a credit note and a new invoice, and the accountant for the template'
+  );
+  const [many] = off([
+    { line: 3, code: 'SR', rate: 9 },
+    { line: 1, code: 'SR', rate: 9 },
+    { line: 2, code: 'ESN33', rate: 0 },
+  ]);
+  const manyStart =
+    'Lines 1, 2 and 3 were posted with GST at rates other than their codes’ (SR is 9% and ESN33 is 0% GST), and IRAS’s ';
+  t.deepEqual(
+    [many.lines, many.text.slice(0, manyStart.length)],
+    [[1, 2, 3], manyStart],
+    'several: in order, each code’s rate once'
+  );
+  const [note] = off([{ line: 2, code: 'ESN33', rate: 0 }], {
+    isReturn: true,
+  });
+  const purchase = off([{ line: 1, code: 'TX', rate: 9 }], {
+    side: 'purchase',
+    lines: [line(1, 'TX')],
+  }).find((l) => l.code === 'LINE_RATE_MISMATCH')!;
+  const [draft] = off([{ line: 2, code: 'ESN33', rate: 0 }], {
+    draft: true,
+    documentUuid: null,
+  });
+  t.ok(
+    note.text.endsWith(
+      'Its GST template doesn’t have the code’s rate. A posted note can’t be edited: the owner should ask their accountant how to correct it.'
+    ) &&
+      purchase.text.endsWith(
+        'A posted purchase invoice can’t be edited: the agent can correct it with a debit note and a new purchase invoice, for the owner to approve. Ask the accountant which GST template the new purchase invoice should use.'
+      ) &&
+      draft.text.endsWith(
+        'Give it a template at its code’s rate (the accountant says which) before posting.'
+      ) &&
+      !draft.fixed,
+    'a note: the accountant; a purchase: a debit note; a draft: before posting, not fixed'
+  );
+  // The file's own rule, on lines with their GST: what it finds is what
+  // the check carries.
+  const posted = (
+    n: number,
+    code: string,
+    base: bigint,
+    gst: bigint
+  ): InvoiceNowFileLine => ({
+    line: n,
+    item: ITEM,
+    description: null,
+    quantity: 1,
+    unit: 'Unit',
+    code,
+    rate: null,
+    base,
+    gst,
+  });
+  const W = WHOLE;
+  const found = invoiceNowRateMismatches([
+    posted(1, 'SR', 100n * W, 9n * W),
+    posted(2, 'ESN33', 300n * W, 27n * W),
+    posted(3, 'SR', 50n * W, 4n * W),
+    posted(4, 'OS', 20n * W, 0n),
+  ]);
+  const [same] = off(found);
+  t.deepEqual(
+    [found.map((m) => m.line), same.lines],
+    [
+      [2, 3],
+      [2, 3],
+    ],
+    'the rule finds lines 2 and 3; the lack carries the same lines'
   );
   t.end();
 });
@@ -1422,9 +1816,12 @@ test('in1c: the party’s legal identity, from the posted snapshot, never the pa
         'POST /api/approvals/settings with invoiceNowLegacyIdentity'
       ) &&
       lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
-        'Pacioli has no screen for it yet'
-      ),
-    'each cites its rule; L4’s way out is the owner’s endpoint, with no screen for it yet'
+        `on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+          CUSTOMER
+        )}, the owner’s sign-in only, opened from the GST F5 return’s InvoiceNow data)`
+      ) &&
+      !/no screen/.test(lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text),
+    'each cites its rule; L4’s way out is the owner’s page for its party, opened from the F5’s InvoiceNow data (L20: no “no screen for it yet”), or the owner’s endpoint'
   );
   t.deepEqual(
     [
@@ -1628,6 +2025,445 @@ test('in1c: a snapshot the parser can’t read records no identity: PARTY_NO_LEG
     [n.L6, 'in', ['PARTY_NO_LEGAL_ID', [], true]],
     'read as neither a number nor the individual mark: fixed, a correction; not PARTY_LEGAL_ID_NOT_CONFIRMED, though its customer has a UEN now'
   );
+  t.end();
+});
+
+const AUGUST = { from: '2026-08-01', to: '2026-08-31' };
+const CA_SIGNED = 'Sample Builder Pte. Ltd. (synthetic)';
+const CA_NONE = 'Sample Contractor & Sons (synthetic)';
+
+test('L20: the three codes on posted documents, as the file’s preparation refuses them; drafts not checked', async (t) => {
+  await write('create_party', {
+    name: CA_SIGNED,
+    role: 'Customer',
+    taxId: 'M81111111A',
+  });
+  await identify(CA_SIGNED, '202677777A');
+  await contact(CA_SIGNED, {
+    addressLine1: '7 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000007',
+    country: 'Singapore',
+  });
+  await write('create_party', { name: CA_NONE, role: 'Customer' });
+  await identify(CA_NONE, '202688888B');
+  await contact(CA_NONE, {
+    addressLine1: '8 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000008',
+    country: 'Singapore',
+  });
+  // C1: customer accounting, the customer's number signed at posting.
+  n.C1 = (
+    await invoice('sales', CA_SIGNED, '2026-08-03', [[6000, 'SRCA-S', 2]])
+  ).name!;
+  // C2: one stored as before Pacioli signed the number (sgBeforeGstn), to
+  // a customer with none; C3: a credit note on it, posted now, with none
+  // to sign.
+  const c2 = await invoice(
+    'sales',
+    CA_NONE,
+    '2026-08-04',
+    [[6000, 'SRCA-S', 2]],
+    {},
+    'draft'
+  );
+  await submitAsBeforeGstn(c2);
+  n.C2 = c2.name!;
+  const note = withReturnReason(await c2.getReturnDoc()) as Invoice;
+  await note.set('date', parseCalendarDate('2026-08-05'));
+  await (note.items as Doc[])[0].set('quantity', -1);
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  n.C3 = note.name!;
+  // C4: the pack's ESN33, still unused, given 9% as the Tax form would
+  // (the file's own rule: the verifier's S4 on Percent), then a sale on it.
+  const esn33 = await fyo.doc.getDoc(ModelNameEnum.Tax, 'ESN33');
+  await (esn33.details as Doc[])[0].set('rate', 9);
+  await esn33.sync();
+  n.C4 = (
+    await invoice('sales', CUSTOMER, '2026-08-06', [
+      [100, 'SR'],
+      [300, 'ESN33'],
+    ])
+  ).name!;
+  // A draft SRCA-S sale to the customer with no number: not checked.
+  await invoice(
+    'sales',
+    CA_NONE,
+    '2026-08-07',
+    [[6000, 'SRCA-S', 2]],
+    {},
+    'draft'
+  );
+
+  const r = await check(AUGUST);
+  ties(t, r, 'August');
+  t.deepEqual(
+    [
+      listed(r),
+      r.counts.ready,
+      r.counts.notCounted,
+      r.companyLacks,
+      r.documents.some((d: Any) =>
+        d.lacks.some((l: Any) => l.code === 'CUSTOMER_NO_GST_NUMBER')
+      ),
+    ],
+    [
+      [
+        [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+        [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+        [n.C4, 'in', ['LINE_RATE_MISMATCH', [2], true]],
+      ],
+      1,
+      { drafts: 1, cancelled: 0 },
+      [],
+      false,
+    ],
+    'C1 signed: ready; C2 and its credit note C3 with none signed: fixed; C4’s line 2 at another rate: fixed; the draft counted aside, never checked (no CUSTOMER_NO_GST_NUMBER from the tool)'
+  );
+  t.ok(
+    lackOf(r, n.C3, 'CUSTOMER_GST_NUMBER_NOT_SIGNED').text.startsWith(
+      'The document is a customer-accounting credit note (a line on SRCA-S)'
+    ) &&
+      lackOf(r, n.C4, 'LINE_RATE_MISMATCH').text.startsWith(
+        'Line 2 was posted with GST at a rate other than its code’s (ESN33 is 0% GST)'
+      ),
+    'the credit note says so; the rate names the code and its rate'
+  );
+
+  // The file's loader (strict) on the same documents: it refuses the same
+  // ones, and the rate rule finds the same line.
+  const strictOf = async (name: string) =>
+    (
+      await invoiceNowDocumentOf(fyo, ModelNameEnum.SalesInvoice, name, {
+        strict: true,
+      })
+    ).file;
+  const codes = async (name: string) =>
+    (await strictOf(name)).refusals.map((x) => x.code);
+  t.deepEqual(
+    [
+      (await codes(n.C1)).includes('INVOICENOW_CUSTOMER_ACCOUNTING'),
+      (await codes(n.C2)).includes('INVOICENOW_CUSTOMER_ACCOUNTING'),
+      (await codes(n.C3)).includes('INVOICENOW_CUSTOMER_ACCOUNTING'),
+      (await codes(n.C4)).includes('INVOICENOW_RATE_MISMATCH'),
+      invoiceNowRateMismatches((await strictOf(n.C4)).lines).map((m) => m.line),
+      lackOf(r, n.C4, 'LINE_RATE_MISMATCH').lines,
+      (await codes(n.C1)).includes('INVOICENOW_RATE_MISMATCH'),
+    ],
+    [false, true, true, true, [2], [2], false],
+    'readiness and the loader agree: C1 neither; C2 and C3 refused for customer accounting; C4 for its rate, the same line'
+  );
+
+  // The customer's number added now doesn't reach a posted document.
+  await write('set_party_gst_registration_number', {
+    party: CA_NONE,
+    gstRegistrationNumber: 'M82222222B',
+  });
+  const later = await check(AUGUST);
+  t.deepEqual(
+    [row(later, n.C2), row(later, n.C3)],
+    [
+      [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+    ],
+    'the customer’s number added now: posting fixed it, so C2 and C3 still lack it'
+  );
+
+  // A Peppol ID not in IMDA's form, stored before Pacioli checked it (the
+  // setter refuses one now): the company's lack, said once.
+  await fyo.db.update(ModelNameEnum.AccountingSettings, {
+    peppolId: '202612345K',
+  });
+  const form = await check(AUGUST);
+  ties(t, form, 'the Peppol ID’s form');
+  t.deepEqual(
+    [
+      form.companyLacks.map((l: Any) => [l.code, l.level, l.fixed]),
+      form.ready,
+      form.counts.ready,
+      form.counts.waitingOnCompany,
+      form.documents.some((d: Any) =>
+        d.lacks.some((l: Any) => l.code === 'COMPANY_PEPPOL_ID_FORM')
+      ),
+    ],
+    [[['COMPANY_PEPPOL_ID_FORM', 'company', false]], false, 0, 1, false],
+    'the company lacks it, said once; C1 waits on it; on no document'
+  );
+  t.ok(
+    form.companyLacks[0].text.includes('202612345K isn’t in IMDA’s form') &&
+      form.companyLacks[0].text.includes('set_company_peppol_id'),
+    form.companyLacks[0].text
+  );
+  await write('set_company_peppol_id', { peppolId: PEPPOL_ID });
+  t.deepEqual(
+    (await check(AUGUST)).companyLacks,
+    [],
+    'set again in IMDA’s form: no lack'
+  );
+  t.end();
+});
+
+test('L20: the customer’s GST number the owner confirms with an older UEN is read as the file reads it; one with a stored identity stays refused', async (t) => {
+  const SEPTEMBER = { from: '2026-09-01', to: '2026-09-30' };
+  const OLDER = 'Sample Older Contractor & Co (synthetic)';
+  const OLDER_UEN = '202699999C';
+  const OLDER_GST = 'M83333333C';
+  await write('create_party', {
+    name: OLDER,
+    role: 'Customer',
+    taxId: OLDER_GST,
+  });
+  await identify(OLDER, OLDER_UEN);
+  await contact(OLDER, {
+    addressLine1: '9 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000009',
+    country: 'Singapore',
+  });
+  // C5: as posted before Pacioli kept the identity (no snapshot at all),
+  // which the owner's page lists for its UEN. C6: an identity kept, the
+  // number not (as before Pacioli signed it): the page doesn't list it.
+  n.C5 = (
+    await invoice('sales', OLDER, '2026-09-03', [[6000, 'SRCA-S', 2]])
+  ).name!;
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: n.C5,
+    partyLegalRegistrationSnapshot: null,
+  });
+  await (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, n.C5)).load();
+  n.C6 = (
+    await asBeforeGstn(() =>
+      invoice('sales', OLDER, '2026-09-04', [[6000, 'SRCA-S', 2]])
+    )
+  ).name!;
+  const strictOf = async (name: string) =>
+    (
+      await invoiceNowDocumentOf(fyo, ModelNameEnum.SalesInvoice, name, {
+        strict: true,
+      })
+    ).file;
+  const refusalOf = async (name: string) =>
+    (await strictOf(name)).refusals.find(
+      (x) => x.code === 'INVOICENOW_CUSTOMER_ACCOUNTING'
+    );
+  const page = `/invoicenow/confirm?party=${encodeURIComponent(OLDER)}`;
+
+  const r = await check(SEPTEMBER);
+  ties(t, r, 'September');
+  t.deepEqual(
+    [row(r, n.C5)?.slice(2), row(r, n.C6)?.slice(2)],
+    [
+      [
+        ['PARTY_LEGAL_ID_NOT_CONFIRMED', [], false],
+        ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true],
+      ],
+      [['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+    ],
+    'C5, no stored identity: the UEN and the number; C6, an identity kept without the number: the number'
+  );
+  const c5 = lackOf(r, n.C5, 'CUSTOMER_GST_NUMBER_NOT_SIGNED').text;
+  const c6 = lackOf(r, n.C6, 'CUSTOMER_GST_NUMBER_NOT_SIGNED').text;
+  const c5File = (await refusalOf(n.C5))?.text ?? '';
+  const c6File = (await refusalOf(n.C6))?.text ?? '';
+  t.deepEqual(
+    [
+      c5.includes(page) && c5.includes('the owner’s sign-in only'),
+      c6.includes('so it stays refused') && !c6.includes('/invoicenow/'),
+      c5File.includes(page),
+      c6File.includes('so it stays refused') &&
+        !c6File.includes('/invoicenow/'),
+      [c5, c6, c5File, c6File].some((x) => /later version/.test(x)),
+    ],
+    [true, true, true, true, false],
+    'readiness and the file’s refusal agree: C5 names the owner’s page for its party; C6 stays refused; no promise of a later version'
+  );
+
+  // The owner confirms C5's UEN and the customer's number in one act.
+  const TOKEN = 'synthetic-l20-approver-0123456789';
+  const old = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  try {
+    const res = await handleApprovalsRequest(
+      {
+        method: 'POST',
+        action: 'settings',
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: {
+          invoiceNowLegacyIdentity: {
+            party: OLDER,
+            legalRegistrationNumber: OLDER_UEN,
+            isIndividual: false,
+            gstRegistrationNumber: OLDER_GST,
+            documents: [{ schemaName: 'SalesInvoice', name: n.C5 }],
+          },
+          approverId: 'synthetic-owner',
+          approverKind: 'human',
+          reason:
+            'Checked the UEN and GST number on the original invoice (synthetic)',
+        },
+      },
+      { getFyo: () => fyo }
+    );
+    t.equal(res.status, 200, JSON.stringify(res.payload).slice(0, 200));
+  } finally {
+    if (old === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = old;
+  }
+  const after = await check(SEPTEMBER);
+  ties(t, after, 'confirmed');
+  t.deepEqual(
+    [
+      row(after, n.C5),
+      (await strictOf(n.C5)).partyGstRegistrationNumber,
+      await refusalOf(n.C5),
+      row(after, n.C6)?.slice(2),
+      !!(await refusalOf(n.C6)),
+    ],
+    [
+      undefined,
+      OLDER_GST,
+      undefined,
+      [['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      true,
+    ],
+    'C5 confirmed: ready, the loader reading the same number and refusing nothing for it; C6 (not on the page) still refused, by both'
+  );
+  t.end();
+});
+
+test('L23: InvoiceNow’s date floor, 1 November 2025: an October to December 2025 quarter is read from 1 November and says so, October’s documents neither listed nor counted; a period ending 31 October is refused; the owner’s page agrees', async (t) => {
+  // Mutations caught: the floor ignored by the tool; the floor applied to
+  // the period's end instead of each document's date; a straddling period
+  // read from its own first day; the floor off by a day (31 October
+  // counted, or 1 November left out).
+  const FLOOR = 'Sample Floor Trading Pte. Ltd. (synthetic)';
+  await write('create_party', { name: FLOOR, role: 'Customer' });
+  await identify(FLOOR, '202655555E');
+  await contact(FLOOR, {
+    addressLine1: '5 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000005',
+    country: 'Singapore',
+  });
+  /** As posted before Pacioli kept the identity: no snapshot at all. */
+  const older = async (doc: Invoice) => {
+    await fyo.db.update(ModelNameEnum.SalesInvoice, {
+      name: doc.name!,
+      partyLegalRegistrationSnapshot: null,
+    });
+    await doc.load();
+    return doc.name!;
+  };
+  /** An SRCA-S sale stored as before Pacioli signed the number: none. */
+  const unsigned = async (date: string) => {
+    const doc = await invoice(
+      'sales',
+      FLOOR,
+      date,
+      [[6000, 'SRCA-S', 2]],
+      {},
+      'draft'
+    );
+    await submitAsBeforeGstn(doc);
+    return doc.name!;
+  };
+  n.O1 = await older(
+    await invoice('sales', FLOOR, '2025-10-15', [[500, 'SR']])
+  );
+  n.O2 = await unsigned('2025-10-31');
+  n.N1 = await older(
+    await invoice('sales', FLOOR, '2025-11-01', [[500, 'SR']])
+  );
+  n.N2 = await unsigned('2025-11-03');
+  const WHY =
+    'Documents dated before 1 November 2025 are outside InvoiceNow: it is the earliest date the requirement applies to any business, a newly incorporated company that registers for GST voluntarily (IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5(a)); every other business joins later.';
+  const page = `/invoicenow/confirm?party=${encodeURIComponent(FLOOR)}`;
+
+  const QUARTER = { from: '2025-10-01', to: '2025-12-31' };
+  const r = await check(QUARTER);
+  ties(t, r, 'October to December 2025');
+  t.deepEqual(
+    [
+      r.period,
+      r.readFrom,
+      r.readFromText,
+      listed(r),
+      r.counts.documents,
+      r.counts.notCounted,
+    ],
+    [
+      QUARTER,
+      '2025-11-01',
+      `${WHY} So Pacioli read this period from 2025-11-01, not from 2025-10-01: its documents dated before 2025-11-01 are left out.`,
+      [
+        [n.N1, 'in', ['PARTY_LEGAL_ID_NOT_CONFIRMED', [], false]],
+        [n.N2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      ],
+      2,
+      { drafts: 0, cancelled: 0 },
+    ],
+    'read from 1 November, and said so: 1 and 3 November listed and counted; 15 and 31 October neither'
+  );
+  t.ok(
+    lackOf(r, n.N1, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(page),
+    '1 November’s names the owner’s page, which lists it'
+  );
+
+  // The owner's page lists what the quarter's readiness flags for its UEN
+  // (one floor, held by this spec until lic's file imports it).
+  t.deepEqual(
+    [
+      (await olderIdentityOf(fyo, FLOOR)).documents.map((d) => d.name),
+      OLDER_IDENTITY_FROM,
+    ],
+    [
+      (r.documents as Any[])
+        .filter((d) =>
+          (d.lacks as Any[]).some(
+            (l) => l.code === 'PARTY_LEGAL_ID_NOT_CONFIRMED'
+          )
+        )
+        .map((d) => d.name),
+      INVOICENOW_FROM,
+    ],
+    'the owner’s page and readiness agree on the same documents, from the same floor'
+  );
+
+  // A period starting on the floor's day: as before, nothing said of it.
+  const fromFloor = await check({ from: '2025-11-01', to: '2025-12-31' });
+  const { period: _asked, readFrom: _f, readFromText: _w, ...read } = r;
+  const { period: _same, ...asBefore } = fromFloor;
+  t.deepEqual(
+    [asBefore, 'readFrom' in fromFloor, 'readFromText' in fromFloor],
+    [read, false, false],
+    'from 1 November: the same answer, no readFrom'
+  );
+  t.deepEqual(
+    listed(await check({ from: '2025-11-01', to: '2025-11-01' })).map(
+      (x) => x[0]
+    ),
+    [n.N1],
+    '1 November alone: its sale, the floor’s day counted'
+  );
+
+  for (const period of [
+    { from: '2025-10-01', to: '2025-10-31' },
+    { from: '2025-10-31', to: '2025-10-31' },
+  ]) {
+    const err = await refusal(period);
+    t.deepEqual(
+      [err.code, err.details?.reason, err.message],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'INVOICENOW_PERIOD_BEFORE_START',
+        `The period ${period.from} to ${period.to} ends before 1 November 2025, so none of its documents is InvoiceNow data. ${WHY} Nothing was read.`,
+      ],
+      `${period.from} to ${period.to}: not in scope, refused, nothing read`
+    );
+  }
   t.end();
 });
 

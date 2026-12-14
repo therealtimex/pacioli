@@ -34,8 +34,9 @@
  *     discount per unit on its line prepares one 381 file; the verifier's
  *     S4 (2): two units returned, 100 off each, PriceAmount = net ÷ 2.
  * 4d. #120 ibt048: signed SRCA-S documents prepare and tie to the F5: an
- *     invoice in 2026 (9%) and in 2023 (8%), and a 2026 credit note on the
- *     2023 sale (its reason, then S23's statement at 8%).
+ *     invoice in 2026 (9%), and a 2026 credit note on a 2023 sale (its
+ *     reason, then S23's statement at 8%). L23: the 2023 sale itself is
+ *     refused, dated before InvoiceNow began.
  * 4e. #120 ca-threshold: a credit note leaving its SRCA-S sale at S$10,000
  *     or less has print's warning as a manifest note
  *     (CUSTOMER_ACCOUNTING_BELOW_THRESHOLD), never in the bytes, kept when
@@ -45,6 +46,11 @@
  * 4f. The verifier's S4-3: a reason ending in ":" ends with a full stop
  *     before the statement; an sg-sales-2 file with ":." is revised under
  *     sg-sales-3, the reason mapperVersion.
+ * 4g. #120 L23, InvoiceNow's date floor (1 November 2025): a document named
+ *     but dated before it is refused alone in the floor's words, with no
+ *     row and no marker, and never in words naming the owner's page; a
+ *     period straddling it selects from 1 November and says so; one
+ *     starting on it is as before; one ending before it is refused.
  * 5. Binding refusals: no approval, one never marked used, and the lead's
  *    (b): any other change by a direct row update.
  * 6. An approval decided under the earlier approver key is prepared and
@@ -1327,7 +1333,7 @@ test('4b. task gstn, the verifier’s S4 (1) and (3): posted as before gstn, an 
     [r?.code, r?.text, r?.more ?? []],
     [
       'INVOICENOW_CUSTOMER_ACCOUNTING',
-      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`,
+      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       [],
     ],
     'the older SRCA-S sale: refused through the real path, in the narrowed words, for that reason alone'
@@ -1505,10 +1511,12 @@ test('4c-2. the verifier’s S4 (2): a credit note returning two units of an SR 
   t.end();
 });
 
-test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IBT-022 with the statement at the original invoice’s date rate; each ties to the F5', async (t) => {
+test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IBT-022 with the statement at the original invoice’s date rate; each ties to the F5; L23: the 2023 sale itself is outside InvoiceNow', async (t) => {
   // Mutations caught: the SRCA-S refusal kept for signed documents; the
   // statement's rate fixed at 9%; a credit note's statement on its own
-  // date; the reason dropped from a credit note's Note.
+  // date; the reason dropped from a credit note's Note. L23: the floor
+  // ignored for a named document (the 2023 sale prepared), or applied to
+  // the original's date instead of the document's (the 2026 note refused).
   const y2023 = await post(BUYER, '2023-06-20', [
     { rate: 1000, tax: 'SRCA-S', quantity: 12 },
   ]);
@@ -1521,7 +1529,16 @@ test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IB
     }
   );
   const m = await prepare(named(y2023, note2023));
-  t.deepEqual(m.refused, [], 'none refused');
+  t.deepEqual(
+    [
+      m.refused.map((r) => [r.document.name, r.code, r.more]),
+      m.files.map((f) => f.document.name),
+    ],
+    [[[y2023, 'INVOICENOW_DATED_BEFORE_START', undefined]], [note2023]],
+    'L23: the 2023 sale refused alone, dated before InvoiceNow began; its 2026 credit note prepared'
+  );
+  await nothingLeft(t, y2023, 'L23: the 2023 sale');
+  // The 2023 sale's own 8% statement is the mapper's (its spec, srca2023).
   const expect: [string, string, string, string, string][] = [
     [
       n.srcaS,
@@ -1529,13 +1546,6 @@ test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IB
       '12000.00',
       'Invoice',
       '2026: 9% of 12,000.00',
-    ],
-    [
-      y2023,
-      'Sale made under customer accounting. Customer to account for GST of SGD 960.00.',
-      '12000.00',
-      'Invoice',
-      '2023: 8% of 12,000.00',
     ],
     [
       note2023,
@@ -1580,12 +1590,12 @@ test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IB
     [
       {
         code: 'SRCA-S',
-        files: { base: '11000.00', gst: '0.00' },
-        f5: { base: '11000.00', gst: '0.00' },
+        files: { base: '-1000.00', gst: '0.00' },
+        f5: { base: '-1000.00', gst: '0.00' },
         tallies: true,
       },
     ],
-    'the totals: 12,000.00 less 1,000.00 credited, the files as the F5'
+    'the totals: the 1,000.00 credited, the file as the F5'
   );
   // The F5 return holds an SRCA-S sale in Box 1 at its value, with no
   // output tax for the supplier: the file's subtotal.
@@ -1606,7 +1616,7 @@ test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IB
 const BELOW_CODE = 'CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
 /** The note's words [S23 §9.5.2, §9.5.3], word for word. */
 const BELOW = (original: string, remaining: string) =>
-  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. This file carries only IRAS's statement for a credit given, the customer's output tax adjustment [S23 §9.5.2]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before this file goes to IRAS.`;
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. This file carries only IRAS's statement for a credit given, the customer's output tax adjustment [S23 §9.5.2]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3]. Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before the file is handed to the Access Point.`;
 /** A signed SRCA-S sale to the buyer, `quantity` × `rate`, posted. */
 const srcaSale = (date: string, rate: number, quantity: number) =>
   post(BUYER, date, [{ rate, tax: 'SRCA-S', quantity }]);
@@ -1905,6 +1915,139 @@ test('4f. #120 ca-threshold S4 (a): a reason ending in ":" gets a full stop befo
     'sg-sales-3',
     'the mapper version (#120 ca-threshold)'
   );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 4g. #120 L23: InvoiceNow's date floor                               */
+/* ------------------------------------------------------------------ */
+
+test('4g. #120 L23: a document named but dated before 1 November 2025 is refused in the floor’s words, no row, no marker; a straddling period selects from 1 November and says so; one ending 31 October is refused', async (t) => {
+  // Mutations caught: the floor ignored (the October sale prepared, or
+  // selected by the period); a straddling period read from its own first
+  // day; the floor off by a day (31 October prepared, or 1 November
+  // refused); the floor applied to the period's end, not each document's
+  // date (October selected from a period ending in November).
+  const oct31 = await sale('2025-10-31', 310);
+  const nov1 = await sale('2025-11-01', 111);
+  const nov20 = await sale('2025-11-20', 120);
+  // An October SRCA-S sale as posted before Pacioli kept the identity (no
+  // snapshot): on or after the floor its file's refusal would name the
+  // owner's page to confirm an older UEN, which never lists it.
+  const octOlder = await srcaSale('2025-10-15', 1000, 12);
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: octOlder,
+    partyLegalRegistrationSnapshot: null,
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoice, octOlder);
+  const floorWords = (name: string, date: string) =>
+    `${name} is dated ${date}, before InvoiceNow began on 1 November 2025, the earliest date the requirement applies to any business [S15 5.5(a)]. It isn’t InvoiceNow data, so no file is made from it.`;
+  const WHY =
+    'Documents dated before 1 November 2025 are outside InvoiceNow: it is the earliest date the requirement applies to any business, a newly incorporated company that registers for GST voluntarily (IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5(a)); every other business joins later.';
+
+  const named1 = await prepare(named(oct31, octOlder));
+  t.deepEqual(
+    [
+      named1.refused.map((r) => [r.document.name, r.code, r.text, r.more]),
+      named1.files,
+      named1.counts.refusedByCode,
+    ],
+    [
+      [
+        [
+          oct31,
+          'INVOICENOW_DATED_BEFORE_START',
+          floorWords(oct31, '2025-10-31'),
+          undefined,
+        ],
+        [
+          octOlder,
+          'INVOICENOW_DATED_BEFORE_START',
+          floorWords(octOlder, '2025-10-15'),
+          undefined,
+        ],
+      ],
+      [],
+      { INVOICENOW_DATED_BEFORE_START: 2 },
+    ],
+    'each October document named: refused alone, in the floor’s words, no file'
+  );
+  t.notOk(
+    JSON.stringify(named1).includes('/invoicenow/'),
+    'never the words naming the owner’s page, which doesn’t list them'
+  );
+  await nothingLeft(t, oct31, 'oct31');
+  await nothingLeft(t, octOlder, 'octOlder');
+
+  const straddling = await prepare({ from: '2025-10-01', to: '2025-11-30' });
+  t.deepEqual(
+    [
+      straddling.counts.selected,
+      straddling.files.map((f) => f.document.name),
+      straddling.refused,
+      straddling.period,
+      straddling.readFrom,
+      straddling.readFromText,
+    ],
+    [
+      2,
+      [nov1, nov20],
+      [],
+      { from: '2025-10-01', to: '2025-11-30' },
+      '2025-11-01',
+      `${WHY} So Pacioli read this period from 2025-11-01, not from 2025-10-01: its documents dated before 2025-11-01 are left out.`,
+    ],
+    'October to November: 1 and 20 November prepared, October not selected; the manifest says it read from 1 November, and why'
+  );
+  await nothingLeft(t, oct31, 'oct31 after the period');
+  await nothingLeft(t, octOlder, 'octOlder after the period');
+
+  const fromFloor = await prepare({ from: '2025-11-01', to: '2025-11-30' });
+  t.deepEqual(
+    [
+      fromFloor.files.map((f) => [f.document.name, f.unchanged]),
+      'readFrom' in fromFloor,
+      'readFromText' in fromFloor,
+    ],
+    [
+      [
+        [nov1, true],
+        [nov20, true],
+      ],
+      false,
+      false,
+    ],
+    'a period starting on 1 November: as before, the same two files, nothing said of a floor'
+  );
+
+  const both = await prepare({
+    ...named(oct31, nov1),
+    from: '2025-10-01',
+    to: '2025-11-30',
+  });
+  t.deepEqual(
+    [
+      both.refused.map((r) => [r.document.name, r.code]),
+      both.files.map((f) => f.document.name),
+      'readFrom' in both,
+    ],
+    [[[oct31, 'INVOICENOW_DATED_BEFORE_START']], [nov1], false],
+    'named with a straddling period: the October one refused, 1 November’s file; the documents named are the selection'
+  );
+
+  const october = await failure(
+    prepare({ from: '2025-10-01', to: '2025-10-31' })
+  );
+  t.deepEqual(
+    [october?.code, october?.reason, october?.message],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      'INVOICENOW_PERIOD_BEFORE_START',
+      `The period 2025-10-01 to 2025-10-31 ends before 1 November 2025, so none of its documents is InvoiceNow data. ${WHY} Nothing was prepared.`,
+    ],
+    'a period ending 31 October 2025: refused, nothing prepared'
+  );
+  await nothingLeft(t, oct31, 'oct31 after the refusal');
   t.end();
 });
 

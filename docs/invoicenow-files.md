@@ -4,7 +4,7 @@ Pacioli prepares the InvoiceNow (Peppol PINT SG) XML file of a posted Singapore 
 
 Two agent tools (`agent-tools/tools/sgInvoiceNowPrepare.ts`, the work in `agent-tools/sgInvoiceNow/prepare.ts`):
 
-- `prepare_invoicenow_files` (write): prepares the files for a period (`from`..`to`), for named documents (200 at most), or for both (each named document must lie in the period). Answers a manifest.
+- `prepare_invoicenow_files` (write): prepares the files for a period (`from`..`to`), for named documents (200 at most), or for both (each named document must lie in the period). Answers a manifest. Documents dated before 1 November 2025 are outside InvoiceNow (#120 L23; S15 5.5(a), the earliest date it applies to anyone): a period starting before it selects from 2025-11-01, and the manifest says so; a period ending before it is refused (`INVOICENOW_PERIOD_BEFORE_START`); a document named but dated before it is refused on its own (`INVOICENOW_DATED_BEFORE_START`), and no file is made.
 - `get_invoicenow_file` (read): one stored file by its row name, such as `INF-SINV-1001-v1`, with its exact text. `Buffer.from(xml, 'utf8')` is the file's bytes, and their SHA-256 is `sha256`.
 
 What's in scope today: SGD sales invoices and credit notes posted through the approval gate, customer-accounting (SRCA-S) ones included when the customer's GST registration number was recorded at posting. Refused, each with its code and words: foreign currency (slice 3c), purchases (3d), till sales (slice 4), customer-accounting documents without the customer's GST number recorded at posting (`INVOICENOW_CUSTOMER_ACCOUNTING`), loyalty redemptions, discounts posted before #122, documents with no line in scope or no IRAS code, a rate that isn't the code's, data IRAS needs that's missing, drafts and cancelled documents.
@@ -25,13 +25,13 @@ IRAS asks the supplier's customer-accounting tax invoice to carry the customer's
 A credit note that leaves its original's SRCA-S value at S$10,000 or less before GST, but not at 0.00, gets a note in the manifest, `CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, with the warning the printed credit note gives the agent (S23 §9.5.3). The original must have been over S$10,000. A cancelled credit note counts for nothing, and a posted one counts only the credits posted before it (by date, then number), so a later credit doesn't change it. It is print's rule, from the same function. The note gives the original invoice, its SRCA-S value and what is left (`invoice`, `original`, `remaining`), and says:
 
 - the file carries only §9.5.2's statement;
-- IRAS then expects either the whole sale credited and a standard-rated tax invoice issued with GST (9.5.3(a)), or one credit note showing both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier and the customer have agreed in writing to keep applying customer accounting;
+- IRAS then expects either the whole sale credited and a standard-rated tax invoice issued with GST (9.5.3(a)), or one credit note showing both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met (S23 §9.3.3);
 - Pacioli doesn't write 9.5.3(b)'s second statement;
-- check with the owner or their accountant before the file goes to IRAS.
+- check with the owner or their accountant before the file is handed to the Access Point (which sends it to the customer and to IRAS).
 
-It's a warning, never a refusal, and it never changes the file: the bytes are the same with or without it, so preparing again still reports the file `unchanged`, with the note. The record's `validation.notes` keeps it too.
+It's a warning, never a refusal, and it never changes the file: the bytes are the same with or without it, so preparing again still reports the file `unchanged`, with the note. The record's `validation.notes` keeps it too, as it was when the file was prepared; the manifest's note is worked out again each time the files are prepared.
 
-A document dated before 2019, or a credit note on one, is refused (`INVOICENOW_UNMAPPABLE`): customer accounting began on 1 January 2019, so Pacioli states no rate. A customer-accounting document with no number signed is refused (`INVOICENOW_CUSTOMER_ACCOUNTING`): it was posted before Pacioli recorded the number, or for a customer with none. The owner's confirmation of the number for an older document comes in a later version of Pacioli.
+A document dated before 2019, or a credit note on one, is refused (`INVOICENOW_UNMAPPABLE`): customer accounting began on 1 January 2019, so Pacioli states no rate. A customer-accounting document with no number signed is refused (`INVOICENOW_CUSTOMER_ACCOUNTING`): it was posted before Pacioli recorded the number, or for a customer with none. A change to the customer now won't reach it. Where the document has no stored identity, the owner confirms the number with its UEN on the confirm page (`/invoicenow/confirm?party=`), and the file is made from the confirmed number; otherwise it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer's GST registration number (IBT-048).
 
 ## A file is bound to what was approved
 
@@ -77,7 +77,7 @@ A document is marked exactly when it has at least one row.
 
 `prepare_invoicenow_files` answers `pacioli.invoicenow.manifest/1`:
 
-- `exportRun` (one per call), `period`, `preparedAt`, `preparedBy`, `preparedByKind`, `mapperVersion`;
+- `exportRun` (one per call), `period`, `readFrom` and `readFromText` (only for a period starting before 1 November 2025, chosen without documents: the day read from, and why), `preparedAt`, `preparedBy`, `preparedByKind`, `mapperVersion`;
 - `counts`: selected, files, prepared, revised, unchanged, refused, and refused by code;
 - `files`: each document, its UUID, version, SHA-256, size, `revision`, `unchanged`, `resumed` (see below), `supersedes`, `revisionReasons`, its approval (with `signatureCheck`, and words for `earlierKey`), its checks (Pacioli's, the F5 tie, `irasSchematron`: not run by Pacioli; the Access Point validates the file), notes (the mapper's, and `CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, above), `file` (the row name) and `fileName`;
 - `refused`: each document with its code and words (and `lacks` or `moved` when they apply);

@@ -62,6 +62,13 @@ export interface ReceiptLine {
   rate: string;
   /** The line's discount amount, "0" when none. */
   discount: string;
+  /**
+   * Print sweep 2 (the lead's S3-1 decision, 12-14): the sale's discount
+   * is after tax, so the line's discount carries the tax on it; its row
+   * says so ("Discount incl. tax"). The Discount row under the lines is
+   * unchanged. Absent or false: a discount before tax, or none.
+   */
+  discountIncludesTax?: boolean;
   amount: string;
 }
 
@@ -118,6 +125,13 @@ type Labels = {
   taxId: string;
   net: string;
   discount: string;
+  /** Print sweep 2 (S3-1): a line's discount after tax (ReceiptLine). */
+  discountInclTax: string;
+  /**
+   * The same on a GST-registered Singapore company's receipt, which names
+   * the tax GST (the lead, 12-14).
+   */
+  discountInclGst: string;
   tax: string;
   coupon: string;
   loyalty: string;
@@ -159,6 +173,8 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     taxId: 'Tax ID: {taxId}',
     net: 'Before tax',
     discount: 'Discount',
+    discountInclTax: 'Discount incl. tax',
+    discountInclGst: 'Discount incl. GST',
     tax: 'Tax',
     coupon: 'Coupon {code}',
     loyalty: 'Loyalty points ({points})',
@@ -189,6 +205,8 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     taxId: 'MST: {taxId}',
     net: 'Trước thuế',
     discount: 'Chiết khấu',
+    discountInclTax: 'Chiết khấu đã gồm thuế',
+    discountInclGst: 'Chiết khấu đã gồm GST',
     tax: 'Thuế',
     coupon: 'Mã giảm giá {code}',
     loyalty: 'Điểm thưởng ({points})',
@@ -219,6 +237,8 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     taxId: 'NIP: {taxId}',
     net: 'Netto',
     discount: 'Rabat',
+    discountInclTax: 'Rabat z podatkiem',
+    discountInclGst: 'Rabat z GST',
     tax: 'Podatek',
     coupon: 'Kupon {code}',
     loyalty: 'Punkty lojalnościowe ({points})',
@@ -605,7 +625,15 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
       }
     );
     if (!isZero(line.discount))
-      l.row(t.discount, amount(negate(line.discount)), { indent: 6 });
+      l.row(
+        !line.discountIncludesTax
+          ? t.discount
+          : sg
+          ? t.discountInclGst
+          : t.discountInclTax,
+        amount(negate(line.discount)),
+        { indent: 6 }
+      );
   });
   l.rule();
 

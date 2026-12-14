@@ -53,6 +53,9 @@
  * Also: `registered` false with a blank GST number (the boxes the same);
  * `ended` against the company's today (given, through gstF5ReturnOf).
  * The view gst-f5 answers the same as the tool.
+ * #120 L23: the view's InvoiceNow section for 2025-Q4 reads from 1
+ * November 2025 (two October sales neither listed nor counted, two
+ * November ones listed); the return itself counts all four.
  *
  * All names, numbers and figures are made up (shared rule 9).
  */
@@ -1656,7 +1659,11 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
       (await view({ fromDate, toDate })).payload;
     const before = await ends('2025-07-01', '2025-09-30');
     t.deepEqual(
-      [typeof before.gstF5Return, before.gstF5Return.registered, 'invoiceNow' in before],
+      [
+        typeof before.gstF5Return,
+        before.gstF5Return.registered,
+        'invoiceNow' in before,
+      ],
       ['object', true, false],
       'a quarter ending 30 September 2025: the return, no invoiceNow'
     );
@@ -1704,7 +1711,9 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
         'no GST registration number: no invoiceNow, the check not asked (stubbed to answer)'
       );
     } finally {
-      await settings.setAndSync({ gstRegistrationNumber: GST_NO } as DocValueMap);
+      await settings.setAndSync({
+        gstRegistrationNumber: GST_NO,
+      } as DocValueMap);
     }
     const stubbed = await view({ period: '2026-Q2' });
     t.deepEqual(
@@ -1743,6 +1752,82 @@ test('issue 120, InvoiceNow slice 1 (its screen): the view gst-f5 adds invoiceNo
     }
   } finally {
     AGENT_TOOLS[NAME] = tool;
+    if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = saved;
+  }
+  t.end();
+});
+
+test('#120 L23: the view gst-f5 for 2025-Q4: its InvoiceNow section reads from 1 November 2025, October’s documents neither listed nor counted; the return counts them', async (t) => {
+  // Mutations caught: the floor ignored by the tool; a straddling period
+  // read from its own first day; the floor off by a day (31 October
+  // counted, or 1 November left out).
+  const token = 'test-approver-token-sg-gst-f5-120-l23-0123';
+  const saved = process.env.PACIOLI_APPROVER_TOKEN;
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  /** As posted before Pacioli kept the identity: no snapshot at all. */
+  const older = async (doc: Invoice) => {
+    await fyo.db.update(ModelNameEnum.SalesInvoice, {
+      name: doc.name!,
+      partyLegalRegistrationSnapshot: null,
+    });
+    await doc.load();
+    return doc.name!;
+  };
+  try {
+    // October: one with no stored identity, an SRCA-S one with no number
+    // on 31 October; their November counterparts, the first on 1 November.
+    await older(await invoice('sales', '2025-10-15', [[500, 'SR']]));
+    await invoice('sales', '2025-10-31', [[6000, 'SRCA-S', 2]]);
+    const nov1 = await older(
+      await invoice('sales', '2025-11-01', [[500, 'SR']])
+    );
+    const nov3 = (await invoice('sales', '2025-11-03', [[6000, 'SRCA-S', 2]]))
+      .name!;
+    const q4 = (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'gst-f5',
+        params: {},
+        query: { period: '2025-Q4' },
+        headers: { authorization: `Bearer ${token}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any };
+    const r = q4.payload.invoiceNow;
+    const codesOf = (name: string) =>
+      ((r.documents as Any[]).find((d) => d.name === name)?.lacks ?? []).map(
+        (l: Any) => l.code
+      );
+    t.deepEqual(
+      [
+        q4.status,
+        (r.documents as Any[]).map((d) => d.name),
+        r.counts.inScope + r.counts.uncoded + r.counts.outOfScope,
+        codesOf(nov1).includes('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+        codesOf(nov3).includes('CUSTOMER_GST_NUMBER_NOT_SIGNED'),
+      ],
+      [200, [nov1, nov3], 2, true, true],
+      '2025-Q4: 1 and 3 November listed and counted (1 November’s with the code the page links to the owner’s confirmation); 15 and 31 October neither'
+    );
+    const fromFloor = (
+      await invokeAgentTool(fyo, 'check_invoicenow_readiness', {
+        from: '2025-11-01',
+        to: '2025-12-31',
+        limit: 200,
+      })
+    ).result as Any;
+    t.deepEqual(
+      [r.counts.inScope, r.documentsToList],
+      [fromFloor.counts.inScope, fromFloor.documentsToList],
+      'the section is the check read from 1 November'
+    );
+    t.deepEqual(
+      [q4.payload.gstF5Return, values(q4.payload.gstF5Return)[1]],
+      [await f5({ period: '2025-Q4' }), '25000'],
+      'the return itself unchanged: Box 1 counts all four (the floor is InvoiceNow’s, not the F5’s)'
+    );
+  } finally {
     if (saved === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
     else process.env.PACIOLI_APPROVER_TOKEN = saved;
   }
