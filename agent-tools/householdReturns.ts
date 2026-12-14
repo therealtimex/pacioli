@@ -17,12 +17,13 @@
  */
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
-import { companyToday } from 'models/companyTimeZone';
+import { companyTimeZone, companyToday, dateIn } from 'models/companyTimeZone';
 import {
   BKSTK_STATUS_WORDS,
   BkstkStatus,
   CNKD_COLUMNS,
   CNKD_TOTALS,
+  basisWords,
   fillReturnWords,
   HOUSEHOLD_MONTHLY_ABOVE,
   HOUSEHOLD_RETURN_DUE,
@@ -161,6 +162,20 @@ export async function filingKind(fyo: Fyo, year: number) {
 /* ------------------------------------------------------------------ */
 /* The return for a period                                             */
 /* ------------------------------------------------------------------ */
+
+/** A difference a check found: what the return shows, what it should. */
+interface CheckItem {
+  row?: string;
+  shown: string;
+  worked: string;
+  percent?: string;
+}
+interface CheckLine {
+  id: string;
+  ties: boolean;
+  differences: string[];
+  items: CheckItem[];
+}
 
 interface Note {
   key: HouseholdReturnNote;
@@ -377,10 +392,12 @@ export async function householdReturn(
 export type HouseholdReturnResult = Awaited<ReturnType<typeof householdReturn>>;
 
 function dueOf(p: ReturnPeriod) {
+  const basis = basisWords(p.dueBasis);
   return {
     date: p.due,
     basis: p.dueBasis,
-    words: fillReturnWords(W.due, { date: ddmmyyyy(p.due), basis: p.dueBasis }),
+    basisWords: basis,
+    words: fillReturnWords(W.due, { date: ddmmyyyy(p.due), basis }),
   };
 }
 
@@ -535,8 +552,11 @@ function cnkdSection(
   // Checks: the rows add up; each row's PIT is ([15] − [16]) × its rate
   // within 1 đồng per group (VN-1 rounds the year's figure, then takes a
   // difference); the rows and what has no row make the period's revenue.
-  const checks: { id: string; ties: boolean; differences: string[] }[] = [];
+  // PUX hh3 ask 2 S3-2: each difference also as data (`items`), for the
+  // page to say in the reader's language; `differences` stays for agents.
+  const checks: CheckLine[] = [];
   const pitCheck: string[] = [];
+  const pitItems: CheckItem[] = [];
   if (pitOnRevenue)
     for (const r of rows)
       if (r.rates.length === 1) {
@@ -544,14 +564,26 @@ function cnkdSection(
           .sub(P(r.cells.deducted)!)
           .mul(Number(r.rates[0].pitPercent))
           .div(100);
-        if (want.sub(P(r.cells.pit)!).abs().gt(fyo.pesa(1)))
+        if (want.sub(P(r.cells.pit)!).abs().gt(fyo.pesa(1))) {
           pitCheck.push(
             `${r.row}: PIT ${r.cells.pit}, ([15] − [16]) × ${
               r.rates[0].pitPercent
             }% = ${moneyToString(want)}`
           );
+          pitItems.push({
+            row: r.row,
+            shown: r.cells.pit!,
+            worked: moneyToString(want),
+            percent: r.rates[0].pitPercent,
+          });
+        }
       }
-  checks.push({ id: 'pitRate', ties: !pitCheck.length, differences: pitCheck });
+  checks.push({
+    id: 'pitRate',
+    ties: !pitCheck.length,
+    differences: pitCheck,
+    items: pitItems,
+  });
   let placed = fyo.pesa(totals.total.revenue);
   if (agents)
     placed = placed.add(
@@ -565,6 +597,9 @@ function cnkdSection(
     differences: placed.eq(whole)
       ? []
       : [`rows ${moneyToString(placed)} ≠ revenue ${moneyToString(whole)}`],
+    items: placed.eq(whole)
+      ? []
+      : [{ shown: moneyToString(placed), worked: moneyToString(whole) }],
   });
 
   return {
@@ -597,7 +632,7 @@ function periodRevenue(fyo: Fyo, tax: HouseholdTaxResult) {
  * 01/TKN-CNKD Section A: I.1 [08] one line per sector group (1)–(6) with
  * (2) its revenue for the year, (3) = (4) = 0; I.3 [10] agents; [13] the
  * total. The tax columns stay empty (the form's note). A year that was
- * over 1 billion in some period and ended at or under it: the refund note.
+ * over 1 billion in some period and ended at or under it: the givenBack note.
  */
 async function tknSection(
   fyo: Fyo,
@@ -649,10 +684,16 @@ async function tknSection(
   placed = placed.add(agents);
   if (unplaced) placed = placed.add(P(unplaced.amount));
 
-  // A year over 1 bn in some period that ended at or under it: what the
-  // year's 01/CNKD returns added up to at the last period end it was over.
-  let refund: { through: string; vat: string; pit: string | null } | null =
-    null;
+  // A year over 1 bn in some period that ended at or under it (verdict-v1
+  // S2-1, VN-1's reading): the period after the last one the year was over
+  // at its end gives the declared tax back on its own 01/CNKD (negative
+  // figures), so the notice asks nothing back again; it names that return.
+  let givenBack: {
+    declaredThrough: string;
+    by: string;
+    vat: string;
+    pit: string | null;
+  } | null = null;
   if (yearTax.yearToDate.crossedOn) {
     const kind = (await filingKind(fyo, Number(period.key))).kind;
     let p = periodOfDay(yearTax.yearToDate.crossedOn, kind);
@@ -670,13 +711,24 @@ async function tknSection(
       if (!next) break;
       p = next;
     }
-    if (last) {
-      refund = last;
+    const by =
+      last &&
+      (parseMonth(last.through)
+        ? addMonth(last.through)
+        : addQuarter(last.through));
+    if (last && by && by.from <= period.to) {
+      givenBack = {
+        declaredThrough: last.through,
+        by: by.key,
+        vat: last.vat,
+        pit: last.pit,
+      };
       notes.push(
-        note('refund', {
+        note('givenBack', {
           through: periodWords(
             (parseMonth(last.through) ?? quarterPeriod(last.through))!
           ),
+          by: periodWords(by),
           vat: amountWords(last.vat),
           pit: last.pit === null ? '—' : amountWords(last.pit),
         })
@@ -692,7 +744,7 @@ async function tknSection(
       revenue: moneyToString(total),
     },
     unplaced: unplaced && { amount: unplaced.amount, lines: unplaced.lines },
-    refund,
+    givenBack,
     complete: !unplaced,
     checks: [
       {
@@ -705,6 +757,9 @@ async function tknSection(
                 total
               )}`,
             ],
+        items: placed.eq(total)
+          ? []
+          : [{ shown: moneyToString(placed), worked: moneyToString(total) }],
       },
     ],
   };
@@ -760,6 +815,7 @@ export async function householdReturnsCalendar(
     };
     due: string;
     dueBasis: string;
+    dueBasisWords: HouseholdWords;
     dueWords: HouseholdWords;
     when: 'past' | 'next' | 'later';
     accounts?: number;
@@ -779,32 +835,38 @@ export async function householdReturnsCalendar(
       },
       due: p.due,
       dueBasis: p.dueBasis,
+      dueBasisWords: basisWords(p.dueBasis),
       dueWords: fillReturnWords(words, {
         date: ddmmyyyy(p.due),
-        basis: p.dueBasis,
+        basis: basisWords(p.dueBasis),
       }),
       when: p.due < day ? 'past' : 'later',
     });
-  let firstDue: ReturnPeriod;
-  if (yearTax.yearToDate.over) {
-    // From the period the year passed 1 bn (the first crossing: returns
-    // were due from then on, whatever happened later) to today's.
-    const first = await firstCrossing(fyo, year, asOf);
+  // verdict-v1 S2-1: 01/CNKD for each period from the first crossing that
+  // has one (the year over at its end, or the day before it: as
+  // householdReturn gives it), whatever the year end; the notice when the
+  // year ends (so far) at 1 billion or less.
+  const first = await firstCrossing(fyo, year, asOf);
+  let firstDue: ReturnPeriod | null = null;
+  if (first) {
     let p: ReturnPeriod | null = periodOfDay(first, filing.kind);
-    firstDue = p;
     while (p && p.from <= asOf) {
-      add('01/CNKD', p);
+      const to = p.to < asOf ? p.to : asOf;
+      const t = await householdTax(fyo, p.from, to, 'year');
+      if (t.yearToDate.over || t.yearToDate.overBefore) {
+        add('01/CNKD', p);
+        firstDue ??= p;
+      }
       p = filing.kind === 'month' ? addMonth(p.key) : addQuarter(p.key);
       if (p && Number(p.key.slice(0, 4)) !== year) break;
     }
-  } else {
-    firstDue = yearPeriod(year);
-    add('01/TKN-CNKD', firstDue);
   }
+  if (!yearTax.yearToDate.over) add('01/TKN-CNKD', yearPeriod(year));
+  firstDue ??= yearPeriod(year);
   // 01/BK-STK: households at 1 billion or less by 31/07/2026 (Circular 50
   // Art. 4(2)); otherwise with the year's first return (Circular 18 Art.
-  // 4(1)(d)).
-  const under = !yearTax.yearToDate.over;
+  // 4(1)(d)). Over by 31/07: the year passed 1 billion on or before it.
+  const under = !(first && first <= HOUSEHOLD_RETURN_DUE.bkstkUnder.date);
   const bk: ReturnPeriod =
     under && year === 2026
       ? {
@@ -843,6 +905,7 @@ export async function householdReturnsCalendar(
 }
 
 /** The first day the year's revenue went over the threshold, to asOf. */
+/** The day the year first passed 1 billion (to asOf), or null. */
 async function firstCrossing(fyo: Fyo, year: number, asOf: string) {
   const tax = await householdTax(fyo, `${year}-01-01`, asOf, 'year');
   const threshold = fyo.pesa(tax.threshold.amount);
@@ -851,7 +914,7 @@ async function firstCrossing(fyo: Fyo, year: number, asOf: string) {
     running = running.add(v.net);
     if (running.gt(threshold)) return v.date;
   }
-  return tax.yearToDate.crossedOn ?? `${year}-01-01`;
+  return tax.yearToDate.crossedOn;
 }
 
 /* ------------------------------------------------------------------ */
@@ -965,8 +1028,12 @@ export async function householdPaymentAccounts(
     .filter((a) => !a.isGroup)
     .map((a) => ({ name: String(a.name), disabled: !!a.disabled }))
     .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  // verdict-v1 S4-3: the day a row was set, in the company's zone (setAt
+  // is a UTC timestamp), so a row set late in the evening west of UTC
+  // counts on its own day.
+  const zone = (await companyTimeZone(fyo)).timeZone;
   const all = (await paymentAccountRows(fyo)).filter(
-    (r) => r.setAt.slice(0, 10) <= day
+    (r) => dateIn(new Date(r.setAt), zone) <= day
   );
   const rows = accounts
     .map((a) => {
@@ -1212,7 +1279,10 @@ export async function householdReturnsCard(
         }),
       },
     };
-  const calendars = new Map<number, Awaited<ReturnType<typeof householdReturnsCalendar>>>();
+  const calendars = new Map<
+    number,
+    Awaited<ReturnType<typeof householdReturnsCalendar>>
+  >();
   const calendarOf = async (y: number) => {
     if (!calendars.has(y))
       calendars.set(y, await householdReturnsCalendar(fyo, y, today));
@@ -1230,7 +1300,8 @@ export async function householdReturnsCard(
     : fillReturnWords(TABLE_ONLY, { years: yearsWords, year: String(year) });
 
   const returns = calendar.entries.filter((e) => e.form !== '01/BK-STK');
-  const next = returns.find((e) => e.due >= today) ?? returns[returns.length - 1];
+  const next =
+    returns.find((e) => e.due >= today) ?? returns[returns.length - 1];
   const fallback = next?.key ?? String(year);
   const open = async (key: string) => {
     if (key === `${year}-bkstk`) return null;
@@ -1244,7 +1315,8 @@ export async function householdReturnsCard(
   if (asked && asked !== fallback) {
     // A bank list of another year, a period not started or not in the
     // table: refused by `open`, so the default instead.
-    const bankOfOther = /^\d{4}-bkstk$/.test(asked) && asked !== `${year}-bkstk`;
+    const bankOfOther =
+      /^\d{4}-bkstk$/.test(asked) && asked !== `${year}-bkstk`;
     try {
       if (bankOfOther) throw fieldError('return', 'not this year');
       opened = await open(asked);

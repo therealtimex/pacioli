@@ -185,7 +185,9 @@ export const CNKD_COLUMNS = [
   {
     code: '[14]',
     key: 'vat',
-    vi: 'Số thuế phải nộp',
+    // The form has "Số thuế phải nộp" under its "Thuế GTGT" head; the tax
+    // is named here, as the card draws no parent heads (PUX hh3 ask 2 S3-1).
+    vi: 'Số thuế GTGT phải nộp',
     en: 'VAT due',
     pl: 'VAT należny',
     tax: 'vat',
@@ -209,7 +211,8 @@ export const CNKD_COLUMNS = [
   {
     code: '[17]',
     key: 'pit',
-    vi: 'Số thuế phải nộp',
+    // Under the form's "Thuế TNCN" head (PUX hh3 ask 2 S3-1).
+    vi: 'Số thuế TNCN phải nộp',
     en: 'PIT due',
     pl: 'PIT należny',
     tax: 'pit',
@@ -375,7 +378,7 @@ export type HouseholdReturnNote =
   | 'leasingRealEstate'
   | 'noGroup'
   | 'notCovered'
-  | 'refund'
+  | 'givenBack'
   | 'backUnder'
   | 'pitOnIncome'
   | 'taxCodeMissing'
@@ -418,9 +421,9 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     pl: 'Przy przychodzie do 1 mld đồng zgłaszasz tylko przychód; kolumny podatku zostają puste (uwaga do formularza).',
   },
   allowanceLeft: {
-    en: 'You can still deduct {amount} from PIT taxable revenue in later periods (the form’s last line).',
+    en: 'You can still deduct {amount} đồng from PIT taxable revenue in later periods (the form’s last line).',
     vi: 'Bạn còn được tiếp tục trừ {amount} đồng vào doanh thu tính thuế TNCN của kỳ tiếp theo.',
-    pl: 'W kolejnych okresach możesz jeszcze odliczyć {amount} od przychodu do PIT (ostatni wiersz formularza).',
+    pl: 'W kolejnych okresach możesz jeszcze odliczyć {amount} đồng od przychodu do PIT (ostatni wiersz formularza).',
   },
   agentsNoRow: {
     en: 'Agents’ revenue (insurance, lottery, multi-level sales: {amount}) has no row on 01/CNKD: the organization that pays you declares it for you (Decree 68/2026 Art. 8(7)). Check with your accountant.',
@@ -442,15 +445,15 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
     vi: 'Pacioli chưa tính: địa điểm kinh doanh khác, sàn thương mại điện tử, hóa đơn theo từng lần phát sinh, thuế TTĐB, tài nguyên, bảo vệ môi trường, dòng số thuế được miễn, và giảm 30% thuế TNCN theo Nghị định 398/2026. Hãy điền cùng kế toán.',
     pl: 'Pacioli nie liczy: dodatkowych miejsc działalności, platform e-commerce, faktur jednorazowych, akcyzy, podatku od zasobów i środowiskowego, wiersza zwolnienia ani obniżki PIT o 30% z dekretu 398/2026. Uzupełnij je z księgowym.',
   },
-  refund: {
-    en: 'The year ended at 1 billion đồng or less after tax was worked out for {through}: 01/TKN-CNKD’s refund box applies, for {vat} VAT and {pit} PIT (Decree 68/2026 Art. 12(2)).',
-    vi: 'Doanh thu năm cuối cùng chưa vượt 01 tỷ đồng nhưng đã tính thuế đến {through}: đề nghị hoàn trên 01/TKN-CNKD, thuế GTGT {vat}, thuế TNCN {pit} (Nghị định 68/2026 Điều 12 khoản 2).',
-    pl: 'Rok zamknął się przychodem do 1 mld đồng po naliczeniu podatku do {through}: dotyczy pola zwrotu na 01/TKN-CNKD, VAT {vat} i PIT {pit} (dekret 68/2026 art. 12 ust. 2).',
+  givenBack: {
+    en: 'The year’s revenue ended at 1 billion đồng or less after the returns to {through} declared {vat} đồng VAT and {pit} đồng PIT. The 01/CNKD for {by} gives them back (negative figures), so this notice asks nothing back again: section E stays empty. Pacioli’s reading of Decree 68/2026 Art. 12(2); ask your accountant.',
+    vi: 'Doanh thu năm cuối cùng không vượt 01 tỷ đồng sau khi các tờ khai đến {through} đã khai thuế GTGT {vat} đồng, thuế TNCN {pit} đồng. Tờ khai 01/CNKD {by} giảm lại số thuế này (số âm), nên thông báo này không đề nghị hoàn thêm: mục E để trống. Đây là cách hiểu của Pacioli về Nghị định 68/2026 Điều 12 khoản 2; hãy hỏi kế toán.',
+    pl: 'Przychód roczny zamknął się kwotą do 1 mld đồng, choć deklaracje do {through} wykazały VAT {vat} đồng i PIT {pit} đồng. Deklaracja 01/CNKD za {by} je oddaje (kwoty ujemne), więc to zgłoszenie nie wnosi już o zwrot: sekcja E zostaje pusta. Odczytanie Pacioli dekretu 68/2026 art. 12 ust. 2; zapytaj księgowego.',
   },
   backUnder: {
-    en: 'A return brought the year’s revenue back to 1 billion đồng or less: this period’s figures give back the VAT and PIT of the year’s earlier returns (negative figures).',
-    vi: 'Hàng bán bị trả lại làm doanh thu năm giảm về 01 tỷ đồng trở xuống: số liệu kỳ này giảm phần thuế GTGT, thuế TNCN đã khai các kỳ trước trong năm (số âm).',
-    pl: 'Zwrot obniżył przychód roczny do 1 mld đồng lub mniej: kwoty tego okresu oddają VAT i PIT z wcześniejszych deklaracji roku (kwoty ujemne).',
+    en: 'A sales return or credit note brought the year’s revenue back to 1 billion đồng or less: this period’s figures give back the VAT and PIT of the year’s earlier returns (negative figures). The year’s notice, 01/TKN-CNKD, then asks nothing back again.',
+    vi: 'Hàng bán bị trả lại hoặc điều chỉnh giảm làm doanh thu năm giảm về 01 tỷ đồng trở xuống: số liệu kỳ này giảm phần thuế GTGT, thuế TNCN đã khai các kỳ trước trong năm (số âm). Thông báo năm (01/TKN-CNKD) không đề nghị hoàn thêm.',
+    pl: 'Zwrot towaru lub korekta obniżyły przychód roczny do 1 mld đồng lub mniej: kwoty tego okresu oddają VAT i PIT z wcześniejszych deklaracji roku (kwoty ujemne). Roczne zgłoszenie 01/TKN-CNKD nie wnosi już o zwrot.',
   },
   pitOnIncome: {
     en: 'Your tax status is PIT on taxable income: the PIT columns are worked out from S2c-HKD’s costs, not here. VAT is filled in.',
@@ -505,6 +508,29 @@ export const HOUSEHOLD_RETURN_WORDS: Record<
 };
 
 /** Fill a note's {vars} in each language. */
+/**
+ * A legal basis ("Decree 68/2026 Art. 8(3)(a)") in each language (PUX hh3
+ * ask 2 S3-3): "Nghị định 68/2026 Điều 8 khoản 3 điểm a", "dekret 68/2026
+ * art. 8 ust. 3 lit. a". One that doesn't read as one stays as given.
+ */
+export function basisWords(basis: string): HouseholdWords {
+  const m =
+    /^(Decree|Circular) (\S+) Art\. (\d+)\((\d+)\)(?:\(([a-zđ])\))?$/.exec(
+      basis
+    );
+  if (!m) return { en: basis, vi: basis, pl: basis };
+  const [, kind, no, art, cl, pt] = m;
+  return {
+    en: basis,
+    vi: `${
+      kind === 'Decree' ? 'Nghị định' : 'Thông tư'
+    } ${no} Điều ${art} khoản ${cl}${pt ? ` điểm ${pt}` : ''}`,
+    pl: `${
+      kind === 'Decree' ? 'dekret' : 'okólnik'
+    } ${no} art. ${art} ust. ${cl}${pt ? ` lit. ${pt}` : ''}`,
+  };
+}
+
 export function fillReturnWords(
   w: HouseholdWords,
   vars: Record<string, string | HouseholdWords>

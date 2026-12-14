@@ -12,7 +12,7 @@
  *   line, the tie failing said with the figures kept, PIT "—" on taxable
  *   income, the "not worked out" disclosure (aria-expanded), the reading
  *   last;
- * - 01/TKN-CNKD: revenue only, agents on [10], the refund block;
+ * - 01/TKN-CNKD: revenue only, agents on [10], the given-back block;
  * - the bank list: whole numbers for the owner, the last four for others,
  *   who entered each row; no Bank account: one line;
  * - the year shown after the table's last year (S2-2);
@@ -300,14 +300,43 @@ test('issue 135 4: the tie failing, figures kept; PIT on taxable income; before 
     opened: {
       ...(RETURNS_CROSSING.opened as CnkdReturn),
       checks: [
-        { id: 'revenue', ties: false, differences: ['rows 1 ≠ revenue 2'] },
+        {
+          id: 'revenue',
+          ties: false,
+          differences: ['rows 1205000000.00 ≠ revenue 1210000000.00'],
+          items: [{ shown: '1205000000.00', worked: '1210000000.00' }],
+        },
+        {
+          id: 'pitRate',
+          ties: false,
+          differences: ['1.1: PIT …'],
+          items: [
+            {
+              row: '1.1',
+              shown: '850000.00',
+              worked: '900000.00',
+              percent: '0.5',
+            },
+          ],
+        },
       ],
     },
   });
-  t.equal(
-    tie.text('household-returns-tie'),
-    fill(en()['householdReturns.noTie'], { what: 'rows 1 ≠ revenue 2' }),
-    'the tie failing said'
+  t.deepEqual(
+    tie.byTest('household-returns-tie').map((n) => flat(n)),
+    [
+      fill(en()['householdReturns.tieRevenue'], {
+        rows: money('1205000000.00'),
+        revenue: money('1210000000.00'),
+      }),
+      fill(en()['householdReturns.tiePit'], {
+        row: '1.1',
+        shown: money('850000.00'),
+        worked: money('900000.00'),
+        percent: '0.5',
+      }),
+    ],
+    'PUX ask 2 S3-2: each difference in the reader’s words and amounts, not the server’s English'
   );
   t.ok(
     tie.before('household-returns-attention', 'household-returns-cnkd'),
@@ -351,7 +380,7 @@ test('issue 135 4: the tie failing, figures kept; PIT on taxable income; before 
   t.end();
 });
 
-test('issue 135 5: 01/TKN-CNKD: revenue only, agents on [10]; the refund block', async (t) => {
+test('issue 135 5: 01/TKN-CNKD: revenue only, agents on [10]; the given-back block', async (t) => {
   const u = await card(RETURNS_UNDER);
   t.equal(
     u.text('household-returns-opened-heading'),
@@ -368,15 +397,29 @@ test('issue 135 5: 01/TKN-CNKD: revenue only, agents on [10]; the refund block',
     '[13] 510 m'
   );
   t.notOk(u.one('household-returns-cnkd'), 'no tax columns');
-  t.notOk(u.one('household-returns-refund'), 'no refund');
+  t.notOk(u.one('household-returns-given-back'), 'nothing given back');
   u.unmount();
   const b = await card(RETURNS_REFUND);
-  const block = flat(b.one('household-returns-refund'));
+  const block = flat(b.one('household-returns-given-back'));
+  t.ok(
+    block.startsWith(
+      fill(en()['householdReturns.givenBackTitle'], { period: 'Q4 2026' })
+    ),
+    'verdict-v1 S2-1: names the 01/CNKD that gives it back (Q4)'
+  );
   t.ok(
     block.includes(money('11000000.00')) && block.includes(money('500000.00')),
-    'the refund block: VAT 11 m, PIT 500,000'
+    'what it gives back: VAT 11 m, PIT 500,000'
   );
-  t.ok(b.one('household-returns-refund-words'), 'with its words');
+  t.ok(b.one('household-returns-given-back-words'), 'with its words');
+  t.deepEqual(
+    b
+      .byTest('household-returns-entry')
+      .map((r) => r.props['data-form'])
+      .filter((f) => f === '01/CNKD').length,
+    3,
+    'the year’s list keeps Q2–Q4’s 01/CNKD'
+  );
   b.unmount();
   t.end();
 });

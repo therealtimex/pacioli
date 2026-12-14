@@ -37,6 +37,7 @@ const NO_TIE: Card = {
         id: 'revenue',
         ties: false,
         differences: ['rows 1205000000.00 ≠ revenue 1210000000.00'],
+        items: [{ shown: '1205000000.00', worked: '1210000000.00' }],
       },
     ],
   },
@@ -97,7 +98,7 @@ const LONG: Card = {
             ...r,
             details: {
               ...r.details,
-              holder: `Hộ kinh doanh Nguyễn Thị Thu Hương và các thành viên ${LONG_WORD}`,
+              holder: `Hộ kinh doanh Thử Nghiệm Mẫu Số Một và các thành viên ${LONG_WORD}`,
               institution:
                 'Ngân hàng Thương mại Cổ phần Mẫu Thử Việt Nam, Chi nhánh Thành phố Hồ Chí Minh',
             },
@@ -194,7 +195,7 @@ export default defineEntry({
       id: 'refund',
       kind: 'other',
       label:
-        'Back at or under 1 billion at year end: the notice with the refund',
+        'Back at or under 1 billion at year end: the notice names the 01/CNKD that gave it back',
       render: () => card(RETURNS_REFUND),
     },
     {

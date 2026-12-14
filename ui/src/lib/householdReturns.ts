@@ -29,6 +29,7 @@ export interface ReturnEntry {
   };
   due: string;
   dueBasis: string;
+  dueBasisWords: Words3;
   dueWords: Words3;
   /** Pacioli never says filed or late: past, the next one due, later. */
   when: 'past' | 'next' | 'later';
@@ -72,10 +73,20 @@ export interface CnkdRow {
   cells: CnkdCells;
 }
 
+/** A difference a check found: what the return shows, and what it should. */
+export interface CheckItem {
+  row?: string;
+  shown: string;
+  worked: string;
+  percent?: string;
+}
+
 export interface CheckLine {
   id: string;
   ties: boolean;
+  /** The server's own lines, for agents; the page words `items`. */
   differences: string[];
+  items: CheckItem[];
 }
 
 interface ReturnBase {
@@ -99,7 +110,7 @@ interface ReturnBase {
   };
   reading: Words3;
   notes: ReturnNote[];
-  due?: { date: string; basis: string; words: Words3 };
+  due?: { date: string; basis: string; basisWords: Words3; words: Words3 };
 }
 
 export interface CnkdReturn extends ReturnBase {
@@ -150,7 +161,13 @@ export interface TknReturn extends ReturnBase {
     amount: string;
     lines: { line: string; amount: string }[];
   } | null;
-  refund: { through: string; vat: string; pit: string | null } | null;
+  /** The year went back to 1 bn or less: the 01/CNKD that gives it back. */
+  givenBack: {
+    declaredThrough: string;
+    by: string;
+    vat: string;
+    pit: string | null;
+  } | null;
   complete: boolean;
   checks: CheckLine[];
 }

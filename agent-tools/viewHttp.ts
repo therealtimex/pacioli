@@ -1304,9 +1304,11 @@ const householdQuery = s.object({
   // #134 (task hh2): the tax card's own quarter, "2026-Q3"; default: the
   // quarter whose return comes due next.
   quarter: s.optional(s.string({ max: 7 })),
-  // #135 (task hh3): the returns card's opened return, "2026", "2026-Q3"
-  // or "2026-07"; default: the next one due.
-  return: s.optional(s.string({ max: 7 })),
+  // #135 (task hh3): the returns card's opened return, "2026", "2026-Q3",
+  // "2026-07" or "2026-bkstk"; default: the next one due. Up to 40
+  // characters (PUX hh3 ask 2 S1-1): the card falls back on anything it
+  // can't open (`askedIgnored`), so junk in the address isn't an error.
+  return: s.optional(s.string({ max: 40 })),
 });
 // #114 round 3.
 const einvoicesQuery = s.object({

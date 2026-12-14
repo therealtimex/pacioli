@@ -17,7 +17,7 @@
  *   07/09. To 30/09: 1.205 bn; the year 1.305 bn.
  * - **Nhỏ Thử**: at 1 bn or less: goods 400 m, food 100 m, agency 10 m.
  * - **Hoàn Thử**: over in Q2 (600 m + 500 m), the May sale returned on
- *   10/11: the year ends at 0.6 bn (the refund note).
+ *   10/11: the year ends at 0.6 bn (Q4 gives the tax back; the notice names it).
  *
  * Worked by hand (VN-1's reading; the owner's groups: goods → goods 1 %
  * / 0.5 %, food → production 3 % / 1.5 %, van → leasing 5 % / 5 %, agency
@@ -31,7 +31,7 @@
  *   [18] VAT 19.5 m, PIT 850,000; nothing left of the allowance.
  * - Quán Thử Q4: row 1.1 [11] 100 m, [14] 1 m, [16] 0, [17] 500,000.
  * - Hoàn Thử: through Q3 the year was over: VAT 1 % × 1.1 bn = 11 m, PIT
- *   0.5 % × 0.1 bn = 500,000: the refund note's figures.
+ *   0.5 % × 0.1 bn = 500,000: what Q4's 01/CNKD gives back.
  */
 import test from 'tape';
 import type { Fyo } from 'fyo';
@@ -429,11 +429,11 @@ test("the year's returns: 01/CNKD from Q3, 01/BK-STK with the first; due dates o
   t.deepEqual(
     cal.entries.map((e) => [e.form, e.period.key, e.due, e.when]),
     [
-      ['01/BK-STK', '2026', '2026-10-31', 'past'],
+      ['01/BK-STK', '2026', '2026-07-31', 'past'],
       ['01/CNKD', '2026-Q3', '2026-10-31', 'past'],
       ['01/CNKD', '2026-Q4', '2027-01-31', 'next'],
     ],
-    'Q3 and Q4, and the bank notice with the first return'
+    'Q3 and Q4; 01/BK-STK by 31/07/2026: still at 1 bn or less on that day (verdict-v1 S2-1)'
   );
   t.deepEqual(
     [cal.preview, cal.filed, cal.filing.kind],
@@ -577,7 +577,7 @@ test('at 1 bn or less: 01/TKN-CNKD, revenue only; a quarter has none; BK-STK by 
       !keys(y).includes('taxCodeMissing') === false,
     'revenue only; the tax code is missing, said'
   );
-  t.equal((y as Any).refund, null, 'no refund');
+  t.equal((y as Any).givenBack, null, 'nothing given back');
   t.ok(
     (y as Any).checks.every((c: Any) => c.ties),
     'ties'
@@ -599,26 +599,67 @@ test('at 1 bn or less: 01/TKN-CNKD, revenue only; a quarter has none; BK-STK by 
   );
 });
 
-test('back under at year end: 01/TKN-CNKD with the refund note', async (t) => {
+test('back under at year end (verdict-v1 S2-1): Q2–Q4 listed; Q4 gives it back once, the notice asks nothing again', async (t) => {
   const back = await company('Hoàn Thử');
   await items(back, [['Hàng Hoàn Thử', 'Bán tạp hóa', '5111']]);
   await setup(back.fyo, groups([['Bán tạp hóa', 'goods']]));
   await sale(back, '2026-02-10', 'Hàng Hoàn Thử', 600);
   const may = await sale(back, '2026-05-10', 'Hàng Hoàn Thử', 500);
   await giveBack(back, may, '2026-11-10');
-  const y = await householdReturn(back.fyo, { year: 2026 }, TODAY);
+  const cal = await householdReturnsCalendar(back.fyo, 2026, TODAY);
   t.deepEqual(
-    [y.form, (y as Any).total.revenue, (y as Any).refund],
-    ['01/TKN-CNKD', M(600), { through: '2026-Q3', vat: M(11), pit: M(0.5) }],
-    'the notice; refund of what Q2–Q3 declared: VAT 11 m, PIT 500,000'
+    cal.entries.map((e) => [e.key, e.form, e.due]),
+    [
+      ['2026-bkstk', '01/BK-STK', '2026-07-31'],
+      ['2026-Q2', '01/CNKD', '2026-07-31'],
+      ['2026-Q3', '01/CNKD', '2026-10-31'],
+      ['2026-Q4', '01/CNKD', '2027-01-31'],
+      ['2026', '01/TKN-CNKD', '2027-01-31'],
+    ],
+    "the year's 01/CNKD from the crossing (Q2–Q4), and the notice: the year ended at 1 bn or less"
   );
-  t.ok(keys(y).includes('refund'), 'said');
-  const q4 = await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY);
+  t.equal(
+    cal.entries.find((e) => e.form === '01/BK-STK')!.dueBasis,
+    'Circular 18/2026 Art. 4(1)(d)',
+    'over by 31/07: 01/BK-STK with the first return, not the "1 bn or less" basis'
+  );
+  const totals = [] as Any[];
+  for (const q of ['2026-Q2', '2026-Q3', '2026-Q4']) {
+    const r = (await householdReturn(back.fyo, { quarter: q }, TODAY)) as Any;
+    t.equal(r.form, '01/CNKD', `${q}: a 01/CNKD`);
+    totals.push(r.totals.due);
+  }
   t.deepEqual(
-    [q4.form, (q4 as Any).totals.total.vat, keys(q4).includes('backUnder')],
-    ['01/CNKD', M(-11), true],
-    "Q4's 01/CNKD gives it back (negative), said"
+    totals.map((d) => [d.vat, d.pit]),
+    [
+      [M(11), M(0.5)],
+      [M(0), M(0)],
+      [M(-11), M(-0.5)],
+    ],
+    'Q2 declares 11 m / 500,000, Q4 gives it back'
   );
+  const y = (await householdReturn(back.fyo, { year: 2026 }, TODAY)) as Any;
+  t.deepEqual(
+    [y.form, y.total.revenue, 'refund' in y, y.givenBack],
+    [
+      '01/TKN-CNKD',
+      M(600),
+      false,
+      { declaredThrough: '2026-Q3', by: '2026-Q4', vat: M(11), pit: M(0.5) },
+    ],
+    'the notice: nothing to ask back again; it names the return that gave it back'
+  );
+  const net = (k: 'vat' | 'pit') =>
+    totals.reduce((a, d) => a + Number(d[k]), 0) +
+    Number(y.refund?.[k] ?? 0);
+  t.deepEqual(
+    [net('vat'), net('pit')],
+    [0, 0],
+    'the returns and the notice give back no more than was declared'
+  );
+  t.ok(keys(y).includes('givenBack'), 'said once, naming Q4');
+  const q4 = (await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY)) as Any;
+  t.ok(keys(q4).includes('backUnder'), "Q4's note");
 });
 
 test('the card at 1 bn or less in July: 01/BK-STK is next, the notice opens', async (t) => {
@@ -859,6 +900,19 @@ test('the page: the returns card; the bank number whole for the owner only', asy
       ],
       ['2026-Q3', '2026-01-01'],
       'the asked return opened'
+    );
+    // PUX hh3 ask 2 S1-1: the bank list's key and junk through the view.
+    const bk = await view(APPROVER_TOKEN, { return: '2026-bkstk' });
+    t.deepEqual(
+      [bk.status, bk.payload.household?.returns?.openedKey, bk.payload.household?.returns?.askedIgnored],
+      [200, '2026-bkstk', null],
+      'the view opens the bank list by its key (10 characters)'
+    );
+    const junk = await view(APPROVER_TOKEN, { return: 'nonsense-in-the-address-99' });
+    t.deepEqual(
+      [junk.status, junk.payload.household?.returns?.askedIgnored],
+      [200, 'nonsense-in-the-address-99'],
+      'junk in the address: the default, named, not an error'
     );
     const odd = await view(APPROVER_TOKEN, { return: '2027-Q1' });
     t.equal(

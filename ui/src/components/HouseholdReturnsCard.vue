@@ -26,6 +26,7 @@ import { useRoute } from 'vue-router';
 import { session, t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import { wordsIn } from '../lib/household';
+import { percentText } from '../lib/householdTax';
 import {
   CNKD_DRAWN,
   NOTE_PLACES,
@@ -130,13 +131,38 @@ const reasonNote = computed(() => {
   if (!r || r.form !== null) return null;
   return note(r.reason);
 });
+/** PUX hh3 ask 2 S3-2: each difference in the reader's words and amounts. */
 const failing = computed(() =>
-  (ret.value && 'checks' in ret.value ? ret.value.checks : []).filter(
-    (c) => !c.ties
-  )
+  (ret.value && 'checks' in ret.value ? ret.value.checks : [])
+    .filter((c) => !c.ties)
+    .flatMap((c) =>
+      c.items.map((d, i) => ({
+        key: `${c.id}-${i}`,
+        id: c.id,
+        text:
+          c.id === 'pitRate'
+            ? t('householdReturns.tiePit', {
+                row: d.row ?? '',
+                shown: money(d.shown),
+                worked: money(d.worked),
+                percent: percentText(d.percent ?? '', lang.value),
+              })
+            : t('householdReturns.tieRevenue', {
+                rows: money(d.shown),
+                revenue: money(d.worked),
+              }),
+      }))
+    )
 );
 const notCovered = computed(() => note('notCovered'));
-const refundNote = computed(() => note('refund'));
+const givenBackNote = computed(() => note('givenBack'));
+/** The give-back's period in words, from the year's list. */
+const givenBackPeriod = computed(() => {
+  const by = tkn.value?.givenBack?.by;
+  if (!by) return '';
+  const e = entries.value.find((x) => x.key === by);
+  return e ? w(e.period.words) : by;
+});
 const coveredOpen = ref(false);
 
 const pitShown = computed(() => ret.value?.header.pitMethod === 'revenue');
@@ -414,7 +440,9 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               <dt>{{ t('householdReturns.due') }}</dt>
               <dd data-test="household-returns-opened-due">
                 {{ day(ret.due.date) }}
-                <span class="text-text-muted">({{ ret.due.basis }})</span>
+                <span class="text-text-muted"
+                  >({{ w(ret.due.basisWords) }})</span
+                >
               </dd>
             </template>
           </dl>
@@ -432,16 +460,12 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               {{ w(noGroup.words) }}
             </p>
             <p
-              v-for="c in failing"
-              :key="c.id"
+              v-for="d in failing"
+              :key="d.key"
               data-test="household-returns-tie"
-              :data-check="c.id"
+              :data-check="d.id"
             >
-              {{
-                t('householdReturns.noTie', {
-                  what: c.differences.join('; '),
-                })
-              }}
+              {{ d.text }}
             </p>
             <template v-if="canEdit && noGroup" #action>
               <Button
@@ -682,31 +706,35 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
               </tfoot>
             </table>
             <div
-              v-if="tkn.refund"
+              v-if="tkn.givenBack"
               class="hh-ret-refund space-y-1"
-              data-test="household-returns-refund"
+              data-test="household-returns-given-back"
             >
               <h4 class="text-sm font-semibold">
-                {{ t('householdReturns.refundTitle') }}
+                {{
+                  t('householdReturns.givenBackTitle', {
+                    period: givenBackPeriod,
+                  })
+                }}
               </h4>
-              <p
-                v-if="refundNote"
-                class="text-sm text-text-muted"
-                data-test="household-returns-refund-words"
-              >
-                {{ w(refundNote.words) }}
-              </p>
               <p class="text-sm">
                 {{ t('householdReturns.vat') }}
                 <strong class="tabular-nums">{{
-                  money(tkn.refund.vat)
+                  money(tkn.givenBack.vat)
                 }}</strong>
-                <template v-if="tkn.refund.pit !== null">
+                <template v-if="tkn.givenBack.pit !== null">
                   · {{ t('householdReturns.pit') }}
                   <strong class="tabular-nums">{{
-                    money(tkn.refund.pit)
+                    money(tkn.givenBack.pit)
                   }}</strong>
                 </template>
+              </p>
+              <p
+                v-if="givenBackNote"
+                class="text-sm text-text-muted"
+                data-test="household-returns-given-back-words"
+              >
+                {{ w(givenBackNote.words) }}
               </p>
             </div>
           </template>
@@ -786,6 +814,14 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
 .hh-ret-fig {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+/* verdict-v1 S2-2, PUX hh3 ask 2 S2-1: as cards (below 640 px) a cell
+   carries its column's label ("[16] Doanh thu được trừ …:") in ::before,
+   which inherits the cell's nowrap: the label wraps, the figure doesn't. */
+@media (max-width: 639px) {
+  .hh-ret-fig::before {
+    white-space: normal;
+  }
 }
 .hh-ret-wrap {
   overflow-wrap: anywhere;
