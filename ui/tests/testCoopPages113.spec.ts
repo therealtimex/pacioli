@@ -922,9 +922,17 @@ test('9. Business with members: one ratio, the table turned, 20 unmarked then al
     mocks: viewMocks(() => MB(25)),
   });
   try {
+    // Task ck1 (Refs #152): the fiscal year (Jan–Dec here) that holds the
+    // page's own today (lib/format today(), the company's zone), not a
+    // fixed 2026. Loaded here, as ses() loads the session: after the
+    // browser globals are set up, never at the spec's load.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const format =
+      require('../src/lib/format') as typeof import('../src/lib/format');
+    const y = format.today().slice(0, 4);
     t.deepEqual(
       reads,
-      [{ name: 'member-business', from: '2026-01-01', to: '2026-12-31' }],
+      [{ name: 'member-business', from: `${y}-01-01`, to: `${y}-12-31` }],
       'the financial year by default'
     );
     const table = page.one('member-business-table')!;
