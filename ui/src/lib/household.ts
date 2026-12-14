@@ -5,6 +5,7 @@
  * money in and out, and the revenue book S1a-HKD. Read-only.
  */
 import type { CompanyView } from './views';
+import type { HouseholdTaxCard } from './householdTax';
 
 export const isHousehold = (cv: CompanyView | null | undefined) =>
   cv?.organizationType === 'household';
@@ -136,6 +137,11 @@ export interface HouseholdView {
    * `householdParts`.
    */
   parts?: HouseholdPart[];
+  /**
+   * issue 134: the tax card's quarter, its VAT and PIT (a preview) and the
+   * owner's sector groups. Older answers (and some samples) have none.
+   */
+  taxCard?: HouseholdTaxCard | null;
 }
 
 export interface HouseholdPart {
@@ -178,8 +184,7 @@ export const revenueDay = (asOf: string, today: string) =>
  * and not at 0.
  */
 export const showNearRule = (th: HouseholdThreshold) =>
-  (th.status === 'under' || th.status === 'near') &&
-  th.percentOfThreshold > 0;
+  (th.status === 'under' || th.status === 'near') && th.percentOfThreshold > 0;
 
 /** The server's three-language words in the page's language (else English). */
 export function wordsIn(w: Words3, lang: string): string {

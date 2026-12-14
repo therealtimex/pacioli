@@ -181,6 +181,8 @@ import {
   requireHousehold,
   type HouseholdTaxStatusValue,
 } from './household';
+import { householdTaxCard } from './householdTax';
+import { companyToday } from 'models/companyTimeZone';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
 import {
   JOURNAL_ENTRY,
@@ -1295,7 +1297,13 @@ const bookQuery = s.object({
   format: s.optional(s.enum(['json', 'csv'] as const)),
 });
 // #112 part 1.
-const householdQuery = s.object({ from: s.date(), to: s.date() });
+const householdQuery = s.object({
+  from: s.date(),
+  to: s.date(),
+  // #134 (task hh2): the tax card's own quarter, "2026-Q3"; default: the
+  // quarter whose return comes due next.
+  quarter: s.optional(s.string({ max: 7 })),
+});
 // #114 round 3.
 const einvoicesQuery = s.object({
   invoice: s.optional(s.string({ max: 140 })),
@@ -2503,6 +2511,12 @@ const ROUTES: Record<
         cash: await householdCashInOut(fyo, q.from, q.to),
         book,
         parts,
+        // #134 (task hh2): the tax card, a preview, on its own quarter.
+        taxCard: await householdTaxCard(
+          fyo,
+          await companyToday(fyo),
+          q.quarter
+        ),
       },
     };
   },

@@ -35,6 +35,8 @@ process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
 
 const M = (n: number) => `${n * 1000}.00`;
 const DECREE_68 = 'Chưa xác nhận thuế suất (Nghị định 68/2026)';
+/** #134 (task hh2): S2b-HKD's VAT rows with no sector group chosen. */
+const NO_GROUP = 'Chưa chọn nhóm ngành nghề';
 
 /** Closed in the last test, whatever fails before it (else tape hangs). */
 const opened: Fyo[] = [];
@@ -376,7 +378,7 @@ test('r131 S2b-HKD: revenue by business line, each group’s VAT; the VAT payabl
         [
           ['entry', n.HD, 'Bán hàng – Khách Mẫu', M(30)],
           ['groupTotal', '', 'Tổng cộng (1)', M(30)],
-          ['groupVat', '', 'Thuế GTGT', DECREE_68],
+          ['groupVat', '', 'Thuế GTGT', NO_GROUP],
         ],
       ],
       [
@@ -384,12 +386,12 @@ test('r131 S2b-HKD: revenue by business line, each group’s VAT; the VAT payabl
         [
           ['entry', n.BAN, 'Bán lẻ', M(40)],
           ['groupTotal', '', 'Tổng cộng (2)', M(40)],
-          ['groupVat', '', 'Thuế GTGT', DECREE_68],
+          ['groupVat', '', 'Thuế GTGT', NO_GROUP],
         ],
       ],
       [
         'Tổng số thuế GTGT phải nộp',
-        [['payableVat', '', 'Tổng số thuế GTGT phải nộp', DECREE_68]],
+        [['payableVat', '', 'Tổng số thuế GTGT phải nộp', NO_GROUP]],
       ],
     ],
     "two groups, numbered totals, VAT only (the PIT is S2c-HKD's)"

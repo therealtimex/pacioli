@@ -24,6 +24,9 @@
  * "to" a day no later than today; the 80 % line shows only under or near
  * the threshold, with some revenue; each book's owner sentence is in the
  * page's language, the layout's note under it.
+ *
+ * issue 134 (task hh2): the `tax-card` slot, between the tax status and
+ * the books, holds the quarter's VAT and PIT (HouseholdTaxCard).
  */
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
@@ -203,9 +206,12 @@ const taxWords = computed(() => {
           )
         }}
       </p>
-      <p class="text-xs text-text-muted">{{ t('household.noTaxYet') }}</p>
       <slot name="tax-status-actions" />
     </Card>
+
+    <!-- issue 134 (Product/UX hh2 Q1): the tax card, between the status
+         and the books. -->
+    <slot name="tax-card" />
 
     <p
       v-for="c in changes"
@@ -261,12 +267,9 @@ const taxWords = computed(() => {
           )
         }}</Alert
       >
-      <Alert
-        v-else-if="!p.book"
-        tone="info"
-        data-test="household-book-later"
-        >{{ t('household.bookLater') }}</Alert
-      >
+      <Alert v-else-if="!p.book" tone="info" data-test="household-book-later">{{
+        t('household.bookLater')
+      }}</Alert>
       <slot name="book-alerts" :part="p" />
       <Alert
         v-for="c in untied(p)"

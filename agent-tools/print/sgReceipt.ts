@@ -304,8 +304,9 @@ export interface SgUncodedItem {
  * template), each with its number of sales, by name. #120 SG9a: SRLVG and
  * SRCA-S are codes, so neither is listed as having none; then the items
  * sold on SRCA-S lines (customer accounting, which needs a GST-registered
- * customer and, unless the two agreed in writing, more than S$10,000, so
- * at a till almost always a coding mistake), each with `code` SRCA-S, by
+ * customer and more than S$10,000, unless the supplier applies it
+ * regardless of value under IRAS's option [S23 §9.3.3], so at a till
+ * almost always a coding mistake), each with `code` SRCA-S, by
  * name. tillWrites.ts passes the one
  * list into the close preview as `sgUncoded`; the page splits it by
  * `code`. Returns and cancelled sales are left out. Null for any other

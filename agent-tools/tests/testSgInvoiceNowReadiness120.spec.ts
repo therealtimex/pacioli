@@ -35,6 +35,12 @@
  * P4 EP 40, P5 OP 30, P6 NR 20, P7 ME 5000 and P8 EP 10 + NR 5 (out of
  * scope, P8 under both reasons).
  *
+ * #120 L23, InvoiceNow's date floor: an October to December 2025 quarter
+ * with two October sales (one with no stored identity, one SRCA-S with no
+ * number) and their two November counterparts, 1 November's on the
+ * floor's day: read from 1 November and said so; a period ending 31
+ * October refused; the owner's page to confirm an older UEN agrees.
+ *
  * All names, numbers and figures are made up (shared rule 9).
  */
 import fs from 'fs';
@@ -52,6 +58,10 @@ import test from 'tape';
 import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { handleApprovalsRequest } from '../approverHttp';
+import {
+  olderIdentityOf,
+  OLDER_IDENTITY_FROM,
+} from '../invoiceNowOlderIdentity';
 import { WHOLE } from '../decimal';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -65,6 +75,7 @@ import {
   invoiceNowLacks,
   invoiceNowLineScope,
   invoiceNowScope,
+  INVOICENOW_FROM,
   INVOICENOW_IN_SCOPE,
   INVOICENOW_NOT_YET,
   INVOICENOW_OUT_OF_SCOPE,
@@ -2320,6 +2331,139 @@ test('L20: the customer’s GST number the owner confirms with an older UEN is r
     ],
     'C5 confirmed: ready, the loader reading the same number and refusing nothing for it; C6 (not on the page) still refused, by both'
   );
+  t.end();
+});
+
+test('L23: InvoiceNow’s date floor, 1 November 2025: an October to December 2025 quarter is read from 1 November and says so, October’s documents neither listed nor counted; a period ending 31 October is refused; the owner’s page agrees', async (t) => {
+  // Mutations caught: the floor ignored by the tool; the floor applied to
+  // the period's end instead of each document's date; a straddling period
+  // read from its own first day; the floor off by a day (31 October
+  // counted, or 1 November left out).
+  const FLOOR = 'Sample Floor Trading Pte. Ltd. (synthetic)';
+  await write('create_party', { name: FLOOR, role: 'Customer' });
+  await identify(FLOOR, '202655555E');
+  await contact(FLOOR, {
+    addressLine1: '5 Sample Crescent',
+    city: 'Singapore',
+    postalCode: '000005',
+    country: 'Singapore',
+  });
+  /** As posted before Pacioli kept the identity: no snapshot at all. */
+  const older = async (doc: Invoice) => {
+    await fyo.db.update(ModelNameEnum.SalesInvoice, {
+      name: doc.name!,
+      partyLegalRegistrationSnapshot: null,
+    });
+    await doc.load();
+    return doc.name!;
+  };
+  /** An SRCA-S sale stored as before Pacioli signed the number: none. */
+  const unsigned = async (date: string) => {
+    const doc = await invoice(
+      'sales',
+      FLOOR,
+      date,
+      [[6000, 'SRCA-S', 2]],
+      {},
+      'draft'
+    );
+    await submitAsBeforeGstn(doc);
+    return doc.name!;
+  };
+  n.O1 = await older(
+    await invoice('sales', FLOOR, '2025-10-15', [[500, 'SR']])
+  );
+  n.O2 = await unsigned('2025-10-31');
+  n.N1 = await older(
+    await invoice('sales', FLOOR, '2025-11-01', [[500, 'SR']])
+  );
+  n.N2 = await unsigned('2025-11-03');
+  const WHY =
+    'Documents dated before 1 November 2025 are outside InvoiceNow: it is the earliest date the requirement applies to any business, a newly incorporated company that registers for GST voluntarily (IRAS e-Tax Guide on the GST InvoiceNow Requirement, 3rd ed., 7 Dec 2026, 5.5(a)); every other business joins later.';
+  const page = `/invoicenow/confirm?party=${encodeURIComponent(FLOOR)}`;
+
+  const QUARTER = { from: '2025-10-01', to: '2025-12-31' };
+  const r = await check(QUARTER);
+  ties(t, r, 'October to December 2025');
+  t.deepEqual(
+    [
+      r.period,
+      r.readFrom,
+      r.readFromText,
+      listed(r),
+      r.counts.documents,
+      r.counts.notCounted,
+    ],
+    [
+      QUARTER,
+      '2025-11-01',
+      `${WHY} So Pacioli read this period from 2025-11-01, not from 2025-10-01: its documents dated before 2025-11-01 are left out.`,
+      [
+        [n.N1, 'in', ['PARTY_LEGAL_ID_NOT_CONFIRMED', [], false]],
+        [n.N2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      ],
+      2,
+      { drafts: 0, cancelled: 0 },
+    ],
+    'read from 1 November, and said so: 1 and 3 November listed and counted; 15 and 31 October neither'
+  );
+  t.ok(
+    lackOf(r, n.N1, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(page),
+    '1 November’s names the owner’s page, which lists it'
+  );
+
+  // The owner's page lists what the quarter's readiness flags for its UEN
+  // (one floor, held by this spec until lic's file imports it).
+  t.deepEqual(
+    [
+      (await olderIdentityOf(fyo, FLOOR)).documents.map((d) => d.name),
+      OLDER_IDENTITY_FROM,
+    ],
+    [
+      (r.documents as Any[])
+        .filter((d) =>
+          (d.lacks as Any[]).some(
+            (l) => l.code === 'PARTY_LEGAL_ID_NOT_CONFIRMED'
+          )
+        )
+        .map((d) => d.name),
+      INVOICENOW_FROM,
+    ],
+    'the owner’s page and readiness agree on the same documents, from the same floor'
+  );
+
+  // A period starting on the floor's day: as before, nothing said of it.
+  const fromFloor = await check({ from: '2025-11-01', to: '2025-12-31' });
+  const { period: _asked, readFrom: _f, readFromText: _w, ...read } = r;
+  const { period: _same, ...asBefore } = fromFloor;
+  t.deepEqual(
+    [asBefore, 'readFrom' in fromFloor, 'readFromText' in fromFloor],
+    [read, false, false],
+    'from 1 November: the same answer, no readFrom'
+  );
+  t.deepEqual(
+    listed(await check({ from: '2025-11-01', to: '2025-11-01' })).map(
+      (x) => x[0]
+    ),
+    [n.N1],
+    '1 November alone: its sale, the floor’s day counted'
+  );
+
+  for (const period of [
+    { from: '2025-10-01', to: '2025-10-31' },
+    { from: '2025-10-31', to: '2025-10-31' },
+  ]) {
+    const err = await refusal(period);
+    t.deepEqual(
+      [err.code, err.details?.reason, err.message],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'INVOICENOW_PERIOD_BEFORE_START',
+        `The period ${period.from} to ${period.to} ends before 1 November 2025, so none of its documents is InvoiceNow data. ${WHY} Nothing was read.`,
+      ],
+      `${period.from} to ${period.to}: not in scope, refused, nothing read`
+    );
+  }
   t.end();
 });
 
