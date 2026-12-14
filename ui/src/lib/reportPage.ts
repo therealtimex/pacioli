@@ -14,7 +14,8 @@
  *   else loading; with data, `empty` when the page says the period has
  *   nothing in it.
  */
-import { t } from './session';
+import { formatDay } from './i18n';
+import { session, t } from './session';
 
 /** The header's back link: Reports. */
 export const reportsBack = () => ({ to: '/reports', label: t('nav.reports') });
@@ -54,7 +55,11 @@ export function wordsWithValues(
   return t(key, marked)
     .split('\u0001')
     .map((s, i) =>
-      i % 2 ? { text: params[s] ?? s, value: true } : { text: s, value: false }
+      i % 2
+        ? // A date the language's way, as translate() writes it (Product/UX
+          // ga3 ask 3 S3: Polish).
+          { text: formatDay(session.lang, params[s] ?? s), value: true }
+        : { text: s, value: false }
     )
     .filter((p) => p.text);
 }

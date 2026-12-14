@@ -678,3 +678,33 @@ test('task ga3: the trial balance: its accounts open their ledgers; not balancin
     empty.m.unmount();
   }
 });
+
+test('task ga3 (Product/UX ga3 ask 3 S3): words with values write each date the language’s way, as translate() does', (t) => {
+  signIn();
+  const { wordsWithValues } =
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    require('../src/lib/reportPage') as typeof import('../src/lib/reportPage');
+  const was = session!.session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session!.session.lang = lang;
+      const parts = wordsWithValues('bs.balance', { date: '2026-12-14' });
+      t.equal(
+        parts.map((p) => p.text).join(''),
+        translate(lang, 'bs.balance', { date: '2026-12-14' }),
+        `${lang}: the same words as translate()`
+      );
+    }
+    session!.session.lang = 'pl';
+    t.deepEqual(
+      wordsWithValues('bs.balance', { date: '2026-12-14' }).filter(
+        (p) => p.value
+      ),
+      [{ text: '14.12.2026', value: true }],
+      'pl: the date as Polish writes it, whole'
+    );
+  } finally {
+    session!.session.lang = was;
+  }
+  t.end();
+});
