@@ -57,7 +57,7 @@ test('setup: a US company, a 10% tax, discounting on', async () => {
 // 2 × 100.00 at 10%: 10% off is 20.00 before tax, or 22.00 after tax of
 // which 2.00 is the tax it carves (#122); 10.00 per unit after tax is 20.00,
 // 18.18 of it before tax.
-const PCT = { Debtors: 198, Discounts: 20, Sales: -200, 'Tax A': -18 };
+const PCT = { Debtors: 198, Discounts: 20, Service: -200, 'Tax A': -18 };
 runCases({
   fyo,
   label: 'US',
@@ -73,7 +73,7 @@ runCases({
   },
   ledgers: {
     linePctAfter: PCT,
-    lineAmountAfter: { Debtors: 200, Discounts: 18.18, Sales: -200, 'Tax A': -18.18 },
+    lineAmountAfter: { Debtors: 200, Discounts: 18.18, Service: -200, 'Tax A': -18.18 },
     linePctBefore: PCT,
     invoicePctBefore: PCT,
     invoicePctAfter: PCT,

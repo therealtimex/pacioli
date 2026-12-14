@@ -53,7 +53,7 @@ test('setup: a Singapore company on its own chart, discounting on', async () => 
 // 2 × 100.00 on SR (9%): 10% off is 20.00 before tax, or 21.80 after tax
 // of which 1.80 is the GST it carves (#122); 10.00 per unit after tax is
 // 20.00, 18.35 of it before tax.
-const PCT = { Debtors: 196.2, DISCOUNTS: 20, 'Sales Income': -200, 'GST-Output': -16.2 };
+const PCT = { Debtors: 196.2, Discounts: 20, 'Sales Income': -200, 'GST-Output': -16.2 };
 runCases({
   fyo,
   label: 'SG',
@@ -69,7 +69,7 @@ runCases({
   },
   ledgers: {
     linePctAfter: PCT,
-    lineAmountAfter: { Debtors: 198, DISCOUNTS: 18.35, 'Sales Income': -200, 'GST-Output': -16.35 },
+    lineAmountAfter: { Debtors: 198, Discounts: 18.35, 'Sales Income': -200, 'GST-Output': -16.35 },
     linePctBefore: PCT,
     invoicePctBefore: PCT,
     invoicePctAfter: PCT,

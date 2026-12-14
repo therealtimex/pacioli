@@ -189,9 +189,18 @@ export async function fieldByField(c: Country, kase: Case): Promise<Invoice> {
   return doc;
 }
 
-/** Every row the invoice owns in the database, as text. */
+/**
+ * Every row the invoice owns in the database, as text. Its own modified
+ * time and user are left out: saving a posted invoice is allowed (upstream)
+ * and writes only those two.
+ */
 async function rowsOf(fyo: Fyo, name: string): Promise<string> {
-  const head = await fyo.db.getAllRaw(SI, { fields: ['*'], filters: { name } });
+  const head = (
+    (await fyo.db.getAllRaw(SI, { fields: ['*'], filters: { name } })) as Record<
+      string,
+      unknown
+    >[]
+  ).map(({ modified, modifiedBy, ...rest }) => rest);
   const children = [];
   for (const schema of [
     ModelNameEnum.SalesInvoiceItem,
@@ -265,7 +274,11 @@ export function runCases(c: Country) {
       }
     }
     await loaded.loadTaxBase();
-    t.equal(await rowsOf(c.fyo, doc.name!), before, 'its rows are byte-identical after a load, runFormulas, sync and submit');
+    t.equal(
+      await rowsOf(c.fyo, doc.name!),
+      before,
+      'its totals, lines, tax rows and ledger rows are byte-identical after a load, runFormulas, sync and submit (the stale grand total kept)'
+    );
   });
 
   test(`${c.label}: the approval projection is the same whatever the draft was stored with`, async (t) => {
