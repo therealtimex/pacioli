@@ -156,6 +156,30 @@ export interface GstF5InvoiceNowDocument {
   isReturn: boolean;
   side: 'sales' | 'purchase';
   lacks: GstF5InvoiceNowLack[];
+  /**
+   * An invoice in scope with posted, uncancelled notes against it (credit
+   * notes on a sale, debit notes on a purchase): how far they credit it.
+   * Amounts are strings with 2 decimals in `currency`, the invoice's own;
+   * the notes by date, then name.
+   */
+  credits?: {
+    notes: { name: string; date: string; grandTotal: string }[];
+    currency: string;
+    total: string;
+    credited: string;
+    /** What isn't credited yet, never below 0.00. */
+    left: string;
+    full: boolean;
+  };
+  /**
+   * Reversed: an invoice its notes credit in full that needs a correction,
+   * or a listed note of such an invoice, which leaves with it. It keeps its
+   * lacks and gets no InvoiceNow file. The page reads this flag, never
+   * works it out.
+   */
+  reversed?: true;
+  /** On a note that leaves with its reversed invoice: that invoice's name. */
+  reverses?: string;
 }
 
 /**
@@ -171,6 +195,12 @@ export interface GstF5InvoiceNow {
     ready: number;
     /** In scope, with lacks of their own. */
     withLacks: number;
+    /**
+     * Of withLacks, the reversed ones (each with `reversed: true`), the
+     * notes that leave with their invoices included. Missing in an answer
+     * from before the view passed it: none.
+     */
+    reversed?: number;
     /** In scope, none of their own, but the company lacks something. */
     waitingOnCompany: number;
     uncoded: number;
@@ -537,14 +567,21 @@ export interface GstF5InvoiceNowStatus {
   total: number;
   /** Their scope not known (a line with no GST code). */
   uncoded: number;
+  /**
+   * Reversed, so in no group and not in `n`: a ready period with some
+   * names them in its sentence; a not-ready one leaves them to the section.
+   */
+  reversed: number;
 }
 
 export function invoiceNowStatus(r: GstF5InvoiceNow): GstF5InvoiceNowStatus {
   const c = r.counts;
   const company = r.companyLacks.length > 0;
-  const n = c.withLacks;
+  const reversed = c.reversed ?? 0;
+  // Only the documents still to act on: a reversed one is in no group.
+  const n = Math.max(0, c.withLacks - reversed);
   const state: GstF5InvoiceNowState =
-    company && c.withLacks > 0
+    company && n > 0
       ? 'companyAndDocuments'
       : company
       ? 'company'
@@ -555,7 +592,7 @@ export function invoiceNowStatus(r: GstF5InvoiceNow): GstF5InvoiceNowStatus {
       : c.inScope > 0
       ? 'ready'
       : 'none';
-  return { state, n, total: c.inScope, uncoded: c.uncoded };
+  return { state, n, total: c.inScope, uncoded: c.uncoded, reversed };
 }
 
 /** The states that are "not ready": the section shows only with them. */
@@ -688,11 +725,15 @@ const customerCheck = (l: GstF5InvoiceNowLack) =>
   (INVOICENOW_PARTY_ADDRESS.includes(l.code) && l.fixed) ||
   l.code === 'PARTY_NO_LEGAL_ID';
 
-/** A document's group; null for one that isn't a row (uncoded, or none). */
+/**
+ * A document's group; null for one that isn't a row (uncoded, or none) and
+ * for a reversed one: every group is something to do, and a reversed
+ * document has nothing left (the section's tail names it).
+ */
 export function invoiceNowGroup(
   d: GstF5InvoiceNowDocument
 ): GstF5InvoiceNowGroup | null {
-  if (d.scope !== 'in' || !d.lacks.length) return null;
+  if (d.scope !== 'in' || !d.lacks.length || d.reversed) return null;
   const toCorrect = toCorrectOf(d);
   if (!toCorrect.length)
     return d.lacks.every((l) => l.code === INVOICENOW_OWNER_CONFIRMS)
@@ -724,6 +765,63 @@ export function invoiceNowGroups(
       )
       .map((x) => x.d);
   return out;
+}
+
+/**
+ * The reversed invoices, by date (the view's order within a day), for the
+ * section's tail: each with its notes' names, from its credits, and the
+ * listed notes that leave with it (`reverses` its name, the same side),
+ * which keep their lacks so the tail can say them. A leaving note whose
+ * invoice the view didn't list still gets its line, under that invoice's
+ * name, so it is never dropped.
+ */
+export function invoiceNowReversed(r: GstF5InvoiceNow): {
+  schemaName: string;
+  name: string;
+  date: string;
+  /** The notes that credit it, by date then name. */
+  notes: string[];
+  /** Its listed notes that leave with it, with their own lacks. */
+  leaving: GstF5InvoiceNowDocument[];
+}[] {
+  const out: ReturnType<typeof invoiceNowReversed> = [];
+  const key = (schemaName: string, name: string) => `${schemaName}:${name}`;
+  const byKey = new Map<string, ReturnType<typeof invoiceNowReversed>[0]>();
+  for (const d of r.documents)
+    if (d.reversed && !d.reverses) {
+      const row = {
+        schemaName: d.schemaName,
+        name: d.name,
+        date: d.date,
+        notes: (d.credits?.notes ?? []).map((m) => m.name),
+        leaving: [],
+      };
+      out.push(row);
+      byKey.set(key(d.schemaName, d.name), row);
+    }
+  for (const d of r.documents) {
+    if (!d.reversed || !d.reverses) continue;
+    let row = byKey.get(key(d.schemaName, d.reverses));
+    if (!row) {
+      row = {
+        schemaName: d.schemaName,
+        name: d.reverses,
+        date: d.date,
+        notes: [],
+        leaving: [],
+      };
+      out.push(row);
+      byKey.set(key(d.schemaName, d.reverses), row);
+    }
+    row.leaving.push(d);
+    if (!row.notes.includes(d.name)) row.notes.push(d.name);
+  }
+  return out
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) =>
+      a.x.date === b.x.date ? a.i - b.i : a.x.date < b.x.date ? -1 : 1
+    )
+    .map((y) => y.x);
 }
 
 /**
