@@ -998,8 +998,9 @@ export const IN_OLDER_MANY_CUSTOMERS: GstF5InvoiceNow = (() => {
  * Issue 120 L20 (readiness alignment): what the file's preparation refuses,
  * said by readiness too: a Peppol ID not in IMDA's form; a line posted at
  * another GST rate (to correct); customer-accounting sales and a credit
- * note posted without the customer's GST registration number (details,
- * each with its own line, no link; nothing the agent can add); older UENs
+ * note posted without the customer's GST registration number (L30: with an
+ * identity stored, to correct, beside the rate; beside an older UEN, a
+ * detail with its own line, no link; nothing the agent can add); older UENs
  * the owner confirms, linked to the party's confirm page for the owner,
  * from a "Check the customer" row, a "Need details added" row and each
  * "Confirm older UENs" row, party names that need encoding in the link (a

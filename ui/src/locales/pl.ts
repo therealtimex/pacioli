@@ -2381,10 +2381,6 @@ export default language({
       'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'Zmiana danych klienta teraz nie obejmie tego dokumentu: potwierdzasz ten numer na tej samej stronie co UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':

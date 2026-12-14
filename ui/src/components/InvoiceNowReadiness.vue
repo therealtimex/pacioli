@@ -82,7 +82,6 @@ import {
   GST_F5_KEPT_OPEN,
   INVOICENOW_GROUPS,
   INVOICENOW_ROWS_SHOWN,
-  clearedOutside,
   invoiceNowGroups,
   invoiceNowLackKey,
   invoiceNowReasonKey,
@@ -90,6 +89,7 @@ import {
   notSigned,
   onlySupplierGst,
   ownerConfirms,
+  toCorrectOf,
   type GstF5InvoiceNow,
   type GstF5InvoiceNowDocument,
   type GstF5InvoiceNowGroup,
@@ -197,9 +197,9 @@ const titleOf = (g: GstF5InvoiceNowGroup) =>
 const LACKS_NOTHING: readonly string[] = ['LINE_NEGATIVE_ON_INVOICE'];
 
 /**
- * "Need a correction"'s opener, by its rows' lacks to correct (a lack
- * cleared outside the document doesn't count, as lib/gstF5's
- * correctionRates): L20, "posted with GST at a rate other than their
+ * "Need a correction"'s opener, by its rows' lacks to correct (lib/gstF5's
+ * toCorrectOf, as its correctionRates: L30, a number not signed that
+ * nothing clears is posted without data): L20, "posted with GST at a rate other than their
  * codes'" when every row was ('wayRate'), beside "posted without it" when
  * some were posted without data ('wayRateMixed'), "posted without it"
  * alone otherwise ('way'); L25, the plain "Already posted" ('wayPosted')
@@ -209,7 +209,7 @@ const LACKS_NOTHING: readonly string[] = ['LINE_NEGATIVE_ON_INVOICE'];
 function correctionWay(
   docs: readonly GstF5InvoiceNowDocument[]
 ): 'way' | 'wayRate' | 'wayRateMixed' | 'wayPosted' {
-  const rows = docs.map((d) => d.lacks.filter((l) => !clearedOutside(l)));
+  const rows = docs.map(toCorrectOf);
   const rate = (l: GstF5InvoiceNowLack) => l.code === 'LINE_RATE_MISMATCH';
   const missing = (l: GstF5InvoiceNowLack) =>
     !rate(l) && !LACKS_NOTHING.includes(l.code);
@@ -281,18 +281,20 @@ const confirmLabel = (party: string | null) =>
 /**
  * Issue 120 L20: a row posted without its customer's GST number gets its
  * own muted line, with no link of its own: not in a group to correct (the
- * new invoice signs it). Where the document also waits on its UEN's
- * confirmation, the owner confirms the number on the same page (the UEN's
- * link); otherwise nothing reaches it, and no file is made for it.
+ * new invoice signs it). L30: only a document that also waits on its
+ * UEN's confirmation is outside "Need a correction" (lib/gstF5's
+ * toCorrectOf), so the line always says the owner confirms the number on
+ * the same page (the UEN's link).
  */
 const notSignedLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
   notSigned(d) && (g === 'customer' || g === 'details');
-const notSignedWords = (confirmable: boolean) =>
+const notSignedWords = computed(() =>
   t(
-    `gstF5.invoiceNowData.details.${
-      confirmable ? 'notSignedConfirm' : 'notSigned'
-    }${owner.value ? '' : 'Viewer'}`
-  );
+    `gstF5.invoiceNowData.details.notSignedConfirm${
+      owner.value ? '' : 'Viewer'
+    }`
+  )
+);
 
 /**
  * Issue 120 sweep-3a2 (Product/UX S4-3): "Check the customer", one row per
@@ -317,9 +319,7 @@ interface PartyRow {
   notes: number;
   /** In1c: a sale whose UEN only the owner confirms, for the owner's line. */
   confirm: boolean;
-  /** L20: a sale posted without its customer's GST number, nothing reaching it. */
-  notSigned: boolean;
-  /** L20: one whose number the owner confirms with its UEN. */
+  /** L20: a sale whose number the owner confirms with its UEN (L30: the only kind here). */
   notSignedConfirm: boolean;
 }
 function partyRowsOf(g: PartyGroup): PartyRow[] {
@@ -334,7 +334,6 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
       reasons: [],
       notes: 0,
       confirm: false,
-      notSigned: false,
       notSignedConfirm: false,
     };
     row.docs.push(d);
@@ -344,9 +343,7 @@ function partyRowsOf(g: PartyGroup): PartyRow[] {
     }
     if (noteLine(g, d)) row.notes++;
     if (confirmLine(g, d)) row.confirm = true;
-    if (notSignedLine(g, d))
-      if (ownerConfirms(d)) row.notSignedConfirm = true;
-      else row.notSigned = true;
+    if (notSignedLine(g, d)) row.notSignedConfirm = true;
     rows.set(key, row);
   }
   // In1c: "Confirm older UENs" says its one lack for the row's documents,
@@ -622,14 +619,7 @@ const notChecked = computed(() => {
                 class="text-text-muted"
                 data-test="invoice-now-not-signed"
               >
-                {{ notSignedWords(true) }}
-              </p>
-              <p
-                v-if="r.notSigned"
-                class="text-text-muted"
-                data-test="invoice-now-not-signed"
-              >
-                {{ notSignedWords(false) }}
+                {{ notSignedWords }}
               </p>
               <p
                 v-if="r.notes"
@@ -711,7 +701,7 @@ const notChecked = computed(() => {
               class="text-text-muted"
               data-test="invoice-now-not-signed"
             >
-              {{ notSignedWords(ownerConfirms(d)) }}
+              {{ notSignedWords }}
             </p>
             <p
               v-if="noteLine(g, d)"

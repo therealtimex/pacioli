@@ -2708,10 +2708,6 @@ export default language({
       'You confirm it from the original invoice; your agent can’t.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'The owner confirms it from the original invoice.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'A change to the customer now won’t reach it, so Pacioli makes no InvoiceNow file for it.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'A change to the customer now won’t reach it: you confirm the number on the same page as the UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':
