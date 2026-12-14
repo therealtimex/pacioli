@@ -2086,6 +2086,10 @@ export default language({
       'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Poproś agenta o uzupełnienie.',
     'gstF5.invoiceNowData.company.peppolWayViewer':
       'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Właściciel prosi agenta o uzupełnienie.',
+    'gstF5.invoiceNowData.company.peppolFormWay':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy, w formacie IMDA: zwykle 0195:SGUEN i Twój numer UEN. Poproś agenta o ponowne ustawienie.',
+    'gstF5.invoiceNowData.company.peppolFormWayViewer':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy, w formacie IMDA: zwykle 0195:SGUEN i Twój numer UEN. Właściciel prosi agenta o ponowne ustawienie.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} faktura sprzedaży lub zakupu czeka tylko na te dane.',
     'gstF5.invoiceNowData.company.waiting.few':
@@ -2099,6 +2103,14 @@ export default language({
       'Zaksięgowano je bez tych danych, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
     'gstF5.invoiceNowData.correction.wayViewer':
       'Zaksięgowano je bez tych danych, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayRate':
+      'Zaksięgowano je z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayRateViewer':
+      'Zaksięgowano je z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayRateMixed':
+      'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayRateMixedViewer':
+      'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',

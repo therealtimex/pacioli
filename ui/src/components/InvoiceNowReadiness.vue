@@ -43,8 +43,9 @@
  *   scope isn't known (to the page's own uncoded lines), those out of
  *   scope by reason, and the drafts and cancelled ones not checked.
  * Issue 120 L20 (readiness alignment, the lead 12-14):
- * - a Peppol ID not in IMDA's form in "Your company", with the Peppol ID's
- *   way out; a line posted at another GST rate in "Need a correction"; an
+ * - a Peppol ID not in IMDA's form in "Your company", its way out to set
+ *   it again; a line posted at another GST rate in "Need a correction",
+ *   the group's line then saying so (alone, or beside data missing); an
  *   SRCA-S document posted without its customer's GST number in "Need
  *   details added", its row with its own muted line and no link (the
  *   owner's confirmation of the number comes in a later version), the
@@ -65,6 +66,7 @@ import {
   GST_F5_KEPT_OPEN,
   INVOICENOW_GROUPS,
   INVOICENOW_ROWS_SHOWN,
+  correctionRates,
   invoiceNowGroups,
   invoiceNowLackKey,
   invoiceNowReasonKey,
@@ -137,9 +139,11 @@ const inSettings = (code: string) => code === 'COMPANY_NO_UEN';
  */
 function companyWay(code: string): string {
   const C = 'gstF5.invoiceNowData.company';
-  // L20: an ID not in IMDA's form has the same way out as none at all.
-  if (code === 'COMPANY_NO_PEPPOL_ID' || code === 'COMPANY_PEPPOL_ID_FORM')
+  if (code === 'COMPANY_NO_PEPPOL_ID')
     return t(`${C}.${owner.value ? 'peppolWay' : 'peppolWayViewer'}`);
+  // L20: an ID set but not in IMDA's form is set again, not added.
+  if (code === 'COMPANY_PEPPOL_ID_FORM')
+    return t(`${C}.${owner.value ? 'peppolFormWay' : 'peppolFormWayViewer'}`);
   if (owner.value) return t(`${C}.askAgent`);
   return t(inSettings(code) ? `${C}.ownerAdds` : `${C}.ownerAsksAgent`);
 }
@@ -151,8 +155,13 @@ const titleOf = (g: GstF5InvoiceNowGroup) =>
 /** A group's way-out line: the owner's words, or a viewer's. */
 function wayOf(g: GstF5InvoiceNowGroup): string {
   const D = 'gstF5.invoiceNowData';
-  if (g === 'correction')
-    return t(`${D}.correction.${owner.value ? 'way' : 'wayViewer'}`);
+  if (g === 'correction') {
+    // L20: rows posted at another GST rate weren't posted without anything.
+    const rates = correctionRates(groups.value.correction);
+    const way =
+      rates === 'only' ? 'wayRate' : rates === 'mixed' ? 'wayRateMixed' : 'way';
+    return t(`${D}.correction.${way}${owner.value ? '' : 'Viewer'}`);
+  }
   if (g === 'customer')
     // "as above" only when the correction group is above it.
     return groups.value.correction.length

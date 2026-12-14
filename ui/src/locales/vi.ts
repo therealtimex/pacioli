@@ -1917,6 +1917,10 @@ export default language({
       'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Hãy nhờ agent thêm vào.',
     'gstF5.invoiceNowData.company.peppolWayViewer':
       'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty: thường là 0195:SGUEN kèm UEN của bạn. Chủ sở hữu nhờ agent thêm vào.',
+    'gstF5.invoiceNowData.company.peppolFormWay':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty, theo định dạng của IMDA: thường là 0195:SGUEN kèm UEN của bạn. Hãy nhờ agent đặt lại mã này.',
+    'gstF5.invoiceNowData.company.peppolFormWayViewer':
+      'Đây là mã mà Access Point InvoiceNow của bạn đăng ký cho công ty, theo định dạng của IMDA: thường là 0195:SGUEN kèm UEN của bạn. Chủ sở hữu nhờ agent đặt lại mã này.',
     'gstF5.invoiceNowData.company.waiting.other':
       '{count} hóa đơn bán và mua chỉ còn chờ những thông tin này.',
     'gstF5.invoiceNowData.correction.title': 'Cần điều chỉnh ({count})',
@@ -1924,6 +1928,14 @@ export default language({
       'Đã ghi sổ khi còn thiếu, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
     'gstF5.invoiceNowData.correction.wayViewer':
       'Đã ghi sổ khi còn thiếu, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.wayRate':
+      'Đã ghi sổ với thuế suất GST khác thuế suất của mã, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayRateViewer':
+      'Đã ghi sổ với thuế suất GST khác thuế suất của mã, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
+    'gstF5.invoiceNowData.correction.wayRateMixed':
+      'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Hãy nhờ agent điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để bạn duyệt.',
+    'gstF5.invoiceNowData.correction.wayRateMixedViewer':
+      'Đã ghi sổ khi còn thiếu hoặc với thuế suất GST khác thuế suất của mã, nên không sửa được. Agent có thể điều chỉnh từng hóa đơn bằng một hóa đơn điều chỉnh giảm và một hóa đơn mới (với hóa đơn mua: một chứng từ trả lại hàng mua và một hóa đơn mua mới), để chủ sở hữu duyệt.',
     'gstF5.invoiceNowData.correction.note':
       'Hãy hỏi kế toán cách điều chỉnh chứng từ này.',
     'gstF5.invoiceNowData.customer.title': 'Kiểm tra khách hàng ({count})',

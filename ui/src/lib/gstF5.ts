@@ -745,6 +745,23 @@ export const nothingAgentAdds = (docs: readonly GstF5InvoiceNowDocument[]) =>
   docs.length > 0 && docs.every((d) => !d.lacks.some(agentAdds));
 
 /**
+ * Issue 120 L20: what "Need a correction" corrects, for its line. 'only':
+ * every row's lacks to correct are lines posted at a rate other than their
+ * codes' (nothing is missing, so not "posted without it"); 'mixed': such
+ * rows beside rows posted without data; null: no rate to correct. A lack
+ * cleared outside the document (a number not signed, an older UEN, a unit
+ * code) isn't what the correction is for, so it doesn't count.
+ */
+export function correctionRates(
+  docs: readonly GstF5InvoiceNowDocument[]
+): 'only' | 'mixed' | null {
+  const toCorrect = docs.map((d) => d.lacks.filter((l) => !clearedOutside(l)));
+  const rate = (l: GstF5InvoiceNowLack) => l.code === 'LINE_RATE_MISMATCH';
+  if (!toCorrect.some((ls) => ls.some(rate))) return null;
+  return toCorrect.every((ls) => ls.every(rate)) ? 'only' : 'mixed';
+}
+
+/**
  * Issue 120 L20: a document posted without its customer's GST number
  * signed: its row gets its own muted line ("Check the customer", "Need
  * details added"), with no link until the owner can confirm it.

@@ -2407,6 +2407,10 @@ export default language({
       'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. Ask your agent to add it.',
     'gstF5.invoiceNowData.company.peppolWayViewer':
       'It’s the ID your InvoiceNow Access Point registers for your company: usually 0195:SGUEN and your UEN. The owner asks the agent to add it.',
+    'gstF5.invoiceNowData.company.peppolFormWay':
+      'It’s the ID your InvoiceNow Access Point registers for your company, in IMDA’s form: usually 0195:SGUEN and your UEN. Ask your agent to set it again.',
+    'gstF5.invoiceNowData.company.peppolFormWayViewer':
+      'It’s the ID your InvoiceNow Access Point registers for your company, in IMDA’s form: usually 0195:SGUEN and your UEN. The owner asks the agent to set it again.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} invoice or purchase waits only on these.',
     'gstF5.invoiceNowData.company.waiting.other':
@@ -2416,6 +2420,14 @@ export default language({
       'Posted without it, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
     'gstF5.invoiceNowData.correction.wayViewer':
       'Posted without it, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.wayRate':
+      'Posted with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayRateViewer':
+      'Posted with GST at a rate other than their codes’, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
+    'gstF5.invoiceNowData.correction.wayRateMixed':
+      'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. Ask your agent to correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which you approve.',
+    'gstF5.invoiceNowData.correction.wayRateMixedViewer':
+      'Posted without it or with GST at a rate other than their codes’, so they can’t be edited. The agent can correct each one with a credit note and a new invoice (for a purchase, a debit note and a new purchase invoice), which the owner approves.',
     'gstF5.invoiceNowData.correction.note':
       'Ask your accountant how to correct this note.',
     'gstF5.invoiceNowData.customer.title': 'Check the customer ({count})',
