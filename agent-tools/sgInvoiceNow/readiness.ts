@@ -117,13 +117,14 @@
  *   the caller runs on the posted lines and passes (`rateMismatches`): one
  *   rule, never a second one here.
  *
- * #120, reversed originals (the lead's D1): how far an original's posted
- * credit or debit notes reverse it, by money (`invoiceNowCredits`): its
- * grand total in its own currency less its notes' (linked by
- * `returnAgainst`, submitted and not cancelled, at any date), each to the
- * cent, in whole cents. A fully reversed original keeps its lacks, and the
- * file's preparation still refuses it: only the answer says it is
- * reversed (`invoiceNowReversedText`, the lead's D2).
+ * #120, reversed originals: how far an original's posted credit or debit
+ * notes reverse it, by money (`invoiceNowCredits`): its grand total in its
+ * own currency less its notes' (linked by `returnAgainst`, submitted and
+ * not cancelled, at any date), each to the cent, in whole cents. Only a
+ * document that needs a correction (`invoiceNowNeedsCorrection`) counts as
+ * reversed; it keeps its lacks, and the file's preparation still refuses
+ * it while they stand. The answer names reversed documents whenever there
+ * are any (`invoiceNowReversedText`), so a ready answer never hides them.
  */
 import type { LegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
 import { SRCA_S_CODE } from 'models/baseModels/Invoice/invoiceNow';
@@ -274,8 +275,8 @@ const centsText = (c: number) =>
   ).padStart(2, '0')}`;
 
 /**
- * #120 (reversed originals), the lead's D1: how far an original is
- * reversed by its credit or debit notes, by money. The caller passes the
+ * #120, reversed originals: how far an original is reversed by its credit
+ * or debit notes, by money. The caller passes the
  * notes linked to it (`returnAgainst`) that are submitted and not
  * cancelled, at any date; a draft or a cancelled note is never passed.
  * - In the original's own currency: a note in another currency isn't
@@ -318,13 +319,66 @@ export function invoiceNowCredits(
   };
 }
 
+/** The party's address lacks: the whole address, or one part of it. */
+const PARTY_ADDRESS_LACKS: readonly string[] = [
+  'PARTY_NO_ADDRESS',
+  'PARTY_NO_ADDRESS_LINE',
+  'PARTY_NO_POSTAL_CODE',
+  'PARTY_NO_COUNTRY',
+];
+
 /**
- * #120 (reversed originals), the lead's D2: the readiness answer names the
- * reversed documents whenever there are any, so `ready` never hides them:
- * an original its posted credit or debit notes reverse in full, and those
- * notes where they lack data. They keep their lacks and get no InvoiceNow
- * file. Only an original is ever counted alone (a note is counted with its
- * original), so one is always an original.
+ * #120, reversed originals: whether a listed document needs a correction,
+ * that is, whether it would sit in "Need a correction" on the GST F5 page.
+ * Only such a document counts as reversed when its notes reverse it in
+ * full: a lack the owner or the agent can still clear would give it its
+ * file, so it stays where it is.
+ * - A lack to correct is one nothing outside the document clears. These
+ *   are cleared outside it: the supplier's GST registration number, a
+ *   draft's customer GST number, a line's unit code and a party address
+ *   read as it is now (not fixed), which the agent adds; an older UEN, which
+ *   the owner confirms; and a customer GST number not signed, but only
+ *   beside that older UEN, whose confirmation adds the number too.
+ * - A sale whose lacks to correct are all its customer's, as posted (an
+ *   address part fixed, or no UEN), is checked against the customer
+ *   instead ("Check the customer"), not corrected.
+ * The same rule as the page's (ui/src/lib/gstF5.ts: invoiceNowGroup's
+ * 'correction', with toCorrectOf, clearedOutside and customerCheck): keep
+ * the two in step.
+ */
+export function invoiceNowNeedsCorrection(doc: {
+  side: SgGstSide;
+  lacks: readonly { code: string; fixed: boolean }[];
+}): boolean {
+  const ownerConfirms = doc.lacks.some(
+    (l) => l.code === 'PARTY_LEGAL_ID_NOT_CONFIRMED'
+  );
+  const clearedOutside = (l: { code: string; fixed: boolean }) =>
+    l.code === 'SUPPLIER_NO_GST_NUMBER' ||
+    l.code === 'CUSTOMER_NO_GST_NUMBER' ||
+    l.code === 'LINE_NO_UNIT_CODE' ||
+    (PARTY_ADDRESS_LACKS.includes(l.code) && !l.fixed) ||
+    l.code === 'PARTY_LEGAL_ID_NOT_CONFIRMED' ||
+    l.code === 'CUSTOMER_GST_NUMBER_NOT_SIGNED';
+  const toCorrect = doc.lacks.filter(
+    (l) =>
+      !clearedOutside(l) ||
+      (l.code === 'CUSTOMER_GST_NUMBER_NOT_SIGNED' && !ownerConfirms)
+  );
+  if (!toCorrect.length) return false;
+  const customerCheck = (l: { code: string; fixed: boolean }) =>
+    (PARTY_ADDRESS_LACKS.includes(l.code) && l.fixed) ||
+    l.code === 'PARTY_NO_LEGAL_ID';
+  return !(doc.side === 'sales' && toCorrect.every(customerCheck));
+}
+
+/**
+ * #120, reversed originals: the readiness answer names the reversed
+ * documents whenever there are any, so `ready` never hides them: an
+ * original that needs a correction and that its posted credit or debit
+ * notes reversed in full, and those of its notes that are listed. They keep
+ * their lacks and get no InvoiceNow file while they stand. A note is only
+ * ever counted with its original, so one alone is always an original.
  */
 export function invoiceNowReversedText(
   reversed: number,
@@ -333,8 +387,8 @@ export function invoiceNowReversedText(
   const one = reversed === 1;
   const what = `${reversed} reversed document${one ? '' : 's'}`;
   const which = one
-    ? 'an original that posted credit or debit notes reverse in full'
-    : 'originals that posted credit or debit notes reverse in full, and those notes where they lack data';
+    ? 'an original that posted credit or debit notes reversed in full'
+    : 'originals that posted credit or debit notes reversed in full, and those notes';
   return ready
     ? `Ready, except ${what} that get${
         one ? 's' : ''

@@ -75,6 +75,7 @@ import {
   invoiceNowCredits,
   invoiceNowLacks,
   invoiceNowLineScope,
+  invoiceNowNeedsCorrection,
   invoiceNowReversedText,
   invoiceNowScope,
   INVOICENOW_FROM,
@@ -1244,12 +1245,120 @@ test('pure, reversed originals: the money rule, by grand totals in the original�
       invoiceNowReversedText(3, false),
     ],
     [
-      'Ready, except 1 reversed document that gets no InvoiceNow file: an original that posted credit or debit notes reverse in full.',
-      'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.',
-      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: an original that posted credit or debit notes reverse in full.',
-      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.',
+      'Ready, except 1 reversed document that gets no InvoiceNow file: an original that posted credit or debit notes reversed in full.',
+      'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.',
+      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: an original that posted credit or debit notes reversed in full.',
+      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.',
     ],
     'the words naming reversed documents, ready or not, one or more'
+  );
+  t.end();
+});
+
+test('pure, reversed originals: only a document that needs a correction is reversed, by the GST F5 page’s own rule for "Need a correction"', (t) => {
+  const lack = (code: string, fixed = true) => ({ code, fixed });
+  const cases: [
+    string,
+    'sales' | 'purchase',
+    { code: string; fixed: boolean }[],
+    boolean
+  ][] = [
+    ['nothing lacking', 'sales', [], false],
+    [
+      'a unit code the agent adds',
+      'sales',
+      [lack('LINE_NO_UNIT_CODE', false)],
+      false,
+    ],
+    [
+      'the supplier’s GST number',
+      'purchase',
+      [lack('SUPPLIER_NO_GST_NUMBER', false)],
+      false,
+    ],
+    [
+      'a draft’s customer GST number',
+      'sales',
+      [lack('CUSTOMER_NO_GST_NUMBER', false)],
+      false,
+    ],
+    [
+      'an address read as it is now',
+      'sales',
+      [lack('PARTY_NO_ADDRESS', false)],
+      false,
+    ],
+    [
+      'an older UEN the owner confirms',
+      'sales',
+      [lack('PARTY_LEGAL_ID_NOT_CONFIRMED', false)],
+      false,
+    ],
+    [
+      'a number not signed, beside an older UEN',
+      'sales',
+      [
+        lack('CUSTOMER_GST_NUMBER_NOT_SIGNED'),
+        lack('PARTY_LEGAL_ID_NOT_CONFIRMED', false),
+      ],
+      false,
+    ],
+    [
+      'a number not signed, an identity stored',
+      'sales',
+      [lack('CUSTOMER_GST_NUMBER_NOT_SIGNED')],
+      true,
+    ],
+    [
+      'a sale’s customer address as posted (check the customer)',
+      'sales',
+      [lack('PARTY_NO_POSTAL_CODE')],
+      false,
+    ],
+    [
+      'a sale posted without its customer’s UEN (check the customer)',
+      'sales',
+      [lack('PARTY_NO_LEGAL_ID')],
+      false,
+    ],
+    [
+      'a purchase’s supplier address as posted',
+      'purchase',
+      [lack('PARTY_NO_ADDRESS')],
+      true,
+    ],
+    [
+      'a purchase posted without its supplier’s UEN',
+      'purchase',
+      [lack('PARTY_NO_LEGAL_ID')],
+      true,
+    ],
+    [
+      'a sale’s customer UEN and its UUID',
+      'sales',
+      [lack('PARTY_NO_LEGAL_ID'), lack('DOCUMENT_NO_UUID')],
+      true,
+    ],
+    [
+      'a rate mismatch and a unit code',
+      'sales',
+      [lack('LINE_RATE_MISMATCH'), lack('LINE_NO_UNIT_CODE', false)],
+      true,
+    ],
+    [
+      'a UUID and the supplier’s GST number',
+      'purchase',
+      [lack('DOCUMENT_NO_UUID'), lack('SUPPLIER_NO_GST_NUMBER', false)],
+      true,
+    ],
+  ];
+  t.deepEqual(
+    cases.map(([label, side, lacks]) => [
+      label,
+      invoiceNowNeedsCorrection({ side, lacks }),
+    ]),
+    cases.map(([label, , , needs]) => [label, needs]),
+    'a lack nothing outside the document clears, unless a sale’s are all its customer’s as posted'
   );
   t.end();
 });
@@ -2610,13 +2719,28 @@ const creditsOf = (r: Any, name: string) =>
   (r.documents as Any[]).find((d) => d.name === name)?.credits;
 const docOf = (r: Any, name: string) =>
   (r.documents as Any[]).find((d) => d.name === name);
-/** The lead's D2: the words name the reversed documents exactly when any. */
+/**
+ * Reversed documents are named whenever there are any, both ways: the
+ * words exactly when counts.reversed is above 0 (none when it is 0), so a
+ * ready answer with reversed documents always names them.
+ */
 function named(t: test.Test, r: Any, label: string) {
   ties(t, r, label);
   t.equal(
     typeof r.reversedText === 'string',
     r.counts.reversed > 0,
-    `${label}: reversedText exactly when counts.reversed is above 0, so never a bare ready`
+    `${label}: reversedText exactly when counts.reversed is above 0`
+  );
+  t.notOk(
+    r.ready === true &&
+      r.counts.reversed > 0 &&
+      typeof r.reversedText !== 'string',
+    `${label}: never ready with reversed documents left unnamed`
+  );
+  t.equal(
+    r.counts.reversed,
+    (r.documents as Any[]).filter((d) => d.reversed === true).length,
+    `${label}: counts.reversed is the rows marked reversed`
   );
 }
 /** A credit note returning `units` of each line of `original`. */
@@ -2624,12 +2748,10 @@ async function reverse(
   original: string,
   date: string,
   units: number,
-  state: 'posted' | 'draft' = 'posted'
+  state: 'posted' | 'draft' = 'posted',
+  schemaName: string = ModelNameEnum.SalesInvoice
 ): Promise<Invoice> {
-  const sale = (await fyo.doc.getDoc(
-    ModelNameEnum.SalesInvoice,
-    original
-  )) as Invoice;
+  const sale = (await fyo.doc.getDoc(schemaName, original)) as Invoice;
   const note = withReturnReason(await sale.getReturnDoc()) as Invoice;
   await note.set('date', parseCalendarDate(date));
   for (const item of note.items as Doc[]) await item.set('quantity', -units);
@@ -2639,9 +2761,9 @@ async function reverse(
   return note;
 }
 const NOT_READY_TWO =
-  'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.';
+  'Not ready: other documents or the company still need something. Also, 2 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.';
 const READY_TWO =
-  'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.';
+  'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reversed in full, and those notes.';
 
 test('reversed originals: C2’s credits from its posted notes, at any date; its lacking note C3 leaves with it only once it is reversed in full; a draft counts for nothing; a cancelled note brings both back', async (t) => {
   const partial = await check(AUGUST);
@@ -2694,6 +2816,7 @@ test('reversed originals: C2’s credits from its posted notes, at any date; its
       row(full, n.C2),
       docOf(full, n.C3).reverses,
       row(full, n.C3),
+      [docOf(full, n.C2).reversed, docOf(full, n.C3).reversed],
       full.counts.reversed,
       full.ready,
       full.reversedText,
@@ -2713,6 +2836,7 @@ test('reversed originals: C2’s credits from its posted notes, at any date; its
       [n.C2, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
       n.C2,
       [n.C3, 'in', ['CUSTOMER_GST_NUMBER_NOT_SIGNED', [], true]],
+      [true, true],
       2,
       false,
       NOT_READY_TWO,
@@ -2728,11 +2852,12 @@ test('reversed originals: C2’s credits from its posted notes, at any date; its
     [
       creditsOf(back, n.C2),
       'reverses' in docOf(back, n.C3),
+      'reversed' in docOf(back, n.C2) || 'reversed' in docOf(back, n.C3),
       back.counts.reversed,
       back.reversedText,
     ],
-    [halfC2, false, 0, undefined],
-    'the note cancelled: C2 half credited again, C3 without its link, none reversed'
+    [halfC2, false, false, 0, undefined],
+    'the note cancelled: C2 half credited again, C3 without its link, neither marked, none reversed'
   );
   t.end();
 });
@@ -2911,6 +3036,116 @@ test('reversed originals: a paid sale reversed later; a legacy total not in whol
       READY_TWO,
     ],
     'the paid sale reversed later: full; the legacy total of 12,000.004 is 12,000.00 to the cent: full; both reversed, their notes signed and lacking nothing: ready, except the two, named'
+  );
+  t.end();
+});
+
+const LATE_OCTOBER = { from: '2026-10-20', to: '2026-10-26' };
+const NO_NUMBER_SUPPLIER = 'Sample Unnumbered Supplier (synthetic)';
+const UNADDRESSED = 'Sample Unaddressed Customer (synthetic)';
+
+test('reversed originals: only one that needs a correction; a lack someone can still clear, or a customer to check, keeps it and its note where they are', async (t) => {
+  await write('create_party', { name: NO_NUMBER_SUPPLIER, role: 'Supplier' });
+  await identify(NO_NUMBER_SUPPLIER, '202611111D');
+  await contact(NO_NUMBER_SUPPLIER, {
+    addressLine1: '11 Sample Road',
+    city: 'Singapore',
+    postalCode: '000011',
+    country: 'Singapore',
+  });
+  await write('create_party', { name: UNADDRESSED, role: 'Customer' });
+  await identify(UNADDRESSED, '202622222E');
+  // A purchase whose only lack the agent clears (the supplier's GST
+  // number), reversed in full by its debit note.
+  const bought = await invoice('purchase', NO_NUMBER_SUPPLIER, '2026-10-20', [
+    [600, 'TX'],
+  ]);
+  const debit = await reverse(
+    bought.name!,
+    '2026-10-21',
+    1,
+    'posted',
+    ModelNameEnum.PurchaseInvoice
+  );
+  // A sale whose only lack is its customer's address as posted (checked
+  // against the customer), reversed in full by its credit note.
+  const sold = await invoice('sales', UNADDRESSED, '2026-10-22', [
+    [1000, 'SR'],
+  ]);
+  const credit = await reverse(sold.name!, '2026-10-23', 1);
+  const marks = (r: Any) =>
+    [bought.name!, debit.name!, sold.name!, credit.name!].map((name) => [
+      name,
+      creditsOf(r, name)?.full ?? null,
+      docOf(r, name)?.reverses ?? null,
+      docOf(r, name)?.reversed ?? null,
+    ]);
+
+  const r = await check(LATE_OCTOBER);
+  named(t, r, 'late October');
+  t.deepEqual(
+    [listed(r), marks(r), r.counts.reversed, r.ready, r.reversedText],
+    [
+      [
+        [bought.name, 'in', ['SUPPLIER_NO_GST_NUMBER', [], false]],
+        [debit.name, 'in', ['SUPPLIER_NO_GST_NUMBER', [], false]],
+        [sold.name, 'in', ['PARTY_NO_ADDRESS', [], true]],
+        [credit.name, 'in', ['PARTY_NO_ADDRESS', [], true]],
+      ],
+      [
+        [bought.name, true, null, null],
+        [debit.name, null, null, null],
+        [sold.name, true, null, null],
+        [credit.name, null, null, null],
+      ],
+      0,
+      false,
+      undefined,
+    ],
+    'both reversed in full (credits full), but neither needs a correction: the purchase’s lack the agent clears, the sale’s customer to check; not reversed, their notes unlinked, none counted, not ready'
+  );
+
+  // The purchase also lacks its UUID now, which nothing outside it clears:
+  // it needs a correction, so it is reversed, and its debit note with it.
+  await fyo.db.update(ModelNameEnum.PurchaseInvoice, {
+    name: bought.name!,
+    documentUuid: null,
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.PurchaseInvoice, bought.name!);
+  const later = await check(LATE_OCTOBER);
+  named(t, later, 'late October, the UUID blanked');
+  t.deepEqual(
+    [
+      row(later, bought.name!),
+      marks(later),
+      later.counts.reversed,
+      later.ready,
+      later.reversedText,
+    ],
+    [
+      [
+        bought.name,
+        'in',
+        ['SUPPLIER_NO_GST_NUMBER', [], false],
+        ['DOCUMENT_NO_UUID', [], true],
+      ],
+      [
+        [bought.name, true, null, true],
+        [debit.name, null, bought.name, true],
+        [sold.name, true, null, null],
+        [credit.name, null, null, null],
+      ],
+      2,
+      false,
+      NOT_READY_TWO,
+    ],
+    'a lack to correct beside the one the agent clears: the purchase is reversed and its debit note leaves with it; the sale to check stays; not ready, the two named'
+  );
+  t.ok(
+    (AGENT_TOOLS[TOOL].description as string).includes(
+      'A credit or debit note dated in a later period than its original is listed in that period as it is, not as reversed.'
+    ),
+    'the description states the limit: a note in a later period than its original is listed as it is'
   );
   t.end();
 });
