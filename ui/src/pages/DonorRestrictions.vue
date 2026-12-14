@@ -11,6 +11,15 @@
  * POST /api/ui/drafts/restriction-release): Dr 4800 naming the
  * restriction / Cr 4800. It waits for approval like any draft
  * (components/OwnDraftActions.vue) and is never posted from this page.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): on the Report template.
+ * PageHeader (back to Reports, the intro; Add a restriction its one
+ * primary, for the owner), the add form first under it (Product/UX ask 4
+ * S4-4), As of (a DateField, the session's date format, whole dates only)
+ * and Status the page's own row, on change and outside the read's block
+ * (it keeps focus through a read: Product/UX ask 4), the list in
+ * StateBlock with nothing to show its empty state (Show all its action
+ * when every one is released), not on the pack a note.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -28,14 +37,17 @@ import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
-import Input from '../components/ui/Input.vue';
+import DateField from '../components/ui/DateField.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
 import RestrictionCard from '../components/RestrictionCard.vue';
 import RestrictionRelease from '../components/RestrictionRelease.vue';
@@ -168,6 +180,20 @@ function onCancel(name: string) {
   void focusAfter(`#${releaseId(name, 'open')}`);
 }
 
+/**
+ * The list's block: none shown is its empty state. A save reads again with
+ * keep, so a failed re-read is the error, not the old list without a word.
+ */
+const block = computed(() =>
+  reportState(
+    {
+      data: data.error.value ? null : data.data.value,
+      error: data.error.value,
+    },
+    !!data.data.value && !data.data.value.restrictions.length
+  )
+);
+
 onMounted(() => {
   if (pack.value) void data.load();
 });
@@ -179,27 +205,41 @@ watch([asOf, status, pack], () => {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="restrictions">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold" data-test="restrictions-title">
-        {{ t('restrictions.title') }}
-      </h1>
-      <p class="text-text-muted">{{ t('restrictions.intro') }}</p>
-    </div>
+  <main class="restrictions p-3 sm:p-6 space-y-4" data-test="restrictions">
+    <PageHeader
+      :title="t('restrictions.title')"
+      :intro="t('restrictions.intro')"
+      :back="reportsBack()"
+    >
+      <template v-if="pack && owner && forming !== 'new'" #actions>
+        <Button data-test="restriction-add" @click="openForm('new')">{{
+          t('restrictions.form.add')
+        }}</Button>
+      </template>
+    </PageHeader>
 
-    <Alert v-if="!pack" tone="info" data-test="restrictions-not-pack">{{
+    <Notice v-if="!pack" level="note" data-test="restrictions-not-pack">{{
       t('restrictions.refusal.PACK_REQUIRED')
-    }}</Alert>
+    }}</Notice>
 
     <template v-else>
-      <div class="flex flex-wrap items-end gap-3" data-test="restrictions-bar">
+      <Card v-if="forming === 'new'" class="p-4">
+        <RestrictionForm
+          :send="sendRestriction"
+          :describe="handleError"
+          @saved="onFormSaved"
+          @cancel="onFormCancel"
+        />
+      </Card>
+      <div
+        class="flex flex-wrap items-start gap-x-4 gap-y-3"
+        data-test="restrictions-bar"
+      >
         <div class="space-y-1">
           <Label for="restrictions-asof">{{ t('restrictions.asOf') }}</Label>
-          <Input
+          <DateField
             id="restrictions-asof"
-            type="date"
             size="sm"
-            class="tnum"
             :model-value="asOf || data.data.value?.asOf || today()"
             data-test="restrictions-asof"
             @update:model-value="(v: string) => setQuery('asOf', v)"
@@ -220,16 +260,8 @@ watch([asOf, status, pack], () => {
             </option>
           </Select>
         </div>
-        <Button
-          v-if="owner && forming !== 'new'"
-          class="ml-auto"
-          data-test="restriction-add"
-          @click="openForm('new')"
-          >{{ t('restrictions.form.add') }}</Button
-        >
       </div>
 
-      <Alert v-if="data.error.value" tone="error">{{ data.error.value }}</Alert>
       <Alert
         v-if="formSaved"
         tone="info"
@@ -237,14 +269,6 @@ watch([asOf, status, pack], () => {
         data-test="restriction-form-saved"
         >{{ t(formSaved.key, { name: formSaved.name }) }}</Alert
       >
-      <Card v-if="forming === 'new'" class="p-4">
-        <RestrictionForm
-          :send="sendRestriction"
-          :describe="handleError"
-          @saved="onFormSaved"
-          @cancel="onFormCancel"
-        />
-      </Card>
       <template v-if="saved">
         <Alert tone="info" tabindex="-1" data-test="release-saved">
           {{
@@ -273,99 +297,98 @@ watch([asOf, status, pack], () => {
           @posted="onPosted"
         />
       </template>
-      <Skeleton
-        v-if="data.loading.value && !data.data.value"
-        :label="t('app.loading')"
-        :lines="4"
-      />
-
-      <template v-if="data.data.value">
-        <EmptyState
-          v-if="!data.data.value.restrictions.length"
-          data-test="restrictions-none"
+      <StateBlock
+        :state="block"
+        :rows="4"
+        :error="errorWords(data.error.value)"
+        retry-focus="block"
+        @retry="data.load"
+      >
+        <template #empty
+          ><span data-test="restrictions-none"
+            ><span v-if="allReleased" data-test="restrictions-all-released">{{
+              t('restrictions.noneAllReleased')
+            }}</span
+            ><template v-else>{{
+              status === 'open'
+                ? t('restrictions.none')
+                : t('restrictions.noneAll')
+            }}</template></span
+          ></template
         >
-          <template v-if="allReleased">
-            <p data-test="restrictions-all-released">
-              {{ t('restrictions.noneAllReleased') }}
-            </p>
-            <Button
-              variant="secondary"
-              class="mt-2"
-              data-test="restrictions-show-all"
-              @click="showAll"
-              >{{ t('restrictions.showAll') }}</Button
-            >
-          </template>
-          <template v-else>{{
-            status === 'open'
-              ? t('restrictions.none')
-              : t('restrictions.noneAll')
-          }}</template>
-        </EmptyState>
-
-        <RestrictionCard
-          v-for="r in data.data.value.restrictions"
-          :key="r.name"
-          :restriction="r"
-          :currency="currency"
-          :releasing="releasing === r.name"
-          :editable="owner"
-          :editing="forming === r.name"
-          @release="
-            releasing = r.name;
-            forming = '';
-            saved = null;
-          "
-          @edit="openForm(r.name)"
-        >
-          <RestrictionForm
-            v-if="forming === r.name"
-            :restriction="r"
-            :send="sendRestriction"
-            :describe="handleError"
-            @saved="onFormSaved"
-            @cancel="onFormCancel"
-          />
-          <RestrictionRelease
-            v-if="releasing === r.name"
+        <template v-if="allReleased" #empty-action>
+          <Button
+            variant="secondary"
+            data-test="restrictions-show-all"
+            @click="showAll"
+            >{{ t('restrictions.showAll') }}</Button
+          >
+        </template>
+        <template v-if="data.data.value">
+          <RestrictionCard
+            v-for="r in data.data.value.restrictions"
+            :key="r.name"
             :restriction="r"
             :currency="currency"
-            :decimals="decimals"
-            :date="asOf"
-            :send="sendRelease"
-            :describe="handleError"
-            @saved="onSaved"
-            @cancel="onCancel(r.name)"
-          />
-        </RestrictionCard>
+            :releasing="releasing === r.name"
+            :editable="owner"
+            :editing="forming === r.name"
+            @release="
+              releasing = r.name;
+              forming = '';
+              saved = null;
+            "
+            @edit="openForm(r.name)"
+          >
+            <RestrictionForm
+              v-if="forming === r.name"
+              :restriction="r"
+              :send="sendRestriction"
+              :describe="handleError"
+              @saved="onFormSaved"
+              @cancel="onFormCancel"
+            />
+            <RestrictionRelease
+              v-if="releasing === r.name"
+              :restriction="r"
+              :currency="currency"
+              :decimals="decimals"
+              :date="asOf"
+              :send="sendRelease"
+              :describe="handleError"
+              @saved="onSaved"
+              @cancel="onCancel(r.name)"
+            />
+          </RestrictionCard>
 
-        <Card
-          v-if="data.data.value.restrictions.length"
-          class="p-4"
-          data-test="restrictions-totals"
-        >
-          <h2 class="font-semibold mb-2">{{ t('restrictions.totals') }}</h2>
-          <dl class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
-            <div
-              v-for="f in ['contributed', 'released', 'other', 'left'] as const"
-              :key="f"
-            >
-              <dt class="text-text-muted">
-                {{
-                  t(
-                    f === 'other'
-                      ? 'restrictions.otherAmount'
-                      : `restrictions.${f}`
-                  )
-                }}
-              </dt>
-              <dd class="tnum font-semibold">
-                {{ amt(data.data.value.totals[f], currency) }}
-              </dd>
-            </div>
-          </dl>
-        </Card>
-      </template>
+          <Card
+            v-if="data.data.value.restrictions.length"
+            class="p-4"
+            data-test="restrictions-totals"
+          >
+            <h2 class="font-semibold mb-2">{{ t('restrictions.totals') }}</h2>
+            <dl class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+              <div
+                v-for="f in ['contributed', 'released', 'other', 'left'] as const"
+                :key="f"
+              >
+                <dt class="text-text-muted">
+                  {{
+                    t(
+                      f === 'other'
+                        ? 'restrictions.otherAmount'
+                        : `restrictions.${f}`
+                    )
+                  }}
+                </dt>
+                <dd class="tnum font-semibold">
+                  {{ amt(data.data.value.totals[f], currency) }}
+                </dd>
+              </div>
+            </dl>
+          </Card>
+        </template>
+      </StateBlock>
     </template>
   </main>
 </template>

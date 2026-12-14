@@ -10,6 +10,13 @@
  * type on the day refused in the owner's words, its own return, and
  * (S3-1, with its Correction) whether S status ended inside the year,
  * starts inside it, or starts after it.
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): on the Report template.
+ * PageHeader (back to Reports; CSV and Print once there's a summary), the
+ * tax year as the page's own row (on change, outside the read's block, so
+ * it keeps focus: Product/UX ga4 ask 4), the preview an attention first
+ * under it, the summary in StateBlock. A refusal is a note in its place,
+ * and said in a status line (Product/UX ga4 ask 1 S3-2).
  */
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -32,10 +39,14 @@ import {
   sRefusalNext,
   type Form1120S,
 } from '../lib/form1120s';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import Button from '../components/ui/Button.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import CsvButton from '../components/CsvButton.vue';
 import Form1120SSheet from '../components/Form1120SSheet.vue';
 import TaxDepreciationCard from '../components/TaxDepreciationCard.vue';
@@ -140,6 +151,31 @@ const otherRefusal = computed(() => {
   });
 });
 
+/**
+ * The summary's block. The same year is read again with keep (the card's
+ * figure), so a failed re-read is the error, not the old summary without a
+ * word.
+ */
+const block = computed(() =>
+  reportState({
+    data: view.error.value ? null : view.data.value,
+    error: view.error.value,
+  })
+);
+/** The refusal in words, for the status line (links as their text). */
+const refusedWords = computed(() => {
+  const r = typeRefusal.value;
+  if (!r) return otherRefusal.value;
+  return [
+    r.head,
+    r.own ? `${t('f1120.refused.itsReturn')} ${r.own.form}.` : '',
+    r.next ?? '',
+    r.notUs ? '' : t('f1120.refused.ifWrong'),
+  ]
+    .filter(Boolean)
+    .join(' ');
+});
+
 async function csv() {
   const out = await api.view<{ form1120s: { csv?: string } }>(
     token(),
@@ -171,16 +207,24 @@ watch(
 </script>
 
 <template>
-  <main
-    class="form-1120-s mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="form-1120-s"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('f1120s.title') }}</h1>
-    <Alert tone="warn" data-test="form-1120-s-preview">{{
-      t('scheduleC.preview')
-    }}</Alert>
+  <main class="form-1120-s p-3 sm:p-6 space-y-4" data-test="form-1120-s">
+    <PageHeader :title="t('f1120s.title')" :back="reportsBack()">
+      <template v-if="f" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="form1120SFileName(f)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="form-1120-s-print"
+          @click="print"
+          >{{ t('scheduleC.print') }}</Button
+        >
+      </template>
+    </PageHeader>
 
-    <div class="flex flex-wrap items-end gap-4">
+    <div
+      class="form-1120-s-controls flex flex-wrap items-start gap-x-4 gap-y-3"
+      data-test="form-1120-s-period"
+    >
       <div class="space-y-1">
         <Label for="form-1120-s-year">{{ t('scheduleC.year') }}</Label>
         <Select
@@ -192,62 +236,64 @@ watch(
           <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
         </Select>
       </div>
-      <span v-if="f" class="inline-flex flex-wrap gap-2">
-        <CsvButton :fetch-csv="csv" :file-name="form1120SFileName(f)" />
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="form-1120-s-print"
-          @click="print"
-          >{{ t('scheduleC.print') }}</Button
-        >
-      </span>
     </div>
+    <Notice level="attention" data-test="form-1120-s-preview">{{
+      t('scheduleC.preview')
+    }}</Notice>
 
-
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert v-if="typeRefusal" tone="info" data-test="form-1120-s-refused">
-      <!-- Product/UX r161 S3-1: the type, its return, then the S start or
+    <p role="status" class="sr-only" data-test="form-1120-s-said">
+      {{ refusedWords }}
+    </p>
+    <StateBlock
+      :state="block"
+      :rows="8"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
+    >
+      <Notice v-if="typeRefusal" level="note" data-test="form-1120-s-refused">
+        <!-- Product/UX r161 S3-1: the type, its return, then the S start or
            end, then Settings. Each sentence's space is written out: Vue
            drops whitespace between templates. S4: the stop outside the link. -->
-      {{ typeRefusal.head
-      }}<template v-if="typeRefusal.own"
-        >{{ ' ' }}{{ t('f1120.refused.itsReturn') }}{{ ' '
-        }}<RouterLink
-          v-if="typeRefusal.own.to"
-          :to="typeRefusal.own.to"
-          class="link"
-          data-test="form-1120-s-own-return"
-          >{{ typeRefusal.own.form }}</RouterLink
-        ><template v-else>{{ typeRefusal.own.form }}</template
-        >.</template
-      ><template v-if="typeRefusal.next"
-        >{{ ' ' }}{{ typeRefusal.next }}</template
-      ><template v-if="!typeRefusal.notUs"
-        >{{ ' ' }}{{ t('f1120.refused.ifWrong') }}</template
+        {{ typeRefusal.head
+        }}<template v-if="typeRefusal.own"
+          >{{ ' ' }}{{ t('f1120.refused.itsReturn') }}{{ ' '
+          }}<RouterLink
+            v-if="typeRefusal.own.to"
+            :to="typeRefusal.own.to"
+            class="link"
+            data-test="form-1120-s-own-return"
+            >{{ typeRefusal.own.form }}</RouterLink
+          ><template v-else>{{ typeRefusal.own.form }}</template
+          >.</template
+        ><template v-if="typeRefusal.next"
+          >{{ ' ' }}{{ typeRefusal.next }}</template
+        ><template v-if="!typeRefusal.notUs"
+          >{{ ' ' }}{{ t('f1120.refused.ifWrong') }}</template
+        >
+      </Notice>
+      <Notice
+        v-else-if="otherRefusal"
+        level="note"
+        data-test="form-1120-s-refused"
+        >{{ otherRefusal }}</Notice
       >
-    </Alert>
-    <Alert
-      v-else-if="otherRefusal"
-      tone="info"
-      data-test="form-1120-s-refused"
-      >{{ otherRefusal }}</Alert
-    >
 
-    <!-- issue 143 (S3-4): only with a summary: never a Set the server refuses. -->
-    <TaxDepreciationCard
-      v-if="f"
-      :year="year"
-      line="14"
-      :figure="f.taxDepreciation"
-      :from="f.taxDepreciationFrom"
-      :currency="f.currency"
-      :owner="owner"
-      s-corp
-      @saved="dropDep"
-      @use-saved="dropDep"
-      @show="showDep"
-    />
-    <Form1120SSheet v-if="f" :f="f" />
+      <!-- issue 143 (S3-4): only with a summary: never a Set the server refuses. -->
+      <TaxDepreciationCard
+        v-if="f"
+        :year="year"
+        line="14"
+        :figure="f.taxDepreciation"
+        :from="f.taxDepreciationFrom"
+        :currency="f.currency"
+        :owner="owner"
+        s-corp
+        @saved="dropDep"
+        @use-saved="dropDep"
+        @show="showDep"
+      />
+      <Form1120SSheet v-if="f" :f="f" />
+    </StateBlock>
   </main>
 </template>

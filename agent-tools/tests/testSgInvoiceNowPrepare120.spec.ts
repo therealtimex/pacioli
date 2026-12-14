@@ -3294,6 +3294,100 @@ test('15. the lead’s test (c): every sales document is marked exactly when it 
   t.end();
 });
 
+test('#120 reversed originals: an SRCA-S sale and its credit note, both without the customer’s GST number, reversed in full: readiness says so, and both stay refused in the same words; the new invoice gets its file', async (t) => {
+  // Mutations caught: prepare skipping or accepting a reversed original or
+  // its note; readiness's credits or link changing the refusal.
+  const REVERSED = 'Synthetic Reversed Trade Buyer Pte. Ltd.';
+  await run('create_party', { name: REVERSED, role: 'Customer' });
+  await run('set_party_legal_identity', {
+    party: REVERSED,
+    legalRegistrationNumber: '202655555X',
+    isIndividual: false,
+  });
+  await run('set_party_contact', {
+    party: REVERSED,
+    address: {
+      addressLine1: '7 Sample Lane',
+      city: 'Singapore',
+      postalCode: '000007',
+      country: 'Singapore',
+    },
+  });
+  const original = await asBeforeGstn(() =>
+    post(REVERSED, '2026-09-14', [{ rate: 6000, tax: 'SRCA-S', quantity: 2 }])
+  );
+  const before = refusalOf(await prepare(named(original)), original);
+  const note = await postNote(original, '2026-09-15', 'Wrong customer number');
+  await run('set_party_gst_registration_number', {
+    party: REVERSED,
+    gstRegistrationNumber: 'M65555555X',
+  });
+  const corrected = await post(REVERSED, '2026-09-16', [
+    { rate: 6000, tax: 'SRCA-S', quantity: 2 },
+  ]);
+
+  const r = (
+    await invokeAgentTool(fyo, 'check_invoicenow_readiness', {
+      from: '2026-09-14',
+      to: '2026-09-16',
+    })
+  ).result as Row;
+  const doc = (name: string) =>
+    (r.documents as Row[]).find((d) => d.name === name);
+  t.deepEqual(
+    [
+      (doc(original)?.credits as Row)?.full,
+      (doc(original)?.credits as Row)?.left,
+      doc(note)?.reverses,
+      r.counts.reversed,
+      doc(corrected),
+    ],
+    [true, '0.00', original, 2, undefined],
+    'readiness: the sale reversed in full, its note leaving with it, both counted reversed; the new invoice lacks nothing'
+  );
+
+  const m = await prepare(named(original, note, corrected));
+  const after = refusalOf(m, original);
+  const noteRefused = refusalOf(m, note);
+  t.deepEqual(
+    [
+      before?.code,
+      after?.code,
+      after?.text,
+      after?.more ?? [],
+      noteRefused?.code,
+      noteRefused?.text,
+      fileOf(m, original),
+      fileOf(m, note),
+    ],
+    [
+      'INVOICENOW_CUSTOMER_ACCOUNTING',
+      'INVOICENOW_CUSTOMER_ACCOUNTING',
+      before?.text,
+      [],
+      'INVOICENOW_CUSTOMER_ACCOUNTING',
+      invoiceNowCustomerAccountingText(note, null),
+      undefined,
+      undefined,
+    ],
+    'reversed in full, the sale is still refused, byte for byte in the words it had before its note; its note is refused in the same rule’s words; neither has a file'
+  );
+  t.equal(
+    after?.text,
+    invoiceNowCustomerAccountingText(original, null),
+    'the sale’s words are the rule’s own, unchanged'
+  );
+  await nothingLeft(t, original, 'the reversed sale');
+  await nothingLeft(t, note, 'its credit note');
+  const filed = fileOf(m, corrected);
+  t.deepEqual(
+    [filed?.version, filed?.checks.f5Tie, refusalOf(m, corrected)],
+    [1, 'passed', undefined],
+    'the new invoice, which signs the customer’s number: its file, version 1, tied to the F5'
+  );
+  t.end();
+});
+
 test('close the Singapore company', async (t) => {
   await fyo.close();
   t.end();

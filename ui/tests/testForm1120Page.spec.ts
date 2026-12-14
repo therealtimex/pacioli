@@ -833,7 +833,9 @@ test('ui r159 8 (Q2, S3-1): the refusals in words', async (t) => {
     ),
   });
   t.ok(
-    flat(failing.root).includes('INTERNAL: synthetic failure') &&
+    // Task ga4: StateBlock's error, in words, without the server's code.
+    flat(failing.root).includes('synthetic failure') &&
+      !flat(failing.root).includes('INTERNAL') &&
       !failing.one('form-1120-refused'),
     'another error shows as one'
   );

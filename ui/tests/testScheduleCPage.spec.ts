@@ -567,7 +567,9 @@ test('task 99 3: the page: the year, the 1099 totals, the preview on top, the re
     ),
   });
   t.ok(
-    flat(failing.root).includes('INTERNAL: synthetic failure') &&
+    // Task ga4: StateBlock's error, in words, without the server's code.
+    flat(failing.root).includes('synthetic failure') &&
+      !flat(failing.root).includes('INTERNAL') &&
       !failing.one('schedule-c-refused'),
     'another error shows as one'
   );

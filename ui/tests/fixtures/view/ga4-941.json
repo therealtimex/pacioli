@@ -1,0 +1,122 @@
+{
+ "form941": {
+  "preview": true,
+  "words": "Preview from the books: not a filed return or a payment. A US preparer reviews it first. Form 941 for Q3 2026.",
+  "year": 2026,
+  "quarter": 3,
+  "from": "2026-07-01",
+  "to": "2026-09-30",
+  "runs": [
+   "PRUN-2026-07-main-1",
+   "PRUN-2026-08-main-1",
+   "PRUN-2026-09-main-1"
+  ],
+  "lines": {
+   "1": 3,
+   "2": "40800.00",
+   "3": "4080.00",
+   "6": "10322.40",
+   "7": "-3121.20",
+   "8": "0.00",
+   "9": "0.00",
+   "10": "7201.20",
+   "11": "0.00",
+   "12": "7201.20",
+   "13": "0.00",
+   "14": "7201.20",
+   "5a_1": "40800.00",
+   "5a_2": "5059.20",
+   "5b_1": "0.00",
+   "5b_2": "0.00",
+   "5c_1": "40800.00",
+   "5c_2": "1183.20",
+   "5d_1": "0.00",
+   "5d_2": "0.00",
+   "5e": "6242.40",
+   "5f": "0.00",
+   "15a": "0.00"
+  },
+  "line16": {
+   "box": null,
+   "months": [
+    {
+     "month": "2026-07",
+     "liability": "2400.40"
+    },
+    {
+     "month": "2026-08",
+     "liability": "2400.40"
+    },
+    {
+     "month": "2026-09",
+     "liability": "2400.40"
+    }
+   ],
+   "days": [
+    {
+     "date": "2026-07-31",
+     "liability": "2400.40"
+    },
+    {
+     "date": "2026-08-31",
+     "liability": "2400.40"
+    },
+    {
+     "date": "2026-09-30",
+     "liability": "2400.40"
+    }
+   ],
+   "total": "7201.20"
+  },
+  "schedule": {
+   "value": null,
+   "basis": null,
+   "lookback": {
+    "from": "2024-07-01",
+    "to": "2025-06-30",
+    "covered": false,
+    "total": null
+   },
+   "note": "The books don't cover the lookback period (2024-07-01 to 2025-06-30), so the schedule can't be read from them: state it (monthly or semiweekly)."
+  },
+  "dues": [],
+  "ties": [
+   {
+    "tie": "line_3",
+    "ok": true,
+    "expected": "4080.00",
+    "actual": "4080.00",
+    "difference": "0.00",
+    "note": "Line 3 from the runs' entries against the runs' fit_withheld columns."
+   },
+   {
+    "tie": "line_7",
+    "ok": false,
+    "expected": "6242.40",
+    "actual": "3121.20",
+    "difference": "-3121.20",
+    "note": "Line 7 (fractions of cents): the ledger's Social Security and Medicare less line 5e. Rounding gives at most 2 cents per employee per run (0.18 here); more is listed."
+   },
+   {
+    "tie": "outside_runs",
+    "ok": true,
+    "expected": "0.00",
+    "actual": "0.00",
+    "difference": null,
+    "note": "Every posting to the 941 accounts is an imported run."
+   },
+   {
+    "tie": "bases",
+    "ok": true,
+    "expected": null,
+    "actual": null,
+    "difference": null,
+    "note": "Every run has fit_wages, ss_wages and medicare_wages."
+   }
+  ],
+  "notes": [
+   "The books don't cover the lookback period (2024-07-01 to 2025-06-30), so the schedule can't be read from them: state it (monthly or semiweekly). Line 16 shows both the months and the days.",
+   "Lines 5f, 8, 9 and 11 are 0: they aren't in the books (a Section 3121(q) notice, third-party sick pay, uncollected employee tax on tips or group-term life insurance, Form 8974's credit). Line 13 has no overpayment applied from a prior quarter."
+  ]
+ }
+}
