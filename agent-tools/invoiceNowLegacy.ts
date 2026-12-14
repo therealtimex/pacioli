@@ -1,4 +1,15 @@
-/** Owner surface only. Later confirmation never rewrites a signed approval. */
+/**
+ * Owner surface only. Later confirmation never rewrites a signed approval.
+ *
+ * Task gstn piece 2 (issue 120): the owner may confirm the customer's GST
+ * registration number in the same act, for the sales documents of the call
+ * only. It goes into their snapshot as `gstRegistrationNumber`, the key
+ * posting writes since gstn piece 1 (invoiceNow.ts parseSnapshotGstNumber),
+ * covered by the same `confirmed-later` provenance. A call that gives a
+ * GST number for both sides records two owner actions, one per snapshot
+ * text, because the InvoiceNow binding (sgInvoiceNow/binding.ts) matches
+ * each document to exactly one action recording its snapshot's text.
+ */
 import type { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import { isSingaporeCompany } from 'regional/sg';
@@ -9,6 +20,8 @@ export interface LegacyIdentityConfirmation {
   party: string;
   legalRegistrationNumber: string | null;
   isIndividual: boolean;
+  /** The customer's GST registration number, for the sales documents (gstn). */
+  gstRegistrationNumber?: string | null;
   documents: { schemaName: 'SalesInvoice' | 'PurchaseInvoice'; name: string }[];
 }
 export async function confirmInvoiceNowLegacyIdentity(
@@ -38,6 +51,17 @@ export async function confirmInvoiceNowLegacyIdentity(
     throw fieldError(
       'legalRegistrationNumber',
       'Confirm either an individual without a registration number, or a business with its number.'
+    );
+  const gst = text(input.gstRegistrationNumber)?.toUpperCase() ?? null;
+  if (gst && input.isIndividual)
+    throw fieldError(
+      'gstRegistrationNumber',
+      'An individual customer has no GST registration number on an InvoiceNow file (it files NA). Confirm a business with its number, or leave the GST registration number out.'
+    );
+  if (gst && !input.documents.some((d) => d.schemaName === 'SalesInvoice'))
+    throw fieldError(
+      'gstRegistrationNumber',
+      "The customer's GST registration number is stored on sales documents only, and none of these is a sale. Leave it out."
     );
   const identity = {
     legalRegistrationNumber: number,
@@ -75,30 +99,43 @@ export async function confirmInvoiceNowLegacyIdentity(
       });
     }
     const confirmedAt = new Date().toISOString();
-    const snapshot = JSON.stringify({
-      ...identity,
-      provenance: {
-        kind: 'confirmed-later',
-        confirmedAt,
-        confirmedBy: who.approverId,
-        approverKind: who.approverKind,
-        reason: who.reason,
-      },
-    });
+    const provenance = {
+      kind: 'confirmed-later',
+      confirmedAt,
+      confirmedBy: who.approverId,
+      approverKind: who.approverKind,
+      reason: who.reason,
+    };
+    const snapshot = JSON.stringify({ ...identity, provenance });
+    // gstn: the sales carry the customer's GST number too; without one,
+    // every document gets the same text as before.
+    const salesSnapshot = gst
+      ? JSON.stringify({ ...identity, gstRegistrationNumber: gst, provenance })
+      : snapshot;
+    const textOf = (d: { schemaName: string }) =>
+      d.schemaName === 'SalesInvoice' ? salesSnapshot : snapshot;
     for (const d of input.documents)
       await fyo.db.update(d.schemaName, {
         name: d.name,
-        partyLegalRegistrationSnapshot: snapshot,
+        partyLegalRegistrationSnapshot: textOf(d),
       });
-    const actionId = await recordApproverAction(fyo, {
-      ...who,
-      action: 'confirm_invoicenow_legacy_identity',
-      detail: {
-        party: input.party,
-        before,
-        after: { partyLegalRegistrationSnapshot: snapshot },
-      },
-    });
+    // One owner action per snapshot text (the binding's rule), sales first.
+    const actionIds: string[] = [];
+    for (const raw of [...new Set([salesSnapshot, snapshot])]) {
+      const mine = before.filter((d) => textOf(d) === raw);
+      if (!mine.length) continue;
+      actionIds.push(
+        await recordApproverAction(fyo, {
+          ...who,
+          action: 'confirm_invoicenow_legacy_identity',
+          detail: {
+            party: input.party,
+            before: mine,
+            after: { partyLegalRegistrationSnapshot: raw },
+          },
+        })
+      );
+    }
     // Cached posted documents must read the confirmed snapshot, not their old null.
     for (const d of input.documents) {
       const doc = await fyo.doc.getDoc(d.schemaName, d.name);
@@ -106,9 +143,11 @@ export async function confirmInvoiceNowLegacyIdentity(
     }
     return {
       changed: true,
-      actionId,
+      actionId: actionIds[0],
+      actionIds,
       confirmed: input.documents,
       identity,
+      ...(gst ? { gstRegistrationNumber: gst } : {}),
       confirmedAt,
     };
   });

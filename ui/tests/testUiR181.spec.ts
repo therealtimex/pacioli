@@ -440,6 +440,8 @@ test('ui r181 2: into it: no day: asked, nothing sent; the confirmation in sente
         );
         t.notOk(API_NAMES.test(notice), `${lang} ${which}: no API name`);
         if (which === 'next') {
+          // task set3 (FU 7): the why is in the open row.
+          await openRow(page, 'org-type');
           t.equal(
             flat(page.one('org-type-held-why')),
             fillIn(m, 'settings.orgType.heldWhyFoundation', {
@@ -538,6 +540,8 @@ test('ui r181 3: out of it to nonprofit: the way back’s words; a take-back of 
         }),
         `${lang}: held, said; no accounts`
       );
+      // task set3 (FU 7): the why is in the open row.
+      await openRow(page, 'org-type');
       t.equal(
         flat(page.one('org-type-held-why')),
         fillIn(m, 'settings.orgType.heldWhyFoundation', {

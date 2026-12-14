@@ -12,7 +12,7 @@
  *   refused. Nothing is written by reading it.
  */
 import { resolveSetupWizardOptions } from 'server/core';
-import { makeCredential } from 'server/credentials';
+import { makeCredential, revokeCredential } from 'server/credentials';
 import { runInCompany } from '../companyContext';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -93,7 +93,11 @@ test('setup: a US company', async (t) => {
 
 test('the view: what a new company has, in one read', async (t) => {
   const out = await view();
-  t.equal(out.status, 200, `the owner reads it (${JSON.stringify(out.payload).slice(0, 200)})`);
+  t.equal(
+    out.status,
+    200,
+    `the owner reads it (${JSON.stringify(out.payload).slice(0, 200)})`
+  );
   if (out.status !== 200) return;
   const v = out.payload.settingsView;
   t.deepEqual(
@@ -107,8 +111,15 @@ test('the view: what a new company has, in one read', async (t) => {
     { salesDays: null, purchaseDays: null },
     'no default terms'
   );
-  t.equal(v.selling.numbering[0].schemaName, 'SalesInvoice', 'sales invoices first, even before the first');
-  t.ok(/\d$/.test(v.selling.numbering[0].nextName), `its next name (${v.selling.numbering[0].nextName})`);
+  t.equal(
+    v.selling.numbering[0].schemaName,
+    'SalesInvoice',
+    'sales invoices first, even before the first'
+  );
+  t.ok(
+    /\d$/.test(v.selling.numbering[0].nextName),
+    `its next name (${v.selling.numbering[0].nextName})`
+  );
   t.equal(
     v.selling.numbering.length,
     1,
@@ -140,10 +151,19 @@ test('part payments, terms, pricing and the accounts, as the agent set them', as
   });
   const v = await sv();
   t.equal(v.selling.partialPayments, true, 'part payments on');
-  t.deepEqual(v.selling.paymentTerms, { salesDays: 30, purchaseDays: 45 }, 'terms');
+  t.deepEqual(
+    v.selling.paymentTerms,
+    { salesDays: 30, purchaseDays: 45 },
+    'terms'
+  );
   t.deepEqual(
     v.selling.pricing,
-    { pricingRules: true, coupons: false, discounting: true, discountAccount: discount },
+    {
+      pricingRules: true,
+      coupons: false,
+      discounting: true,
+      discountAccount: discount,
+    },
     'the pricing switches and the discount account'
   );
   t.deepEqual(
@@ -188,7 +208,11 @@ test('numbering: a series the agent set, with its next name; a used type is list
   let v = await sv();
   t.deepEqual(
     v.selling.numbering[0],
-    { schemaName: 'SalesInvoice', prefix: 'SV-2026-', nextName: 'SV-2026-1015' },
+    {
+      schemaName: 'SalesInvoice',
+      prefix: 'SV-2026-',
+      nextName: 'SV-2026-1015',
+    },
     'sales invoices: the series and the next name'
   );
   t.notOk(
@@ -211,8 +235,9 @@ test('numbering: a series the agent set, with its next name; a used type is list
     'once used: listed, with the next name'
   );
   // A number issued whose draft was discarded since: the series is in use.
-  const pinv = (await read('get_number_series', { schemaName: 'PurchaseInvoice' }))
-    .documentTypes[0].defaultPrefix as string;
+  const pinv = (
+    await read('get_number_series', { schemaName: 'PurchaseInvoice' })
+  ).documentTypes[0].defaultPrefix as string;
   t.notOk(
     v.selling.numbering.some((n: Any) => n.schemaName === 'PurchaseInvoice'),
     'purchase invoices: none yet, not listed'
@@ -230,7 +255,9 @@ test('stock: null while off; the valuation, fixed once stock posts', async (t) =
   await fyo.singles.AccountingSettings!.setAndSync('enableInventory', false);
   t.equal((await sv()).stock, null, 'stock off: null');
   await fyo.singles.AccountingSettings!.setAndSync('enableInventory', true);
-  await write('update_inventory_settings', { valuationMethod: 'MovingAverage' });
+  await write('update_inventory_settings', {
+    valuationMethod: 'MovingAverage',
+  });
   await write('create_location', { name: 'Back Store' });
   await write('update_inventory_settings', { defaultLocation: 'Back Store' });
   let v = await sv();
@@ -258,16 +285,29 @@ test('stock: null while off; the valuation, fixed once stock posts', async (t) =
   const mr = await write('create_draft_stock_movement', {
     movementType: 'MaterialReceipt',
     date: '2026-03-06',
-    items: [{ item: 'Valve', quantity: 3, toLocation: 'Back Store', rate: '25.00' }],
+    items: [
+      { item: 'Valve', quantity: 3, toLocation: 'Back Store', rate: '25.00' },
+    ],
   });
-  const req = await write('request_approval', { schemaName: 'StockMovement', name: mr.name });
+  const req = await write('request_approval', {
+    schemaName: 'StockMovement',
+    name: mr.name,
+  });
   await decideApproval(
     fyo,
     req.approval.id,
-    { decision: 'approve', approverId: 'human-1', approverKind: 'human', reason: 'checked' },
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
     APPROVER_TOKEN
   );
-  await write('submit_document', { schemaName: 'StockMovement', name: mr.name });
+  await write('submit_document', {
+    schemaName: 'StockMovement',
+    name: mr.name,
+  });
   v = await sv();
   t.equal(v.stock.fixed, true, 'fixed once stock has posted');
   t.equal(
@@ -279,9 +319,15 @@ test('stock: null while off; the valuation, fixed once stock posts', async (t) =
 
 test('tills, payroll mappings, named approvers and the lock', async (t) => {
   await fyo.doc
-    .getNewDoc(ModelNameEnum.POSProfile, { name: 'Front till', inventory: 'Back Store' })
+    .getNewDoc(ModelNameEnum.POSProfile, {
+      name: 'Front till',
+      inventory: 'Back Store',
+    })
     .sync();
-  const payable = await leaf({ rootType: 'Liability', accountType: ['!=', 'Payable'] });
+  const payable = await leaf({
+    rootType: 'Liability',
+    accountType: ['!=', 'Payable'],
+  });
   const expense = await leaf({ rootType: 'Expense' });
   await write('set_payroll_mapping', {
     name: 'Monthly',
@@ -297,7 +343,7 @@ test('tills, payroll mappings, named approvers and the lock', async (t) => {
     { kind: 'approver', fullName: 'Example Named Approver' },
     { approverId: 'human-1', approverKind: 'human', reason: 'set3 test' }
   );
-  await makeCredential(
+  const other = await makeCredential(
     fyo,
     { kind: 'approver', fullName: 'Example Other Approver' },
     { approverId: 'human-1', approverKind: 'human', reason: 'set3 test' }
@@ -316,8 +362,23 @@ test('tills, payroll mappings, named approvers and the lock', async (t) => {
   const v = await sv();
   t.equal(v.selling.tills, 1, 'one till');
   t.deepEqual(v.payroll.mappings, ['Monthly'], 'the mapping by name');
-  t.equal(v.approvals.namedApprovers, 2, 'two named approvers (a viewer doesn’t approve)');
+  t.equal(
+    v.approvals.namedApprovers,
+    2,
+    'two named approvers (a viewer doesn’t approve)'
+  );
   t.equal(v.approvals.lockDate, '2026-01-31', 'books closed up to');
+  // Verifier S4-2 (p1-v1): a revoked approver approves nothing: not counted.
+  await revokeCredential(fyo, other.credential.id, {
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'set3 test: left',
+  });
+  t.equal(
+    (await sv()).approvals.namedApprovers,
+    1,
+    'a revoked approver is not counted'
+  );
 });
 
 test('who reads it; reading writes nothing', async (t) => {

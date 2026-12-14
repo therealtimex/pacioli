@@ -89,7 +89,10 @@ export async function settingsView(fyo: Fyo): Promise<SettingsView> {
     },
     stock: stockOn
       ? {
-          valuationMethod: text(inv?.valuationMethod) ?? 'FIFO',
+          valuationMethod:
+            text(inv?.valuationMethod) === 'MovingAverage'
+              ? 'MovingAverage'
+              : 'FIFO',
           // The core refuses a valuation change once stock has posted
           // (get_inventory_settings' valuationMethodLocked, the same test).
           fixed: (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0,

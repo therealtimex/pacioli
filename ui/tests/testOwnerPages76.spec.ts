@@ -27,7 +27,8 @@ import { ApiError } from '../src/lib/api';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
-import { allNodes, mountPage, textOf, type TestNode } from './sfc';
+import { allNodes, mountPage, settle, textOf, type TestNode } from './sfc';
+import { fillRowReason, openRow, saveRow } from './settingsRowDriver';
 
 const src = path.resolve(__dirname, '../src');
 const pages = path.join(src, 'pages');
@@ -660,7 +661,7 @@ test('core2 r133 item 1: month end: no totals (an older answer), no split line; 
 /* ------------------------------------------------------------------ */
 
 for (const lang of LANGS) {
-  test(`#76 S3-10: settings in ${lang}: a switch; the reason in the confirmation`, async (t) => {
+  test(`#76 S3-10 (task set3, Q3): settings in ${lang}: On/Off in a row; the row's reason, shown in the confirmation`, async (t) => {
     const m = words(lang);
     session(lang);
     const sent: Any[] = [];
@@ -682,22 +683,34 @@ for (const lang of LANGS) {
         },
       }),
     });
-    const sw = page.one('second-switch');
-    t.equal(sw?.props.role, 'switch', 'a switch');
-    t.equal(String(sw?.props['aria-checked']), 'false', 'off');
-    t.notOk(page.one('settings-reason'), 'no reason box beside it');
-    t.notOk(page.one('second-toggle'), 'no Turn on button');
-    await page.click('second-switch');
-    const reason = page.one('settings-confirm-reason');
-    t.ok(reason, 'the confirmation asks for the reason');
-    await page.click('settings-send');
+    // task set3 (Product/UX Q3): a change row, On / Off radios (no Switch);
+    // the row asks the reason; the confirmation shows it, read only.
+    t.notOk(page.one('second-switch'), 'no switch');
+    t.equal(page.text('second-state'), m['settings.off'], 'off');
+    await openRow(page, 'second-approver');
+    const on = page.one('second-on');
+    t.equal(on?.props.type, 'radio', 'On is a radio');
+    t.ok(page.one('second-off'), 'and Off');
+    const change = on?.props.onChange;
+    if (typeof change === 'function') (change as () => void)();
+    await settle();
+    await saveRow(page, 'second-approver');
     t.equal(sent.length, 0, 'no reason: nothing sent');
-    t.ok(page.one('settings-confirm-reason-missing'), 'said at the field');
-    fill(reason, 'Two people from now on, synthetic');
+    t.notOk(page.one('settings-confirm'), 'no confirmation without one');
+    fillRowReason(page, 'second-approver', 'Two people from now on, synthetic');
+    await saveRow(page, 'second-approver');
+    t.ok(page.one('settings-confirm'), 'the confirmation');
+    t.notOk(page.one('settings-confirm-reason'), 'it asks no reason again');
+    t.ok(
+      textOf(page.one('settings-confirm')!).includes(
+        'Two people from now on, synthetic'
+      ),
+      'it shows the row’s reason'
+    );
     await page.click('settings-send');
     t.equal(sent[0]?.requireSecondApprover, true, 'turned on');
     t.equal(sent[0]?.reason, 'Two people from now on, synthetic', 'with it');
-    t.ok(m['settings.second.switch'], 'the switch’s word');
+    t.ok(m['settings.second.switch'], 'the choice’s legend');
     page.unmount();
     t.end();
   });
