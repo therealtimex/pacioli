@@ -1536,6 +1536,12 @@ export default language({
       "Saved, but this doesn't look like a UEN: one is 9 or 10 letters and digits ending in a letter, such as 201888888A. Check it against the company's ACRA BizFile record.",
     'sgIds.warn.SG_GST_NUMBER_SHAPE':
       "Saved, but this doesn't look like a GST registration number: it is usually the company's UEN, or a number such as M21234567K. Check the company's GST registration letter.",
+    // issue 120 sweep-3b (Product/UX g3 S10e): a stored value's warning, at
+    // any time; "Saved, but" follows a save only.
+    'sgIds.warnStored.SG_UEN_SHAPE':
+      "This doesn't look like a UEN: one is 9 or 10 letters and digits ending in a letter, such as 201888888A. Check it against the company's ACRA BizFile record.",
+    'sgIds.warnStored.SG_GST_NUMBER_SHAPE':
+      "This doesn't look like a GST registration number: it is usually the company's UEN, or a number such as M21234567K. Check the company's GST registration letter.",
     'sgIds.save': 'Save',
     'sgIds.saved': 'Saved. Recorded as {id}.',
     'sgIds.unchanged': 'Nothing changed: these are the numbers already saved.',

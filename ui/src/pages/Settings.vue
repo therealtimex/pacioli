@@ -584,7 +584,8 @@ const shown = ref(PAGE);
 const more = ref(false);
 const loadingMore = ref(false);
 
-async function load() {
+/** Read the page's settings and log; true when this read worked. */
+async function load(): Promise<boolean> {
   loading.value = true;
   error.value = '';
   try {
@@ -622,19 +623,22 @@ async function load() {
       orgType.value ?? orgTypes.value.find((x) => x.available)?.value ?? '';
     actions.value = a.actions;
     more.value = a.actions.length >= shown.value;
+    return true;
   } catch (err) {
     error.value = handleError(err);
+    return false;
   } finally {
     loading.value = false;
   }
 }
 /**
  * issue 120 SG5: the read a card waits for after its save, and whether it
- * worked (the page's error says when it didn't).
+ * worked (the page's error says when it didn't). Sweep-3b (the sweep-1
+ * verifier's S4-1): this read's own answer, so another failing meanwhile
+ * ("Show older", another card's read) doesn't flip it.
  */
 async function reloadSettings(): Promise<boolean> {
-  await load();
-  return !error.value;
+  return load();
 }
 onMounted(async () => {
   await load();
@@ -655,6 +659,7 @@ onMounted(async () => {
       await focusAfter('#partners-allocation');
   }
   if (route?.query.focus === 'gst-number') await focusGstNumber();
+  if (route?.query.focus === 'uen') await focusUen();
   if (route?.query.focus === 'coop-charter') await focusCoopCharter();
   // task u104 (Product/UX PRODUCTUX-1 S4): Delinquent units' rule link.
   if (route?.query.focus === 'late-fee') {
@@ -744,6 +749,19 @@ async function focusGstNumber() {
   // task set1: the number is a row of the Company group now: open it.
   if (isOwnerSignIn()) companyGroup.value?.openTax();
   await focusAfter('#sg-ids-gst');
+}
+/**
+ * issue 120 sweep-3b (Product/UX S3 on the readiness screen): the InvoiceNow
+ * readiness section's "add the UEN in Settings" link: the tax row in view,
+ * open (the owner's), focus on its UEN field.
+ */
+async function focusUen() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-row=company-tax]')
+    ?.scrollIntoView?.({ block: 'start' });
+  if (isOwnerSignIn()) companyGroup.value?.openTax();
+  await focusAfter('#sg-ids-uen');
 }
 /**
  * task k113 (Product/UX Q1): links to the cooperative's charter: the card

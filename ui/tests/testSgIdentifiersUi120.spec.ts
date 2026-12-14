@@ -7,7 +7,9 @@ import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import {
+  sgIdentifierAsStored,
   sgIdentifierBlank,
+  sgIdentifierHolds,
   sgIdentifierInput,
   sgLogWords,
   sgWarningWords,
@@ -15,7 +17,7 @@ import {
 import type { SgIdentifiers } from '../src/lib/sgIdentifiers';
 import { mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
-import { fillRowReason, openRow, saveRow } from './settingsRowDriver';
+import { fillRowReason, openRow, rowOpen, saveRow } from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -32,6 +34,9 @@ import type { GlobalsBefore } from './takeBack';
  *    same numbers again; a refusal in words, focused.
  * 4. Anyone but the owner reads the two numbers: no Change.
  * 5. Every new word in en, vi and pl ("UEN" is the same in each).
+ * 6. Sweep-3b: the typed text compared in the form the core stores; a
+ *    stored value's words without "Saved, but" (that follows a save);
+ *    any script's letters count as typed; ?focus=uen.
  * The identifiers are the examples ACRA and IRAS print (plan S8, S12).
  */
 
@@ -126,10 +131,18 @@ const UEN_WARNING = {
   code: 'SG_UEN_SHAPE' as const,
   text: 'core words',
 };
+const GST_WARNING = {
+  field: 'gstRegistrationNumber' as const,
+  code: 'SG_GST_NUMBER_SHAPE' as const,
+  text: 'core GST words',
+};
+/** The core's lenient shape (agent-tools/sgIdentifiers.ts), else a warning. */
+const odd = (v: string | null) => v !== null && !/^[A-Z0-9]{8,9}[A-Z]$/.test(v);
 
 /**
  * The settings routes, with the core's answer: what it stores (uppercased,
- * a GST number without dashes) and warns about (a UEN of "1234").
+ * a GST number without dashes) and warns about (a value not 9 or 10
+ * letters and digits ending in a letter, such as a UEN of "1234").
  */
 function server(
   o: {
@@ -139,8 +152,21 @@ function server(
   } = {}
 ) {
   const sent: Any[] = [];
-  // The page's reads to fail next (a read after a save that fails).
-  const ctl = { failReads: 0 };
+  // The page's reads to fail next (a read after a save that fails), and
+  // (sweep-3b) numbers someone else saved before the next read; the next
+  // settings read held until `gate` settles; the log's reads to fail next
+  // ("Show older").
+  const ctl: {
+    failReads: number;
+    meanwhile: SgIdentifiers | null;
+    gate: Promise<void> | null;
+    failActions: number;
+  } = {
+    failReads: 0,
+    meanwhile: null,
+    gate: null,
+    failActions: 0,
+  };
   let now: SgIdentifiers | null = o.ids === undefined ? SAVED : o.ids;
   // Task set1: the Company group's profile, its tax code from the pair
   // (a company without one: Vietnam, its MST).
@@ -178,13 +204,28 @@ function server(
       throw new Error(`no view ${route}`);
     },
     approvalSettings: async () => {
+      if (ctl.gate) {
+        const gate = ctl.gate;
+        ctl.gate = null;
+        await gate;
+      }
       if (ctl.failReads > 0) {
         ctl.failReads--;
         throw new ApiError(503, 'UNAVAILABLE', 'server words', {});
       }
+      if (ctl.meanwhile) {
+        now = ctl.meanwhile;
+        ctl.meanwhile = null;
+      }
       return { settings: settingsNow() };
     },
-    approverActions: async () => ({ actions: o.actions ?? [] }),
+    approverActions: async () => {
+      if (ctl.failActions > 0) {
+        ctl.failActions--;
+        throw new ApiError(503, 'UNAVAILABLE', 'server words', {});
+      }
+      return { actions: o.actions ?? [] };
+    },
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(body);
       if (o.refuse) {
@@ -207,7 +248,10 @@ function server(
         next.gstRegistrationNumber !== now?.gstRegistrationNumber;
       now = {
         ...next,
-        warnings: next.uen === '1234' ? [UEN_WARNING] : [],
+        warnings: [
+          ...(odd(next.uen) ? [UEN_WARNING] : []),
+          ...(odd(next.gstRegistrationNumber) ? [GST_WARNING] : []),
+        ],
       };
       return {
         settings: settingsNow(),
@@ -241,9 +285,9 @@ function server(
     },
   };
 }
-async function settingsPage(mocks: Any) {
+async function settingsPage(mocks: Any, route = '/settings') {
   const page = await mountPage(path.join(pages, 'Settings.vue'), {
-    route: '/settings',
+    route,
     mocks,
   });
   await settle(8);
@@ -263,12 +307,55 @@ test('#120 SG5 1: an empty field is sent as null; a warning in the session’s w
       T('sgIds.warn.SG_UEN_SHAPE'),
       `${lang}: SG_UEN_SHAPE in words`
     );
+    t.deepEqual(
+      [
+        sgWarningWords(UEN_WARNING, T as Any, true),
+        sgWarningWords(GST_WARNING, T as Any, true),
+      ],
+      [
+        T('sgIds.warnStored.SG_UEN_SHAPE'),
+        T('sgIds.warnStored.SG_GST_NUMBER_SHAPE'),
+      ],
+      `${lang}: a stored value’s words (sweep-3b)`
+    );
   }
   const unknown = { ...UEN_WARNING, code: 'SG_SOMETHING_NEW' as Any };
-  t.equal(
-    sgWarningWords(unknown, (k: string) => k),
-    'core words',
-    'a code the page doesn’t know: the core’s words'
+  t.deepEqual(
+    [
+      sgWarningWords(unknown, (k: string) => k),
+      sgWarningWords(unknown, (k: string) => k, true),
+    ],
+    ['core words', 'core words'],
+    'a code the page doesn’t know: the core’s words (a stored value’s too)'
+  );
+  t.end();
+});
+
+test('#120 sweep-3b 1: the typed text in the form the core stores (Product/UX S4)', (t) => {
+  t.deepEqual(
+    [
+      sgIdentifierAsStored('uen', ' 201888888a '),
+      sgIdentifierAsStored('uen', '20-1888888A'),
+      sgIdentifierAsStored('gstRegistrationNumber', ' m2-1234567-k '),
+      sgIdentifierAsStored('gstRegistrationNumber', '--'),
+      sgIdentifierAsStored('uen', '   '),
+      sgIdentifierAsStored('uen', 'đ'),
+    ],
+    ['201888888A', '20-1888888A', 'M21234567K', null, null, 'Đ'],
+    'trimmed, uppercased; a GST number without its dashes (a UEN keeps them); nothing left is null'
+  );
+  t.deepEqual(
+    [
+      sgIdentifierHolds('uen', ' ab12 ', 'AB12'),
+      sgIdentifierHolds('gstRegistrationNumber', 'm2-123-456', 'M2123456'),
+      sgIdentifierHolds('uen', 'ab-12', 'AB12'),
+      sgIdentifierHolds('uen', 'AB13', 'AB12'),
+      sgIdentifierHolds('uen', '', null),
+      sgIdentifierHolds('uen', 'ab12', 'ab12'),
+      sgIdentifierHolds('uen', 'AB12', 'ab12'),
+    ],
+    [true, true, false, false, true, true, false],
+    'the stored value retyped as the core stores it: held; another value: not; a value shown as stored (not in stored form) is held until changed'
   );
   t.end();
 });
@@ -389,10 +476,10 @@ test('#120 SG5 3: the owner’s row: the stored numbers, a reason first, the bod
         [
           { uen: '1234', gstRegistrationNumber: null },
           T('sgIds.saved').replace('{id}', 'APA-0120'),
-          [T('sgIds.warn.SG_UEN_SHAPE')],
+          [T('sgIds.warnStored.SG_UEN_SHAPE')],
           ['company-warn'],
         ],
-        `${lang}: an empty field clears (null); “Saved.” alone, the warning once, under the row in the warning style (task set1, Product/UX S3-3)`
+        `${lang}: an empty field clears (null); “Saved.” alone, the warning once, under the row in the warning style, in the stored value’s words (task set1, Product/UX S3-3; sweep-3b)`
       );
       await openRow(page, ROW);
       t.deepEqual(
@@ -402,11 +489,11 @@ test('#120 SG5 3: the owner’s row: the stored numbers, a reason first, the bod
           page.one('sg-ids-uen')?.props['aria-describedby'],
         ],
         [
-          [T('sgIds.warn.SG_UEN_SHAPE')],
+          [T('sgIds.warnStored.SG_UEN_SHAPE')],
           'sg-ids-uen-warning',
           'sg-ids-uen-help sg-ids-uen-warning',
         ],
-        `${lang}: open, the warning at the UEN, described by it`
+        `${lang}: open, the warning at the UEN, described by it (the stored value’s words)`
       );
 
       // verifier SG5 S3-1: the UEN's warning stays; the GST number changes.
@@ -524,6 +611,11 @@ test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear
     ),
     [true, true, true, false, false, false],
     'only dashes or spaces: blank; empty (it clears) and a number: not'
+  );
+  t.deepEqual(
+    ['Đ', ' đ ', '٣', '—', '\u00a0'].map(sgIdentifierBlank),
+    [false, false, false, true, true],
+    'any script’s letters and digits count (sweep-3b, the sweep-1 verifier’s S4-4); a dash or space of any kind doesn’t'
   );
   for (const lang of LANGS) {
     const T = tr(lang);
@@ -765,7 +857,33 @@ test('#120 SG5 4: anyone but the owner reads the two numbers: no Change (task se
 test('#120 SG5 5: every new word in en, vi and pl; “UEN” is the same in each', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter((k) => k.startsWith('sgIds.'));
-  t.equal(keys.length, 15, 'fifteen words');
+  t.equal(
+    keys.length,
+    17,
+    'seventeen words (sweep-3b: two for a stored value)'
+  );
+  // Sweep-3b: a stored value's words are the save's without "Saved, but".
+  const SAVED_BUT: Record<Lang, string> = {
+    en: 'Saved, but ',
+    vi: 'Đã lưu, nhưng ',
+    pl: 'Zapisano, ale ',
+  };
+  for (const lang of LANGS) {
+    const m = words(lang);
+    for (const code of ['SG_UEN_SHAPE', 'SG_GST_NUMBER_SHAPE']) {
+      const stored = m[`sgIds.warnStored.${code}`] ?? '';
+      t.ok(
+        !stored.startsWith(SAVED_BUT[lang].trim().split(',')[0]) &&
+          m[`sgIds.warn.${code}`] ===
+            `${SAVED_BUT[lang]}${stored.charAt(0).toLowerCase()}${stored.slice(
+              1
+            )}`,
+        `${lang}: ${code}, stored: the save’s words without “${SAVED_BUT[
+          lang
+        ].trim()}”`
+      );
+    }
+  }
   for (const lang of ['vi', 'pl'] as Lang[]) {
     const m = words(lang);
     t.deepEqual(
@@ -778,6 +896,281 @@ test('#120 SG5 5: every new word in en, vi and pl; “UEN” is the same in each
       `${lang}: every key, translated`
     );
     t.equal(m['sgIds.uen'], 'UEN', `${lang}: UEN as ACRA writes it`);
+  }
+  t.end();
+});
+
+test('#120 sweep-3b 2: a stored value’s warning, first load: its words without “Saved, but”; retyped as the core stores it, it stays and nothing is to save (Product/UX S4, g3 S10e)', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server({
+      ids: {
+        uen: 'AB12',
+        gstRegistrationNumber: 'M2123456',
+        warnings: [UEN_WARNING, GST_WARNING],
+      },
+    });
+    const page = await settingsPage(s.mocks);
+    const alerts = () => page.byTest('sg-ids-warning').map(flat);
+    const busy = () => page.byTest('setting-busy').length;
+    try {
+      t.deepEqual(
+        page.byTest('sg-ids-stored-warning').map(flat),
+        [
+          `${T('sgIds.warnStored.SG_UEN_SHAPE')} ${T(
+            'sgIds.warnStored.SG_GST_NUMBER_SHAPE'
+          )}`,
+        ],
+        `${lang}: first load, under the closed row: the stored value’s words, no “Saved”`
+      );
+      await openRow(page, ROW);
+      t.deepEqual(
+        alerts(),
+        [
+          T('sgIds.warnStored.SG_UEN_SHAPE'),
+          T('sgIds.warnStored.SG_GST_NUMBER_SHAPE'),
+        ],
+        `${lang}: open, each field’s Alert in the stored value’s words`
+      );
+      fill(page.one('sg-ids-uen'), ' ab12 ');
+      fill(page.one('sg-ids-gst'), 'm2-123-456');
+      await settle(2);
+      t.deepEqual(
+        [
+          alerts().length,
+          page.one('sg-ids-uen')?.props['aria-describedby'],
+          page.one('sg-ids-gst')?.props['aria-describedby'],
+        ],
+        [
+          2,
+          'sg-ids-uen-help sg-ids-uen-warning',
+          'sg-ids-gst-help sg-ids-gst-warning',
+        ],
+        `${lang}: retyped in lower case, with spaces and the GST number’s dashes: the core stores the same, so both warnings stay`
+      );
+      await openRow(page, 'company-phone');
+      t.deepEqual(
+        [busy(), rowOpen(page, ROW), rowOpen(page, 'company-phone')],
+        [0, false, true],
+        `${lang}: nothing a save would change: another row opens without “save or cancel first”`
+      );
+      await openRow(page, ROW);
+      fill(page.one('sg-ids-uen'), 'AB13');
+      await settle(2);
+      await openRow(page, 'company-phone');
+      t.deepEqual(
+        [alerts(), busy(), rowOpen(page, ROW), rowOpen(page, 'company-phone')],
+        [[T('sgIds.warnStored.SG_GST_NUMBER_SHAPE')], 1, true, false],
+        `${lang}: another UEN typed: its warning goes, and the row has a change to save or cancel`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('#120 sweep-3b 3: “Đ” alone is sent and saved with the core’s warning; only spaces are asked again (the sweep-1 verifier’s S4-4)', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const s = server({ ids: EMPTY });
+    const page = await settingsPage(s.mocks);
+    try {
+      await openRow(page, ROW);
+      fill(page.one('sg-ids-uen'), '   ');
+      await saveSg(page, 'Synthetic: spaces');
+      t.deepEqual(
+        [s.sent.length, s.focus.at(-1), page.byTest('field-error').map(flat)],
+        [0, '#sg-ids-uen', [T('sgIds.blankUen')]],
+        `${lang}: only spaces: asked again, nothing sent`
+      );
+      fill(page.one('sg-ids-uen'), 'Đ');
+      await saveRow(page, ROW);
+      await settle(8);
+      t.deepEqual(
+        [
+          s.sent.at(-1)?.sgIdentifiers,
+          page.byTest('field-error').length,
+          savedOf(page),
+          page.byTest('sg-ids-stored-warning').map(flat),
+        ],
+        [
+          { uen: 'Đ', gstRegistrationNumber: null },
+          0,
+          T('sgIds.saved').replace('{id}', 'APA-0120'),
+          [T('sgIds.warnStored.SG_UEN_SHAPE')],
+        ],
+        `${lang}: “Đ”: sent, saved, and the core’s warning under the row`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('#120 sweep-3b 4: a reread without the save’s new warning (the numbers changed meanwhile) still says “Saved.” and puts focus back on Change (the sweep-1 verifier’s S4-2: gone in the row)', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  const s = server({ ids: EMPTY });
+  const page = await settingsPage(s.mocks);
+  try {
+    await openRow(page, ROW);
+    fill(page.one('sg-ids-uen'), '1234');
+    s.ctl.meanwhile = SAVED;
+    await saveSg(page, 'Synthetic: a short UEN, then the right one');
+    t.deepEqual(
+      [
+        s.sent.length,
+        savedOf(page),
+        s.focus.at(-1),
+        page.byTest('sg-ids-stored-warning').length,
+        flat(rowOf(page)).includes('201888888A'),
+      ],
+      [
+        1,
+        T('sgIds.saved').replace('{id}', 'APA-0120'),
+        `#${ROW}-change`,
+        0,
+        true,
+      ],
+      'saved, said; focus on Change; the row shows the numbers read, with no warning'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('#120 sweep-3b 5: the row’s reread works while “Show older” fails at the same time: “Saved.”, the stored warning under the row, not “couldn’t read” (the sweep-1 verifier’s S4-1)', async (t) => {
+  signIn('en');
+  const T = tr('en');
+  // A full page of log rows, so the log offers “Show older”.
+  const actions = Array.from({ length: 20 }, (_, i) => ({
+    id: `APA-${String(100 + i)}`,
+    action: 'set_sg_identifiers',
+    approverId: 'Sample Owner',
+    approverKind: 'human',
+    reason: 'Synthetic',
+    detail: {
+      before: { uen: null, gstRegistrationNumber: null },
+      after: { uen: '201888888A', gstRegistrationNumber: null },
+    },
+    at: '2026-12-11T10:00:00.000Z',
+  }));
+  const s = server({ ids: EMPTY, actions });
+  const page = await settingsPage(s.mocks);
+  try {
+    let release = () => {};
+    s.ctl.gate = new Promise<void>((r) => (release = r));
+    await openRow(page, ROW);
+    fill(page.one('sg-ids-uen'), '1234');
+    await saveSg(page, 'Synthetic: a short UEN');
+    // The save is sent; the row's reread waits. "Show older" fails now.
+    t.deepEqual(
+      [s.sent.length, s.ctl.gate, savedOf(page)],
+      [1, null, ''],
+      'saved; the row waits for its reread'
+    );
+    s.ctl.failActions = 1;
+    await page.click('actions-more');
+    t.ok(
+      flat(page.root).includes('UNAVAILABLE: server words'),
+      '“Show older” failed meanwhile: the page says so'
+    );
+    release();
+    await settle(8);
+    t.deepEqual(
+      [
+        savedOf(page),
+        page.byTest('sg-ids-stored-warning').map(flat),
+        s.focus.at(-1),
+      ],
+      [
+        T('sgIds.saved').replace('{id}', 'APA-0120'),
+        [T('sgIds.warnStored.SG_UEN_SHAPE')],
+        `#${ROW}-change`,
+      ],
+      'its own reread worked: “Saved.”, the warning under the row, focus on Change; not “couldn’t read the settings again”'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('#120 sweep-3b 6: /settings?focus=uen opens the tax row and focuses the UEN; ?focus=gst-number the GST number; a viewer’s row stays closed (Product/UX S3 on the readiness screen)', async (t) => {
+  signIn('en');
+  for (const [focus, field] of [
+    ['uen', '#sg-ids-uen'],
+    ['gst-number', '#sg-ids-gst'],
+  ]) {
+    const s = server();
+    const page = await settingsPage(s.mocks, `/settings?focus=${focus}`);
+    try {
+      t.deepEqual(
+        [rowOpen(page, ROW), !!page.one('sg-ids-uen'), s.focus.at(-1)],
+        [true, true, field],
+        `?focus=${focus}: the row open, focus on ${field}`
+      );
+    } finally {
+      page.unmount();
+    }
+  }
+  // The verifier's S3-1 on sweep-3b: the page opens the row for the owner
+  // only (SettingsRow.start doesn't check readOnly). A viewer's link
+  // scrolls to the row, closed: no fields, nothing focused.
+  signIn('en', 'viewer');
+  const doc = (globalThis as Any).document;
+  const query = doc.querySelector;
+  for (const focus of ['uen', 'gst-number']) {
+    const s = server();
+    const scrolled: string[] = [];
+    doc.querySelector = (sel: string) =>
+      sel === `[data-row=${ROW}]`
+        ? { scrollIntoView: () => void scrolled.push(sel) }
+        : query.call(doc, sel);
+    // Focus lands only on a field the page has drawn (by its id).
+    let drawn: Any = null;
+    const landed: string[] = [];
+    const mocks = {
+      ...s.mocks,
+      'lib/focusHeading': {
+        ...focusHeading,
+        focusAfter: async (sel: string) => {
+          s.focus.push(sel);
+          while (!drawn) await new Promise((r) => setTimeout(r, 0));
+          const id = /^#([\w-]+)$/.exec(sel)?.[1];
+          const there = !!id && drawn.where('id', id).length > 0;
+          if (there) landed.push(sel);
+          return there;
+        },
+      },
+    };
+    try {
+      const page = await settingsPage(mocks, `/settings?focus=${focus}`);
+      drawn = page;
+      await settle(8);
+      try {
+        t.deepEqual(
+          [
+            scrolled,
+            rowOpen(page, ROW),
+            page.where('id', 'sg-ids-uen').length,
+            page.where('id', 'sg-ids-gst').length,
+            landed,
+          ],
+          [[`[data-row=${ROW}]`], false, 0, 0, []],
+          `a viewer, ?focus=${focus}: the row scrolled into view and closed; no UEN or GST field; no field focused`
+        );
+      } finally {
+        page.unmount();
+      }
+    } finally {
+      doc.querySelector = query;
+    }
   }
   t.end();
 });
