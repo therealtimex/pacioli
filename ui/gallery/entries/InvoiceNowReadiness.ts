@@ -7,6 +7,7 @@ import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
   IN_ALIGNED,
+  IN_ALIGNED_CUSTOMER_NUMBER,
   IN_COMPANY_ONLY,
   IN_CUSTOMERS,
   IN_DOCUMENTS_ONLY,
@@ -173,8 +174,16 @@ export default defineEntry({
       id: 'aligned',
       kind: 'other',
       label:
-        'Issue 120 L20: a Peppol ID not in IMDA’s form; a line at another GST rate (to correct); customer-accounting documents posted without the customer’s GST number (their own line, no link); “Confirm the UEN” links for the owner, parties with “&” in their names',
+        'Issue 120 L20: a Peppol ID not in IMDA’s form; a line at another GST rate (to correct); customer-accounting documents posted without the customer’s GST number (L30: to correct, or, beside an older UEN, their own line, no link); “Confirm the UEN” links for the owner, parties with “&” in their names',
       render: section(IN_ALIGNED),
+    },
+    {
+      id: 'aligned-customer-number',
+      kind: 'other',
+      label:
+        'Issue 120 L30: a “Check the customer” row with a sale whose GST number the owner confirms with its UEN: the number’s line, then the owner’s line ending on “Confirm the UEN”',
+      render: section(IN_ALIGNED_CUSTOMER_NUMBER),
+      alone: true,
     },
     {
       id: 'aligned-viewer',

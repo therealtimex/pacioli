@@ -3457,6 +3457,21 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
     ],
     'Need details added: the agent can’t add these; a number not signed beside the older UEN: the owner confirms it on the same page, its own muted line, no link of its own; the older UEN’s owner line with its link'
   );
+  // Product/UX (B2 S4): the number's line comes before the owner's line,
+  // so the row ends on its action, "Confirm the UEN". Mutation caught: the
+  // line back after the link.
+  const numberFirst = (r: Any) => {
+    const all = allNodes(r);
+    const number = of(r, 'invoice-now-not-signed')[0];
+    const confirmP = of(r, 'invoice-now-confirm')[0];
+    return (
+      !!number && !!confirmP && all.indexOf(number) < all.indexOf(confirmP)
+    );
+  };
+  t.ok(
+    numberFirst(detailRows[0]),
+    'the details row: the number’s line, then the owner’s line ending on Confirm the UEN'
+  );
   t.deepEqual(
     [
       links(details.block),
@@ -3845,6 +3860,11 @@ test('issue 120 L20, the GST number: confirmed with the UEN where the document w
     seen.push([
       String(rows.length),
       ...of(rows[0], 'invoice-now-not-signed').map(flat),
+      // Product/UX (B2 S4): the number's line before the owner's line.
+      String(
+        allNodes(rows[0]).indexOf(of(rows[0], 'invoice-now-not-signed')[0]) <
+          allNodes(rows[0]).indexOf(of(rows[0], 'invoice-now-confirm')[0])
+      ),
       ...fix.rows.map((r) => r.name),
       String(
         fix.rows[0]?.lacks.includes(
@@ -3863,6 +3883,7 @@ test('issue 120 L20, the GST number: confirmed with the UEN where the document w
       [
         '1',
         'A change to the customer now won’t reach it: you confirm the number on the same page as the UEN.',
+        'true',
         'SINV-B',
         'true',
         '0',
@@ -3871,13 +3892,14 @@ test('issue 120 L20, the GST number: confirmed with the UEN where the document w
       [
         '1',
         'A change to the customer now won’t reach it: the owner confirms the number on the same page as the UEN.',
+        'true',
         'SINV-B',
         'true',
         '0',
         E['gstF5.invoiceNowData.correction.wayViewer'],
       ],
     ],
-    'one customer row: its sale waiting on the UEN, the number confirmed with it; its sale with an identity kept: to correct, posted without it, no line of its own; owner and viewer'
+    'one customer row: its sale waiting on the UEN, the number confirmed with it, its line before the owner’s; its sale with an identity kept: to correct, posted without it, no line of its own; owner and viewer'
   );
   forgetKept();
   t.end();

@@ -284,7 +284,8 @@ const confirmLabel = (party: string | null) =>
  * new invoice signs it). L30: only a document that also waits on its
  * UEN's confirmation is outside "Need a correction" (lib/gstF5's
  * toCorrectOf), so the line always says the owner confirms the number on
- * the same page (the UEN's link).
+ * the same page (the UEN's link). Product/UX (B2 S4): it comes before the
+ * owner's line, so the row ends on its action, "Confirm the UEN".
  */
 const notSignedLine = (g: GstF5InvoiceNowGroup, d: GstF5InvoiceNowDocument) =>
   notSigned(d) && (g === 'customer' || g === 'details');
@@ -598,6 +599,13 @@ const notChecked = computed(() => {
                 >
               </p>
               <p
+                v-if="r.notSignedConfirm"
+                class="text-text-muted"
+                data-test="invoice-now-not-signed"
+              >
+                {{ notSignedWords }}
+              </p>
+              <p
                 v-if="r.confirm"
                 class="text-text-muted"
                 data-test="invoice-now-confirm"
@@ -613,13 +621,6 @@ const notChecked = computed(() => {
                     >{{ t('gstF5.invoiceNowData.confirm.link') }}</router-link
                   ></template
                 >
-              </p>
-              <p
-                v-if="r.notSignedConfirm"
-                class="text-text-muted"
-                data-test="invoice-now-not-signed"
-              >
-                {{ notSignedWords }}
               </p>
               <p
                 v-if="r.notes"
@@ -680,6 +681,13 @@ const notChecked = computed(() => {
               {{ lackWords(l, d.side, noteLine(g, d)) }}
             </p>
             <p
+              v-if="notSignedLine(g, d)"
+              class="text-text-muted"
+              data-test="invoice-now-not-signed"
+            >
+              {{ notSignedWords }}
+            </p>
+            <p
               v-if="confirmLine(g, d)"
               class="text-text-muted"
               data-test="invoice-now-confirm"
@@ -695,13 +703,6 @@ const notChecked = computed(() => {
                   >{{ t('gstF5.invoiceNowData.confirm.link') }}</router-link
                 ></template
               >
-            </p>
-            <p
-              v-if="notSignedLine(g, d)"
-              class="text-text-muted"
-              data-test="invoice-now-not-signed"
-            >
-              {{ notSignedWords }}
             </p>
             <p
               v-if="noteLine(g, d)"

@@ -1077,6 +1077,36 @@ export const IN_ALIGNED: GstF5InvoiceNow = {
 };
 
 /**
+ * Issue 120 L30 (Product/UX's S4 on B2): "Check the customer" with the
+ * number's own line, which no other state shows: IN_ALIGNED with one more
+ * sale to the walk-in buyer, posted with its address, waiting on its older
+ * UEN and without the customer's GST registration number, which the owner
+ * confirms with the UEN (the number's line, then the owner's line).
+ */
+export const IN_ALIGNED_CUSTOMER_NUMBER: GstF5InvoiceNow = {
+  ...IN_ALIGNED,
+  counts: {
+    ...IN_ALIGNED.counts,
+    inScope: IN_ALIGNED.counts.inScope + 1,
+    withLacks: IN_ALIGNED.counts.withLacks + 1,
+  },
+  ...listed([
+    ...IN_ALIGNED.documents,
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0708',
+      '2026-03-13',
+      'Sample Walk-in Buyer',
+      [
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+        inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+        inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
+      ]
+    ),
+  ]),
+};
+
+/**
  * Issue 120 L24: October to December 2025, a quarter starting before 1
  * November 2025: the view's `readFrom` says the check read it from that
  * day (October's documents are outside InvoiceNow, though the boxes count
