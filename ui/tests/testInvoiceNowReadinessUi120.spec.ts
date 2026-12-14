@@ -5307,6 +5307,52 @@ test('issue 120 reversed 3c: each note but the last carries its comma inside its
   t.end();
 });
 
+test('issue 120 reversed 3d: each reversed note link’s accessible name is the note’s name, without the comma its text carries', async (t) => {
+  for (const data of [IN_REVERSED_TWO_NOTES, IN_REVERSED_LONG]) {
+    forgetKept();
+    const p = await sheet(data);
+    const units = of(
+      p.one('invoice-now-reversed'),
+      'invoice-now-reversed-note-unit'
+    );
+    t.deepEqual(
+      units.map((u) => {
+        const link = of(u, 'invoice-now-reversed-note')[0];
+        return [flat(link), link.props['aria-label']];
+      }),
+      units.map((u) => {
+        const name = String(u.props['data-note']);
+        const text = flat(of(u, 'invoice-now-reversed-note')[0]);
+        return [text, name];
+      }),
+      `en, ${data.documents
+        .filter((d) => d.reversed)
+        .map((d) => d.name)
+        .join(' and ')}: each note link’s aria-label is its data-note`
+    );
+    t.deepEqual(
+      units.map((u) =>
+        String(of(u, 'invoice-now-reversed-note')[0].props['aria-label'])
+      ),
+      data.documents
+        .filter((d) => d.reversed)
+        .flatMap((d) => d.credits!.notes.map((n) => n.name)),
+      'en: the names, in order, none with a comma'
+    );
+    t.notOk(
+      units.some((u) =>
+        String(
+          of(u, 'invoice-now-reversed-note')[0].props['aria-label']
+        ).includes(',')
+      ),
+      'en: no aria-label carries a comma'
+    );
+    p.unmount();
+  }
+  forgetKept();
+  t.end();
+});
+
 test('issue 120 reversed 4: a row credited in part says what isn’t credited yet, after its lacks', async (t) => {
   for (const role of ['owner', 'viewer'] as const) {
     forgetKept();
@@ -5671,6 +5717,60 @@ test('issue 120 reversed 4d: under “Check the customer”, one line per partly
         ],
       ],
       `${role}: partly credited, in “Confirm older UENs” (one row, two invoices) and “Need details added”: no line; in “Need a correction”: its line`
+    );
+    p.unmount();
+  }
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 reversed 4e: on a customer’s row, the partial lines come right after the reasons, before the number line, the owner’s confirm line and the accountant’s line', async (t) => {
+  // SINV-2026-0034 (credited in part) also posted without the customer's
+  // GST number and waiting on its older UEN: the row gets the not-signed
+  // and the confirm lines; the credit note in the row, the accountant's.
+  const data: GstF5InvoiceNow = {
+    ...IN_CUSTOMERS_CREDITED,
+    documents: IN_CUSTOMERS_CREDITED.documents.map((d) =>
+      d.name === 'SINV-2026-0034'
+        ? {
+            ...d,
+            lacks: [
+              ...d.lacks,
+              inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
+              inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+            ],
+          }
+        : d
+    ),
+  };
+  for (const role of ['owner', 'viewer'] as const) {
+    forgetKept();
+    const p = await sheet(data, { role });
+    const [row] = of(group(p, 'customer').block, 'invoice-now-row');
+    const order = row.children
+      .filter((c) => c.kind === 'element' && c.tag === 'p')
+      .map((c) => String(c.props['data-test'] ?? ''));
+    t.deepEqual(
+      [
+        order.filter((x, i) => x !== order[i - 1]),
+        order.filter((x) => x === 'invoice-now-credited').length,
+        of(row, 'invoice-now-credited').map((l) =>
+          flat(of(l, 'invoice-now-credited-of')[0])
+        ),
+      ],
+      [
+        [
+          '',
+          'invoice-now-lack',
+          'invoice-now-credited',
+          'invoice-now-not-signed',
+          'invoice-now-confirm',
+          'invoice-now-note',
+        ],
+        2,
+        ['SINV-2026-0034 ·', 'SINV-2026-0037 ·'],
+      ],
+      `${role}: the row’s lines in order: its first line, the reasons, the two partial lines, the not-signed line, the owner’s confirm line, the accountant’s line`
     );
     p.unmount();
   }
