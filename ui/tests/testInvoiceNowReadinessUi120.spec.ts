@@ -835,10 +835,10 @@ test('issue 120 InvoiceNow 6: the section: only when not ready, after “To look
         'Your company has no UEN. Add it in Settings',
         'Your company’s address has no postal code. Ask your agent to add it.',
       ],
-      '/settings?focus=gst-number',
+      '/settings?focus=uen',
       '8 invoices and purchases wait only on these.',
     ],
-    'your company: each lack and its way out (the UEN in the Settings GST card, the address through the agent), then those waiting only on it'
+    'your company: each lack and its way out (the UEN at its Settings field, sweep-3b; the address through the agent), then those waiting only on it'
   );
   const correction = group(p, 'correction');
   t.deepEqual(
