@@ -38,6 +38,7 @@ import {
 import type { CompanyProfile, LapseKind } from '../lib/companyProfile';
 import {
   sgIdentifierBlank,
+  sgIdentifierHolds,
   sgIdentifierInput,
   sgWarningWords,
 } from '../lib/sgIdentifiers';
@@ -234,11 +235,14 @@ const sgTyped = ref<Record<SgField, string>>({
 const sgTried = ref(false);
 const sgBlankAt = (f: SgField) =>
   sgTried.value && sgIdentifierBlank(sgTyped.value[f]);
-/** A stored value's warning while the field still holds it (SG5 S3). */
+/**
+ * A stored value's warning while the field still holds it (SG5 S3), in the
+ * form the core stores (sweep-3b): in the stored value's words.
+ */
 function sgWarningAt(f: SgField): string | null {
-  if (sgTyped.value[f] !== (sg.value[f] ?? '')) return null;
+  if (!sgIdentifierHolds(f, sgTyped.value[f], sg.value[f])) return null;
   const w = sg.value.warnings.find((x) => x.field === f);
-  return w ? sgWarningWords(w, t) : null;
+  return w ? sgWarningWords(w, t, true) : null;
 }
 /** The field's help, then its own words: blank, or the stored warning. */
 function sgDescribedBy(f: SgField): string {
@@ -247,7 +251,7 @@ function sgDescribedBy(f: SgField): string {
   return sgWarningAt(f) ? `${id}-help ${id}-warning` : `${id}-help`;
 }
 const sgStoredWarnings = computed(() =>
-  sg.value.warnings.map((w) => sgWarningWords(w, t))
+  sg.value.warnings.map((w) => sgWarningWords(w, t, true))
 );
 
 const taxLabel = computed(() => t(taxCodeLabelKey(cc.value)));
@@ -265,7 +269,9 @@ const taxValue = computed(() => {
 });
 const taxDirty = computed(() =>
   isSg.value
-    ? SG_FIELDS.some((f) => sgTyped.value[f] !== (sg.value[f] ?? ''))
+    ? SG_FIELDS.some(
+        (f) => !sgIdentifierHolds(f, sgTyped.value[f], sg.value[f])
+      )
     : taxTyped.value !== (props.company?.taxCode?.value ?? '')
 );
 function openTax() {

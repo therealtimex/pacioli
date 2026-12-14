@@ -30,13 +30,40 @@ export const sgIdentifierInput = (typed: string): string | null =>
 /**
  * A typed value with no letter or digit (dashes, spaces): neither a number
  * nor an empty field, so the card asks for one or the other before sending
- * (Product/UX on the sweep after SG5).
+ * (Product/UX on the sweep after SG5). Any script's letters and digits
+ * count (sweep-3b, the sweep-1 verifier's S4-4): "Đ" alone is sent and
+ * saved with a warning, as the core does.
  */
 export const sgIdentifierBlank = (typed: string): boolean =>
-  typed !== '' && !/[A-Za-z0-9]/.test(typed);
+  typed !== '' && !/[\p{L}\p{N}]/u.test(typed);
 
 type SgKey = 'uen' | 'gstRegistrationNumber';
 type Pair = Partial<Record<SgKey, unknown>>;
+
+/**
+ * A typed value as the core stores it (agent-tools/sgIdentifiers.ts,
+ * `sgIdentifierStored`): trimmed and uppercased, a GST registration number
+ * without its dashes; nothing left is null.
+ */
+export function sgIdentifierAsStored(
+  field: SgKey,
+  typed: string
+): string | null {
+  const v = (sgIdentifierInput(typed) ?? '').toUpperCase();
+  return (field === 'gstRegistrationNumber' ? v.replace(/-/g, '') : v) || null;
+}
+
+/**
+ * Whether a field still holds the stored value (sweep-3b, Product/UX S4): as
+ * shown, or typed in another form the core stores the same (another case,
+ * spaces around it, a GST number's dashes), so a save would change nothing.
+ */
+export const sgIdentifierHolds = (
+  field: SgKey,
+  typed: string,
+  stored: string | null
+): boolean =>
+  typed === (stored ?? '') || sgIdentifierAsStored(field, typed) === stored;
 
 /**
  * The Settings log's words for `set_sg_identifiers` (its detail is
@@ -62,12 +89,18 @@ export function sgLogWords(
   return parts.length ? parts.join('; ') : t('sgIds.log.noChange');
 }
 
-/** A warning in the session's words; the core's text for a code unknown. */
+/**
+ * A warning in the session's words; the core's text for a code unknown.
+ * `stored` (sweep-3b, Product/UX g3 S10e): the words for a value already
+ * stored, under the closed row or at its field, without "Saved, but": that
+ * follows a save only.
+ */
 export function sgWarningWords(
   w: SgIdentifiers['warnings'][number],
-  t: (key: string) => string
+  t: (key: string) => string,
+  stored = false
 ): string {
-  const key = `sgIds.warn.${w.code}`;
+  const key = `sgIds.${stored ? 'warnStored' : 'warn'}.${w.code}`;
   const out = t(key);
   return out === key ? w.text : out;
 }

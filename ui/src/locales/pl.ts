@@ -1612,6 +1612,12 @@ export default language({
       'Zapisano, ale to nie wygląda na UEN: ma on 9 lub 10 liter i cyfr i kończy się literą, np. 201888888A. Sprawdź go w rejestrze ACRA BizFile firmy.',
     'sgIds.warn.SG_GST_NUMBER_SHAPE':
       'Zapisano, ale to nie wygląda na numer rejestracji GST: zwykle jest to UEN firmy albo numer taki jak M21234567K. Sprawdź pismo firmy o rejestracji GST.',
+    // issue 120 sweep-3b (Product/UX g3 S10e): a stored value's warning, at
+    // any time; "Zapisano, ale" follows a save only.
+    'sgIds.warnStored.SG_UEN_SHAPE':
+      'To nie wygląda na UEN: ma on 9 lub 10 liter i cyfr i kończy się literą, np. 201888888A. Sprawdź go w rejestrze ACRA BizFile firmy.',
+    'sgIds.warnStored.SG_GST_NUMBER_SHAPE':
+      'To nie wygląda na numer rejestracji GST: zwykle jest to UEN firmy albo numer taki jak M21234567K. Sprawdź pismo firmy o rejestracji GST.',
     'sgIds.save': 'Zapisz',
     'sgIds.saved': 'Zapisano. Zarejestrowano jako {id}.',
     'sgIds.unchanged': 'Nic się nie zmieniło: to są już zapisane numery.',
