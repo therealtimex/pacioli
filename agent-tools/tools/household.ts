@@ -28,6 +28,7 @@ import {
   householdReturnsCalendar,
   setHouseholdPaymentAccount,
 } from '../householdReturns';
+import { householdOpeningList } from '../householdOpeningList';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 
@@ -258,5 +259,24 @@ export const setHouseholdPaymentAccountTool: WriteTool = {
       result: out,
       reference: { schemaName: HOUSEHOLD_PAYMENT_ACCOUNT, name: out.saved },
     };
+  },
+};
+
+const openingListInput = s.object({
+  asOf: s.optional(
+    s.date(
+      'The day the list is as at (YYYY-MM-DD); default 2025-12-31, the form\'s, or the day before a later switch to PIT on taxable income.'
+    )
+  ),
+});
+
+export const getHouseholdOpeningListTool: ReadTool = {
+  name: 'get_household_opening_list',
+  kind: 'read',
+  description:
+    "#137: 01/BK-HTK (Circular 18/2026), a Vietnamese household business's list of the stock, machinery and equipment it held on a day, a PREVIEW from the books: by default 31/12/2025 (the form's day: households with 2025 revenue of 3 billion đồng or more, or paying PIT on taxable income from 2026, keep it as the base for deductible costs, Decree 68/2026 Art. 18(4)), or the day before a later switch to PIT on taxable income (`switchedOn`, Pacioli's reading), or `asOf`. `sections`: I stock (the stock ledger on the day, one row per item, stores and batches summed: [04] item, [05] unit, [06] quantity, [07] value; totals [08]/[09]) and II machinery and equipment (the fixed-asset register: each asset in service and not disposed, quantity 1, [07] the remaining value, cost less depreciation to the day, with `cost` and `accumulated` beside it (VN-Q11, Pacioli's reading); totals [10]/[11]); `total` [12]/[13]; `notInService` (registered, left out); `header` [01] taxpayer, [02] tax code; `applies` (required when the status the day after is taxableIncome or the year's revenue to the day is 3 billion or more; else the list is still given, with words); `checks` (section I = the stock accounts' balance; the register = its accounts); `notes` (en, vi, pl). Sources are a reproduction (`sources.kind` secondary). Refused for a company that isn't a household the day after. Nothing is posted, stored or sent.",
+  input: openingListInput,
+  async run(ctx, args: InferShape<typeof openingListInput.shape>) {
+    return householdOpeningList(ctx.fyo, args.asOf);
   },
 };

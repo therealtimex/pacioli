@@ -19,6 +19,19 @@
  * status of the year keeps); a household status book opens on its
  * status's days when the address has no period; a Circular 99 company is
  * told of Circular 99's books.
+ *
+ * Task ga3 (G3 area 3, issue 146): the Report template. The figures and
+ * the layouts (AccountingBookSheet, AccountingBookList) are untouched.
+ * - PageHeader: the title, the intro as before in its intro; back to
+ *   Reports, or with a book chosen to All books; with a book, Download CSV
+ *   and Save as PDF in its actions (same rules as before).
+ * - The book choice is the page's own row; StatementBar with the period
+ *   only (Product/UX ga3 ask 1, S2-1: it stays open on a phone); the
+ *   narrowing form its own row.
+ * - StateBlock for the list's read and the book's; a failure in words.
+ * - Notices at their level: the preview stays an attention (S3-3); an
+ *   unknown book an attention; muted lines and the info boxes notes; a
+ *   PDF that didn't save a stop.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -51,14 +64,17 @@ import { useLoad } from '../lib/useLoad';
 import { steady, usePeriod } from '../lib/period';
 import { defaultPeriod, periodFrom } from '../lib/views';
 import { day, today } from '../lib/format';
-import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
-import PeriodPicker from '../components/PeriodPicker.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import StatementBar from '../components/StatementBar.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import CsvButton from '../components/CsvButton.vue';
 import AccountingBookList from '../components/AccountingBookList.vue';
 import AccountingBookSheet from '../components/AccountingBookSheet.vue';
@@ -491,6 +507,25 @@ watch(
     void book.load(keep ? { keep: true } : undefined);
   }
 );
+/** Task ga3: back to Reports, or with a book chosen to All books. */
+const back = computed(() =>
+  chosen.value
+    ? {
+        to: { name: 'accounting-books', query: keep.value },
+        label: t('books.all'),
+      }
+    : reportsBack()
+);
+const listBlock = computed(() =>
+  reportState({ data: list.data.value, error: list.error.value })
+);
+const bookBlock = computed(() =>
+  reportState({ data: book.data.value, error: book.error.value })
+);
+/** Nothing to read for the book: said by its own notice, or at a field. */
+const bookSaid = computed(
+  () => !!notKept.value || (hasProblem.value && !book.data.value)
+);
 </script>
 
 <template>
@@ -498,49 +533,70 @@ watch(
     class="mx-auto max-w-screen-2xl p-3 sm:p-6 space-y-4"
     data-test="accounting-books"
   >
-    <h1 class="text-2xl font-semibold">{{ t('books.title') }}</h1>
-    <p v-if="hidden" class="text-text-muted max-w-3xl">
-      {{ t(`books.intro.${hidden}`) }}
-      <template v-if="hidden === 'micro' && microToday && !notKept">
-        <template
-          v-for="(line, i) in microBooksLines(
-            microToday,
-            t,
-            session.lang,
-            today()
-          )"
-          :key="i"
-          >{{ ' ' }}<span data-test="books-micro">{{ line }}</span></template
-        >
-        <!-- tools r146: where the owner sets a missing group. -->
-        <template v-if="isOwnerSignIn() && microNeedsGroup(microToday)"
-          >{{ ' '
-          }}<router-link
+    <PageHeader :title="t('books.title')" :back="back">
+      <template #intro>
+        <template v-if="hidden">
+          {{ t(`books.intro.${hidden}`) }}
+          <template v-if="hidden === 'micro' && microToday && !notKept">
+            <template
+              v-for="(line, i) in microBooksLines(
+                microToday,
+                t,
+                session.lang,
+                today()
+              )"
+              :key="i"
+              >{{ ' '
+              }}<span data-test="books-micro">{{ line }}</span></template
+            >
+            <!-- tools r146: where the owner sets a missing group. -->
+            <template v-if="isOwnerSignIn() && microNeedsGroup(microToday)"
+              >{{ ' '
+              }}<router-link
+                class="link"
+                :to="{ name: 'settings', query: { focus: 'tax-group' } }"
+                data-test="books-micro-settings"
+                >{{ t('books.micro.setGroup') }}</router-link
+              ></template
+            >
+          </template>
+          <router-link
+            v-if="hidden === 'household'"
             class="link"
-            :to="{ name: 'settings', query: { focus: 'tax-group' } }"
-            data-test="books-micro-settings"
-            >{{ t('books.micro.setGroup') }}</router-link
-          ></template
+            :to="{ name: 'household' }"
+            data-test="books-household-link"
+            >{{ t('forms.householdLink') }}</router-link
+          >
+        </template>
+        <template v-else>
+          {{ t(tt99 ? 'books.intro.tt99' : 'books.intro') }}
+          <router-link
+            class="link"
+            :to="{ name: 'statutory-forms', query: periodQuery }"
+            data-test="books-forms-link"
+            >{{ t('books.formsLink') }}</router-link
+          >
+        </template>
+      </template>
+      <template v-if="chosen && list.data.value" #actions>
+        <!-- Not while a field is refused: the file would be another book's. -->
+        <CsvButton
+          v-if="!hasProblem && !notKept"
+          :fetch-csv="csv"
+          :file-name="bookFileName('csv')"
+        />
+        <Button
+          v-if="canPdf && !hasProblem && !tt132Book && !notKept"
+          variant="outline"
+          size="sm"
+          :loading="pdfBusy"
+          data-test="book-pdf"
+          @click="savePdf"
+          >{{ t('books.pdf') }}</Button
         >
       </template>
-      <router-link
-        v-if="hidden === 'household'"
-        class="link"
-        :to="{ name: 'household' }"
-        data-test="books-household-link"
-        >{{ t('forms.householdLink') }}</router-link
-      >
-    </p>
-    <p v-else class="text-text-muted max-w-3xl">
-      {{ t(tt99 ? 'books.intro.tt99' : 'books.intro') }}
-      <router-link
-        class="link"
-        :to="{ name: 'statutory-forms', query: periodQuery }"
-        data-test="books-forms-link"
-        >{{ t('books.formsLink') }}</router-link
-      >
-    </p>
-    <p v-if="earlierType" class="text-sm" data-test="books-earlier-type">
+    </PageHeader>
+    <Notice v-if="earlierType" level="note" data-test="books-earlier-type">
       {{
         t('books.earlierTypeLine', {
           to: earlierType.to,
@@ -562,70 +618,62 @@ watch(
           })
         }}</router-link
       >
-    </p>
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
-    <Skeleton
-      v-if="list.loading.value && !list.data.value"
-      :label="t('app.loading')"
-      :lines="3"
-    />
-
-    <!-- No book chosen: the list. -->
-    <template v-if="list.data.value && !chosen">
-      <Alert v-if="notOwn" tone="info" data-test="book-not-own">{{
-        t(`books.notOwn.${hidden}`, { book: bookCode(notOwn.id) })
-      }}</Alert>
-      <Alert
-        v-else-if="route.query.book"
-        tone="warn"
-        data-test="book-unknown"
-        >{{ t('books.unknown', { book: String(route.query.book) }) }}</Alert
-      >
-      <p
-        v-if="hidden && !books.length"
-        class="text-text-muted"
-        data-test="books-none-yet"
-      >
-        {{ t('books.noneYet') }}
-      </p>
-      <AccountingBookList
-        :books="split.own"
-        :query="keep"
-        :micro="microToday"
-      />
-      <details v-if="split.others.length" data-test="books-others">
-        <summary class="cursor-pointer link w-fit">
-          {{
-            t(
-              hidden === 'household'
-                ? 'books.others.household'
-                : 'books.others',
-              {
-                n: split.others.length,
-              }
-            )
-          }}
-        </summary>
-        <div class="mt-3">
-          <AccountingBookList
-            :books="split.others"
-            :query="keep"
-            :micro="microToday"
-          />
-        </div>
-      </details>
-    </template>
-
-    <template v-if="chosen">
-      <p>
-        <router-link
-          class="link"
-          :to="{ name: 'accounting-books', query: keep }"
-          data-test="books-all"
-          >{{ t('books.all') }}</router-link
+    </Notice>
+    <StateBlock
+      :state="listBlock"
+      :rows="4"
+      :error="errorWords(list.error.value)"
+      @retry="list.load"
+    >
+      <!-- No book chosen: the list. -->
+      <template v-if="list.data.value && !chosen">
+        <Notice v-if="notOwn" level="note" data-test="book-not-own">{{
+          t(`books.notOwn.${hidden}`, { book: bookCode(notOwn.id) })
+        }}</Notice>
+        <Notice
+          v-else-if="route.query.book"
+          level="attention"
+          data-test="book-unknown"
+          >{{ t('books.unknown', { book: String(route.query.book) }) }}</Notice
         >
-      </p>
-      <div class="flex flex-wrap items-end gap-4">
+        <p
+          v-if="hidden && !books.length"
+          class="text-text-muted"
+          data-test="books-none-yet"
+        >
+          {{ t('books.noneYet') }}
+        </p>
+        <AccountingBookList
+          :books="split.own"
+          :query="keep"
+          :micro="microToday"
+        />
+        <details v-if="split.others.length" data-test="books-others">
+          <summary class="cursor-pointer link w-fit">
+            {{
+              t(
+                hidden === 'household'
+                  ? 'books.others.household'
+                  : 'books.others',
+                {
+                  n: split.others.length,
+                }
+              )
+            }}
+          </summary>
+          <div class="mt-3">
+            <AccountingBookList
+              :books="split.others"
+              :query="keep"
+              :micro="microToday"
+            />
+          </div>
+        </details>
+      </template>
+
+      <!-- Product/UX ga3 ask 4 S3-1: the Book row, the bar and what follows stand apart. -->
+      <div v-if="chosen" class="space-y-4" data-test="book-chosen">
+        <!-- The book is the page's subject: its own row, above the bar. -->
         <div class="space-y-1 min-w-0 max-w-full">
           <Label for="book-choice">{{ t('books.choose') }}</Label>
           <Select
@@ -651,13 +699,20 @@ watch(
             </optgroup>
           </Select>
         </div>
-        <PeriodPicker :from="period.from" :to="period.to" />
+        <StatementBar
+          id-base="book"
+          :from="period.from"
+          :to="period.to"
+          compare="none"
+          :compare-options="[]"
+          compare-words="pl.compare"
+        />
         <!-- core2 r131c: only while the period is the status's days. -->
-        <p
+        <Notice
           v-if="onStatusDays"
           id="book-status-days"
           tabindex="-1"
-          class="text-sm text-text-muted max-w-md"
+          level="note"
           data-test="book-status-days"
         >
           {{
@@ -666,16 +721,16 @@ watch(
               to: day(chosen.days?.to),
             })
           }}
-        </p>
+        </Notice>
         <!-- core2 r132 item 4 (Product/UX r131b S3): a period reaching
           outside the status's days mixes in another status's: said, with a
           link back to the status's days. -->
-        <p
+        <Notice
           v-else-if="
             chosen.days &&
             (period.from < chosen.days.from || period.to > chosen.days.to)
           "
-          class="text-sm text-text-muted max-w-md"
+          level="note"
           data-test="book-status-days-mixed"
           :data-outside="outsideStatusDays ? 'yes' : 'no'"
         >
@@ -705,168 +760,156 @@ watch(
             @click="statusDaysFollowed = true"
             >{{ t('books.statusDaysLink') }}</router-link
           >
-        </p>
-        <!-- Not while a field is refused: the file would be another book's. -->
-        <CsvButton
-          v-if="!hasProblem && !notKept"
-          :fetch-csv="csv"
-          :file-name="bookFileName('csv')"
-        />
-        <Button
-          v-if="canPdf && !hasProblem && !tt132Book && !notKept"
-          variant="outline"
-          size="sm"
-          :loading="pdfBusy"
-          data-test="book-pdf"
-          @click="savePdf"
-          >{{ t('books.pdf') }}</Button
-        >
-      </div>
+        </Notice>
 
-      <!-- The narrowing the book has: an account; a party (S12). -->
-      <form
-        v-if="narrow.account"
-        class="flex flex-wrap items-end gap-2"
-        data-test="book-narrowing"
-        @submit.prevent="applyNarrowing"
-      >
-        <div class="space-y-1">
-          <Label for="book-account">{{ t('books.account') }}</Label>
-          <Input
-            id="book-account"
-            v-model="accountInput"
-            size="sm"
-            class="w-40"
-            list="book-account-choices"
-            :placeholder="
-              t('books.accountHint', { code: accountList[0] ?? '131' })
-            "
-            :aria-invalid="!!problems.account"
-            :aria-describedby="
-              problems.account ? 'book-account-problem' : undefined
-            "
-            data-test="book-account"
-          />
-          <datalist id="book-account-choices">
-            <option v-for="a in accountChoices" :key="a" :value="a" />
-          </datalist>
-          <FieldError
-            v-if="problems.account"
-            id="book-account-problem"
-            field="account"
-            data-test="book-account-problem"
-            >{{ problems.account }}</FieldError
-          >
-        </div>
-        <div v-if="narrow.party" class="space-y-1">
-          <Label for="book-party">{{ t('books.party') }}</Label>
-          <Input
-            id="book-party"
-            v-model="partyInput"
-            size="sm"
-            class="w-60 max-w-full"
-            list="book-party-choices"
-            :aria-invalid="!!problems.party"
-            :aria-describedby="
-              problems.party ? 'book-party-problem' : undefined
-            "
-            data-test="book-party"
-          />
-          <datalist id="book-party-choices">
-            <option v-for="p in partyChoices" :key="p" :value="p" />
-          </datalist>
-          <FieldError
-            v-if="problems.party"
-            id="book-party-problem"
-            field="party"
-            data-test="book-party-problem"
-            >{{ problems.party }}</FieldError
-          >
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          type="submit"
-          data-test="book-narrow"
-          @click.prevent="applyNarrowing"
-          >{{ t('books.narrow') }}</Button
+        <!-- The narrowing the book has: an account; a party (S12). -->
+        <form
+          v-if="narrow.account"
+          class="flex flex-wrap items-end gap-2"
+          data-test="book-narrowing"
+          @submit.prevent="applyNarrowing"
         >
-      </form>
-      <Alert v-if="pdfError" tone="error" data-test="book-pdf-error">{{
-        pdfError
-      }}</Alert>
-
-      <Alert v-if="book.error.value" tone="error">{{ book.error.value }}</Alert>
-      <Alert v-if="notKept" tone="info" data-test="book-not-kept">
-        <template v-for="(line, i) in notKept" :key="i"
-          >{{ i ? ' ' : '' }}{{ line }}</template
-        ><template
-          v-if="isOwnerSignIn() && microToday && microNeedsGroup(microToday)"
-          >{{ ' '
-          }}<router-link
-            class="link"
-            :to="{ name: 'settings', query: { focus: 'tax-group' } }"
-            data-test="book-not-kept-set-group"
-            >{{ t('books.micro.setGroup') }}</router-link
-          ></template
-        >
-      </Alert>
-      <Skeleton
-        v-if="book.loading.value && !book.data.value"
-        :label="t('app.loading')"
-        :lines="6"
-      />
-      <template v-if="book.data.value">
-        <!-- A preview: said first, in one line (Product/UX 108b S3-3). -->
-        <Alert
-          v-if="book.data.value.book.status === 'preview'"
-          tone="warn"
-          data-test="book-preview"
-        >
-          <p class="font-semibold">{{ t('books.preview') }}</p>
-        </Alert>
-        <!-- How the book is read, in the reader's language, when asked. -->
-        <details class="text-sm" data-test="book-layout">
-          <summary class="cursor-pointer link w-fit">
-            {{ t('books.layoutTitle') }}
-          </summary>
-          <p class="mt-1 max-w-3xl" data-test="book-layout-note">
-            {{ layoutNote(book.data.value.book) }}
-          </p>
-          <p class="mt-1 max-w-3xl break-words">
-            {{
-              book.data.value.book.source.kind === 'secondary'
-                ? t('books.sourceSecondary')
-                : t('books.source')
-            }}
-            <a
-              class="link"
-              :href="book.data.value.book.source.url"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-test="book-source"
-              >{{ book.data.value.book.source.text }}</a
+          <div class="space-y-1">
+            <Label for="book-account">{{ t('books.account') }}</Label>
+            <Input
+              id="book-account"
+              v-model="accountInput"
+              size="sm"
+              class="w-40"
+              list="book-account-choices"
+              :placeholder="
+                t('books.accountHint', { code: accountList[0] ?? '131' })
+              "
+              :aria-invalid="!!problems.account"
+              :aria-describedby="
+                problems.account ? 'book-account-problem' : undefined
+              "
+              data-test="book-account"
+            />
+            <datalist id="book-account-choices">
+              <option v-for="a in accountChoices" :key="a" :value="a" />
+            </datalist>
+            <FieldError
+              v-if="problems.account"
+              id="book-account-problem"
+              field="account"
+              data-test="book-account-problem"
+              >{{ problems.account }}</FieldError
             >
-          </p>
-        </details>
+          </div>
+          <div v-if="narrow.party" class="space-y-1">
+            <Label for="book-party">{{ t('books.party') }}</Label>
+            <Input
+              id="book-party"
+              v-model="partyInput"
+              size="sm"
+              class="w-60 max-w-full"
+              list="book-party-choices"
+              :aria-invalid="!!problems.party"
+              :aria-describedby="
+                problems.party ? 'book-party-problem' : undefined
+              "
+              data-test="book-party"
+            />
+            <datalist id="book-party-choices">
+              <option v-for="p in partyChoices" :key="p" :value="p" />
+            </datalist>
+            <FieldError
+              v-if="problems.party"
+              id="book-party-problem"
+              field="party"
+              data-test="book-party-problem"
+              >{{ problems.party }}</FieldError
+            >
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            type="submit"
+            data-test="book-narrow"
+            @click.prevent="applyNarrowing"
+            >{{ t('books.narrow') }}</Button
+          >
+        </form>
+        <Notice v-if="pdfError" level="stop" data-test="book-pdf-error">{{
+          pdfError
+        }}</Notice>
 
-        <header class="space-y-1">
-          <h2 class="text-xl font-semibold" lang="vi">
-            {{ bookCode(book.data.value.book.id) }} ·
-            {{ book.data.value.book.name.local }}
-          </h2>
-          <p v-if="session.lang !== 'vi'" class="text-text-muted">
-            {{ readerBookName(book.data.value.book, session.lang, t) }}
-          </p>
-          <p class="text-sm text-text-muted">
-            {{ book.data.value.book.basis }} · {{ book.data.value.currency }}
-          </p>
-        </header>
-        <p v-if="!book.data.value.sections.length" data-test="book-empty">
-          {{ t('books.empty') }}
-        </p>
-        <AccountingBookSheet :book="book.data.value" />
-      </template>
-    </template>
+        <Notice v-if="notKept" level="note" data-test="book-not-kept">
+          <template v-for="(line, i) in notKept" :key="i"
+            >{{ i ? ' ' : '' }}{{ line }}</template
+          ><template
+            v-if="isOwnerSignIn() && microToday && microNeedsGroup(microToday)"
+            >{{ ' '
+            }}<router-link
+              class="link"
+              :to="{ name: 'settings', query: { focus: 'tax-group' } }"
+              data-test="book-not-kept-set-group"
+              >{{ t('books.micro.setGroup') }}</router-link
+            ></template
+          >
+        </Notice>
+        <StateBlock
+          v-if="!bookSaid"
+          :state="bookBlock"
+          :rows="8"
+          :error="errorWords(book.error.value)"
+          retry-focus="block"
+          @retry="book.load"
+        >
+          <div v-if="book.data.value" class="space-y-4">
+            <!-- A preview: said first, in one line (Product/UX 108b S3-3). -->
+            <Notice
+              v-if="book.data.value.book.status === 'preview'"
+              level="attention"
+              :title="t('books.preview')"
+              data-test="book-preview"
+            />
+            <!-- How the book is read, in the reader's language, when asked. -->
+            <details class="text-sm" data-test="book-layout">
+              <summary class="cursor-pointer link w-fit">
+                {{ t('books.layoutTitle') }}
+              </summary>
+              <p class="mt-1 max-w-3xl" data-test="book-layout-note">
+                {{ layoutNote(book.data.value.book) }}
+              </p>
+              <p class="mt-1 max-w-3xl break-words">
+                {{
+                  book.data.value.book.source.kind === 'secondary'
+                    ? t('books.sourceSecondary')
+                    : t('books.source')
+                }}
+                <a
+                  class="link"
+                  :href="book.data.value.book.source.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-test="book-source"
+                  >{{ book.data.value.book.source.text }}</a
+                >
+              </p>
+            </details>
+
+            <header class="space-y-1">
+              <h2 class="text-xl font-semibold" lang="vi">
+                {{ bookCode(book.data.value.book.id) }} ·
+                {{ book.data.value.book.name.local }}
+              </h2>
+              <p v-if="session.lang !== 'vi'" class="text-text-muted">
+                {{ readerBookName(book.data.value.book, session.lang, t) }}
+              </p>
+              <p class="text-sm text-text-muted">
+                {{ book.data.value.book.basis }} ·
+                {{ book.data.value.currency }}
+              </p>
+            </header>
+            <p v-if="!book.data.value.sections.length" data-test="book-empty">
+              {{ t('books.empty') }}
+            </p>
+            <AccountingBookSheet :book="book.data.value" />
+          </div>
+        </StateBlock>
+      </div>
+    </StateBlock>
   </main>
 </template>

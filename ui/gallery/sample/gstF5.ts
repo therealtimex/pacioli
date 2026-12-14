@@ -998,8 +998,9 @@ export const IN_OLDER_MANY_CUSTOMERS: GstF5InvoiceNow = (() => {
  * Issue 120 L20 (readiness alignment): what the file's preparation refuses,
  * said by readiness too: a Peppol ID not in IMDA's form; a line posted at
  * another GST rate (to correct); customer-accounting sales and a credit
- * note posted without the customer's GST registration number (details,
- * each with its own line, no link; nothing the agent can add); older UENs
+ * note posted without the customer's GST registration number (L30: with an
+ * identity stored, to correct, beside the rate; beside an older UEN, a
+ * detail with its own line, no link; nothing the agent can add); older UENs
  * the owner confirms, linked to the party's confirm page for the owner,
  * from a "Check the customer" row, a "Need details added" row and each
  * "Confirm older UENs" row, party names that need encoding in the link (a
@@ -1071,6 +1072,36 @@ export const IN_ALIGNED: GstF5InvoiceNow = {
       '2026-03-12',
       'Sample Supplier & Partners LLP',
       [inLack('PARTY_LEGAL_ID_NOT_CONFIRMED')]
+    ),
+  ]),
+};
+
+/**
+ * Issue 120 L30 (Product/UX's S4 on B2): "Check the customer" with the
+ * number's own line, which no other state shows: IN_ALIGNED with one more
+ * sale to the walk-in buyer, posted with its address, waiting on its older
+ * UEN and without the customer's GST registration number, which the owner
+ * confirms with the UEN (the number's line, then the owner's line).
+ */
+export const IN_ALIGNED_CUSTOMER_NUMBER: GstF5InvoiceNow = {
+  ...IN_ALIGNED,
+  counts: {
+    ...IN_ALIGNED.counts,
+    inScope: IN_ALIGNED.counts.inScope + 1,
+    withLacks: IN_ALIGNED.counts.withLacks + 1,
+  },
+  ...listed([
+    ...IN_ALIGNED.documents,
+    inDoc(
+      'SalesInvoice',
+      'SINV-2026-0708',
+      '2026-03-13',
+      'Sample Walk-in Buyer',
+      [
+        inLack('PARTY_NO_ADDRESS', { fixed: true }),
+        inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+        inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
+      ]
     ),
   ]),
 };

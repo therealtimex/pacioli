@@ -597,17 +597,19 @@ export const fitsInvoiceNowStatus = (parts: readonly string[]) =>
  *   party's address not kept from posting, in1c's unit codes), or by the
  *   owner's one-time confirmation of an older document's UEN
  *   (PARTY_LEGAL_ID_NOT_CONFIRMED, which an agent can't do) next to one
- *   of those;
+ *   of those, a customer GST number not signed among them;
  * - `confirm` (Issue 120 in1c, Product/UX's as-built S3-1), the last: a
  *   document whose only lack is that confirmation, so the owner's work
  *   per party isn't listed under the agent's line, one row per party.
  * Each document is in one group. In1c's DOCUMENT_NO_UUID is in
  * `correction`, its words saying to report it. Issue 120 L20 (the lead,
- * 12-14): LINE_RATE_MISMATCH is in `correction`; a customer GST number not
- * signed at posting (CUSTOMER_GST_NUMBER_NOT_SIGNED) is a detail
- * (`details`, its row's own line: the owner confirms it with an older
- * document's UEN, else nothing reaches it); a draft's
- * CUSTOMER_NO_GST_NUMBER, cleared by the party's number, too.
+ * 12-14): LINE_RATE_MISMATCH is in `correction`; a draft's
+ * CUSTOMER_NO_GST_NUMBER, cleared by the party's number, is a detail.
+ * L30: a customer GST number not signed at posting
+ * (CUSTOMER_GST_NUMBER_NOT_SIGNED) is a detail only beside an older UEN
+ * the owner confirms (its row's own line: the number is confirmed on the
+ * same page); with an identity stored nothing outside the document reaches
+ * it, so it is to correct (`toCorrectOf`), the new invoice signing it.
  */
 export type GstF5InvoiceNowGroup =
   | 'correction'
@@ -639,7 +641,7 @@ export const INVOICENOW_OWNER_CONFIRMS = 'PARTY_LEGAL_ID_NOT_CONFIRMED';
  * Issue 120 L20: an SRCA-S document posted without its customer's GST
  * registration number. A change to the customer won't reach it: the
  * owner confirms it with an older document's UEN (no link of its own),
- * else no InvoiceNow file is made for it.
+ * else (L30) it is corrected with a credit note and a new invoice.
  */
 export const INVOICENOW_NOT_SIGNED = 'CUSTOMER_GST_NUMBER_NOT_SIGNED';
 
@@ -651,14 +653,31 @@ const agentAdds = (l: GstF5InvoiceNowLack) =>
   (INVOICENOW_PARTY_ADDRESS.includes(l.code) && !l.fixed);
 
 /**
- * A lack not put to a correction: data outside the document clears it, or
- * the owner's confirmation does; and a number not signed (the owner
- * confirms it with an older document's UEN, else nothing clears it).
+ * A lack data outside the document clears, or the owner's confirmation
+ * does; and a number not signed, which the owner confirms with an older
+ * document's UEN (where there is none to confirm, `toCorrectOf` keeps it).
  */
 export const clearedOutside = (l: GstF5InvoiceNowLack) =>
   agentAdds(l) ||
   l.code === INVOICENOW_OWNER_CONFIRMS ||
   l.code === INVOICENOW_NOT_SIGNED;
+
+/**
+ * Issue 120 L30: a document's lacks to correct, for its group and both
+ * "Need a correction" openers (correctionRates, the section's way line):
+ * every lack nothing outside the document clears. A customer GST number
+ * not signed counts unless the document also waits on its older UEN,
+ * whose confirmation adds the number on the same page: with an identity
+ * stored nothing reaches it, and only a credit note and a new invoice,
+ * which signs the number, do.
+ */
+export const toCorrectOf = (d: GstF5InvoiceNowDocument) =>
+  d.lacks.filter(
+    (l) =>
+      !clearedOutside(l) ||
+      (l.code === INVOICENOW_NOT_SIGNED &&
+        !d.lacks.some((x) => x.code === INVOICENOW_OWNER_CONFIRMS))
+  );
 
 /**
  * A sale's lack the owner checks against the customer (a business is
@@ -674,7 +693,7 @@ export function invoiceNowGroup(
   d: GstF5InvoiceNowDocument
 ): GstF5InvoiceNowGroup | null {
   if (d.scope !== 'in' || !d.lacks.length) return null;
-  const toCorrect = d.lacks.filter((l) => !clearedOutside(l));
+  const toCorrect = toCorrectOf(d);
   if (!toCorrect.length)
     return d.lacks.every((l) => l.code === INVOICENOW_OWNER_CONFIRMS)
       ? 'confirm'
@@ -750,13 +769,15 @@ export const nothingAgentAdds = (docs: readonly GstF5InvoiceNowDocument[]) =>
  * every row's lacks to correct are lines posted at a rate other than their
  * codes' (nothing is missing, so not "posted without it"); 'mixed': such
  * rows beside rows posted without data; null: no rate to correct. A lack
- * cleared outside the document (a number not signed, an older UEN, a unit
- * code) isn't what the correction is for, so it doesn't count.
+ * cleared outside the document (an older UEN, a unit code, a number not
+ * signed confirmed with that UEN) isn't what the correction is for, so it
+ * doesn't count; L30: a number not signed that nothing clears does, as
+ * posted without data (`toCorrectOf`).
  */
 export function correctionRates(
   docs: readonly GstF5InvoiceNowDocument[]
 ): 'only' | 'mixed' | null {
-  const toCorrect = docs.map((d) => d.lacks.filter((l) => !clearedOutside(l)));
+  const toCorrect = docs.map(toCorrectOf);
   const rate = (l: GstF5InvoiceNowLack) => l.code === 'LINE_RATE_MISMATCH';
   if (!toCorrect.some((ls) => ls.some(rate))) return null;
   return toCorrect.every((ls) => ls.every(rate)) ? 'only' : 'mixed';
@@ -764,9 +785,9 @@ export function correctionRates(
 
 /**
  * Issue 120 L20: a document posted without its customer's GST number
- * signed: its row gets its own muted line ("Check the customer", "Need
- * details added"), with no link of its own: where the document waits on
- * its UEN too, the owner confirms both on that link's page.
+ * signed. In "Check the customer" or "Need details added" (L30: only
+ * where it also waits on its older UEN) its row gets its own muted line,
+ * with no link of its own: the owner confirms both on that link's page.
  */
 export const notSigned = (d: GstF5InvoiceNowDocument) =>
   d.lacks.some((l) => l.code === INVOICENOW_NOT_SIGNED);

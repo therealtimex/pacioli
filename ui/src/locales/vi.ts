@@ -988,6 +988,10 @@ export default language({
     'gl.count.other': '{count} dòng',
     'gl.balanceHint': 'Chọn một tài khoản hoặc một nhóm tài khoản để xem số dư lũy kế.',
     'ledger.toTrialBalance': 'Mở bảng cân đối phát sinh',
+    'gl.accountUnknown':
+      'Không có tài khoản nào tên hoặc số hiệu {account}: hãy chọn trong danh sách hoặc nhập số hiệu.',
+    'budgets.totalsFor': 'Tổng cộng cho {range}.',
+    'projects.unknown': 'Không có dự án nào tên này: hãy bỏ nó, hoặc thêm dự án khác.',
     'settingsRow.change': 'Thay đổi',
     'settingsRow.changeLabel': 'Thay đổi {label}',
     'settingsRow.save': 'Lưu',
@@ -2175,10 +2179,6 @@ export default language({
       'Bạn xác nhận UEN này theo hóa đơn gốc; agent không làm được việc này.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Chủ sở hữu xác nhận UEN này theo hóa đơn gốc.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này, vì vậy Pacioli không tạo tệp InvoiceNow cho chứng từ đó.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'Thay đổi thông tin khách hàng bây giờ sẽ không áp dụng cho chứng từ này: bạn xác nhận số này trên cùng trang với UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':

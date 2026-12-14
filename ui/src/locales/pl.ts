@@ -1066,6 +1066,10 @@ export default language({
     'gl.count.other': '{count} zapisu',
     'gl.balanceHint': 'Wybierz konto lub grupę kont, aby zobaczyć saldo narastająco.',
     'ledger.toTrialBalance': 'Otwórz zestawienie obrotów i sald',
+    'gl.accountUnknown':
+      'Nie ma konta o nazwie ani numerze {account}: wybierz je z listy lub podaj numer.',
+    'budgets.totalsFor': 'Sumy za {range}.',
+    'projects.unknown': 'Żaden projekt nie ma tej nazwy: usuń go albo dodaj inny.',
     'settingsRow.change': 'Zmień',
     'settingsRow.changeLabel': 'Zmień: {label}',
     'settingsRow.save': 'Zapisz',
@@ -2381,10 +2385,6 @@ export default language({
       'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
-    'gstF5.invoiceNowData.details.notSigned':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
-    'gstF5.invoiceNowData.details.notSignedViewer':
-      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
     'gstF5.invoiceNowData.details.notSignedConfirm':
       'Zmiana danych klienta teraz nie obejmie tego dokumentu: potwierdzasz ten numer na tej samej stronie co UEN.',
     'gstF5.invoiceNowData.details.notSignedConfirmViewer':
