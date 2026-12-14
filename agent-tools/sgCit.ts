@@ -59,8 +59,7 @@ export const SG_CIT_SOURCE = {
       'Who can file Form C-S or Form C-S (Lite), the revenue limits, the one-year concession above $5 million, and the 30 November due date.',
   },
   guide: {
-    title:
-      'User Guide (Company): File Form C-S/ Form C-S (Lite) (IRAS, PDF, published 5 May 2026)',
+    title: 'User Guide (Company): File Form C-S/ Form C-S (Lite) (IRAS, PDF)',
     url: 'https://www.iras.gov.sg/docs/default-source/uploadedfiles/pdf/user-guide-(tp)_file-form-c-sfb87cf1c-ae51-4063-802b-e57454d68147.pdf?sfvrsn=bf08a50e_32',
     usedFor:
       "Form C-S (Lite)'s own fields are not read from it yet, so this answer lists Form C-S's items only.",
@@ -235,6 +234,14 @@ export const SG_OWNER_QUESTIONS: Record<string, SgOwnerQuestion> = {
     source: {
       page: `${FAQS}, question 1`,
       quotes: [SG_CIT_QUOTES.onlyNormalIncome],
+      // The exceptions in `why` (one-tier dividends, Section 13(8)) are
+      // the notes' Part A, qualifying condition 2.
+      also: [
+        {
+          page: `${NOTES}, Part A, qualifying condition 2`,
+          url: SG_CIT_SOURCE.notes.url,
+        },
+      ],
     },
   },
   claims: {

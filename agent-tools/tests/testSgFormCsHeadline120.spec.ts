@@ -490,6 +490,21 @@ test('FY2025 (YA 2026): the items, the accounts read and those left out', async 
     ],
     "the dormant question quotes IRAS's forms and its definition"
   );
+  const normal = r.ownerQuestions.find(
+    (q: Any) => q.id === 'only-normally-taxed-income'
+  );
+  t.deepEqual(
+    [normal.source.page, normal.source.also[0].page],
+    [
+      'IRAS, FAQs on Filing of Form C-S/ Form C-S (Lite), question 1',
+      'IRAS, Explanatory Notes to Form C-S for YA 2026, Part A, qualifying condition 2',
+    ],
+    'the normal-income question cites the FAQ and the notes, Part A, for its exceptions'
+  );
+  t.notOk(
+    /published/.test(r.source.guide.title),
+    "the guide's title carries no date"
+  );
   t.end();
 });
 
