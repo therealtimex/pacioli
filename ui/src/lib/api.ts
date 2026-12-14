@@ -23,6 +23,11 @@ import type {
   EInvoiceSettingsRequest,
 } from './einvoiceSettings';
 import type { SgIdentifiers, SgIdentifiersRequest } from './sgIdentifiers';
+import type {
+  CompanyAddressInput,
+  CompanyChangeRequest,
+  CompanyProfile,
+} from './companyProfile';
 import type { DonorLetterOut } from './donors';
 import type { LateFeeRuleView, PropertyUnitView } from './association';
 import { dispositionName, sourceState } from './sources';
@@ -1142,6 +1147,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           uen?: string | null;
           gstRegistrationNumber?: string | null;
         };
+        /** task set1 (issue 129): the company's tax code; null clears it. */
+        companyTaxCode?: { value: string | null };
+        /** task set1 (issue 129): address, email, phone; null clears one. */
+        companyContact?: {
+          email?: string | null;
+          phone?: string | null;
+          address?: CompanyAddressInput | null;
+        };
         /**
          * issue 130 (task set2): the CIT return's choices, saved on the CIT
          * page; only the keys given change (null or [] clears one).
@@ -1233,6 +1246,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         einvoiceRequest?: EInvoiceSettingsRequest;
         /** issue 120 SG5: what the UEN and GST number write did. */
         sgIdentifiersRequest?: SgIdentifiersRequest;
+        /** task set1 (issue 129): what the Company group's writes did. */
+        companyTaxCodeRequest?: CompanyChangeRequest;
+        companyContactRequest?: CompanyChangeRequest & {
+          changedFields: string[];
+        };
         /** issue 130 (task set2): what saving the CIT return's choices did. */
         citReturnChoicesRequest?: {
           year: string;
@@ -1751,6 +1769,8 @@ export interface ApprovalSettings {
    * other company.
    */
   sgIdentifiers?: SgIdentifiers;
+  /** task set1 (issue 129): what the company is (absent from an older server). */
+  company?: CompanyProfile;
   /** ui r160 (core r116): asked with a proposed pair; nothing is saved. */
   einvoicePreview?: EInvoicePreview | null;
   /**

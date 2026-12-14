@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
@@ -12,8 +13,9 @@ import {
   sgWarningWords,
 } from '../src/lib/sgIdentifiers';
 import type { SgIdentifiers } from '../src/lib/sgIdentifiers';
-import { allNodes, mountedNodes, mountPage, settle, textOf } from './sfc';
+import { mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import { fillRowReason, openRow, saveRow } from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 
@@ -22,12 +24,13 @@ import type { GlobalsBefore } from './takeBack';
  * API mocked:
  * 1. The lib: an empty field is sent as null; a warning code in the
  *    session's words (the core's text for a code the page doesn't know).
- * 2. Settings: the card only for a Singapore company.
- * 3. The owner's form: the stored numbers in it, each field's help; a
- *    reason first, nothing sent; the body (empty clears); "Saved." focused;
- *    a stored value's warning at its field, described by it, and no second
- *    notice; the same numbers again; a refusal in words, focused.
- * 4. Anyone but the owner reads the two numbers: no form.
+ * 2. Settings: the pair, for a Singapore company only (task set1, issue
+ *    129: the Company group's tax row, where the card was).
+ * 3. The owner's row: the stored numbers in it, each field's help; a
+ *    reason first, nothing sent; the body (empty clears); "Saved." with the
+ *    warning; a stored value's warning at its field, described by it; the
+ *    same numbers again; a refusal in words, focused.
+ * 4. Anyone but the owner reads the two numbers: no Change.
  * 5. Every new word in en, vi and pl ("UEN" is the same in each).
  * The identifiers are the examples ACRA and IRAS print (plan S8, S12).
  */
@@ -36,7 +39,6 @@ import type { GlobalsBefore } from './takeBack';
 type Any = any;
 
 const pages = path.resolve(__dirname, '../src/pages');
-const components = path.resolve(__dirname, '../src/components');
 const TOKEN = 'synthetic-owner-key';
 const LANGS: Lang[] = ['en', 'vi', 'pl'];
 
@@ -109,29 +111,6 @@ function fill(n: TestNode | null | undefined, value: string) {
   for (const f of Array.isArray(h) ? h : [h])
     if (typeof f === 'function') f({ target: { value } });
 }
-async function submit(page: Any, test: string) {
-  for (const h of [page.one(test)!.props.onSubmit].flat())
-    if (typeof h === 'function')
-      await h({ preventDefault() {}, stopPropagation() {} });
-  await settle(8);
-}
-/** Record focus calls (no DOM): ids the page holds, by test name or id. */
-function recordFocus() {
-  const g = globalThis as Any;
-  const saved = g.document;
-  const calls: string[] = [];
-  const at: { page: Any } = { page: null };
-  g.document = {
-    ...(saved ?? {}),
-    getElementById: (id: string) =>
-      at.page &&
-      (at.page.one(id) || mountedNodes().some((n) => n.props.id === id))
-        ? { focus: () => calls.push(`#${id}`) }
-        : null,
-  };
-  return { calls, at, restore: () => void (g.document = saved) };
-}
-
 const SAVED: SgIdentifiers = {
   uen: '201888888A',
   gstRegistrationNumber: 'M21234567K',
@@ -163,6 +142,25 @@ function server(
   // The page's reads to fail next (a read after a save that fails).
   const ctl = { failReads: 0 };
   let now: SgIdentifiers | null = o.ids === undefined ? SAVED : o.ids;
+  // Task set1: the Company group's profile, its tax code from the pair
+  // (a company without one: Vietnam, its MST).
+  const companyNow = () => ({
+    name: 'Sample Trading Pte. Ltd. (sample)',
+    country: now ? 'Singapore' : 'Vietnam',
+    countryCode: now ? 'sg' : 'vn',
+    currency: now ? 'SGD' : 'VND',
+    fiscalYear: { start: '2026-01-01', end: '2026-12-31' },
+    chart: null,
+    taxCode: now
+      ? {
+          label: 'UEN',
+          value: now.uen,
+          gstRegistrationNumber: now.gstRegistrationNumber,
+        }
+      : { label: 'MST', value: null, household: false },
+    contact: { email: null, phone: null, address: null },
+    lapses: { address: 0, taxCode: 0, email: 0, name: 0 },
+  });
   const settingsNow = () => ({
     requireSecondApprover: false,
     purchaseOrderApprovalAbove: null,
@@ -171,6 +169,7 @@ function server(
     thisFiscalYearStart: '2026-01-01',
     einvoice: null,
     ...(now ? { sgIdentifiers: now } : {}),
+    company: companyNow(),
   });
   const api = {
     view: async (_tk: string, route: string) => {
@@ -223,11 +222,20 @@ function server(
       };
     },
   };
+  // Where focus was sent (the page's and the row's focusAfter).
+  const focus: string[] = [];
   return {
     sent,
     ctl,
+    focus,
     mocks: {
-      'lib/focusHeading': { ...focusHeading },
+      'lib/focusHeading': {
+        ...focusHeading,
+        focusAfter: async (sel: string) => {
+          focus.push(sel);
+          return true;
+        },
+      },
       'lib/build': { ...build, checkBuild: async () => false },
       'lib/useApi': { api, token: () => TOKEN, handleError },
     },
@@ -265,22 +273,44 @@ test('#120 SG5 1: an empty field is sent as null; a warning in the session’s w
   t.end();
 });
 
-test('#120 SG5 2: Settings shows the card for a Singapore company only', async (t) => {
+/** Task set1 (issue 129): the pair is the Company group's tax row. */
+const ROW = 'company-tax';
+const rowOf = (page: Any): TestNode | null =>
+  page.where('data-row', ROW)[0] ?? null;
+const savedOf = (page: Any) => flat(page.where('id', `${ROW}-saved`)[0]);
+const errorOf = (page: Any) => flat(page.where('id', `${ROW}-error`)[0]);
+async function saveSg(page: Any, reason: string) {
+  fillRowReason(page, ROW, reason);
+  await saveRow(page, ROW);
+  await settle(8);
+}
+
+test('#120 SG5 2: Settings shows the pair in the Company group for a Singapore company only (task set1)', async (t) => {
   for (const lang of LANGS) {
     const T = tr(lang);
     signIn(lang);
     const sg = await settingsPage(server().mocks);
     try {
       t.ok(
-        flat(sg.one('sg-ids-card')).startsWith(T('sgIds.title')),
-        `${lang}: the card, with its title`
+        flat(rowOf(sg)).startsWith(T('company.tax.label.sg')),
+        `${lang}: the tax row, named UEN and GST registration number`
+      );
+      await openRow(sg, ROW);
+      t.ok(
+        sg.one('sg-ids-uen') && sg.one('sg-ids-gst'),
+        `${lang}: open, its two fields`
       );
     } finally {
       sg.unmount();
     }
     const other = await settingsPage(server({ ids: null }).mocks);
     try {
-      t.notOk(other.one('sg-ids-card'), `${lang}: no sgIdentifiers: no card`);
+      await openRow(other, ROW);
+      t.ok(
+        flat(rowOf(other)).startsWith(T('company.tax.label.vn')) &&
+          !other.one('sg-ids-uen'),
+        `${lang}: no sgIdentifiers: the country’s own tax code, no pair`
+      );
     } finally {
       other.unmount();
     }
@@ -288,21 +318,20 @@ test('#120 SG5 2: Settings shows the card for a Singapore company only', async (
   t.end();
 });
 
-test('#120 SG5 3: the owner’s form: the stored numbers, a reason first, the body, the notices and the warning at its field', async (t) => {
+test('#120 SG5 3: the owner’s row: the stored numbers, a reason first, the body, the saved words and the warning at its field', async (t) => {
   for (const lang of LANGS) {
     const T = tr(lang);
     signIn(lang);
     const s = server({ ids: EMPTY });
     const page = await settingsPage(s.mocks);
-    const f = recordFocus();
-    f.at.page = page;
     try {
+      await openRow(page, ROW);
       t.deepEqual(
         [
           page.one('sg-ids-uen')?.props.value,
           page.one('sg-ids-gst')?.props.value,
-          flat(page.one('sg-ids-form')).includes(T('sgIds.uenHelp')),
-          flat(page.one('sg-ids-form')).includes(T('sgIds.gstHelp')),
+          flat(rowOf(page)).includes(T('sgIds.uenHelp')),
+          flat(rowOf(page)).includes(T('sgIds.gstHelp')),
           page.one('sg-ids-uen')?.props['aria-describedby'],
           page.one('sg-ids-gst')?.props['aria-describedby'],
         ],
@@ -311,18 +340,13 @@ test('#120 SG5 3: the owner’s form: the stored numbers, a reason first, the bo
       );
       fill(page.one('sg-ids-uen'), ' 201888888a ');
       fill(page.one('sg-ids-gst'), 'm2-1234567-k');
-      await submit(page, 'sg-ids-form');
+      await saveRow(page, ROW);
       t.deepEqual(
-        [
-          flat(page.one('sg-ids-form')).includes(T('decide.needReason')),
-          s.sent.length,
-          f.calls.at(-1),
-        ],
-        [true, 0, '#sg-ids-reason'],
+        [s.sent.length, s.focus.at(-1)],
+        [0, `#${ROW}-reason`],
         `${lang}: a reason first, nothing sent, focus on it`
       );
-      fill(page.one('sg-ids-reason'), 'Synthetic: from the ACRA record');
-      await submit(page, 'sg-ids-form');
+      await saveSg(page, 'Synthetic: from the ACRA record');
       t.deepEqual(
         s.sent.at(-1),
         {
@@ -337,80 +361,75 @@ test('#120 SG5 3: the owner’s form: the stored numbers, a reason first, the bo
         `${lang}: the body (the browser judges nothing)`
       );
       t.deepEqual(
+        [savedOf(page), s.focus.at(-1)],
+        [T('sgIds.saved').replace('{id}', 'APA-0120'), `#${ROW}-change`],
+        `${lang}: saved, said; the row closes, focus back on Change`
+      );
+      await openRow(page, ROW);
+      t.deepEqual(
         [
-          flat(page.one('sg-ids-notice')),
-          f.calls.at(-1),
           page.one('sg-ids-uen')?.props.value,
           page.one('sg-ids-gst')?.props.value,
           page.byTest('sg-ids-warning').length,
         ],
-        [
-          T('sgIds.saved').replace('{id}', 'APA-0120'),
-          '#sg-ids-notice',
-          '201888888A',
-          'M21234567K',
-          0,
-        ],
-        `${lang}: "Saved." focused; the fields show what the core stored`
+        ['201888888A', 'M21234567K', 0],
+        `${lang}: opened again, the fields show what the core stored`
       );
 
       fill(page.one('sg-ids-uen'), '1234');
       fill(page.one('sg-ids-gst'), '');
-      fill(page.one('sg-ids-reason'), 'Synthetic: a typing slip');
-      await submit(page, 'sg-ids-form');
+      await saveSg(page, 'Synthetic: a typing slip');
       t.deepEqual(
         [
           s.sent.at(-1).sgIdentifiers,
-          page.byTest('sg-ids-warning').map(flat),
-          page.one('sg-ids-warning')?.props.id,
-          page.one('sg-ids-uen')?.props['aria-describedby'],
-          page.one('sg-ids-notice'),
+          savedOf(page),
+          page.byTest('sg-ids-stored-warning').map(flat),
+          page.byTest('sg-ids-stored-warning').map((n) => n.props.class),
         ],
         [
           { uen: '1234', gstRegistrationNumber: null },
+          T('sgIds.saved').replace('{id}', 'APA-0120'),
+          [T('sgIds.warn.SG_UEN_SHAPE')],
+          ['company-warn'],
+        ],
+        `${lang}: an empty field clears (null); “Saved.” alone, the warning once, under the row in the warning style (task set1, Product/UX S3-3)`
+      );
+      await openRow(page, ROW);
+      t.deepEqual(
+        [
+          page.byTest('sg-ids-warning').map(flat),
+          page.one('sg-ids-warning')?.props.id,
+          page.one('sg-ids-uen')?.props['aria-describedby'],
+        ],
+        [
           [T('sgIds.warn.SG_UEN_SHAPE')],
           'sg-ids-uen-warning',
           'sg-ids-uen-help sg-ids-uen-warning',
-          null,
         ],
-        `${lang}: an empty field clears (null); the warning at the UEN, described by it, no second notice`
-      );
-
-      t.equal(
-        f.calls.at(-1),
-        '#sg-ids-uen-warning',
-        `${lang}: focus on the new warning`
+        `${lang}: open, the warning at the UEN, described by it`
       );
 
       // verifier SG5 S3-1: the UEN's warning stays; the GST number changes.
       fill(page.one('sg-ids-gst'), 'M21234567K');
-      fill(page.one('sg-ids-reason'), 'Synthetic: the GST letter came');
-      await submit(page, 'sg-ids-form');
+      await saveSg(page, 'Synthetic: the GST letter came');
       t.deepEqual(
-        [
-          s.sent.at(-1).sgIdentifiers,
-          flat(page.one('sg-ids-notice')),
-          f.calls.at(-1),
-          page.byTest('sg-ids-warning').map(flat),
-        ],
+        [s.sent.at(-1).sgIdentifiers, savedOf(page), s.focus.at(-1)],
         [
           { uen: '1234', gstRegistrationNumber: 'M21234567K' },
           T('sgIds.saved').replace('{id}', 'APA-0120'),
-          '#sg-ids-notice',
-          [T('sgIds.warn.SG_UEN_SHAPE')],
+          `#${ROW}-change`,
         ],
-        `${lang}: a warning at a field left as it was doesn't hide "Saved." (focused); the warning stays`
+        `${lang}: a warning at a field left as it was doesn't hide “Saved.” (said once, under the row)`
       );
 
-      fill(page.one('sg-ids-reason'), 'Synthetic: again');
-      await submit(page, 'sg-ids-form');
+      await openRow(page, ROW);
+      await saveSg(page, 'Synthetic: again');
       t.equal(
-        flat(page.one('sg-ids-notice')),
+        savedOf(page),
         T('sgIds.unchanged'),
         `${lang}: the same numbers again: nothing changed, said`
       );
     } finally {
-      f.restore();
       page.unmount();
     }
   }
@@ -427,67 +446,72 @@ test('#120 SG5 3b: a refusal is said in words, focused, and nothing else changes
     },
   });
   const page = await settingsPage(s.mocks);
-  const f = recordFocus();
-  f.at.page = page;
   try {
-    fill(page.one('sg-ids-reason'), 'Synthetic: a refusal');
-    await submit(page, 'sg-ids-form');
+    await openRow(page, ROW);
+    await saveSg(page, 'Synthetic: a refusal');
     t.deepEqual(
       [
-        flat(page.one('sg-ids-error')),
-        f.calls.at(-1),
-        page.one('sg-ids-notice'),
+        errorOf(page),
+        s.focus.at(-1),
+        savedOf(page),
         page.one('sg-ids-uen')?.props.value,
       ],
-      ['VALIDATION_ERROR: server words', '#sg-ids-error', null, '201888888A'],
-      'the error, focused; no notice; the field as typed'
+      [
+        `${tr('en')('settingsRow.notSaved')}VALIDATION_ERROR: server words`,
+        `#${ROW}-error`,
+        '',
+        '201888888A',
+      ],
+      'the error, focused; the row stays open; nothing saved; the field as typed'
     );
   } finally {
-    f.restore();
     page.unmount();
   }
   t.end();
 });
 
-test('#120 SG5 3c: the card waits for the page’s read: if it fails, “Saved.” says so and nothing is focused later, even by another card’s read (verifier S3 on the sweep)', async (t) => {
+test('#120 SG5 3c: the row waits for the page’s read: if it fails, “Saved.” says so; the warning shows on the next read, never focused (verifier S3 on the sweep)', async (t) => {
   signIn('en');
   const T = tr('en');
   const s = server({ ids: EMPTY });
   const page = await settingsPage(s.mocks);
-  const f = recordFocus();
-  f.at.page = page;
-  const warned = () => f.calls.filter((c) => c === '#sg-ids-uen-warning').length;
+  const warned = () => s.focus.filter((c) => c.includes('warning')).length;
   try {
     // A save whose warning is new; the page's read after it fails.
+    await openRow(page, ROW);
     fill(page.one('sg-ids-uen'), '1234');
-    fill(page.one('sg-ids-reason'), 'Synthetic: a short UEN');
     s.ctl.failReads = 1;
-    await submit(page, 'sg-ids-form');
+    await saveSg(page, 'Synthetic: a short UEN');
+    const said = `${T('sgIds.saved').replace('{id}', 'APA-0120')} ${T(
+      'sgIds.warn.SG_UEN_SHAPE'
+    )}`;
     t.deepEqual(
       [
         s.sent.length,
-        page.byTest('sg-ids-warning').length,
-        flat(page.one('sg-ids-notice')),
-        f.calls.at(-1),
+        page.byTest('sg-ids-stored-warning').length,
+        savedOf(page),
         warned(),
       ],
-      [1, 0, T('sgIds.saved').replace('{id}', 'APA-0120'), '#sg-ids-notice', 0],
-      'saved; the read failed: no warning to show, so “Saved.” has the focus'
+      [1, 0, T('company.savedReadFailed').replace('{saved}', said), 0],
+      'saved; the read failed: “Saved.” says so, the page shows the old read'
     );
-    // Another card's save reads the settings again: the warning shows, and
-    // focus stays where that save put it.
+    // Another card's save reads the settings again: the warning shows
+    // under the row, and focus stays where that save put it.
     fill(page.one('threshold-amount'), '500');
     fill(page.one('threshold-reason'), 'Synthetic: a threshold');
     await page.click('threshold-set');
     await (page.one('settings-send')?.props.onClick as () => unknown)();
     await settle(8);
     t.deepEqual(
-      [s.sent.at(-1)?.purchaseOrderApprovalAbove, page.byTest('sg-ids-warning').length, warned()],
+      [
+        s.sent.at(-1)?.purchaseOrderApprovalAbove,
+        page.byTest('sg-ids-stored-warning').length,
+        warned(),
+      ],
       ['500', 1, 0],
       'the threshold saved and the page read again: the warning shows, never focused'
     );
   } finally {
-    f.restore();
     page.unmount();
   }
   t.end();
@@ -495,7 +519,9 @@ test('#120 SG5 3c: the card waits for the page’s read: if it fails, “Saved.�
 
 test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear, at its field, focused; nothing sent (Product/UX on the sweep)', async (t) => {
   t.deepEqual(
-    ['---', '   ', ' - ', '', '201888888A', ' M2-1234567-K '].map(sgIdentifierBlank),
+    ['---', '   ', ' - ', '', '201888888A', ' M2-1234567-K '].map(
+      sgIdentifierBlank
+    ),
     [true, true, true, false, false, false],
     'only dashes or spaces: blank; empty (it clears) and a number: not'
   );
@@ -504,24 +530,23 @@ test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear
     signIn(lang);
     const s = server();
     const page = await settingsPage(s.mocks);
-    const f = recordFocus();
-    f.at.page = page;
     const errors = (): string[][] =>
       page
         .byTest('field-error')
         .map((n: TestNode) => [String(n.props.id), flat(n)]);
     try {
+      await openRow(page, ROW);
       fill(page.one('sg-ids-uen'), '   ');
       fill(page.one('sg-ids-gst'), '---');
-      fill(page.one('sg-ids-reason'), 'Synthetic: dashes');
-      await submit(page, 'sg-ids-form');
+      await saveSg(page, 'Synthetic: dashes');
       t.deepEqual(
         [
           s.sent.length,
           errors(),
-          f.calls.at(-1),
+          s.focus.at(-1),
           page.one('sg-ids-uen')?.props['aria-invalid'],
           page.one('sg-ids-gst')?.props['aria-describedby'],
+          errorOf(page),
         ],
         [
           0,
@@ -532,25 +557,27 @@ test('#120 SG5 6: a field of only dashes or spaces: what to type or how to clear
           '#sg-ids-uen',
           true,
           'sg-ids-gst-help sg-ids-gst-blank',
+          '',
         ],
-        `${lang}: nothing sent; each field says what to type or how to clear, the first focused, described by its words`
+        `${lang}: nothing sent; each field says what to type or how to clear, the first focused, described by its words; no row error over them`
       );
       fill(page.one('sg-ids-uen'), '201888888A');
-      await submit(page, 'sg-ids-form');
+      await saveRow(page, ROW);
+      await settle(8);
       t.deepEqual(
-        [s.sent.length, errors().map((e) => e[0]), f.calls.at(-1)],
+        [s.sent.length, errors().map((e) => e[0]), s.focus.at(-1)],
         [0, ['sg-ids-gst-blank'], '#sg-ids-gst'],
         `${lang}: the UEN typed: the GST field is next`
       );
       fill(page.one('sg-ids-gst'), '');
-      await submit(page, 'sg-ids-form');
+      await saveRow(page, ROW);
+      await settle(8);
       t.deepEqual(
         [s.sent.at(-1)?.sgIdentifiers, errors()],
         [{ uen: '201888888A', gstRegistrationNumber: null }, []],
         `${lang}: an empty field clears, as before`
       );
     } finally {
-      f.restore();
       page.unmount();
     }
   }
@@ -639,7 +666,11 @@ test('#120 SG5 8: a saved value’s warning shows only while the field holds tha
     const T = tr(lang);
     signIn(lang);
     const s = server({
-      ids: { uen: '12345', gstRegistrationNumber: null, warnings: [UEN_WARNING] },
+      ids: {
+        uen: '12345',
+        gstRegistrationNumber: null,
+        warnings: [UEN_WARNING],
+      },
     });
     const page = await settingsPage(s.mocks);
     const shown = () => [
@@ -647,14 +678,14 @@ test('#120 SG5 8: a saved value’s warning shows only while the field holds tha
       page.one('sg-ids-uen')?.props['aria-describedby'],
     ];
     try {
+      await openRow(page, ROW);
       t.deepEqual(
         shown(),
         [1, 'sg-ids-uen-help sg-ids-uen-warning'],
         `${lang}: the saved value, with its warning`
       );
       fill(page.one('sg-ids-uen'), '---');
-      fill(page.one('sg-ids-reason'), 'Synthetic: blanking the bad number');
-      await submit(page, 'sg-ids-form');
+      await saveSg(page, 'Synthetic: blanking the bad number');
       t.deepEqual(
         [
           ...shown(),
@@ -666,7 +697,11 @@ test('#120 SG5 8: a saved value’s warning shows only while the field holds tha
       );
       fill(page.one('sg-ids-uen'), '201888888A');
       await settle(2);
-      t.deepEqual(shown(), [0, 'sg-ids-uen-help'], `${lang}: a valid number typed: no old warning`);
+      t.deepEqual(
+        shown(),
+        [0, 'sg-ids-uen-help'],
+        `${lang}: a valid number typed: no old warning`
+      );
       fill(page.one('sg-ids-uen'), '12345');
       await settle(2);
       t.deepEqual(
@@ -681,38 +716,48 @@ test('#120 SG5 8: a saved value’s warning shows only while the field holds tha
   t.end();
 });
 
-test('#120 SG5 4: anyone but the owner reads the two numbers: no form', async (t) => {
+test('#120 SG5 3d (task set1, Product/UX S3-3): open, the stored warning is the field’s Alert only; the closed row’s copy hides', (t) => {
+  // The renderer here applies no CSS, so the rule is read from the source:
+  // SettingsRow marks an open row data-open, and the closed row's copy
+  // (class company-warn) is hidden under it.
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'components', 'CompanyGroup.vue'),
+    'utf8'
+  );
+  t.ok(
+    /\.ui-setting\[data-open\]\s+\.company-warn\s*\{\s*display:\s*none;/.test(
+      src
+    ),
+    'the closed row’s warning is hidden while the row is open'
+  );
+  t.ok(
+    /\.company-warn\s*\{[^}]*color:\s*var\(--color-status-warn-fg\)/.test(src),
+    'closed, it is in the warning colour (a theme token)'
+  );
+  t.end();
+});
+
+test('#120 SG5 4: anyone but the owner reads the two numbers: no Change (task set1: the Company group’s row)', async (t) => {
+  const T = tr('en');
   signIn('en', 'viewer');
-  const s = server();
-  const card = await mountPage(path.join(components, 'SgIdentifiersCard.vue'), {
-    props: {
-      settings: { ...SAVED, gstRegistrationNumber: null },
-      owner: false,
-    },
-    mocks: s.mocks,
-  });
-  await settle(4);
+  const s = server({ ids: { ...SAVED, gstRegistrationNumber: null } });
+  const page = await settingsPage(s.mocks);
   try {
     t.deepEqual(
       [
-        card.byTest('sg-ids-line').map((l: TestNode) =>
-          allNodes(l)
-            .filter((n) => n.tag === 'dt' || n.tag === 'dd')
-            .map(flat)
+        flat(page.where('data-row', ROW)[0]).includes(
+          T('company.tax.sgValue')
+            .replace('{uen}', '201888888A')
+            .replace('{gst}', T('company.notSet'))
         ),
-        !!card.one('sg-ids-form'),
+        page.where('id', `${ROW}-change`).length,
+        !!page.one('sg-ids-uen'),
       ],
-      [
-        [
-          ['UEN', '201888888A'],
-          ['GST registration number', 'Not set'],
-        ],
-        false,
-      ],
-      'the two lines, each a term and its value (flex items, read apart), an empty one “Not set” (Product/UX S4); no form'
+      [true, 0, false],
+      'the two numbers in the row’s value, an empty one “Not set”; no Change, no fields'
     );
   } finally {
-    card.unmount();
+    page.unmount();
   }
   t.end();
 });

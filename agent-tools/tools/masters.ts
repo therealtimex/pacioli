@@ -31,6 +31,13 @@ import { configAuditName, recordConfigAudit } from '../auditLog';
 import { gstinProblem } from 'models/regionalModels/in/gstin';
 import { postedInvoicesOf } from 'models/regionalModels/in/gstinLock';
 import { payee1099Of } from './us1099';
+import {
+  checkTaxCode,
+  countryCodeOf,
+  TAX_CODE_REASON,
+  taxCodeField,
+} from '../companyProfile';
+import { storedOrganizationType } from 'models/organizationType';
 
 const partyInput = s.object({
   ...writeFields,
@@ -1188,6 +1195,14 @@ const settingsInput = s.object({
       "United States (#91): the company's EIN, 9 digits, with or without the hyphen (stored as XX-XXXXXXX); a donor acknowledgment letter prints it. null clears it."
     )
   ),
+  // task set1 (#129): the company's tax code in any country that has one
+  // (agent-tools/companyProfile.ts, the owner's rule too).
+  taxCode: s.optional(
+    s.nullable(
+      s.string({ max: 30 }),
+      "#129: the company's tax code, checked by its country's rule: Vietnam's MST (10 digits, or 13 for a dependent unit such as 0101234567-001; a household business may use the owner's 12-digit personal identification number), the US EIN (as ein), India's GSTIN (as gstin), Poland's NIP (10 digits with its check digit). Not Singapore's UEN: the owner sets it in Settings. Not with ein or gstin. null clears it."
+    )
+  ),
   defaultExportType: s.optional(
     s.nullable(
       s.enum(
@@ -1305,7 +1320,7 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). United States (#91): ein, the company’s EIN (9 digits, stored XX-XXXXXXX; null clears it), which donor acknowledgment letters print; #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver\'s setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). United States (#91): ein, the company’s EIN (9 digits, stored XX-XXXXXXX; null clears it), which donor acknowledgment letters print; #129: taxCode, the company’s tax code in any country but Singapore (Vietnam’s MST, Poland’s NIP; the same as ein or gstin where those apply), checked by its country’s rule; #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver\'s setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
@@ -1316,12 +1331,21 @@ export const updateAccountingSettings: WriteTool = {
         'BUSINESS_RULE_VIOLATION'
       );
     }
+    if (
+      input.taxCode !== undefined &&
+      (input.ein !== undefined || input.gstin !== undefined)
+    )
+      throw fieldError(
+        'taxCode',
+        'give taxCode or ein/gstin, not both: they are the same value'
+      );
     const given = [
       ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
       ...TERM_FIELDS.filter((f) => input[f] !== undefined),
       ...(input.gstin !== undefined ? ['gstin'] : []),
       ...(input.ein !== undefined ? ['ein'] : []),
+      ...(input.taxCode !== undefined ? ['taxCode'] : []),
       ...(input.defaultExportType !== undefined ? ['defaultExportType'] : []),
       ...(input.exportLuts !== undefined ? ['exportLuts'] : []),
     ];
@@ -1357,8 +1381,8 @@ export const updateAccountingSettings: WriteTool = {
       if (!india) {
         throw fieldError('gstin', 'a GSTIN is for a company in India');
       }
-      const problem = input.gstin === null ? null : gstinProblem(input.gstin);
-      if (problem) throw fieldError('gstin', problem);
+      if (input.gstin !== null)
+        checkTaxCode('in', input.gstin, { field: 'gstin' });
     }
     // #91 (task 91b): a US company's EIN (AccountingSettings.taxId).
     const us = fyo.singles.SystemSettings?.countryCode === 'us';
@@ -1370,17 +1394,39 @@ export const updateAccountingSettings: WriteTool = {
           'an EIN is for a company in the United States'
         );
       }
-      if (input.ein === null) ein = null;
-      else {
-        const digits = /^(\d{2})-?(\d{7})$/.exec(input.ein.trim());
-        if (!digits) {
-          throw fieldError(
-            'ein',
-            'an EIN is 9 digits, e.g. "12-3456789" (the hyphen is optional)'
-          );
-        }
-        ein = `${digits[1]}-${digits[2]}`;
-      }
+      ein =
+        input.ein === null
+          ? null
+          : checkTaxCode('us', input.ein, { field: 'ein' });
+    }
+    // task set1 (#129): taxCode, any country with a tax code field but
+    // Singapore (the owner's, SG5), by companyProfile's rule.
+    let taxCode: string | null | undefined = undefined;
+    const taxField = taxCodeField(fyo);
+    if (input.taxCode !== undefined) {
+      const country = countryCodeOf(fyo);
+      if (country === 'sg')
+        throw fieldError(
+          'taxCode',
+          "a Singapore company's UEN and GST registration number are the owner's to set, in Settings (Company). Nothing was changed.",
+          'BUSINESS_RULE_VIOLATION',
+          { reason: TAX_CODE_REASON.sg }
+        );
+      if (!taxField)
+        throw fieldError(
+          'taxCode',
+          "this company's country has no tax code field. Nothing was changed.",
+          'BUSINESS_RULE_VIOLATION',
+          { reason: TAX_CODE_REASON.none }
+        );
+      taxCode =
+        input.taxCode === null
+          ? null
+          : checkTaxCode(country, input.taxCode, {
+              household:
+                country === 'vn' &&
+                (await storedOrganizationType(fyo)) === 'household',
+            });
     }
     if (!given.length) {
       throw fieldError(
@@ -1427,6 +1473,14 @@ export const updateAccountingSettings: WriteTool = {
             ein:
               (fyo.singles.AccountingSettings?.taxId as string | undefined) ||
               null,
+          }
+        : {}),
+      ...(taxField
+        ? {
+            taxCode:
+              (fyo.singles.AccountingSettings?.[taxField] as
+                | string
+                | undefined) || null,
           }
         : {}),
       ...(india
@@ -1487,6 +1541,15 @@ export const updateAccountingSettings: WriteTool = {
       changed = true;
       // A Single's field set to null keeps its stored row: delete it.
       if (ein === null) await fyo.db.delete('AccountingSettings', 'taxId');
+    }
+    if (
+      taxCode !== undefined &&
+      taxField &&
+      (before.taxCode ?? null) !== taxCode
+    ) {
+      await settings.set(taxField, taxCode);
+      changed = true;
+      if (taxCode === null) await fyo.db.delete('AccountingSettings', taxField);
     }
     // #52: the default export type (null deletes the Single's row, as for
     // the GSTIN) and the LUTs, replaced as a list.

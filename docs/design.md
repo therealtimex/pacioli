@@ -299,6 +299,12 @@ Check every page at these widths:
 
 From 640 px, the box around a table is as wide as the table, never wider than the page, so there's no empty band to the right of the figures. This applies to a statement, the trial balance, Home's bank accounts, and the general ledger while it is a table (`box-hug`, `box-hug-content`).
 
+## Scrollbars
+
+- **Thin everywhere, as RealTimeX:** every element has `scrollbar-width: thin`, and the root's `scrollbar-color` is a faint thumb (`--color-scrollbar`, the text colour at 26%, as RealTimeX) on no track (`styles.css`). Where the system hides scrollbars until you scroll (a Mac with only a trackpad), it still does: the style doesn't change that.
+- **The menu hides its scrollbar until you need it:** the sidebar and the Menu panel have the class `scroll-reveal`, so theirs shows only while the pointer is over them or focus is in them. Its space stays, so nothing moves when it shows.
+- **Pages, tables and dialogs keep theirs:** on a ledger or a statement, the scrollbar is the sign that there are more rows below or more columns to the right. Don't hide it there.
+
 ## Charts
 
 Home's charts (#26) for the fiscal year so far, drawn as SVG by `ui/src/components/ChartSvg.vue`, with no chart library:

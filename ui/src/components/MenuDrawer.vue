@@ -100,7 +100,7 @@ function onKey(e: KeyboardEvent) {
     <div
       id="app-menu"
       ref="panel"
-      class="drawer-panel"
+      class="drawer-panel scroll-reveal"
       role="dialog"
       aria-modal="true"
       :aria-label="t('app.menu')"

@@ -88,6 +88,39 @@ export interface CitQuarters {
     against?: string;
   }[];
   note?: string;
+  /**
+   * issue 130 (task set2b): where the Q1 amount came from: the address
+   * (`argument`), the owner's amount saved on the CIT return page, or
+   * none. Absent from an older answer.
+   */
+  choices?: {
+    note: string;
+    priorYearInQ1: CitQ1Source;
+  };
+}
+
+/** issue 130 (task set2b): the Q1 amount the view used, and its source. */
+export interface CitQ1Source {
+  value: string | null;
+  from: 'argument' | 'saved' | 'none';
+  savedOn?: string | null;
+  actionId?: string | null;
+}
+
+/**
+ * issue 130 (task set2b): the Q1 field's tag: 'saved' or 'link' when the
+ * field holds what the view used for this year, from there; null when the
+ * owner has changed it since, or nothing is to be said.
+ */
+export function citQ1Tag(
+  form: Pick<CitInputs, 'year' | 'priorYearInQ1'>,
+  shown: { year: string; source: CitQ1Source } | null
+): 'saved' | 'link' | null {
+  if (!shown || shown.source.from === 'none' || shown.year !== form.year)
+    return null;
+  const norm = (v: string) => (v.trim() ? dongOf(v) ?? v.trim() : '');
+  if (norm(form.priorYearInQ1) !== norm(shown.source.value ?? '')) return null;
+  return shown.source.from === 'saved' ? 'saved' : 'link';
 }
 
 /** Decree 141/2026 Art. 2: the prior year's revenue against 1 billion. */
