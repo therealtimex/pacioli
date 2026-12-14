@@ -71,7 +71,7 @@ const runColumns = computed(() => foreignBooks.value ? [...RUN_COLUMNS, 'journal
 const problems = ref<RunProblem[]>([]);
 
 type Answer = { ret: PitReturn } | { refused: string; documents: { referenceType?: string; referenceName: string }[]; count: number; params: Record<string, string> };
-const view = useLoad<Answer>(async () => {
+const view = useLoad<Answer>(async (): Promise<Answer> => {
   const parsed = parseRuns(runs.value, quarter.value, region.value);
   try {
     const out = await api.viewPost<{ pitReturn: PitReturn }>(
@@ -82,6 +82,16 @@ const view = useLoad<Answer>(async () => {
     return { ret: out.pitReturn };
   } catch (err) {
     const refused = pitReturnRefusalKey(err);
+    if (refused === 'pitReturn.refused.entryRequired') {
+      const indexes = (err as { details?: { runs?: { index: number }[] } }).details?.runs?.map(r => r.index) ?? [];
+      const specific = parseRuns(runs.value, quarter.value, region.value, indexes).problems;
+      if (specific.length) {
+        problems.value = specific;
+        await nextTick();
+        document.getElementById('pit-return-problems')?.focus();
+        return { refused: '', documents: [], count: 0, params: {} };
+      }
+    }
     if (refused) {
       const details = (err as { details?: { documents?: { referenceType?: string; referenceName: string }[]; count?: number; document?: string; period?: string } }).details;
       return { refused, documents: details?.documents ?? [], count: details?.count ?? 0, params: { document: details?.document ?? '', period: details?.period ?? '' } };

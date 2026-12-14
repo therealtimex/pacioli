@@ -49,6 +49,7 @@ export type PitRateSource = {
   source: string | null;
   basis: string;
   history: VndRateRow[];
+  draft?: boolean;
 };
 
 function entryError(
@@ -97,6 +98,7 @@ export async function pitRunsInBooks(
       }
     );
   const seen = new Set<string>();
+  const drafts = new Set<string>();
   for (const r of nonzero) {
     const name = r.journalEntry!.trim();
     const field = `runs[${r.index}].journalEntry`;
@@ -109,9 +111,14 @@ export async function pitRunsInBooks(
       );
     seen.add(name);
     const rows = (await fyo.db.getAllRaw('JournalEntry', {
-      fields: ['name', 'date', 'cancelled'],
+      fields: ['name', 'date', 'cancelled', 'submitted'],
       filters: { name },
-    })) as { name: string; date: unknown; cancelled: boolean }[];
+    })) as {
+      name: string;
+      date: unknown;
+      cancelled: boolean;
+      submitted: boolean;
+    }[];
     const head = rows[0];
     if (!head)
       throw entryError(
@@ -120,6 +127,7 @@ export async function pitRunsInBooks(
         r.run.period,
         `No payroll journal entry named ${name}.`
       );
+    if (!head.submitted) drafts.add(name);
     if (head.cancelled)
       throw entryError(
         field,
@@ -201,6 +209,7 @@ export async function pitRunsInBooks(
         source: d.source,
         basis: d.basis,
         history: d.history,
+        ...(drafts.has(ref.referenceName) ? { draft: true } : {}),
       });
     }
     byMonth.set(r.run.period, (byMonth.get(r.run.period) ?? ZERO) + converted);

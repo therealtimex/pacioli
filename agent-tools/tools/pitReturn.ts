@@ -361,6 +361,16 @@ export async function pitLedgerTie(
   const ledgerTotal = [...ledgerByMonth.values()].reduce((a, b) => a + b, ZERO);
   const ties = differences.length === 0 && months.every((m) => m.ties);
   const out: Record<string, unknown>[] = [];
+  const drafts =
+    fx?.rateSources.filter((d) => d.draft).map((d) => d.referenceName) ?? [];
+  if (drafts.length)
+    out.push({
+      code: 'PIT_PAYROLL_DRAFT',
+      entries: drafts,
+      message: `${drafts.join(
+        ', '
+      )} are drafts: the ledger counts them once they are approved and posted.`,
+    });
   const changedRates = fx && changedPitRateMessage(fx.rateSources);
   if (changedRates)
     out.push({

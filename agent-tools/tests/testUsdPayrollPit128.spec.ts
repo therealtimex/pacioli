@@ -454,6 +454,7 @@ test('one missing-rate refusal collects all supplied payroll entries, even draft
     'unposted payroll documents are a ledger difference, not a partial return'
   );
   t.equal(answer.currency, 'VND');
+  t.deepEqual(answer.issues.find((i: Any) => i.code === 'PIT_PAYROLL_DRAFT')?.entries, missing, 'drafts are named with approval/posting as their way into the ledger');
 });
 
 test('a changed document rate is named and correctly breaks the USD tie without changing a posting', async (t) => {

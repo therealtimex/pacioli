@@ -2102,6 +2102,54 @@ for (const owner of [true, false]) {
   });
 }
 
+test('ui v128: entry-required diagnostics map the refused run back to each pasted line', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  const sheet =
+    'month\tcode\tgrossPay\tdependants\tjournalEntry\n2026-07\tNV001\t40000000\t0\tJV-A\n2026-07\tNN002\t30000000\t0\t';
+  t.deepEqual(
+    p.parseRuns(sheet, '2026-Q3', 'I', [0]).problems,
+    [
+      {
+        line: 3,
+        key: 'pitReturn.problem.entryRequired',
+        params: { code: 'NN002', month: '2026-07' },
+      },
+    ],
+    'only the refused blank-entry run is named by line, code and month'
+  );
+  t.deepEqual(
+    p.parseRuns(sheet, '2026-Q3', 'I').problems,
+    [],
+    'the browser never guesses whether a run owes PIT'
+  );
+  asOwner('en');
+  const page = await mountPage(path.join(pages, 'PitReturn.vue'), {
+    route: '/pit-return?period=2026-Q3&region=I',
+    mocks: pitMocks([], async () => {
+      throw new ApiError(422, 'VALIDATION_ERROR', 'internal', {
+        reason: 'PIT_PAYROLL_ENTRY_REQUIRED',
+        runs: [{ index: 0, period: '2026-07' }],
+      });
+    }),
+  });
+  try {
+    await settle(6);
+    fill(page.one('pit-return-runs'), sheet);
+    await page.click('pit-return-show');
+    await settle(6);
+    const said = flat(page.one('pit-return-problems'));
+    t.ok(
+      said.includes('NN002') && said.includes('2026-07') && said.includes('3'),
+      'specific field problem shown'
+    );
+    t.notOk(page.one('pit-return-refused'), 'no duplicate general refusal');
+    t.notOk(page.one('pit-return-sheet'), 'no partial form');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 test('ui r143: teardown', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');

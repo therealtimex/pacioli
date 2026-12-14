@@ -292,7 +292,8 @@ const NO = new Set(['no', 'n', 'false', '0', 'không', 'khong', 'nie']);
 export function parseRuns(
   text: string,
   quarter: string,
-  region: Region | ''
+  region: Region | '',
+  missingRunIndexes: number[] = []
 ): { runs: PitRun[]; problems: RunProblem[] } {
   const problems: RunProblem[] = [];
   if (!region) problems.push({ line: 0, key: 'pitReturn.problem.region' });
@@ -323,6 +324,7 @@ export function parseRuns(
   }
   const months = quarterMonths(quarter);
   const groups = new Map<string, PitRun>();
+  const sourceLines = new Map<PitRun, { line: number; code: string }[]>();
   for (const { l, n } of lines.slice(1)) {
     const row = cells(l, sep);
     const get = (c: Column) => (at.has(c) ? row[at.get(c)!] ?? '' : '');
@@ -398,6 +400,10 @@ export function parseRuns(
       continue;
     }
     list.push(employee);
+    sourceLines.set(group, [
+      ...(sourceLines.get(group) ?? []),
+      { line: n, code },
+    ]);
     groups.set(groupKey, group);
   }
   if (!problems.length && !groups.size)
@@ -407,6 +413,17 @@ export function parseRuns(
       a.period.localeCompare(b.period) ||
       (a.journalEntry ?? '').localeCompare(b.journalEntry ?? '')
   );
+  if (at.has('journalEntry'))
+    for (const index of missingRunIndexes) {
+      const run = runs[index];
+      if (run)
+        for (const row of sourceLines.get(run) ?? [])
+          problems.push({
+            line: row.line,
+            key: 'pitReturn.problem.entryRequired',
+            params: { code: row.code, month: run.period },
+          });
+    }
   return { runs: problems.length ? [] : runs, problems };
 }
 

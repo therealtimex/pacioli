@@ -7969,6 +7969,8 @@ export default language({
     "pitReturn.entryRate": "— {rate} VND for one {currency}; source: {source}.",
     "pitReturn.lineRate": "The entry’s own line rate",
     "pitReturn.rateChanged": "Previously {rate}; source: {source}.",
-    "pitReturn.issue.PIT_RATE_CHANGED": "A recorded VND rate changed. The entries below name the old and current rates; their posted ledger amounts stay unchanged.",
+    "pitReturn.issue.PIT_RATE_CHANGED": "A recorded VND rate changed. The entries above name the old and current rates; their posted ledger amounts stay unchanged.",
+    "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
+    "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
   },
 });

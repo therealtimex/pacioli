@@ -8365,6 +8365,8 @@ export default language({
     "pitReturn.entryRate": "— {rate} VND za jeden {currency}; źródło: {source}.",
     "pitReturn.lineRate": "Kurs w wierszu zapisu",
     "pitReturn.rateChanged": "Poprzednio {rate}; źródło: {source}.",
-    "pitReturn.issue.PIT_RATE_CHANGED": "Zapisany kurs VND się zmienił. Poniższe zapisy wskazują poprzednie i aktualne kursy; zaksięgowane kwoty pozostają bez zmian.",
+    "pitReturn.issue.PIT_RATE_CHANGED": "Zapisany kurs VND się zmienił. Powyższe zapisy wskazują poprzednie i aktualne kursy; zaksięgowane kwoty pozostają bez zmian.",
+    "pitReturn.problem.entryRequired": "{code} ({month}): podaj zapis księgowy tej listy płac.",
+    "pitReturn.issue.PIT_PAYROLL_DRAFT": "Te zapisy są szkicami: księga uwzględni je po zatwierdzeniu i zaksięgowaniu.",
   },
 });

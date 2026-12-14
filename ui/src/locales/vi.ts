@@ -7804,6 +7804,8 @@ export default language({
     "pitReturn.entryRate": "— {rate} VND cho một {currency}; nguồn: {source}.",
     "pitReturn.lineRate": "Tỷ giá trên dòng chứng từ",
     "pitReturn.rateChanged": "Trước đây: {rate}; nguồn: {source}.",
-    "pitReturn.issue.PIT_RATE_CHANGED": "Tỷ giá VND đã thay đổi. Các chứng từ bên dưới nêu tỷ giá cũ và mới; số tiền đã ghi sổ không đổi.",
+    "pitReturn.issue.PIT_RATE_CHANGED": "Tỷ giá VND đã thay đổi. Các chứng từ bên trên nêu tỷ giá cũ và mới; số tiền đã ghi sổ không đổi.",
+    "pitReturn.problem.entryRequired": "{code} ({month}): ghi chứng từ lương tương ứng.",
+    "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
   },
 });
