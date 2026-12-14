@@ -40,14 +40,17 @@
  *     and no marker of its own.
  * 13. The bytes' own check refuses a TaxSubtotal or UUID that isn't the
  *     document's.
- * 14. The lead's test (c): marked exactly when it has a row, on every
+ * 14. get_invoicenow_file (the coordinator's L19): a stored file's bytes and
+ *     hash round-trip; an unknown name is not found.
+ * 15. The lead's test (c): marked exactly when it has a row, on every
  *     sales document of the company.
- * 15. Outside Singapore, the tool refuses.
+ * 16. Outside Singapore, both tools refuse.
  *
  * Set INVOICENOW_MANIFEST_OUT=<a file> to write test 2's manifest there.
  *
  * All names, numbers, addresses and identifiers are made up.
  */
+import { createHash } from 'crypto';
 import fs from 'fs';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
@@ -1467,8 +1470,13 @@ test('12a. a move between build and commit: the identity snapshot, the Peppol ID
     string[]
   ][]) {
     const name = await sale('2026-06-15', 150);
-    const m = await withSeam({ afterBuild: () => move(name) }, () =>
-      prepare(named(name))
+    const m = await withSeam(
+      {
+        afterBuild: async () => {
+          await move(name);
+        },
+      },
+      () => prepare(named(name))
     );
     await restore(name);
     const r = refusalOf(m, name);
@@ -1801,10 +1809,88 @@ test('13. the bytes’ own check refuses a TaxSubtotal that isn’t the F5 part,
 });
 
 /* ------------------------------------------------------------------ */
-/* 14. Marker ⇔ row                                                    */
+/* 14. get_invoicenow_file                                             */
 /* ------------------------------------------------------------------ */
 
-test('14. the lead’s test (c): every sales document is marked exactly when it has at least one row', async (t) => {
+test('14. get_invoicenow_file: the stored text is the file’s bytes, their SHA-256 the row’s; an unknown name is not found', async (t) => {
+  // Mutation caught: the read rebuilding or re-encoding the text (another
+  // hash), or answering another row.
+  for (const name of [n.mixed, n.note]) {
+    const f = fileOf(april, name);
+    const got = (await call('get_invoicenow_file', { name: f.file }))
+      .result as Row;
+    const bytes = Buffer.from(got.xml as string, 'utf8');
+    const [row] = await filesOf(name);
+    t.deepEqual(
+      {
+        name: got.name,
+        schemaName: got.schemaName,
+        document: got.document,
+        documentUuid: got.documentUuid,
+        version: got.version,
+        fileType: got.fileType,
+        sha256: got.sha256,
+        size: got.size,
+        supersedes: got.supersedes,
+        fileName: got.fileName,
+      },
+      {
+        name: f.file,
+        schemaName: 'SalesInvoice',
+        document: name,
+        documentUuid: f.uuid,
+        version: 1,
+        fileType: name === n.note ? 'CreditNote' : 'Invoice',
+        sha256: f.sha256,
+        size: f.size,
+        supersedes: null,
+        fileName: f.fileName,
+      },
+      `${name}: the record, as the manifest named it`
+    );
+    t.equal(
+      createHash('sha256').update(bytes).digest('hex'),
+      got.sha256,
+      `${name}: the bytes’ SHA-256 is sha256`
+    );
+    t.equal(bytes.length, got.size, `${name}: and their size`);
+    t.ok(
+      bytes.equals(Buffer.from(row.xml as string, 'utf8')),
+      `${name}: byte for byte the stored row`
+    );
+    t.ok(
+      !Number.isNaN(Date.parse(got.preparedAt as string)),
+      `${name}: preparedAt is a time`
+    );
+  }
+  const v2 = (
+    await call('get_invoicenow_file', { name: `INF-${n.revised}-v2` })
+  ).result as Row;
+  t.deepEqual(
+    [v2.version, v2.supersedes],
+    [2, `INF-${n.revised}-v1`],
+    'a revision names the version it supersedes'
+  );
+  const unknown = await failure(
+    call('get_invoicenow_file', { name: 'INF-SINV-9999-v1' })
+  );
+  t.deepEqual(
+    [unknown?.code, unknown?.reason],
+    ['NOT_FOUND', 'INVOICENOW_FILE_NOT_FOUND'],
+    'an unknown name: not found'
+  );
+  t.match(
+    unknown?.message ?? '',
+    /no stored InvoiceNow file named INF-SINV-9999-v1/
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* 15. Marker ⇔ row                                                    */
+/* ------------------------------------------------------------------ */
+
+test('15. the lead’s test (c): every sales document is marked exactly when it has at least one row', async (t) => {
   const docs = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
     fields: ['name', 'invoiceNowPreparedAt', 'invoiceNowPreparedBy'],
   })) as Row[];
@@ -1829,10 +1915,10 @@ test('close the Singapore company', async (t) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* 15. Outside Singapore                                               */
+/* 16. Outside Singapore                                               */
 /* ------------------------------------------------------------------ */
 
-test('15. outside Singapore, the tool refuses', async (t) => {
+test('16. outside Singapore, both tools refuse', async (t) => {
   const us: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
   await setupInstance(
     ':memory:',
@@ -1865,6 +1951,15 @@ test('15. outside Singapore, the tool refuses', async (t) => {
     /isn't set up as a Singapore company \(its country is United States\).*Nothing was prepared/,
     'in words'
   );
+  const read = await failure(
+    invokeAgentTool(us, 'get_invoicenow_file', { name: 'INF-SINV-1001-v1' })
+  );
+  t.deepEqual(
+    [read?.code, read?.reason],
+    ['BUSINESS_RULE_VIOLATION', 'INVOICENOW_NOT_SINGAPORE'],
+    'get_invoicenow_file refuses too'
+  );
+  t.match(read?.message ?? '', /It has no InvoiceNow files/, 'in words');
   await us.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;

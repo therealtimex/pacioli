@@ -995,6 +995,21 @@ function refuseCall(
   });
 }
 
+/** Step 0's first refusal: a company outside Singapore. */
+async function refuseOutsideSingapore(fyo: Fyo, after: string) {
+  if (isSingaporeCompany(fyo)) return;
+  const country = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'country'
+  )) as string | undefined;
+  throw refuseCall(
+    'INVOICENOW_NOT_SINGAPORE',
+    `InvoiceNow is Singapore's, and this company isn't set up as a Singapore company${
+      country && country !== 'Singapore' ? ` (its country is ${country})` : ''
+    }, so Pacioli doesn't prepare InvoiceNow files for it. ${after}`
+  );
+}
+
 /** The company's own lacks, as a file pins them (step 0). */
 export function invoiceNowCompanyLacksForFiles(
   context: InvoiceNowContext
@@ -1112,18 +1127,7 @@ export async function prepareInvoiceNowFiles(
   preparer: InvoiceNowPreparer
 ): Promise<InvoiceNowManifest> {
   // Step 0.
-  if (!isSingaporeCompany(fyo)) {
-    const country = (await fyo.getValue(
-      ModelNameEnum.AccountingSettings,
-      'country'
-    )) as string | undefined;
-    throw refuseCall(
-      'INVOICENOW_NOT_SINGAPORE',
-      `InvoiceNow is Singapore's, and this company isn't set up as a Singapore company${
-        country && country !== 'Singapore' ? ` (its country is ${country})` : ''
-      }, so Pacioli doesn't prepare InvoiceNow files for it. Nothing was prepared.`
-    );
-  }
+  await refuseOutsideSingapore(fyo, 'Nothing was prepared.');
   const context = await invoiceNowContextOf(fyo);
   if (!context.identity.gstRegistrationNumber)
     throw refuseCall(
@@ -1219,5 +1223,77 @@ export async function prepareInvoiceNowFiles(
       note: INVOICENOW_TOTALS_NOTE,
     },
     notSent: INVOICENOW_NOT_SENT,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Reading a stored file (get_invoicenow_file)                         */
+/* ------------------------------------------------------------------ */
+
+/** One stored file, as get_invoicenow_file answers it. */
+export interface InvoiceNowStoredFile {
+  name: string;
+  schemaName: string;
+  document: string;
+  documentUuid: string;
+  version: number;
+  fileType: string;
+  sha256: string;
+  size: number;
+  preparedAt: string;
+  supersedes: string | null;
+  fileName: string;
+  /** The stored text exactly: Buffer.from(xml, 'utf8') is the file. */
+  xml: string;
+}
+
+/**
+ * The coordinator's L19 answer: one stored InvoiceNow file by its record
+ * name, for the agent to hand to the owner. Singapore only, read-only: no
+ * approval and no record. The text is the row's as stored, never rebuilt,
+ * so its bytes are the file's and their SHA-256 is `sha256`.
+ */
+export async function getInvoiceNowFile(
+  fyo: Fyo,
+  name: string
+): Promise<InvoiceNowStoredFile> {
+  await refuseOutsideSingapore(fyo, 'It has no InvoiceNow files.');
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.InvoiceNowFile, {
+    fields: [
+      'name',
+      'documentSchema',
+      'document',
+      'documentUuid',
+      'version',
+      'fileType',
+      'sha256',
+      'size',
+      'preparedAt',
+      'supersedes',
+      'xml',
+    ],
+    filters: { name },
+    limit: 1,
+  })) as Record<string, unknown>[];
+  if (!row)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `There’s no stored InvoiceNow file named ${name}. A file’s name is the document’s number and its version, such as INF-SINV-1001-v1, as prepare_invoicenow_files’s manifest gives it in files[].file.`,
+      { field: 'name', reason: 'INVOICENOW_FILE_NOT_FOUND' }
+    );
+  const at = row.preparedAt;
+  return {
+    name: String(row.name),
+    schemaName: String(row.documentSchema),
+    document: String(row.document),
+    documentUuid: String(row.documentUuid),
+    version: Number(row.version),
+    fileType: String(row.fileType),
+    sha256: String(row.sha256),
+    size: Number(row.size),
+    preparedAt: at instanceof Date ? at.toISOString() : String(at),
+    supersedes: (row.supersedes as string | null) || null,
+    fileName: invoiceNowFileNameFor(String(row.name)),
+    xml: String(row.xml),
   };
 }
