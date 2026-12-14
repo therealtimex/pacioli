@@ -1201,10 +1201,21 @@ test('2027-03, SG9a: the two customer-accounting warnings, never refusals; neith
         names.caEdge,
         CA_CUSTOMER,
         '10000.00',
-        `${names.caEdge}'s customer-accounting lines come to 10000.00 before GST, which is S$10,000 or less. IRAS applies customer accounting above S$10,000, unless the supplier and customer have agreed in writing to apply it regardless. Check the code with the owner or their accountant.`,
+        `${names.caEdge}'s customer-accounting lines come to 10000.00 before GST, which is S$10,000 or less. IRAS applies customer accounting above S$10,000, unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3]. Check the code with the owner or their accountant.`,
       ],
     ],
-    'S$10,000 or less: exactly 10,000 (its SR line not counted); the 8,000 sale, to an unregistered customer, has only the other issue (S4-3)'
+    'S$10,000 or less: exactly 10,000 (its SR line not counted); the 8,000 sale, to an unregistered customer, has only the other issue (S4-3); sweep 4b: the full §9.3.3 clause, print’s words'
+  );
+  const described = AGENT_TOOLS.get_gst_f5_return.description;
+  t.deepEqual(
+    [
+      described.includes(
+        "SRCA_S_NOT_OVER_THRESHOLD (a posted sale whose SRCA-S lines come to S$10,000 or less before GST: IRAS applies customer accounting above S$10,000, unless the supplier applies customer accounting to that customer regardless of value under IRAS's option, with a written agreement jointly notified to the Comptroller and the yearly conditions met [S23 §9.3.3]; document, date, party, value;"
+      ),
+      described.includes('agreed in writing'),
+    ],
+    [true, false],
+    'sweep 4b: the tool’s description gives the same clause, and no short form'
   );
   t.deepEqual(
     (r.issues as Any[])

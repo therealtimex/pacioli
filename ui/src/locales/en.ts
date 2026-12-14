@@ -764,8 +764,8 @@ export default language({
     'review.documents': 'Documents',
     'review.caNotOverThreshold.title':
       'Customer accounting at S$10,000 or less',
-    'review.caNotOverThreshold.fact':
-      'The SRCA-S lines come to S${value} before GST. At this value IRAS applies customer accounting only when the supplier and the customer have agreed to it in writing; otherwise these goods are standard-rated (SR).',
+    'review.caNotOverThreshold.factOption':
+      'The SRCA-S lines come to S${value} before GST. At this value customer accounting applies only when the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met; otherwise these goods are standard-rated (SR).',
     'review.caNotOverThreshold.step':
       'If there’s no such agreement, ask your accountant before you approve.',
     'review.posts': 'What posts to the ledger',
@@ -2504,8 +2504,8 @@ export default language({
       'IRAS applies customer accounting only to a GST-registered customer; a sale to anyone else is standard-rated (SR). Check the customer’s number, or ask your accountant about the code.',
     'gstF5.issue.caThreshold':
       'Its customer-accounting lines come to {value} before GST: S$10,000 or less.',
-    'gstF5.issue.caThresholdWhy':
-      'IRAS applies customer accounting above S$10,000, unless the supplier and the customer have agreed in writing to apply it anyway. Check the code with your accountant.',
+    'gstF5.issue.caThresholdWhyOption':
+      'IRAS applies customer accounting above S$10,000, unless the supplier applies it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met. Check the code with your accountant.',
     'gstF5.notFromBooksNote':
       'Pacioli fills Boxes 1 to 9, 13 and 17 from the books. Boxes 10 to 12, 14 to 16 and 18 to 21 aren’t in the books, so they are muted: answer them yourself, or ask your accountant.',
     'gstF5.notFromBooksNote14':
@@ -5177,8 +5177,8 @@ export default language({
       "Their receipts don't say the price includes GST, and the GST F5 leaves these sales out of Boxes 1 to 5. Ask your agent to give each item a GST code; later sales will use it.",
     'till.close.sgCustomerAccounting.title':
       'Sold this session under customer accounting, SRCA-S (number of sales):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you apply it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
     'till.close.nothing':
       'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
     'till.close.nothingCounted': 'Counted: {amount}.',

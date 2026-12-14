@@ -813,8 +813,8 @@ export default language({
     'review.documents': 'Dokumenty',
     'review.caNotOverThreshold.title':
       'Rozliczenie przez nabywcę przy kwocie do 10 000 SGD',
-    'review.caNotOverThreshold.fact':
-      'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie IRAS stosuje rozliczenie przez nabywcę tylko wtedy, gdy sprzedawca i nabywca uzgodnili to na piśmie; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
+    'review.caNotOverThreshold.factOption':
+      'Wiersze SRCA-S wynoszą {value} SGD przed GST. Przy tej kwocie rozliczenie przez nabywcę stosuje się tylko wtedy, gdy sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków; w przeciwnym razie te towary podlegają stawce podstawowej (SR).',
     'review.caNotOverThreshold.step':
       'Jeśli nie ma takiego uzgodnienia, zapytaj księgowego przed zatwierdzeniem.',
     'review.posts': 'Co trafia do księgi',
@@ -2142,8 +2142,8 @@ export default language({
       'IRAS stosuje rozliczenie przez nabywcę tylko wobec klienta zarejestrowanego jako podatnik GST; sprzedaż komukolwiek innemu podlega stawce podstawowej (SR). Sprawdź numer klienta albo zapytaj księgowego o kod.',
     'gstF5.issue.caThreshold':
       'Wiersze objęte rozliczeniem przez nabywcę wynoszą {value} przed GST: nie więcej niż 10 000 SGD.',
-    'gstF5.issue.caThresholdWhy':
-      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca i nabywca uzgodnili na piśmie, że i tak je stosują. Sprawdź kod z księgowym.',
+    'gstF5.issue.caThresholdWhyOption':
+      'IRAS stosuje rozliczenie przez nabywcę powyżej 10 000 SGD, chyba że sprzedawca obejmuje nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków. Sprawdź kod z księgowym.',
     'gstF5.notFromBooksNote':
       'Pacioli wypełnia z ksiąg pola od 1 do 9, pole 13 i pole 17. Pól od 10 do 12, od 14 do 16 i od 18 do 21 nie ma w księgach, więc są wyszarzone: odpowiedz na nie sam albo zapytaj księgowego.',
     'gstF5.notFromBooksNote14':
@@ -5458,8 +5458,8 @@ export default language({
       'Potwierdzenia tych sprzedaży nie podają, że cena zawiera GST, a GST F5 pomija te sprzedaże w polach 1–5. Poproś agenta o nadanie każdej pozycji kodu GST; kolejne sprzedaże go użyją.',
     'till.close.sgCustomerAccounting.title':
       'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
-    'till.close.sgCustomerAccounting.wayOut':
-      'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że strony uzgodniły to na piśmie), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
+    'till.close.sgCustomerAccounting.wayOutOption':
+      'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że obejmujesz nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
     'till.close.nothing':
       'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
     'till.close.nothingCounted': 'Policzono: {amount}.',

@@ -935,10 +935,11 @@ const CA_WORDS = {
     vi: 'Đã bán trong ca này theo cơ chế bên mua kê khai, SRCA-S (số lần bán):',
     pl: 'Sprzedane w tej zmianie z rozliczeniem przez nabywcę, SRCA-S (liczba sprzedaży):',
   },
+  // Sweep 4b (the lead's L25): IRAS's §9.3.3 option in full, as the agent's words.
   wayOut: {
-    en: 'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you and the customer have agreed in writing), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
-    vi: 'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi hai bên đã thỏa thuận bằng văn bản), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
-    pl: 'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że strony uzgodniły to na piśmie), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
+    en: 'Customer accounting needs a GST-registered customer and a sale above S$10,000 (unless you apply it to that customer regardless of value under IRAS’s option, with a written agreement jointly notified to the Comptroller and the yearly conditions met), so a till sale under SRCA-S is almost always a coding mistake: no GST was charged. Ask your agent to check each item’s GST code, and your accountant about these sales.',
+    vi: 'Cơ chế bên mua kê khai chỉ áp dụng khi khách hàng đã đăng ký GST và giá trị bán trên 10.000 SGD (trừ khi bạn chọn áp dụng cho khách hàng đó bất kể giá trị theo phương án IRAS cho phép, có thỏa thuận bằng văn bản được hai bên cùng thông báo cho Comptroller of GST của IRAS và đáp ứng các điều kiện hằng năm), nên một lần bán tại quầy theo SRCA-S gần như luôn là do gán sai mã: chưa thu GST. Hãy nhờ agent kiểm tra mã GST của từng mặt hàng, và hỏi kế toán về các lần bán này.',
+    pl: 'Rozliczenie przez nabywcę wymaga klienta zarejestrowanego jako podatnik GST i sprzedaży powyżej 10 000 SGD (chyba że obejmujesz nim tego klienta bez względu na wartość w ramach opcji IRAS, na podstawie pisemnej umowy, którą strony wspólnie zgłosiły Comptrollerowi GST w IRAS, i przy spełnieniu corocznych warunków), więc sprzedaż w kasie z kodem SRCA-S to prawie zawsze błąd w kodzie: nie naliczono GST. Poproś agenta o sprawdzenie kodu GST każdej pozycji, a księgowego o te sprzedaże.',
   },
 };
 const lvgAndCa: Receipt = {
@@ -1080,7 +1081,7 @@ test('issue 120 SG9a: the till’s new words in en, vi and pl, as the brief and 
       [
         words(lang)['till.receipt.markCustomerAccounting'],
         words(lang)['till.close.sgCustomerAccounting.title'],
-        words(lang)['till.close.sgCustomerAccounting.wayOut'],
+        words(lang)['till.close.sgCustomerAccounting.wayOutOption'],
       ],
       [
         CA_WORDS.mark[lang].replace('· ', '').replace('SRCA-S', '{code}'),
