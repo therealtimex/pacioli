@@ -21,6 +21,14 @@
  * - Under the table: the budgets summed for each project (lead), the
  *   note. Download CSV gives the table as shown (S4). Print: the table
  *   alone, smaller (S3 6).
+ *
+ * Task ga3 (G3 area 3, issue 146): the Report template. PageHeader (the
+ * title, the intro and the Budgets link; back to Reports; with a
+ * comparison, Download CSV in its actions); the project picker stays the
+ * page's own section; the comparison's read in StateBlock (a failure in
+ * words, Try again; no income or expense row its empty state); the help
+ * and the budgets counted are notes. The table and its print are as
+ * before.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -55,13 +63,16 @@ import { amt, dateRange } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
 import CsvButton from '../components/CsvButton.vue';
 
 usePageTitle(() => t('projects.title'));
@@ -246,6 +257,13 @@ const empty = computed(
     c.value && !c.value.income.accounts.length && !c.value.expense.accounts.length
 );
 /** Columns per project: budget, actual, % (and the change, from the 2nd). */
+/** The comparison's read; no income or expense row: its empty state. */
+const block = computed(() =>
+  reportState(
+    { data: comparison.data.value, error: comparison.error.value },
+    !!empty.value
+  )
+);
 const spanOf = (i: number) => (i === 0 ? 3 : 4);
 /** ui r137: a figure, a negative with a true minus (as the change column). */
 const figure = (v: string) => amountText(v, (x) => amt(x));
@@ -339,15 +357,24 @@ watch(
     class="pc-page mx-auto max-w-screen-2xl p-3 sm:p-6 space-y-4"
     data-test="projects"
   >
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('projects.title') }}</h1>
-      <p class="text-text-muted">{{ t('projects.intro') }}</p>
-      <p class="text-sm pc-noprint">
-        <router-link class="link" :to="{ name: 'budgets' }">{{
-          t('projects.toBudgets')
-        }}</router-link>
-      </p>
-    </div>
+    <PageHeader :title="t('projects.title')" :back="reportsBack()">
+      <template #intro
+        >{{ t('projects.intro') }}{{ ' '
+        }}<router-link
+          class="link pc-noprint"
+          :to="{ name: 'budgets' }"
+          data-test="projects-to-budgets"
+          >{{ t('projects.toBudgets') }}</router-link
+        ></template
+      >
+      <template v-if="c" #actions>
+        <CsvButton
+          class="pc-noprint"
+          :fetch-csv="csv"
+          :file-name="comparisonCsvName(c.projects)"
+        />
+      </template>
+    </PageHeader>
 
     <section
       class="space-y-2 pc-noprint"
@@ -431,340 +458,375 @@ watch(
       </EmptyState>
     </section>
 
-    <p class="text-sm text-text-muted" data-test="projects-help">
-      {{ t('projects.help') }}
-    </p>
+    <Notice level="note" data-test="projects-help">{{
+      t('projects.help')
+    }}</Notice>
 
-    <Alert v-if="comparison.error.value" tone="error">{{
-      comparison.error.value
-    }}</Alert>
-    <Skeleton
-      v-if="comparison.loading.value && !comparison.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-
-    <Card
-      v-if="conflict"
-      class="p-3 space-y-3 pc-noprint"
-      data-test="projects-conflict"
+    <StateBlock
+      v-if="chosen.length"
+      :state="block"
+      :rows="4"
+      :error="errorWords(comparison.error.value)"
+      retry-focus="block"
+      @retry="comparison.load"
     >
-      <Alert tone="warn" data-test="projects-conflict-words">{{
-        t('projects.conflict', {
-          project: conflict.project,
-          budgets: andList(
-            conflict.overlaps[0]?.budgets.map((b) => b.name) ??
-              conflict.budgets,
-            session.lang
-          ),
-          year: conflict.overlaps[0] ? overlapYear(conflict.overlaps[0]) : '',
-        })
-      }}</Alert>
-      <fieldset
-        v-for="(o, k) in conflict.overlaps"
-        :key="o.budgets.map((b) => b.name).join('\u0000')"
-        class="space-y-1"
-        data-test="projects-overlap"
+      <template #empty
+        ><span data-test="projects-rows-none">{{
+          t('projects.noRows')
+        }}</span></template
       >
-        <legend class="font-semibold">
-          {{
-            t(
-              o.budgets.length === 2
-                ? 'projects.overlap.two'
-                : 'projects.overlap.many',
-              {
-                project: andList(o.projects, session.lang),
-                year: overlapYear(o),
-                count: String(o.budgets.length),
-              }
-            )
-          }}
-        </legend>
-        <label
-          v-for="b in o.budgets"
-          :key="b.name"
-          class="flex items-center gap-2"
-        >
-          <input
-            type="radio"
-            :name="`projects-overlap-${k}`"
-            :value="b.name"
-            :checked="picks[k] === b.name"
-            :data-budget="b.name"
-            data-test="projects-budget"
-            @change="picks[k] = b.name"
-          />
-          <span class="break-words"
-            >{{ b.name }}
-            <span v-if="b.fromDate" class="text-text-muted text-sm">{{
-              dateRange(b.fromDate, b.toDate)
-            }}</span></span
-          >
-        </label>
-      </fieldset>
-      <Button
-        :disabled="!allPicked"
-        data-test="projects-budgets-apply"
-        @click="countPicks"
-        >{{ t('projects.countThese') }}</Button
-      >
-    </Card>
-
-    <template v-if="c">
-      <div class="flex flex-wrap items-center gap-3 pc-noprint">
-        <p
-          v-if="c.overlaps?.length"
-          class="text-sm"
-          tabindex="-1"
-          data-test="projects-budgets-counted"
-        >
-          {{
-            t('projects.counted', {
-              budgets: c.overlaps.map((o) => o.counted).join(', '),
-            })
-          }}
-          {{ ' ' }}
-          <button
-            type="button"
-            class="link"
-            data-test="projects-budgets-again"
-            @click="chooseAgain"
-          >
-            {{ t('projects.chooseAgain') }}
-          </button>
-        </p>
-        <CsvButton
-          :fetch-csv="csv"
-          :file-name="comparisonCsvName(c.projects)"
-        />
-      </div>
-      <EmptyState v-if="empty" data-test="projects-rows-none">
-        {{ t('projects.noRows') }}
-      </EmptyState>
-      <template v-else>
-        <!-- From 640 px: the table, its Account column sticky. -->
+      <div class="space-y-4">
         <Card
-          ref="frame"
-          tabindex="0"
-          as="div"
-          class="pc-frame overflow-x-auto hidden sm:block"
-          :class="{ 'pc-scrolled': scrolled }"
-          @scroll.passive="onFrameScroll"
-          role="region"
-          :aria-label="t('projects.frame')"
-          data-test="projects-frame"
+          v-if="conflict"
+          class="p-3 space-y-3 pc-noprint"
+          data-test="projects-conflict"
         >
-          <table class="tbl pc-table" role="table" data-test="projects-table">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th
-                  role="columnheader"
-                  rowspan="2"
-                  class="cell-account pc-stick"
-                >
-                  {{ t('budgets.account') }}
-                </th>
-                <th
-                  v-for="(p, i) in c.projects"
-                  :key="p"
-                  role="columnheader"
-                  class="text-center th-wrap"
-                  :colspan="spanOf(i)"
-                >
-                  {{ p }}
-                </th>
-              </tr>
-              <tr role="row">
-                <template v-for="(p, i) in c.projects" :key="p">
-                  <th role="columnheader" class="num">
-                    {{ t('budgets.figure.budget') }}
-                  </th>
-                  <th role="columnheader" class="num">
-                    {{ t('budgets.figure.actual') }}
-                  </th>
-                  <th role="columnheader" class="num">
-                    {{ t('projects.percent') }}
-                  </th>
-                  <th v-if="i > 0" role="columnheader" class="num th-wrap">
-                    <span class="block">{{ t('projects.changeFrom') }}</span
-                    >{{ ' ' }}<span class="block">{{ c.projects[i - 1] }}</span>
-                  </th>
-                </template>
-              </tr>
-            </thead>
-            <tbody
-              v-for="s in SECTIONS"
-              :key="s"
-              role="rowgroup"
-              :data-section="s"
+          <Notice level="attention" data-test="projects-conflict-words">{{
+            t('projects.conflict', {
+              project: conflict.project,
+              budgets: andList(
+                conflict.overlaps[0]?.budgets.map((b) => b.name) ??
+                  conflict.budgets,
+                session.lang
+              ),
+              year: conflict.overlaps[0]
+                ? overlapYear(conflict.overlaps[0])
+                : '',
+            })
+          }}</Notice>
+          <fieldset
+            v-for="(o, k) in conflict.overlaps"
+            :key="o.budgets.map((b) => b.name).join('\u0000')"
+            class="space-y-1"
+            data-test="projects-overlap"
+          >
+            <legend class="font-semibold">
+              {{
+                t(
+                  o.budgets.length === 2
+                    ? 'projects.overlap.two'
+                    : 'projects.overlap.many',
+                  {
+                    project: andList(o.projects, session.lang),
+                    year: overlapYear(o),
+                    count: String(o.budgets.length),
+                  }
+                )
+              }}
+            </legend>
+            <label
+              v-for="b in o.budgets"
+              :key="b.name"
+              class="flex items-center gap-2"
             >
-              <tr role="row" class="bg-surface-subtle" data-kind="section">
-                <td
-                  role="cell"
-                  class="font-semibold"
-                  :colspan="
-                    1 + c.projects.reduce((n, _, i) => n + spanOf(i), 0)
-                  "
-                >
-                  <span class="pc-stick-span">{{
-                    t(`projects.section.${s}`)
-                  }}</span>
-                </td>
-              </tr>
-              <tr
-                v-for="r in rowsOf(s)"
-                :key="r.key"
-                role="row"
-                :class="{ 'font-semibold': r.total }"
-                :data-account="r.total ? undefined : r.label"
-                :data-total="r.total ? s : undefined"
-                data-test="projects-row"
+              <input
+                type="radio"
+                :name="`projects-overlap-${k}`"
+                :value="b.name"
+                :checked="picks[k] === b.name"
+                :data-budget="b.name"
+                data-test="projects-budget"
+                @change="picks[k] = b.name"
+              />
+              <span class="break-words"
+                >{{ b.name }}
+                <span v-if="b.fromDate" class="text-text-muted text-sm">{{
+                  dateRange(b.fromDate, b.toDate)
+                }}</span></span
               >
-                <td role="cell" class="cell-account pc-stick">
-                  <span class="inline-block break-words">{{ r.label }}</span>
-                  <span
-                    v-if="r.own"
-                    class="block text-xs text-text-muted font-normal"
-                    >{{ t('budgets.ownRow') }}</span
-                  >
-                </td>
-                <template v-for="(f, i) in r.projects" :key="f.project">
-                  <td
-                    role="cell"
-                    class="num"
-                    :data-project="f.project"
-                    data-test="projects-budget-cell"
-                  >
-                    <span
-                      :class="{ 'text-xs text-text-muted': f.budget === null }"
-                      >{{ budgetText(f) }}</span
-                    >
-                  </td>
-                  <td role="cell" class="num" data-test="projects-actual-cell">
-                    {{ figure(f.actual) }}
-                  </td>
-                  <td role="cell" class="num" data-test="projects-percent-cell">
-                    {{ pct(f) }}
-                  </td>
-                  <td
-                    v-if="i > 0"
-                    role="cell"
-                    class="num whitespace-nowrap"
-                    data-test="projects-change-cell"
-                  >
-                    {{ change(f) }}
-                  </td>
-                </template>
-              </tr>
-            </tbody>
-            <tbody role="rowgroup" data-section="net">
-              <tr
-                role="row"
-                class="font-semibold bg-surface-subtle"
-                data-total="net"
-                data-test="projects-row"
-              >
-                <td role="cell" class="cell-account pc-stick">
-                  {{ t('projects.net') }}
-                </td>
-                <template v-for="(f, i) in c.net.projects" :key="f.project">
-                  <td role="cell" class="num" data-test="projects-budget-cell">
-                    <span
-                      :class="{ 'text-xs text-text-muted': f.budget === null }"
-                      >{{ budgetText(f) }}</span
-                    >
-                  </td>
-                  <td role="cell" class="num" data-test="projects-actual-cell">
-                    {{ figure(f.actual) }}
-                  </td>
-                  <td role="cell" class="num">{{ pct(f) }}</td>
-                  <td v-if="i > 0" role="cell" class="num whitespace-nowrap">
-                    {{ change(f) }}
-                  </td>
-                </template>
-              </tr>
-            </tbody>
-          </table>
+            </label>
+          </fieldset>
+          <Button
+            :disabled="!allPicked"
+            data-test="projects-budgets-apply"
+            @click="countPicks"
+            >{{ t('projects.countThese') }}</Button
+          >
         </Card>
 
-        <!-- Below 640 px: one card per account, grouped by project. -->
-        <div class="space-y-3 sm:hidden" data-test="projects-cards">
-          <template v-for="s in [...SECTIONS, 'net' as const]" :key="s">
-            <h2 v-if="s !== 'net'" class="text-lg font-semibold">
-              {{ t(`projects.section.${s}`) }}
-            </h2>
-            <Card
-              v-for="r in s === 'net'
-                ? [
-                    {
-                      key: 'net',
-                      label: t('projects.net'),
-                      own: false,
-                      total: true,
-                      projects: c.net.projects,
-                    },
-                  ]
-                : rowsOf(s)"
-              :key="`${s}:${r.key}`"
-              class="p-3 space-y-2"
-              :data-account="r.total ? undefined : r.label"
-              :data-total="r.total ? s : undefined"
-              data-test="projects-card"
-            >
-              <h3 class="font-semibold break-words">{{ r.label }}</h3>
-              <div
-                v-for="(f, i) in r.projects"
-                :key="f.project"
-                class="text-sm"
-                :data-project="f.project"
-                data-test="projects-card-project"
-              >
-                <p class="font-semibold break-words">{{ f.project }}</p>
-                <p class="tnum break-words" data-test="projects-card-figures">
-                  {{ cardFigures(f) }}
-                </p>
-                <p
-                  v-if="i > 0 && f.change"
-                  class="tnum break-words text-text-muted"
-                  data-test="projects-card-change"
-                >
-                  {{ cardChange(f.change, c.projects[i - 1]) }}
-                </p>
-              </div>
-            </Card>
-          </template>
-        </div>
-      </template>
-
-      <section
-        class="text-sm space-y-1"
-        :aria-label="t('projects.budgetsTitle')"
-        data-test="projects-budgets"
-      >
-        <h2 class="font-semibold">{{ t('projects.budgetsTitle') }}</h2>
-        <ul class="space-y-0.5">
-          <li
-            v-for="p in c.budgetsByProject ?? []"
-            :key="p.project"
-            class="break-words"
-            :data-project="p.project"
-            data-test="projects-budgets-of"
+        <template v-if="c">
+          <Notice
+            v-if="c.overlaps?.length"
+            level="note"
+            class="pc-noprint"
+            tabindex="-1"
+            data-test="projects-budgets-counted"
           >
             {{
-              p.budgets.length
-                ? t('projects.budgetsOf', {
-                    project: p.project,
-                    budgets: budgetsText(p),
-                  })
-                : t('projects.budgetsNone', { project: p.project })
+              t('projects.counted', {
+                budgets: c.overlaps.map((o) => o.counted).join(', '),
+              })
             }}
-          </li>
-        </ul>
-      </section>
-      <p class="text-sm text-text-muted" data-test="projects-note">
-        {{ t('projects.whole') }}
-      </p>
-    </template>
+            {{ ' ' }}
+            <button
+              type="button"
+              class="link"
+              data-test="projects-budgets-again"
+              @click="chooseAgain"
+            >
+              {{ t('projects.chooseAgain') }}
+            </button>
+          </Notice>
+          <template v-if="!empty">
+            <!-- From 640 px: the table, its Account column sticky. -->
+            <Card
+              ref="frame"
+              tabindex="0"
+              as="div"
+              class="pc-frame overflow-x-auto hidden sm:block"
+              :class="{ 'pc-scrolled': scrolled }"
+              @scroll.passive="onFrameScroll"
+              role="region"
+              :aria-label="t('projects.frame')"
+              data-test="projects-frame"
+            >
+              <table
+                class="tbl pc-table"
+                role="table"
+                data-test="projects-table"
+              >
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th
+                      role="columnheader"
+                      rowspan="2"
+                      class="cell-account pc-stick"
+                    >
+                      {{ t('budgets.account') }}
+                    </th>
+                    <th
+                      v-for="(p, i) in c.projects"
+                      :key="p"
+                      role="columnheader"
+                      class="text-center th-wrap"
+                      :colspan="spanOf(i)"
+                    >
+                      {{ p }}
+                    </th>
+                  </tr>
+                  <tr role="row">
+                    <template v-for="(p, i) in c.projects" :key="p">
+                      <th role="columnheader" class="num">
+                        {{ t('budgets.figure.budget') }}
+                      </th>
+                      <th role="columnheader" class="num">
+                        {{ t('budgets.figure.actual') }}
+                      </th>
+                      <th role="columnheader" class="num">
+                        {{ t('projects.percent') }}
+                      </th>
+                      <th v-if="i > 0" role="columnheader" class="num th-wrap">
+                        <span class="block">{{ t('projects.changeFrom') }}</span
+                        >{{ ' '
+                        }}<span class="block">{{ c.projects[i - 1] }}</span>
+                      </th>
+                    </template>
+                  </tr>
+                </thead>
+                <tbody
+                  v-for="s in SECTIONS"
+                  :key="s"
+                  role="rowgroup"
+                  :data-section="s"
+                >
+                  <tr role="row" class="bg-surface-subtle" data-kind="section">
+                    <td
+                      role="cell"
+                      class="font-semibold"
+                      :colspan="
+                        1 + c.projects.reduce((n, _, i) => n + spanOf(i), 0)
+                      "
+                    >
+                      <span class="pc-stick-span">{{
+                        t(`projects.section.${s}`)
+                      }}</span>
+                    </td>
+                  </tr>
+                  <tr
+                    v-for="r in rowsOf(s)"
+                    :key="r.key"
+                    role="row"
+                    :class="{ 'font-semibold': r.total }"
+                    :data-account="r.total ? undefined : r.label"
+                    :data-total="r.total ? s : undefined"
+                    data-test="projects-row"
+                  >
+                    <td role="cell" class="cell-account pc-stick">
+                      <span class="inline-block break-words">{{
+                        r.label
+                      }}</span>
+                      <span
+                        v-if="r.own"
+                        class="block text-xs text-text-muted font-normal"
+                        >{{ t('budgets.ownRow') }}</span
+                      >
+                    </td>
+                    <template v-for="(f, i) in r.projects" :key="f.project">
+                      <td
+                        role="cell"
+                        class="num"
+                        :data-project="f.project"
+                        data-test="projects-budget-cell"
+                      >
+                        <span
+                          :class="{
+                            'text-xs text-text-muted': f.budget === null,
+                          }"
+                          >{{ budgetText(f) }}</span
+                        >
+                      </td>
+                      <td
+                        role="cell"
+                        class="num"
+                        data-test="projects-actual-cell"
+                      >
+                        {{ figure(f.actual) }}
+                      </td>
+                      <td
+                        role="cell"
+                        class="num"
+                        data-test="projects-percent-cell"
+                      >
+                        {{ pct(f) }}
+                      </td>
+                      <td
+                        v-if="i > 0"
+                        role="cell"
+                        class="num whitespace-nowrap"
+                        data-test="projects-change-cell"
+                      >
+                        {{ change(f) }}
+                      </td>
+                    </template>
+                  </tr>
+                </tbody>
+                <tbody role="rowgroup" data-section="net">
+                  <tr
+                    role="row"
+                    class="font-semibold bg-surface-subtle"
+                    data-total="net"
+                    data-test="projects-row"
+                  >
+                    <td role="cell" class="cell-account pc-stick">
+                      {{ t('projects.net') }}
+                    </td>
+                    <template v-for="(f, i) in c.net.projects" :key="f.project">
+                      <td
+                        role="cell"
+                        class="num"
+                        data-test="projects-budget-cell"
+                      >
+                        <span
+                          :class="{
+                            'text-xs text-text-muted': f.budget === null,
+                          }"
+                          >{{ budgetText(f) }}</span
+                        >
+                      </td>
+                      <td
+                        role="cell"
+                        class="num"
+                        data-test="projects-actual-cell"
+                      >
+                        {{ figure(f.actual) }}
+                      </td>
+                      <td role="cell" class="num">{{ pct(f) }}</td>
+                      <td
+                        v-if="i > 0"
+                        role="cell"
+                        class="num whitespace-nowrap"
+                      >
+                        {{ change(f) }}
+                      </td>
+                    </template>
+                  </tr>
+                </tbody>
+              </table>
+            </Card>
+
+            <!-- Below 640 px: one card per account, grouped by project. -->
+            <div class="space-y-3 sm:hidden" data-test="projects-cards">
+              <template v-for="s in [...SECTIONS, 'net' as const]" :key="s">
+                <h2 v-if="s !== 'net'" class="text-lg font-semibold">
+                  {{ t(`projects.section.${s}`) }}
+                </h2>
+                <Card
+                  v-for="r in s === 'net'
+                    ? [
+                        {
+                          key: 'net',
+                          label: t('projects.net'),
+                          own: false,
+                          total: true,
+                          projects: c.net.projects,
+                        },
+                      ]
+                    : rowsOf(s)"
+                  :key="`${s}:${r.key}`"
+                  class="p-3 space-y-2"
+                  :data-account="r.total ? undefined : r.label"
+                  :data-total="r.total ? s : undefined"
+                  data-test="projects-card"
+                >
+                  <h3 class="font-semibold break-words">{{ r.label }}</h3>
+                  <div
+                    v-for="(f, i) in r.projects"
+                    :key="f.project"
+                    class="text-sm"
+                    :data-project="f.project"
+                    data-test="projects-card-project"
+                  >
+                    <p class="font-semibold break-words">{{ f.project }}</p>
+                    <p
+                      class="tnum break-words"
+                      data-test="projects-card-figures"
+                    >
+                      {{ cardFigures(f) }}
+                    </p>
+                    <p
+                      v-if="i > 0 && f.change"
+                      class="tnum break-words text-text-muted"
+                      data-test="projects-card-change"
+                    >
+                      {{ cardChange(f.change, c.projects[i - 1]) }}
+                    </p>
+                  </div>
+                </Card>
+              </template>
+            </div>
+          </template>
+
+          <section
+            class="text-sm space-y-1"
+            :aria-label="t('projects.budgetsTitle')"
+            data-test="projects-budgets"
+          >
+            <h2 class="font-semibold">{{ t('projects.budgetsTitle') }}</h2>
+            <ul class="space-y-0.5">
+              <li
+                v-for="p in c.budgetsByProject ?? []"
+                :key="p.project"
+                class="break-words"
+                :data-project="p.project"
+                data-test="projects-budgets-of"
+              >
+                {{
+                  p.budgets.length
+                    ? t('projects.budgetsOf', {
+                        project: p.project,
+                        budgets: budgetsText(p),
+                      })
+                    : t('projects.budgetsNone', { project: p.project })
+                }}
+              </li>
+            </ul>
+          </section>
+          <p class="text-sm text-text-muted" data-test="projects-note">
+            {{ t('projects.whole') }}
+          </p>
+        </template>
+      </div>
+    </StateBlock>
   </main>
 </template>
 

@@ -679,6 +679,601 @@ test('task ga3: the trial balance: its accounts open their ledgers; not balancin
   }
 });
 
+// ------------------------------------------------- piece B: the ledgers
+/**
+ * A synthetic account's ledger, `n` lines of 1,000.00 debited each, so the
+ * running balance after line i is opening + (i + 1) × 1,000.00 and the
+ * view's own checks hold (no problems).
+ */
+function ledgerOf(n: number, opening = 5000) {
+  const lines = Array.from({ length: n }, (_, i) => ({
+    date: '2026-11-01',
+    referenceType: 'JournalEntry',
+    referenceName: `SJV-${String(i + 1).padStart(4, '0')}`,
+    account: '131 - Phải thu của khách hàng',
+    party: null,
+    remark: null,
+    debit: '1000.00',
+    credit: '0.00',
+    balance: `${opening + (i + 1) * 1000}.00`,
+  }));
+  return {
+    ledger: {
+      account: '131 - Phải thu của khách hàng',
+      isGroup: false,
+      accounts: ['131 - Phải thu của khách hàng'],
+      rootType: 'Asset',
+      currency: 'VND',
+      foreignCurrency: null,
+      from: '2026-01-01',
+      to: '2026-12-31',
+      openingFrom: null,
+      openingBalance: `${opening}.00`,
+      openingEntries: [],
+      totals: { debit: `${n * 1000}.00`, credit: '0.00' },
+      closingBalance: `${opening + n * 1000}.00`,
+      count: n,
+      lines,
+    },
+  };
+}
+const LEDGER_AT = '/ledger?account=131&from=2026-01-01&to=2026-12-31';
+const cellsOf = (n: TestNode | null | undefined) =>
+  n
+    ? allNodes(n)
+        .filter((x) => x.tag === 'td')
+        .map((x) => flat(x))
+    : [];
+
+test('task ga3: the ledger’s title names the account while it reads; back to the trial balance; no account: the empty state opens the trial balance', async (t) => {
+  signIn();
+  const { api } = stubApi('hold');
+  const m = await mountPage(path.join(pages, 'Ledger.vue'), {
+    route: LEDGER_AT,
+    mocks: mocks(api),
+  });
+  try {
+    t.deepEqual(
+      [
+        h1Of(m.root),
+        stateOf(m.root),
+        flat(m.one('page-back')).includes(en('nav.trialBalance')),
+        m.one('ledger')?.props['data-via'],
+        !!m.one('statement-bar'),
+      ],
+      [`${en('ledger.title')}: 131`, ['loading'], true, 'tb', true]
+    );
+  } finally {
+    m.unmount();
+  }
+  const none = await mountPage(path.join(pages, 'Ledger.vue'), {
+    route: '/ledger',
+    mocks: mocks(stubApi('hold').api),
+  });
+  try {
+    t.deepEqual(
+      [stateOf(none.root), flat(none.one('ledger-pick'))],
+      [['empty'], en('ledger.pick')],
+      'no account: the empty state says how to open one'
+    );
+    t.ok(
+      String(none.one('ledger-to-tb')?.props.href ?? '').startsWith('/tb?'),
+      'the action opens the trial balance'
+    );
+  } finally {
+    none.unmount();
+  }
+});
+
+test('task ga3 (lead Q3): the ledger 50 lines a page: Brought forward and Carried forward are the view’s running balance at the cut', async (t) => {
+  signIn();
+  const view = ledgerOf(120);
+  const L = view.ledger.lines;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fmt =
+    require('../src/lib/format') as typeof import('../src/lib/format');
+  const at = async (page: number) => {
+    const { api } = stubApi(() => view);
+    const m = await mountPage(path.join(pages, 'Ledger.vue'), {
+      route: `${LEDGER_AT}${page > 1 ? `&page=${page}` : ''}`,
+      mocks: mocks(api),
+    });
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    return m;
+  };
+  const p1 = await at(1);
+  try {
+    t.deepEqual(
+      [
+        p1.byTest('ledger-line').length,
+        !!p1.one('ledger-opening'),
+        p1.one('ledger-brought'),
+        cellsOf(p1.one('ledger-carried')).pop(),
+        p1.one('ledger-closing'),
+        p1.text('pager-count').includes('120'),
+      ],
+      [50, true, null, fmt.drcr(L[49].balance), null, true],
+      'page 1: the opening, 50 lines, Carried forward = line 50’s balance'
+    );
+  } finally {
+    p1.unmount();
+  }
+  const p2 = await at(2);
+  try {
+    t.deepEqual(
+      [
+        p2.byTest('ledger-line').length,
+        p2.one('ledger-opening'),
+        p2.one('ledger-closing'),
+      ],
+      [50, null, null],
+      'page 2: 50 lines, no opening, no closing'
+    );
+    // The figures, as drcr shows the view's balances.
+    t.deepEqual(
+      [
+        cellsOf(p2.one('ledger-brought')).pop(),
+        cellsOf(p2.one('ledger-carried')).pop(),
+      ],
+      [fmt.drcr(L[49].balance), fmt.drcr(L[99].balance)],
+      'page 2: Brought forward = line 50’s balance, Carried forward = line 100’s'
+    );
+  } finally {
+    p2.unmount();
+  }
+  const p3 = await at(3);
+  try {
+    t.deepEqual(
+      [
+        p3.byTest('ledger-line').length,
+        cellsOf(p3.one('ledger-brought')).pop(),
+        p3.one('ledger-carried'),
+        cellsOf(p3.one('ledger-closing')).pop(),
+      ],
+      [20, fmt.drcr(L[99].balance), null, fmt.drcr(view.ledger.closingBalance)],
+      'the last page: Brought forward, its 20 lines, the totals and the closing'
+    );
+  } finally {
+    p3.unmount();
+  }
+});
+
+test('task ga3: the ledger’s problems are the page’s one stop', async (t) => {
+  signIn();
+  const off = ledgerOf(3);
+  off.ledger.closingBalance = '1.00';
+  const { api } = stubApi(() => off);
+  const m = await mountPage(path.join(pages, 'Ledger.vue'), {
+    route: LEDGER_AT,
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    t.deepEqual(
+      [stops(m.root).length, stops(m.root)[0]?.props['data-test']],
+      [1, 'ledger-problems']
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+/** A synthetic general ledger page as the view gives it (`limit` 50). */
+function glOf(
+  q: Record<string, unknown>,
+  { count = 120, account = null as string | null } = {}
+) {
+  const offset = Number(q.offset ?? 0);
+  const n = Math.max(0, Math.min(50, count - offset));
+  const lines = Array.from({ length: n }, (_, i) => ({
+    date: '2026-11-01',
+    account:
+      account ??
+      (i % 2 ? '331 - Phải trả cho người bán' : '1111 - Tiền Việt Nam'),
+    party: null,
+    referenceType: 'JournalEntry',
+    referenceName: `SJV-${String(offset + i + 1).padStart(4, '0')}`,
+    remark: null,
+    debit: '1000.00',
+    credit: '0.00',
+    balance: `${(offset + i + 1) * 1000}.00`,
+  }));
+  return {
+    generalLedger: {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      currency: 'VND',
+      filters: {
+        account,
+        accounts: account ? [account] : null,
+        party: null,
+        referenceType: null,
+        referenceName: null,
+      },
+      openingBalance: '0.00',
+      totals: { debit: `${count * 1000}.00`, credit: '0.00' },
+      closingBalance: `${count * 1000}.00`,
+      count,
+      offset,
+      limit: 50,
+      nextOffset: offset + n < count ? offset + n : null,
+      broughtForward: `${offset * 1000}.00`,
+      carriedForward: `${(offset + n) * 1000}.00`,
+      lines,
+    },
+  };
+}
+const glSent = (calls: [string, string, Record<string, unknown>][]) =>
+  calls.filter((c) => c[1] === 'general-ledger').map((c) => c[2]);
+const headers = (m: { root: TestNode }) =>
+  allNodes(m.root)
+    .filter((n) => n.tag === 'th')
+    .map((n) => flat(n));
+
+test('task ga3 (area 3 rule): the general ledger’s running balance shows only within an account; until then a note says how', async (t) => {
+  signIn();
+  const all = stubApi((v, q) => (v === 'general-ledger' ? glOf(q) : {}));
+  const m = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31',
+    mocks: mocks(all.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    t.deepEqual(
+      [
+        h1Of(m.root),
+        headers(m).includes(en('ledger.col.balance')),
+        headers(m).includes(en('doc.col.account')),
+        m.one('gl-brought-forward'),
+        m.one('gl-carried-forward'),
+        m.one('gl-opening'),
+        !!m.one('gl-totals'),
+        levelOf(m.one('gl-balance-hint')),
+        flat(m.one('gl-balance-hint')),
+      ],
+      [
+        en('gl.title'),
+        false,
+        true,
+        null,
+        null,
+        null,
+        true,
+        'note',
+        en('gl.balanceHint'),
+      ],
+      'all accounts: lines with debit and credit, "In the period", the note; no balance, no brought or carried forward, no opening'
+    );
+  } finally {
+    m.unmount();
+  }
+  const acct = '131 - Phải thu của khách hàng';
+  const one = stubApi((v, q) =>
+    v === 'general-ledger' ? glOf(q, { account: acct }) : {}
+  );
+  const a = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31&account=131&page=2',
+    mocks: mocks(one.api),
+  });
+  try {
+    await waitFor(() => stateOf(a.root).includes('ready'));
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fmt =
+      require('../src/lib/format') as typeof import('../src/lib/format');
+    t.deepEqual(
+      [
+        headers(a).includes(en('ledger.col.balance')),
+        headers(a).includes(en('doc.col.account')),
+        cellsOf(a.one('gl-brought-forward')).pop(),
+        cellsOf(a.one('gl-carried-forward')).pop(),
+        !!a.one('gl-opening') && !!a.one('gl-closing'),
+        a.one('gl-balance-hint'),
+        glSent(one.calls).pop()?.offset,
+        glSent(one.calls).pop()?.limit,
+      ],
+      [
+        true,
+        false,
+        fmt.drcr('50000.00'),
+        fmt.drcr('100000.00'),
+        true,
+        null,
+        '50',
+        '50',
+      ],
+      'one account, page 2: the Balance column, the view’s Brought and Carried forward, the opening and closing; no Account column (S4-1); 50 from offset 50'
+    );
+  } finally {
+    a.unmount();
+  }
+});
+
+test('task ga3 (Product/UX ga3 S4-1): a group account’s general ledger keeps the Account column (its lines are its leaves’)', async (t) => {
+  signIn();
+  const leaves = ['131 - Phải thu của khách hàng', '138 - Phải thu khác'];
+  const group = stubApi((v, q) => {
+    if (v !== 'general-ledger') return {};
+    const r = glOf(q, { account: leaves[0] });
+    r.generalLedger.filters.account = '13 - Phải thu (synthetic group)';
+    r.generalLedger.filters.accounts = leaves;
+    return r;
+  });
+  const m = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31&account=13',
+    mocks: mocks(group.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    t.deepEqual(
+      [
+        headers(m).includes(en('ledger.col.balance')),
+        headers(m).includes(en('doc.col.account')),
+      ],
+      [true, true]
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga3 (lead Q1): an old general ledger link’s ?offset= opens the page holding that line', async (t) => {
+  signIn();
+  const s = stubApi((v, q) => (v === 'general-ledger' ? glOf(q) : {}));
+  const m = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31&offset=100',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    t.deepEqual(
+      [
+        m.route().query.page,
+        m.route().query.offset,
+        glSent(s.calls).map((q) => q.offset),
+        m.byTest('gl-line').length,
+      ],
+      ['3', undefined, ['100'], 20],
+      'offset 100 (line 101) is page 3; read once, from offset 100'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga3 (Product/UX ga3 Q3): the general ledger’s bar applies nothing on change, everything on Apply', async (t) => {
+  signIn();
+  const s = stubApi((v, q) => (v === 'general-ledger' ? glOf(q) : {}));
+  const m = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31&page=2',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    const reads = glSent(s.calls).length;
+    const type = m.one('gl-type');
+    const onChange = type?.props.onChange;
+    for (const f of Array.isArray(onChange) ? onChange : [onChange])
+      if (typeof f === 'function')
+        (f as (e: unknown) => unknown)({ target: { value: 'Payment' } });
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 10));
+    const before = { ...m.route().query };
+    const form = m.one('gl-form');
+    await (form!.props.onSubmit as (e: unknown) => unknown)({
+      preventDefault() {},
+    });
+    await waitFor(() => m.route().query.referenceType === 'Payment');
+    t.deepEqual(
+      [
+        before.referenceType,
+        glSent(s.calls).length === reads,
+        m.route().query.page,
+      ],
+      [undefined, false, undefined],
+      'a select waits for Apply; Apply sends it and starts at page 1'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga3 (Product/UX ga3 S3-1): an account the books haven’t got is said at the Account field, not as a failure', async (t) => {
+  signIn();
+  const s = stubApi((v) => {
+    if (v === 'general-ledger')
+      throw new ApiError(
+        404,
+        'NOT_FOUND',
+        'account: "999zz" does not exist (give its name or its code)',
+        { field: 'account' }
+      );
+    return {};
+  });
+  const m = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-12-31&account=999zz',
+    mocks: mocks(s.api),
+  });
+  try {
+    const words = en('gl.accountUnknown', { account: '999zz' });
+    const at = () =>
+      allNodes(m.root).find((n) => n.props['data-field'] === 'account');
+    await waitFor(() => flat(at()).includes(words));
+    t.deepEqual(
+      [
+        flat(at()).includes(words),
+        stateOf(m.root),
+        m.one('gl-account')?.props['aria-invalid'],
+        flat(m.one('gl-refused')),
+        String(m.one('gl-refused')?.props.class)
+          .split(' ')
+          .includes('sm:hidden'),
+        levelOf(m.one('gl-refused')),
+      ],
+      [true, [], true, words, true, 'stop'],
+      'said under Account; on a phone (the bar folded) above the list too; no StateBlock, no failure'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga3: a general ledger period with nothing posted says so; with filters set, Clear is its action', async (t) => {
+  signIn();
+  const s = stubApi((v, q) =>
+    v === 'general-ledger' ? glOf(q, { count: 0 }) : {}
+  );
+  const m = await mountPage(path.join(pages, 'GeneralLedger.vue'), {
+    route: '/gl?from=2026-01-01&to=2026-06-30&party=Nobody',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('empty'));
+    t.deepEqual(
+      [
+        flat(m.one('report-empty')),
+        !!m.one('gl-empty-clear'),
+        m.one('gl-balance-hint'),
+      ],
+      [
+        en('report.emptyPeriod', { from: '2026-01-01', to: '2026-06-30' }),
+        true,
+        null,
+      ]
+    );
+    await m.click('gl-empty-clear');
+    t.deepEqual(m.route().query, {}, 'Clear: the year and no filter');
+  } finally {
+    m.unmount();
+  }
+});
+
+// ------------------------------------------------------------- budgets
+const BUDGET = 'Kế hoạch 2026 (synthetic)';
+const budgetsApi = () =>
+  stubApi((v, q) => {
+    if (v === 'budgets')
+      return q.name
+        ? fixture('ga3-budget-detail.json')
+        : fixture('ga3-budgets.json');
+    if (v === 'budget-variance') return fixture('ga3-budget-variance.json');
+    return {};
+  });
+
+test('task ga3: Budgets on the Report template: back to Reports; CSV in the header; one bar of selects that applies on change; the notes in Product/UX’s order', async (t) => {
+  signIn();
+  const { api } = budgetsApi();
+  const m = await mountPage(path.join(pages, 'Budgets.vue'), {
+    route: `/budgets?budget=${encodeURIComponent(
+      BUDGET
+    )}&project=${encodeURIComponent('Hội chợ 2026 (synthetic)')}`,
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => !!m.one('budget-table'));
+    const header = allNodes(m.root).find(
+      (n) => n.props.class === 'ui-page-header'
+    );
+    t.deepEqual(
+      [
+        h1Of(m.root),
+        flat(m.one('page-back')).includes(en('nav.reports')),
+        !!header &&
+          allNodes(header).some((n) => n.props['data-test'] === 'csv'),
+        !!m.one('budgets-to-projects'),
+        !!m.one('filters-toggle') || !!m.one('budget-controls'),
+      ],
+      [en('budgets.title'), true, true, true, true]
+    );
+    // What is shown (the project's year) before the reading key.
+    t.ok(
+      m.before('budget-project-year', 'budget-help'),
+      'the project’s year before how to read the figures'
+    );
+    t.equal(
+      levelOf(m.one('budget-range')),
+      'note',
+      'the months the totals cover, said once (on a phone)'
+    );
+    const from = m.one('budget-from');
+    const months = allNodes(from!)
+      .filter((n) => n.tag === 'option')
+      .map((n) => String(n.props.value));
+    const onChange = from?.props.onChange;
+    for (const f of Array.isArray(onChange) ? onChange : [onChange])
+      if (typeof f === 'function')
+        (f as (e: unknown) => unknown)({ target: { value: months[2] } });
+    await waitFor(() => m.route().query.fromPeriod === months[2]);
+    t.pass('From month applies on change');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga3: Projects compared on the Report template: back to Reports; CSV in the header; no income or expense row is StateBlock’s empty state; a failure in words', async (t) => {
+  signIn();
+  const P = encodeURIComponent(
+    JSON.stringify(['Hội chợ 2025 (synthetic)', 'Hội chợ 2026 (synthetic)'])
+  );
+  const ok = stubApi((v) =>
+    v === 'project-comparison' ? fixture('ga3-projects.json') : {}
+  );
+  const m = await mountPage(path.join(pages, 'ProjectComparison.vue'), {
+    route: `/projects?projects=${P}`,
+    mocks: mocks(ok.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).some((s) => s !== 'loading'));
+    const header = allNodes(m.root).find(
+      (n) => n.props.class === 'ui-page-header'
+    );
+    t.deepEqual(
+      [
+        h1Of(m.root),
+        flat(m.one('page-back')).includes(en('nav.reports')),
+        !!header &&
+          allNodes(header).some((n) => n.props['data-test'] === 'csv'),
+        stateOf(m.root),
+        !!m.one('projects-table'),
+        levelOf(m.one('projects-help')),
+      ],
+      [en('projects.title'), true, true, ['ready'], true, 'note']
+    );
+  } finally {
+    m.unmount();
+  }
+  const none = fixture('ga3-projects.json');
+  none.income.accounts = [];
+  none.expense.accounts = [];
+  const e = await mountPage(path.join(pages, 'ProjectComparison.vue'), {
+    route: `/projects?projects=${P}`,
+    mocks: mocks(stubApi((v) => (v === 'project-comparison' ? none : {})).api),
+  });
+  try {
+    await waitFor(() => stateOf(e.root).some((s) => s !== 'loading'));
+    t.deepEqual(
+      [stateOf(e.root), flat(e.one('projects-rows-none'))],
+      [['empty'], en('projects.noRows')],
+      'no income or expense row: the empty state'
+    );
+  } finally {
+    e.unmount();
+  }
+  const bad = stubApi('fail');
+  const f = await mountPage(path.join(pages, 'ProjectComparison.vue'), {
+    route: `/projects?projects=${P}`,
+    mocks: mocks(bad.api),
+  });
+  try {
+    await waitFor(() => stateOf(f.root).includes('error'));
+    const words = flat(f.where('data-state', 'error')[0]);
+    t.deepEqual(
+      [words.includes('The server is busy.'), words.includes('UNAVAILABLE')],
+      [true, false]
+    );
+  } finally {
+    f.unmount();
+  }
+});
+
 test('task ga3 (Product/UX ga3 ask 3 S3): words with values write each date the language’s way, as translate() does', (t) => {
   signIn();
   const { wordsWithValues } =

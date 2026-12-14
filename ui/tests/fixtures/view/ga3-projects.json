@@ -1,0 +1,123 @@
+{
+  "projects": [
+    "Hội chợ 2025 (synthetic)",
+    "Hội chợ 2026 (synthetic)"
+  ],
+  "currency": "VND",
+  "budgets": [
+    "Kế hoạch 2026 (synthetic)"
+  ],
+  "budgetsByProject": [
+    {
+      "project": "Hội chợ 2025 (synthetic)",
+      "budgets": []
+    },
+    {
+      "project": "Hội chợ 2026 (synthetic)",
+      "budgets": [
+        {
+          "name": "Kế hoạch 2026 (synthetic)",
+          "fromDate": "2026-01-01",
+          "toDate": "2026-12-31"
+        }
+      ]
+    }
+  ],
+  "overlaps": [],
+  "note": "A project's budget and actual are for the whole project, whatever the dates (budgetsByProject names the budgets summed for each): actual is every posted ledger row tagged with the project on an income or expense account (closing entries left out), in the account's own direction (income credit − debit, expense debit − credit); budget is every budget line naming the project, whatever its budget, fiscal year or month. budget null: no budget. percentOfBudget = actual ÷ budget × 100 and change.percent = change ÷ |previous actual| × 100, one decimal, rounded half away from zero; null when the divisor is 0. change compares each project with the one before it in the list. A section's total budget sums the accounts that have one, while its actual counts every account, so an unbudgeted cost raises the total's percentOfBudget; the net's budget counts a section with no budget as 0.",
+  "income": {
+    "accounts": [],
+    "total": {
+      "projects": [
+        {
+          "project": "Hội chợ 2025 (synthetic)",
+          "budget": null,
+          "actual": "0",
+          "percentOfBudget": null,
+          "change": null
+        },
+        {
+          "project": "Hội chợ 2026 (synthetic)",
+          "budget": null,
+          "actual": "0",
+          "percentOfBudget": null,
+          "change": {
+            "amount": "0",
+            "percent": null
+          }
+        }
+      ]
+    }
+  },
+  "expense": {
+    "accounts": [
+      {
+        "account": "611 - Mua hàng",
+        "accountNumber": "611",
+        "rootType": "Expense",
+        "postedOnGroup": false,
+        "projects": [
+          {
+            "project": "Hội chợ 2025 (synthetic)",
+            "budget": null,
+            "actual": "0",
+            "percentOfBudget": null,
+            "change": null
+          },
+          {
+            "project": "Hội chợ 2026 (synthetic)",
+            "budget": "24000000",
+            "actual": "0",
+            "percentOfBudget": "0.0",
+            "change": {
+              "amount": "0",
+              "percent": null
+            }
+          }
+        ]
+      }
+    ],
+    "total": {
+      "projects": [
+        {
+          "project": "Hội chợ 2025 (synthetic)",
+          "budget": null,
+          "actual": "0",
+          "percentOfBudget": null,
+          "change": null
+        },
+        {
+          "project": "Hội chợ 2026 (synthetic)",
+          "budget": "24000000",
+          "actual": "0",
+          "percentOfBudget": "0.0",
+          "change": {
+            "amount": "0",
+            "percent": null
+          }
+        }
+      ]
+    }
+  },
+  "net": {
+    "projects": [
+      {
+        "project": "Hội chợ 2025 (synthetic)",
+        "budget": null,
+        "actual": "0",
+        "percentOfBudget": null,
+        "change": null
+      },
+      {
+        "project": "Hội chợ 2026 (synthetic)",
+        "budget": "-24000000",
+        "actual": "0",
+        "percentOfBudget": "0.0",
+        "change": {
+          "amount": "0",
+          "percent": null
+        }
+      }
+    ]
+  }
+}

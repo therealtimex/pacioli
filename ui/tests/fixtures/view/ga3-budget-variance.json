@@ -1,0 +1,1170 @@
+{
+  "budget": "Kế hoạch 2026 (synthetic)",
+  "fromPeriod": "2026-01",
+  "toPeriod": "2026-12",
+  "currency": "VND",
+  "filters": {
+    "costCenter": null,
+    "project": null
+  },
+  "note": "actual: the live ledger's net movement in the month, in the account's own direction (expense and asset: debit − credit; income, liability and equity: credit − debit). For a balance sheet account that is the movement in the period, not its balance. Year-end closing entries are left out for income and expense, as the P&L leaves them out. variance = actual − budget. A group is the sum of its children and of the rows posted on the group itself (an account that became a group after it was posted to), which show as their own row under it, postedOnGroup true and isGroup false, as the P&L and the trial balance count them. disabled: the account is disabled now; its budget and actuals still show.",
+  "rows": [
+    {
+      "account": "Doanh thu và thu nhập",
+      "accountNumber": null,
+      "rootType": "Income",
+      "isGroup": true,
+      "disabled": false,
+      "parentAccount": null,
+      "level": 0,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-02",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-03",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-04",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-05",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-06",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-07",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-08",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-09",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-10",
+          "budget": "100000000",
+          "actual": "481033",
+          "variance": "-99518967"
+        },
+        {
+          "period": "2026-11",
+          "budget": "100000000",
+          "actual": "481033",
+          "variance": "-99518967"
+        },
+        {
+          "period": "2026-12",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        }
+      ],
+      "total": {
+        "budget": "1200000000",
+        "actual": "962066",
+        "variance": "-1199037934"
+      }
+    },
+    {
+      "account": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+      "accountNumber": "511",
+      "rootType": "Income",
+      "isGroup": true,
+      "disabled": false,
+      "parentAccount": "Doanh thu và thu nhập",
+      "level": 1,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-02",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-03",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-04",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-05",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-06",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-07",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-08",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-09",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-10",
+          "budget": "100000000",
+          "actual": "481033",
+          "variance": "-99518967"
+        },
+        {
+          "period": "2026-11",
+          "budget": "100000000",
+          "actual": "481033",
+          "variance": "-99518967"
+        },
+        {
+          "period": "2026-12",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        }
+      ],
+      "total": {
+        "budget": "1200000000",
+        "actual": "962066",
+        "variance": "-1199037934"
+      }
+    },
+    {
+      "account": "5111 - Doanh thu bán hàng hóa",
+      "accountNumber": "5111",
+      "rootType": "Income",
+      "isGroup": false,
+      "disabled": false,
+      "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+      "level": 2,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-02",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-03",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-04",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-05",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-06",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-07",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-08",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-09",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        },
+        {
+          "period": "2026-10",
+          "budget": "100000000",
+          "actual": "481033",
+          "variance": "-99518967"
+        },
+        {
+          "period": "2026-11",
+          "budget": "100000000",
+          "actual": "481033",
+          "variance": "-99518967"
+        },
+        {
+          "period": "2026-12",
+          "budget": "100000000",
+          "actual": "0",
+          "variance": "-100000000"
+        }
+      ],
+      "total": {
+        "budget": "1200000000",
+        "actual": "962066",
+        "variance": "-1199037934"
+      }
+    },
+    {
+      "account": "Chi phí",
+      "accountNumber": null,
+      "rootType": "Expense",
+      "isGroup": true,
+      "disabled": false,
+      "parentAccount": null,
+      "level": 0,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-02",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-03",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-04",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-05",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-06",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-07",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-08",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-09",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-10",
+          "budget": "60333333",
+          "actual": "560525",
+          "variance": "-59772808"
+        },
+        {
+          "period": "2026-11",
+          "budget": "60333333",
+          "actual": "560525",
+          "variance": "-59772808"
+        },
+        {
+          "period": "2026-12",
+          "budget": "60333337",
+          "actual": "0",
+          "variance": "-60333337"
+        }
+      ],
+      "total": {
+        "budget": "724000000",
+        "actual": "1121050",
+        "variance": "-722878950"
+      }
+    },
+    {
+      "account": "611 - Mua hàng",
+      "accountNumber": "611",
+      "rootType": "Expense",
+      "isGroup": false,
+      "disabled": false,
+      "parentAccount": "Chi phí",
+      "level": 1,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-02",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-03",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-04",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-05",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-06",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-07",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-08",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-09",
+          "budget": "60333333",
+          "actual": "0",
+          "variance": "-60333333"
+        },
+        {
+          "period": "2026-10",
+          "budget": "60333333",
+          "actual": "560525",
+          "variance": "-59772808"
+        },
+        {
+          "period": "2026-11",
+          "budget": "60333333",
+          "actual": "560525",
+          "variance": "-59772808"
+        },
+        {
+          "period": "2026-12",
+          "budget": "60333337",
+          "actual": "0",
+          "variance": "-60333337"
+        }
+      ],
+      "total": {
+        "budget": "724000000",
+        "actual": "1121050",
+        "variance": "-722878950"
+      }
+    },
+    {
+      "account": "Tài sản",
+      "accountNumber": null,
+      "rootType": "Asset",
+      "isGroup": true,
+      "disabled": false,
+      "parentAccount": null,
+      "level": 0,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "88899",
+          "variance": "88899"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "88899",
+          "variance": "88899"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "177798",
+        "variance": "177798"
+      }
+    },
+    {
+      "account": "111 - Tiền mặt",
+      "accountNumber": "111",
+      "rootType": "Asset",
+      "isGroup": true,
+      "disabled": false,
+      "parentAccount": "Tài sản",
+      "level": 1,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "300",
+          "variance": "300"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "300",
+          "variance": "300"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "600",
+        "variance": "600"
+      }
+    },
+    {
+      "account": "1111 - Tiền Việt Nam",
+      "accountNumber": "1111",
+      "rootType": "Asset",
+      "isGroup": false,
+      "disabled": false,
+      "parentAccount": "111 - Tiền mặt",
+      "level": 2,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "300",
+          "variance": "300"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "300",
+          "variance": "300"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "600",
+        "variance": "600"
+      }
+    },
+    {
+      "account": "112 - Tiền gửi Ngân hàng",
+      "accountNumber": "112",
+      "rootType": "Asset",
+      "isGroup": true,
+      "disabled": false,
+      "parentAccount": "Tài sản",
+      "level": 1,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "-101425",
+          "variance": "-101425"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "-101425",
+          "variance": "-101425"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "-202850",
+        "variance": "-202850"
+      }
+    },
+    {
+      "account": "1121 - Tiền Việt Nam",
+      "accountNumber": "1121",
+      "rootType": "Asset",
+      "isGroup": false,
+      "disabled": false,
+      "parentAccount": "112 - Tiền gửi Ngân hàng",
+      "level": 2,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "-101425",
+          "variance": "-101425"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "-101425",
+          "variance": "-101425"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "-202850",
+        "variance": "-202850"
+      }
+    },
+    {
+      "account": "131 - Phải thu của khách hàng",
+      "accountNumber": "131",
+      "rootType": "Asset",
+      "isGroup": false,
+      "disabled": false,
+      "parentAccount": "Tài sản",
+      "level": 1,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "190024",
+          "variance": "190024"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "190024",
+          "variance": "190024"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "380048",
+        "variance": "380048"
+      }
+    },
+    {
+      "account": "Nợ phải trả",
+      "accountNumber": null,
+      "rootType": "Liability",
+      "isGroup": true,
+      "disabled": false,
+      "parentAccount": null,
+      "level": 0,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "168391",
+          "variance": "168391"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "168391",
+          "variance": "168391"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "336782",
+        "variance": "336782"
+      }
+    },
+    {
+      "account": "331 - Phải trả cho người bán",
+      "accountNumber": "331",
+      "rootType": "Liability",
+      "isGroup": false,
+      "disabled": false,
+      "parentAccount": "Nợ phải trả",
+      "level": 1,
+      "postedOnGroup": false,
+      "periods": [
+        {
+          "period": "2026-01",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-02",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-03",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-04",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-05",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-06",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-07",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-08",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-09",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        },
+        {
+          "period": "2026-10",
+          "budget": "0",
+          "actual": "168391",
+          "variance": "168391"
+        },
+        {
+          "period": "2026-11",
+          "budget": "0",
+          "actual": "168391",
+          "variance": "168391"
+        },
+        {
+          "period": "2026-12",
+          "budget": "0",
+          "actual": "0",
+          "variance": "0"
+        }
+      ],
+      "total": {
+        "budget": "0",
+        "actual": "336782",
+        "variance": "336782"
+      }
+    }
+  ]
+}
