@@ -6,6 +6,7 @@ import type { SampleSession } from '../as';
 import { LONG_WORD } from '../demo';
 import { defineEntry } from '../types';
 import {
+  IN_ALIGNED,
   IN_COMPANY_ONLY,
   IN_CUSTOMERS,
   IN_DOCUMENTS_ONLY,
@@ -38,7 +39,7 @@ export default defineEntry({
   group: 'Statements',
   source: 'InvoiceNowReadiness.vue',
   about:
-    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. Not printed.',
+    'Issue 120, InvoiceNow slice 1: the end of the GST F5 page when the period’s invoices and purchases aren’t ready for InvoiceNow. Pacioli only checks the data. The company’s lacks with their way out; the documents to correct, the sales whose customer to check, and those that need details added, each lack in the page’s words; ten rows, then Show all; what isn’t in scope or wasn’t checked. In1c: in2a’s stored fields (the party’s UEN, the Peppol ID, the UUID, unit codes), an older document’s UEN with the owner’s own way out: when it is the only lack, in Confirm older UENs, one row per party. L20: a Peppol ID not in IMDA’s form, a line posted at another GST rate, a customer GST number not kept at posting; for the owner, links to the party’s confirm page. Not printed.',
   states: [
     {
       id: 'default',
@@ -152,6 +153,34 @@ export default defineEntry({
       kind: 'other',
       label: 'Polish: each stored field lacking',
       render: section(IN_STORED, { ...SIGNED_IN.owner, lang: 'pl' }),
+      alone: true,
+    },
+    {
+      id: 'aligned',
+      kind: 'other',
+      label:
+        'Issue 120 L20: a Peppol ID not in IMDA’s form; a line at another GST rate (to correct); customer-accounting documents posted without the customer’s GST number (their own line, no link); “Confirm the UEN” links for the owner, parties with “&” in their names',
+      render: section(IN_ALIGNED),
+    },
+    {
+      id: 'aligned-viewer',
+      kind: 'other',
+      label: 'A viewer: the same, no links, the owner confirms each UEN',
+      render: section(IN_ALIGNED, SIGNED_IN.viewer),
+      alone: true,
+    },
+    {
+      id: 'aligned-vi',
+      kind: 'other',
+      label: 'Vietnamese: the new codes and the links',
+      render: section(IN_ALIGNED, { ...SIGNED_IN.owner, lang: 'vi' }),
+      alone: true,
+    },
+    {
+      id: 'aligned-pl',
+      kind: 'other',
+      label: 'Polish: the new codes and the links',
+      render: section(IN_ALIGNED, { ...SIGNED_IN.owner, lang: 'pl' }),
       alone: true,
     },
     {

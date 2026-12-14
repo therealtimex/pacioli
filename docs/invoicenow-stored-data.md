@@ -127,6 +127,7 @@ Invoices posted before Pacioli kept the party's UEN with each one have none stor
 - After a confirmation, the documents confirmed are listed; what is left is listed again with the entries kept: a document the owner left out stays unticked (never armed with the number just declined for it), and only documents newly listed (past the first 200) come up ticked; with nothing left, "Back to the GST F5 return".
 - The entries are kept per party while the app is open: following a document's link and coming back keeps them.
 - The owner's only: the page is in `OWNER_PAGES` (a named approver goes home, a viewer to Approvals); the view isn't a viewer's.
+- The GST F5 return's "InvoiceNow data" links to it for the owner (#120 L20): each "Confirm older UENs" row, and the owner's line on a "Need details added" or "Check the customer" row, has a "Confirm the UEN" link to its party's page. The readiness check's words for `PARTY_LEGAL_ID_NOT_CONFIRMED` give the agent the same path.
 
 ## Printing
 
