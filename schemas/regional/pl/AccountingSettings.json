@@ -1,0 +1,13 @@
+{
+  "name": "AccountingSettings",
+  "fields": [
+    {
+      "fieldname": "taxId",
+      "label": "NIP",
+      "fieldtype": "Data",
+      "placeholder": "1234563218",
+      "description": "#129: the company's tax identification number (NIP), 10 digits, the last a check digit. Prints label it NIP. The owner sets it in Settings; the agent with update_accounting_settings taxCode.",
+      "section": "Default"
+    }
+  ]
+}
