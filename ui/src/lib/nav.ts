@@ -850,8 +850,11 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'accounting-books': 'full',
   budgets: 'full',
   'project-comparison': 'full',
-  quotes: 'full',
-  orders: 'full',
+  // Task ga2 (Product/UX ga2 S3-3): quotes and orders are 72 rem, not
+  // full: their tables are about 350 px, and full width only stretched
+  // their intro lines.
+  quotes: '72',
+  orders: '72',
   till: 'full',
   // 72 rem: review and decide (with its decision panel), Home, the other
   // reports and lists.

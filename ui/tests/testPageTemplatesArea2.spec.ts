@@ -14,7 +14,12 @@
  *
  * Synthetic only: no server, the API stubbed.
  */
+import path from 'path';
 import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import { translate } from '../src/lib/i18n';
+import { allNodes, forgetCompiled, mountPage, textOf, waitFor } from './sfc';
+import type { TestNode } from './sfc';
 import {
   STATEMENT_PAGE_SIZE,
   statementIsEmpty,
@@ -174,5 +179,306 @@ test('task ga2: a contact opened from a lead’s page goes back to the lead, by 
     ['lead', lead],
     'back to the lead’s page, named by the lead'
   );
+  t.end();
+});
+
+// ------------------------------------------------------------ the pages
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const pages = path.resolve(__dirname, '../src/pages');
+const en = (k: string, p?: Record<string, string | number>) =>
+  translate('en', k, p);
+
+let session: typeof import('../src/lib/session') | null = null;
+function signIn() {
+  if (!session) {
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    session =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  Object.assign(session.session, {
+    role: 'owner',
+    name: 'Lan Sample',
+    cashier: null,
+    lang: 'en',
+    companyView: null,
+    company: { id: 'sample', name: 'Sample Roasters', currency: 'USD' },
+  });
+}
+
+/**
+ * An API whose every call waits forever (`hold`), fails (`fail`), or (a
+ * function) answers a view by its name; every call is recorded.
+ */
+function stubApi(
+  mode:
+    | 'hold'
+    | 'fail'
+    | ((view: string, q: Record<string, unknown>) => unknown)
+) {
+  const calls: [string, string, Record<string, unknown>][] = [];
+  const api = new Proxy(
+    {},
+    {
+      get: (_t, name) => {
+        if (name === 'then') return undefined;
+        return (...args: unknown[]) => {
+          const view = String(args[1] ?? '');
+          const q = (args[2] ?? {}) as Record<string, unknown>;
+          calls.push([String(name), view, q]);
+          if (mode === 'hold') return new Promise(() => undefined);
+          if (mode === 'fail')
+            return Promise.reject(
+              new ApiError(503, 'UNAVAILABLE', 'The server is busy.')
+            );
+          return Promise.resolve(mode(view, q));
+        };
+      },
+    }
+  );
+  return { api, calls };
+}
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const realFocus =
+  require('../src/lib/focusHeading') as typeof import('../src/lib/focusHeading');
+const focusAsked: unknown[][] = [];
+const focusMock = () => ({
+  'lib/focusHeading': {
+    ...realFocus,
+    focusAfter: async (...args: unknown[]) => {
+      focusAsked.push(['after', ...args]);
+      return true;
+    },
+    focusAfterIfStill: async (...args: unknown[]) => {
+      focusAsked.push(['ifStill', ...args]);
+      return true;
+    },
+  },
+});
+
+test('setup: the pages and their parts compile afresh, bound to the focus stand-in', (t) => {
+  forgetCompiled();
+  t.end();
+});
+
+const mocks = (api: object) => ({
+  'lib/useApi': {
+    api,
+    token: () => 'synthetic-token',
+    handleError: (e: unknown) =>
+      e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+  },
+  ...focusMock(),
+});
+
+const h1Of = (root: TestNode) =>
+  textOf(allNodes(root).find((n) => n.tag === 'h1') ?? root)
+    .replace(/\s+/g, ' ')
+    .trim();
+const stateOf = (root: TestNode) =>
+  allNodes(root)
+    .filter((n) => n.props.class === 'ui-state')
+    .map((n) => String(n.props['data-state']));
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+
+/** Each page, its address and props, and its title from the address. */
+const PAGES: {
+  file: string;
+  route: string;
+  props?: Record<string, unknown>;
+  title: () => string;
+}[] = [
+  { file: 'Quotes.vue', route: '/quotes', title: () => en('quotes.title') },
+  { file: 'Orders.vue', route: '/orders', title: () => en('orders.title') },
+];
+
+test('task ga2: each page’s title is PageHeader’s one h1, StateBlock loading while it reads', async (t) => {
+  signIn();
+  for (const p of PAGES) {
+    const { api } = stubApi('hold');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      props: p.props,
+      mocks: mocks(api),
+    });
+    try {
+      t.deepEqual(
+        [
+          h1Of(m.root),
+          allNodes(m.root).filter((n) => n.tag === 'h1').length,
+          stateOf(m.root).includes('loading'),
+        ],
+        [p.title(), 1, true],
+        `${p.file}: "${p.title()}" while loading`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('task ga2: a failed read is StateBlock’s error, in words without the code, and Try again reads again', async (t) => {
+  signIn();
+  for (const p of PAGES) {
+    const { api, calls } = stubApi('fail');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      props: p.props,
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => stateOf(m.root).includes('error'));
+      const before = calls.length;
+      const words = flat(
+        allNodes(m.root).find((n) => n.props['data-state'] === 'error')
+      );
+      await m.click('state-retry');
+      await waitFor(() => calls.length > before);
+      t.deepEqual(
+        [
+          h1Of(m.root),
+          words.includes('The server is busy.'),
+          words.includes('UNAVAILABLE'),
+          calls.length > before,
+        ],
+        [p.title(), true, false, true],
+        `${p.file}: the title stays, the failure in words, Try again reads again`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+/** n synthetic quotes, newest first. */
+const quotesOf = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    name: `SQUOT-${2000 - i}`,
+    date: '2026-11-20',
+    party: `Sample Customer ${i}`,
+    grandTotal: '100.00',
+    invoices: [],
+    orderedAs: null,
+    orderedAsStatus: null,
+    orderedMore: 0,
+  }));
+/** n synthetic orders. */
+const ordersOf = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    name: `PO-${3000 - i}`,
+    date: '2026-11-20',
+    party: `Sample Supplier ${i}`,
+    expectedDate: null,
+    status: 'draft',
+    state: null,
+    grandTotal: '100.00',
+    currency: null,
+    lines: [],
+  }));
+
+test('task ga2: Quotes and Orders show 25 a page, the page in the address; a new tab starts at page 1', async (t) => {
+  signIn();
+  const { api, calls } = stubApi((view) =>
+    view === 'quotes'
+      ? { quotes: { quotes: quotesOf(30), truncated: false } }
+      : { orders: { orders: ordersOf(27), truncated: false } }
+  );
+  const q = await mountPage(path.join(pages, 'Quotes.vue'), {
+    route: '/quotes?show=open&page=2',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => q.where('data-quote', 'SQUOT-1974').length > 0);
+    const reads = calls.length;
+    t.deepEqual(
+      [
+        allNodes(q.root).filter((n) => n.props['data-quote']).length,
+        q.where('data-quote', 'SQUOT-2000').length,
+        q.text('pager-count'),
+      ],
+      [5, 0, `${en('quotes.count.other', { count: 30 })} · Showing 26–30`],
+      'page 2 of 30 quotes: the last 5, the count and the range'
+    );
+    focusAsked.length = 0;
+    await q.push('/quotes?show=open');
+    t.deepEqual(
+      [
+        allNodes(q.root).filter((n) => n.props['data-quote']).length,
+        calls.length,
+        focusAsked.some((f) => f[0] === 'after' && f[1] === '#quotes-panel'),
+      ],
+      [25, reads, true],
+      'page 1: 25 rows, not read again, focus to the list'
+    );
+    await q.push('/quotes?show=open&page=2');
+    await q.clickWhere('data-filter', 'invoiced');
+    t.equal(
+      q.route().query.page,
+      undefined,
+      'a new tab drops the page (page 1)'
+    );
+  } finally {
+    q.unmount();
+  }
+  const o = await mountPage(path.join(pages, 'Orders.vue'), {
+    route: '/orders?side=purchase&show=all&page=2',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => o.where('data-order', 'PO-2974').length > 0);
+    const prev = o.one('pager-prev');
+    const href = String(
+      allNodes(prev!).find((n) => n.props.href)?.props.href ?? ''
+    );
+    t.deepEqual(
+      [
+        allNodes(o.root).filter((n) => n.props['data-order']).length,
+        o.text('pager-count'),
+        href.includes('side=purchase') && href.includes('show=all'),
+        href.includes('page='),
+      ],
+      [
+        2,
+        `${en('orders.count.other', { count: 27 })} · Showing 26–27`,
+        true,
+        false,
+      ],
+      'orders page 2: 2 rows; Previous keeps the side and filter, page 1 has no page'
+    );
+  } finally {
+    o.unmount();
+  }
+});
+
+test('task ga2: Quotes’ "showing the newest" is a note, not a box', async (t) => {
+  signIn();
+  const { api } = stubApi(() => ({
+    quotes: { quotes: quotesOf(3), truncated: true },
+  }));
+  const q = await mountPage(path.join(pages, 'Quotes.vue'), {
+    route: '/quotes',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => q.byTest('quotes-truncated').length > 0);
+    const n = q.one('quotes-truncated');
+    t.deepEqual(
+      [n?.props['data-level'], flat(n)],
+      ['note', en('quotes.truncated', { count: 3 })]
+    );
+  } finally {
+    q.unmount();
+  }
+});
+
+// ------------------------------------------------------------ (new tests above)
+test('teardown: the pages compiled here, bound to the focus stand-in, are forgotten', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
 });
