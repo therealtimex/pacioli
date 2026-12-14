@@ -1,4 +1,4 @@
-/** Document-rate disclosure and a separate books-currency check (Refs #128). */
+/** Document-rate disclosure and a separate books-currency check (issue 128). */
 import type { TaxLedgerRow } from './pitReturn';
 export interface CitLedger {
   currency?: string;

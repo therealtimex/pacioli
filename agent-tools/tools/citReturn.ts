@@ -67,9 +67,6 @@ import { taxMoney as money } from './taxLedger';
 import { hasRelatedParty, interestCapBlock } from './interestCap';
 import { filingsOf } from 'models/regionalModels/vn/profitRemittance';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Any = any;
-
 /** The quarter reader fields consumed by annual finalisation. */
 interface QuarterPayment {
   schemaName?: unknown;
