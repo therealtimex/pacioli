@@ -4,9 +4,15 @@
  * field (YYYY-MM-DD, typed or picked), and a whole date applies at once,
  * so there is no Show button. A To before From is said on To and not
  * applied.
+ *
+ * Task gp2 (issue 155, Product/UX vp1 S4-1): a new period starts a paged
+ * list at page 1, in the same navigation (`page` dropped here, not by each
+ * page's period watcher), so Back keeps the page of the address it goes
+ * back to (a page watcher dropped it there too).
  */
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { withoutPage } from '../lib/listPage';
 import { t } from '../lib/session';
 import DateField from './ui/DateField.vue';
 import Label from './ui/Label.vue';
@@ -34,7 +40,7 @@ function set(which: 'from' | 'to', v: string) {
   if (backwards.value) return;
   if (from.value === props.from && to.value === props.to) return;
   void router.replace({
-    query: { ...route.query, from: from.value, to: to.value },
+    query: withoutPage({ ...route.query, from: from.value, to: to.value }),
   });
 }
 </script>

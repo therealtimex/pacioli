@@ -13,7 +13,11 @@
  * - `ready`: the default slot.
  *
  * When loading ends, one polite line says so ("Loaded"), once: it is
- * cleared when loading starts again. A failure says itself (its Alert).
+ * cleared when loading starts again. A failure says itself (its Alert),
+ * and the line says "Didn't load" (task gp2, Product/UX's design sweep: a
+ * re-read that fails without loading, ready to error, said "Loaded" beside
+ * the error). A Try again that loads without a loading state says
+ * "Loaded" again.
  *
  * ga1 follow-up 3: Try again is taken away while the part loads, so focus
  * would be left on nothing. StateBlock follows the read (`@retry` returns
@@ -70,7 +74,8 @@ watch(
   () => props.state,
   (now, before) => {
     if (now === 'loading') said.value = '';
-    else if (before === 'loading' && now !== 'error')
+    else if (now === 'error') said.value = t('state.notLoaded');
+    else if (before === 'loading' || before === 'error')
       said.value = t('state.loaded');
     if (following && now !== 'loading') land();
   }

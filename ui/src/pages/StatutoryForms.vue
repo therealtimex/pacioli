@@ -15,6 +15,12 @@
  * period, or As at (on change, as the balance sheet's: lead's OK, Q5). The
  * list and the form each in StateBlock; the form's preview an attention
  * said first above it; what explains it notes; its warnings attentions.
+ *
+ * Task gp2 (issue 155): no CSV or Save as PDF while the list is in error,
+ * as with no form chosen: there's no form on screen then (Product/UX vp1
+ * S4-2). A form with four figure columns (V05, V10, V11, V13) is cards up
+ * to 767 px (`tbl-cards-md`), so it doesn't scroll inside its box at
+ * 640 px in Vietnamese (Product/UX vp1 S4-3); its box hugs from 768.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -743,7 +749,14 @@ watch(
         >
       </template>
       <template
-        v-if="chosen && !isGstr1 && !tt132Form && !printWaits && !interimOff"
+        v-if="
+          chosen &&
+          !isGstr1 &&
+          !tt132Form &&
+          !printWaits &&
+          !interimOff &&
+          listBlock !== 'error'
+        "
         #actions
       >
         <CsvButton
@@ -1129,6 +1142,9 @@ watch(
             >
               <table
                 class="tbl tbl-cards tbl-cards-wide form-lines"
+                :class="{
+                  'tbl-cards-md': form.data.value.columns.length === 4,
+                }"
                 role="table"
                 data-test="form-lines"
               >

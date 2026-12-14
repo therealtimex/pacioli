@@ -19,7 +19,7 @@
  *
  * Task vp1 (issue 154, Product/UX ga4 ask 4 S3-2): 25 lines a page at
  * every width (Product/UX vp1 S3-1), with the shared Pager and its count line ("70 invoices ·
- * Showing 1–50"); the total row is the period's, on every page. Another
+ * Showing 1–25"); the total row is the period's, on every page. Another
  * kind or period starts again at page 1. Each problem's invoices are in
  * number order (Product/UX ga4 ask 5 S4).
  */
@@ -152,12 +152,7 @@ function setKind(v: string) {
 }
 onMounted(reg.load);
 watch([kind, period, india], () => void reg.load());
-// Task vp1: another period starts at page 1. The read has already emptied
-// the register, so dropping `page` doesn't move focus off the date typed.
-watch(period, () => {
-  if (route.query.page !== undefined)
-    void router.replace({ query: withoutPage(route.query) });
-});
+// Another period starts at page 1: PeriodPicker drops `page` (task gp2).
 </script>
 
 <template>

@@ -1037,6 +1037,7 @@ export default language({
     'pager.range': '{first}–{last} of {total}',
     'pager.shown': 'Showing {first}–{last}',
     'state.loaded': 'Loaded',
+    'state.notLoaded': 'Didn’t load',
     'state.failed': 'This didn’t load. Nothing was changed.',
     'report.emptyPeriod': 'Nothing posted from {from} to {to}',
     'report.emptyPeriodHelp': 'Pick another period.',

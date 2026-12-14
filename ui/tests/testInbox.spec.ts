@@ -689,7 +689,8 @@ test('task 70: loading, the error and Try again, each tab’s empty words; ga1: 
     await until(() => rowIds(err).length > 0);
     t.deepEqual(
       [
-        shown.startsWith(
+        // Task gp2: the block's hidden line ("Didn't load") comes first.
+        shown.includes(
           'Couldn’t load the approvals. Nothing was decided or posted.'
         ),
         rowIds(err).length,

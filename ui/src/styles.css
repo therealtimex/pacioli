@@ -215,6 +215,15 @@ body,
     max-width: 100%;
   }
 }
+/* Task gp2 (issue 155, Product/UX vp1 S4-3): the same for `box-hug`: a box
+   around a table that is cards up to 767 px (a statutory form with four
+   figure columns) hugs it from 768 px, not from 640, so its cards take the
+   page's width. */
+@media (min-width: 640px) and (max-width: 767px) {
+  .box-hug:has(.tbl-cards-md) {
+    width: auto;
+  }
+}
 /* A statement's account column: wide enough that a name wraps in a few
    lines, not a word per line, before the figures take the width. Cards
    (below 640 px) give it the whole card instead (min-width: 0 there). */

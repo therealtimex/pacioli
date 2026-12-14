@@ -16,6 +16,12 @@
  * count line ("175 invoices · Showing 1–50"). The by-rate totals above are
  * the whole period's, on every page. Another kind or period starts again
  * at page 1. The rate "none" (a line with no VAT template) is said in words.
+ *
+ * Task gp2 (issue 155, Product/UX vp1 S3-3): the list is cards while the
+ * page's content is under 52 rem (`tbl-cards-content`, the general
+ * ledger's), so with real series, tax codes and names its VAT column is
+ * never cut inside its box, beside the sidebar too; its box hugs it from
+ * there (`box-hug-content`). A new period's page 1 is PeriodPicker's.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -91,12 +97,7 @@ const rate = (r: string) =>
 
 onMounted(vat.load);
 watch([kind, period], () => void vat.load());
-// Task vp1: another period starts at page 1. The read has already emptied
-// the list, so dropping `page` doesn't move focus off the date typed.
-watch(period, () => {
-  if (route.query.page !== undefined)
-    void router.replace({ query: withoutPage(route.query) });
-});
+// Another period starts at page 1: PeriodPicker drops `page` (task gp2).
 </script>
 
 <template>
@@ -192,8 +193,8 @@ watch(period, () => {
           </table>
         </Card>
 
-        <Card id="vat-list" as="div" class="overflow-x-auto box-hug">
-          <table class="tbl tbl-cards-wide" data-test="vat-rows">
+        <Card id="vat-list" as="div" class="overflow-x-auto box-hug-content">
+          <table class="tbl tbl-cards-content" data-test="vat-rows">
             <thead>
               <tr>
                 <th>

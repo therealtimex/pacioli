@@ -192,11 +192,12 @@ test('task vp1: Vat: 50 lines a page with the count line, cards on a phone, the 
       m.before('vat-rates', 'vat-rows') && m.before('vat-rows', 'pager'),
       'the totals above the list, the Pager under it'
     );
-    // Cards below 640 px: the wide cards, each cell named but the first.
+    // Cards on a phone, each cell named but the first. Task gp2: while the
+    // content is under 52 rem (`tbl-cards-content`), not only below 640 px.
     const table = m.one('vat-rows')!;
     t.ok(
-      String(table.props.class).split(' ').includes('tbl-cards-wide'),
-      'the list is cards up to 639 px'
+      String(table.props.class).split(' ').includes('tbl-cards-content'),
+      'the list is cards while the content is under 52 rem'
     );
     const cells = allNodes(m.byTest('vat-row')[0]).filter(
       (n) => n.tag === 'td'
@@ -256,9 +257,11 @@ test('task vp1: Vat: 50 lines a page with the count line, cards on a phone, the 
     await settle(10);
     t.equal(m.byTest('vat-row').length, 20, 'page 3: the last 20 lines');
 
-    // Another period: page 1 again (read again).
-    await m.router.replace({
-      query: { ...m.route().query, from: '2026-09-01' },
+    // Another period: page 1 again (read again). Task gp2: PeriodPicker
+    // drops `page`, so the period is typed in its From.
+    const from = allNodes(m.root).find((n) => n.props['data-test'] === 'from');
+    (from!.props.onInput as (e: unknown) => void)({
+      target: { value: '2026-09-01' },
     });
     await settle(10);
     t.deepEqual(

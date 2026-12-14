@@ -1094,6 +1094,7 @@ export default language({
     'pager.range': '{first}–{last} z {total}',
     'pager.shown': 'Pokazano {first}–{last}',
     'state.loaded': 'Wczytano',
+    'state.notLoaded': 'Nie wczytano',
     'state.failed': 'Nie udało się wczytać. Nic nie zostało zmienione.',
     'report.emptyPeriod': 'Nic nie zaksięgowano od {from} do {to}',
     'report.emptyPeriodHelp': 'Wybierz inny okres.',

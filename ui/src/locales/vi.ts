@@ -1016,6 +1016,7 @@ export default language({
     'pager.range': '{first}–{last} trên {total}',
     'pager.shown': 'Hiển thị {first}–{last}',
     'state.loaded': 'Đã tải xong',
+    'state.notLoaded': 'Không tải được',
     'state.failed': 'Không tải được. Không có gì bị thay đổi.',
     'report.emptyPeriod': 'Không có gì được ghi sổ từ {from} đến {to}',
     'report.emptyPeriodHelp': 'Hãy chọn kỳ khác.',
