@@ -338,7 +338,9 @@ const outOfScopeText = (name: string, reasons: InvoiceNowOutReason[]) =>
  * gstn, or (a credit note, which gstn never refuses) for a customer with no
  * number. With no stored identity the owner can still confirm it, on the
  * page that lists the document for its UEN; with one, nothing reaches it
- * and it stays refused. One with the number stored is mapped (mapper.ts).
+ * and it stays refused, a credit note and a new invoice (which signs the
+ * number) its way out, as readiness says (#120 L30). One with the number
+ * stored is mapped (mapper.ts).
  * The loader (strict mode) and the mapper both refuse it, in these words.
  */
 export const INVOICENOW_CUSTOMER_ACCOUNTING_CODE = 'SRCA-S';
@@ -367,7 +369,7 @@ export const invoiceNowCustomerAccountingText = (
       ? `The owner confirms the number from the original invoice in the same confirmation as the customer’s UEN, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
           confirmParty
         )}, the owner’s sign-in only); an agent can’t. Prepare it again once it is confirmed.`
-      : 'A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).'
+      : 'A change to the customer now won’t reach it, so it stays refused. Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).'
   }`;
 
 /**

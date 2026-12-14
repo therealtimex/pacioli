@@ -180,6 +180,10 @@ const line = (
   ...more,
 });
 
+/** #120 L30 (B2 step 3): the way out of a number nothing reaches. */
+const NOT_SIGNED_WAY =
+  'Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it.';
+
 test('pure: a complete SR sale is in scope and lacks nothing', (t) => {
   t.deepEqual(checkInvoiceNowDocument(data()), {
     scope: { kind: 'in' },
@@ -908,7 +912,7 @@ test('pure, L20: an SRCA-S sale or credit note without the customer’s GST numb
   );
   t.equal(
     sale.text,
-    'The document is a customer-accounting sale (a line on SRCA-S), and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).',
+    'The document is a customer-accounting sale (a line on SRCA-S), and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).',
     'a stored identity, no number: not kept at posting, IRAS’s rule, a change now won’t reach it, so no file; an ordinary sale’s file is made without it; no promise'
   );
 
@@ -959,7 +963,7 @@ test('pure, L20: an SRCA-S sale or credit note without the customer’s GST numb
         invoiceNowCustomerAccountingText('SINV-1', CUSTOMER)
       ),
       invoiceNowCustomerAccountingText('SINV-1', null).endsWith(
-        'A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).'
+        'A change to the customer now won’t reach it, so it stays refused. Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).'
       ),
       invoiceNowCustomerAccountingText('SINV-1', null).includes(
         '/invoicenow/confirm'
@@ -2281,9 +2285,13 @@ test('L20: the customer’s GST number the owner confirms with an older UEN is r
       c6File.includes('so it stays refused') &&
         !c6File.includes('/invoicenow/'),
       [c5, c6, c5File, c6File].some((x) => /later version/.test(x)),
+      // #120 L30 (B2 step 3): the same way out as the page's "Need a
+      // correction", in both; none where the owner's page clears it.
+      [c6, c6File].every((x) => x.includes(NOT_SIGNED_WAY)),
+      [c5, c5File].some((x) => x.includes('credit note and a new invoice')),
     ],
-    [true, true, true, true, false],
-    'readiness and the file’s refusal agree: C5 names the owner’s page for its party; C6 stays refused; no promise of a later version'
+    [true, true, true, true, false, true, false],
+    'readiness and the file’s refusal agree: C5 names the owner’s page for its party; C6 stays refused, its way out a credit note and a new invoice, in the same words; no promise of a later version'
   );
 
   // The owner confirms C5's UEN and the customer's number in one act.

@@ -892,7 +892,8 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
  *   With none, a change to the customer won't reach it. `confirmable`: the
  *   document has no stored identity (PARTY_LEGAL_ID_NOT_CONFIRMED), so the
  *   owner's page lists it and confirms the number with the UEN; otherwise
- *   nothing reaches it and the file stays refused;
+ *   nothing reaches it and the file stays refused, a credit note and a new
+ *   invoice (which signs the number) its way out (#120 L30);
  * - a draft: the customer's number as it is now, which posting signs (and
  *   without which it refuses an SRCA-S invoice; a credit note posts, and
  *   would then lack it for good).
@@ -935,7 +936,7 @@ function customerGstLacks(
         ? `The document is ${what}, posted before Pacioli kept the customer’s UEN and GST registration number with each invoice, so the number isn’t kept with it. IRAS needs it in the document’s data (IBT-048) [S15 11.21], and a change to the customer now won’t reach this document. The owner confirms the number from the original invoice in the same confirmation as the customer’s UEN, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
             party.name ?? ''
           )}, the owner’s sign-in only); an agent can’t. Until then Pacioli makes no InvoiceNow file for it.`
-        : `The document is ${what}, and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
+        : `The document is ${what}, and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       { fixed: true }
     ),
   ];

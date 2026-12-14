@@ -133,7 +133,10 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { sgCustomerAccountingBelowThreshold } from '../print/sgTaxInvoice';
 import { invoiceNowBindingOf, pinnedInputsOf } from '../sgInvoiceNow/binding';
-import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
+import {
+  invoiceNowCustomerAccountingText,
+  invoiceNowDocumentOf,
+} from '../sgInvoiceNow/document';
 import {
   InvoiceNowMapError,
   invoiceNowSalesFile,
@@ -1377,7 +1380,7 @@ test('4b. task gstn, the verifier’s S4 (1) and (3): posted as before gstn, an 
     [r?.code, r?.text, r?.more ?? []],
     [
       'INVOICENOW_CUSTOMER_ACCOUNTING',
-      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
+      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. Correct it with a credit note and a new invoice, which signs the customer’s number when it is posted; for a credit note, ask the accountant how to correct it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       [],
     ],
     'the older SRCA-S sale: refused through the real path, in the narrowed words, for that reason alone'
@@ -1445,7 +1448,7 @@ test('4b-2. the L20 verifier’s S3-D3b: the tool’s description says the custo
   );
   t.ok(
     d.includes(
-      'INVOICENOW_CUSTOMER_ACCOUNTING (an SRCA-S document with no customer GST registration number signed at posting, or confirmed later by the owner: where its UEN also waits on the owner’s confirmation, the owner confirms the number with it on /invoicenow/confirm?party=<party>, not an agent; otherwise it stays refused)'
+      'INVOICENOW_CUSTOMER_ACCOUNTING (an SRCA-S document with no customer GST registration number signed at posting, or confirmed later by the owner: where its UEN also waits on the owner’s confirmation, the owner confirms the number with it on /invoicenow/confirm?party=<party>, not an agent; otherwise it stays refused until it is corrected with a credit note and a new invoice, which signs the number when it is posted)'
     ),
     'INVOICENOW_CUSTOMER_ACCOUNTING: neither signed nor confirmed; the owner’s way out where the UEN waits too, else refused'
   );
@@ -3354,6 +3357,11 @@ test('#120: the InvoiceNow tools’ descriptions and fixed words name no interna
     ['get_invoicenow_file', getInvoiceNowFileTool.description],
     ['check_invoicenow_readiness', checkInvoiceNowReadinessTool.description],
     ['the till sale’s why', INVOICENOW_CUSTOMER_EXCEPTION_WHY],
+    // #120 L30 (B2 step 3): the refusal's way out for a number nothing reaches.
+    [
+      'INVOICENOW_CUSTOMER_ACCOUNTING, nothing reaching it',
+      invoiceNowCustomerAccountingText('SINV-X', null),
+    ],
     ...INVOICENOW_NOT_YET.map((x): [string, string] => [x.code, x.text]),
     ...Object.entries(INVOICENOW_ROUTE_REASONS),
   ];
