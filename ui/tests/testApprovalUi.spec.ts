@@ -13695,20 +13695,26 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     discount: { kind: 'rate', value: '2' },
     couponOnly: true,
   });
+  // Task ck1 (Refs #152): the coupon and the program run from the year of
+  // the oldest sale below (5 days ago) to the end of next year, not fixed
+  // 2026-2027 days: from 2028 those had ended, the points were refused, and
+  // the till chain failed and crashed its shard.
+  const r33From = `${daysAgo(5).slice(0, 4)}-01-01`;
+  const r33To = `${Number(daysAgo(0).slice(0, 4)) + 1}-12-31`;
   await agentTool('create_coupon_code', {
     idempotencyKey: key('r33-coupon'),
     code: 'R33CAKE',
     name: 'R33 Cake coupon',
     pricingRule: rule.name,
-    validFrom: '2026-01-01',
-    validTo: '2027-12-31',
+    validFrom: r33From,
+    validTo: r33To,
     maximumUse: 5,
   });
   const lp = fyo.doc.getNewDoc('LoyaltyProgram', {
     name: 'R33 Points',
     isEnabled: true,
-    fromDate: new Date('2026-01-01T00:00:00'),
-    toDate: new Date('2027-12-31T00:00:00'),
+    fromDate: new Date(`${r33From}T00:00:00`),
+    toDate: new Date(`${r33To}T00:00:00`),
     conversionFactor: 0.1,
     expenseAccount: expenseLeaf,
   });
