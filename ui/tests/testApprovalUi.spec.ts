@@ -409,6 +409,21 @@ function findFocusTarget(sel: string): boolean {
   // task set1: a SettingsRow focuses its editor's first field.
   if ((m = /^#([\w-]+) :is\(/.exec(sel)))
     return nodes.some((n) => n.props.id === m![1]);
+  // task set3 P3 (S3-1): a row opens on its radio group's checked choice.
+  if (
+    (m = /^#([\w-]+) input\[type=radio\]\[name="([\w-]+)"\]:checked$/.exec(sel))
+  ) {
+    const edit = nodes.find((n) => n.props.id === m![1]);
+    return (
+      !!edit &&
+      allNodes(edit).some(
+        (n) =>
+          n.props.type === 'radio' &&
+          n.props.name === m![2] &&
+          !!n.props.checked
+      )
+    );
+  }
   // The shell's <main> isn't mounted here: the page's own heading.
   if (sel === 'main h1') return nodes.some((n) => n.tag === 'h1');
   throw new Error(`focusAfter mock: no lookup for ${sel}`);
@@ -21084,7 +21099,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         ['cost centres', 'dimensions', 'dims-cost-centers'],
         ['companies', 'companies', 'companies'],
         ['month end', 'month-end', 'check-items'],
-        ['settings', 'settings', 'second-switch'],
+        ['settings', 'settings', 'second-approver'],
         ['home', '', 'home-charts'],
       ]) {
         await p76.goto(`${server!.url}/#/${hash}`);
@@ -26337,21 +26352,34 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     await until(() => sp.byTest('po-threshold').length > 0);
     const before = flat(sp.byTest('threshold-state')[0]);
     const issues: string[] = [];
+    // task set3 (Q3, S3-2): a change row; "None" or "Above an amount".
+    await openRow(sp, 'po-threshold');
+    const pick = (id: string) =>
+      (sp.byTest(id)[0]?.props.onChange as () => void)();
+    fillRowReason(sp, 'po-threshold', reason);
     if (amount !== null) {
+      pick('threshold-above');
+      await settle();
       fire(sp.byTest('threshold-amount')[0], 'abc');
-      fire(sp.byTest('threshold-reason')[0], reason);
-      await sp.click('threshold-set');
+      await saveRow(sp, 'po-threshold');
       issues.push(
         ...sp
           .byTest('field-error')
           .map((n) => `${n.props['data-field']} ${flat(n)}`)
       );
       fire(sp.byTest('threshold-amount')[0], amount);
-    } else fire(sp.byTest('threshold-reason')[0], reason);
-    await sp.click(amount === null ? 'threshold-clear' : 'threshold-set');
+    } else pick('threshold-none');
+    await saveRow(sp, 'po-threshold');
     const dialog = flat(sp.byTest('settings-confirm')[0]);
     void (sp.byTest('settings-send')[0]?.props.onClick as () => unknown)();
-    await until(() => sp.byTest('settings-notice').length > 0);
+    // Said in the row (its Saved line), which closes.
+    const rowSaved = () =>
+      flat(
+        allNodes(sp.byTest('po-threshold')[0]).find(
+          (n) => n.props['data-test'] === 'setting-saved'
+        )
+      );
+    await until(() => rowSaved().length > 0);
     const after = flat(sp.byTest('threshold-state')[0]);
     await until(() => sp.byTest('actions-table').length > 0);
     // The newest action's change, as the log labels it.
@@ -26385,11 +26413,11 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
         reason: 'r73: purchase orders above 100',
       },
       true,
-      translate('en', 'settings.threshold.state', {
-        state: translate('en', 'settings.threshold.above', {
-          amount: usd('100.00'),
-        }),
-      }),
+      // task set3: the row's value (its label is the title).
+      // Its first letter up: the row's value on its own.
+      ((w: string) => w.charAt(0).toUpperCase() + w.slice(1))(
+        translate('en', 'settings.threshold.above', { amount: usd('100.00') })
+      ),
       `${translate('en', 'settings.threshold.title')}: ${translate(
         'en',
         'settings.threshold.none'
@@ -26589,9 +26617,9 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     [sent[sent.length - 1]?.purchaseOrderApprovalAbove, cleared.after],
     [
       null,
-      translate('en', 'settings.threshold.state', {
-        state: translate('en', 'settings.threshold.none'),
-      }),
+      ((w: string) => w.charAt(0).toUpperCase() + w.slice(1))(
+        translate('en', 'settings.threshold.none')
+      ),
     ],
     'cleared: null is sent; no purchase order needs a sign-off'
   );

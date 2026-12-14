@@ -834,8 +834,9 @@ test('ui r189 3: a unit’s owners on its ledger, a withdrawn one marked; a unit
 /* ---------------- 4. Product/UX r186's S3-2 and S4s ---------------- */
 
 test('ui r189 4: the Association card wraps (S3-2); “Units and owners” (S4-1); a viewer’s U9 (S4-2); the area in sq ft as typed (S4-3); U9 as K6 (S4-4)', async (t) => {
+  // task set3 P3: the kind is a change row with radios (AssociationRows).
   const card = fs.readFileSync(
-    path.join(components, 'AssociationCard.vue'),
+    path.join(components, 'AssociationRows.vue'),
     'utf8'
   );
   t.ok(
@@ -843,10 +844,10 @@ test('ui r189 4: the Association card wraps (S3-2); “Units and owners” (S4-1
     'S3-2: the fieldset may shrink'
   );
   t.ok(
-    /<Select[\s\S]*?id="association-kind"[\s\S]*?class="w-full max-w-full"/.test(
+    /class="radio break-words"[\s\S]*?data-test="association-kind-choice"[\s\S]*?class="min-w-0 flex-1"/.test(
       card
     ),
-    'S3-2: the select fills, no wider'
+    'S3-2: each kind’s words wrap in the row, no wider'
   );
   t.deepEqual(
     LANGS.map((l) => [T(l)('nav.units'), T(l)('propUnits.title')]),

@@ -279,6 +279,11 @@ test('3. L-gstn-1: no approval is requested for an SRCA-S sale without the custo
     /^party: .*set_party_gst_registration_number.*No approval was requested\.$/,
     'the way out, and nothing requested'
   );
+  t.ok(
+    String(err?.message).includes(' and ask for approval again,') &&
+      !String(err?.message).includes('post again'),
+    'the request words say ask for approval again (piece 1 S4)'
+  );
   const stored = await fyo.db.getAllRaw(AGENT_APPROVAL, {
     filters: { referenceName: name },
   });

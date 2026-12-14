@@ -10,7 +10,8 @@
  *
  * v2 (Product/UX S2-1, S2-2): the book shown and printed is the tax
  * status's (the view's `bookFor`); with none, no PDF. The owner sets the
- * tax status here (HouseholdTaxStatusForm, the audited settings call); a
+ * tax status in Settings' Tax group since task set3 (issue 142; Product/UX
+ * Q5): Change here opens that row, and Back comes here again, read anew; a
  * named approver reads it.
  *
  * task 112b: each status's own book when the status changed inside the
@@ -20,10 +21,10 @@
  *
  * issue 134 (task hh2): the tax card (HouseholdTaxCard), with its own
  * quarter in the address (`?quarter=`, Product/UX hh2 S4-1: a change reads
- * the view once, keeping the page on screen). One owner form is open at a
- * time, each behind its button (S3-2); a saved line goes by its button.
+ * the view once, keeping the page on screen). The sector groups' form is
+ * behind its button on the card (S3-2), its saved line by the button.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -38,7 +39,6 @@ import Button from '../components/ui/Button.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import HouseholdSheet from '../components/HouseholdSheet.vue';
-import HouseholdTaxStatusForm from '../components/HouseholdTaxStatusForm.vue';
 import HouseholdTaxCard from '../components/HouseholdTaxCard.vue';
 
 const period = usePeriod();
@@ -86,39 +86,15 @@ const h = computed(() => view.data.value);
 /** The PDF is an approver's (the owner or a named approver), not a viewer's. */
 const canPdf = computed(() => session.role === 'approver');
 const canSetStatus = computed(() => isOwnerSignIn());
-/** The form's first day: the period's year's start (a household's year is the calendar's). */
-const yearStart = computed(() => `${period.value.to.slice(0, 4)}-01-01`);
-const saved = ref('');
 const taxSaved = ref('');
-/** The one owner form open: the tax status's, the sector groups', or none. */
-const openForm = ref<'' | 'status' | 'groups'>('');
-function openOne(which: 'status' | 'groups') {
-  openForm.value = which;
-  saved.value = '';
+/** The sector groups' form, open behind its button (Product/UX hh2 S3-2). */
+const groupsOpen = ref(false);
+function openGroups() {
+  groupsOpen.value = true;
   taxSaved.value = '';
 }
-const statusOpener = ref<InstanceType<typeof Button> | null>(null);
-function focusStatusOpener() {
-  void nextTick(() =>
-    (
-      statusOpener.value as unknown as { $el?: HTMLElement } | null
-    )?.$el?.focus?.()
-  );
-}
-function closeStatus() {
-  openForm.value = '';
-  focusStatusOpener();
-}
-const statusSavedEl = ref<HTMLElement | null>(null);
-async function onStatusSaved() {
-  openForm.value = '';
-  await view.load({ keep: true });
-  saved.value = t('household.taxStatusSaved');
-  await nextTick();
-  statusSavedEl.value?.focus();
-}
 async function onTaxSaved(changed: boolean) {
-  openForm.value = '';
+  groupsOpen.value = false;
   await view.load({ keep: true });
   // Product/UX hh2 ask 2 S3-2: the same setup again records nothing.
   taxSaved.value = t(changed ? 'householdTax.saved' : 'householdTax.unchanged');
@@ -162,40 +138,15 @@ async function savePdf(part: HouseholdPart) {
 
     <HouseholdSheet v-if="h" :h="h" :can-set-status="canSetStatus">
       <template #tax-status-actions>
-        <p
-          v-if="saved"
-          ref="statusSavedEl"
-          role="status"
-          tabindex="-1"
-          class="text-sm"
-          data-test="household-tax-status-saved"
+        <Button
+          v-if="canSetStatus"
+          variant="outline"
+          size="sm"
+          :to="{ name: 'settings', query: { focus: 'household-tax-status' } }"
+          :aria-label="t('household.taxStatusChangeLabel')"
+          data-test="household-tax-status-change"
+          >{{ t('household.taxStatusChange') }}</Button
         >
-          {{ saved }}
-        </p>
-        <HouseholdTaxStatusForm
-          v-if="canSetStatus && openForm === 'status'"
-          :key="`${h.taxStatus.status}|${h.taxStatus.effectiveFrom}`"
-          :current="h.taxStatus.status"
-          :default-from="yearStart"
-          @saved="onStatusSaved"
-          @cancel="closeStatus"
-        />
-        <div v-else-if="canSetStatus" class="pt-1">
-          <Button
-            ref="statusOpener"
-            variant="outline"
-            size="sm"
-            data-test="household-tax-status-open"
-            @click="openOne('status')"
-            >{{
-              t(
-                h.taxStatus.status
-                  ? 'household.taxStatusChange'
-                  : 'household.taxStatusChoose'
-              )
-            }}</Button
-          >
-        </div>
       </template>
       <template #tax-card>
         <HouseholdTaxCard
@@ -203,12 +154,12 @@ async function savePdf(part: HouseholdPart) {
           :card="h.taxCard"
           :status="h.taxCard.tax?.status ?? h.taxStatus.status"
           :can-edit="canSetStatus"
-          :open="openForm === 'groups'"
+          :open="groupsOpen"
           :saved="taxSaved"
           :busy="view.loading.value"
           @quarter="onQuarter"
-          @open="openOne('groups')"
-          @close="openForm = ''"
+          @open="openGroups"
+          @close="groupsOpen = false"
           @saved="onTaxSaved"
         />
       </template>

@@ -88,9 +88,35 @@
  *   unit's UN/ECE code, read live. A line with no unit is in "Unit", the
  *   line's default, which defaults to C62.
  * `INVOICENOW_NOT_YET` names what Pacioli still can't hold.
+ *
+ * #120 L20 (readiness alignment): three things the file's preparation
+ * refuses (prepare.ts and its loader, document.ts) are lacks here too, in
+ * this module's words, so the owner sees them before preparing:
+ * - COMPANY_PEPPOL_ID_FORM: a Peppol ID set but not in IMDA's form, by the
+ *   one rule prepare and the mapper use (PEPPOL_ID_SHAPE, imported, never
+ *   copied): its shape only, as theirs; it doesn't compare the number in it
+ *   with the company's UEN (SGUXN and SGGST IDs are accepted too).
+ * - CUSTOMER_GST_NUMBER_NOT_SIGNED: a posted customer-accounting sale or
+ *   credit note (a line on SRCA-S) without the customer's GST registration
+ *   number stored with it, which IRAS needs (IBT-048) [S15 11.21]. The
+ *   caller passes the number as stored (`signedGstRegistrationNumber`:
+ *   signed at posting, or confirmed by the owner with an older document's
+ *   UEN, both in its snapshot); the owner confirms it where the document
+ *   also lacks its UEN's confirmation, else nothing reaches it;
+ *   the file's loader refuses it itself (INVOICENOW_CUSTOMER_ACCOUNTING),
+ *   so its strict check passes none. A draft instead lacks the customer's
+ *   number now (CUSTOMER_NO_GST_NUMBER): posting signs it, and refuses an
+ *   SRCA-S invoice without it. The readiness tool checks posted documents
+ *   only; the draft lack is for a caller that checks drafts.
+ * - LINE_RATE_MISMATCH: a line posted at a GST rate other than its code's,
+ *   by the file's own rule (document.ts invoiceNowRateMismatches), which
+ *   the caller runs on the posted lines and passes (`rateMismatches`): one
+ *   rule, never a second one here.
  */
 import type { LegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
+import { SRCA_S_CODE } from 'models/baseModels/Invoice/invoiceNow';
 import type { SgGstSide } from 'regional/sg';
+import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';
 
 /** The scope's source, as the answer cites it. */
 export const INVOICENOW_SCOPE_SOURCE =
@@ -278,6 +304,24 @@ export interface InvoiceNowParty {
    * now, and is never PARTY_LEGAL_ID_NOT_CONFIRMED.
    */
   legalIdentity: LegalIdentity | null;
+  /**
+   * L20, a posted sale only: the customer's GST registration number as
+   * stored, signed at posting or confirmed by the owner (the legal
+   * snapshot's, parseSnapshotGstNumber), null when none is stored. Absent when the caller didn't read it (the file's
+   * strict check: its loader refuses an unsigned SRCA-S document itself).
+   */
+  signedGstRegistrationNumber?: string | null;
+}
+
+/**
+ * L20: a line posted at a GST rate other than its code's, as the file's
+ * rule finds it (document.ts invoiceNowRateMismatches, whose result has
+ * this shape): its number, its code and the code's rate, in percent.
+ */
+export interface InvoiceNowRateOff {
+  line: number;
+  code: string;
+  rate: number;
 }
 
 export interface InvoiceNowLine {
@@ -314,6 +358,13 @@ export interface InvoiceNowDocument {
   lines: InvoiceNowLine[];
   /** A sale whose customer details IRAS doesn't ask for; else null. */
   customerException: InvoiceNowCustomerException | null;
+  /**
+   * L20: the lines posted at a rate other than their code's, from the
+   * file's own rule run on the posted lines' GST. Absent when the caller
+   * didn't read the lines' GST (the file's strict check refuses them
+   * itself: INVOICENOW_RATE_MISMATCH).
+   */
+  rateMismatches?: readonly InvoiceNowRateOff[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -329,6 +380,7 @@ export type InvoiceNowLackCode =
   | 'COMPANY_NO_POSTAL_CODE'
   | 'COMPANY_NO_COUNTRY'
   | 'COMPANY_NO_PEPPOL_ID'
+  | 'COMPANY_PEPPOL_ID_FORM'
   | 'PARTY_NO_NAME'
   | 'PARTY_NO_ADDRESS'
   | 'PARTY_ADDRESS_NOT_RECORDED'
@@ -338,13 +390,16 @@ export type InvoiceNowLackCode =
   | 'PARTY_NO_LEGAL_ID'
   | 'PARTY_LEGAL_ID_NOT_CONFIRMED'
   | 'SUPPLIER_NO_GST_NUMBER'
+  | 'CUSTOMER_GST_NUMBER_NOT_SIGNED'
+  | 'CUSTOMER_NO_GST_NUMBER'
   | 'DOCUMENT_NO_EXCHANGE_RATE'
   | 'DOCUMENT_NO_UUID'
   | 'LINE_NO_GST_CODE'
   | 'LINE_NOT_SG_GST_CODE'
   | 'LINE_NO_ITEM_NAME'
   | 'LINE_NEGATIVE_ON_INVOICE'
-  | 'LINE_NO_UNIT_CODE';
+  | 'LINE_NO_UNIT_CODE'
+  | 'LINE_RATE_MISMATCH';
 
 export type InvoiceNowLackLevel = 'company' | 'party' | 'document' | 'line';
 
@@ -357,7 +412,8 @@ export interface InvoiceNowLack {
   lines: number[];
   /**
    * Read from what posting fixed: an address from the document's snapshot
-   * (#50), a legal identity posted without a number, a missing UUID.
+   * (#50), a legal identity posted without a number, a missing UUID, (L20)
+   * a customer GST registration number not signed, a line's GST rate.
    * Adding the data now won't reach this document. False otherwise.
    */
   fixed: boolean;
@@ -503,6 +559,18 @@ export function invoiceNowCompanyLacks(
         'The company has no Peppol ID, and IRAS needs it in every invoice’s data: the seller’s electronic address on a sale (IBT-034) and the buyer’s on a purchase (IBT-049, IRASC5-027). It’s the ID the company’s InvoiceNow Access Point registers for it: for a business with a UEN, IMDA’s format is 0195:SGUEN<UEN>, such as 0195:SGUEN202612345A. The agent sets it with set_company_peppol_id, as the Access Point gives it.'
       )
     );
+  // L20: set, but not in IMDA's form: prepare's rule (PEPPOL_ID_SHAPE), its
+  // shape only, so no file can carry it.
+  else if (!PEPPOL_ID_SHAPE.test((company.peppolId ?? '').trim()))
+    out.push(
+      lack(
+        'COMPANY_PEPPOL_ID_FORM',
+        'company',
+        `The company’s Peppol ID ${(
+          company.peppolId ?? ''
+        ).trim()} isn’t in IMDA’s form, and IRAS needs it in every invoice’s data: the seller’s electronic address on a sale (IBT-034) and the buyer’s on a purchase (IBT-049, IRASC5-027). IMDA’s form is the scheme 0195:, then SGUEN, SGUXN or SGGST and the number: for a business with a UEN, 0195:SGUEN<UEN>, such as 0195:SGUEN202612345A. The agent sets it again with set_company_peppol_id, as the Access Point gives it.`
+      )
+    );
   out.push(
     ...addressLacks(
       'company',
@@ -571,6 +639,17 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
         'SUPPLIER_NO_GST_NUMBER',
         'party',
         `The supplier ${party.name} has no GST registration number (its Tax ID), and IRAS needs the seller’s in purchase data. Add it with set_party_gst_registration_number. If the supplier isn’t registered for GST, the purchase’s code should be NR, which is out of scope: ask the accountant.`
+      )
+    );
+  // L20: a customer-accounting sale or credit note needs the customer's
+  // GST registration number in its data (IBT-048) [S15 11.21]. The owner
+  // confirms it with the UEN exactly where the owner's page lists the
+  // document: where this check flags PARTY_LEGAL_ID_NOT_CONFIRMED.
+  if (sales)
+    out.push(
+      ...customerGstLacks(
+        doc,
+        out.some((l) => l.code === 'PARTY_LEGAL_ID_NOT_CONFIRMED')
       )
     );
 
@@ -708,7 +787,101 @@ export function invoiceNowLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
       )
     );
   }
+  // L20: a line posted at a rate other than its code's, as the file's rule
+  // found it (the caller passes it): the file would state the code's rate
+  // beside amounts at another.
+  const off = [...(doc.rateMismatches ?? [])].sort((a, b) => a.line - b.line);
+  if (off.length) {
+    const one = off.length === 1;
+    const rates = [...new Set(off.map((m) => `${m.code} is ${m.rate}%`))];
+    out.push(
+      lack(
+        'LINE_RATE_MISMATCH',
+        'line',
+        `${linesWords(off.map((m) => m.line))} ${
+          one ? 'was' : 'were'
+        } posted with GST at ${
+          one ? 'a rate other than its code’s' : 'rates other than their codes’'
+        } (${andList(
+          rates
+        )} GST), and IRAS’s data states each line’s GST rate beside its amounts (IBT-152), so they would disagree. ${
+          one ? 'Its GST template doesn’t' : 'Their GST templates don’t'
+        } have the code’s rate. ${wayOut(
+          doc,
+          `Give ${
+            one ? 'it' : 'each'
+          } a template at its code’s rate (the accountant says which) before posting.`
+        )}${
+          doc.draft || doc.isReturn
+            ? ''
+            : ` Ask the accountant which GST template the new ${
+                doc.side === 'sales' ? 'invoice' : 'purchase invoice'
+              } should use.`
+        }`,
+        { lines: off.map((m) => m.line), fixed: !doc.draft }
+      )
+    );
+  }
   return out;
+}
+
+/**
+ * L20: the customer's GST registration number on a customer-accounting
+ * sale or credit note (a line on SRCA-S), which IRAS needs in its data
+ * (IBT-048) [S15 11.21]:
+ * - posted: the number as stored with the document, read by the caller
+ *   (absent: not read): signed at posting, or confirmed by the owner with
+ *   an older document's UEN, both in its snapshot (the file's own read).
+ *   With none, a change to the customer won't reach it. `confirmable`: the
+ *   document has no stored identity (PARTY_LEGAL_ID_NOT_CONFIRMED), so the
+ *   owner's page lists it and confirms the number with the UEN; otherwise
+ *   nothing reaches it and the file stays refused;
+ * - a draft: the customer's number as it is now, which posting signs (and
+ *   without which it refuses an SRCA-S invoice; a credit note posts, and
+ *   would then lack it for good).
+ */
+function customerGstLacks(
+  doc: InvoiceNowDocument,
+  confirmable: boolean
+): InvoiceNowLack[] {
+  if (!doc.lines.some((l) => l.code === SRCA_S_CODE)) return [];
+  const what = doc.isReturn
+    ? 'a customer-accounting credit note (a line on SRCA-S)'
+    : 'a customer-accounting sale (a line on SRCA-S)';
+  const party = doc.party;
+  if (doc.draft) {
+    if (!blank(party.gstRegistrationNumber)) return [];
+    return [
+      lack(
+        'CUSTOMER_NO_GST_NUMBER',
+        'party',
+        `The customer${
+          blank(party.name) ? '' : ` ${party.name}`
+        } has no GST registration number (its Tax ID), and IRAS needs it in the data of ${what} (IBT-048) [S15 11.21]. Add it with set_party_gst_registration_number before posting: ${
+          doc.isReturn
+            ? 'the note keeps the number it is posted with, and a number added later won’t reach it.'
+            : 'posting is refused without it.'
+        }`
+      ),
+    ];
+  }
+  if (
+    party.signedGstRegistrationNumber === undefined ||
+    !blank(party.signedGstRegistrationNumber)
+  )
+    return [];
+  return [
+    lack(
+      'CUSTOMER_GST_NUMBER_NOT_SIGNED',
+      'party',
+      confirmable
+        ? `The document is ${what}, posted before Pacioli kept the customer’s UEN and GST registration number with each invoice, so the number isn’t kept with it. IRAS needs it in the document’s data (IBT-048) [S15 11.21], and a change to the customer now won’t reach this document. The owner confirms the number from the original invoice in the same confirmation as the customer’s UEN, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+            party.name ?? ''
+          )}, the owner’s sign-in only); an agent can’t. Until then Pacioli makes no InvoiceNow file for it.`
+        : `The document is ${what}, and the customer’s GST registration number wasn’t kept with it when it was posted (it was posted before Pacioli kept it, or the customer had none then, or its UEN was confirmed later without it). IRAS needs it in the document’s data (IBT-048) [S15 11.21]. A change to the customer now won’t reach this document, so it stays refused: Pacioli makes no InvoiceNow file for it. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
+      { fixed: true }
+    ),
+  ];
 }
 
 /** The legal identity's words for each side, with IRAS's rule. */
@@ -731,14 +904,14 @@ function legalIdLacks(doc: InvoiceNowDocument): InvoiceNowLack[] {
   const name = doc.party.name ?? '';
   const identity = doc.party.legalIdentity;
   const rule = LEGAL_ID_RULE[doc.side];
-  // "No screen for it yet": the clause goes when the owner's form for the
-  // legacy confirmation lands (as the screen's own, details.confirm).
   if (identity === null && !doc.draft)
     return [
       lack(
         'PARTY_LEGAL_ID_NOT_CONFIRMED',
         'party',
-        `The document was posted before Pacioli kept the ${role}’s UEN with each invoice, so it doesn’t record ${name}’s, and ${rule}. The owner confirms the identity on the original invoice, once, with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time; Pacioli has no screen for it yet); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
+        `The document was posted before Pacioli kept the ${role}’s UEN with each invoice, so it doesn’t record ${name}’s, and ${rule}. The owner confirms the identity on the original invoice, once, on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
+          name
+        )}, the owner’s sign-in only, opened from the GST F5 return’s InvoiceNow data) or with the owner’s key (POST /api/approvals/settings with invoiceNowLegacyIdentity, up to 200 documents of one party at a time); an agent can’t, and a change to the party now won’t reach this document. It needs no correction.`
       ),
     ];
   // An individual: a customer files "NA" [S15 9.7]; a sole proprietor

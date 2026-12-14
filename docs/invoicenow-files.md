@@ -18,11 +18,20 @@ A sale posted since task gstn signs the customer's GST registration number with 
 IRAS asks the supplier's customer-accounting tax invoice to carry the customer's GST number (IBT-048), the statement in the Invoice Note (IBT-022), and the code SRCA-S at rate 0 on the lines and the subtotal (S15 §11.21). A document with an SRCA-S line and the number signed is prepared that way:
 
 - the SRCA-S subtotal is the document's GST F5 part (Box 1's value, no output tax for the supplier), so the file ties to the F5 as any other;
-- an invoice's Note is "Sale made under customer accounting. Customer to account for GST of SGD x." and a credit note's is its reason, then "Customer accounting: Customer to account for output tax adjustment of -SGD x to IRAS." (S23 §9.5.2), the words the printed tax invoice and credit note use;
+- an invoice's Note is "Sale made under customer accounting. Customer to account for GST of SGD x." and a credit note's is its reason, then "Customer accounting: Customer to account for output tax adjustment of -SGD x to IRAS." (S23 §9.5.2). These are the words the printed tax invoice and credit note use, but the amount isn't written the same way: the file writes "SGD 1080.00", with no thousands separator (a file has no locale), where the paper writes "1,080.00";
 - x is the SRCA-S value at the GST rate on the original invoice's date (an invoice's own, a credit note's original's), as print states it: 7% to 2022, 8% in 2023, 9% from 2024, to the cent;
-- PINT SG allows one Note (ibr-sr-51), so a credit note's reason and statement share it, the reason first.
+- PINT SG allows one Note (ibr-sr-51), so a credit note's reason and statement share it, the reason first, ending with a full stop. A reason ending in ":", ";" or "," has that mark replaced by the full stop, and one ending in "…" or "..." gets none.
 
-A document dated before 2019, or a credit note on one, is refused (`INVOICENOW_UNMAPPABLE`): customer accounting began on 1 January 2019, so Pacioli states no rate. A customer-accounting document with no number signed is refused (`INVOICENOW_CUSTOMER_ACCOUNTING`): it was posted before Pacioli recorded the number, or for a customer with none. The owner's confirmation of the number for an older document comes later.
+A credit note that leaves its original's SRCA-S value at S$10,000 or less before GST, but not at 0.00, gets a note in the manifest, `CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, with the warning the printed credit note gives the agent (S23 §9.5.3). The original must have been over S$10,000. A cancelled credit note counts for nothing, and a posted one counts only the credits posted before it (by date, then number), so a later credit doesn't change it. It is print's rule, from the same function. The note gives the original invoice, its SRCA-S value and what is left (`invoice`, `original`, `remaining`), and says:
+
+- the file carries only §9.5.2's statement;
+- IRAS then expects either the whole sale credited and a standard-rated tax invoice issued with GST (9.5.3(a)), or one credit note showing both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier and the customer have agreed in writing to keep applying customer accounting;
+- Pacioli doesn't write 9.5.3(b)'s second statement;
+- check with the owner or their accountant before the file goes to IRAS.
+
+It's a warning, never a refusal, and it never changes the file: the bytes are the same with or without it, so preparing again still reports the file `unchanged`, with the note. The record's `validation.notes` keeps it too.
+
+A document dated before 2019, or a credit note on one, is refused (`INVOICENOW_UNMAPPABLE`): customer accounting began on 1 January 2019, so Pacioli states no rate. A customer-accounting document with no number signed is refused (`INVOICENOW_CUSTOMER_ACCOUNTING`): it was posted before Pacioli recorded the number, or for a customer with none. A change to the customer now won't reach it. Where the document has no stored identity, the owner confirms the number with its UEN on the confirm page (`/invoicenow/confirm?party=`), and the file is made from the confirmed number; otherwise it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer's GST registration number (IBT-048).
 
 ## A file is bound to what was approved
 
@@ -52,7 +61,9 @@ A failure at any step rolls the transaction back. Before the document's first fi
 
 A document's file changes only when its bytes do. Each version is a new row; earlier ones are kept. Every version carries the document's UUID, so the Access Point and IRAS see a revision of the same invoice (S15 §11.10). A version from 2 on names the version it supersedes and why: `seller.uen`, `seller.gstNumber`, `seller.peppolId`, `seller.name`, `unitCode:<unit>`, `mapperVersion`, or `document` when none of these moved.
 
-The mapper is `sg-sales-2` since the customer's GST number was added (IBT-048). A file prepared under `sg-sales-1` for a customer with a signed number gets new bytes when prepared again: version 2, the reason `mapperVersion`. A file with no number signed keeps its bytes, and stays unchanged.
+The mapper was `sg-sales-2` when the customer's GST number was added (IBT-048). A file prepared under `sg-sales-1` for a customer with a signed number gets new bytes when prepared again: version 2, the reason `mapperVersion`. A file with no number signed keeps its bytes, and stays unchanged.
+
+It is `sg-sales-3` since a credit note's reason ending in ":", ";", "," or "…" is joined to the customer-accounting statement with a single full stop or none. Only a customer-accounting credit note with such a reason gets new bytes; every other file keeps its bytes, and stays unchanged.
 
 Whether a revision is handed to the Access Point is the owner's decision.
 
@@ -68,7 +79,7 @@ A document is marked exactly when it has at least one row.
 
 - `exportRun` (one per call), `period`, `preparedAt`, `preparedBy`, `preparedByKind`, `mapperVersion`;
 - `counts`: selected, files, prepared, revised, unchanged, refused, and refused by code;
-- `files`: each document, its UUID, version, SHA-256, size, `revision`, `unchanged`, `resumed` (see below), `supersedes`, `revisionReasons`, its approval (with `signatureCheck`, and words for `earlierKey`), its checks (Pacioli's, the F5 tie, `irasSchematron`: not run by Pacioli; the Access Point validates the file), notes, `file` (the row name) and `fileName`;
+- `files`: each document, its UUID, version, SHA-256, size, `revision`, `unchanged`, `resumed` (see below), `supersedes`, `revisionReasons`, its approval (with `signatureCheck`, and words for `earlierKey`), its checks (Pacioli's, the F5 tie, `irasSchematron`: not run by Pacioli; the Access Point validates the file), notes (the mapper's, and `CUSTOMER_ACCOUNTING_BELOW_THRESHOLD`, above), `file` (the row name) and `fileName`;
 - `refused`: each document with its code and words (and `lacks` or `moved` when they apply);
 - `totals`: per IRAS code, the files' base and GST (credit notes negative) next to the F5's, and whether they tally. Each file ties with the F5 to the cent, but a document posted before Pacioli rounded GST to the cent can carry a fraction of a cent, and the F5 rounds only the sum. So two or more such documents can leave the files' sum a cent or more from the F5's. Such a code says `roundingOnly`, with a note saying it isn't a fault, and so do the totals when that is the only difference;
 - `notSent`: that Pacioli sends nothing.

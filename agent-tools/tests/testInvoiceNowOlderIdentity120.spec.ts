@@ -240,7 +240,11 @@ test('the list is the readiness check’s PARTY_LEGAL_ID_NOT_CONFIRMED documents
     { legalRegistrationNumber: '202698765B', isIndividual: false },
     'the party now, for reference'
   );
-  t.equal(v.gstNumber, null, 'gstn’s slot is empty');
+  t.equal(
+    v.gstNumber,
+    'M81234567Y',
+    'gstn: the party’s GST number now, sales listed'
+  );
 
   // The readiness tool's own rows for this party and code, over the same
   // span, are the same documents.

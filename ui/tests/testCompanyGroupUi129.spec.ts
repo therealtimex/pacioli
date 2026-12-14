@@ -14,6 +14,7 @@ import {
   fillRowReason,
   openRow,
   rowHasChange,
+  rowOpen,
   saveRow,
 } from './settingsRowDriver';
 import { globalsNow, takeBack } from './takeBack';
@@ -490,7 +491,8 @@ test('issue 129 2: the tax code: the body, “Saved.” with the approvals it la
       page2.unmount();
     }
     // What the browser lets through and the core refuses (India's GSTIN is
-    // the core's alone) is said in the row, in words.
+    // the core's alone) is said at the field, in words; the row stays open
+    // (task set3, set1 FU 6: SettingsRow's fieldError).
     signIn(lang, 'in');
     const refused = server(PROFILES.in, {
       refuse: {
@@ -505,13 +507,37 @@ test('issue 129 2: the tax code: the body, “Saved.” with the approvals it la
       fillRowReason(page3, 'company-tax', 'Synthetic: a slip');
       await saveRow(page3, 'company-tax');
       await settle(8);
-      const said = errorOf(page3, 'company-tax');
-      t.ok(
-        refused.sent.length === 1 &&
-          said.endsWith(T['company.tax.refused.TAX_CODE_GSTIN_SHAPE']) &&
-          !said.includes('TAX_CODE') &&
-          refused.focus.at(-1) === '#company-tax-error',
-        `${lang}: the core's refusal in words, in the row, focused; no code shown (${said})`
+      const field = page3.where('id', 'company-tax-issue')[0];
+      const input = page3.one('company-tax-value');
+      t.deepEqual(
+        [
+          refused.sent.length,
+          field ? textOf(field).replace(/\s+/g, ' ').trim() : null,
+          input?.props['aria-invalid'],
+          errorOf(page3, 'company-tax'),
+          rowOpen(page3, 'company-tax'),
+          refused.focus.at(-1),
+          (page3.where('id', 'company-tax-reason')[0]?.props.value as
+            | string
+            | undefined) ?? null,
+        ],
+        [
+          1,
+          T['company.tax.refused.TAX_CODE_GSTIN_SHAPE'],
+          true,
+          '',
+          true,
+          '#company-tax-value',
+          'Synthetic: a slip',
+        ],
+        `${lang}: the core's refusal in words at the field, the row open, no box, the reason kept`
+      );
+      // Typing again clears it.
+      fill(page3.one('company-tax-value'), '27AAPFU0939F1ZV');
+      await settle();
+      t.notOk(
+        page3.where('id', 'company-tax-issue')[0],
+        `${lang}: typing again clears it`
       );
     } finally {
       page3.unmount();

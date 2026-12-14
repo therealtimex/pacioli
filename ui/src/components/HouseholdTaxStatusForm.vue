@@ -6,11 +6,8 @@
  * the API's (POST /api/approvals/settings `householdTaxStatus`, recorded as
  * set_household_tax_status), the owner's alone: the page shows this form to
  * the owner's sign-in only.
- *
- * issue 134 (Product/UX hh2 S3-2): behind its own button on the page, with
- * Cancel; focus starts on the chosen (else first) status.
  */
-import { nextTick, onMounted, ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
@@ -34,7 +31,7 @@ const props = defineProps<{
   /** The day it starts on: the period's year's first day. */
   defaultFrom: string;
 }>();
-const emit = defineEmits<{ (e: 'saved'): void; (e: 'cancel'): void }>();
+const emit = defineEmits<{ (e: 'saved'): void }>();
 
 const status = ref<HouseholdTaxStatusValue | ''>(props.current ?? '');
 const from = ref(props.defaultFrom);
@@ -42,14 +39,6 @@ const reason = ref('');
 const tried = ref(false);
 const sending = ref(false);
 const error = ref('');
-
-onMounted(() => {
-  if (typeof document === 'undefined') return;
-  const radios = document.querySelectorAll<HTMLInputElement>(
-    '[data-test="household-tax-status-choice"]'
-  );
-  ([...radios].find((r) => r.checked) ?? radios[0])?.focus();
-});
 
 async function save() {
   tried.value = true;
@@ -149,20 +138,11 @@ async function save() {
     <Alert v-if="error" tone="error" data-test="household-tax-status-error">{{
       error
     }}</Alert>
-    <div class="flex flex-wrap gap-2">
-      <Button
-        type="submit"
-        :loading="sending"
-        data-test="household-tax-status-save"
-        >{{ t('household.taxStatusSave') }}</Button
-      >
-      <Button
-        type="button"
-        variant="outline"
-        data-test="household-tax-status-cancel"
-        @click="emit('cancel')"
-        >{{ t('householdTax.cancel') }}</Button
-      >
-    </div>
+    <Button
+      type="submit"
+      :loading="sending"
+      data-test="household-tax-status-save"
+      >{{ t('household.taxStatusSave') }}</Button
+    >
   </form>
 </template>

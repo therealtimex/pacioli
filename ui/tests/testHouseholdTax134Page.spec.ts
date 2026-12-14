@@ -11,7 +11,7 @@
  *   rates, "my own amounts" on today's split, amounts as the reader writes
  *   them, over 1 billion refused here, one POST with the setup;
  * - the page: the quarter in the address, read once more, the card kept;
- *   the tax status form behind its button;
+ *   the tax status set in Settings since task set3 (the page links there);
  * - the words in en, vi and pl, and no "no tax worked out" left.
  */
 import path from 'path';
@@ -633,7 +633,7 @@ test('issue 134 7: one PIT rate, or taxable income: no allowance choice; lowest 
   t.end();
 });
 
-test('issue 134 8: the page: the quarter in the address, read once more, the card kept; the status form behind its button', async (t) => {
+test('issue 134 8: the page: the quarter in the address, read once more, the card kept; the status in Settings (task set3)', async (t) => {
   asOwner();
   reads = [];
   const view = (q: Record<string, unknown>): { household: HouseholdView } => ({
@@ -657,8 +657,9 @@ test('issue 134 8: the page: the quarter in the address, read once more, the car
       page.before('household-tax-card', 'household-book'),
     'between the tax status and the book'
   );
-  t.notOk(page.one('household-tax-status-form'), 'the status form closed');
-  t.ok(page.one('household-tax-status-open'), 'behind its button');
+  // task set3: the status is set in Settings; the page links there.
+  t.ok(page.one('household-tax-status-change'), 'the status: Change');
+  t.notOk(page.one('household-tax-setup-form'), 'the groups form closed');
 
   choose(page.one('household-tax-quarter')!, '2026-Q2');
   for (let i = 0; i < 10; i++) await settle(2);
@@ -676,9 +677,6 @@ test('issue 134 8: the page: the quarter in the address, read once more, the car
 
   await page.click('household-tax-open');
   t.ok(page.one('household-tax-setup-form'), 'the groups form open');
-  await page.click('household-tax-status-open');
-  t.ok(page.one('household-tax-status-form'), 'the status form open');
-  t.notOk(page.one('household-tax-setup-form'), 'one form open at a time');
   page.unmount();
 
   reads = [];

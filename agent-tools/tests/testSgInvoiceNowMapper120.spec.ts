@@ -1346,7 +1346,7 @@ test('4. refusals, each with its code, carried by the mapper input and refused b
     );
     t.equal(
       file.refusals[0].text,
-      `${n.srcaOlder} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes later (gstn piece 2).`,
+      `${n.srcaOlder} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. A change to the customer now won’t reach it, so it stays refused. An ordinary sale posted without the number gets its file all the same, without the customer’s GST registration number (IBT-048).`,
       'srcaOlder: the narrowed words, citing S15 §11.21'
     );
     let refused: InvoiceNowMapError | null = null;
@@ -1519,7 +1519,11 @@ test('5. golden bytes: each file exactly as pinned, byte-identical twice (the le
       `${key}: no time in the bytes`
     );
   }
-  t.equal(MAPPER_VERSION, 'sg-sales-2', 'the mapper version (#120 ibt048)');
+  t.equal(
+    MAPPER_VERSION,
+    'sg-sales-3',
+    'the mapper version (#120 ibt048, then ca-threshold’s noteOf)'
+  );
   t.end();
 });
 
@@ -1866,6 +1870,32 @@ test('7. elements, read back: the endpoints, C5UID and NA, the BillingReference,
     statement('invoice', U('10000.50'), 9),
     'Sale made under customer accounting. Customer to account for GST of SGD 900.05.',
     'the GST to the cent, half away from zero (900.045)'
+  );
+  // #120 ca-threshold (the verifier's S4 on its M4): more than one
+  // assertion pins the rounding. A credit note's half-cent goes away from
+  // zero too, and just under a half-cent goes down; 7% on .50 is a
+  // half-cent; 8% never gives one on a whole-cent base, so a base below
+  // the cent does (a document posted before WP1.1).
+  // Mutations caught: truncation; rounding up; rounding the signed value.
+  t.equal(
+    statement('credit-note', U('-10000.50'), 9),
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 900.05 to IRAS.',
+    'a credit note’s -900.045: -SGD 900.05, away from zero, never -900.04'
+  );
+  t.equal(
+    statement('credit-note', U('-10000.49'), 9),
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 900.04 to IRAS.',
+    'just under a half-cent, -900.0441: -SGD 900.04'
+  );
+  t.equal(
+    statement('invoice', U('10000.50'), 7),
+    'Sale made under customer accounting. Customer to account for GST of SGD 700.04.',
+    'at 7%: 700.035 gives 700.04'
+  );
+  t.equal(
+    statement('invoice', U('10000.0625'), 8),
+    'Sale made under customer accounting. Customer to account for GST of SGD 800.01.',
+    'at 8%, on a base below the cent: 800.005 gives 800.01'
   );
   t.end();
 });
@@ -2272,6 +2302,56 @@ test('11. ibt048: IBT-048 is the signed number, never the party’s now; a signe
     ),
     'Synthetic unit returned. Customer accounting: Customer to account for output tax adjustment of -SGD 540.00 to IRAS.',
     'a reason ending in a full stop gets no second one'
+  );
+  // #120 ca-threshold, the verifier's S4-3: a trailing ":", ";" or ","
+  // gives way to the full stop; "…" or "..." gets none.
+  // Mutation caught: noteOf keeping a trailing ":".
+  const noteWith = (returnReason: string, file = noteFile, pins = pinned) =>
+    textAt(
+      readXml(invoiceNowSalesFile({ ...file, returnReason }, pins).xml),
+      'cbc:Note'
+    );
+  const CA =
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 540.00 to IRAS.';
+  t.deepEqual(
+    [
+      'Synthetic unit returned:',
+      'Synthetic unit returned;',
+      'Synthetic unit returned,',
+      'Synthetic unit returned : ',
+      'Synthetic unit returned, ;',
+      'Synthetic unit returned…',
+      'Synthetic unit returned...',
+      'Synthetic unit returned?:',
+      'Returned: see unit 2',
+    ].map((r) => noteWith(r)),
+    [
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned. ${CA}`,
+      `Synthetic unit returned… ${CA}`,
+      `Synthetic unit returned... ${CA}`,
+      `Synthetic unit returned? ${CA}`,
+      `Returned: see unit 2. ${CA}`,
+    ],
+    'a trailing ":", ";" or "," (and the spaces around it) gives way to the full stop; "…" and "..." get none; a colon inside stays'
+  );
+  t.equal(
+    noteWith(' : '),
+    CA,
+    'a reason of those marks alone: the statement alone, never ". Customer accounting"'
+  );
+  const srNote = (await strict(n.note)).file;
+  t.equal(
+    noteWith(
+      'Synthetic advisory not delivered:',
+      srNote,
+      await pinnedFor(srNote)
+    ),
+    'Synthetic advisory not delivered:',
+    'no statement (not customer accounting): the reason as signed, so only an SRCA-S credit note’s bytes can change'
   );
   t.deepEqual(
     [

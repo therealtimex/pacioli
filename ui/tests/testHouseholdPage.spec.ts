@@ -26,7 +26,15 @@ import {
   HOUSEHOLD_S2A,
 } from '../gallery/sample/household';
 import type { HouseholdView } from '../src/lib/household';
-import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
+import {
+  allNodes,
+  forgetCompiled,
+  mountPage,
+  settle,
+  textOf,
+  waitFor,
+} from './sfc';
+import { fillRowReason, rowOpen, saveRow } from './settingsRowDriver';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -116,6 +124,52 @@ function mocks(answer: (q: Record<string, unknown>) => unknown) {
     },
   };
 }
+
+/**
+ * Task set3 (issue 142): Settings opened on the household tax status row,
+ * as the page's Change link opens it (?focus=household-tax-status).
+ */
+async function statusRow(setApprovalSettings: (...a: Any[]) => unknown) {
+  const api = {
+    approvalSettings: async () => ({
+      settings: {
+        requireSecondApprover: false,
+        organizationType: 'household',
+        householdTaxStatus: {
+          asOf: '2026-11-30',
+          status: null,
+          effectiveFrom: null,
+        },
+      },
+    }),
+    approverActions: async () => ({ actions: [] }),
+    setApprovalSettings,
+  };
+  const page = await mountPage(path.join(src, 'pages/Settings.vue'), {
+    route: '/settings?focus=household-tax-status',
+    mocks: {
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+    },
+  });
+  await waitFor(() => rowOpen(page, 'household-tax-status'));
+  return page;
+}
+/** The second status, a reason, Save. */
+async function chooseAndSave(page: Awaited<ReturnType<typeof statusRow>>) {
+  const choice = page.byTest('household-tax-status-choice')[1];
+  (choice.props.onChange as (e: unknown) => void)({});
+  await settle();
+  fillRowReason(page, 'household-tax-status', 'synthetic');
+  await saveRow(page, 'household-tax-status');
+  for (let i = 0; i < 10; i++) await settle(2);
+}
+/** The row's refusal, without its "Not saved" title. */
+const rowError = (page: Awaited<ReturnType<typeof statusRow>>) =>
+  flat(page.where('id', 'household-tax-status-error')[0]).replace(
+    en()['settingsRow.notSaved'],
+    ''
+  );
 
 async function sheet(h: HouseholdView, lang: Lang = 'en') {
   asOwner(lang);
@@ -454,36 +508,14 @@ test('ui r153 3: the tax status refused for a day the company wasn’t a househo
       { reason: 'NOT_HOUSEHOLD', organizationType: 'tt133', asOf: '2026-01-01' }
     );
   };
-  const page = await mountPage(PAGE, {
-    route: '/household?from=2026-11-01&to=2026-11-30',
-    mocks: m,
-  });
+  // task set3: in Settings' Tax group, where the page's Change goes.
+  const page = await statusRow(
+    (m['lib/useApi'].api as Any).setApprovalSettings as () => unknown
+  );
   try {
-    // issue 134 (Product/UX hh2 S3-2): the form is behind its button.
-    await page.click('household-tax-status-open');
-    (
-      page.byTest('household-tax-status-choice')[1].props.onChange as (
-        e: unknown
-      ) => void
-    )({});
-    const box = page.where('id', 'household-tax-status-reason')[0];
-    for (const key of ['onInput', 'onUpdate:modelValue']) {
-      const h = box?.props[key];
-      for (const f of Array.isArray(h) ? h : [h])
-        if (typeof f === 'function')
-          (f as (x: unknown) => unknown)(
-            key === 'onInput' ? { target: { value: 'synthetic' } } : 'synthetic'
-          );
-    }
-    await settle();
-    await (
-      page.one('household-tax-status-form')!.props.onSubmit as (
-        e: unknown
-      ) => unknown
-    )({ preventDefault() {} });
-    for (let i = 0; i < 10; i++) await settle(2);
+    await chooseAndSave(page);
     t.equal(
-      page.text('household-tax-status-error'),
+      rowError(page),
       en()
         ['household.notHouseholdOn'].replace('{date}', '2026-01-01')
         .replace('{type}', en()['orgType.tt133']),
@@ -538,36 +570,14 @@ test('ui r154 1 (Product/UX r153 S4-4): the tax status refused for a day before 
       }
     );
   };
-  const page = await mountPage(PAGE, {
-    route: '/household?from=2026-11-01&to=2026-11-30',
-    mocks: m,
-  });
+  // task set3: in Settings' Tax group, where the page's Change goes.
+  const page = await statusRow(
+    (m['lib/useApi'].api as Any).setApprovalSettings as () => unknown
+  );
   try {
-    // issue 134 (Product/UX hh2 S3-2): the form is behind its button.
-    await page.click('household-tax-status-open');
-    (
-      page.byTest('household-tax-status-choice')[1].props.onChange as (
-        e: unknown
-      ) => void
-    )({});
-    const box = page.where('id', 'household-tax-status-reason')[0];
-    for (const key of ['onInput', 'onUpdate:modelValue']) {
-      const h = box?.props[key];
-      for (const f of Array.isArray(h) ? h : [h])
-        if (typeof f === 'function')
-          (f as (x: unknown) => unknown)(
-            key === 'onInput' ? { target: { value: 'synthetic' } } : 'synthetic'
-          );
-    }
-    await settle();
-    await (
-      page.one('household-tax-status-form')!.props.onSubmit as (
-        e: unknown
-      ) => unknown
-    )({ preventDefault() {} });
-    for (let i = 0; i < 10; i++) await settle(2);
+    await chooseAndSave(page);
     t.equal(
-      page.text('household-tax-status-error'),
+      rowError(page),
       en()
         ['household.notHouseholdUntil'].replace('{date}', '2026-01-01')
         .replace('{type}', en()['orgType.tt133'])
@@ -587,7 +597,7 @@ test('ui r154 1 (Product/UX r153 S4-4): the tax status refused for a day before 
   t.end();
 });
 
-test('issue 112 v2 3: the owner sets the tax status on the page, through the audited settings call', async (t) => {
+test('issue 112 v2 3 (task set3): the owner sets the tax status in Settings; the page links there', async (t) => {
   asOwner();
   reads = [];
   posts = [];
@@ -598,78 +608,91 @@ test('issue 112 v2 3: the owner sets the tax status on the page, through the aud
   t.equal(
     page.text('household-tax-status-unset'),
     en()['household.taxStatusUnsetOwner'],
-    'not set: "choose it below"'
+    'not set: "set it with Change"'
   );
-  // issue 134 (Product/UX hh2 S3-2): closed, behind its own button.
-  t.notOk(page.one('household-tax-status-form'), 'the form starts closed');
   t.equal(
-    page.text('household-tax-status-open'),
-    en()['household.taxStatusChoose'],
-    'one button opens it'
+    page.one('household-tax-status-change')?.props.href,
+    '/settings?focus=household-tax-status',
+    'Change opens the row in Settings (Product/UX Q5)'
   );
-  await page.click('household-tax-status-open');
-  t.ok(page.one('household-tax-status-form'), 'the owner has the form');
-  t.notOk(page.one('household-tax-status-open'), 'the button gives way to it');
-  t.equal(
-    page.byTest('household-tax-status-choice').length,
-    3,
-    'the three statuses'
-  );
-  const from = page.where('id', 'household-tax-status-from')[0];
-  t.equal(from?.props.value, '2026-01-01', "from: the year's first day");
-  const submit = async () => {
-    const form = page.one('household-tax-status-form')!;
-    await (form.props.onSubmit as (e: unknown) => unknown)({
-      preventDefault() {},
-    });
-    for (let i = 0; i < 10; i++) await settle(2);
-  };
-  await submit();
-  t.deepEqual(posts, [], 'nothing chosen: nothing sent');
-  t.ok(
-    flat(page.root).includes(en()['household.taxStatusRequired']),
-    'asks for a status'
-  );
-  const choice = page.byTest('household-tax-status-choice')[1];
-  (choice.props.onChange as (e: unknown) => void)({});
-  await settle();
-  await submit();
-  t.deepEqual(posts, [], 'no reason: nothing sent');
-  const box = page.where('id', 'household-tax-status-reason')[0];
-  for (const key of ['onInput', 'onUpdate:modelValue']) {
-    const h = box?.props[key];
-    for (const f of Array.isArray(h) ? h : [h])
-      if (typeof f === 'function')
-        (f as (x: unknown) => unknown)(
-          key === 'onInput'
-            ? { target: { value: 'qua 1 tỷ (synthetic)' } }
-            : 'qua 1 tỷ (synthetic)'
-        );
-  }
-  await settle();
-  await submit();
-  t.deepEqual(
-    posts,
-    [
-      {
-        householdTaxStatus: {
-          status: 'revenuePercent',
-          effectiveFrom: '2026-01-01',
-        },
-        approverId: 'Sample Owner',
-        approverKind: 'human',
-        reason: 'qua 1 tỷ (synthetic)',
-      },
-    ],
-    'sent once: the status, its day, the owner and the reason'
-  );
-  t.equal(reads.length, 2, 'the view is read again');
-  t.equal(
-    page.text('household-tax-status-saved'),
-    en()['household.taxStatusSaved'],
-    'saved, said'
-  );
+  t.notOk(page.one('household-tax-status-form'), 'no form on the page');
   page.unmount();
+
+  // Settings, the Tax group's row, opened by the link.
+  const api = {
+    approvalSettings: async () => ({
+      settings: {
+        requireSecondApprover: false,
+        organizationType: 'household',
+        householdTaxStatus: {
+          asOf: '2026-11-30',
+          status: null,
+          effectiveFrom: null,
+        },
+      },
+    }),
+    approverActions: async () => ({ actions: [] }),
+    setApprovalSettings: async (_token: string, body: Any) => {
+      posts.push(body);
+      return { settings: {}, changed: true, actionId: 'APA-0009' };
+    },
+  };
+  const settings = await mountPage(path.join(src, 'pages/Settings.vue'), {
+    route: '/settings?focus=household-tax-status',
+    mocks: {
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+    },
+  });
+  try {
+    await waitFor(() => rowOpen(settings, 'household-tax-status'));
+    t.ok(rowOpen(settings, 'household-tax-status'), 'the link opens the row');
+    t.equal(
+      settings.byTest('household-tax-status-choice').length,
+      3,
+      'the three statuses'
+    );
+    const from = settings.where('id', 'household-tax-status-from')[0];
+    t.equal(from?.props.value, '2026-01-01', "from: the year's first day");
+    fillRowReason(settings, 'household-tax-status', 'qua 1 tỷ (synthetic)');
+    await saveRow(settings, 'household-tax-status');
+    await settle(6);
+    t.deepEqual(posts, [], 'nothing chosen: nothing sent');
+    t.ok(
+      flat(settings.root).includes(en()['household.taxStatusRequired']),
+      'asks for a status'
+    );
+    const choice = settings.byTest('household-tax-status-choice')[1];
+    (choice.props.onChange as (e: unknown) => void)({});
+    await settle();
+    await saveRow(settings, 'household-tax-status');
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.deepEqual(
+      posts,
+      [
+        {
+          householdTaxStatus: {
+            status: 'revenuePercent',
+            effectiveFrom: '2026-01-01',
+          },
+          approverId: 'Sample Owner',
+          approverKind: 'human',
+          reason: 'qua 1 tỷ (synthetic)',
+        },
+      ],
+      'sent once: the status, its day, the owner and the reason'
+    );
+    const row = settings.where('data-row', 'household-tax-status')[0];
+    t.equal(
+      flat(
+        allNodes(row).find((n) => n.props['data-test'] === 'setting-saved')
+      ),
+      en()['household.taxStatusSaved'],
+      'saved, said in the row'
+    );
+  } finally {
+    settings.unmount();
+  }
 
   // A named approver reads the status; only the owner sets it.
   const s = ses();
@@ -680,15 +703,15 @@ test('issue 112 v2 3: the owner sets the tax status on the page, through the aud
   });
   t.deepEqual(
     [
-      !!named.one('household-tax-status-form'),
-      !!named.one('household-tax-status-open'),
+      !!named.one('household-tax-status-change'),
       named.text('household-tax-status-unset'),
     ],
-    [false, false, en()['household.taxStatusUnsetOther']],
-    'a named approver: no form, no button; "the owner sets it on this page"'
+    [false, en()['household.taxStatusUnsetOther']],
+    'a named approver: no Change; "the owner sets it in Settings"'
   );
   named.unmount();
   s.session.credential = 'owner';
+  t.end();
 });
 
 test('issue 112 v2 4: Home says when a household is over the threshold, with its page', async (t) => {

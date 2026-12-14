@@ -1214,6 +1214,14 @@ const settingsSpec = s.object({
       party: s.string({ min: 1, max: 200 }),
       legalRegistrationNumber: s.nullable(s.string({ min: 1, max: 100 })),
       isIndividual: s.boolean(),
+      // task gstn piece 2: the customer's GST registration number, stored
+      // on the sales documents of the call only.
+      gstRegistrationNumber: s.optional(
+        s.nullable(
+          s.string({ max: 20 }),
+          "The customer's GST registration number as the sales invoices showed it, such as M21234567K; stored on the sales documents only. Leave it out (or null) when they showed none."
+        )
+      ),
       documents: s.array(
         s.object({
           schemaName: s.enum(['SalesInvoice', 'PurchaseInvoice'] as const),

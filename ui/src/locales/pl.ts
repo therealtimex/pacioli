@@ -1065,6 +1065,184 @@ export default language({
     'settingsRow.fixed': 'Stałe',
     'settingsRow.open': 'Otwórz',
     'settingsRow.openLabel': 'Otwórz: {label}',
+    // task set3 (issue 142): Settings' groups and the agent's read-only rows.
+    'settings.second.short':
+      'Czy wersję roboczą utworzoną na stronach zatwierdzania musi zatwierdzić ktoś inny.',
+    'settings.second.same':
+      'To już jest obecne ustawienie: wybierz drugie albo Anuluj.',
+    'settings.second.onChoice': 'Włączone: zatwierdza ktoś inny',
+    'settings.second.offChoice':
+      'Wyłączone: autor wersji roboczej może ją zatwierdzić',
+    'settings.threshold.short':
+      'Zamówienia zakupu powyżej tej kwoty czekają na zatwierdzenie przez człowieka.',
+    'settings.threshold.noneChoice':
+      'Brak: żadne zamówienie nie wymaga zatwierdzenia',
+    'settings.threshold.aboveChoice': 'Powyżej kwoty',
+    'settings.threshold.zeroHelpRow':
+      '0 oznacza, że zatwierdzenia wymaga każde zamówienie o dodatniej sumie.',
+    'settings.threshold.same':
+      'To już jest obecne ustawienie: zmień je albo Anuluj.',
+    'settings.zone.short':
+      'Godziny na tych stronach są pokazywane w tej strefie.',
+    'settings.orgType.short': 'Decyduje o planie kont i sprawozdaniach firmy.',
+    'settings.household.what':
+      'Decyduje, jaką księgę Pacioli prowadzi dla działalności domowej.',
+    'settings.household.value': '{status}, od {date}',
+    'settings.household.unset': 'Jeszcze nie ustawiono',
+    'settings.cit.title': 'Wybory do zeznania CIT',
+    'settings.cit.what':
+      'Zapisane na stronie zeznania CIT: konta wyłączone lub ograniczone i stawka na każdy rok.',
+    'settings.cit.open': 'Zeznanie CIT',
+    'settings.cit.rate': '{year}: stawka {rate}%',
+    'settings.who.title': 'Kto zatwierdza',
+    'settings.who.onlyYou': 'Tylko Ty ({name})',
+    'settings.who.owner': 'właściciel',
+    'settings.lock.title': 'Księgi zamknięte do',
+    'settings.lock.none': 'Jeszcze nie zamknięte',
+    'settings.lock.open': 'Koniec miesiąca',
+    'settings.lock.what':
+      'Nic z datą w tym dniu lub wcześniej nie zostanie zaksięgowane.',
+    'settings.draftsFor.what':
+      'Kto liczy się jako zlecający wersje robocze agenta, na potrzeby reguły drugiego zatwierdzającego.',
+    'settings.owners.shareholder': '{party}: {shares} udz. ({percent}%)',
+    'settings.owners.noShareholders': 'Nie zapisano jeszcze udziałowców',
+    'settings.owners.partner': '{party}: {percent}',
+    'settings.owners.partnerSplit': '{party}: {profit} zysku, {loss} strat',
+    'settings.owners.noPartners': 'Nie zapisano jeszcze wspólników',
+    'settings.owners.charter':
+      'Obowiązuje od {date}: {use} nadwyżki dzieli się według korzystania',
+    'settings.owners.noCharter': 'Nie zapisano jeszcze statutu',
+    'settings.owners.members': 'Członkowie',
+    'settings.owners.membersValue': 'Rejestr członków i ich wkładów.',
+    'settings.owners.units': 'Lokale i właściciele',
+    'settings.owners.unitsValue': 'Rejestr lokali i ich właścicieli.',
+    'settings.owners.associationUnset': 'Jeszcze nie wybrano',
+    'household.taxStatusChange': 'Zmień',
+    'household.taxStatusChangeLabel': 'Zmień status podatkowy w Ustawieniach',
+    'credentials.draftsFor.moved':
+      'To, dla kogo pracuje agent, ustawisz w Ustawieniach, w części Zatwierdzanie.',
+    'credentials.draftsFor.movedLink': 'Otwórz w Ustawieniach',
+    'settings.cit.nonDeductible.one': '{count} konto niepotrącalne',
+    'settings.cit.nonDeductible.few': '{count} konta niepotrącalne',
+    'settings.cit.nonDeductible.many': '{count} kont niepotrącalnych',
+    'settings.cit.nonDeductible.other': '{count} konta niepotrącalnego',
+    'settings.cit.interest.one': '{count} konto kosztów odsetek',
+    'settings.cit.interest.few': '{count} konta kosztów odsetek',
+    'settings.cit.interest.many': '{count} kont kosztów odsetek',
+    'settings.cit.interest.other': '{count} konta kosztów odsetek',
+    'settings.cit.interestIncome.one': '{count} konto przychodów z odsetek',
+    'settings.cit.interestIncome.few': '{count} konta przychodów z odsetek',
+    'settings.cit.interestIncome.many': '{count} kont przychodów z odsetek',
+    'settings.cit.interestIncome.other': '{count} konta przychodów z odsetek',
+    'settings.who.value.one': 'Ty ({name}) i {count} imienny zatwierdzający',
+    'settings.who.value.few':
+      'Ty ({name}) i {count} imiennych zatwierdzających',
+    'settings.who.value.many':
+      'Ty ({name}) i {count} imiennych zatwierdzających',
+    'settings.who.value.other':
+      'Ty ({name}) i {count} imiennego zatwierdzającego',
+    'settings.group.tax': 'Podatki',
+    'settings.group.owners': 'Właściciele i wspólnicy',
+    'settings.group.approvals': 'Zatwierdzanie',
+    'settings.group.selling': 'Sprzedaż',
+    'settings.group.stock': 'Magazyn',
+    'settings.group.accounts': 'Konta, na które księguje Pacioli',
+    'settings.group.people': 'Twój agent i osoby',
+    'settings.agentSet.notSet': 'Nie ustawiono: poproś swojego agenta',
+    'settings.agentSet.partPay.title': 'Płatności częściowe',
+    'settings.agentSet.partPay.what':
+      'Włączone: fakturę można opłacić kilkoma płatnościami. Wyłączone: każda płatność rozlicza całe faktury.',
+    'settings.agentSet.terms.title': 'Terminy płatności',
+    'settings.agentSet.terms.what':
+      'Faktura staje się wymagalna po tylu dniach od daty, chyba że klient lub dostawca ma własny termin.',
+    'settings.agentSet.terms.value': 'Sprzedaż: {sales} · Zakupy: {purchase}',
+    'settings.agentSet.terms.none': 'płatne w dniu wystawienia',
+    'settings.agentSet.terms.noneAtAll':
+      'Brak domyślnego terminu; własny termin klienta lub dostawcy nadal obowiązuje',
+    'settings.agentSet.numbers.title': 'Numeracja dokumentów',
+    'settings.agentSet.numbers.what':
+      'Numer, który otrzyma następny dokument każdego rodzaju.',
+    'settings.agentSet.numbers.line': '{type}: następny {name}',
+    'settings.agentSet.pricing.title': 'Rabaty i ceny',
+    'settings.agentSet.pricing.what':
+      'Z jakich narzędzi cenowych i rabatowych mogą korzystać faktury.',
+    'settings.agentSet.pricing.value':
+      'Reguły cenowe: {rules} · Kupony: {coupons} · Rabaty: {discounts}',
+    'settings.agentSet.till.title': 'Kasa',
+    'settings.agentSet.till.what':
+      'Miejsce, w którym kasjerzy przyjmują płatności na miejscu.',
+    'settings.agentSet.stock.valuation': 'Wycena zapasów',
+    'settings.agentSet.stock.valuationWhat':
+      'Jak liczony jest koszt sprzedanych zapasów.',
+    'settings.agentSet.stock.fixedWhy':
+      'Stała od pierwszego zaksięgowania zapasów: zmiana przeliczyłaby to, co już jest w księgach.',
+    'settings.agentSet.stock.fifo': 'Pierwsze weszło, pierwsze wyszło (FIFO)',
+    'settings.agentSet.stock.movingAverage': 'Średnia ruchoma',
+    'settings.agentSet.stock.location': 'Domyślna lokalizacja',
+    'settings.agentSet.stock.locationWhat':
+      'Tu trafiają zapasy, gdy dokument nie wskazuje miejsca.',
+    'settings.agentSet.stock.accounts': 'Konta magazynowe',
+    'settings.agentSet.stock.accountsWhat':
+      'Gdzie księgowane są przyjęcia i sprzedaż zapasów.',
+    'settings.agentSet.stock.inHand': 'Zapasy: {account}',
+    'settings.agentSet.stock.notBilled':
+      'Przyjęte, jeszcze bez faktury: {account}',
+    'settings.agentSet.stock.cogs': 'Koszt sprzedanych towarów: {account}',
+    'settings.agentSet.acc.exchange':
+      'Różnice kursowe: zyski, straty, przeszacowanie',
+    'settings.agentSet.acc.exchangeWhat':
+      'Gdzie księgowane są różnice kursowe.',
+    'settings.agentSet.acc.gain': 'Zyski: {account}',
+    'settings.agentSet.acc.loss': 'Straty: {account}',
+    'settings.agentSet.acc.revaluation': 'Przeszacowanie: {account}',
+    'settings.agentSet.acc.discount': 'Rabaty',
+    'settings.agentSet.acc.discountWhat':
+      'Gdzie księgowane są rabaty z faktur.',
+    'settings.agentSet.acc.writeOff': 'Odpisy i zaokrąglenia',
+    'settings.agentSet.acc.writeOffWhat':
+      'Gdzie księgowane są odpisane niezapłacone kwoty i zaokrąglenia.',
+    'settings.agentSet.acc.writeOffLine': 'Odpisy: {account}',
+    'settings.agentSet.acc.roundOffLine': 'Zaokrąglenia: {account}',
+    'settings.agentSet.acc.payroll': 'Mapowanie listy płac',
+    'settings.agentSet.acc.payrollWhat':
+      'Jak księgowane są kolumny listy płac.',
+    'settings.agentSet.people.agentKey': 'Klucz agenta',
+    'settings.agentSet.people.agentKeyValue':
+      'Jak Twój agent loguje się do tych ksiąg.',
+    'settings.agentSet.people.signIns': 'Loginy',
+    'settings.agentSet.people.signInsValue':
+      'Imienni zatwierdzający i osoby z wglądem.',
+    'settings.agentSet.people.cashiers': 'Kasjerzy',
+    'settings.agentSet.people.cashiersValue': 'Kto może korzystać z kasy.',
+    'settings.agentSet.terms.days.one': '{count} dzień',
+    'settings.agentSet.terms.days.few': '{count} dni',
+    'settings.agentSet.terms.days.many': '{count} dni',
+    'settings.agentSet.terms.days.other': '{count} dnia',
+    'settings.agentSet.till.count.one': '{count} kasa',
+    'settings.agentSet.till.count.few': '{count} kasy',
+    'settings.agentSet.till.count.many': '{count} kas',
+    'settings.agentSet.till.count.other': '{count} kasy',
+    // task set3 P3: verifier P2 follow-ups.
+    'settings.draftsFor.named': 'imienny zatwierdzający ({id})',
+    // task set3 P3: card clearing, a change row.
+    'settings.cardClearing.short':
+      'Sprzedaż kartą czeka na koncie rozliczeniowym, aż wypłata operatora wpłynie do banku.',
+    'settings.cardClearing.alreadyOn':
+      '„{method}” już korzysta z rozliczania kart: zapis niczego nie włączy.',
+    // task set3 P3: an association's kind and late-fee rows.
+    'settings.association.what':
+      'Określa, jak podgląd Form 1120-H mierzy test mieszkaniowy 85%.',
+    'settings.association.choose': 'Wybierz rodzaj albo Anuluj.',
+    'settings.association.same':
+      'To już jest ustawiony rodzaj: wybierz drugi albo Anuluj.',
+    'lateFee.what':
+      'Ile kosztuje zaległa opłata; Twój agent przygotowuje opłaty za zwłokę według tej zasady.',
+    'lateFee.choice.none': 'Bez opłaty za zwłokę',
+    'lateFee.choice.charge': 'Naliczaj opłatę za zwłokę',
+    'lateFee.same':
+      'To już jest obowiązująca zasada: zmień jakieś pole albo Anuluj.',
+    'lateFee.sameNone':
+      'Nie ma zasady do usunięcia: wybierz Naliczaj opłatę za zwłokę albo Anuluj.',
     'company.title': 'Firma',
     'company.notSet': 'Nie ustawiono',
     'company.saved': 'Zapisano.',
@@ -1857,6 +2035,10 @@ export default language({
     'invoiceNowConfirm.number': 'UEN lub numer rejestracyjny, jak na fakturze',
     'invoiceNowConfirm.numberHint':
       'Dla firmy zagranicznej wpisz jej numer rejestracyjny.',
+    'invoiceNowConfirm.gstNumber':
+      'Nr rejestracji GST klienta, jak na fakturze',
+    'invoiceNowConfirm.gstNumberHint':
+      'Tylko jeśli faktury sprzedaży go zawierały; jeśli nie, zostaw puste. Zapisuje się go tylko przy sprzedaży.',
     'invoiceNowConfirm.individual': 'Osoba fizyczna',
     'invoiceNowConfirm.individualSales':
       'Klient będący osobą prywatną: w InvoiceNow wpisuje się NA.',
@@ -1864,10 +2046,20 @@ export default language({
       'Jednoosobowa działalność bez UEN: InvoiceNow używa jej numeru rejestracji GST, sprawdzanego osobno.',
     'invoiceNowConfirm.partyNow': 'Obecnie przy kontrahencie: {value}',
     'invoiceNowConfirm.partyNowIndividual': 'osoba fizyczna',
+    'invoiceNowConfirm.partyNowUen':
+      'Obecnie przy kontrahencie: UEN lub numer rejestracyjny {value}',
+    'invoiceNowConfirm.partyNowGst':
+      'Obecnie przy kontrahencie: nr rejestracji GST {value}',
     'invoiceNowConfirm.summary.business':
       'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}. Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.businessOne':
       'Potwierdza UEN lub numer rejestracyjny {number} dla 1 dokumentu. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.businessGst':
+      'Potwierdza UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} dla dokumentów: {count}. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.businessGstOne':
+      'Potwierdza UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} dla 1 dokumentu. Potem nie można tego zmienić.',
+    'invoiceNowConfirm.summary.businessGstSome':
+      'Potwierdza UEN lub numer rejestracyjny {number} dla dokumentów: {count}, a nr rejestracji GST klienta {gst} dla faktur sprzedaży wśród nich ({sales}). Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.individual':
       'Potwierdza, że dokumenty ({count}) dotyczą osoby fizycznej (bez numeru). Potem nie można tego zmienić.',
     'invoiceNowConfirm.summary.individualOne':
@@ -1876,6 +2068,8 @@ export default language({
     'invoiceNowConfirm.error.choice': 'Wybierz firmę albo osobę fizyczną.',
     'invoiceNowConfirm.error.number':
       'Wpisz UEN lub numer rejestracyjny z oryginalnej faktury.',
+    'invoiceNowConfirm.error.gst':
+      'Tego nr rejestracji GST nie można zapisać przy tych dokumentach. Sprawdź go na oryginalnych fakturach sprzedaży albo zostaw puste.',
     'invoiceNowConfirm.error.documents': 'Zaznacz co najmniej jeden dokument.',
     'invoiceNowConfirm.dropped':
       '{numbers} nie wymagają już potwierdzenia (zostały potwierdzone albo ich plik został przygotowany), więc usunięto je z listy. Nic nie zostało zapisane. Potwierdź ponownie pozostałe.',
@@ -1886,6 +2080,12 @@ export default language({
       'UEN lub numer rejestracyjny {number} zapisano na dokumentach: {count}.',
     'invoiceNowConfirm.done.businessOne':
       'UEN lub numer rejestracyjny {number} zapisano na 1 dokumencie.',
+    'invoiceNowConfirm.done.businessGst':
+      'UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} zapisano na dokumentach: {count}.',
+    'invoiceNowConfirm.done.businessGstOne':
+      'UEN lub numer rejestracyjny {number} i nr rejestracji GST klienta {gst} zapisano na 1 dokumencie.',
+    'invoiceNowConfirm.done.businessGstSome':
+      'UEN lub numer rejestracyjny {number} zapisano na dokumentach: {count}, a nr rejestracji GST klienta {gst} na fakturach sprzedaży wśród nich ({sales}).',
     'invoiceNowConfirm.done.individual':
       'Dokumenty ({count}) zapisano jako dotyczące osoby fizycznej.',
     'invoiceNowConfirm.done.individualOne':
@@ -2086,6 +2286,10 @@ export default language({
       'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Poproś agenta o uzupełnienie.',
     'gstF5.invoiceNowData.company.peppolWayViewer':
       'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy: zwykle 0195:SGUEN i Twój numer UEN. Właściciel prosi agenta o uzupełnienie.',
+    'gstF5.invoiceNowData.company.peppolFormWay':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy, w formacie IMDA: zwykle 0195:SGUEN i Twój numer UEN. Poproś agenta o ponowne ustawienie.',
+    'gstF5.invoiceNowData.company.peppolFormWayViewer':
+      'To identyfikator, który Twój punkt dostępowy InvoiceNow (Access Point) rejestruje dla Twojej firmy, w formacie IMDA: zwykle 0195:SGUEN i Twój numer UEN. Właściciel prosi agenta o ponowne ustawienie.',
     'gstF5.invoiceNowData.company.waiting.one':
       '{count} faktura sprzedaży lub zakupu czeka tylko na te dane.',
     'gstF5.invoiceNowData.company.waiting.few':
@@ -2099,6 +2303,14 @@ export default language({
       'Zaksięgowano je bez tych danych, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
     'gstF5.invoiceNowData.correction.wayViewer':
       'Zaksięgowano je bez tych danych, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayRate':
+      'Zaksięgowano je z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayRateViewer':
+      'Zaksięgowano je z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
+    'gstF5.invoiceNowData.correction.wayRateMixed':
+      'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Poproś agenta o korektę każdej: fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdzasz.',
+    'gstF5.invoiceNowData.correction.wayRateMixedViewer':
+      'Zaksięgowano je bez tych danych lub z GST według innych stawek niż stawki ich kodów, więc nie można ich edytować. Agent może skorygować każdą fakturą korygującą i nową fakturą (przy zakupie: fakturą korygującą zakupu i nową fakturą zakupu), które zatwierdza właściciel.',
     'gstF5.invoiceNowData.correction.note':
       'Zapytaj księgowego, jak skorygować ten dokument korygujący.',
     'gstF5.invoiceNowData.customer.title': 'Sprawdź klienta ({count})',
@@ -2125,12 +2337,24 @@ export default language({
       'Właściciel prosi agenta o ich uzupełnienie.',
     'gstF5.invoiceNowData.details.waySupplierGstViewer':
       'Właściciel prosi agenta o dodanie numeru rejestracji GST każdego dostawcy.',
-    // Issue 120 in1c: the owner's "no screen yet" clause (details.confirm,
-    // confirm.way) goes when the owner's legacy confirmation form lands.
-    'gstF5.invoiceNowData.details.confirm':
-      'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
+    'gstF5.invoiceNowData.details.wayNotSigned':
+      'Twój agent nie może dodać tych danych do zaksięgowanych dokumentów.',
+    'gstF5.invoiceNowData.details.wayNotSignedViewer':
+      'Agent nie może dodać tych danych do zaksięgowanych dokumentów.',
+    // Issue 120 L20: the owner's confirm page has landed, so the owner's
+    // lines (details.confirmOwner, confirm.wayOwner) link to it.
+    'gstF5.invoiceNowData.details.confirmOwner':
+      'Potwierdzasz go na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.details.confirmViewer':
       'Właściciel potwierdza go na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.details.notSigned':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
+    'gstF5.invoiceNowData.details.notSignedViewer':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu, więc Pacioli nie tworzy dla niego pliku InvoiceNow.',
+    'gstF5.invoiceNowData.details.notSignedConfirm':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu: potwierdzasz ten numer na tej samej stronie co UEN.',
+    'gstF5.invoiceNowData.details.notSignedConfirmViewer':
+      'Zmiana danych klienta teraz nie obejmie tego dokumentu: właściciel potwierdza ten numer na tej samej stronie co UEN.',
     // Issue 120 in1c (Product/UX's as-built S3-1): the older documents
     // whose only lack is the owner's confirmation of the UEN, by party.
     'gstF5.invoiceNowData.confirm.title':
@@ -2143,10 +2367,12 @@ export default language({
       'Pokaż wszystkich dostawców ({count})',
     'gstF5.invoiceNowData.confirm.suppliers.showFirst':
       'Pokaż tylko pierwszych {count} dostawców',
-    'gstF5.invoiceNowData.confirm.way':
-      'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić. Pacioli nie ma jeszcze na to ekranu.',
+    'gstF5.invoiceNowData.confirm.wayOwner':
+      'Potwierdzasz każdy numer UEN na podstawie oryginalnej faktury; agent nie może tego zrobić.',
     'gstF5.invoiceNowData.confirm.wayViewer':
       'Właściciel potwierdza każdy numer UEN na podstawie oryginalnej faktury.',
+    'gstF5.invoiceNowData.confirm.link': 'Potwierdź UEN',
+    'gstF5.invoiceNowData.confirm.linkLabel': 'Potwierdź UEN dla {party}',
     'gstF5.invoiceNowData.confirm.rowLack.customer.one':
       'Brak numeru UEN klienta: dokument zaksięgowano, zanim Pacioli zaczął zapisywać numery UEN.',
     'gstF5.invoiceNowData.confirm.rowLack.customer.few':
@@ -2207,6 +2433,8 @@ export default language({
     'gstF5.invoiceNowData.lack.companyNoUen': 'Twoja firma nie ma numeru UEN.',
     'gstF5.invoiceNowData.lack.companyNoPeppolId':
       'Twoja firma nie ma identyfikatora Peppol.',
+    'gstF5.invoiceNowData.lack.companyPeppolIdForm':
+      'Identyfikator Peppol Twojej firmy nie ma formatu IMDA.',
     'gstF5.invoiceNowData.lack.companyNoAddress': 'Twoja firma nie ma adresu.',
     'gstF5.invoiceNowData.lack.companyNoAddressFixed':
       'Twoja firma nie miała adresu, gdy dokument zaksięgowano.',
@@ -2258,6 +2486,10 @@ export default language({
       'W adresie dostawcy brakowało kraju, gdy dokument zaksięgowano.',
     'gstF5.invoiceNowData.lack.supplierNoGstNumber':
       'Dostawca nie ma numeru rejestracji GST.',
+    'gstF5.invoiceNowData.lack.customerGstNumberNotSigned':
+      'Numer rejestracji GST klienta nie został zapisany z dokumentem, gdy go zaksięgowano.',
+    'gstF5.invoiceNowData.lack.customerNoGstNumber':
+      'Klient nie ma numeru rejestracji GST, którego wymaga sprzedaż rozliczana przez nabywcę.',
     'gstF5.invoiceNowData.lack.noExchangeRate':
       'Dokument jest w innej walucie i nie ma kursu, więc nie da się wyliczyć jego sum w SGD.',
     'gstF5.invoiceNowData.lack.lineNoGstCode.one':
@@ -2310,6 +2542,14 @@ export default language({
       'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
     'gstF5.invoiceNowData.lack.lineNoUnitCode.other':
       'Wiersze {lines} mają jednostki bez kodu jednostki UN/ECE.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.one':
+      'Wiersz {lines} zaksięgowano z GST według innej stawki niż stawka jego kodu. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.few':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.many':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+    'gstF5.invoiceNowData.lack.lineRateMismatch.other':
+      'Wiersze {lines} zaksięgowano z GST według innych stawek niż stawki ich kodów. Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
     'gstF5.invoiceNowData.lack.unknown':
       'Brakuje czegoś, czego wymaga InvoiceNow.',
     // issue 99 (task 99): Schedule C.
@@ -3172,8 +3412,8 @@ export default language({
     'home.household.overAllYear': 'Przychód w zeszłym roku przekroczył 1 mld đồng: wymagane są e-faktury z kodem urzędu skarbowego.',
     'home.household.near': 'Przychód w tym roku to {percent}% progu 1 mld.',
     'home.household.open': 'Zobacz księgi gospodarstwa',
-    'household.taxStatusUnsetOwner': 'Jeszcze nie ustawiony. Wybierz go poniżej.',
-    'household.taxStatusUnsetOther': 'Jeszcze nie ustawiony. Właściciel ustawia go na tej stronie.',
+    'household.taxStatusUnsetOwner': 'Jeszcze nie ustawiony. Ustaw go przyciskiem Zmień.',
+    'household.taxStatusUnsetOther': 'Jeszcze nie ustawiony. Właściciel ustawia go w Ustawieniach.',
     'household.taxStatusChoose': 'Ustaw status podatkowy',
     'household.taxStatusName.notSubject': 'Niepodlegające VAT ani PIT',
     'household.taxStatusName.revenuePercent': 'VAT i PIT jako % przychodu',
@@ -3197,12 +3437,11 @@ export default language({
     'household.bookNeedsStatusOther': 'Brak statusu podatkowego. Wybiera go właściciel, a od niego zależy, którą księgę prowadzi gospodarstwo (S1a-HKD lub S2a-HKD). To są wiersze przychodu z okresu.',
     'household.bookLater': 'Pacioli nie ma tu księgi dla tego statusu: to są wiersze przychodu z okresu.',
     'household.statusChanged': 'Status podatkowy zmienił się {day}: od tego dnia {status}. Każdy status ma poniżej własną księgę, za swoje dni.',
-    'household.taxStatusChange': 'Zmień status podatkowy',
     'householdTax.title': 'Podatek za {quarter} (podgląd)',
     'householdTax.quarter': 'Kwartał',
-    'householdTax.needsStatus': 'Najpierw wybierz status podatkowy (powyżej): od niego zależy, jaki podatek jest tu liczony.',
+    'householdTax.needsStatus': 'Najpierw wybierz status podatkowy przyciskiem Zmień powyżej: od niego zależy, jaki podatek jest tu liczony.',
     'householdTax.notSubject': 'Bez VAT i PIT: za ten kwartał nic do zapłaty.',
-    'householdTax.needsStatusOther': 'Brak statusu podatkowego: wybiera go właściciel na tej stronie, a od niego zależy, jaki podatek jest tu liczony.',
+    'householdTax.needsStatusOther': 'Brak statusu podatkowego: wybiera go właściciel w Ustawieniach, a od niego zależy, jaki podatek jest tu liczony.',
     'householdTax.nothingYet': 'Termin {date}. Nic jeszcze nie jest wyliczone: żaden rodzaj działalności nie ma grupy branżowej.',
     'householdTax.unchanged': 'Nic się nie zmieniło: grupy branżowe są jak były. Nic nie zapisano w dzienniku.',
     'householdTax.askedIgnored': 'Adres wskazywał {quarter}, którego nie da się pokazać; to kwartał z najbliższym terminem.',

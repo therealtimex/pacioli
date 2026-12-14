@@ -8,13 +8,19 @@
  *   stored with the change), Save and Cancel, named by the row's heading. Save emits `save` with the reason and the page
  *   does the work: while `saving`, the row waits; when saving ends without
  *   an `error` the row closes, focus goes back to Change and `saved` is
- *   said politely; with an `error` it stays open and says why. Cancel
+ *   said politely; with an `error` it stays open and says why. With
+ *   `fieldError` (the page says why at a field: task set3, set1 FU 6) it
+ *   stays open too, with no Alert and no "Saved", the reason kept; the
+ *   page focuses the field. Cancel
  *   closes it and drops the edits. `readOnly` (a viewer): no Change.
  * - `agent`: read only, "Set by your agent"; `to` and `linkLabel` link
  *   where it is managed.
  * - `fixed`: read only, "Fixed"; `why` says why it can't change.
  * - `open`: a summary of a register or of what another page keeps (Sign-
  *   ins, Members, Books closed up to); Open (or `linkLabel`) goes to `to`.
+ *   Without `to`, no button: the `body` slot (task set3, Product/UX Q1)
+ *   holds a register's own forms under the row's words, inside the row,
+ *   until the register has its own page.
  *
  * In a SettingsGroup one row is open at a time (lib/settingsRows.ts). Below
  * 30 rem the control wraps under the words. The words are the page's,
@@ -51,12 +57,23 @@ const props = withDefaults(
     saving?: boolean;
     /** change: why it wasn't saved, in words; the row stays open. */
     error?: string;
+    /**
+     * change: the page says why at a field (aria-invalid, focused): when
+     * saving ends, the row stays open, with no Alert and no "Saved".
+     */
+    fieldError?: boolean;
     /** change: said after a save (true: "Saved."). */
     saved?: string | boolean;
     /** change: this sign-in can't change it. */
     readOnly?: boolean;
     /** change: open when it first shows (a page that opens one row). */
     startOpen?: boolean;
+    /**
+     * change: the `name` of the radio group that is the row's first field
+     * (task set3 P3, Product/UX S3-1): opened, focus goes to its checked
+     * choice, as Tab does in a radio group; none checked, the first field.
+     */
+    focusChecked?: string;
     /** agent: where it is managed; open: where Open goes. */
     to?: RouteLocationRaw;
     /** The link's words (agent: needed with `to`; open: else Open). */
@@ -70,9 +87,11 @@ const props = withDefaults(
     dirty: false,
     saving: false,
     error: '',
+    fieldError: false,
     saved: '',
     readOnly: false,
     startOpen: false,
+    focusChecked: '',
     to: undefined,
     linkLabel: '',
     why: '',
@@ -114,10 +133,23 @@ const handle: SettingsRowHandle = {
   },
 };
 
+/** Focus the open row's first field (its checked radio: focusChecked). */
+async function focusFirst() {
+  const first = `#${id('edit')} :is(input, select, textarea, button)`;
+  if (
+    props.focusChecked &&
+    (await focusAfter(
+      `#${id('edit')} input[type=radio][name="${props.focusChecked}"]:checked`
+    ))
+  )
+    return;
+  await focusAfter(first);
+}
+
 /** Open the row (Change), if the open one lets it; focus its first field. */
 function start() {
   if (open.value) {
-    void focusAfter(`#${id('edit')} :is(input, select, textarea, button)`);
+    void focusFirst();
     return;
   }
   if (rows && !rows.request(handle)) return;
@@ -126,7 +158,7 @@ function start() {
   tried.value = false;
   reason.value = '';
   emit('open');
-  void focusAfter(`#${id('edit')} :is(input, select, textarea, button)`);
+  void focusFirst();
 }
 
 function cancel() {
@@ -148,7 +180,8 @@ function save() {
 watch(
   () => props.saving,
   (now, before) => {
-    if (before && !now && open.value && !props.error) shut(true);
+    if (before && !now && open.value && !props.error && !props.fieldError)
+      shut(true);
   }
 );
 watch(
@@ -236,6 +269,10 @@ defineExpose({ start, close: () => shut(false) });
         >
       </div>
     </div>
+    <!-- task set3 (Product/UX Q1): a register's own forms, inside the row. -->
+    <div v-if="$slots.body" class="ui-setting-body" data-test="setting-body">
+      <slot name="body" />
+    </div>
     <p
       v-if="kind === 'change'"
       :id="id('saved')"
@@ -243,7 +280,7 @@ defineExpose({ start, close: () => shut(false) });
       role="status"
       data-test="setting-saved"
     >
-      <template v-if="savedWords && !open"
+      <template v-if="savedWords && !open && !fieldError"
         ><Icon name="check-circle" />{{ ' ' }}{{ savedWords }}</template
       >
     </p>
@@ -383,6 +420,13 @@ defineExpose({ start, close: () => shut(false) });
   gap: 0.75rem;
   margin-top: 0.75rem;
   max-width: 32rem;
+  min-width: 0;
+}
+.ui-setting-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
   min-width: 0;
 }
 .ui-setting-field {
