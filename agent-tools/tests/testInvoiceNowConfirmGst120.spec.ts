@@ -15,6 +15,8 @@
  *    (IBT-048) and the SRCA-S sale is no longer refused; the purchase's
  *    snapshot has no GST number. Two owner actions, one per snapshot text,
  *    and every document still binds as `confirmed-later`.
+ * 2b. (sweep 5) get_invoicenow_stored_data then reads that number, and its
+ *    description says it is signed at posting or confirmed later.
  * 3. Without a GST number: the snapshot text and the single owner action
  *    are as before gstn.
  * 4. Refused, nothing written: a GST number for an individual; a GST number
@@ -40,6 +42,7 @@ import { approvalsPostingGate } from '../postingGate';
 import { APPROVER_ACTION } from '../selfApproval';
 import { invoiceNowBindingOf } from '../sgInvoiceNow/binding';
 import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
+import { getInvoiceNowStoredData } from '../tools/invoiceNowStored';
 import { handleViewRequest } from '../viewHttp';
 
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -429,6 +432,35 @@ test('2. confirmed with a UEN and a GST number: the sales carry it, signed and f
     'and carries the number'
   );
   t.deepEqual((await view(PARTY)).documents, [], 'nothing left to confirm');
+  t.end();
+});
+
+test('2b. sweep 5 (the sweep 4a verifier’s S3-1): get_invoicenow_stored_data reads the number the owner confirmed later, and its description says so', async (t) => {
+  // The sale was posted before Pacioli kept the number; test 2 confirmed it.
+  const read = (
+    await invokeAgentTool(fyo, 'get_invoicenow_stored_data', {
+      schemaName: 'SalesInvoice',
+      name: n.sale,
+    })
+  ).result as Row;
+  t.equal(
+    read.invoice?.partyGstRegistrationNumber,
+    'M21234567K',
+    'the stored-data read gives the confirmed number, not null'
+  );
+  const d = getInvoiceNowStoredData.description;
+  // Mutation caught: the clause back to "as signed at posting" alone.
+  t.ok(
+    d.includes(
+      'partyGstRegistrationNumber, the customer GST registration number as signed at posting, or confirmed later by the owner with its UEN (null when there is none: the party had none, or the sale was posted before it was recorded and none was confirmed later; never read from the party now)'
+    ),
+    'the description: signed at posting, or confirmed later by the owner; null only when neither'
+  );
+  t.deepEqual(
+    [...d.matchAll(/signed at posting(?!, or confirmed later by the owner)/g)],
+    [],
+    'no “signed at posting” without “or confirmed later by the owner”'
+  );
   t.end();
 });
 
