@@ -48,6 +48,7 @@ import {
   IN_OLDER_MANY,
   IN_OLDER_MANY_CUSTOMERS,
   IN_OLDER_MIXED,
+  IN_READ_FROM,
   IN_READY,
   IN_STORED,
   IN_UNCODED_ONLY,
@@ -3816,6 +3817,91 @@ test('issue 120 L20, the GST number: confirmed with the UEN where the document w
       ],
     ],
     'one customer row: its sale waiting on the UEN, the number confirmed with it; its sale with an identity kept, no file; owner and viewer'
+  );
+  forgetKept();
+  t.end();
+});
+
+test('issue 120 L24: a period read from 1 November 2025 says so, one muted line under the lead, its date as the page writes dates; none without readFrom; owner and viewer, en, vi and pl', async (t) => {
+  const WORDS: Record<typeof LANGS3[number], string> = {
+    en: 'Read from 2025-11-01: documents dated before it are outside InvoiceNow.',
+    vi: 'Đọc từ ngày 2025-11-01: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
+    pl: 'Odczytano od 01.11.2025: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
+  };
+  t.equal(IN_READ_FROM.readFrom, '2025-11-01', 'the sample: 2025-Q4');
+  const { readFrom: _readFrom, ...without } = IN_READ_FROM;
+  const seen: string[][] = [];
+  const want: string[][] = [];
+  for (const lang of LANGS3)
+    for (const role of ['owner', 'viewer'] as const) {
+      forgetKept();
+      const p = await sheet(IN_READ_FROM, { lang, role });
+      const section = p.byTest('gst-f5-invoice-now-data')[0];
+      const order = allNodes(section)
+        .map((n) => n.props['data-test'])
+        .filter(Boolean);
+      const line = p.byTest('invoice-now-read-from');
+      seen.push([
+        lang,
+        role,
+        String(line.length),
+        flat(line[0]),
+        // Right after the lead, before the groups.
+        String(
+          order.indexOf('invoice-now-read-from') -
+            order.indexOf('invoice-now-lead')
+        ),
+        String(
+          order.indexOf('invoice-now-read-from') <
+            order.indexOf('invoice-now-groups')
+        ),
+        String(
+          classes(line[0]).includes('text-text-muted') &&
+            classes(line[0]).includes('text-sm')
+        ),
+      ]);
+      want.push([lang, role, '1', WORDS[lang], '1', 'true', 'true']);
+      p.unmount();
+
+      // The same section without readFrom: no line, and no such words.
+      forgetKept();
+      const q = await sheet(without, { lang, role });
+      seen.push([
+        lang,
+        role,
+        'without',
+        String(q.byTest('invoice-now-read-from').length),
+        String(
+          flat(q.byTest('gst-f5-invoice-now-data')[0]).includes(WORDS[lang])
+        ),
+      ]);
+      want.push([lang, role, 'without', '0', 'false']);
+      q.unmount();
+    }
+  t.deepEqual(
+    seen,
+    want,
+    'readFrom: the line under the lead, muted, the date ISO in en and vi and the locale’s in pl, the same for a viewer; without it, none'
+  );
+
+  // Every other sample has no readFrom, and so no line.
+  forgetKept();
+  const other = await sheet(IN_ALIGNED);
+  t.equal(
+    other.byTest('invoice-now-read-from').length,
+    0,
+    'a period from 1 November 2025 on (IN_ALIGNED): no line'
+  );
+  other.unmount();
+
+  // The one new key: in each language, its {date} only.
+  t.deepEqual(
+    LANGS3.map((lang) => {
+      const w = words(lang)['gstF5.invoiceNowData.readFrom'];
+      return [...w.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    }),
+    [['date'], ['date'], ['date']],
+    'gstF5.invoiceNowData.readFrom in en, vi and pl, with {date}'
   );
   forgetKept();
   t.end();

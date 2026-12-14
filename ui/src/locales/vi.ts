@@ -2079,6 +2079,8 @@ export default language({
     'gstF5.invoiceNowData.title': 'Dữ liệu InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli chỉ kiểm tra dữ liệu: không tạo tệp InvoiceNow nào và không gửi gì cho IRAS.',
+    'gstF5.invoiceNowData.readFrom':
+      'Đọc từ ngày {date}: chứng từ có ngày trước ngày này không thuộc phạm vi InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Công ty của bạn',
     'gstF5.invoiceNowData.company.addInSettings': 'Thêm trong Cài đặt',
     'gstF5.invoiceNowData.company.askAgent': 'Hãy nhờ agent thêm vào.',

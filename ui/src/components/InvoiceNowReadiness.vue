@@ -57,6 +57,10 @@
  *   whose UEN only the owner confirms. Its words say what the page does;
  *   its accessible name adds the party. A viewer gets no link, and keeps
  *   the words saying the owner confirms it.
+ * Issue 120 L24: a period starting before 1 November 2025 (2025-Q4) is
+ * read from that day, while the return's boxes cover the whole period;
+ * the view's `readFrom` then says so, one muted line under the lead, its
+ * date as the page writes dates. None without it.
  */
 import { computed, inject, reactive } from 'vue';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -82,13 +86,23 @@ import {
 } from '../lib/gstF5';
 
 const props = defineProps<{
-  data: GstF5InvoiceNow;
+  /**
+   * Issue 120 L24: with the view's `readFrom` (YYYY-MM-DD), only for a
+   * period starting before 1 November 2025.
+   */
+  data: GstF5InvoiceNow & { readFrom?: string };
   /** The page lists the uncoded lines, for "See the lines" to go to. */
   uncodedListed: boolean;
 }>();
 const emit = defineEmits<{ (e: 'uncoded'): void }>();
 
 const owner = computed(() => isOwnerSignIn());
+/** Issue 120 L24: the day the section was read from, in the page's way. */
+const readFrom = computed(() =>
+  typeof props.data.readFrom === 'string' && props.data.readFrom
+    ? day(props.data.readFrom)
+    : ''
+);
 const groups = computed(() => invoiceNowGroups(props.data));
 const shown = computed(() =>
   INVOICENOW_GROUPS.filter((g) => groups.value[g].length > 0)
@@ -396,6 +410,13 @@ const notChecked = computed(() => {
     </h2>
     <p class="text-sm text-text-muted" data-test="invoice-now-lead">
       {{ t('gstF5.invoiceNowData.lead') }}
+    </p>
+    <p
+      v-if="readFrom"
+      class="text-sm text-text-muted"
+      data-test="invoice-now-read-from"
+    >
+      {{ t('gstF5.invoiceNowData.readFrom', { date: readFrom }) }}
     </p>
 
     <div

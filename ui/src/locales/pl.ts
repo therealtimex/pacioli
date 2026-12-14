@@ -2276,6 +2276,8 @@ export default language({
     'gstF5.invoiceNowData.title': 'Dane do InvoiceNow',
     'gstF5.invoiceNowData.lead':
       'Pacioli tylko sprawdza dane: nie tworzy pliku InvoiceNow i niczego nie wysyła do IRAS.',
+    'gstF5.invoiceNowData.readFrom':
+      'Odczytano od {date}: dokumenty z wcześniejszą datą są poza zakresem InvoiceNow.',
     'gstF5.invoiceNowData.company.title': 'Twoja firma',
     'gstF5.invoiceNowData.company.addInSettings': 'Dodaj go w Ustawieniach',
     'gstF5.invoiceNowData.company.askAgent': 'Poproś agenta o uzupełnienie.',

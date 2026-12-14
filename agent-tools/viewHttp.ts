@@ -1363,7 +1363,9 @@ const textOf = (v: unknown) => (typeof v === 'string' ? v : null);
  * - each lack by its code, level, lines and `fixed`, never the check's
  *   English `text` (the lane's S2-1: the page words every lack from its
  *   code); a document's side from its schema, and whether it is a note
- *   from its type.
+ *   from its type;
+ * - (#120 L24) `readFrom`, only when the check gave it (a period starting
+ *   before 1 November 2025), never its `readFromText`.
  * The agent's own answer (the tool's) is unchanged.
  */
 async function gstF5InvoiceNow(
@@ -1389,6 +1391,10 @@ async function gstF5InvoiceNow(
     const c = (r.counts ?? {}) as Payload;
     const notCounted = (c.notCounted ?? {}) as Payload;
     return {
+      // #120 L24: the day the check read the period from, only when it
+      // starts before GST_F5_INVOICENOW_FROM (the tool gives it then); the
+      // page words it, never the tool's readFromText.
+      ...(typeof r.readFrom === 'string' ? { readFrom: r.readFrom } : {}),
       ready: r.ready === true,
       counts: {
         inScope: countOf(c.inScope),

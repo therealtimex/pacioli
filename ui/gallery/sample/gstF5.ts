@@ -1055,6 +1055,36 @@ export const IN_ALIGNED: GstF5InvoiceNow = {
   ]),
 };
 
+/**
+ * Issue 120 L24: October to December 2025, a quarter starting before 1
+ * November 2025: the view's `readFrom` says the check read it from that
+ * day (October's documents are outside InvoiceNow, though the boxes count
+ * them). A November sale posted without its customer's address, to check;
+ * a December purchase from a supplier with no GST registration number.
+ */
+export const IN_READ_FROM: GstF5InvoiceNow & { readFrom: string } = {
+  readFrom: '2025-11-01',
+  ready: false,
+  counts: { ...NO_COUNTS, inScope: 6, ready: 4, withLacks: 2 },
+  companyLacks: [],
+  ...listed([
+    inDoc(
+      'SalesInvoice',
+      'SINV-2025-0311',
+      '2025-11-03',
+      'Sample Harbour Café',
+      [inLack('PARTY_NO_ADDRESS', { fixed: true })]
+    ),
+    inDoc(
+      'PurchaseInvoice',
+      'PINV-2025-0412',
+      '2025-12-08',
+      'Sample Kopi Supplies LLP',
+      [inLack('SUPPLIER_NO_GST_NUMBER')]
+    ),
+  ]),
+};
+
 /** A return in a period ending before 1 November 2025: no invoiceNow. */
 export const GST_F5_BEFORE_INVOICENOW: GstF5Return = {
   ...GST_F5_CLAIMABLE,
