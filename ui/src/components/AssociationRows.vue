@@ -13,7 +13,7 @@
  *   the help line says how to get one. No item but a rule: Change opens
  *   with only "no late fee", so the rule can still be cleared.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type {
   AssociationKind,
   AssociationSettings,
@@ -123,6 +123,13 @@ const mode = ref<'none' | 'charge'>('none');
 const tried = ref(false);
 const feeSaving = ref(false);
 const feeError = ref('');
+/**
+ * task set3 P3b v2 (Product/UX P3b S4-1): a row's error is about the choice
+ * it was said for; another choice clears it (the next Save says afresh).
+ */
+watch(mode, () => (feeError.value = ''));
+// The verifier's P3b v2 S4: the kind's error, the same way.
+watch(chosen, () => (kindError.value = ''));
 const feeSaved = ref('');
 
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
@@ -214,9 +221,11 @@ const described = (k: keyof Form, help?: string) =>
 
 function feeOpened() {
   form.value = fromRule();
-  // With an item, the fields (the rule in force, or a new one); without
-  // one, only "no late fee" (S2-1: the rule can still be cleared).
-  mode.value = items.value.length ? 'charge' : 'none';
+  // The choice in force (task set3 P3b, Product/UX P3a S3-1): with a rule
+  // and an item, its fields; with no rule, "no late fee", and the fields
+  // once "charge" is picked. Without an item only "no late fee" (S2-1: a
+  // rule can still be cleared).
+  mode.value = rule.value && items.value.length ? 'charge' : 'none';
   tried.value = false;
   feeError.value = '';
   feeSaved.value = '';

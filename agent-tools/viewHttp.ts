@@ -3612,6 +3612,9 @@ const ROUTES: Record<
       query
     );
     const switched = new Map<string, string>();
+    // task set3 P3b (Product/UX P3a, card clearing): where the switch put
+    // each method's fees, from the same record.
+    const feesOf = new Map<string, string>();
     for (const r of (await fyo.db.getAllRaw('AuditRecord', {
       fields: ['after', 'created'],
       filters: { kind: 'SettingChanged' },
@@ -3624,10 +3627,27 @@ const ROUTES: Record<
       } catch {
         after = null;
       }
-      const c = after?.cardClearing as { method?: unknown; clearingAccount?: unknown } | undefined;
-      if (c && typeof c.method === 'string' && typeof c.clearingAccount === 'string')
+      const c = after?.cardClearing as
+        | { method?: unknown; clearingAccount?: unknown; feeAccount?: unknown }
+        | undefined;
+      if (c && typeof c.method === 'string' && typeof c.clearingAccount === 'string') {
         switched.set(c.method, c.clearingAccount);
+        if (typeof c.feeAccount === 'string') feesOf.set(c.method, c.feeAccount);
+      }
     }
+    // task set3 P3b (Product/UX P3a CC4): whether a method has takings
+    // posted, which stay where they posted when card clearing goes on.
+    const posted = new Set(
+      (
+        (await fyo.db.getAllRaw('Payment', {
+          fields: ['paymentMethod'],
+          filters: { submitted: true, cancelled: false },
+          groupBy: 'paymentMethod',
+        })) as { paymentMethod: string | null }[]
+      )
+        .map((r) => r.paymentMethod)
+        .filter((x): x is string => !!x)
+    );
     const methods = (
       (await fyo.db.getAllRaw('PaymentMethod', {
         fields: ['name', 'type', 'account'],
@@ -3651,7 +3671,15 @@ const ROUTES: Record<
           : clearingAccount
           ? `"${m.name}" posts to ${account}, not to its clearing account ${clearingAccount}: its card sales don't wait on clearing, so they aren't counted here.`
           : `Card clearing isn't on for "${m.name}": it posts to ${account}, so its card sales aren't counted here.`;
-        return { name: m.name, account, onClearing, clearingAccount, note };
+        return {
+          name: m.name,
+          account,
+          onClearing,
+          clearingAccount,
+          feeAccount: onClearing ? feesOf.get(m.name) ?? null : null,
+          posted: posted.has(m.name),
+          note,
+        };
       });
     if (q.method && !methods.some((m) => m.name === q.method))
       throw new AgentToolError(

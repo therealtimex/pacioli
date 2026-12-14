@@ -1151,13 +1151,26 @@ export default language({
     'settings.agentSet.terms.days.other': '{count} days',
     'settings.agentSet.till.count.one': '{count} till',
     'settings.agentSet.till.count.other': '{count} tills',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on': 'Card clearing is on for “{method}”.',
+    'settings.cardClearing.fees': 'Its fees post to {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'On {date} the company isn’t a private foundation, so no investment value is recorded for that day.',
+    'foundation.refused.from': 'It is a private foundation from {date}.',
+    'foundation.refused.notInYear':
+      'In {year} the company isn’t a private foundation, so there’s no Form 990-PF figure to record.',
+    'foundation.refused.noSuchYear':
+      'No fiscal year of the company begins in {year}.',
+    'foundation.refused.beforeTheForm':
+      'The Form 990-PF figures don’t go back to {year}: choose a later year.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'a named approver ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Card sales wait on a clearing account until the processor’s payout reaches the bank.',
     'settings.cardClearing.alreadyOn':
-      '“{method}” is already on card clearing: saving turns nothing on.',
+      '“{method}” is already on card clearing: type another method, or Cancel.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Sets how the Form 1120-H preview measures the 85% homes test.',
@@ -1165,7 +1178,7 @@ export default language({
     'settings.association.same':
       'That is already the kind: choose the other one, or Cancel.',
     'lateFee.what':
-      'What an overdue assessment is charged; your agent drafts the fees by this rule.',
+      'The fee charged on an overdue assessment; your agent drafts late fees by this rule.',
     'lateFee.choice.none': 'No late fee',
     'lateFee.choice.charge': 'Charge a late fee',
     'lateFee.same': 'That is already the rule: change a field, or Cancel.',
@@ -1847,7 +1860,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: the VND rate was {old} ({oldSource}); it is now {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Ledger check in {currency}: the invoices as posted, compared with the ledger. The form above is in VND.",
     'vatReturn.col.postedInvoices': "Invoices as posted",
-    'vatReturn.notFilled.23': "Foreign contractor VAT on foreign-currency books is not included in this preview yet. An accountant must add it from the payment documents in VND.",
+    "vatReturn.notFilled.23": "Foreign contractor VAT is not included without the contractor details. Ask your agent or accountant to prepare it from each payment document in VND.",
     'vatReturn.notFilled.22': "is 0 in this preview. Ask your accountant for the amount carried forward on the last filed return, then ask your agent to include it in the preview.",
     'vatReturn.refused.missingRates': "These {count} documents need their VND rates: {documents}. Record each rate and its source with set_vnd_rates, then open the return again.",
     'vatReturn.missingRates.fact.one': "{count} document has no VND rate yet. The return cannot be shown.",
@@ -8030,5 +8043,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "A recorded VND rate changed. The entries above name the old and current rates; their posted ledger amounts stay unchanged.",
     "pitReturn.problem.entryRequired": "{code} ({month}): give its payroll journal entry.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "These entries are drafts: the ledger counts them once they are approved and posted.",
+    "vatReturn.issue.fctDeduction": "Contractor VAT in [24] is {declared} VND; the source documents debit 1331 by {booked} VND. Ask your accountant to check the deduction.",
+    "vatReturn.issue.fctUndecided": "Contractor details are incomplete for {parties}; their VAT is left out until your agent or accountant completes them.",
   },
 });

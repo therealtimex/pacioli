@@ -27,6 +27,14 @@ import {
   noSymbolWords,
   reasonWords,
 } from '../src/lib/einvoices';
+import {
+  fillRowReason,
+  openRow,
+  rowHasChange,
+  rowOpen,
+  rowReasonField,
+  saveRow,
+} from './settingsRowDriver';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
@@ -243,10 +251,20 @@ function server(
       };
     },
   };
+  // task set3 P3b: the e-invoice row moves focus with focusAfter (the
+  // SettingsRow's), recorded here by selector.
+  const focus: string[] = [];
   return {
     sent,
+    focus,
     mocks: {
-      'lib/focusHeading': { ...focusHeading },
+      'lib/focusHeading': {
+        ...focusHeading,
+        focusAfter: async (sel: string) => {
+          focus.push(sel);
+          return true;
+        },
+      },
       'lib/build': { ...build, checkBuild: async () => false },
       'lib/useApi': { api, token: () => TOKEN, handleError },
     },
@@ -261,6 +279,18 @@ async function settingsPage(mocks: Any) {
   return page;
 }
 const lines = (page: Any) => page.byTest('einv-settings-line').map(flat);
+/** task set3 P3b: the row's saved line. */
+const savedLine = (page: Any) =>
+  flat(page.where('id', 'einv-settings-saved')[0]);
+/** task set3 P3b v2 (Product/UX P3b S3-1): a refusal said at its field. */
+const fieldErr = (page: Any, f: 'template' | 'series') =>
+  flat(page.where('id', `einv-settings-${f}-error`)[0]);
+/** The row's refusal, without its "Not saved" title. */
+const errorWords = (page: Any) => {
+  const n = page.where('id', 'einv-settings-error')[0];
+  const ps = n ? allNodes(n).filter((x: Any) => x.tag === 'p') : [];
+  return ps.length ? flat(ps[ps.length - 1]) : '';
+};
 /** Record focus calls (no DOM): ids the page holds. */
 function recordFocus() {
   const g = globalThis as Any;
@@ -736,7 +766,7 @@ test('ui r158b 5: Settings shows the card for a Vietnamese company only, with it
       }).mocks
     );
     try {
-      old.click('einv-settings-open');
+      await openRow(old, 'einv-settings');
       await settle(4);
       t.deepEqual(
         [lines(old)[1], old.one('einv-settings-series')?.props.value],
@@ -784,15 +814,15 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
     const f = recordFocus();
     f.at.page = page;
     try {
-      t.notOk(page.one('einv-settings-form'), `${lang}: no form until asked`);
-      page.click('einv-settings-open');
+      t.notOk(rowOpen(page, 'einv-settings'), `${lang}: no form until asked`);
+      await openRow(page, 'einv-settings');
       await settle(4);
       t.deepEqual(
         [
           page.one('einv-settings-template')?.props.value,
           page.one('einv-settings-series')?.props.value,
           !!page.one('einv-settings-symbol'),
-          f.calls.at(-1),
+          s.focus.at(-1),
           !!page.one('einv-settings-before'),
           flat(page.one('einv-settings-series-help')),
         ],
@@ -800,7 +830,8 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
           '1',
           'CTAA',
           false,
-          '#einv-settings-template',
+          // The row's first field: the template.
+          '#einv-settings-edit :is(input, select, textarea, button)',
           false,
           `${T('einvSettings.form.seriesHelp')} ${T(
             'einvSettings.form.clearOff'
@@ -810,23 +841,28 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
       );
       fill(page.one('einv-settings-template'), '0');
       fill(page.one('einv-settings-series'), 'CTAA');
-      fill(page.one('einv-settings-reason'), '');
-      await submit(page, 'einv-settings-form');
+      fill(rowReasonField(page, 'einv-settings'), '');
+      await saveRow(page, 'einv-settings');
       t.deepEqual(
         [
-          flat(page.one('einv-settings-form')).includes(T('decide.needReason')),
+          flat(page.where('id', 'einv-settings-edit')[0]).includes(
+            T('decide.needReason')
+          ),
           s.sent.length,
         ],
         [true, 0],
         `${lang}: a reason first`
       );
-      fill(page.one('einv-settings-reason'), 'Synthetic: from the provider');
-      await submit(page, 'einv-settings-form');
+      fill(
+        rowReasonField(page, 'einv-settings'),
+        'Synthetic: from the provider'
+      );
+      await saveRow(page, 'einv-settings');
       t.deepEqual(
         [
           s.sent.length,
-          flat(page.one('einv-settings-error')),
-          f.calls.at(-1),
+          fieldErr(page, 'template'),
+          s.focus.at(-1),
           page.one('einv-settings-template')?.props['aria-invalid'],
           page.one('einv-settings-series')?.props['aria-invalid'],
         ],
@@ -835,11 +871,11 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
           `${T('einvSettings.refused.templateInvalid', {
             template: '0',
           })} ${T('einvSettings.refused.nothing')}`,
-          '#einv-settings-error',
+          '#einv-settings-template',
           true,
           false,
         ],
-        `${lang}: a template of 0 is sent (the core judges it); its refusal in words, focused, at the template`
+        `${lang}: a template of 0 is sent (the core judges it); its refusal in words under the template, focused there (Product/UX P3b S3-1)`
       );
       t.deepEqual(
         [
@@ -847,18 +883,18 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
           page.one('einv-settings-series')?.props['aria-describedby'],
         ],
         [
-          'einv-settings-template-help einv-settings-preview einv-settings-error',
+          'einv-settings-template-help einv-settings-template-error',
           'einv-settings-series-help einv-settings-preview',
         ],
-        `${lang}: the refused field points to the alert as well as its help (Product/UX r158b S4-2)`
+        `${lang}: the refused field points to its own refusal as well as its help (Product/UX r158b S4-2, P3b S3-1)`
       );
       fill(page.one('einv-settings-template'), '2');
       fill(page.one('einv-settings-series'), 'CTBB');
       fill(
-        page.one('einv-settings-reason'),
+        rowReasonField(page, 'einv-settings'),
         'Synthetic: the provider’s new series'
       );
-      await submit(page, 'einv-settings-form');
+      await saveRow(page, 'einv-settings');
       t.deepEqual(
         s.sent[1],
         {
@@ -872,9 +908,9 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
       await settle(6);
       t.deepEqual(
         [
-          flat(page.one('einv-settings-notice')),
-          f.calls.at(-1),
-          !!page.one('einv-settings-form'),
+          savedLine(page),
+          s.focus.at(-1),
+          rowOpen(page, 'einv-settings'),
           lines(page)[0],
         ],
         [
@@ -885,7 +921,8 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
             symbol: '2C26TBB',
             id: 'APA-0031',
           }),
-          '#einv-settings-notice',
+          // The row closes on its saved line; focus back on Change.
+          '#einv-settings-change',
           false,
           T('einvSettings.read.pairYear', {
             template: '2',
@@ -896,13 +933,16 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
         ],
         `${lang}: the notice from the core’s answer, focused; the form closed; the card read again`
       );
-      page.click('einv-settings-open');
+      await openRow(page, 'einv-settings');
       await settle(4);
       fill(page.one('einv-settings-series'), '1C26TBC');
-      fill(page.one('einv-settings-reason'), 'Synthetic: typed with its year');
-      await submit(page, 'einv-settings-form');
+      fill(
+        rowReasonField(page, 'einv-settings'),
+        'Synthetic: typed with its year'
+      );
+      await saveRow(page, 'einv-settings');
       t.deepEqual(
-        [s.sent[2]?.einvoice, flat(page.one('einv-settings-notice'))],
+        [s.sent[2]?.einvoice, savedLine(page)],
         [
           { template: '2', series: '1C26TBC' },
           T('einvSettings.saved.storedAs', {
@@ -915,14 +955,14 @@ test('ui r158b 6: the form: behind a button with the stored pair; the browser ju
         ],
         `${lang}: typed with its year, sent as typed: the core’s seriesStoredAs said`
       );
-      page.click('einv-settings-open');
+      await openRow(page, 'einv-settings');
       await settle(4);
       fill(page.one('einv-settings-template'), ' ');
       fill(page.one('einv-settings-series'), '');
-      fill(page.one('einv-settings-reason'), 'Synthetic: no e-invoices');
-      await submit(page, 'einv-settings-form');
+      fill(rowReasonField(page, 'einv-settings'), 'Synthetic: no e-invoices');
+      await saveRow(page, 'einv-settings');
       t.deepEqual(
-        [s.sent[3]?.einvoice, flat(page.one('einv-settings-notice'))],
+        [s.sent[3]?.einvoice, savedLine(page)],
         [
           { template: null, series: null },
           T('einvSettings.saved.cleared', { id: 'APA-0031' }),
@@ -957,7 +997,7 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
     const f = recordFocus();
     f.at.page = page;
     try {
-      page.click('einv-settings-open');
+      await openRow(page, 'einv-settings');
       await settle(4);
       t.equal(
         flat(page.one('einv-settings-series-help')),
@@ -983,13 +1023,13 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
       );
       fill(page.one('einv-settings-template'), '1');
       fill(page.one('einv-settings-series'), 'CABTAA');
-      fill(page.one('einv-settings-reason'), 'Synthetic');
-      await submit(page, 'einv-settings-form');
+      fill(rowReasonField(page, 'einv-settings'), 'Synthetic');
+      await saveRow(page, 'einv-settings');
       t.deepEqual(
         [
-          flat(page.one('einv-settings-error')),
-          f.calls.at(-1),
-          !!page.one('einv-settings-form'),
+          fieldErr(page, 'series'),
+          s.focus.at(-1),
+          rowOpen(page, 'einv-settings'),
           page.one('einv-settings-series')?.props['aria-invalid'],
           page.one('einv-settings-template')?.props['aria-invalid'],
         ],
@@ -997,12 +1037,12 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
           `${T('einvSettings.refused.seriesLength', {
             series: 'CABTAA',
           })} ${T('einvSettings.refused.nothing')}`,
-          '#einv-settings-error',
+          '#einv-settings-series',
           true,
           true,
           false,
         ],
-        `${lang}: the core’s refusal in words, focused, the form kept, the series marked`
+        `${lang}: the core’s refusal in words under the series, focused there, the form kept, the series marked`
       );
       t.deepEqual(
         [
@@ -1010,28 +1050,28 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
           page.one('einv-settings-template')?.props['aria-describedby'],
         ],
         [
-          'einv-settings-series-help einv-settings-preview einv-settings-error',
+          'einv-settings-series-help einv-settings-series-error',
           'einv-settings-template-help einv-settings-preview',
         ],
-        `${lang}: the series points to the alert (S4-2)`
+        `${lang}: the series points to its own refusal (S4-2, P3b S3-1)`
       );
-      page.click('einv-settings-cancel');
+      page.click('setting-cancel');
       await settle(4);
       t.deepEqual(
         [
-          !!page.one('einv-settings-form'),
-          f.calls.at(-1),
-          !!page.one('einv-settings-error'),
+          rowOpen(page, 'einv-settings'),
+          s.focus.at(-1),
+          !!page.where('id', 'einv-settings-error')[0],
         ],
-        [false, '#einv-settings-open', false],
+        [false, '#einv-settings-change', false],
         `${lang}: Cancel closes the form, focus back on its button`
       );
-      page.click('einv-settings-open');
+      await openRow(page, 'einv-settings');
       await settle(4);
       t.deepEqual(
         [
           page.one('einv-settings-series')?.props.value,
-          !!page.one('einv-settings-error'),
+          !!page.where('id', 'einv-settings-error')[0],
           page.one('einv-settings-series')?.props['aria-invalid'],
         ],
         ['CTAA', false, false],
@@ -1050,23 +1090,45 @@ test('ui r158b 7: while e-invoicing is on, the help and the line above Save; a r
   t.end();
 });
 
+test('set3 P3b (e-invoices as a change row): the e-invoice page’s link, /settings?focus=einvoice, opens the row with focus on the template', async (t) => {
+  signIn('en');
+  const s = server({ einvoice: PAIR });
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings?focus=einvoice',
+    mocks: s.mocks,
+  });
+  await settle(10);
+  try {
+    t.deepEqual(
+      [rowOpen(page, 'einv-settings'), s.focus.at(-1)],
+      [true, '#einv-settings-edit :is(input, select, textarea, button)'],
+      'open, focus on its first field (the template)'
+    );
+    t.equal(
+      page.one('einv-settings-template')?.props.value,
+      '1',
+      'the stored pair in the fields'
+    );
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
 test('ui r158 8: anyone but the owner reads the card: no button, no form', async (t) => {
   signIn('en');
   const s = server();
-  const card = await mountPage(
-    path.join(components, 'EInvoiceSettingsCard.vue'),
-    {
-      props: { settings: PAIR, owner: false },
-      mocks: s.mocks,
-    }
-  );
+  const card = await mountPage(path.join(components, 'EInvoiceRow.vue'), {
+    props: { settings: PAIR, owner: false, reload: () => undefined },
+    mocks: s.mocks,
+  });
   await settle(4);
   try {
     t.deepEqual(
       [
         lines(card).length,
-        !!card.one('einv-settings-open'),
-        !!card.one('einv-settings-form'),
+        rowHasChange(card, 'einv-settings'),
+        rowOpen(card, 'einv-settings'),
       ],
       [2, false, false],
       'the read lines only'
@@ -1619,16 +1681,13 @@ async function previewCard(
       throw new Error('not in these specs');
     },
   };
-  const card = await mountPage(
-    path.join(components, 'EInvoiceSettingsCard.vue'),
-    {
-      props: { settings, owner },
-      mocks: {
-        'lib/build': { ...build, checkBuild: async () => false },
-        'lib/useApi': { api, token: () => TOKEN, handleError },
-      },
-    }
-  );
+  const card = await mountPage(path.join(components, 'EInvoiceRow.vue'), {
+    props: { settings, owner, reload: () => undefined },
+    mocks: {
+      'lib/build': { ...build, checkBuild: async () => false },
+      'lib/useApi': { api, token: () => TOKEN, handleError },
+    },
+  });
   await settle(4);
   return { card, reads };
 }
@@ -1657,7 +1716,7 @@ test('ui r160 2: the card reads the preview after the owner’s first change, af
     answered(answers[`${p.template}|${p.series}`])()
   );
   try {
-    card.click('einv-settings-open');
+    await openRow(card, 'einv-settings');
     await settle(4);
     await paused();
     t.deepEqual(
@@ -1736,7 +1795,7 @@ test('ui r160 3 (Product/UX S3-1): a refusal waits until the owner leaves the fi
     answered(p.series === 'CTBB' ? ctbb : ct)()
   );
   try {
-    card.click('einv-settings-open');
+    await openRow(card, 'einv-settings');
     await settle(4);
     fill(card.one('einv-settings-series'), 'CTBB');
     await paused();
@@ -1829,7 +1888,7 @@ test('ui r185 (verifier-2 r154 S4-1): only the answer for the pair as typed hide
         })
   );
   try {
-    card.click('einv-settings-open');
+    await openRow(card, 'einv-settings');
     await settle(4);
     fill(card.one('einv-settings-series'), 'CT');
     await paused();
@@ -2048,7 +2107,7 @@ test('ui r160b 2 (verifier-2 r128 S4-1..3): typing back to the opened pair reads
     answered(answers[`${p.template}|${p.series}`])()
   );
   try {
-    card.click('einv-settings-open');
+    await openRow(card, 'einv-settings');
     await settle(4);
     fill(card.one('einv-settings-series'), 'CTBB');
     await paused();
@@ -2121,7 +2180,7 @@ test('ui r160 4: a late answer for an older pair is dropped; a failed read: no l
       })
   );
   try {
-    card.click('einv-settings-open');
+    await openRow(card, 'einv-settings');
     await settle(4);
     fill(card.one('einv-settings-series'), 'CTBB');
     await paused();
@@ -2148,7 +2207,7 @@ test('ui r160 4: a late answer for an older pair is dropped; a failed read: no l
     throw new ApiError(500, 'INTERNAL', 'synthetic', null);
   });
   try {
-    failing.card.click('einv-settings-open');
+    await openRow(failing.card, 'einv-settings');
     await settle(4);
     fill(failing.card.one('einv-settings-series'), 'CTBB');
     await paused();
@@ -2161,7 +2220,7 @@ test('ui r160 4: a late answer for an older pair is dropped; a failed read: no l
     t.deepEqual(
       [
         flat(failing.card.one('einv-settings-preview')),
-        !!failing.card.one('einv-settings-error'),
+        !!failing.card.where('id', 'einv-settings-error')[0],
       ],
       ['', false],
       'then a failed read: no line (not the last pair’s), no error (Save still asks the core)'
@@ -2176,7 +2235,7 @@ test('ui r160 4: a late answer for an older pair is dropped; a failed read: no l
     answered(pv({ seriesStoredAs: null }))
   );
   try {
-    old.card.click('einv-settings-open');
+    await openRow(old.card, 'einv-settings');
     await settle(4);
     await paused();
     t.deepEqual(
@@ -2216,6 +2275,122 @@ test('ui r160 4: a late answer for an older pair is dropped; a failed read: no l
   } finally {
     viewer.card.unmount();
   }
+});
+
+test('set3 P3b v2 (Product/UX P3b S3-1): a refused field’s words are said once, under it (the preview line quiet); changing that field clears them and the mark, and the preview speaks again; a refusal about no field is the row’s', async (t) => {
+  for (const lang of LANGS) {
+    const T = tr(lang);
+    signIn(lang);
+    const mount = async (refusal: Error) => {
+      const api = {
+        einvoicePreview: async (
+          _tk: string,
+          pair: { template: string; series: string }
+        ) =>
+          answered(
+            pair.template === '0'
+              ? pv({
+                  template: '0',
+                  symbol: null,
+                  symbolIssues: ['EINVOICE_TEMPLATE_INVALID'],
+                })
+              : pv({ template: pair.template, symbol: '2C26TAA' })
+          )(),
+        setApprovalSettings: async () => {
+          throw refusal;
+        },
+      };
+      const row = await mountPage(path.join(components, 'EInvoiceRow.vue'), {
+        props: { settings: PAIR, owner: true, reload: () => undefined },
+        mocks: {
+          'lib/build': { ...build, checkBuild: async () => false },
+          'lib/useApi': { api, token: () => TOKEN, handleError },
+        },
+      });
+      await settle(4);
+      return row;
+    };
+    const row = await mount(
+      new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+        reason: 'EINVOICE_TEMPLATE_INVALID',
+        issues: ['EINVOICE_TEMPLATE_INVALID'],
+      })
+    );
+    try {
+      await openRow(row, 'einv-settings');
+      fill(row.one('einv-settings-template'), '0');
+      await paused();
+      await blur(row.one('einv-settings-template'));
+      t.ok(
+        flat(row.one('einv-settings-preview')) !== '',
+        `${lang}: before Save, the preview says it would be refused`
+      );
+      fillRowReason(row, 'einv-settings', 'Synthetic: from the provider');
+      await saveRow(row, 'einv-settings');
+      await settle(6);
+      t.deepEqual(
+        [
+          fieldErr(row, 'template'),
+          flat(row.one('einv-settings-preview')),
+          !!row.where('id', 'einv-settings-error')[0],
+          row.one('einv-settings-template')?.props['aria-invalid'],
+          rowOpen(row, 'einv-settings'),
+        ],
+        [
+          `${T('einvSettings.refused.templateInvalid', {
+            template: '0',
+          })} ${T('einvSettings.refused.nothing')}`,
+          '',
+          false,
+          true,
+          true,
+        ],
+        `${lang}: refused: said once, under the template; the preview quiet; no row box; marked; open`
+      );
+      fill(row.one('einv-settings-template'), '2');
+      await settle(2);
+      t.deepEqual(
+        [
+          fieldErr(row, 'template'),
+          row.one('einv-settings-template')?.props['aria-invalid'],
+          row.one('einv-settings-template')?.props['aria-describedby'],
+        ],
+        ['', false, 'einv-settings-template-help einv-settings-preview'],
+        `${lang}: the template changed: its refusal and its mark go at once`
+      );
+      await paused();
+      t.ok(
+        flat(row.one('einv-settings-preview')) !== '',
+        `${lang}: and the preview speaks again, for the new pair`
+      );
+    } finally {
+      row.unmount();
+    }
+    // A refusal about no field: the row's box, no field marked.
+    const other = await mount(new Error('offline'));
+    try {
+      await openRow(other, 'einv-settings');
+      fill(other.one('einv-settings-template'), '2');
+      await paused();
+      fillRowReason(other, 'einv-settings', 'Synthetic');
+      await saveRow(other, 'einv-settings');
+      await settle(6);
+      t.deepEqual(
+        [
+          errorWords(other) !== '',
+          fieldErr(other, 'template'),
+          fieldErr(other, 'series'),
+          other.one('einv-settings-template')?.props['aria-invalid'],
+        ],
+        [true, '', '', false],
+        `${lang}: about no field: in the row’s box, no field marked`
+      );
+    } finally {
+      other.unmount();
+    }
+  }
+  signIn('en');
+  t.end();
 });
 
 test('cleanup: signed out; the language and the globals as before this spec', (t) => {

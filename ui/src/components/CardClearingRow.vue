@@ -9,7 +9,7 @@
  * reason). On only: the server refuses off, so it isn't offered. The answer
  * is said in words from its fields; refusals by details.reason.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   CARD_METHOD,
   cardRefusal,
@@ -18,12 +18,14 @@ import {
   methodWords,
   type CardClearingOn,
   type CardClearingView,
+  type CardMethod,
 } from '../lib/cardClearing';
 import { ownerAct } from '../lib/companies';
 import { amt, day } from '../lib/format';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import HelpText from './ui/HelpText.vue';
+import Notice from './ui/Notice.vue';
 import Input from './ui/Input.vue';
 import Label from './ui/Label.vue';
 import SettingsRow from './ui/SettingsRow.vue';
@@ -64,66 +66,56 @@ const alreadyOn = computed(() => {
 });
 const saving = ref(false);
 const error = ref('');
+// task set3 P3b v2 (Product/UX P3b S4-1): another method clears the error
+// said for the one typed before.
+watch(method, () => (error.value = ''));
 const saved = ref('');
 
-/** The answer in words, one sentence after another. */
-function doneLines(c: CardClearingOn): string[] {
-  const out = [
-    t('cardClearing.settings.done', {
-      method: label(c.method.name),
-      clearing: c.clearingAccount.name,
-      fees: c.feeAccount.name,
-    }),
-  ];
-  const tt99Itself =
-    c.clearingAccount.accountNumber === '113' && !c.clearingAccount.created;
-  if (tt99Itself)
-    out.push(
-      t('cardClearing.settings.itself', { clearing: c.clearingAccount.name })
-    );
-  else
-    out.push(
-      t(
-        c.clearingAccount.created
-          ? 'cardClearing.settings.made'
-          : 'cardClearing.settings.used',
-        { account: c.clearingAccount.name }
-      )
-    );
-  out.push(
-    t(
-      c.feeAccount.created
-        ? 'cardClearing.settings.made'
-        : 'cardClearing.settings.used',
-      { account: c.feeAccount.name }
-    )
-  );
-  if (c.clearingAccount.parentMadeGroup)
-    out.push(
-      t('cardClearing.settings.heading', {
-        group: c.clearingAccount.parentMadeGroup,
-        clearing: c.clearingAccount.name,
-      })
-    );
-  if (c.method.created && c.method.onClearing)
-    out.push(
-      t('cardClearing.settings.methodMade', { method: label(c.method.name) })
-    );
-  if (!c.method.onClearing)
-    out.push(
-      t('cardClearing.settings.methodElsewhere', {
+/**
+ * task set3 P3b (Product/UX P3a, card clearing): the saved line says what
+ * is now true in one sentence: on for the method, or, when an existing
+ * method was left on its own account, that. Where takings wait and fees
+ * post is the value; what was made or reused stays in the log and the
+ * agent's answer.
+ */
+function savedLine(c: CardClearingOn): string {
+  return c.method.onClearing
+    ? t('settings.cardClearing.on', { method: label(c.method.name) })
+    : t('cardClearing.settings.methodElsewhere', {
         method: label(c.method.name),
         account: c.method.account ?? t('cardClearing.settings.noAccount'),
         clearing: c.clearingAccount.name,
-      })
-    );
-  if (session.companyView?.organizationType === 'nonprofit')
-    out.push(
-      t('cardClearing.settings.nonprofit', { fees: c.feeAccount.name })
-    );
-  out.push(t('cardClearing.settings.before'));
-  return out;
+      });
 }
+/** A method's line in the value: where it posts, and where its fees post. */
+const methodLine = (m: CardMethod) =>
+  [
+    methodWords(m, t, names.value),
+    m.feeAccount
+      ? t('settings.cardClearing.fees', { fees: m.feeAccount })
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+/** The method the field names, "Card" when empty, as the view has it. */
+const typed = computed(() => {
+  const name = method.value.trim() || CARD_METHOD;
+  return view.value?.methods.find((x) => x.name === name) ?? null;
+});
+/**
+ * Product/UX P3a CC4: before Save, that takings already posted stay where
+ * they posted, when the method has some (an older server can't tell: said
+ * for any method there is). A method Save would make has none.
+ */
+const before = computed(
+  () => !!typed.value && !alreadyOn.value && typed.value.posted !== false
+);
+/** The nonprofit's word on fees, where card clearing puts them (known once on). */
+const nonprofitFees = computed(() =>
+  session.companyView?.organizationType === 'nonprofit'
+    ? view.value?.methods.find((m) => m.feeAccount)?.feeAccount ?? ''
+    : ''
+);
 
 function opened() {
   method.value = '';
@@ -132,6 +124,14 @@ function opened() {
 }
 async function save(reason: string) {
   error.value = '';
+  // Product/UX P3a S4: as every row, the same thing again is said in the
+  // row and nothing is sent.
+  if (alreadyOn.value) {
+    error.value = t('settings.cardClearing.alreadyOn', {
+      method: label(method.value.trim() || CARD_METHOD),
+    });
+    return;
+  }
   saving.value = true;
   const name = method.value.trim();
   try {
@@ -140,7 +140,7 @@ async function save(reason: string) {
       ...ownerAct(session.name, reason),
     });
     saved.value = out.cardClearing
-      ? doneLines(out.cardClearing).join(' ')
+      ? savedLine(out.cardClearing)
       : t('settings.unchanged');
     await read();
     await props.reload();
@@ -196,7 +196,7 @@ defineExpose({ start: () => row.value?.start() });
           :key="m.name"
           class="block"
           data-test="card-clearing-method-line"
-          >{{ methodWords(m, t, names) }}</span
+          >{{ methodLine(m) }}</span
         >
         <router-link
           v-if="view.methods.length"
@@ -226,7 +226,7 @@ defineExpose({ start: () => row.value?.start() });
         t('cardClearing.settings.methodHelp')
       }}</HelpText>
       <p
-        v-if="alreadyOn"
+        v-if="alreadyOn && !error"
         class="text-sm"
         role="status"
         data-test="card-clearing-already-on"
@@ -238,5 +238,11 @@ defineExpose({ start: () => row.value?.start() });
         }}
       </p>
     </div>
+    <HelpText v-if="nonprofitFees" data-test="card-clearing-nonprofit">{{
+      t('cardClearing.settings.nonprofit', { fees: nonprofitFees })
+    }}</HelpText>
+    <Notice v-if="before" level="note" data-test="card-clearing-before">{{
+      t('cardClearing.settings.before')
+    }}</Notice>
   </SettingsRow>
 </template>

@@ -74,6 +74,8 @@ function issueWords(i: VatReturnIssue) {
     return t('vatReturn.issue.noCategory', {
       net: `${amt(i.net, props.ret.currency)}${props.ret.ledger.currency && props.ret.ledger.currency !== props.ret.currency ? ` ${props.ret.currency}` : ''}`,
     });
+  if (i.code === 'FCT_VAT_NOT_ON_1331') return t('vatReturn.issue.fctDeduction', { declared: amt(i.inReturn, 'VND'), booked: amt(i.on1331, 'VND') });
+  if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });
   if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
   return i.message;
 }

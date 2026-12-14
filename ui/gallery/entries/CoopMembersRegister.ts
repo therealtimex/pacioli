@@ -2,6 +2,7 @@ import { h } from 'vue';
 import CoopMembersRegister from '../../src/components/CoopMembersRegister.vue';
 import type { CooperativeSettings, CoopMemberKind } from '../../src/lib/api';
 import { as, SIGNED_IN, steps } from '../as';
+import { LONG_WORD } from '../demo';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { COOP, EMPTY } from '../sample/cooperative';
@@ -46,18 +47,16 @@ const MANY: Register = (() => {
   };
 })();
 /**
- * A member with a long name (made up). G3 S10e finding: a name with one
- * unbroken word (LONG_WORD) makes the register's table scroll sideways in
- * an unnamed, unfocusable box at 1024 with the sidebar; raised, not fixed
- * here, so this name wraps between its words.
+ * A member with a long name (made up), one word unbroken (G3 S10e item 1,
+ * task set3 P3b): it wraps in its cell; the table's box is named and takes
+ * focus if it scrolls.
  */
 const LONG: Register = {
   ...COOP.members,
   members: [
     {
       ...COOP.members.members[0],
-      party:
-        'Hộ kinh doanh Nguyễn Văn An và các thành viên trong hộ gia đình, thôn Phú An (sample)',
+      party: `Hộ kinh doanh Nguyễn Văn An và các thành viên trong hộ gia đình, thôn Phú An ${LONG_WORD} (sample)`,
     },
     COOP.members.members[1],
   ],

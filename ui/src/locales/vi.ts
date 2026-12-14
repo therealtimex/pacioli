@@ -1124,13 +1124,27 @@ export default language({
     'settings.agentSet.people.cashiersValue': 'Ai được dùng quầy bán hàng.',
     'settings.agentSet.terms.days.other': '{count} ngày',
     'settings.agentSet.till.count.other': '{count} quầy',
+    // task set3 P3b (Product/UX P3a): card clearing's saved line and value.
+    'settings.cardClearing.on':
+      'Đã bật tài khoản trung gian thẻ cho “{method}”.',
+    'settings.cardClearing.fees': 'Phí ghi vào {fees}.',
+    // task set3 P3b (G3 S10e item 3): a foundation's refusals in words.
+    'foundation.refused.notOnDay':
+      'Vào ngày {date}, công ty không phải là quỹ tư nhân, nên không ghi nhận giá trị đầu tư cho ngày đó.',
+    'foundation.refused.from': 'Công ty là quỹ tư nhân từ ngày {date}.',
+    'foundation.refused.notInYear':
+      'Năm {year}, công ty không phải là quỹ tư nhân, nên không có số liệu Form 990-PF nào để ghi.',
+    'foundation.refused.noSuchYear':
+      'Không có năm tài chính nào của công ty bắt đầu trong năm {year}.',
+    'foundation.refused.beforeTheForm':
+      'Số liệu Form 990-PF không có cho năm {year}: hãy chọn năm sau đó.',
     // task set3 P3: verifier P2 follow-ups.
     'settings.draftsFor.named': 'một người duyệt có tên ({id})',
     // task set3 P3: card clearing, a change row.
     'settings.cardClearing.short':
       'Doanh thu bằng thẻ nằm chờ trên tài khoản trung gian cho đến khi đơn vị xử lý thẻ chuyển tiền về ngân hàng.',
     'settings.cardClearing.alreadyOn':
-      '“{method}” đã dùng tài khoản trung gian thẻ: lưu sẽ không bật thêm gì.',
+      '“{method}” đã dùng tài khoản trung gian thẻ: hãy nhập phương thức khác, hoặc bấm Hủy.',
     // task set3 P3: an association's kind and late-fee rows.
     'settings.association.what':
       'Quyết định cách bản xem trước Form 1120-H đo kiểm tra nhà ở 85%.',
@@ -1807,7 +1821,7 @@ export default language({
     'vatReturn.rateChanged': "{document}: tỷ giá VND trước là {old} ({oldSource}); nay là {rate} ({source}).",
     'vatReturn.ledgerCurrency': "Đối chiếu sổ bằng {currency}: so sánh hóa đơn đã ghi sổ với sổ cái. Tờ khai phía trên bằng VND.",
     'vatReturn.col.postedInvoices': "Hóa đơn đã ghi sổ",
-    'vatReturn.notFilled.23': "Bản xem trước này chưa bao gồm thuế GTGT nhà thầu từ sổ bằng ngoại tệ. Kế toán cần bổ sung số này từ chứng từ thanh toán bằng VND.",
+    "vatReturn.notFilled.23": "Chưa bao gồm thuế GTGT nhà thầu khi chưa có thông tin nhà thầu. Nhờ trợ lý hoặc kế toán lập từ từng chứng từ thanh toán bằng VND.",
     'vatReturn.notFilled.22': "bằng 0 trong bản xem trước. Hãy nhờ kế toán cung cấp số thuế còn được khấu trừ từ tờ khai đã nộp kỳ trước, rồi nhờ agent đưa số này vào bản xem trước.",
     'vatReturn.refused.missingRates': "{count} chứng từ sau cần tỷ giá VND: {documents}. Ghi tỷ giá và nguồn của từng chứng từ bằng set_vnd_rates, rồi mở lại tờ khai.",
     'vatReturn.missingRates.fact.other': "{count} chứng từ chưa có tỷ giá VND. Chưa thể hiển thị tờ khai.",
@@ -7860,5 +7874,7 @@ export default language({
     "pitReturn.issue.PIT_RATE_CHANGED": "Tỷ giá VND đã thay đổi. Các chứng từ bên trên nêu tỷ giá cũ và mới; số tiền đã ghi sổ không đổi.",
     "pitReturn.problem.entryRequired": "{code} ({month}): ghi chứng từ lương tương ứng.",
     "pitReturn.issue.PIT_PAYROLL_DRAFT": "Các chứng từ này còn là bản nháp: sổ ghi nhận sau khi được duyệt và ghi sổ.",
+    "vatReturn.issue.fctDeduction": "Thuế GTGT nhà thầu tại [24] là {declared} VND; chứng từ gốc ghi Nợ 1331 là {booked} VND. Nhờ kế toán kiểm tra khoản khấu trừ.",
+    "vatReturn.issue.fctUndecided": "Thông tin nhà thầu còn thiếu cho {parties}; chưa tính thuế GTGT của họ cho đến khi trợ lý hoặc kế toán bổ sung.",
   },
 });
