@@ -8,6 +8,7 @@
  * other document is submitted as it is. Synthetic data only.
  */
 import type { Doc } from 'fyo/model/doc';
+import * as invoiceNow from 'models/baseModels/Invoice/invoiceNow';
 
 const PLACEHOLDER = 'M20000000X';
 
@@ -46,4 +47,40 @@ export async function submitAsBeforeGstn(doc: Doc): Promise<void> {
     partyLegalRegistrationSnapshot: JSON.stringify(snapshot),
   });
   doc.partyLegalRegistrationSnapshot = JSON.stringify(snapshot);
+}
+
+/**
+ * #120 ibt048 (the verifier's S4 (1) on 3b-6): `fn` run as code before
+ * gstn posted, through the approval gate and its signature: the SRCA-S
+ * refusal (srcaSNoCustomerGst) isn't there, and the legal snapshot keeps
+ * no GST number, so neither the approval nor the posted row carries one,
+ * whatever the party has. Unlike submitAsBeforeGstn, no placeholder is
+ * ever signed, so the document binds to its approval. The snapshot is
+ * today's formula with the number taken out: the identity's keys come
+ * first, so its text is what code before gstn wrote, and the signed
+ * `invoiceNow` block is `{partyLegalIdentity}` alone, as the approvals in
+ * tests/fixtures/approval-content-gstn (signed at gstn's base) have it.
+ */
+export async function asBeforeGstn<T>(fn: () => Promise<T>): Promise<T> {
+  const live = invoiceNow as unknown as {
+    srcaSNoCustomerGst: typeof invoiceNow.srcaSNoCustomerGst;
+    legalSnapshotFormula: typeof invoiceNow.legalSnapshotFormula;
+  };
+  const refusal = live.srcaSNoCustomerGst;
+  const formula = live.legalSnapshotFormula;
+  live.srcaSNoCustomerGst = async () => null;
+  live.legalSnapshotFormula = async (doc) => {
+    const value = await formula(doc);
+    if (typeof value !== 'string') return value;
+    const { gstRegistrationNumber: _signedSinceGstn, ...before } = JSON.parse(
+      value
+    ) as Record<string, unknown>;
+    return JSON.stringify(before);
+  };
+  try {
+    return await fn();
+  } finally {
+    live.srcaSNoCustomerGst = refusal;
+    live.legalSnapshotFormula = formula;
+  }
 }
