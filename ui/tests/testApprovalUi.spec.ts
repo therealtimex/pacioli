@@ -26406,6 +26406,12 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
           n.props['data-label'] === translate('en', 'settings.log.change')
       )
     );
+    // Task ck1 (Refs #152): the closed row's focusAfter('#po-threshold-
+    // change') looks a turn later. Under load `until` can return (its 30 ms
+    // poll due first) before that turn, and unmounting then made the check
+    // at the end of #68 P2 miss its target (2 full runs in 15). One turn
+    // here comes after it: timers due at the same time run in order.
+    await new Promise((r) => setTimeout(r, 0));
     sp.unmount();
     return { before, issues, dialog, after, logged };
   };

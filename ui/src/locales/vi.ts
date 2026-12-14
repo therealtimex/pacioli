@@ -2167,6 +2167,8 @@ export default language({
     'gstF5.invoiceNowData.reversed.money': '{amount} {currency}',
     'gstF5.invoiceNowData.reversed.count.other':
       '{count} chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.countUnlisted.other':
+      '{count} chứng từ đã bị điều chỉnh giảm toàn bộ nên không có tệp InvoiceNow.',
     'gstF5.invoiceNowData.reversed.creditNotes.other':
       'chứng từ hàng bán trả lại',
     'gstF5.invoiceNowData.reversed.debitNotes.other':

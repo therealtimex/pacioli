@@ -2709,6 +2709,10 @@ export default language({
       '{count} reversed document gets no InvoiceNow file:',
     'gstF5.invoiceNowData.reversed.count.other':
       '{count} reversed documents get no InvoiceNow file:',
+    'gstF5.invoiceNowData.reversed.countUnlisted.one':
+      '{count} reversed document gets no InvoiceNow file.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.other':
+      '{count} reversed documents get no InvoiceNow file.',
     'gstF5.invoiceNowData.reversed.creditNotes.one': 'credit note',
     'gstF5.invoiceNowData.reversed.creditNotes.other': 'credit notes',
     'gstF5.invoiceNowData.reversed.debitNotes.one': 'debit note',

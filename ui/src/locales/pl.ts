@@ -2397,6 +2397,14 @@ export default language({
       '{count} dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow:',
     'gstF5.invoiceNowData.reversed.count.other':
       '{count} dokumentu skorygowanego w całości nie dostaje pliku InvoiceNow:',
+    'gstF5.invoiceNowData.reversed.countUnlisted.one':
+      '{count} dokument skorygowany w całości nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.few':
+      '{count} dokumenty skorygowane w całości nie dostają pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.many':
+      '{count} dokumentów skorygowanych w całości nie dostaje pliku InvoiceNow.',
+    'gstF5.invoiceNowData.reversed.countUnlisted.other':
+      '{count} dokumentu skorygowanego w całości nie dostaje pliku InvoiceNow.',
     'gstF5.invoiceNowData.reversed.creditNotes.one':
       'faktura korygująca sprzedaży',
     'gstF5.invoiceNowData.reversed.creditNotes.few':
