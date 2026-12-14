@@ -677,16 +677,34 @@ export abstract class InvoiceItem extends Doc {
       );
     },
     itemDiscountAmount: (value: DocValue) => {
-      if ((value as Money).lte(this.amount!)) {
+      // Pacioli (task rd1, #133 follow-up): a return line's amount is
+      // negative (2 units back at 1,000 is −2,000), while its discount is
+      // entered as on the invoice, a positive amount. Upstream compared the
+      // discount with the signed amount, so a return refused every positive
+      // discount and took a negative one at least the line's size. A return
+      // line now compares sizes, and refuses a discount below zero.
+      const discount = value as Money;
+      const amount = this.amount ?? this.fyo.pesa(0);
+      if (this.isReturn && discount.isNegative()) {
+        throw new ValidationError(
+          this.fyo.t`Discount Amount (${this.fyo.format(
+            discount,
+            'Currency'
+          )}) cannot be less than zero.`
+        );
+      }
+
+      const line = this.isReturn ? amount.abs() : amount;
+      if (discount.lte(line)) {
         return;
       }
 
       throw new ValidationError(
         this.fyo.t`Discount Amount (${this.fyo.format(
-          value,
+          discount,
           'Currency'
-        )}) cannot be greated than Amount (${this.fyo.format(
-          this.amount!,
+        )}) cannot be greater than the line amount (${this.fyo.format(
+          line,
           'Currency'
         )}).`
       );
