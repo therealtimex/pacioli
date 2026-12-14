@@ -474,11 +474,14 @@ const reversedShowLabel = computed(() =>
     ? t('gstF5.invoiceNowData.showFirst', { count: INVOICENOW_ROWS_SHOWN })
     : t('gstF5.invoiceNowData.showAll', { count: reversedRows.value.length })
 );
-/** "credit note" or "credit notes" on a sale; "debit note(s)" on a purchase. */
-const notesKind = (schemaName: string, count: number) =>
+/**
+ * "credit note" or "credit notes" on a sale; "debit note(s)" on a purchase.
+ * It takes the row, so the template never names the schema in text.
+ */
+const notesKind = (r: ReturnType<typeof invoiceNowReversed>[number]) =>
   tn(
-    `${R}.${schemaName === 'SalesInvoice' ? 'creditNotes' : 'debitNotes'}`,
-    count
+    `${R}.${r.schemaName === 'SalesInvoice' ? 'creditNotes' : 'debitNotes'}`,
+    r.notes.length
   );
 /**
  * A note that leaves with its invoice, still lacking data of its own: its
@@ -850,7 +853,7 @@ const notChecked = computed(() => {
                 >
                 ·</span
               ><template v-if="r.notes.length"
-                >{{ ' ' }}{{ notesKind(r.schemaName, r.notes.length) }}{{ ' '
+                >{{ ' ' }}{{ notesKind(r) }}{{ ' '
                 }}<template v-for="(n, i) in r.notes" :key="n"
                   ><template v-if="i">, </template
                   ><span class="inline-block max-w-full wrap-anywhere"
