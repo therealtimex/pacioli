@@ -485,3 +485,52 @@ test('task ga4: StatutoryForms: the form chosen outside the bar; As at on change
     }
   }
 });
+
+test('task ga4 (Product/UX ask 2 S2-1): a new As at keeps the form choice and the bar while the list reads again; a failed re-read is the error', async (t) => {
+  signIn();
+  let lists = 0;
+  let second: 'hold' | 'fail' = 'hold';
+  const { api } = stubApi((v) => {
+    if (v === 'statutory-forms') {
+      lists += 1;
+      if (lists === 1) return fixture('ga4-forms.json');
+      if (second === 'hold') return new Promise(() => undefined);
+      throw new ApiError(503, 'UNAVAILABLE', 'The server is busy.');
+    }
+    return fixture('ga4-form-b01a.json');
+  });
+  for (const mode of ['hold', 'fail'] as const) {
+    second = mode;
+    lists = 0;
+    const m = await mountPage(path.join(pages, 'StatutoryForms.vue'), {
+      route: '/forms?form=VN-B01a-DNN&to=2026-11-30',
+      mocks: mocks(api),
+    });
+    try {
+      await settle(12);
+      const dateOf = () =>
+        allNodes(m.root).find((n) => n.props['data-test'] === 'bar-date');
+      await type(dateOf(), '2026-10-31');
+      t.equal(lists, 2, `${mode}: the list read again for the new date`);
+      if (mode === 'hold')
+        t.deepEqual(
+          [
+            !!m.one('form-choice'),
+            !!m.one('form-bar'),
+            !!dateOf(),
+            stateOf(m.root)[0],
+          ],
+          [true, true, true, 'ready'],
+          'while it reads: the choice, the bar and the date typed stay'
+        );
+      else
+        t.ok(
+          stateOf(m.root)[0] === 'error' &&
+            flat(m.root).includes('The server is busy.'),
+          'a failed re-read: the error, in words'
+        );
+    } finally {
+      m.unmount();
+    }
+  }
+});

@@ -9,7 +9,8 @@
  * said in words, not an empty list under a table of zeros. Each box hugs
  * its table (Product/UX ga4 ask 1 S3-1). The invoice list stays a table
  * that scrolls in its box on a phone: as cards it needs paging first
- * (Product/UX S2-1; follow-up).
+ * (Product/UX S2-1; follow-up). Its headers wrap (Product/UX ga4 ask 2
+ * S3-1), so the VAT column stays on a phone and beside the sidebar.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -120,10 +121,18 @@ watch([kind, period], () => void vat.load());
           <table class="tbl" data-test="vat-rates">
             <thead>
               <tr>
-                <th>{{ t('vat.col.rate') }}</th>
-                <th class="num">{{ t('vat.col.invoices') }}</th>
-                <th class="num">{{ t('vat.col.net') }}</th>
-                <th class="num">{{ t('vat.col.vat') }}</th>
+                <th>
+                  <span class="th-wrap">{{ t('vat.col.rate') }}</span>
+                </th>
+                <th class="num">
+                  <span class="th-wrap">{{ t('vat.col.invoices') }}</span>
+                </th>
+                <th class="num">
+                  <span class="th-wrap">{{ t('vat.col.net') }}</span>
+                </th>
+                <th class="num">
+                  <span class="th-wrap">{{ t('vat.col.vat') }}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -149,14 +158,30 @@ watch([kind, period], () => void vat.load());
           <table class="tbl" data-test="vat-rows">
             <thead>
               <tr>
-                <th>{{ t('vat.col.invoice') }}</th>
-                <th>{{ t('vat.col.number') }}</th>
-                <th>{{ t('ledger.col.date') }}</th>
-                <th>{{ t('doc.col.party') }}</th>
-                <th>{{ t('vat.col.taxId') }}</th>
-                <th>{{ t('vat.col.rate') }}</th>
-                <th class="num">{{ t('vat.col.net') }}</th>
-                <th class="num">{{ t('vat.col.vat') }}</th>
+                <th>
+                  <span class="th-wrap">{{ t('vat.col.invoice') }}</span>
+                </th>
+                <th>
+                  <span class="th-wrap">{{ t('vat.col.number') }}</span>
+                </th>
+                <th>
+                  <span class="th-wrap">{{ t('ledger.col.date') }}</span>
+                </th>
+                <th>
+                  <span class="th-wrap">{{ t('doc.col.party') }}</span>
+                </th>
+                <th>
+                  <span class="th-wrap">{{ t('vat.col.taxId') }}</span>
+                </th>
+                <th>
+                  <span class="th-wrap">{{ t('vat.col.rate') }}</span>
+                </th>
+                <th class="num">
+                  <span class="th-wrap">{{ t('vat.col.net') }}</span>
+                </th>
+                <th class="num">
+                  <span class="th-wrap">{{ t('vat.col.vat') }}</span>
+                </th>
               </tr>
             </thead>
             <tbody>

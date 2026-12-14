@@ -466,9 +466,19 @@ function setBar(key: string, v: string) {
   if (key === 'date' && v && v !== period.value.to)
     void router.replace({ query: { ...route.query, to: v } });
 }
-/** The list's block: nothing for this company is its empty state. */
+/**
+ * The list's block: nothing for this company is its empty state. A re-read
+ * keeps the list (a new date), so a failed one is its error, not the old
+ * list without a word.
+ */
 const listBlock = computed(() =>
-  reportState({ data: list.data.value, error: list.error.value }, noForms.value)
+  reportState(
+    {
+      data: list.error.value ? null : list.data.value,
+      error: list.error.value,
+    },
+    noForms.value
+  )
 );
 /** The form's block: only for a form read here (not GSTR-1, not a period to choose). */
 const formAsked = computed(
@@ -646,10 +656,13 @@ onMounted(() => {
   void list.load();
   if (hidden.value === 'micro') void microToday.load();
 });
-// ui r149: the period's end moved: the forms and the type then.
+// ui r149: the period's end moved: the forms and the type then. Task ga4
+// (Product/UX ask 2 S2-1): kept while it reads again, so the form choice
+// and the bar, inside the list's block, stay mounted and the date typed
+// keeps its focus.
 watch(
   () => period.value.to,
-  () => void list.load()
+  () => void list.load({ keep: true })
 );
 watch(
   () => `${hidden.value ?? ''} ${period.value.to}`,
