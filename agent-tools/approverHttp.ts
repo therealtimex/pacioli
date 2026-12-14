@@ -1545,8 +1545,10 @@ async function listAll(
         place: placeOf(r.status),
         action: r.action ?? 'submit',
         batch: false,
-        found: async () =>
-          matchesSearch(words, [r.id, r.name, ...partiesOf(r.snapshot)]),
+        found: () =>
+          Promise.resolve(
+            matchesSearch(words, [r.id, r.name, ...partiesOf(r.snapshot)])
+          ),
         describe: once(async () => ({
           kind: 'single' as const,
           ...(await describeApproval(fyo, r, {

@@ -284,7 +284,9 @@ const rowsOf = (m: Mounted, key: string) =>
 const searchReads = (reads: Record<string, unknown>[], view: string) =>
   reads.filter((r) => r.view === view).map((r) => r.search ?? '');
 const blockOf = (m: Mounted) =>
-  allNodes(m.root).find((n) => n.props.class?.toString().includes('ui-state'));
+  allNodes(m.root).find((n) =>
+    String(n.props.class ?? '').includes('ui-state')
+  );
 
 test('each page: the box, typed + Enter: the address, page 1, the read; the box keeps its text', async (t) => {
   signIn();
