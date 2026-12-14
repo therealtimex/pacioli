@@ -39,6 +39,8 @@
   --color-chrome-hover: #dce6f3;
   --color-chrome-selected: #d4e5f2;
   --color-hover: rgba(0, 0, 0, 0.05);
+  /* A scrollbar's thumb: the text colour at 26%, as RealTimeX. */
+  --color-scrollbar: rgba(14, 15, 15, 0.26);
   --color-overlay: rgba(17, 24, 39, 0.8);
   --color-skeleton: #e5e7eb;
   /* Text */
@@ -106,6 +108,7 @@
     --color-chrome-hover: #3f3f42;
     --color-chrome-selected: rgba(255, 255, 255, 0.3);
     --color-hover: rgba(255, 255, 255, 0.1);
+    --color-scrollbar: rgba(255, 255, 255, 0.26);
     --color-overlay: rgba(9, 9, 11, 0.8);
     --color-skeleton: #3f3f46;
     --color-text: #ffffff;
@@ -163,6 +166,7 @@
   --color-chrome-hover: #3f3f42;
   --color-chrome-selected: rgba(255, 255, 255, 0.3);
   --color-hover: rgba(255, 255, 255, 0.1);
+  --color-scrollbar: rgba(255, 255, 255, 0.26);
   --color-overlay: rgba(9, 9, 11, 0.8);
   --color-skeleton: #3f3f46;
   --color-text: #ffffff;

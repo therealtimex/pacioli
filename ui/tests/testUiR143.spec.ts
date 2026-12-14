@@ -25,6 +25,12 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
+import {
+  fillRowReason,
+  openRow,
+  rowOpen,
+  saveRow,
+} from './settingsRowDriver';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -618,6 +624,8 @@ for (const lang of LANGS) {
     });
     try {
       await settle(6);
+      // task set1: the type is a row; its editor names the chart.
+      await openRow(page, 'org-type');
       t.equal(
         flat(page.one('org-type-chart')),
         fillIn(m, 'setup.chartOfType', { chart: STANDARD }),
@@ -629,8 +637,8 @@ for (const lang of LANGS) {
         fillIn(m, 'setup.chartOfType', { chart: NONPROFIT }),
         'another type: its chart'
       );
-      fill(page.one('org-type-reason'), 'We are a nonprofit, synthetic');
-      await page.click('org-type-change');
+      fillRowReason(page, 'org-type', 'We are a nonprofit, synthetic');
+      await saveRow(page, 'org-type');
       const confirm = flat(page.one('settings-confirm'));
       t.ok(
         confirm.includes(
@@ -672,9 +680,10 @@ test('ui r143 3c2: Settings: a type with the same chart says the chart stays; wi
     });
     try {
       await settle(6);
+      await openRow(page, 'org-type');
       await choose(page.root, 'org-type-new', to);
-      fill(page.one('org-type-reason'), 'Synthetic reason');
-      await page.click('org-type-change');
+      fillRowReason(page, 'org-type', 'Synthetic reason');
+      await saveRow(page, 'org-type');
       t.ok(
         flat(page.one('settings-confirm')).includes(fillIn(m, key, { chart })),
         `${now ?? 'no type'} → ${to}: ${key}`
@@ -793,12 +802,24 @@ test('ui r143 3f: verifier-2’s edges: Change only for another type; a type req
   });
   try {
     await settle(6);
-    const disabled = () => !!page.one('org-type-change')?.props.disabled;
-    t.ok(disabled(), 'the type it is: Change can’t be pressed');
+    // task set1: the type is a row; Save with the type it is says so in
+    // the row, and nothing asks or is sent.
+    const asks = () => !!page.one('settings-confirm');
+    const said = () => flat(page.one('setting-error'));
+    await openRow(page, 'org-type');
+    fillRowReason(page, 'org-type', 'Synthetic reason');
+    await saveRow(page, 'org-type');
+    t.ok(
+      !asks() && said().includes(words('en')['company.orgType.pickAnother']),
+      'the type it is: Save says to choose another, nothing asked'
+    );
     await choose(page.root, 'org-type-new', 'nonprofit');
-    t.notOk(disabled(), 'another type: it can');
+    await saveRow(page, 'org-type');
+    t.ok(asks(), 'another type: it asks');
+    await page.click('settings-cancel');
     await choose(page.root, 'org-type-new', 'c-corp');
-    t.ok(disabled(), 'back to the same: it can’t again');
+    await saveRow(page, 'org-type');
+    t.ok(!asks(), 'back to the same: it doesn’t again');
   } finally {
     page.unmount();
   }
