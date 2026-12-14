@@ -17,6 +17,13 @@
  * its tag says Saved, or From the link when the address names one. "Show"
  * leaves an untouched saved amount out of the address, so it stays the
  * saved one (and another year reads its own).
+ *
+ * Task ga4 (G3 area 3 part 2, issue 150): the Report template, as the VAT
+ * return's page: PageHeader (CSV and Print once there's a read), the
+ * preview an attention right under it, above the owner's figures and every
+ * figure read (lead's OK, Q2); the form holds the year with the figures
+ * and applies with Show, as before; a type these quarters aren't read for
+ * is a note; the quarters in StateBlock.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -40,7 +47,11 @@ import {
 import { formTypeRefusal, hiddenChartType } from '../lib/organizationType';
 import MissingVndRates from '../components/MissingVndRates.vue';
 import { amt } from '../lib/format';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
+import { reportState, reportsBack } from '../lib/reportPage';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Button from '../components/ui/Button.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
@@ -198,6 +209,13 @@ const refused = computed(() =>
     : ''
 );
 
+/** Nothing asked (a figure in the address to fix): no read to wait for. */
+const block = computed(() =>
+  asked.value
+    ? reportState({ data: view.data.value, error: view.error.value })
+    : 'ready'
+);
+
 /** Check the form; send it to the address (which reads), or say why not. */
 async function show() {
   const q = citQuery(form.value);
@@ -247,33 +265,42 @@ const fields = [
 </script>
 
 <template>
-  <main
-    class="cit-quarters mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
-    data-test="cit-quarters"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('citQuarters.title') }}</h1>
-    <Alert v-if="!hidden" tone="warn" data-test="cit-quarters-preview">{{
+  <main class="cit-quarters p-3 sm:p-6 space-y-4" data-test="cit-quarters">
+    <PageHeader :title="t('citQuarters.title')" :back="reportsBack()">
+      <template v-if="cit && !hidden" #actions>
+        <CsvButton :fetch-csv="csv" :file-name="citQuartersFileName(cit)" />
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="cit-quarters-print"
+          @click="print"
+          >{{ t('vatReturn.print') }}</Button
+        >
+      </template>
+    </PageHeader>
+    <Notice v-if="!hidden" level="attention" data-test="cit-quarters-preview">{{
       t('vatReturn.preview')
-    }}</Alert>
+    }}</Notice>
     <!-- ui r148a: a type these quarters aren't read for: words, no form. -->
-    <Alert v-if="hidden" tone="info" data-test="cit-quarters-hidden-chart">
+    <Notice v-if="hidden" level="note" data-test="cit-quarters-hidden-chart">
       {{ t(`cit.hiddenChart.${hidden}`) }}
-      <router-link
-        v-if="hidden !== 'another'"
-        class="link"
-        :to="{
-          name: hidden === 'household' ? 'household' : 'accounting-books',
-        }"
-        data-test="cit-quarters-hidden-chart-link"
-        >{{
-          t(
-            hidden === 'household'
-              ? 'forms.householdLink'
-              : 'forms.booksLinkPlain'
-          )
-        }}</router-link
-      >
-    </Alert>
+      <template v-if="hidden !== 'another'" #action>
+        <router-link
+          class="link"
+          :to="{
+            name: hidden === 'household' ? 'household' : 'accounting-books',
+          }"
+          data-test="cit-quarters-hidden-chart-link"
+          >{{
+            t(
+              hidden === 'household'
+                ? 'forms.householdLink'
+                : 'forms.booksLinkPlain'
+            )
+          }}</router-link
+        >
+      </template>
+    </Notice>
 
     <form
       v-if="!hidden"
@@ -345,42 +372,33 @@ const fields = [
         <Button type="button" data-test="cit-quarters-show" @click="show">{{
           t('citQuarters.show')
         }}</Button>
-        <span v-if="cit" class="inline-flex flex-wrap gap-2">
-          <CsvButton :fetch-csv="csv" :file-name="citQuartersFileName(cit)" />
-          <Button
-            variant="outline"
-            size="sm"
-            data-test="cit-quarters-print"
-            @click="print"
-            >{{ t('vatReturn.print') }}</Button
-          >
-        </span>
       </div>
     </form>
 
-    <div
-      v-if="missingRates.length"
-      id="cit-missing-rates"
-      tabindex="-1"
-      data-test="cit-missing-rates"
+    <StateBlock
+      v-if="!hidden"
+      :state="block"
+      :rows="8"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
     >
-      <MissingVndRates
-        :documents="missingRates"
-        :count="missingRates.length"
-        :owner="isOwnerSignIn()"
-      />
-    </div>
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Alert
-      v-if="refused && !hidden"
-      tone="info"
-      data-test="cit-quarters-refused"
-      >{{ t(refused) }}</Alert
-    >
-    <p v-if="view.loading.value && !cit" class="text-text-muted">
-      {{ t('app.loading') }}
-    </p>
-
-    <CitQuartersSheet v-if="cit && !hidden" :cit="cit" />
+      <div
+        v-if="missingRates.length"
+        id="cit-missing-rates"
+        tabindex="-1"
+        data-test="cit-missing-rates"
+      >
+        <MissingVndRates
+          :documents="missingRates"
+          :count="missingRates.length"
+          :owner="isOwnerSignIn()"
+        />
+      </div>
+      <Notice v-if="refused" level="note" data-test="cit-quarters-refused">{{
+        t(refused)
+      }}</Notice>
+      <CitQuartersSheet v-if="cit" :cit="cit" />
+    </StateBlock>
   </main>
 </template>

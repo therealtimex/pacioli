@@ -1155,7 +1155,8 @@ test('ui r144 2f: Reports → Vietnam: the CIT return, for a Vietnamese company;
   const n = await import('../src/lib/nav');
   t.deepEqual(
     [n.ROUTE_TITLES['cit-return'], n.PAGE_WIDTHS['cit-return']],
-    ['citReturn.title', 'full']
+    // Task ga4 (lead's OK Q3): 48 rem, the width it had with a return.
+    ['citReturn.title', '48']
   );
   const c = await import('../src/lib/credentials');
   t.ok(

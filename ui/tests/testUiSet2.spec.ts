@@ -486,10 +486,10 @@ test('set2 3: a link’s choices: said, tagged, read; "Use the saved choices" dr
   try {
     await settle(10);
     t.equal(
-      flat(page.one('cit-return-from-link')).replace(
-        flat(page.one('cit-return-use-saved')),
-        ''
-      ),
+      // Task ga4: a note now, its button after a space.
+      flat(page.one('cit-return-from-link'))
+        .replace(flat(page.one('cit-return-use-saved')), '')
+        .trim(),
       'This view uses choices from the link: the non-deductible accounts, the rate. The saved choices haven’t changed.'
     );
     t.deepEqual(
