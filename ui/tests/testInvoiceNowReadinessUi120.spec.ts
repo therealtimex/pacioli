@@ -5096,7 +5096,7 @@ test('issue 120 reversed 4b: the partial line keeps each note’s name and each 
               notes: names.join(', '),
             }),
           of(line, 'invoice-now-credited-note').map((n) => [
-            textOf(n),
+            n.props['data-note'],
             NOTE.every((k) => classes(n).includes(k)),
           ]),
           amounts.map((a) => [
@@ -5130,11 +5130,12 @@ test('issue 120 reversed 4b: the partial line keeps each note’s name and each 
   t.end();
 });
 
-test('issue 120 reversed 4c: the punctuation a note touches stays with it in one nowrap unit; the line breaks at the spaces', async (t) => {
+test('issue 120 reversed 4c: the punctuation a note touches is in the note’s own wrapping span; the line breaks at the spaces', async (t) => {
   // Chrome breaks before and after an inline-block whatever the
-  // punctuation, and jsdom can't see breaks: each note's unit (shown in
-  // brackets) holds the punctuation it touches with no space between, and
-  // every space stays outside the units, where the line may break.
+  // punctuation, and jsdom can't see breaks: each note's span (shown in
+  // brackets) holds the punctuation it touches with no space between, as
+  // one text with no element inside, and every space stays outside the
+  // spans, where the line may break.
   const UNITS: Record<typeof LANGS3[number], string[]> = {
     en: [
       'Not yet credited: SGD 6,000.00 of SGD 12,000.00 [(CN-2026-0012] so far).',
@@ -5152,7 +5153,7 @@ test('issue 120 reversed 4c: the punctuation a note touches stays with it in one
   const bracketed = (n: TestNode): string =>
     n.kind === 'text'
       ? n.text
-      : n.props['data-test'] === 'invoice-now-credited-unit'
+      : n.props['data-test'] === 'invoice-now-credited-note'
       ? `[${textOf(n)}]`
       : n.children.map(bracketed).join('');
   for (const lang of LANGS3) {
@@ -5162,23 +5163,23 @@ test('issue 120 reversed 4c: the punctuation a note touches stays with it in one
     t.deepEqual(
       lines.map((line) => bracketed(line).replace(/\s/g, ' ').trim()),
       UNITS[lang],
-      `${lang}: each note with the punctuation it touches in one unit, the spaces outside`
+      `${lang}: each note with the punctuation it touches in its own span, the spaces outside`
     );
     t.deepEqual(
       lines.flatMap((line) =>
-        of(line, 'invoice-now-credited-unit').map((u) => [
-          classes(u).includes('whitespace-nowrap'),
-          of(u, 'invoice-now-credited-note').map((n) =>
-            classes(n).includes('whitespace-normal')
+        of(line, 'invoice-now-credited-note').map((n) => [
+          ['inline-block', 'max-w-full', 'wrap-anywhere'].every((k) =>
+            classes(n).includes(k)
           ),
+          n.children.every((k) => k.kind === 'text'),
         ])
       ),
       [
-        [true, [true]],
-        [true, [true]],
-        [true, [true]],
+        [true, true],
+        [true, true],
+        [true, true],
       ],
-      `${lang}: each unit nowrap; its name’s span wraps as normal inside it, so an over-long name still wraps`
+      `${lang}: each note’s span an inline-block that wraps anywhere, so an over-long name wraps inside its box with its punctuation; one text, no element inside`
     );
     p.unmount();
   }
