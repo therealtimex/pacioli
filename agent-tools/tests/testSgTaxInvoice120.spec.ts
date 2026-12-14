@@ -47,6 +47,7 @@ import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { confirmInvoiceNowLegacyIdentity } from '../invoiceNowLegacy';
+import { olderIdentityOf } from '../invoiceNowOlderIdentity';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
@@ -4488,6 +4489,100 @@ test('print sweep 2 (A, after gstn piece 2): a sale posted before Pacioli kept i
       `${what}: it prints the confirmed ${SIGNED_GST}, and lacks nothing`
     );
   }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Sweep 4b (print verifier S4-2): the no-number warning names the     */
+/* owner's confirm page where the page lists the document              */
+/* ------------------------------------------------------------------ */
+
+const UNKEPT_CUSTOMER = 'Sample Unkept Buyer Pte. Ltd. (synthetic)';
+/** The sentences a posted document the confirm page lists adds. */
+const CONFIRM_ROUTE = (party: string, doc: 'invoice' | 'credit note') =>
+  ` That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices' UEN (/invoicenow/confirm?party=${encodeURIComponent(
+    party
+  )}, the owner's sign-in only; an agent can't). Pacioli then keeps that number with the ${doc}, for its print and its InvoiceNow file.`;
+
+test('sweep 4b (print verifier S4-2): a posted SRCA-S invoice or credit note with no number, which the owner’s confirm page lists (no stored identity, dated from 1 Nov 2025), names the page; one dated before it, a cancelled one and a draft keep today’s words; never fixed', async (t) => {
+  await write('create_party', { name: UNKEPT_CUSTOMER, role: 'Customer' });
+  // Posted as a company file before in2a stored a snapshot: none kept.
+  const listed = await savedBeforeSg4b(() =>
+    invoice('2025-11-01', [[900, 'SRCA-S']], {}, false, UNKEPT_CUSTOMER)
+  );
+  const listedNote = await savedBeforeSg4b(() =>
+    srcaCredit(listed.name!, '2025-11-03', 1)
+  );
+  const before = await savedBeforeSg4b(() =>
+    invoice('2025-10-31', [[900, 'SRCA-S']], {}, false, UNKEPT_CUSTOMER)
+  );
+  const cancelled = await savedBeforeSg4b(() =>
+    invoice('2025-11-04', [[900, 'SRCA-S']], {}, false, UNKEPT_CUSTOMER)
+  );
+  await cancelled.cancel();
+  const draft = await invoice(
+    '2025-11-05',
+    [[900, 'SRCA-S']],
+    {},
+    true,
+    UNKEPT_CUSTOMER
+  );
+  const stored = async (name: string) =>
+    ((await fyo.db.get(ModelNameEnum.SalesInvoice, name))
+      .partyLegalRegistrationSnapshot as string | null | undefined) ?? null;
+  t.deepEqual(
+    [
+      await stored(listed.name!),
+      await stored(listedNote.name!),
+      await stored(before.name!),
+      await stored(cancelled.name!),
+      await taxIdOf(UNKEPT_CUSTOMER),
+      (await rendered(cancelled.name!)).m.status,
+    ],
+    [null, null, null, null, null, 'cancelled'],
+    'no legal snapshot kept on the posted ones; the customer has no number; one is cancelled'
+  );
+  t.deepEqual(
+    (await olderIdentityOf(fyo, UNKEPT_CUSTOMER)).documents.map((d) => d.name),
+    [listed.name, listedNote.name],
+    'the confirm page lists the invoice and the credit note dated from 1 Nov 2025: not the one dated 31 Oct 2025, the cancelled one or the draft'
+  );
+  const lackOf = async (name: string) => {
+    const l = gstLack((await customerNumber(name)).r);
+    return [l?.text, l?.party, l?.fixed];
+  };
+  t.deepEqual(
+    await lackOf(listed.name!),
+    [
+      NO_PARTY_GST(UNKEPT_CUSTOMER) + CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'invoice'),
+      UNKEPT_CUSTOMER,
+      false,
+    ],
+    'the listed invoice: today’s words, then the confirm page; not fixed'
+  );
+  t.deepEqual(
+    await lackOf(listedNote.name!),
+    [
+      NO_PARTY_GST_POSTED_NOTE(UNKEPT_CUSTOMER) +
+        CONFIRM_ROUTE(UNKEPT_CUSTOMER, 'credit note'),
+      UNKEPT_CUSTOMER,
+      false,
+    ],
+    'the listed credit note: today’s words, then the confirm page; not fixed'
+  );
+  t.deepEqual(
+    [
+      await lackOf(before.name!),
+      await lackOf(cancelled.name!),
+      await lackOf(draft.name!),
+    ],
+    [
+      [NO_PARTY_GST(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false],
+      [NO_PARTY_GST(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false],
+      [NO_PARTY_GST_DRAFT(UNKEPT_CUSTOMER), UNKEPT_CUSTOMER, false],
+    ],
+    'outside the page’s reach (dated before 1 Nov 2025, cancelled) and a draft: today’s words, no confirm page'
+  );
   t.end();
 });
 

@@ -1,0 +1,3 @@
+### Changed
+
+- **Singapore: your agent can point you to Confirm older invoices' UEN for an older customer-accounting invoice printed without the customer's GST number** ([#120](https://github.com/therealtimex/pacioli/issues/120), sweep 4b). When a posted customer-accounting invoice or credit note prints without the customer's GST registration number and the page Confirm older invoices' UEN lists it (posted before Pacioli kept the customer's UEN, and dated from 1 November 2025), the agent is now told that you can confirm the number from the original document there. Adding the number to the customer instead prints the number the customer has now. A number you confirm is kept with the document, for its print and its InvoiceNow file.

@@ -448,21 +448,62 @@ const ADDRESS_TEXTS = {
  * this print. An SRCA-S invoice posted since gstn always has one, so a
  * posted invoice without one is older; a credit note can be either. A
  * posted document with one recorded has no such lack.
+ *
+ * Sweep 4b (print verifier S4-2): adding it to the customer prints the
+ * number the customer has now. Where the owner's confirm page lists the
+ * document (`onConfirmPage`), the words also name the other way: the owner
+ * confirms the number from the original document, with the customer's
+ * UEN, and Pacioli keeps it with the document, for its print (read before
+ * the party's, above) and its InvoiceNow file (which then carries IBT-048,
+ * so its preparation no longer refuses it, INVOICENOW_CUSTOMER_ACCOUNTING).
+ * Elsewhere the words are as before.
  */
 const noPartyGstNumber = (
   party: string,
   draft: boolean,
-  creditNote: boolean
+  creditNote: boolean,
+  confirmable = false
 ) => {
   const what = `The customer's GST registration number (${party}). IRAS asks a customer-accounting tax invoice to show it [S23 6.2].`;
   if (draft)
     return creditNote
       ? `${what} Add it with set_party_gst_registration_number before this credit note is posted; posting records the number with the credit note, and its print keeps that number.`
       : `${what} Add it with set_party_gst_registration_number before this invoice is posted (Pacioli won't post it without one); posting records the number with the invoice, and its print keeps that number.`;
-  return creditNote
+  const posted = creditNote
     ? `${what} This credit note was posted with no customer's number recorded with it (before Pacioli recorded it, or the customer had none then), so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`
     : `${what} This invoice was posted before Pacioli recorded the customer's number with each invoice, so its print reads the number from the customer as it is now: add it with set_party_gst_registration_number, then print again.`;
+  if (!confirmable) return posted;
+  const doc = creditNote ? 'credit note' : 'invoice';
+  return `${posted} That prints the number the customer has now. Instead, the owner can confirm the number from the original ${doc}, with the customer's UEN, on Pacioli's page Confirm older invoices' UEN (/invoicenow/confirm?party=${encodeURIComponent(
+    party
+  )}, the owner's sign-in only; an agent can't). Pacioli then keeps that number with the ${doc}, for its print and its InvoiceNow file.`;
 };
+
+/**
+ * Sweep 4b (print verifier S4-2): whether the owner's page Confirm older
+ * invoices' UEN lists this posted sale, by the page's own read
+ * (invoiceNowOlderIdentity.ts olderIdentityOf, not copied): no stored
+ * identity, dated from 1 November 2025, not cancelled, no prepared file,
+ * not a till sale, in InvoiceNow's scope. Every document it would list
+ * counts, past its first 200 too (the page offers the rest next). Loaded
+ * when asked: its loader (sgInvoiceNow/document.ts) imports printModel,
+ * which imports this module.
+ */
+async function onConfirmPage(
+  fyo: Fyo,
+  party: string,
+  name: string
+): Promise<boolean> {
+  const { olderIdentityOf } = await import('../invoiceNowOlderIdentity');
+  const { documents } = await olderIdentityOf(
+    fyo,
+    party,
+    Number.POSITIVE_INFINITY
+  );
+  return documents.some(
+    (d) => d.schemaName === ModelNameEnum.SalesInvoice && d.name === name
+  );
+}
 /** #120 SG9a: an invoice mixing SRCA-S lines with others (agent words only). */
 const customerAccountingMixed = (invoice: string) =>
   `${invoice} mixes customer-accounting (SRCA-S) lines with other lines. IRAS suggests a separate tax invoice for the goods under customer accounting; this one is valid as printed.`;
@@ -1346,7 +1387,8 @@ export async function withSgTaxInvoice(
   // #120 SG9a (c): a customer-accounting tax invoice shows the customer's
   // GST number [S23 6.2]; after the customer's address. Print sweep 2: its
   // words by what the print reads (noPartyGstNumber); never `fixed`, since
-  // it arises only where the number is read as it is now.
+  // it arises only where the number is read as it is now. Sweep 4b: a
+  // posted one the owner's confirm page lists names that page too.
   if (
     customerAccounting &&
     !customerAccounting.customerGstRegistrationNumber &&
@@ -1358,7 +1400,10 @@ export async function withSgTaxInvoice(
         noPartyGstNumber(
           model.party.name,
           draft,
-          Boolean(model.returnAgainst || stored.isReturn)
+          Boolean(model.returnAgainst || stored.isReturn),
+          !draft &&
+            !!stored.name &&
+            (await onConfirmPage(fyo, model.party.name, stored.name))
         ),
         { party: model.party.name }
       )
