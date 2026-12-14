@@ -228,8 +228,10 @@ export interface SgTaxInvoice {
    *
    * Print sweep 2 (gstn follow-up 2): a posted (or cancelled) invoice or
    * credit note prints the number signed at posting (task gstn: the legal
-   * snapshot's `gstRegistrationNumber`, `parseSnapshotGstNumber`), never
-   * the party's now. A draft reads its Party Tax ID as it is now, trimmed:
+   * snapshot's `gstRegistrationNumber`, `parseSnapshotGstNumber`), or the
+   * one the owner confirmed later from the original invoice on a document
+   * posted before the snapshot existed (gstn piece 2: the same key, with
+   * `confirmed-later` provenance), never the party's now. A draft reads its Party Tax ID as it is now, trimmed:
    * the number posting will sign. A posted one with none signed reads the
    * Party Tax ID as it is now, as before gstn: Pacioli can't tell one posted
    * before gstn from one posted since for a customer with none (the

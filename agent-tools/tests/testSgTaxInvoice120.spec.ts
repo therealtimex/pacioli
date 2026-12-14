@@ -46,6 +46,7 @@ import { getTestFyo, withReturnReason } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
+import { confirmInvoiceNowLegacyIdentity } from '../invoiceNowLegacy';
 import { moneyToString } from '../money';
 import { getPdfEngine } from '../print/pdfEngine';
 import { PrintLine, printModel } from '../print/printModel';
@@ -4105,6 +4106,7 @@ test('sweep 2 (A): a USD original is compared in SGD, at its stored rate', async
 const SIGNED_CUSTOMER = 'Sample Signed Buyer Pte. Ltd. (synthetic)';
 const OLDER_CUSTOMER = 'Sample Older Buyer Pte. Ltd. (synthetic)';
 const DRAFT_CUSTOMER = 'Sample Draft Buyer Pte. Ltd. (synthetic)';
+const CONFIRMED_CUSTOMER = 'Sample Confirmed Buyer Pte. Ltd. (synthetic)';
 /** Made-up numbers in the GST registration number's shape. */
 const SIGNED_GST = 'M81234567Y';
 const LATER_GST = 'M82222222Z';
@@ -4357,6 +4359,58 @@ test('print sweep 2 (A): a document posted with no number signed (as before gstn
     LATER_GST,
     'and prints a number added since'
   );
+  t.end();
+});
+
+test('print sweep 2 (A, after gstn piece 2): a sale posted before Pacioli kept its legal snapshot reads the party now until the owner confirms its GST number from the original invoice; then it prints that one, whatever the party has', async (t) => {
+  await write('create_party', {
+    name: CONFIRMED_CUSTOMER,
+    role: 'Customer',
+    taxId: SIGNED_GST,
+  });
+  // Posted as a company file before in2a stored a snapshot: none kept.
+  const older = await savedBeforeSg4b(() =>
+    invoice('2026-10-22', [[900, 'SRCA-S']], {}, false, CONFIRMED_CUSTOMER)
+  );
+  t.equal(
+    (await fyo.db.get(ModelNameEnum.SalesInvoice, older.name!))
+      .partyLegalRegistrationSnapshot ?? null,
+    null,
+    'no legal snapshot stored'
+  );
+  await setTaxId(CONFIRMED_CUSTOMER, LATER_GST);
+  t.equal(
+    (await customerNumber(older.name!)).top,
+    LATER_GST,
+    'before the confirmation: the party’s number now'
+  );
+  await confirmInvoiceNowLegacyIdentity(
+    fyo,
+    {
+      party: CONFIRMED_CUSTOMER,
+      legalRegistrationNumber: '202612345A',
+      isIndividual: false,
+      gstRegistrationNumber: SIGNED_GST,
+      documents: [{ schemaName: 'SalesInvoice', name: older.name! }],
+    },
+    {
+      approverId: 'owner (synthetic)',
+      approverKind: 'human',
+      reason: 'As on the original invoice (synthetic)',
+    }
+  );
+  for (const [what, taxId] of [
+    ['confirmed', LATER_GST],
+    ['the party’s number cleared since', null],
+  ] as const) {
+    await setTaxId(CONFIRMED_CUSTOMER, taxId);
+    const n = await customerNumber(older.name!);
+    t.deepEqual(
+      [n.top, n.ca, n.drawn, gstLack(n.r)],
+      [SIGNED_GST, SIGNED_GST, [`GST Reg. No.: ${SIGNED_GST}`], null],
+      `${what}: it prints the confirmed ${SIGNED_GST}, and lacks nothing`
+    );
+  }
   t.end();
 });
 
