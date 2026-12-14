@@ -1,7 +1,8 @@
 /**
  * Task vp1 (issue 154): the tax and form pages, the round after ga4.
  *
- * - Vat's invoice list and the GST register: 50 lines a page with the
+ * - Vat's invoice list (50 lines a page) and the GST register (25, Product/UX
+ *   vp1 S3-1), with the
  *   shared Pager and a count line; Vat's list is cards on a phone
  *   (`tbl-cards-wide`, a label on each cell but the first); the totals are
  *   the whole period's on every page; another kind or period is page 1
@@ -328,7 +329,7 @@ function gstAnswer(n: number) {
   };
 }
 
-test('task vp1: the GST register: 50 lines a page, the period’s total row on every page; each problem’s invoices by number', async (t) => {
+test('task vp1: the GST register: 25 lines a page, a blank figure left out of its card, the period’s total row on every page; each problem’s invoices by number', async (t) => {
   signIn('India');
   const { api } = stubApi(() => gstAnswer(70));
   const m = await mountPage(path.join(pages, 'GstRegister.vue'), {
@@ -337,7 +338,26 @@ test('task vp1: the GST register: 50 lines a page, the period’s total row on e
   });
   try {
     await settle(10);
-    t.equal(m.byTest('gst-row').length, 50, 'page 1: 50 lines');
+    t.equal(m.byTest('gst-row').length, 25, 'page 1: 25 lines');
+    // Product/UX vp1 S3-2: a zero shown blank is left out of the card.
+    const first = allNodes(m.byTest('gst-row')[0]).filter(
+      (n) => n.tag === 'td'
+    );
+    const none = (label: string) =>
+      String(
+        first.find((c) => c.props['data-label'] === label)?.props.class ?? ''
+      ).includes('cell-none');
+    t.deepEqual(
+      [none('IGST'), none('CGST'), none('SGST'), none(en('gst.col.cess'))],
+      [true, false, false, true],
+      'IGST 0 and cess 0: out of the card; CGST and SGST shown'
+    );
+    t.notOk(
+      allNodes(m.one('gst-total')!).some((n) =>
+        String(n.props.class ?? '').includes('cell-none')
+      ),
+      'the total row keeps every figure'
+    );
     t.ok(
       flat(m.one('pager-count')).startsWith('70 invoices'),
       `the count line: "${flat(m.one('pager-count'))}"`
@@ -364,8 +384,8 @@ test('task vp1: the GST register: 50 lines a page, the period’s total row on e
         m.byTest('gst-row')[0]?.props['data-invoice'],
         flat(m.one('gst-total')),
       ],
-      [20, 'SINV-1051', total],
-      'page 2: lines 51–70, the same total row (the period’s)'
+      [25, 'SINV-1026', total],
+      'page 2: lines 26–50, the same total row (the period’s)'
     );
     await m.clickWhere('id', 'gst-kind-purchase');
     await settle(10);

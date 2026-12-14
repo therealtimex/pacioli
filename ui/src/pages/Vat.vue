@@ -246,8 +246,9 @@ watch(period, () => {
                     t('vat.return')
                   }}</span>
                 </td>
+                <!-- Product/UX vp1 S3-3: breaks between series and number, so the
+                     VAT column stays in its box from 640 px. -->
                 <td
-                  class="whitespace-nowrap"
                   :class="
                     r.invoiceSeries || r.invoiceNumber ? undefined : 'cell-none'
                   "

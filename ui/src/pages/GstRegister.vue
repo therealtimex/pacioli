@@ -17,8 +17,8 @@
  * once (Product/UX ask 4 S2-1: one item per line said the same sentence
  * 98 times on a phone), the company's own first.
  *
- * Task vp1 (issue 154, Product/UX ga4 ask 4 S3-2): 50 lines a page at
- * every width, with the shared Pager and its count line ("70 invoices ·
+ * Task vp1 (issue 154, Product/UX ga4 ask 4 S3-2): 25 lines a page at
+ * every width (Product/UX vp1 S3-1), with the shared Pager and its count line ("70 invoices ·
  * Showing 1–50"); the total row is the period's, on every page. Another
  * kind or period starts again at page 1. Each problem's invoices are in
  * number order (Product/UX ga4 ask 5 S4).
@@ -45,7 +45,8 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
 import { reportState, reportsBack } from '../lib/reportPage';
 import { useListPage, withoutPage } from '../lib/listPage';
-import { INVOICE_PAGE_SIZE, invoiceCountWords } from '../lib/invoiceCount';
+import { invoiceCountWords } from '../lib/invoiceCount';
+import { PAGE_SIZE } from '../lib/paging';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -120,12 +121,21 @@ const issueGroups = computed(() => {
     ...groups.filter((g) => g.invoices.length),
   ];
 });
-/** Task vp1: 50 lines a page; a new page moves focus to the register. */
+/**
+ * Task vp1: 25 lines a page (the lists' default; Product/UX vp1 S3-1: a
+ * GST card is twice a Vat card); a new page moves focus to the register.
+ */
 const {
   page,
   shown,
   total: lines,
-} = useListPage(() => r.value?.rows ?? [], '#gst-panel', INVOICE_PAGE_SIZE);
+} = useListPage(() => r.value?.rows ?? [], '#gst-panel', PAGE_SIZE);
+/**
+ * Product/UX vp1 S3-2: a figure shown blank (a zero) is left out of its
+ * card, as a bare label reads as missing data; the table keeps the cell.
+ */
+const blank = (v: string) =>
+  amt(v, r.value?.currency, true) ? undefined : 'cell-none';
 const countWords = computed(() =>
   invoiceCountWords(lines.value, r.value?.total.invoices ?? 0, tn)
 );
@@ -342,21 +352,42 @@ watch(period, () => {
                   >
                     {{ amt(row.taxableValue, r.currency) }}
                   </td>
-                  <td role="cell" class="num" data-label="IGST">
+                  <td
+                    role="cell"
+                    class="num"
+                    :class="blank(row.igst)"
+                    data-label="IGST"
+                  >
                     {{ amt(row.igst, r.currency, true) }}
                   </td>
-                  <td role="cell" class="num" data-label="CGST">
+                  <td
+                    role="cell"
+                    class="num"
+                    :class="blank(row.cgst)"
+                    data-label="CGST"
+                  >
                     {{ amt(row.cgst, r.currency, true) }}
                   </td>
-                  <td role="cell" class="num" data-label="SGST">
+                  <td
+                    role="cell"
+                    class="num"
+                    :class="blank(row.sgst)"
+                    data-label="SGST"
+                  >
                     {{ amt(row.sgst, r.currency, true) }}
                   </td>
-                  <td role="cell" class="num" :data-label="t('gst.col.cess')">
+                  <td
+                    role="cell"
+                    class="num"
+                    :class="blank(row.cess)"
+                    :data-label="t('gst.col.cess')"
+                  >
                     {{ amt(row.cess, r.currency, true) }}
                   </td>
                   <td
                     role="cell"
                     class="num"
+                    :class="blank(row.afterTaxAdjustment)"
                     :data-label="t('gst.col.afterTax')"
                     data-test="gst-after-tax"
                   >
@@ -418,7 +449,7 @@ watch(period, () => {
             class="mt-4"
             :total="lines"
             :page="page"
-            :page-size="INVOICE_PAGE_SIZE"
+            :page-size="PAGE_SIZE"
           >
             <template #count
               ><span data-test="gst-count">{{ countWords }}</span></template
