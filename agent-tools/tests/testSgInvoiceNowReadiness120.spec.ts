@@ -72,8 +72,10 @@ import {
   InvoiceNowDocument,
   invoiceNowCompanyLacks,
   invoiceNowCounted,
+  invoiceNowCredits,
   invoiceNowLacks,
   invoiceNowLineScope,
+  invoiceNowReversedText,
   invoiceNowScope,
   INVOICENOW_FROM,
   INVOICENOW_IN_SCOPE,
@@ -1130,6 +1132,128 @@ test('pure, L20: LINE_RATE_MISMATCH, the lines the file’s rule finds posted at
 /* ------------------------------------------------------------------ */
 
 const fyo: Fyo = getTestFyo();
+test('pure, reversed originals: the money rule, by grand totals in the original’s currency, in whole cents', (t) => {
+  const sgd = (grandTotal: number | string) => ({
+    grandTotal,
+    currency: 'SGD',
+  });
+  const note = (
+    name: string,
+    date: string,
+    grandTotal: number | string,
+    currency = 'SGD'
+  ) => ({ name, date, grandTotal, currency });
+  const brief = (c: ReturnType<typeof invoiceNowCredits>) =>
+    c && [c.total, c.credited, c.left, c.full];
+  t.deepEqual(
+    invoiceNowCredits(sgd(12000), [note('CN-1', '2026-08-05', -12000)]),
+    {
+      notes: [{ name: 'CN-1', date: '2026-08-05', grandTotal: '12000.00' }],
+      currency: 'SGD',
+      total: '12000.00',
+      credited: '12000.00',
+      left: '0.00',
+      full: true,
+    },
+    'one note equal to the total: full, nothing left, the amount positive'
+  );
+  t.deepEqual(
+    brief(invoiceNowCredits(sgd(12000), [note('CN-1', '2026-08-05', -6000)])),
+    ['12000.00', '6000.00', '6000.00', false],
+    'a note for half: partial, half left'
+  );
+  t.deepEqual(
+    invoiceNowCredits(sgd('12000.00'), [
+      note('CN-2', '2026-09-10', '-6000.00'),
+      note('CN-1b', '2026-08-05', -2000),
+      note('CN-1a', '2026-08-05', -4000),
+    ]),
+    {
+      notes: [
+        { name: 'CN-1a', date: '2026-08-05', grandTotal: '4000.00' },
+        { name: 'CN-1b', date: '2026-08-05', grandTotal: '2000.00' },
+        { name: 'CN-2', date: '2026-09-10', grandTotal: '6000.00' },
+      ],
+      currency: 'SGD',
+      total: '12000.00',
+      credited: '12000.00',
+      left: '0.00',
+      full: true,
+    },
+    'three notes adding up to the total: full; the notes by date, then name'
+  );
+  t.deepEqual(
+    [
+      brief(
+        invoiceNowCredits(sgd('100.004'), [note('CN', '2026-08-05', -100)])
+      ),
+      brief(
+        invoiceNowCredits(sgd(100), [
+          note('CN-a', '2026-08-05', '-49.996'),
+          note('CN-b', '2026-08-06', '-50.004'),
+        ])
+      ),
+      brief(invoiceNowCredits(sgd('100.01'), [note('CN', '2026-08-05', -100)])),
+      brief(invoiceNowCredits(sgd(0.3), [note('CN', '2026-08-05', 0.1 + 0.2)])),
+      brief(invoiceNowCredits(sgd('0.005'), [note('CN', '2026-08-05', 0)])),
+    ],
+    [
+      ['100.00', '100.00', '0.00', true],
+      ['100.00', '100.00', '0.00', true],
+      ['100.01', '100.00', '0.01', false],
+      ['0.30', '0.30', '0.00', true],
+      ['0.01', '0.00', '0.01', false],
+    ],
+    'each document to the cent first: 0.004 left is nothing (full), and so are two notes of 49.996 and 50.004; 0.01 left is partial; 0.1 + 0.2 is 0.30; 0.005 is a cent'
+  );
+  t.deepEqual(
+    [
+      brief(
+        invoiceNowCredits(sgd(12000), [
+          note('CN-1', '2026-08-05', -6000),
+          note('CN-USD', '2026-08-06', -6000, 'USD'),
+        ])
+      ),
+      invoiceNowCredits(sgd(12000), [
+        note('CN-1', '2026-08-05', -6000),
+        note('CN-USD', '2026-08-06', -6000, 'USD'),
+      ])?.notes.map((x) => x.name),
+      invoiceNowCredits(sgd(12000), [
+        note('CN-USD', '2026-08-06', -12000, 'USD'),
+      ]),
+      invoiceNowCredits(sgd(12000), []),
+    ],
+    [['12000.00', '6000.00', '6000.00', false], ['CN-1'], null, null],
+    'a note in another currency isn’t counted: partial, and not listed; with no note counted, no credits'
+  );
+  t.deepEqual(
+    brief(
+      invoiceNowCredits(sgd(12000), [
+        note('CN-1', '2026-08-05', -9000),
+        note('CN-2', '2026-08-06', -9000),
+      ])
+    ),
+    ['12000.00', '18000.00', '0.00', true],
+    'more credited than the total: full, and left never goes below 0.00'
+  );
+  t.deepEqual(
+    [
+      invoiceNowReversedText(1, true),
+      invoiceNowReversedText(2, true),
+      invoiceNowReversedText(1, false),
+      invoiceNowReversedText(3, false),
+    ],
+    [
+      'Ready, except 1 reversed document that gets no InvoiceNow file: an original that posted credit or debit notes reverse in full.',
+      'Ready, except 2 reversed documents that get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.',
+      'Not ready: other documents or the company still need something. Also, 1 reversed document gets no InvoiceNow file: an original that posted credit or debit notes reverse in full.',
+      'Not ready: other documents or the company still need something. Also, 3 reversed documents get no InvoiceNow file: originals that posted credit or debit notes reverse in full, and those notes where they lack data.',
+    ],
+    'the words naming reversed documents, ready or not, one or more'
+  );
+  t.end();
+});
+
 const who = {
   agentId: 'sg-invoicenow-120',
   reason: 'InvoiceNow slice 1 test (synthetic)',
