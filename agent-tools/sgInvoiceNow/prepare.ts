@@ -59,6 +59,7 @@
 import { createHash } from 'crypto';
 import type { Fyo } from 'fyo';
 import { DuplicateEntryError, ValidationError } from 'fyo/utils/errors';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { markInvoiceNowPrepared } from 'models/baseModels/Invoice/invoiceNow';
 import {
   InvoiceNowFileError,
@@ -70,6 +71,7 @@ import {
 import { withDbTransaction } from 'models/dbTransaction';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
 import { isSingaporeCompany } from 'regional/sg';
 import {
   formatUnits,
@@ -79,6 +81,12 @@ import {
   ZERO,
 } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
+import { moneyToString } from '../money';
+import {
+  sgBelowThresholdLeft,
+  sgBelowThresholdWays,
+  sgCustomerAccountingBelowThreshold,
+} from '../print/sgTaxInvoice';
 import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';
 import {
   invoiceNowBindingOf,
@@ -139,6 +147,26 @@ export const INVOICENOW_TOTALS_NOTE =
  */
 export const INVOICENOW_ROUNDING_NOTE =
   'Every document ties with the GST F5 on its own, and each file states its amounts to the cent. The GST F5 adds the documents’ unrounded amounts first (a document posted before Pacioli rounded GST to the cent can carry a fraction of a cent), then rounds the sum, so the files’ sum differs from it by that rounding alone. It isn’t a fault, and nothing was adjusted.';
+
+/**
+ * #120 ca-threshold (the verifier's S3-1 on ibt048, the lead's 12-14): the
+ * note on a credit note's file when the credit leaves its original's
+ * customer-accounting value at S$10,000 or less [S23 §9.5.3]. Print's
+ * warning (sgTaxInvoice.ts, the lead's L18), its shared words, adapted to
+ * a file: the file carries only §9.5.2's statement, and Pacioli writes no
+ * 9.5.3(b) statement. `remaining` is en-SG with 2 decimals, as print's.
+ */
+export const invoiceNowBelowThresholdText = (
+  original: string,
+  remaining: string
+) =>
+  `${sgBelowThresholdLeft(
+    original,
+    remaining
+  )} This file carries only IRAS's statement for a credit given, the customer's output tax adjustment [S23 §9.5.2]. ${sgBelowThresholdWays(
+    original,
+    '9.5.3(b)'
+  )} Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before this file goes to IRAS.`;
 
 /** The company lacks the file pins (the shared check's codes). */
 const COMPANY_IDENTITY_LACKS: readonly string[] = [
@@ -217,6 +245,28 @@ export interface InvoiceNowManifestApproval {
   };
 }
 
+/**
+ * #120 ca-threshold: a credit note leaving its original's SRCA-S value at
+ * S$10,000 or less (invoiceNowBelowThresholdText). Worked out here, beside
+ * the file, never by the mapper (which reads no database), and never in
+ * the bytes.
+ */
+export interface InvoiceNowBelowThresholdNote {
+  code: 'CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
+  text: string;
+  /** The original invoice. */
+  invoice: string;
+  /** Its SRCA-S value before GST, in SGD, to the cent. */
+  original: string;
+  /** What this credit leaves of it, in SGD, to the cent. */
+  remaining: string;
+}
+
+/** A note beside a file: the mapper's, or the preparation's own. */
+export type InvoiceNowManifestNote =
+  | InvoiceNowFileNote
+  | InvoiceNowBelowThresholdNote;
+
 export interface InvoiceNowManifestFile {
   document: InvoiceNowManifestDocument;
   uuid: string;
@@ -237,7 +287,7 @@ export interface InvoiceNowManifestFile {
     f5Tie: 'passed';
     irasSchematron: string;
   };
-  notes: InvoiceNowFileNote[];
+  notes: InvoiceNowManifestNote[];
   /** A file name for the owner's copy: the record's name, `.xml`. */
   fileName: string;
   /** The InvoiceNowFile record (INF-<document>-v<version>). */
@@ -424,6 +474,36 @@ const parseJson = (v: unknown): unknown => {
     return null;
   }
 };
+
+/**
+ * #120 ca-threshold: a credit note's below-threshold note
+ * (InvoiceNowBelowThresholdNote), or none, by print's own rule
+ * (sgCustomerAccountingBelowThreshold: the original over S$10,000, what is
+ * left S$10,000 or less but above 0.00, from 2019, only the earlier posted
+ * credits counted). Read from the posted document after the build; the
+ * bytes never depend on it.
+ */
+async function belowThresholdNotes(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  file: InvoiceNowFileInput
+): Promise<InvoiceNowBelowThresholdNote[]> {
+  if (file.type !== 'credit-note') return [];
+  const note = (await fyo.doc.getDoc(schemaName, name)) as Invoice;
+  const below = await sgCustomerAccountingBelowThreshold(fyo, note);
+  if (!below) return [];
+  const cents = (m: Money) => money(parseUnits(moneyToString(m)) ?? ZERO);
+  return [
+    {
+      code: 'CUSTOMER_ACCOUNTING_BELOW_THRESHOLD',
+      text: invoiceNowBelowThresholdText(below.invoice, below.remainingText),
+      invoice: below.invoice,
+      original: cents(below.original),
+      remaining: cents(below.remaining),
+    },
+  ];
+}
 
 /** A file name for the owner's copy: the record's name, made safe. */
 export function invoiceNowFileNameFor(recordName: string): string {
@@ -866,6 +946,12 @@ async function prepareOne(
   }
   const check = invoiceNowSelfCheck(file, mapped);
   if (!check.ok) return refused(document, check);
+  // #120 ca-threshold: print's below-threshold warning, as a note beside
+  // the file (the manifest's and the record's), never in its bytes.
+  const notes: InvoiceNowManifestNote[] = [
+    ...mapped.notes,
+    ...(await belowThresholdNotes(fyo, schemaName, name, file)),
+  ];
   const latest = await latestInvoiceNowFile(fyo, schemaName, name);
   const built: InvoiceNowFingerprint = await preparationFingerprintOf(
     fyo,
@@ -898,7 +984,7 @@ async function prepareOne(
     document,
     uuid: file.documentUuid as string,
     checks: CHECKS,
-    notes: mapped.notes,
+    notes,
   };
 
   // 3. The same bytes as the latest version: nothing is written.
@@ -947,7 +1033,7 @@ async function prepareOne(
         gst: money(t.f5Gst),
       })),
     },
-    notes: mapped.notes,
+    notes,
     ...(file.type === 'credit-note'
       ? { creditNoteReason: file.reasonSource }
       : {}),
