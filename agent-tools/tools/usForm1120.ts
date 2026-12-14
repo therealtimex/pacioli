@@ -693,14 +693,14 @@ export async function form1120Summary(
     differences.push({
       kind: 'depreciation',
       amount: fromCents(bookDep - taxDep),
-      why: `the tax depreciation given (Form 4562), ${formatOwnerAmount(
+      why: `the tax depreciation ${taxSaid} (Form 4562), ${formatOwnerAmount(
         taxDep
       )}, in place of the books’ ${formatOwnerAmount(bookDep)}`,
     });
   const diffSum = differences.reduce((t, d) => t + toCents(d.amount), 0n);
 
   /* ---- Schedule M-1 (core2 r139) ---- */
-  const bookTax = bookTaxItems(pl, { percent: mealsPercent }, taxDep);
+  const bookTax = bookTaxItems(pl, { percent: mealsPercent }, taxDep, taxSaid);
   const m1Line = (b: BookTaxItem): '2' | '5' | '5a' | '5c' | '7' | '8a' =>
     b.side === 'income'
       ? '7'
@@ -748,14 +748,14 @@ export async function form1120Summary(
     const book = formatOwnerAmount(bookDep);
     const tax = formatOwnerAmount(taxDep);
     if (taxDep === bookDep)
-      return 'None: the tax figure given equals the books’ depreciation.';
+      return `None: the tax figure ${taxSaid} equals the books’ depreciation.`;
     if (line === '5a')
       return bookDep > taxDep
-        ? `The books’ depreciation, ${book}, less the tax figure given, ${tax}.`
-        : 'None: the tax figure given is more than the books’ depreciation (line 8a).';
+        ? `The books’ depreciation, ${book}, less the tax figure ${taxSaid}, ${tax}.`
+        : `None: the tax figure ${taxSaid} is more than the books’ depreciation (line 8a).`;
     return taxDep > bookDep
-      ? `The tax figure given, ${tax}, less the books’ depreciation, ${book}.`
-      : 'None: the tax figure given is less than the books’ depreciation (line 5a).';
+      ? `The tax figure ${taxSaid}, ${tax}, less the books’ depreciation, ${book}.`
+      : `None: the tax figure ${taxSaid} is less than the books’ depreciation (line 5a).`;
   };
   const m1Notes: Record<string, string> = {
     '3': 'The preparer’s: Pacioli doesn’t net capital gains and losses (Schedule D).',

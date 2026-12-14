@@ -514,7 +514,12 @@ function m1Of(
   m3: boolean
 ) {
   const taxDep = f.taxDep;
-  const bookTax = bookTaxItems(f.rows, { percent: f.mealsPercent }, taxDep);
+  const bookTax = bookTaxItems(
+    f.rows,
+    { percent: f.mealsPercent },
+    taxDep,
+    f.taxSaid
+  );
   const items = bookTax
     .filter((b) => !b.listed)
     .map((b) => ({
@@ -2179,7 +2184,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
       amount: amt(f.page1['14']),
       note:
         f.taxDep !== undefined
-          ? `Line 14 uses the tax figure given, ${formatOwnerAmount(
+          ? `Line 14 uses the tax figure ${f.taxSaid}, ${formatOwnerAmount(
               f.taxDep
             )}. Form 4562 itself is the preparer’s; section 179 goes on Schedule K line 11.`
           : // tools r157b (Product/UX r157 build S4-1).

@@ -393,6 +393,17 @@ test('the same figures from the call and from what is saved (Form 1120); the arg
     ],
     'from the saved figure, said so'
   );
+  // Verifier S3 1: no note says "given" for the owner's saved figure (M-1
+  // 5a/8a, the tie's depreciation difference, the preparer's Form 4562).
+  t.deepEqual(
+    JSON.stringify(saved).match(/[^."]*\b(figure|depreciation) given\b[^."]*/g),
+    null,
+    'a saved figure is never called “given”'
+  );
+  t.ok(
+    /figure given|depreciation given/.test(JSON.stringify(given)),
+    'a figure passed still is'
+  );
   const over = await form1120(C, '7500');
   t.deepEqual(
     [
@@ -671,6 +682,11 @@ test('Form 1120-S: the same figures from the call and from what is saved; line 2
       'The tax figure saved (Form 4562): 4,000.00. The books’ depreciation, 10,000.00, is reconciled on Schedule M-1, line 3a.',
     ],
     'line 14 is the saved 4,000: line 22 16,000, split 60/40; the AAA ends at 16,000'
+  );
+  t.deepEqual(
+    JSON.stringify(saved).match(/[^."]*\b(figure|depreciation) given\b[^."]*/g),
+    null,
+    '1120-S: a saved figure is never called “given” (verifier S3 1)'
   );
   const csv = (await form1120S(S, undefined, 'csv')).csv as string;
   t.equal(
