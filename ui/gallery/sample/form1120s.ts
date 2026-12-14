@@ -1350,7 +1350,7 @@ export const FORM_1120S_CORP: Form1120S = {
       shareholder: 'Alex Park (sample)',
       status: 'unknown',
       amount: '35000.00',
-      note: "Alex Park (sample) received 35,000.00 in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code in Settings; otherwise the preparer checks. Distributions and other payments to a corporate officer must be treated as wages to the extent they are reasonable compensation (Instructions for Form 1120-S (2025), www.irs.gov/instructions/i1120s, Line 7, Caution).",
+      note: "Alex Park (sample) received 35,000.00 in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code on the Shareholders page, under Lists; otherwise the preparer checks. Distributions and other payments to a corporate officer must be treated as wages to the extent they are reasonable compensation (Instructions for Form 1120-S (2025), www.irs.gov/instructions/i1120s, Line 7, Caution).",
       toState: {
         setting: 'shareholderPayrollCode',
         party: 'Alex Park (sample)',
@@ -1361,7 +1361,7 @@ export const FORM_1120S_CORP: Form1120S = {
       shareholder: 'Riley Chen (sample)',
       status: 'unknown',
       amount: '11000.00',
-      note: "Riley Chen (sample) received 11,000.00 in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code in Settings; otherwise the preparer checks. Distributions and other payments to a corporate officer must be treated as wages to the extent they are reasonable compensation (Instructions for Form 1120-S (2025), www.irs.gov/instructions/i1120s, Line 7, Caution).",
+      note: "Riley Chen (sample) received 11,000.00 in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code on the Shareholders page, under Lists; otherwise the preparer checks. Distributions and other payments to a corporate officer must be treated as wages to the extent they are reasonable compensation (Instructions for Form 1120-S (2025), www.irs.gov/instructions/i1120s, Line 7, Caution).",
       toState: {
         setting: 'shareholderPayrollCode',
         party: 'Riley Chen (sample)',

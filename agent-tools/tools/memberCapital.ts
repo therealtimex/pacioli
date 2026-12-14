@@ -378,7 +378,7 @@ export const draftMemberCapitalTool: WriteTool = {
     if (!capital)
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `No members are recorded yet, so there is no members' capital account. The owner admits members on the Members card in Settings first. ${NOTHING}`,
+        `No members are recorded yet, so there is no members' capital account. The owner admits members on the Members page, under Lists, first. ${NOTHING}`,
         { field: 'party', reason: 'MEMBERS_NOT_RECORDED' }
       );
     for (const [field, p] of [

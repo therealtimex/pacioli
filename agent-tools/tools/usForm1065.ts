@@ -208,7 +208,7 @@ async function split(
     // the view's own sentence is for no partners at all.
     const words =
       e.code === 'CLOSING_PARTNERS_MISSING' && !e.more.recordedFrom
-        ? `No partners are recorded for the year to ${input.toDate}. The owner records each partner and their share in Settings, Partners.`
+        ? `No partners are recorded for the year to ${input.toDate}. The owner records each partner and their share on the Partners page, under Lists.`
         : e.message.replace(/ Nothing was drafted\.$/, '');
     throw new AgentToolError('BUSINESS_RULE_VIOLATION', words, e.more);
   }
@@ -1692,7 +1692,7 @@ export async function form1065Summary(ctx: { fyo: Fyo }, args: SummaryInput) {
         check: 'not-a-partner',
         partner: c.partner,
         amount: null,
-        note: `${c.partner} is named on a partner account but isn't recorded as a partner: their K-1 has no box 1. Record them in Settings, Partners, or correct the row's name.`,
+        note: `${c.partner} is named on a partner account but isn't recorded as a partner: their K-1 has no box 1. Record them on the Partners page, under Lists, or correct the row's name.`,
       });
 
   /* ---- for the preparer ---- */

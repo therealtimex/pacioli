@@ -176,7 +176,7 @@ async function wagesCheck(
     return {
       check: 'wages',
       status: 'unknown',
-      words: `No payroll code is stated for ${party}, so Pacioli can't tell whether they were paid wages in ${year}. If they work in the business, the owner states their payroll code in Settings; otherwise the preparer checks. ${caution}`,
+      words: `No payroll code is stated for ${party}, so Pacioli can't tell whether they were paid wages in ${year}. If they work in the business, the owner states their payroll code on the Shareholders page, under Lists; otherwise the preparer checks. ${caution}`,
       source,
       details: {
         year,
@@ -525,7 +525,7 @@ export const draftShareholderDistributionTool: WriteTool = {
     else if (!holdingsOn(await shareholdingHistory(fyo), date).has(party))
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',
-        `${party} holds no shares on ${date}, so a distribution can't name them. The owner records shareholders in Settings. Nothing was drafted.`,
+        `${party} holds no shares on ${date}, so a distribution can't name them. The owner records shareholders on the Shareholders page, under Lists. Nothing was drafted.`,
         { field: 'party', reason: 'NOT_A_SHAREHOLDER', party, date }
       );
 

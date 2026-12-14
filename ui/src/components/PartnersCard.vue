@@ -933,7 +933,9 @@ const partnersBoxStop = useScrollStop(partnersBox);
       </template>
     </section>
 
-    <!-- How Pacioli uses them: the server's notes. -->
+    <!-- How Pacioli uses them. Task sw1 (issue 151, set5 FU 8): the page's
+         own words in the owner's language; the server still sends its
+         English notes (partners.notes) for agents. -->
     <section
       v-if="part === 'register'"
       class="space-y-1"
@@ -942,15 +944,15 @@ const partnersBoxStop = useScrollStop(partnersBox);
       <component :is="hTag" class="font-semibold">{{
         t('partners.notes.title')
       }}</component>
-      <ul class="text-sm text-text-muted space-y-1 list-disc pl-5" lang="en">
-        <li data-note="accounts">{{ partners.notes.accounts }}</li>
+      <ul class="text-sm text-text-muted space-y-1 list-disc pl-5">
+        <li data-note="accounts">{{ t('partners.notes.accounts') }}</li>
         <li data-note="guaranteedPayments">
-          {{ partners.notes.guaranteedPayments }}
+          {{ t('partners.notes.guaranteedPayments') }}
         </li>
         <!-- Product/UX u126 B-S3-4 kept it off the card when the
              allocation section showed beside it; set5: that section is in
              Settings now, so the register's page always says it. -->
-        <li data-note="split">{{ partners.notes.split }}</li>
+        <li data-note="split">{{ t('partners.notes.split') }}</li>
       </ul>
     </section>
 

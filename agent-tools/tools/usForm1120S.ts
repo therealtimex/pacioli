@@ -1945,7 +1945,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
     if (!(e instanceof ShareAllocationError)) throw e;
     k1Note =
       e.code === 'NO_SHAREHOLDERS'
-        ? 'No shareholders are recorded for this year: the owner records them in Settings; the K-1s come then.'
+        ? 'No shareholders are recorded for this year: the owner records them on the Shareholders page, under Lists; the K-1s come then.'
         : `${e.message} The K-1s come when every day of the year has its shareholders recorded.`;
   }
   const distributionsOut = f.distributions.map((d) => ({
@@ -1985,7 +1985,7 @@ export async function form1120SSummary(ctx: { fyo: Fyo }, args: SummaryInput) {
         amount: fromCents(paid),
         note: `${party} received ${formatOwnerAmount(
           paid
-        )} in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code in Settings; otherwise the preparer checks. ${caution}`,
+        )} in distributions; no payroll code is stated for them, so Pacioli can't tell whether they were paid wages. If they work in the business, the owner states their payroll code on the Shareholders page, under Lists; otherwise the preparer checks. ${caution}`,
         toState: { setting: 'shareholderPayrollCode', party },
       });
       continue;

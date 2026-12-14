@@ -582,7 +582,7 @@ test("#123, the issue's case with no selection: an interim closing, 14,600 / 14,
   const [note] = itemsOf(r, 'varying-interests');
   t.equal(
     note?.note,
-    `Shares changed in 2025. Box 1 and the other shared items follow an interim closing of the books, the default under 26 CFR §1.706-4 when no proration is recorded for the year. The year is split at each change (a change recorded from 2025-04-01 counts as made at the end of 2025-03-31), and each part's results go by the shares in that part: 2025-01-01 to 2025-03-31, line 23 0.00 (${A} 50%, ${B} 50%); 2025-04-01 to 2025-12-31, line 23 36,500.00 (${A} 40%, ${B} 40%, ${C} 20%). For the preparer: whether the partners may reallocate items under §1.706-4(b), and whether the safe harbor for a partnership whose capital isn't a material income-producing factor applies. Either can change these figures. If the partners agreed in writing to prorate by days, the owner records it, with its date, in Settings, on the Partners card ("Splitting a year when shares change").`,
+    `Shares changed in 2025. Box 1 and the other shared items follow an interim closing of the books, the default under 26 CFR §1.706-4 when no proration is recorded for the year. The year is split at each change (a change recorded from 2025-04-01 counts as made at the end of 2025-03-31), and each part's results go by the shares in that part: 2025-01-01 to 2025-03-31, line 23 0.00 (${A} 50%, ${B} 50%); 2025-04-01 to 2025-12-31, line 23 36,500.00 (${A} 40%, ${B} 40%, ${C} 20%). For the preparer: whether the partners may reallocate items under §1.706-4(b), and whether the safe harbor for a partnership whose capital isn't a material income-producing factor applies. Either can change these figures. If the partners agreed in writing to prorate by days, the owner records it, with its date, in Settings, "Splitting a year when shares change".`,
     'the preview names the method, the parts, and what waits for the preparer'
   );
   t.ok(
@@ -1130,7 +1130,7 @@ test('tools r163 refusals: not a partnership (Product/UX S3-1); 2026 (S4)', asyn
   const none = await refusal(summary());
   t.ok(
     String(none?.message).includes(
-      'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share in Settings, Partners.'
+      'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share on the Partners page, under Lists.'
     ),
     String(none?.message)
   );
@@ -1278,18 +1278,18 @@ test('GET /api/view/form-1065-summary, as the Form 1120-S’s (tools r170, the l
           422,
           'BUSINESS_RULE_VIOLATION',
           // tools r171b (Product/UX on ui r162, S3-2): the owner records them.
-          'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share in Settings, Partners.',
+          'No partners are recorded for the year to 2025-12-31. The owner records each partner and their share on the Partners page, under Lists.',
         ],
         [
           422,
           'BUSINESS_RULE_VIOLATION',
-          "This partnership's partners are recorded from 2026-01-01, so the year to 2025-12-31 has no one for its result to go to. The owner records them from that year's start first: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day.",
+          "This partnership's partners are recorded from 2026-01-01, so the year to 2025-12-31 has no one for its result to go to. The owner records them from that year's start first: on the Partners page, under Lists, withdraw the changes, latest first, then record them again from the earlier day.",
           '2026-01-01',
         ],
         [
           422,
           'BUSINESS_RULE_VIOLATION',
-          'The books have income or expense from 2025-01-15, but partners are recorded only from 2025-03-01, so what came before has no one to share it. The owner records them from 2025-01-15 or earlier: in Settings, Partners, withdraw the changes, latest first, then record them again from the earlier day.',
+          'The books have income or expense from 2025-01-15, but partners are recorded only from 2025-03-01, so what came before has no one to share it. The owner records them from 2025-01-15 or earlier: on the Partners page, under Lists, withdraw the changes, latest first, then record them again from the earlier day.',
           'CLOSING_PARTNERS_LATE',
           '2025-01-15',
           '2025-03-01',
