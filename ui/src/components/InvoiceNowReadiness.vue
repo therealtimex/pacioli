@@ -987,24 +987,32 @@ const notChecked = computed(() => {
               ><template v-if="r.notes.length"
                 >{{ ' ' }}{{ notesKind(r) }}{{ ' '
                 }}<!-- Each note but the last takes its comma inside its own
-                     box (in the link's text: an element right before it
-                     would read as run together), so no line starts with
-                     ","; the space before the next note stays outside.
-                     The name alone is on data-note, and is the link's
-                     accessible name. --><template
-                  v-for="(n, i) in r.notes"
-                  :key="n"
+                     box, a static text right after the link (not underlined
+                     with it), so no line starts with ","; the space before
+                     the next note stays outside. The name alone is on
+                     data-note. --><template v-for="(n, i) in r.notes" :key="n"
                   ><template v-if="i">{{ ' ' }}</template
                   ><span
+                    v-if="i < r.notes.length - 1"
                     class="inline-block max-w-full wrap-anywhere"
                     :data-note="n"
                     data-test="invoice-now-reversed-note-unit"
                     ><router-link
                       :to="docLink(r.schemaName, n)"
                       class="link"
-                      :aria-label="n"
                       data-test="invoice-now-reversed-note"
-                      >{{ i < r.notes.length - 1 ? `${n},` : n }}</router-link
+                      >{{ n }}</router-link
+                    >,</span
+                  ><span
+                    v-else
+                    class="inline-block max-w-full wrap-anywhere"
+                    :data-note="n"
+                    data-test="invoice-now-reversed-note-unit"
+                    ><router-link
+                      :to="docLink(r.schemaName, n)"
+                      class="link"
+                      data-test="invoice-now-reversed-note"
+                      >{{ n }}</router-link
                     ></span
                   ></template
                 ></template
