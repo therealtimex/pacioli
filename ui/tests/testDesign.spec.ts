@@ -1737,7 +1737,6 @@ const OWN_H1 = [
   'Dimensions.vue',
   'DonorRestrictions.vue',
   'Donors.vue',
-  'EInvoices.vue',
   'FixedAssets.vue',
   'Form1065.vue',
   'Form1120.vue',

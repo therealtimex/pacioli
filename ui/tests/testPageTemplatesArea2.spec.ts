@@ -296,6 +296,7 @@ const PAGES: {
 }[] = [
   { file: 'Quotes.vue', route: '/quotes', title: () => en('quotes.title') },
   { file: 'Orders.vue', route: '/orders', title: () => en('orders.title') },
+  { file: 'EInvoices.vue', route: '/einvoices', title: () => en('einv.title') },
 ];
 
 test('task ga2: each page’s title is PageHeader’s one h1, StateBlock loading while it reads', async (t) => {
@@ -474,6 +475,94 @@ test('task ga2: Quotes’ "showing the newest" is a note, not a box', async (t) 
     );
   } finally {
     q.unmount();
+  }
+});
+
+test('task ga2: E-invoices: off is StateBlock’s empty state; no provider is the one stop; the settings a note', async (t) => {
+  signIn();
+  const { EINV_LIST, EINV_LIST_OFF } = await import(
+    '../gallery/sample/einvoices'
+  );
+  const off = await mountPage(path.join(pages, 'EInvoices.vue'), {
+    route: '/einvoices',
+    mocks: mocks(stubApi(() => ({ einvoices: EINV_LIST_OFF })).api),
+  });
+  try {
+    await waitFor(() => off.byTest('einvoices-off').length > 0);
+    t.deepEqual(
+      [stateOf(off.root), off.text('einvoices-off')],
+      [['empty'], en('einv.off')],
+      'off: StateBlock empty, the same words'
+    );
+  } finally {
+    off.unmount();
+  }
+  const noProvider = {
+    ...EINV_LIST,
+    einvoicing: { ...EINV_LIST.einvoicing, providerInstalled: false },
+  };
+  const m = await mountPage(path.join(pages, 'EInvoices.vue'), {
+    route: '/einvoices',
+    mocks: mocks(stubApi(() => ({ einvoices: noProvider })).api),
+  });
+  try {
+    await waitFor(() => m.byTest('einvoices-settings').length > 0);
+    t.deepEqual(
+      [
+        m.one('einvoices-no-provider')?.props['data-level'],
+        m.before('einvoices-no-provider', 'einvoices-settings'),
+        m.one('einvoices-settings')?.props['data-level'],
+      ],
+      ['stop', true, 'note'],
+      'no provider: a stop above the list; the settings line a note'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga2: E-invoices: 25 a page; FilterBar’s Clear drops State, From, To and the page; the count links and State agree', async (t) => {
+  signIn();
+  const { EINV_LIST } = await import('../gallery/sample/einvoices');
+  const base = (EINV_LIST.invoices ?? [])[0];
+  const invoices = Array.from({ length: 30 }, (_, i) => ({
+    ...base,
+    invoice: `SINV-${4000 + i}`,
+  }));
+  const { api, calls } = stubApi(() => ({
+    einvoices: { ...EINV_LIST, invoices, total: 30, truncated: false },
+  }));
+  const state = String(base.state);
+  const m = await mountPage(path.join(pages, 'EInvoices.vue'), {
+    route: `/einvoices?state=${state}&from=2026-11-01&page=2`,
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => m.byTest('einvoice-row').length > 0);
+    const current = allNodes(m.root).find(
+      (n) =>
+        n.props['data-test'] === 'einvoice-count' &&
+        n.props['aria-current'] === 'true'
+    );
+    t.deepEqual(
+      [
+        m.byTest('einvoice-row').length,
+        m.text('pager-count'),
+        m.one('einvoices-state')?.props.value,
+        current?.props['data-state'],
+      ],
+      [5, '26–30 of 30', state, state],
+      'page 2: 5 rows; the State select and the current count read the same address'
+    );
+    const reads = calls.length;
+    await m.click('filters-clear');
+    t.deepEqual(
+      [m.route().query, calls.length > reads],
+      [{}, true],
+      'Clear filters: no state, dates or page; read again'
+    );
+  } finally {
+    m.unmount();
   }
 });
 

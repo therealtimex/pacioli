@@ -6,6 +6,14 @@
  * each invoice opens its own e-invoice page. A company with e-invoicing off
  * sees one line saying so and how it's turned on, and nothing else.
  * Read-only: owner, named approvers and viewers read it alike.
+ *
+ * Task ga2 (G3 area 2, issue 144): the List template. PageHeader (title,
+ * Refresh); "the provider isn't installed" is the page's one stop under it
+ * (Product/UX ga2 S3-4); then StateBlock: e-invoicing off is its empty
+ * state; the settings line is a note, a symbol fault an attention under
+ * it; State, From and To in a FilterBar (each applies on change); the list,
+ * 25 a page with Pager (the page in the address; a new filter starts at
+ * page 1).
  */
 import { computed, onMounted, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -13,6 +21,8 @@ import { isOwnerSignIn, t } from '../lib/session';
 import { day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { useListPage, withoutPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import { isLetterIssue, letterSentences } from '../lib/einvoiceSettings';
 import {
   EINVOICE_LIMIT,
@@ -22,11 +32,15 @@ import {
   stateKey,
   type EInvoiceList as List,
 } from '../lib/einvoices';
-import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
 import DateField from '../components/ui/DateField.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import EInvoiceList from '../components/EInvoiceList.vue';
 
 const route = useRoute();
@@ -111,10 +125,23 @@ const symbolWarning = computed(() => {
 });
 
 function set(key: 'state' | 'from' | 'to', value: string) {
-  const query = { ...route.query } as Record<string, string>;
+  // A new filter starts at page 1 (no `page`).
+  const query = withoutPage(route.query) as Record<string, string>;
   if (value) query[key] = value;
   else delete query[key];
   void router.replace({ query });
+}
+/** FilterBar: how many of State, From and To are set; Clear drops them. */
+const active = computed(
+  () =>
+    [filters.value.state, filters.value.from, filters.value.to].filter(
+      Boolean
+    ).length
+);
+function clear() {
+  const { state: _s, from: _f, to: _t, ...rest } = withoutPage(route.query);
+  void [_s, _f, _t];
+  void router.replace({ query: rest });
 }
 /** The filters kept by the count links (the state is theirs to set). */
 const kept = computed(() => {
@@ -123,6 +150,21 @@ const kept = computed(() => {
   if (filters.value.to) q.to = filters.value.to;
   return q;
 });
+
+/** Task ga2: 25 a page; a new page moves focus to the list. */
+const { page, shown, total } = useListPage(
+  () => list.value?.invoices ?? [],
+  '#einvoices-rows'
+);
+/** StateBlock's state: e-invoicing off is its empty state. */
+const block = computed(() => {
+  if (view.error.value) return 'error';
+  if (!list.value) return 'loading';
+  return on.value ? 'ready' : 'empty';
+});
+/** Refresh: read again, keeping the list shown until the answer. */
+const refresh = () =>
+  view.loading.value ? undefined : view.load({ keep: true });
 
 onMounted(view.load);
 // ui-dev S4-1 (r143's rule): watch the values, not the computed's object.
@@ -133,107 +175,132 @@ watch(
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="einvoices">
-    <h1 class="text-2xl font-semibold">{{ t('einv.title') }}</h1>
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Skeleton
-      v-if="view.loading.value && !list"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-
-    <p v-if="list && !on" data-test="einvoices-off">{{ t('einv.off') }}</p>
-
-    <template v-if="list && on && settings">
-      <p class="text-text-muted" data-test="einvoices-settings">
-        {{
-          t(
-            settings.symbol && settings.symbolYear
-              ? 'einv.settings'
-              : 'einv.settingsNoSymbol',
-            {
-              provider: settings.providerName ?? settings.provider,
-              template: settings.template ?? '—',
-              series: settings.series ?? '—',
-              symbol: settings.symbol ?? '',
-              year: String(settings.symbolYear ?? ''),
-              from: day(settings.from),
-            }
-          )
-        }}
-        <span v-if="settings.environment !== 'production'">{{
-          t('einv.sandbox')
-        }}</span>
-      </p>
-      <Alert
-        v-if="symbolIssues.length"
-        tone="warn"
-        data-test="einvoices-symbol-issue"
-        >{{ symbolWarning }}
-        <template v-if="isOwnerSignIn()"
-          >{{ t('einv.symbolCheckOwner') }}
-          <RouterLink
-            to="/settings?focus=einvoice"
-            class="underline"
-            data-test="einvoices-symbol-settings"
-            >{{ t('einv.symbolCheckOwnerLink') }}</RouterLink
-          ></template
+  <main class="p-3 sm:p-6 space-y-4" data-test="einvoices">
+    <PageHeader :title="t('einv.title')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="view.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
         >
-        <template v-else>{{ t('einv.symbolCheck') }}</template></Alert
-      >
-      <Alert
-        v-if="!settings.providerInstalled"
-        tone="warn"
-        data-test="einvoices-no-provider"
-        >{{ t('einv.code.PACIOLI_NO_PROVIDER') }}</Alert
-      >
+      </template>
+    </PageHeader>
+    <!-- Product/UX ga2 S3-4: nothing can be issued: the page's one stop. -->
+    <Notice
+      v-if="settings && !settings.providerInstalled"
+      level="stop"
+      data-test="einvoices-no-provider"
+      >{{ t('einv.code.PACIOLI_NO_PROVIDER') }}</Notice
+    >
 
-      <div class="flex flex-wrap items-end gap-4">
-        <div class="space-y-1">
-          <Label for="einvoices-state">{{ t('einv.col.state') }}</Label>
-          <Select
-            id="einvoices-state"
-            :model-value="filters.state ?? ''"
-            data-test="einvoices-state"
-            @update:model-value="(v: string) => set('state', v)"
+    <StateBlock
+      :state="block"
+      :rows="4"
+      :error="errorWords(view.error.value)"
+      @retry="view.load"
+    >
+      <template #empty
+        ><span data-test="einvoices-off">{{ t('einv.off') }}</span></template
+      >
+      <template v-if="settings">
+        <div class="space-y-2">
+          <Notice level="note" data-test="einvoices-settings"
+            >{{
+              t(
+                settings.symbol && settings.symbolYear
+                  ? 'einv.settings'
+                  : 'einv.settingsNoSymbol',
+                {
+                  provider: settings.providerName ?? settings.provider,
+                  template: settings.template ?? '—',
+                  series: settings.series ?? '—',
+                  symbol: settings.symbol ?? '',
+                  year: String(settings.symbolYear ?? ''),
+                  from: day(settings.from),
+                }
+              )
+            }}<template v-if="settings.environment !== 'production'"
+              >{{ ' ' }}{{ t('einv.sandbox') }}</template
+            ></Notice
           >
-            <option value="">{{ t('einv.all') }}</option>
-            <option v-for="s in LIST_STATES" :key="s" :value="s">
-              {{ t(stateKey(s) ?? s) }}
-            </option>
-          </Select>
+          <Notice
+            v-if="symbolIssues.length"
+            level="attention"
+            data-test="einvoices-symbol-issue"
+            >{{ symbolWarning }}
+            <template v-if="isOwnerSignIn()"
+              >{{ t('einv.symbolCheckOwner') }}
+              <RouterLink
+                to="/settings?focus=einvoice"
+                class="underline"
+                data-test="einvoices-symbol-settings"
+                >{{ t('einv.symbolCheckOwnerLink') }}</RouterLink
+              ></template
+            >
+            <template v-else>{{ t('einv.symbolCheck') }}</template></Notice
+          >
         </div>
-        <div class="space-y-1">
-          <Label for="einvoices-from">{{ t('einv.from') }}</Label>
-          <DateField
-            id="einvoices-from"
-            :model-value="filters.from ?? ''"
-            optional
-            size="sm"
-            data-test="einvoices-from"
-            @update:model-value="(v: string) => set('from', v)"
-          />
-        </div>
-        <div class="space-y-1">
-          <Label for="einvoices-to">{{ t('einv.to') }}</Label>
-          <DateField
-            id="einvoices-to"
-            :model-value="filters.to ?? ''"
-            optional
-            size="sm"
-            :error="dateIssue ? t(dateIssue) : null"
-            data-test="einvoices-to"
-            @update:model-value="(v: string) => set('to', v)"
-          />
-        </div>
-      </div>
 
-      <EInvoiceList
-        :list="list"
-        :state="filters.state"
-        :query="kept"
-        :dated="!!(filters.from || filters.to)"
-      />
-    </template>
+        <FilterBar
+          :active="active"
+          id-base="einvoices-filters"
+          class="mt-4"
+          @clear="clear"
+        >
+          <div class="space-y-1">
+            <Label for="einvoices-state">{{ t('einv.col.state') }}</Label>
+            <Select
+              id="einvoices-state"
+              :model-value="filters.state ?? ''"
+              size="sm"
+              data-test="einvoices-state"
+              @update:model-value="(v: string) => set('state', v)"
+            >
+              <option value="">{{ t('einv.all') }}</option>
+              <option v-for="s in LIST_STATES" :key="s" :value="s">
+                {{ t(stateKey(s) ?? s) }}
+              </option>
+            </Select>
+          </div>
+          <div class="space-y-1">
+            <Label for="einvoices-from">{{ t('einv.from') }}</Label>
+            <DateField
+              id="einvoices-from"
+              :model-value="filters.from ?? ''"
+              optional
+              size="sm"
+              data-test="einvoices-from"
+              @update:model-value="(v: string) => set('from', v)"
+            />
+          </div>
+          <div class="space-y-1">
+            <Label for="einvoices-to">{{ t('einv.to') }}</Label>
+            <DateField
+              id="einvoices-to"
+              :model-value="filters.to ?? ''"
+              optional
+              size="sm"
+              :error="dateIssue ? t(dateIssue) : null"
+              data-test="einvoices-to"
+              @update:model-value="(v: string) => set('to', v)"
+            />
+          </div>
+        </FilterBar>
+
+        <div id="einvoices-rows" class="mt-4">
+          <EInvoiceList
+            v-if="list"
+            :list="list"
+            :state="filters.state"
+            :query="kept"
+            :dated="!!(filters.from || filters.to)"
+            :page-rows="shown"
+          />
+          <Pager :total="total" :page="page" class="mt-4" />
+        </div>
+      </template>
+    </StateBlock>
   </main>
 </template>
