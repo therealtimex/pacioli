@@ -73,7 +73,12 @@ runCases({
   },
   ledgers: {
     linePctAfter: PCT,
-    lineAmountAfter: { Debtors: 200, Discounts: 18.18, Service: -200, 'Tax A': -18.18 },
+    lineAmountAfter: {
+      Debtors: 200,
+      Discounts: 18.18,
+      Service: -200,
+      'Tax A': -18.18,
+    },
     linePctBefore: PCT,
     invoicePctBefore: PCT,
     invoicePctAfter: PCT,

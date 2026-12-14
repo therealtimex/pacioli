@@ -196,10 +196,10 @@ export async function fieldByField(c: Country, kase: Case): Promise<Invoice> {
  */
 async function rowsOf(fyo: Fyo, name: string): Promise<string> {
   const head = (
-    (await fyo.db.getAllRaw(SI, { fields: ['*'], filters: { name } })) as Record<
-      string,
-      unknown
-    >[]
+    (await fyo.db.getAllRaw(SI, {
+      fields: ['*'],
+      filters: { name },
+    })) as Record<string, unknown>[]
   ).map(({ modified, modifiedBy, ...rest }) => rest);
   const children = [];
   for (const schema of [
@@ -233,11 +233,21 @@ export function runCases(c: Country) {
         const first = await stored(c.fyo, doc.name!);
         const [net, tax, grand] = c.totals[kase.key];
         t.deepEqual(
-          [first.netTotal, cents(first.taxes.reduce((s, x) => s + Number(x.split(' ').pop()), 0)), first.grandTotal],
+          [
+            first.netTotal,
+            cents(
+              first.taxes.reduce((s, x) => s + Number(x.split(' ').pop()), 0)
+            ),
+            first.grandTotal,
+          ],
           [net, tax, grand],
           `stored on the first save: net ${net}, tax ${tax}, grand ${grand}`
         );
-        t.equal(first.outstandingAmount, grand, 'outstanding is the grand total');
+        t.equal(
+          first.outstandingAmount,
+          grand,
+          'outstanding is the grand total'
+        );
 
         await doc.submit();
         const posted = await stored(c.fyo, doc.name!);
@@ -265,9 +275,17 @@ export function runCases(c: Country) {
     t.equal(cents(row.itemTaxedTotal?.float), 180, 'no tax yet: 180.00');
     await row.set('tax', c.tax);
     const rate = await row.getTotalTaxRate();
-    t.equal(cents(row.itemTaxedTotal?.float), cents(180 * (1 + rate / 100)), 'the tax set: taxed after the discount');
+    t.equal(
+      cents(row.itemTaxedTotal?.float),
+      cents(180 * (1 + rate / 100)),
+      'the tax set: taxed after the discount'
+    );
     await doc.set('discountAfterTax', true);
-    t.equal(cents(row.itemTaxedTotal?.float), cents(200 * (1 + rate / 100)), 'after tax: taxed before the discount');
+    t.equal(
+      cents(row.itemTaxedTotal?.float),
+      cents(200 * (1 + rate / 100)),
+      'after tax: taxed before the discount'
+    );
     t.equal(
       cents(row.itemDiscountedTotal?.float),
       cents(200 * (1 + rate / 100) * 0.9),
@@ -286,7 +304,7 @@ export function runCases(c: Country) {
       grandTotal: c.fyo.pesa(c.totals[kase.key][2] + 22),
     });
     const before = await rowsOf(c.fyo, doc.name!);
-    const loaded = (await c.fyo.doc.getDoc(SI, doc.name!, {
+    const loaded = (await c.fyo.doc.getDoc(SI, doc.name, {
       skipDocumentCache: true,
     })) as Invoice;
     await loaded.runFormulas();
@@ -309,7 +327,10 @@ export function runCases(c: Country) {
     for (const kase of CASES) {
       const doc = await atOnce(c, kase);
       const name = doc.name!;
-      const right = approvalHash(await loadProjected(c.fyo, SI, name), 'submit');
+      const right = approvalHash(
+        await loadProjected(c.fyo, SI, name),
+        'submit'
+      );
       const projected = (await loadProjected(c.fyo, SI, name)) as Invoice;
       // A draft saved before the change held the stale totals.
       await c.fyo.db.update(SI, {
@@ -317,7 +338,10 @@ export function runCases(c: Country) {
         grandTotal: c.fyo.pesa(999),
         outstandingAmount: c.fyo.pesa(999),
       });
-      const stale = approvalHash(await loadProjected(c.fyo, SI, name), 'submit');
+      const stale = approvalHash(
+        await loadProjected(c.fyo, SI, name),
+        'submit'
+      );
       t.equal(stale, right, `${kase.label}: the same content hash`);
       t.equal(
         cents(projected.grandTotal?.float),

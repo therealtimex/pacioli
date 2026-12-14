@@ -109,10 +109,12 @@ async function storeLine(kind: Kind, doc: Invoice, values: DocValueMap) {
 }
 
 const ledgerRows = async (name: string) =>
-  ((await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['name'],
-    filters: { referenceName: name },
-  })) as []).length;
+  (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['name'],
+      filters: { referenceName: name },
+    })) as []
+  ).length;
 
 for (const kind of [SI, PI] as Kind[]) {
   test(`${kind}: a line built with more than the rate off is refused at the first save`, async (t) => {
@@ -129,7 +131,11 @@ for (const kind of [SI, PI] as Kind[]) {
     const exact = built(kind, 1000);
     await exact.runFormulas();
     await exact.sync();
-    t.equal(exact.grandTotal!.float, 0, 'exactly the rate saves: the line is free');
+    t.equal(
+      exact.grandTotal!.float,
+      0,
+      'exactly the rate saves: the line is free'
+    );
   });
 
   test(`${kind}: a draft stored with more than the rate off opens, and saving it is refused`, async (t) => {
@@ -139,7 +145,11 @@ for (const kind of [SI, PI] as Kind[]) {
     const stored = await storeLine(kind, draft, {
       itemDiscountAmount: fyo.pesa(1500),
     });
-    t.equal(stored.items![0].itemDiscountAmount!.float, 1500, 'it opens, with 1,500 off');
+    t.equal(
+      stored.items![0].itemDiscountAmount!.float,
+      1500,
+      'it opens, with 1,500 off'
+    );
     const modified = (stored.modified as Date).toISOString();
     t.equal(
       await errorOf(() => stored.sync()),
@@ -184,7 +194,11 @@ for (const kind of [SI, PI] as Kind[]) {
     await doc.runFormulas();
     await doc.sync();
     await doc.items![0].set('rate', fyo.pesa(900));
-    t.equal(doc.items![0].rate!.float, 900, 'the rate itself is accepted when set');
+    t.equal(
+      doc.items![0].rate!.float,
+      900,
+      'the rate itself is accepted when set'
+    );
     const modified = (doc.modified as Date).toISOString();
     t.equal(
       await errorOf(() => doc.sync()),
@@ -198,7 +212,11 @@ for (const kind of [SI, PI] as Kind[]) {
     );
     await doc.items![0].set('rate', fyo.pesa(1000));
     await doc.sync();
-    t.equal((await load(kind, doc.name!)).items![0].rate!.float, 1000, 'the rate back: saves');
+    t.equal(
+      (await load(kind, doc.name!)).items![0].rate!.float,
+      1000,
+      'the rate back: saves'
+    );
   });
 
   test(`${kind}: an amount kept while the line is on a percentage isn't refused`, async (t) => {
@@ -243,7 +261,11 @@ test('a note against an invoice posted with more than the rate off is refused', 
   await inv.runFormulas();
   await inv.submit();
   const posted = await load(SI, inv.name!);
-  t.equal(posted.items![0].itemDiscountAmount!.float, 1500, 'posted with 1,500 off');
+  t.equal(
+    posted.items![0].itemDiscountAmount!.float,
+    1500,
+    'posted with 1,500 off'
+  );
   const note = withReturnReason(await posted.getReturnDoc())!;
   note.date = DATE;
   await note.runFormulas();
