@@ -113,12 +113,15 @@ const W = {
   unit: { en: 'pcs', vi: 'cái', pl: 'szt.' },
   total: { en: 'Total (SGD)', vi: 'Tổng cộng (SGD)', pl: 'Razem (SGD)' },
   tax: { en: 'Tax', vi: 'Thuế', pl: 'Podatek' },
-  /** A line's discount row: before tax, and (print sweep 2, S3-1) after. */
+  /**
+   * A line's discount row: before tax, and (print sweep 2, S3-1) after,
+   * on a GST-registered company's receipt "GST", as its other GST words.
+   */
   discount: { en: 'Discount', vi: 'Chiết khấu', pl: 'Rabat' },
-  discountInclTax: {
-    en: 'Discount incl. tax',
-    vi: 'Chiết khấu đã gồm thuế',
-    pl: 'Rabat z podatkiem',
+  discountInclGst: {
+    en: 'Discount incl. GST',
+    vi: 'Chiết khấu đã gồm GST',
+    pl: 'Rabat z GST',
   },
   /** An unregistered company's tax ID line, as before. */
   uen: {
@@ -1575,10 +1578,12 @@ test('print sweep 2 (D): a line’s discount is the invoice’s own for that lin
       }`
     );
     // The lead's S3-1 decision: after tax, the line's discount row says
-    // "incl. tax", in the receipt's words; before tax, as before.
+    // "incl. GST" on this GST-registered company's receipt (the lead,
+    // 12-14), in the receipt's words; before tax, as before.
+    t.ok(m.sg, 'a GST-registered company’s receipt');
     for (const language of LANGS) {
       const { texts } = await receipt(inv.name!, language);
-      const label = (afterTax ? W.discountInclTax : W.discount)[language];
+      const label = (afterTax ? W.discountInclGst : W.discount)[language];
       const qty = `2 ${W.unit[language]} × 100.00`;
       const row = texts.indexOf(qty);
       t.deepEqual(

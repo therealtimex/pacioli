@@ -127,6 +127,11 @@ type Labels = {
   discount: string;
   /** Print sweep 2 (S3-1): a line's discount after tax (ReceiptLine). */
   discountInclTax: string;
+  /**
+   * The same on a GST-registered Singapore company's receipt, which names
+   * the tax GST (the lead, 12-14).
+   */
+  discountInclGst: string;
   tax: string;
   coupon: string;
   loyalty: string;
@@ -169,6 +174,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     net: 'Before tax',
     discount: 'Discount',
     discountInclTax: 'Discount incl. tax',
+    discountInclGst: 'Discount incl. GST',
     tax: 'Tax',
     coupon: 'Coupon {code}',
     loyalty: 'Loyalty points ({points})',
@@ -200,6 +206,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     net: 'Trước thuế',
     discount: 'Chiết khấu',
     discountInclTax: 'Chiết khấu đã gồm thuế',
+    discountInclGst: 'Chiết khấu đã gồm GST',
     tax: 'Thuế',
     coupon: 'Mã giảm giá {code}',
     loyalty: 'Điểm thưởng ({points})',
@@ -231,6 +238,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
     net: 'Netto',
     discount: 'Rabat',
     discountInclTax: 'Rabat z podatkiem',
+    discountInclGst: 'Rabat z GST',
     tax: 'Podatek',
     coupon: 'Kupon {code}',
     loyalty: 'Punkty lojalnościowe ({points})',
@@ -618,7 +626,11 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     );
     if (!isZero(line.discount))
       l.row(
-        line.discountIncludesTax ? t.discountInclTax : t.discount,
+        !line.discountIncludesTax
+          ? t.discount
+          : sg
+          ? t.discountInclGst
+          : t.discountInclTax,
         amount(negate(line.discount)),
         { indent: 6 }
       );
