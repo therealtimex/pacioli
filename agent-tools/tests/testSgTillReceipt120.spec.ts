@@ -1547,14 +1547,26 @@ test('print sweep 2 (D): a line’s discount is the invoice’s own for that lin
         { item: SR_ITEM, rate: fyo.pesa(100), quantity: 2, tax: 'SR', ...line },
       ],
     } as DocValueMap);
-    // A percentage after tax settles on a second pass: on the first, the
-    // stored total and GST leave its discount out (the core's formula
-    // order; not the receipt's).
-    await inv.runFormulas();
-    await inv.sync();
     await inv.runFormulas();
     await inv.sync();
     return inv;
+  };
+  /** #145: a sale's stored grand total and GST rows, as saved. */
+  const storedTotals = async (name: string) => {
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      fields: ['grandTotal'],
+      filters: { name },
+    })) as Any[];
+    const taxes = (await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+      fields: ['amount'],
+      filters: { parent: name },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as Any[];
+    return [
+      Number(row.grandTotal).toFixed(2),
+      taxes.map((x) => Number(x.amount).toFixed(2)),
+    ];
   };
   const amount = {
     setItemDiscountAmount: true,
@@ -1567,8 +1579,10 @@ test('print sweep 2 (D): a line’s discount is the invoice’s own for that lin
     ['10.00 off each unit, after tax', amount, true, '20.00'],
     ['10% off, after tax: of 218.00 with GST', percent, true, '21.80'],
   ];
+  const firstSave: Any[] = [];
   for (const [what, line, afterTax, expected] of cases) {
     const inv = await sold(line, afterTax);
+    firstSave.push([what, ...(await storedTotals(inv.name!))]);
     const { m } = await receipt(inv.name!);
     t.deepEqual(
       [m.lines[0].amount, m.lines[0].discount, m.lines[0].discountIncludesTax],
@@ -1604,6 +1618,18 @@ test('print sweep 2 (D): a line’s discount is the invoice’s own for that lin
       `${what}: net − the discount row + GST is the total, as before`
     );
   }
+  // #145: one save stores the totals the sale posts with; 10% after tax is
+  // 21.80 off 218.00, 1.80 of it GST (#122), so 196.20 and 16.20.
+  t.deepEqual(
+    firstSave,
+    [
+      ['10.00 off each unit, before tax', '196.20', ['16.20']],
+      ['10% off, before tax', '196.20', ['16.20']],
+      ['10.00 off each unit, after tax', '198.00', ['16.35']],
+      ['10% off, after tax: of 218.00 with GST', '196.20', ['16.20']],
+    ],
+    'the first save stores the grand total and the GST row the sale posts with, 10% after tax too'
+  );
   t.end();
 });
 
