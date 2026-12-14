@@ -976,7 +976,7 @@ test('pure, L20: LINE_RATE_MISMATCH, the lines the file’s rule finds posted at
   );
   t.equal(
     one.text,
-    'Line 2 was posted with GST at another rate than its code’s (ESN33 is 0% GST), and IRAS’s data states each line’s GST rate beside its amounts (IBT-152), so they would disagree. Its GST template doesn’t have the code’s rate. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve. Ask the accountant which GST template the new invoice should use.',
+    'Line 2 was posted with GST at a rate other than its code’s (ESN33 is 0% GST), and IRAS’s data states each line’s GST rate beside its amounts (IBT-152), so they would disagree. Its GST template doesn’t have the code’s rate. A posted invoice can’t be edited: the agent can correct it with a credit note and a new invoice, for the owner to approve. Ask the accountant which GST template the new invoice should use.',
     'its words: IRAS’s rule, then the way out: a credit note and a new invoice, and the accountant for the template'
   );
   const [many] = off([
@@ -984,12 +984,11 @@ test('pure, L20: LINE_RATE_MISMATCH, the lines the file’s rule finds posted at
     { line: 1, code: 'SR', rate: 9 },
     { line: 2, code: 'ESN33', rate: 0 },
   ]);
+  const manyStart =
+    'Lines 1, 2 and 3 were posted with GST at rates other than their codes’ (SR is 9% and ESN33 is 0% GST), and IRAS’s ';
   t.deepEqual(
-    [many.lines, many.text.slice(0, 115)],
-    [
-      [1, 2, 3],
-      'Lines 1, 2 and 3 were posted with GST at another rate than their codes’ (SR is 9% and ESN33 is 0% GST), and IRAS’s ',
-    ],
+    [many.lines, many.text.slice(0, manyStart.length)],
+    [[1, 2, 3], manyStart],
     'several: in order, each code’s rate once'
   );
   const [note] = off([{ line: 2, code: 'ESN33', rate: 0 }], {
@@ -1750,10 +1749,10 @@ test('in1c: the party’s legal identity, from the posted snapshot, never the pa
       lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text.includes(
         `on Pacioli’s page Confirm older invoices’ UEN (/invoicenow/confirm?party=${encodeURIComponent(
           CUSTOMER
-        )}, the owner’s sign-in only`
+        )}, the owner’s sign-in only, opened from the GST F5 return’s InvoiceNow data)`
       ) &&
       !/no screen/.test(lackOf(r, n.L4, 'PARTY_LEGAL_ID_NOT_CONFIRMED').text),
-    'each cites its rule; L4’s way out is the owner’s page for its party (L20: no “no screen for it yet”), or the owner’s endpoint'
+    'each cites its rule; L4’s way out is the owner’s page for its party, opened from the F5’s InvoiceNow data (L20: no “no screen for it yet”), or the owner’s endpoint'
   );
   t.deepEqual(
     [
@@ -2060,7 +2059,7 @@ test('L20: the three codes on posted documents, as the file’s preparation refu
       'The document is a customer-accounting credit note (a line on SRCA-S)'
     ) &&
       lackOf(r, n.C4, 'LINE_RATE_MISMATCH').text.startsWith(
-        'Line 2 was posted with GST at another rate than its code’s (ESN33 is 0% GST)'
+        'Line 2 was posted with GST at a rate other than its code’s (ESN33 is 0% GST)'
       ),
     'the credit note says so; the rate names the code and its rate'
   );

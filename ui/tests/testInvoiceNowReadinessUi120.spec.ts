@@ -3280,6 +3280,27 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
     }),
     'the link’s accessible name holds its visible words, then names the party, in en, vi and pl'
   );
+  // The verifier's S3-1: the owner and a viewer read the same lack line, and
+  // the group's way line says who acts; so the rate's line says who decides
+  // the template without telling the reader to ask anyone.
+  const ACCOUNTANT_SAYS: Record<typeof LANGS3[number], string> = {
+    en: 'The accountant says which GST template the correction should use.',
+    vi: 'Kế toán sẽ cho biết nên dùng mẫu thuế GST nào khi điều chỉnh.',
+    pl: 'Księgowy wskaże, jakiego szablonu GST użyć w korekcie.',
+  };
+  t.deepEqual(
+    LANGS3.map((lang) =>
+      forms(lang).filter((f) => {
+        const s = words(lang)[`${L}.lineRateMismatch.${f}`];
+        return (
+          !s.endsWith(` ${ACCOUNTANT_SAYS[lang]}`) ||
+          /Ask your|Hãy hỏi|Zapytaj/u.test(s)
+        );
+      })
+    ),
+    [[], [], []],
+    'the rate’s line, every plural form: the accountant says which template, never “ask your accountant”, in en, vi and pl'
+  );
 
   // The section, owner, en.
   const W = en();
@@ -3319,7 +3340,7 @@ test('issue 120 L20: the codes the file’s preparation refuses: their groups an
         [
           'SINV-2026-0701',
           [
-            'Line 2 was posted with GST at another rate than its code’s. Ask your accountant which GST template the correction should use.',
+            'Line 2 was posted with GST at a rate other than its code’s. The accountant says which GST template the correction should use.',
           ],
         ],
       ],
