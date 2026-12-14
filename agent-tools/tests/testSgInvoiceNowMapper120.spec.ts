@@ -2428,6 +2428,60 @@ test('11. ibt048: IBT-048 is the signed number, never the party’s now; a signe
     'Synthetic advisory not delivered:',
     'no statement (not customer accounting): the reason as signed, so only an SRCA-S credit note’s bytes can change'
   );
+  // #120 sweep 6 (B5): a reason with no letter or digit is noted beside
+  // the file, REASON_WITHOUT_WORDS, never refused; the bytes are the same.
+  // Mutations caught: the note not pushed; pushed for a reason with words.
+  const wordless = (returnReason: string, file = noteFile, pins = pinned) =>
+    invoiceNowSalesFile({ ...file, returnReason }, pins)
+      .notes.filter((x) => x.code === 'REASON_WITHOUT_WORDS')
+      .map((x) => x.text);
+  const askOwner =
+    'Check with the owner whether to correct the credit note before the file goes to the Access Point.';
+  t.deepEqual(
+    [wordless(' : '), wordless(':;,')],
+    [
+      [
+        `The credit note’s reason, " : ", has no words, so its Note carries the customer-accounting statement alone. ${askOwner}`,
+      ],
+      [
+        `The credit note’s reason, ":;,", has no words, so its Note carries the customer-accounting statement alone. ${askOwner}`,
+      ],
+    ],
+    'an SRCA-S credit note with a reason of marks alone: noted, the statement alone'
+  );
+  const srPins = await pinnedFor(srNote);
+  t.equal(
+    noteWith(':;,', srNote, srPins),
+    ':;,',
+    'an ordinary credit note: the marks as signed'
+  );
+  t.deepEqual(
+    wordless(':;,', srNote, srPins),
+    [
+      `The credit note’s reason, ":;,", has no words, so its Note is those marks alone. ${askOwner}`,
+    ],
+    'and noted, those marks alone'
+  );
+  t.deepEqual(
+    [
+      wordless('Returned: see unit 2'),
+      wordless('Synthetic unit returned…'),
+      wordless('#2'),
+      wordless('Synthetic advisory not delivered:', srNote, srPins),
+    ],
+    [[], [], [], []],
+    'a reason with a letter or a digit: no such note'
+  );
+  t.equal(
+    invoiceNowSalesFile(
+      { ...noteFile, returnReason: ' : ' },
+      pinned
+    ).xml.equals(
+      invoiceNowSalesFile({ ...noteFile, returnReason: ':' }, pinned).xml
+    ),
+    true,
+    'the note changes no byte: " : " and ":" give the same file'
+  );
   t.deepEqual(
     [
       invoiceNowCustomerAccountingRateDate(srcaFile),

@@ -1987,6 +1987,42 @@ test('4f. #120 ca-threshold S4 (a): a reason ending in ":" gets a full stop befo
   t.end();
 });
 
+test('4f-2. #120 sweep 6 (B5): a credit note whose reason is marks alone is prepared, its Note the statement alone, with REASON_WITHOUT_WORDS in the manifest; prepared again it is unchanged and keeps the note', async (t) => {
+  // Mutation caught: the note not pushed (the manifest would have none).
+  const sold = await srcaSale('2026-08-20', 1000, 12);
+  const note = await srcaCredit(sold, '2026-08-21', 1, ' : ');
+  const statement =
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 90.00 to IRAS.';
+  const first = fileOf(await prepare(named(note)), note);
+  const words = `The credit note’s reason, " : ", has no words, so its Note carries the customer-accounting statement alone. Check with the owner whether to correct the credit note before the file goes to the Access Point.`;
+  t.deepEqual(
+    (first?.notes ?? []).map((x) => [x.code, x.text]),
+    [['REASON_WITHOUT_WORDS', words]],
+    'the manifest notes it, in plain words'
+  );
+  t.notOk(
+    INTERNAL_NAME.test(words),
+    'its words name no internal slice or question code'
+  );
+  t.equal(
+    noteIn((await filesOf(note))[0].xml as string),
+    statement,
+    'the file’s Note: the statement alone'
+  );
+  const again = fileOf(await prepare(named(note)), note);
+  t.deepEqual(
+    [again?.unchanged, again?.version, (again?.notes ?? []).map((x) => x.code)],
+    [true, 1, ['REASON_WITHOUT_WORDS']],
+    'prepared again: unchanged, version 1, the note kept'
+  );
+  t.equal(
+    MAPPER_VERSION,
+    'sg-sales-3',
+    'no byte changed, so the mapper version stays'
+  );
+  t.end();
+});
+
 /* ------------------------------------------------------------------ */
 /* 4g. #120 L23: InvoiceNow's date floor                               */
 /* ------------------------------------------------------------------ */
