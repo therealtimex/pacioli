@@ -156,14 +156,10 @@ for (const kind of [SI, PI, SQ] as Kind[]) {
       'saving: refused'
     );
 
-    // The way out the message names: 0 or more (reopened: a refused save
-    // leaves the instance's modified time moved, as any refusal in
-    // validate does upstream).
-    const again = (await fyo.doc.getDoc(kind, stored.name!, {
-      skipDocumentCache: true,
-    })) as Invoice;
-    await again.items![1].set('itemDiscountAmount', fyo.pesa(50));
-    await again.sync();
+    // The way out the message names: 0 or more, on the same instance (task
+    // bg1: a refused save no longer leaves its modified time moved).
+    await stored.items![1].set('itemDiscountAmount', fyo.pesa(50));
+    await stored.sync();
     const saved = (await fyo.doc.getDoc(kind, stored.name!, {
       skipDocumentCache: true,
     })) as Invoice;
