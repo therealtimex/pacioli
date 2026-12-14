@@ -161,3 +161,39 @@ test('isolate: the browser globals a ui spec sets are put back; its own load-tim
   );
   t.end();
 });
+
+test('isolate: the ui session a spec signs in is put back; its own load-time sign-in is its setup (task ck1: testOverdueRefusedSw1 left the next file in Polish)', (t) => {
+  const files = [fixture('sessionFirst'), fixture('sessionSecond')];
+  const on = runTape(true, files);
+  t.equal(on.status, 0, 'with the harness: the second file starts signed out');
+  t.ok(
+    /^ok \d+ its own load-time sign-in$/m.test(on.tap),
+    "the first file's tests still see its own load-time sign-in"
+  );
+  t.ok(
+    /^ok \d+ signed out: no token, company or name left by the file before$/m.test(
+      on.tap
+    ) && /^ok \d+ no language left by the file before$/m.test(on.tap),
+    'the second file checked it'
+  );
+  const leak = on.tap
+    .split('\n')
+    .find((l) => l.includes('isolate: tests/harness/fixtures/sessionFirst'));
+  t.ok(
+    leak?.includes('session company, lang, role, token'),
+    `the leak named: ${leak ?? ''}`
+  );
+  t.notOk(
+    on.tap.includes('isolate: tests/harness/fixtures/sessionSecond'),
+    'signed in and out, as takeBack does: nothing named (the last name is kept by signOut)'
+  );
+  const off = runTape(false, files);
+  t.notEqual(off.status, 0, 'without it the sign-in stays (control)');
+  t.ok(
+    /^not ok \d+ signed out: no token, company or name left by the file before$/m.test(
+      off.tap
+    ) && /^not ok \d+ no language left by the file before$/m.test(off.tap),
+    'and the checks name it'
+  );
+  t.end();
+});
