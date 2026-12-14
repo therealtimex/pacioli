@@ -351,7 +351,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     // the session, with its refund paid in cash, as core-dev-2's VN session
     // does it (the return synced into the session before the payment).
     const e = await fyo.doc.getDoc('SalesInvoice', n.earlier);
-    const ret = (withReturnReason(await (e as Any).getReturnDoc())) as Doc;
+    const ret = withReturnReason(await (e as Any).getReturnDoc()) as Doc;
     await ret.set('date', day('2026-11-30'));
     await (ret.items as Doc[])[0].set('quantity', -1);
     await ret.set('tillSession', n.session);
@@ -778,6 +778,101 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       /nothing is stored on PAY-\d+.*print without cashTendered/,
       'the refusal names the payment and what to do'
     );
+  });
+
+  // Print sweep 2 (D, the lead's L21): a line's discount on the receipt is
+  // the invoice's own for that line, in every country.
+  test('print sweep 2 (D): a US receipt’s line discount is the invoice’s own for that line: an amount (per unit, times the quantity) or a percentage, the discount before or after tax', async (t) => {
+    const { write } = tools(fyo);
+    const leaf = async (rootType: string) =>
+      (
+        (await fyo.db.getAllRaw('Account', {
+          fields: ['name'],
+          filters: { rootType, isGroup: false },
+          orderBy: 'name',
+          order: 'asc',
+        })) as Any[]
+      )[0].name as string;
+    await write('update_accounting_settings', {
+      enableDiscounting: true,
+      discountAccount: await leaf('Expense'),
+    });
+    const tax = await write('create_tax_template', {
+      name: 'Sample Sales Tax 10 (synthetic)',
+      details: [{ account: await leaf('Liability'), rate: '10' }],
+    });
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Corner Muffin',
+        rate: fyo.pesa(100),
+        for: 'Both',
+        incomeAccount: await leaf('Income'),
+      })
+      .sync();
+    /** A till sale: 2 × 100.00 at 10% tax, with the line's discount. */
+    const sold = async (line: Record<string, unknown>, afterTax: boolean) => {
+      const inv = fyo.doc.getNewDoc('SalesInvoice', {
+        party: 'Walk-in Ada',
+        date: new Date(),
+        tillSession: u.session,
+        isPOS: true,
+        discountAfterTax: afterTax,
+      });
+      await inv.append('items', {
+        item: 'Corner Muffin',
+        quantity: 2,
+        rate: fyo.pesa(100),
+        tax: tax.name ?? 'Sample Sales Tax 10 (synthetic)',
+        ...line,
+      });
+      // A percentage after tax settles on a second pass: on the first,
+      // the stored total and tax leave its discount out (the core's
+      // formula order; not the receipt's).
+      await inv.runFormulas();
+      await inv.sync();
+      await inv.runFormulas();
+      await inv.sync();
+      return inv;
+    };
+    const amount = {
+      setItemDiscountAmount: true,
+      itemDiscountAmount: fyo.pesa(10),
+    };
+    const percent = { itemDiscountPercent: 10 };
+    const cases: [string, Record<string, unknown>, boolean, string][] = [
+      ['10.00 off each unit, before tax', amount, false, '20.00'],
+      ['10% off, before tax', percent, false, '20.00'],
+      ['10.00 off each unit, after tax', amount, true, '20.00'],
+      ['10% off, after tax: of 220.00 with tax', percent, true, '22.00'],
+    ];
+    for (const [what, line, afterTax, expected] of cases) {
+      const inv = await sold(line, afterTax);
+      const r = (await read('print_till_receipt', { invoice: inv.name }))
+        .receipt;
+      t.deepEqual(
+        [r.lines[0].amount, r.lines[0].discount],
+        ['200.00', expected],
+        `${what}: the line’s discount ${expected}`
+      );
+      const texts = await drawn(fyo, inv.name!);
+      const row = texts.findIndex((x) => /^2 \S+ × 100\.00$/.test(x));
+      t.deepEqual(
+        texts.slice(row + 1, row + 4),
+        ['200.00', 'Discount', `-${expected}`],
+        `${what}: drawn under the line as -${expected}`
+      );
+      t.equal(
+        Math.round(
+          (Number(r.netTotal) -
+            Number(r.discountTotal) +
+            Number(r.taxTotal) -
+            Number(r.grandTotal)) *
+            100
+        ),
+        0,
+        `${what}: net − the discount row + tax is the total, as before`
+      );
+    }
   });
 
   closeTestFyo(fyo, `${__filename}-US`);

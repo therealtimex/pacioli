@@ -271,17 +271,38 @@ export async function tillReceiptModel(
     payments.push({ method, amount: show(amount) });
   }
 
-  // A line's discount, stored: its amount less its discounted total (a
-  // pricing rule's percentage too, which leaves itemDiscountAmount at 0).
+  // A line's discount: the invoice's own for that line
+  // (Invoice.getDiscountAmount, as getItemDiscountAmount adds it up for the
+  // posting), to the minor unit, in every country: an amount is off each
+  // unit (rd2, #133), so the line's is that amount times the quantity; a
+  // percentage (a pricing rule's too) is of the line's amount, or of its
+  // amount with tax when the discount is after tax. So it is the discount
+  // the A4 shows on the line (printModel's, per unit), for the whole line.
+  // With the discount after tax it keeps the tax it carries; the discount
+  // row below shows the posted total, less that tax (#122).
+  //
+  // Print sweep 2 (D, the lead's L21): it was the line's amount less its
+  // stored discounted total, which with the discount after tax is a total
+  // after tax, so it mixed a pre-tax amount with an after-tax total.
+  //
+  // A posted sale is read with the discounting it posted with, which its
+  // stored totals tell (Invoice.postedWithDiscounting; the owner may have
+  // switched discounting off since); when they don't, and for a draft,
+  // the setting, as the posting takes it.
   const items = (doc.items as Doc[] | undefined) ?? [];
-  const lineDiscount = (i: number, stored: string | null) => {
+  const posted =
+    pm.status === 'submitted' ? await sale.postedWithDiscounting() : undefined;
+  const asSold =
+    posted === undefined
+      ? sale
+      : (Object.create(sale, {
+          enableDiscounting: { get: () => posted },
+        }) as Invoice);
+  const lineDiscount = (i: number) => {
     const row = items[i];
-    const after = row?.itemDiscountedTotal;
-    if (row && after !== undefined && after !== null) {
-      const d = units(moneyToString(row.amount)) - units(moneyToString(after));
-      if (d !== ZERO) return show(d < ZERO ? -d : d);
-    }
-    return norm(stored ?? '0');
+    if (!row) return norm('0');
+    const off = asSold.getDiscountAmount(row as never).abs();
+    return norm(moneyToString(off));
   };
 
   const country = (fyo.singles.AccountingSettings?.country as string) ?? null;
@@ -324,7 +345,7 @@ export async function tillReceiptModel(
       quantity: String(l.entered?.quantity ?? l.quantity),
       unit: l.entered?.unit ?? l.unit ?? '',
       rate: norm(l.entered?.rate ?? l.rate),
-      discount: lineDiscount(i, l.discount),
+      discount: lineDiscount(i),
       amount: norm(l.amount),
     })),
     netTotal: norm(pm.totals?.netTotal ?? '0'),

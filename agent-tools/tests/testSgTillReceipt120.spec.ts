@@ -1511,6 +1511,82 @@ test('S4-5 (sweep-3a): the refund of a mixed sale, through the till’s return: 
 });
 
 /* ------------------------------------------------------------------ */
+/* Print sweep 2 (D, the lead's L21): a line's discount                */
+/* ------------------------------------------------------------------ */
+
+test('print sweep 2 (D): a line’s discount is the invoice’s own for that line: an amount (per unit, times the quantity) or a percentage, the discount before or after tax', async (t) => {
+  const [expense] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: expense.name,
+  });
+  /** A till sale: 2 × 100.00 on SR (9%), with the line's discount. */
+  const sold = async (line: Record<string, unknown>, afterTax: boolean) => {
+    const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: parseCalendarDate(DAY),
+      tillSession: n.session,
+      isPOS: true,
+      discountAfterTax: afterTax,
+      items: [
+        { item: SR_ITEM, rate: fyo.pesa(100), quantity: 2, tax: 'SR', ...line },
+      ],
+    } as DocValueMap);
+    // A percentage after tax settles on a second pass: on the first, the
+    // stored total and GST leave its discount out (the core's formula
+    // order; not the receipt's).
+    await inv.runFormulas();
+    await inv.sync();
+    await inv.runFormulas();
+    await inv.sync();
+    return inv;
+  };
+  const amount = {
+    setItemDiscountAmount: true,
+    itemDiscountAmount: fyo.pesa(10),
+  };
+  const percent = { itemDiscountPercent: 10 };
+  const cases: [string, Record<string, unknown>, boolean, string][] = [
+    ['10.00 off each unit, before tax', amount, false, '20.00'],
+    ['10% off, before tax', percent, false, '20.00'],
+    ['10.00 off each unit, after tax', amount, true, '20.00'],
+    ['10% off, after tax: of 218.00 with GST', percent, true, '21.80'],
+  ];
+  for (const [what, line, afterTax, expected] of cases) {
+    const inv = await sold(line, afterTax);
+    const { m, texts } = await receipt(inv.name!);
+    t.deepEqual(
+      [m.lines[0].amount, m.lines[0].discount],
+      ['200.00', expected],
+      `${what}: the line’s discount ${expected}`
+    );
+    const row = texts.indexOf(`2 ${W.unit.en} × 100.00`);
+    t.deepEqual(
+      texts.slice(row, row + 4),
+      [`2 ${W.unit.en} × 100.00`, '200.00', 'Discount', `-${expected}`],
+      `${what}: drawn under the line as -${expected}`
+    );
+    t.equal(
+      Math.round(
+        (Number(m.netTotal) -
+          Number(m.discountTotal) +
+          Number(m.taxTotal) -
+          Number(m.grandTotal)) *
+          100
+      ),
+      0,
+      `${what}: net − the discount row + GST is the total, as before`
+    );
+  }
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
 /* #120 L17: the till refuses customer-accounting (SRCA-S) lines        */
 /* ------------------------------------------------------------------ */
 
