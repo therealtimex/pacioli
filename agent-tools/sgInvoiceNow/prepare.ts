@@ -71,7 +71,13 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { isSingaporeCompany } from 'regional/sg';
-import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
+import {
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+  Units,
+  ZERO,
+} from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';
 import {
@@ -327,7 +333,8 @@ class PrepareRefusal extends Error {
   }
 }
 
-const money = (u: Units) => formatUnits(u, 2);
+/** An amount to the cent, as the F5 shows its figures (sgGstF5.ts money). */
+const money = (u: Units) => formatUnits(roundHalfAwayFromZero(u, 2), 2);
 
 const str = (v: unknown) =>
   typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
@@ -528,7 +535,13 @@ export function invoiceNowSelfCheck(
     };
     tie.push(row);
     if (!w) problems.push(`no TaxSubtotal for ${row.code}`);
-    else if (row.fileBase !== row.f5Base || row.fileGst !== row.f5Gst)
+    // The F5 part is exact (a document posted before WP1.1 may carry
+    // GST below the cent); the file states it to the cent, as the F5
+    // shows it.
+    else if (
+      row.fileBase !== roundHalfAwayFromZero(row.f5Base, 2) ||
+      row.fileGst !== roundHalfAwayFromZero(row.f5Gst, 2)
+    )
       problems.push(
         `${row.code}: the file ${money(row.fileBase)} and ${money(
           row.fileGst
@@ -1171,7 +1184,10 @@ export async function prepareInvoiceNowFiles(
       code,
       files: { base: money(s.fileBase), gst: money(s.fileGst) },
       f5: { base: money(s.f5Base), gst: money(s.f5Gst) },
-      tallies: s.fileBase === s.f5Base && s.fileGst === s.f5Gst,
+      // The F5 sums its parts, then rounds (sgGstF5.ts byCode, money).
+      tallies:
+        s.fileBase === roundHalfAwayFromZero(s.f5Base, 2) &&
+        s.fileGst === roundHalfAwayFromZero(s.f5Gst, 2),
     }));
   const refusedByCode: Record<string, number> = {};
   for (const r of refusedList)
