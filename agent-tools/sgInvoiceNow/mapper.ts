@@ -89,8 +89,13 @@ import { el, ublRoot, UblDocumentType, xmlBytes } from './xml';
  * - sg-sales-2 (#120 ibt048): the buyer's PartyTaxScheme (IBT-048) from
  *   the signed number, so a sale or credit note to a customer with one
  *   gets new bytes; SRCA-S documents with it are mapped.
+ * - sg-sales-3 (#120 ca-threshold): noteOf ends a reason ending in ":",
+ *   ";" or "," with a full stop instead of adding one after it, and adds
+ *   none after "…": new bytes only for an SRCA-S credit note with such a
+ *   reason (unreleased sg-sales-2 files included), so its revision names
+ *   mapperVersion, never "document".
  */
-export const MAPPER_VERSION = 'sg-sales-2';
+export const MAPPER_VERSION = 'sg-sales-3';
 
 /** IRAS's scheme for the seller's and buyer's endpoints [R8 §2.10]. */
 export const INVOICENOW_ENDPOINT_SCHEME = '0195';
@@ -199,12 +204,17 @@ export const invoiceNowCustomerAccountingRateDate = (
  * IBT-022 (PINT SG: `cbc:Note` 0..1, ibr-sr-51 "Note (ibt-022) MUST occur
  * maximum once"): a credit note's reason, then an SRCA-S document's
  * statement, in one Note (3b plan §5.1). The reason ends with a full stop
- * before the statement, unless it ends with one already.
+ * before the statement: a trailing ":", ";" or "," (and the spaces around
+ * them) gives way to it (#120 ca-threshold, the verifier's S4-3: never
+ * "returned:."), and a reason already ending in ".", "!", "?" or "…"
+ * ("..." included) gets none. A reason of those marks alone leaves the
+ * statement. Without a statement the reason is written as signed.
  */
 function noteOf(reason: string | null, statement: string | null) {
   if (!reason || !statement) return reason ?? statement;
-  const r = reason.trim();
-  return `${r}${/[.!?]$/.test(r) ? '' : '.'} ${statement}`;
+  const r = reason.trim().replace(/[\s:;,]+$/u, '');
+  if (!r) return statement;
+  return `${r}${/[.!?…]$/u.test(r) ? '' : '.'} ${statement}`;
 }
 
 /**

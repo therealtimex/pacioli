@@ -36,6 +36,15 @@
  * 4d. #120 ibt048: signed SRCA-S documents prepare and tie to the F5: an
  *     invoice in 2026 (9%) and in 2023 (8%), and a 2026 credit note on the
  *     2023 sale (its reason, then S23's statement at 8%).
+ * 4e. #120 ca-threshold: a credit note leaving its SRCA-S sale at S$10,000
+ *     or less has print's warning as a manifest note
+ *     (CUSTOMER_ACCOUNTING_BELOW_THRESHOLD), never in the bytes, kept when
+ *     unchanged; none for the whole sale credited, 11,000.00 left, or an
+ *     original of 10,000.00; only earlier, uncancelled credits count. The
+ *     shared rule finds nothing before 2019 or for a cancelled note.
+ * 4f. The verifier's S4-3: a reason ending in ":" ends with a full stop
+ *     before the statement; an sg-sales-2 file with ":." is revised under
+ *     sg-sales-3, the reason mapperVersion.
  * 5. Binding refusals: no approval, one never marked used, and the lead's
  *    (b): any other change by a direct row update.
  * 6. An approval decided under the earlier approver key is prepared and
@@ -47,7 +56,7 @@
  * 9. Revisions: a unit code, then the Peppol ID: versions 2 and 3, the same
  *    UUID, the reasons named, supersedes; the marker keeps its first time
  *    and preparer. 9b (#120 ibt048): a file stored under sg-sales-1 is
- *    revised under sg-sales-2, the reason mapperVersion.
+ *    revised under today's mapper, the reason mapperVersion.
  * 10. Idempotency: a replay; another input under the same key is a 409.
  * 10b. The verifier's S3-2: an attempt that failed part-way, resumed under
  *     the same key: the same run, the file it stored flagged resumed.
@@ -111,6 +120,7 @@ import { postUiBatch } from '../approverPost';
 import { decideBatch, requestTillSessionBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { sgCustomerAccountingBelowThreshold } from '../print/sgTaxInvoice';
 import { invoiceNowBindingOf, pinnedInputsOf } from '../sgInvoiceNow/binding';
 import { invoiceNowDocumentOf } from '../sgInvoiceNow/document';
 import {
@@ -1317,7 +1327,7 @@ test('4b. task gstn, the verifier’s S4 (1) and (3): posted as before gstn, an 
     [r?.code, r?.text, r?.more ?? []],
     [
       'INVOICENOW_CUSTOMER_ACCOUNTING',
-      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes later (gstn piece 2).`,
+      `${older} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes in a later version of Pacioli.`,
       [],
     ],
     'the older SRCA-S sale: refused through the real path, in the narrowed words, for that reason alone'
@@ -1590,6 +1600,315 @@ test('4d. #120 ibt048: signed SRCA-S documents prepare, IBT-048, SRCA-S at 0, IB
 });
 
 /* ------------------------------------------------------------------ */
+/* 4e. #120 ca-threshold: print's below-threshold warning as a note    */
+/* ------------------------------------------------------------------ */
+
+const BELOW_CODE = 'CUSTOMER_ACCOUNTING_BELOW_THRESHOLD';
+/** The note's words [S23 §9.5.2, §9.5.3], word for word. */
+const BELOW = (original: string, remaining: string) =>
+  `This credit brings the value of ${original} under customer accounting to S$${remaining} before GST, at or below IRAS's S$10,000 threshold [S23 §9.5.3]. This file carries only IRAS's statement for a credit given, the customer's output tax adjustment [S23 §9.5.2]. IRAS then expects either the whole of ${original} to be credited and a standard-rated tax invoice issued for the revised value, with GST charged (9.5.3(a)), or one credit note to show both the supplier's and the customer's output tax adjustments (9.5.3(b)), unless the supplier and the customer have agreed in writing to keep applying customer accounting. Pacioli doesn't write 9.5.3(b)'s second statement. Check with the owner or their accountant before this file goes to IRAS.`;
+/** A signed SRCA-S sale to the buyer, `quantity` × `rate`, posted. */
+const srcaSale = (date: string, rate: number, quantity: number) =>
+  post(BUYER, date, [{ rate, tax: 'SRCA-S', quantity }]);
+/** A credit note returning `quantity` units of its sale's line (all, without). */
+const srcaCredit = (
+  original: string,
+  date: string,
+  quantity?: number,
+  reason = 'Synthetic prescribed goods returned'
+) =>
+  postNote(
+    original,
+    date,
+    reason,
+    quantity === undefined
+      ? undefined
+      : async (doc) => {
+          await (doc.items as Doc[])[0].set('quantity', -quantity);
+        }
+  );
+/** A file's below-threshold notes in a manifest. */
+const belowIn = (m: InvoiceNowManifest, name: string) =>
+  (fileOf(m, name)?.notes ?? []).filter((x) => x.code === BELOW_CODE);
+
+test('4e. #120 ca-threshold: a credit note leaving its SRCA-S sale at S$10,000 or less gets print’s warning as a note beside the file, never in it; re-prepared it is unchanged and keeps the note', async (t) => {
+  // Mutations caught: the note in the bytes; the note making a revision;
+  // the note dropped from the manifest of an unchanged file.
+  const sold = await srcaSale('2026-08-03', 1000, 12);
+  const note = await srcaCredit(sold, '2026-08-04', 3);
+  const m = await prepare(named(sold, note));
+  t.deepEqual(m.refused, [], 'none refused');
+  t.deepEqual(
+    belowIn(m, note),
+    [
+      {
+        code: BELOW_CODE,
+        text: BELOW(sold, '9,000.00'),
+        invoice: sold,
+        original: '12000.00',
+        remaining: '9000.00',
+      },
+    ],
+    '12,000.00 less a credit of 3,000.00 leaves 9,000.00: the note, print’s words for a file, with the figures'
+  );
+  t.deepEqual(belowIn(m, sold), [], 'the sale itself: no such note');
+
+  // The bytes are the mapper's alone: with or without the note, the same.
+  const [row] = await filesOf(note);
+  const { file } = await invoiceNowDocumentOf(fyo, 'SalesInvoice', note, {
+    strict: true,
+  });
+  const bare = invoiceNowSalesFile(
+    file,
+    await pinnedInputsOf(
+      fyo,
+      file.lines.map((l) => l.unit)
+    )
+  );
+  t.deepEqual(
+    [row.sha256, fileOf(m, note).sha256, row.xml],
+    [bare.sha256, bare.sha256, bare.xml.toString('utf8')],
+    'the stored bytes are the mapper’s, which knows nothing of the note: the same SHA-256'
+  );
+  t.deepEqual(
+    [
+      noteIn(row.xml as string),
+      /threshold|9,000|9000\.00|9\.5\.3/.test(row.xml as string),
+    ],
+    [
+      'Synthetic prescribed goods returned. Customer accounting: Customer to account for output tax adjustment of -SGD 270.00 to IRAS.',
+      false,
+    ],
+    'the file: its reason and §9.5.2’s statement only, nothing of the note'
+  );
+  t.deepEqual(
+    (JSON.parse(row.validation).notes as Row[]).filter(
+      (x) => x.code === BELOW_CODE
+    ),
+    belowIn(m, note),
+    'the record’s validation summary keeps the note too'
+  );
+
+  const again = await prepare(named(note));
+  t.deepEqual(
+    [
+      fileOf(again, note).unchanged,
+      fileOf(again, note).version,
+      fileOf(again, note).sha256,
+      (await filesOf(note)).length,
+      belowIn(again, note),
+    ],
+    [true, 1, bare.sha256, 1, belowIn(m, note)],
+    'prepared again: unchanged, one row, the same bytes, the note still in the manifest'
+  );
+  t.end();
+});
+
+test('4e-2. #120 ca-threshold: no note when the whole sale is credited, when 11,000.00 is left, or on an original of exactly 10,000.00', async (t) => {
+  // Mutations caught: the note when nothing is left; the note when the
+  // original was S$10,000 or less; the threshold moved.
+  const whole = await srcaSale('2026-08-05', 1000, 12);
+  const all = await srcaCredit(whole, '2026-08-06');
+  const over = await srcaSale('2026-08-05', 1000, 12);
+  const little = await srcaCredit(over, '2026-08-06', 1);
+  const ten = await srcaSale('2026-08-05', 1000, 10);
+  const fromTen = await srcaCredit(ten, '2026-08-06', 1);
+  const m = await prepare(named(all, little, fromTen));
+  t.deepEqual(
+    [m.refused, m.files.length],
+    [[], 3],
+    'all three credit notes prepared'
+  );
+  t.deepEqual(
+    belowIn(m, all),
+    [],
+    'the whole 12,000.00 credited: 0.00 left, no note (what IRAS asks first)'
+  );
+  t.deepEqual(
+    belowIn(m, little),
+    [],
+    'a credit of 1,000.00: 11,000.00 left, still over, no note'
+  );
+  t.deepEqual(
+    belowIn(m, fromTen),
+    [],
+    'an original of exactly 10,000.00, less 1,000.00: never over, no note'
+  );
+  t.end();
+});
+
+test('4e-3. #120 ca-threshold: two credits of 1,500.00: the second gets the note, the first doesn’t, even prepared again after the second; a cancelled earlier credit counts for nothing', async (t) => {
+  // Mutations caught: later credits counted for a posted note; a
+  // cancelled credit counted; earlier credits ignored.
+  const sold = await srcaSale('2026-08-07', 1500, 8);
+  const first = await srcaCredit(sold, '2026-08-08', 1);
+  t.deepEqual(
+    belowIn(await prepare(named(first)), first),
+    [],
+    'the first, 1,500.00: 10,500.00 left, no note'
+  );
+  const second = await srcaCredit(sold, '2026-08-09', 1);
+  t.deepEqual(
+    belowIn(await prepare(named(second)), second).map((x) => [
+      x.text,
+      (x as Row).original,
+      (x as Row).remaining,
+    ]),
+    [[BELOW(sold, '9,000.00'), '12000.00', '9000.00']],
+    'the second, 1,500.00: with the first, 9,000.00 left, the note'
+  );
+  const firstAgain = await prepare(named(first));
+  t.deepEqual(
+    [fileOf(firstAgain, first).unchanged, belowIn(firstAgain, first)],
+    [true, []],
+    'the first prepared again, the second posted since: unchanged, and still no note (only earlier credits count)'
+  );
+
+  const withCancelled = await srcaSale('2026-08-10', 1000, 12);
+  const cancelled = await srcaCredit(withCancelled, '2026-08-11', 2);
+  await approve('SalesInvoice', cancelled, 'cancel');
+  await run('cancel_document', { schemaName: 'SalesInvoice', name: cancelled });
+  t.ok(
+    ((await fyo.db.get('SalesInvoice', cancelled)) as Row).cancelled,
+    'the credit of 2,000.00 is cancelled'
+  );
+  const after = await srcaCredit(withCancelled, '2026-08-12', 1);
+  t.deepEqual(
+    belowIn(await prepare(named(after)), after),
+    [],
+    'a credit of 1,000.00 after the cancelled one: it counts for nothing, 11,000.00 left, no note'
+  );
+  t.end();
+});
+
+test('4e-4. #120 ca-threshold: the one rule, sgCustomerAccountingBelowThreshold, called as prepare calls it: nothing for a credit of a sale before 2019 (whose file is refused anyway) or for a cancelled credit note', async (t) => {
+  // Mutations caught: the warning before 2019 (print's 2018 case credits
+  // too little to reach the threshold, and the mapper refuses the file);
+  // a cancelled note warned (prepare refuses cancelled documents first).
+  const rule = async (name: string) => {
+    const doc = (await fyo.doc.getDoc('SalesInvoice', name)) as Invoice;
+    await doc.load();
+    const found = await sgCustomerAccountingBelowThreshold(fyo, doc);
+    return found && [found.invoice, found.remainingText];
+  };
+  const old = await srcaSale('2018-06-15', 1000, 12);
+  const oldNote = await srcaCredit(old, '2026-08-15', 3);
+  t.equal(
+    await rule(oldNote),
+    null,
+    'a credit leaving 9,000.00 of a sale dated 2018: customer accounting hadn’t begun, nothing'
+  );
+  const m = await prepare(named(oldNote));
+  t.deepEqual(
+    [refusalOf(m, oldNote)?.code, m.files.length],
+    ['INVOICENOW_UNMAPPABLE', 0],
+    'and its file is refused: no rate before 2019'
+  );
+  const from2019 = await srcaSale('2019-01-01', 1000, 12);
+  t.deepEqual(
+    await rule(await srcaCredit(from2019, '2026-08-15', 3)),
+    [from2019, '9,000.00'],
+    'the same credit of a sale dated 1 Jan 2019: 9,000.00 left, found'
+  );
+
+  const sold = await srcaSale('2026-08-15', 1000, 12);
+  const note = await srcaCredit(sold, '2026-08-16', 3);
+  t.deepEqual(
+    await rule(note),
+    [sold, '9,000.00'],
+    'posted, a credit of 3,000.00: found'
+  );
+  await approve('SalesInvoice', note, 'cancel');
+  await run('cancel_document', { schemaName: 'SalesInvoice', name: note });
+  t.equal(
+    await rule(note),
+    null,
+    'the same credit note cancelled: it counts for nothing, nothing found'
+  );
+  t.end();
+});
+
+test('4f. #120 ca-threshold S4 (a): a reason ending in ":" gets a full stop before the statement, not ":."; a file stored under sg-sales-2 with ":." is revised under sg-sales-3, the reason mapperVersion', async (t) => {
+  // Mutations caught: noteOf keeping a trailing ":"; MAPPER_VERSION not
+  // bumped (the new bytes would be a revision for "document").
+  const sold = await srcaSale('2026-08-13', 1000, 12);
+  const note = await srcaCredit(
+    sold,
+    '2026-08-14',
+    1,
+    'Synthetic goods returned, see the delivery note:'
+  );
+  const binding = await invoiceNowBindingOf(fyo, 'SalesInvoice', note);
+  if (!binding.ok) throw new Error(binding.text);
+  const { file } = await invoiceNowDocumentOf(fyo, 'SalesInvoice', note, {
+    strict: true,
+  });
+  const pinned = await pinnedInputsOf(
+    fyo,
+    file.lines.map((l) => l.unit)
+  );
+  const statement =
+    'Customer accounting: Customer to account for output tax adjustment of -SGD 90.00 to IRAS.';
+  const today = invoiceNowSalesFile(file, pinned).xml.toString('utf8');
+  t.equal(
+    noteIn(today),
+    `Synthetic goods returned, see the delivery note. ${statement}`,
+    'today’s Note: the ":" gives way to a full stop'
+  );
+  // sg-sales-2's bytes for this input: the same, with its ":." Note.
+  const old = `Synthetic goods returned, see the delivery note:. ${statement}`;
+  const before = today.replace(noteIn(today) as string, old);
+  t.notEqual(before, today, 'sg-sales-2’s bytes differ');
+  await insertInvoiceNowFile(fyo, {
+    schemaName: 'SalesInvoice',
+    document: note,
+    documentUuid: file.documentUuid as string,
+    fileType: 'CreditNote',
+    xml: before,
+    preparedBy: 'synthetic-agent',
+    preparedByKind: 'agent',
+    approvalRef: binding.approvalRef,
+    approvalKind: binding.approvalKind,
+    approvalContentHash: binding.approvalContentHash,
+    approvalSignatureCheck: binding.signatureCheck,
+    documentContentHash: binding.documentContentHash,
+    identitySource: binding.identitySource,
+    sellerIdentity: { ...pinned.seller, gstRegistered: true },
+    unitCodes: pinned.unitCodes,
+    mapperVersion: 'sg-sales-2',
+  });
+  await markInvoiceNowPrepared(fyo, 'SalesInvoice', note, 'synthetic-agent');
+  const v2 = fileOf(await prepare(named(note)), note);
+  t.deepEqual(
+    [v2?.version, v2?.revision, v2?.revisionReasons, v2?.supersedes],
+    [2, true, ['mapperVersion'], `INF-${note}-v1`],
+    'version 2, superseding version 1, the reason mapperVersion alone'
+  );
+  t.deepEqual(
+    (await filesOf(note)).map((r) => [
+      r.version,
+      r.mapperVersion,
+      noteIn(r.xml as string),
+    ]),
+    [
+      [1, 'sg-sales-2', old],
+      [
+        2,
+        'sg-sales-3',
+        `Synthetic goods returned, see the delivery note. ${statement}`,
+      ],
+    ],
+    'version 1 under sg-sales-2 with ":."; version 2 under sg-sales-3 with the full stop'
+  );
+  t.equal(
+    MAPPER_VERSION,
+    'sg-sales-3',
+    'the mapper version (#120 ca-threshold)'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
 /* 5. Binding refusals                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -1853,7 +2172,7 @@ test('9. revisions: a unit code, then the Peppol ID: versions 2 and 3 of the sam
   t.end();
 });
 
-test('9b. #120 ibt048: a file stored under sg-sales-1, without IBT-048, is revised under sg-sales-2: version 2, the reason mapperVersion', async (t) => {
+test('9b. #120 ibt048: a file stored under sg-sales-1, without IBT-048, is revised under today’s mapper (sg-sales-2 on): version 2, the reason mapperVersion', async (t) => {
   const name = await sale('2026-06-11', 90);
   const binding = await invoiceNowBindingOf(fyo, 'SalesInvoice', name);
   if (!binding.ok) throw new Error(binding.text);
@@ -1907,7 +2226,7 @@ test('9b. #120 ibt048: a file stored under sg-sales-1, without IBT-048, is revis
       [1, 'sg-sales-1', null],
       [2, MAPPER_VERSION, 'M81234567Y'],
     ],
-    'version 1 under sg-sales-1 without IBT-048; version 2 under sg-sales-2 with it'
+    'version 1 under sg-sales-1 without IBT-048; version 2 under today’s mapper with it'
   );
   t.end();
 });
