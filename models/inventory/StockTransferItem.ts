@@ -24,6 +24,24 @@ import {
   isPostedInDb,
 } from 'models/baseModels/CostCenter/dimensions';
 import { sameLineKey } from './lineAllocation';
+import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
+
+/**
+ * A transfer line's line on the invoice it was made from: the one with its
+ * own item, cost centre and project, else the item's first (#42, lead
+ * core-task r70 §2f: one item on two lines takes each line's discount).
+ * Task st1: StockTransfer's Grand Total matches its lines the same way.
+ */
+export function invoiceLineOf(
+  invoice: { items?: InvoiceItem[] } | undefined,
+  row: StockTransferItem
+): InvoiceItem | undefined {
+  const lines = invoice?.items ?? [];
+  return (
+    lines.find((l) => sameLineKey(l, row)) ??
+    lines.find((l) => l.item === row.item)
+  );
+}
 
 export class StockTransferItem extends TransferItem {
   item?: string;
@@ -62,17 +80,8 @@ export class StockTransferItem extends TransferItem {
     return !!this.parentdoc?.isReturn;
   }
 
-  /**
-   * This line's line on the invoice it was made from: the one with its own
-   * item, cost centre and project, else the item's first (#42, lead
-   * core-task r70 §2f: one item on two lines takes each line's discount).
-   */
   #invoiceLineOf(invoice: SalesInvoice | PurchaseInvoice | undefined) {
-    const lines = invoice?.items ?? [];
-    return (
-      lines.find((l) => sameLineKey(l, this)) ??
-      lines.find((l) => l.item === this.item)
-    );
+    return invoiceLineOf(invoice, this);
   }
 
   async getItemDiscountAmount(): Promise<Money | undefined> {
