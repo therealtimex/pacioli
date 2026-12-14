@@ -2332,6 +2332,82 @@ export default language({
     'vatReturn.line.42': 'VAT refund requested',
     'vatReturn.line.43': 'Deductible VAT carried forward to the next period',
     // issue 120 SG7: Singapore's GST F5 return page (a preview).
+    // issue 120 (task inf0, lic): confirming older invoices’ UEN.
+    'invoiceNowConfirm.title': 'Confirm older invoices’ UEN',
+    'invoiceNowConfirm.sides.sales': 'Customer',
+    'invoiceNowConfirm.sides.purchase': 'Supplier',
+    'invoiceNowConfirm.sides.both': 'Customer and supplier',
+    'invoiceNowConfirm.lead':
+      'These invoices were posted before Pacioli kept the UEN with each one. Check it on the original invoice and confirm it here. Only you can, and it’s final.',
+    'invoiceNowConfirm.documents': 'Documents ({count})',
+    'invoiceNowConfirm.sales': 'Sales ({count})',
+    'invoiceNowConfirm.purchases': 'Purchases ({count})',
+    'invoiceNowConfirm.more':
+      'And {count} more after these: confirm them next.',
+    'invoiceNowConfirm.choice': 'Who issued or received these invoices?',
+    'invoiceNowConfirm.business': 'A business',
+    'invoiceNowConfirm.number': 'UEN or registration number, as on the invoice',
+    'invoiceNowConfirm.numberHint':
+      'An overseas business’s registration number is fine.',
+    'invoiceNowConfirm.gstNumber':
+      'Customer’s GST registration number, as on the invoice',
+    'invoiceNowConfirm.gstNumberHint':
+      'Only if the sales invoices showed one; leave it empty if not. It’s stored on the sales only.',
+    'invoiceNowConfirm.individual': 'An individual',
+    'invoiceNowConfirm.individualSales':
+      'A customer who is a private person: InvoiceNow files NA for them.',
+    'invoiceNowConfirm.individualPurchases':
+      'A sole proprietor without a UEN: InvoiceNow uses their GST registration number, which is checked separately.',
+    'invoiceNowConfirm.partyNow': 'On the party now: {value}',
+    'invoiceNowConfirm.partyNowIndividual': 'an individual',
+    'invoiceNowConfirm.partyNowUen':
+      'On the party now: UEN or registration number {value}',
+    'invoiceNowConfirm.partyNowGst':
+      'On the party now: GST registration number {value}',
+    'invoiceNowConfirm.summary.business':
+      'Confirms UEN or registration number {number} for {count} documents. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessOne':
+      'Confirms UEN or registration number {number} for 1 document. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessGst':
+      'Confirms UEN or registration number {number} and customer GST registration number {gst} for {count} documents. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessGstOne':
+      'Confirms UEN or registration number {number} and customer GST registration number {gst} for 1 document. You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.businessGstSome':
+      'Confirms UEN or registration number {number} for {count} documents, and customer GST registration number {gst} for the sales among them ({sales}). You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.individual':
+      'Confirms {count} documents as an individual’s (no number). You can’t change it afterwards.',
+    'invoiceNowConfirm.summary.individualOne':
+      'Confirms 1 document as an individual’s (no number). You can’t change it afterwards.',
+    'invoiceNowConfirm.confirm': 'Confirm',
+    'invoiceNowConfirm.error.choice': 'Choose a business or an individual.',
+    'invoiceNowConfirm.error.number':
+      'Type the UEN or registration number from the original invoice.',
+    'invoiceNowConfirm.error.gst':
+      'This GST registration number can’t be stored on these documents. Check it on the original sales invoices, or leave it empty.',
+    'invoiceNowConfirm.error.documents': 'Tick at least one document.',
+    'invoiceNowConfirm.dropped':
+      '{numbers} no longer need this (already confirmed, or their file was prepared), so they’re off the list. Nothing was saved. Confirm again for the rest.',
+    'invoiceNowConfirm.error.notSaved':
+      'Nothing was saved: one of these documents can’t be confirmed here now. Check the list, then confirm again.',
+    'invoiceNowConfirm.done.heading': 'Confirmed',
+    'invoiceNowConfirm.done.business':
+      'UEN or registration number {number} is now stored on {count} documents.',
+    'invoiceNowConfirm.done.businessOne':
+      'UEN or registration number {number} is now stored on 1 document.',
+    'invoiceNowConfirm.done.businessGst':
+      'UEN or registration number {number} and customer GST registration number {gst} are now stored on {count} documents.',
+    'invoiceNowConfirm.done.businessGstOne':
+      'UEN or registration number {number} and customer GST registration number {gst} are now stored on 1 document.',
+    'invoiceNowConfirm.done.businessGstSome':
+      'UEN or registration number {number} is now stored on {count} documents, and customer GST registration number {gst} on the sales among them ({sales}).',
+    'invoiceNowConfirm.done.individual':
+      '{count} documents are now stored as an individual’s.',
+    'invoiceNowConfirm.done.individualOne':
+      '1 document is now stored as an individual’s.',
+    'invoiceNowConfirm.done.remaining':
+      '{count} more of this party’s documents still need it.',
+    'invoiceNowConfirm.backToF5': 'Back to the GST F5 return',
+    'invoiceNowConfirm.empty': 'Nothing left to confirm for {party}.',
     'gstF5.title': 'GST F5 return (preview)',
     'gstF5.tabTitle': 'GST F5 return {from} – {to}',
     'gstF5.preview': 'Preview: a Singapore accountant must review this before it is used. Pacioli never files or submits a tax return.',

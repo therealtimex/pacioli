@@ -686,8 +686,12 @@ export abstract class InvoiceItem extends Doc {
       // Task rd2 (#133, lead): an invoice line refuses one too; upstream
       // took it, a surcharge in effect. A draft that already holds one still
       // opens; Invoice.validate refuses saving or posting it.
+      // Task bg1 (#133, rd2 follow-up 1): the amount is per unit (every
+      // posting path multiplies it by the quantity), so it is compared with
+      // the rate, not the line: 1,500 off each of 2 × 1,000 took the line to
+      // −1,000. The rate is positive on an invoice and a return alike.
       const discount = value as Money;
-      const amount = this.amount ?? this.fyo.pesa(0);
+      const rate = (this.rate ?? this.fyo.pesa(0)).abs();
       if (discount.isNegative()) {
         throw new ValidationError(
           this.fyo.t`Discount Amount (${this.fyo.format(
@@ -697,8 +701,7 @@ export abstract class InvoiceItem extends Doc {
         );
       }
 
-      const line = this.isReturn ? amount.abs() : amount;
-      if (discount.lte(line)) {
+      if (discount.lte(rate)) {
         return;
       }
 
@@ -706,10 +709,10 @@ export abstract class InvoiceItem extends Doc {
         this.fyo.t`Discount Amount (${this.fyo.format(
           discount,
           'Currency'
-        )}) cannot be greater than the line amount (${this.fyo.format(
-          line,
+        )}) is taken off each unit, so it cannot be greater than the rate (${this.fyo.format(
+          rate,
           'Currency'
-        )}).`
+        )}). Enter the discount for one unit, or use Discount Percent.`
       );
     },
     itemDiscountPercent: (value: DocValue) => {
