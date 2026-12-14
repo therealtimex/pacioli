@@ -6,6 +6,14 @@
  * customer), each with its change history (oldest first, as recorded).
  * Leads: by name, with status, email, mobile and the customer made from
  * each.
+ *
+ * Task ga2 (G3 area 2, issue 144): the List template. PageHeader (title,
+ * Refresh), the tabs. Contacts: the party field and its Apply stay the
+ * tab's own row at every width (it's a lookup: Product/UX ga2 S3-2), with
+ * Clear beside it (the company's alone), the cards in StateBlock. Leads:
+ * Status in a FilterBar (on change), the table in StateBlock, 25 a page
+ * with Pager (the page in the address; a new tab or status starts at
+ * page 1).
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -16,16 +24,20 @@ import {
   type ContactsView,
   type Lead,
 } from '../lib/reports';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/ui/Alert.vue';
+import { useListPage, withoutPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
 import Select from '../components/ui/Select.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 
 const route = useRoute();
@@ -61,19 +73,55 @@ const leads = useLoad(
 function load() {
   void (tab.value === 'leads' ? leads.load() : contacts.load());
 }
+/** Another tab, party or status starts at page 1 (no `page`). */
 function setQuery(q: Record<string, string | undefined>) {
   const next: Record<string, string> = {};
-  for (const [k, v] of Object.entries({ ...route.query, ...q }))
+  for (const [k, v] of Object.entries({ ...withoutPage(route.query), ...q }))
     if (v) next[k] = String(v);
   void router.replace({ query: next });
 }
 onMounted(load);
 watch([tab, party, status], load);
+
+/** Refresh: the tab shown, read again, keeping it shown until the answer. */
+const loading = computed(() =>
+  tab.value === 'leads' ? leads.loading.value : contacts.loading.value
+);
+function refresh() {
+  if (loading.value) return;
+  void (tab.value === 'leads'
+    ? leads.load({ keep: true })
+    : contacts.load({ keep: true }));
+}
+const contactsState = computed(() => {
+  if (contacts.error.value) return 'error';
+  return contacts.data.value ? 'ready' : 'loading';
+});
+/** Task ga2: the leads, 25 a page; a new page moves focus to the list. */
+const { page, shown, total } = useListPage(
+  () => leads.data.value?.leads ?? [],
+  '#leads-list'
+);
+const leadsState = computed(() => {
+  if (leads.error.value) return 'error';
+  if (!leads.data.value) return 'loading';
+  return leads.data.value.leads.length ? 'ready' : 'empty';
+});
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="contacts">
-    <h1 class="text-2xl font-semibold">{{ t('contacts.title') }}</h1>
+  <main class="p-3 sm:p-6 space-y-4" data-test="contacts">
+    <PageHeader :title="t('contacts.title')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="loading ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
     <Tabs
       :model-value="tab"
       :items="[
@@ -119,234 +167,244 @@ watch([tab, party, status], load);
           <Button variant="outline" size="sm" type="submit">{{
             t('period.apply')
           }}</Button>
+          <!-- Product/UX ga2 Q5: Clear, the company's alone (was "Company
+               only"). -->
           <Button
             v-if="party"
-            variant="outline"
+            variant="link"
             size="sm"
             type="button"
+            data-test="party-clear"
             @click="setQuery({ party: undefined })"
-            >{{ t('contacts.companyOnly') }}</Button
+            >{{ t('gl.clear') }}</Button
           >
         </form>
-        <Alert v-if="contacts.error.value" tone="error">{{
-          contacts.error.value
-        }}</Alert>
-        <Skeleton
-          v-if="contacts.loading.value && !contacts.data.value"
-          :label="t('app.loading')"
-          :lines="3"
-        />
-        <template v-if="contacts.data.value">
-          <Card
-            v-for="c in [
-              contacts.data.value.contacts.party
-                ? {
-                    key: 'party',
-                    title: contacts.data.value.contacts.party.party,
-                    sub: t(
-                      `contacts.role.${contacts.data.value.contacts.party.role}`
-                    ),
-                    v: contacts.data.value.contacts.party,
-                  }
-                : null,
-              {
-                key: 'company',
-                title: contacts.data.value.contacts.company.companyName,
-                sub: t('contacts.company'),
-                v: contacts.data.value.contacts.company,
-              },
-            ].filter(Boolean)"
-            :key="c!.key"
-            class="p-4 space-y-1"
-            :data-contact="c!.key"
-          >
-            <h2 class="font-semibold text-lg break-words">{{ c!.title }}</h2>
-            <p class="text-sm text-text-muted">{{ c!.sub }}</p>
-            <dl class="text-sm space-y-1">
-              <div class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
-                  {{ t('contacts.email') }}:
-                </dt>
-                <dd class="break-all">{{ c!.v.email ?? '—' }}</dd>
-              </div>
-              <div class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
-                  {{ t('contacts.phone') }}:
-                </dt>
-                <dd class="tnum">{{ c!.v.phone ?? '—' }}</dd>
-              </div>
-              <div class="flex gap-2">
-                <dt class="text-text-muted shrink-0">
-                  {{ t('contacts.address') }}:
-                </dt>
-                <dd class="min-w-0">
-                  <template v-if="c!.v.address">
-                    <span
-                      v-for="(line, i) in c!.v.address.lines"
-                      :key="i"
-                      class="block break-words"
-                      >{{ line }}</span
-                    >
-                  </template>
-                  <template v-else>—</template>
-                </dd>
-              </div>
-            </dl>
-            <!-- r20 (#16): a customer's loyalty points. -->
-            <router-link
-              v-if="
+        <StateBlock
+          :state="contactsState"
+          :rows="3"
+          :error="errorWords(contacts.error.value)"
+          retry-focus="block"
+          @retry="contacts.load"
+        >
+          <div v-if="contacts.data.value" class="space-y-4">
+            <Card
+              v-for="c in [
+                contacts.data.value.contacts.party
+                  ? {
+                      key: 'party',
+                      title: contacts.data.value.contacts.party.party,
+                      sub: t(
+                        `contacts.role.${contacts.data.value.contacts.party.role}`
+                      ),
+                      v: contacts.data.value.contacts.party,
+                    }
+                  : null,
+                {
+                  key: 'company',
+                  title: contacts.data.value.contacts.company.companyName,
+                  sub: t('contacts.company'),
+                  v: contacts.data.value.contacts.company,
+                },
+              ].filter(Boolean)"
+              :key="c!.key"
+              class="p-4 space-y-1"
+              :data-contact="c!.key"
+            >
+              <h2 class="font-semibold text-lg break-words">{{ c!.title }}</h2>
+              <p class="text-sm text-text-muted">{{ c!.sub }}</p>
+              <dl class="text-sm space-y-1">
+                <div class="flex gap-2">
+                  <dt class="text-text-muted shrink-0">
+                    {{ t('contacts.email') }}:
+                  </dt>
+                  <dd class="break-all">{{ c!.v.email ?? '—' }}</dd>
+                </div>
+                <div class="flex gap-2">
+                  <dt class="text-text-muted shrink-0">
+                    {{ t('contacts.phone') }}:
+                  </dt>
+                  <dd class="tnum">{{ c!.v.phone ?? '—' }}</dd>
+                </div>
+                <div class="flex gap-2">
+                  <dt class="text-text-muted shrink-0">
+                    {{ t('contacts.address') }}:
+                  </dt>
+                  <dd class="min-w-0">
+                    <template v-if="c!.v.address">
+                      <span
+                        v-for="(line, i) in c!.v.address.lines"
+                        :key="i"
+                        class="block break-words"
+                        >{{ line }}</span
+                      >
+                    </template>
+                    <template v-else>—</template>
+                  </dd>
+                </div>
+              </dl>
+              <!-- r20 (#16): a customer's loyalty points. -->
+              <router-link
+                v-if="
                 c!.key === 'party' &&
                 ['Customer', 'Both'].includes(
                   contacts.data.value.contacts.party?.role ?? ''
                 )
               "
-              class="link text-sm inline-block"
-              :to="{ name: 'customer-loyalty', params: { party: c!.title } }"
-              data-test="contact-loyalty"
-              >{{ t('loyalty.pointsLink') }}</router-link
-            >
-            <!-- r30 (#45): the party's statement. -->
-            {{ ' ' }}
-            <router-link
-              v-if="c!.key === 'party'"
-              class="link text-sm inline-block ml-3"
-              :to="{ name: 'party-statement', query: { party: c!.title } }"
-              data-test="contact-statement"
-              >{{ t('contacts.statement') }}</router-link
-            >
-          </Card>
-          <Card class="p-4 space-y-2" data-test="contact-history">
-            <h2 class="font-semibold">
-              {{
-                party
-                  ? t('contacts.historyOf', { name: party })
-                  : t('contacts.historyCompany')
-              }}
-            </h2>
-            <p
-              v-if="!contacts.data.value.history.length"
-              class="text-sm text-text-muted"
-            >
-              {{ t('contacts.noHistory') }}
-            </p>
-            <ol v-else class="text-sm space-y-2">
-              <li
-                v-for="h in contacts.data.value.history"
-                :key="h.auditRecord"
-                class="break-words"
+                class="link text-sm inline-block"
+                :to="{ name: 'customer-loyalty', params: { party: c!.title } }"
+                data-test="contact-loyalty"
+                >{{ t('loyalty.pointsLink') }}</router-link
               >
-                <ul>
-                  <li v-for="ch in contactChange(h)" :key="ch.field">
-                    <span class="font-semibold"
-                      >{{ t(`contacts.${ch.field}`) }}:</span
-                    >{{ ' ' }}{{ ch.before || '—' }} → {{ ch.after || '—' }}
-                  </li>
-                </ul>
-                <span v-if="h.note" class="block text-text-muted">{{
-                  h.note
-                }}</span>
-              </li>
-            </ol>
-          </Card>
-        </template>
+              <!-- r30 (#45): the party's statement. -->
+              {{ ' ' }}
+              <router-link
+                v-if="c!.key === 'party'"
+                class="link text-sm inline-block ml-3"
+                :to="{ name: 'party-statement', query: { party: c!.title } }"
+                data-test="contact-statement"
+                >{{ t('contacts.statement') }}</router-link
+              >
+            </Card>
+            <Card class="p-4 space-y-2" data-test="contact-history">
+              <h2 class="font-semibold">
+                {{
+                  party
+                    ? t('contacts.historyOf', { name: party })
+                    : t('contacts.historyCompany')
+                }}
+              </h2>
+              <p
+                v-if="!contacts.data.value.history.length"
+                class="text-sm text-text-muted"
+              >
+                {{ t('contacts.noHistory') }}
+              </p>
+              <ol v-else class="text-sm space-y-2">
+                <li
+                  v-for="h in contacts.data.value.history"
+                  :key="h.auditRecord"
+                  class="break-words"
+                >
+                  <ul>
+                    <li v-for="ch in contactChange(h)" :key="ch.field">
+                      <span class="font-semibold"
+                        >{{ t(`contacts.${ch.field}`) }}:</span
+                      >{{ ' ' }}{{ ch.before || '—' }} → {{ ch.after || '—' }}
+                    </li>
+                  </ul>
+                  <span v-if="h.note" class="block text-text-muted">{{
+                    h.note
+                  }}</span>
+                </li>
+              </ol>
+            </Card>
+          </div>
+        </StateBlock>
       </template>
 
       <template v-else>
-        <div class="space-y-1">
-          <Label for="lead-status">{{ t('contacts.leadStatus') }}</Label>
-          <Select
-            id="lead-status"
-            :model-value="status"
-            data-test="lead-status"
-            @update:model-value="(v) => setQuery({ status: v || undefined })"
-          >
-            <option value="">{{ t('quotes.filter.all') }}</option>
-            <option v-for="s in LEAD_STATUSES" :key="s" :value="s">
-              {{ t(`lead.status.${s}`) }}
-            </option>
-          </Select>
-        </div>
-        <Alert v-if="leads.error.value" tone="error">{{
-          leads.error.value
-        }}</Alert>
-        <Skeleton
-          v-if="leads.loading.value && !leads.data.value"
-          :label="t('app.loading')"
-          :lines="3"
-        />
-        <template v-if="leads.data.value">
-          <p v-if="!leads.data.value.leads.length" class="text-text-muted">
-            {{ t('contacts.noLeads') }}
-          </p>
-          <table
-            v-else
-            class="tbl tbl-cards tbl-cards-wide"
-            role="table"
-            data-test="leads-table"
-          >
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader">{{ t('contacts.lead') }}</th>
-                <th role="columnheader">{{ t('contacts.leadStatus') }}</th>
-                <th role="columnheader">{{ t('contacts.email') }}</th>
-                <th role="columnheader">{{ t('contacts.mobile') }}</th>
-                <th role="columnheader">{{ t('contacts.customer') }}</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              <tr
-                v-for="l in leads.data.value.leads"
-                :key="l.name"
-                role="row"
-                :data-lead="l.name"
-              >
-                <td class="break-words" role="cell">
-                  <router-link
-                    class="link"
-                    :to="{ name: 'lead', params: { name: l.name } }"
-                    data-test="lead-link"
-                    >{{ l.name }}</router-link
+        <FilterBar
+          :active="status ? 1 : 0"
+          id-base="leads-filters"
+          @clear="setQuery({ status: undefined })"
+        >
+          <div class="space-y-1">
+            <Label for="lead-status">{{ t('contacts.leadStatus') }}</Label>
+            <Select
+              id="lead-status"
+              :model-value="status"
+              size="sm"
+              data-test="lead-status"
+              @update:model-value="(v) => setQuery({ status: v || undefined })"
+            >
+              <option value="">{{ t('quotes.filter.all') }}</option>
+              <option v-for="s in LEAD_STATUSES" :key="s" :value="s">
+                {{ t(`lead.status.${s}`) }}
+              </option>
+            </Select>
+          </div>
+        </FilterBar>
+        <StateBlock
+          :state="leadsState"
+          :rows="4"
+          :error="errorWords(leads.error.value)"
+          retry-focus="block"
+          @retry="leads.load"
+        >
+          <template #empty>{{ t('contacts.noLeads') }}</template>
+          <div id="leads-list">
+            <table
+              class="tbl tbl-cards tbl-cards-wide"
+              role="table"
+              data-test="leads-table"
+            >
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('contacts.lead') }}</th>
+                  <th role="columnheader">{{ t('contacts.leadStatus') }}</th>
+                  <th role="columnheader">{{ t('contacts.email') }}</th>
+                  <th role="columnheader">{{ t('contacts.mobile') }}</th>
+                  <th role="columnheader">{{ t('contacts.customer') }}</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="l in shown"
+                  :key="l.name"
+                  role="row"
+                  :data-lead="l.name"
+                >
+                  <td class="break-words" role="cell">
+                    <router-link
+                      class="link"
+                      :to="{ name: 'lead', params: { name: l.name } }"
+                      data-test="lead-link"
+                      >{{ l.name }}</router-link
+                    >
+                  </td>
+                  <td role="cell" :data-label="t('contacts.leadStatus')">
+                    {{ t(`lead.status.${l.status}`) }}
+                  </td>
+                  <td
+                    class="break-all"
+                    :class="{ 'cell-none': !l.email }"
+                    role="cell"
+                    :data-label="t('contacts.email')"
                   >
-                </td>
-                <td role="cell" :data-label="t('contacts.leadStatus')">
-                  {{ t(`lead.status.${l.status}`) }}
-                </td>
-                <td
-                  class="break-all"
-                  :class="{ 'cell-none': !l.email }"
-                  role="cell"
-                  :data-label="t('contacts.email')"
-                >
-                  {{ l.email ?? '' }}
-                </td>
-                <td
-                  class="tnum whitespace-nowrap"
-                  :class="{ 'cell-none': !l.mobile }"
-                  role="cell"
-                  :data-label="t('contacts.mobile')"
-                >
-                  {{ l.mobile ?? '' }}
-                </td>
-                <td
-                  class="break-words"
-                  role="cell"
-                  :data-label="t('contacts.customer')"
-                >
-                  <router-link
-                    v-if="l.customer"
-                    :to="{ name: 'contacts', query: { party: l.customer } }"
-                    class="link"
-                    data-test="lead-customer"
-                    >{{ l.customer }}</router-link
+                    {{ l.email ?? '' }}
+                  </td>
+                  <td
+                    class="tnum whitespace-nowrap"
+                    :class="{ 'cell-none': !l.mobile }"
+                    role="cell"
+                    :data-label="t('contacts.mobile')"
                   >
-                  <span v-else class="text-text-muted">{{
-                    t('contacts.notCustomer')
-                  }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
+                    {{ l.mobile ?? '' }}
+                  </td>
+                  <td
+                    class="break-words"
+                    role="cell"
+                    :data-label="t('contacts.customer')"
+                  >
+                    <router-link
+                      v-if="l.customer"
+                      :to="{ name: 'contacts', query: { party: l.customer } }"
+                      class="link"
+                      data-test="lead-customer"
+                      >{{ l.customer }}</router-link
+                    >
+                    <span v-else class="text-text-muted">{{
+                      t('contacts.notCustomer')
+                    }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <Pager :total="total" :page="page" class="mt-4">
+              <template #count>{{ tn('contacts.leadCount', total) }}</template>
+            </Pager>
+          </div>
+        </StateBlock>
       </template>
     </div>
   </main>

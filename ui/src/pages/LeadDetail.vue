@@ -3,17 +3,25 @@
  * r20: one lead (#13, GET /api/view/leads/:name): its status, email,
  * mobile, address, and the customer made from it (a link to its contact).
  * Reached from the leads list (Contacts, Leads tab). Read-only.
+ *
+ * Task ga2 (G3 area 2, issue 144): the Document template. PageHeader (the
+ * lead's name from the address, so it shows while loading; its status;
+ * back to where it was opened from, else the leads), then StateBlock: a
+ * lead that isn't there is said in words (`page.notFound`), a failure in
+ * words with Try again. No side panel: a lead has no history or decision.
  */
-import { onMounted, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import type { Lead } from '../lib/lists';
 import { leadStatusKey } from '../lib/reports';
 import { t } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/ui/Alert.vue';
+import { useBackLink } from '../lib/backLink';
+import { errorWords, recordState } from '../lib/pageState';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 
 const props = defineProps<{ name: string }>();
 const lead = useLoad(
@@ -29,6 +37,11 @@ const status = (s: string) => {
   const k = leadStatusKey(s);
   return k ? t(k) : s;
 };
+const { back } = useBackLink(() => ({
+  to: { name: 'contacts', query: { tab: 'leads' } },
+  label: t('contacts.tab.leads'),
+}));
+const state = computed(() => recordState(!!lead.data.value, lead.error.value));
 onMounted(lead.load);
 watch(
   () => props.name,
@@ -37,25 +50,9 @@ watch(
 </script>
 
 <template>
-  <main class="mx-auto max-w-3xl p-3 sm:p-6 space-y-4" data-test="lead">
-    <p class="text-sm">
-      <router-link
-        class="link"
-        :to="{ name: 'contacts', query: { tab: 'leads' } }"
-        >{{ t('contacts.tab.leads') }}</router-link
-      >
-    </p>
-    <Alert v-if="lead.error.value" tone="error">{{ lead.error.value }}</Alert>
-    <Skeleton
-      v-if="lead.loading.value && !lead.data.value"
-      :label="t('app.loading')"
-      :lines="3"
-    />
-    <template v-if="lead.data.value">
-      <div class="flex flex-wrap items-center gap-2">
-        <h1 class="text-2xl font-semibold break-words">
-          {{ lead.data.value.name }}
-        </h1>
+  <main class="p-3 sm:p-6 space-y-4" data-test="lead">
+    <PageHeader :title="name" :back="back">
+      <template v-if="lead.data.value" #status>
         <Badge
           :variant="
             lead.data.value.status === 'Converted' ? 'success' : 'default'
@@ -63,8 +60,18 @@ watch(
           data-test="lead-status-badge"
           >{{ status(lead.data.value.status) }}</Badge
         >
-      </div>
-      <Card class="p-4">
+      </template>
+    </PageHeader>
+    <StateBlock
+      :state="state"
+      :rows="4"
+      :error="errorWords(lead.error.value)"
+      @retry="lead.load"
+    >
+      <template #empty
+        ><span data-test="not-found">{{ t('page.notFound') }}</span></template
+      >
+      <Card v-if="lead.data.value" class="p-4 w-fit max-w-full">
         <dl class="text-sm space-y-2">
           <div class="flex gap-2">
             <dt class="text-text-muted shrink-0">{{ t('contacts.email') }}:</dt>
@@ -101,6 +108,6 @@ watch(
           </div>
         </dl>
       </Card>
-    </template>
+    </StateBlock>
   </main>
 </template>

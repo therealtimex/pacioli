@@ -303,6 +303,22 @@ const PAGES: {
     route: `/statement?party=${encodeURIComponent('Sample Customer')}`,
     title: () => en('statement.titleOf', { party: 'Sample Customer' }),
   },
+  {
+    file: 'Contacts.vue',
+    route: '/contacts',
+    title: () => en('contacts.title'),
+  },
+  {
+    file: 'Contacts.vue',
+    route: '/contacts?tab=leads',
+    title: () => en('contacts.title'),
+  },
+  {
+    file: 'LeadDetail.vue',
+    route: `/leads/${encodeURIComponent('Lan Sample (lead)')}`,
+    props: { name: 'Lan Sample (lead)' },
+    title: () => 'Lan Sample (lead)',
+  },
 ];
 
 test('task ga2: each page’s title is PageHeader’s one h1, StateBlock loading while it reads', async (t) => {
@@ -823,6 +839,149 @@ test('task ga2 (Product/UX ga2 S2-1): with no party the field is the page’s ow
     );
   } finally {
     balance.unmount();
+  }
+});
+
+/** n synthetic leads. */
+const leadsOf = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    name: `Sample Lead ${100 + i}`,
+    status: 'Open',
+    email: null,
+    mobile: null,
+    customer: i === 0 ? 'Sample Customer' : null,
+  }));
+
+test('task ga2: Contacts: the party is the tab’s own row with Clear; Leads: Status in a FilterBar, 25 a page, a new status at page 1', async (t) => {
+  signIn();
+  const { api, calls } = stubApi((view, q) =>
+    view === 'leads'
+      ? { leads: { count: 30, truncated: false, leads: leadsOf(30) } }
+      : {
+          contacts: {
+            company: {
+              companyName: 'Sample Roasters',
+              email: null,
+              phone: null,
+              address: null,
+            },
+            party: q.party
+              ? {
+                  party: q.party,
+                  role: 'Customer',
+                  email: null,
+                  phone: null,
+                  address: null,
+                }
+              : null,
+          },
+          history: [],
+        }
+  );
+  const c = await mountPage(path.join(pages, 'Contacts.vue'), {
+    route: '/contacts?party=Sample%20Customer',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => c.where('data-contact', 'party').length > 0);
+    t.deepEqual(
+      [c.byTest('party-name').length, c.byTest('filter-bar').length],
+      [1, 0],
+      'the party field in view, no FilterBar on the Contacts tab'
+    );
+    await c.click('party-clear');
+    t.equal(c.route().query.party, undefined, 'Clear: the company’s alone');
+  } finally {
+    c.unmount();
+  }
+  const l = await mountPage(path.join(pages, 'Contacts.vue'), {
+    route: '/contacts?tab=leads&status=Open&page=2',
+    mocks: mocks(api),
+  });
+  try {
+    await waitFor(() => l.byTest('lead-link').length > 0);
+    t.deepEqual(
+      [
+        l.byTest('lead-link').length,
+        l.text('pager-count'),
+        calls.filter(([, v]) => v === 'leads').map(([, , q]) => q.status),
+      ],
+      [
+        5,
+        `${en('contacts.leadCount.other', { count: 30 })} · Showing 26–30`,
+        ['Open'],
+      ],
+      'page 2 of 30 leads; the status asked of the view'
+    );
+    await l.click('filters-clear');
+    t.deepEqual(
+      [l.route().query.status, l.route().query.page, l.route().query.tab],
+      [undefined, undefined, 'leads'],
+      'Clear: every status, page 1, the tab kept'
+    );
+  } finally {
+    l.unmount();
+  }
+});
+
+test('task ga2: a lead’s page: its status in the header, back to the leads; a lead that isn’t there is said in words', async (t) => {
+  signIn();
+  const name = 'Lan Sample (lead)';
+  const ok = await mountPage(path.join(pages, 'LeadDetail.vue'), {
+    route: `/leads/${encodeURIComponent(name)}`,
+    props: { name },
+    mocks: mocks(
+      stubApi(() => ({
+        lead: {
+          name,
+          status: 'Converted',
+          email: null,
+          mobile: null,
+          address: null,
+          customer: 'Lan Sample',
+        },
+      })).api
+    ),
+  });
+  try {
+    await waitFor(() => ok.byTest('lead-status-badge').length > 0);
+    const backLink = ok.one('page-back');
+    const href = String(
+      allNodes(backLink!).find((n) => n.props.href)?.props.href ??
+        backLink?.props.href
+    );
+    t.deepEqual(
+      [
+        h1Of(ok.root),
+        ok.text('lead-status-badge'),
+        href.includes('/contacts') && href.includes('tab=leads'),
+        flat(backLink).includes(en('contacts.tab.leads')),
+      ],
+      [name, en('lead.status.Converted'), true, true]
+    );
+  } finally {
+    ok.unmount();
+  }
+  const gone = await mountPage(path.join(pages, 'LeadDetail.vue'), {
+    route: `/leads/${encodeURIComponent(name)}`,
+    props: { name },
+    mocks: mocks({
+      view: () =>
+        Promise.reject(new ApiError(404, 'NOT_FOUND', 'No lead named that')),
+    }),
+  });
+  try {
+    await waitFor(() => gone.byTest('not-found').length > 0);
+    t.deepEqual(
+      [
+        stateOf(gone.root),
+        gone.text('not-found'),
+        gone.byTest('state-retry').length,
+      ],
+      [['empty'], en('page.notFound'), 0]
+    );
+  } finally {
+    gone.unmount();
   }
 });
 
