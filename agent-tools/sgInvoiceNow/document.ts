@@ -32,12 +32,15 @@
  *   unit's UN/ECE code, are read as they are now: they have no posted
  *   snapshot (the lead's L8: read live, pinned per file version by 3b-6).
  * - The party's GST registration number (Party.taxId) is read live, as
- *   slice 1 reads it for the supplier's lack. The mapper never takes it:
- *   a sales file carries no buyer GST number (IBT-048). One comes only
- *   from in2a's signed `invoiceNow` block, once pair task gstn adds it,
- *   never from Party.taxId or any other live read (the lead's L15/L16);
- *   until then a customer-accounting document, whose file must carry it,
- *   is refused (INVOICENOW_CUSTOMER_ACCOUNTING).
+ *   slice 1 reads it for the supplier's lack. The mapper never takes it
+ *   (the lead's L15/L16).
+ * - Strict mode, a sale: the customer's GST registration number as signed
+ *   at posting (task gstn: the legal snapshot's `gstRegistrationNumber`,
+ *   read by gstn's parseSnapshotGstNumber from the stored row), for the
+ *   file's IBT-048; null when the snapshot has none (the customer had
+ *   none, or the sale was posted before gstn). Never Party.taxId. A
+ *   customer-accounting document without it, whose file must carry it
+ *   [S15 §11.21], is refused (INVOICENOW_CUSTOMER_ACCOUNTING).
  * - A draft, a cancelled document, one not found, and any schema but the
  *   two invoices are refused as postedPartsOf (sgGstF5.ts) refuses them,
  *   in its words (VALIDATION_ERROR).
@@ -50,7 +53,10 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
-import { parseLegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
+import {
+  parseLegalIdentity,
+  parseSnapshotGstNumber,
+} from 'models/baseModels/Invoice/invoiceNow';
 import type { LegalIdentity } from 'models/baseModels/Invoice/invoiceNow';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
@@ -264,6 +270,12 @@ export interface InvoiceNowFileInput {
   partyAddress: InvoiceNowAddress | null;
   /** The legal-identity snapshot (in2a), as stored; null: none. */
   legalIdentity: LegalIdentity | null;
+  /**
+   * IBT-048, a sale only: the customer's GST registration number as signed
+   * at posting (task gstn, parseSnapshotGstNumber on the stored snapshot);
+   * null when the snapshot has none. Never Party.taxId (L15/L16).
+   */
+  partyGstRegistrationNumber: string | null;
   /** The posted party link (its name). */
   party: string | null;
   lines: InvoiceNowFileLine[];
@@ -306,19 +318,31 @@ const outOfScopeText = (name: string, reasons: InvoiceNowOutReason[]) =>
     )} Whether IRAS wants a document with only out-of-scope (OS) lines is the accountant’s question A5: provisional.`;
 
 /**
- * #120 3b fix round (the lead's L16): a customer-accounting document (an
- * SRCA-S line) is refused. IRAS: the supplier "must send to IRAS the tax
- * invoice issued with: Customer GSTN (IBT-048)" [S15 §11.21]. That number
- * will come only from in2a's signed `invoiceNow` block, once pair task
- * gstn adds it, and never from Party.taxId or any other live read (the
- * lead's L15/L16); until then no file is made from such a document. The
- * loader (strict mode) and the mapper both refuse it, in these words.
+ * #120 (the lead's L16, narrowed 12-13 once gstn signs the number): a
+ * customer-accounting document (an SRCA-S line) whose customer GST
+ * registration number wasn't signed at posting is refused. IRAS: the
+ * supplier "must send to IRAS the tax invoice issued with: Customer GSTN
+ * (IBT-048)" [S15 §11.21]. The number comes only from the signed snapshot
+ * (InvoiceNowFileInput.partyGstRegistrationNumber), never from Party.taxId
+ * or any other live read (the lead's L15/L16). Such a document was posted
+ * before gstn, or (a credit note, which gstn never refuses) for a customer
+ * with no number; the owner's confirmation of the number for an older one
+ * comes in gstn piece 2. One with the number signed is mapped (mapper.ts).
+ * The loader (strict mode) and the mapper both refuse it, in these words.
  */
 export const INVOICENOW_CUSTOMER_ACCOUNTING_CODE = 'SRCA-S';
 
+/** A document with an SRCA-S part and no signed customer GST number. */
+export const invoiceNowCustomerAccountingUnsigned = (input: {
+  parts: Pick<InvoiceParts, 'parts'>;
+  partyGstRegistrationNumber: string | null;
+}) =>
+  !input.partyGstRegistrationNumber &&
+  input.parts.parts.some((p) => p.code === INVOICENOW_CUSTOMER_ACCOUNTING_CODE);
+
 /** INVOICENOW_CUSTOMER_ACCOUNTING's words, for the loader and the mapper. */
 export const invoiceNowCustomerAccountingText = (name: string) =>
-  `${name} is a customer-accounting sale (a line on SRCA-S). Its InvoiceNow file must carry the customer’s GST registration number (IBT-048) [S15 §11.21], and Pacioli doesn’t record that number with the posted document yet, so no file is made from it.`;
+  `${name} is a customer-accounting sale (a line on SRCA-S) posted before Pacioli signed the customer’s GST registration number with it, or for a customer with none then. Its InvoiceNow file must carry that number (IBT-048) [S15 §11.21], and a file never takes it from the customer as it is now, so no file is made from it. The owner’s confirmation of the number for an older document comes later (gstn piece 2).`;
 
 /**
  * #120 3b fix round (the verifier's S4 on Percent): a line whose posted GST
@@ -390,7 +414,8 @@ function refusalsOf(
   check: InvoiceNowDocument,
   parts: InvoiceParts,
   redeemsPoints: boolean,
-  lines: readonly InvoiceNowFileLine[]
+  lines: readonly InvoiceNowFileLine[],
+  partyGstRegistrationNumber: string | null
 ): InvoiceNowRefusal[] {
   const out: InvoiceNowRefusal[] = [];
   if (side === 'purchase')
@@ -423,7 +448,9 @@ function refusalsOf(
         2
       )} outside it, as the GST F5 names it. Its file would need a document-level allowance with its own tax category, which Pacioli doesn’t write: ask the accountant how to correct it.`,
     });
-  if (parts.parts.some((p) => p.code === INVOICENOW_CUSTOMER_ACCOUNTING_CODE))
+  if (
+    invoiceNowCustomerAccountingUnsigned({ parts, partyGstRegistrationNumber })
+  )
     out.push({
       code: 'INVOICENOW_CUSTOMER_ACCOUNTING',
       text: invoiceNowCustomerAccountingText(name),
@@ -569,6 +596,11 @@ async function loadOne(
   const legalIdentity = storedIdentity(
     row.partyLegalRegistrationSnapshot ?? null
   );
+  // task gstn: IBT-048 as signed, a sale only; never Party.taxId.
+  const partyGstRegistrationNumber =
+    side === 'sales'
+      ? parseSnapshotGstNumber(row.partyLegalRegistrationSnapshot ?? null)
+      : null;
   const documentUuid = str(row.documentUuid);
   const items = (doc.items ?? []) as Doc[];
   const unitOf = (item: Doc) => str(item.unit) ?? 'Unit';
@@ -680,10 +712,19 @@ async function loadOne(
     companyAddress,
     partyAddress,
     legalIdentity,
+    partyGstRegistrationNumber,
     party: partyName,
     lines,
     parts,
-    refusals: refusalsOf(name, side, check, parts, redeemsPoints, lines),
+    refusals: refusalsOf(
+      name,
+      side,
+      check,
+      parts,
+      redeemsPoints,
+      lines,
+      partyGstRegistrationNumber
+    ),
   };
   return { ref, check, file };
 }

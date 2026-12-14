@@ -10,6 +10,10 @@
  * - `pinned` is binding.ts's pinnedInputsOf: the seller's name, UEN, GST
  *   registration number and Peppol ID, and the unit codes, read live and
  *   pinned per file version (the lead's L8). They have no posted snapshot.
+ * The buyer's GST registration number (IBT-048) is the input's, signed at
+ * posting (task gstn), never Party.taxId (L15/L16): written when signed,
+ * left out when not. A customer-accounting (SRCA-S) document is mapped only
+ * with it, with IRAS's statement in its Note [S15 §11.21].
  *
  * Sources, cited on each element below: the slice-3 plan's §1.1 and §1.2
  * rows (IRAS's data specification, TX2 Annex 1.4.3 [R9], and its
@@ -47,12 +51,7 @@
  * SG_GST_SALES_CODES), the lines their posted order.
  */
 import { createHash } from 'crypto';
-import {
-  SG_GST_RATE,
-  SG_GST_SALES_CODES,
-  SgGstCode,
-  sgGstCodeRate,
-} from 'regional/sg';
+import { SG_GST_SALES_CODES, SgGstCode, sgGstCodeRate } from 'regional/sg';
 import { getCountryCodeFromCountry } from 'utils/misc';
 import {
   abs,
@@ -64,11 +63,13 @@ import {
   ZERO,
 } from '../decimal';
 import { A4_LABELS } from '../print/pdfEngine';
+import { sgGstRateOn } from '../print/sgTaxInvoice';
 import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';
 import type { InvoiceNowPinnedInputs } from './binding';
 import {
   INVOICENOW_CUSTOMER_ACCOUNTING_CODE,
   invoiceNowCustomerAccountingText,
+  invoiceNowCustomerAccountingUnsigned,
   invoiceNowRateMismatches,
   invoiceNowRateMismatchText,
 } from './document';
@@ -84,8 +85,12 @@ import { el, ublRoot, UblDocumentType, xmlBytes } from './xml';
  * The mapper's version, recorded with every file (3b plan §3, the record's
  * `mapperVersion`). Bump it on any change to the bytes this module writes
  * for the same input: a new version makes a revision (3b plan §2.5).
+ * - sg-sales-1: 3b-4.
+ * - sg-sales-2 (#120 ibt048): the buyer's PartyTaxScheme (IBT-048) from
+ *   the signed number, so a sale or credit note to a customer with one
+ *   gets new bytes; SRCA-S documents with it are mapped.
  */
-export const MAPPER_VERSION = 'sg-sales-1';
+export const MAPPER_VERSION = 'sg-sales-2';
 
 /** IRAS's scheme for the seller's and buyer's endpoints [R8 §2.10]. */
 export const INVOICENOW_ENDPOINT_SCHEME = '0195';
@@ -150,8 +155,11 @@ function unitPrice(net: Units, quantity: Units): string {
 
 /**
  * The customer-accounting statement for an SRCA-S document's Note
- * (IBT-022), from the SRCA-S part's base (its magnitude is used). The GST
- * is that base at Singapore's rate, to the cent, written "SGD 1080.00": a
+ * (IBT-022), from the SRCA-S part's base (its magnitude is used) and
+ * `rate`, the GST rate in percent on the original invoice's date
+ * (invoiceNowCustomerAccountingRateDate, read by print's sgGstRateOn). The
+ * GST is that base at `rate`, to the cent, half away from zero, as the
+ * printed statement rounds it (sgTaxInvoice.ts), written "SGD 1080.00": a
  * file has no locale (inferred).
  * - An invoice: SG9a's paper sentence, imported, not copied (pdfEngine.ts,
  *   the words sgTaxInvoice.ts's model prints) [S15 §11.21]: "Sale made
@@ -161,30 +169,42 @@ function unitPrice(net: Units, quantity: Units): string {
  *   (pdfEngine.ts), so print and file can't drift apart: "Customer
  *   accounting: Customer to account for output tax adjustment of -SGD x to
  *   IRAS.", x the GST on the credit.
- *
- * Not reachable through a file (the lead's L16): the mapper refuses every
- * document with an SRCA-S part (INVOICENOW_CUSTOMER_ACCOUNTING), since its
- * file must carry the customer's GST registration number (IBT-048)
- * [S15 §11.21]. That number will come only from in2a's signed `invoiceNow`
- * block, once pair task gstn adds it, never from Party.taxId or any other
- * live read (L15/L16); until then, SRCA-S documents are refused. When it
- * does, the Note is a credit note's reason,
- * then this statement, in one Note (inferred: IRAS's sample has a credit
- * note's reason only [S15 Annex C]).
  */
 export function invoiceNowCustomerAccountingStatement(
   type: 'invoice' | 'credit-note',
-  srcaSBase: Units
+  srcaSBase: Units,
+  rate: number
 ): string {
-  // Once SRCA-S files are allowed (after gstn), the rate must follow sgGstRateOn on the original's date.
-  const gst = `${CURRENCY} ${money(
-    (abs(srcaSBase) * BigInt(SG_GST_RATE)) / 100n
-  )}`;
+  const gst = `${CURRENCY} ${money((abs(srcaSBase) * BigInt(rate)) / 100n)}`;
   return type === 'invoice'
     ? A4_LABELS.en.sg.customerAccountingStatement.split('{amount}').join(gst)
     : A4_LABELS.en.sg.customerAccountingCreditStatement
         .split('{amount}')
         .join(gst);
+}
+
+/**
+ * The date the customer-accounting rate is read on, as print reads it
+ * (sgTaxInvoice.ts, sweep 2): an invoice's own date; a credit note's
+ * original's [S23 §9.5.2], or its own when the original's can't be read.
+ */
+export const invoiceNowCustomerAccountingRateDate = (
+  input: Pick<InvoiceNowFileInput, 'type' | 'date' | 'original'>
+) =>
+  input.type === 'credit-note'
+    ? input.original?.date ?? input.date
+    : input.date;
+
+/**
+ * IBT-022 (PINT SG: `cbc:Note` 0..1, ibr-sr-51 "Note (ibt-022) MUST occur
+ * maximum once"): a credit note's reason, then an SRCA-S document's
+ * statement, in one Note (3b plan §5.1). The reason ends with a full stop
+ * before the statement, unless it ends with one already.
+ */
+function noteOf(reason: string | null, statement: string | null) {
+  if (!reason || !statement) return reason ?? statement;
+  const r = reason.trim();
+  return `${r}${/[.!?]$/.test(r) ? '' : '.'} ${statement}`;
 }
 
 /**
@@ -311,13 +331,10 @@ export function invoiceNowSalesFile(
       input.refusals[0].code,
       input.refusals.map((r) => r.text).join(' ')
     );
-  // L16: a customer-accounting document is refused here too, whatever
-  // refusals its input carries (invoiceNowCustomerAccountingStatement).
-  if (
-    input.parts.parts.some(
-      (p) => p.code === INVOICENOW_CUSTOMER_ACCOUNTING_CODE
-    )
-  )
+  // L16, narrowed: a customer-accounting document without the signed
+  // customer GST number is refused here too, whatever refusals its input
+  // carries (document.ts).
+  if (invoiceNowCustomerAccountingUnsigned(input))
     throw new InvoiceNowMapError(
       'INVOICENOW_CUSTOMER_ACCOUNTING',
       invoiceNowCustomerAccountingText(input.name)
@@ -476,9 +493,8 @@ export function invoiceNowSalesFile(
   };
   tieToF5(input, sign, subtotals, lines, totals);
 
-  // The Note (IBT-022): a credit note's reason, signed or derived (L5). An
-  // SRCA-S document is refused above (L16), so no customer-accounting
-  // statement (invoiceNowCustomerAccountingStatement) is ever written.
+  // The Note (IBT-022): a credit note's reason, signed or derived (L5),
+  // then an SRCA-S document's statement [S15 §11.21; S23 §9.5.2].
   if (credit && !input.returnReason)
     throw unmappable('the credit note has no reason (IRASC5-072)');
   if (credit && input.reasonSource === 'derived')
@@ -488,7 +504,28 @@ export function invoiceNowSalesFile(
         input.returnReason ?? ''
       }". It is not signed by the approval.`,
     });
-  const note = credit ? input.returnReason : null;
+  const srcaS = parts.find(
+    (p) => p.code === INVOICENOW_CUSTOMER_ACCOUNTING_CODE
+  );
+  let statement: string | null = null;
+  if (srcaS) {
+    // The rate on the original invoice's date (print's sgGstRateOn); none
+    // before customer accounting began, when a file can't state it.
+    const rateDate = invoiceNowCustomerAccountingRateDate(input);
+    const rate = sgGstRateOn(rateDate);
+    if (rate === null)
+      throw unmappable(
+        `it is a customer-accounting sale (SRCA-S), and its statement takes the GST rate on ${
+          credit ? 'the original invoice’s date' : 'its date'
+        }, ${rateDate}, before customer accounting began on 1 January 2019, when Pacioli states no rate (its print states none either). Check how the sale was accounted for with the owner or their accountant`
+      );
+    statement = invoiceNowCustomerAccountingStatement(
+      input.type,
+      srcaS.base,
+      rate
+    );
+  }
+  const note = noteOf(credit ? input.returnReason : null, statement);
   // A5 (provisional): an OS line inside an in-scope document stays a line,
   // with its own TaxSubtotal: the document is in scope whole [S15 7.4].
   const osLines = lines.filter((l) => l.code === 'OS').map((l) => l.line.line);
@@ -527,6 +564,8 @@ export function invoiceNowSalesFile(
   const NA = 'NA';
   // The buyer's legal number in the file: NA for an individual.
   const buyerNumber = individual || !number ? NA : number;
+  // IBT-048: the signed number only (the loader's, from the snapshot).
+  const buyerGst = input.partyGstRegistrationNumber?.trim() || null;
 
   const supplier = el('cac:AccountingSupplierParty', [
     el('cac:Party', [
@@ -584,11 +623,20 @@ export function invoiceNowSalesFile(
           ),
         ]),
       ]),
-      // No PartyTaxScheme: nothing is written to the buyer's GST number
-      // (IBT-048). It is optional on sales [R9 Annex B] except customer
-      // accounting [S15 §11.21], which is refused (L16). It will come only
-      // from in2a's signed `invoiceNow` block, once pair task gstn adds it,
-      // never from Party.taxId or any other live read (L15/L16).
+      // IBT-048 + "GST" (slice-3 plan §1.2 buyer GST number row; PINT SG:
+      // PartyTaxScheme 0..1, CompanyID and TaxScheme 1..1, as the seller's
+      // IBT-031): the customer's GST registration number as signed at
+      // posting (task gstn), never Party.taxId (L15/L16). Optional on
+      // sales [R9 Annex B], so left out when none was signed; required for
+      // customer accounting [S15 §11.21], refused above without it.
+      ...(buyerGst
+        ? [
+            el('cac:PartyTaxScheme', [
+              el('cbc:CompanyID', buyerGst),
+              el('cac:TaxScheme', [el('cbc:ID', 'GST')]),
+            ]),
+          ]
+        : []),
       // IBT-044 and IBT-047 (slice-3 plan §1.2 buyer name and UEN rows;
       // IRASC5-033/034): the posted party and the snapshot's number, or
       // NA and NA for an individual [R9 change log 1.4.2] (A7).
