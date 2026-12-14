@@ -6,8 +6,7 @@
  * the 1-billion threshold (Decree 141/2026) with Pacioli's warning from 80 %
  * and, once over it, the e-invoice duty in words; the tax status the owner
  * set; and the revenue book S1a-HKD with its PDF. One read of `GET
- * /api/view/household?from&to`. A read-only preview: nothing is filed and
- * no tax is worked out (Decree 68/2026 not read).
+ * /api/view/household?from&to`. A read-only preview: nothing is filed.
  *
  * v2 (Product/UX S2-1, S2-2): the book shown and printed is the tax
  * status's (the view's `bookFor`); with none, no PDF. The owner sets the
@@ -18,8 +17,14 @@
  * period, each with its PDF (the part's book and span). A viewer reads
  * this page (the lead's decision, 12-09) with no PDF and no tax status
  * form: the server refuses a viewer both.
+ *
+ * issue 134 (task hh2): the tax card (HouseholdTaxCard), with its own
+ * quarter in the address (`?quarter=`, Product/UX hh2 S4-1: a change reads
+ * the view once, keeping the page on screen). One owner form is open at a
+ * time, each behind its button (S3-2); a saved line goes by its button.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { downloadBytes } from '../lib/download';
@@ -34,8 +39,15 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import HouseholdSheet from '../components/HouseholdSheet.vue';
 import HouseholdTaxStatusForm from '../components/HouseholdTaxStatusForm.vue';
+import HouseholdTaxCard from '../components/HouseholdTaxCard.vue';
 
 const period = usePeriod();
+const route = useRoute();
+const router = useRouter();
+/** The tax card's quarter, from the address ("2026-Q3"); none: the next due. */
+const quarter = computed(() =>
+  typeof route.query.quarter === 'string' ? route.query.quarter : ''
+);
 
 /** ui r153: the server's NOT_HOUSEHOLD in words; else as handleError says. */
 const refusal = (err: unknown) =>
@@ -45,7 +57,11 @@ const view = useLoad<HouseholdView>(async () => {
     const out = await api.view<{ household: HouseholdView }>(
       token(),
       'household',
-      { from: period.value.from, to: period.value.to }
+      {
+        from: period.value.from,
+        to: period.value.to,
+        ...(quarter.value ? { quarter: quarter.value } : {}),
+      }
     );
     return out.household;
   } catch (err) {
@@ -54,11 +70,17 @@ const view = useLoad<HouseholdView>(async () => {
     throw err;
   }
 });
+// A string, not an array: a new array each time re-read the view on any
+// change of the address, the card's quarter included (issue 134).
 watch(
-  () => [period.value.from, period.value.to],
+  () => `${period.value.from}|${period.value.to}`,
   () => void view.load(),
   { immediate: true }
 );
+watch(quarter, () => void view.load({ keep: true }));
+function onQuarter(key: string) {
+  void router.replace({ query: { ...route.query, quarter: key } });
+}
 
 const h = computed(() => view.data.value);
 /** The PDF is an approver's (the owner or a named approver), not a viewer's. */
@@ -67,9 +89,38 @@ const canSetStatus = computed(() => isOwnerSignIn());
 /** The form's first day: the period's year's start (a household's year is the calendar's). */
 const yearStart = computed(() => `${period.value.to.slice(0, 4)}-01-01`);
 const saved = ref('');
+const taxSaved = ref('');
+/** The one owner form open: the tax status's, the sector groups', or none. */
+const openForm = ref<'' | 'status' | 'groups'>('');
+function openOne(which: 'status' | 'groups') {
+  openForm.value = which;
+  saved.value = '';
+  taxSaved.value = '';
+}
+const statusOpener = ref<InstanceType<typeof Button> | null>(null);
+function focusStatusOpener() {
+  void nextTick(() =>
+    (
+      statusOpener.value as unknown as { $el?: HTMLElement } | null
+    )?.$el?.focus?.()
+  );
+}
+function closeStatus() {
+  openForm.value = '';
+  focusStatusOpener();
+}
+const statusSavedEl = ref<HTMLElement | null>(null);
 async function onStatusSaved() {
-  await view.load();
+  openForm.value = '';
+  await view.load({ keep: true });
   saved.value = t('household.taxStatusSaved');
+  await nextTick();
+  statusSavedEl.value?.focus();
+}
+async function onTaxSaved() {
+  openForm.value = '';
+  await view.load({ keep: true });
+  taxSaved.value = t('householdTax.saved');
 }
 /** The part whose PDF is being made, and the part a PDF failed for. */
 const pdfBusy = ref('');
@@ -108,17 +159,56 @@ async function savePdf(part: HouseholdPart) {
       :label="t('app.loading')"
     />
 
-    <Alert v-if="saved" tone="ok" data-test="household-tax-status-saved">{{
-      saved
-    }}</Alert>
     <HouseholdSheet v-if="h" :h="h" :can-set-status="canSetStatus">
       <template #tax-status-actions>
+        <p
+          v-if="saved"
+          ref="statusSavedEl"
+          role="status"
+          tabindex="-1"
+          class="text-sm"
+          data-test="household-tax-status-saved"
+        >
+          {{ saved }}
+        </p>
         <HouseholdTaxStatusForm
-          v-if="canSetStatus"
+          v-if="canSetStatus && openForm === 'status'"
           :key="`${h.taxStatus.status}|${h.taxStatus.effectiveFrom}`"
           :current="h.taxStatus.status"
           :default-from="yearStart"
           @saved="onStatusSaved"
+          @cancel="closeStatus"
+        />
+        <div v-else-if="canSetStatus" class="pt-1">
+          <Button
+            ref="statusOpener"
+            variant="outline"
+            size="sm"
+            data-test="household-tax-status-open"
+            @click="openOne('status')"
+            >{{
+              t(
+                h.taxStatus.status
+                  ? 'household.taxStatusChange'
+                  : 'household.taxStatusChoose'
+              )
+            }}</Button
+          >
+        </div>
+      </template>
+      <template #tax-card>
+        <HouseholdTaxCard
+          v-if="h.taxCard"
+          :card="h.taxCard"
+          :status="h.taxCard.tax?.status ?? h.taxStatus.status"
+          :can-edit="canSetStatus"
+          :open="openForm === 'groups'"
+          :saved="taxSaved"
+          :busy="view.loading.value"
+          @quarter="onQuarter"
+          @open="openOne('groups')"
+          @close="openForm = ''"
+          @saved="onTaxSaved"
         />
       </template>
       <template #book-actions="{ part }">

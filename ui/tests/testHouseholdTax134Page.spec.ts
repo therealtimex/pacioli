@@ -1,0 +1,732 @@
+/**
+ * issue 134 (task hh2): the Household page's tax card and the owner's
+ * sector-group form, on synthetic samples only (ui/gallery/sample/
+ * householdTax.ts; shared rule 9), the server mocked:
+ * - the card: heading with its quarter, the summary line, the attention
+ *   notice (two cases, by sign-in), the table (the VAT span in the
+ *   crossing quarter, an incomplete total said), the notes, the reading
+ *   last; the one-line states; VAT only under taxable income; a 2027
+ *   quarter refused;
+ * - the form: rows named by their line, the allowance only with two PIT
+ *   rates, "my own amounts" on today's split, amounts as the reader writes
+ *   them, over 1 billion refused here, one POST with the setup;
+ * - the page: the quarter in the address, read once more, the card kept;
+ *   the tax status form behind its button;
+ * - the words in en, vi and pl, and no "no tax worked out" left.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import { amt, dateRange, day } from '../src/lib/format';
+import { HOUSEHOLD_S2A } from '../gallery/sample/household';
+import {
+  TAX_CARD_AGENTS,
+  TAX_CARD_CROSSING,
+  TAX_CARD_INCOME,
+  TAX_CARD_OWN,
+  TAX_CARD_REFUSED,
+  TAX_CARD_UNDER,
+} from '../gallery/sample/householdTax';
+import {
+  allowanceIsAChoice,
+  lowestTaxSplit,
+  parseDong,
+} from '../src/lib/householdTax';
+import type { SectorGroup } from '../src/lib/householdTax';
+import type { HouseholdView } from '../src/lib/household';
+import { mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const src = path.resolve(__dirname, '../src');
+const PAGE = path.join(src, 'pages/Household.vue');
+const CARD = path.join(src, 'components/HouseholdTaxCard.vue');
+const FORM = path.join(src, 'components/HouseholdTaxSetupForm.vue');
+const OWNER_TOKEN = 'synthetic-owner-key';
+
+let shared: typeof import('../src/lib/session') | null = null;
+function ses() {
+  if (!shared) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+    if (!('window' in g))
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+      };
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  return shared;
+}
+function asOwner(lang: Lang = 'en') {
+  const s = ses();
+  s.signIn(OWNER_TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  Object.assign(s.session, {
+    lang,
+    company: {
+      id: 'sample-hkd',
+      name: 'Tạp Hóa Mẫu (sample)',
+      currency: 'VND',
+    },
+    companyView: {
+      companyName: 'Tạp Hóa Mẫu',
+      currency: 'VND',
+      country: 'Vietnam',
+      organizationType: 'household',
+    },
+  });
+}
+
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const en = () => words('en');
+const fill = (s: string, v: Record<string, string>) =>
+  Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), s);
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const money = (v: string) => amt(v, 'VND');
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+
+let reads: { name: string; query: Record<string, unknown> }[] = [];
+let posts: Any[] = [];
+function mocks(answer: (q: Record<string, unknown>) => unknown = () => ({})) {
+  const api = {
+    view: async (_token: string, name: string, query: Any = {}) => {
+      reads.push({ name, query });
+      return answer(query);
+    },
+    setApprovalSettings: async (_token: string, body: Any) => {
+      posts.push(body);
+      return { settings: {}, changed: true, actionId: 'APA-0134' };
+    },
+    bookPdf: async () => ({ bytes: new Uint8Array(), fileName: 'x.pdf' }),
+  };
+  return {
+    'lib/build': { ...build, checkBuild: async () => false },
+    'lib/useApi': { api, token: () => OWNER_TOKEN, handleError },
+  };
+}
+
+type CardProps = {
+  card: Any;
+  status?: string | null;
+  canEdit?: boolean;
+  open?: boolean;
+  saved?: string;
+};
+const emitted: string[] = [];
+async function card(p: CardProps, lang: Lang = 'en') {
+  asOwner(lang);
+  emitted.length = 0;
+  return mountPage(CARD, {
+    props: {
+      status: p.card.tax?.status ?? null,
+      canEdit: true,
+      ...p,
+      onOpen: () => emitted.push('open'),
+      onQuarter: (k: string) => emitted.push(`quarter:${k}`),
+    },
+    mocks: mocks(),
+  });
+}
+
+function typeInto(n: TestNode | undefined, value: string) {
+  for (const key of ['onInput', 'onUpdate:modelValue']) {
+    const h = n?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)(
+          key === 'onInput' ? { target: { value } } : value
+        );
+  }
+}
+function choose(n: TestNode | undefined, value: string) {
+  const h = n?.props.onChange;
+  if (typeof h !== 'function') throw new Error('no change handler');
+  (h as (e: unknown) => void)({ target: { value } });
+}
+
+test('issue 134 1: the crossing quarter: summary, attention, VAT span, incomplete total, notes, reading last', async (t) => {
+  const c = await card({ card: TAX_CARD_CROSSING });
+  t.equal(
+    c.text('household-tax-heading'),
+    fill(en()['householdTax.title'], { quarter: 'Q3 2026' }),
+    'the heading names its quarter and says preview'
+  );
+  t.equal(
+    c.one('household-tax-quarter')?.props.value,
+    '2026-Q3',
+    'the select is on the quarter'
+  );
+  const summary = c.text('household-tax-summary');
+  t.ok(
+    summary.includes(money('21000000.00')) &&
+      summary.includes(money('1500000.00')),
+    'the summary line: VAT and PIT'
+  );
+  t.ok(
+    c.text('household-tax-summary-incomplete').includes('“Sửa xe”'),
+    'the summary says what is left out'
+  );
+  t.notOk(c.one('household-tax-so-far'), 'a past quarter: no "so far"');
+  t.equal(
+    c.text('household-tax-no-group'),
+    fill(en()['householdTax.noGroupOwner'], { lines: '“Sửa xe”' }),
+    'the named line with no group, for the owner'
+  );
+  t.ok(
+    c.before('household-tax-attention', 'household-tax-table'),
+    'the notice before the table'
+  );
+  t.equal(
+    c.byTest('household-tax-open').length,
+    1,
+    'one button, in the notice'
+  );
+  t.ok(
+    c.before('household-tax-open', 'household-tax-table'),
+    'the button is the notice’s action'
+  );
+  t.equal(
+    c.text('household-tax-vat-head'),
+    fill(en()['householdTax.col.vatSpan'], {
+      span: dateRange('2026-01-01', '2026-09-30'),
+    }),
+    'the VAT heading names its span (01/01–30/09)'
+  );
+  t.deepEqual(
+    c.byTest('household-tax-row').map((r) => r.props['data-group']),
+    ['goods', 'production'],
+    'a row per group'
+  );
+  t.deepEqual(
+    c.byTest('household-tax-rates').map((r) => flat(r)),
+    ['VAT 1% · PIT 0.5%', 'VAT 3% · PIT 1.5%'],
+    'the rates on their own muted line, labelled'
+  );
+  t.equal(
+    c.text('household-tax-total-label'),
+    fill(en()['householdTax.totalWithout'], { what: '“Sửa xe”' }),
+    'never a plain "Total" when something is left out'
+  );
+  t.deepEqual(
+    c.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['catchUp', 'defaultSpread'],
+    'the notes: why VAT covers the year, Pacioli’s spread'
+  );
+  t.ok(
+    c.text('household-tax-went').includes(money('600000000.00')),
+    'where the 1 billion went'
+  );
+  t.ok(
+    c.before('household-tax-went', 'household-tax-reading') &&
+      c.before('household-tax-table', 'household-tax-reading'),
+    'the reading last'
+  );
+  await c.click('household-tax-open');
+  t.deepEqual(emitted, ['open'], 'the button asks to open the form');
+  choose(c.one('household-tax-quarter')!, '2026-Q2');
+  t.deepEqual(emitted, ['open', 'quarter:2026-Q2'], 'the quarter asked');
+  c.unmount();
+  t.end();
+});
+
+test('issue 134 2: a named approver or a viewer: the facts, no button', async (t) => {
+  const c = await card({ card: TAX_CARD_CROSSING, canEdit: false });
+  t.equal(
+    c.text('household-tax-no-group'),
+    fill(en()['householdTax.noGroupOther'], { lines: '“Sửa xe”' }),
+    'the owner chooses'
+  );
+  t.notOk(c.one('household-tax-open'), 'no button');
+  c.unmount();
+  t.end();
+});
+
+test('issue 134 3: under 1 billion; in progress with own amounts; taxable income', async (t) => {
+  const u = await card({ card: TAX_CARD_UNDER });
+  t.notOk(u.one('household-tax-attention'), 'under: no attention notice');
+  t.ok(u.one('household-tax-open'), 'the button stays, at the foot');
+  t.ok(
+    u.before('household-tax-reading', 'household-tax-open'),
+    'after the reading'
+  );
+  t.deepEqual(
+    u.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['under'],
+    'the under note'
+  );
+  t.equal(
+    u.text('household-tax-total-label'),
+    en()['householdTax.total'],
+    'complete: "Total"'
+  );
+  t.equal(
+    u.text('household-tax-open'),
+    en()['householdTax.change'],
+    'groups chosen: "Change"'
+  );
+  u.unmount();
+
+  const o = await card({
+    card: TAX_CARD_OWN,
+    saved: en()['householdTax.saved'],
+  });
+  t.equal(
+    o.text('household-tax-so-far'),
+    fill(en()['householdTax.soFar'], { date: day('2026-11-20') }),
+    'in progress: "so far, to" today'
+  );
+  t.equal(
+    o.one('household-tax-saved')?.props.role,
+    'status',
+    'the saved line in the card, a status'
+  );
+  t.ok(o.before('household-tax-saved', 'household-tax-open'), 'by the button');
+  t.deepEqual(
+    o.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['chosenSpread'],
+    'the owner’s spread'
+  );
+  o.unmount();
+
+  const i = await card({ card: TAX_CARD_INCOME });
+  t.equal(i.byTest('household-tax-pit').length, 0, 'no PIT column');
+  t.notOk(
+    i.text('household-tax-summary').includes(en()['householdTax.pit']),
+    'no PIT in the summary'
+  );
+  t.deepEqual(
+    i.byTest('household-tax-rates').map((r) => flat(r)),
+    ['VAT 1%', 'VAT 3%'],
+    'VAT rates only'
+  );
+  t.notOk(i.one('household-tax-went'), 'no allowance line');
+  i.unmount();
+  t.end();
+});
+
+test('issue 134 4: an agent: VAT not confirmed, revenue with no business line, over 3 billion', async (t) => {
+  const c = await card({ card: TAX_CARD_AGENTS });
+  t.equal(
+    c.text('household-tax-vat'),
+    TAX_CARD_AGENTS.tax!.groups[0].vatUnconfirmed!.en,
+    'the VAT cell says the rate is not confirmed'
+  );
+  t.equal(
+    c.text('household-tax-no-line'),
+    fill(en()['householdTax.noLineOwner'], { amount: money('20000000.00') }),
+    'revenue with no business line: the agent’s, for the owner'
+  );
+  t.notOk(c.one('household-tax-no-group'), 'no named line without a group');
+  t.ok(
+    c.before('household-tax-reading', 'household-tax-open'),
+    'the button at the foot (the notice has no form to open)'
+  );
+  t.ok(
+    c
+      .text('household-tax-total-label')
+      .includes(en()['householdTax.noLineShort']),
+    'the total names what it leaves out'
+  );
+  t.deepEqual(
+    c.byTest('household-tax-note').map((n) => n.props['data-key']),
+    ['overLimit'],
+    'over 3 billion'
+  );
+  c.unmount();
+  const v = await card({ card: TAX_CARD_AGENTS, canEdit: false });
+  t.equal(
+    v.text('household-tax-no-line'),
+    fill(en()['householdTax.noLineOther'], { amount: money('20000000.00') }),
+    'for others: the fact only'
+  );
+  v.unmount();
+  t.end();
+});
+
+test('issue 134 5: one-line states and a year outside the table', async (t) => {
+  const n = await card({ card: TAX_CARD_CROSSING, status: null });
+  t.equal(
+    n.text('household-tax-one-line'),
+    en()['householdTax.needsStatus'],
+    'no status: one line pointing to it'
+  );
+  t.notOk(n.one('household-tax-open'), 'no button');
+  t.notOk(n.one('household-tax-table'), 'no table');
+  n.unmount();
+  const s = await card({
+    card: { ...TAX_CARD_UNDER, tax: { ...TAX_CARD_UNDER.tax!, notes: [] } },
+    status: 'notSubject',
+  });
+  t.equal(
+    s.text('household-tax-one-line'),
+    en()['householdTax.notSubject'],
+    'not subject: one line'
+  );
+  t.notOk(s.one('household-tax-open'), 'no button');
+  s.unmount();
+  const r = await card({ card: TAX_CARD_REFUSED, status: 'revenuePercent' });
+  t.equal(
+    r.text('household-tax-refused'),
+    TAX_CARD_REFUSED.refused!.words.en,
+    '2027: the table covers 2026 only, in words'
+  );
+  t.notOk(r.one('household-tax-table'), 'no figures');
+  t.notOk(r.one('household-tax-open'), 'no button');
+  r.unmount();
+  t.end();
+});
+
+test('issue 134 6: the form: rows named by their line, the allowance with two PIT rates, own amounts refused over 1 billion, one POST', async (t) => {
+  asOwner();
+  posts = [];
+  const saved: string[] = [];
+  const f = await mountPage(FORM, {
+    props: {
+      setup: TAX_CARD_CROSSING.setup,
+      status: 'revenuePercent',
+      onSaved: () => saved.push('saved'),
+      onCancel: () => saved.push('cancel'),
+    },
+    mocks: mocks(),
+  });
+  const selects = f.byTest('household-tax-line-group');
+  t.equal(selects.length, 3, 'a row per business line');
+  t.deepEqual(
+    f.byTest('household-tax-line').map((r) => r.props['data-line']),
+    ['Bán tạp hóa', 'Quán ăn', 'Sửa xe'],
+    'the lines'
+  );
+  t.equal(
+    f.where('for', 'household-tax-group-2').map((n) => flat(n))[0],
+    'Sửa xe',
+    'each select named by its line'
+  );
+  t.equal(
+    selects[0].children.filter((c) => c.tag === 'option').length,
+    8,
+    'choose a group, and the seven'
+  );
+  t.ok(
+    f.text('household-tax-line-chosen').includes('VAT 1% · PIT 0.5%'),
+    'the chosen group’s full name and rates under the select'
+  );
+  t.ok(f.one('household-tax-groups-help'), 'what each group covers');
+  t.ok(f.one('household-tax-allowance'), 'two PIT rates: the allowance part');
+  t.equal(
+    f.one('household-tax-mode-lowest')?.props.checked,
+    true,
+    'never saved: lowest tax'
+  );
+  t.notOk(f.one('household-tax-amount'), 'no amounts under lowest tax');
+
+  await f.click('household-tax-cancel');
+  t.deepEqual(saved, ['cancel'], 'cancel asks to close');
+  saved.length = 0;
+
+  (f.one('household-tax-mode-own')!.props.onChange as () => void)();
+  await settle();
+  const amounts = () => f.byTest('household-tax-amount');
+  t.deepEqual(
+    f.byTest('household-tax-amount-row').map((r) => r.props['data-group']),
+    ['production', 'goods'],
+    'highest PIT rate first'
+  );
+  t.deepEqual(
+    amounts().map((a) => a.props.value),
+    ['400,000,000', '600,000,000'],
+    'today’s lowest-tax split, in the reader’s format'
+  );
+  t.equal(
+    f.text('household-tax-placed'),
+    fill(en()['householdTax.placed'], {
+      placed: money('1000000000'),
+      limit: money('1000000000.00'),
+    }),
+    'placed 1 billion of 1 billion'
+  );
+
+  typeInto(amounts()[1], '700,000,000');
+  await settle();
+  typeInto(f.where('id', 'household-tax-setup-reason')[0], 'theo kế toán');
+  await settle();
+  const submit = async () => {
+    await (
+      f.one('household-tax-setup-form')!.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )({ preventDefault() {} });
+    for (let i = 0; i < 6; i++) await settle(2);
+  };
+  await submit();
+  t.deepEqual(posts, [], 'over 1 billion: nothing sent');
+  t.ok(
+    flat(f.root).includes(
+      fill(en()['householdTax.overLimit'], { limit: money('1000000000.00') })
+    ),
+    'said at the line'
+  );
+  t.deepEqual(
+    amounts().map((a) => a.props['aria-invalid']),
+    ['true', 'true'],
+    'the fields marked'
+  );
+
+  typeInto(amounts()[1], '6x');
+  await settle();
+  await submit();
+  t.deepEqual(posts, [], 'not an amount: nothing sent');
+
+  typeInto(amounts()[0], '300000000');
+  typeInto(amounts()[1], '700,000,000');
+  choose(selects[2], 'services');
+  await settle();
+  t.deepEqual(
+    f.byTest('household-tax-amount-row').map((r) => r.props['data-group']),
+    ['services', 'production', 'goods'],
+    'a group chosen joins the amounts'
+  );
+  t.equal(
+    amounts()[0].props.value,
+    '35,000,000',
+    'on today’s split with the new group (highest PIT rate first)'
+  );
+  await submit();
+  t.deepEqual(posts, [], 'now 1,035,000,000: nothing sent');
+  typeInto(amounts()[0], '0');
+  await settle();
+  await submit();
+  t.deepEqual(
+    posts,
+    [
+      {
+        householdTaxSetup: {
+          year: 2026,
+          lines: [
+            { businessLine: 'Bán tạp hóa', sectorGroup: 'goods' },
+            { businessLine: 'Quán ăn', sectorGroup: 'production' },
+            { businessLine: 'Sửa xe', sectorGroup: 'services' },
+          ],
+          allowanceMode: 'own',
+          allowances: [
+            { sectorGroup: 'production', amount: '300000000' },
+            { sectorGroup: 'goods', amount: '700000000' },
+          ],
+        },
+        approverId: 'Sample Owner',
+        approverKind: 'human',
+        reason: 'theo kế toán',
+      },
+    ],
+    'one POST: the lines, the mode and the amounts in whole đồng'
+  );
+  t.deepEqual(saved, ['saved'], 'saved');
+  f.unmount();
+  t.end();
+});
+
+test('issue 134 7: one PIT rate, or taxable income: no allowance choice; lowest tax sends no amounts', async (t) => {
+  asOwner('vi');
+  posts = [];
+  const setup = {
+    ...TAX_CARD_AGENTS.setup!,
+    lines: [
+      ...TAX_CARD_AGENTS.setup!.lines,
+      {
+        businessLine: 'Cho thuê nhà',
+        revenueYearToDate: '100000000.00',
+        sectorGroup: 'leasing',
+      },
+    ],
+  };
+  const f = await mountPage(FORM, {
+    props: { setup, status: 'revenuePercent' },
+    mocks: mocks(),
+  });
+  t.notOk(f.one('household-tax-allowance'), 'agents and leasing: both 5%');
+  t.equal(
+    f.text('household-tax-allowance-one'),
+    words('vi')['householdTax.allowanceOne'],
+    'one line: nothing to choose (vi)'
+  );
+  t.equal(
+    f.text('household-tax-form-no-line'),
+    fill(words('vi')['householdTax.formNoLine'], {
+      amount: money('20000000.00'),
+    }),
+    'revenue with no business line: read-only, the agent’s'
+  );
+  typeInto(f.where('id', 'household-tax-setup-reason')[0], 'x');
+  await settle();
+  await (
+    f.one('household-tax-setup-form')!.props.onSubmit as (e: unknown) => unknown
+  )({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await settle(2);
+  t.equal(posts[0]?.householdTaxSetup.allowanceMode, 'lowestTax', 'lowest tax');
+  t.equal(posts[0]?.householdTaxSetup.allowances, null, 'no amounts');
+  f.unmount();
+
+  asOwner();
+  const g = await mountPage(FORM, {
+    props: { setup: TAX_CARD_INCOME.setup, status: 'taxableIncome' },
+    mocks: mocks(),
+  });
+  t.notOk(g.one('household-tax-allowance'), 'taxable income: groups only');
+  t.notOk(g.one('household-tax-allowance-one'), 'and no allowance line');
+  t.ok(
+    g.text('household-tax-line-chosen').includes('VAT 1%') &&
+      !g.text('household-tax-line-chosen').includes('PIT'),
+    'VAT rates only'
+  );
+  g.unmount();
+  t.end();
+});
+
+test('issue 134 8: the page: the quarter in the address, read once more, the card kept; the status form behind its button', async (t) => {
+  asOwner();
+  reads = [];
+  const view = (q: Record<string, unknown>): { household: HouseholdView } => ({
+    household: {
+      ...HOUSEHOLD_S2A,
+      taxCard: q.quarter === '2026-Q2' ? TAX_CARD_UNDER : TAX_CARD_CROSSING,
+    },
+  });
+  const page = await mountPage(PAGE, {
+    route: '/household?from=2026-10-01&to=2026-12-31',
+    mocks: mocks(view),
+  });
+  t.deepEqual(
+    reads.map((r) => r.query),
+    [{ from: '2026-10-01', to: '2026-12-31' }],
+    'one read; no quarter in the address: the server’s next due'
+  );
+  t.ok(page.one('household-tax-card'), 'the card');
+  t.ok(
+    page.before('household-tax-status', 'household-tax-card') &&
+      page.before('household-tax-card', 'household-book'),
+    'between the tax status and the book'
+  );
+  t.notOk(page.one('household-tax-status-form'), 'the status form closed');
+  t.ok(page.one('household-tax-status-open'), 'behind its button');
+
+  choose(page.one('household-tax-quarter')!, '2026-Q2');
+  for (let i = 0; i < 10; i++) await settle(2);
+  t.equal(page.route().query.quarter, '2026-Q2', 'the quarter in the address');
+  t.deepEqual(
+    reads.map((r) => r.query.quarter ?? null),
+    [null, '2026-Q2'],
+    'read once more, for the quarter'
+  );
+  t.equal(
+    page.one('household-tax-card')?.props['data-quarter'],
+    '2026-Q2',
+    'the card on the quarter'
+  );
+
+  await page.click('household-tax-open');
+  t.ok(page.one('household-tax-setup-form'), 'the groups form open');
+  await page.click('household-tax-status-open');
+  t.ok(page.one('household-tax-status-form'), 'the status form open');
+  t.notOk(page.one('household-tax-setup-form'), 'one form open at a time');
+  page.unmount();
+
+  reads = [];
+  const again = await mountPage(PAGE, {
+    route: '/household?from=2026-10-01&to=2026-12-31&quarter=2026-Q2',
+    mocks: mocks(view),
+  });
+  t.equal(
+    reads[0]?.query.quarter,
+    '2026-Q2',
+    'the address’s quarter read (F5 keeps it)'
+  );
+  again.unmount();
+  t.end();
+});
+
+test('issue 134 9: amounts as the reader writes them; the lowest-tax split; when the allowance is a choice', (t) => {
+  t.equal(parseDong('600.000.000'), 600000000n, 'vi dots');
+  t.equal(parseDong('600,000,000'), 600000000n, 'en commas');
+  t.equal(parseDong('600 000 000'), 600000000n, 'pl spaces');
+  t.equal(parseDong(''), 0n, 'empty is 0');
+  t.equal(parseDong('6x'), null, 'not an amount');
+  t.equal(parseDong('-5'), null, 'no minus');
+  const pit: Record<string, number> = {
+    goods: 0.5,
+    production: 1.5,
+    services: 2,
+    leasing: 5,
+  };
+  const split = lowestTaxSplit(
+    new Map<SectorGroup, bigint>([
+      ['goods', 900n],
+      ['production', 400n],
+      ['services', 100n],
+    ]),
+    1000n,
+    (g) => pit[g] ?? 1
+  );
+  t.deepEqual(
+    [...split],
+    [
+      ['services', 100n],
+      ['production', 400n],
+      ['goods', 500n],
+    ],
+    'highest PIT rate first, each up to its revenue'
+  );
+  const p = (g: SectorGroup) => pit[g] ?? 1;
+  t.equal(
+    allowanceIsAChoice('revenuePercent', ['goods', 'production'], p),
+    true,
+    'two rates'
+  );
+  t.equal(
+    allowanceIsAChoice('revenuePercent', ['goods'], p),
+    false,
+    'one group'
+  );
+  t.equal(
+    allowanceIsAChoice('taxableIncome', ['goods', 'production'], p),
+    false,
+    'PIT on income'
+  );
+  t.end();
+});
+
+test('issue 134 10: the words in en, vi and pl; no "no tax worked out" left above the figures', (t) => {
+  const keys = Object.keys(en()).filter((k) => k.startsWith('householdTax.'));
+  t.ok(keys.length >= 40, 'the card’s and form’s words');
+  for (const lang of ['vi', 'pl'] as Lang[]) {
+    const missing = keys.filter((k) => !words(lang)[k]);
+    t.deepEqual(missing, [], `all in ${lang}`);
+  }
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    const w = words(lang);
+    t.notOk('household.noTaxYet' in w, `${lang}: noTaxYet gone`);
+    for (const k of [
+      'household.preview',
+      'household.bookNote.VN-S2a-HKD',
+      'household.bookNote.VN-S2b-HKD',
+    ])
+      t.notOk(
+        /68\/2026/.test(w[k]),
+        `${lang} ${k}: no "rates not confirmed (Decree 68)"`
+      );
+  }
+  t.end();
+});

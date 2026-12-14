@@ -217,7 +217,8 @@ export const HOUSEHOLD_NO_YEAR: HouseholdView = {
   book: book([], '0.00'),
 };
 
-const NOT_CONFIRMED = 'Chưa xác nhận thuế suất (Nghị định 68/2026)';
+/** issue 134: a business line with no sector group yet has no tax figure. */
+const NOT_CONFIRMED = 'Chưa chọn nhóm ngành nghề';
 const line = (
   key: string,
   heading: string,
@@ -247,8 +248,8 @@ const line = (
 });
 
 /**
- * task 112 v2: Q4, % of revenue: S2a-HKD's revenue part by business line,
- * the rates not confirmed.
+ * task 112 v2: Q4, % of revenue: S2a-HKD by business line; issue 134: no
+ * sector group chosen yet, so the tax rows say so.
  */
 export const HOUSEHOLD_S2A: HouseholdView = {
   ...HOUSEHOLD_CROSSED,
@@ -273,12 +274,12 @@ export const HOUSEHOLD_S2A: HouseholdView = {
     book: {
       id: 'VN-S2a-HKD',
       name: {
-        local: 'Sổ doanh thu bán hàng hóa, dịch vụ (phần doanh thu)',
-        en: 'Sales revenue book by business line (revenue part)',
+        local: 'Sổ doanh thu bán hàng hóa, dịch vụ',
+        en: 'Sales revenue book by sector group, with VAT and PIT',
       },
       status: 'preview',
       statusNote:
-        "Layout read from Circular 152/2025 as reproduced on a private legal host: secondary. No tax amounts: the rates by business line are Decree 68/2026's, not read.",
+        'Layout read from Circular 152/2025 as reproduced on a private legal host: secondary. For a household paying VAT and PIT as a % of revenue (Art. 5): the revenue by sector group, each with its VAT and PIT (a preview).',
     },
     columns: [
       {

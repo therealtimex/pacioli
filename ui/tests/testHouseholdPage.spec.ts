@@ -363,10 +363,8 @@ test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; v
     "each business line's group, then the tax payable, under its heading"
   );
   t.ok(
-    flat(s.one('household-book-table')).includes(
-      'Chưa xác nhận thuế suất (Nghị định 68/2026)'
-    ),
-    'the tax rows say the rates are not confirmed'
+    flat(s.one('household-book-table')).includes('Chưa chọn nhóm ngành nghề'),
+    'the tax rows say no sector group is chosen yet (issue 134)'
   );
   // task 112b: a change inside the period now splits the book (one per
   // status, testHousehold112bPage); one part says no change.
@@ -461,6 +459,8 @@ test('ui r153 3: the tax status refused for a day the company wasn’t a househo
     mocks: m,
   });
   try {
+    // issue 134 (Product/UX hh2 S3-2): the form is behind its button.
+    await page.click('household-tax-status-open');
     (
       page.byTest('household-tax-status-choice')[1].props.onChange as (
         e: unknown
@@ -543,6 +543,8 @@ test('ui r154 1 (Product/UX r153 S4-4): the tax status refused for a day before 
     mocks: m,
   });
   try {
+    // issue 134 (Product/UX hh2 S3-2): the form is behind its button.
+    await page.click('household-tax-status-open');
     (
       page.byTest('household-tax-status-choice')[1].props.onChange as (
         e: unknown
@@ -598,7 +600,16 @@ test('issue 112 v2 3: the owner sets the tax status on the page, through the aud
     en()['household.taxStatusUnsetOwner'],
     'not set: "choose it below"'
   );
+  // issue 134 (Product/UX hh2 S3-2): closed, behind its own button.
+  t.notOk(page.one('household-tax-status-form'), 'the form starts closed');
+  t.equal(
+    page.text('household-tax-status-open'),
+    en()['household.taxStatusChoose'],
+    'one button opens it'
+  );
+  await page.click('household-tax-status-open');
   t.ok(page.one('household-tax-status-form'), 'the owner has the form');
+  t.notOk(page.one('household-tax-status-open'), 'the button gives way to it');
   t.equal(
     page.byTest('household-tax-status-choice').length,
     3,
@@ -670,10 +681,11 @@ test('issue 112 v2 3: the owner sets the tax status on the page, through the aud
   t.deepEqual(
     [
       !!named.one('household-tax-status-form'),
+      !!named.one('household-tax-status-open'),
       named.text('household-tax-status-unset'),
     ],
-    [false, en()['household.taxStatusUnsetOther']],
-    'a named approver: no form; "the owner sets it on this page"'
+    [false, false, en()['household.taxStatusUnsetOther']],
+    'a named approver: no form, no button; "the owner sets it on this page"'
   );
   named.unmount();
   s.session.credential = 'owner';
