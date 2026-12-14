@@ -2415,6 +2415,7 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
     documentsToList: 3,
   };
   const seen: Any[] = [];
+  const nowrap: Any[] = [];
   for (const lang of LANGS3) {
     const p = await sheet(data, { lang });
     try {
@@ -2438,10 +2439,35 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
         ]),
         flat(items[0]?.parent),
       ]);
+      // Each item's elements with a nowrap class (whitespace- or text-):
+      // the mark, and any element around it in the item, must not be.
+      nowrap.push(
+        items.map((n) =>
+          allNodes(n)
+            .filter(
+              (x) =>
+                x.kind === 'element' && classes(x).some((c) => /nowrap/.test(c))
+            )
+            .map((x) => x.props['data-test'])
+        )
+      );
     } finally {
       p.unmount();
     }
   }
+  // Product/UX S3 (pl at 320): the mark may wrap among its own words, or
+  // "CN-2026-0012 (faktura korygująca sprzedaży)" is wider than a 320 px
+  // page's line again and the page scrolls sideways. Only the name's link
+  // is nowrap.
+  t.deepEqual(
+    nowrap,
+    LANGS3.map(() => [
+      ['invoice-now-document'],
+      ['invoice-now-document'],
+      ['invoice-now-document'],
+    ]),
+    'in each item only the name’s link is nowrap: not the mark’s span, not the item, nothing between them'
+  );
   t.deepEqual(
     seen,
     LANGS3.map((lang) => {
