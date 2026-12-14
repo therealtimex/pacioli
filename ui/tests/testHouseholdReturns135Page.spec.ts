@@ -280,9 +280,10 @@ test('issue 135 3: a named approver or a viewer: the facts, no links; the tax co
       .startsWith(en()['householdReturns.notSet']),
     '"Not set"'
   );
-  t.ok(
-    o.one('household-returns-tax-code-link'),
-    'the owner: a link to Settings'
+  t.equal(
+    String(o.one('household-returns-tax-code-link')?.props.href ?? ''),
+    '/settings?focus=company-tax',
+    'the owner: a link to the tax-code row in Settings (set3 focus=company-tax)'
   );
   o.unmount();
   const v = await card(noCode, { canEdit: false });

@@ -393,7 +393,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 {{ t('householdReturns.notSet') }}
                 <router-link
                   v-if="canEdit"
-                  :to="{ name: 'settings' }"
+                  :to="{ name: 'settings', query: { focus: 'company-tax' } }"
                   class="underline"
                   data-test="household-returns-tax-code-link"
                   >{{ t('householdReturns.setInSettings') }}</router-link
