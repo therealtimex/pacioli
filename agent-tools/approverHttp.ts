@@ -139,6 +139,10 @@ import {
   setCitReturnChoices,
 } from './citReturnChoices';
 import {
+  setTaxDepreciation,
+  taxDepreciationSettings,
+} from './taxDepreciationFigures';
+import {
   form990pfFigureSettings,
   PREPARER_KINDS,
   setForm990pfFigure,
@@ -825,6 +829,20 @@ const settingsSpec = s.object({
       ),
       rate: s.optional(s.nullable(s.string({ max: 6 }))),
       priorYearInQ1: s.optional(s.nullable(s.string({ max: 40 }))),
+    })
+  ),
+  // #143 (task set4): a US corporation's tax depreciation for a tax year,
+  // saved by the owner on the Form 1120 or 1120-S page
+  // (agent-tools/taxDepreciationFigures.ts); an empty amount clears it.
+  taxDepreciation: s.optional(
+    s.object({
+      taxYear: s.string({
+        max: 4,
+        description: 'The tax year, YYYY, as the forms\' taxYear.',
+      }),
+      // Empty or null clears it; checked in taxDepreciationFigures.ts.
+      amount: s.optional(s.nullable(s.string({ min: 0, max: 40 }))),
+      source: s.optional(s.nullable(s.string({ min: 0, max: 400 }))),
     })
   ),
   // #105-3a (tools): a private foundation's investment value at a month
@@ -2261,6 +2279,8 @@ async function handleDrafting(
           ...(await companyProfileSettings(fyo)),
           // #130 (task set2): the CIT return's saved choices (Vietnam only).
           ...(await citReturnChoiceSettings(fyo)),
+          // #143 (task set4): US C and S corporations' tax depreciation.
+          ...(await taxDepreciationSettings(fyo, await companyToday(fyo))),
           // core r116: a proposed pair (einvoiceTemplate, einvoiceSeries in
           // the query; an empty one clears), nothing saved; only when asked.
           ...(await einvoicePreviewOf(fyo, request.query)),
@@ -2314,11 +2334,12 @@ async function handleDrafting(
     input.annualFiling === undefined &&
     input.companyTaxCode === undefined &&
     input.companyContact === undefined &&
-    input.citReturnChoices === undefined
+    input.citReturnChoices === undefined &&
+    input.taxDepreciation === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, companyTaxCode or companyContact',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType, microTaxGroup, householdTaxStatus, shareholding, withdrawShareholding, partnerShares, withdrawPartnerShares, partnershipAllocation, cooperativeCharter, withdrawCooperativeCharter, cooperativeMember, withdrawCooperativeMember, sCorpOpeningAAA, shareholderPayrollCode, einvoice, investmentValuation, associationKind, lateFeeRule, form1120hCount, form990pfFigure, sgIdentifiers, annualFiling, citReturnChoices, taxDepreciation, companyTaxCode or companyContact',
       { field: 'requireSecondApprover' }
     );
   }
@@ -2501,6 +2522,11 @@ async function handleDrafting(
       input.citReturnChoices === undefined
         ? null
         : await setCitReturnChoices(fyo, { ...input.citReturnChoices, ...who });
+    // #143 (task set4): a US corporation's tax depreciation for a year.
+    const taxDep =
+      input.taxDepreciation === undefined
+        ? null
+        : await setTaxDepreciation(fyo, { ...input.taxDepreciation, ...who });
     // core r138 (#104 P6): the owner's association kind.
     const kind =
       input.associationKind === undefined
@@ -2577,6 +2603,8 @@ async function handleDrafting(
         ...(await companyProfileSettings(fyo)),
         // #130 (task set2): Vietnam only.
         ...(await citReturnChoiceSettings(fyo)),
+        // #143 (task set4): US C and S corporations only.
+        ...(await taxDepreciationSettings(fyo, await companyToday(fyo))),
       },
       // tools r144: what the type request did: held for a day, taken back,
       // already set, or changed today, with the words.
@@ -2624,6 +2652,7 @@ async function handleDrafting(
       ...(taxCode ? { companyTaxCodeRequest: taxCode } : {}),
       ...(contact ? { companyContactRequest: contact } : {}),
       ...(citChoices ? { citReturnChoicesRequest: citChoices } : {}),
+      ...(taxDep ? { taxDepreciationRequest: taxDep } : {}),
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
@@ -2655,7 +2684,8 @@ async function handleDrafting(
           filing?.changed ||
           taxCode?.changed ||
           contact?.changed ||
-          citChoices?.changed
+          citChoices?.changed ||
+          taxDep?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -2691,6 +2721,7 @@ async function handleDrafting(
         taxCode?.actionId ??
         contact?.actionId ??
         citChoices?.actionId ??
+        taxDep?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -2724,6 +2755,7 @@ async function handleDrafting(
         taxCode?.actionId,
         contact?.actionId,
         citChoices?.actionId,
+        taxDep?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

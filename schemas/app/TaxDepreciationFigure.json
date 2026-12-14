@@ -1,0 +1,47 @@
+{
+  "name": "TaxDepreciationFigure",
+  "label": "Tax Depreciation Figure",
+  "naming": "autoincrement",
+  "create": false,
+  "description": "Pacioli (#143, task set4): a US corporation's tax depreciation for a tax year (Form 4562's total, less any on Form 1125-A or Form 8825), saved by the owner on the Form 1120 or Form 1120-S page and recorded as an approver action. Form 1120 line 20 and Form 1120-S line 14 read it. Rows are never rewritten: the latest for a tax year is in force; an empty amount clears it.",
+  "fields": [
+    {
+      "fieldname": "taxYear",
+      "label": "Tax Year",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "source",
+      "label": "Where It Comes From",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Saved By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ]
+}

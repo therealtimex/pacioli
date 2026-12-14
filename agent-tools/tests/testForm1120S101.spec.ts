@@ -1941,7 +1941,7 @@ test('r157 (words-r157 §2): the tax depreciation given puts line 14 at it and M
       (await refusal(read(D, '1.234')))?.slice(0, 2),
     ],
     [
-      ['taxDepreciation,,,not given: line 14 is the books’ depreciation'],
+      ['taxDepreciation,,,not given or saved: line 14 is the books’ depreciation'],
       [
         'taxDepreciation,7000.00,,given: line 14 is this figure; Schedule M-1 reconciles the books’',
       ],

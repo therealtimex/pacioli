@@ -5019,7 +5019,7 @@ test('#102 part 2 (r140; agreed with tools-dev, Product/UX words-r140): the tax 
       await refusal(read(D, '1.234')),
     ].map((x) => (Array.isArray(x) && x.length === 3 ? x.slice(0, 2) : x)),
     [
-      ['taxDepreciation,,,not given: line 20 is the books’ depreciation'],
+      ['taxDepreciation,,,not given or saved: line 20 is the books’ depreciation'],
       [
         'taxDepreciation,7000.00,,given: line 20 is this figure; Schedule M-1 reconciles the books’',
       ],
