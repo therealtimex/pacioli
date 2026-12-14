@@ -4549,7 +4549,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '2 Unit',
       '400.00',
       '800.00',
-      'Discount 120.00',
+      // task rd2 (#133): a non-SG line's amount discount prints per unit.
+      'Discount 120.00 per unit',
       'Sample Service (synthetic)',
       '1 Unit',
       '99.99',
@@ -4590,7 +4591,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '4 Unit',
       '12.50',
       '50.00',
-      'Discount 5.00',
+      // task rd2 (#133): a non-SG line's amount discount prints per unit.
+      'Discount 5.00 per unit',
       'Net total',
       '1,049.99',
       'Grand total (EUR)',
@@ -4626,7 +4628,8 @@ const MORE_US: Record<string, { texts: string[]; hash: string }> = {
       '-4 Unit',
       '12.50',
       '-50.00',
-      'Discount 5.00',
+      // task rd2 (#133): a non-SG line's amount discount prints per unit.
+      'Discount 5.00 per unit',
       'Net total',
       '-383.33',
       'Grand total (EUR)',

@@ -208,7 +208,7 @@ test('the core applies the rules; the tools report each line', async (t) => {
     [
       ['Rated', '80.00', '240.00', rules.rate, null],
       ['Pct', '100.00', '300.00', rules.pct, { percent: 10 }],
-      ['Amt', '100.00', '300.00', rules.amt, { amount: '5.00' }], // 5.00 per unit: 15.00 off
+      ['Amt', '100.00', '300.00', rules.amt, { amount: '5.00', perUnit: true }], // 5.00 per unit: 15.00 off (task rd2: said)
       ['Plain', '100.00', '300.00', null, null],
     ],
     'rate set, 10% off, 5.00 off per unit, a line without a rule'
