@@ -349,7 +349,7 @@ const notChecked = computed(() => {
           >{{ ' '
           }}<template v-if="owner && inSettings(l.code)"
             ><RouterLink
-              to="/settings?focus=gst-number"
+              to="/settings?focus=uen"
               class="link"
               data-test="invoice-now-settings"
               >{{ t('gstF5.invoiceNowData.company.addInSettings') }}</RouterLink

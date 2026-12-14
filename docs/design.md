@@ -301,9 +301,11 @@ From 640 px, the box around a table is as wide as the table, never wider than th
 
 ## Scrollbars
 
-- **Thin everywhere, as RealTimeX:** every element has `scrollbar-width: thin`, and the root's `scrollbar-color` is a faint thumb (`--color-scrollbar`, the text colour at 26%, as RealTimeX) on no track (`styles.css`). Where the system hides scrollbars until you scroll (a Mac with only a trackpad), it still does: the style doesn't change that.
-- **The menu hides its scrollbar until you need it:** the sidebar and the Menu panel have the class `scroll-reveal`, so theirs shows only while the pointer is over them or focus is in them. Its space stays, so nothing moves when it shows.
-- **Pages, tables and dialogs keep theirs:** on a ledger or a statement, the scrollbar is the sign that there are more rows below or more columns to the right. Don't hide it there.
+- **Thin everywhere, as RealTimeX:** every element has `scrollbar-width: thin`, with a faint thumb (`--color-scrollbar`, the text colour at 26%, as RealTimeX) on no track (`styles.css`). Where the system hides scrollbars until you scroll (a Mac with only a trackpad), it still does: the style doesn't change that.
+- **What scrolls down hides its scrollbar until it's needed** (the Human, 12-13):
+  - **The page's own** shows only while the page scrolls, and for a second after (`lib/scrollReveal.ts` marks `<html>` with `data-scrolling`). The pointer is always over the page, so hovering can't be the sign.
+  - **A vertical scroll area** shows its scrollbar while the pointer is over it, while focus is in it, or while it scrolls. It has the class `scroll-reveal`: the sidebar, the Menu panel, a dialog's body, a document's side panel (`ReviewLayout`), the till's search results and a list in a box. Give the class to any new box that scrolls down. Its space stays, so nothing moves when the scrollbar shows.
+- **A table that scrolls sideways keeps its scrollbar:** nobody expects a table to go on to the right, so the scrollbar is the only sign that a column such as Balance is off to the side. Don't hide it.
 
 ## Charts
 

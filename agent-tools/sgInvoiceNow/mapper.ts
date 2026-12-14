@@ -64,6 +64,7 @@ import {
   ZERO,
 } from '../decimal';
 import { A4_LABELS } from '../print/pdfEngine';
+import { PEPPOL_ID_SHAPE } from '../tools/invoiceNowStored';
 import type { InvoiceNowPinnedInputs } from './binding';
 import {
   INVOICENOW_CUSTOMER_ACCOUNTING_CODE,
@@ -359,12 +360,11 @@ export function invoiceNowSalesFile(
   if (!seller.gstNumber) throw missing('the company’s GST registration number');
   if (!seller.peppolId) throw missing('the company’s Peppol ID');
   const prefix = `${INVOICENOW_ENDPOINT_SCHEME}:`;
-  if (
-    !seller.peppolId.startsWith(prefix) ||
-    seller.peppolId.length === prefix.length
-  )
+  // #120 3b-6, the lead's S3 from inf0: IMDA's whole form, not only the
+  // scheme, so an ID stored before inf0 as `0195:<bare UEN>` is refused.
+  if (!PEPPOL_ID_SHAPE.test(seller.peppolId))
     throw unmappable(
-      `the company’s Peppol ID ${seller.peppolId} isn’t in IMDA’s scheme ${INVOICENOW_ENDPOINT_SCHEME} (such as 0195:SGUEN202612345A)`
+      `the company’s Peppol ID ${seller.peppolId} isn’t in IMDA’s form: the scheme ${INVOICENOW_ENDPOINT_SCHEME}:, then SGUEN, SGUXN or SGGST and the number, such as 0195:SGUEN202612345A (0195:SGUEN<UEN> for a business with a UEN)`
     );
   const iso = (country: string, whose: string) => {
     const code = getCountryCodeFromCountry(country).toUpperCase();

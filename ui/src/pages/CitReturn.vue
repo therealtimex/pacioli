@@ -647,7 +647,14 @@ onBeforeUnmount(donePrinting);
         </p>
         <div
           v-else
-          class="max-h-64 overflow-y-auto rounded border border-border p-2"
+          class="
+            max-h-64
+            overflow-y-auto
+            scroll-reveal
+            rounded
+            border border-border
+            p-2
+          "
         >
           <label
             v-for="a in chart.data.value"
@@ -746,7 +753,14 @@ onBeforeUnmount(donePrinting);
           </p>
           <div
             v-else
-            class="max-h-48 overflow-y-auto rounded border border-border p-2"
+            class="
+              max-h-48
+              overflow-y-auto
+              scroll-reveal
+              rounded
+              border border-border
+              p-2
+            "
           >
             <label
               v-for="a in l.accounts"

@@ -20,6 +20,9 @@ export default language({
     'invoiceNow.identityMissing': 'Chưa lưu',
     'invoiceNow.yes': 'Có',
     'invoiceNow.no': 'Không',
+    'field.partyGstRegistrationNumber': "Số đăng ký GST của khách hàng",
+    'own.refused.srcaSNoCustomerGst':
+      "Hóa đơn này có dòng mã SRCA-S (khách hàng tự kê khai GST) nhưng khách hàng chưa có số đăng ký GST. Hóa đơn thuế theo cơ chế này phải ghi số đó. Hãy ghi số đăng ký GST của khách hàng, hoặc dùng mã GST khác nếu giao dịch này không theo cơ chế khách hàng tự kê khai. Chưa có gì thay đổi.",
     'own.refused.invoiceNowPrepared':
       'Tệp InvoiceNow của hóa đơn này đã được lập. Bạn không thể hủy hóa đơn này. Hãy nhờ agent của bạn lập phiếu ghi có để điều chỉnh.',
     'settings.log.action.confirm_invoicenow_legacy_identity':
@@ -1498,6 +1501,12 @@ export default language({
       'Đã lưu, nhưng giá trị này không giống một UEN: UEN gồm 9 hoặc 10 chữ cái và chữ số, kết thúc bằng một chữ cái, chẳng hạn 201888888A. Hãy đối chiếu với hồ sơ ACRA BizFile của công ty.',
     'sgIds.warn.SG_GST_NUMBER_SHAPE':
       'Đã lưu, nhưng giá trị này không giống một số đăng ký GST: số này thường là UEN của công ty, hoặc một số như M21234567K. Hãy đối chiếu với thư đăng ký GST của công ty.',
+    // issue 120 sweep-3b (Product/UX g3 S10e): a stored value's warning, at
+    // any time; "Đã lưu, nhưng" follows a save only.
+    'sgIds.warnStored.SG_UEN_SHAPE':
+      'Giá trị này không giống một UEN: UEN gồm 9 hoặc 10 chữ cái và chữ số, kết thúc bằng một chữ cái, chẳng hạn 201888888A. Hãy đối chiếu với hồ sơ ACRA BizFile của công ty.',
+    'sgIds.warnStored.SG_GST_NUMBER_SHAPE':
+      'Giá trị này không giống một số đăng ký GST: số này thường là UEN của công ty, hoặc một số như M21234567K. Hãy đối chiếu với thư đăng ký GST của công ty.',
     'sgIds.save': 'Lưu',
     'sgIds.saved': 'Đã lưu. Đã ghi nhận: {id}.',
     'sgIds.unchanged': 'Không có gì thay đổi: đây là các số đã lưu.',

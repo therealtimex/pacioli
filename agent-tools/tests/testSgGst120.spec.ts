@@ -45,6 +45,7 @@ import type { QueryFilter } from 'utils/db/types';
 import { AgentToolError, httpStatusFor } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { createTaxTemplateTool } from '../tools/taxTemplates';
+import { submitAsBeforeGstn } from './sgBeforeGstn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -516,7 +517,8 @@ test('SG9a: an SRLVG sale of 100.00 posts 9.00 to GST-Output; an SRCA-S sale and
   const ca = draft('sales', [[12000, 'SRCA-S']]);
   t.deepEqual(await save(ca), ['saved']);
   t.equal(ca.grandTotal?.float.toFixed(2), '12000.00', 'SRCA-S charges nothing');
-  await ca.submit();
+  // task gstn: as posted before L-gstn-1 (sgBeforeGstn.ts).
+  await submitAsBeforeGstn(ca);
   t.deepEqual(
     (await ledger(ca.name!)).filter((r) => !r.endsWith(' 0.00')),
     ['Debtors 12000.00', 'Sales Income -12000.00'],

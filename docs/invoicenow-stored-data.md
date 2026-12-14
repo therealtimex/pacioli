@@ -13,10 +13,13 @@ Use `set_party_legal_identity {party, legalRegistrationNumber, isIndividual, ...
 ## Invoice identity and receipt provenance
 
 - `Invoice.documentUuid`: generated on first posting, retained on cancellation and on the same stored record. An amended copy or return is a new record with a new UUID. The migration fills missing UUIDs on previously posted sales and purchase invoices, including cancelled ones. Never-posted drafts remain empty.
-- `Invoice.partyLegalRegistrationSnapshot`: Singapore only, JSON `{legalRegistrationNumber: string|null, isIndividual: boolean}`. A draft follows the party; posting fixes it. Older posted documents have null until explicitly confirmed by the owner. Readers must not fall back to today's party for those invoices.
+- `Invoice.partyLegalRegistrationSnapshot`: Singapore only, JSON `{legalRegistrationNumber: string|null, isIndividual: boolean, gstRegistrationNumber?: string}`. A draft follows the party; posting fixes it. Older posted documents have null until explicitly confirmed by the owner. Readers must not fall back to today's party for those invoices.
+- `gstRegistrationNumber` (task gstn): on a sale (invoice or credit note) only, the customer's GST registration number (`Party.taxId`, trimmed), present only when the party has one. A sale posted before gstn has no key and keeps none: there is no live fallback. Read it with `parseSnapshotGstNumber(snapshot)`; `get_invoicenow_stored_data {schemaName: 'SalesInvoice', name}` returns it as `invoice.partyGstRegistrationNumber`.
 - `PurchaseInvoice.receivedByPeppol` and `supplierDocumentUuid`: Singapore only. Optional receipt provenance, accepted by `create_draft_purchase_invoice` and `update_draft_invoice`, returned by invoice reads. A supplier UUID is distinct from Pacioli's UUID. A stored supplier UUID must have UUID format.
 
-Singapore approvals sign `invoiceNow: {partyLegalIdentity, receivedByPeppol?, supplierDocumentUuid?}`; receipt keys are present only on purchases. Changing legal identity or receipt provenance after approval makes it stale. Non-Singapore posting content is unchanged, including its canonical bytes and hash. UUID and preparation markers are system fields, not editable signed posting inputs.
+Singapore approvals sign `invoiceNow: {partyLegalIdentity, partyGstRegistrationNumber?, receivedByPeppol?, supplierDocumentUuid?}`; receipt keys are present only on purchases. `partyGstRegistrationNumber` (task gstn, IBT-048) is present only on a sale whose snapshot has the number, and absent otherwise, so an approval signed before it keeps its exact bytes. A draft approved before gstn whose customer has a GST number goes stale once, when it is next saved: the owner approves it again with the number shown.
+
+**Customer accounting (L-gstn-1):** a Singapore sales invoice with a line on SRCA-S posts only when the customer has a GST registration number (S15 §11.21). Without one, posting and the approval request are refused with `SG_SRCA_S_NO_CUSTOMER_GST` (on `party`); the way out is `set_party_gst_registration_number`, or another GST code if the sale isn't under customer accounting. Drafts still save; credit notes are never refused; the number's shape isn't checked (SG5's warning only). Changing legal identity or receipt provenance after approval makes it stale. Non-Singapore posting content is unchanged, including its canonical bytes and hash. UUID and preparation markers are system fields, not editable signed posting inputs.
 
 Read one invoice with `get_invoicenow_stored_data {schemaName, name}` or the normal invoice read tools. System fields cannot be replaced through ordinary document saves. The existing DocumentContent summary shows the signed legal identity and purchase receipt fields; absent identity reads as Not recorded.
 
@@ -95,6 +98,8 @@ insertInvoiceNowFile(fyo, {
 ```
 
 Call it inside the one transaction per document (L13), with `markInvoiceNowPrepared`; it writes the row only and doesn't check the binding. It derives what can be derived: the name `INF-<document>-v<version>`, the version (the latest plus one), `supersedes` (the latest version's name), and `sha256` and `size` from the XML's bytes. The text is stored as given, so `Buffer.from(row.xml, 'utf8')` gives the bytes back exactly, a byte order mark included; bytes that aren't UTF-8 are refused. `latestInvoiceNowFile(fyo, schemaName, document)` gives the latest `{name, version, sha256}` for the re-verify fingerprint.
+
+How the files are prepared, bound to their approval, revised and kept, and the two agent tools that prepare and read them: [InvoiceNow files](invoicenow-files.md).
 
 The document's schema is stored in the column `documentSchema` (a field named `schemaName` would shadow every Doc's own); the helper takes `schemaName`.
 

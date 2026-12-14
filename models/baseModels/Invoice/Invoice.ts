@@ -2,6 +2,7 @@ import {
   assertInvoiceNowCancellable,
   keepInvoiceNowSystemFields,
   legalSnapshotFormula,
+  srcaSNoCustomerGst,
   INVOICE_NOW_SYSTEM_FIELDS,
 } from './invoiceNow';
 import { assertNoPostedAllocations } from 'models/allocations/allocations';
@@ -530,6 +531,10 @@ export abstract class Invoice extends Transactional {
       !this.cancelled &&
       !(await this.isStoredAsSubmitted())
     ) {
+      // task gstn (#120, L-gstn-1 = A): a Singapore SRCA-S sale posts only
+      // with the customer's GST registration number (invoiceNow.ts).
+      const srcaS = await srcaSNoCustomerGst(this);
+      if (srcaS) throw srcaS;
       const problems = await orderQuantityProblems(this.fyo, [this]);
       // #19 in the core (lead r32): made from a receipt or shipment, it
       // posts only while that one is posted.

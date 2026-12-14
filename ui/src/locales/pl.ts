@@ -28,6 +28,9 @@ export default language({
     'invoiceNow.identityMissing': 'Nie zapisano',
     'invoiceNow.yes': 'Tak',
     'invoiceNow.no': 'Nie',
+    'field.partyGstRegistrationNumber': "Nr rejestracji GST klienta",
+    'own.refused.srcaSNoCustomerGst':
+      "Ta sprzedaż ma pozycję z kodem SRCA-S (rozliczenie przez klienta), a klient nie ma numeru rejestracji GST. Faktura podatkowa w tym trybie musi go zawierać. Zapisz numer rejestracji GST klienta albo użyj innego kodu GST, jeśli ta sprzedaż nie jest rozliczana przez klienta. Nic nie zostało zmienione.",
     'own.refused.invoiceNowPrepared':
       'Plik InvoiceNow został przygotowany. Nie można anulować tej faktury. Poproś agenta o przygotowanie korekty.',
     'settings.log.action.confirm_invoicenow_legacy_identity':
@@ -1612,6 +1615,12 @@ export default language({
       'Zapisano, ale to nie wygląda na UEN: ma on 9 lub 10 liter i cyfr i kończy się literą, np. 201888888A. Sprawdź go w rejestrze ACRA BizFile firmy.',
     'sgIds.warn.SG_GST_NUMBER_SHAPE':
       'Zapisano, ale to nie wygląda na numer rejestracji GST: zwykle jest to UEN firmy albo numer taki jak M21234567K. Sprawdź pismo firmy o rejestracji GST.',
+    // issue 120 sweep-3b (Product/UX g3 S10e): a stored value's warning, at
+    // any time; "Zapisano, ale" follows a save only.
+    'sgIds.warnStored.SG_UEN_SHAPE':
+      'To nie wygląda na UEN: ma on 9 lub 10 liter i cyfr i kończy się literą, np. 201888888A. Sprawdź go w rejestrze ACRA BizFile firmy.',
+    'sgIds.warnStored.SG_GST_NUMBER_SHAPE':
+      'To nie wygląda na numer rejestracji GST: zwykle jest to UEN firmy albo numer taki jak M21234567K. Sprawdź pismo firmy o rejestracji GST.',
     'sgIds.save': 'Zapisz',
     'sgIds.saved': 'Zapisano. Zarejestrowano jako {id}.',
     'sgIds.unchanged': 'Nic się nie zmieniło: to są już zapisane numery.',
