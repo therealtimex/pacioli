@@ -2988,6 +2988,8 @@ export default language({
     'settings.orgType.clashFor.account': 'một tài khoản',
     'sCorp.shareholders.title': 'Cổ đông',
     'sCorp.shareholders.on': 'Vào ngày',
+    'sCorp.shareholders.onDay': 'Ai nắm giữ cổ phần vào ngày {date}',
+    'sCorp.shareholders.who': 'Ai nắm giữ cổ phần',
     'sCorp.shareholders.name': 'Cổ đông',
     'sCorp.shareholders.shares': 'Số cổ phần',
     'sCorp.shareholders.percent': 'Tỷ lệ trên tổng',
@@ -6014,11 +6016,15 @@ export default language({
       'Ai nắm giữ cổ phần của công ty vào bất kỳ ngày nào, và mọi thay đổi.',
     'shareholders.notSCorp':
       'Công ty này không phải là công ty S nên không có sổ cổ đông. Loại hình doanh nghiệp nằm trong Cài đặt.',
+    'shareholders.notSCorpApprover':
+      'Công ty này không phải là công ty S nên không có sổ cổ đông. Chủ doanh nghiệp đặt loại hình doanh nghiệp trong Cài đặt.',
     'shareholders.aaaLink': 'AAA đầu năm trong Cài đặt',
     'partners.intro':
       'Các thành viên của công ty hợp danh, mỗi người với phần lãi và phần lỗ của mình kể từ ngày một thay đổi có hiệu lực. Mẫu 1065 và K-1 của từng thành viên chia năm theo các tỷ lệ này.',
     'partners.notPartnership':
       'Công ty này không phải là công ty hợp danh nên không có sổ thành viên. Loại hình doanh nghiệp nằm trong Cài đặt.',
+    'partners.notPartnershipApprover':
+      'Công ty này không phải là công ty hợp danh nên không có sổ thành viên. Chủ doanh nghiệp đặt loại hình doanh nghiệp trong Cài đặt.',
     'partners.allocLink':
       'Chia năm khi tỷ lệ lãi, lỗ thay đổi, trong Cài đặt',
     'partners.ownerOnly':

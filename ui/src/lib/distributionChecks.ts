@@ -76,9 +76,9 @@ export function proportionRows(c: DistributionCheck): ProportionRow[] | null {
       str(r.distributionPercent) &&
       str(r.sharePercent) &&
       str(r.difference) &&
-      percent2(r.distributionPercent as string) !== null &&
-      percent2(r.sharePercent as string) !== null &&
-      percent2(r.difference as string) !== null
+      percent2(r.distributionPercent) !== null &&
+      percent2(r.sharePercent) !== null &&
+      percent2(r.difference) !== null
   );
   return ok ? (rows as ProportionRow[]) : null;
 }
@@ -197,7 +197,7 @@ export function receiverOf(
   checks: readonly DistributionCheck[]
 ): string | null {
   const w = checks.find((c) => c.check === 'wages');
-  const d = (w?.details ?? {}) as Record<string, unknown>;
+  const d = w?.details ?? {};
   const row = Array.isArray(d.shareholders)
     ? (d.shareholders[0] as Record<string, unknown> | undefined)
     : undefined;

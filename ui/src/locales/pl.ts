@@ -3320,6 +3320,8 @@ export default language({
     'settings.orgType.clashFor.account': 'konta',
     'sCorp.shareholders.title': 'Udziałowcy',
     'sCorp.shareholders.on': 'Na dzień',
+    'sCorp.shareholders.onDay': 'Kto ma udziały na dzień {date}',
+    'sCorp.shareholders.who': 'Kto ma udziały',
     'sCorp.shareholders.name': 'Udziałowiec',
     'sCorp.shareholders.shares': 'Udziały',
     'sCorp.shareholders.percent': 'Część całości',
@@ -6503,11 +6505,15 @@ export default language({
       'Kto ma udziały w firmie w danym dniu i każda zmiana.',
     'shareholders.notSCorp':
       'Ta firma nie jest spółką typu S, więc nie prowadzi rejestru udziałowców. Jej forma prawna jest w Ustawieniach.',
+    'shareholders.notSCorpApprover':
+      'Ta firma nie jest spółką typu S, więc nie prowadzi rejestru udziałowców. Jej formę prawną ustawia właściciel w Ustawieniach.',
     'shareholders.aaaLink': 'AAA na początek roku w Ustawieniach',
     'partners.intro':
       'Wspólnicy spółki osobowej i udział każdego w zysku i w stratach od dnia, od którego liczy się zmiana. Formularz 1065 i K-1 każdego wspólnika dzielą rok według tych udziałów.',
     'partners.notPartnership':
       'Ta firma nie jest spółką osobową, więc nie prowadzi rejestru wspólników. Jej forma prawna jest w Ustawieniach.',
+    'partners.notPartnershipApprover':
+      'Ta firma nie jest spółką osobową, więc nie prowadzi rejestru wspólników. Jej formę prawną ustawia właściciel w Ustawieniach.',
     'partners.allocLink':
       'Podział roku przy zmianie udziałów, w Ustawieniach',
     'partners.ownerOnly':

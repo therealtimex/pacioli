@@ -3080,6 +3080,8 @@ export default language({
     'settings.orgType.clashFor.account': 'an account',
     'sCorp.shareholders.title': 'Shareholders',
     'sCorp.shareholders.on': 'On',
+    'sCorp.shareholders.onDay': 'Who holds the shares on {date}',
+    'sCorp.shareholders.who': 'Who holds the shares',
     'sCorp.shareholders.name': 'Shareholder',
     'sCorp.shareholders.shares': 'Shares',
     'sCorp.shareholders.percent': 'Share of the total',
@@ -6159,11 +6161,15 @@ export default language({
       'Who holds the company’s shares on any day, and every change.',
     'shareholders.notSCorp':
       'This company isn’t an S corporation, so it keeps no shareholders register. Its organization type is in Settings.',
+    'shareholders.notSCorpApprover':
+      'This company isn’t an S corporation, so it keeps no shareholders register. The owner sets its organization type in Settings.',
     'shareholders.aaaLink': 'Opening AAA in Settings',
     'partners.intro':
       'The partners and each one’s share of profit and of losses from the day a change counts. Form 1065 and each partner’s K-1 split the year by these shares.',
     'partners.notPartnership':
       'This company isn’t a partnership, so it keeps no partners register. Its organization type is in Settings.',
+    'partners.notPartnershipApprover':
+      'This company isn’t a partnership, so it keeps no partners register. The owner sets its organization type in Settings.',
     'partners.allocLink':
       'Splitting a year when shares change, in Settings',
     'partners.ownerOnly':

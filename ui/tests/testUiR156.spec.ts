@@ -991,16 +991,21 @@ test('ui r156 6: the opening AAA (the first-year line, cleared with empty) and t
         { fiscalYear: '2027', amount: '-300.50' },
         `${lang}: a negative AAA sent as typed`
       );
+      // task sw2 (set5 follow-up 10): said by the row's value, and not
+      // again in its body (one year stated, the row's value isn't capped).
+      const stated = fillIn(m, 'sCorp.aaa.stated', {
+        date: D(lang, '2027-01-01'),
+        amount: '',
+      })
+        .trim()
+        .slice(0, -1);
+      const rowValue = page
+        .byTest('setting-value')
+        .map((n) => flat(n))
+        .find((v) => v.startsWith(stated));
       t.ok(
-        flat(page.one('s-corp-aaa-stated')).startsWith(
-          fillIn(m, 'sCorp.aaa.stated', {
-            date: D(lang, '2027-01-01'),
-            amount: '',
-          })
-            .trim()
-            .slice(0, -1)
-        ),
-        `${lang}: stated: ${flat(page.one('s-corp-aaa-stated'))}`
+        rowValue && !page.one('s-corp-aaa-stated'),
+        `${lang}: stated, in the row's value only: ${rowValue}`
       );
       await opened(page, 'aaa');
       fill(page.one('s-corp-aaa-year'), '2027');
@@ -1179,11 +1184,12 @@ test('ui r156 10: a new shareholder: the help line and the “isn’t a party”
 test('ui r156 9: every new word in en, vi and pl, with the same placeholders', (t) => {
   const keys = Object.keys(words('en')).filter((k) => k.startsWith('sCorp.'));
   // task set5: sCorp.title and sCorp.what retired (the card's Settings
-  // title and intro; the page's own words are shareholders.*).
+  // title and intro; the page's own words are shareholders.*); task sw2:
+  // the register's heading by its day (onDay, who).
   t.equal(
     keys.length,
-    73,
-    'seventy-three words (r156b: three buttons, Cancel; set5: two retired)'
+    75,
+    'seventy-five words (r156b: three buttons, Cancel; set5: two retired; sw2: two headings)'
   );
   const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
   for (const lang of ['vi', 'pl'] as Lang[]) {
