@@ -81,6 +81,7 @@ export type HouseholdSettlementNote =
   | 'afterReduction'
   | 'overAfterReduction'
   | 'refundOwner'
+  | 'smallOverpaid'
   | 'settlementDue'
   | 'taxCodeMissing'
   | 'inProgress'
@@ -120,6 +121,26 @@ export function settleLines(
     l19: l17.sub(l18),
     l20: left.isNegative() ? left.neg() : zero,
   };
+}
+
+/**
+ * Task vn8 (Decree 252/2026 Art. 29(4)(b)): the year's overpayment when it
+ * is more than 0 and `upTo` or less, so offset against the next period's
+ * tax, not refunded; else null. The year's overpayment is the one after
+ * Decree 398's 30 % when the 30 % block shows one (`afterReduction`:
+ * [13] − [14] − [15] − [16] − the reduction, when it applies and isn't 0),
+ * else [20] (the lead's L-2). `on` says which.
+ */
+export function overpaidOffset(
+  l20: Money,
+  afterReduction: Money | null,
+  upTo: number
+) {
+  const fromBlock = afterReduction !== null && afterReduction.isNegative();
+  const amount = fromBlock ? afterReduction.neg() : l20;
+  if (!amount.isPositive() || amount.gt(upTo)) return null;
+  const on: '20' | 'reduction' = fromBlock ? 'reduction' : '20';
+  return { amount, on };
 }
 
 /**
@@ -303,6 +324,16 @@ export async function householdIncomeSettlement(
     '19': line19,
     '20': line20,
   };
+  // Task vn8 (vs1 FU 6): [18]'s basis, on the line and on its own.
+  const exempt = {
+    upTo: money(zero.add(F.exemptUpTo)),
+    basis: F.exemptBasis,
+    basisWords: basisWords(F.exemptBasis),
+    url: F.exemptUrl,
+    words: fillReturnWords(HOUSEHOLD_SETTLEMENT_WORDS.exempt, {
+      basis: basisWords(F.exemptBasis),
+    }),
+  };
   const lines = F.lines.map((l) => {
     const v = figures[l.code];
     return {
@@ -311,6 +342,7 @@ export async function householdIncomeSettlement(
       words: l.words,
       amount: typeof v === 'string' ? null : money(v),
       ...(typeof v === 'string' ? { percent: v } : {}),
+      ...(l.code === '18' ? { basis: exempt.basisWords, url: exempt.url } : {}),
     };
   });
 
@@ -329,6 +361,7 @@ export async function householdIncomeSettlement(
 
   // Decree 398/2026 at the year: 30 % off [13]; still due or overpaid.
   const cut = pitReduction(line13, revenue, year, decimals);
+  let afterShown: Money | null = null;
   let reduction = null as null | {
     percent: string;
     basis: string;
@@ -355,6 +388,7 @@ export async function householdIncomeSettlement(
         date: ddmmyyyy(yearTax.reduction?.lostOn ?? asOf),
       });
     } else if (!cut.amount.isZero()) {
+      afterShown = after;
       note('reduction398', HOUSEHOLD_INCOME_WORDS.reduction398);
       if (after.isNegative())
         note(
@@ -368,7 +402,22 @@ export async function householdIncomeSettlement(
         });
     }
   }
-  note('refundOwner', HOUSEHOLD_SETTLEMENT_WORDS.refundOwner);
+  // Task vn8: 50,000 or less overpaid is offset, not the owner's choice.
+  const small = overpaidOffset(line20, afterShown, F.offsetUpTo);
+  const offset = small && {
+    amount: money(small.amount),
+    on: small.on,
+    upTo: money(zero.add(F.offsetUpTo)),
+    basis: F.offsetBasis,
+    basisWords: basisWords(F.offsetBasis),
+    url: F.offsetUrl,
+  };
+  if (offset)
+    note('smallOverpaid', HOUSEHOLD_SETTLEMENT_WORDS.smallOverpaid, {
+      amount: amountText(small.amount),
+      basis: offset.basisWords,
+    });
+  else note('refundOwner', HOUSEHOLD_SETTLEMENT_WORDS.refundOwner);
   note('settlementDue', HOUSEHOLD_INCOME_WORDS.settlementDue, {
     date: ddmmyyyy(dueDate),
   });
@@ -539,6 +588,14 @@ export async function householdIncomeSettlement(
     outsideCosts: money(outside),
     refundCodes: F.refundCodes,
     reduction,
+    /** Task vn8 (vs1 FU 6): [18]'s 50,000 exemption and its basis. */
+    exempt,
+    /**
+     * Task vn8: the year overpaid by 50,000 or less: offset against the
+     * next period's tax, not refunded (Decree 252/2026 Art. 29(4)(b)); `on`
+     * '20' or 'reduction' (the 30 % block's overpaid). Null otherwise.
+     */
+    offset,
     sectionB: {
       words: F.sectionB.words,
       columns: F.sectionB.columns,

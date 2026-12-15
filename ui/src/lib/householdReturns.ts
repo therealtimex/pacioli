@@ -176,6 +176,8 @@ export interface TknReturn extends ReturnBase {
     by: string;
     vat: string;
     pit: string | null;
+    /** Task vn8: the taxes given back at 50,000 or less, offset. */
+    offset?: CitedOffset & { taxes: ('vat' | 'pit')[] };
   } | null;
   complete: boolean;
   checks: CheckLine[];
@@ -199,6 +201,14 @@ export interface ReturnReduction {
   payBack: string | null;
   lostOn: string | null;
   basis: string;
+}
+
+/** Task vn8: a 50,000 đồng rule of Decree 252/2026 and its signed text. */
+export interface CitedOffset {
+  upTo: string;
+  basis: string;
+  basisWords: Words3;
+  url: string;
 }
 
 /** issue 136: one line of 02/CNKD-TNCN-QTT's Section A. */
@@ -240,6 +250,10 @@ export interface HouseholdIncomeSettlement {
   band?: { percent: string; basis: string };
   lines?: SettlementLine[];
   refundCodes?: string[];
+  /** Task vn8: [18]'s exemption, its basis and words. */
+  exempt?: CitedOffset & { words: Words3 };
+  /** Task vn8: the year overpaid by 50,000 or less: offset, not refunded. */
+  offset?: (CitedOffset & { amount: string; on: '20' | 'reduction' }) | null;
   reduction?: {
     percent: string;
     basis: string;
@@ -378,3 +392,39 @@ export const SETTLEMENT_NOTES = {
   /** Under the table. */
   below: ['band', 'outsideCosts', 'reduction398', 'reductionNone10bn'],
 } as const;
+
+/** Task vn8: a piece of a cited sentence; `nowrap` keeps it on one line. */
+export interface CitedPart {
+  text: string;
+  nowrap: boolean;
+}
+
+/**
+ * Task vn8 (Product/UX ask 1 S3-1): a decree number ("252/2026/NĐ-CP"), an
+ * article ("32(2)(b)") and a code range ("[21]–[24]") stay whole on one
+ * line; spans, not word joiners, so a copied number stays clean.
+ */
+const WHOLE =
+  /(\d+\/\d{4}\/\S*[^\s.,;:)]|\d+(?:\(\d+\))+(?:\([a-zđ]\))?|\[\d+[a-zđ]?\]–\[\d+[a-zđ]?\])/;
+export function citedParts(text: string): CitedPart[] {
+  // split() with a group: the matches are at the odd places.
+  return text
+    .split(WHOLE)
+    .map((t, i) => ({ text: t, nowrap: i % 2 === 1 }))
+    .filter((p) => p.text !== '');
+}
+
+/**
+ * Task vn8: a sentence that cites `basis` (its words in the reader's
+ * language) split around it, so the page links the basis to its signed
+ * text. No basis in the sentence: all of it in `before`, no link.
+ */
+export function citedSentence(text: string, basis: string) {
+  const i = basis ? text.indexOf(basis) : -1;
+  if (i < 0) return { before: citedParts(text), link: null, after: [] };
+  return {
+    before: citedParts(text.slice(0, i)),
+    link: citedParts(basis),
+    after: citedParts(text.slice(i + basis.length)),
+  };
+}

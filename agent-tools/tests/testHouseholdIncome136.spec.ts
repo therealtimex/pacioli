@@ -49,8 +49,10 @@ import { incomePit, pitReduction } from 'agent-tools/householdIncomePit';
 import { householdOpeningList } from 'agent-tools/householdOpeningList';
 import {
   householdIncomeSettlement,
+  overpaidOffset,
   settleLines,
 } from 'agent-tools/householdIncomeTax';
+import { HOUSEHOLD_GAZETTE } from 'regional/vnHousehold';
 import {
   householdReturn,
   householdReturnsCalendar,
@@ -294,6 +296,39 @@ test('settleLines: [17]–[20] by the form; [18] at 50,000 or less', async (t) =
   t.deepEqual(at(950_000), [50_000, 50_000, 0, 0], '[17] 50,000: exempt');
   t.deepEqual(at(949_999), [50_001, 0, 50_001, 0], '50,001: to pay');
   t.deepEqual(at(1_100_000), [0, 0, 0, 100_000], 'paid more: [20] overpaid');
+  t.end();
+});
+
+test('vn8 overpaidOffset: 50,000 offset, 50,001 not; the 30 % block decides when it shows one (L-2)', (t) => {
+  const fyo = getTestFyo();
+  const P = (n: number) => fyo.pesa(n);
+  const at = (l20: number, after: number | null) => {
+    const x = overpaidOffset(P(l20), after === null ? null : P(after), 50_000);
+    return x && [x.amount.float, x.on];
+  };
+  t.deepEqual(at(50_000, null), [50_000, '20'], '[20] 50,000: offset');
+  t.equal(at(50_001, null), null, '[20] 50,001: refunded');
+  t.equal(at(0, null), null, 'nothing overpaid');
+  t.deepEqual(
+    at(0, -50_000),
+    [50_000, 'reduction'],
+    'overpaid 50,000 only after the 30 %: offset, in the block'
+  );
+  t.equal(
+    at(20_000, -50_001),
+    null,
+    '[20] 20,000 but 50,001 after the 30 %: the year’s figure is refunded'
+  );
+  t.deepEqual(
+    at(10_000, -40_000),
+    [40_000, 'reduction'],
+    'both: the block’s figure'
+  );
+  t.deepEqual(
+    at(30_000, 5),
+    [30_000, '20'],
+    'the block shows still due: [20] decides'
+  );
   t.end();
 });
 
@@ -591,6 +626,33 @@ test('02/CNKD-TNCN-QTT: Section A by the form; [15] the provisional after 30 %; 
       'settlementDue',
     ],
     'its notes; not a mixed year'
+  );
+  t.deepEqual(
+    [
+      (s as Any).exempt.upTo,
+      (s as Any).exempt.basis,
+      (s as Any).exempt.url,
+      (s as Any).exempt.words.vi,
+      (s as Any).offset,
+    ],
+    [
+      '50000.00',
+      'Decree 252/2026/NĐ-CP Art. 32(2)(b)',
+      HOUSEHOLD_GAZETTE.nd252,
+      'Số thuế phải nộp từ 50.000 đồng trở xuống được miễn: Nghị định 252/2026/NĐ-CP Điều 32 khoản 2 điểm b.',
+      null,
+    ],
+    'vn8: [18]’s exemption with its basis; nothing overpaid, no offset'
+  );
+  const l18 = ((s as Any).lines as Any[]).find((l) => l.code === '18');
+  t.deepEqual(
+    [
+      l18.basis.en,
+      l18.url,
+      ((s as Any).lines as Any[]).filter((l) => l.url).length,
+    ],
+    ['Decree 252/2026/NĐ-CP Art. 32(2)(b)', HOUSEHOLD_GAZETTE.nd252, 1],
+    'on [18] only'
   );
   t.ok(
     /165\.900\.000/.test(
@@ -939,6 +1001,11 @@ test('a mixed year with a loss: [11] negative, [13] 0, [20] overpaid; Section B;
     ),
     ['mixedYear', 'loss'],
     'the mixed year and the loss are said; no 30 % on a 0'
+  );
+  t.deepEqual(
+    [(s as Any).offset, keys(s).includes('refundOwner')],
+    [null, true],
+    'vn8: 2.8 m overpaid is over 50,000: refunded or offset as the owner chooses'
   );
   t.deepEqual(
     (s as Any).sectionB.rows.map((r: Any) => [

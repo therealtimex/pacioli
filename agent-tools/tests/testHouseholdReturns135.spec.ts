@@ -51,7 +51,9 @@ import {
   householdReturnsCalendar,
   householdReturnsCard,
   paymentAccountStatus,
+  smallTaxes,
 } from '../householdReturns';
+import { HOUSEHOLD_GAZETTE } from 'regional/vnHousehold';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 
@@ -646,7 +648,13 @@ test('back under at year end (verdict-v1 S2-1): Q2–Q4 listed; Q4 gives it back
       '01/TKN-CNKD',
       M(600),
       false,
-      { declaredThrough: '2026-Q3', by: '2026-Q4', vat: M(11), pit: M(0.5) },
+      {
+        declaredThrough: '2026-Q3',
+        by: '2026-Q4',
+        vat: M(11),
+        pit: M(0.5),
+        offset: null,
+      },
     ],
     'the notice: nothing to ask back again; it names the return that gave it back'
   );
@@ -661,6 +669,57 @@ test('back under at year end (verdict-v1 S2-1): Q2–Q4 listed; Q4 gives it back
   t.ok(keys(y).includes('givenBack'), 'said once, naming Q4');
   const q4 = (await householdReturn(back.fyo, { quarter: '2026-Q4' }, TODAY)) as Any;
   t.ok(keys(q4).includes('backUnder'), "Q4's note");
+});
+
+test('vn8: a PIT of 20,000 given back is offset, the VAT of 10.04 m is not (each tax on its own)', async (t) => {
+  const tiny = await company('Hoàn Nhỏ Thử');
+  await items(tiny, [['Hàng Hoàn Nhỏ', 'Bán tạp hóa', '5111']]);
+  await setup(tiny.fyo, groups([['Bán tạp hóa', 'goods']]));
+  await sale(tiny, '2026-02-10', 'Hàng Hoàn Nhỏ', 600);
+  const may = await sale(tiny, '2026-05-10', 'Hàng Hoàn Nhỏ', 404);
+  await giveBack(tiny, may, '2026-11-10');
+  const y = (await householdReturn(tiny.fyo, { year: 2026 }, TODAY)) as Any;
+  t.deepEqual(
+    [y.givenBack.vat, y.givenBack.pit, y.givenBack.offset?.taxes],
+    [M(10.04), M(0.02), ['pit']],
+    '1 % × 1.004 bn and 0.5 % × 4 m given back; only the PIT is 50,000 or less'
+  );
+  t.deepEqual(
+    [y.givenBack.offset.upTo, y.givenBack.offset.basis, y.givenBack.offset.url],
+    [
+      '50000.00',
+      'Decree 252/2026/NĐ-CP Art. 29(4)(b)',
+      HOUSEHOLD_GAZETTE.nd252,
+    ],
+    'its basis, read on the signed text'
+  );
+  const w = (y.notes as Any[]).find((n) => n.key === 'givenBackSmall').words;
+  t.ok(
+    w.en.startsWith('The PIT given back is 50,000 đồng or less') &&
+      w.vi.includes('Nghị định 252/2026/NĐ-CP Điều 29 khoản 4 điểm b') &&
+      w.pl.includes('art. 29 ust. 4 lit. b') &&
+      /Pacioli’s reading/.test(w.en),
+    'said, citing the article, as Pacioli’s reading'
+  );
+});
+
+test('vn8 pure: smallTaxes, each tax on its own, 50,000 offset and 50,001 not', (t) => {
+  const fyo = getTestFyo();
+  const P = (n: number) => fyo.pesa(n);
+  const at = (vat: number, pit: number | null) =>
+    smallTaxes(P(vat), pit === null ? null : P(pit), 50_000);
+  t.deepEqual(at(50_000, null), ['vat'], 'VAT 50,000: offset');
+  t.equal(at(50_001, null), null, 'VAT 50,001: refunded');
+  t.deepEqual(at(0, 50_000), ['pit'], 'PIT 50,000, no VAT: the PIT');
+  t.equal(at(0, 50_001), null, 'PIT 50,001: refunded');
+  t.deepEqual(
+    at(30_000, 30_000),
+    ['vat', 'pit'],
+    '30,000 each (60,000 together): both offset, each on its own'
+  );
+  t.equal(at(0, 0), null, 'nothing given back: nothing said');
+  t.equal(at(-10, null), null, 'a negative is not given back');
+  t.end();
 });
 
 test('the card at 1 bn or less in July: 01/BK-STK is next, the notice opens', async (t) => {
@@ -749,6 +808,41 @@ test('vn8 (#140): over at Q1 end, back under in Q2, over and back within Q3: the
   t.notOk(
     keys(q3).includes('crossingSpan') || keys(q3).includes('crossingSpanAgain'),
     'Q3 ends under: no crossing note'
+  );
+});
+
+test('vn8 (#140): over and back within Q1, over for good in Q2: the first return is Q2', async (t) => {
+  const q1 = await company('Tạp Hóa Quý Một');
+  await items(q1, [['Hàng Quý Một', 'Bán tạp hóa', '5111']]);
+  await sale(q1, '2026-02-10', 'Hàng Quý Một', 600);
+  const mar = await sale(q1, '2026-03-10', 'Hàng Quý Một', 500);
+  await giveBack(q1, mar, '2026-03-20');
+  await sale(q1, '2026-05-10', 'Hàng Quý Một', 500);
+  const r = (asked: Record<string, unknown>) =>
+    householdReturn(q1.fyo, asked, TODAY) as Promise<Any>;
+  const y = await r({ year: 2026 });
+  t.deepEqual(
+    [y.reason, y.crossing?.key],
+    ['over', '2026-Q2'],
+    'the year: from Q2 (Q1 ended under, no return of its own)'
+  );
+  const first = await r({ quarter: '2026-Q1' });
+  t.deepEqual(
+    [first.reason, first.crossing?.key],
+    ['beforeCrossing', '2026-Q2'],
+    "Q1: carried by Q2's 01/CNKD"
+  );
+  const q2 = await r({ quarter: '2026-Q2' });
+  t.ok(
+    keys(q2).includes('crossingSpan') &&
+      !keys(q2).includes('crossingSpanAgain'),
+    "Q2 is the year's first return"
+  );
+  const cal = await householdReturnsCalendar(q1.fyo, 2026, TODAY);
+  t.deepEqual(
+    cal.entries.filter((e) => e.form === '01/CNKD').map((e) => e.period.key),
+    ['2026-Q2', '2026-Q3', '2026-Q4'],
+    'the calendar agrees'
   );
 });
 

@@ -44,10 +44,19 @@ import {
   RETURNS_REFUND,
   RETURNS_UNDER,
 } from '../gallery/sample/householdReturns';
+import {
+  EXEMPT,
+  QTT_EXEMPT,
+  QTT_SMALL_20,
+  QTT_SMALL_BLOCK,
+  REFUND_SMALL_BOTH,
+  REFUND_SMALL_PIT,
+} from '../gallery/sample/householdReturnsVn8';
 import type {
   CnkdReturn,
   HouseholdReturnsCard,
 } from '../src/lib/householdReturns';
+import { citedParts, citedSentence } from '../src/lib/householdReturns';
 import type { HouseholdView } from '../src/lib/household';
 import { wordsIn } from '../src/lib/household';
 import { forgetCompiled, mountPage, settle, textOf } from './sfc';
@@ -801,6 +810,161 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     'two items, the note above them'
   );
   l.unmount();
+  t.end();
+});
+
+/** Task vn8: every element under a node. */
+const under = (n: TestNode | null): TestNode[] =>
+  n ? n.children.flatMap((c) => [c, ...under(c)]) : [];
+const nowraps = (n: TestNode | null) =>
+  under(n)
+    .filter((x) => x.tag === 'span' && x.props.class === 'whitespace-nowrap')
+    .map(textOf);
+const linkOf = (n: TestNode | null) =>
+  under(n).find((x) => x.props['data-test'] === 'household-cited-link') ?? null;
+
+test('task vn8: [18]’s basis when it isn’t 0; 50,000 or less overpaid under [20] or in the block; given back', async (t) => {
+  // [18] 0 (the gallery's settlement): no basis line; [21]–[24] the owner's.
+  const z = await card({
+    ...RETURNS_QTT,
+    settlement: { ...RETURNS_QTT.settlement!, exempt: EXEMPT, offset: null },
+  });
+  t.deepEqual(
+    [
+      !!z.one('household-returns-qtt-exempt'),
+      !!z.one('household-returns-qtt-small'),
+      !!z.one('household-returns-qtt-refund'),
+    ],
+    [false, false, true],
+    '[18] 0: no basis line (Product/UX Q1 b); the [21]–[24] line'
+  );
+  z.unmount();
+
+  const x = await card(QTT_EXEMPT);
+  const row = x.one('household-returns-qtt-exempt');
+  t.ok(
+    x.before('household-returns-qtt-row', 'household-returns-qtt-exempt') &&
+      x
+        .byTest('household-returns-qtt-row')
+        .findIndex((r) => r.props['data-code'] === '19') > -1 &&
+      flat(row) === EXEMPT.words.en,
+    '[18] 40,000: its basis under it, in the server’s words'
+  );
+  const a = linkOf(row);
+  t.deepEqual(
+    [a?.props.href, a?.props.target, a?.props.rel, a ? flat(a) : null],
+    [EXEMPT.url, '_blank', 'noopener noreferrer', EXEMPT.basisWords.en],
+    'the basis links the signed text, in a new tab'
+  );
+  t.deepEqual(
+    nowraps(row),
+    ['252/2026/NĐ-CP', '32(2)(b)'],
+    'S3-1: the decree number and the article kept whole'
+  );
+  t.deepEqual(
+    [
+      !!x.one('household-returns-qtt-small'),
+      !!x.one('household-returns-qtt-refund'),
+    ],
+    [false, true],
+    'overpaid 260,000: no offset line; [21]–[24] the owner’s'
+  );
+  x.unmount();
+
+  const u = await card(QTT_SMALL_20);
+  const small = u.one('household-returns-qtt-small');
+  t.deepEqual(
+    [
+      small?.tag,
+      u.before('household-returns-qtt-small', 'household-returns-qtt-refund'),
+      !!u.one('household-returns-qtt-refund'),
+      !!u.one('household-returns-qtt-reduction'),
+    ],
+    ['tr', false, false, false],
+    '[20] 35,000: offset, said in a row under [20]; no [21]–[24] line'
+  );
+  t.ok(
+    flat(small).startsWith('The year is overpaid by 35.000 đồng.') &&
+      nowraps(small).join('|') === '252/2026/NĐ-CP|29(4)(b)|[21]–[24]' &&
+      linkOf(small)?.props.href === EXEMPT.url,
+    'its words, the article linked, [21]–[24] whole'
+  );
+  u.unmount();
+
+  const b = await card(QTT_SMALL_BLOCK);
+  const block = b.one('household-returns-qtt-reduction');
+  t.deepEqual(
+    [
+      under(block).filter(
+        (n) => n.props['data-test'] === 'household-returns-qtt-small'
+      ).length,
+      b.byTest('household-returns-qtt-small').length,
+      !!b.one('household-returns-qtt-refund'),
+    ],
+    [1, 1, false],
+    'overpaid 30,000 after the 30%: said once, in the block'
+  );
+  b.unmount();
+
+  const p = await card(REFUND_SMALL_PIT, { lang: 'vi' });
+  const line = p.one('household-returns-given-back-small');
+  t.ok(
+    under(p.one('household-returns-given-back')).includes(line!) &&
+      flat(line).startsWith('Thuế TNCN được giảm lại từ 50.000 đồng') &&
+      flat(linkOf(line)) === 'Nghị định 252/2026/NĐ-CP Điều 29 khoản 4 điểm b',
+    'given back: the PIT offset, in the block, the decree linked (vi)'
+  );
+  p.unmount();
+  const both = await card(REFUND_SMALL_BOTH, { lang: 'pl' });
+  t.ok(
+    flat(both.one('household-returns-given-back-small')).startsWith(
+      'Oddany VAT i oddany PIT'
+    ),
+    'both taxes (pl)'
+  );
+  both.unmount();
+  const none = await card(RETURNS_REFUND);
+  t.notOk(
+    none.one('household-returns-given-back-small'),
+    'VAT 11 m and PIT 500,000 given back: no line'
+  );
+  none.unmount();
+  t.end();
+});
+
+test('task vn8 pure: citedSentence splits around the basis; numbers kept whole', (t) => {
+  const s = citedSentence(
+    'Offset (Decree 252/2026/NĐ-CP Art. 29(4)(b)). Not in [21]–[24].',
+    'Decree 252/2026/NĐ-CP Art. 29(4)(b)'
+  );
+  t.deepEqual(
+    [
+      s.before.map((x) => x.text).join(''),
+      s.link?.map((x) => [x.text, x.nowrap]),
+      s.after.filter((x) => x.nowrap).map((x) => x.text),
+    ],
+    [
+      'Offset (',
+      [
+        ['Decree ', false],
+        ['252/2026/NĐ-CP', true],
+        [' Art. ', false],
+        ['29(4)(b)', true],
+      ],
+      ['[21]–[24]'],
+    ],
+    'the link’s parts; [21]–[24] after it'
+  );
+  t.deepEqual(
+    citedSentence('No basis here.', 'Decree 1').link,
+    null,
+    'no basis in the sentence: no link'
+  );
+  t.deepEqual(
+    citedParts('35.000 đồng, 50,000 or less').filter((x) => x.nowrap),
+    [],
+    'amounts are left alone'
+  );
   t.end();
 });
 

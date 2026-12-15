@@ -31,6 +31,7 @@ import {
   HOUSEHOLD_RETURN_READING,
   HOUSEHOLD_RETURN_SOURCES,
   HOUSEHOLD_RETURN_WORDS,
+  GIVEN_BACK_SMALL_WHAT,
   HouseholdReturnForm,
   HouseholdReturnNote,
   RETURN_GROUP_ROWS,
@@ -375,7 +376,8 @@ export async function householdReturn(
     const run = yearNow.yearToDate.over
       ? await yearRun(fyo, year, yearEnd, threshold)
       : null;
-    const next = run?.crossings.find((d) => d > period.to);
+    const periodTo = period.to;
+    const next = run?.crossings.find((d) => d > periodTo);
     const later = run && next ? run.firstOver(next, filing.kind) : null;
     if (later && later.from > period.to) {
       notes.push(
@@ -780,6 +782,14 @@ async function tknSection(
     by: string;
     vat: string;
     pit: string | null;
+    /** Task vn8: the taxes given back at 50,000 or less, offset; or null. */
+    offset: {
+      taxes: ('vat' | 'pit')[];
+      upTo: string;
+      basis: string;
+      basisWords: HouseholdWords;
+      url: string;
+    } | null;
   } | null = null;
   // Task vn8 (#140): from the year's first crossing, not its last.
   const first = yearTax.yearToDate.crossedOn
@@ -815,11 +825,24 @@ async function tknSection(
         ? addMonth(last.through)
         : addQuarter(last.through));
     if (last && by && by.from <= period.to) {
+      const F = HOUSEHOLD_SETTLEMENT_FORM;
+      const taxes = smallTaxes(
+        P(last.vat),
+        last.pit === null ? null : P(last.pit),
+        F.offsetUpTo
+      );
       givenBack = {
         declaredThrough: last.through,
         by: by.key,
         vat: last.vat,
         pit: last.pit,
+        offset: taxes && {
+          taxes,
+          upTo: moneyToString(zero.add(F.offsetUpTo)),
+          basis: F.offsetBasis,
+          basisWords: basisWords(F.offsetBasis),
+          url: F.offsetUrl,
+        },
       };
       notes.push(
         note('givenBack', {
@@ -831,6 +854,15 @@ async function tknSection(
           pit: last.pit === null ? '—' : amountWords(last.pit),
         })
       );
+      if (givenBack.offset)
+        notes.push(
+          note('givenBackSmall', {
+            what: GIVEN_BACK_SMALL_WHAT[
+              taxes!.length === 2 ? 'both' : taxes![0]
+            ],
+            basis: givenBack.offset.basisWords,
+          })
+        );
     }
   }
   return {
@@ -861,6 +893,24 @@ async function tknSection(
       },
     ],
   };
+}
+
+/**
+ * Task vn8 (Decree 252/2026 Art. 29(4)(b); the lead's L-1: each tax on
+ * its own): the taxes given back that are more than 0 and `upTo` or less,
+ * offset against the next period's tax, not refunded; null when none.
+ */
+export function smallTaxes(vat: Money, pit: Money | null, upTo: number) {
+  const small = (m: Money | null) => !!m && m.isPositive() && !m.gt(upTo);
+  const taxes = (
+    [
+      ['vat', vat],
+      ['pit', pit],
+    ] as const
+  )
+    .filter(([, m]) => small(m))
+    .map(([k]) => k);
+  return taxes.length ? taxes : null;
 }
 
 function addQuarter(key: string): ReturnPeriod | null {
