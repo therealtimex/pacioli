@@ -325,6 +325,11 @@ test('#137: the 2025 list: stock by item, assets in service at their remaining v
     ],
     'totals [08]/[09]'
   );
+  t.deepEqual(
+    [/stock ledger/.test(stock.note?.en ?? ''), stock.ledgerOnly],
+    [true, null],
+    'task hh6: the stock-ledger note; items listed, so no amount line'
+  );
   const eq = rows(list, 'equipment');
   t.deepEqual(
     eq.map((r) => [r.no, r.name, r.quantity, r.cost]),

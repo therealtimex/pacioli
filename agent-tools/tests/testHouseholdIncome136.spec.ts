@@ -972,6 +972,12 @@ test('task hh6 item 6 (hh4 follow-up 7): stock kept by journal entries only', as
   await item(J, 'Bán Sổ Tay 136', 'Bán hàng', '5111');
   t.equal((await groups(J, [['Bán hàng', 'goods']])).status, 200);
   await sale(J, '2026-02-10', 'Bán Sổ Tay 136', 500);
+  const bare = (await householdIncomeSettlement(J, 2026, '2027-01-10')) as Any;
+  t.deepEqual(
+    [bare.sectionB.rows.length, bare.sectionB.ledgerOnly],
+    [0, null],
+    'no item and nothing on the stock accounts: no amount line'
+  );
   // Goods bought by a journal entry straight to 1561: no item, no ledger.
   await journal(J, '2026-03-01', 'Hàng mua ghi tay (thử)', [
     ['1561', 80],

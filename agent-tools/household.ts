@@ -526,11 +526,13 @@ export async function requireRevenueMethodAllowed(
   /** task hh6: the row a correction replaces, left out of the lock. */
   without?: number
 ): Promise<void> {
-  // task hh6: a row corrected (named by a later row's `corrects`) was an
-  // entry mistake, not a choice: it doesn't lock.
-  const all = await householdTaxStatusHistory(fyo);
-  const corrected = new Set(all.map((h) => h.corrects).filter((x) => x));
-  const history = all.filter((h) => !corrected.has(h.seq) && h.seq !== without);
+  // task hh6: a corrected row never locks: its correction has the same
+  // day and comes later, so the newest row on that day is in force and
+  // the corrected one is never a span. While a correction is being made,
+  // the row it replaces is left out here (`without`).
+  const history = (await householdTaxStatusHistory(fyo)).filter(
+    (h) => h.seq !== without
+  );
   if (history.length) {
     const spans = householdStatusSpans(
       history,
