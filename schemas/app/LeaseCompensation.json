@@ -1,0 +1,26 @@
+{
+  "name": "LeaseCompensation",
+  "label": "Lease Compensation",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "date",
+      "label": "Date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Currency",
+      "required": true
+    },
+    {
+      "fieldname": "note",
+      "label": "Note",
+      "fieldtype": "Data"
+    }
+  ],
+  "tableFields": ["date", "amount", "note"]
+}

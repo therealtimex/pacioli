@@ -1,0 +1,3 @@
+### Added
+
+- **The Rent and leases page for an individual landlord** (Refs #139). A landlord company has its own page in place of the household's: the year's rent against the 1 billion đồng allowance, then the return you file (the first or second half, or the year, as you file it) laid out box by box as 01/BĐS, with where to pay by property location; the 01/BK-BĐS appendix lease by lease; the leases your tenant files for, apart; and your leases and properties last. You choose, on the page, whether to file once or twice a year and which leases take the allowance, with Pacioli's suggestion to start from. A preview: nothing is filed.

@@ -105,6 +105,12 @@ import HouseholdTaxSetup from './app/HouseholdTaxSetup.json';
 import HouseholdTaxSetupLine from './app/HouseholdTaxSetupLine.json';
 import HouseholdTaxSetupAllowance from './app/HouseholdTaxSetupAllowance.json';
 import HouseholdPaymentAccount from './app/HouseholdPaymentAccount.json';
+import RentalProperty from './app/RentalProperty.json';
+import RentalPropertyDays from './app/RentalPropertyDays.json';
+import Lease from './app/Lease.json';
+import LeaseCompensation from './app/LeaseCompensation.json';
+import LandlordYearSetup from './app/LandlordYearSetup.json';
+import LandlordYearAllowance from './app/LandlordYearAllowance.json';
 import Shareholding from './app/Shareholding.json';
 import PartnerShare from './app/PartnerShare.json';
 import PartnershipAllocation from './app/PartnershipAllocation.json';
@@ -290,6 +296,15 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   HouseholdTaxSetupAllowance as Schema,
   // #135 (task hh3): a household's bank accounts and e-wallets for 01/BK-STK, each change a row.
   HouseholdPaymentAccount as Schema,
+  // #139 (task hh5): the property master (any country; US-4, SG-3, IN-4
+  // and JP-3 reuse it), leases, and a Vietnamese landlord's choices for a
+  // year (the owner's; each change a row).
+  RentalProperty as Schema,
+  RentalPropertyDays as Schema,
+  Lease as Schema,
+  LeaseCompensation as Schema,
+  LandlordYearSetup as Schema,
+  LandlordYearAllowance as Schema,
   // #101 (tools r152): an S corporation's shareholders, each change a row
   // (models/sCorp/shareholding.ts); the approver's only.
   Shareholding as Schema,

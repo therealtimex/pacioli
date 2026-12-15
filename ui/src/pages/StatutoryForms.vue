@@ -802,6 +802,8 @@ watch(
         :to="
           hidden === 'household'
             ? { name: 'household' }
+            : hidden === 'landlord'
+            ? { name: 'landlord' }
             : { name: 'accounting-books', query: periodQuery }
         "
         data-test="forms-hidden-chart-link"
@@ -809,6 +811,8 @@ watch(
           t(
             hidden === 'household'
               ? 'forms.householdLink'
+              : hidden === 'landlord'
+              ? 'forms.landlordLink'
               : 'forms.booksLinkPlain'
           )
         }}</router-link
