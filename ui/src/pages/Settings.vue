@@ -68,6 +68,7 @@ import {
   type PartnersSettings,
   type CooperativeSettings,
   type ShareholdingSettings,
+  type HouseholdTaxStatusCorrectable,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -253,6 +254,7 @@ const ownerName = ref<string | null>(null);
 const household = ref<{
   status: string | null;
   effectiveFrom: string | null;
+  correctable?: HouseholdTaxStatusCorrectable | null;
 } | null>(null);
 const citChoices = ref<ApprovalSettings['citReturnChoices'] | null>(null);
 const taxDep = ref<ApprovalSettings['taxDepreciation'] | null>(null);

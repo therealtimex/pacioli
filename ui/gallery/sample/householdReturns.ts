@@ -3400,6 +3400,12 @@ export const RETURNS_QTT: HouseholdReturnsCard = {
       overpaid: '0.00',
     },
     sectionB: {
+      note: {
+        en: 'Items come from the stock ledger. Goods bought by a journal entry straight to account 1561 aren’t listed here, though S2c-HKD counts them.',
+        vi: 'Các dòng lấy từ sổ kho. Hàng mua ghi thẳng vào TK 1561 bằng bút toán không có ở đây, dù sổ S2c-HKD vẫn tính.',
+        pl: 'Pozycje pochodzą z księgi magazynowej. Towary kupione poleceniem księgowania wprost na konto 1561 nie są tu wymienione, choć S2c-HKD je liczy.',
+      },
+      ledgerOnly: null,
       words: {
         vi: 'B. Vật liệu, dụng cụ, sản phẩm, hàng hóa',
         en: 'B. Materials, tools, products and goods over the year',
@@ -4624,6 +4630,12 @@ export const RETURNS_QTT_LOSS: HouseholdReturnsCard = {
       overpaid: '2800000.00',
     },
     sectionB: {
+      note: {
+        en: 'Items come from the stock ledger. Goods bought by a journal entry straight to account 1561 aren’t listed here, though S2c-HKD counts them.',
+        vi: 'Các dòng lấy từ sổ kho. Hàng mua ghi thẳng vào TK 1561 bằng bút toán không có ở đây, dù sổ S2c-HKD vẫn tính.',
+        pl: 'Pozycje pochodzą z księgi magazynowej. Towary kupione poleceniem księgowania wprost na konto 1561 nie są tu wymienione, choć S2c-HKD je liczy.',
+      },
+      ledgerOnly: null,
       words: {
         vi: 'B. Vật liệu, dụng cụ, sản phẩm, hàng hóa',
         en: 'B. Materials, tools, products and goods over the year',

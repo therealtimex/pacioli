@@ -789,6 +789,9 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",
+  // task hh6 (hh4 follow-up 11): correcting a tax status row.
+  correct_household_tax_status:
+    "correct_household_tax_status is not an agent tool: only the owner corrects a household business's tax status row entered by mistake, on the day it was recorded, on the approver surface (POST /api/approvals/settings householdTaxStatus with correction: true). Agents read it with get_household_tax_status.",
   // #134: a household business's sector groups and allowance spread.
   set_household_tax_setup:
     "set_household_tax_setup is not an agent tool: only the owner chooses a household business's sector groups and how the 1-billion allowance is spread, on the approver surface (POST /api/approvals/settings householdTaxSetup). Agents read them with get_household_tax.",

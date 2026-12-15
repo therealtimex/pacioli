@@ -379,6 +379,26 @@ test('threshold, crossing mid-year: under, near at 80 %, not over at exactly 1 b
     /cash register/.test(nov.duty.words.en),
     'coded e-invoices, or from a connected cash register'
   );
+  // #140 (task hh6): crossed on 15 November, in Q4: register by 30/01/2027.
+  t.deepEqual(
+    [
+      nov.duty.registration?.period.key,
+      nov.duty.registration?.period.to,
+      nov.duty.registration?.by,
+    ],
+    ['2026-Q4', '2026-12-31', '2027-01-30'],
+    'crossed in Q4 2026: register for e-invoices by 30/01/2027'
+  );
+  t.ok(
+    /30\/01\/2027/.test(nov.duty.registration.words.en) &&
+      /quý IV\/2026/.test(nov.duty.registration.words.vi) &&
+      /IV kwartał 2026/.test(nov.duty.registration.words.pl),
+    `the registration line, filled: ${nov.duty.registration.words.en}`
+  );
+  t.ok(
+    /254\/2026/.test(nov.duty.otherTriggers?.en ?? ''),
+    "from 1 July: Decree 254's other triggers, in words"
+  );
   const dec = await at('2026-12-31');
   t.deepEqual(
     [dec.revenueToDate, dec.status],
@@ -386,6 +406,12 @@ test('threshold, crossing mid-year: under, near at 80 %, not over at exactly 1 b
     'the year: 1.2 billion'
   );
   t.equal(jul.duty.applies, false, 'no duty while under');
+  t.equal(jul.duty.registration, null, 'no registration date while under');
+  t.equal(oct.duty.registration, null, 'none at exactly 1 billion (near)');
+  t.ok(
+    jul.duty.otherTriggers,
+    "Decree 254's other triggers show whatever the revenue, from 1 July"
+  );
 });
 
 test('S1a-HKD for Q4: one line per day of till takings, the total = the ledger and the till', async (t) => {
@@ -562,6 +588,13 @@ test('over it all year: last year over 1 billion', async (t) => {
     [th.revenueToDate, th.priorYear.revenue, th.status, th.duty.applies],
     [M(100), M(1500), 'overAllYear', true],
     '2025 at 1.5 billion: the duty applies from 1 January'
+  );
+  // #140 (task hh6): no registration date (over from 1 January), and
+  // before 1 July 2026 no Decree 254 words.
+  t.deepEqual(
+    [th.duty.registration, th.duty.otherTriggers],
+    [null, null],
+    'over all year: no registration date; January: Decree 254 not yet in force'
   );
 });
 

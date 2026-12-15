@@ -17,27 +17,34 @@
  *   [13].
  *
  * Read on 2026-12-14 in the Ministry's consolidated form set of
- * 24/2026/VBHN-BTC as reproduced on expertis.vn (pp. 43–44): the signed
- * copy (the Official Gazette) is not on a host Pacioli may read yet, so
- * the sources say secondary (hh3 FU 2). The readings are Pacioli's (lead,
+ * 24/2026/VBHN-BTC as reproduced on expertis.vn (pp. 43–44), and on
+ * 2026-12-15 (task hh6) against the signed texts in the Official Gazette,
+ * Circular 18/2026's form 01/BK-HTK and Decree 68/2026 Art. 18(4): the
+ * same, so the sources are primary. The readings are Pacioli's (lead,
  * hh4 plan OK): a later switch to the income method lists at the day
  * before it; an asset's value is its remaining value (VN-Q11). A preview
  * until a Vietnamese accountant has checked it.
  */
+import {
+  HOUSEHOLD_GAZETTE,
+  HOUSEHOLD_GAZETTE_CHECKED_ON,
+} from 'regional/vnHousehold';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 
-const EXPERTIS = 'https://expertis.vn';
+/** task hh6 (item 2): both read on the Official Gazette's signed texts. */
 export const HOUSEHOLD_OPENING_LIST_SOURCES = {
   form: {
-    text: 'Circular 18/2026/TT-BTC, form 01/BK-HTK, as in 24/2026/VBHN-BTC',
-    url: `${EXPERTIS}/wp-content/uploads/2026/10/DANH-MUC-MAU-BIEU_VBHN_24_2026_VBHN-TT-BTC.pdf`,
+    text: 'Circular 18/2026/TT-BTC, Art. 8(3) and form 01/BK-HTK (Công báo No. 159, 25/03/2026)',
+    url: HOUSEHOLD_GAZETTE.tt18,
+    kind: 'primary' as const,
   },
   decree: {
-    text: 'Decree 68/2026/NĐ-CP, Art. 18(4), as consolidated in 25/2026/VBHN-BTC',
-    url: `${EXPERTIS}/van-ban/van-ban-hop-nhat-25-2026-vbhn-nd-btc-ve-chinh-sach-va-quan-ly-thue-hkd-cnkd/`,
+    text: 'Decree 68/2026/NĐ-CP, Art. 18(4) (Công báo No. 152, 19/03/2026)',
+    url: HOUSEHOLD_GAZETTE.nd68,
+    kind: 'primary' as const,
   },
-  readOn: '2026-12-14',
-  kind: 'secondary' as const,
+  readOn: HOUSEHOLD_GAZETTE_CHECKED_ON,
+  kind: 'primary' as const,
 };
 
 /** The form's own day: stock held at the end of 2025. */
@@ -97,9 +104,9 @@ export const HOUSEHOLD_OPENING_LIST_FORM = {
 };
 
 export const HOUSEHOLD_OPENING_LIST_READING: HouseholdWords = {
-  en: "Preview of form 01/BK-HTK (Circular 18/2026): the stock, machinery and equipment you held on {date}, from Pacioli's stock ledger and fixed-asset register. Households with 2025 revenue of 3 billion đồng or more, or that pay PIT on taxable income from 2026, keep this list; it is the base for deductible costs from then on (Decree 68/2026 Art. 18(4)). Read from a reproduction of the texts; not yet checked by an accountant. Pacioli posts nothing and files nothing.",
-  vi: 'Bản xem trước mẫu 01/BK-HTK (Thông tư 18/2026): hàng tồn kho, máy móc, thiết bị tại ngày {date}, lấy từ sổ kho và sổ tài sản cố định của Pacioli. Hộ có doanh thu năm 2025 từ 03 tỷ đồng trở lên hoặc nộp thuế TNCN theo thu nhập tính thuế từ năm 2026 lập bảng kê này; đây là căn cứ xác định chi phí được trừ từ đó (Nghị định 68/2026 Điều 18 khoản 4). Đọc từ bản đăng lại; chưa được kế toán xác nhận. Pacioli không ghi sổ và không nộp tờ khai.',
-  pl: 'Podgląd formularza 01/BK-HTK (okólnik 18/2026): zapasy, maszyny i urządzenia na dzień {date}, z ewidencji magazynowej i rejestru środków trwałych Pacioli. Gospodarstwa z przychodem za 2025 od 3 mld đồng lub płacące PIT od dochodu od 2026 sporządzają to zestawienie; jest podstawą kosztów do odliczenia (dekret 68/2026 art. 18 ust. 4). Odczytane z przedruku; niesprawdzone przez księgowego. Pacioli niczego nie księguje ani nie składa.',
+  en: "Preview of form 01/BK-HTK (Circular 18/2026): the stock, machinery and equipment you held on {date}, from Pacioli's stock ledger and fixed-asset register. Households with 2025 revenue of 3 billion đồng or more, or that pay PIT on taxable income from 2026, keep this list; it is the base for deductible costs from then on (Decree 68/2026 Art. 18(4)). Read from the signed texts in the Official Gazette; not yet checked by an accountant. Pacioli posts nothing and files nothing.",
+  vi: 'Bản xem trước mẫu 01/BK-HTK (Thông tư 18/2026): hàng tồn kho, máy móc, thiết bị tại ngày {date}, lấy từ sổ kho và sổ tài sản cố định của Pacioli. Hộ có doanh thu năm 2025 từ 03 tỷ đồng trở lên hoặc nộp thuế TNCN theo thu nhập tính thuế từ năm 2026 lập bảng kê này; đây là căn cứ xác định chi phí được trừ từ đó (Nghị định 68/2026 Điều 18 khoản 4). Đọc từ văn bản có chữ ký số đăng Công báo; chưa được kế toán xác nhận. Pacioli không ghi sổ và không nộp tờ khai.',
+  pl: 'Podgląd formularza 01/BK-HTK (okólnik 18/2026): zapasy, maszyny i urządzenia na dzień {date}, z ewidencji magazynowej i rejestru środków trwałych Pacioli. Gospodarstwa z przychodem za 2025 od 3 mld đồng lub płacące PIT od dochodu od 2026 sporządzają to zestawienie; jest podstawą kosztów do odliczenia (dekret 68/2026 art. 18 ust. 4). Odczytane z podpisanych tekstów w Dzienniku Urzędowym (Công báo); niesprawdzone przez księgowego. Pacioli niczego nie księguje ani nie składa.',
 };
 
 export type HouseholdOpeningListNote =

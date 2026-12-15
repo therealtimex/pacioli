@@ -10,16 +10,26 @@
  *   overwritten, so the rows are the history. On a day, the status is the
  *   latest row in force (effectiveFrom on or before it): a change mid-year
  *   takes effect from its own date. No agent tool sets it.
+ *   hh4 follow-up 11 (task hh6, the lead's decision): a row entered by
+ *   mistake is corrected by the owner (`correction: true`) only on the
+ *   calendar day it was recorded (the company's zone), only while it is the
+ *   latest row, with the same effective date: its own approver action
+ *   (`correct_household_tax_status`), a new row naming the one it corrects
+ *   (`corrects`); the old row is kept. A corrected row no longer counts for
+ *   the income method's lock; a real choice, kept past its day, still does.
  * - **The threshold** (regional/vnHousehold.ts): revenue for the calendar
  *   year to date (the revenue accounts' credits − debits, agent-tools/books/
  *   revenue.ts) against the dated threshold; `near` from 80 % of it
  *   (Pacioli's rule), `crossed` from the first day the cumulative revenue
  *   is over it, `overAllYear` when last year's was; the e-invoice duty in
- *   words only. Read-only: nothing is stored or posted.
+ *   words, with (#140, task hh6) the date to register by once the year
+ *   crosses, and from 1 July 2026 Decree 254's other triggers. Read-only:
+ *   nothing is stored or posted.
  */
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { withDbTransaction } from 'models/dbTransaction';
+import { companyTimeZone, companyToday, dateIn } from 'models/companyTimeZone';
 import {
   fiscalYearStartOn,
   nextFiscalYearStartOn,
@@ -28,13 +38,19 @@ import {
 } from 'models/organizationType';
 import {
   HOUSEHOLD_EINVOICE_DUTY,
+  HOUSEHOLD_EINVOICE_OTHER_TRIGGERS,
+  HOUSEHOLD_EINVOICE_REGISTRATION,
+  HOUSEHOLD_ND254_FROM,
   HOUSEHOLD_NEAR_RULE,
   HOUSEHOLD_NEAR_SHARE,
   HOUSEHOLD_THRESHOLDS,
   HOUSEHOLD_THRESHOLD_CHECKED,
+  householdEinvoiceRegistration,
+  householdQuarterWords,
 } from 'regional/vnHousehold';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import {
+  HOUSEHOLD_CORRECTION_WORDS,
   HOUSEHOLD_INCOME_METHOD_YEARS,
   HOUSEHOLD_INCOME_WORDS,
   HOUSEHOLD_REVENUE_METHOD_LIMIT,
@@ -137,6 +153,9 @@ export interface HouseholdTaxStatusRow {
   actionId: string | null;
   /** The order it was recorded in (1, 2, …). */
   seq: number;
+  /** task hh6: when it was recorded (ISO), and the row it corrects. */
+  recordedAt: string | null;
+  corrects: number | null;
 }
 
 const dateString = (v: unknown) =>
@@ -156,6 +175,8 @@ export async function householdTaxStatusHistory(
       'approverId',
       'reason',
       'actionId',
+      'created',
+      'corrects',
     ],
   })) as Record<string, unknown>[];
   return rows
@@ -166,6 +187,10 @@ export async function householdTaxStatusHistory(
       reason: String(r.reason ?? ''),
       actionId: (r.actionId as string) || null,
       seq: Number(r.name),
+      recordedAt: r.created
+        ? new Date(r.created as string).toISOString()
+        : null,
+      corrects: r.corrects ? Number(r.corrects) : null,
     }))
     .sort(
       (a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.seq - b.seq
@@ -274,12 +299,15 @@ export async function setHouseholdTaxStatus(
     approverId: string;
     approverKind: 'human' | 'delegate';
     reason: string;
+    /** task hh6: corrects the latest row, entered by mistake today. */
+    correction?: boolean;
   }
 ): Promise<{
   status: HouseholdTaxStatusValue;
   effectiveFrom: string;
   changed: boolean;
   actionId: string | null;
+  corrects?: number;
 }> {
   await requireHouseholdOn(fyo, input.effectiveFrom, 'Nothing was changed.');
   if (!(HOUSEHOLD_TAX_STATUSES as readonly string[]).includes(input.status))
@@ -290,6 +318,8 @@ export async function setHouseholdTaxStatus(
       )}). Nothing was changed.`
     );
   const status = input.status as HouseholdTaxStatusValue;
+  if (input.correction)
+    return correctHouseholdTaxStatus(fyo, { ...input, status });
   const { inForce } = await householdTaxStatusOn(fyo, input.effectiveFrom);
   // The same status already in force from that very day: nothing to add.
   if (
@@ -339,6 +369,141 @@ export async function setHouseholdTaxStatus(
   };
 }
 
+/**
+ * task hh6 (hh4 follow-up 11, the lead's Q-1 answer A): what a correction
+ * may replace now: the latest row, if it was recorded today in the
+ * company's zone; null when there is nothing to correct today.
+ */
+export async function householdTaxStatusCorrectable(
+  fyo: Fyo,
+  history?: HouseholdTaxStatusRow[]
+): Promise<HouseholdTaxStatusRow | null> {
+  const rows = history ?? (await householdTaxStatusHistory(fyo));
+  const latest = latestRow(rows);
+  if (!latest?.recordedAt) return null;
+  const { timeZone } = await companyTimeZone(fyo);
+  return dateIn(new Date(latest.recordedAt), timeZone) ===
+    (await companyToday(fyo))
+    ? latest
+    : null;
+}
+
+/** The latest row: by effective date, then the order recorded. */
+function latestRow(history: HouseholdTaxStatusRow[]) {
+  return [...history]
+    .sort(
+      (a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.seq - b.seq
+    )
+    .pop();
+}
+
+async function correctHouseholdTaxStatus(
+  fyo: Fyo,
+  input: {
+    status: HouseholdTaxStatusValue;
+    effectiveFrom: string;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+) {
+  const { status, effectiveFrom } = input;
+  const history = await householdTaxStatusHistory(fyo);
+  const latest = latestRow(history);
+  const refuse = (
+    reason: string,
+    message: string,
+    words: keyof typeof HOUSEHOLD_CORRECTION_WORDS,
+    vars: Record<string, string> = {}
+  ) =>
+    new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      reason,
+      field: 'householdTaxStatus.correction',
+      ...(latest
+        ? {
+            latest: {
+              seq: latest.seq,
+              status: latest.status,
+              effectiveFrom: latest.effectiveFrom,
+            },
+          }
+        : {}),
+      words: fillReturnWords(HOUSEHOLD_CORRECTION_WORDS[words], vars),
+    });
+  const ddmmyyyy = (d: string) =>
+    `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  if (!latest || latest.effectiveFrom !== effectiveFrom)
+    throw refuse(
+      'CORRECTION_NOT_LATEST',
+      latest
+        ? `A correction replaces the latest tax status row, from ${latest.effectiveFrom}, on its own day; ${effectiveFrom} isn't its day. Nothing was changed.`
+        : 'There is no tax status row to correct. Nothing was changed.',
+      latest ? 'notLatest' : 'nothing',
+      latest ? { day: ddmmyyyy(latest.effectiveFrom) } : {}
+    );
+  if (latest.status === status)
+    throw refuse(
+      'CORRECTION_SAME_STATUS',
+      `The row from ${effectiveFrom} already says ${status}; a correction changes the status. Nothing was changed.`,
+      'sameStatus',
+      { day: ddmmyyyy(effectiveFrom) }
+    );
+  const { timeZone } = await companyTimeZone(fyo);
+  const recordedOn = latest.recordedAt
+    ? dateIn(new Date(latest.recordedAt), timeZone)
+    : null;
+  if (!recordedOn || recordedOn !== (await companyToday(fyo)))
+    throw refuse(
+      'CORRECTION_TOO_LATE',
+      `The row from ${effectiveFrom} was recorded on ${
+        recordedOn ?? 'an unknown day'
+      }; a correction is only possible on the day it was entered. Record a change of method instead, under the usual rules. Nothing was changed.`,
+      'tooLate',
+      {
+        day: ddmmyyyy(effectiveFrom),
+        recorded: recordedOn ? ddmmyyyy(recordedOn) : '?',
+      }
+    );
+  // The lock without the row corrected: an earlier real run still locks.
+  if (status === 'revenuePercent')
+    await requireRevenueMethodAllowed(fyo, effectiveFrom, latest.seq);
+  const actionId = await withDbTransaction(fyo, async () => {
+    const id = await recordApproverAction(fyo, {
+      action: 'correct_household_tax_status',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: {
+        status,
+        effectiveFrom,
+        corrects: {
+          seq: latest.seq,
+          status: latest.status,
+          effectiveFrom: latest.effectiveFrom,
+        },
+      },
+    });
+    await fyo.doc
+      .getNewDoc(HOUSEHOLD_TAX_STATUS, {
+        status,
+        effectiveFrom,
+        approverId: input.approverId,
+        reason: input.reason,
+        actionId: id,
+        corrects: latest.seq,
+      })
+      .sync();
+    return id;
+  });
+  return {
+    status,
+    effectiveFrom,
+    changed: true,
+    actionId,
+    corrects: latest.seq,
+  };
+}
+
 /** "1.234.567" (vi grouping) for the words. */
 const groupedAmount = (m: Money) =>
   String(Math.round(m.float)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -357,9 +522,17 @@ const groupedAmount = (m: Money) =>
  */
 export async function requireRevenueMethodAllowed(
   fyo: Fyo,
-  effectiveFrom: string
+  effectiveFrom: string,
+  /** task hh6: the row a correction replaces, left out of the lock. */
+  without?: number
 ): Promise<void> {
-  const history = await householdTaxStatusHistory(fyo);
+  // task hh6: a corrected row never locks: its correction has the same
+  // day and comes later, so the newest row on that day is in force and
+  // the corrected one is never a span. While a correction is being made,
+  // the row it replaces is left out here (`without`).
+  const history = (await householdTaxStatusHistory(fyo)).filter(
+    (h) => h.seq !== without
+  );
   if (history.length) {
     const spans = householdStatusSpans(
       history,
@@ -438,6 +611,13 @@ export async function householdTaxStatusSettings(fyo: Fyo, asOf: string) {
         ...HOUSEHOLD_TAX_STATUS_WORDS[value],
       })),
       history,
+      // task hh6: the row the owner may correct today, if any.
+      correctable: await (async () => {
+        const c = await householdTaxStatusCorrectable(fyo, history);
+        return c
+          ? { seq: c.seq, status: c.status, effectiveFrom: c.effectiveFrom }
+          : null;
+      })(),
     },
   };
 }
@@ -507,6 +687,34 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
     };
   });
   const remaining = threshold.sub(ytd);
+  // #140 (task hh6): crossing this year (last year at 1 billion or less)
+  // gives the date to register for e-invoices by; over all year doesn't
+  // (the duty runs from 1 January).
+  const reg =
+    status === 'crossed' && crossedOn
+      ? householdEinvoiceRegistration(crossedOn)
+      : null;
+  const ddmmyyyy = (d: string) =>
+    `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  const quarter = reg
+    ? householdQuarterWords(
+        Number(reg.period.key.slice(0, 4)),
+        Number(reg.period.key.slice(6))
+      )
+    : null;
+  // The page writes the date its own way (period.words, by); the filled
+  // words are for agents.
+  const registration =
+    reg && quarter
+      ? {
+          ...reg,
+          period: { ...reg.period, words: quarter },
+          words: fillReturnWords(HOUSEHOLD_EINVOICE_REGISTRATION, {
+            by: ddmmyyyy(reg.by),
+            quarter,
+          }),
+        }
+      : null;
   return {
     asOf,
     year,
@@ -541,6 +749,11 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
     duty: {
       applies: status === 'crossed' || status === 'overAllYear',
       words: HOUSEHOLD_EINVOICE_DUTY,
+      registration,
+      // Decree 254 Art. 6(1)(c)–(d), in force from 1 July 2026, whatever
+      // the revenue: in words, null before.
+      otherTriggers:
+        asOf >= HOUSEHOLD_ND254_FROM ? HOUSEHOLD_EINVOICE_OTHER_TRIGGERS : null,
     },
     preview: true,
     note: "Revenue is the revenue accounts' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing. The tax (VAT and PIT as a % of revenue, a preview) is get_household_tax's (#134).",
