@@ -52,7 +52,20 @@ export interface HouseholdThreshold {
   priorYear: { year: number; revenue: string; over: boolean };
   months: { month: string; revenue: string; cumulative: string }[];
   rule: Words3;
-  duty: { applies: boolean; words: Words3 };
+  duty: {
+    applies: boolean;
+    words: Words3;
+    /** #140 (task hh6): once the year crosses 1 billion, the date to
+     *  register for e-invoices by; null otherwise. */
+    registration: {
+      period: { key: string; from: string; to: string; words: Words3 };
+      by: string;
+      basis: string;
+      words: Words3;
+    } | null;
+    /** Decree 254/2026 Art. 6(1)(c)–(d), from 1 July 2026; null before. */
+    otherTriggers: Words3 | null;
+  };
   preview: boolean;
   note: string;
 }

@@ -3263,6 +3263,7 @@ export default language({
     'household.status.overAllYear': 'Vượt ngưỡng cả năm',
     'household.limit': 'Ngưỡng {amount}/năm; đã đạt {percent}% ({basis})',
     'household.crossedOn': 'Vượt ngưỡng từ ngày {day}.',
+    'household.einvoiceRegisterBy': 'Đăng ký sử dụng hóa đơn điện tử chậm nhất ngày {by}: 30 ngày kể từ ngày cuối cùng của {quarter}, quý doanh thu lũy kế trong năm vượt 01 tỷ đồng (Nghị định 141/2026, Điều 1 khoản 2). Tính theo ngày lịch, không dời ngày khi trùng ngày nghỉ.',
     'household.priorYearOver': 'Năm trước ({year}) doanh thu {amount}, vượt ngưỡng.',
     'household.taxStatus': 'Tình trạng thuế',
     'household.since': 'từ ngày {day}',

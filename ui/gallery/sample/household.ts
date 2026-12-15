@@ -15,9 +15,32 @@ const RULE = {
   pl: 'Blisko progu: przychód od początku roku wynosi co najmniej 80% progu (ostrzeżenie Pacioli, nie przepis prawa).',
 };
 const DUTY = {
-  en: "Revenue over 1 billion đồng a year: issue e-invoices with the tax authority's code, or e-invoices generated from a cash register connected to the tax authority. A household under 1 billion last year that passes it this year registers within 30 days of the last day of the tax period in which it passed (Decree 141/2026 Art. 1(2)).",
+  en: "Revenue over 1 billion đồng a year: issue e-invoices with the tax authority's code, or e-invoices generated from a cash register connected to the tax authority. A household under 1 billion last year that passes it this year registers within 30 days of the end of the quarter in which it passed (Decree 141/2026 Art. 1(2)).",
   vi: 'Doanh thu trên 01 tỷ đồng/năm: sử dụng hóa đơn điện tử có mã của cơ quan thuế, hoặc hóa đơn điện tử khởi tạo từ máy tính tiền có kết nối chuyển dữ liệu với cơ quan thuế. Đăng ký trong thời gian 30 ngày kể từ ngày cuối cùng của kỳ tính thuế có doanh thu vượt (Nghị định 141/2026, Điều 1 khoản 2).',
   pl: 'Przychód powyżej 1 mld đồng rocznie: e-faktury z kodem urzędu skarbowego albo z kasy fiskalnej połączonej z urzędem. Rejestracja w ciągu 30 dni od ostatniego dnia okresu podatkowego, w którym przekroczono próg (Dekret 141/2026 art. 1 ust. 2).',
+};
+/** #140 (task hh6): Decree 254's triggers, shortened. */
+const OTHER_TRIGGERS = {
+  en: 'From 1 July 2026, whatever your revenue: selling an asset whose ownership or use must be registered also needs these e-invoices (Decree 254/2026 Art. 6(1)(d)); selling straight to consumers in retail, food and drink, hotels and similar sectors means e-invoices from a cash register (Art. 6(1)(c)).',
+  vi: 'Từ ngày 01/07/2026, không phụ thuộc doanh thu: hộ bán tài sản phải đăng ký quyền sở hữu, quyền sử dụng cũng phải áp dụng hóa đơn điện tử này (Nghị định 254/2026, Điều 6 khoản 1 điểm d); hộ bán lẻ, ăn uống, khách sạn và các ngành tương tự bán trực tiếp đến người tiêu dùng sử dụng hóa đơn điện tử từ máy tính tiền (điểm c).',
+  pl: 'Od 1 lipca 2026, bez względu na przychód: sprzedaż składnika podlegającego rejestracji też wymaga tych e-faktur (dekret 254/2026 art. 6 ust. 1 lit. d); sprzedaż bezpośrednio konsumentom w detalu, gastronomii, hotelach i podobnych branżach oznacza e-faktury z kasy fiskalnej (lit. c).',
+};
+/** #140: crossed on 15 November, in Q4 2026: register by 30/01/2027. */
+const REGISTRATION = {
+  period: {
+    key: '2026-Q4',
+    from: '2026-10-01',
+    to: '2026-12-31',
+    words: { en: 'Q4 2026', vi: 'quý IV/2026', pl: 'IV kwartał 2026' },
+  },
+  by: '2027-01-30',
+  basis:
+    'Decree 141/2026/NĐ-CP Art. 1(2) (Decree 68/2026 Art. 8(5)(c)); the quarter: Decree 68/2026 Art. 10(1)',
+  words: {
+    en: 'Register for e-invoices by 30/01/2027: 30 days after the end of Q4 2026.',
+    vi: 'Đăng ký sử dụng hóa đơn điện tử chậm nhất ngày 30/01/2027: 30 ngày kể từ ngày cuối cùng của quý IV/2026.',
+    pl: 'Zarejestruj się do e-faktur do 30/01/2027: 30 dni od końca IV kwartał 2026.',
+  },
 };
 const TABLE: HouseholdThreshold['table'] = [
   {
@@ -65,7 +88,12 @@ const threshold = (over: Partial<HouseholdThreshold>): HouseholdThreshold => ({
   priorYear: { year: 2025, revenue: '0.00', over: false },
   months: [],
   rule: RULE,
-  duty: { applies: false, words: DUTY },
+  duty: {
+    applies: false,
+    words: DUTY,
+    registration: null,
+    otherTriggers: OTHER_TRIGGERS,
+  },
   preview: true,
   note: 'Read-only preview.',
   ...over,
@@ -83,7 +111,7 @@ const book = (
     },
     status: 'preview',
     statusNote:
-      'Layout read from Circular 152/2025 as reproduced on a private legal host: secondary. Q-112-3 is open: till takings are one line per day.',
+      'Layout read from Circular 152/2025’s signed text in the Official Gazette (Công báo No. 51, 23/01/2026). Q-112-3 is open: till takings are one line per day.',
   },
   fromDate: '2026-08-01',
   toDate: '2026-08-31',
@@ -186,7 +214,12 @@ export const HOUSEHOLD_CROSSED: HouseholdView = {
     percentOfThreshold: 110,
     status: 'crossed',
     crossedOn: '2026-11-15',
-    duty: { applies: true, words: DUTY },
+    duty: {
+      applies: true,
+      words: DUTY,
+      registration: REGISTRATION,
+      otherTriggers: OTHER_TRIGGERS,
+    },
   }),
   taxStatus: {
     ...HOUSEHOLD_NEAR.taxStatus,
@@ -279,7 +312,7 @@ export const HOUSEHOLD_S2A: HouseholdView = {
       },
       status: 'preview',
       statusNote:
-        'Layout read from Circular 152/2025 as reproduced on a private legal host: secondary. For a household paying VAT and PIT as a % of revenue (Art. 5): the revenue by sector group, each with its VAT and PIT (a preview).',
+        'Layout read from Circular 152/2025’s signed text in the Official Gazette (Công báo No. 51, 23/01/2026). For a household paying VAT and PIT as a % of revenue (Art. 5): the revenue by sector group, each with its VAT and PIT (a preview).',
     },
     columns: [
       {

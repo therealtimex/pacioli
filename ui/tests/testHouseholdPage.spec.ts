@@ -241,6 +241,14 @@ test('issue 112 2: near the threshold: money in and out, the status, the rule, n
   );
   t.ok(/80%/.test(s.text('household-rule')), 'the 80% rule, in words');
   t.notOk(s.one('household-duty'), 'no duty while under it');
+  t.notOk(
+    s.one('household-duty-register-by'),
+    'no registration date while under it'
+  );
+  t.ok(
+    s.one('household-duty-other'),
+    "Decree 254's triggers show whatever the revenue (from 1 July 2026)"
+  );
   t.ok(
     s.text('household-tax-status').includes('Not subject to VAT or PIT'),
     'the tax status, in the page’s language'
@@ -290,6 +298,19 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
     'đã vượt ngưỡng'
   );
   t.ok(/30 ngày/.test(vi.text('household-duty')), 'the duty, in Vietnamese');
+  // #140 (task hh6): the date to register by, the page's own words and
+  // date; Decree 254's triggers under it.
+  t.equal(
+    vi.text('household-duty-register-by'),
+    words('vi')['household.einvoiceRegisterBy']
+      .replace('{by}', '2027-01-30')
+      .replace('{quarter}', 'quý IV/2026'),
+    'register by 2027-01-30, after quý IV/2026'
+  );
+  t.ok(
+    /254\/2026/.test(vi.text('household-duty-other')),
+    "Decree 254's other triggers, in Vietnamese"
+  );
   t.ok(
     vi.text('household-crossed-on').includes('15'),
     'over it since 15 November'
@@ -318,6 +339,13 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   );
   t.notOk(old.one('household-status'), 'no status for it');
   old.unmount();
+  // #140 (task hh6), last: mounting pl sets the session's language.
+  const pl = await sheet(HOUSEHOLD_CROSSED, 'pl');
+  t.ok(
+    pl.text('household-duty-register-by').includes('30.01.2027') &&
+      pl.text('household-duty-register-by').includes('IV kwartał 2026'),
+    `pl writes the date its own way: ${pl.text('household-duty-register-by')}`
+  );
 });
 
 test('issue 112 4: words in an amount cell stay words; a check that does not tie is shown', async (t) => {

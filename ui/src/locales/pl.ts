@@ -3586,6 +3586,7 @@ export default language({
     'household.status.overAllYear': 'Powyżej progu przez cały rok',
     'household.limit': 'Próg {amount} rocznie; osiągnięto {percent}% ({basis})',
     'household.crossedOn': 'Powyżej progu od {day}.',
+    'household.einvoiceRegisterBy': 'Zarejestruj się do e-faktur do {by}: 30 dni od końca {quarter}, kwartału, w którym przychód za rok przekroczył 1 mld đồng (dekret 141/2026 art. 1 ust. 2). Dni kalendarzowe: data nie przesuwa się z powodu weekendu lub święta.',
     'household.priorYearOver': 'W zeszłym roku ({year}) przychód wyniósł {amount}, powyżej progu.',
     'household.taxStatus': 'Status podatkowy',
     'household.since': 'od {day}',

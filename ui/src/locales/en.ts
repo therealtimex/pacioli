@@ -3352,6 +3352,7 @@ export default language({
     'household.status.overAllYear': 'Over the threshold all year',
     'household.limit': 'Threshold {amount} a year; {percent}% reached ({basis})',
     'household.crossedOn': 'Over it since {day}.',
+    'household.einvoiceRegisterBy': 'Register for e-invoices by {by}: 30 days after the end of {quarter}, the quarter your revenue for the year passed 1 billion đồng (Decree 141/2026 Art. 1(2)). Calendar days: the date isn’t moved for a weekend or holiday.',
     'household.priorYearOver': 'Last year ({year}) the revenue was {amount}, over the threshold.',
     'household.taxStatus': 'Tax status',
     'household.since': 'since {day}',

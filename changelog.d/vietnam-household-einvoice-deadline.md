@@ -1,0 +1,3 @@
+### Added
+
+- **Vietnam households: the date to register for e-invoices, and Decree 254's triggers** (Refs #140). Once a household's revenue for the year passes 1 billion đồng, the Household page and `get_household_threshold` give the date to register by: 30 days after the end of the quarter it passed in (Decree 141/2026 Art. 1(2); the quarter from Decree 68/2026 Art. 10(1)), in place of "not yet read". From 1 July 2026 the page also names Decree 254/2026 Art. 6(1)(c)–(d): selling a registered asset, and the sectors that must use a cash register's e-invoices. The household books (Circular 152/2025) and the threshold now cite the signed texts in the Official Gazette.

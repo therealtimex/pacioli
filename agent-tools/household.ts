@@ -15,7 +15,9 @@
  *   revenue.ts) against the dated threshold; `near` from 80 % of it
  *   (Pacioli's rule), `crossed` from the first day the cumulative revenue
  *   is over it, `overAllYear` when last year's was; the e-invoice duty in
- *   words only. Read-only: nothing is stored or posted.
+ *   words, with (#140, task hh6) the date to register by once the year
+ *   crosses, and from 1 July 2026 Decree 254's other triggers. Read-only:
+ *   nothing is stored or posted.
  */
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
@@ -28,10 +30,15 @@ import {
 } from 'models/organizationType';
 import {
   HOUSEHOLD_EINVOICE_DUTY,
+  HOUSEHOLD_EINVOICE_OTHER_TRIGGERS,
+  HOUSEHOLD_EINVOICE_REGISTRATION,
+  HOUSEHOLD_ND254_FROM,
   HOUSEHOLD_NEAR_RULE,
   HOUSEHOLD_NEAR_SHARE,
   HOUSEHOLD_THRESHOLDS,
   HOUSEHOLD_THRESHOLD_CHECKED,
+  householdEinvoiceRegistration,
+  householdQuarterWords,
 } from 'regional/vnHousehold';
 import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import {
@@ -507,6 +514,34 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
     };
   });
   const remaining = threshold.sub(ytd);
+  // #140 (task hh6): crossing this year (last year at 1 billion or less)
+  // gives the date to register for e-invoices by; over all year doesn't
+  // (the duty runs from 1 January).
+  const reg =
+    status === 'crossed' && crossedOn
+      ? householdEinvoiceRegistration(crossedOn)
+      : null;
+  const ddmmyyyy = (d: string) =>
+    `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  const quarter = reg
+    ? householdQuarterWords(
+        Number(reg.period.key.slice(0, 4)),
+        Number(reg.period.key.slice(6))
+      )
+    : null;
+  // The page writes the date its own way (period.words, by); the filled
+  // words are for agents.
+  const registration =
+    reg && quarter
+      ? {
+          ...reg,
+          period: { ...reg.period, words: quarter },
+          words: fillReturnWords(HOUSEHOLD_EINVOICE_REGISTRATION, {
+            by: ddmmyyyy(reg.by),
+            quarter,
+          }),
+        }
+      : null;
   return {
     asOf,
     year,
@@ -541,6 +576,11 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
     duty: {
       applies: status === 'crossed' || status === 'overAllYear',
       words: HOUSEHOLD_EINVOICE_DUTY,
+      registration,
+      // Decree 254 Art. 6(1)(c)–(d), in force from 1 July 2026, whatever
+      // the revenue: in words, null before.
+      otherTriggers:
+        asOf >= HOUSEHOLD_ND254_FROM ? HOUSEHOLD_EINVOICE_OTHER_TRIGGERS : null,
     },
     preview: true,
     note: "Revenue is the revenue accounts' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing. The tax (VAT and PIT as a % of revenue, a preview) is get_household_tax's (#134).",
