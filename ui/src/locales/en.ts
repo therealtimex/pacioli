@@ -3400,6 +3400,7 @@ export default language({
     'household.taxStatusCorrection': 'This corrects the entry from {day}: it was a mistake',
     'household.taxStatusCorrectionHelp': 'Only today, the day it was entered. The old entry is kept, and the correction is recorded with your reason. To change your method, leave this unticked.',
     'household.taxStatusCorrectionHint': 'If the entry from {day} was a mistake made today, tick “This corrects the entry” and save again.',
+    'household.taxStatusCorrectionTick': 'To correct it, tick “This corrects the entry” and save again.',
     'household.priorYearOver': 'Last year ({year}) the revenue was {amount}, over the threshold.',
     'household.taxStatus': 'Tax status',
     'household.since': 'since {day}',

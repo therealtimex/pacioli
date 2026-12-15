@@ -4697,23 +4697,42 @@ export const RETURNS_QTT_LOSS: HouseholdReturnsCard = {
           },
         },
       ],
-      rows: [],
+      rows: [
+        // task hh7 (Product/UX hh6 S4-3): items, so the note shows above a
+        // table (synthetic goods).
+        {
+          no: 1,
+          item: 'Vải cotton (mẫu)',
+          opening: '12000000.00',
+          in: '30000000.00',
+          out: '34000000.00',
+          closing: '8000000.00',
+        },
+        {
+          no: 2,
+          item: 'Chỉ may (mẫu)',
+          opening: '1500000.00',
+          in: '4000000.00',
+          out: '3700000.00',
+          closing: '1800000.00',
+        },
+      ],
       totals: {
         opening: {
           code: '31',
-          value: '0.00',
+          value: '13500000.00',
         },
         in: {
           code: '32',
-          value: '0.00',
+          value: '34000000.00',
         },
         out: {
           code: '33',
-          value: '0.00',
+          value: '37700000.00',
         },
         closing: {
           code: '34',
-          value: '0.00',
+          value: '9800000.00',
         },
       },
     },

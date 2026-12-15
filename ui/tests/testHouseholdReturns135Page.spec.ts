@@ -789,6 +789,17 @@ test('issue 136 (task hh4): 01/CNKD’s provisional PIT and 30% block; 02/CNKD-T
     'the mixed year said above'
   );
   t.notOk(l.one('household-returns-qtt-reduction'), 'no 30% on a 0');
+  // task hh7 (Product/UX hh6 S4-3): the gallery's loss has Section B items,
+  // so the note shows above a table.
+  t.deepEqual(
+    [
+      l.byTest('household-returns-qtt-b-row').length,
+      !!l.one('household-returns-qtt-b-none'),
+      l.before('household-returns-qtt-b-note', 'household-returns-qtt-b-row'),
+    ],
+    [2, false, true],
+    'two items, the note above them'
+  );
   l.unmount();
   t.end();
 });

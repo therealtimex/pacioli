@@ -3645,6 +3645,7 @@ export default language({
     'household.taxStatusCorrection': 'To poprawka wpisu od {day}: był błędny',
     'household.taxStatusCorrectionHelp': 'Tylko dziś, w dniu wpisania. Stary wpis zostaje, a poprawka jest zapisana z twoim uzasadnieniem. Aby zmienić metodę, zostaw to pole puste.',
     'household.taxStatusCorrectionHint': 'Jeśli wpis od {day} był dziś błędnie wprowadzony, zaznacz „To poprawka wpisu” i zapisz ponownie.',
+    'household.taxStatusCorrectionTick': 'Aby go poprawić, zaznacz „To poprawka wpisu” i zapisz ponownie.',
     'household.priorYearOver': 'W zeszłym roku ({year}) przychód wyniósł {amount}, powyżej progu.',
     'household.taxStatus': 'Status podatkowy',
     'household.since': 'od {day}',

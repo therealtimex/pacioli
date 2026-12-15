@@ -3306,6 +3306,7 @@ export default language({
     'household.taxStatusCorrection': 'Đây là sửa lại dòng từ ngày {day} đã nhập nhầm',
     'household.taxStatusCorrectionHelp': 'Chỉ sửa được trong hôm nay, ngày đã nhập. Dòng cũ vẫn được giữ, việc sửa được ghi lại cùng lý do. Nếu là đổi phương pháp thì không đánh dấu ô này.',
     'household.taxStatusCorrectionHint': 'Nếu dòng từ ngày {day} là nhập nhầm trong hôm nay, hãy đánh dấu “Đây là sửa lại dòng” rồi lưu lại.',
+    'household.taxStatusCorrectionTick': 'Để sửa, hãy đánh dấu “Đây là sửa lại dòng” rồi lưu lại.',
     'household.priorYearOver': 'Năm trước ({year}) doanh thu {amount}, vượt ngưỡng.',
     'household.taxStatus': 'Tình trạng thuế',
     'household.since': 'từ ngày {day}',
