@@ -32,6 +32,7 @@ import {
   REFUSALS,
   refusalAt,
   related,
+  unbroken,
 } from '../src/lib/sgCitLists';
 import { LANGUAGES } from '../src/locales';
 import {
@@ -214,15 +215,21 @@ async function tick(p: Page, list: string, account: string, on: boolean) {
 
 test('1: closed, a line per list with its names and day; outside Singapore no row', async (t) => {
   const p = await mount(SG_CIT_SAVED);
+  t.ok(
+    lines(p)[0].includes('2026\u2060-\u206012\u2060-\u206003'),
+    'Product/UX ask 2 S3-1: the day never splits at its hyphens'
+  );
   t.ok(rowHasChange(p, ROW), 'the owner: Change');
   t.deepEqual(lines(p), [
     `${w('settings.sgCit.line.nonDeductible', {
       list: 'Fines and Penalties, S-Plate Car Expenses',
-    })} ${w('settings.sgCit.savedOn', { date: await day('2026-12-03') })}`,
+    })} ${w('settings.sgCit.savedOn', {
+      date: unbroken(await day('2026-12-03')),
+    })}`,
     w('settings.sgCit.line.nonTaxable', { list: w('settings.sgCit.none') }),
     `${w('settings.sgCit.line.separateSource', { list: 'Other Income' })} ${w(
       'settings.sgCit.savedOn',
-      { date: await day('2026-11-20') }
+      { date: unbroken(await day('2026-11-20')) }
     )}`,
   ]);
   t.ok(
@@ -333,7 +340,7 @@ test('3: one list only: another list’s account disabled, “In <list>” in it
   t.equal(
     label(p, 'nonTaxableAccounts', 'Other Income'),
     `Other Income (${w('settings.sgCit.inOther', {
-      list: w('settings.sgCit.listIn.separateSource'),
+      list: unbroken(w('settings.sgCit.listIn.separateSource')),
     })})`,
     'the list that holds it, read with its name'
   );
@@ -554,12 +561,57 @@ test('7: a saved name the chart doesn’t have: said; Leave out drops it', async
       .includes(w('settings.sgCit.stale', { names: quoted })),
     p.text('sg-cit-stale')
   );
-  await p.click('sg-cit-leave-out');
+  const restore = watchFocus();
+  focused = [];
+  try {
+    await p.click('sg-cit-leave-out');
+    await settle();
+  } finally {
+    restore();
+  }
   t.equal(p.byTest('sg-cit-stale').length, 0, 'gone from the list');
+  t.deepEqual(
+    focused,
+    ['scroll:sg-cit-lists-separateSource', 'sg-cit-lists-separateSource'],
+    'Product/UX ask 2 S3-2: focus on the list, not lost with the button'
+  );
   fillRowReason(p, ROW, 'the lists (sample)');
   await saveRow(p, ROW);
   t.deepEqual(posts[0]?.sgCitChoices.separateSourceAccounts, ['Other Income']);
   p.unmount();
+
+  // Verifier v1 S2: a saved account still in the chart, moved under Tax
+  // Expenses: the list can't hold it, so it's said (no "not in the chart").
+  const moved = await mount({
+    lists: {
+      nonDeductibleAccounts: ['Fines and Penalties', 'Tax Expenses 1'],
+      nonTaxableAccounts: [],
+      separateSourceAccounts: [],
+    },
+    savedOn: {
+      nonDeductibleAccounts: '2026-12-03',
+      nonTaxableAccounts: null,
+      separateSourceAccounts: null,
+    },
+  });
+  await openRow(moved, ROW);
+  t.equal(
+    moved.text('sg-cit-stale').split(' “')[0] + '',
+    w('settings.sgCit.stale', {
+      names: w('settings.sgCit.quoted', { name: 'Tax Expenses 1' }),
+    }).split(' “')[0],
+    'a moved account: said as no longer one this list can hold'
+  );
+  t.ok(
+    moved.text('sg-cit-stale').includes('Tax Expenses 1') &&
+      !names(moved, 'nonDeductibleAccounts').includes('Tax Expenses 1'),
+    'named, and not offered in the box'
+  );
+  t.notOk(
+    /not in the chart/.test(moved.text('sg-cit-stale')),
+    'never says it isn’t in the chart'
+  );
+  moved.unmount();
 
   chartAnswer = () => new ApiError(0, 'NETWORK', 'offline');
   const f = await mount(SG_CIT_SAVED);
@@ -647,6 +699,39 @@ test('9: the words: en, vi and pl alike; each refusal in words; vi and pl lines'
       `${lang}: the lines in ${lang}`
     );
     p.unmount();
+  }
+  t.end();
+});
+
+test('10: once the chart is read, focus goes to the first checkbox only while the reason is empty (Product/UX ask 2 S4-2)', async (t) => {
+  const doc = (globalThis as Any).document;
+  const was = { q: doc.querySelector, a: doc.activeElement };
+  const hits: string[] = [];
+  doc.querySelector = (sel: string) =>
+    sel.includes('input[type=checkbox]')
+      ? { focus: () => hits.push('first checkbox') }
+      : null;
+  try {
+    for (const [label, active, want] of [
+      ['the reason empty', { id: 'sg-cit-lists-reason', value: '' }, 1],
+      [
+        'the reason being typed',
+        { id: 'sg-cit-lists-reason', value: 'Our ' },
+        0,
+      ],
+      ['focus elsewhere', { id: 'somewhere-else', value: '' }, 0],
+    ] as const) {
+      hits.length = 0;
+      doc.activeElement = active;
+      const p = await mount(SG_CIT_SAVED);
+      await openRow(p, ROW);
+      await settle();
+      t.equal(hits.length, want, label);
+      p.unmount();
+    }
+  } finally {
+    doc.querySelector = was.q;
+    doc.activeElement = was.a;
   }
   t.end();
 });

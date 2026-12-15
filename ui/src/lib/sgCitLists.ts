@@ -122,6 +122,13 @@ export function accountWords(a: SgChartAccount): string {
     : `${a.accountNumber} ${a.name}`;
 }
 
+/**
+ * Product/UX cs1 ask 2 (S3-1, S4-1): words that never break at their
+ * hyphens ("2026-11-" / "20)", "non-" / "taxable"): word joiners (U+2060)
+ * around each, as lib/householdTax's wholeDates does for dates.
+ */
+export const unbroken = (s: string) => s.replace(/-/g, '\u2060-\u2060');
+
 export type Translate = (
   key: string,
   params?: Record<string, string>

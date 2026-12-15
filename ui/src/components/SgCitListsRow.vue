@@ -29,6 +29,7 @@ import {
   refusalAt,
   SG_CIT_LISTS,
   SG_CIT_SHORT,
+  unbroken,
 } from '../lib/sgCitLists';
 import type { SgChartAccount, SgCitList, SgCitLists } from '../lib/sgCitLists';
 import { session, t } from '../lib/session';
@@ -59,7 +60,8 @@ const lines = computed(() =>
       (k, p) => t(k, p),
       l,
       props.lists[l] ?? [],
-      props.savedOn?.[l] ? day(props.savedOn[l]) : null
+      // Product/UX ask 2 S3-1: the day never splits at its hyphens.
+      props.savedOn?.[l] ? unbroken(day(props.savedOn[l])) : null
     ),
   }))
 );
@@ -140,7 +142,10 @@ const boxes = computed(() => {
           disabled: !!group || !!other,
           inOther: other
             ? t('settings.sgCit.inOther', {
-                list: t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`),
+                // S4-1: "non-" / "taxable" never splits.
+                list: unbroken(
+                  t(`settings.sgCit.listIn.${SG_CIT_SHORT[other]}`)
+                ),
               })
             : '',
           indent: a.level - top,
@@ -151,11 +156,21 @@ const boxes = computed(() => {
   ) as Record<SgCitList, { rows: BoxRow[]; stale: string[] }>;
 });
 
+/**
+ * Verifier v1 FU 1: a saved list read the same way (a saved group and an
+ * account under it, possible through the route, isn't a change by itself).
+ */
+const savedEffective = (l: SgCitList) => {
+  const held = props.lists[l] ?? [];
+  const c = chart.value;
+  return c
+    ? held.filter((n) => !ancestorsOf(c, n).some((g) => held.includes(g)))
+    : [...held];
+};
 const dirty = computed(() =>
   SG_CIT_LISTS.some(
     (l) =>
-      JSON.stringify(effective.value[l]) !==
-      JSON.stringify(props.lists[l] ?? [])
+      JSON.stringify(effective.value[l]) !== JSON.stringify(savedEffective(l))
   )
 );
 
@@ -164,12 +179,15 @@ function toggle(list: SgCitList, name: string, on: boolean) {
   form.value = { ...form.value, [list]: on ? [...now, name] : now };
   problems.value = { ...problems.value, [list]: undefined };
 }
-function leaveOut(list: SgCitList, names: string[]) {
+async function leaveOut(list: SgCitList, names: string[]) {
   form.value = {
     ...form.value,
     [list]: form.value[list].filter((n) => !names.includes(n)),
   };
   problems.value = { ...problems.value, [list]: undefined };
+  // Product/UX ask 2 S3-2: the button goes with its line; focus the list.
+  await nextTick();
+  focusList(list);
 }
 
 /** Names in the language's quotes ("names can hold commas"). */
@@ -194,7 +212,17 @@ async function onOpen() {
   savedWords.value = '';
   await loadChart();
   await nextTick();
-  // Product/UX: once the boxes are there, the first one's first checkbox.
+  // Product/UX: once the boxes are there, the first one's first checkbox;
+  // ask 2 S4-2: only while focus is still on the empty reason (or nowhere),
+  // so a space typed into the reason never ticks a box.
+  const at = document.activeElement as
+    | (Element & { id?: string; value?: string })
+    | null;
+  const free =
+    !at ||
+    at === document.body ||
+    (at.id === 'sg-cit-lists-reason' && !at.value);
+  if (!free) return;
   document
     .querySelector<HTMLElement>(
       `#${fieldId('nonDeductibleAccounts')} input[type=checkbox]:not(:disabled)`
