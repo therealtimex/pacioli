@@ -192,6 +192,16 @@ export function keepPlace(
       },
       { capture: true, passive: true }
     );
+    // Verdict v1 S4-6: a key pressed since makes that click old news (the
+    // owner may have moved on from the menu). A link opened with Enter is
+    // still marked: its click comes after the key.
+    doc.addEventListener(
+      'keydown',
+      () => {
+        clicked = null;
+      },
+      { capture: true, passive: true }
+    );
   };
   const behave = ((to, from, saved) => {
     stop?.();

@@ -336,9 +336,11 @@ function page(
     activeElement: body as unknown,
     body: body as unknown,
     clicks: [] as ((e: unknown) => void)[],
+    keys: [] as ((e: unknown) => void)[],
     querySelectorAll: (sel: string) => all.filter((e) => matches(e, sel)),
     addEventListener(type: string, fn: (e: unknown) => void) {
       if (type === 'click') doc.clicks.push(fn);
+      if (type === 'keydown') doc.keys.push(fn);
     },
   };
   const header = make('header', body);
@@ -356,6 +358,9 @@ function page(
     els,
     click(el: El) {
       for (const fn of doc.clicks) fn({ target: el });
+    },
+    key() {
+      for (const fn of doc.keys) fn({ key: 'Tab' });
     },
   };
 }
@@ -492,6 +497,59 @@ test('task hm6 item 2: a click is enough (Safari doesn’t focus the link it cli
     backPage.els[0].focused,
     [{ preventScroll: true }],
     'the clicked link has focus again, even at the top of the page'
+  );
+  t.end();
+});
+
+test('task hm6 item 2: a click followed by keys is old news (verdict v1 S4-6)', (t) => {
+  const links = [
+    { tag: 'button', text: 'Show the figures' },
+    { tag: 'a', text: 'Ledger', href: '#/ledger' },
+  ] as const;
+  const left = page([...links]);
+  const s0 = standIn(3000);
+  let doc: FocusDocument = left.doc;
+  const behave = keepPlace(
+    () => s0.win,
+    () => doc
+  );
+  behave(at('/a'), at('/z'), null); // the first page: it starts listening
+  left.click(left.els[0]); // a button that doesn't leave the page
+  left.key(); // then on by keyboard, to the menu
+  left.menuLink.focus();
+  behave.leaving(at('/reports'), at('/a'));
+  behave(at('/reports'), at('/a'), null);
+  const backPage = page([...links]);
+  doc = backPage.doc;
+  behave(at('/a'), at('/reports'), back(0));
+  s0.tick(0);
+  t.deepEqual(
+    [backPage.els[0].focused, backPage.els[1].focused],
+    [[], []],
+    'left from the menu: nothing on the page is marked'
+  );
+
+  // Enter on a link: the key comes first, then its click (Safari).
+  const enter = page([...links]);
+  const s1 = standIn(3000);
+  let doc1: FocusDocument = enter.doc;
+  const behave1 = keepPlace(
+    () => s1.win,
+    () => doc1
+  );
+  behave1(at('/c'), at('/z'), null);
+  enter.key();
+  enter.click(enter.els[1]);
+  behave1.leaving(at('/ledger'), at('/c'));
+  behave1(at('/ledger'), at('/c'), null);
+  const backC = page([...links]);
+  doc1 = backC.doc;
+  behave1(at('/c'), at('/ledger'), back(0));
+  s1.tick(0);
+  t.deepEqual(
+    backC.els[1].focused,
+    [{ preventScroll: true }],
+    'opened with Enter (focus stayed on the body): still marked'
   );
   t.end();
 });
