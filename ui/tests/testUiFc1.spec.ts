@@ -791,7 +791,8 @@ function citServer(
               code: 'FCT_SAVED_PAYMENT_GONE',
               message: 'synthetic',
               payments: o.gone,
-              account: '3334',
+              // A code of its own (w1215b verdict FU 1): the page reads it.
+              account: '33349 - Sample CIT account (synthetic)',
             },
           ]
         : []),
@@ -1069,11 +1070,11 @@ test('w1215b (fc1 FU 4, FU 8): a payment after the year end says so; a saved pay
   t.ok(
     flat(page.root).includes(
       fill(en()['fct.issue.paymentGone'], {
-        account: '3334',
+        account: '33349',
         names: 'JV-SAMPLE-1999',
       })
     ),
-    'the gone payment’s words name the account'
+    'the gone payment’s words name the issue’s account, by its code'
   );
   page.unmount();
 

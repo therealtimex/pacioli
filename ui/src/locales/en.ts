@@ -8588,7 +8588,7 @@ export default language({
     // issue 128 (task fc1): the owner's foreign contractor choices.
     'fct.contractors.title': 'Foreign contractors',
     'fct.contractors.nothingToInclude':
-      "Nothing was saved: the box is ticked, but there's no contractor to include (none is marked and no supplier is ticked). Tick a supplier above, or untick the box to save the list as off.",
+      "Nothing was saved: the box is ticked, but there's no contractor to include (none is marked and no supplier is ticked). Tick a supplier above if one is listed, or untick the box to save the list as off.",
     'fct.contractors.on': "Put foreign contractors' VAT in [23] and [24]",
     'fct.contractors.help':
       'When on, the VAT you withheld for the contractors below goes into [23] and [24] in the month you withheld it. The choice stays for later years until you change it.',

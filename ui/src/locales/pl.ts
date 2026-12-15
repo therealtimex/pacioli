@@ -9101,7 +9101,7 @@ export default language({
     // issue 128 (task fc1): the owner's foreign contractor choices.
     'fct.contractors.title': 'Zagraniczni wykonawcy',
     'fct.contractors.nothingToInclude':
-      'Nic nie zapisano: pole jest zaznaczone, ale nie ma wykonawcy do uwzględnienia (żaden nie jest oznaczony i nie zaznaczono żadnego dostawcy). Zaznacz dostawcę powyżej albo odznacz pole, aby zapisać listę jako wyłączoną.',
+      'Nic nie zapisano: pole jest zaznaczone, ale nie ma wykonawcy do uwzględnienia (żaden nie jest oznaczony i nie zaznaczono żadnego dostawcy). Zaznacz dostawcę powyżej, jeśli jest na liście, albo odznacz pole, aby zapisać listę jako wyłączoną.',
     'fct.contractors.on': 'Wpisz VAT zagranicznych wykonawców do [23] i [24]',
     'fct.contractors.help':
       'Gdy włączone, VAT pobrany za poniższych wykonawców trafia do [23] i [24] w miesiącu poboru. Wybór obowiązuje też w kolejnych latach, dopóki go nie zmienisz.',

@@ -8373,7 +8373,7 @@ export default language({
     // issue 128 (task fc1): the owner's foreign contractor choices.
     'fct.contractors.title': 'Nhà thầu nước ngoài',
     'fct.contractors.nothingToInclude':
-      'Chưa lưu gì: ô đã được đánh dấu nhưng không có nhà thầu nào để đưa vào (chưa có nhà thầu nào được đánh dấu và chưa chọn nhà cung cấp nào). Hãy chọn một nhà cung cấp ở trên, hoặc bỏ đánh dấu ô để lưu danh sách là tắt.',
+      'Chưa lưu gì: ô đã được đánh dấu nhưng không có nhà thầu nào để đưa vào (chưa có nhà thầu nào được đánh dấu và chưa chọn nhà cung cấp nào). Hãy chọn một nhà cung cấp ở trên nếu có, hoặc bỏ đánh dấu ô để lưu danh sách là tắt.',
     'fct.contractors.on': 'Đưa thuế GTGT nhà thầu nước ngoài vào [23] và [24]',
     'fct.contractors.help':
       'Khi bật, thuế GTGT bạn đã khấu trừ thay các nhà thầu dưới đây được đưa vào [23] và [24] trong tháng khấu trừ. Lựa chọn được giữ cho các năm sau cho đến khi bạn thay đổi.',
