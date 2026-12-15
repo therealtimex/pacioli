@@ -489,13 +489,27 @@ export const yearOfAssessment = (fyEnd: string) =>
 /** IRAS's due date for a year of assessment: 30 November of that year. */
 export const dueDateOf = (ya: number) => `${ya}-11-30`;
 
-/** What the revenue alone points to; the owner's answers decide the rest. */
+/**
+ * What the revenue alone points to; the owner's answers decide the rest.
+ * 'not-sgd': the books aren't in Singapore dollars, so the revenue isn't
+ * compared with the limits, which are (issue 120).
+ */
 export type SgFormCsSummary =
   | 'lite-or-cs-if'
   | 'cs-if'
-  | 'form-c-unless-concession';
+  | 'form-c-unless-concession'
+  | 'not-sgd';
 
-export const SG_FORM_CS_WORDS: Record<SgFormCsSummary, string> = {
+/** The words for 'not-sgd', naming the books' currency ('' when unset). */
+export const sgFormCsNotSgdWords = (currency: string) =>
+  `The books are kept in ${
+    currency || 'another currency'
+  }, not Singapore dollars, so Pacioli can't tell which form the revenue points to: IRAS's revenue limits are in Singapore dollars (S$200,000 or below for Form C-S (Lite), S$5 million or below for Form C-S). Convert the year's revenue to Singapore dollars to check it against them. If it is above S$5 million, the question below about filing Form C-S the year before applies.`;
+
+export const SG_FORM_CS_WORDS: Record<
+  Exclude<SgFormCsSummary, 'not-sgd'>,
+  string
+> = {
   'lite-or-cs-if':
     "Revenue is $200,000 or below, so the company can file Form C-S (Lite) or Form C-S if the owner's answers to the questions below allow it; otherwise it files Form C. A company that can file Form C-S (Lite) may still choose Form C-S or Form C.",
   'cs-if':
