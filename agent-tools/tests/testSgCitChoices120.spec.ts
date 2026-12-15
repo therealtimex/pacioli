@@ -601,12 +601,20 @@ test('refusals: each names its field and saves nothing', async (t) => {
       'sgCitChoices.separateSourceAccounts[0]',
       'sgCitChoices.separateSourceAccounts[0]: "Other Income" is also in the non-taxable accounts (as "Other Income"): an account can be in one list only. Take it out of one of them. Nothing was saved.',
     ],
-    // Against a saved list not given: the saved one is named, with the way out.
+    // Against a saved list not given: the words say which list is the
+    // owner's saved one and which this save gives, and the way out of each.
     [
       { separateSourceAccounts: ['Gain on Disposal of FA'] },
       'VALIDATION_ERROR',
       'sgCitChoices.separateSourceAccounts[0]',
-      'sgCitChoices.separateSourceAccounts[0]: "Gain on Disposal of FA" is also in the non-taxable accounts (as "Gain on Disposal of FA"): an account can be in one list only. Take it out of one of them. This is the owner\'s saved list of non-taxable accounts: give nonTaxableAccounts in the same save to replace it. Nothing was saved.',
+      'sgCitChoices.separateSourceAccounts[0]: "Gain on Disposal of FA" is in the owner\'s saved list of non-taxable accounts, and this save puts it in the separate-source accounts too: an account can be in one list only. Take it out of the separate-source accounts, or give nonTaxableAccounts in the same save without it. Nothing was saved.',
+    ],
+    // The same through a group given: the words name the group.
+    [
+      { nonTaxableAccounts: ['Indirect Income'] },
+      'VALIDATION_ERROR',
+      'sgCitChoices.separateSourceAccounts[0]',
+      'sgCitChoices.separateSourceAccounts[0]: "Other Income" is in the owner\'s saved list of separate-source accounts, and this save puts it in the non-taxable accounts too (as "Indirect Income"): an account can be in one list only. Take "Indirect Income" out of the non-taxable accounts, or give separateSourceAccounts in the same save without it. Nothing was saved.',
     ],
     // One good list and one bad in the same save: the good isn't kept.
     [
@@ -819,7 +827,7 @@ test('a saved account deleted later: the read refuses and names the saved list; 
   );
   t.equal(
     e?.message,
-    "nonDeductibleAccounts[3]: \"Spare Expense\" isn't in this company's chart of accounts. Check the name in the chart (it must match exactly), or leave it out. Nothing else was read. This is the owner's saved list of non-deductible accounts: pass nonDeductibleAccounts to use another list for this answer, or ask the owner to save a new one."
+    "nonDeductibleAccounts[3]: \"Spare Expense\" isn't in this company's chart of accounts: it may have been renamed or removed since the owner saved the list. Nothing else was read. This is the owner's saved list of non-deductible accounts: pass nonDeductibleAccounts to use another list for this answer, or ask the owner to save a new one."
   );
   const passed = await adjRefused(S, {
     nonDeductibleAccounts: ['Spare Expense'],
@@ -850,7 +858,7 @@ test('a saved account deleted later: the read refuses and names the saved list; 
   );
   t.equal(
     other?.message,
-    "sgCitChoices.nonDeductibleAccounts[3]: \"Spare Expense\" isn't in this company's chart of accounts. Check the name in the chart (it must match exactly), or leave it out. This is the owner's saved list of non-deductible accounts: give nonDeductibleAccounts in the same save to replace it. Nothing was saved."
+    "sgCitChoices.nonDeductibleAccounts[3]: \"Spare Expense\" isn't in this company's chart of accounts: it may have been renamed or removed since the owner saved the list. This is the owner's saved list of non-deductible accounts: give nonDeductibleAccounts in the same save to replace it. Nothing was saved."
   );
   t.deepEqual(await counts(S), before, 'nothing saved');
   const fixed = await save(S, {
