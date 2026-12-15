@@ -244,15 +244,18 @@ watch(
         })
       }}</Notice>
       <Notice level="note" data-test="bs-dates"
-        >{{
-          t('bs.asAt', {
-            date: bsData.date,
-            start: bsData.periodStart,
-          })
-        }}<template v-if="bsData.comparative">
-          · {{ t('bs.compareAsAt', { date: bsData.comparative.date }) }}
-        </template></Notice
-      >
+        ><WholeText
+          :text="
+            t('bs.asAt', {
+              date: bsData.date,
+              start: bsData.periodStart,
+            })
+          " /><template v-if="bsData.comparative">
+          ·
+          <WholeText
+            :text="t('bs.compareAsAt', { date: bsData.comparative.date })"
+          /> </template
+      ></Notice>
     </template>
     <StateBlock
       :state="block"

@@ -241,3 +241,79 @@ test('task ga8: no page or component puts word joiners into what it shows, but t
   );
   t.end();
 });
+
+test('task ga8 (Product/UX ga8 ask 3 S3-1, S3-2, S4-1): the sentences found still splitting go through WholeText', (t) => {
+  const spots: [string, string, string][] = [
+    ['pages/MonthEnd.vue', "t('close.lockedTo'", 'S3-1 the lock headline'],
+    [
+      'components/SettingsAgentGroups.vue',
+      "t('settings.agentSet.numbers.line'",
+      'S3-2 the next numbers',
+    ],
+    [
+      'components/CoopCharterCard.vue',
+      "t('coop.charter.changeFrom'",
+      'S3-2 the charter change',
+    ],
+    ['pages/BalanceSheet.vue', "t('bs.asAt'", 'S4-1 the dates note'],
+    [
+      'pages/BalanceSheet.vue',
+      "t('bs.compareAsAt'",
+      'S4-1 the comparison date',
+    ],
+    ['pages/FixedAssets.vue', "t('assets.none'", 'S4-1 the empty line'],
+    ['pages/Schedules.vue', "t('schedules.none'", 'S4-1 the empty line'],
+  ];
+  for (const [file, call, what] of spots) {
+    const s = fs.readFileSync(path.join(src, file), 'utf8');
+    const at = s.indexOf(call);
+    const before = s.slice(Math.max(0, at - 160), at);
+    t.ok(
+      at > 0 && /<WholeText\s+:text="[^"]*$/.test(before),
+      `${file}: ${what}`
+    );
+  }
+  t.end();
+});
+
+test('task ga8 (Product/UX ga8 ask 3 S4-2): a cleaned paste is inserted as typing is (Undo takes it back); the value is set by hand only without that command', async (t) => {
+  const g = globalThis as { document?: unknown };
+  const had = 'document' in g;
+  const was = g.document;
+  const inserted: string[] = [];
+  g.document = {
+    execCommand: (cmd: string, _ui: boolean, text: string) => {
+      inserted.push(`${cmd}:${text}`);
+      return true;
+    },
+  };
+  const emitted: string[] = [];
+  const m = mountSfc(path.join(ui, 'Input.vue'), {
+    modelValue: '',
+    'onUpdate:modelValue': (v: string) => emitted.push(v),
+  });
+  try {
+    const input = allNodes(m.root).find((n) => n.tag === 'input')!;
+    const target = {
+      value: 'Ref: ',
+      selectionStart: 5,
+      selectionEnd: 5,
+      maxLength: -1,
+    };
+    (input.props.onPaste as (e: unknown) => void)({
+      clipboardData: { getData: () => 'SINV⁠-⁠1003' },
+      preventDefault: () => undefined,
+      target,
+    });
+    t.deepEqual(
+      [inserted, target.value, emitted],
+      [['insertText:SINV-1003'], 'Ref: ', []],
+      'insertText with the cleaned text; nothing set by hand (the browser’s input event emits)'
+    );
+  } finally {
+    m.unmount?.();
+    if (had) g.document = was;
+    else delete g.document;
+  }
+  t.end();
+});

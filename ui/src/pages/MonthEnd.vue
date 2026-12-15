@@ -315,12 +315,15 @@ const typeName = (
       <div class="space-y-4">
         <!-- The lock in force. -->
         <Card v-if="lock" class="p-4 sm:p-6 space-y-1" data-test="lock-state">
+          <!-- Task ga8 (Product/UX ga8 ask 3 S3-1): the answer's date whole. -->
           <p class="font-semibold text-lg">
-            {{
-              lock.lockDate
-                ? t('close.lockedTo', { date: lock.lockDate })
-                : t('close.notLocked')
-            }}
+            <WholeText
+              :text="
+                lock.lockDate
+                  ? t('close.lockedTo', { date: lock.lockDate })
+                  : t('close.notLocked')
+              "
+            />
           </p>
           <p v-if="lock.lastChange" class="text-sm text-text-muted">
             <WholeText

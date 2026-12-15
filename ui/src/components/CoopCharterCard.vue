@@ -19,6 +19,8 @@
  */
 import { computed, nextTick, ref } from 'vue';
 import { RouterLink } from 'vue-router';
+// Task ga8 (Product/UX ga8 ask 3 S3-2): the change's date kept whole.
+import WholeText from './WholeText.vue';
 import { session, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { ownerAct } from '../lib/companies';
@@ -387,9 +389,14 @@ async function withdraw() {
         >
           <div class="flex flex-wrap items-center gap-2">
             <span class="min-w-0 flex-1 break-words">
-              <span class="font-medium">{{
-                t('coop.charter.changeFrom', { date: day(c.effectiveFrom) })
-              }}</span>
+              <span class="font-medium"
+                ><WholeText
+                  :text="
+                    t('coop.charter.changeFrom', {
+                      date: day(c.effectiveFrom),
+                    })
+                  "
+              /></span>
               ·
               {{ kindWords(c.rules) }} · {{ t('coop.charter.useShare') }}
               {{ pct(c.rules.useSharePercent) }}

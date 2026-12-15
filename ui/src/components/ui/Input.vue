@@ -36,6 +36,15 @@ function paste(e: ClipboardEvent) {
       0,
       Math.max(0, input.maxLength - (input.value.length - (to - from)))
     );
+  // Product/UX ga8 ask 3 S4-2: inserted as typing is, so Undo still takes
+  // it back (the browser then fires input, which emits). Where the browser
+  // has no such command, the value is set by hand.
+  if (
+    clean &&
+    typeof document !== 'undefined' &&
+    document.execCommand?.('insertText', false, clean)
+  )
+    return;
   const value = input.value.slice(0, from) + clean + input.value.slice(to);
   input.value = value;
   input.setSelectionRange?.(from + clean.length, from + clean.length);

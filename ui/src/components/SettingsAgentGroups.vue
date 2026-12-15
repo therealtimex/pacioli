@@ -24,6 +24,8 @@ import type { SettingsView } from '../../../agent-tools/viewTypes';
 import { t, tn } from '../lib/session';
 import SettingsGroup from './ui/SettingsGroup.vue';
 import SettingsRow from './ui/SettingsRow.vue';
+// Task ga8 (Product/UX ga8 ask 3 S3-2): the next number kept whole.
+import WholeText from './WholeText.vue';
 
 const props = defineProps<{
   view: SettingsView | null;
@@ -114,14 +116,14 @@ const tills = computed(() => props.view?.selling.tills ?? 0);
             class="block"
             :data-schema="n.schemaName"
             data-test="numbering-line"
-            >{{
-              t('settings.agentSet.numbers.line', {
-                type: typeName(n.schemaName),
-                name: n.nextName,
-              })
-            }}</span
-          ></template
-        >
+            ><WholeText
+              :text="
+                t('settings.agentSet.numbers.line', {
+                  type: typeName(n.schemaName),
+                  name: n.nextName,
+                })
+              " /></span
+        ></template>
       </SettingsRow>
       <SettingsRow
         kind="agent"

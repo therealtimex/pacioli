@@ -144,9 +144,12 @@ watch(asOf, () => void reg.load());
       @retry="reg.load"
     >
       <template #empty>
-        <span data-test="assets-none">{{
-          t('assets.none', { date: day(reg.data.value?.asOf ?? asOf) })
-        }}</span>
+        <span data-test="assets-none"
+          ><WholeText
+            :text="
+              t('assets.none', { date: day(reg.data.value?.asOf ?? asOf) })
+            "
+        /></span>
       </template>
       <div v-if="reg.data.value" class="space-y-4">
         <!-- The tie first: ties, the page's answer; doesn't, an attention
