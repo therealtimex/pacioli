@@ -7378,6 +7378,7 @@ export default language({
     'books.row.opening': 'Saldo otwarcia',
     'books.row.priceDifference': 'Koszt średni ważony minus koszt w księdze',
     'books.row.payablePit': 'Podatek dochodowy od osób fizycznych należny',
+    'books.row.pitReduction': 'PIT obniżony o 30% (dekret 398/2026)',
     'books.row.payableVat': 'VAT należny',
     'books.row.groupPit': 'Podatek dochodowy od osób fizycznych',
     'books.row.groupVat': 'VAT',

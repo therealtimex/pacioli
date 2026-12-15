@@ -6824,6 +6824,7 @@ export default language({
     'books.row.opening': 'Số dư đầu kỳ',
     'books.row.priceDifference': 'Chênh lệch giá bình quân gia quyền so với sổ',
     'books.row.payablePit': 'Thuế TNCN phải nộp',
+    'books.row.pitReduction': 'Số thuế TNCN được giảm 30% (Nghị định 398/2026)',
     'books.row.payableVat': 'Thuế GTGT phải nộp',
     'books.row.groupPit': 'Thuế TNCN',
     'books.row.groupVat': 'Thuế GTGT',

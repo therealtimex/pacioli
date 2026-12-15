@@ -22,7 +22,12 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { storedOrganizationType } from 'models/organizationType';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { HOUSEHOLD_THRESHOLDS } from 'regional/vnHousehold';
+import { fillReturnWords } from 'regional/vnHouseholdReturns';
 import {
+  HOUSEHOLD_INCOME_READING,
+  HOUSEHOLD_INCOME_SOURCES,
+  HOUSEHOLD_INCOME_WORDS,
+  HOUSEHOLD_PIT_REDUCTION,
   HOUSEHOLD_REVENUE_METHOD_LIMIT,
   HOUSEHOLD_SECTOR_GROUPS,
   HOUSEHOLD_SECTOR_GROUP_ROWS,
@@ -479,7 +484,34 @@ export function parseQuarter(text: string) {
 const ddmmyyyy = (d: string) =>
   `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
+/** A quarter key ("2026-Q3") in each language, for the notes. */
+const quarterWords = (key: string): HouseholdWords => {
+  const [y, q] = [key.slice(0, 4), key.slice(6)];
+  return { en: `Q${q} ${y}`, vi: `quý ${q}/${y}`, pl: `${q} kw. ${y}` };
+};
+const spanWords = (from: string, to: string): HouseholdWords => {
+  const pl = (d: string) => ddmmyyyy(d).replace(/\//g, '.');
+  return {
+    en: `${ddmmyyyy(from)}–${ddmmyyyy(to)}`,
+    vi: `${ddmmyyyy(from)}–${ddmmyyyy(to)}`,
+    pl: `${pl(from)}–${pl(to)}`,
+  };
+};
+/** "1.234.567" for the words (vi grouping; the page formats its own). */
+const amountText = (m: Money) => {
+  const n = Math.round(m.float);
+  const t = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${n < 0 ? '−' : ''}${t}`;
+};
+
 export type HouseholdTaxNote =
+  // #136 (task hh4): the income method's provisional PIT, ND398's 30 %.
+  | 'provisionalOnIncome'
+  | 'underOnIncome'
+  | 'reduction398'
+  | 'reductionLost'
+  | 'reductionNone10bn'
+  | 'mustSwitch'
   | 'noGroup'
   | 'noLine'
   | 'lowestTaxChosen'
@@ -578,13 +610,32 @@ export async function householdTax(
   // hh2 FU 8 (task hh3): the last day the year's revenue went from 1 bn
   // or less to over it, up to toDate. A year that crosses, goes back under
   // after a return and crosses again keys on the later crossing.
+  // #136 (task hh4): the same for ND398's 10 billion, to toDate.
+  const reductionLimit = fyo.pesa(HOUSEHOLD_PIT_REDUCTION.revenueLimit);
   let crossedOn: string | null = null;
+  let lostOn: string | null = null;
   let running = zero;
   for (const v of vouchers) {
     const wasOver = running.gt(threshold);
+    const wasOverLimit = running.gt(reductionLimit);
     running = running.add(v.net);
     if (!wasOver && running.gt(threshold)) crossedOn = v.date;
+    if (!wasOverLimit && running.gt(reductionLimit)) lostOn = v.date;
   }
+
+  // #136 (task hh4, the lead's L-2): under the income method the
+  // provisional PIT is each group's PIT rate on revenue × its revenue, no
+  // allowance, once the year is over 1 billion; cumulative as VAT, so the
+  // crossing period carries the year from 1 January.
+  const provisional = (t: TaxAt, byGroup: Map<HouseholdSectorGroup, Money>) =>
+    new Map(
+      [...byGroup].map(([g, rev]) => [
+        g,
+        t.over ? pct(rev, sectorGroupRow(g).pitPercent, decimals) : zero,
+      ])
+    );
+  const pitA = pitOnRevenue ? A.pit : provisional(A, end.byGroup);
+  const pitB = pitOnRevenue ? B.pit : provisional(B, before.byGroup);
 
   const groups = HOUSEHOLD_SECTOR_GROUPS.filter(
     (g) => end.byGroup.has(g) || before.byGroup.has(g)
@@ -596,9 +647,7 @@ export async function householdTax(
     const vatA = A.vat.get(g);
     const vatB = B.vat.get(g) ?? zero;
     const vat = vatA === null || vatA === undefined ? null : vatA.sub(vatB);
-    const pit = pitOnRevenue
-      ? (A.pit.get(g) ?? zero).sub(B.pit.get(g) ?? zero)
-      : null;
+    const pit = (pitA.get(g) ?? zero).sub(pitB.get(g) ?? zero);
     return {
       group: g,
       words: row.words,
@@ -618,7 +667,7 @@ export async function householdTax(
       /** #135: the allowance the group had used the day before fromDate. */
       allowanceUsedBefore: money(B.allowance.get(g) ?? zero),
       vat: vat === null ? null : money(vat),
-      pit: pit === null ? null : money(pit),
+      pit: money(pit),
     };
   });
   // Product/UX hh2 S2-3: a named line with no group (the owner's form)
@@ -646,16 +695,80 @@ export async function householdTax(
   let pitTotal = zero;
   for (const g of groups) {
     if (g.vat !== null) vatTotal = vatTotal.add(fyo.pesa(g.vat));
-    if (g.pit !== null) pitTotal = pitTotal.add(fyo.pesa(g.pit));
+    pitTotal = pitTotal.add(fyo.pesa(g.pit));
   }
+  // #136 (task hh4, the lead's L-5): Decree 398/2026's 30 % off the PIT,
+  // both methods, tax years 2026–2027, while the year's revenue is 10
+  // billion or less; cumulative as the tax, so the period the year passes
+  // 10 billion pays back the reductions taken (a negative reduction).
+  const R = HOUSEHOLD_PIT_REDUCTION;
+  const reductionYear = year >= R.fromYear && year <= R.throughYear;
+  const sumOf = (m: Map<HouseholdSectorGroup, Money>) =>
+    [...m.values()].reduce((a, x) => a.add(x), zero);
+  const reductionAt = (pit: Money, total: Money) =>
+    reductionYear && !total.gt(reductionLimit)
+      ? pct(pit, R.percent, decimals)
+      : zero;
+  const reducedA = reductionAt(sumOf(pitA), end.total);
+  const reducedB = reductionAt(sumOf(pitB), before.total);
+  const reductionAmount = reducedA.sub(reducedB);
+  const lostInPeriod =
+    reductionYear &&
+    end.total.gt(reductionLimit) &&
+    !before.total.gt(reductionLimit);
+  const reduction = reductionYear
+    ? {
+        percent: R.percent,
+        basis: R.basis,
+        revenueLimit: money(reductionLimit),
+        /** False once the year's revenue to toDate is over 10 billion. */
+        applies: !end.total.gt(reductionLimit),
+        /** The period's reduction; negative when earlier ones are paid back. */
+        amount: money(reductionAmount),
+        /** The PIT after it. */
+        net: money(pitTotal.sub(reductionAmount)),
+        /** Only in the period the year passes 10 billion: form 03's figure. */
+        payBack: lostInPeriod ? money(reducedB) : null,
+        /** The day the year's revenue passed 10 billion (to toDate). */
+        lostOn: end.total.gt(reductionLimit) ? lostOn : null,
+        sources: {
+          reduction: HOUSEHOLD_INCOME_SOURCES.reduction,
+          resolution: HOUSEHOLD_INCOME_SOURCES.resolution,
+        },
+      }
+    : null;
+
+  // #136 (task hh4, the lead's L-4): last year over 3 billion and still
+  // PIT on revenue: this year it must be on taxable income.
+  let lastYear = zero;
+  for (const v of await revenueVouchers(
+    fyo,
+    `${year - 1}-01-01`,
+    `${year - 1}-12-31`
+  ))
+    lastYear = lastYear.add(v.net);
+  const mustSwitch =
+    status === 'revenuePercent' &&
+    lastYear.gt(fyo.pesa(HOUSEHOLD_REVENUE_METHOD_LIMIT));
   const vatComplete =
     !unassigned.length &&
     !hasNoLine &&
     !groups.some((g) => g.vat === null && Number(g.revenueYearToDate) !== 0);
 
   const notes: { key: HouseholdTaxNote; words: HouseholdWords }[] = [];
-  const note = (key: HouseholdTaxNote, vars: Record<string, string> = {}) =>
-    notes.push({ key, words: fill(HOUSEHOLD_TAX_WORDS[key], vars) });
+  const note = (
+    key: HouseholdTaxNote,
+    vars: Record<string, string | HouseholdWords> = {}
+  ) =>
+    notes.push({
+      key,
+      words: fillReturnWords(
+        key in HOUSEHOLD_INCOME_WORDS
+          ? HOUSEHOLD_INCOME_WORDS[key as keyof typeof HOUSEHOLD_INCOME_WORDS]
+          : HOUSEHOLD_TAX_WORDS[key as keyof typeof HOUSEHOLD_TAX_WORDS],
+        vars
+      ),
+    });
   if (unassigned.length)
     note('noGroup', {
       lines: unassigned
@@ -670,6 +783,7 @@ export async function householdTax(
   const catchUp = A.over && !B.over && before.total.gt(zero);
   const backUnder = B.over && !A.over;
   if (under) note('under');
+  if (under && !pitOnRevenue) note('underOnIncome');
   if (catchUp) note('catchUp', { date: ddmmyyyy(crossedOn!) });
   if (backUnder) note('backUnder');
   if (pitOnRevenue && (A.over || B.over))
@@ -704,14 +818,30 @@ export async function householdTax(
         ) as HouseholdWords,
       });
   }
-  if (!pitOnRevenue) note('pitOnIncome');
+  const q = quarterOf(toDate);
+  const isQuarter = q.from === fromDate && q.to === toDate;
+  if (!pitOnRevenue && !under)
+    note('provisionalOnIncome', {
+      period: isQuarter ? quarterWords(q.quarter) : spanWords(fromDate, toDate),
+      date: ddmmyyyy(`${year + 1}-03-31`),
+    });
   if (status === 'notSubject' && A.over) note('notSubject');
   const overLimit =
     pitOnRevenue && end.total.gt(fyo.pesa(HOUSEHOLD_REVENUE_METHOD_LIMIT));
-  if (overLimit) note('overLimit');
+  // Product/UX hh4 Q4: one notice; mustSwitch replaces overLimit.
+  if (mustSwitch) note('mustSwitch');
+  else if (overLimit) note('overLimit');
+  if (reduction && !pitTotal.isZero()) {
+    if (lostInPeriod)
+      note('reductionLost', {
+        date: ddmmyyyy(lostOn!),
+        amount: amountText(reducedB),
+      });
+    else if (!reduction.applies)
+      note('reductionNone10bn', { date: ddmmyyyy(lostOn!) });
+    else if (!reductionAmount.isZero()) note('reduction398');
+  }
 
-  const q = quarterOf(toDate);
-  const isQuarter = q.from === fromDate && q.to === toDate;
   return {
     fromDate,
     toDate,
@@ -720,6 +850,8 @@ export async function householdTax(
     currency: 'VND',
     preview: true,
     reading: HOUSEHOLD_TAX_READING,
+    /** #136: the income method's reading (VN-Q2), when it is in force. */
+    incomeReading: pitOnRevenue ? null : HOUSEHOLD_INCOME_READING,
     status,
     pitMethod: pitOnRevenue ? 'revenue' : 'taxableIncome',
     threshold: {
@@ -747,10 +879,29 @@ export async function householdTax(
       catchUp || backUnder
         ? { from: yearStart, to: toDate }
         : { from: fromDate, to: toDate },
-    flags: { under, catchUp, backUnder, overLimit },
+    /**
+     * #136 (Product/UX hh4 S2-1): the days the PIT column covers; under
+     * the income method the VAT's (the provisional catches up as VAT).
+     */
+    pitSpan:
+      !pitOnRevenue && (catchUp || backUnder)
+        ? { from: yearStart, to: toDate }
+        : { from: fromDate, to: toDate },
+    reduction,
+    mustSwitch: mustSwitch
+      ? {
+          year: year - 1,
+          revenue: money(lastYear),
+          words: fill(HOUSEHOLD_INCOME_WORDS.mustSwitch, {}),
+          /** For a viewer or named approver, who can't open Settings. */
+          factWords: fill(HOUSEHOLD_INCOME_WORDS.mustSwitchFact, {}),
+        }
+      : null,
+    flags: { under, catchUp, backUnder, overLimit: overLimit && !mustSwitch, mustSwitch },
     totals: {
       vat: money(vatTotal),
-      pit: pitOnRevenue ? money(pitTotal) : null,
+      /** #136: under the income method, the provisional PIT. */
+      pit: money(pitTotal),
       /** False when some revenue has no group or no confirmed VAT rate. */
       complete: vatComplete,
     },

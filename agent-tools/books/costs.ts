@@ -31,6 +31,12 @@ import {
 import { LedgerEntry } from 'reports/types';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { decimalsOf } from 'models/inventory/valuation';
+import {
+  incomePit,
+  incomeYearInTable,
+  pitReduction,
+  yearRevenueTo,
+} from '../householdIncomePit';
 import { remarksOf } from '../ledgerAccounts';
 import { moneyToString } from '../money';
 import { ledgerRows } from '../tools/statements';
@@ -288,16 +294,40 @@ export async function costsBook(
     );
 
   // r131 (#112, S2c-HKD): the difference (3) = (1) − (2), and the PIT
-  // (4) = (3) × the rate, which Decree 68/2026 sets (unread): its amount
-  // says so instead of a figure.
+  // (4) = (3) × the rate. #136 (task hh4): the rate is read (Law 109/2025
+  // Art. 7(2), the band of the year's revenue to the book's last day, no
+  // 1 billion allowance: the lead's L-1), so a year in the household tax
+  // table has a figure, with Decree 398/2026's 30 % on a row under it; any
+  // other year still says the rate isn't confirmed.
   const bookCostsShown = costTotal.add(outside.total);
+  const difference = rev.total.sub(bookCostsShown);
   if (words.difference)
     sections.push(
       section('difference', words.difference.local, [
-        fixed('groupTotal', words.difference, rev.total.sub(bookCostsShown)),
+        fixed('groupTotal', words.difference, difference),
       ])
     );
-  if (words.tax && words.taxNotConfirmed) {
+  if (words.tax && words.taxNotConfirmed && incomeYearInTable(args.toDate)) {
+    const yearRevenue = await yearRevenueTo(fyo, args.toDate);
+    const { pit } = incomePit(difference, yearRevenue, decimals);
+    sections.push({
+      ...section('tax', words.tax.local, [fixed('payablePit', words.tax, pit)]),
+      credit: money(pit),
+    });
+    const cut = pitReduction(
+      pit,
+      yearRevenue,
+      Number(args.toDate.slice(0, 4)),
+      decimals
+    );
+    if (words.taxReduction && cut?.applies && !cut.amount.isZero())
+      sections.push({
+        ...section('taxReduction', words.taxReduction.local, [
+          fixed('pitReduction', words.taxReduction, cut.amount),
+        ]),
+        debit: money(cut.amount),
+      });
+  } else if (words.tax && words.taxNotConfirmed) {
     const c = blank();
     c.description = words.tax.local;
     c.amount = words.taxNotConfirmed.local;

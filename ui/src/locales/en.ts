@@ -6985,6 +6985,7 @@ export default language({
     'books.row.opening': 'Opening balance',
     'books.row.priceDifference': 'Weighted-average cost less the ledger’s',
     'books.row.payablePit': 'Personal income tax payable',
+    'books.row.pitReduction': 'PIT reduced by 30% (Decree 398/2026)',
     'books.row.payableVat': 'VAT payable',
     'books.row.groupPit': 'Personal income tax',
     'books.row.groupVat': 'VAT',
