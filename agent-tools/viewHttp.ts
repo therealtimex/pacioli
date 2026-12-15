@@ -182,6 +182,7 @@ import {
   type HouseholdTaxStatusValue,
 } from './household';
 import { householdTaxCard } from './householdTax';
+import { landlordView } from './landlordTax';
 import { householdReturnsCard } from './householdReturns';
 import { companyToday } from 'models/companyTimeZone';
 import { olderIdentityOf } from './invoiceNowOlderIdentity';
@@ -439,6 +440,8 @@ export const VIEW_ROUTES = [
   'organization-types',
   // #112 part 1: a household business's page.
   'household',
+  // #139 (task hh5): a Vietnamese landlord's page.
+  'landlord',
   'cash-flow',
   'changes-in-equity',
   'fixed-assets',
@@ -1315,6 +1318,10 @@ const householdQuery = s.object({
   // characters (PUX hh3 ask 2 S1-1): the card falls back on anything it
   // can't open (`askedIgnored`), so junk in the address isn't an error.
   return: s.optional(s.string({ max: 40 })),
+});
+// #139 (task hh5): the landlord's page, a year (default: today's).
+const landlordQuery = s.object({
+  year: s.optional(s.string({ max: 4 })),
 });
 // #114 round 3.
 const einvoicesQuery = s.object({
@@ -2480,6 +2487,17 @@ const ROUTES: Record<
         })
       ),
     };
+  },
+
+  // #139 (task hh5): the landlord's page, in one read: the register, the
+  // year's and each half's 01/BĐS preview, and the owner's choices.
+  async landlord(fyo, query) {
+    const q = parse<InferShape<typeof landlordQuery.shape>>(
+      landlordQuery,
+      query
+    );
+    const year = q.year && /^\d{4}$/.test(q.year) ? Number(q.year) : null;
+    return { landlord: await landlordView(fyo, year) };
   },
 
   // #112 part 1: the household's page, in one read. The threshold is as at

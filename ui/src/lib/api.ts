@@ -1078,13 +1078,25 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          */
         organizationTypeFrom?: SElectionFrom;
         /** issue 112: a household business's tax status, from a day. */
-        householdTaxStatus?: { status: string; effectiveFrom: string };
+        householdTaxStatus?: {
+          status: string;
+          effectiveFrom: string;
+          /** task hh6: corrects the latest row, entered by mistake today. */
+          correction?: boolean;
+        };
         /** issue 134: the year's sector groups and allowance spread. */
         householdTaxSetup?: {
           year: number;
           lines: { businessLine: string; sectorGroup: string }[];
           allowanceMode?: 'lowestTax' | 'own' | null;
           allowances?: { sectorGroup: string; amount: string }[] | null;
+        };
+        /** issue 139 (task hh5): a landlord's filing and allowance spread. */
+        landlordYear?: {
+          year: number;
+          filing: 'twice' | 'once';
+          allowanceMode?: 'byStartDate' | 'own' | null;
+          allowances?: { lease: string; amount: string }[] | null;
         };
         /** issue 105 (105-3a): one investment account's month-end value. */
         investmentValuation?: {
@@ -1176,6 +1188,15 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           taxYear: string;
           amount: string | null;
           source?: string | null;
+        };
+        /**
+         * issue 120 (task cs1): Singapore's three Form C-S account lists,
+         * from Settings' Tax group; only the keys given change ([] clears).
+         */
+        sgCitChoices?: {
+          nonDeductibleAccounts?: string[] | null;
+          nonTaxableAccounts?: string[] | null;
+          separateSourceAccounts?: string[] | null;
         };
         /**
          * issue 120 (task inf0, lic): the owner confirms the UEN (or an
@@ -1287,6 +1308,20 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           allowanceMode: string;
           changed: boolean;
           actionId: string | null;
+        };
+        /** issue 139 (task hh5): what saving the landlord's year did. */
+        landlordYearRequest?: {
+          year: number;
+          filing: string;
+          allowanceMode: string;
+          changed: boolean;
+          actionId: string | null;
+        };
+        /** issue 120 (task cs1): what saving the Form C-S lists did. */
+        sgCitChoicesRequest?: {
+          changed: boolean;
+          actionId: string | null;
+          words: string;
         };
         /** issue 143 (task set4): what saving the tax depreciation did. */
         taxDepreciationRequest?: {
@@ -1825,6 +1860,8 @@ export interface ApprovalSettings {
     asOf: string;
     status: string | null;
     effectiveFrom: string | null;
+    /** task hh6: the latest row, when the owner may still correct it today. */
+    correctable?: HouseholdTaxStatusCorrectable | null;
   };
   /**
    * issue 130 (task set2): the CIT return's saved choices, Vietnam only:
@@ -1851,6 +1888,20 @@ export interface ApprovalSettings {
       savedOn: string | null;
       actionId: string | null;
     }[];
+  };
+  /**
+   * issue 120 (c2b, task cs1): a Singapore company's saved Form C-S account
+   * lists ([] when none), and the day each was saved (null: none saved).
+   */
+  sgCitChoices?: {
+    nonDeductibleAccounts: string[];
+    nonTaxableAccounts: string[];
+    separateSourceAccounts: string[];
+  };
+  sgCitChoicesSavedOn?: {
+    nonDeductibleAccounts: string | null;
+    nonTaxableAccounts: string | null;
+    separateSourceAccounts: string | null;
   };
 }
 
@@ -1944,3 +1995,10 @@ export function unwrapView<T>(json: Record<string, unknown>): T {
 }
 
 export const isBatchId = (id: string) => /^APB-\d+$/.test(id);
+
+/** task hh6: a household's latest tax status row, correctable today. */
+export interface HouseholdTaxStatusCorrectable {
+  seq: number;
+  status: string;
+  effectiveFrom: string;
+}

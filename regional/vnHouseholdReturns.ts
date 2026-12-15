@@ -19,12 +19,12 @@
  * - **01/BK-STK** (Circular 18/2026/TT-BTC): the business's bank accounts
  *   and e-wallets, [03] … [09].
  *
- * Read on 2026-12-14 as reproduced on expertis.vn (the forms attached to
- * Circular 50's page, and the Ministry's consolidated form set of
- * 24/2026/VBHN-BTC): the signed copies (the Official Gazette) are not on a
- * host Pacioli may read yet, so the sources say secondary (hh2 FU 2; the
- * lead has the allowed-hosts ask with the Human). The due dates are Decree
- * 68/2026's (as consolidated in 25/2026/VBHN-BTC) Art. 8(1)(a), 8(3) and
+ * Read on 2026-12-14 as reproduced on expertis.vn, and on 2026-12-15
+ * (task hh6) against the signed texts in the Official Gazette: 01/CNKD
+ * (Circular 50), 01/BK-STK (Circular 18) and the due dates match, so
+ * their sources are primary; Circular 89/2026 (01/TKN-CNKD) isn't on the
+ * Gazette yet and stays secondary. The due dates are Decree 68/2026's
+ * (with Decree 141/2026's 1 billion) Art. 8(1)(a), 8(3) and
  * 10(1), Circular 18/2026 Art. 4(1)(d) and Circular 50/2026 Art. 4(2).
  *
  * The readings (the lead's OK of hh3's plan, 12-14): the crossing quarter's
@@ -34,6 +34,11 @@
  * period when last year's revenue was over 50 billion (L-4). A preview
  * until a Vietnamese accountant has checked it.
  */
+import {
+  HOUSEHOLD_GAZETTE,
+  HOUSEHOLD_GAZETTE_CHECKED_ON,
+  householdNotFound,
+} from 'regional/vnHousehold';
 import { HOUSEHOLD_INCOME_WORDS } from 'regional/vnHouseholdTax';
 import type {
   HouseholdSectorGroup,
@@ -41,29 +46,46 @@ import type {
 } from 'regional/vnHouseholdTax';
 
 const EXPERTIS = 'https://expertis.vn';
+const G = HOUSEHOLD_GAZETTE;
+/**
+ * task hh6 (item 2): each entry its own `kind`, the signed texts the
+ * Official Gazette's (team/task/hh6/signed-reading.md); Circular 89/2026
+ * (01/TKN-CNKD) wasn't found there.
+ */
 export const HOUSEHOLD_RETURN_SOURCES = {
   cnkd: {
-    text: 'Circular 50/2026/TT-BTC, Art. 3 and form 01/CNKD',
-    url: `${EXPERTIS}/wp-content/uploads/2026/05/Mau-so-01-CNKD.pdf`,
+    text: 'Circular 50/2026/TT-BTC, Art. 3 and form 01/CNKD (Công báo No. 288, 29/05/2026)',
+    url: G.tt50,
+    kind: 'primary' as const,
   },
   tkn: {
     text: 'Circular 89/2026/TT-BTC, Art. 99(5) and Appendix I form 01/TKN-CNKD, as in 24/2026/VBHN-BTC',
     url: `${EXPERTIS}/wp-content/uploads/2026/10/DANH-MUC-MAU-BIEU_VBHN_24_2026_VBHN-TT-BTC.pdf`,
+    kind: 'secondary' as const,
   },
   bkstk: {
-    text: 'Circular 18/2026/TT-BTC, Art. 4(1)(d) and form 01/BK-STK',
-    url: `${EXPERTIS}/wp-content/uploads/2026/03/6-Mau-so-01-BK-STK.pdf`,
+    text: 'Circular 18/2026/TT-BTC, Art. 4(1)(d) and form 01/BK-STK (Công báo No. 159, 25/03/2026)',
+    url: G.tt18,
+    kind: 'primary' as const,
   },
   decree: {
-    text: 'Decree 68/2026/NĐ-CP, Art. 8, 9, 10 and 13(4), as consolidated in 25/2026/VBHN-BTC',
-    url: `${EXPERTIS}/van-ban/van-ban-hop-nhat-25-2026-vbhn-nd-btc-ve-chinh-sach-va-quan-ly-thue-hkd-cnkd/`,
+    text: 'Decree 68/2026/NĐ-CP, Art. 8, 9, 10 and 13(4) (Công báo No. 152, 19/03/2026)',
+    url: G.nd68,
+    kind: 'primary' as const,
+  },
+  amendment: {
+    text: 'Decree 141/2026/NĐ-CP, Art. 1(1): 1 billion đồng in place of 500 million in Decree 68 (Công báo No. 272, 14/05/2026)',
+    url: G.nd141,
+    kind: 'primary' as const,
   },
   bkstkDeadline: {
-    text: 'Circular 50/2026/TT-BTC, Art. 4(2)',
-    url: `${EXPERTIS}/van-ban/thong-tu-50-2026-tt-btc-sua-doi-tt-18-2026-quan-ly-thue-hkd/`,
+    text: 'Circular 50/2026/TT-BTC, Art. 4(2) (Công báo No. 288, 29/05/2026)',
+    url: G.tt50,
+    kind: 'primary' as const,
   },
-  readOn: '2026-12-14',
-  kind: 'secondary' as const,
+  readOn: HOUSEHOLD_GAZETTE_CHECKED_ON,
+  kind: 'mixed' as const,
+  notFound: householdNotFound('Circular 89/2026/TT-BTC (form 01/TKN-CNKD)'),
 };
 
 export const HOUSEHOLD_RETURN_FORMS = [
@@ -370,9 +392,9 @@ export const HOUSEHOLD_RETURN_DUE = {
 } as const;
 
 export const HOUSEHOLD_RETURN_READING: HouseholdWords = {
-  en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (read from a reproduction of the texts; the signed copy isn’t on Pacioli’s allowed sites yet). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
-  vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (đọc từ bản đăng lại; bản ký chưa có trên các trang Pacioli được phép đọc). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
-  pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (odczytane z przedruku; podpisanego tekstu nie ma jeszcze na stronach dozwolonych dla Pacioli). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
+  en: 'Preview of the figures for your household’s returns, laid out as Circular 50/2026’s form 01/CNKD and Circular 89/2026’s form 01/TKN-CNKD (01/CNKD read from Circular 50’s signed text in the Official Gazette; 01/TKN-CNKD from a reproduction, its signed text not yet found there). The figures are those of the tax card. Not yet checked by an accountant: review with yours before you file. Pacioli files nothing.',
+  vi: 'Bản xem trước số liệu tờ khai của hộ kinh doanh, theo mẫu 01/CNKD (Thông tư 50/2026) và 01/TKN-CNKD (Thông tư 89/2026) (01/CNKD đọc từ văn bản có chữ ký số của Thông tư 50 đăng Công báo; 01/TKN-CNKD đọc từ bản đăng lại vì chưa tìm thấy văn bản ký trên Công báo). Số liệu lấy từ thẻ thuế. Chưa được kế toán xác nhận: hãy đối chiếu với kế toán của bạn trước khi nộp. Pacioli không nộp tờ khai.',
+  pl: 'Podgląd danych do deklaracji gospodarstwa, w układzie formularza 01/CNKD (okólnik 50/2026) i 01/TKN-CNKD (okólnik 89/2026) (01/CNKD odczytany z podpisanego tekstu okólnika 50 w Dzienniku Urzędowym (Công báo); 01/TKN-CNKD z przedruku, podpisanego tekstu jeszcze tam nie ma). Kwoty pochodzą z karty podatku. Niesprawdzone przez księgowego: sprawdź z nim przed złożeniem. Pacioli niczego nie składa.',
 };
 
 export type HouseholdReturnNote =

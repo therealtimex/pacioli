@@ -212,6 +212,8 @@ import {
   householdTaxSetupSettings,
   setHouseholdTaxSetup,
 } from './householdTax';
+// #139 (task hh5): a landlord's choices for a year; self-contained.
+import { landlordYearSettingsBlock, setLandlordYear } from './landlordTax';
 import {
   AGENT_APPROVAL_BATCH,
   BATCH_ID,
@@ -779,6 +781,13 @@ const settingsSpec = s.object({
       effectiveFrom: s.date(
         'The day it takes effect; earlier days keep the status before it.'
       ),
+      // task hh6 (hh4 follow-up 11): the owner corrects the latest row,
+      // entered by mistake, on the day it was recorded.
+      correction: s.optional(
+        s.boolean(
+          'true: corrects the latest row (same effectiveFrom), entered by mistake today; its own approver action.'
+        )
+      ),
     })
   ),
   // #134 (task hh2): a household business's sector groups and allowance
@@ -828,6 +837,47 @@ const settingsSpec = s.object({
             { max: 7 }
           ),
           'The owner’s own amounts (allowanceMode own); empty or null with lowestTax.'
+        )
+      ),
+    })
+  ),
+  // #139 (task hh5): a Vietnamese landlord's filing choice and allowance
+  // spread for a year (agent-tools/landlordTax.ts); the owner's only.
+  landlordYear: s.optional(
+    s.object({
+      year: s.int({
+        min: 1900,
+        max: 2999,
+        description:
+          'The calendar year (only years in the landlord tax table: 2026).',
+      }),
+      filing: s.string({
+        max: 10,
+        description:
+          'twice (by 31 July and 31 January) or once (by 31 January): Decree 68/2026 Art. 8(3)(d).',
+      }),
+      allowanceMode: s.optional(
+        s.nullable(
+          s.string({
+            max: 20,
+            description:
+              "byStartDate: Pacioli's, the leases from the earliest start (no amounts); own: the amounts below. Default: own with amounts, else byStartDate; with neither this nor allowances, the spread already chosen for the year stays.",
+          })
+        )
+      ),
+      allowances: s.optional(
+        s.nullable(
+          s.array(
+            s.object({
+              lease: s.string({ max: 140 }),
+              amount: s.money({
+                description:
+                  'đồng of the 1-billion allowance this lease deducts (Decree 68/2026 Art. 4(4)(a)); with the tenant-filed leases’ contract amounts, at most 1 billion.',
+              }),
+            }),
+            { max: 200 }
+          ),
+          'The owner’s own amounts per lease the landlord files for (allowanceMode own).'
         )
       ),
     })
@@ -1707,6 +1757,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   // like the other books. Its PDF (accounting-book.pdf) and the tax status
   // (settings) stay the approver's and the owner's.
   'household',
+  // #139 (task hh5): a landlord's page, read-only, no owner's form.
+  'landlord',
   'period-close',
   // Supporting
   'accounts',
@@ -2391,6 +2443,7 @@ async function handleDrafting(
           ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
           ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
+          ...(await landlordYearSettingsBlock(fyo, await companyToday(fyo))),
           ...(await shareholdingSettings(fyo, await companyToday(fyo))),
           ...(await partnerSettings(fyo, await companyToday(fyo))),
           ...(await cooperativeSettings(fyo, await companyToday(fyo))),
@@ -2446,6 +2499,7 @@ async function handleDrafting(
     input.microTaxGroup === undefined &&
     input.householdTaxStatus === undefined &&
     input.householdTaxSetup === undefined &&
+    input.landlordYear === undefined &&
     input.shareholding === undefined &&
     input.withdrawShareholding === undefined &&
     input.partnerShares === undefined &&
@@ -2564,6 +2618,11 @@ async function handleDrafting(
             ...input.householdTaxSetup,
             ...who,
           });
+    // #139: after the type (the same request may make it a landlord).
+    const landlordYear =
+      input.landlordYear === undefined
+        ? null
+        : await setLandlordYear(fyo, { ...input.landlordYear, ...who });
     // After the type: a company made an S corporation in the same request
     // may record its shareholders with it.
     const shares =
@@ -2735,6 +2794,7 @@ async function handleDrafting(
         ...(await microTaxGroupSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         ...(await householdTaxSetupSettings(fyo, await companyToday(fyo))),
+        ...(await landlordYearSettingsBlock(fyo, await companyToday(fyo))),
         ...(await shareholdingSettings(fyo, await companyToday(fyo))),
         ...(await partnerSettings(fyo, await companyToday(fyo))),
         ...(await cooperativeSettings(fyo, await companyToday(fyo))),
@@ -2769,6 +2829,7 @@ async function handleDrafting(
         : {}),
       // r152b: what the shareholding request did, in words.
       ...(taxSetup ? { householdTaxSetupRequest: taxSetup } : {}),
+      ...(landlordYear ? { landlordYearRequest: landlordYear } : {}),
       ...(shares ? { shareholdingRequest: shares } : {}),
       ...(withdrawn ? { withdrawShareholdingRequest: withdrawn } : {}),
       // #100 P1: what the partners request did, in words.

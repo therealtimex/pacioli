@@ -63,7 +63,12 @@ export type ConfigAuditKind =
   | 'UnitOwnerWithdrawn'
   | 'HoaSettingsChanged'
   // #104 P3b: an association's assessment schedule.
-  | 'AssessmentScheduleCreated';
+  | 'AssessmentScheduleCreated'
+  // #139 (task hh5): the property master and lease register.
+  | 'RentalPropertyAdded'
+  | 'RentalPropertyChanged'
+  | 'LeaseAdded'
+  | 'LeaseChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

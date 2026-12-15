@@ -264,6 +264,10 @@ export interface HouseholdIncomeSettlement {
       'opening' | 'in' | 'out' | 'closing',
       { code: string; value: string }
     >;
+    /** task hh6: the stock ledger's items only, said. */
+    note?: Words3;
+    /** task hh6: no item, but the stock accounts hold this on the day. */
+    ledgerOnly?: { asOf: string; stockAccounts: string; words: Words3 } | null;
   };
   checks?: SettlementCheck[];
 }

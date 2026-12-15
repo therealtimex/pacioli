@@ -72,6 +72,8 @@ export function notOnHiddenChartWords(
   const thing = kind === 'book' ? 'accounting book' : 'form';
   if (type === 'household')
     return `${what}: ${id} is a Circular 133/2016 ${thing} for an enterprise. This company is a household business (organization type household), which is not an enterprise: it keeps Circular 152/2025's books instead, VN-S1a-HKD or VN-S2a-HKD by its tax status (list_accounting_books; the household page, GET /api/view/household). Nothing was read.`;
+  if (type === 'landlord')
+    return `${what}: ${id} is a Circular 133/2016 ${thing} for an enterprise. This company is an individual landlord (organization type landlord), which keeps a lease register instead, not enterprise books (list_leases; get_landlord_tax; the landlord page, GET /api/view/landlord). Nothing was read.`;
   if (type === 'micro')
     return `${what}: ${id} is a Circular 133/2016 ${thing}. This company is a micro-enterprise (organization type micro), which keeps Circular 58/2026's books and statements instead (for a fiscal year starting before 1 July 2026, Circular 132/2018's), by its tax group (microTaxGroup, set by the owner in GET/POST /api/approvals/settings; list_accounting_books lists the books Pacioli has built); its Circular 133 chart is only kept underneath. Nothing was read.`;
   return `${what}: ${id} is a Circular 133/2016 ${thing}, and this company's type (${type}) keeps its own books on a hidden Circular 133 chart. Nothing was read.`;

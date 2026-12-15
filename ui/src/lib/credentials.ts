@@ -103,6 +103,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   // task 112b (the lead's decision, 12-09): a household's page, read-only,
   // with no PDF and no tax status form.
   'household',
+  // issue 139 (task hh5): a landlord's page, read-only; the owner's form isn't.
+  'landlord',
   // task k113 (issue 113 C7): a cooperative's business with members.
   'member-business',
   // task d113 (issue 113 C7 part 2): and its year's income distribution

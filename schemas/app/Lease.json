@@ -1,0 +1,109 @@
+{
+  "name": "Lease",
+  "label": "Lease",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "fields": [
+    {
+      "fieldname": "property",
+      "label": "Property",
+      "fieldtype": "Link",
+      "target": "RentalProperty",
+      "required": true
+    },
+    {
+      "fieldname": "tenant",
+      "label": "Tenant",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true
+    },
+    {
+      "fieldname": "tenantKind",
+      "label": "Tenant Is",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "organization",
+          "label": "An organization"
+        },
+        {
+          "value": "individual",
+          "label": "An individual"
+        }
+      ]
+    },
+    {
+      "fieldname": "fromDate",
+      "label": "From",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "toDate",
+      "label": "To",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "rent",
+      "label": "Rent per Period",
+      "fieldtype": "Currency",
+      "required": true
+    },
+    {
+      "fieldname": "rentEvery",
+      "label": "Rent Every (Months)",
+      "fieldtype": "Int",
+      "required": true,
+      "default": 1,
+      "description": "#139: 1 monthly, 3 quarterly, 12 yearly; over 12 is rent paid in advance for several years."
+    },
+    {
+      "fieldname": "spreadPrepaid",
+      "label": "Spread Rent Paid for Several Years",
+      "fieldtype": "Check",
+      "default": true,
+      "description": "Vietnam, Decree 68/2026 Art. 5(2)(đ): rent paid in advance for several years spread over those years, or taken when due."
+    },
+    {
+      "fieldname": "contractValue",
+      "label": "Contract Value",
+      "fieldtype": "Currency",
+      "description": "01/BK-BĐS [07]; when empty, the schedule's total."
+    },
+    {
+      "fieldname": "tenantFiles",
+      "label": "Tenant Files for the Landlord",
+      "fieldtype": "Check",
+      "default": false,
+      "description": "Vietnam, Decree 68/2026 Art. 8(3)(đ): an organization tenant declares and pays the tax for the landlord."
+    },
+    {
+      "fieldname": "contractAllowance",
+      "label": "Allowance in the Contract (a Year)",
+      "fieldtype": "Currency",
+      "description": "Vietnam, Decree 68/2026 Art. 4(4)(b): with tenantFiles, the amount a year the contract says is deducted."
+    },
+    {
+      "fieldname": "deposit",
+      "label": "Deposit Held",
+      "fieldtype": "Currency",
+      "description": "Not revenue; a deposit kept under the lease is entered as compensation."
+    },
+    {
+      "fieldname": "compensation",
+      "label": "Penalties and Compensation",
+      "fieldtype": "Table",
+      "target": "LeaseCompensation"
+    },
+    {
+      "fieldname": "notes",
+      "label": "Notes",
+      "fieldtype": "Text"
+    }
+  ],
+  "quickEditFields": ["property", "tenant", "fromDate", "toDate", "rent"],
+  "keywordFields": ["property", "tenant"]
+}

@@ -104,8 +104,14 @@ function asOwner(lang: Lang, organizationType: string, setupYear = YEAR) {
 }
 const words = (lang: Lang) =>
   LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+// task hh6: a book's code carries word joiners (U+2060); read without them.
 const flat = (n: TestNode | null | undefined) =>
-  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  n
+    ? textOf(n)
+        .replace(/\u2060/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
 const fillIn = (
   m: Record<string, string>,
   k: string,

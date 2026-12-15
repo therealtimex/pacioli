@@ -578,13 +578,13 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
           <template v-if="cnkd">
             <table
               v-if="cnkd.rows.length"
-              class="tbl tbl-cards tbl-cards-wide"
+              class="tbl tbl-cards tbl-cards-md hh-ret-cnkd"
               role="table"
               data-test="household-returns-cnkd"
             >
               <thead role="rowgroup">
                 <tr role="row">
-                  <th role="columnheader" class="th-wrap">
+                  <th role="columnheader" class="th-wrap hh-ret-group">
                     {{ t('householdReturns.col.group') }}
                   </th>
                   <th
@@ -605,7 +605,9 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                     data-test="household-returns-cnkd-row"
                     :data-row="r.row"
                   >
-                    <td role="cell" class="hh-ret-wrap">{{ groupCell(r) }}</td>
+                    <td role="cell" class="hh-ret-wrap hh-ret-group">
+                      {{ groupCell(r) }}
+                    </td>
                     <td
                       v-for="k in drawn"
                       :key="k"
@@ -638,7 +640,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   class="font-semibold"
                   data-test="household-returns-cnkd-total"
                 >
-                  <td role="cell">
+                  <td role="cell" class="hh-ret-group">
                     {{ cnkd.totals.total.code }} {{ w(cnkd.totals.total) }}
                   </td>
                   <td
@@ -652,7 +654,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   </td>
                 </tr>
                 <tr role="row" data-test="household-returns-cnkd-exempted">
-                  <td role="cell">
+                  <td role="cell" class="hh-ret-group">
                     {{ cnkd.totals.exempted.code }}
                     {{ w(cnkd.totals.exempted) }}
                   </td>
@@ -682,7 +684,7 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                   class="font-semibold"
                   data-test="household-returns-cnkd-due"
                 >
-                  <td role="cell">
+                  <td role="cell" class="hh-ret-group">
                     {{ cnkd.totals.due.code }} {{ w(cnkd.totals.due) }}
                   </td>
                   <td
@@ -1076,11 +1078,27 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
                 data-test="household-returns-qtt-b"
               >
                 <p class="text-sm">{{ w(qtt.sectionB.words) }}</p>
+                <!-- task hh6 (hh4 follow-up 7): the stock ledger's items only. -->
+                <p
+                  v-if="qtt.sectionB.note"
+                  class="text-xs text-text-muted"
+                  data-test="household-returns-qtt-b-note"
+                >
+                  {{ w(qtt.sectionB.note) }}
+                </p>
                 <p
                   v-if="!qtt.sectionB.rows.length"
                   class="text-sm text-text-muted"
+                  data-test="household-returns-qtt-b-none"
                 >
-                  {{ t('householdReturns.qtt.noStock') }}
+                  {{
+                    qtt.sectionB.ledgerOnly
+                      ? t('householdReturns.qtt.noStockLedger', {
+                          amount: money(qtt.sectionB.ledgerOnly.stockAccounts),
+                          date: qtt.sectionB.ledgerOnly.asOf,
+                        })
+                      : t('householdReturns.qtt.noStock')
+                  }}
                 </p>
                 <table v-else class="tbl tbl-cards tbl-cards-wide" role="table">
                   <thead role="rowgroup">
@@ -1218,6 +1236,22 @@ const setLine = (r: { setBy: string | null; setAt: string | null }) =>
 }
 .hh-ret-wrap {
   overflow-wrap: anywhere;
+}
+/* hh6 item 7 (Product/UX S2, issue 135): 01/CNKD's group column. The table
+   is cards up to 767 px (`tbl-cards-md`); from 768 px the group column keeps
+   7.5 rem, so a group's name wraps in a few lines, not two letters a line,
+   while the five figure columns' headings wrap instead. */
+@media (min-width: 768px) {
+  .hh-ret-group {
+    min-width: 7.5rem;
+  }
+  /* Product/UX hh6 ask 1 S3-1: the card's `overflow-wrap: anywhere` let
+     the headings split inside words once the group column kept its floor;
+     whole words (measured: 0 split words, shorter headings). Not below
+     768, where the header row is hidden. */
+  .hh-ret-cnkd thead th {
+    overflow-wrap: break-word;
+  }
 }
 .hh-ret-header {
   display: grid;

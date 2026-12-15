@@ -101,6 +101,16 @@ export function nipCheckDigitOk(digits: string): boolean {
 }
 
 /**
+ * The Vietnamese types whose tax code may be the owner's 12-digit personal
+ * number: a household business (#112) and an individual landlord (#139,
+ * task hh5), both individuals, not enterprises.
+ */
+export const PERSONAL_TAX_CODE_TYPES: readonly string[] = [
+  'household',
+  'landlord',
+];
+
+/**
  * The tax code as stored, or a refusal naming the format (VALIDATION_ERROR
  * on `field`, with `reason`). `household`: a Vietnamese household
  * business (the 12-digit personal number is accepted).
@@ -198,7 +208,11 @@ export async function taxCodeOf(fyo: Fyo): Promise<TaxCodeView | null> {
     label: TAX_CODE_LABEL[country] ?? null,
     value: await singleValue(fyo, ModelNameEnum.AccountingSettings, field),
     ...(country === 'vn'
-      ? { household: (await storedOrganizationType(fyo)) === 'household' }
+      ? {
+          household: PERSONAL_TAX_CODE_TYPES.includes(
+            (await storedOrganizationType(fyo)) ?? ''
+          ),
+        }
       : {}),
   };
 }
@@ -372,7 +386,8 @@ export async function setCompanyTaxCode(
   if (input.value === undefined)
     throw fieldError('taxCode', 'give the tax code (null clears it)');
   const household =
-    country === 'vn' && (await storedOrganizationType(fyo)) === 'household';
+    country === 'vn' &&
+    PERSONAL_TAX_CODE_TYPES.includes((await storedOrganizationType(fyo)) ?? '');
   const next =
     input.value === null
       ? null

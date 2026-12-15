@@ -931,6 +931,12 @@ test('a Singapore file made before the table: opening makes it, nothing else mov
         nonTaxableAccounts: [],
         separateSourceAccounts: [],
       },
+      // task cs1: the day each was saved, beside the lists.
+      sgCitChoicesSavedOn: {
+        nonDeductibleAccounts: null,
+        nonTaxableAccounts: null,
+        separateSourceAccounts: null,
+      },
     });
   } finally {
     await again.close();

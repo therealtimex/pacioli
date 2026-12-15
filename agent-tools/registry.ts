@@ -141,6 +141,17 @@ import {
   getHouseholdThresholdTool,
   setHouseholdPaymentAccountTool,
 } from './tools/household';
+import {
+  addLeaseCompensationTool,
+  createLeaseTool,
+  createRentalPropertyTool,
+  endLeaseTool,
+  getLandlordTaxTool,
+  listLeasesTool,
+  listRentalPropertiesTool,
+  updateLeaseTool,
+  updateRentalPropertyTool,
+} from './tools/landlord';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
@@ -630,6 +641,17 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // #137 (task hh4): the opening list 01/BK-HTK, read-only.
     getHouseholdOpeningListTool,
     getHouseholdIncomeSettlementTool,
+    // #139 (task hh5): the property master and lease register (master
+    // data), and a Vietnamese landlord's 01/BĐS preview (read-only).
+    createRentalPropertyTool,
+    updateRentalPropertyTool,
+    listRentalPropertiesTool,
+    createLeaseTool,
+    updateLeaseTool,
+    endLeaseTool,
+    addLeaseCompensationTool,
+    listLeasesTool,
+    getLandlordTaxTool,
     getVatInvoiceListTool,
     getVatReturnTool,
     // #120 SG7: Singapore's GST F5 return, read-only (preview).
@@ -767,9 +789,15 @@ export const OWNER_ONLY_ACTIONS: Record<string, string> = {
   // #112: a household business's tax status.
   set_household_tax_status:
     "set_household_tax_status is not an agent tool: only the owner sets a household business's tax status, on the approver surface (POST /api/approvals/settings householdTaxStatus). Agents read it with get_household_tax_status.",
+  // task hh6 (hh4 follow-up 11): correcting a tax status row.
+  correct_household_tax_status:
+    "correct_household_tax_status is not an agent tool: only the owner corrects a household business's tax status row entered by mistake, on the day it was recorded, on the approver surface (POST /api/approvals/settings householdTaxStatus with correction: true). Agents read it with get_household_tax_status.",
   // #134: a household business's sector groups and allowance spread.
   set_household_tax_setup:
     "set_household_tax_setup is not an agent tool: only the owner chooses a household business's sector groups and how the 1-billion allowance is spread, on the approver surface (POST /api/approvals/settings householdTaxSetup). Agents read them with get_household_tax.",
+  // #139 (task hh5): a landlord's filing choice and allowance spread.
+  set_landlord_year:
+    'set_landlord_year is not an agent tool: only the owner chooses whether a landlord files once or twice a year and how the 1-billion allowance is spread over the leases, on the approver surface (POST /api/approvals/settings landlordYear). Agents read them with get_landlord_tax.',
 };
 
 export const CONVENTIONS = {

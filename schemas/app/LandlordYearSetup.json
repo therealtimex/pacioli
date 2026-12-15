@@ -1,0 +1,80 @@
+{
+  "name": "LandlordYearSetup",
+  "label": "Landlord Year Setup",
+  "naming": "autoincrement",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "year",
+      "label": "Year",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "filing",
+      "label": "Filing",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "default": "twice",
+      "options": [
+        {
+          "value": "twice",
+          "label": "Twice a year (31 July and 31 January)"
+        },
+        {
+          "value": "once",
+          "label": "Once a year (31 January)"
+        }
+      ]
+    },
+    {
+      "fieldname": "allowanceMode",
+      "label": "Allowance Spread",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "default": "byStartDate",
+      "options": [
+        {
+          "value": "byStartDate",
+          "label": "Pacioli's: the leases in order of start"
+        },
+        {
+          "value": "own",
+          "label": "The owner's own amounts"
+        }
+      ]
+    },
+    {
+      "fieldname": "allowances",
+      "label": "Allowance Spread",
+      "fieldtype": "Table",
+      "target": "LandlordYearAllowance",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Set By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "actionId",
+      "label": "Approver Action",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["year", "approverId"],
+  "keywordFields": ["approverId"]
+}

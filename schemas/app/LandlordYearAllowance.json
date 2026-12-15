@@ -1,0 +1,22 @@
+{
+  "name": "LandlordYearAllowance",
+  "label": "Landlord Year Allowance",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "lease",
+      "label": "Lease",
+      "fieldtype": "Link",
+      "target": "Lease",
+      "required": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Currency",
+      "required": true
+    }
+  ],
+  "tableFields": ["lease", "amount"]
+}

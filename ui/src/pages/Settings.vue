@@ -68,6 +68,7 @@ import {
   type PartnersSettings,
   type CooperativeSettings,
   type ShareholdingSettings,
+  type HouseholdTaxStatusCorrectable,
 } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { isOwnerSignIn, session, t, tn } from '../lib/session';
@@ -253,9 +254,15 @@ const ownerName = ref<string | null>(null);
 const household = ref<{
   status: string | null;
   effectiveFrom: string | null;
+  correctable?: HouseholdTaxStatusCorrectable | null;
 } | null>(null);
 const citChoices = ref<ApprovalSettings['citReturnChoices'] | null>(null);
 const taxDep = ref<ApprovalSettings['taxDepreciation'] | null>(null);
+/** issue 120 (task cs1): Singapore's Form C-S lists (null: not Singapore). */
+const sgCit = ref<{
+  lists: NonNullable<ApprovalSettings['sgCitChoices']>;
+  savedOn: ApprovalSettings['sgCitChoicesSavedOn'] | null;
+} | null>(null);
 const taxGroup = ref<{ openStatus(): void; openGroup(): void } | null>(null);
 const draftsRow = ref<{ start(): void } | null>(null);
 const cardRow = ref<{ start(): void } | null>(null);
@@ -656,6 +663,12 @@ async function load(): Promise<boolean> {
     household.value = s.settings.householdTaxStatus ?? null;
     citChoices.value = s.settings.citReturnChoices ?? null;
     taxDep.value = s.settings.taxDepreciation ?? null;
+    sgCit.value = s.settings.sgCitChoices
+      ? {
+          lists: s.settings.sgCitChoices,
+          savedOn: s.settings.sgCitChoicesSavedOn ?? null,
+        }
+      : null;
     current.value = s.settings.requireSecondApprover;
     threshold.value = s.settings.purchaseOrderApprovalAbove ?? null;
     tz.value = s.settings.timeZone
@@ -1946,6 +1959,7 @@ function zoneChange(a: ApproverAction): string {
       :cit="citShown"
       :tax-dep="taxDep"
       :s-corp="orgType === 's-corp'"
+      :sg-cit="sgCit"
       :owner="isOwnerSignIn()"
       :reload="reloadSettings"
     />

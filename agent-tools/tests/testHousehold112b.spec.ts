@@ -348,6 +348,27 @@ const R131_BOOKS = [
   'VN-S2e-HKD',
   'VN-S3a-HKD',
 ];
+const TT152_BASE_SOURCE = {
+  text: 'Thông tư 152/2025/TT-BTC with its forms, as reproduced on a private legal host (expertis.vn), a second reproduction agreeing',
+  url: 'https://expertis.vn/van-ban/thong-tu-152-2025-tt-btc-huong-dan-ke-toan-cho-cac-ho-kinh-doanh/',
+  kind: 'secondary',
+};
+const asAtBase140 = (b: Any) => ({
+  ...b,
+  source: TT152_BASE_SOURCE,
+  statusNote:
+    typeof b.statusNote === 'string'
+      ? b.statusNote.replace(
+          'Layout read from Circular 152/2025’s signed text in the Official Gazette (Công báo No. 51, 23/01/2026).',
+          'Layout read from Circular 152/2025 as reproduced on a private legal host (a second reproduction agrees), not from the Official Gazette: secondary.'
+        )
+      : b.statusNote,
+  columns: (b.columns as Any[]).map((c) =>
+    b.id === 'VN-S2a-HKD' && c.code === 'B'
+      ? { ...c, label: { ...c.label, local: 'Ngày tháng' } }
+      : c
+  ),
+});
 const withoutDnsn = (out: Any) => {
   const books = (out.books as Any[])
     .filter((b) => !DNSN_BOOKS.includes(b.id) && !R131_BOOKS.includes(b.id))
@@ -356,7 +377,12 @@ const withoutDnsn = (out: Any) => {
     // (the pins below re-taken at 53526fd1 with this map, the same there).
     .map((b) =>
       b.id === 'VN-S2a-HKD' ? { ...b, name: null, statusNote: null } : b
-    );
+    )
+    // #140 (task hh6): Circular 152's books cite its signed text (source,
+    // and the note's first sentence), and S2a-HKD's column B is the form's
+    // "Ngày, tháng" (pinned in testHouseholdEinvoice140). Put back as at
+    // base, so everything else is still checked byte for byte.
+    .map((b) => (/-HKD$/.test(b.id) ? asAtBase140(b) : b));
   return { ...out, count: books.length, books };
 };
 /** core2 116-4: TT58's statements, which apply to a micro company only. */

@@ -225,6 +225,8 @@ export function vatNotTheirsKey(
   next?: { group: number; effectiveFrom: string } | null
 ): string {
   if (hidden === 'household') return 'vatReturn.notTheirs.household';
+  // issue 139 (task hh5): a landlord declares rent's VAT on 01/BĐS.
+  if (hidden === 'landlord') return 'vatReturn.notTheirs.landlord';
   if (hidden !== 'micro' || group === undefined) return '';
   // tools r151 (verify2 r108 S4): none applies, but one is recorded for a
   // later day (a Circular 132 year's, tools r147c): say which, and when.

@@ -19180,6 +19180,8 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
                   !l.sCorporation &&
                   !l.partnership &&
                   !l.household &&
+                  // issue 139 (task hh5): a landlord's own page.
+                  !l.landlord &&
                   !l.singapore &&
                   // task k113: Business with members a cooperative's.
                   !l.cooperative

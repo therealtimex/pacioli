@@ -36,6 +36,11 @@ import {
   HOUSEHOLD_OPENING_LIST_WORDS,
   HouseholdOpeningListNote,
 } from 'regional/vnHouseholdOpeningList';
+import { fillReturnWords } from 'regional/vnHouseholdReturns';
+import {
+  HOUSEHOLD_STOCK_LEDGER_WORDS,
+  householdAmountWords,
+} from 'regional/vnHouseholdTax';
 import type { HouseholdWords } from 'regional/vnHouseholdTax';
 import { revenueVouchers } from './books/revenue';
 import { taxCodeOf } from './companyProfile';
@@ -285,6 +290,23 @@ export async function householdOpeningList(fyo: Fyo, asked?: string) {
             value: money(stockValue),
           },
         },
+        // task hh6 (hh4 follow-up 7): the stock ledger's items only, said;
+        // no item but a balance on the stock accounts: what they hold.
+        note: HOUSEHOLD_STOCK_LEDGER_WORDS.openingList,
+        ledgerOnly:
+          !stockRows.length && !tie.ledger.isZero()
+            ? {
+                asOf,
+                stockAccounts: money(tie.ledger),
+                words: fillReturnWords(
+                  HOUSEHOLD_STOCK_LEDGER_WORDS.ledgerOnly,
+                  {
+                    amount: householdAmountWords(money(tie.ledger)),
+                    date: ddmmyyyy(asOf),
+                  }
+                ),
+              }
+            : null,
       },
       {
         no: F.sections.equipment.no,

@@ -446,6 +446,8 @@ const VIEWER_ALLOWED = new Set([
     // task 112b (the lead's decision, 2026-12-09): a household's page,
     // read-only like the other books; its PDF and tax status stay refused.
     'household',
+    // #139 (task hh5): a landlord's page, read-only; the owner's form isn't.
+    'landlord',
   ].map((v) => `GET /api/view/${v}`),
   // r183: pit-return reads with a JSON body (its GET answers USE_POST).
   'POST /api/view/pit-return',
