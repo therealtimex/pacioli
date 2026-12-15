@@ -64,6 +64,15 @@ export interface CheckedSgCitList {
  * `saving` is the save's: fields under `sgCitChoices.`, and every refusal
  * ends "Nothing was saved.".
  */
+/** task cs1: why a save was refused (`details.refusal`), for Settings. */
+export type SgCitRefusal =
+  | 'notInChart'
+  | 'notExpense'
+  | 'notIncome'
+  | 'taxExpenses'
+  | 'directIncome'
+  | 'twoLists';
+
 export interface SgCitListCheck {
   saved?: ReadonlySet<ListKey>;
   saving?: boolean;
@@ -84,6 +93,7 @@ export function checkedSgCitLists(
     list: ListKey,
     i: number,
     text: string,
+    why: { refusal: SgCitRefusal; account: string },
     code: AgentToolErrorCode = 'VALIDATION_ERROR',
     other?: ListKey
   ) => {
@@ -100,7 +110,14 @@ export function checkedSgCitLists(
       `${prefix}${list}[${i}]`,
       `${text}${tail}${opts.saving ? ` ${NOTHING}` : ''}`,
       code,
-      saved ? { savedChoice: saved } : {}
+      {
+        ...(saved ? { savedChoice: saved } : {}),
+        // task cs1: the save's refusals say which, for Settings' own words;
+        // the read's stay as they were.
+        ...(opts.saving
+          ? { ...why, ...(other ? { otherList: other } : {}) }
+          : {}),
+      }
     );
   };
   const out = {} as Record<ListKey, CheckedSgCitList>;
@@ -127,6 +144,7 @@ export function checkedSgCitLists(
           `"${name}" isn't in this company's chart of accounts. Check the name in the chart (it must match exactly), or leave it out.${
             opts.saving ? '' : ' Nothing else was read.'
           }`,
+          { refusal: 'notInChart', account: name },
           'NOT_FOUND'
         );
       const income = list !== 'nonDeductibleAccounts';
@@ -141,7 +159,8 @@ export function checkedSgCitLists(
               : `a ${acc.rootType.toLowerCase()}`
           } account, and ${
             LIST_WORDS[list]
-          } are ${want.toLowerCase()} accounts. Name ${want.toLowerCase()} accounts only.`
+          } are ${want.toLowerCase()} accounts. Name ${want.toLowerCase()} accounts only.`,
+          { refusal: income ? 'notIncome' : 'notExpense', account: name }
         );
       if (!income && chart.has(TAX_GROUP) && related(name, TAX_GROUP))
         throw fail(
@@ -153,7 +172,8 @@ export function checkedSgCitLists(
               : chart.ancestors(name).includes(TAX_GROUP)
               ? 'is under'
               : 'takes in'
-          } Tax Expenses, which item 1 already adds back, so naming it here would count it twice. Name the other expense accounts that aren't deductible.`
+          } Tax Expenses, which item 1 already adds back, so naming it here would count it twice. Name the other expense accounts that aren't deductible.`,
+          { refusal: 'taxExpenses', account: name }
         );
       if (income && chart.has(REVENUE_GROUP) && related(name, REVENUE_GROUP))
         throw fail(
@@ -167,7 +187,8 @@ export function checkedSgCitLists(
               : 'takes in'
           } Direct Income, the revenue from the company's trade, so it can't be ${
             list === 'nonTaxableAccounts' ? 'non-taxable' : 'separate-source'
-          } income here. Name the income accounts outside it.`
+          } income here. Name the income accounts outside it.`,
+          { refusal: 'directIncome', account: name }
         );
       for (const leaf of chart.under(name) ?? []) {
         const other = taken.get(leaf.name);
@@ -180,6 +201,7 @@ export function checkedSgCitLists(
             } also in ${LIST_WORDS[other.list]} (as "${
               other.name
             }"): an account can be in one list only. Take it out of one of them.`,
+            { refusal: 'twoLists', account: name },
             'VALIDATION_ERROR',
             other.list
           );
@@ -425,7 +447,11 @@ export async function setSgCitChoices(
   };
 }
 
-/** Settings: the saved lists, for a Singapore company only. */
+/**
+ * Settings: the saved lists, for a Singapore company only, and (task cs1,
+ * c2b FU 3) the day each was saved (null: none saved), beside them so the
+ * lists keep their shape.
+ */
 export async function sgCitChoiceSettings(
   fyo: Fyo
 ): Promise<Record<string, unknown>> {
@@ -437,5 +463,8 @@ export async function sgCitChoiceSettings(
       nonTaxableAccounts: saved.nonTaxableAccounts?.value ?? [],
       separateSourceAccounts: saved.separateSourceAccounts?.value ?? [],
     },
+    sgCitChoicesSavedOn: Object.fromEntries(
+      LISTS.map((l) => [l, saved[l]?.savedOn ?? null])
+    ),
   };
 }
