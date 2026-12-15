@@ -846,6 +846,25 @@ test('vn8 (#140): over and back within Q1, over for good in Q2: the first return
   );
 });
 
+test('vn8 (verifier F-1): over on Q2’s first day, back under within Q2, over in Q3: Q3 is the first return', async (t) => {
+  const d1 = await company('Tạp Hóa Ngày Đầu');
+  await items(d1, [['Hàng Ngày Đầu', 'Bán tạp hóa', '5111']]);
+  await sale(d1, '2026-02-10', 'Hàng Ngày Đầu', 600);
+  const apr = await sale(d1, '2026-04-01', 'Hàng Ngày Đầu', 500);
+  await giveBack(d1, apr, '2026-05-05');
+  await sale(d1, '2026-08-10', 'Hàng Ngày Đầu', 500);
+  const q3 = (await householdReturn(
+    d1.fyo,
+    { quarter: '2026-Q3' },
+    TODAY
+  )) as Any;
+  t.deepEqual(
+    [keys(q3).includes('crossingSpan'), keys(q3).includes('crossingSpanAgain')],
+    [true, false],
+    'Q2 ended under (no return of its own): Q3 is the year’s first return'
+  );
+});
+
 /* ------------------------------------------------------------------ */
 /* Refusals and periods                                                */
 /* ------------------------------------------------------------------ */
