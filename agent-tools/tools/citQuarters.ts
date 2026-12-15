@@ -51,6 +51,7 @@
  */
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { savedCitReturnChoices } from 'models/regionalModels/vn/citReturnChoices';
+import { savedFctChoices } from 'models/regionalModels/vn/fctReturnChoices';
 import { parseUnits, Units, WHOLE, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s } from '../spec';
@@ -128,14 +129,52 @@ const cit = s.object({
     s.array(s.string({ min: 1, max: 140 }), {
       max: 500,
       description:
-        "agent r186 (#109): the payments from 3334 (Dr 3334 against bank or cash, by document name, e.g. a journal entry's) that pay a foreign contractor's CIT withheld, not the company's own: left out of the quarters, the 80% and 03/TNDN's G2, and listed. An empty list says there are none. Unstated while the year withholds CIT for a party on 3334: issue CIT_FCT_PAYMENTS_UNSTATED.",
+        "agent r186 (#109): the payments from 3334 (Dr 3334 against bank or cash, by document name, e.g. a journal entry's) that pay a foreign contractor's CIT withheld, not the company's own: left out of the quarters, the 80% and 03/TNDN's G2, and listed. An empty list says there are none. Unstated while the year withholds CIT for a party on 3334: issue CIT_FCT_PAYMENTS_UNSTATED. #128 (task fc1): not passed, the payments the owner saved for the year on the CIT quarters page.",
     })
   ),
 });
 type CitArgs = InferShape<typeof cit.shape>;
 
 export const CIT_QUARTERS_CHOICES_NOTE =
-  'priorYearInQ1 passed in the call wins; otherwise it is the owner’s amount saved for the year on the CIT return page; neither: none. Pass "0" for none over a saved amount.';
+  'priorYearInQ1 passed in the call wins; otherwise it is the owner’s amount saved for the year on the CIT return page; neither: none. Pass "0" for none over a saved amount. fctPayments likewise: passed wins (an empty list: none); otherwise the payments the owner saved for the year on the CIT quarters page; neither: none.';
+
+/**
+ * #128 (task fc1): a payment that may pay a foreign contractor's CIT: it
+ * debits 3334 against bank or cash alone, or, settling a contractor in one
+ * voucher, against bank or cash and the contractor's payable (verify2 r119
+ * M1). The read and the owner's save check the same way.
+ */
+export function paysFctOf(kinds: { money: Set<string>; payable: Set<string> }) {
+  const moneyOrPayable = new Set([...kinds.money, ...kinds.payable]);
+  return (doc: TaxDoc) =>
+    doc.owed < ZERO &&
+    (onlyAgainst(doc, kinds.money) ||
+      (onlyAgainst(doc, moneyOrPayable) && doc.payableParties.size > 0));
+}
+
+/**
+ * #128 (task fc1): the payments from the CIT account that may pay a
+ * contractor's CIT for `year` (dated in it, or after it up to the read's
+ * limit), from the books, so the owner's save can check its names in any
+ * books currency.
+ */
+export async function fctPaymentCandidates(
+  fyo: ToolContext['fyo'],
+  year: number,
+  code = CIT_ACCOUNT
+): Promise<TaxDoc[] | null> {
+  const account = await getAccountByCode(fyo, code);
+  if (!account) return null;
+  const kinds = await accountKinds(fyo);
+  const docs = await taxDocs(
+    fyo,
+    account.name,
+    `${year}-01-01`,
+    `${year + 1}-12-31`,
+    kinds.payable
+  );
+  return docs.filter(paysFctOf(kinds));
+}
 
 export function amountArg(
   field: string,
@@ -170,7 +209,7 @@ export const getCitQuartersTool: ReadTool = {
   name: 'get_cit_quarters',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. #130 (task set2b): `priorYearInQ1` not passed is the owner’s amount saved for the year on the CIT return page (as get_cit_return reads it; "0" passed: none); `choices.priorYearInQ1` gives its value and `from`: argument, saved (with savedOn and actionId) or none. A saved amount above Q1’s set-aside is refused with details.savedChoice and savedValue. Vietnamese companies: form and tax-payment allocations remain VND. Foreign books use each source document’s VND figures; ledger.currency identifies the separate books-currency ledger check. Missing rates refuse together and histories are in vndFrom.',
+    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against 821 in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given; with neither, the 80% isn’t measured: `requiredShare` and `meetsShare` null), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall; with an exemption issue it names it, `exemptionIssue`, since an exempt company owes no provisional tax), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside + FCT withheld − paid in the year − FCT paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS; an entry against an expense other than 821 is one). agent r186: CIT withheld for a party (3334 credited in a document with a party’s payable and no 821 line: a foreign contractor’s tax, 01/NTNN) is listed in `ledger.fct.withheld`, never set aside; its payments to the state look like the company’s own, so `fctPayments` names them, each a debit to 3334 against bank or cash alone or against bank or cash and the contractor’s payable (left out of the quarters, the 80% and G2, listed in `ledger.fct.payments`). Any other entry on 3334 with a party’s payable (the company’s own CIT, or its payment, in one entry with a supplier’s) is a difference, and while the year withholds and `fctPayments` is unstated, issue CIT_FCT_PAYMENTS_UNSTATED. `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. #130 (task set2b): `priorYearInQ1` not passed is the owner’s amount saved for the year on the CIT return page (as get_cit_return reads it; "0" passed: none); `choices.priorYearInQ1` gives its value and `from`: argument, saved (with savedOn and actionId) or none. A saved amount above Q1’s set-aside is refused with details.savedChoice and savedValue. Vietnamese companies: form and tax-payment allocations remain VND. Foreign books use each source document’s VND figures; ledger.currency identifies the separate books-currency ledger check. Missing rates refuse together and histories are in vndFrom. #128 (task fc1): `fctPayments` not passed is the list the owner saved for the year on the CIT quarters page (an empty list passed: none); `choices.fctPayments` says which (argument, saved with savedOn and actionId, or none), a saved payment no longer one is left out with issue FCT_SAVED_PAYMENT_GONE, and `ledger.fct.candidates` lists the payments that could be one.',
   input: cit,
   async run(ctx, args: CitArgs) {
     return readCitQuarters(ctx, args);
@@ -203,7 +242,7 @@ export async function readCitQuarters(
       ? (await savedCitReturnChoices(fyo, y)).priorYearInQ1
       : null;
   const prior = amountArg('priorYearInQ1', args.priorYearInQ1 ?? saved?.value);
-  const choices = {
+  const choices: Record<string, unknown> = {
     note: CIT_QUARTERS_CHOICES_NOTE,
     priorYearInQ1:
       args.priorYearInQ1 !== undefined
@@ -237,12 +276,7 @@ export async function readCitQuarters(
   // verify2 r119 M1: a payment debits 3334 against bank or cash alone,
   // or, settling a contractor in one voucher, against bank or cash and
   // the contractor's payable (debited for a party).
-  const fctNames = new Set(args.fctPayments ?? []);
-  const moneyOrPayable = new Set([...kinds.money, ...kinds.payable]);
-  const paysFct = (doc: TaxDoc) =>
-    doc.owed < ZERO &&
-    (onlyAgainst(doc, kinds.money) ||
-      (onlyAgainst(doc, moneyOrPayable) && doc.payableParties.size > 0));
+  const paysFct = paysFctOf(kinds);
   for (const [i, n] of (args.fctPayments ?? []).entries()) {
     const doc = docs.find((d) => d.name === n);
     if (!doc || !paysFct(doc))
@@ -251,6 +285,33 @@ export async function readCitQuarters(
         `${n} is not a payment from ${code} dated ${yearFrom} to ${readTo} (debited against bank or cash alone, or against bank or cash and a contractor's payable)`
       );
   }
+  // #128 (task fc1): not passed, the payments the owner saved for the
+  // year. One no longer a payment from 3334 in the year (cancelled, or
+  // changed) is left out and named: it excludes nothing.
+  const savedFct =
+    args.fctPayments === undefined
+      ? (await savedFctChoices(fyo, y)).fctPayments
+      : null;
+  const fctCandidates = docs.filter(paysFct);
+  const fctGone = savedFct
+    ? savedFct.value.filter((n) => !fctCandidates.some((d) => d.name === n))
+    : [];
+  const fctList =
+    args.fctPayments ??
+    (savedFct ? savedFct.value.filter((n) => !fctGone.includes(n)) : undefined);
+  const fctNames = new Set(fctList ?? []);
+  choices.fctPayments =
+    args.fctPayments !== undefined
+      ? { value: args.fctPayments, from: 'argument' }
+      : savedFct
+      ? {
+          value: savedFct.value,
+          from: 'saved',
+          savedOn: savedFct.savedOn,
+          actionId: savedFct.actionId,
+          ...(fctGone.length ? { gone: fctGone } : {}),
+        }
+      : { value: null, from: 'none' };
   // verify2 r119 M1: withheld for a party only when 3334 is credited, the
   // document has a party's payable, and nothing in it is 821 (the
   // company's own CIT). The payable is usually debited: tax withheld on
@@ -503,7 +564,17 @@ export async function readCitQuarters(
   // agent r186 (lead's answer A(a)): a contractor's CIT payment looks
   // like the company's own, so ask when the year withholds and nothing
   // is said.
-  if (fctWithheld.length && args.fctPayments === undefined)
+  if (fctGone.length)
+    issues.push({
+      code: 'FCT_SAVED_PAYMENT_GONE',
+      payments: fctGone,
+      message: `${fctGone.join(', ')} ${
+        fctGone.length === 1 ? 'is' : 'are'
+      } saved by the owner as paying a foreign contractor's CIT for ${y}, but ${
+        fctGone.length === 1 ? 'is' : 'are'
+      } no longer a payment from ${code} for the year (cancelled or changed): left out of the list used. The owner can save the list again on the CIT quarters page.`,
+    });
+  if (fctWithheld.length && fctList === undefined)
     issues.push({
       code: 'CIT_FCT_PAYMENTS_UNSTATED',
       entries: fctWithheld.map((e) => e.name),
@@ -514,7 +585,7 @@ export async function readCitQuarters(
         fctWithheld.length === 1 ? 'olds' : 'old'
       } CIT on ${code} for a party (a foreign contractor's tax), ${money(
         fctWithheldTotal
-      )} in the year, left out of the quarters. Paying it to the state is debited to ${code} against bank like the company's own CIT, so the payments here may include it and count toward the 80% (and 03/TNDN's G2). Name those payments in fctPayments, or give an empty list if none of the payments here is one.`,
+      )} in the year, left out of the quarters. Paying it to the state is debited to ${code} against bank like the company's own CIT, so the payments here may include it and count toward the 80% (and 03/TNDN's G2). Name those payments in fctPayments, or give an empty list if none of the payments here is one; the owner can save them for the year on the CIT quarters page.`,
     });
   const totalSetAside = sum(setAside);
   const thisYearSetAside = totalSetAside - priorYear;
@@ -548,8 +619,17 @@ export async function readCitQuarters(
     fct: {
       withheld: fctWithheld,
       payments: fctPaid,
-      stated: args.fctPayments !== undefined,
-      note: 'CIT withheld on 3334 for a party (on its payable) is a foreign contractor’s tax, declared on 01/NTNN (get_fct_return), not this company’s: left out of the quarters. Its payments are left out only when named in fctPayments.',
+      stated: fctList !== undefined,
+      // #128 (task fc1): the payments that could be one (the owner's
+      // picker), each saying whether it is named.
+      candidates: fctCandidates.map((d) =>
+        docRow(d, {
+          parties: [...d.payableParties].sort(),
+          afterYearEnd: d.date > yearTo,
+          named: fctNames.has(d.name),
+        })
+      ),
+      note: 'CIT withheld on 3334 for a party (on its payable) is a foreign contractor’s tax, declared on 01/NTNN (get_fct_return), not this company’s: left out of the quarters. Its payments are left out only when named in fctPayments, or saved by the owner for the year (choices.fctPayments).',
     },
     differences,
   };

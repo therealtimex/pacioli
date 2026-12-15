@@ -33,6 +33,7 @@ import { AccountingSettings } from 'models/baseModels/AccountingSettings/Account
 import setupInstance from 'setup/setupInstance';
 import { initializeInstance } from 'setup/initialization';
 import { getTestFyo } from 'tests/helpers';
+import withdrawnFixture from '../../fixtures/withdrawnCurrencies.json';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -236,7 +237,8 @@ const CASES: [string, Record<string, unknown>][] = [
 async function digest(
   fyo: Fyo,
   without: string[] = [],
-  withoutColumns: string[] = []
+  withoutColumns: string[] = [],
+  actualCurrencies = false
 ): Promise<string> {
   const tables = Object.values(fyo.schemaMap)
     .filter((s) => s && !s.isSingle && !s.isAbstract)
@@ -249,10 +251,14 @@ async function digest(
       .getAllRaw(table, { fields: ['*'] })
       .catch(() => null)) as Record<string, unknown>[] | null;
     if (!rows) continue;
+    // cur1 (#168): the gates recorded before it read the Currency rows
+    // setup wrote then; GATE_CUR1 reads today's.
+    const all =
+      table === 'Currency' && !actualCurrencies ? currenciesBeforeCur1(rows) : rows;
     // in2a (#120) adds exactly one named patch record and UOM.uneceCode.
     // Project only those additions for the historical fingerprints below;
     // their actual presence/defaults are asserted separately for every case.
-    const kept = rows.filter((r) => {
+    const kept = all.filter((r) => {
       if (
         table === 'SingleValue' &&
         ['instanceId', 'deviceId'].includes(String(r.fieldname))
@@ -277,6 +283,44 @@ async function digest(
     hash.update(`${table}\n${lines.join('\n')}\n`);
   }
   return hash.digest('hex').slice(0, 16);
+}
+
+/**
+ * task cur1 (#168): setup's Currency records follow countryInfo, which now
+ * gives 18 codes it didn't (the withdrawn codes' replacements and the
+ * currencies of the countries that had none) and no longer the 12 withdrawn
+ * ones. No other record changed. For the gates recorded before, the rows
+ * are put back as setup wrote them then: the 18 left out, the 12 rebuilt
+ * from fixtures/withdrawnCurrencies.json (countryInfo's former fields, as
+ * setupInstance's createCurrencyRecords read them).
+ */
+const CUR1_ADDED = [
+  'AZN', 'BYN', 'CDF', 'ETB', 'MGA', 'MRU', 'MZN', 'PAB', 'SDG',
+  'SLE', 'SSP', 'STN', 'TJS', 'TMT', 'VES', 'XCG', 'XPF', 'ZWG',
+];
+const CUR1_WITHDRAWN = withdrawnFixture.withdrawnCurrencies as Record<
+  string,
+  {
+    currency_fraction?: string;
+    currency_fraction_units?: number;
+    currency_symbol?: string;
+  }
+>;
+function currenciesBeforeCur1(
+  rows: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  const kept = rows.filter((r) => !CUR1_ADDED.includes(String(r.name)));
+  const template = kept[0] ?? {};
+  const back = Object.entries(CUR1_WITHDRAWN).map(([name, old]) => ({
+    ...template,
+    name,
+    fraction: old.currency_fraction ?? '',
+    fractionUnits: old.currency_fraction_units ?? 100,
+    // As stored: setup's 0.01 default, a Float column read as text.
+    smallestValue: '0.01000000000',
+    symbol: old.currency_symbol ?? '',
+  }));
+  return [...kept, ...back];
 }
 
 /** Recorded at e55daf07 (before the change), in both zones. */
@@ -572,6 +616,32 @@ const GATE_HH5: Record<string, string> = {
   india: '56b6543598bc502f',
 };
 
+/**
+ * task fc1 (#128) adds the FctReturnChoice table (Vietnam only), empty at
+ * setup: every gate above, hh5's too, holds with it left out (checked
+ * below), and these are the digests with it.
+ */
+const FC1_TABLES = ['FctReturnChoice'];
+const GATE_FC1: Record<string, string> = {
+  'us-standard': 'c6c071582ef21ecc',
+  'us-nonprofit': 'b884f7454f8312c5',
+  'vn-tt133': 'e34cc8887c828f31',
+  'vn-tt99': '21565640067f0b2e',
+  india: '56b6543598bc502f',
+};
+
+/**
+ * cur1 (#168): today's Currency rows (the gates above put them back), with
+ * fc1's table.
+ */
+const GATE_CUR1: Record<string, string> = {
+  'us-standard': 'fb16dbbcf92b5fe2',
+  'us-nonprofit': 'a39d505a9cac0255',
+  'vn-tt133': '3860b0abe78e9940',
+  'vn-tt99': '93326ef187214e01',
+  india: '66d556f34d5dffaa',
+};
+
 test('the gate: five companies, byte for byte as before the change', async (t) => {
   const got: Record<string, string> = {};
   const before: Record<string, string> = {};
@@ -593,6 +663,9 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   const rHh2: Record<string, string> = {};
   const rSet4: Record<string, string> = {};
   const rHh3: Record<string, string> = {};
+  const rHh5: Record<string, string> = {};
+  const rCur1: Record<string, string> = {};
+  const currencyCodes: string[] = [];
   const funded: string[] = [];
   for (const [id, extra] of CASES) {
     const fyo = getTestFyo();
@@ -632,6 +705,18 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     t.equal(invoiceNowPatch.length, 1, `${id}: the new patch ran once`);
     t.notOk(invoiceNowPatch[0]?.failed, `${id}: the patch succeeded`);
     got[id] = await digest(fyo);
+    rCur1[id] = await digest(fyo, [], [], true);
+    const codes = (
+      (await fyo.db.getAllRaw('Currency', { fields: ['name'] })) as {
+        name: string;
+      }[]
+    ).map((r) => r.name);
+    const missing = CUR1_ADDED.filter((c) => !codes.includes(c));
+    const old = Object.keys(CUR1_WITHDRAWN).filter((c) => codes.includes(c));
+    if (missing.length || old.length || codes.length !== 154)
+      currencyCodes.push(
+        `${id}: ${codes.length} codes, missing ${missing}, withdrawn ${old}`
+      );
     rP3b[id] = await digest(fyo, [
       ...P123_TABLES,
       ...V128_TABLES,
@@ -641,6 +726,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ]);
     rP123[id] = await digest(fyo, [
       ...V128_TABLES,
@@ -650,6 +736,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ]);
     rV128[id] = await digest(fyo, [
       ...SET2_TABLES,
@@ -658,6 +745,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ]);
     rSet2[id] = await digest(fyo, [
       ...INF0_TABLES,
@@ -665,20 +753,28 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ]);
     rInf0[id] = await digest(fyo, [
       ...HH2_TABLES,
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ]);
     rHh2[id] = await digest(fyo, [
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ]);
-    rSet4[id] = await digest(fyo, [...HH3_TABLES, ...HH5_TABLES]);
-    rHh3[id] = await digest(fyo, HH5_TABLES);
+    rSet4[id] = await digest(fyo, [
+      ...HH3_TABLES,
+      ...HH5_TABLES,
+      ...FC1_TABLES,
+    ]);
+    rHh3[id] = await digest(fyo, [...HH5_TABLES, ...FC1_TABLES]);
+    rHh5[id] = await digest(fyo, FC1_TABLES);
     rR185[id] = await digest(fyo, [
       ...P3B_TABLES,
       ...P123_TABLES,
@@ -689,6 +785,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ]);
     r105_2a[id] = await digest(
       fyo,
@@ -703,6 +800,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -721,6 +819,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -738,6 +837,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -760,6 +860,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -779,6 +880,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -800,6 +902,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -822,6 +925,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       NEW_COLUMNS_R185
     );
@@ -845,6 +949,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       [...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -869,6 +974,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -892,6 +998,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
         ...SET4_TABLES,
         ...HH3_TABLES,
         ...HH5_TABLES,
+        ...FC1_TABLES,
       ],
       [...NEW_COLUMNS_105_4, ...P1A_COLUMNS, ...NEW_COLUMNS_R185]
     );
@@ -917,6 +1024,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
       ...SET4_TABLES,
       ...HH3_TABLES,
       ...HH5_TABLES,
+      ...FC1_TABLES,
     ])
       if (
         // set2: CitReturnChoice is Vietnam's only; elsewhere there's no table.
@@ -949,7 +1057,7 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
   t.deepEqual(
     funded,
     [],
-    'no fund, no account fund, no unit, no investment value, no Form 1120-H choice, no cooperative row, no Form 990-PF figure and no grant or assessment schedule, no Form 1065 allocation method, no saved CIT return choice, no InvoiceNow file, no household tax setup and no property, lease or landlord year on these five (r133, r134, 105-3a, P5b, r139, 105-5, 105-2a, r185, P3b, p123, set2, inf0, hh2, hh5)'
+    'no fund, no account fund, no unit, no investment value, no Form 1120-H choice, no cooperative row, no Form 990-PF figure and no grant or assessment schedule, no Form 1065 allocation method, no saved CIT return choice, no InvoiceNow file, no household tax setup, no property, lease or landlord year and no saved foreign contractor choice on these five (r133, r134, 105-3a, P5b, r139, 105-5, 105-2a, r185, P3b, p123, set2, inf0, hh2, hh5, fc1)'
   );
   t.deepEqual(
     r133,
@@ -1033,7 +1141,22 @@ test('the gate: five companies, byte for byte as before the change', async (t) =
     GATE_HH3,
     `as recorded at hh3, hh5's tables left out (${JSON.stringify(rHh3)})`
   );
-  t.deepEqual(got, GATE_HH5, `as recorded (${JSON.stringify(got)})`);
+  t.deepEqual(
+    rHh5,
+    GATE_HH5,
+    `as recorded at hh5, fc1's table left out (${JSON.stringify(rHh5)})`
+  );
+  t.deepEqual(
+    got,
+    GATE_FC1,
+    `as recorded at fc1, cur1's currencies as before (${JSON.stringify(got)})`
+  );
+  t.deepEqual(
+    currencyCodes,
+    [],
+    "cur1: 154 Currency records, the 18 new codes in, the 12 withdrawn ones out"
+  );
+  t.deepEqual(rCur1, GATE_CUR1, `as recorded (${JSON.stringify(rCur1)})`);
   t.end();
 });
 

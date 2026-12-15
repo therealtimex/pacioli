@@ -7,6 +7,9 @@
  * - Every currency the setup's countries use is in the table.
  * - Each exponent agrees with fixtures/iso4217MinorUnits.json where that
  *   lists it: two sources written apart have to agree.
+ * - Task cur1 (#168): setup offers List One codes only, and the withdrawn
+ *   codes it gave before (fixtures/withdrawnCurrencies.json) stay in the
+ *   table, for the books set up with one.
  * - The table is read as text (the script runs on load, so it can't be
  *   imported). Its shape is checked line by line, so a change of shape
  *   fails here loudly instead of reading too few currencies.
@@ -63,6 +66,14 @@ const iso = (
     )
   ) as { minorUnits: Record<string, number> }
 ).minorUnits;
+const withdrawn = (
+  JSON.parse(
+    fs.readFileSync(
+      path.join(ROOT, 'fixtures', 'withdrawnCurrencies.json'),
+      'utf8'
+    )
+  ) as { withdrawnCurrencies: Record<string, unknown> }
+).withdrawnCurrencies;
 
 test('check-invariants ISO table: read in its expected shape', (t) => {
   t.deepEqual(problems, [], 'every line is "CODE: digit," pairs or a comment');
@@ -94,13 +105,34 @@ test('check-invariants ISO table: agrees with fixtures/iso4217MinorUnits.json', 
     .filter(([c, d]) => c in iso && iso[c] !== d)
     .map(([c, d]) => `${c}: table ${d}, fixture ${iso[c]}`);
   t.deepEqual(differ, [], 'no exponent differs');
-  const notInFixture = setup.filter((c) => !(c in iso));
+  // #168 (task cur1): setup offers List One codes only, so none is missing.
   t.deepEqual(
-    notInFixture.filter((c) => table.get(c) !== 2),
+    setup.filter((c) => !(c in iso)),
     [],
-    `the withdrawn codes the fixture lacks (${notInFixture.join(
-      ', '
-    )}) are all 2, their last ISO exponent`
+    "every currency the setup's countries use is in List One"
+  );
+  t.end();
+});
+
+test('check-invariants ISO table: the withdrawn codes existing books hold', (t) => {
+  // #168: companies set up with a code countryInfo gave before task cur1
+  // keep it, so run-month's check [6] still has to know it.
+  const old = Object.keys(withdrawn);
+  t.ok(old.length >= 12, `${old.length} withdrawn codes (never 0)`);
+  t.deepEqual(
+    old.filter((c) => !table.has(c)),
+    [],
+    'every one is in the table'
+  );
+  t.deepEqual(
+    old.filter((c) => table.get(c) !== 2),
+    [],
+    'each at 2, its last ISO exponent'
+  );
+  t.deepEqual(
+    old.filter((c) => setup.includes(c) || c in iso),
+    [],
+    'none is offered by setup or in List One'
   );
   t.end();
 });

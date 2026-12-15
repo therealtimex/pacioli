@@ -1180,6 +1180,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          */
         citReturnChoices?: Record<string, unknown>;
         /**
+         * issue 128 (task fc1): Vietnam's foreign contractor choices, saved
+         * on the VAT return and CIT quarters pages; only the keys given
+         * change ([] or null: none).
+         */
+        fctChoices?: {
+          year: string;
+          fctContractors?: string[] | null;
+          fctPayments?: string[] | null;
+        };
+        /**
          * issue 143 (task set4): a US corporation's tax depreciation for a
          * tax year, saved on the Form 1120 / 1120-S page; an empty or null
          * amount clears it.
@@ -1319,6 +1329,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         };
         /** issue 130 (task set2): what saving the CIT return's choices did. */
         citReturnChoicesRequest?: {
+          year: string;
+          changed: boolean;
+          actionId: string | null;
+          words: string;
+        };
+        /** issue 128 (task fc1): what saving the contractor choices did. */
+        fctChoicesRequest?: {
           year: string;
           changed: boolean;
           actionId: string | null;

@@ -1,5 +1,7 @@
 /** Document-rate disclosure and a separate books-currency check (issue 128). */
 import type { TaxLedgerRow } from './pitReturn';
+import type { FctPaymentCandidate } from './fctChoices';
+
 export interface CitLedger {
   currency?: string;
   account: string;
@@ -13,7 +15,13 @@ export interface CitLedger {
   entries: TaxLedgerRow[];
   payments: TaxLedgerRow[];
   differences: TaxLedgerRow[];
-  fct?: { withheld: TaxLedgerRow[]; payments: TaxLedgerRow[]; stated: boolean };
+  fct?: {
+    withheld: TaxLedgerRow[];
+    payments: TaxLedgerRow[];
+    stated: boolean;
+    /** issue 128 (task fc1): the payments that could be one. */
+    candidates?: FctPaymentCandidate[];
+  };
 }
 export interface CitVndSource {
   asEntered: number;

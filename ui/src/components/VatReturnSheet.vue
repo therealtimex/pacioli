@@ -9,7 +9,7 @@
  * sentence heads it.
  */
 import { computed } from 'vue';
-import { session, t } from '../lib/session';
+import { isOwnerSignIn, session, t } from '../lib/session';
 import { amt, day, today, num } from '../lib/format';
 import {
   accountCode,
@@ -20,11 +20,20 @@ import {
   type VatReturn,
   type VatReturnIndicator,
   type VatReturnIssue,
+  withheldParties,
 } from '../lib/vatReturn';
+import { vatFctShown } from '../lib/fctChoices';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 
 const props = defineProps<{ ret: VatReturn }>();
+/**
+ * issue 128 (task fc1): the page's Foreign contractors section is asked to
+ * open at a supplier (the tie's "choose the contractor above").
+ */
+const emit = defineEmits<{ (e: 'choose-contractor', party: string): void }>();
+/** The page shows its Foreign contractors section for this return. */
+const fctSection = computed(() => vatFctShown(props.ret));
 const ledgerCurrency = computed(() => props.ret.ledger.currency ?? props.ret.currency);
 const changedRates = computed(() => (props.ret.vndFrom?.documents ?? []).filter(d => d.history.length > 1));
 
@@ -53,6 +62,12 @@ const secondary = computed(() =>
 );
 /** A not-filled entry in the session's words (the server's, if new). */
 function whyWords(n: { ids: string[]; why: string }) {
+  // issue 128 (task fc1): the contractors' omission points at the section
+  // when the page shows it (the owner chooses; others ask the owner).
+  if (n.ids[0] === '23' && fctSection.value)
+    return t(
+      isOwnerSignIn() ? 'vatReturn.notFilled.23choose' : 'vatReturn.notFilled.23ask'
+    );
   const key = notFilledKey(n.ids);
   const words = t(key);
   return words === key ? n.why : words;
@@ -76,6 +91,8 @@ function issueWords(i: VatReturnIssue) {
     });
   if (i.code === 'FCT_VAT_NOT_ON_1331') return t('vatReturn.issue.fctDeduction', { declared: amt(i.inReturn, 'VND'), booked: amt(i.on1331, 'VND') });
   if (i.code === 'FCT_UNDECIDED') return t('vatReturn.issue.fctUndecided', { parties: (i.parties ?? []).join(', ') });
+  if (i.code === 'FCT_SAVED_CONTRACTOR_GONE')
+    return t('fct.issue.contractorGone', { parties: (i.parties ?? []).join(', ') });
   if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
   return i.message;
 }
@@ -169,6 +186,14 @@ function issueWords(i: VatReturnIssue) {
                 class="block text-xs text-text-muted"
                 data-test="source"
                 >{{ sourceWords(i) }}</span
+              >
+              <span
+                v-if="i.ofWhichFct !== undefined && ['23', '24'].includes(i.id)"
+                class="block text-xs text-text-muted"
+                data-test="of-which-fct"
+                >{{
+                  t('fct.ofWhich', { amount: amt(i.ofWhichFct, ret.currency) })
+                }}</span
               >
               <Badge
                 v-if="isSecondary(i)"
@@ -329,6 +354,47 @@ function issueWords(i: VatReturnIssue) {
                 input: amt(d.inputVat, ledgerCurrency),
               })
             }}
+            <!-- issue 128 (task fc1): VAT withheld on a supplier's payable:
+                 maybe a foreign contractor's, chosen above. -->
+            <template v-if="fctSection">
+              <a
+                v-for="party in withheldParties(d)"
+                :key="party"
+                href="#fct-contractors"
+                class="link vat-return-no-print ms-1"
+                data-test="vat-return-choose-contractor"
+                @click.prevent="emit('choose-contractor', party)"
+                >{{ t('fct.chooseAbove', { party }) }}</a
+              >
+            </template>
+          </li>
+        </ul>
+      </div>
+      <div v-if="ret.ledger.fct?.entries.length" class="space-y-1">
+        <h3 class="font-semibold">{{ t('fct.tieEntries') }}</h3>
+        <ul
+          class="list-disc space-y-1 pl-5 text-sm"
+          data-test="vat-return-fct-entries"
+        >
+          <li
+            v-for="d in ret.ledger.fct.entries"
+            :key="`${d.schemaName}/${d.name}`"
+          >
+            <router-link
+              :to="{
+                name: 'document',
+                params: { schemaName: d.schemaName, name: d.name },
+              }"
+              class="link wrap-anywhere"
+              data-test="vat-return-entry"
+              >{{ d.name }}</router-link
+            >{{ ' ' }}–
+            {{
+              t('fct.tieEntry', {
+                parties: d.parties.join(', '),
+                vat: amt(d.vatWithheld, ledgerCurrency),
+              })
+            }}
           </li>
         </ul>
       </div>
@@ -419,6 +485,9 @@ function issueWords(i: VatReturnIssue) {
   }
   body.vat-return-printing .vat-return-print-only {
     display: block;
+  }
+  body.vat-return-printing .vat-return-no-print {
+    display: none;
   }
   body.vat-return-printing .vat-return-sheet tr {
     break-inside: avoid;
