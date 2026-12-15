@@ -43,6 +43,7 @@ import {
   GST_F5_UNREGISTERED,
   IN_COMPANY_ONLY,
   IN_CUSTOMERS_CREDITED,
+  IN_CUSTOMERS_CREDITED_CONFIRM,
   IN_DOCUMENTS_ONLY,
   IN_MANY,
   IN_NONE,
@@ -6007,25 +6008,11 @@ test('issue 120 reversed 4d: under “Check the customer”, one line per partly
   t.end();
 });
 
-test('issue 120 reversed 4e: on a customer’s row, the partial lines come right after the reasons, before the number line, the owner’s confirm line and the accountant’s line', async (t) => {
+test('issue 120 reversed 4e and L43 (S4-7): on a customer’s row, the partial lines come right after the reasons, then the accountant’s line, the number line and the owner’s confirm line, so the row ends on its action', async (t) => {
   // SINV-2026-0034 (credited in part) also posted without the customer's
   // GST number and waiting on its older UEN: the row gets the not-signed
   // and the confirm lines; the credit note in the row, the accountant's.
-  const data: GstF5InvoiceNow = {
-    ...IN_CUSTOMERS_CREDITED,
-    documents: IN_CUSTOMERS_CREDITED.documents.map((d) =>
-      d.name === 'SINV-2026-0034'
-        ? {
-            ...d,
-            lacks: [
-              ...d.lacks,
-              inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
-              inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
-            ],
-          }
-        : d
-    ),
-  };
+  const data: GstF5InvoiceNow = IN_CUSTOMERS_CREDITED_CONFIRM;
   for (const role of ['owner', 'viewer'] as const) {
     forgetKept();
     const p = await sheet(data, { role });
@@ -6046,14 +6033,14 @@ test('issue 120 reversed 4e: on a customer’s row, the partial lines come right
           '',
           'invoice-now-lack',
           'invoice-now-credited',
+          'invoice-now-note',
           'invoice-now-not-signed',
           'invoice-now-confirm',
-          'invoice-now-note',
         ],
         2,
         ['SINV-2026-0034 ·', 'SINV-2026-0037 ·'],
       ],
-      `${role}: the row’s lines in order: its first line, the reasons, the two partial lines, the not-signed line, the owner’s confirm line, the accountant’s line`
+      `${role}: the row’s lines in order: its first line, the reasons, the two partial lines, the accountant’s line, the not-signed line, the owner’s confirm line (last: the row ends on its action)`
     );
     p.unmount();
   }

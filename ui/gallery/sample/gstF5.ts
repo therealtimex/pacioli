@@ -1529,3 +1529,26 @@ export const IN_CUSTOMERS_CREDITED: GstF5InvoiceNow = (() => {
     ...listed(documents),
   };
 })();
+
+/**
+ * Issue 120 (L43, S4-7): the same, SINV-2026-0034 (credited in part) also
+ * posted without the customer's GST registration number and waiting on
+ * its older UEN, so the customer's row has every line: the reason, the
+ * two partial lines, the accountant's line (the credit note in the row),
+ * the number line and the owner's line, ending on "Confirm the UEN".
+ */
+export const IN_CUSTOMERS_CREDITED_CONFIRM: GstF5InvoiceNow = {
+  ...IN_CUSTOMERS_CREDITED,
+  documents: IN_CUSTOMERS_CREDITED.documents.map((d) =>
+    d.name === 'SINV-2026-0034'
+      ? {
+          ...d,
+          lacks: [
+            ...d.lacks,
+            inLack('CUSTOMER_GST_NUMBER_NOT_SIGNED', { fixed: true }),
+            inLack('PARTY_LEGAL_ID_NOT_CONFIRMED'),
+          ],
+        }
+      : d
+  ),
+};
