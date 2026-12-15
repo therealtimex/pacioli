@@ -1,10 +1,13 @@
 import { h } from 'vue';
+import CitQuartersSheet from '../../src/components/CitQuartersSheet.vue';
 import FctPaymentsSection from '../../src/components/FctPaymentsSection.vue';
+import type { CitQuarters } from '../../src/lib/citQuarters';
 import type { FctChoiceSource } from '../../src/lib/fctChoices';
 import { as, SIGNED_IN, steps } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { fctPayments } from '../sample/fctChoices';
+import { CIT_USD_QUARTERS } from '../sample/citVnd';
 import { defineEntry } from '../types';
 
 const SAVED = {
@@ -58,6 +61,36 @@ const section =
       )
     );
 
+/** On the page: after the ledger check, with the unstated issue. */
+const IN_SHEET: CitQuarters = {
+  ...CIT_USD_QUARTERS,
+  issues: [
+    ...CIT_USD_QUARTERS.issues,
+    { code: 'CIT_FCT_PAYMENTS_UNSTATED', message: 'synthetic' },
+  ],
+};
+const inSheet = () =>
+  as(SIGNED_IN.vnOwner, () =>
+    answered({ setApprovalSettings: SAVED }, () =>
+      h(
+        CitQuartersSheet,
+        { cit: IN_SHEET, fctSection: true },
+        {
+          'after-ledger': () =>
+            h(FctPaymentsSection, {
+              candidates: fctPayments(3),
+              source: NONE,
+              year: '2026',
+              account: '3334',
+              currency: 'USD',
+              owner: true,
+              reload: () => Promise.resolve(),
+            }),
+        }
+      )
+    )
+  );
+
 export default defineEntry({
   id: 'fct-payments-section',
   title: 'CIT by quarter: payments of foreign contractors’ CIT',
@@ -86,6 +119,13 @@ export default defineEntry({
       kind: 'other',
       label: 'No payment could be one',
       render: section({ setApprovalSettings: SAVED }, { count: 0, named: [] }),
+    },
+    {
+      id: 'in-sheet',
+      kind: 'other',
+      label: 'After the ledger check, the issue linking here',
+      alone: true,
+      render: inSheet,
     },
     {
       id: 'focus',

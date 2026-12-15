@@ -1,9 +1,12 @@
 import { h } from 'vue';
 import FctContractorsSection from '../../src/components/FctContractorsSection.vue';
+import VatReturnSheet from '../../src/components/VatReturnSheet.vue';
+import type { VatReturn } from '../../src/lib/vatReturn';
 import { as, SIGNED_IN, steps } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
 import { FCT_MARKED, FCT_OTHER, fctVat } from '../sample/fctChoices';
+import { VAT_RETURN_USD_FCT } from '../sample/vatReturn';
 import { defineEntry } from '../types';
 
 const SAVED = {
@@ -48,6 +51,46 @@ const section =
       )
     );
 
+/** On the page: the section above the form, nothing saved (USD books). */
+const WITH_FORM: VatReturn = {
+  ...VAT_RETURN_USD_FCT,
+  ...fctVat(null),
+  notFilled: [
+    {
+      ids: ['23', '24'],
+      why: 'Foreign contractor VAT is not included: no foreign contractors are chosen.',
+    },
+    ...VAT_RETURN_USD_FCT.notFilled,
+  ],
+  ledger: {
+    ...VAT_RETURN_USD_FCT.ledger,
+    ties: false,
+    differences: [
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-FCT-SAMPLE-W',
+        outputVat: '50.00',
+        inputVat: '0.00',
+        payableParties: [FCT_OTHER],
+      },
+    ],
+  },
+};
+const withForm = () =>
+  as(SIGNED_IN.vnOwner, () =>
+    answered({ setApprovalSettings: SAVED }, () =>
+      h('div', { class: 'space-y-6' }, [
+        h(FctContractorsSection, {
+          ret: WITH_FORM,
+          year: '2026',
+          owner: true,
+          reload: () => Promise.resolve(),
+        }),
+        h(VatReturnSheet, { ret: WITH_FORM }),
+      ])
+    )
+  );
+
 export default defineEntry({
   id: 'fct-contractors-section',
   title: 'VAT return: foreign contractors',
@@ -76,6 +119,13 @@ export default defineEntry({
       kind: 'other',
       label: 'Saved off: one line',
       render: section({ setApprovalSettings: SAVED }, { list: [] }),
+    },
+    {
+      id: 'with-form',
+      kind: 'other',
+      label: 'Above the form: the tie’s row and the note point here',
+      alone: true,
+      render: withForm,
     },
     {
       id: 'focus',
