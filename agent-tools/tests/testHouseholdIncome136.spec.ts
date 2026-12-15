@@ -49,8 +49,10 @@ import { incomePit, pitReduction } from 'agent-tools/householdIncomePit';
 import { householdOpeningList } from 'agent-tools/householdOpeningList';
 import {
   householdIncomeSettlement,
+  overpaidOffset,
   settleLines,
 } from 'agent-tools/householdIncomeTax';
+import { HOUSEHOLD_GAZETTE } from 'regional/vnHousehold';
 import {
   householdReturn,
   householdReturnsCalendar,
@@ -294,6 +296,61 @@ test('settleLines: [17]–[20] by the form; [18] at 50,000 or less', async (t) =
   t.deepEqual(at(950_000), [50_000, 50_000, 0, 0], '[17] 50,000: exempt');
   t.deepEqual(at(949_999), [50_001, 0, 50_001, 0], '50,001: to pay');
   t.deepEqual(at(1_100_000), [0, 0, 0, 100_000], 'paid more: [20] overpaid');
+  t.end();
+});
+
+test('vn8 overpaidOffset: 50,000 offset, 50,001 not; the 30 % block decides when it shows one (L-2)', (t) => {
+  const fyo = getTestFyo();
+  const P = (n: number) => fyo.pesa(n);
+  /** `left` [13]−[14]−[15]−[16]; `cut` the 30 % (amount, applies). */
+  const at = (left: number, cut: number | null, applies = true) => {
+    const x = overpaidOffset(
+      P(left),
+      cut === null ? null : { applies, amount: P(cut) },
+      50_000
+    );
+    return x && [x.amount.float, x.on];
+  };
+  t.deepEqual(at(-50_000, null), [50_000, '20'], '[20] 50,000: offset');
+  t.equal(at(-50_001, null), null, '[20] 50,001: refunded');
+  t.equal(at(0, null), null, 'nothing overpaid');
+  t.equal(at(30_000, null), null, 'still due: nothing overpaid');
+  t.deepEqual(
+    at(200_000, 250_000),
+    [50_000, 'reduction'],
+    '[20] 0, overpaid 50,000 after the 30 %: offset, in the block'
+  );
+  t.equal(at(200_000, 250_001), null, '50,001 after the 30 %: refunded');
+  t.equal(
+    at(-20_000, 30_001),
+    null,
+    '[20] 20,000 but 50,001 after the 30 %: the year’s figure is refunded'
+  );
+  t.deepEqual(
+    at(-10_000, 30_000),
+    [40_000, 'reduction'],
+    'both overpaid: the block’s figure'
+  );
+  t.equal(
+    at(100_000, 60_000),
+    null,
+    'the block shows still due: nothing overpaid'
+  );
+  t.deepEqual(
+    at(-30_000, 0, false),
+    [30_000, '20'],
+    'over 10 bn, no 30 %: [20] decides'
+  );
+  t.deepEqual(
+    at(-35_000, 0),
+    [35_000, '20'],
+    'a 30 % of 0 (no block): [20] decides'
+  );
+  t.deepEqual(
+    at(-35_000, 20_000, false),
+    [35_000, '20'],
+    'a cut that doesn’t apply shows no block'
+  );
   t.end();
 });
 
@@ -592,6 +649,33 @@ test('02/CNKD-TNCN-QTT: Section A by the form; [15] the provisional after 30 %; 
     ],
     'its notes; not a mixed year'
   );
+  t.deepEqual(
+    [
+      (s as Any).exempt.upTo,
+      (s as Any).exempt.basis,
+      (s as Any).exempt.url,
+      (s as Any).exempt.words.vi,
+      (s as Any).offset,
+    ],
+    [
+      '50000.00',
+      'Decree 252/2026/NĐ-CP Art. 32(2)(b)',
+      HOUSEHOLD_GAZETTE.nd252,
+      'Số thuế phải nộp từ 50.000 đồng trở xuống được miễn: Nghị định 252/2026/NĐ-CP Điều 32 khoản 2 điểm b.',
+      null,
+    ],
+    'vn8: [18]’s exemption with its basis; nothing overpaid, no offset'
+  );
+  const l18 = ((s as Any).lines as Any[]).find((l) => l.code === '18');
+  t.deepEqual(
+    [
+      l18.basis.en,
+      l18.url,
+      ((s as Any).lines as Any[]).filter((l) => l.url).length,
+    ],
+    ['Decree 252/2026/NĐ-CP Art. 32(2)(b)', HOUSEHOLD_GAZETTE.nd252, 1],
+    'on [18] only'
+  );
   t.ok(
     /165\.900\.000/.test(
       ((s as Any).notes as Any[]).find((n) => n.key === 'afterReduction').words
@@ -870,6 +954,54 @@ test('the lock holds through "not subject" (verifier v3 S3-1)', async (t) => {
 /* Hộ Lỗ 136: a mixed year with a loss, stock in Section B             */
 /* ------------------------------------------------------------------ */
 
+test('vn8: overpaid 24,500 on a loss: offset, not refunded; [21]–[24] not offered', async (t) => {
+  const X = await company('Hộ Lỗ Nhỏ 136');
+  t.equal((await status(X, 'revenuePercent', '2026-01-01')).status, 200);
+  await item(X, 'Sửa Lỗ Nhỏ 136', 'Sửa chữa', '5113');
+  t.equal((await groups(X, [['Sửa chữa', 'services']])).status, 200);
+  await sale(X, '2026-02-10', 'Sửa Lỗ Nhỏ 136', 1001.75);
+  await journal(X, '2026-03-10', 'Thuê ngoài', [
+    ['6422', 1100],
+    ['331', -1100],
+  ]);
+  t.equal((await status(X, 'taxableIncome', '2026-07-01')).status, 200);
+  const s = (await householdIncomeSettlement(X, 2026, TODAY)) as Any;
+  t.deepEqual(
+    codes(s, ['13', '15', '17', '18', '20']),
+    [M(0), '24500.00', M(0), M(0), '24500.00'],
+    'a loss: [13] 0; [15] Q1’s 2 % × 1.75 m less 30 % = 24,500, all overpaid'
+  );
+  t.deepEqual(
+    [s.offset?.amount, s.offset?.on, s.offset?.basis, s.offset?.url],
+    [
+      '24500.00',
+      '20',
+      'Decree 252/2026/NĐ-CP Art. 29(4)(b)',
+      HOUSEHOLD_GAZETTE.nd252,
+    ],
+    '50,000 or less: offset, on [20]'
+  );
+  const w = (s.notes as Any[]).find((n) => n.key === 'smallOverpaid')?.words;
+  t.deepEqual(
+    [
+      keys(s).includes('refundOwner'),
+      !!w &&
+        w.vi.includes('24.500 đồng') &&
+        w.vi.includes('Nghị định 252/2026/NĐ-CP Điều 29 khoản 4 điểm b') &&
+        w.en.includes('[21]–[24]'),
+    ],
+    [false, true],
+    'said with the amount and the article, in place of “[21]–[24] are yours”'
+  );
+  t.ok(
+    s.offset.template.en.includes('overpaid by {amount} đồng') &&
+      s.offset.template.vi.includes('Điều 29 khoản 4 điểm b') &&
+      !s.offset.template.pl.includes('{basis}'),
+    'Product/UX ask 2 S3-1: the template leaves {amount} to the page'
+  );
+  t.end();
+});
+
 test('a mixed year with a loss: [11] negative, [13] 0, [20] overpaid; Section B; not an income year', async (t) => {
   const X = await company('Hộ Lỗ 136');
   t.equal((await status(X, 'revenuePercent', '2026-01-01')).status, 200);
@@ -939,6 +1071,11 @@ test('a mixed year with a loss: [11] negative, [13] 0, [20] overpaid; Section B;
     ),
     ['mixedYear', 'loss'],
     'the mixed year and the loss are said; no 30 % on a 0'
+  );
+  t.deepEqual(
+    [(s as Any).offset, keys(s).includes('refundOwner')],
+    [null, true],
+    'vn8: 2.8 m overpaid is over 50,000: refunded or offset as the owner chooses'
   );
   t.deepEqual(
     (s as Any).sectionB.rows.map((r: Any) => [

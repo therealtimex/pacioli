@@ -330,8 +330,15 @@ const refresh = () =>
                 >{{ amt(p.total) }}</span
               >
             </div>
+            <!-- Task ga8 (G3 §3c, issue 169): cards up to 639 px. As a table
+                 from 480 px it scrolled sideways at 480 (18–52 px, en and pl);
+                 Product/UX's rule is cards a step earlier, never a scroll. -->
             <div class="overflow-x-auto">
-              <table class="tbl tbl-cards" role="table">
+              <table
+                class="tbl tbl-cards-wide"
+                role="table"
+                data-test="overdue-party-table"
+              >
                 <thead role="rowgroup">
                   <tr role="row">
                     <th role="columnheader">{{ t('overdue.col.document') }}</th>

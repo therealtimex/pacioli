@@ -742,6 +742,15 @@ export const HOUSEHOLD_SETTLEMENT_FORM = {
   /** task vs1 (L-3): read on the signed text (Công báo No. 401, 16/07/2026). */
   exemptBasis: 'Decree 252/2026/NĐ-CP Art. 32(2)(b)',
   exemptUrl: G.nd252,
+  /**
+   * Task vn8: a household's overpayment for the year of this or less, on a
+   * return or a settlement, isn't refunded but offset against the next
+   * period's tax. Read on the signed text (Công báo No. 401, 16/07/2026,
+   * p. 58; PDF p. 57).
+   */
+  offsetUpTo: 50_000,
+  offsetBasis: 'Decree 252/2026/NĐ-CP Art. 29(4)(b)',
+  offsetUrl: G.nd252,
   lines: [
     {
       code: '09',
@@ -958,7 +967,9 @@ export const HOUSEHOLD_SETTLEMENT_WORDS: Record<
   | 'refundOwner'
   | 'afterReduction'
   | 'overAfterReduction'
-  | 'openingTie',
+  | 'openingTie'
+  | 'smallOverpaid'
+  | 'exempt',
   HouseholdWords
 > = {
   notCovered: {
@@ -980,6 +991,18 @@ export const HOUSEHOLD_SETTLEMENT_WORDS: Record<
     en: 'After Decree 398/2026’s 30% off [13], the year is overpaid by {amount}.',
     vi: 'Sau khi giảm 30% số thuế [13] theo Nghị định 398/2026, số thuế của năm nộp thừa {amount}.',
     pl: 'Po obniżce [13] o 30% wg dekretu 398/2026 rok jest nadpłacony o {amount}.',
+  },
+  /** Task vn8: in place of refundOwner, the year overpaid by 50,000 or less. */
+  smallOverpaid: {
+    en: 'The year is overpaid by {amount} đồng. An overpayment of 50,000 đồng or less isn’t refunded: it’s offset against your tax for the next period ({basis}). Don’t ask for it back in [21]–[24].',
+    vi: 'Số thuế nộp thừa của năm là {amount} đồng. Số nộp thừa từ 50.000 đồng trở xuống không được hoàn mà được bù trừ với số thuế phải nộp của kỳ tính thuế tiếp theo ({basis}). Không đề nghị hoàn số này ở [21]–[24].',
+    pl: 'Nadpłata za rok wynosi {amount} đồng. Nadpłata do 50 000 đồng nie jest zwracana: zalicza się ją na podatek za następny okres ({basis}). Nie wnoś o jej zwrot w [21]–[24].',
+  },
+  /** Task vn8 (vs1 FU 6): [18]'s basis, beside it. */
+  exempt: {
+    en: 'Tax of 50,000 đồng or less on the return is exempt: {basis}.',
+    vi: 'Số thuế phải nộp từ 50.000 đồng trở xuống được miễn: {basis}.',
+    pl: 'Podatek do 50 000 đồng z deklaracji jest zwolniony: {basis}.',
   },
   openingTie: {
     en: 'Section B’s opening ({book}) isn’t the stock on the opening list 01/BK-HTK at 31/12/{prev} ({list}).',

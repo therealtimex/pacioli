@@ -94,7 +94,10 @@ const shownIssues = computed(() =>
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: CitQuarters['issues'][number]) {
   if (i.code === 'FCT_SAVED_PAYMENT_GONE')
-    return t('fct.issue.paymentGone', { names: (i.payments ?? []).join(', ') });
+    return t('fct.issue.paymentGone', {
+      names: (i.payments ?? []).join(', '),
+      account: accountCode(i.account ?? props.cit.ledger.account),
+    });
   if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE')
     return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_PROVISIONAL_SHORT')
