@@ -72,6 +72,8 @@ const fromWords = computed(() => {
 });
 
 function toggle(name: string, checked: boolean) {
+  // Product/UX ask 2 S4-1: the last save's status goes at the first change.
+  savedWords.value = '';
   const next = new Set(ticked.value);
   if (checked) next.add(name);
   else next.delete(name);

@@ -124,16 +124,25 @@ function termsWords(c: FctCandidate) {
 }
 
 function toggle(party: string, checked: boolean) {
+  // Product/UX ask 2 S4-1: the last save's status goes at the first change.
+  savedWords.value = '';
   const next = new Set(ticked.value);
   if (checked) next.add(party);
   else next.delete(party);
   ticked.value = next;
 }
 
+const titleEl = shallowRef<HTMLElement | null>(null);
+/**
+ * Product/UX fc1 ask 2 S3-1: for a named approver or a viewer every box is
+ * disabled (not focusable), so focus goes to the section's heading.
+ */
+const firstTarget = () => (props.owner ? onBox.value : titleEl.value);
+
 async function openUp() {
   open.value = true;
   await nextTick();
-  focusTarget(onBox.value);
+  focusTarget(firstTarget());
 }
 
 /** The tie's "choose the contractor above": open, focus that supplier. */
@@ -141,7 +150,7 @@ async function focusParty(party: string) {
   open.value = true;
   await nextTick();
   const box = boxes.get(party);
-  focusTarget(on.value && box ? box : onBox.value);
+  focusTarget(props.owner && on.value && box ? box : firstTarget());
 }
 defineExpose({ focusParty });
 
@@ -210,7 +219,13 @@ async function save() {
       >
     </div>
     <template v-else>
-      <h2 id="fct-contractors-title" class="text-lg font-semibold">
+      <h2
+        id="fct-contractors-title"
+        ref="titleEl"
+        class="text-lg font-semibold"
+        tabindex="-1"
+        data-test="fct-contractors-heading"
+      >
         {{ t('fct.contractors.title') }}
       </h2>
       <label class="flex items-start gap-2">
@@ -221,6 +236,7 @@ async function save() {
           class="mt-1"
           :disabled="!owner"
           data-test="fct-contractors-on"
+          @change="savedWords = ''"
         />
         <span>{{ t('fct.contractors.on') }}</span>
       </label>

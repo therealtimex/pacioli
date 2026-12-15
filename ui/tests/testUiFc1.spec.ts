@@ -481,6 +481,14 @@ test('fc1 2: the owner chooses; Save and show saves once, reads again, focus on 
     ].map((w) => w.replace(/\s+/g, ' ')),
     '"of which foreign contractors" under [23] and [24]'
   );
+  await page.click('fct-contractors-change');
+  check(page.one('fct-contractors-other'), false);
+  await settle(2);
+  t.equal(
+    page.text('fct-contractors-saved'),
+    '',
+    'the last status goes at the first change (ask 2 S4-1)'
+  );
   page.unmount();
   t.end();
 });
@@ -527,6 +535,11 @@ test('fc1 3: one line when settled; Change opens it; others read it; hidden with
       true,
       `${who}: the on/off read-only`
     );
+    t.equal(
+      lastFocus(r)?.props['data-test'],
+      'fct-contractors-heading',
+      `${who}: Show focuses the heading (ask 2 S3-1)`
+    );
     t.notOk(p.one('fct-contractors-save'), `${who}: no save`);
     t.equal(
       p.text('fct-contractors-not-owner'),
@@ -534,6 +547,22 @@ test('fc1 3: one line when settled; Change opens it; others read it; hidden with
       `${who}: only the owner changes it`
     );
     p.unmount();
+
+    // Saved off: the tie's link lands on the heading too (boxes disabled).
+    const o = server([]);
+    const off = await mountPage(VAT_PAGE, {
+      route: '/vat-return?period=2026-08',
+      mocks: o.mocks,
+    });
+    await settle(6);
+    await off.click('vat-return-choose-contractor');
+    await settle(2);
+    t.equal(
+      lastFocus(o)?.props['data-test'],
+      'fct-contractors-heading',
+      `${who}: the tie's link focuses the heading`
+    );
+    off.unmount();
   }
 
   signIn();
