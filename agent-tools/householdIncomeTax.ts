@@ -24,7 +24,6 @@ import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { companyToday } from 'models/companyTimeZone';
 import { stockBalance, stockLedger } from 'models/inventory/stockReads';
-import { ModelNameEnum } from 'models/types';
 import { VN_S2C_HKD } from 'regional/books/vnTT152';
 import { basisWords, fillReturnWords } from 'regional/vnHouseholdReturns';
 import {
@@ -90,6 +89,31 @@ const IN_PROGRESS: HouseholdWords = {
   vi: 'Năm {year} chưa kết thúc: số liệu tính đến ngày {date}.',
   pl: 'Rok {year} jeszcze trwa: kwoty do {date}.',
 };
+
+/**
+ * 02/CNKD-TNCN-QTT's [17]–[20] from [13]–[16]: [17] = [13] − [14] − [15]
+ * − [16] when that is 0 or more; [18] = [17] when it is `exemptUpTo` or
+ * less; [19] = [17] − [18]; [20] the overpayment when it is negative.
+ */
+export function settleLines(
+  l13: Money,
+  l14: Money,
+  l15: Money,
+  l16: Money,
+  exemptUpTo: number
+) {
+  const zero = l13.mul(0);
+  const left = l13.sub(l14).sub(l15).sub(l16);
+  const l17 = left.isNegative() ? zero : left;
+  const l18 = l17.gt(zero.add(exemptUpTo)) ? zero : l17;
+  return {
+    left,
+    l17,
+    l18,
+    l19: l17.sub(l18),
+    l20: left.isNegative() ? left.neg() : zero,
+  };
+}
 
 /**
  * The household's PIT settlement for `year` (02/CNKD-TNCN-QTT), a preview.
@@ -246,12 +270,13 @@ export async function householdIncomeSettlement(
   const line14 = zero;
   const line15 = provisional;
   const line16 = zero;
-  const left = line13.sub(line14).sub(line15).sub(line16);
-  const line17 = left.isNegative() ? zero : left;
-  const exempt = !line17.gt(fyo.pesa(F.exemptUpTo));
-  const line18 = exempt ? line17 : zero;
-  const line19 = line17.sub(line18);
-  const line20 = left.isNegative() ? left.neg() : zero;
+  const {
+    left,
+    l17: line17,
+    l18: line18,
+    l19: line19,
+    l20: line20,
+  } = settleLines(line13, line14, line15, line16, F.exemptUpTo);
 
   const figures: Record<string, Money | string> = {
     '09': revenue,
@@ -370,13 +395,6 @@ export async function householdIncomeSettlement(
     if (e.valueChange.isNegative()) r.out = r.out.sub(e.valueChange);
     else r.in = r.in.add(e.valueChange);
   }
-  const itemNames = new Map(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.Item, {
-        fields: ['name', 'itemName'],
-      })) as Record<string, unknown>[]
-    ).map((r) => [String(r.name), String(r.itemName || r.name)])
-  );
   const bRows = [...byItem]
     .filter(([, r]) =>
       [r.opening, r.in, r.out, r.closing].some((m) => !m.isZero())
@@ -385,7 +403,6 @@ export async function householdIncomeSettlement(
     .map(([item, r], i) => ({
       no: i + 1,
       item,
-      name: itemNames.get(item) ?? item,
       opening: money(r.opening),
       in: money(r.in),
       out: money(r.out),

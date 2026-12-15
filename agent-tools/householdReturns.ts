@@ -1323,6 +1323,7 @@ export async function householdReturnsCard(
       calendar: null,
       openedKey: null,
       opened: null,
+      settlement: null,
       askedIgnored: asked ?? null,
       refused: {
         reason: 'YEAR_NOT_IN_TABLE',
