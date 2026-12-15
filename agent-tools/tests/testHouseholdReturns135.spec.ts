@@ -382,8 +382,8 @@ test('the crossing quarter: 01/CNKD from 1 January, by form row; agents no row; 
   );
   t.deepEqual(
     [q3.preview, q3.filed, q3.sources.kind],
-    [true, false, 'secondary'],
-    'a preview, nothing filed, sources secondary'
+    [true, false, 'mixed'],
+    'a preview, nothing filed, sources mixed (task hh6: 01/TKN-CNKD not on the Gazette)'
   );
 });
 

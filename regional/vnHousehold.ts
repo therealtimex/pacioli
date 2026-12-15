@@ -56,7 +56,22 @@ export const HOUSEHOLD_GAZETTE = {
   tt50: `${GAZETTE}/5/29/469544-1779683499_v1_1780016821_signed.pdf`,
   /** Law 109/2025/QH15 (PIT), Công báo No. 37, 22/01/2026. */
   pit109: `${GAZETTE}/1/24/109signed-17692403594311667615452.pdf`,
+  /** Law 09/2026/QH16, Công báo No. 286, 27/05/2026. */
+  l09: `${GAZETTE}/5/27/469536-1779329464_v1_1779843299_signed.pdf`,
+  /** Circular 69/2025/TT-BTC, Công báo No. 923+924, 18/07/2025. */
+  tt69: 'https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/7/45440/57458-1-2025923-92469-2025-tt-btc.pdf',
+  /** Decree 398/2026/NĐ-CP, Công báo No. 576, 11/11/2026. */
+  nd398: `${GAZETTE}/11/11/470896-1794216465_v1_1794358991_signed.pdf`,
 } as const;
+
+/**
+ * task hh6 (item 2): the day the household lists' sources were last
+ * looked for on the Gazette; a text not found there stays `secondary`,
+ * and its list says so (the lead, 12-15).
+ */
+export const HOUSEHOLD_GAZETTE_CHECKED_ON = '2026-12-15';
+export const householdNotFound = (texts: string) =>
+  `${texts}: the signed text wasn’t found on the Official Gazette (congbao.chinhphu.vn) as of ${HOUSEHOLD_GAZETTE_CHECKED_ON}, so it is read from a reproduction (secondary).`;
 
 export interface HouseholdThresholdRow {
   /** đồng a year; revenue strictly over it crosses. */

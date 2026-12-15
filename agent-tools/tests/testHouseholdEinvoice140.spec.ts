@@ -27,6 +27,19 @@ import {
   VN_S2E_HKD,
   VN_S3A_HKD,
 } from 'regional/books/vnTT152';
+import {
+  HOUSEHOLD_INCOME_SOURCES,
+  HOUSEHOLD_INCOME_READING,
+  HOUSEHOLD_TAX_SOURCES,
+} from 'regional/vnHouseholdTax';
+import {
+  HOUSEHOLD_RETURN_READING,
+  HOUSEHOLD_RETURN_SOURCES,
+} from 'regional/vnHouseholdReturns';
+import {
+  HOUSEHOLD_OPENING_LIST_READING,
+  HOUSEHOLD_OPENING_LIST_SOURCES,
+} from 'regional/vnHouseholdOpeningList';
 
 test('the registration date: 30 days after the end of the quarter the year crossed in', (t) => {
   const cases: [string, string, string, string, string][] = [
@@ -133,5 +146,79 @@ test("Circular 152's books: the signed text in the Official Gazette, primary", (
     VN_S2A_HKD.columns.find((c) => c.code === 'B')?.label.local,
     'Ngày, tháng'
   );
+  t.end();
+});
+
+test('task hh6 item 2: the household lists read on the signed texts, the unfound ones said', (t) => {
+  type Entry = { text: string; url: string; kind: string; note?: string };
+  const lists: [string, Record<string, unknown>, string[]][] = [
+    ['tax', HOUSEHOLD_TAX_SOURCES, ['vat']],
+    ['income', HOUSEHOLD_INCOME_SOURCES, ['form', 'resolution']],
+    ['returns', HOUSEHOLD_RETURN_SOURCES, ['tkn']],
+    ['opening list', HOUSEHOLD_OPENING_LIST_SOURCES, []],
+  ];
+  for (const [name, list, unfound] of lists) {
+    const entries = Object.entries(list).filter(
+      ([, v]) => v && typeof v === 'object'
+    ) as [string, Entry][];
+    t.deepEqual(
+      entries.filter(([, e]) => e.kind === 'secondary').map(([k]) => k),
+      unfound,
+      `${name}: secondary only where the signed text wasn't found`
+    );
+    t.ok(
+      entries
+        .filter(([, e]) => e.kind === 'primary')
+        .every(
+          ([, e]) =>
+            /^https:\/\/congbaocdn\.chinhphu\.vn\/.+\.pdf$/.test(e.url) &&
+            /Công báo No\. /.test(e.text)
+        ),
+      `${name}: every primary entry is the Gazette's PDF, with its issue`
+    );
+    t.equal(list.readOn, '2026-12-15', `${name}: checked on 2026-12-15`);
+    t.equal(
+      list.kind,
+      unfound.length ? 'mixed' : 'primary',
+      `${name}: the list's kind`
+    );
+    const nf = String(list.notFound ?? '');
+    t.ok(
+      unfound.length
+        ? /wasn’t found on the Official Gazette .* as of 2026-12-15/.test(nf)
+        : !list.notFound,
+      `${name}: the not-found line (${nf.slice(0, 60)})`
+    );
+  }
+  t.ok(
+    /Law 48\/2024/.test(String(HOUSEHOLD_TAX_SOURCES.notFound)) &&
+      /Circular 89\/2026.*Resolution 43\/2026/.test(
+        String(HOUSEHOLD_INCOME_SOURCES.notFound)
+      ) &&
+      /Circular 89\/2026/.test(String(HOUSEHOLD_RETURN_SOURCES.notFound)),
+    'each not-found line names its texts'
+  );
+  t.ok(
+    /Law 09\/2026\/QH16/.test(HOUSEHOLD_TAX_SOURCES.threshold.text) &&
+      /Decree 141\/2026.*1 billion/.test(HOUSEHOLD_TAX_SOURCES.amendment.text),
+    'the 1 billion: Law 09/2026 and Decree 141/2026'
+  );
+  t.ok(
+    /Circular 18\/2026.*\[16\].*one lower/.test(
+      HOUSEHOLD_INCOME_SOURCES.form.note
+    ),
+    "02/CNKD-TNCN-QTT: TT89's numbering, and TT18's said (the lead, 12-15)"
+  );
+  for (const w of [
+    HOUSEHOLD_RETURN_READING,
+    HOUSEHOLD_OPENING_LIST_READING,
+    HOUSEHOLD_INCOME_READING,
+  ])
+    t.ok(
+      /signed texts? in the Official Gazette/.test(w.en) &&
+        /chữ ký số/.test(w.vi) &&
+        /podpisan/.test(w.pl),
+      `the reading says signed: ${w.en.slice(0, 40)}…`
+    );
   t.end();
 });

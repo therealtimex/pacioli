@@ -382,8 +382,8 @@ test('#137: the 2025 list: stock by item, assets in service at their remaining v
     'header [01]/[02]'
   );
   t.ok(
-    /31\/12\/2025/.test(list.reading.vi) && list.sources.kind === 'secondary',
-    'the reading names the day; sources secondary'
+    /31\/12\/2025/.test(list.reading.vi) && list.sources.kind === 'primary',
+    'the reading names the day; sources primary (task hh6: the signed texts)'
   );
   t.deepEqual(await counts(H), before, 'nothing written');
   t.end();

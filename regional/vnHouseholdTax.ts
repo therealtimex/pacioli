@@ -4,8 +4,11 @@
  * a day only while the table is checked through it; any other year is
  * refused.
  *
- * Read on 2026-12-13 in the signed texts as reproduced on a private legal
- * host (expertis.vn), as the other Vietnamese packs are:
+ * Read on 2026-12-13 as reproduced on a private legal host (expertis.vn),
+ * and on 2026-12-15 (task hh6) against the signed texts in the Official
+ * Gazette: all the same (Law 48/2024 not found there; Circular 69's
+ * Appendix I, signed, gives its rates). The 1 billion: Law 09/2026/QH16
+ * Art. 1–2 lets the Government set it; Decree 141/2026 Art. 1(1) does:
  *
  * - Law 48/2024/QH15 on VAT, Art. 12(2): (a2) households use the direct
  *   method on revenue; (b1) goods 1 %, (b2) services and construction
@@ -36,6 +39,12 @@
  * Circular 69's sector groups for both taxes. A preview until a Vietnamese
  * accountant has checked it (VN-Q1, VN-Q4).
  */
+
+import {
+  HOUSEHOLD_GAZETTE,
+  HOUSEHOLD_GAZETTE_CHECKED_ON,
+  householdNotFound,
+} from 'regional/vnHousehold';
 
 export type HouseholdWords = { en: string; vi: string; pl: string };
 
@@ -69,25 +78,46 @@ export interface HouseholdSectorGroupRow {
 }
 
 const EXPERTIS = 'https://expertis.vn/van-ban';
+const G = HOUSEHOLD_GAZETTE;
+/**
+ * task hh6 (item 2): each entry says its own `kind`; the signed texts are
+ * the Official Gazette's (team/task/hh6/signed-reading.md); Law 48/2024
+ * wasn't found there.
+ */
 export const HOUSEHOLD_TAX_SOURCES = {
   vat: {
     text: 'Law 48/2024/QH15 on VAT, Art. 12(2)',
     url: `${EXPERTIS}/luat-thue-gtgt-2024-so-48-2024-qh15-ap-dung-tu-01-07-2025/`,
+    kind: 'secondary' as const,
   },
   vatGroups: {
-    text: 'Circular 69/2025/TT-BTC, Art. 5 and Appendix I',
-    url: `${EXPERTIS}/tt-69-2025-tt-btc-huong-dan-luat-thue-gtgt/`,
+    text: 'Circular 69/2025/TT-BTC, Art. 5 and Appendix I (Công báo No. 923+924, 18/07/2025)',
+    url: G.tt69,
+    kind: 'primary' as const,
   },
   pit: {
-    text: 'Law 109/2025/QH15 on PIT, Art. 7(3)',
-    url: `${EXPERTIS}/luat-thue-thu-nhap-ca-nhan-2025-so-109-2025/`,
+    text: 'Law 109/2025/QH15 on PIT, Art. 7(3) (Công báo No. 37, 22/01/2026)',
+    url: G.pit109,
+    kind: 'primary' as const,
+  },
+  threshold: {
+    text: 'Law 09/2026/QH16, Art. 1 and 2, from 01/01/2026: the Government sets the yearly revenue at or below which no PIT or VAT is due (Công báo No. 286, 27/05/2026)',
+    url: G.l09,
+    kind: 'primary' as const,
   },
   decree: {
-    text: 'Decree 68/2026/NĐ-CP, Art. 3, 4(3) and 8, as consolidated in 25/2026/VBHN-BTC',
-    url: `${EXPERTIS}/van-ban-hop-nhat-25-2026-vbhn-nd-btc-ve-chinh-sach-va-quan-ly-thue-hkd-cnkd/`,
+    text: 'Decree 68/2026/NĐ-CP, Art. 3, 4(3) and 8 (Công báo No. 152, 19/03/2026)',
+    url: G.nd68,
+    kind: 'primary' as const,
   },
-  readOn: '2026-12-13',
-  kind: 'secondary' as const,
+  amendment: {
+    text: 'Decree 141/2026/NĐ-CP, Art. 1(1): 1 billion đồng in place of 500 million in Decree 68 (Công báo No. 272, 14/05/2026)',
+    url: G.nd141,
+    kind: 'primary' as const,
+  },
+  readOn: HOUSEHOLD_GAZETTE_CHECKED_ON,
+  kind: 'mixed' as const,
+  notFound: householdNotFound('Law 48/2024/QH15'),
 };
 
 export const HOUSEHOLD_SECTOR_GROUP_ROWS: readonly HouseholdSectorGroupRow[] = [
@@ -369,7 +399,9 @@ export const HOUSEHOLD_TAX_WORDS: Record<
 /**
  * #136 (task hh4, piece 2): PIT on taxable income (the income method).
  *
- * Read on 2026-12-14 on expertis.vn's reproductions:
+ * Read on 2026-12-14 on expertis.vn's reproductions, and on 2026-12-15
+ * (task hh6) against the signed texts in the Official Gazette (all the
+ * same; Circular 89/2026 and Resolution 43/2026 not found there):
  *
  * - Law 109/2025/QH15 Art. 7(2): taxable income is revenue less the costs
  *   tied to it; (b) up to 3 billion a year 15 %, (c) above 3 to 50 billion
@@ -428,27 +460,42 @@ export const HOUSEHOLD_INCOME_METHOD_YEARS = 2;
 
 export const HOUSEHOLD_INCOME_SOURCES = {
   bands: {
-    text: 'Law 109/2025/QH15 on PIT, Art. 7(2)',
-    url: `${EXPERTIS}/luat-thue-thu-nhap-ca-nhan-2025-so-109-2025/`,
+    text: 'Law 109/2025/QH15 on PIT, Art. 7(2) (Công báo No. 37, 22/01/2026)',
+    url: G.pit109,
+    kind: 'primary' as const,
   },
   decree: {
-    text: 'Decree 68/2026/NĐ-CP, Art. 4(1), 4(5), 8(3)(c) and 10(2)(b), as consolidated in 25/2026/VBHN-BTC',
-    url: `${EXPERTIS}/van-ban-hop-nhat-25-2026-vbhn-nd-btc-ve-chinh-sach-va-quan-ly-thue-hkd-cnkd/`,
+    text: 'Decree 68/2026/NĐ-CP, Art. 4(1), 4(5), 8(3)(c) and 10(2)(b) (Công báo No. 152, 19/03/2026)',
+    url: G.nd68,
+    kind: 'primary' as const,
+  },
+  amendment: {
+    text: 'Decree 141/2026/NĐ-CP, Art. 1(1): 1 billion đồng in place of 500 million in Decree 68 (Công báo No. 272, 14/05/2026)',
+    url: G.nd141,
+    kind: 'primary' as const,
   },
   form: {
     text: 'Form 02/CNKD-TNCN-QTT (Circular 89/2026/TT-BTC), in the 24/2026/VBHN-BTC form set',
     url: 'https://expertis.vn/wp-content/uploads/2026/10/DANH-MUC-MAU-BIEU_VBHN_24_2026_VBHN-TT-BTC.pdf',
+    kind: 'secondary' as const,
+    // task hh6 (the lead, 12-15; VN-Q7 for the accountant).
+    note: 'The line numbers follow Circular 89/2026 as in 24/2026/VBHN-BTC; Circular 18/2026’s signed form (Công báo No. 159) has no “reduced” line [16] and numbers the later lines one lower.',
   },
   reduction: {
-    text: 'Decree 398/2026/NĐ-CP, Art. 2 (forms 01 and 03), in force 29/10/2026',
-    url: `${EXPERTIS}/nghi-dinh-398-2026-nd-cp-giam-thue-tncn-tndn/`,
+    text: 'Decree 398/2026/NĐ-CP, Art. 2 (forms 01 and 03), in force 29/10/2026 (Công báo No. 576, 11/11/2026)',
+    url: G.nd398,
+    kind: 'primary' as const,
   },
   resolution: {
     text: 'Resolution 43/2026/QH16, Art. 1(1), in force 24/08/2026',
     url: `${EXPERTIS}/nghi-quyet-43-2026-qh16-giam-thue-tncn-thue-tndn/`,
+    kind: 'secondary' as const,
   },
-  readOn: '2026-12-14',
-  kind: 'secondary' as const,
+  readOn: HOUSEHOLD_GAZETTE_CHECKED_ON,
+  kind: 'mixed' as const,
+  notFound: householdNotFound(
+    'Circular 89/2026/TT-BTC (form 02/CNKD-TNCN-QTT) and Resolution 43/2026/QH16'
+  ),
 };
 
 /** The band for a year's revenue (text đồng or a number). */
@@ -459,9 +506,9 @@ export function householdIncomeBand(yearRevenue: number): HouseholdIncomeBand {
 }
 
 export const HOUSEHOLD_INCOME_READING: HouseholdWords = {
-  en: 'Preview of PIT on taxable income, read by Pacioli from Law 109/2025 Art. 7(2), Decree 68/2026 Art. 4 and 10 and form 02/CNKD-TNCN-QTT (Circular 89/2026): revenue less the costs on S2c-HKD, at 15%, 17% or 20% by the year’s revenue, with no 1 billion allowance (the allowance is for PIT on revenue). The quarterly provisional payment is your groups’ revenue rates × the quarter’s revenue. Both are Pacioli’s reading until an accountant answers (VN-Q2). Read from a reproduction of the texts. Pacioli files nothing, and doesn’t prepare personal returns.',
-  vi: 'Bản xem trước thuế TNCN theo thu nhập tính thuế, Pacioli đọc từ Luật 109/2025 Điều 7 khoản 2, Nghị định 68/2026 Điều 4 và Điều 10 và mẫu 02/CNKD-TNCN-QTT (Thông tư 89/2026): doanh thu trừ chi phí trên sổ S2c-HKD, thuế suất 15%, 17% hoặc 20% theo doanh thu năm, không trừ mức 01 tỷ (mức trừ này dành cho thuế TNCN trên doanh thu). Số tạm nộp hằng quý bằng tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu của quý. Cả hai là cách Pacioli hiểu cho đến khi kế toán trả lời (VN-Q2). Đọc từ bản đăng lại. Pacioli không nộp tờ khai và không lập tờ khai thuế cá nhân.',
-  pl: 'Podgląd PIT od dochodu, odczytany przez Pacioli z ustawy 109/2025 art. 7 ust. 2, dekretu 68/2026 art. 4 i 10 oraz formularza 02/CNKD-TNCN-QTT (okólnik 89/2026): przychód minus koszty z S2c-HKD, stawka 15%, 17% lub 20% wg przychodu rocznego, bez odliczenia 1 mld (to odliczenie dotyczy PIT od przychodu). Kwartalna zaliczka to stawki od przychodu twoich grup × przychód kwartału. Oba to odczyt Pacioli do odpowiedzi księgowego (VN-Q2). Odczytane z przedruku. Pacioli niczego nie składa i nie przygotowuje zeznań osobistych.',
+  en: 'Preview of PIT on taxable income, read by Pacioli from Law 109/2025 Art. 7(2), Decree 68/2026 Art. 4 and 10 and form 02/CNKD-TNCN-QTT (Circular 89/2026): revenue less the costs on S2c-HKD, at 15%, 17% or 20% by the year’s revenue, with no 1 billion allowance (the allowance is for PIT on revenue). The quarterly provisional payment is your groups’ revenue rates × the quarter’s revenue. Both are Pacioli’s reading until an accountant answers (VN-Q2). Read from the signed texts in the Official Gazette, except Circular 89/2026’s form, read from a reproduction. Pacioli files nothing, and doesn’t prepare personal returns.',
+  vi: 'Bản xem trước thuế TNCN theo thu nhập tính thuế, Pacioli đọc từ Luật 109/2025 Điều 7 khoản 2, Nghị định 68/2026 Điều 4 và Điều 10 và mẫu 02/CNKD-TNCN-QTT (Thông tư 89/2026): doanh thu trừ chi phí trên sổ S2c-HKD, thuế suất 15%, 17% hoặc 20% theo doanh thu năm, không trừ mức 01 tỷ (mức trừ này dành cho thuế TNCN trên doanh thu). Số tạm nộp hằng quý bằng tỷ lệ % trên doanh thu của nhóm ngành nghề nhân doanh thu của quý. Cả hai là cách Pacioli hiểu cho đến khi kế toán trả lời (VN-Q2). Đọc từ văn bản có chữ ký số đăng Công báo, trừ mẫu của Thông tư 89/2026 đọc từ bản đăng lại. Pacioli không nộp tờ khai và không lập tờ khai thuế cá nhân.',
+  pl: 'Podgląd PIT od dochodu, odczytany przez Pacioli z ustawy 109/2025 art. 7 ust. 2, dekretu 68/2026 art. 4 i 10 oraz formularza 02/CNKD-TNCN-QTT (okólnik 89/2026): przychód minus koszty z S2c-HKD, stawka 15%, 17% lub 20% wg przychodu rocznego, bez odliczenia 1 mld (to odliczenie dotyczy PIT od przychodu). Kwartalna zaliczka to stawki od przychodu twoich grup × przychód kwartału. Oba to odczyt Pacioli do odpowiedzi księgowego (VN-Q2). Odczytane z podpisanych tekstów w Dzienniku Urzędowym (Công báo), poza formularzem okólnika 89/2026, odczytanym z przedruku. Pacioli niczego nie składa i nie przygotowuje zeznań osobistych.',
 };
 
 /**
