@@ -159,6 +159,14 @@ async function save() {
   failed.value = '';
   savedWords.value = '';
   const list = contractorsToSave(props.ret, on.value, [...ticked.value]);
+  // Task w1215b (fc1 FU 6): ticked on with nobody to include would save
+  // an empty list, which reads as off. Say so; send nothing.
+  if (on.value && !list.length) {
+    savedWords.value = t('fct.contractors.nothingToInclude');
+    await nextTick();
+    focusTarget(statusEl.value);
+    return;
+  }
   const before = source.value?.from === 'saved' ? source.value.value : null;
   if (before !== null && !listChanged(before, list)) {
     savedWords.value = t('fct.unchanged');

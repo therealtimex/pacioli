@@ -70,19 +70,31 @@ export function fctVat(list: string[] | null, many = false): VatFctPart {
 }
 
 /** Payments from 3334 that could pay a contractor's CIT, in a year. */
-export function fctPayments(count = 3, named: string[] = []) {
-  return Array.from(
-    { length: count },
-    (_, i): FctPaymentCandidate => ({
+export function fctPayments(
+  count = 3,
+  named: string[] = [],
+  /**
+   * Task w1215b (fc1 FU 4, FU 5): `usd`, amounts the size a USD sheet
+   * shows (the VND ones at 25,000 to the dollar); `lateLast`, the last
+   * payment made after the year end, in January.
+   */
+  o: { usd?: boolean; lateLast?: boolean } = {}
+) {
+  return Array.from({ length: count }, (_, i): FctPaymentCandidate => {
+    const late = !!o.lateLast && i === count - 1;
+    const vnd = 1000000 + i * 250000;
+    return {
       schemaName: 'JournalEntry',
       name: `JV-SAMPLE-${2001 + i}`,
-      date: `2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(
-        10 + (i % 18)
-      ).padStart(2, '0')}`,
-      amount: String(1000000 + i * 250000),
+      date: late
+        ? '2027-01-20'
+        : `2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(
+            10 + (i % 18)
+          ).padStart(2, '0')}`,
+      amount: o.usd ? (vnd / 25000).toFixed(2) : String(vnd),
       parties: i % 2 ? [FCT_OTHER] : [],
-      afterYearEnd: false,
+      afterYearEnd: late,
       named: named.includes(`JV-SAMPLE-${2001 + i}`),
-    })
-  );
+    };
+  });
 }

@@ -35,6 +35,7 @@ const section =
       who?: keyof typeof SIGNED_IN;
       act?: string[];
       lang?: 'vi';
+      lateLast?: boolean;
     } = {}
   ) =>
   () =>
@@ -42,7 +43,9 @@ const section =
       answered(a, () =>
         steps(o.act ?? [], () =>
           h(FctPaymentsSection, {
-            candidates: fctPayments(o.count ?? 3, o.named ?? []),
+            candidates: fctPayments(o.count ?? 3, o.named ?? [], {
+              lateLast: o.lateLast,
+            }),
             source: o.named
               ? {
                   value: o.named,
@@ -78,7 +81,8 @@ const inSheet = () =>
         {
           'after-ledger': () =>
             h(FctPaymentsSection, {
-              candidates: fctPayments(3),
+              // Task w1215b (fc1 FU 5): USD-sized, as the USD sheet's.
+              candidates: fctPayments(3, [], { usd: true }),
               source: NONE,
               year: '2026',
               account: '3334',
@@ -119,6 +123,12 @@ export default defineEntry({
       kind: 'other',
       label: 'No payment could be one',
       render: section({ setApprovalSettings: SAVED }, { count: 0, named: [] }),
+    },
+    {
+      id: 'after-year-end',
+      kind: 'other',
+      label: 'A payment after the year end, said on its row',
+      render: section({ setApprovalSettings: SAVED }, { lateLast: true }),
     },
     {
       id: 'in-sheet',

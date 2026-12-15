@@ -228,7 +228,12 @@ function vatReturn(list: string[] | null, base = VAT_RETURN_USD_FCT) {
 }
 
 /** The server: the view reads the saved list; the save keeps it. */
-function server(start: string[] | null, refuse?: () => Error) {
+function server(
+  start: string[] | null,
+  refuse?: () => Error,
+  /** Task w1215b: the answer reshaped (only some candidates, say). */
+  shape: (r: VatReturn) => VatReturn = (r) => r
+) {
   let saved = start;
   const reads: Any[] = [];
   const sent: Any[] = [];
@@ -236,7 +241,7 @@ function server(start: string[] | null, refuse?: () => Error) {
   const api = {
     view: async (_tk: string, name: string, q: Any = {}) => {
       reads.push([name, { ...q }]);
-      return { vatReturn: vatReturn(saved) };
+      return { vatReturn: shape(vatReturn(saved)) };
     },
     setApprovalSettings: async (_tk: string, body: Any) => {
       sent.push(JSON.parse(JSON.stringify(body)));
@@ -723,7 +728,11 @@ test('fc1 5: a refusal: at the button, with the supplier, focus on it; the list 
 
 /* 6. The CIT quarters page -------------------------------------------- */
 
-function citServer(saved: string[] | null) {
+function citServer(
+  saved: string[] | null,
+  /** Task w1215b: the contractor's payment made after the year end; a saved payment gone. */
+  o: { late?: boolean; gone?: string[] } = {}
+) {
   let list = saved;
   const s = server(null);
   const sent: Any[] = [];
@@ -734,7 +743,7 @@ function citServer(saved: string[] | null) {
     date,
     amount: '50',
     parties: name.endsWith('B') ? [OTHER] : [],
-    afterYearEnd: false,
+    afterYearEnd: date > '2026-12-31',
     named,
   });
   const answer = () => ({
@@ -761,7 +770,7 @@ function citServer(saved: string[] | null) {
         candidates: [
           cand(
             'JV-SAMPLE-2002B',
-            '2026-09-20',
+            o.late ? '2027-01-15' : '2026-09-20',
             (list ?? []).includes('JV-SAMPLE-2002B')
           ),
           cand(
@@ -772,10 +781,21 @@ function citServer(saved: string[] | null) {
         ],
       },
     },
-    issues:
-      list === null
+    issues: [
+      ...(list === null
         ? [{ code: 'CIT_FCT_PAYMENTS_UNSTATED', message: 'synthetic' }]
-        : [],
+        : []),
+      ...(o.gone
+        ? [
+            {
+              code: 'FCT_SAVED_PAYMENT_GONE',
+              message: 'synthetic',
+              payments: o.gone,
+              account: '3334',
+            },
+          ]
+        : []),
+    ],
   });
   const api = {
     view: async (_tk: string, name: string, q: Any = {}) => {
@@ -948,6 +968,141 @@ test('fc1 6: the payments of foreign contractors’ CIT: after the ledger check,
     link?.props.href,
     '/cit-quarters?year=2026#fct-payments',
     'the CIT return links to the section'
+  );
+  cr.unmount();
+  t.end();
+});
+
+/* w1215b: fc1's follow-ups ----------------------------------------------- */
+
+test('w1215b (fc1 FU 6): ticked on with nobody to include, Save says so and sends nothing', async (t) => {
+  signIn();
+  // Only the other supplier: nobody marked.
+  const s = server(null, undefined, (r) => ({
+    ...r,
+    fctCandidates: (r.fctCandidates ?? []).filter((c) => !c.marked),
+  }));
+  const page = await mountPage(VAT_PAGE, {
+    route: '/vat-return?period=2026-08',
+    mocks: s.mocks,
+  });
+  await settle(6);
+  t.notOk(page.one('fct-contractors-marked'), 'nobody marked');
+  check(page.one('fct-contractors-on'), true);
+  await settle(2);
+  const reads = s.reads.length;
+  await page.click('fct-contractors-save');
+  await settle(6);
+  t.deepEqual(
+    [s.sent.length, s.reads.length - reads],
+    [0, 0],
+    'nothing sent, nothing read again'
+  );
+  t.equal(
+    page.text('fct-contractors-saved'),
+    en()['fct.contractors.nothingToInclude'],
+    'the status says why, and the way out'
+  );
+  t.equal(lastFocus(s)?.props.role, 'status', 'focus on the status');
+  t.equal(
+    page.one('fct-contractors')!.props['data-open'],
+    'true',
+    'the section stays open'
+  );
+  // Ticking the supplier then saves it.
+  check(page.one('fct-contractors-other'), true);
+  await settle(2);
+  t.equal(
+    page.text('fct-contractors-saved'),
+    '',
+    'the words go at the first change'
+  );
+  await page.click('fct-contractors-save');
+  await settle(6);
+  t.deepEqual(
+    s.sent.map((b) => b.fctChoices),
+    [{ year: '2026', fctContractors: [OTHER] }],
+    'then saved with the supplier'
+  );
+  page.unmount();
+  t.end();
+});
+
+test('w1215b (fc1 FU 4, FU 8): a payment after the year end says so; a saved payment gone names the CIT account', async (t) => {
+  signIn();
+  const s = citServer(['JV-SAMPLE-2001'], {
+    late: true,
+    gone: ['JV-SAMPLE-1999'],
+  });
+  const page = await mountPage(CIT_PAGE, {
+    route: '/cit-quarters?year=2026',
+    mocks: s.mocks,
+  });
+  await settle(8);
+  const row = (name: string) =>
+    page
+      .byTest('fct-payments-row')
+      .find((r) => r.parent?.props['data-name'] === name)!;
+  const late = (name: string) =>
+    allNodes(row(name))
+      .filter((n) => n.props['data-test'] === 'fct-payment-after-year-end')
+      .map(flat);
+  t.deepEqual(
+    [late('JV-SAMPLE-2002B'), late('JV-SAMPLE-2001')],
+    [[en()['fct.payments.afterYearEnd']], []],
+    'the January payment says it was paid after 31 December; the one in the year doesn’t'
+  );
+  t.ok(
+    flat(row('JV-SAMPLE-2002B')).includes(
+      `${fill(en()['fct.payments.withParty'], { party: OTHER })}; ${
+        en()['fct.payments.afterYearEnd']
+      }`
+    ),
+    'after the contractor’s payable, in the same cell'
+  );
+  t.ok(
+    flat(page.root).includes(
+      fill(en()['fct.issue.paymentGone'], {
+        account: '3334',
+        names: 'JV-SAMPLE-1999',
+      })
+    ),
+    'the gone payment’s words name the account'
+  );
+  page.unmount();
+
+  const cr = await mountPage(CIT_RETURN_SHEET, {
+    props: {
+      ret: {
+        ...(await import('../gallery/sample/citReturn')).CIT_RETURN_PAYABLE,
+        year: 2026,
+        issues: [
+          {
+            code: 'FCT_SAVED_PAYMENT_GONE',
+            message: 'synthetic',
+            payments: ['JV-SAMPLE-1999'],
+            account: '3334 - Thuế thu nhập doanh nghiệp',
+            from: 'get_cit_quarters',
+          },
+        ],
+      },
+    },
+    mocks: server(null).mocks,
+  });
+  t.ok(
+    flat(cr.root).includes(
+      fill(en()['fct.issue.paymentGone'], {
+        account: '3334',
+        names: 'JV-SAMPLE-1999',
+      })
+    ),
+    'on the CIT return too, by its code'
+  );
+  t.ok(
+    ['en', 'vi', 'pl'].every((l) =>
+      words(l as Lang)['fct.issue.paymentGone'].includes('{account}')
+    ),
+    'no account typed into the words, in any language'
   );
   cr.unmount();
   t.end();
