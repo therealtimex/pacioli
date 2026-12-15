@@ -70,6 +70,10 @@ const entries = (p: HouseholdPart) =>
 /** "VN-S2a-HKD" → "S2a-HKD". */
 // task hh7 (Product/UX hh6 S4-2): a code ("S2b-HKD") never breaks at its
 // hyphen; for the words shown only, never the ids in links.
+// task hh7 (Product/UX hh7 S3-1): the date to register by never breaks at
+// its hyphens (en and vi keep ISO dates; t() has already written it).
+const wholeIsoDates = (text: string) =>
+  text.replace(/(\d{4})-(\d{2})-(\d{2})/g, '$1\u2060-\u2060$2\u2060-\u2060$3');
 const bookCode = (p: HouseholdPart) =>
   wholeBookNames((p.book ?? '').replace(/^VN-/, ''));
 const untied = (p: HouseholdPart) => p.read.checks.filter((c) => !c.ties);
@@ -189,13 +193,15 @@ const taxWords = computed(() => {
             class="font-medium"
             data-test="household-duty-register-by"
             >{{
-              t('household.einvoiceRegisterBy', {
-                by: th.duty.registration.by,
-                quarter: wordsIn(
-                  th.duty.registration.period.words,
-                  session.lang
-                ),
-              })
+              wholeIsoDates(
+                t('household.einvoiceRegisterBy', {
+                  by: th.duty.registration.by,
+                  quarter: wordsIn(
+                    th.duty.registration.period.words,
+                    session.lang
+                  ),
+                })
+              )
             }}</span
           ></Alert
         >

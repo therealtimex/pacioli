@@ -317,9 +317,10 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   t.equal(
     vi.text('household-duty-register-by'),
     words('vi')['household.einvoiceRegisterBy']
-      .replace('{by}', '2027-01-30')
+      // task hh7 (Product/UX hh7 S3-1): the date's hyphens joined.
+      .replace('{by}', '2027\u2060-\u206001\u2060-\u206030')
       .replace('{quarter}', 'quý IV/2026'),
-    'register by 2027-01-30, after quý IV/2026'
+    'register by 2027-01-30 (kept whole), after quý IV/2026'
   );
   t.ok(
     /254\/2026/.test(vi.text('household-duty-other')),
@@ -366,6 +367,15 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
   );
   t.notOk(old.one('household-status'), 'no status for it');
   old.unmount();
+  // task hh7 (Product/UX hh7 S3-1): in English too, the date kept whole.
+  const enCrossed = await sheet(HOUSEHOLD_CROSSED);
+  t.ok(
+    enCrossed
+      .text('household-duty-register-by')
+      .includes('2027\u2060-\u206001\u2060-\u206030'),
+    'en: the register-by date never breaks at its hyphens'
+  );
+  enCrossed.unmount();
   // #140 (task hh6), last: mounting pl sets the session's language.
   const pl = await sheet(HOUSEHOLD_CROSSED, 'pl');
   t.ok(
