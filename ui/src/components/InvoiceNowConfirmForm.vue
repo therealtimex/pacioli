@@ -546,6 +546,14 @@ void view.load();
                     "
                   />
                   <div class="inc-doc-cols">
+                    <!-- Issue 120 L42: a credit note's mark is an inline-block
+                         no wider than the line, its space before it outside
+                         it and nothing after it, so it moves whole under its
+                         number when it fits a line and wraps among its own
+                         words only when it is wider. Nowrap, it was wider
+                         than a phone's line at 200% zoom in vi and pl, and
+                         the fieldset grew to fit it: the page scrolled
+                         sideways. -->
                     <p>
                       <router-link
                         :to="{
@@ -559,7 +567,7 @@ void view.load();
                         >{{ ' '
                         }}<label
                           :for="`inc-doc-${docs.indexOf(d)}`"
-                          class="whitespace-nowrap"
+                          class="inline-block max-w-full"
                           data-test="inc-doc-mark"
                           >{{ mark(d) }}</label
                         ></template
