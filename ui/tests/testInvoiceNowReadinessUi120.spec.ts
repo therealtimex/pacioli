@@ -2415,12 +2415,52 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
     documentsToList: 3,
   };
   const seen: Any[] = [];
-  const nowrap: Any[] = [];
+  // What would keep an element from wrapping: a nowrap class (whitespace-
+  // or text-), truncate (nowrap too), a whitespace-pre* class, or an inline
+  // white-space style. The test renderer keeps props.style as Vue gives it:
+  // a static style="…" or a bound :style object as an object (kebab or
+  // camel keys), a bound :style string as that string.
+  const stops = (x: TestNode): string[] => {
+    const s = x.props.style;
+    const style =
+      typeof s === 'string'
+        ? s
+            .split(';')
+            .map((d) => d.trim())
+            .filter((d) => /^white-space\s*:/i.test(d))
+        : s && typeof s === 'object'
+        ? Object.entries(s as Record<string, unknown>)
+            .filter(
+              ([k, v]) => /^white-?space$/i.test(k) && v != null && v !== ''
+            )
+            .map(([k, v]) => `${k}: ${String(v)}`)
+        : [];
+    return [
+      ...classes(x).filter((c) =>
+        /nowrap|(^|[:!])(truncate$|whitespace-pre)/.test(c)
+      ),
+      ...style.map((d) => `style ${d}`),
+    ];
+  };
+  const label = (x: TestNode) => String(x.props['data-test'] ?? x.tag);
+  const walked: Any[] = [];
+  const stopped: Any[] = [];
   for (const lang of LANGS3) {
     const p = await sheet(data, { lang });
     try {
       const row = of(group(p, 'customer').block, 'invoice-now-row')[0];
       const items = of(row, 'invoice-now-item');
+      // An item's path: up from it to the row's <li> (the li, its p, any
+      // element between), then the item's own elements (it, the name's
+      // link, the mark).
+      const path = (n: TestNode) => {
+        const up: TestNode[] = [];
+        for (let x = n.parent; x; x = x.parent) {
+          up.unshift(x);
+          if (x === row) break;
+        }
+        return [...up, ...allNodes(n)].filter((x) => x.kind === 'element');
+      };
       seen.push([
         items.map((n) => [
           n.tag,
@@ -2439,16 +2479,10 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
         ]),
         flat(items[0]?.parent),
       ]);
-      // Each item's elements with a nowrap class (whitespace- or text-):
-      // the mark, and any element around it in the item, must not be.
-      nowrap.push(
+      walked.push(items.map((n) => path(n).map(label)));
+      stopped.push(
         items.map((n) =>
-          allNodes(n)
-            .filter(
-              (x) =>
-                x.kind === 'element' && classes(x).some((c) => /nowrap/.test(c))
-            )
-            .map((x) => x.props['data-test'])
+          path(n).flatMap((x) => stops(x).map((s) => `${label(x)}: ${s}`))
         )
       );
     } finally {
@@ -2457,16 +2491,33 @@ test('issue 120 sweep-3a2 fix-up (Product/UX S3-1), and Product/UX S3 (pl at 320
   }
   // Product/UX S3 (pl at 320): the mark may wrap among its own words, or
   // "CN-2026-0012 (faktura korygująca sprzedaży)" is wider than a 320 px
-  // page's line again and the page scrolls sideways. Only the name's link
-  // is nowrap.
+  // page's line again and the page scrolls sideways. So from the row's
+  // <li> down to the mark only the name's link is nowrap (the name stays
+  // whole), and nothing on that path, the link included, truncates, has a
+  // whitespace-pre* class or text-nowrap, or sets white-space inline.
   t.deepEqual(
-    nowrap,
+    walked,
     LANGS3.map(() => [
-      ['invoice-now-document'],
-      ['invoice-now-document'],
-      ['invoice-now-document'],
+      ['invoice-now-row', 'p', 'invoice-now-item', 'invoice-now-document'],
+      [
+        'invoice-now-row',
+        'p',
+        'invoice-now-item',
+        'invoice-now-document',
+        'invoice-now-type',
+      ],
+      ['invoice-now-row', 'p', 'invoice-now-item', 'invoice-now-document'],
     ]),
-    'in each item only the name’s link is nowrap: not the mark’s span, not the item, nothing between them'
+    'the pin below reads each item’s whole path: the row’s li, its p, the item, the name’s link, the mark'
+  );
+  t.deepEqual(
+    stopped,
+    LANGS3.map(() => [
+      ['invoice-now-document: whitespace-nowrap'],
+      ['invoice-now-document: whitespace-nowrap'],
+      ['invoice-now-document: whitespace-nowrap'],
+    ]),
+    'from the row’s li down to the mark only the name’s link is nowrap; no element there (the link included) has truncate, a whitespace-pre* class, text-nowrap or an inline white-space style'
   );
   t.deepEqual(
     seen,
