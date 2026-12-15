@@ -506,6 +506,23 @@ test('sw2 5a (issue 147, set5 FU 10): in Settings’ row, the AAA body lists the
       m.unmount();
     }
   }
+  // Product/UX sw2 S4-1: the body runs latest first, as the value does.
+  const capped = await card({
+    part: 'aaa',
+    figures: stated(['2024', '2026', '2025']),
+    inRow: true,
+  });
+  try {
+    t.deepEqual(
+      capped
+        .byTest('s-corp-aaa-stated')
+        .map((n) => (/20\d\d/.exec(flat(n)) ?? [''])[0]),
+      ['2026', '2025', '2024'],
+      'capped: the body lists the years latest first, as the row’s value'
+    );
+  } finally {
+    capped.unmount();
+  }
   const none = await card({ part: 'aaa', figures: stated([]), inRow: true });
   try {
     t.notOk(

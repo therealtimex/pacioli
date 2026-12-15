@@ -454,9 +454,16 @@ async function stateCode() {
 const statedAAA = computed(() =>
   (props.figures?.openingAAA ?? []).filter((f) => f.amount !== '')
 );
-/** The body's list of stated years, unless the row's value says them all. */
+/**
+ * The body's list of stated years, unless the row's value says them all;
+ * latest first, as the row's value runs (Product/UX sw2 S4-1).
+ */
 const aaaListed = computed(() =>
-  props.inRow && statedAAA.value.length <= SUMMARY_YEARS ? [] : statedAAA.value
+  props.inRow && statedAAA.value.length <= SUMMARY_YEARS
+    ? []
+    : [...statedAAA.value].sort((a, b) =>
+        b.fiscalYearStart.localeCompare(a.fiscalYearStart)
+      )
 );
 const statedCodes = computed(() =>
   (props.figures?.payrollCodes ?? []).filter((f) => f.payrollCode !== '')
