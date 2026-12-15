@@ -8636,5 +8636,7 @@ export default language({
       'Foreign contractor VAT is not included: no foreign contractors are chosen. Choose them under Foreign contractors above.',
     'vatReturn.notFilled.23ask':
       'Foreign contractor VAT is not included: no foreign contractors are chosen. Ask the owner to choose them.',
+    'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
+      'CIT withheld for a foreign contractor is on 3334 this year, and no payments are chosen as paying it: any such payment counts here as your own CIT, toward the 80%.',
   },
 });

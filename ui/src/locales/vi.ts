@@ -8427,5 +8427,7 @@ export default language({
       'Chưa bao gồm thuế GTGT nhà thầu nước ngoài: chưa chọn nhà thầu nào. Chọn ở mục Nhà thầu nước ngoài phía trên.',
     'vatReturn.notFilled.23ask':
       'Chưa bao gồm thuế GTGT nhà thầu nước ngoài: chưa chọn nhà thầu nào. Nhờ chủ doanh nghiệp chọn.',
+    'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
+      'Năm nay có thuế TNDN khấu trừ thay nhà thầu nước ngoài trên 3334, nhưng chưa chọn khoản nộp nào cho khoản này: khoản nộp như vậy đang được tính là thuế TNDN của công ty, vào mức 80%.',
   },
 });

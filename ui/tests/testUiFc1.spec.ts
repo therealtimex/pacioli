@@ -814,6 +814,12 @@ test('fc1 6: the payments of foreign contractors’ CIT: after the ledger check,
     page.one('cit-quarters-choose-payments'),
     'the unstated issue links here'
   );
+  t.ok(
+    flat(page.one('cit-quarters-choose-payments')?.parent ?? null).startsWith(
+      en()['citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED']
+    ),
+    'in words, not the server’s English'
+  );
   await page.click('cit-quarters-choose-payments');
   t.equal(
     lastFocus(s)?.props['data-test'],
@@ -922,7 +928,10 @@ test('fc1 6: the payments of foreign contractors’ CIT: after the ledger check,
 
 test('fc1 7: the words, in en, vi and pl', (t) => {
   const keys = Object.keys(en()).filter(
-    (k) => k.startsWith('fct.') || /^vatReturn\.notFilled\.23[a-z]/.test(k)
+    (k) =>
+      k.startsWith('fct.') ||
+      /^vatReturn\.notFilled\.23[a-z]/.test(k) ||
+      k === 'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED'
   );
   t.ok(keys.length >= 40, `${keys.length} keys`);
   const holes = (w: string) => (w.match(/\{\w+\}/g) ?? []).sort().join();

@@ -146,35 +146,36 @@ async function save() {
               toggle(r.name, ($event.target as HTMLInputElement).checked)
             "
           />
-          <span
-            class="
-              grid
-              min-w-0
-              flex-1
-              grid-cols-[1fr_auto]
-              gap-x-3
-              sm:grid-cols-[8rem_7rem_9rem_1fr]
-            "
-          >
+          <!-- Product/UX fc1 B2: one line per row at 1280 (number, date,
+               amount, contractor), two at 390 (number and amount; then
+               the date and contractor). Tailwind 2 has no arbitrary grid
+               columns: scoped CSS below. -->
+          <span class="fct-payment-cells">
             <router-link
               :to="{
                 name: 'document',
                 params: { schemaName: r.schemaName, name: r.name },
               }"
-              class="link wrap-anywhere"
+              class="fct-payment-name link wrap-anywhere"
               >{{ r.name }}</router-link
-            >
-            <span class="num text-end sm:order-3">{{
+            >{{ ' ' }}
+            <span class="fct-payment-amount num">{{
               amt(r.amount, currency)
-            }}</span>
-            <span class="text-text-muted sm:order-2">{{ day(r.date) }}</span>
-            <span
-              v-if="r.parties.length"
-              class="text-text-muted wrap-anywhere sm:order-4"
-              >{{
-                t('fct.payments.withParty', { party: r.parties.join(', ') })
-              }}</span
-            >
+            }}</span
+            >{{ ' ' }}
+            <span class="fct-payment-meta text-text-muted">
+              <span class="fct-payment-date">{{ day(r.date) }}</span
+              >{{ ' ' }}
+              <span
+                v-if="r.parties.length"
+                class="fct-payment-party wrap-anywhere"
+                >{{
+                  t('fct.payments.withParty', {
+                    party: r.parties.join(', '),
+                  })
+                }}</span
+              >
+            </span>
           </span>
         </label>
       </li>
@@ -217,3 +218,52 @@ async function save() {
     </p>
   </section>
 </template>
+
+<style scoped>
+.fct-payment-cells {
+  display: grid;
+  flex: 1 1 0%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name amount' 'meta meta';
+  column-gap: 0.75rem;
+}
+.fct-payment-name {
+  grid-area: name;
+}
+.fct-payment-amount {
+  grid-area: amount;
+  text-align: right;
+}
+.fct-payment-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+}
+@media (min-width: 640px) {
+  .fct-payment-cells {
+    grid-template-columns: 10rem 7rem 9rem minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+  .fct-payment-name,
+  .fct-payment-amount {
+    grid-area: auto;
+  }
+  .fct-payment-meta {
+    display: contents;
+  }
+  .fct-payment-name {
+    order: 1;
+  }
+  .fct-payment-date {
+    order: 2;
+  }
+  .fct-payment-amount {
+    order: 3;
+  }
+  .fct-payment-party {
+    order: 4;
+  }
+}
+</style>

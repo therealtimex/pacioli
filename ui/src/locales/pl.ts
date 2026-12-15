@@ -9146,5 +9146,7 @@ export default language({
       'VAT zagranicznych wykonawców nie jest uwzględniony: nie wybrano wykonawców. Wybierz ich wyżej, w części Zagraniczni wykonawcy.',
     'vatReturn.notFilled.23ask':
       'VAT zagranicznych wykonawców nie jest uwzględniony: nie wybrano wykonawców. Poproś właściciela o ich wybranie.',
+    'citQuarters.issue.CIT_FCT_PAYMENTS_UNSTATED':
+      'W tym roku na koncie 3334 jest CIT pobrany za zagranicznego wykonawcę, a nie wybrano wpłat, które go płacą: taka wpłata liczy się tu jako twój własny CIT, do progu 80%.',
   },
 });
