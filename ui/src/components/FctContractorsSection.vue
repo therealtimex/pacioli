@@ -54,6 +54,11 @@ const ticked = ref(new Set(tickedOthers(props.ret)));
 const saving = ref(false);
 const savedWords = ref('');
 const failed = ref('');
+/**
+ * Task w1215b (fc1 FU 6; Product/UX w1215b S4-1): the page's own refusal,
+ * in its own words, in the same error Alert as the server's.
+ */
+const refusal = ref('');
 const statusEl = shallowRef<HTMLElement | null>(null);
 const failedEl = shallowRef<HTMLElement | null>(null);
 const onBox = shallowRef<HTMLElement | null>(null);
@@ -126,6 +131,7 @@ function termsWords(c: FctCandidate) {
 function toggle(party: string, checked: boolean) {
   // Product/UX ask 2 S4-1: the last save's status goes at the first change.
   savedWords.value = '';
+  refusal.value = '';
   const next = new Set(ticked.value);
   if (checked) next.add(party);
   else next.delete(party);
@@ -157,14 +163,15 @@ defineExpose({ focusParty });
 async function save() {
   if (saving.value || !props.owner) return;
   failed.value = '';
+  refusal.value = '';
   savedWords.value = '';
   const list = contractorsToSave(props.ret, on.value, [...ticked.value]);
   // Task w1215b (fc1 FU 6): ticked on with nobody to include would save
   // an empty list, which reads as off. Say so; send nothing.
   if (on.value && !list.length) {
-    savedWords.value = t('fct.contractors.nothingToInclude');
+    refusal.value = t('fct.contractors.nothingToInclude');
     await nextTick();
-    focusTarget(statusEl.value);
+    focusTarget(failedEl.value);
     return;
   }
   const before = source.value?.from === 'saved' ? source.value.value : null;
@@ -244,7 +251,7 @@ async function save() {
           class="mt-1"
           :disabled="!owner"
           data-test="fct-contractors-on"
-          @change="savedWords = ''"
+          @change="(savedWords = ''), (refusal = '')"
         />
         <span>{{ t('fct.contractors.on') }}</span>
       </label>
@@ -334,9 +341,9 @@ async function save() {
           >{{ t('fct.saveAndShow') }}</Button
         >
       </div>
-      <div v-if="failed" ref="failedEl" tabindex="-1">
+      <div v-if="failed || refusal" ref="failedEl" tabindex="-1">
         <Alert tone="error" data-test="fct-contractors-save-failed">{{
-          t('fct.saveFailed', { why: failed })
+          refusal || t('fct.saveFailed', { why: failed })
         }}</Alert>
       </div>
     </template>

@@ -998,12 +998,19 @@ test('w1215b (fc1 FU 6): ticked on with nobody to include, Save says so and send
     [0, 0],
     'nothing sent, nothing read again'
   );
-  t.equal(
-    page.text('fct-contractors-saved'),
-    en()['fct.contractors.nothingToInclude'],
-    'the status says why, and the way out'
+  // Product/UX w1215b S4-1: the section's error Alert, as its other
+  // refusals; the status line is left for what was saved.
+  t.deepEqual(
+    [
+      page.text('fct-contractors-save-failed'),
+      page.one('fct-contractors-save-failed')?.props['data-tone'] ??
+        page.one('fct-contractors-save-failed')?.props.tone,
+      page.text('fct-contractors-saved'),
+    ],
+    [en()['fct.contractors.nothingToInclude'], 'error', ''],
+    'the error Alert says why and the way out; the status says nothing'
   );
-  t.equal(lastFocus(s)?.props.role, 'status', 'focus on the status');
+  t.equal(lastFocus(s)?.props.tabindex, '-1', 'focus on the refusal');
   t.equal(
     page.one('fct-contractors')!.props['data-open'],
     'true',
@@ -1012,10 +1019,9 @@ test('w1215b (fc1 FU 6): ticked on with nobody to include, Save says so and send
   // Ticking the supplier then saves it.
   check(page.one('fct-contractors-other'), true);
   await settle(2);
-  t.equal(
-    page.text('fct-contractors-saved'),
-    '',
-    'the words go at the first change'
+  t.notOk(
+    page.one('fct-contractors-save-failed'),
+    'the refusal goes at the first change'
   );
   await page.click('fct-contractors-save');
   await settle(6);
