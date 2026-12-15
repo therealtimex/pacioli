@@ -221,6 +221,19 @@ test('issue 172 1: nothing stated: each row says "Not set"; line I names the age
     'S4-2: the button row after the answers'
   );
   page.unmount();
+
+  // Verifier v2 follow-up 2: suppliers marked, none paid enough: iNo's
+  // words, not the none-marked way out.
+  const marked = await card({
+    ...NOTHING,
+    lineI: { ...NOTHING.lineI, markedPayees: 1 },
+  });
+  t.equal(
+    flat(marked.one('sc-hdr-i')),
+    w('scheduleC.hdr.iNo'),
+    'marked but none paid enough: "No", no way out'
+  );
+  marked.unmount();
 });
 
 test('issue 172 2: stated: the answers in words, carried and saved-on lines; Change; a viewer reads the owner line', async (t) => {

@@ -2450,7 +2450,6 @@ export default language({
     'scheduleC.hdr.saved': 'Saved. Recorded as {id}.',
     'scheduleC.hdr.unchanged': 'Nothing changed.',
     'scheduleC.hdr.reason': 'Schedule C\'s answers for {year}, on the Schedule C page',
-    'scheduleC.hdr.printTitle': 'Schedule C\'s header answers',
     'scheduleC.received1099Total': 'Together {total}, against gross receipts (line 1) of {line1}.',
     'scheduleC.received1099Why': 'From the forms you received, as typed. A 1099-K counts card and app payments gross (refunds, fees and sales tax included), so it may differ from line 1.',
     'scheduleC.source': 'From the IRS’s form and instructions, checked {checked}:',
