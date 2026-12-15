@@ -52,6 +52,24 @@ export function day(
   return iso ? formatDay(lang, iso) : '';
 }
 
+/**
+ * Task ga7 (Product/UX ga7 ask 2 S4-1, ask 3 S4-1): dates and times inside
+ * a sentence, kept on one line: word joiners on both sides of each mark
+ * between two digits (2026-06-30, 30.06.2026, 19:43), so no line breaks
+ * there; the words around still wrap. For the words shown only: DateField
+ * drops the joiners when such a date is pasted into it (ask 3 S3-2).
+ */
+export function wholeNumbers(text: string): string {
+  return text.replace(/(?<=\d)[^\p{L}\p{N}\s](?=\d)/gu, '\u2060$&\u2060');
+}
+/** A day inside a sentence, kept on one line (wholeNumbers). */
+export function wholeDay(
+  iso: string | null | undefined,
+  lang: string = session.lang
+): string {
+  return wholeNumbers(day(iso, lang));
+}
+
 /** A calendar date alone (YYYY-MM-DD): no time, so no zone. */
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
