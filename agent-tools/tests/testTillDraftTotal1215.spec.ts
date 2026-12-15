@@ -339,7 +339,7 @@ test('1c: a pre-#158 draft refund (saved -219.00, paid 219.00) is refused at the
     "it names the refund, its saved total, today's and the payout"
   );
   t.ok(
-    /^Refund \S+ was saved at -219\.00 but works out at -199\.00 now, so the 219\.00 paid no longer matches\. Cancel the draft and record it again, then close the session\. Nothing was posted\. Phiếu hoàn tiền /.test(
+    /^Refund \S+ was saved at -219\.00 but works out at -199\.00 now, so the 219\.00 paid out no longer matches\. Cancel the draft and record it again, then close the session\. Nothing was posted\. Phiếu hoàn tiền /.test(
       preview?.message ?? ''
     ),
     `the words: ${preview?.message}`

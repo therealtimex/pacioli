@@ -1342,7 +1342,9 @@ async function refuseChangedDrafts(fyo: Fyo, session: string) {
         saved
       )} but works out at ${moneyToString(now)} now, so the ${moneyToString(
         paid
-      )} paid no longer matches. Cancel the draft and record it again, then close the session. Nothing was posted.` +
+      )} ${
+        doc.isReturn ? 'paid out' : 'paid'
+      } no longer matches. Cancel the draft and record it again, then close the session. Nothing was posted.` +
         ` ${whatVi} ${row.name} được lưu với số ${moneyToString(
           saved
         )} nhưng nay tính ra ${moneyToString(now)}, nên số ${moneyToString(

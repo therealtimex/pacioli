@@ -302,6 +302,52 @@ for (const discountAfterTax of [true, false]) {
   });
 }
 
+/*
+ * Verifier v1 m2 (1b's carriesDiscount): a stored after-tax credit note
+ * whose only discount is the invoice's (150.00), sold and credited with
+ * discounting off, so none was posted. Switched on later, it still reads
+ * as posted: off, no discount.
+ */
+test('an after-tax credit note with only an invoice discount, posted with discounting off, reads off', async (t) => {
+  await setDiscounting(false);
+  const sale = await invoice(SI, {
+    discountAfterTax: true,
+    invoiceLevel: true,
+  });
+  t.equal(
+    sale.grandTotal!.float,
+    2180,
+    'sold for 2180.00, the 150.00 not taken'
+  );
+  const note = withReturnReason(await sale.getReturnDoc())!;
+  note.date = DATE;
+  await note.runFormulas();
+  await note.sync();
+  await note.submit();
+  t.equal(note.grandTotal!.float, -2180, 'credited -2180.00');
+  t.notOk(
+    (await rows(note.name!, false)).some((r) => r.account === 'Discounts'),
+    'the note posted no Discounts row'
+  );
+
+  await setDiscounting(true);
+  fyo.doc.removeFromCache(SI, note.name!);
+  const read = (await fyo.doc.getDoc(SI, note.name!)) as Invoice;
+  t.equal(
+    await read.postedWithDiscounting(),
+    false,
+    'its stored totals tell: posted with discounting off'
+  );
+  await read.loadPostedDiscounting();
+  t.equal(
+    read.getInvoiceDiscountAmount().float,
+    0,
+    'it reads no invoice discount, as posted'
+  );
+  t.equal(read.grandTotal!.float, -2180, 'its total as stored');
+  await setDiscounting(true);
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });
