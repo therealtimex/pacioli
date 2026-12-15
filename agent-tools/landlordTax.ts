@@ -197,7 +197,12 @@ export async function setLandlordYear(
   const byName = new Map(leases.map((l) => [l.name, l]));
   const seen = new Set<string>();
   let total = fyo.pesa(0);
-  const allowances = (input.allowances ?? []).map((a, i) => {
+  const inForce = await landlordYearFor(fyo, year);
+  // Only the filing given (no mode, no amounts): the spread in force stays
+  // (task hh5 verdict v1, S4).
+  const keep =
+    input.allowanceMode == null && input.allowances == null ? inForce : null;
+  const checked = (keep ? [] : input.allowances ?? []).map((a, i) => {
     const at = `landlordYear.allowances[${i}]`;
     const lease = byName.get(String(a.lease));
     if (!lease)
@@ -248,8 +253,12 @@ export async function setLandlordYear(
       contracts: moneyToString(contracts),
     });
   }
-  const mode =
-    input.allowanceMode ?? (allowances.length ? 'own' : 'byStartDate');
+  const allowances = keep
+    ? keep.allowances.map((a) => ({ lease: a.lease, amount: a.amount }))
+    : checked;
+  const mode = keep
+    ? keep.allowanceMode
+    : input.allowanceMode ?? (allowances.length ? 'own' : 'byStartDate');
   if (!(LANDLORD_ALLOWANCE_MODES as readonly string[]).includes(mode))
     throw fieldError(
       'landlordYear.allowanceMode',
@@ -266,7 +275,6 @@ export async function setLandlordYear(
       'landlordYear.allowances',
       'Your own spread needs the amount per lease. Nothing was changed.'
     );
-  const inForce = await landlordYearFor(fyo, year);
   const key = (
     s: Pick<LandlordYearSetupRow, 'filing' | 'allowanceMode' | 'allowances'>
   ) =>
@@ -349,6 +357,12 @@ interface LeaseFigures {
  * left to every lease in order of start, the first half before the second
  * (Decree 68 Art. 4(4)(a): "trừ tiếp cho đến khi trừ đủ"; 01/BĐS's carried
  * line). A lease never deducts more than its rent.
+ *
+ * An owner's amount counts for no more than its lease's rent in the year,
+ * and an amount for a lease that is not one of the landlord's own (ended
+ * before the year, or now tenant-filed) counts for nothing: what it can't
+ * use goes to the by-start pool, so the choice changes where the tax is
+ * paid, never how much (task hh5 verdict v1, item 1).
  */
 export function spreadLandlordAllowance(
   fyo: Fyo,
@@ -359,16 +373,27 @@ export function spreadLandlordAllowance(
   const out = new Map(
     own.map((l) => [l.name, { H1: fyo.pesa(0), H2: fyo.pesa(0) }])
   );
-  const capped = caps
-    ? [...caps.values()].reduce((t, c) => t.add(c), fyo.pesa(0))
+  const usable = caps
+    ? new Map(
+        own
+          .filter((l) => caps.has(l.name))
+          .map((l) => {
+            const cap = caps.get(l.name)!;
+            const rent = l.H1.add(l.H2);
+            return [l.name, cap.gt(rent) ? rent : cap];
+          })
+      )
+    : null;
+  const capped = usable
+    ? [...usable.values()].reduce((t, c) => t.add(c), fyo.pesa(0))
     : fyo.pesa(0);
-  const pools = caps
+  const pools = usable
     ? [
-        { caps, left: capped.gt(pool) ? pool : capped },
+        { caps: usable, left: capped.gt(pool) ? pool : capped },
         { caps: null, left: capped.gt(pool) ? fyo.pesa(0) : pool.sub(capped) },
       ]
     : [{ caps: null, left: pool }];
-  const capLeft = new Map(caps ? [...caps].map(([k, v]) => [k, v]) : []);
+  const capLeft = new Map(usable ? [...usable] : []);
   for (const half of ['H1', 'H2'] as const)
     for (const p of pools)
       for (const l of own) {
@@ -545,8 +570,11 @@ export async function landlordTax(fyo: Fyo, input: LandlordTaxInput) {
   }
 
   const notice = !over;
+  // Once a year (or only a notice), every period's answer is due with the
+  // year's return, 31 January next (Decree 68 Art. 8(3)(d)); twice, the
+  // first half by 31 July (task hh5 verdict v1, item 2).
   const dueDay =
-    notice || period !== 'H1'
+    notice || period !== 'H1' || filing === 'once'
       ? landlordDue(year, 'H2')
       : landlordDue(year, 'H1');
   const due = {

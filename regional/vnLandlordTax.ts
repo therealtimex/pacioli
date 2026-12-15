@@ -169,7 +169,7 @@ export const LANDLORD_TAX_WORDS: Record<
   },
   carried: {
     en: 'Still to deduct in the next period: {amount} đồng (01/BĐS, the line under B).',
-    vi: 'Người nộp thuế còn được tiếp tục trừ {amount} đồng vào doanh thu tính thuế TNCN của kỳ tiếp theo.',
+    vi: 'Người nộp thuế còn được tiếp tục trừ {amount} đồng vào doanh thu tính thuế TNCN của kỳ tiếp theo (01/BĐS, dòng dưới mục B).',
     pl: 'Do odliczenia w następnym okresie: {amount} đồng (01/BĐS, wiersz pod częścią B).',
   },
   onceAYear: {

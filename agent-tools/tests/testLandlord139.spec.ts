@@ -685,12 +685,59 @@ test("the owner's choices: the approver surface only, audited, the figures follo
   );
   t.ok((year.notes as Any[]).some((n) => n.key === 'ownAllowance'));
   t.notOk((year.notes as Any[]).some((n) => n.key === 'defaultFiling'));
+
+  // Verdict v1 item 1: an owner's amount above its lease's rent (L2's year
+  // is 182.5 m) is not lost: the rest goes by start, the year's PIT stays.
+  r = await ownerYear(co.fyo, {
+    year: 2026,
+    filing: 'twice',
+    allowances: [{ lease: L.L2, amount: M(400) }],
+  });
+  t.equal(r.status, 200, JSON.stringify(r.payload).slice(0, 300));
+  const big = await co.read('get_landlord_tax', { year: 2026 });
+  t.equal(lines(big)['11'], M(400), 'the whole pool deducted');
+  t.equal(lines(big)['13'], M(13.125), 'the year’s PIT as by the defaults');
+  t.deepEqual(
+    [row(big, L.L1)['10'], row(big, L.L2)['10']],
+    [M(217.5), M(182.5)],
+    'L2 its whole rent, L1 the rest'
+  );
+  const bigH1 = await co.read('get_landlord_tax', { year: 2026, period: 'H1' });
+  const bigH2 = await co.read('get_landlord_tax', { year: 2026, period: 'H2' });
+  t.equal(
+    bigH1.allowance.carriedToNext,
+    lines(bigH2)['11'],
+    'what H1 carries, H2 deducts'
+  );
+
   r = await ownerYear(co.fyo, { year: 2026, filing: 'once' });
   t.equal(r.status, 200);
+  t.equal(
+    r.payload.landlordYearRequest.allowanceMode,
+    'own',
+    'the filing alone: the spread in force stays (verdict v1 S4)'
+  );
+  const kept = await co.read('get_landlord_tax', { year: 2026 });
+  t.notOk(
+    (kept.notes as Any[]).some((n) => n.key === 'defaultAllowance'),
+    'no "you haven’t chosen" after a save'
+  );
   const once = await co.read('get_landlord_tax', { year: 2026, period: 'H1' });
   t.ok(
     (once.notes as Any[]).some((n) => n.key === 'onceAYear'),
     'once a year: a half is said not to be filed'
+  );
+  // Verdict v1 item 2: once a year, a half is due with the year's return.
+  t.equal(once.due.date, '2027-01-31', 'once + H1: due 31/01 next');
+  for (const lang of ['en', 'vi', 'pl'])
+    t.ok(
+      once.due.words[lang].includes('31/01/2027') &&
+        !once.due.words[lang].includes('31/07'),
+      `${lang}: the words say 31/01/2027`
+    );
+  t.ok(
+    (once.payments as Any[]).every((p) => p.due === '2027-01-31'),
+    'and so do the payments'
   );
   t.deepEqual((await co.read('get_landlord_tax', { year: 2026 })).filing, {
     value: 'once',
@@ -774,8 +821,8 @@ test('the page reads the register, the year and its halves', async (t) => {
   t.equal(v.properties.length, 3);
   t.equal(v.leases.length, 3);
   t.equal(v.figures.year.lines['12'], M(33.125));
-  t.equal(v.figures.H1.due.date, '2026-07-31');
   t.equal(v.setup.setup.filing, 'once', "the owner's choices");
+  t.equal(v.figures.H1.due.date, '2027-01-31', 'once a year: the year’s day');
   const later = await view(co.fyo, { year: '2027' });
   t.equal(later.status, 200, 'a year outside the table still reads');
   t.equal(later.payload.landlord.figures, null);

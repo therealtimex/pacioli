@@ -850,7 +850,7 @@ const settingsSpec = s.object({
           s.string({
             max: 20,
             description:
-              "byStartDate: Pacioli's, the leases from the earliest start (no amounts); own: the amounts below. Default: own with amounts, else byStartDate.",
+              "byStartDate: Pacioli's, the leases from the earliest start (no amounts); own: the amounts below. Default: own with amounts, else byStartDate; with neither this nor allowances, the spread already chosen for the year stays.",
           })
         )
       ),
