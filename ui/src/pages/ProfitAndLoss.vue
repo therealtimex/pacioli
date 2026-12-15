@@ -26,6 +26,7 @@
  * columns it stays a table at every width, the period once in its heading
  * (lib/reportPage); cards up to 639 px only from five.
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -64,7 +65,6 @@ import {
   reportState,
   reportsBack,
   statementTableClass,
-  wordsWithValues,
 } from '../lib/reportPage';
 import Card from '../components/ui/Card.vue';
 import Notice from '../components/ui/Notice.vue';
@@ -380,16 +380,14 @@ watch(
     >
       <template #empty>
         <span data-test="report-empty"
-          ><template
-            v-for="(w, k) in wordsWithValues('pl.emptyPeriod', {
-              from: day(period.from),
-              to: day(period.to),
-            })"
-            :key="k"
-            ><span v-if="w.value" class="whitespace-nowrap">{{ w.text }}</span
-            ><template v-else>{{ w.text }}</template></template
-          ></span
-        >
+          ><WholeText
+            :text="
+              t('pl.emptyPeriod', {
+                from: day(period.from),
+                to: day(period.to),
+              })
+            "
+        /></span>
       </template>
       <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
       <!-- ui r186 (issue 104 P6): an association's statement by fund. -->

@@ -13,6 +13,34 @@ withDefaults(defineProps<{ modelValue: string; size?: 'default' | 'sm' }>(), {
 const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>();
 const el = ref<HTMLInputElement | null>(null);
 defineExpose({ focus: () => el.value?.focus() });
+
+/**
+ * Task ga8 (issue 169, Product/UX ga8 ask 1, lead OK): invisible format
+ * characters (word joiner, zero-width space, BOM, soft hyphen) that come
+ * along with text copied from a page or another program are dropped from
+ * a paste, as DateField drops them, so a pasted reference matches what
+ * the owner sees. Nothing else in the paste changes, and a paste without
+ * them is left to the browser.
+ */
+const INVISIBLE = /[\u2060\u200B\uFEFF\u00AD]/;
+function paste(e: ClipboardEvent) {
+  const raw = e.clipboardData?.getData('text/plain') ?? '';
+  if (!INVISIBLE.test(raw)) return;
+  e.preventDefault();
+  const input = e.target as HTMLInputElement;
+  const from = input.selectionStart ?? input.value.length;
+  const to = input.selectionEnd ?? from;
+  let clean = raw.replace(new RegExp(INVISIBLE, 'g'), '');
+  if (input.maxLength >= 0)
+    clean = clean.slice(
+      0,
+      Math.max(0, input.maxLength - (input.value.length - (to - from)))
+    );
+  const value = input.value.slice(0, from) + clean + input.value.slice(to);
+  input.value = value;
+  input.setSelectionRange?.(from + clean.length, from + clean.length);
+  emit('update:modelValue', value);
+}
 </script>
 
 <template>
@@ -22,6 +50,7 @@ defineExpose({ focus: () => el.value?.focus() });
     :data-size="size"
     :value="modelValue"
     @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+    @paste="paste"
   />
 </template>
 

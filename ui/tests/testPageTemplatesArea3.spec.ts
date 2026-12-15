@@ -1281,33 +1281,23 @@ test('task ga3: Projects compared on the Report template: back to Reports; CSV i
   }
 });
 
-test('task ga3 (Product/UX ga3 ask 3 S3): words with values write each date the language’s way, as translate() does', (t) => {
-  signIn();
-  const { wordsWithValues } =
+test('task ga3 (Product/UX ga3 ask 3 S3), task ga8: a statement’s heading writes its date the language’s way, as translate() does, and keeps an ISO date whole (WholeText)', (t) => {
+  const { wholeParts } =
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    require('../src/lib/reportPage') as typeof import('../src/lib/reportPage');
-  const was = session!.session.lang;
-  try {
-    for (const lang of ['en', 'vi', 'pl'] as const) {
-      session!.session.lang = lang;
-      const parts = wordsWithValues('bs.balance', { date: '2026-12-14' });
-      t.equal(
-        parts.map((p) => p.text).join(''),
-        translate(lang, 'bs.balance', { date: '2026-12-14' }),
-        `${lang}: the same words as translate()`
-      );
-    }
-    session!.session.lang = 'pl';
-    t.deepEqual(
-      wordsWithValues('bs.balance', { date: '2026-12-14' }).filter(
-        (p) => p.value
-      ),
-      [{ text: '14.12.2026', value: true }],
-      'pl: the date as Polish writes it, whole'
-    );
-  } finally {
-    session!.session.lang = was;
-  }
+    require('../src/lib/format') as typeof import('../src/lib/format');
+  const heads = (['en', 'vi', 'pl'] as const).map((lang) =>
+    translate(lang, 'bs.balance', { date: '2026-12-14' })
+  );
+  t.deepEqual(
+    heads.map((h) =>
+      wholeParts(h)
+        .filter((p) => p.whole)
+        .map((p) => p.text)
+    ),
+    [['2026-12-14'], ['2026-12-14'], []],
+    'en, vi: the ISO date one whole part; pl 14.12.2026 never breaks, so none'
+  );
+  t.ok(heads[2].includes('14.12.2026'), 'pl: the date as Polish writes it');
   t.end();
 });
 

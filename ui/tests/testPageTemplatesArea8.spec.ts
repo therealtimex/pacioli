@@ -33,7 +33,7 @@ import { ApiError } from '../src/lib/api';
 import { translate } from '../src/lib/i18n';
 import * as focusHeading from '../src/lib/focusHeading';
 import * as listPage from '../src/lib/listPage';
-import { day, when, wholeDay, wholeNumbers } from '../src/lib/format';
+import { day, when, wholeParts } from '../src/lib/format';
 import {
   allNodes,
   forgetCompiled,
@@ -135,6 +135,17 @@ test('setup: the pages and their parts compile afresh, bound to the stand-ins', 
 
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+/**
+ * Task ga8 (issue 169, Product/UX ga8 ask 1): a value kept whole is one
+ * nowrap span (WholeText) holding exactly it, and no word joiner is left
+ * in the text a owner might copy.
+ */
+const wholeIn = (n: TestNode | null | undefined, value: string) =>
+  !!n &&
+  !/\u2060/.test(textOf(n)) &&
+  allNodes(n).some(
+    (x) => classesOf(x).includes('whitespace-nowrap') && flat(x) === value
+  );
 const h1s = (root: TestNode) => allNodes(root).filter((n) => n.tag === 'h1');
 const stateOf = (root: TestNode) =>
   allNodes(root)
@@ -579,22 +590,19 @@ test('task ga7: the stock tie is a statement’s 48 rem; the stock ledger stays 
 
 /* ------------------------------------------ Product/UX ga7 ask 2 S4s */
 
-test('task ga7 (Product/UX ask 2 S4-1): a day in a sentence stays whole: each mark between word joiners, the same day once they are taken out', (t) => {
+test('task ga7 (Product/UX ask 2 S4-1), task ga8: a day in a sentence stays whole: an ISO day is one whole part; the slash and dot days never break, so need none', (t) => {
   signIn();
   for (const lang of ['en', 'vi', 'pl']) {
-    const w = wholeDay('2026-06-30', lang);
-    const marks = day('2026-06-30', lang).replace(/[\p{L}\p{N}]/gu, '');
+    const d = day('2026-06-30', lang);
     t.deepEqual(
-      [
-        w.replace(/\u2060/g, ''),
-        marks.length,
-        [...w.matchAll(/\u2060[^\p{L}\p{N}\u2060]\u2060/gu)].length,
-      ],
-      [day('2026-06-30', lang), 2, 2],
-      `${lang}: ${day('2026-06-30', lang)}, both marks held`
+      wholeParts(d)
+        .filter((p) => p.whole)
+        .map((p) => p.text),
+      d.includes('-') ? [d] : [],
+      `${lang}: ${d}`
     );
   }
-  t.equal(wholeDay(''), '', 'nothing for nothing');
+  t.deepEqual(wholeParts(''), [], 'nothing for nothing');
   t.end();
 });
 
@@ -610,7 +618,7 @@ test('task ga7 (Product/UX ask 2 S4-1, S4-2): the tie’s date stays whole; unde
   try {
     await waitFor(() => !!m.one('stock-no-tie'));
     t.ok(
-      flat(m.one('stock-no-tie')).includes(wholeDay('2026-06-30')),
+      wholeIn(m.one('stock-no-tie'), day('2026-06-30')),
       'the attention’s date: whole'
     );
   } finally {
@@ -735,7 +743,7 @@ test('task ga7 (Product/UX ask 3 S3-1, S4-1): Schedules keeps each month whole a
         classesOf(m.one('schedule-from')).includes('whitespace-nowrap'),
         flat(m.one('schedule-to')),
         classesOf(m.one('schedule-to')).includes('whitespace-nowrap'),
-        flat(m.one('schedules-no-tie')).includes(wholeDay('2026-06-30')),
+        wholeIn(m.one('schedules-no-tie'), day('2026-06-30')),
       ],
       ['2026-01', true, '2026-12', true, true],
       'each month in a nowrap span; the attention’s date whole'
@@ -751,7 +759,7 @@ test('task ga7 (Product/UX ask 3 S3-1, S4-1): Schedules keeps each month whole a
   try {
     await waitFor(() => !!m2.one('assets-no-tie'));
     t.ok(
-      flat(m2.one('assets-no-tie')).includes(wholeDay('2026-06-30')),
+      wholeIn(m2.one('assets-no-tie'), day('2026-06-30')),
       'Fixed assets: the attention’s date whole'
     );
   } finally {
@@ -783,9 +791,9 @@ test('task ga7 (Product/UX ask 3 S4-1): Month end keeps the last change’s time
     );
     t.deepEqual(
       [
-        flat(m.one('lock-state')).includes(wholeNumbers(when(at))),
-        wholeNumbers(when(at)) !== when(at),
-        flat(m.one('close-send-ask')).includes(wholeDay('2026-11-30')),
+        flat(m.one('lock-state')).includes(when(at)),
+        wholeIn(m.one('lock-state'), when(at).split(' ')[0]),
+        wholeIn(m.one('close-send-ask'), day('2026-11-30')),
         classesOf(draftNumber).includes('whitespace-nowrap'),
       ],
       [true, true, true, true],
@@ -796,17 +804,24 @@ test('task ga7 (Product/UX ask 3 S4-1): Month end keeps the last change’s time
   }
 });
 
-test('task ga7: wholeNumbers joins only a mark between two digits; the words and spaces still wrap', (t) => {
+test('task ga7, task ga8: only hyphen-joined values are kept whole; a time, a word’s hyphen and a spaced dash still break', (t) => {
   t.deepEqual(
     [
-      wholeNumbers('at 2026-12-15 19:43 (Ho Chi Minh)'),
-      wholeNumbers('SHPM-1002, a-b, 5 - 3'),
+      wholeParts('at 2026-12-15 19:43 (Ho Chi Minh)'),
+      wholeParts('SHPM-1002, a-b, 5 - 3'),
     ],
     [
-      'at 2026\u2060-\u206012\u2060-\u206015 19\u2060:\u206043 (Ho Chi Minh)',
-      'SHPM-1002, a-b, 5 - 3',
+      [
+        { text: 'at ', whole: false },
+        { text: '2026-12-15', whole: true },
+        { text: ' 19:43 (Ho Chi Minh)', whole: false },
+      ],
+      [
+        { text: 'SHPM-1002', whole: true },
+        { text: ', a-b, 5 - 3', whole: false },
+      ],
     ],
-    'date and time held; a word’s hyphen and a spaced dash left'
+    'the date and the document number whole; the rest as words'
   );
   t.end();
 });
@@ -971,8 +986,8 @@ test('task ga7: Month end: not ready and a left-out account are attentions; the 
     );
     t.deepEqual(
       [
-        flat(m.one('check-ready')).includes(wholeDay('2026-11-01')),
-        flat(rows()[0]).includes(wholeDay('2026-01-31')),
+        wholeIn(m.one('check-ready'), day('2026-11-01')),
+        wholeIn(rows()[0], day('2026-01-31')),
       ],
       [true, true],
       'the check’s period and a change’s date: whole (Product/UX ask 2 S4-1)'

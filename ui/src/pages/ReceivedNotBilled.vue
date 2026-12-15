@@ -17,6 +17,7 @@
  * attention right above the figures. Receipts: Pager 25 with a count; the
  * unattributed entries' help is a note.
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -26,7 +27,7 @@ import {
 import { refusalFocus, viewFieldIssues } from '../lib/fieldRefusal';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
-import { amt, day, isIsoDate, num, today, wholeDay } from '../lib/format';
+import { amt, day, isIsoDate, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -145,24 +146,25 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
           tone="ok"
           data-test="rnb-ties"
         >
-          {{
-            t('rnb.ties', {
-              date: wholeDay(rnb.data.value.asOf),
-              account: rnb.data.value.account,
-            })
-          }}
+          <WholeText
+            :text="
+              t('rnb.ties', {
+                date: day(rnb.data.value.asOf),
+                account: rnb.data.value.account,
+              })
+            "
+          />
         </Alert>
-        <Notice
-          v-else-if="!disagree"
-          level="attention"
-          :title="
-            t('rnb.noTie', {
-              date: wholeDay(rnb.data.value.asOf),
-              account: rnb.data.value.account,
-              difference: amt(sums.difference),
-            })
-          "
-          data-test="rnb-no-tie"
+        <Notice v-else-if="!disagree" level="attention" data-test="rnb-no-tie"
+          ><template #title
+            ><WholeText
+              :text="
+                t('rnb.noTie', {
+                  date: day(rnb.data.value.asOf),
+                  account: rnb.data.value.account,
+                  difference: amt(sums.difference),
+                })
+              " /></template
           >{{ t('rnb.noTieHelp') }}</Notice
         >
 
@@ -213,7 +215,9 @@ const dateSaysIt = (v: string) => v.length >= 10 && !isIsoDate(v);
             class="text-text-muted"
             data-test="rnb-receipts-none"
           >
-            {{ t('rnb.receiptsNone', { date: wholeDay(rnb.data.value.asOf) }) }}
+            <WholeText
+              :text="t('rnb.receiptsNone', { date: day(rnb.data.value.asOf) })"
+            />
           </p>
           <div v-else id="rnb-receipts-box" class="space-y-3" tabindex="-1">
             <Card as="div" class="overflow-x-auto">

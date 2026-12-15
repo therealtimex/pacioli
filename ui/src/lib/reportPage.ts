@@ -14,8 +14,7 @@
  *   else loading; with data, `empty` when the page says the period has
  *   nothing in it.
  */
-import { formatDay } from './i18n';
-import { session, t } from './session';
+import { t } from './session';
 
 /** The header's back link: Reports. */
 export const reportsBack = () => ({ to: '/reports', label: t('nav.reports') });
@@ -38,30 +37,6 @@ export function reportState(
   if (read.data !== null && read.data !== undefined)
     return empty ? 'empty' : 'ready';
   return read.error ? 'error' : 'loading';
-}
-
-/**
- * Product/UX ga3 ask 2 (S3-1, S3-3): words with values in them, as parts,
- * so a page can keep each value (a date) whole on one line while the words
- * around it wrap. The words are the locale's own, in its order.
- */
-export function wordsWithValues(
-  key: string,
-  params: Record<string, string>
-): { text: string; value: boolean }[] {
-  const marked = Object.fromEntries(
-    Object.keys(params).map((k) => [k, `\u0001${k}\u0001`])
-  );
-  return t(key, marked)
-    .split('\u0001')
-    .map((s, i) =>
-      i % 2
-        ? // A date the language's way, as translate() writes it (Product/UX
-          // ga3 ask 3 S3: Polish).
-          { text: formatDay(session.lang, params[s] ?? s), value: true }
-        : { text: s, value: false }
-    )
-    .filter((p) => p.text);
 }
 
 /** Ledger lines a page shows (the Report template's ledger, as ga2's statement). */

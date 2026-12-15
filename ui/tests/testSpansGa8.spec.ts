@@ -1,0 +1,243 @@
+/**
+ * Task ga8 piece 2 (issue 169; Product/UX ga8 ask 1, lead's OK): spans
+ * are the one way to keep a value whole in a sentence. Word joiners are
+ * gone from the pages, because they travel with copied text into bank
+ * references, spreadsheets and tax portals.
+ * - wholeParts keeps only hyphen-joined values whole: ISO dates and months,
+ *   document numbers, legal references, line ranges. Slash and dot dates,
+ *   times and amounts never break, so they need nothing.
+ * - Notice has a `title` slot, with the prop as its fallback. Every
+ *   existing use renders exactly as before, as does Alert.
+ * - The shared Input drops invisible format characters from a paste, as
+ *   DateField does, and nothing else.
+ * - No page or component calls word joiners in.
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import { defineComponent, h } from 'vue';
+import type { Component, VNode } from 'vue';
+import { wholeParts } from '../src/lib/format';
+import { allNodes, loadSfc, mountSfc, renderSfc, settle, textOf } from './sfc';
+
+const src = path.resolve(__dirname, '../src');
+const ui = path.join(src, 'components/ui');
+const whole = (s: string) =>
+  wholeParts(s)
+    .filter((p) => p.whole)
+    .map((p) => p.text);
+/** The icon's path data is Alert's own business; the rest is compared. */
+const noIcon = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, '<svg/>');
+
+test('task ga8: kept whole: ISO dates and months, document numbers, legal references, line ranges', (t) => {
+  t.deepEqual(
+    [
+      whole('Closed to 2026-12-15 by the owner'),
+      whole('From 2026-04 – 2027-03'),
+      whole('SINV-1003, JV-SAMPLE-2001 and HTX-PB-0001 wait'),
+      whole('Decree 252/2026/NĐ-CP, Art. 32(2)(b), lines [21]–[24]'),
+      whole('Circular 91/2026/TT-BTC'),
+    ],
+    [
+      ['2026-12-15'],
+      ['2026-04', '2027-03'],
+      ['SINV-1003', 'JV-SAMPLE-2001', 'HTX-PB-0001'],
+      ['252/2026/NĐ-CP', '32(2)(b)', '[21]–[24]'],
+      ['91/2026/TT-BTC'],
+    ]
+  );
+  t.end();
+});
+
+test('task ga8: left to break as words: hyphenated words, slash and dot dates, times, amounts, phone numbers, a range’s spaced dash', (t) => {
+  t.deepEqual(
+    [
+      whole('non-taxable, re-billed, cash-basis'),
+      whole('15/12/2026 and 15.12.2026'),
+      whole('at 21:39, 1.000.000 ₫, 1,234.50'),
+      whole('call 0901-234-567'),
+      whole('5 - 3'),
+      whole('2026-12-15-x'),
+    ],
+    [[], [], [], [], [], []]
+  );
+  t.deepEqual(
+    wholeParts('From 2026-04 – 2027-03')
+      .map((p) => p.text)
+      .join(''),
+    'From 2026-04 – 2027-03',
+    'the words come back as they were'
+  );
+  t.end();
+});
+
+test('task ga8 (lead’s OK): Notice with its title as the prop, and Alert, render exactly as before the title slot', async (t) => {
+  const was = [
+    [
+      'Notice.vue',
+      { level: 'stop', title: 'Approvals are paused' },
+      '<div class="ui-alert ui-notice" role="alert" data-tone="error" data-level="stop"><svg/><div class="ui-alert-body"><!--[--><p class="ui-notice-title">Approvals are paused</p><!--[--><!--]--><!--v-if--><!--]--></div></div>',
+    ],
+    [
+      'Notice.vue',
+      { level: 'attention', title: 'Does not tie on 2026-06-30' },
+      '<div class="ui-alert ui-notice" role="alert" data-tone="warn" data-level="attention"><svg/><div class="ui-alert-body"><!--[--><p class="ui-notice-title">Does not tie on 2026-06-30</p><!--[--><!--]--><!--v-if--><!--]--></div></div>',
+    ],
+    [
+      'Notice.vue',
+      { level: 'attention' },
+      '<div class="ui-alert ui-notice" role="alert" data-tone="warn" data-level="attention"><svg/><div class="ui-alert-body"><!--[--><!--]--></div></div>',
+    ],
+    [
+      'Alert.vue',
+      { tone: 'ok' },
+      '<div class="ui-alert" role="status" data-tone="ok"><svg/><div class="ui-alert-body"><!--[--><!--]--></div></div>',
+    ],
+  ] as const;
+  for (const [file, props, html] of was) {
+    t.equal(
+      noIcon(await renderSfc(path.join(ui, file), { ...props })),
+      html,
+      `${file} ${JSON.stringify(props)}`
+    );
+  }
+  t.end();
+});
+
+test('task ga8: Notice’s title slot is drawn where the title was, in place of the prop; a WholeText title keeps its date in one nowrap span', async (t) => {
+  // h() for a loaded component, its props and its slots.
+  const hc = h as (c: Component, p: object, slots?: object) => VNode;
+  const Notice = loadSfc(path.join(ui, 'Notice.vue')) as Component;
+  const WholeText = loadSfc(
+    path.join(src, 'components/WholeText.vue')
+  ) as Component;
+  const m = mountSfc(
+    defineComponent({
+      render: () =>
+        hc(
+          Notice,
+          { level: 'attention', title: 'not this', 'data-test': 'n' },
+          {
+            title: () => hc(WholeText, { text: 'Does not tie on 2026-06-30' }),
+            default: () => 'What to do.',
+          }
+        ),
+    }),
+    {}
+  );
+  try {
+    await settle(2);
+    const titles = allNodes(m.root).filter(
+      (n) => n.props.class === 'ui-notice-title'
+    );
+    const spans = allNodes(titles[0]).filter(
+      (n) => n.props.class === 'whitespace-nowrap'
+    );
+    t.deepEqual(
+      [
+        titles.length,
+        textOf(titles[0]),
+        spans.map(textOf),
+        textOf(m.root).includes('What to do.'),
+        textOf(m.root).includes('not this'),
+      ],
+      [1, 'Does not tie on 2026-06-30', ['2026-06-30'], true, false]
+    );
+  } finally {
+    m.unmount?.();
+  }
+  t.end();
+});
+
+test('task ga8 (lead’s OK): the shared Input drops invisible format characters from a paste, at the cursor, within maxlength; a plain paste is left to the browser', async (t) => {
+  const emitted: string[] = [];
+  const m = mountSfc(path.join(ui, 'Input.vue'), {
+    modelValue: '',
+    'onUpdate:modelValue': (v: string) => emitted.push(v),
+  });
+  try {
+    const input = allNodes(m.root).find((n) => n.tag === 'input')!;
+    const paste = (
+      raw: string,
+      target: Record<string, unknown>
+    ): [boolean, Record<string, unknown>] => {
+      let prevented = false;
+      (input.props.onPaste as (e: unknown) => void)({
+        clipboardData: { getData: () => raw },
+        preventDefault: () => (prevented = true),
+        target,
+      });
+      return [prevented, target];
+    };
+    const field = (
+      value: string,
+      from: number,
+      to: number,
+      maxLength = -1
+    ) => ({
+      value,
+      selectionStart: from,
+      selectionEnd: to,
+      maxLength,
+    });
+    const joined = 'SINV⁠-⁠1003';
+    t.deepEqual(
+      paste(joined, field('Ref: ', 5, 5))[0],
+      true,
+      'a paste with word joiners: taken over'
+    );
+    t.deepEqual(
+      [
+        paste('﻿2026​-12­-15', field('from X to', 5, 6))[1].value,
+        paste(joined, field('', 0, 0, 6))[1].value,
+        paste('SINV-1003', field('', 0, 0))[0],
+      ],
+      ['from 2026-12-15 to', 'SINV-1', false],
+      'each invisible character dropped at the cursor; maxlength still cuts; a plain paste is the browser’s'
+    );
+    t.deepEqual(
+      emitted,
+      ['Ref: SINV-1003', 'from 2026-12-15 to', 'SINV-1'],
+      'the value the owner sees is the value saved'
+    );
+  } finally {
+    m.unmount?.();
+  }
+  t.end();
+});
+
+test('task ga8: no page or component puts word joiners into what it shows, but the household and sg lane copies left to their owners', (t) => {
+  const left = new Set([
+    'components/HouseholdSheet.vue',
+    'lib/householdTax.ts',
+    'lib/sgCitLists.ts',
+    'lib/i18n.ts',
+  ]);
+  const found: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.(vue|ts)$/.test(e.name)) {
+        const rel = path.relative(src, p).split(path.sep).join('/');
+        const text = fs.readFileSync(p, 'utf8');
+        // DateField and Input name U+2060 to drop it from a paste.
+        const writes = text
+          .split('\n')
+          .filter((l) => /\\u2060|⁠/.test(l))
+          .filter((l) => !/INVISIBLE = /.test(l));
+        if (writes.length && !left.has(rel)) found.push(rel);
+      }
+    }
+  };
+  walk(src);
+  t.deepEqual(found, [], 'none');
+  t.deepEqual(
+    fs
+      .readFileSync(path.join(src, 'lib/format.ts'), 'utf8')
+      .match(/export (?:const|function) whole\w*/g),
+    ['export function wholeParts'],
+    'lib/format: wholeParts only (wholeDay and wholeNumbers retired)'
+  );
+  t.end();
+});

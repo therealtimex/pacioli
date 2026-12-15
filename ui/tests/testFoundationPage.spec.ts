@@ -1055,6 +1055,15 @@ test('task ga8 5: what has been read shows while the rest is read; one failure w
       [['ready'], true],
       'the distribution answered, the others still out: ready, the distribution shown'
     );
+    t.deepEqual(
+      [
+        !!a.one('foundation-dist-loading'),
+        !!a.one('foundation-values-loading'),
+        !!a.one('foundation-grants-loading'),
+      ],
+      [false, true, true],
+      'Product/UX ga8 ask 2 S4-1: the cards still reading show loading, not an empty box'
+    );
   } finally {
     a.unmount();
   }

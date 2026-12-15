@@ -23,6 +23,7 @@
  * never cut inside its box, beside the sidebar too; its box hugs it from
  * there (`box-hug-content`). A new period's page 1 is PeriodPicker's.
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { VatListView } from '../lib/views';
@@ -32,7 +33,7 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import { errorWords } from '../lib/pageState';
-import { reportState, reportsBack, wordsWithValues } from '../lib/reportPage';
+import { reportState, reportsBack } from '../lib/reportPage';
 import { useListPage, withoutPage } from '../lib/listPage';
 import { INVOICE_PAGE_SIZE, invoiceCountWords } from '../lib/invoiceCount';
 import Tabs from '../components/ui/Tabs.vue';
@@ -134,16 +135,9 @@ watch([kind, period], () => void vat.load());
     >
       <template #empty>
         <span data-test="report-empty"
-          ><template
-            v-for="(w, k) in wordsWithValues(emptyKey, {
-              from: day(period.from),
-              to: day(period.to),
-            })"
-            :key="k"
-            ><span v-if="w.value" class="whitespace-nowrap">{{ w.text }}</span
-            ><template v-else>{{ w.text }}</template></template
-          ></span
-        >
+          ><WholeText
+            :text="t(emptyKey, { from: day(period.from), to: day(period.to) })"
+        /></span>
       </template>
       <template #empty-description>{{ t('report.emptyPeriodHelp') }}</template>
       <div

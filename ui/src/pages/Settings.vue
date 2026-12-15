@@ -135,6 +135,7 @@ import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
 import Notice from '../components/ui/Notice.vue';
+import WholeText from '../components/WholeText.vue';
 import Button from '../components/ui/Button.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import FieldError from '../components/ui/FieldError.vue';
@@ -2085,6 +2086,11 @@ function zoneChange(a: ApproverAction): string {
             data-row="coop-charter"
             data-test="coop-charter-card"
           >
+            <!-- Task ga8 (issue 169, Product/UX ga8 ask 2): its dates stay
+                 whole (it split "2025-01-01" at 320). -->
+            <template #value
+              ><WholeText :text="charterLine(cooperative, t, num)"
+            /></template>
             <template #body>
               <!-- Task ga8 (G3, issue 169): the preview is an attention at
                    its item, as on the cooperative's members page. -->
@@ -2371,38 +2377,44 @@ function zoneChange(a: ApproverAction): string {
                           })
                     }}
                   </td>
+                  <!-- Task ga8 (Product/UX ga8 ask 2): document numbers and
+                       dates in a change and its reason stay whole. -->
                   <td role="cell" :data-label="t('settings.log.change')">
-                    {{
-                      a.action === 'set_require_second_approver'
-                        ? change(a)
-                        : a.action === 'set_purchase_order_approval_above'
-                        ? thresholdChange(a)
-                        : a.action === 'set_company_time_zone'
-                        ? zoneChange(a)
-                        : a.action === 'approver_key_replaced'
-                        ? keyChange(a)
-                        : a.action === 'set_organization_type'
-                        ? typeChange(a)
-                        : a.action === 'set_micro_tax_group'
-                        ? groupChange(a)
-                        : a.action === 'set_sg_identifiers'
-                        ? sgLogWords(a.detail, t)
-                        : a.action === 'set_company_tax_code' ||
-                          a.action === 'set_company_contact'
-                        ? companyLogWords(a.action, a.detail, t)
-                        : actionWords(a)
-                    }}
+                    <WholeText
+                      :text="
+                        a.action === 'set_require_second_approver'
+                          ? change(a)
+                          : a.action === 'set_purchase_order_approval_above'
+                          ? thresholdChange(a)
+                          : a.action === 'set_company_time_zone'
+                          ? zoneChange(a)
+                          : a.action === 'approver_key_replaced'
+                          ? keyChange(a)
+                          : a.action === 'set_organization_type'
+                          ? typeChange(a)
+                          : a.action === 'set_micro_tax_group'
+                          ? groupChange(a)
+                          : a.action === 'set_sg_identifiers'
+                          ? sgLogWords(a.detail, t)
+                          : a.action === 'set_company_tax_code' ||
+                            a.action === 'set_company_contact'
+                          ? companyLogWords(a.action, a.detail, t)
+                          : actionWords(a)
+                      "
+                    />
                   </td>
                   <td
                     class="log-reason break-words"
                     role="cell"
                     :data-label="t('settings.log.reason')"
                   >
-                    {{
-                      a.action === 'approver_key_replaced'
-                        ? t('settings.log.keyReplacedReason')
-                        : a.reason
-                    }}
+                    <WholeText
+                      :text="
+                        a.action === 'approver_key_replaced'
+                          ? t('settings.log.keyReplacedReason')
+                          : a.reason
+                      "
+                    />
                   </td>
                 </tr>
               </tbody>

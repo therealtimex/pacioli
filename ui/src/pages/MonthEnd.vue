@@ -20,6 +20,7 @@
  * counts, at most 500 each). The history: Pager 25 with a count
  * (Product/UX ga7 Q6), instead of Show more.
  */
+import WholeText from '../components/WholeText.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -44,8 +45,6 @@ import {
   amt,
   day,
   today,
-  wholeDay,
-  wholeNumbers,
   when,
 } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -324,16 +323,18 @@ const typeName = (
             }}
           </p>
           <p v-if="lock.lastChange" class="text-sm text-text-muted">
-            {{
-              t('close.lastChange', {
-                who: t('decision.label', {
-                  kind: t(`approverKind.${lock.lastChange.approverKind}`),
-                  id: lock.lastChange.approverId,
-                }),
-                at: wholeNumbers(when(lock.lastChange.at)),
-                reason: lock.lastChange.reason,
-              })
-            }}
+            <WholeText
+              :text="
+                t('close.lastChange', {
+                  who: t('decision.label', {
+                    kind: t(`approverKind.${lock.lastChange.approverKind}`),
+                    id: lock.lastChange.approverId,
+                  }),
+                  at: when(lock.lastChange.at),
+                  reason: lock.lastChange.reason,
+                })
+              "
+            />
           </p>
         </Card>
 
@@ -356,20 +357,25 @@ const typeName = (
                 tone="ok"
                 data-test="check-ready"
               >
-                {{
-                  t('close.ready', {
-                    from: wholeDay(check.data.value.fromDate),
-                    to: wholeDay(check.data.value.toDate),
-                  })
-                }}
+                <WholeText
+                  :text="
+                    t('close.ready', {
+                      from: day(check.data.value.fromDate),
+                      to: day(check.data.value.toDate),
+                    })
+                  "
+                />
               </Alert>
-              <Notice v-else level="attention" data-test="check-ready">{{
-                t('close.notReady', {
-                  from: wholeDay(check.data.value.fromDate),
-                  to: wholeDay(check.data.value.toDate),
-                  count: openCount,
-                })
-              }}</Notice>
+              <Notice v-else level="attention" data-test="check-ready"
+                ><WholeText
+                  :text="
+                    t('close.notReady', {
+                      from: day(check.data.value.fromDate),
+                      to: day(check.data.value.toDate),
+                      count: openCount,
+                    })
+                  "
+              /></Notice>
               <!-- v121 (issue 124): what the statements leave out, under ready. -->
               <template v-if="check.data.value.statementCompleteness">
                 <Notice
@@ -720,7 +726,7 @@ const typeName = (
               data-test="close-send-ask"
               @click="ask('close')"
             >
-              {{ t('close.closeTo', { date: wholeDay(period.to) }) }}
+              <WholeText :text="t('close.closeTo', { date: day(period.to) })" />
             </Button>
             <p
               v-else
@@ -803,21 +809,23 @@ const typeName = (
                     {{ when(h.at) }}
                   </td>
                   <td role="cell" :data-label="t('close.history.change')">
-                    {{
-                      t(
-                        h.action === 'reopen'
-                          ? 'close.history.reopen'
-                          : 'close.history.lock',
-                        {
-                          before: h.before
-                            ? wholeDay(h.before)
-                            : t('close.history.none'),
-                          after: h.after
-                            ? wholeDay(h.after)
-                            : t('close.history.none'),
-                        }
-                      )
-                    }}
+                    <WholeText
+                      :text="
+                        t(
+                          h.action === 'reopen'
+                            ? 'close.history.reopen'
+                            : 'close.history.lock',
+                          {
+                            before: h.before
+                              ? day(h.before)
+                              : t('close.history.none'),
+                            after: h.after
+                              ? day(h.after)
+                              : t('close.history.none'),
+                          }
+                        )
+                      "
+                    />
                   </td>
                   <td role="cell" :data-label="t('settings.log.who')">
                     {{
