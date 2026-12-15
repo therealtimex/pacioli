@@ -325,6 +325,16 @@ test('issue 112 3: over it: the duty in the page’s language; no status set; a 
     /254\/2026/.test(vi.text('household-duty-other')),
     "Decree 254's other triggers, in Vietnamese"
   );
+  // task hh7 (Product/UX hh6 S4-1): the date is the alert's last sentence;
+  // the triggers stay apart.
+  t.deepEqual(
+    [
+      vi.text('household-duty').endsWith(vi.text('household-duty-register-by')),
+      vi.text('household-duty').includes('254/2026'),
+    ],
+    [true, false],
+    'register-by inside the alert, last; the triggers outside it'
+  );
   t.ok(
     vi.text('household-crossed-on').includes('15'),
     'over it since 15 November'
@@ -445,8 +455,9 @@ test('issue 112 5: Reports → the household page, for a household business only
 test('issue 112 v2 1: % of revenue: S2a-HKD by business line, the change said; vi: the threshold line in Vietnamese', async (t) => {
   const s = await sheet(HOUSEHOLD_S2A);
   t.ok(
-    s.text('household-book-heading').endsWith('(S2a-HKD)'),
-    `the status's book: ${s.text('household-book-heading')}`
+    // task hh7 (Product/UX hh6 S4-2): the code kept whole (word joiners).
+    s.text('household-book-heading').endsWith('(S2a\u2060-\u2060HKD)'),
+    `the status's book, its code whole: ${s.text('household-book-heading')}`
   );
   t.notOk(s.one('household-book-needs-status'), 'no "choose a status" line');
   const heads = allNodes(s.one('household-book-table')!)

@@ -31,6 +31,7 @@
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
 import { amt, day, num, today } from '../lib/format';
+import { wholeBookNames } from '../lib/i18n';
 import {
   barWidth,
   householdParts,
@@ -67,7 +68,10 @@ const entries = (p: HouseholdPart) =>
   p.read.sections.flatMap((s) => s.rows).filter((r) => r.kind === 'entry')
     .length;
 /** "VN-S2a-HKD" → "S2a-HKD". */
-const bookCode = (p: HouseholdPart) => (p.book ?? '').replace(/^VN-/, '');
+// task hh7 (Product/UX hh6 S4-2): a code ("S2b-HKD") never breaks at its
+// hyphen; for the words shown only, never the ids in links.
+const bookCode = (p: HouseholdPart) =>
+  wholeBookNames((p.book ?? '').replace(/^VN-/, ''));
 const untied = (p: HouseholdPart) => p.read.checks.filter((c) => !c.ties);
 /** Each change of status inside the period: where a part after the first starts. */
 const changes = computed(() => parts.value.slice(1));
@@ -176,22 +180,25 @@ const taxWords = computed(() => {
             })
           }}
         </p>
-        <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty">{{
-          wordsIn(th.duty.words, session.lang)
-        }}</Alert>
-        <!-- issue 140 (task hh6): the date to register by, once the year crosses. -->
-        <p
-          v-if="th.duty.registration"
-          class="text-sm font-medium"
-          data-test="household-duty-register-by"
+        <!-- issue 140 (task hh6): the date to register by, once the year
+          crosses; task hh7 (Product/UX hh6 S4-1): the alert's last sentence. -->
+        <Alert v-if="th.duty.applies" tone="warn" data-test="household-duty"
+          >{{ wordsIn(th.duty.words, session.lang) }}
+          <span
+            v-if="th.duty.registration"
+            class="font-medium"
+            data-test="household-duty-register-by"
+            >{{
+              t('household.einvoiceRegisterBy', {
+                by: th.duty.registration.by,
+                quarter: wordsIn(
+                  th.duty.registration.period.words,
+                  session.lang
+                ),
+              })
+            }}</span
+          ></Alert
         >
-          {{
-            t('household.einvoiceRegisterBy', {
-              by: th.duty.registration.by,
-              quarter: wordsIn(th.duty.registration.period.words, session.lang),
-            })
-          }}
-        </p>
         <!-- Decree 254's triggers, whatever the revenue, from 1 July 2026. -->
         <p
           v-if="th.duty.otherTriggers"
@@ -386,7 +393,7 @@ const taxWords = computed(() => {
               data-test="household-other-book"
               :data-book="b.id"
               ><span lang="vi">{{ localText(b.name) }}</span> ({{
-                b.id.replace(/^VN-/, '')
+                wholeBookNames(b.id.replace(/^VN-/, ''))
               }})</router-link
             >
           </li>
@@ -397,7 +404,7 @@ const taxWords = computed(() => {
           {{ t('household.technicalNote') }}
         </summary>
         <p class="mt-1" lang="en" data-test="household-book-status-note">
-          {{ p.read.book.statusNote }}
+          {{ wholeBookNames(p.read.book.statusNote ?? '') }}
         </p>
       </details>
     </Card>
