@@ -32,6 +32,12 @@
   },
   "American Samoa": {
     "code": "as",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$",
     "locale": "en-AS"
   },
   "Andorra": {
@@ -162,9 +168,11 @@
   },
   "Azerbaijan": {
     "code": "az",
+    "currency": "AZN",
     "currency_fraction": "Qəpik",
     "currency_fraction_units": 100,
-    "currency_symbol": "",
+    "currency_name": "Azerbaijan Manat",
+    "currency_symbol": "₼",
     "timezones": ["Asia/Baku"]
   },
   "Bahamas": {
@@ -206,8 +214,10 @@
   },
   "Belarus": {
     "code": "by",
+    "currency": "BYN",
     "currency_fraction": "Kapyeyka",
     "currency_fraction_units": 100,
+    "currency_name": "Belarusian Ruble",
     "currency_symbol": "Br",
     "timezones": ["Europe/Minsk"],
     "locale": "be-BY"
@@ -267,7 +277,13 @@
     "locale": "es-BO"
   },
   "Bonaire, Sint Eustatius and Saba": {
-    "code": "bq"
+    "code": "bq",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$"
   },
   "Bosnia and Herzegovina": {
     "code": "ba",
@@ -289,7 +305,12 @@
     "locale": "en-BW"
   },
   "Bouvet Island": {
-    "code": "bv"
+    "code": "bv",
+    "currency": "NOK",
+    "currency_fraction": "Øre",
+    "currency_fraction_units": 100,
+    "currency_name": "Norwegian Krone",
+    "currency_symbol": "kr"
   },
   "Brazil": {
     "code": "br",
@@ -320,8 +341,11 @@
   },
   "British Indian Ocean Territory": {
     "code": "io",
+    "currency": "USD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
     "currency_symbol": "$",
     "timezones": ["Indian/Chagos"]
   },
@@ -334,11 +358,11 @@
   },
   "Bulgaria": {
     "code": "bg",
-    "currency": "BGN",
-    "currency_name": "Bulgarian Lev",
-    "currency_fraction": "Stotinka",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_symbol": "лв",
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["Europe/Sofia"],
     "locale": "bg-BG"
   },
@@ -489,12 +513,19 @@
   },
   "Christmas Island": {
     "code": "cx",
+    "currency": "AUD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_name": "Australian Dollar",
+    "currency_symbol": "$",
     "timezones": ["Indian/Christmas"]
   },
   "Cocos (Keeling) Islands": {
     "code": "cc",
+    "currency": "AUD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "currency_name": "Australian Dollar",
     "currency_symbol": "$",
     "timezones": ["Indian/Cocos"]
   },
@@ -529,12 +560,19 @@
   },
   "Congo, The Democratic Republic of the": {
     "code": "cd",
+    "currency": "CDF",
+    "currency_fraction": "Centime",
+    "currency_fraction_units": 100,
+    "currency_name": "Congolese Franc",
+    "currency_symbol": "FC",
     "locale": "fr-CD"
   },
   "Cook Islands": {
     "code": "ck",
+    "currency": "NZD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "currency_name": "New Zealand Dollar",
     "currency_symbol": "$",
     "timezones": ["Pacific/Rarotonga"]
   },
@@ -552,11 +590,11 @@
   },
   "Croatia": {
     "code": "hr",
-    "currency": "HRK",
-    "currency_fraction": "Lipa",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_name": "Croatian Kuna",
-    "currency_symbol": "kn",
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["Europe/Zagreb"],
     "locale": "hr-HR"
   },
@@ -571,17 +609,19 @@
   },
   "Curaçao": {
     "code": "cw",
+    "currency": "XCG",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_symbol": "ƒ"
+    "currency_name": "Caribbean Guilder",
+    "currency_symbol": "Cg"
   },
   "Cyprus": {
     "code": "cy",
-    "currency": "CYP",
+    "currency": "EUR",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_name": "Cyprus Pound",
     "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["Asia/Nicosia"],
     "locale": "el-CY"
   },
@@ -636,8 +676,11 @@
   },
   "Ecuador": {
     "code": "ec",
+    "currency": "USD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
     "currency_symbol": "$",
     "timezones": ["America/Guayaquil", "Pacific/Galapagos"],
     "locale": "es-EC"
@@ -686,16 +729,17 @@
   },
   "Estonia": {
     "code": "ee",
-    "currency": "EEK",
+    "currency": "EUR",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_name": "Kroon",
     "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["Europe/Tallinn"],
     "locale": "et-EE"
   },
   "Ethiopia": {
     "code": "et",
+    "currency": "ETB",
     "currency_fraction": "Santim",
     "currency_fraction_units": 100,
     "currency_name": "Ethiopian Birr",
@@ -710,8 +754,10 @@
   },
   "Faroe Islands": {
     "code": "fo",
+    "currency": "DKK",
     "currency_fraction": "Øre",
     "currency_fraction_units": 100,
+    "currency_name": "Danish Krone",
     "currency_symbol": "kr",
     "timezones": ["Atlantic/Faroe"],
     "locale": "fo-FO"
@@ -746,17 +792,29 @@
   },
   "French Guiana": {
     "code": "gf",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["America/Cayenne"]
   },
   "French Polynesia": {
     "code": "pf",
+    "currency": "XPF",
     "currency_fraction": "Centime",
     "currency_fraction_units": 100,
+    "currency_name": "CFP Franc",
     "currency_symbol": "Fr",
     "timezones": ["Pacific/Gambier", "Pacific/Marquesas", "Pacific/Tahiti"]
   },
   "French Southern Territories": {
-    "code": "tf"
+    "code": "tf",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro"
   },
   "Gabon": {
     "code": "ga",
@@ -822,6 +880,11 @@
   },
   "Greenland": {
     "code": "gl",
+    "currency": "DKK",
+    "currency_fraction": "Øre",
+    "currency_fraction_units": 100,
+    "currency_name": "Danish Krone",
+    "currency_symbol": "kr",
     "timezones": [
       "America/Danmarkshavn",
       "America/Godthab",
@@ -841,11 +904,22 @@
   },
   "Guadeloupe": {
     "code": "gp",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["America/Guadeloupe"],
     "locale": "fr-GP"
   },
   "Guam": {
     "code": "gu",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$",
     "timezones": ["Pacific/Guam"],
     "locale": "en-GU"
   },
@@ -861,8 +935,10 @@
   },
   "Guernsey": {
     "code": "gg",
+    "currency": "GBP",
     "currency_fraction": "Penny",
     "currency_fraction_units": 100,
+    "currency_name": "Pound Sterling",
     "currency_symbol": "£",
     "timezones": ["Europe/London"]
   },
@@ -905,10 +981,20 @@
     "timezones": ["America/Guatemala", "America/Port-au-Prince"]
   },
   "Heard Island and McDonald Islands": {
-    "code": "hm"
+    "code": "hm",
+    "currency": "AUD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_name": "Australian Dollar",
+    "currency_symbol": "$"
   },
   "Holy See (Vatican City State)": {
-    "code": "va"
+    "code": "va",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro"
   },
   "Honduras": {
     "code": "hn",
@@ -1012,8 +1098,10 @@
   },
   "Isle of Man": {
     "code": "im",
+    "currency": "GBP",
     "currency_fraction": "Penny",
     "currency_fraction_units": 100,
+    "currency_name": "Pound Sterling",
     "currency_symbol": "£",
     "timezones": ["Europe/London"]
   },
@@ -1071,8 +1159,10 @@
   },
   "Jersey": {
     "code": "je",
+    "currency": "GBP",
     "currency_fraction": "Penny",
     "currency_fraction_units": 100,
+    "currency_name": "Pound Sterling",
     "currency_symbol": "£",
     "timezones": ["Europe/London"]
   },
@@ -1113,8 +1203,10 @@
   },
   "Kiribati": {
     "code": "ki",
+    "currency": "AUD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "currency_name": "Australian Dollar",
     "currency_symbol": "$",
     "timezones": ["Pacific/Enderbury", "Pacific/Kiritimati", "Pacific/Tarawa"]
   },
@@ -1165,11 +1257,11 @@
   },
   "Latvia": {
     "code": "lv",
-    "currency": "LVL",
-    "currency_fraction": "Santīms",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_name": "Latvian Lats",
-    "currency_symbol": "Ls",
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["Europe/Riga"],
     "locale": "lv-LV"
   },
@@ -1213,8 +1305,11 @@
   },
   "Liechtenstein": {
     "code": "li",
-    "currency_fraction": "Rappen",
+    "currency": "CHF",
+    "currency_fraction": "Rappen[K]",
     "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "Swiss Franc",
     "currency_symbol": "Fr",
     "timezones": ["Europe/Vaduz"],
     "locale": "de-LI"
@@ -1254,8 +1349,10 @@
   },
   "Madagascar": {
     "code": "mg",
+    "currency": "MGA",
     "currency_fraction": "Iraimbilanja",
     "currency_fraction_units": 5,
+    "currency_name": "Malagasy Ariary",
     "currency_symbol": "Ar",
     "timezones": ["Indian/Antananarivo"],
     "locale": "fr-MG"
@@ -1300,30 +1397,38 @@
   },
   "Malta": {
     "code": "mt",
-    "currency": "MTL",
+    "currency": "EUR",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_name": "Maltese Lira",
     "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["Europe/Malta"],
     "locale": "en-MT"
   },
   "Marshall Islands": {
     "code": "mh",
+    "currency": "USD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
     "currency_symbol": "$",
     "timezones": ["Pacific/Kwajalein", "Pacific/Majuro"],
     "locale": "en-MH"
   },
   "Martinique": {
     "code": "mq",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["America/Martinique"],
     "locale": "fr-MQ"
   },
   "Mauritania": {
     "code": "mr",
-    "currency": "MRO",
+    "currency": "MRU",
     "currency_fraction": "Khoums",
     "currency_fraction_units": 5,
     "currency_name": "Ouguiya",
@@ -1342,6 +1447,11 @@
   },
   "Mayotte": {
     "code": "yt",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "timezones": ["Indian/Mayotte"]
   },
   "Mexico": {
@@ -1368,7 +1478,13 @@
     "locale": "es-MX"
   },
   "Micronesia, Federated States of": {
-    "code": "fm"
+    "code": "fm",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$"
   },
   "Moldova, Republic of": {
     "code": "md",
@@ -1424,8 +1540,10 @@
   },
   "Mozambique": {
     "code": "mz",
+    "currency": "MZN",
     "currency_fraction": "Centavo",
     "currency_fraction_units": 100,
+    "currency_name": "Mozambique Metical",
     "currency_symbol": "MT",
     "timezones": ["Africa/Maputo"],
     "locale": "pt-MZ"
@@ -1451,8 +1569,10 @@
   },
   "Nauru": {
     "code": "nr",
+    "currency": "AUD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "currency_name": "Australian Dollar",
     "currency_symbol": "$",
     "timezones": ["Pacific/Nauru"]
   },
@@ -1477,8 +1597,10 @@
   },
   "New Caledonia": {
     "code": "nc",
+    "currency": "XPF",
     "currency_fraction": "Centime",
     "currency_fraction_units": 100,
+    "currency_name": "CFP Franc",
     "currency_symbol": "Fr",
     "timezones": ["Pacific/Noumea"]
   },
@@ -1526,17 +1648,30 @@
   },
   "Niue": {
     "code": "nu",
+    "currency": "NZD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "currency_name": "New Zealand Dollar",
     "currency_symbol": "$",
     "timezones": ["Pacific/Niue"]
   },
   "Norfolk Island": {
     "code": "nf",
+    "currency": "AUD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_name": "Australian Dollar",
+    "currency_symbol": "$",
     "timezones": ["Pacific/Norfolk"]
   },
   "Northern Mariana Islands": {
     "code": "mp",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$",
     "timezones": ["Pacific/Saipan"],
     "locale": "en-MP"
   },
@@ -1574,8 +1709,11 @@
   },
   "Palau": {
     "code": "pw",
+    "currency": "USD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
     "currency_symbol": "$",
     "date_format": "MM-dd-yyyy",
     "timezones": ["Pacific/Palau"]
@@ -1585,8 +1723,10 @@
   },
   "Panama": {
     "code": "pa",
+    "currency": "PAB",
     "currency_fraction": "Centésimo",
     "currency_fraction_units": 100,
+    "currency_name": "Balboa",
     "currency_symbol": "B/.",
     "timezones": ["America/Panama"],
     "locale": "es-PA"
@@ -1633,6 +1773,11 @@
   },
   "Pitcairn": {
     "code": "pn",
+    "currency": "NZD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_name": "New Zealand Dollar",
+    "currency_symbol": "$",
     "timezones": ["Pacific/Pitcairn"]
   },
   "Poland": {
@@ -1655,6 +1800,12 @@
   },
   "Puerto Rico": {
     "code": "pr",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$",
     "timezones": ["America/Puerto_Rico"],
     "locale": "es-PR"
   },
@@ -1696,10 +1847,20 @@
   },
   "Réunion": {
     "code": "re",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "locale": "fr-RE"
   },
   "Saint Barthélemy": {
     "code": "bl",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "locale": "fr-BL"
   },
   "Saint Helena, Ascension and Tristan da Cunha": {
@@ -1727,10 +1888,20 @@
   },
   "Saint Martin (French part)": {
     "code": "mf",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro",
     "locale": "fr-MF"
   },
   "Saint Pierre and Miquelon": {
-    "code": "pm"
+    "code": "pm",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro"
   },
   "Saint Vincent and the Grenadines": {
     "code": "vc",
@@ -1760,8 +1931,11 @@
   },
   "Sao Tome and Principe": {
     "code": "st",
-    "currency": "STD",
-    "currency_name": "Dobra"
+    "currency": "STN",
+    "currency_fraction": "Cêntimo",
+    "currency_fraction_units": 100,
+    "currency_name": "Dobra",
+    "currency_symbol": "Db"
   },
   "Saudi Arabia": {
     "code": "sa",
@@ -1803,7 +1977,7 @@
   },
   "Sierra Leone": {
     "code": "sl",
-    "currency": "SLL",
+    "currency": "SLE",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
     "currency_name": "Leone",
@@ -1824,7 +1998,12 @@
     "locale": "en-SG"
   },
   "Sint Maarten (Dutch part)": {
-    "code": "sx"
+    "code": "sx",
+    "currency": "XCG",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_name": "Caribbean Guilder",
+    "currency_symbol": "Cg"
   },
   "Slovakia": {
     "code": "sk",
@@ -1884,8 +2063,10 @@
   },
   "South Sudan": {
     "code": "ss",
+    "currency": "SSP",
     "currency_fraction": "Piastre",
     "currency_fraction_units": 100,
+    "currency_name": "South Sudanese Pound",
     "currency_symbol": "£",
     "timezones": ["Africa/Juba"]
   },
@@ -1910,8 +2091,10 @@
   },
   "Sudan": {
     "code": "sd",
+    "currency": "SDG",
     "currency_fraction": "Piastre",
     "currency_fraction_units": 100,
+    "currency_name": "Sudanese Pound",
     "currency_symbol": "£",
     "timezones": ["Africa/Khartoum"],
     "locale": "ar-SD"
@@ -1927,7 +2110,12 @@
     "locale": "nl-SR"
   },
   "Svalbard and Jan Mayen": {
-    "code": "sj"
+    "code": "sj",
+    "currency": "NOK",
+    "currency_fraction": "Øre",
+    "currency_fraction_units": 100,
+    "currency_name": "Norwegian Krone",
+    "currency_symbol": "kr"
   },
   "Swaziland": {
     "code": "sz",
@@ -1972,8 +2160,10 @@
   },
   "Tajikistan": {
     "code": "tj",
+    "currency": "TJS",
     "currency_fraction": "Diram",
     "currency_fraction_units": 100,
+    "currency_name": "Somoni",
     "currency_symbol": "ЅМ",
     "timezones": ["Asia/Dushanbe"]
   },
@@ -1996,7 +2186,13 @@
     "locale": "th-TH"
   },
   "Timor-Leste": {
-    "code": "tl"
+    "code": "tl",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$"
   },
   "Togo": {
     "code": "tg",
@@ -2010,6 +2206,11 @@
   },
   "Tokelau": {
     "code": "tk",
+    "currency": "NZD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_name": "New Zealand Dollar",
+    "currency_symbol": "$",
     "timezones": ["Pacific/Fakaofo"]
   },
   "Tonga": {
@@ -2053,8 +2254,8 @@
   },
   "Turkmenistan": {
     "code": "tm",
-    "currency": "TMM",
-    "currency_fraction": "Tennesi",
+    "currency": "TMT",
+    "currency_fraction": "Tenge",
     "currency_fraction_units": 100,
     "currency_name": "Manat",
     "currency_symbol": "m",
@@ -2062,14 +2263,19 @@
   },
   "Turks and Caicos Islands": {
     "code": "tc",
+    "currency": "USD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
     "currency_symbol": "$"
   },
   "Tuvalu": {
     "code": "tv",
+    "currency": "AUD",
     "currency_fraction": "Cent",
     "currency_fraction_units": 100,
+    "currency_name": "Australian Dollar",
     "currency_symbol": "$",
     "timezones": ["Pacific/Funafuti"]
   },
@@ -2165,6 +2371,12 @@
   },
   "United States Minor Outlying Islands": {
     "code": "um",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$",
     "locale": "en-UM"
   },
   "Uruguay": {
@@ -2197,10 +2409,11 @@
   },
   "Venezuela, Bolivarian Republic of": {
     "code": "ve",
-    "currency": "VEF",
-    "currency_symbol": "Bs.",
-    "currency_fraction": "Centimos",
+    "currency": "VES",
+    "currency_fraction": "Céntimo",
     "currency_fraction_units": 100,
+    "currency_name": "Bolívar Soberano",
+    "currency_symbol": "Bs.S",
     "locale": "es-VE"
   },
   "Vietnam": {
@@ -2215,20 +2428,39 @@
     "locale": "vi-VN"
   },
   "Virgin Islands, British": {
-    "code": "vg"
+    "code": "vg",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$"
   },
   "Virgin Islands, U.S.": {
     "code": "vi",
+    "currency": "USD",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "smallest_currency_fraction_value": 0.05,
+    "currency_name": "US Dollar",
+    "currency_symbol": "$",
     "locale": "en-VI"
   },
   "Wallis and Futuna": {
     "code": "wf",
+    "currency": "XPF",
     "currency_fraction": "Centime",
     "currency_fraction_units": 100,
+    "currency_name": "CFP Franc",
     "currency_symbol": "Fr"
   },
   "Western Sahara": {
     "code": "eh",
+    "currency": "MAD",
+    "currency_fraction": "Centime",
+    "currency_fraction_units": 100,
+    "currency_name": "Moroccan Dirham",
+    "currency_symbol": "د.م.",
     "timezones": ["Africa/El_Aaiun"]
   },
   "Yemen": {
@@ -2253,15 +2485,20 @@
   },
   "Zimbabwe": {
     "code": "zw",
-    "currency": "ZWD",
-    "currency_fraction": "Thebe",
+    "currency": "ZWG",
+    "currency_fraction": "Cent",
     "currency_fraction_units": 100,
-    "currency_name": "Zimbabwe Dollar",
-    "currency_symbol": "P",
+    "currency_name": "Zimbabwe Gold",
+    "currency_symbol": "ZiG",
     "timezones": ["Africa/Harare"],
     "locale": "en-ZW"
   },
   "Åland Islands": {
-    "code": "ax"
+    "code": "ax",
+    "currency": "EUR",
+    "currency_fraction": "Cent",
+    "currency_fraction_units": 100,
+    "currency_symbol": "€",
+    "currency_name": "Euro"
   }
 }

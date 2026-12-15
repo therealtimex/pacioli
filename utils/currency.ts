@@ -4,7 +4,10 @@
  * The minor unit of a currency is its ISO 4217 exponent (JPY 0, USD 2,
  * KWD 3), read from the checked-in table `fixtures/iso4217MinorUnits.json`.
  * Only a currency that is not in that table falls back to
- * `currency_fraction_units` in `fixtures/countryInfo.json` (100 → 2).
+ * `currency_fraction_units` in `fixtures/countryInfo.json` (100 → 2), then
+ * in `fixtures/withdrawnCurrencies.json`: the codes countryInfo gave new
+ * companies before task cur1 (#168), which companies set up with one keep
+ * (BGN 2 decimals, as before; MRO and STD unrounded, as before).
  *
  * Not used on purpose:
  * - `smallest_currency_fraction_value` (cash rounding, e.g. CHF 0.05);
@@ -17,6 +20,7 @@
 import type { Money } from 'pesa';
 import countryInfo from '../fixtures/countryInfo.json';
 import iso4217 from '../fixtures/iso4217MinorUnits.json';
+import withdrawn from '../fixtures/withdrawnCurrencies.json';
 
 export type MinorUnitSource = 'iso4217' | 'countryInfo';
 
@@ -49,6 +53,18 @@ function getFixtureFractionUnits(): Record<string, number> {
       continue;
     }
 
+    fixtureFractionUnits[currency] ??= units;
+  }
+
+  // #168: a withdrawn code keeps the unit countryInfo gave it.
+  const old = withdrawn.withdrawnCurrencies as Record<
+    string,
+    { currency_fraction_units?: number }
+  >;
+  for (const [currency, { currency_fraction_units: units }] of Object.entries(
+    old
+  )) {
+    if (typeof units !== 'number') continue;
     fixtureFractionUnits[currency] ??= units;
   }
 
