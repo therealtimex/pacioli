@@ -692,10 +692,11 @@ test('u104 2: Assessments: running first, due first, 12 then all, skips with a w
       const clickable = allNodes(page.root).filter(
         (n: Any) => typeof n.props.onClick === 'function' && n.tag === 'button'
       );
+      // Task ga6 (G3 List template): the header's Refresh re-reads.
       t.deepEqual(
         clickable.map((n: Any) => n.props['data-test']),
-        ['assessment-show-all'],
-        `${lang}: no button drafts: only Show all`
+        ['refresh', 'assessment-show-all'],
+        `${lang}: no button drafts: only Refresh and Show all`
       );
     } finally {
       page.unmount();

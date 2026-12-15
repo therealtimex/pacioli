@@ -10,6 +10,12 @@
  * Read only: drafting is the agent's (draft_due_assessments), so the page
  * says how to ask for it and has no button that drafts. A viewer gets the
  * facts only (Product/UX S3-1).
+ *
+ * Task ga6 (G3 area 7, issue 163): the List template. PageHeader (title,
+ * intro, Refresh); how to ask the agent a note under it; the schedules in
+ * StateBlock, none its empty state (today's words); each schedule's "due,
+ * not drafted" and "units skipped" an attention in its card. No Pager: a
+ * handful of schedules.
  */
 import { computed, onMounted, ref } from 'vue';
 import {
@@ -29,12 +35,13 @@ import { session, t, tn } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 
 usePageTitle(() => t('assess.title'));
 /** An approver (the owner or a named one) approves; a viewer reads. */
@@ -80,31 +87,50 @@ const shown = (s: AssessmentScheduleView) => {
 };
 const toggle = (s: AssessmentScheduleView) =>
   (showAll.value = { ...showAll.value, [s.name]: !showAll.value[s.name] });
+/** StateBlock's state: a failure, still loading, none, or the schedules. */
+const block = computed(() => {
+  if (list.error.value) return 'error';
+  if (!list.data.value) return 'loading';
+  return schedules.value.length ? 'ready' : 'empty';
+});
 const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="assessments">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('assess.title') }}</h1>
-      <p class="text-text-muted">
-        {{ approver ? t('assess.intro') : t('assess.introViewer') }}
-      </p>
-    </div>
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
-    <Skeleton
-      v-if="list.loading.value && !list.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-    <template v-if="list.data.value">
-      <EmptyState v-if="!schedules.length" data-test="assessments-none">
-        {{ approver ? t('assess.none') : t('assess.noneViewer') }}
-      </EmptyState>
-      <template v-else>
-        <Alert v-if="approver" tone="info" data-test="assessments-ask">{{
-          t('assess.howToAsk')
-        }}</Alert>
+  <main class="p-3 sm:p-6 space-y-4" data-test="assessments">
+    <PageHeader
+      :title="t('assess.title')"
+      :intro="approver ? t('assess.intro') : t('assess.introViewer')"
+    >
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="list.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="list.load"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
+    <Notice
+      v-if="approver && schedules.length"
+      level="note"
+      data-test="assessments-ask"
+      >{{ t('assess.howToAsk') }}</Notice
+    >
+    <StateBlock
+      :state="block"
+      :rows="4"
+      :error="errorWords(list.error.value)"
+      retry-focus="block"
+      @retry="list.load"
+    >
+      <template #empty
+        ><span data-test="assessments-none">{{
+          approver ? t('assess.none') : t('assess.noneViewer')
+        }}</span></template
+      >
+      <div class="space-y-4">
         <Card
           v-for="s in schedules"
           :key="s.name"
@@ -137,18 +163,18 @@ const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
             >
           </div>
           <!-- Product/UX S4: what's due comes first, as the action. -->
-          <Alert
+          <Notice
             v-if="due(s).notDrafted.length"
-            tone="warn"
+            level="attention"
             data-test="assessment-due"
-            >{{ dueWords(s) }}</Alert
+            >{{ dueWords(s) }}</Notice
           >
           <!-- Product/UX PRODUCTUX-2 S2-1: drafted periods with units
                skipped are not "not drafted"; the cause comes first, at the
                top (not behind Show all). -->
-          <Alert
+          <Notice
             v-if="due(s).skipped.length"
-            tone="warn"
+            level="attention"
             data-test="assessment-due-skipped"
           >
             <p>{{ t('assess.dueSkipped.title') }}</p>
@@ -175,7 +201,7 @@ const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
             <p v-if="approver" data-test="assessment-due-skipped-next">
               {{ t('assess.dueSkipped.next') }}
             </p>
-          </Alert>
+          </Notice>
           <dl class="assess-terms text-sm">
             <template v-for="[k, v] in terms(s)" :key="k">
               <dt>{{ t(k) }}</dt>
@@ -299,8 +325,8 @@ const slug = (n: string) => n.replace(/[^A-Za-z0-9]+/g, '-');
             >
           </div>
         </Card>
-      </template>
-    </template>
+      </div>
+    </StateBlock>
   </main>
 </template>
 
