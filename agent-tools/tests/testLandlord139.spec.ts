@@ -53,6 +53,7 @@ import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { pinClock } from 'tests/pinClock';
 import { VN_CHART } from 'tests/vietnam';
 import {
+  groupDong,
   LANDLORD_PIT_PERCENT,
   LANDLORD_TAX_SOURCES,
   LANDLORD_THRESHOLD,
@@ -231,6 +232,26 @@ test('the table: 5 % VAT, 5 % PIT, 1 billion, due 31/7 and 31/1, from the signed
     cited.every((x) => /^https:\/\/congbaocdn\.chinhphu\.vn\//.test(x.url)),
     'each a signed PDF in the Official Gazette'
   );
+  t.end();
+});
+
+test('groupDong: whole đồng grouped as the page writes them', (t) => {
+  t.deepEqual(groupDong('69500000.00'), {
+    en: '69,500,000',
+    vi: '69.500.000',
+    pl: '69\u00a0500\u00a0000',
+  });
+  t.deepEqual(
+    groupDong('1234.00'),
+    { en: '1,234', vi: '1.234', pl: '1234' },
+    'Polish groups from five digits'
+  );
+  t.deepEqual(groupDong('0.00'), { en: '0', vi: '0', pl: '0' });
+  t.deepEqual(groupDong('-12345'), {
+    en: '-12,345',
+    vi: '-12.345',
+    pl: '-12\u00a0345',
+  });
   t.end();
 });
 
@@ -575,6 +596,13 @@ test("the year by Pacioli's defaults: twice a year, the allowance by start", asy
     'registerKnown',
   ])
     t.ok(keys.includes(k), `note ${k}`);
+  // Product/UX hh5 ask 2 S3-4: the lease as the page names it.
+  const before = (tax.notes as Any[]).find((n) => n.key === 'before2026');
+  t.ok(
+    before.words.en.endsWith(': [01] 1 Đường Mẫu.') &&
+      !before.words.en.includes(L.L1),
+    'the pre-2026 lease by its appendix number and address, not its record'
+  );
   t.ok(
     (tax.notes as Any[]).every((n) => n.words.en && n.words.vi && n.words.pl),
     'notes in en, vi and pl'
@@ -598,7 +626,15 @@ test('the halves: H1 due 31/07 with the allowance carried, H2 due 31/01', async 
   });
   t.equal(h1.due.date, '2026-07-31');
   t.equal(h1.allowance.carriedToNext, M(69.5), 'the closing line');
-  t.ok((h1.notes as Any[]).some((n) => n.key === 'carried'));
+  // Product/UX hh5 ask 2 S3-3: grouped as the page writes figures.
+  const carried = (h1.notes as Any[]).find((n) => n.key === 'carried');
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map(
+      (l) => carried.words[l].match(/\d[\d,.\u00a0]*\d/)[0]
+    ),
+    ['69,500,000', '69.500.000', '69\u00a0500\u00a0000'],
+    'the carried amount grouped in each language'
+  );
   const h2 = await co.read('get_landlord_tax', { year: 2026, period: 'H2' });
   t.deepEqual(lines(h2), {
     '10': M(332),

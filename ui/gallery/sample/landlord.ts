@@ -300,9 +300,9 @@ export const LANDLORD_DEFAULT = {
         {
           key: 'before2026',
           words: {
-            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: 000000001.',
-            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: 000000001.',
-            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: 000000001.',
+            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: [01] 1 Đường Mẫu.',
+            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: [01] 1 Đường Mẫu.',
+            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: [01] 1 Đường Mẫu.',
           },
         },
         {
@@ -490,9 +490,9 @@ export const LANDLORD_DEFAULT = {
         {
           key: 'carried',
           words: {
-            en: 'Still to deduct in the next period: 69500000.00 đồng (01/BĐS, the line under B).',
-            vi: 'Người nộp thuế còn được tiếp tục trừ 69500000.00 đồng vào doanh thu tính thuế TNCN của kỳ tiếp theo (01/BĐS, dòng dưới mục B).',
-            pl: 'Do odliczenia w następnym okresie: 69500000.00 đồng (01/BĐS, wiersz pod częścią B).',
+            en: 'Still to deduct in the next period: 69,500,000 đồng (01/BĐS, the line under B).',
+            vi: 'Người nộp thuế còn được tiếp tục trừ 69.500.000 đồng vào doanh thu tính thuế TNCN của kỳ tiếp theo (01/BĐS, dòng dưới mục B).',
+            pl: 'Do odliczenia w następnym okresie: 69 500 000 đồng (01/BĐS, wiersz pod częścią B).',
           },
         },
         {
@@ -522,9 +522,9 @@ export const LANDLORD_DEFAULT = {
         {
           key: 'before2026',
           words: {
-            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: 000000001.',
-            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: 000000001.',
-            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: 000000001.',
+            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: [01] 1 Đường Mẫu.',
+            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: [01] 1 Đường Mẫu.',
+            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: [01] 1 Đường Mẫu.',
           },
         },
         {
@@ -736,9 +736,9 @@ export const LANDLORD_DEFAULT = {
         {
           key: 'before2026',
           words: {
-            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: 000000001.',
-            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: 000000001.',
-            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: 000000001.',
+            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: [01] 1 Đường Mẫu.',
+            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: [01] 1 Đường Mẫu.',
+            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: [01] 1 Đường Mẫu.',
           },
         },
         {
@@ -1049,9 +1049,9 @@ export const LANDLORD_CHOSEN = {
         {
           key: 'before2026',
           words: {
-            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: 000000001.',
-            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: 000000001.',
-            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: 000000001.',
+            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: [01] 1 Đường Mẫu.',
+            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: [01] 1 Đường Mẫu.',
+            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: [01] 1 Đường Mẫu.',
           },
         },
         {
@@ -1231,9 +1231,9 @@ export const LANDLORD_CHOSEN = {
         {
           key: 'carried',
           words: {
-            en: 'Still to deduct in the next period: 92000000.00 đồng (01/BĐS, the line under B).',
-            vi: 'Người nộp thuế còn được tiếp tục trừ 92000000.00 đồng vào doanh thu tính thuế TNCN của kỳ tiếp theo (01/BĐS, dòng dưới mục B).',
-            pl: 'Do odliczenia w następnym okresie: 92000000.00 đồng (01/BĐS, wiersz pod częścią B).',
+            en: 'Still to deduct in the next period: 92,000,000 đồng (01/BĐS, the line under B).',
+            vi: 'Người nộp thuế còn được tiếp tục trừ 92.000.000 đồng vào doanh thu tính thuế TNCN của kỳ tiếp theo (01/BĐS, dòng dưới mục B).',
+            pl: 'Do odliczenia w następnym okresie: 92 000 000 đồng (01/BĐS, wiersz pod częścią B).',
           },
         },
         {
@@ -1271,9 +1271,9 @@ export const LANDLORD_CHOSEN = {
         {
           key: 'before2026',
           words: {
-            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: 000000001.',
-            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: 000000001.',
-            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: 000000001.',
+            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: [01] 1 Đường Mẫu.',
+            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: [01] 1 Đường Mẫu.',
+            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: [01] 1 Đường Mẫu.',
           },
         },
         {
@@ -1485,9 +1485,9 @@ export const LANDLORD_CHOSEN = {
         {
           key: 'before2026',
           words: {
-            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: 000000001.',
-            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: 000000001.',
-            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: 000000001.',
+            en: 'Leases that began before 2026: if tax was already paid on them for 2026, it is adjusted on Circular 40/2021’s form 01/TTS (Circular 18/2026 Art. 8(1)). Pacioli doesn’t work that out: [01] 1 Đường Mẫu.',
+            vi: 'Hợp đồng bắt đầu trước năm 2026: nếu đã nộp thuế cho năm 2026 thì điều chỉnh trên mẫu 01/TTS của Thông tư 40/2021 (Thông tư 18/2026 Điều 8 khoản 1). Pacioli chưa tính phần này: [01] 1 Đường Mẫu.',
+            pl: 'Umowy zawarte przed 2026: jeśli podatek za 2026 już zapłacono, koryguje się go na formularzu 01/TTS okólnika 40/2021 (okólnik 18/2026 art. 8 ust. 1). Pacioli tego nie liczy: [01] 1 Đường Mẫu.',
           },
         },
         {
@@ -1541,14 +1541,20 @@ export const LANDLORD_UNDER: LandlordView = (() => {
     f.tenantFiled = [];
     f.payments = [];
     f.notes = f.notes.filter((n) => n.key === 'registerKnown');
+    // Product/UX hh5 ask 2 S4-4: [10] is the year's 360 m (half in a half).
+    const rent = p === 'year' ? '360000000.00' : '180000000.00';
     f.appendix.rows = f.appendix.rows.slice(0, 1).map((r) => ({
       ...r,
+      '09': rent,
       '10': '0.00',
       '11': '0.00',
       '12': '0.00',
       '13': '0.00',
     }));
-    const rent = f.appendix.rows[0]?.['09'] ?? '0.00';
+    const totals = f.appendix.totals as Record<string, string>;
+    for (const k of Object.keys(totals)) totals[k] = '0.00';
+    totals['14'] = f.appendix.rows[0]?.['07'] ?? '0.00';
+    totals['15'] = rent;
     for (const code of Object.keys(f.lines) as (keyof typeof f.lines)[])
       f.lines[code] = code === '10' ? rent : '0.00';
     f.due = {

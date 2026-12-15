@@ -16,7 +16,7 @@
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
-import { amt, dateRange } from '../lib/format';
+import { amt, day } from '../lib/format';
 import type { LandlordTax } from '../lib/landlord';
 import Card from './ui/Card.vue';
 
@@ -92,7 +92,9 @@ const TAIL = [
             <span
               class="block text-sm text-text-muted"
               data-test="landlord-appendix-term"
-              >{{ dateRange(r['08'].from, r['08'].to) }} ·
+              ><span class="whitespace-nowrap">{{ day(r['08'].from) }}</span>
+              –
+              <span class="whitespace-nowrap">{{ day(r['08'].to) }}</span> ·
               {{
                 t('landlord.bk.contractValue', { amount: money(r['07']) })
               }}</span
@@ -150,7 +152,6 @@ const TAIL = [
             :key="c"
             role="cell"
             :class="c === x.under ? 'num ll-fig' : 'cell-none'"
-            :data-label="c === x.under ? `[${x.code}]` : undefined"
           >
             {{ c === x.under ? money(totals[x.code]) : '' }}
           </td>
@@ -161,11 +162,11 @@ const TAIL = [
 </template>
 
 <style>
-.ll-bk {
-  overflow-wrap: anywhere;
-}
+/* Product/UX hh5 ask 2 S2-1: only the lead cell (the agent's text) may
+   break a long word; the headings, figures and dates stay whole. A 9rem
+   floor keeps the appendix on the card from 768 px. */
 .ll-bk-lead {
-  min-width: 12rem;
+  min-width: 9rem;
   overflow-wrap: anywhere;
 }
 </style>

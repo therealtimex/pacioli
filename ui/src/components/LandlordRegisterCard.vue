@@ -8,7 +8,7 @@
  * (S4-2). Read-only: the agent records them (list_leases).
  */
 import { t } from '../lib/session';
-import { amt, dateRange } from '../lib/format';
+import { amt, day } from '../lib/format';
 import type { LandlordLease, LandlordProperty } from '../lib/landlord';
 import Card from './ui/Card.vue';
 
@@ -76,7 +76,9 @@ const share = (p: LandlordProperty) =>
             >
           </td>
           <td role="cell" :data-label="t('landlord.reg.term')">
-            {{ dateRange(l.fromDate, l.toDate) }}
+            <span class="whitespace-nowrap">{{ day(l.fromDate) }}</span>
+            –
+            <span class="whitespace-nowrap">{{ day(l.toDate) }}</span>
           </td>
           <td role="cell" :data-label="t('landlord.reg.rent')">
             {{ rentText(l) }}
@@ -139,9 +141,3 @@ const share = (p: LandlordProperty) =>
     </table>
   </Card>
 </template>
-
-<style>
-.ll-reg {
-  overflow-wrap: anywhere;
-}
-</style>

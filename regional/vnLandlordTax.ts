@@ -108,13 +108,33 @@ export function landlordDue(year: number, period: LandlordPeriod): string {
 
 export function fillLandlordWords(
   w: LandlordWords,
-  vars: Record<string, string>
+  vars: Record<string, string | LandlordWords>
 ): LandlordWords {
   const out = { ...w };
   for (const l of ['en', 'vi', 'pl'] as const)
     for (const [k, v] of Object.entries(vars))
-      out[l] = out[l].split(`{${k}}`).join(v);
+      out[l] = out[l].split(`{${k}}`).join(typeof v === 'string' ? v : v[l]);
   return out;
+}
+
+/**
+ * Whole đồng grouped as each language writes them on the page
+ * (ui/src/locales: en "69,500,000", vi "69.500.000", pl "69 500 000" with
+ * a no-break space, and no group under 10 000). Product/UX hh5 ask 2 S3-3.
+ */
+export function groupDong(amount: string): LandlordWords {
+  const raw = String(amount).trim();
+  const minus = raw.startsWith('-') ? '-' : '';
+  const int = String(Math.round(Math.abs(Number(raw)))).replace(
+    /^0+(?=\d)/,
+    ''
+  );
+  const group = (mark: string, min: number) =>
+    minus +
+    (int.length < 4 + (min - 1)
+      ? int
+      : int.replace(/\B(?=(\d{3})+(?!\d))/g, mark));
+  return { en: group(',', 1), vi: group('.', 1), pl: group('\u00a0', 2) };
 }
 
 export const LANDLORD_TAX_READING: LandlordWords = {

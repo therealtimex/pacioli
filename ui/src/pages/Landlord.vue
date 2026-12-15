@@ -90,8 +90,18 @@ const period = computed<LandlordPeriod | null>(() => {
   return periodDueNext(v.value, v.value.today);
 });
 function onPeriod(p: string) {
+  saved.value = '';
   void router.replace({ query: { ...route.query, period: p } });
 }
+// Product/UX hh5 ask 2 S4-1: a period the owner no longer files (H1 after
+// choosing once a year) leaves the address, as the page has left it.
+watch([asked, periods], () => {
+  if (!asked.value || !v.value) return;
+  if (periods.value.includes(asked.value as LandlordPeriod)) return;
+  const query = { ...route.query };
+  delete query.period;
+  void router.replace({ query });
+});
 const periodName = (p: LandlordPeriod, year: number) =>
   t(`landlord.period.${p}`, { year: String(year) });
 const optionText = (p: LandlordPeriod, year: number) =>
@@ -115,7 +125,6 @@ async function onSaved(changed: boolean) {
   await view.load({ keep: true });
   saved.value = t(changed ? 'landlord.saved' : 'landlord.unchanged');
 }
-watch(period, () => (saved.value = ''));
 </script>
 
 <template>

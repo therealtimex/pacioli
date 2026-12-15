@@ -28,6 +28,7 @@ import {
 } from 'models/organizationType';
 import {
   fillLandlordWords,
+  groupDong,
   LandlordFiling,
   LandlordPeriod,
   LandlordWords,
@@ -630,7 +631,7 @@ export async function landlordTax(fyo: Fyo, input: LandlordTaxInput) {
   const notes: { key: string; words: LandlordWords }[] = [];
   const note = (
     key: keyof typeof LANDLORD_TAX_WORDS,
-    vars: Record<string, string> = {}
+    vars: Record<string, string | LandlordWords> = {}
   ) =>
     notes.push({
       key,
@@ -639,16 +640,23 @@ export async function landlordTax(fyo: Fyo, input: LandlordTaxInput) {
   if (!setup) note('defaultFiling');
   if (over && own.length && !chosen) note('defaultAllowance');
   if (over && chosen) note('ownAllowance');
-  if (carried.gt(0)) note('carried', { amount: ms(carried) });
+  if (carried.gt(0)) note('carried', { amount: groupDong(ms(carried)) });
   if (filing === 'once' && period !== 'year')
     note('onceAYear', { due: ddmmyyyy(landlordDue(year, 'year')) });
   if (tenants.length) note('tenantFiles');
   if (leases.some((l) => l.deposit)) note('deposit');
   if (figures.some((f) => f.property.ownerShare < 100)) note('ownerShare');
+  // Product/UX hh5 ask 2 S3-4: each lease as the page names it, by its
+  // property's address (with its appendix number when it is the owner's).
+  const noOf = new Map(rows.map((r) => [r.lease, r.no]));
   const before = leases
     .filter((l) => l.fromDate < '2026-01-01')
-    .map((l) => l.name);
-  if (before.length) note('before2026', { leases: before.join(', ') });
+    .map((l) => {
+      const address = properties.get(l.property)?.address ?? l.name;
+      const no = noOf.get(l.name);
+      return no ? `[${String(no).padStart(2, '0')}] ${address}` : address;
+    });
+  if (before.length) note('before2026', { leases: before.join('; ') });
   note('registerKnown');
 
   return {

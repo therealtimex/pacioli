@@ -199,6 +199,16 @@ const periodKey = (p: LandlordPeriod) => p;
         >
       </template>
     </Notice>
+    <!-- Product/UX hh5 ask 2 S3-1: opened from the defaults notice, the form
+         opens right under it, the notice still in view. -->
+    <LandlordYearForm
+      v-if="formOpen && defaults.length"
+      :key="`${view.year}|${view.setup?.setup?.actionId ?? ''}`"
+      :view="view"
+      :focus-first="focusFirst"
+      @cancel="cancel"
+      @saved="(changed: boolean) => emit('saved', changed)"
+    />
 
     <table class="tbl ll-lines" data-test="landlord-lines">
       <caption class="text-left font-medium pb-1">
@@ -213,7 +223,7 @@ const periodKey = (p: LandlordPeriod) => p;
           data-test="landlord-line"
           :data-code="code"
         >
-          <th scope="row" class="ll-line-name">
+          <th scope="row" class="th-row ll-line-name">
             [{{ code }}] {{ t(`landlord.line.${code}`) }}
           </th>
           <td class="num tabular-nums ll-fig">{{ money(tax.lines[code]) }}</td>
@@ -254,7 +264,7 @@ const periodKey = (p: LandlordPeriod) => p;
               {{ money(p.pit) }}
             </td>
             <td role="cell" :data-label="t('landlord.col.due')">
-              {{ day(p.due) }}
+              <span class="whitespace-nowrap">{{ day(p.due) }}</span>
             </td>
           </tr>
         </tbody>
@@ -288,7 +298,7 @@ const periodKey = (p: LandlordPeriod) => p;
     </p>
 
     <LandlordYearForm
-      v-if="formOpen"
+      v-if="formOpen && !defaults.length"
       :key="`${view.year}|${view.setup?.setup?.actionId ?? ''}`"
       :view="view"
       :focus-first="focusFirst"
@@ -309,9 +319,8 @@ const periodKey = (p: LandlordPeriod) => p;
 </template>
 
 <style>
-.ll-tax {
-  overflow-wrap: anywhere;
-}
+/* Product/UX hh5 ask 2 S2-1: no overflow-wrap on the whole card (it let
+   every cell shrink to a letter); only .ll-place and .ll-bk-lead break. */
 /* S3-1: as narrow as its content, a table at 390 too. */
 .ll-lines {
   width: auto;
@@ -324,6 +333,12 @@ const periodKey = (p: LandlordPeriod) => p;
 }
 .ll-fig {
   white-space: nowrap;
+}
+/* Product/UX hh5 ask 2 S2-2, as hh3's .hh-ret-fig: as cards a figure cell
+   carries its column's label in ::before; the label wraps, the figure
+   doesn't. ::before has content only in the card layouts. */
+.ll-fig::before {
+  white-space: normal;
 }
 .ll-place {
   overflow-wrap: anywhere;

@@ -212,6 +212,12 @@ test('issue 139 2: the page: one read, the Select, the cards in order, the addre
     'year',
     'once a year: a half in the address falls back on the year'
   );
+  for (let i = 0; i < 6; i++) await settle(2);
+  t.equal(
+    once.route().query.period,
+    undefined,
+    'Product/UX ask 2 S4-1: and leaves the address'
+  );
   once.unmount();
   t.end();
 });
@@ -235,6 +241,16 @@ test('issue 139 3: card 1: meter, summary, the defaults notice, A lines box by b
     p.byTest('landlord-line').map((n) => n.props['data-code']),
     ['10', '11', '12', '13', '14', '15', '16', '17', '18', '19'],
     'every box on its own line'
+  );
+  t.ok(
+    p
+      .byTest('landlord-line')
+      .every((r) =>
+        r.children.some(
+          (c) => c.tag === 'th' && String(c.props.class).includes('th-row')
+        )
+      ),
+    'Product/UX ask 2 S3-2: the box names are row headings (th-row)'
   );
   t.equal(p.byTest('landlord-payment').length, 2, 'B: one row per location');
   t.ok(
@@ -276,6 +292,14 @@ test('issue 139 4: the appendix, split (S2-1)', async (t) => {
     ),
     'cards below 768 px'
   );
+  t.deepEqual(
+    p
+      .byTest('landlord-appendix-tail')
+      .flatMap((r) => r.children)
+      .filter((c) => c.props['data-label']),
+    [],
+    'Product/UX ask 2 S4-3: [20]–[22] say their code once, in the row'
+  );
   t.notOk(
     p.text('landlord-tenant-filed').includes('Nhà Phố'),
     'the tenant-filed card lists only tenant-filed leases'
@@ -290,6 +314,11 @@ test("issue 139 5: the owner's form: suggestion fills, over 1 billion refused he
   await p.click('landlord-open');
   t.ok(p.one('landlord-year-form'), 'the form opens in the card');
   t.notOk(p.one('landlord-open'), 'in place of its button');
+  t.ok(
+    p.before('landlord-defaults', 'landlord-year-form') &&
+      p.before('landlord-year-form', 'landlord-lines'),
+    'Product/UX ask 2 S3-1: right under the defaults notice, above Part A'
+  );
   t.equal(
     p.byTest('landlord-allowance-tenant').length,
     1,
