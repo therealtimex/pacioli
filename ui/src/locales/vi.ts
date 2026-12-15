@@ -3895,10 +3895,7 @@ export default language({
     'credentials.owner.is': 'Khóa người duyệt duyệt dưới tên {name}.',
     'credentials.owner.unset':
       'Chưa đặt: khóa người duyệt duyệt dưới tên nhập khi đăng nhập.',
-    'credentials.owner.change': 'Đổi tên',
-    'credentials.owner.set': 'Đặt tên',
     'credentials.owner.name': 'Họ và tên',
-    'credentials.owner.save': 'Lưu tên',
     'credentials.owner.saved': 'Từ nay khóa người duyệt duyệt dưới tên {name}.',
     'credentials.make.title': 'Tạo mã đăng nhập',
     'credentials.make.kind': 'Người này làm gì',
@@ -8381,6 +8378,8 @@ export default language({
     "books.notOwn.landlord": "{book} là sổ theo Thông tư 133/2016, dành cho doanh nghiệp. Cá nhân cho thuê bất động sản không phải doanh nghiệp: hợp đồng cho thuê ở trang Cho thuê bất động sản.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     'fct.contractors.title': 'Nhà thầu nước ngoài',
+    'fct.contractors.nothingToInclude':
+      'Chưa lưu gì: ô đã được đánh dấu nhưng không có nhà thầu nào để đưa vào (chưa có nhà thầu nào được đánh dấu và chưa chọn nhà cung cấp nào). Hãy chọn một nhà cung cấp ở trên nếu có, hoặc bỏ đánh dấu ô để lưu danh sách là tắt.',
     'fct.contractors.on': 'Đưa thuế GTGT nhà thầu nước ngoài vào [23] và [24]',
     'fct.contractors.help':
       'Khi bật, thuế GTGT bạn đã khấu trừ thay các nhà thầu dưới đây được đưa vào [23] và [24] trong tháng khấu trừ. Lựa chọn được giữ cho các năm sau cho đến khi bạn thay đổi.',
@@ -8407,6 +8406,7 @@ export default language({
     'fct.payments.title': 'Các khoản nộp thuế TNDN thay nhà thầu nước ngoài',
     'fct.payments.help':
       'Đánh dấu các khoản chi từ {account} để nộp thuế TNDN đã khấu trừ của nhà thầu nước ngoài. Các khoản này không tính vào các quý của công ty, mức 80% và chỉ tiêu G2 của tờ khai năm.',
+    'fct.payments.afterYearEnd': 'nộp sau 31/12',
     'fct.payments.withParty': 'kèm khoản phải trả {party}',
     'fct.payments.none':
       'Năm {year} không có khoản chi nào từ {account} có thể là khoản này.',
@@ -8434,7 +8434,7 @@ export default language({
     'fct.issue.contractorGone':
       'Nhà thầu nước ngoài đã lưu không còn tồn tại: {parties}. Đã bỏ ra.',
     'fct.issue.paymentGone':
-      'Khoản nộp thuế TNDN thay nhà thầu đã lưu không còn là khoản chi từ 3334 trong năm: {names}. Đã bỏ ra.',
+      'Khoản nộp thuế TNDN thay nhà thầu đã lưu không còn là khoản chi từ {account} trong năm: {names}. Đã bỏ ra.',
     'vatReturn.notFilled.23choose':
       'Chưa bao gồm thuế GTGT nhà thầu nước ngoài: chưa chọn nhà thầu nào. Chọn ở mục Nhà thầu nước ngoài phía trên.',
     'vatReturn.notFilled.23ask':

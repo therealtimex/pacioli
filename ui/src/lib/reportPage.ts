@@ -47,12 +47,14 @@ export function reportState(
  */
 export function wordsWithValues(
   key: string,
-  params: Record<string, string>
+  params: Record<string, string>,
+  /** Task w1215b: values that are only words (a name), not kept whole. */
+  plain: Record<string, string> = {}
 ): { text: string; value: boolean }[] {
   const marked = Object.fromEntries(
     Object.keys(params).map((k) => [k, `\u0001${k}\u0001`])
   );
-  return t(key, marked)
+  return t(key, { ...plain, ...marked })
     .split('\u0001')
     .map((s, i) =>
       i % 2

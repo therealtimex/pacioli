@@ -391,11 +391,18 @@ const isZero = (v: unknown) =>
  * tax rows leave out, so it is printed as posted, less that tax, when it is
  * the invoice's only discount (the lines print their own): net − discount +
  * tax = total. Otherwise the amount as entered, as before.
+ *
+ * #167: a credit note prints what it posts (getCarvedTotalDiscount), not
+ * its field less the carve: one completing its sale keeps the sale's
+ * discount as its terms, but posts what is left of it
+ * (getReturnCompletion). An invoice keeps the reading above: its
+ * getCarvedTotalDiscount follows today's discounting setting.
  */
 async function printedDiscount(doc: Doc): Promise<string | null> {
   const amount = doc.discountAmount as Money | undefined;
   if (!amount || isZero(amount)) return null;
-  const invoice = doc as Doc & Partial<Pick<Invoice, 'loadTaxBase'>>;
+  const invoice = doc as Doc &
+    Partial<Pick<Invoice, 'loadTaxBase' | 'getCarvedTotalDiscount'>>;
   const lineDiscounts = ((doc.items as Doc[]) ?? []).some(
     (r) =>
       !isZero(r.itemDiscountAmount) || Number(r.itemDiscountPercent ?? 0) !== 0
@@ -408,6 +415,10 @@ async function printedDiscount(doc: Doc): Promise<string | null> {
     return moneyToString(amount);
   }
   const carve = (await invoice.loadTaxBase()).carve.discount;
+  if (doc.isReturn && typeof invoice.getCarvedTotalDiscount === 'function') {
+    const posted = invoice.getCarvedTotalDiscount().abs();
+    return moneyToString(amount.isNegative() ? posted.neg() : posted);
+  }
   return moneyToString(
     amount.isNegative() ? amount.add(carve) : amount.sub(carve)
   );

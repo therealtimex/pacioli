@@ -64,6 +64,13 @@ const props = withDefaults(
     fieldError?: boolean;
     /** change: said after a save (true: "Saved."). */
     saved?: string | boolean;
+    /**
+     * change: the page's own field check, run on Save before the reason's
+     * (task w1215b, a5l S4-1): false keeps the row open and emits nothing;
+     * the page has said why at its field and moved focus there. The
+     * reason's own refusal still shows when it's empty too.
+     */
+    check?: () => boolean;
     /** change: this sign-in can't change it. */
     readOnly?: boolean;
     /** change: open when it first shows (a page that opens one row). */
@@ -89,6 +96,7 @@ const props = withDefaults(
     error: '',
     fieldError: false,
     saved: '',
+    check: undefined,
     readOnly: false,
     startOpen: false,
     focusChecked: '',
@@ -169,6 +177,7 @@ function cancel() {
 function save() {
   tried.value = true;
   busy.value = false;
+  if (props.check && !props.check()) return;
   if (!reason.value.trim()) {
     void focusAfter(`#${id('reason')}`);
     return;

@@ -991,6 +991,11 @@ export async function listApprovalRecords(
     limit?: number;
   } = {}
 ): Promise<ApprovalRecord[]> {
+  // Task w1215b (ga7 FU 3): no statuses asked for is none, read without a
+  // query (knex already renders an empty `in` as 1 = 0; this doesn't rely
+  // on it).
+  if (!filters.status && filters.statuses && !filters.statuses.length)
+    return [];
   const where: Record<string, unknown> = {};
   if (filters.selfApproved === true) where.selfApproved = true;
   // `false` takes every row the column does not mark: filtered below.

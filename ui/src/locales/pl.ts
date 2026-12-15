@@ -4245,10 +4245,7 @@ export default language({
     'credentials.owner.is': 'Klucz zatwierdzającego zatwierdza jako {name}.',
     'credentials.owner.unset':
       'Nie ustawiono: klucz zatwierdzającego zatwierdza pod nazwiskiem wpisanym przy logowaniu.',
-    'credentials.owner.change': 'Zmień nazwisko',
-    'credentials.owner.set': 'Ustaw nazwisko',
     'credentials.owner.name': 'Imię i nazwisko',
-    'credentials.owner.save': 'Zapisz nazwisko',
     'credentials.owner.saved':
       'Klucz zatwierdzającego zatwierdza teraz jako {name}.',
     'credentials.make.title': 'Utwórz login',
@@ -9109,6 +9106,8 @@ export default language({
     "books.notOwn.landlord": "{book} to księga według okólnika 133/2016, dla przedsiębiorstwa. Osoba wynajmująca nim nie jest: jej umowy są na stronie Wynajem.",
     // issue 128 (task fc1): the owner's foreign contractor choices.
     'fct.contractors.title': 'Zagraniczni wykonawcy',
+    'fct.contractors.nothingToInclude':
+      'Nic nie zapisano: pole jest zaznaczone, ale nie ma wykonawcy do uwzględnienia (żaden nie jest oznaczony i nie zaznaczono żadnego dostawcy). Zaznacz dostawcę powyżej, jeśli jest na liście, albo odznacz pole, aby zapisać listę jako wyłączoną.',
     'fct.contractors.on': 'Wpisz VAT zagranicznych wykonawców do [23] i [24]',
     'fct.contractors.help':
       'Gdy włączone, VAT pobrany za poniższych wykonawców trafia do [23] i [24] w miesiącu poboru. Wybór obowiązuje też w kolejnych latach, dopóki go nie zmienisz.',
@@ -9135,6 +9134,7 @@ export default language({
     'fct.payments.title': 'Wpłaty CIT za zagranicznych wykonawców',
     'fct.payments.help':
       'Zaznacz wpłaty z konta {account}, którymi płacisz CIT pobrany od zagranicznego wykonawcy. Nie wliczają się do twoich kwartałów, progu 80% ani do pozycji G2 zeznania rocznego.',
+    'fct.payments.afterYearEnd': 'zapłacone po 31 grudnia',
     'fct.payments.withParty': 'ze zobowiązaniem wobec {party}',
     'fct.payments.none':
       'W {year} żadna wpłata z konta {account} nie może nią być.',
@@ -9162,7 +9162,7 @@ export default language({
     'fct.issue.contractorGone':
       'Zapisany zagraniczny wykonawca już nie istnieje: {parties}. Pominięto go.',
     'fct.issue.paymentGone':
-      'Zapisana wpłata CIT za wykonawcę nie jest już wpłatą z konta 3334 w tym roku: {names}. Pominięto ją.',
+      'Zapisana wpłata CIT za wykonawcę nie jest już wpłatą z konta {account} w tym roku: {names}. Pominięto ją.',
     'vatReturn.notFilled.23choose':
       'VAT zagranicznych wykonawców nie jest uwzględniony: nie wybrano wykonawców. Wybierz ich wyżej, w części Zagraniczni wykonawcy.',
     'vatReturn.notFilled.23ask':

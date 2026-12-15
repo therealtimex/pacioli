@@ -1,7 +1,7 @@
 import path from 'path';
 import test from 'tape';
 import { defineComponent, h } from 'vue';
-import { mountPage, mountSfc, textOf } from './sfc';
+import { allNodes, mountPage, mountSfc, textOf } from './sfc';
 import { globalsNow, takeBack } from './takeBack';
 import type { GlobalsBefore } from './takeBack';
 import { translate } from '../src/lib/i18n';
@@ -709,23 +709,22 @@ test('5d. 25 members: the first 20, the shown rows’ foot, then Show all; the f
   try {
     t.equal(page.byTest('dist-member').length, DIST_MEMBERS_SHOWN);
     t.ok(page.text('dist-rows-total').includes('60,000,000'), 'rows shown');
-    // Product/UX d113-2 S3-4: the cards add up too.
-    t.ok(
-      page.text('dist-members-cards-shown').includes('60,000,000'),
-      'a "Members shown" card'
+    // Product/UX d113-2 S3-4: the cards add up too. Task ga8: the cards
+    // are the table's own rows below 640 px (tbl-cards-wide), so the
+    // "Members shown" row is a card there, its total labelled.
+    t.equal(
+      page.byTest('dist-rows-total')[0]?.props['data-label'],
+      translate('en', 'dist.col.total'),
+      'the "Members shown" row is a labelled card below 640 px'
     );
-    t.equal(page.byTest('dist-cards-by-capital-parts').length, 1);
-    // S3-5: a toggle that stays, with aria-expanded, naming both lists.
+    t.equal(page.byTest('dist-by-capital-parts').length, 1, 'said once');
+    // S3-5: a toggle that stays, with aria-expanded, naming the list.
     const toggle = () => page.byTest('dist-members-all')[0];
     t.equal(toggle().props['aria-expanded'], false);
-    t.equal(
-      toggle().props['aria-controls'],
-      'dist-members-table dist-members-cards'
-    );
+    t.equal(toggle().props['aria-controls'], 'dist-members-table');
     await page.click('dist-members-all');
     t.equal(page.byTest('dist-member').length, 25);
     t.equal(page.byTest('dist-rows-total').length, 0, 'all shown');
-    t.equal(page.byTest('dist-members-cards-shown').length, 0);
     t.equal(toggle()?.props['aria-expanded'], true, 'the toggle stays');
     t.equal(page.text('dist-members-all'), 'Show the first 20 only');
     await page.click('dist-members-all');
@@ -1040,8 +1039,14 @@ test('g4. FU 8: under NO_USE the By use column drops out (table and cards)', asy
           shown,
           `${lang} ${label}: table`
         );
+        // Task ga8: the cards are the table's rows below 640 px; each
+        // By use cell is labelled with its column.
         t.equal(
-          page.text('dist-members-cards').includes(byUse),
+          page
+            .byTest('dist-member')
+            .some((row) =>
+              allNodes(row).some((n) => n.props['data-label'] === byUse)
+            ),
           shown,
           `${lang} ${label}: cards`
         );
