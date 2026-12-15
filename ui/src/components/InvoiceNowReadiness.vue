@@ -794,6 +794,23 @@ const notChecked = computed(() => {
                   >{{ t('gstF5.invoiceNowData.confirm.link') }}</router-link
                 >
               </p>
+              <!-- Issue 120 (L43, the sweep 6 verifier's S4-7): the
+                   accountant's line before the number line and the owner's
+                   line, so the row ends on its action ("Confirm the UEN")
+                   and the number line stays next to the owner's. -->
+              <p
+                v-if="r.notes"
+                class="text-text-muted"
+                data-test="invoice-now-note"
+              >
+                {{
+                  t(
+                    r.notes > 1
+                      ? 'gstF5.invoiceNowData.customer.notes'
+                      : 'gstF5.invoiceNowData.correction.note'
+                  )
+                }}
+              </p>
               <p
                 v-if="r.notSignedConfirm"
                 class="text-text-muted"
@@ -817,19 +834,6 @@ const notChecked = computed(() => {
                     >{{ t('gstF5.invoiceNowData.confirm.link') }}</router-link
                   ></template
                 >
-              </p>
-              <p
-                v-if="r.notes"
-                class="text-text-muted"
-                data-test="invoice-now-note"
-              >
-                {{
-                  t(
-                    r.notes > 1
-                      ? 'gstF5.invoiceNowData.customer.notes'
-                      : 'gstF5.invoiceNowData.correction.note'
-                  )
-                }}
               </p>
             </li>
           </template>

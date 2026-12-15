@@ -371,6 +371,8 @@ export interface Receipt {
     unit: string;
     rate: string;
     discount: string;
+    /** Issue 120 (L43): after tax, the discount includes its tax. */
+    discountIncludesTax?: boolean;
     amount: string;
   }[];
   netTotal: string;

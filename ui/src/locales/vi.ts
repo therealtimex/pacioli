@@ -5133,6 +5133,8 @@ export default language({
     'till.receipt.customer': 'Khách hàng: {customer}',
     'till.receipt.net': 'Trước thuế',
     'till.receipt.discount': 'Chiết khấu',
+    'till.receipt.discountInclTax': 'Chiết khấu đã gồm thuế',
+    'till.receipt.discountInclGst': 'Chiết khấu đã gồm GST',
     'till.receipt.tax': 'Thuế',
     'till.receipt.loyalty': 'Điểm thưởng ({points})',
     'till.receipt.total': 'Tổng cộng',
