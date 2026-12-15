@@ -487,8 +487,10 @@ export default language({
     'overdue.minDaysRefused': 'Enter a whole number of days from 1 to {max}.',
     // Task vf1 (issue 153): a view's refusal of a field, by its rule.
     'fieldRefused.required': 'Fill this in.',
-    'fieldRefused.minLength': 'Enter at least {min} characters.',
-    'fieldRefused.maxLength': 'Enter at most {max} characters.',
+    'fieldRefused.minLength.one': 'Enter at least {min} character.',
+    'fieldRefused.minLength.other': 'Enter at least {min} characters.',
+    'fieldRefused.maxLength.one': 'Enter at most {max} character.',
+    'fieldRefused.maxLength.other': 'Enter at most {max} characters.',
     'fieldRefused.year': 'Enter a year, such as {year}.',
     'fieldRefused.pattern': 'Enter it in the form the field shows.',
     'fieldRefused.date': 'Enter a date.',
@@ -503,8 +505,10 @@ export default language({
     'fieldRefused.money': 'Enter an amount, such as {example}.',
     'fieldRefused.boolean': 'Choose yes or no.',
     'fieldRefused.enum': 'Choose one of the options.',
-    'fieldRefused.minItems': 'Choose at least {min}.',
-    'fieldRefused.maxItems': 'Choose at most {max}.',
+    'fieldRefused.minItems.one': 'Choose at least {min} option.',
+    'fieldRefused.minItems.other': 'Choose at least {min} options.',
+    'fieldRefused.maxItems.one': 'Choose at most {max} option.',
+    'fieldRefused.maxItems.other': 'Choose at most {max} options.',
     'fieldRefused.onOrAfter':
       'Pick an end date on or after the start date, {date}.',
     'fieldRefused.unknown':

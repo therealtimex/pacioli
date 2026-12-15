@@ -482,8 +482,8 @@ export default language({
     'overdue.minDaysRefused': 'Nhập số ngày là số nguyên từ 1 đến {max}.',
     // Task vf1 (issue 153): a view's refusal of a field, by its rule.
     'fieldRefused.required': 'Hãy điền mục này.',
-    'fieldRefused.minLength': 'Nhập ít nhất {min} ký tự.',
-    'fieldRefused.maxLength': 'Nhập tối đa {max} ký tự.',
+    'fieldRefused.minLength.other': 'Nhập ít nhất {min} ký tự.',
+    'fieldRefused.maxLength.other': 'Nhập tối đa {max} ký tự.',
     'fieldRefused.year': 'Nhập một năm, ví dụ {year}.',
     'fieldRefused.pattern': 'Nhập đúng dạng mà ô này yêu cầu.',
     'fieldRefused.date': 'Nhập một ngày.',
@@ -498,8 +498,8 @@ export default language({
     'fieldRefused.money': 'Nhập một số tiền, ví dụ {example}.',
     'fieldRefused.boolean': 'Chọn có hoặc không.',
     'fieldRefused.enum': 'Chọn một trong các lựa chọn.',
-    'fieldRefused.minItems': 'Chọn ít nhất {min}.',
-    'fieldRefused.maxItems': 'Chọn tối đa {max}.',
+    'fieldRefused.minItems.other': 'Chọn ít nhất {min} mục.',
+    'fieldRefused.maxItems.other': 'Chọn tối đa {max} mục.',
     'fieldRefused.onOrAfter':
       'Chọn ngày kết thúc từ ngày bắt đầu {date} trở đi.',
     'fieldRefused.unknown':
