@@ -272,7 +272,9 @@ export abstract class Invoice extends Transactional {
    * from its own stored totals: its grand total is computed with and
    * without discounting, and the one that equals the stored grand total
    * tells. Undefined when that doesn't tell (no discount, so both agree, or
-   * neither does): the setting decides, as before.
+   * neither does). Then loadPostedDiscounting reads a posted invoice with
+   * discounting on (#167 piece 2), and a till draft or a draft return by the
+   * setting.
    */
   async postedWithDiscounting(): Promise<boolean | undefined> {
     const stored = this.grandTotal;
@@ -348,15 +350,33 @@ export abstract class Invoice extends Transactional {
    */
   async loadPostedDiscounting() {
     this._postedDiscounting = undefined;
+    // #167 piece 2 (task tb1): every posted invoice, as its stored totals tell;
+    // read with discounting on when they can't tell (as the sg lane's asPosted:
+    // a discount is set only while discounting is on). One that carries no
+    // discount reads the same either way: on, without working it out.
+    if (this.keepsStoredAmounts) {
+      if (!this.carriesDiscount()) {
+        this._postedDiscounting = true;
+        return;
+      }
+      const key = this.storedStateKey();
+      const known = postedDiscountingCache.get(key);
+      if (known !== undefined) {
+        this._postedDiscounting = known;
+        return;
+      }
+      const told = (await this.postedWithDiscounting()) ?? true;
+      this._postedDiscounting = told;
+      if (this.modified) {
+        if (postedDiscountingCache.size >= 5000) postedDiscountingCache.clear();
+        postedDiscountingCache.set(key, told);
+      }
+      return;
+    }
     if (!this.isReturn) {
       if (this.tillSession && this.inserted) {
         this._postedDiscounting = await this.postedWithDiscounting();
       }
-      return;
-    }
-
-    if (this.keepsStoredAmounts) {
-      this._postedDiscounting = await this.postedWithDiscounting();
       return;
     }
 
@@ -383,6 +403,12 @@ export abstract class Invoice extends Transactional {
       changedFieldname,
       retriggerChildDocApplyChange
     );
+  }
+
+  /** #167 piece 2 (task tb1): a posted invoice loads as it posted. */
+  async load() {
+    await super.load();
+    if (this.keepsStoredAmounts) await this.loadPostedDiscounting();
   }
 
   async getPosting() {
@@ -1335,17 +1361,11 @@ export abstract class Invoice extends Transactional {
       )) as Invoice;
       if ((await original.taxBaseWay()) === 'old') return 'old';
     }
-    // A credit note that completes its invoice takes the invoice's tax rows
-    // as posted (getReturnCompletion); after tax, its discount is already
-    // what the invoice posted, net of the tax it carved, so nothing more
-    // comes off. Before tax, its discount is spread as the invoice's was.
-    if (
-      this.isReturn &&
-      this.discountAfterTax &&
-      (await this.getReturnCompletion())
-    ) {
-      return 'old';
-    }
+    // A credit note that completes its invoice takes what is left of the
+    // invoice's base and tax (#167, completionTaxBase), before or after tax,
+    // as it reads once posted: so what its draft and approval show is what
+    // it posts (sg Q4 B / P1: after tax it read 'old', previewing the whole
+    // discount with the carve on Round Off, and printing the full lines).
     return 'spread';
   }
 
@@ -1597,12 +1617,7 @@ export abstract class Invoice extends Transactional {
    * those of each note before it.
    */
   async postedBases(): Promise<Money[]> {
-    const key = [
-      this.fyo.db.dbPath ?? '',
-      this.schemaName,
-      this.name ?? '',
-      String(this.modified ?? ''),
-    ].join('|');
+    const key = this.storedStateKey();
     const hit = postedBasesCache.get(key);
     if (hit && hit.length === (this.items ?? []).length) return hit;
     const bases = this.basesOf(
@@ -1613,6 +1628,27 @@ export abstract class Invoice extends Transactional {
       postedBasesCache.set(key, bases);
     }
     return bases;
+  }
+
+  /**
+   * #167 and its piece 2 (task tb1): what names this document as stored, for
+   * the caches of what its stored totals tell: the company (its instance id, as
+   * well as its file: every test company is ':memory:'), the document, and when
+   * it was last written, to the millisecond (a Date's own string has whole
+   * seconds only: two test companies' SINV-1001 written in the same second
+   * shared an entry).
+   */
+  storedStateKey(): string {
+    const modified = this.modified as Date | string | undefined;
+    return [
+      this.fyo.store.instanceId ?? '',
+      this.fyo.db.dbPath ?? '',
+      this.schemaName,
+      this.name ?? '',
+      modified instanceof Date
+        ? modified.toISOString()
+        : String(modified ?? ''),
+    ].join('|');
   }
 
   /** Each line's tax base under `state` (as getTaxItems computes it). */
@@ -2365,6 +2401,7 @@ export abstract class Invoice extends Transactional {
       amount: (d.amount as Money | undefined) ?? this.fyo.pesa(0),
       costCenter: dimensionOf(d.costCenter),
       project: dimensionOf(d.project),
+      tax: dimensionOf(d.tax),
     }));
     const state = newAllocation(lines);
     for (const ret of await this.getSubmittedReturns()) {
@@ -4442,6 +4479,8 @@ interface AllocLine {
   /** #42 (lead core-task r70): the line's cost centre and project, or null. */
   costCenter: string | null;
   project: string | null;
+  /** #171: the line's tax template, or null. */
+  tax: string | null;
 }
 
 /** A line's cost centre or project as an allocation key: '' and null are none. */
@@ -4464,7 +4503,14 @@ function postedDiscount(invoice: Invoice): Money {
     .abs();
 }
 
-/** Invoice.postedBases, by company file, document and `modified`. */
+/**
+ * #167 piece 2 (task tb1): Invoice.loadPostedDiscounting's answer for a posted
+ * invoice, by Invoice.storedStateKey (its stored totals don't change while it
+ * stays as stored).
+ */
+const postedDiscountingCache = new Map<string, boolean>();
+
+/** Invoice.postedBases, by Invoice.storedStateKey. */
 const postedBasesCache = new Map<string, Money[]>();
 
 function invoiceLinesOf(invoice: Invoice): AllocLine[] {
@@ -4475,6 +4521,7 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
     amount: (row.amount ?? invoice.fyo.pesa(0)).abs(),
     costCenter: dimensionOf(row.costCenter),
     project: dimensionOf(row.project),
+    tax: dimensionOf(row.tax),
   }));
 }
 
@@ -4498,6 +4545,12 @@ function newAllocation(lines: AllocLine[]): Allocation {
  * - **P2** (counting only): the same item and rate, any centre and project;
  * - **P3** (counting only): the same item, any rate.
  *
+ * #171 (task rl1): each step takes the lines with the return line's own
+ * tax template first, then any template (no template matches no template
+ * first). One item on two lines at one price, standard-rated and
+ * zero-rated, is two lines to return, as two centres are; lines of one
+ * template count exactly as before.
+ *
  * The return being checked or completed is `strict`: P1 only. Each of its
  * lines returns units of invoice lines with its own rate (lead decision 3,
  * "on that invoice line"; core-verify r3 R6) and its own centre and
@@ -4517,7 +4570,11 @@ function allocateReturnLines(
     () => []
   );
 
-  const pass = (sameRate: boolean, sameDimensions: boolean) => {
+  const pass = (
+    sameRate: boolean,
+    sameDimensions: boolean,
+    sameTax: boolean
+  ) => {
     returnLines.forEach((ret, j) => {
       state.lines.forEach((line, i) => {
         if (left[j] <= 0 || state.remaining[i] <= 0 || line.item !== ret.item) {
@@ -4532,6 +4589,10 @@ function allocateReturnLines(
           sameDimensions &&
           (line.costCenter !== ret.costCenter || line.project !== ret.project)
         ) {
+          return;
+        }
+
+        if (sameTax && line.tax !== ret.tax) {
           return;
         }
 
@@ -4550,10 +4611,17 @@ function allocateReturnLines(
     });
   };
 
-  pass(true, true);
+  // #171: each step first takes the lines with the return line's own tax
+  // template, so one item on a standard-rate and a zero-rate line at one
+  // price returns each line's own units (a zero-rate return took the
+  // standard-rate line's, and the note completing the sale lost its tax).
+  pass(true, true, true);
+  pass(true, true, false);
   if (!strict) {
-    pass(true, false);
-    pass(false, false);
+    pass(true, false, true);
+    pass(true, false, false);
+    pass(false, false, true);
+    pass(false, false, false);
   }
   return { leftover: left, takes };
 }
