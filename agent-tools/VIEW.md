@@ -10,7 +10,7 @@
 
 | Route | Returns |
 |---|---|
-| `GET /api/view/company` | `{ company }`, as `get_company_context` returns it. |
+| `GET /api/view/company` | `{ company }`, as `get_company_context` returns it. `company.booksStart` (task hm6): the first day anything is posted (the earliest live ledger line), or `null` with nothing posted; Home counts a month as behind from it while the books have no lock. |
 | `GET /api/view/trial-balance?from&to&format=plain\|tt133` | `{ format, trialBalance }`, from `get_trial_balance` (`plain`, the default) or `get_trial_balance_tt133` for `from`..`to`, both inclusive. |
 | `GET /api/view/ledger?account&from&to` | `{ ledger }`. See below. |
 | `GET /api/view/profit-and-loss?from&to&periodicity&compare&includeClosingEntries&format` | `{ profitAndLoss }`, as `get_profit_and_loss` returns it for `from`..`to`. `periodicity` is `monthly` (the default), `quarterly` or `yearly`; `compare` is `previousPeriod` or `previousYear`; `includeClosingEntries=true` counts posted closing entries (left out by default: the ones the cash flow and equity statements recognise, #49). #42: `&costCenter&project&unassigned&groupBy`: a cost centre (its descendants too) or a project; `unassigned=costCenter` (or `project`) for the rows without one, since a query can't say null (not with a name of the same; 400); `groupBy=costCenter` (or `project`) for a column per value, then Unassigned, then the total (closing entries left out unless asked). See below. #104 P6 (core r138): `groupBy=fund` is an association's statement by fund, the tool's answer as it is (`FundProfitAndLossAnswer`, no drill-down queries). |

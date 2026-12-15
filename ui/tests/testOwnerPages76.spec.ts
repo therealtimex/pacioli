@@ -800,11 +800,6 @@ test('#76 S4-2: a year with figures still draws its charts; the hidden bank line
   t.ok(page.byTest('chart-svg').length >= 1, 'charts drawn');
   t.notOk(page.one('charts-empty'), 'no empty state');
   page.unmount();
-  const en = words('en');
-  t.notOk(
-    /no balance, no statement and no lines/.test(en['home.bankHidden.one']),
-    'not the odd sentence'
-  );
   t.end();
 });
 

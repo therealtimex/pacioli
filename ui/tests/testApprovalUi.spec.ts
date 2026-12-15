@@ -2133,11 +2133,15 @@ test('ui #26: the charts take the views’ own figures', async (t) => {
     await waitFor(() => home.byTest('chart-cash').length > 0);
     const order = allNodes(home.root);
     const at = (id: string) => order.indexOf(home.byTest(id)[0]);
+    // Task hm6 (the Home Screen): Needs you, the band, then the year so
+    // far: its figures, net profit at full width, then the other two.
     const sections = [
-      'home-waiting',
-      'home-bank',
+      'needs-you',
+      'home-band',
+      'home-figures',
+      'chart-net',
       'chart-income',
-      'home-activity',
+      'chart-cash',
     ].map(at);
     t.deepEqual(
       [
@@ -2145,7 +2149,7 @@ test('ui #26: the charts take the views’ own figures', async (t) => {
         sections.every((v, k) => v >= 0 && (k === 0 || v > sections[k - 1])),
       ],
       [0, true],
-      'Home: no chart until the approvals and the bank answered; then approvals, the bank, the charts, the activity'
+      'Home: no chart until the approvals and the bank answered; then Needs you, where the books are, the year’s figures, net profit, income and expenses, cash'
     );
     for (const name of ['income', 'net', 'cash']) {
       const fig = home.byTest(`chart-${name}`)[0];
@@ -20662,8 +20666,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // is the system font, dark Plus Jakarta Sans: widths differ): the trial
     // balance fits 1024 with the sidebar; the ledger is cards to 831 px of
     // content (1087) and a table that fits from 832 (1088); at 1920 the
-    // boxes of the trial balance, the ledger and Home's bank accounts are as
-    // wide as their tables.
+    // boxes of the trial balance and the ledger are as wide as their tables
+    // (Home's bank accounts left Home in task hm6: the Bank page lists them).
     const setTheme = (th: string) =>
       page.evaluate(
         (x) => document.documentElement.setAttribute('data-theme', x),
@@ -20677,7 +20681,6 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         [1088, '/gl', '[data-test=gl-table]'],
         [1920, '/tb', '[data-test=tb-table]'],
         [1920, '/gl', '[data-test=gl-table]'],
-        [1920, '/', 'main h1'],
       ] as const) {
         await page.setViewportSize({ width: w, height: 900 });
         await page.goto(`${server!.url}/#${route}`);
@@ -20688,9 +20691,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         fits[`${th} ${w} ${route}`] = await page.evaluate(
           ({ s, w }) => {
             const d = document.documentElement;
-            const table = document.querySelector(
-              s === 'main h1' ? '[data-test=bank-accounts]' : s
-            ) as HTMLElement | null;
+            const table = document.querySelector(s) as HTMLElement | null;
             if (!table) return 'no table';
             // At 1024, an account named as long as a real one can be (the
             // suite's are short): it wraps, the figures still fit.
@@ -20764,7 +20765,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           },
         ])
       ),
-      'lead r106 in Chromium, light and dark: the trial balance fits 1024 with the sidebar, a long account name wrapping; the ledger is cards at 1087 (831 px of content), across the page, and a table that fits at 1088 (832); at 1920 the trial balance, the ledger and Home’s bank accounts sit in boxes as wide as their tables'
+      'lead r106 in Chromium, light and dark: the trial balance fits 1024 with the sidebar, a long account name wrapping; the ledger is cards at 1087 (831 px of content), across the page, and a table that fits at 1088 (832); at 1920 the trial balance and the ledger sit in boxes as wide as their tables'
     );
 
     // verifier-2 r80 (lead r106: pin the switch edges in both themes): with
@@ -32047,6 +32048,8 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ho.byTest('home-agent-alert').length > 0 &&
         ho.byTest('home-company').length > 0
     );
+    // Task hm6: the header holds the name and the company's line; the
+    // alerts (one stop) come under it.
     const homeOrder = [
       indexOf(ho, 'home-name'),
       indexOf(ho, 'home-agent-alert'),
@@ -32055,7 +32058,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     const replace = ho.byTest('home-agent-alert-replace')[0];
     const homeApprover = [
       homeOrder[0] >= 0 && homeOrder[0] < homeOrder[1],
-      homeOrder[1] < homeOrder[2],
+      homeOrder[2] >= 0 && homeOrder[2] < homeOrder[1],
       allNodes(ho.root).filter((n) => n.tag === 'h1').length,
       flat(ho.byTest('home-agent-alert-words')[0]),
       flat(replace),
@@ -32087,7 +32090,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ses.t('agentAccess.do.connect'),
         [],
       ],
-      'Home: the h1 (the company’s name) above the alerts, the company card after them; the approver key’s alert in Product/UX’s words, How to replace it under Details (the docs’ section), the action still Connect your agent; no focus moved on load'
+      'Home: the h1 (the company’s name) and the company’s line in the header, the alerts under it; the approver key’s alert in Product/UX’s words, How to replace it under Details (the docs’ section), the action still Connect your agent; no focus moved on load'
     );
     const docText = fs.readFileSync(
       path.join(root, 'docs', 'getting-started.md'),
@@ -34550,13 +34553,29 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
         }
       );
       try {
-        await until(() => home.byTest('waiting-link').length > 0);
-        t.equal(
-          flatText(home.byTest('waiting-link')[0]).replace(/ →$/, ''),
+        // Task hm6: the approvals card on Needs you: its title counts
+        // them; its detail ends with how many changed.
+        await until(() => home.byTest('needs-you-card').length > 0);
+        const card = home.byTest('needs-you-card')[0];
+        const part = (tag: string) => allNodes(card).find((n) => n.tag === tag);
+        const detail = allNodes(card).find((n) =>
+          String(n.props.class ?? '').includes('ui-needs-card-detail')
+        );
+        t.deepEqual(
+          [flatText(part('h3')!), flatText(detail!).split('. ').pop()],
           {
-            en: '3 batches and 3 single approvals waiting, 2 of them changed since the request',
-            vi: '3 lô và 3 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
-            pl: 'Czeka: 3 pakiety i 3 pojedyncze zatwierdzenia, w tym zmienione od wniosku: 2',
+            en: [
+              '3 batches and 3 single approvals waiting',
+              '2 of them changed since the request.',
+            ],
+            vi: [
+              '3 lô và 3 yêu cầu đơn lẻ đang chờ',
+              'Trong đó 2 yêu cầu đã thay đổi từ khi xin duyệt.',
+            ],
+            pl: [
+              'Czeka: 3 pakiety i 3 pojedyncze zatwierdzenia',
+              'Zmienione od wniosku: 2.',
+            ],
           }[lang],
           `${lang}: Home says how many waiting requests changed`
         );
