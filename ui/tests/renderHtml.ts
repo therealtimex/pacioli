@@ -18,7 +18,7 @@
 import path from 'path';
 import * as focusHeading from '../src/lib/focusHeading';
 import { ApiError } from '../src/lib/api';
-import { allNodes, mountPage, settle, testBody } from './sfc';
+import { allNodes, mountPage, noop, settle, testBody } from './sfc';
 import type { TestNode } from './sfc';
 
 const src = path.resolve(__dirname, '../src');
@@ -85,9 +85,9 @@ function windowOf(width: number, storage: Storage) {
     innerWidth: width,
     localStorage: storage,
     sessionStorage: memoryStorage(),
-    location: { reload() {}, search: '', hash: '' },
-    addEventListener() {},
-    removeEventListener() {},
+    location: { reload: noop, search: '', hash: '' },
+    addEventListener: noop,
+    removeEventListener: noop,
     matchMedia: (q: string) => {
       const min = /min-width:\s*(\d+)px/.exec(q);
       const max = /max-width:\s*(\d+)px/.exec(q);
@@ -99,8 +99,8 @@ function windowOf(width: number, storage: Storage) {
       return {
         matches,
         media: q,
-        addEventListener() {},
-        removeEventListener() {},
+        addEventListener: noop,
+        removeEventListener: noop,
       };
     },
   };
@@ -224,18 +224,18 @@ async function shell(c: ShellCase, width: number): Promise<string> {
   const mocks = {
     'lib/useApi': {
       api: {
-        waitingCount: async () => c.waiting ?? 0,
+        waitingCount: () => Promise.resolve(c.waiting ?? 0),
         onApprovalsChanged: () => () => undefined,
-        session: async () => ({}),
-        companies: async () => ({ companies: [] }),
-        view: async () => ({}),
+        session: () => Promise.resolve({}),
+        companies: () => Promise.resolve({ companies: [] }),
+        view: () => Promise.resolve({}),
       },
       token: () => ses.session.token ?? '',
       handleError: String,
     },
-    'lib/companyLoad': { loadCompany: async () => undefined },
+    'lib/companyLoad': { loadCompany: () => Promise.resolve(undefined) },
     'lib/build': {
-      checkBuild: async () => undefined,
+      checkBuild: () => Promise.resolve(undefined),
       build: { newer: Boolean(c.newer) },
     },
   };
@@ -321,8 +321,8 @@ const priced = {
 type Fire = (n: TestNode | undefined, ev: string, arg: object) => void;
 const fire: Fire = (n, ev, arg) => {
   const h = n?.props[ev];
-  for (const fn of Array.isArray(h) ? h : [h])
-    if (typeof fn === 'function') fn(arg);
+  for (const fn of (Array.isArray(h) ? h : [h]) as unknown[])
+    if (typeof fn === 'function') (fn as (a: object) => unknown)(arg);
 };
 
 interface TillCase {
@@ -400,19 +400,23 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
       'lib/focusHeading': { ...focusHeading },
       'lib/useApi': {
         api: {
-          view: async (_tk: string, route: string) =>
-            route === 'tills'
-              ? { tills: [till] }
-              : route === 'till-items'
-              ? { items: [item] }
-              : { session: openSession },
+          view: (_tk: string, route: string) =>
+            Promise.resolve(
+              route === 'tills'
+                ? { tills: [till] }
+                : route === 'till-items'
+                ? { items: [item] }
+                : { session: openSession }
+            ),
           till: {
-            price: async () => ({ priced }),
-            sale: async () => {
-              if (c.sell === 'refused')
-                throw new ApiError(409, 'SAMPLE_REFUSED', 'Refused (sample)');
-              return { sale: saleResult };
-            },
+            price: () => Promise.resolve({ priced }),
+            // Still a rejection, never a throw (it was async).
+            sale: () =>
+              c.sell === 'refused'
+                ? Promise.reject(
+                    new ApiError(409, 'SAMPLE_REFUSED', 'Refused (sample)')
+                  )
+                : Promise.resolve({ sale: saleResult }),
           },
         },
         token: () => 'synthetic-token',
@@ -421,17 +425,19 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
     },
   });
   const d = (g.document ?? doc) as Document;
+  // Restored below as it was, unbound.
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   const originalGet = d.getElementById;
   d.getElementById = (() => ({
-    focus() {},
-    setAttribute() {},
-    removeAttribute() {},
+    focus: noop,
+    setAttribute: noop,
+    removeAttribute: noop,
   })) as never;
   try {
     const scan = page.where('id', 'till-scan')[0];
     fire(scan, 'onInput', { target: { value: '400123' } });
     await settle();
-    fire(scan, 'onKeydown', { key: 'Enter', preventDefault() {} });
+    fire(scan, 'onKeydown', { key: 'Enter', preventDefault: noop });
     await settle();
     if (c.paid) {
       await page.click('till-price');
@@ -439,7 +445,7 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
         const button = page
           .where('data-method', c.other)
           .find((n) => n.props['data-test'] === 'till-pay-other');
-        fire(button, 'onClick', { preventDefault() {} });
+        fire(button, 'onClick', { preventDefault: noop });
         await settle();
       }
       if (c.quick) {
@@ -461,7 +467,7 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
         // The row's second child is its "the rest" button.
         const row = input?.parent?.parent;
         const button = row?.children.find((x) => x.tag === 'button');
-        fire(button, 'onClick', { preventDefault() {} });
+        fire(button, 'onClick', { preventDefault: noop });
         await settle();
       }
       if (c.sell) {
@@ -499,6 +505,8 @@ async function main() {
 }
 
 main().catch((err) => {
+  // This script's own failure, on stderr.
+  // eslint-disable-next-line no-console
   console.error(err);
   process.exit(1);
 });

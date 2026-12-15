@@ -69,7 +69,7 @@ export function loadSfc(
           __esModule: true,
           default: loadSfc(path.resolve(path.dirname(abs), id)),
         }
-      : parent(id)) as NodeRequire;
+      : (parent(id) as unknown)) as NodeRequire;
   mod._compile(js, abs);
   const comp = (mod.exports as { default: Component }).default;
   if (!mocked) cache.set(abs, comp);
@@ -358,11 +358,12 @@ function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
   if (loadPatched) return;
   loadPatched = true;
   const M = Module as unknown as {
-    _load(request: string, parent: unknown, isMain: boolean): unknown;
+    _load: (request: string, parent: unknown, isMain: boolean) => unknown;
     _resolveFilename(request: string, parent: unknown, isMain: boolean): string;
   };
   const original = M._load;
-  M._load = function (request: string, parent: unknown, isMain: boolean) {
+  M._load = function (this: unknown, ...args: unknown[]) {
+    const [request, parent, isMain] = args as [string, unknown, boolean];
     if (
       mountsOpen > 0 &&
       pageMocks.size &&
@@ -378,13 +379,15 @@ function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
       const hit = activeMocks.has(key) ? pageMocks.get(key) : undefined;
       if (hit) return hit;
     }
-    // eslint-disable-next-line prefer-rest-params
-    return original.apply(
-      this,
-      arguments as unknown as [string, unknown, boolean]
-    );
+    return original.apply(this, args as [string, unknown, boolean]);
   };
 }
+
+/**
+ * A stub that does nothing and returns undefined (task tl1: fakes'
+ * `preventDefault() {}` and the like, without empty functions).
+ */
+export const noop = (): void => undefined;
 
 /** Let the page's loads (promises, timers of 0) settle. */
 export async function settle(rounds = 8): Promise<void> {
@@ -455,14 +458,14 @@ export async function mountPage(
       documentElement: {
         lang: '',
         getAttribute: () => null,
-        setAttribute() {},
+        setAttribute: noop,
       },
-      body: { classList: { add() {}, remove() {}, contains: () => false } },
+      body: { classList: { add: noop, remove: noop, contains: () => false } },
       querySelector: () => null,
       querySelectorAll: () => [],
       getElementById: () => null,
-      addEventListener() {},
-      removeEventListener() {},
+      addEventListener: noop,
+      removeEventListener: noop,
     };
   const stub = { render: () => null };
   const router = createRouter({
@@ -517,7 +520,7 @@ export async function mountPage(
       const handler = n?.props.onClick;
       if (typeof handler !== 'function')
         throw new Error(`no click on [${key}=${String(value)}]`);
-      await (handler as (e: unknown) => unknown)({ preventDefault() {} });
+      await (handler as (e: unknown) => unknown)({ preventDefault: noop });
       await settle();
     },
     /** The route now (path and query), after the page's own replaces. */
@@ -531,7 +534,7 @@ export async function mountPage(
       const n = byTest(id)[0];
       const handler = n?.props.onClick;
       if (typeof handler !== 'function') throw new Error(`no click on ${id}`);
-      await (handler as (e: unknown) => unknown)({ preventDefault() {} });
+      await (handler as (e: unknown) => unknown)({ preventDefault: noop });
       await settle();
     },
     async push(to: string) {
