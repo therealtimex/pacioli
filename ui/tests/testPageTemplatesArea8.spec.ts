@@ -876,6 +876,14 @@ test('task ga7: Month end: not ready and a left-out account are attentions; the 
       ['attention', true, 'attention', 25, true, true],
       'not ready and left out: attentions; 25 of 30 changes, newest first; "30 changes"'
     );
+    t.deepEqual(
+      [
+        flat(m.one('check-ready')).includes(wholeDay('2026-11-01')),
+        flat(rows()[0]).includes(wholeDay('2026-01-31')),
+      ],
+      [true, true],
+      'the check’s period and a change’s date: whole (Product/UX ask 2 S4-1)'
+    );
     await m.push('/month-end?from=2026-11-01&to=2026-11-30&page=2');
     await waitFor(() => rows().length === 5);
     t.ok(

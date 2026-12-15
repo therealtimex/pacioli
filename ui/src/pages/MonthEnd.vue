@@ -40,7 +40,7 @@ import { refusalText } from '../lib/ownDraft';
 import { session, t, tn } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
 import { documentTypeName } from '../lib/docTypes';
-import { amt, day, today, when } from '../lib/format';
+import { amt, day, today, wholeDay, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { errorWords } from '../lib/pageState';
@@ -343,15 +343,15 @@ const typeName = (
               >
                 {{
                   t('close.ready', {
-                    from: check.data.value.fromDate,
-                    to: check.data.value.toDate,
+                    from: wholeDay(check.data.value.fromDate),
+                    to: wholeDay(check.data.value.toDate),
                   })
                 }}
               </Alert>
               <Notice v-else level="attention" data-test="check-ready">{{
                 t('close.notReady', {
-                  from: check.data.value.fromDate,
-                  to: check.data.value.toDate,
+                  from: wholeDay(check.data.value.fromDate),
+                  to: wholeDay(check.data.value.toDate),
                   count: openCount,
                 })
               }}</Notice>
@@ -792,8 +792,12 @@ const typeName = (
                           ? 'close.history.reopen'
                           : 'close.history.lock',
                         {
-                          before: h.before ?? t('close.history.none'),
-                          after: h.after ?? t('close.history.none'),
+                          before: h.before
+                            ? wholeDay(h.before)
+                            : t('close.history.none'),
+                          after: h.after
+                            ? wholeDay(h.after)
+                            : t('close.history.none'),
                         }
                       )
                     }}
