@@ -1567,6 +1567,13 @@ export default language({
     'cardClearing.settings.nonprofit': 'Phí trên các khoản quyên góp có thể là chi phí gây quỹ: người lập tờ khai có thể phân loại lại từ {fees} cho Mẫu 990.',
     'cardClearing.settings.before': 'Tiền thẻ trước đây vẫn nằm trên tài khoản đã ghi; muốn chuyển thì lập một bút toán.',
     'bank.truncated': 'Chỉ hiển thị {shown} dòng đầu trong {total} dòng.',
+    'bank.lineCount.other': '{count} dòng',
+    'bank.noAccounts': 'Chưa có tài khoản ngân hàng nào',
+    'bank.noAccountsHelp':
+      'Tài khoản ngân hàng sẽ hiện ở đây khi agent của bạn thêm nó vào hệ thống tài khoản.',
+    'bank.empty.all': 'Tài khoản này chưa có dòng sao kê nào',
+    'bank.empty.unreconciled': 'Mọi dòng sao kê của tài khoản này đã khớp',
+    'bank.empty.reconciled': 'Tài khoản này chưa có dòng nào đã khớp',
     // issue 109 (ui r141): the VAT return 01/GTGT page.
     'nav.vatReturn': 'Tờ khai thuế GTGT',
     'nav.gstF5': 'Tờ khai GST F5',

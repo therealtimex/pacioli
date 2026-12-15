@@ -11,6 +11,12 @@
  *   and asks for approval; it never posts. Deciding is the approval page's,
  *   under the self-approval rule as it stands.
  * The method and the day are in the address; refusals are in words.
+ *
+ * Task ga5 (G3 area 4, issue 160): the List template. The method (with
+ * several) is the page's subject, its own row; As of is the FilterBar's
+ * one filter (Clear: today). The view loads in one StateBlock, whose empty
+ * state says why there is no summary: no card method, none on clearing,
+ * the chosen one not on it, or one to choose (Product/UX ga5 Q2).
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -35,6 +41,7 @@ import { toUnits } from '../lib/money';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
+import { errorWords } from '../lib/pageState';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
@@ -42,10 +49,14 @@ import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import DateField from '../components/ui/DateField.vue';
 import FieldError from '../components/ui/FieldError.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import Select from '../components/ui/Select.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('cardClearing.title'));
@@ -97,6 +108,27 @@ const waiting = computed(() =>
   clearing.value ? waitingDays(clearing.value) : []
 );
 const money = (v: string) => amt(v);
+
+/**
+ * The methods last read: the method row and the FilterBar stay while a new
+ * day or method is read (a read clears the view, so the page doesn't jump).
+ */
+const known = ref<CardClearingView['methods']>([]);
+watch(
+  () => view.data.value,
+  (d) => {
+    if (d) known.value = d.methods;
+  }
+);
+/** A day other than today (FilterBar's count; Clear goes back to today). */
+const active = computed(() => (q('asOf') && q('asOf') !== today() ? 1 : 0));
+const block = computed(() => {
+  if (view.error.value) return 'error';
+  if (!view.data.value) return 'loading';
+  return clearing.value ? 'ready' : 'empty';
+});
+const refresh = () =>
+  view.loading.value ? undefined : view.load({ keep: true });
 
 /* The payout: the owner and a named approver draft; a viewer reads. */
 const drafts = computed(() => session.role !== 'viewer');
@@ -237,110 +269,116 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
 </script>
 
 <template>
-  <main
-    class="mx-auto max-w-4xl p-3 sm:p-6 space-y-4"
-    data-test="card-clearing"
-  >
-    <h1 class="text-2xl font-semibold">{{ t('cardClearing.title') }}</h1>
-    <p class="text-sm text-text-muted">{{ t('cardClearing.what') }}</p>
-    <Alert
-      v-if="view.error.value"
-      tone="error"
-      data-test="card-clearing-error"
-      >{{ view.error.value }}</Alert
+  <main class="p-3 sm:p-6 space-y-4" data-test="card-clearing">
+    <PageHeader
+      :title="t('cardClearing.title')"
+      :intro="t('cardClearing.what')"
     >
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="view.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
 
-    <template v-if="view.data.value">
-      <!-- ui r180 (the bookkeeper's v0.4.13 S4): Settings is a link for the
-           owner, as on the never-on alert (ui r156c). -->
-      <Alert v-if="!methods.length" tone="info" data-test="card-clearing-none"
-        >{{ t('cardClearing.settings.noMethods') }}
-        {{ t('cardClearing.turnOn') }}
-        <RouterLink
-          v-if="isOwnerSignIn()"
-          to="/settings?focus=card-clearing"
-          class="link"
-          data-test="card-clearing-settings-link"
-          >{{ t('cardClearing.inSettings') }}</RouterLink
-        ><template v-else> {{ t('cardClearing.inSettings') }}</template></Alert
+    <!-- The method is the page's subject (Product/UX ga5 Q2): its own row,
+         with several; As of is the one filter. -->
+    <div v-if="known.length > 1" class="space-y-1">
+      <Label for="card-clearing-method">{{ t('cardClearing.method') }}</Label>
+      <Select
+        id="card-clearing-method"
+        :model-value="shown || method"
+        data-test="card-clearing-method"
+        @update:model-value="(v: string) => setQuery('method', v)"
       >
-      <div v-else class="flex flex-wrap items-end gap-3">
-        <div v-if="methods.length > 1" class="space-y-1">
-          <Label for="card-clearing-method">{{
-            t('cardClearing.method')
-          }}</Label>
-          <Select
-            id="card-clearing-method"
-            :model-value="shown"
-            data-test="card-clearing-method"
-            @update:model-value="(v: string) => setQuery('method', v)"
-          >
-            <option value="" disabled>
-              {{ t('cardClearing.pickMethod') }}
-            </option>
-            <option v-for="m in methods" :key="m.name" :value="m.name">
-              {{ label(m.name) }}
-            </option>
-          </Select>
-        </div>
-        <div class="space-y-1">
-          <Label for="card-clearing-asof">{{ t('cardClearing.asOf') }}</Label>
-          <DateField
-            id="card-clearing-asof"
-            :model-value="asOf"
-            data-test="card-clearing-asof"
-            @update:model-value="(v: string) => setQuery('asOf', v)"
-          />
-        </div>
+        <option value="" disabled>
+          {{ t('cardClearing.pickMethod') }}
+        </option>
+        <option v-for="m in known" :key="m.name" :value="m.name">
+          {{
+            methodLabel(
+              m.name,
+              t,
+              known.map((x) => x.name)
+            )
+          }}
+        </option>
+      </Select>
+    </div>
+    <FilterBar
+      v-if="known.length"
+      :active="active"
+      id-base="card-clearing-filters"
+      @clear="setQuery('asOf', '')"
+    >
+      <div class="space-y-1">
+        <Label for="card-clearing-asof">{{ t('cardClearing.asOf') }}</Label>
+        <DateField
+          id="card-clearing-asof"
+          :model-value="asOf"
+          data-test="card-clearing-asof"
+          @update:model-value="(v: string) => setQuery('asOf', v)"
+        />
       </div>
-      <Alert v-if="why === 'pick'" tone="info" data-test="card-clearing-pick">{{
-        t('cardClearing.pickMethod')
-      }}</Alert>
-      <Alert
-        v-else-if="why === 'off' && chosen"
-        tone="info"
-        data-test="card-clearing-off"
+    </FilterBar>
+
+    <StateBlock
+      :state="block"
+      :rows="5"
+      :error="errorWords(view.error.value)"
+      empty-icon="coins"
+      @retry="view.load"
+    >
+      <!-- Each "why" keeps its data-test, on what it says. -->
+      <template #empty
+        ><span
+          :data-test="
+            !methods.length
+              ? 'card-clearing-none'
+              : why === 'off'
+              ? 'card-clearing-off'
+              : why === 'noneOn'
+              ? 'card-clearing-none-on'
+              : 'card-clearing-pick'
+          "
+          >{{
+            !methods.length
+              ? t('cardClearing.settings.noMethods')
+              : why === 'off' && chosen
+              ? methodWords(chosen, t, names)
+              : why === 'noneOn'
+              ? t('cardClearing.noneOn')
+              : t('cardClearing.pickMethod')
+          }}</span
+        ></template
       >
-        <p>{{ methodWords(chosen, t, names) }}</p>
-        <p data-test="card-clearing-turn-on">
-          {{ t('cardClearing.turnOn') }}
-          <RouterLink
-            v-if="isOwnerSignIn()"
-            to="/settings?focus=card-clearing"
-            class="link"
-            data-test="card-clearing-settings-link"
-            >{{ t('cardClearing.inSettings') }}</RouterLink
-          ><template v-else> {{ t('cardClearing.inSettings') }}</template>
-        </p>
-      </Alert>
-      <Alert
-        v-else-if="why === 'noneOn'"
-        tone="info"
-        data-test="card-clearing-none-on"
-      >
-        <p>{{ t('cardClearing.noneOn') }}</p>
-        <ul class="mt-1 space-y-1">
-          <li
+      <template v-if="block === 'empty' && why !== 'pick'" #empty-description>
+        <!-- ui r156c (Product/UX r157b S4-1/S4-2): each method's state,
+               then the way out, said once. -->
+        <template v-if="why === 'noneOn'"
+          ><span
             v-for="m in methods"
             :key="m.name"
+            class="block"
             data-test="card-clearing-state"
-          >
-            {{ methodWords(m, t, names) }}
-          </li>
-        </ul>
-        <!-- ui r156c (Product/UX r157b S4-1/S4-2): said once, after the list. -->
-        <p class="mt-1" data-test="card-clearing-turn-on">
-          {{ t('cardClearing.turnOn') }}
+            >{{ methodWords(m, t, names) }}</span
+          ></template
+        >
+        <span class="block" data-test="card-clearing-turn-on"
+          >{{ t('cardClearing.turnOn') }}
           <RouterLink
             v-if="isOwnerSignIn()"
             to="/settings?focus=card-clearing"
             class="link"
             data-test="card-clearing-settings-link"
             >{{ t('cardClearing.inSettings') }}</RouterLink
-          ><template v-else> {{ t('cardClearing.inSettings') }}</template>
-        </p>
-      </Alert>
-
+          ><template v-else> {{ t('cardClearing.inSettings') }}</template></span
+        >
+      </template>
       <Card
         v-if="clearing"
         class="p-4 sm:p-6 space-y-4"
@@ -359,7 +397,10 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
             <dt class="text-sm text-text-muted">
               {{ t('cardClearing.balance', { date: day(clearing.asOf) }) }}
             </dt>
-            <dd class="font-semibold" data-test="card-clearing-balance">
+            <dd
+              class="text-figure font-semibold tnum"
+              data-test="card-clearing-balance"
+            >
               {{ money(clearing.balance) }}
             </dd>
           </div>
@@ -367,7 +408,10 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
             <dt class="text-sm text-text-muted">
               {{ t('cardClearing.available') }}
             </dt>
-            <dd class="font-semibold" data-test="card-clearing-available">
+            <dd
+              class="text-figure font-semibold tnum"
+              data-test="card-clearing-available"
+            >
               {{ money(clearing.availableForPayout) }}
             </dd>
           </div>
@@ -383,32 +427,54 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
           }}
         </p>
         <div v-if="waiting.length" class="overflow-x-auto">
-          <table class="tbl" data-test="card-clearing-days">
+          <!-- Task ga5: cards below 480 px (it scrolled at 320). -->
+          <table
+            class="tbl tbl-cards"
+            role="table"
+            data-test="card-clearing-days"
+          >
             <caption class="sr-only">
               {{
                 t('cardClearing.days')
               }}
             </caption>
-            <thead>
-              <tr>
-                <th scope="col">{{ t('cardClearing.col.date') }}</th>
-                <th scope="col" class="num">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">
+                  {{ t('cardClearing.col.date') }}
+                </th>
+                <th scope="col" class="num" role="columnheader">
                   {{ t('cardClearing.col.taken') }}
                 </th>
-                <th scope="col" class="num">
+                <th scope="col" class="num" role="columnheader">
                   {{ t('cardClearing.col.waiting') }}
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               <tr
                 v-for="d in waiting"
                 :key="d.date"
+                role="row"
                 data-test="card-clearing-day"
               >
-                <td class="whitespace-nowrap">{{ day(d.date) }}</td>
-                <td class="num whitespace-nowrap">{{ money(d.taken) }}</td>
-                <td class="num whitespace-nowrap">{{ money(d.waiting) }}</td>
+                <td class="whitespace-nowrap" role="cell">
+                  {{ day(d.date) }}
+                </td>
+                <td
+                  class="num whitespace-nowrap"
+                  role="cell"
+                  :data-label="t('cardClearing.col.taken')"
+                >
+                  {{ money(d.taken) }}
+                </td>
+                <td
+                  class="num whitespace-nowrap"
+                  role="cell"
+                  :data-label="t('cardClearing.col.waiting')"
+                >
+                  {{ money(d.waiting) }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -524,11 +590,12 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
           @submit.prevent="send"
         >
           <fieldset :disabled="saving" class="space-y-4">
-            <Alert
+            <!-- Task ga5: it stops this form, so an attention in it. -->
+            <Notice
               v-if="noPayBank"
-              tone="info"
+              level="attention"
               data-test="card-payout-no-bank"
-              >{{ t('cardClearing.payout.noBank') }}</Alert
+              >{{ t('cardClearing.payout.noBank') }}</Notice
             >
             <div v-else class="space-y-1 max-w-md">
               <Label for="card-payout-bank">{{
@@ -630,6 +697,6 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
           </fieldset>
         </form>
       </Card>
-    </template>
+    </StateBlock>
   </main>
 </template>

@@ -1726,6 +1726,17 @@ export default language({
     'cardClearing.settings.nonprofit': 'Opłaty od darowizn mogą być kosztami pozyskiwania środków: osoba przygotowująca może je przeklasyfikować z {fees} na potrzeby formularza 990.',
     'cardClearing.settings.before': 'Wcześniejsze wpływy z kart zostają na koncie, na które je zaksięgowano; przeniesienie to zapis w dzienniku, jeśli chcesz.',
     'bank.truncated': 'Pokazano pierwsze {shown} z {total} pozycji.',
+    'bank.lineCount.one': '{count} pozycja',
+    'bank.lineCount.few': '{count} pozycje',
+    'bank.lineCount.many': '{count} pozycji',
+    'bank.lineCount.other': '{count} pozycji',
+    'bank.noAccounts': 'Nie ma jeszcze kont bankowych',
+    'bank.noAccountsHelp':
+      'Konto bankowe pojawi się tutaj, gdy Twój agent doda je do planu kont.',
+    'bank.empty.all': 'Na tym koncie nie ma jeszcze pozycji wyciągu',
+    'bank.empty.unreconciled': 'Wszystkie pozycje na tym koncie są dopasowane',
+    'bank.empty.reconciled':
+      'Na tym koncie nie ma jeszcze dopasowanych pozycji',
     // issue 109 (ui r141): the VAT return 01/GTGT page.
     'nav.vatReturn': 'Deklaracja VAT (01/GTGT)',
     'nav.gstF5': 'Deklaracja GST F5',
