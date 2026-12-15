@@ -41,6 +41,7 @@ import { toUnits } from '../lib/money';
 import { isOwnerSignIn, session, t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
+import { focusFirstFilter } from '../lib/listPage';
 import { errorWords } from '../lib/pageState';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -76,6 +77,14 @@ const view = useLoad(() =>
 onMounted(view.load);
 watch([asOf, method], () => void view.load());
 
+/**
+ * Product/UX ga5 ask 2 S3-1: Clear goes back to today and leaves focus on
+ * the As of field (the Filters button when the panel is folded).
+ */
+function clearAsOf() {
+  setQuery('asOf', '');
+  focusFirstFilter('card-clearing-asof');
+}
 function setQuery(k: 'asOf' | 'method', v: string) {
   void router.replace({ query: { ...route.query, [k]: v || undefined } });
 }
@@ -313,7 +322,7 @@ const doneApproval = computed(() => done.value?.approval?.approval ?? null);
       v-if="known.length"
       :active="active"
       id-base="card-clearing-filters"
-      @clear="setQuery('asOf', '')"
+      @clear="clearAsOf"
     >
       <div class="space-y-1">
         <Label for="card-clearing-asof">{{ t('cardClearing.asOf') }}</Label>

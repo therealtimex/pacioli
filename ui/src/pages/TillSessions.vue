@@ -25,7 +25,7 @@ import { amt, whenBare, zoned } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import { useListPage } from '../lib/listPage';
+import { focusFirstFilter, useListPage } from '../lib/listPage';
 import { errorWords } from '../lib/pageState';
 import { tillBadgeVariant } from '../lib/tillBadge';
 import Badge from '../components/ui/Badge.vue';
@@ -62,6 +62,14 @@ function setStatus(v: string) {
   const rest = { ...route.query };
   delete rest.page;
   void router.replace({ query: { ...rest, status: v || undefined } });
+}
+/**
+ * Product/UX ga5 ask 2 S3-1: Clear (the FilterBar's, the empty state's)
+ * leaves focus on the status filter, as General ledger's does.
+ */
+function clearStatus() {
+  setStatus('');
+  focusFirstFilter('till-status');
 }
 const block = computed(() => {
   if (rows.error.value) return 'error';
@@ -106,7 +114,7 @@ const refresh = () =>
     <FilterBar
       :active="status ? 1 : 0"
       id-base="till-sessions-filters"
-      @clear="setStatus('')"
+      @clear="clearStatus"
     >
       <div class="space-y-1">
         <Label for="till-status">{{ t('till.sessions.status') }}</Label>
@@ -137,7 +145,7 @@ const refresh = () =>
         }}</span></template
       >
       <template v-if="status" #empty-action>
-        <Button variant="outline" size="sm" @click="setStatus('')">{{
+        <Button variant="outline" size="sm" @click="clearStatus">{{
           t('gl.clear')
         }}</Button>
       </template>

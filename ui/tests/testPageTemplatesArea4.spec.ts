@@ -751,6 +751,107 @@ test('task ga5 (verifier ga5 v1 S4-1): a failed read once the till is shown is a
   }
 });
 
+test('task ga5 (Product/UX ga5 ask 2 S3-1): Clear leaves focus on the first filter: Till sessions (both Clears) and Card clearing', async (t) => {
+  signIn();
+  const doc = (globalThis as Any).document;
+  const originalGet = doc.getElementById;
+  const focused: string[] = [];
+  doc.getElementById = (id: string) => ({
+    offsetParent: {},
+    focus: () => focused.push(id),
+  });
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  const { api } = stubApi((_c, view, q) => {
+    if (view === 'till-sessions')
+      return { sessions: q.status === 'rejected' ? [] : sessionsOf(3) };
+    if (view === 'card-clearing')
+      return {
+        methods: [
+          {
+            name: 'Card',
+            account: 'Card Clearing',
+            onClearing: true,
+            clearingAccount: 'Card Clearing',
+            note: null,
+          },
+        ],
+        method: 'Card',
+        clearing: {
+          clearingAccount: 'Card Clearing',
+          asOf: '2026-12-01',
+          balance: '30.00',
+          days: [],
+          oldestWaiting: null,
+          oldestWaitingDays: null,
+          draftPayouts: [],
+          availableForPayout: '30.00',
+        },
+        note: null,
+      };
+    if (view === 'bank') return { count: 0, accounts: [] };
+    return {};
+  });
+  try {
+    const bar = await mountPage(path.join(pages, 'TillSessions.vue'), {
+      route: '/till/sessions?status=posted',
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => bar.byTest('filters-clear').length > 0);
+      await bar.click('filters-clear');
+      await tick();
+      t.deepEqual(
+        [bar.route().query.status, focused.slice(-1)],
+        [undefined, ['till-status']],
+        'Till sessions, the FilterBar’s Clear: every status, focus on Status'
+      );
+    } finally {
+      bar.unmount();
+    }
+    const none = await mountPage(path.join(pages, 'TillSessions.vue'), {
+      route: '/till/sessions?status=rejected',
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => stateOf(none.root).includes('empty'));
+      const clear = allNodes(none.one('state-block')!).find(
+        (n) => n.tag === 'button' && typeof n.props.onClick === 'function'
+      );
+      focused.length = 0;
+      await (clear!.props.onClick as (e: unknown) => unknown)({
+        preventDefault() {},
+      });
+      await tick();
+      t.deepEqual(
+        focused,
+        ['till-status'],
+        'Till sessions, the empty state’s Clear: focus on Status'
+      );
+    } finally {
+      none.unmount();
+    }
+    const cc = await mountPage(path.join(pages, 'CardClearing.vue'), {
+      route: '/card-clearing?asOf=2026-12-01',
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => cc.byTest('filters-clear').length > 0);
+      focused.length = 0;
+      await cc.click('filters-clear');
+      await tick();
+      t.deepEqual(
+        [cc.route().query.asOf, focused],
+        [undefined, ['card-clearing-asof']],
+        'Card clearing’s Clear: today, focus on As of'
+      );
+    } finally {
+      cc.unmount();
+    }
+  } finally {
+    doc.getElementById = originalGet;
+  }
+});
+
 // ------------------------------------------------------------ (new tests above)
 test('teardown: the pages compiled here, bound to the focus stand-in, are forgotten', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
