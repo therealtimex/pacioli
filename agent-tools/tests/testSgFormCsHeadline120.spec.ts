@@ -28,7 +28,7 @@
  *
  * All names, numbers and figures are made up.
  */
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -1134,10 +1134,34 @@ test('the docs section, the tool list row and the changelog entry name no intern
         .filter((l) => l.startsWith('| `get_sg_form_cs_headline` |'))
         .join('\n'),
     ],
-    ['changelog', read('changelog.d/sg-cit-form-cs-headline.md')],
+    // The entry waits in changelog.d/ until a release gathers it into
+    // CHANGELOG.md (task rel20): read it wherever it is.
+    [
+      'changelog',
+      existsSync(
+        path.join(
+          __dirname,
+          '..',
+          '..',
+          'changelog.d/sg-cit-form-cs-headline.md'
+        )
+      )
+        ? read('changelog.d/sg-cit-form-cs-headline.md')
+        : read('CHANGELOG.md')
+            .split('\n')
+            .filter((l) =>
+              l.startsWith(
+                '- **Singapore: your agent previews your Form C-S figures**'
+              )
+            )
+            .join('\n'),
+    ],
     ['description', getSgFormCsHeadlineTool.description],
   ];
-  t.ok(from >= 0 && texts[1][1].length > 0, 'the section and the row exist');
+  t.ok(
+    from >= 0 && texts[1][1].length > 0 && texts[2][1].length > 0,
+    'the section, the row and the changelog entry exist'
+  );
   // Issue 120: the docs say what items 21 to 23 are, as the answers do, and
   // the changelog entry shows the form only for books in Singapore dollars.
   t.deepEqual(

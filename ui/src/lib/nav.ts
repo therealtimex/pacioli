@@ -780,6 +780,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'gst-f5-return': 'gstF5.title',
   // issue 120 (task inf0, lic): the owner confirms older invoices' UEN.
   'invoicenow-confirm': 'invoiceNowConfirm.title',
+  'party-gst': 'partyGst.title',
   'pit-return': 'pitReturn.title',
   'cit-quarters': 'citQuarters.title',
   household: 'household.title',
@@ -919,7 +920,6 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   shareholders: '72',
   partners: '72',
   'stock-balance': '72',
-  'stock-tie': '72',
   'stock-trace': '72',
   'received-not-billed': '72',
   'group-accounts': '72',
@@ -971,8 +971,11 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'new-purchase-invoice': '48',
   // task inf0 (Product/UX lic sketch): one column, about 42 rem.
   'invoicenow-confirm': '48',
+  'party-gst': '48',
   settings: '48',
   'month-end': '48',
+  // Task ga7 (Product/UX ga7 Q4): the stock tie is a statement, 48 rem.
+  'stock-tie': '48',
   'till-cashiers': '48',
   // ui r157 (issue 74): a summary, a short table and the payout form.
   'card-clearing': '56',

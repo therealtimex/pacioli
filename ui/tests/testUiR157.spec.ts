@@ -608,7 +608,11 @@ test('ui r157 2: the page: balance, what can still be paid out, the oldest’s a
   try {
     t.deepEqual(
       [
-        flat(none.one('card-clearing-none')),
+        // Task ga5: the why is StateBlock's empty title, its way out the
+        // description (card-clearing-turn-on).
+        `${flat(none.one('card-clearing-none'))} ${flat(
+          none.one('card-clearing-turn-on')
+        )}`,
         !!none.one('card-clearing-summary'),
       ],
       [words('en')['cardClearing.none'], false],
@@ -1032,7 +1036,10 @@ test('ui r157 9 (r157b): the page says why there is no summary: the method not o
     try {
       t.deepEqual(
         [
-          flat(one.one('card-clearing-off')),
+          // Task ga5: the why is StateBlock's empty title, then its way out.
+          `${flat(one.one('card-clearing-off'))}${flat(
+            one.one('card-clearing-turn-on')
+          )}`,
           hrefOf(one.one('card-clearing-settings-link')),
           !!one.one('card-clearing-summary'),
           !!one.one('card-payout'),
@@ -1096,7 +1103,9 @@ test('ui r157 9 (r157b): the page says why there is no summary: the method not o
     try {
       t.deepEqual(
         [
-          flat(chosen.one('card-clearing-off')),
+          `${flat(chosen.one('card-clearing-off'))}${flat(
+            chosen.one('card-clearing-turn-on')
+          )}`,
           !!chosen.one('card-clearing-summary'),
         ],
         [
@@ -1601,7 +1610,10 @@ test('ui r180 1 (the bookkeeper’s v0.4.13 S4; verifier-2 r126 S4-1): “No car
       try {
         t.deepEqual(
           [
-            flat(page.one('card-clearing-none')),
+            // Task ga5: StateBlock's empty title, then its way out.
+            `${flat(page.one('card-clearing-none'))} ${flat(
+              page.one('card-clearing-turn-on')
+            )}`,
             hrefOf(page.one('card-clearing-settings-link')),
           ],
           [words, who === 'owner' ? '/settings?focus=card-clearing' : ''],

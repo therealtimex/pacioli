@@ -9,7 +9,7 @@ import { computed } from 'vue';
 import type { TillSale } from '../../lib/till';
 import { methodLabel } from '../../lib/till';
 import { t } from '../../lib/session';
-import { amt, when } from '../../lib/format';
+import { amt, whenBare, zoned } from '../../lib/format';
 import Badge from '../ui/Badge.vue';
 import Button from '../ui/Button.vue';
 
@@ -32,11 +32,19 @@ defineEmits<{ (e: 'discard', sale: TillSale): void }>();
     >
       {{ t('till.sales.none') }}
     </p>
-    <table v-else class="tbl tbl-cards" role="table" data-test="till-sales">
+    <!-- Task ga5 (gp3 follow-up 1; Product/UX ga5 Q6): cards up to 639 px,
+         so the actions stay in the window at 480 in every language; the
+         time zone said once, in the Time heading. -->
+    <table
+      v-else
+      class="tbl tbl-cards tbl-cards-wide"
+      role="table"
+      data-test="till-sales"
+    >
       <thead role="rowgroup">
         <tr role="row">
           <th role="columnheader">{{ t('till.col.invoice') }}</th>
-          <th role="columnheader">{{ t('till.col.time') }}</th>
+          <th role="columnheader">{{ zoned(t('till.col.time')) }}</th>
           <th role="columnheader">{{ t('till.col.customer') }}</th>
           <th class="num" role="columnheader">{{ t('till.col.total') }}</th>
           <th role="columnheader">{{ t('till.col.paidBy') }}</th>
@@ -79,8 +87,8 @@ defineEmits<{ (e: 'discard', sale: TillSale): void }>();
               t('till.sales.paper', { number: s.paperReceipt })
             }}</Badge>
           </td>
-          <td class="tnum" role="cell" :data-label="t('till.col.time')">
-            {{ when(s.at) }}
+          <td class="tnum" role="cell" :data-label="zoned(t('till.col.time'))">
+            {{ whenBare(s.at) }}
           </td>
           <!-- ui r140 (task 77 S3): break-words doesn't narrow a table
                cell; anywhere does, so a long name wraps at 390 and 560. -->

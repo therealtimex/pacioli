@@ -1,0 +1,627 @@
+/**
+ * Task ga7 (G3 area 8, issue 164): the stock pages on the Report template
+ * (docs/design.md, Page templates; plan team/task/ga7/plan.md, piece 2).
+ *
+ * - PageHeader's one h1, no back link; StateBlock while it reads, and a
+ *   failure in words with Try again;
+ * - Stock balance and Stock ledger: one FilterBar form, applied together;
+ *   Clear empties the address; the valuation method a note;
+ * - Stock ledger: 50 lines a page, the range sentence as the Pager's
+ *   count, a new filter from page 1;
+ * - Stock tie: As at applies on change; doesn't tie: an attention right
+ *   above the figures;
+ * - Stock trace: before a lookup, the empty state asks for one and the bar
+ *   is open; movements 50 a page; a serial that disagrees, an attention;
+ * - Received not billed: the page's sums disagreeing is the one stop,
+ *   first under the header; no tie, an attention above the figures;
+ *   receipts 25 a page with their count.
+ *
+ * All names and figures are made up (shared rule 9). No server.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import { translate } from '../src/lib/i18n';
+import * as focusHeading from '../src/lib/focusHeading';
+import {
+  allNodes,
+  forgetCompiled,
+  mountPage,
+  settle,
+  textOf,
+  waitFor,
+} from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const pages = path.resolve(__dirname, '../src/pages');
+const en = (k: string, p?: Record<string, string | number>) =>
+  translate('en', k, p);
+
+let session: typeof import('../src/lib/session') | null = null;
+function signIn() {
+  if (!session) {
+    if (typeof navigator === 'undefined')
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    session =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+  }
+  Object.assign(session.session, {
+    role: 'approver',
+    name: 'Chu Mau (synthetic)',
+    cashier: null,
+    lang: 'en',
+    companyView: null,
+    company: { id: 'sample', name: 'Sample Stock Co.', currency: 'USD' },
+  });
+}
+
+/** An API that holds, fails, or answers a view by its name; calls recorded. */
+function stubApi(
+  mode:
+    | 'hold'
+    | 'fail'
+    | ((view: string, q: Record<string, unknown>) => unknown)
+) {
+  const calls: [string, Record<string, unknown>][] = [];
+  const api = new Proxy(
+    {},
+    {
+      get: (_t, name) => {
+        if (name === 'then') return undefined;
+        return (...args: unknown[]) => {
+          const view = String(args[1] ?? '');
+          const q = (args[2] ?? {}) as Record<string, unknown>;
+          calls.push([view, q]);
+          if (mode === 'hold') return new Promise(() => undefined);
+          if (mode === 'fail')
+            return Promise.reject(
+              new ApiError(503, 'UNAVAILABLE', 'The server is busy.')
+            );
+          try {
+            return Promise.resolve(mode(view, q));
+          } catch (err) {
+            return Promise.reject(err);
+          }
+        };
+      },
+    }
+  );
+  return { api, calls };
+}
+const mocks = (api: object) => ({
+  'lib/useApi': {
+    api,
+    token: () => 'synthetic-token',
+    handleError: (e: unknown) =>
+      e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+  },
+  'lib/focusHeading': {
+    ...focusHeading,
+    focusAfter: async () => true,
+    focusAfterIfStill: async () => true,
+  },
+});
+
+test('setup: the pages and their parts compile afresh, bound to the stand-ins', (t) => {
+  forgetCompiled();
+  t.end();
+});
+
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const h1s = (root: TestNode) => allNodes(root).filter((n) => n.tag === 'h1');
+const stateOf = (root: TestNode) =>
+  allNodes(root)
+    .filter((n) => n.props.class === 'ui-state')
+    .map((n) => String(n.props['data-state']));
+const levelOf = (n: TestNode | null | undefined) =>
+  n ? String(n.props['data-level'] ?? '') : '';
+const classesOf = (n: TestNode | null | undefined) =>
+  String(n?.props.class ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
+async function submit(form: TestNode | null) {
+  if (!form) throw new Error('no form');
+  await (form.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  await settle(6);
+}
+async function type(node: TestNode | null | undefined, value: string) {
+  if (!node || typeof node.props.onInput !== 'function')
+    throw new Error('no input');
+  (node.props.onInput as (e: unknown) => void)({ target: { value } });
+  await settle(6);
+}
+async function click(node: TestNode | null | undefined) {
+  const f = node?.props.onClick;
+  if (typeof f !== 'function') throw new Error('nothing to click');
+  await (f as (e: unknown) => unknown)({ preventDefault() {} });
+  await settle(6);
+}
+
+/* ------------------------------------------------------------ the views */
+
+const money = (n: number) => n.toFixed(2);
+const balanceView = (rows = 3) => ({
+  asOf: '2026-06-30',
+  valuationMethod: 'FIFO',
+  rows: Array.from({ length: rows }, (_, i) => ({
+    item: `Synthetic Widget ${i + 1}`,
+    location: 'Main Store (synthetic)',
+    quantity: 10 + i,
+    value: money(100 + i),
+  })),
+  total: money(rows * 100 + (rows * (rows - 1)) / 2),
+});
+const ledgerView = (n: number, q: Record<string, unknown>) => ({
+  fromDate: (q.fromDate as string) ?? null,
+  toDate: (q.toDate as string) ?? '2026-06-30',
+  count: n,
+  entries: Array.from({ length: n }, (_, i) => ({
+    date: '2026-06-01',
+    item: 'Synthetic Widget 1',
+    location: 'Main Store (synthetic)',
+    quantity: 1,
+    valueChange: '10.00',
+    balanceQuantity: i + 1,
+    balanceValue: money(10 * (i + 1)),
+    referenceType: 'PurchaseReceipt',
+    referenceName: `PR-SYN-${String(i + 1).padStart(4, '0')}`,
+  })),
+});
+const tieView = (ties: boolean) => ({
+  asOf: '2026-06-30',
+  stockValue: '1000.00',
+  ledger: ties ? '1000.00' : '990.00',
+  accounts: [
+    { account: '1561 Stock (synthetic)', balance: ties ? '1000.00' : '990.00' },
+  ],
+  difference: ties ? '0.00' : '10.00',
+  ties,
+});
+const movement = (i: number) => ({
+  date: '2026-05-01',
+  referenceType: 'Shipment',
+  referenceName: `SHP-SYN-${String(i + 1).padStart(4, '0')}`,
+  location: 'Main Store (synthetic)',
+  quantity: -1,
+  value: '-10.00',
+});
+const batchView = (moves: number) => ({
+  batch: 'LOT-SYN-1',
+  item: 'Synthetic Widget 1',
+  expiryDate: null,
+  manufactureDate: null,
+  asOf: '2026-06-30',
+  locations: [
+    { location: 'Main Store (synthetic)', quantity: 5, value: '50.00' },
+  ],
+  quantity: 5,
+  value: '50.00',
+  movements: Array.from({ length: moves }, (_, i) => movement(i)),
+});
+const serialView = (consistent: boolean) => ({
+  serialNumber: 'SN-SYN-1',
+  item: 'Synthetic Widget 1',
+  status: 'Active',
+  inStock: true,
+  location: 'Main Store (synthetic)',
+  consistent,
+  asOf: '2026-06-30',
+  movements: [movement(0)],
+});
+const receipt = (i: number) => ({
+  receipt: `PR-SYN-${String(i + 1).padStart(4, '0')}`,
+  date: '2026-06-01',
+  party: 'Synthetic Supplier',
+  invoices: [],
+  received: '10.00',
+  billed: '0.00',
+  open: '10.00',
+  priceDifferences: [],
+});
+/** Received not billed: `n` receipts of 10.00 open; balance as given. */
+const rnbView = (n: number, balance: string, ties: boolean) => ({
+  asOf: '2026-06-30',
+  account: '3388 Received not billed (synthetic)',
+  receipts: Array.from({ length: n }, (_, i) => receipt(i)),
+  unattributed: [],
+  balance,
+  ties,
+});
+
+/* ------------------------------------------------------------ the pages */
+
+const STOCK: { file: string; route: string; title: string }[] = [
+  {
+    file: 'StockBalance.vue',
+    route: '/stock/balance',
+    title: 'stock.balance.title',
+  },
+  {
+    file: 'StockLedger.vue',
+    route: '/stock/ledger',
+    title: 'stock.ledger.title',
+  },
+  { file: 'StockTie.vue', route: '/stock/tie', title: 'stock.tie.title' },
+  {
+    file: 'StockTrace.vue',
+    route: '/stock/trace?batch=LOT-SYN-1',
+    title: 'stock.trace.title',
+  },
+  {
+    file: 'ReceivedNotBilled.vue',
+    route: '/stock/received-not-billed',
+    title: 'rnb.title',
+  },
+];
+
+test('task ga7: each stock page’s title is PageHeader’s one h1, no back link, StateBlock loading while it reads', async (t) => {
+  signIn();
+  for (const p of STOCK) {
+    const { api } = stubApi('hold');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      mocks: mocks(api),
+    });
+    try {
+      t.deepEqual(
+        [
+          flat(h1s(m.root)[0]),
+          h1s(m.root).length,
+          !!m.one('page-back'),
+          stateOf(m.root).includes('loading'),
+        ],
+        [en(p.title), 1, false, true],
+        `${p.file}: "${en(p.title)}", no back link, loading`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('task ga7: a failed read is StateBlock’s error, in words without the code, and Try again reads again', async (t) => {
+  signIn();
+  for (const p of STOCK) {
+    const { api, calls } = stubApi('fail');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      mocks: mocks(api),
+    });
+    try {
+      await waitFor(() => stateOf(m.root).includes('error'));
+      const text = flat(m.root);
+      const reads = calls.length;
+      const retry = allNodes(m.root).find(
+        (n) => n.props['data-test'] === 'state-retry'
+      );
+      await click(retry);
+      t.deepEqual(
+        [
+          text.includes('The server is busy.'),
+          text.includes('UNAVAILABLE'),
+          calls.length > reads,
+        ],
+        [true, false, true],
+        `${p.file}: the failure in words, no code; Try again reads again`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+test('task ga7: Stock balance: one FilterBar form; Clear empties the address; the method is a note; empty with a filter offers Clear', async (t) => {
+  signIn();
+  let rows = 3;
+  const s = stubApi((v) =>
+    v === 'stock-balance' ? { stockBalance: balanceView(rows) } : {}
+  );
+  const m = await mountPage(path.join(pages, 'StockBalance.vue'), {
+    route: '/stock/balance?item=Synthetic%20Widget%201',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    const bar = m.one('filter-bar');
+    t.ok(
+      bar && allNodes(bar).some((n) => n.props['data-test'] === 'stock-apply'),
+      'Apply is in the FilterBar'
+    );
+    t.equal(levelOf(m.one('stock-method')), 'note', 'the method is a note');
+    t.ok(m.before('stock-method', 'stock-balance-table'), 'above the table');
+    rows = 0;
+    await m.push('/stock/balance?item=Nothing%20here');
+    await waitFor(() => stateOf(m.root).includes('empty'));
+    t.ok(
+      m.one('stock-none') && m.one('stock-empty-clear'),
+      'empty, with Clear'
+    );
+    await click(m.one('stock-empty-clear'));
+    await waitFor(() => Object.keys(m.route().query).length === 0);
+    t.deepEqual(m.route().query, {}, 'Clear: no filter, today');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga7: Stock ledger: 50 lines a page, the range as the Pager’s count, cards while the content is narrow; a new filter from page 1', async (t) => {
+  signIn();
+  const s = stubApi((v, q) =>
+    v === 'stock-ledger'
+      ? { stockLedger: ledgerView(120, q) }
+      : v === 'stock-balance'
+      ? { stockBalance: balanceView() }
+      : {}
+  );
+  const m = await mountPage(path.join(pages, 'StockLedger.vue'), {
+    route: '/stock/ledger?fromDate=2026-06-01&toDate=2026-06-30&page=3',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => m.byTest('stock-entry').length > 0);
+    const count = flat(m.one('pager-count'));
+    t.deepEqual(
+      [
+        m.byTest('stock-entry').length,
+        flat(m.byTest('stock-entry')[0]).includes('PR-SYN-0101'),
+        count.includes(flat(m.one('stock-range'))),
+        count.includes('101'),
+        classesOf(m.one('stock-ledger-table')).includes('tbl-cards-content'),
+      ],
+      [20, true, true, true, true],
+      'page 3 of 120: lines 101–120; the range sentence in the count'
+    );
+    await submit(m.one('stock-form'));
+    await waitFor(() => m.route().query.page === undefined);
+    t.equal(m.route().query.fromDate, '2026-06-01', 'Apply keeps the filters');
+    t.equal(m.route().query.page, undefined, 'and starts at page 1');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga7: Stock tie: As at applies on change; doesn’t tie, an attention right above the figures; ties, an ok Alert', async (t) => {
+  signIn();
+  let ties = false;
+  const s = stubApi((v) =>
+    v === 'stock-value-tie' ? { stockValueTie: tieView(ties) } : {}
+  );
+  const m = await mountPage(path.join(pages, 'StockTie.vue'), {
+    route: '/stock/tie?asOf=2026-06-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('ready'));
+    t.deepEqual(
+      [
+        levelOf(m.one('stock-no-tie')),
+        m.before('stock-no-tie', 'stock-tie-figures'),
+        m.where('data-level', 'stop').length,
+      ],
+      ['attention', true, 0],
+      'no tie: an attention above the figures, no stop'
+    );
+    ties = true;
+    const date = allNodes(m.root).find(
+      (n) => n.props['data-test'] === 'bar-date'
+    );
+    const reads = s.calls.length;
+    await type(date, '2026-05');
+    t.equal(s.calls.length, reads, 'half a date: no read');
+    await type(date, '2026-05-31');
+    await waitFor(() => !!m.one('stock-ties'));
+    t.deepEqual(
+      [
+        m.route().query.asOf,
+        s.calls[s.calls.length - 1][1].asOf,
+        !!m.one('stock-no-tie'),
+      ],
+      ['2026-05-31', '2026-05-31', false],
+      'a whole date: into the address, read as at it; it ties'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga7: Stock trace: before a lookup, the empty state asks and the bar is open; movements 50 a page; a serial that disagrees is an attention', async (t) => {
+  signIn();
+  const s = stubApi((v) =>
+    v === 'batch'
+      ? { batch: batchView(60) }
+      : v === 'serial'
+      ? { serial: serialView(false) }
+      : {}
+  );
+  const m = await mountPage(path.join(pages, 'StockTrace.vue'), {
+    route: '/stock/trace',
+    mocks: mocks(s.api),
+  });
+  try {
+    await settle(6);
+    t.deepEqual(
+      [
+        stateOf(m.root),
+        flat(m.one('trace-ask')),
+        m.one('filters-fields')?.props['data-open'],
+        s.calls.length,
+      ],
+      [['empty'], en('stock.trace.ask'), true, 0],
+      'nothing asked: the empty state asks, the bar open, nothing read'
+    );
+    await m.push('/stock/trace?batch=LOT-SYN-1');
+    await waitFor(() => m.byTest('trace-movement').length > 0);
+    t.deepEqual(
+      [
+        m.byTest('trace-movement').length,
+        flat(m.one('pager-count')).includes('60'),
+      ],
+      [50, true],
+      '60 movements: 50 on the first page'
+    );
+    await m.push('/stock/trace?batch=LOT-SYN-1&page=2');
+    await waitFor(() => m.byTest('trace-movement').length === 10);
+    t.ok(
+      flat(m.byTest('trace-movement')[0]).includes('SHP-SYN-0051'),
+      'page 2: from the 51st'
+    );
+    await m.push('/stock/trace?serial=SN-SYN-1');
+    await waitFor(() => !!m.one('trace-inconsistent'));
+    t.equal(
+      levelOf(m.one('trace-inconsistent')),
+      'attention',
+      'a serial that disagrees: an attention in its card'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga7: Received not billed: the page’s sums disagreeing is the one stop, first under the header; no tie, an attention above the figures; 25 receipts a page with their count', async (t) => {
+  signIn();
+  // 30 receipts of 10.00 open = 300.00; the balance says 250.00, and the
+  // view says it ties: the page's own sums disagree.
+  const s = stubApi((v) =>
+    v === 'received-not-billed'
+      ? { receivedNotBilled: rnbView(30, '250.00', true) }
+      : {}
+  );
+  const m = await mountPage(path.join(pages, 'ReceivedNotBilled.vue'), {
+    route: '/stock/received-not-billed?asOf=2026-06-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => m.byTest('rnb-receipt').length > 0);
+    t.deepEqual(
+      [
+        m.where('data-level', 'stop').length,
+        levelOf(m.one('rnb-disagree')),
+        m.before('rnb-disagree', 'statement-bar'),
+        m.byTest('rnb-receipt').length,
+        flat(m.one('pager-count')).includes(
+          en('rnb.receiptCount.other', { count: 30 })
+        ),
+      ],
+      [1, 'stop', true, 25, true],
+      'one stop, first; 25 of 30 receipts; "30 receipts"'
+    );
+  } finally {
+    m.unmount();
+  }
+  const s2 = stubApi((v) =>
+    v === 'received-not-billed'
+      ? { receivedNotBilled: rnbView(1, '5.00', false) }
+      : {}
+  );
+  const m2 = await mountPage(path.join(pages, 'ReceivedNotBilled.vue'), {
+    route: '/stock/received-not-billed?asOf=2026-06-30',
+    mocks: mocks(s2.api),
+  });
+  try {
+    await waitFor(() => !!m2.one('rnb-no-tie'));
+    t.deepEqual(
+      [
+        levelOf(m2.one('rnb-no-tie')),
+        m2.before('rnb-no-tie', 'rnb-figures'),
+        m2.where('data-level', 'stop').length,
+        flat(m2.one('pager-count')),
+      ],
+      ['attention', true, 0, en('rnb.receiptCount.one', { count: 1 })],
+      'no tie (and the sums agree): an attention above the figures, no stop; "1 receipt"'
+    );
+  } finally {
+    m2.unmount();
+  }
+});
+
+test('task ga7: the stock tie is a statement’s 48 rem; the stock ledger stays full', async (t) => {
+  const { PAGE_WIDTHS } = await import('../src/lib/nav');
+  t.deepEqual(
+    [
+      PAGE_WIDTHS['stock-tie'],
+      PAGE_WIDTHS['stock-ledger'],
+      PAGE_WIDTHS['stock-balance'],
+    ],
+    ['48', 'full', '72'],
+    'stock tie 48, stock ledger full, stock balance 72'
+  );
+  t.end();
+});
+
+// Verifier ga7 v2 must 1: the Pager's Next and Prev change only ?page=;
+// the list turns its own page, with nothing read again and nothing
+// blanked (the verifier's probe, with page 2's first row and its count).
+for (const [file, route, view, answer, rowTest, first51] of [
+  [
+    'StockLedger.vue',
+    '/stock/ledger?fromDate=2026-06-01&toDate=2026-06-30',
+    'stock-ledger',
+    (q: Any) => ({ stockLedger: ledgerView(120, q) }),
+    'stock-entry',
+    'PR-SYN-0051',
+  ],
+  [
+    'StockTrace.vue',
+    '/stock/trace?batch=LOT-SYN-1',
+    'batch',
+    () => ({ batch: batchView(60) }),
+    'trace-movement',
+    'SHP-SYN-0051',
+  ],
+] as const)
+  test(`task ga7: ${file}: a page turn reads nothing again and keeps the list and the Pager shown`, async (t) => {
+    signIn();
+    let hold = false;
+    const s = stubApi((v, q) => {
+      if (hold) return new Promise(() => undefined);
+      if (v === view) return (answer as Any)(q);
+      if (v === 'stock-balance') return { stockBalance: balanceView() };
+      return {};
+    });
+    const m = await mountPage(path.join(pages, file), {
+      route,
+      mocks: mocks(s.api),
+    });
+    try {
+      await waitFor(() => m.byTest(rowTest).length > 0);
+      const before = s.calls.length;
+      // A read now would never answer: the page would stay blank.
+      hold = true;
+      await m.push(`${route}&page=2`);
+      await settle(6);
+      t.deepEqual(
+        [
+          s.calls.slice(before).map((c) => c[0]),
+          stateOf(m.root).includes('ready'),
+          flat(m.byTest(rowTest)[0]).includes(first51),
+          !!m.one('pager-count'),
+        ],
+        [[], true, true, true],
+        `${file}: page 2 from the 51st, nothing read again, the Pager kept`
+      );
+      await m.push(`${route}&page=1`);
+      await settle(6);
+      t.deepEqual(
+        [s.calls.length - before, m.byTest(rowTest).length],
+        [0, 50],
+        `${file}: back to page 1, still nothing read`
+      );
+    } finally {
+      m.unmount();
+    }
+  });
+
+// ------------------------------------------------------------ (new tests above)
+test('teardown: the pages compiled here, bound to the focus stand-in, are forgotten', (t) => {
+  t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
+  t.end();
+});
