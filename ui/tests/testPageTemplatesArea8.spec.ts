@@ -557,6 +557,69 @@ test('task ga7: the stock tie is a statement’s 48 rem; the stock ledger stays 
   t.end();
 });
 
+// Verifier ga7 v2 must 1: the Pager's Next and Prev change only ?page=;
+// the list turns its own page, with nothing read again and nothing
+// blanked (the verifier's probe, with page 2's first row and its count).
+for (const [file, route, view, answer, rowTest, first51] of [
+  [
+    'StockLedger.vue',
+    '/stock/ledger?fromDate=2026-06-01&toDate=2026-06-30',
+    'stock-ledger',
+    (q: Any) => ({ stockLedger: ledgerView(120, q) }),
+    'stock-entry',
+    'PR-SYN-0051',
+  ],
+  [
+    'StockTrace.vue',
+    '/stock/trace?batch=LOT-SYN-1',
+    'batch',
+    () => ({ batch: batchView(60) }),
+    'trace-movement',
+    'SHP-SYN-0051',
+  ],
+] as const)
+  test(`task ga7: ${file}: a page turn reads nothing again and keeps the list and the Pager shown`, async (t) => {
+    signIn();
+    let hold = false;
+    const s = stubApi((v, q) => {
+      if (hold) return new Promise(() => undefined);
+      if (v === view) return (answer as Any)(q);
+      if (v === 'stock-balance') return { stockBalance: balanceView() };
+      return {};
+    });
+    const m = await mountPage(path.join(pages, file), {
+      route,
+      mocks: mocks(s.api),
+    });
+    try {
+      await waitFor(() => m.byTest(rowTest).length > 0);
+      const before = s.calls.length;
+      // A read now would never answer: the page would stay blank.
+      hold = true;
+      await m.push(`${route}&page=2`);
+      await settle(6);
+      t.deepEqual(
+        [
+          s.calls.slice(before).map((c) => c[0]),
+          stateOf(m.root).includes('ready'),
+          flat(m.byTest(rowTest)[0]).includes(first51),
+          !!m.one('pager-count'),
+        ],
+        [[], true, true, true],
+        `${file}: page 2 from the 51st, nothing read again, the Pager kept`
+      );
+      await m.push(`${route}&page=1`);
+      await settle(6);
+      t.deepEqual(
+        [s.calls.length - before, m.byTest(rowTest).length],
+        [0, 50],
+        `${file}: back to page 1, still nothing read`
+      );
+    } finally {
+      m.unmount();
+    }
+  });
+
 // ------------------------------------------------------------ (new tests above)
 test('teardown: the pages compiled here, bound to the focus stand-in, are forgotten', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');

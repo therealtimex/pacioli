@@ -36,7 +36,7 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import { errorWords } from '../lib/pageState';
-import { focusFirstFilter, useListPage } from '../lib/listPage';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
 import { LEDGER_PAGE_SIZE, reportState } from '../lib/reportPage';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
@@ -162,8 +162,10 @@ const found = useLoad<Found | null>(async () => {
   }
 });
 onMounted(found.load);
+// A new page of movements is the list's own: only a new lookup or date
+// reads again (verifier ga7 v2 must 1).
 watch(
-  () => route.query,
+  () => JSON.stringify(withoutPage(route.query)),
   () => void found.load()
 );
 
