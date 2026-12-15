@@ -136,8 +136,17 @@ export interface LeaseRow {
 }
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
-const day = (v: unknown) =>
-  v instanceof Date ? v.toISOString().slice(0, 10) : str(v).slice(0, 10);
+/**
+ * A stored date as YYYY-MM-DD. A document's Date field is that day's local
+ * midnight, so its local parts, not toISOString's UTC ones: east of UTC
+ * (Vietnam, UTC+7) toISOString gives the day before (found on dtf's
+ * TZ=Asia/Ho_Chi_Minh leg).
+ */
+const day = (v: unknown) => {
+  if (!(v instanceof Date)) return str(v).slice(0, 10);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${v.getFullYear()}-${two(v.getMonth() + 1)}-${two(v.getDate())}`;
+};
 const money = (v: unknown) =>
   v instanceof Money
     ? moneyToString(v)
