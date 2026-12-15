@@ -1480,7 +1480,8 @@ test('company B: an account under Tax Expenses counts in item 1 only, never agai
     [],
     'neither is in item 4'
   );
-  // The words say so: CIT-3 as the answer gives it, and the docs.
+  // The words say so: CIT-3 as the answer gives it, and the docs, for
+  // every route (issue 120).
   const docs = readFileSync(
     path.join(__dirname, '..', '..', 'docs', 'statutory-forms.md'),
     'utf8'
@@ -1490,10 +1491,10 @@ test('company B: an account under Tax Expenses counts in item 1 only, never agai
       r.defaults
         .find((d: Any) => d.question === 'CIT-3')
         ?.assumed.includes(
-          'An account under Tax Expenses is added back in item 1 only, even when it is of the Depreciation type or a fixed asset’s depreciation expense account.'
+          'An account under Tax Expenses is added back in item 1 only, never in item 4, even when it is under Depreciation, of the Depreciation type, a fixed asset’s depreciation expense account, Donations or Loss on Disposal of FA.'
         ),
       docs.includes(
-        "each fixed asset's depreciation expense account, none under Tax Expenses, which item 1 adds back)"
+        "item 4, the expenses added back: depreciation (the Depreciation group, other expense accounts of its type and each fixed asset's depreciation expense account), Donations and Loss on Disposal of FA always, and the accounts named non-deductible, none under Tax Expenses, which item 1 adds back (CIT-3);"
       ),
     ],
     [true, true],
@@ -1501,6 +1502,96 @@ test('company B: an account under Tax Expenses counts in item 1 only, never agai
   );
   await je.cancel();
   await (await B.doc.getDoc(ModelNameEnum.FixedAsset, 'FA-009')).delete();
+  t.end();
+});
+
+test('company B: an account under Tax Expenses counts in item 1 only, whichever default would take it', async (t) => {
+  // The Depreciation group, Donations (a group down) and Loss on Disposal
+  // of FA moved under Tax Expenses, and Tax Expenses moved under the
+  // Depreciation group. Item 5 stays 4,990,550.01 in each (issue 120).
+  // The app can't move a saved account (its parent is read-only), so the
+  // test moves it in the database; renaming the default and creating one
+  // of its name under the other group reaches the same chart.
+  await B.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: 'Taxes Held',
+      parentAccount: 'Tax Expenses',
+      rootType: 'Expense',
+      isGroup: true,
+    })
+    .sync();
+  const je = await journal(B, '2024-06-30', [
+    ['Tax Expenses 1', 1000, 0],
+    [BANK, 0, 1000],
+  ]);
+  const hows: string[] = [];
+  const moved = async (name: string, parentAccount: string) => {
+    const [{ parentAccount: was }] = (await B.db.getAllRaw(
+      ModelNameEnum.Account,
+      { fields: ['parentAccount'], filters: { name } }
+    )) as { parentAccount: string }[];
+    await B.db.update(ModelNameEnum.Account, { name, parentAccount } as Any);
+    try {
+      const r = await adj(B, { fiscalYearEnd: FY2025 });
+      hows.push(row(r, '4').how);
+      const inItem4 = Object.keys(amounts(row(r, '4').accounts));
+      return [
+        row(r, '1').exact,
+        row(r, '4').exact,
+        row(r, '5').exact,
+        Object.keys(amounts(row(r, '1').accounts)).filter((n) =>
+          inItem4.includes(n)
+        ),
+      ];
+    } finally {
+      await B.db.update(ModelNameEnum.Account, {
+        name,
+        parentAccount: was,
+      } as Any);
+    }
+  };
+  t.deepEqual(
+    await moved('Depreciation', 'Tax Expenses'),
+    ['4989975.01', '575.00', '4990550.01', []],
+    'the Depreciation group under Tax Expenses'
+  );
+  t.deepEqual(
+    await moved('Donations', 'Taxes Held'),
+    ['4989925.01', '625.00', '4990550.01', []],
+    'Donations a group below Tax Expenses'
+  );
+  t.deepEqual(
+    await moved('Loss on Disposal of FA', 'Tax Expenses'),
+    ['4989900.01', '650.00', '4990550.01', []],
+    'Loss on Disposal of FA under Tax Expenses'
+  );
+  t.deepEqual(
+    await moved('Tax Expenses', 'Depreciation'),
+    ['4989875.01', '675.00', '4990550.01', []],
+    'Tax Expenses under the Depreciation group'
+  );
+  await je.cancel();
+  // The words: item 4's how in every answer, and the description.
+  const how =
+    'The expenses added back, as in the profit and loss: depreciation, Donations and Loss on Disposal of FA always, none under Tax Expenses, which item 1 adds back. Each account counts once.';
+  const howListed =
+    'The expenses added back, as in the profit and loss: depreciation, Donations and Loss on Disposal of FA always, and the accounts named non-deductible, none under Tax Expenses, which item 1 adds back. Each account counts once.';
+  t.deepEqual(hows, [how, how, how, how], 'item 4 says so when it moves');
+  const seen = answers.map((a) => row(a, '4').how as string);
+  t.deepEqual(
+    [
+      seen.filter((h) => !h.startsWith(how) && !h.startsWith(howListed)),
+      seen.some((h) => h.startsWith(howListed)),
+    ],
+    [[], true],
+    'in every answer, with a list named or not'
+  );
+  t.ok(
+    getSgFormCsTaxAdjustmentsTool.description.includes(
+      'item 4 adds back depreciation (the Depreciation group, other expense accounts of its type and each fixed asset’s depreciation expense account), Donations and Loss on Disposal of FA, none under Tax Expenses, which item 1 adds back.'
+    ),
+    'the description says it of every default'
+  );
   t.end();
 });
 
