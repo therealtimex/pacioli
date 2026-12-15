@@ -1408,6 +1408,15 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       [['-200.00', '-0.91', '-18.09', '-219.00'], true],
       'a partial refund after tax stored before #158 at -219.00: the Discount row -0.91, so before tax + Discount + tax is still its total'
     );
+    // Issue 120 (sweep 3, S4-1): and the paper draws that row with its
+    // minus (a refund's Discount row is otherwise drawn without one).
+    const paper158 = await drawn(fyo, partialName);
+    const totals158 = paper158.indexOf('Before tax');
+    t.deepEqual(
+      paper158.slice(totals158, totals158 + 4),
+      ['Before tax', '-200.00', 'Discount', '-0.91'],
+      'on paper the Discount row reads -0.91 under before tax -200.00'
+    );
 
     // The owner switches discounting off. A refund drafted now follows its
     // invoice as posted (#125); the draft sale and the refunds drafted
