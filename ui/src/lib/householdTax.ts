@@ -178,6 +178,13 @@ export interface HouseholdTaxCard {
 export const quarterName = (key: string) =>
   `${key.slice(5)} ${key.slice(0, 4)}`;
 
+/**
+ * issue 136 (Product/UX hh4 ask 3 S3-3): a span's dates never break at
+ * their hyphens ("2026-09-" / "30)"): word joiners (U+2060) around each
+ * hyphen, so a wrapped heading or a card's label breaks only at spaces.
+ */
+export const wholeDates = (span: string) => span.replace(/-/g, '\u2060-\u2060');
+
 /** "1.5" → "1,5" in vi and pl. */
 export const percentText = (p: string, lang: string) =>
   lang === 'en' ? p : p.replace('.', ',');

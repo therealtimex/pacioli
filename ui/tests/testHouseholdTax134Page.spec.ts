@@ -44,6 +44,7 @@ import {
   parseDong,
   pitToPay,
   reductionRows,
+  wholeDates,
 } from '../src/lib/householdTax';
 import type { SectorGroup } from '../src/lib/householdTax';
 import type { HouseholdView } from '../src/lib/household';
@@ -213,7 +214,7 @@ test('issue 134 1: the crossing quarter: summary, attention, VAT span, incomplet
   t.equal(
     c.text('household-tax-vat-head'),
     fill(en()['householdTax.col.vatSpan'], {
-      span: dateRange('2026-01-01', '2026-09-30'),
+      span: wholeDates(dateRange('2026-01-01', '2026-09-30')),
     }),
     'the VAT heading names its span (01/01–30/09)'
   );
@@ -897,7 +898,11 @@ test('issue 136 (task hh4): the provisional PIT, its span, Decree 398’s rows, 
 
   // The crossing quarter: the span from 1 January (S2-1), two rows (Q2).
   const a = await card({ card: TAX_CARD_INCOME });
-  const span = dateRange('2026-01-01', '2026-09-30');
+  const span = wholeDates(dateRange('2026-01-01', '2026-09-30'));
+  t.ok(
+    span.includes('\u2060-\u2060') && !/[^\u2060]-|-[^\u2060]/.test(span),
+    'Product/UX ask 3 S3-3: every date hyphen held by word joiners'
+  );
   t.equal(
     flat(a.one('household-tax-pit-head')),
     fill(E['householdTax.col.pitProvisionalSpan'], { span }),

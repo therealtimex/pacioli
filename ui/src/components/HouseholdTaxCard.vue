@@ -36,6 +36,7 @@ import {
   pitToPay,
   quarterName,
   reductionRows,
+  wholeDates,
   type HouseholdTaxCard,
   type TaxGroupRow,
 } from '../lib/householdTax';
@@ -111,7 +112,7 @@ const vatSpanOwn = computed(() => {
 const vatHeading = computed(() =>
   vatSpanOwn.value
     ? t('householdTax.col.vatSpan', {
-        span: dateRange(vatSpanOwn.value.from, vatSpanOwn.value.to),
+        span: wholeDates(dateRange(vatSpanOwn.value.from, vatSpanOwn.value.to)),
       })
     : t('householdTax.col.vat')
 );
@@ -128,7 +129,7 @@ const pitHeading = computed(() => {
   const s = pitSpanOwn.value;
   return s
     ? t('householdTax.col.pitProvisionalSpan', {
-        span: dateRange(s.from, s.to),
+        span: wholeDates(dateRange(s.from, s.to)),
       })
     : t('householdTax.col.pitProvisional');
 });
