@@ -2365,6 +2365,7 @@ export abstract class Invoice extends Transactional {
       amount: (d.amount as Money | undefined) ?? this.fyo.pesa(0),
       costCenter: dimensionOf(d.costCenter),
       project: dimensionOf(d.project),
+      tax: dimensionOf(d.tax),
     }));
     const state = newAllocation(lines);
     for (const ret of await this.getSubmittedReturns()) {
@@ -4442,6 +4443,8 @@ interface AllocLine {
   /** #42 (lead core-task r70): the line's cost centre and project, or null. */
   costCenter: string | null;
   project: string | null;
+  /** #171: the line's tax template, or null. */
+  tax: string | null;
 }
 
 /** A line's cost centre or project as an allocation key: '' and null are none. */
@@ -4475,6 +4478,7 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
     amount: (row.amount ?? invoice.fyo.pesa(0)).abs(),
     costCenter: dimensionOf(row.costCenter),
     project: dimensionOf(row.project),
+    tax: dimensionOf(row.tax),
   }));
 }
 
@@ -4498,6 +4502,12 @@ function newAllocation(lines: AllocLine[]): Allocation {
  * - **P2** (counting only): the same item and rate, any centre and project;
  * - **P3** (counting only): the same item, any rate.
  *
+ * #171 (task rl1): each step takes the lines with the return line's own
+ * tax template first, then any template (no template matches no template
+ * first). One item on two lines at one price, standard-rated and
+ * zero-rated, is two lines to return, as two centres are; lines of one
+ * template count exactly as before.
+ *
  * The return being checked or completed is `strict`: P1 only. Each of its
  * lines returns units of invoice lines with its own rate (lead decision 3,
  * "on that invoice line"; core-verify r3 R6) and its own centre and
@@ -4517,7 +4527,11 @@ function allocateReturnLines(
     () => []
   );
 
-  const pass = (sameRate: boolean, sameDimensions: boolean) => {
+  const pass = (
+    sameRate: boolean,
+    sameDimensions: boolean,
+    sameTax: boolean
+  ) => {
     returnLines.forEach((ret, j) => {
       state.lines.forEach((line, i) => {
         if (left[j] <= 0 || state.remaining[i] <= 0 || line.item !== ret.item) {
@@ -4532,6 +4546,10 @@ function allocateReturnLines(
           sameDimensions &&
           (line.costCenter !== ret.costCenter || line.project !== ret.project)
         ) {
+          return;
+        }
+
+        if (sameTax && line.tax !== ret.tax) {
           return;
         }
 
@@ -4550,10 +4568,17 @@ function allocateReturnLines(
     });
   };
 
-  pass(true, true);
+  // #171: each step first takes the lines with the return line's own tax
+  // template, so one item on a standard-rate and a zero-rate line at one
+  // price returns each line's own units (a zero-rate return took the
+  // standard-rate line's, and the note completing the sale lost its tax).
+  pass(true, true, true);
+  pass(true, true, false);
   if (!strict) {
-    pass(true, false);
-    pass(false, false);
+    pass(true, false, true);
+    pass(true, false, false);
+    pass(false, false, true);
+    pass(false, false, false);
   }
   return { leftover: left, takes };
 }
