@@ -1039,3 +1039,43 @@ test('task ga8 4: a year it wasn’t a foundation is a note; the page is the rou
   );
   t.end();
 });
+
+test('task ga8 5: what has been read shows while the rest is read; one failure with the rest still out is not yet a failed page', async (t) => {
+  signIn();
+  const shown = readMocks({
+    'form-990pf-distribution': 'ok',
+    'investment-values': 'hold',
+    grants: 'hold',
+  });
+  const a = await mountPage(PAGE, { route: '/foundation', mocks: shown.mocks });
+  try {
+    await until(() => !!a.one('foundation-dist-headline'));
+    t.deepEqual(
+      [stateOf(a), !!a.one('foundation-dist-headline')],
+      [['ready'], true],
+      'the distribution answered, the others still out: ready, the distribution shown'
+    );
+  } finally {
+    a.unmount();
+  }
+  const failedOne = readMocks({
+    'form-990pf-distribution': 'fail',
+    'investment-values': 'hold',
+    grants: 'hold',
+  });
+  const b = await mountPage(PAGE, {
+    route: '/foundation',
+    mocks: failedOne.mocks,
+  });
+  try {
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.deepEqual(
+      stateOf(b),
+      ['loading'],
+      'one read failed, two still out: still loading, not failed'
+    );
+  } finally {
+    b.unmount();
+  }
+  t.end();
+});
