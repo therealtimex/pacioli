@@ -12,6 +12,7 @@ import {
   isBehind,
   monthEnded,
   monthsBefore,
+  monthLead,
   monthWords,
   nextReturn,
   orderCards,
@@ -292,5 +293,20 @@ test('task hm6: the household’s next return', (t) => {
     'the one marked next, 47 days off'
   );
   t.equal(nextReturn(null, '2026-12-15'), null, 'no calendar: none');
+  t.end();
+});
+
+test('task hm6: the month opening a sentence starts with a capital, in each language', (t) => {
+  const m = { from: '2026-09-01', to: '2026-09-30' };
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map((l) => monthLead(m, l)),
+    ['September 2026', 'Tháng 9 năm 2026', 'Wrzesień 2026'],
+    'September, Tháng, Wrzesień'
+  );
+  t.equal(
+    monthWords(m, 'pl'),
+    'wrzesień 2026',
+    'mid-sentence: as the language writes it'
+  );
   t.end();
 });

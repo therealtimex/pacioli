@@ -59,6 +59,7 @@ import {
   firstOpenMonth,
   isBehind,
   monthEnded,
+  monthLead,
   monthWords,
   nextReturn,
   orderCards,
@@ -207,6 +208,10 @@ const behind = computed(
 );
 const openMonthWords = computed(() =>
   openMonth.value ? monthWords(openMonth.value, session.lang) : ''
+);
+/** The same, opening a sentence. */
+const openMonthLead = computed(() =>
+  openMonth.value ? monthLead(openMonth.value, session.lang) : ''
 );
 /** Month end's check for the first open month, once it has ended (§3). */
 function readClose() {
@@ -489,14 +494,14 @@ function closeCard(c: PeriodCloseCheck): HomeCard {
   );
   const what = listNames(named, pack(session.lang).locale);
   const behindWords = behind.value
-    ? `${t('home.close.behind', { month })} `
+    ? `${t('home.close.behind', { month: openMonthLead.value })} `
     : '';
   return {
     key: 'close',
     icon: 'calendar-check',
     title: count
       ? t('home.close.title', { month })
-      : t('home.close.ready', { month }),
+      : t('home.close.ready', { month: openMonthLead.value }),
     figure: count ? String(count) : '',
     unit: count ? tn('home.close.unit', count) : '',
     detail:
@@ -639,7 +644,7 @@ const band = computed<BandItem[]>(() => {
     note: !m
       ? undefined
       : openEnded.value
-      ? t('home.band.stillOpen', { month: openMonthWords.value })
+      ? t('home.band.stillOpen', { month: openMonthLead.value })
       : c.lockDate
       ? t('home.band.upToDate')
       : c.booksStart

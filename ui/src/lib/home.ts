@@ -92,6 +92,15 @@ export function monthWords(m: Month, lang: string): string {
 }
 
 /** The month has ended (today is after its last day). */
+/**
+ * The month's words opening a sentence: "wrzesień 2026" and "tháng 9 năm
+ * 2026" start in lower case; a sentence doesn't (the language's own rules).
+ */
+export function monthLead(m: Month, lang: string): string {
+  const w = monthWords(m, lang);
+  return w.charAt(0).toLocaleUpperCase(pack(lang).locale) + w.slice(1);
+}
+
 export const monthEnded = (m: Month, today: string): boolean => m.to < today;
 
 /** Behind: the first open month is the month before last, or earlier. */
