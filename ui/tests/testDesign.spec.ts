@@ -1787,17 +1787,11 @@ test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outsi
  * uses PageHeader, and a page that moves leaves this list in that change.
  */
 const OWN_H1 = [
-  'AgentKey.vue',
-  'Companies.vue',
-  'Credentials.vue',
   'FixedAssets.vue',
   'GstF5Return.vue',
   'Household.vue',
   'MonthEnd.vue',
   'Schedules.vue',
-  'Settings.vue',
-  'SetupCompany.vue',
-  'SignIn.vue',
 ];
 
 test('design G3 S0: a page’s title is PageHeader’s h1; the pages that still write their own are listed, and the list only shrinks', (t) => {

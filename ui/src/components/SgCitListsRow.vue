@@ -7,7 +7,8 @@
  * - Closed: one line per list, its names (a ticked group by its own name)
  *   and the day it was saved. A named approver or a viewer: no Change.
  * - Open: three fieldsets, each a box of the chart's accounts that list may
- *   hold (lib/sgCitLists.ts), read when the row opens. A ticked group shows
+ *   hold (lib/sgCitLists.ts), read when the row opens; a disabled one is
+ *   marked "(disabled)" (task a5l). A ticked group shows
  *   the accounts under it ticked and disabled (S3-1); an account another
  *   list holds is disabled with "In <list>" inside its label (Q2). Names the
  *   box can't show (renamed, deleted, moved) are said with Leave out.
@@ -127,7 +128,7 @@ const boxes = computed(() => {
   if (!c) return null;
   return Object.fromEntries(
     SG_CIT_LISTS.map((l) => {
-      const accounts = pickable(c, l, form.value[l]);
+      const accounts = pickable(c, l);
       const top = Math.min(...accounts.map((a) => a.level), 0);
       const rows: BoxRow[] = accounts.map((a) => {
         const own = form.value[l].includes(a.name);
@@ -137,7 +138,10 @@ const boxes = computed(() => {
           own || group ? null : heldElsewhere(c, effective.value, l, a.name);
         return {
           account: a,
-          words: accountWords(a),
+          // task a5l (Product/UX Q5): a disabled account says so.
+          words: a.disabled
+            ? t('settings.sgCit.disabledMark', { name: accountWords(a) })
+            : accountWords(a),
           checked: own || !!group,
           disabled: !!group || !!other,
           inOther: other

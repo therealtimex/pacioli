@@ -140,7 +140,9 @@ import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import { errorWords } from '../lib/pageState';
 
 const current = ref<boolean | null>(null);
 /** ui r186 (core r138): an association's kind; absent for another company. */
@@ -618,6 +620,10 @@ function thresholdValue(v: unknown): string {
 const THRESHOLD = /^\d+(\.\d{1,6})?$/;
 const actions = ref<ApproverAction[]>([]);
 const loading = ref(false);
+/** Task a5l: the first read's state (StateBlock); later reads keep the page. */
+const firstRead = computed(() =>
+  current.value !== null ? 'ready' : error.value ? 'error' : 'loading'
+);
 const error = ref('');
 const reason = ref('');
 const confirming = ref(false);
@@ -761,6 +767,10 @@ onMounted(async () => {
   if (route?.query.focus === 'household-tax-status')
     await focusRow('household-tax-status', () => taxGroup.value?.openStatus());
   if (route?.query.focus === 'uen') await focusUen();
+  // task a5l (hh5 FU 2, issue 139): the Landlord page's "not a landlord"
+  // way out opens the organization type row (a reader: its heading).
+  if (route?.query.focus === 'org-type')
+    await focusRow('org-type', () => typeRow.value?.start());
   // task set3 P3b (lead note, hh3 S3-3): the Household page's tax code link.
   if (route?.query.focus === 'company-tax') await focusCompanyTax();
   if (route?.query.focus === 'coop-charter') await focusCoopCharter();
@@ -1593,790 +1603,820 @@ function zoneChange(a: ApproverAction): string {
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="settings">
-    <h1 class="text-2xl font-semibold">{{ t('settings.title') }}</h1>
-    <Alert v-if="error" tone="error">{{ error }}</Alert>
+  <main class="p-3 sm:p-6 space-y-4" data-test="settings">
+    <!-- Task a5l (G3 area 5, issue 165): the Settings template's header. -->
+    <PageHeader :title="t('settings.title')" />
+    <!-- A read that fails once the page has loaded (after a save, Show
+         older): the page stays, and says it here. The first read's failure
+         is the StateBlock's, with Try again. -->
+    <Alert v-if="error && current !== null" tone="error">{{ error }}</Alert>
     <Alert v-if="notice" tone="ok" tabindex="-1" data-test="settings-notice">{{
       notice
     }}</Alert>
-    <Skeleton
-      v-if="loading && current === null"
-      :label="t('app.loading')"
-      :lines="3"
-    />
-
-    <!-- task set1 (issue 129): what the company is, at the top. -->
-    <CompanyGroup
-      v-if="current !== null"
-      ref="companyGroup"
-      :company="company"
-      :sg-ids="sgIds"
-      :owner="isOwnerSignIn()"
-      :company-id="session.company?.id ?? null"
-      :reload="reloadSettings"
+    <StateBlock
+      :state="firstRead"
+      :error="errorWords(error)"
+      :rows="6"
+      @retry="load"
     >
-      <!-- #84: the company's time zone (task set1: a row of the Company
+      <div class="space-y-4">
+        <!-- task set1 (issue 129): what the company is, at the top. -->
+        <CompanyGroup
+          v-if="current !== null"
+          ref="companyGroup"
+          :company="company"
+          :sg-ids="sgIds"
+          :owner="isOwnerSignIn()"
+          :company-id="session.company?.id ?? null"
+          :reload="reloadSettings"
+        >
+          <!-- #84: the company's time zone (task set1: a row of the Company
            group; the same call, through the same confirmation). -->
-      <SettingsRow
-        v-if="tz"
-        ref="zoneRow"
-        kind="change"
-        id-base="zone"
-        :label="t('settings.zone.title')"
-        :read-only="!isOwnerSignIn()"
-        :dirty="tzName.trim() !== '' || tzUseCountry"
-        :saving="sending && pending.kind === 'zone'"
-        :error="rowError('zone')"
-        data-row="time-zone"
-        :data-zone="tz.timeZone"
-        :data-source="tz.timeZoneSource"
-        @open="openZoneRow"
-        @save="saveZoneRow"
-      >
-        <template #value
-          ><!-- Product/UX set1 S4-2: a row's value is what it is now, with
+          <SettingsRow
+            v-if="tz"
+            ref="zoneRow"
+            kind="change"
+            id-base="zone"
+            :label="t('settings.zone.title')"
+            :read-only="!isOwnerSignIn()"
+            :dirty="tzName.trim() !== '' || tzUseCountry"
+            :saving="sending && pending.kind === 'zone'"
+            :error="rowError('zone')"
+            data-row="time-zone"
+            :data-zone="tz.timeZone"
+            :data-source="tz.timeZoneSource"
+            @open="openZoneRow"
+            @save="saveZoneRow"
+          >
+            <template #value
+              ><!-- Product/UX set1 S4-2: a row's value is what it is now, with
                no "Now:" (the old card's). --><span data-test="zone-state">{{
-            tz.timeZoneSource === 'fallback'
-              ? 'UTC'
-              : zoneWords(tz.timeZone, session.lang)
-          }}</span></template
-        >
-        <!-- set1 FU 7 (Product/UX set1 S4-2): one line closed, where the
-             zone came from; what it does is in the open row. -->
-        <template #help
-          ><span data-test="zone-source">{{
-            tz.timeZoneSource === 'fallback'
-              ? fallbackWhy
-              : t(`settings.zone.source.${tz.timeZoneSource}`)
-          }}</span></template
-        >
-        <HelpText data-test="zone-what">{{ t('settings.zone.what') }}</HelpText>
-        <div class="space-y-1" data-field="timeZone">
-          <Label for="zone-name">{{ t('settings.zone.field') }}</Label>
-          <Input
-            id="zone-name"
-            v-model="tzName"
-            list="zone-choices"
-            autocomplete="off"
-            spellcheck="false"
-            class="w-full max-w-sm"
-            :aria-invalid="!!tzIssue || !!tzRefused"
-            :aria-describedby="
-              tzIssue
-                ? 'zone-help zone-issue'
-                : tzRefused
-                ? 'zone-help zone-refused'
-                : 'zone-help'
-            "
-            data-test="zone-name"
-            @update:model-value="
-              (tzRefused = ''), (tzIssue = ''), (tzUseCountry = false)
-            "
-          />
-          <datalist id="zone-choices">
-            <option v-for="z in tzChoices" :key="z" :value="z" />
-          </datalist>
-          <HelpText id="zone-help">{{ t('settings.zone.help') }}</HelpText>
-          <FieldError v-if="tzIssue" id="zone-issue" field="timeZone">{{
-            tzIssue
-          }}</FieldError>
-          <!-- ui r135 (S3 3): the server's refusal stays here after Go back. -->
-          <FieldError
-            v-else-if="tzRefused"
-            id="zone-refused"
-            field="timeZone"
-            data-test="zone-refused"
-            >{{ tzRefused }}</FieldError
-          >
-          <button
-            v-if="offerComputer"
-            type="button"
-            class="link block text-left text-sm"
-            data-test="zone-computer"
-            :data-zone="computer"
-            @click="useComputer"
-          >
-            {{
-              t('settings.zone.useComputer', {
-                zone: zoneWords(computer, session.lang),
-              })
-            }}
-          </button>
-        </div>
-        <div v-if="offerCountry" class="space-y-1">
-          <Button
-            variant="outline"
-            size="sm"
-            :aria-pressed="tzUseCountry"
-            data-test="zone-country"
-            :data-utc="backToUtc || undefined"
-            @click="chooseCountryZone"
-          >
-            {{
-              t(
-                backToUtc
-                  ? 'settings.zone.backToUtc'
-                  : 'settings.zone.useCountry'
-              )
-            }}
-          </Button>
-          <p
-            v-if="tzUseCountry"
-            class="text-sm"
-            data-test="zone-country-chosen"
-          >
-            {{
-              t(
-                backToUtc
-                  ? 'company.zone.utcChosen'
-                  : 'company.zone.countryChosen'
-              )
-            }}
-          </p>
-        </div>
-      </SettingsRow>
-
-      <!-- issue 107/98 (core r95): the organization's type; it decides the
-           chart (task set1: a row of the Company group; the same call). -->
-      <SettingsRow
-        v-if="orgTypes.length"
-        ref="typeRow"
-        kind="change"
-        id-base="org-type"
-        :label="t('settings.orgType.title')"
-        :read-only="!isOwnerSignIn() || !otCanChange"
-        :dirty="otNew !== (orgType ?? '') || !!otSFrom"
-        :saving="sending && pending.kind === 'orgType'"
-        :error="rowError('orgType')"
-        data-row="org-type"
-        @open="openTypeRow"
-        @save="saveTypeRow"
-      >
-        <template #value>
-          <span data-test="org-type-state">
-            {{
-              orgType
-                ? typeWords(
-                    orgType,
-                    t,
-                    orgTypes.find((x) => x.value === orgType)?.label
-                  )
-                : t('settings.orgType.none')
-            }}
-          </span>
-        </template>
-        <!-- set1 FU 7: one line closed (what it decides, or the change
-             that waits); the rest is in the open row. -->
-        <template #help>
-          <span
-            v-if="otHeld"
-            class="block font-semibold"
-            data-test="org-type-held"
-          >
-            {{
-              t('settings.orgType.held', {
-                date: otHeld.effectiveFrom,
-                type: typeLabel(otHeld.value),
-              })
-            }}
-          </span>
-          <span v-else class="block" data-test="org-type-short">{{
-            t('settings.orgType.short')
-          }}</span>
-          <span
-            v-if="!otCanChange && otLater"
-            class="block"
-            data-test="org-type-later"
-            >{{ otLater }}</span
-          >
-          <!-- What Pacioli doesn't cover yet: a limit, said to every reader,
-               so it stays when the row is closed. -->
-          <span
-            v-if="otNotCoveredState"
-            class="block"
-            data-test="org-type-not-covered"
-            >{{ t('orgType.foundationNotCovered') }}</span
-          >
-        </template>
-        <p class="text-sm" aria-live="polite" data-test="org-type-what">
-          {{ otWhat }}
-        </p>
-        <p
-          v-if="otHeld"
-          class="text-sm text-text-muted"
-          data-test="org-type-held-why"
-        >
-          {{
-            otHeld.value === PRIVATE_FOUNDATION ||
-            orgType === PRIVATE_FOUNDATION
-              ? t('settings.orgType.heldWhyFoundation', {
-                  date: otHeld.effectiveFrom,
-                  now: typeInSentence(orgType, t),
-                })
-              : t(
-                  otHeld.value === S_CORP
-                    ? 'settings.orgType.heldWhySElection'
-                    : 'settings.orgType.heldWhy'
-                )
-          }}
-        </p>
-        <div v-if="otCanChange" class="space-y-1" data-field="organizationType">
-          <Label for="org-type-new">{{ t('settings.orgType.new') }}</Label>
-          <Select
-            id="org-type-new"
-            v-model="otNew"
-            class="w-full max-w-md"
-            :aria-describedby="otDescribedBy"
-            data-test="org-type-new"
-          >
-            <option
-              v-for="o in orgTypes"
-              :key="o.value"
-              :value="o.value"
-              :disabled="!o.available"
+                tz.timeZoneSource === 'fallback'
+                  ? 'UTC'
+                  : zoneWords(tz.timeZone, session.lang)
+              }}</span></template
             >
-              {{ typeOptionText(o, t) }}
-            </option>
-          </Select>
-          <HelpText
-            v-if="otChart"
-            id="org-type-chart"
-            data-test="org-type-chart"
-            >{{ t('setup.chartOfType', { chart: otChart }) }}</HelpText
+            <!-- set1 FU 7 (Product/UX set1 S4-2): one line closed, where the
+             zone came from; what it does is in the open row. -->
+            <template #help
+              ><span data-test="zone-source">{{
+                tz.timeZoneSource === 'fallback'
+                  ? fallbackWhy
+                  : t(`settings.zone.source.${tz.timeZoneSource}`)
+              }}</span></template
+            >
+            <HelpText data-test="zone-what">{{
+              t('settings.zone.what')
+            }}</HelpText>
+            <div class="space-y-1" data-field="timeZone">
+              <Label for="zone-name">{{ t('settings.zone.field') }}</Label>
+              <Input
+                id="zone-name"
+                v-model="tzName"
+                list="zone-choices"
+                autocomplete="off"
+                spellcheck="false"
+                class="w-full max-w-sm"
+                :aria-invalid="!!tzIssue || !!tzRefused"
+                :aria-describedby="
+                  tzIssue
+                    ? 'zone-help zone-issue'
+                    : tzRefused
+                    ? 'zone-help zone-refused'
+                    : 'zone-help'
+                "
+                data-test="zone-name"
+                @update:model-value="
+                  (tzRefused = ''), (tzIssue = ''), (tzUseCountry = false)
+                "
+              />
+              <datalist id="zone-choices">
+                <option v-for="z in tzChoices" :key="z" :value="z" />
+              </datalist>
+              <HelpText id="zone-help">{{ t('settings.zone.help') }}</HelpText>
+              <FieldError v-if="tzIssue" id="zone-issue" field="timeZone">{{
+                tzIssue
+              }}</FieldError>
+              <!-- ui r135 (S3 3): the server's refusal stays here after Go back. -->
+              <FieldError
+                v-else-if="tzRefused"
+                id="zone-refused"
+                field="timeZone"
+                data-test="zone-refused"
+                >{{ tzRefused }}</FieldError
+              >
+              <button
+                v-if="offerComputer"
+                type="button"
+                class="link block text-left text-sm"
+                data-test="zone-computer"
+                :data-zone="computer"
+                @click="useComputer"
+              >
+                {{
+                  t('settings.zone.useComputer', {
+                    zone: zoneWords(computer, session.lang),
+                  })
+                }}
+              </button>
+            </div>
+            <div v-if="offerCountry" class="space-y-1">
+              <Button
+                variant="outline"
+                size="sm"
+                :aria-pressed="tzUseCountry"
+                data-test="zone-country"
+                :data-utc="backToUtc || undefined"
+                @click="chooseCountryZone"
+              >
+                {{
+                  t(
+                    backToUtc
+                      ? 'settings.zone.backToUtc'
+                      : 'settings.zone.useCountry'
+                  )
+                }}
+              </Button>
+              <p
+                v-if="tzUseCountry"
+                class="text-sm"
+                data-test="zone-country-chosen"
+              >
+                {{
+                  t(
+                    backToUtc
+                      ? 'company.zone.utcChosen'
+                      : 'company.zone.countryChosen'
+                  )
+                }}
+              </p>
+            </div>
+          </SettingsRow>
+
+          <!-- issue 107/98 (core r95): the organization's type; it decides the
+           chart (task set1: a row of the Company group; the same call). -->
+          <SettingsRow
+            v-if="orgTypes.length"
+            ref="typeRow"
+            kind="change"
+            id-base="org-type"
+            :label="t('settings.orgType.title')"
+            :read-only="!isOwnerSignIn() || !otCanChange"
+            :dirty="otNew !== (orgType ?? '') || !!otSFrom"
+            :saving="sending && pending.kind === 'orgType'"
+            :error="rowError('orgType')"
+            data-row="org-type"
+            @open="openTypeRow"
+            @save="saveTypeRow"
           >
-          <HelpText
-            v-if="otBrings"
-            id="org-type-brings"
-            data-test="org-type-brings"
-            >{{ otBrings }}</HelpText
-          >
-          <HelpText
-            v-if="otNotCoveredHere"
-            id="org-type-not-covered"
-            data-test="org-type-not-covered"
-            >{{ t('orgType.foundationNotCovered') }}</HelpText
-          >
-          <HelpText
-            v-if="otTakesBack && otHeld"
-            id="org-type-take-back"
-            data-test="org-type-take-back"
-            >{{
-              t('settings.orgType.takeBackHelp', {
-                date: otHeld.effectiveFrom,
-                type: typeInSentence(otHeld.value, t, typeLabel(otHeld.value)),
-              })
-            }}</HelpText
-          >
-        </div>
-        <p v-else-if="otBrings" data-test="org-type-brings">{{ otBrings }}</p>
-        <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
+            <template #value>
+              <span data-test="org-type-state">
+                {{
+                  orgType
+                    ? typeWords(
+                        orgType,
+                        t,
+                        orgTypes.find((x) => x.value === orgType)?.label
+                      )
+                    : t('settings.orgType.none')
+                }}
+              </span>
+            </template>
+            <!-- set1 FU 7: one line closed (what it decides, or the change
+             that waits); the rest is in the open row. -->
+            <template #help>
+              <span
+                v-if="otHeld"
+                class="block font-semibold"
+                data-test="org-type-held"
+              >
+                {{
+                  t('settings.orgType.held', {
+                    date: otHeld.effectiveFrom,
+                    type: typeLabel(otHeld.value),
+                  })
+                }}
+              </span>
+              <span v-else class="block" data-test="org-type-short">{{
+                t('settings.orgType.short')
+              }}</span>
+              <span
+                v-if="!otCanChange && otLater"
+                class="block"
+                data-test="org-type-later"
+                >{{ otLater }}</span
+              >
+              <!-- What Pacioli doesn't cover yet: a limit, said to every reader,
+               so it stays when the row is closed. -->
+              <span
+                v-if="otNotCoveredState"
+                class="block"
+                data-test="org-type-not-covered"
+                >{{ t('orgType.foundationNotCovered') }}</span
+              >
+            </template>
+            <p class="text-sm" aria-live="polite" data-test="org-type-what">
+              {{ otWhat }}
+            </p>
+            <p
+              v-if="otHeld"
+              class="text-sm text-text-muted"
+              data-test="org-type-held-why"
+            >
+              {{
+                otHeld.value === PRIVATE_FOUNDATION ||
+                orgType === PRIVATE_FOUNDATION
+                  ? t('settings.orgType.heldWhyFoundation', {
+                      date: otHeld.effectiveFrom,
+                      now: typeInSentence(orgType, t),
+                    })
+                  : t(
+                      otHeld.value === S_CORP
+                        ? 'settings.orgType.heldWhySElection'
+                        : 'settings.orgType.heldWhy'
+                    )
+              }}
+            </p>
+            <div
+              v-if="otCanChange"
+              class="space-y-1"
+              data-field="organizationType"
+            >
+              <Label for="org-type-new">{{ t('settings.orgType.new') }}</Label>
+              <Select
+                id="org-type-new"
+                v-model="otNew"
+                class="w-full max-w-md"
+                :aria-describedby="otDescribedBy"
+                data-test="org-type-new"
+              >
+                <option
+                  v-for="o in orgTypes"
+                  :key="o.value"
+                  :value="o.value"
+                  :disabled="!o.available"
+                >
+                  {{ typeOptionText(o, t) }}
+                </option>
+              </Select>
+              <HelpText
+                v-if="otChart"
+                id="org-type-chart"
+                data-test="org-type-chart"
+                >{{ t('setup.chartOfType', { chart: otChart }) }}</HelpText
+              >
+              <HelpText
+                v-if="otBrings"
+                id="org-type-brings"
+                data-test="org-type-brings"
+                >{{ otBrings }}</HelpText
+              >
+              <HelpText
+                v-if="otNotCoveredHere"
+                id="org-type-not-covered"
+                data-test="org-type-not-covered"
+                >{{ t('orgType.foundationNotCovered') }}</HelpText
+              >
+              <HelpText
+                v-if="otTakesBack && otHeld"
+                id="org-type-take-back"
+                data-test="org-type-take-back"
+                >{{
+                  t('settings.orgType.takeBackHelp', {
+                    date: otHeld.effectiveFrom,
+                    type: typeInSentence(
+                      otHeld.value,
+                      t,
+                      typeLabel(otHeld.value)
+                    ),
+                  })
+                }}</HelpText
+              >
+            </div>
+            <p v-else-if="otBrings" data-test="org-type-brings">
+              {{ otBrings }}
+            </p>
+            <!-- ui r155b (issue 101, Product/UX r152b S3-1): an S election's day,
            this fiscal year's start or the next's; the late-election line
            under this year's only. -->
-        <fieldset
-          v-if="otSElection && otYearDays"
-          class="space-y-2"
-          data-test="org-type-s-from"
-        >
-          <legend class="text-sm font-medium mb-1">
-            {{
-              t(
-                foundationTo(otNew)
-                  ? 'settings.orgType.foundationFrom'
-                  : 'settings.orgType.sElectionFrom'
-              )
-            }}
-          </legend>
-          <label class="radio flex flex-wrap items-center gap-2 break-words">
-            <input
-              id="org-type-s-from-this"
-              type="radio"
-              class="h-4 w-4"
-              name="org-type-s-from"
-              value="thisFiscalYear"
-              :checked="otSFrom === 'thisFiscalYear'"
-              aria-describedby="org-type-s-late"
-              autocomplete="off"
-              data-test="org-type-s-from-this"
-              @change="pickSFrom('thisFiscalYear')"
-            />
-            <span class="min-w-0 flex-1" data-test="radio-words">{{
-              t('settings.orgType.sElectionThisYear', {
-                date: otYearDays.thisFiscalYear,
-              })
-            }}</span>
-          </label>
-          <!-- ui r181 (issue 105): a foundation's change has the preparer's
+            <fieldset
+              v-if="otSElection && otYearDays"
+              class="space-y-2"
+              data-test="org-type-s-from"
+            >
+              <legend class="text-sm font-medium mb-1">
+                {{
+                  t(
+                    foundationTo(otNew)
+                      ? 'settings.orgType.foundationFrom'
+                      : 'settings.orgType.sElectionFrom'
+                  )
+                }}
+              </legend>
+              <label
+                class="radio flex flex-wrap items-center gap-2 break-words"
+              >
+                <input
+                  id="org-type-s-from-this"
+                  type="radio"
+                  class="h-4 w-4"
+                  name="org-type-s-from"
+                  value="thisFiscalYear"
+                  :checked="otSFrom === 'thisFiscalYear'"
+                  aria-describedby="org-type-s-late"
+                  autocomplete="off"
+                  data-test="org-type-s-from-this"
+                  @change="pickSFrom('thisFiscalYear')"
+                />
+                <span class="min-w-0 flex-1" data-test="radio-words">{{
+                  t('settings.orgType.sElectionThisYear', {
+                    date: otYearDays.thisFiscalYear,
+                  })
+                }}</span>
+              </label>
+              <!-- ui r181 (issue 105): a foundation's change has the preparer's
              line instead (Product/UX words-105 A2, 105-1 S3 the way back). -->
-          <HelpText id="org-type-s-late" data-test="org-type-s-late">{{
-            t(
-              foundationTo(otNew) === 'into'
-                ? 'settings.orgType.foundationPreparerInto'
-                : foundationTo(otNew) === 'out'
-                ? 'settings.orgType.foundationPreparerOut'
-                : 'settings.orgType.sElectionLate'
-            )
-          }}</HelpText>
-          <label class="radio flex flex-wrap items-center gap-2 break-words">
-            <input
-              type="radio"
-              class="h-4 w-4"
-              name="org-type-s-from"
-              value="nextFiscalYear"
-              :checked="otSFrom === 'nextFiscalYear'"
-              autocomplete="off"
-              data-test="org-type-s-from-next"
-              @change="pickSFrom('nextFiscalYear')"
-            />
-            <span class="min-w-0 flex-1" data-test="radio-words">{{
-              t('settings.orgType.sElectionNextYear', {
-                date: otYearDays.nextFiscalYear,
-              })
-            }}</span>
-          </label>
-          <FieldError
-            v-if="otSFromMissing"
-            field="organizationTypeFrom"
-            data-test="org-type-s-from-missing"
-            >{{
-              t(
-                foundationTo(otNew)
-                  ? 'settings.orgType.foundationFromMissing'
-                  : 'settings.orgType.sElectionMissing'
-              )
-            }}</FieldError
-          >
-        </fieldset>
-      </SettingsRow>
-    </CompanyGroup>
+              <HelpText id="org-type-s-late" data-test="org-type-s-late">{{
+                t(
+                  foundationTo(otNew) === 'into'
+                    ? 'settings.orgType.foundationPreparerInto'
+                    : foundationTo(otNew) === 'out'
+                    ? 'settings.orgType.foundationPreparerOut'
+                    : 'settings.orgType.sElectionLate'
+                )
+              }}</HelpText>
+              <label
+                class="radio flex flex-wrap items-center gap-2 break-words"
+              >
+                <input
+                  type="radio"
+                  class="h-4 w-4"
+                  name="org-type-s-from"
+                  value="nextFiscalYear"
+                  :checked="otSFrom === 'nextFiscalYear'"
+                  autocomplete="off"
+                  data-test="org-type-s-from-next"
+                  @change="pickSFrom('nextFiscalYear')"
+                />
+                <span class="min-w-0 flex-1" data-test="radio-words">{{
+                  t('settings.orgType.sElectionNextYear', {
+                    date: otYearDays.nextFiscalYear,
+                  })
+                }}</span>
+              </label>
+              <FieldError
+                v-if="otSFromMissing"
+                field="organizationTypeFrom"
+                data-test="org-type-s-from-missing"
+                >{{
+                  t(
+                    foundationTo(otNew)
+                      ? 'settings.orgType.foundationFromMissing'
+                      : 'settings.orgType.sElectionMissing'
+                  )
+                }}</FieldError
+              >
+            </fieldset>
+          </SettingsRow>
+        </CompanyGroup>
 
-    <!-- task set3 (issue 142): Tax (TaxGroup): Vietnam's rows; set4 (issue 143) a US corporation's tax depreciation. -->
-    <TaxGroup
-      v-if="current !== null"
-      ref="taxGroup"
-      :micro-group="microGroup"
-      :this-year-start="thisYearStart"
-      :household="household"
-      :cit="citShown"
-      :tax-dep="taxDep"
-      :s-corp="orgType === 's-corp'"
-      :sg-cit="sgCit"
-      :owner="isOwnerSignIn()"
-      :reload="reloadSettings"
-    />
+        <!-- task set3 (issue 142): Tax (TaxGroup): Vietnam's rows; set4 (issue 143) a US corporation's tax depreciation. -->
+        <TaxGroup
+          v-if="current !== null"
+          ref="taxGroup"
+          :micro-group="microGroup"
+          :this-year-start="thisYearStart"
+          :household="household"
+          :cit="citShown"
+          :tax-dep="taxDep"
+          :s-corp="orgType === 's-corp'"
+          :sg-cit="sgCit"
+          :owner="isOwnerSignIn()"
+          :reload="reloadSettings"
+        />
 
-    <!-- task set3 (Product/UX Q1): Owners and members. A register's forms
+        <!-- task set3 (Product/UX Q1): Owners and members. A register's forms
          sit under its summary row (the row's body) until it has a page. -->
-    <SettingsGroup
-      v-if="
-        current !== null &&
-        (sCorpCard || partners || cooperative || association)
-      "
-      id-base="set-owners"
-      :title="t('settings.group.owners')"
-      data-group="owners"
-    >
-      <!-- task set5 (issue 147): the shareholders register on its page;
+        <SettingsGroup
+          v-if="
+            current !== null &&
+            (sCorpCard || partners || cooperative || association)
+          "
+          id-base="set-owners"
+          :title="t('settings.group.owners')"
+          data-group="owners"
+        >
+          <!-- task set5 (issue 147): the shareholders register on its page;
            the opening AAA keeps its row, today's form in its body. -->
-      <SettingsRow
-        v-if="sCorpCard"
-        kind="open"
-        id-base="s-corp"
-        :label="t('sCorp.shareholders.title')"
-        :value="shareholdersLine(shareholding, t, num, tn)"
-        :to="{ name: 'shareholders' }"
-        data-row="s-corp"
-        data-test="s-corp-card"
-      />
-      <SettingsRow
-        v-if="sCorpCard"
-        kind="open"
-        id-base="s-corp-aaa-row"
-        :label="t('sCorp.aaa.title')"
-        :value="aaaRowValue"
-        data-row="s-corp-aaa"
-      >
-        <template #body>
-          <SCorpCard
-            part="aaa"
-            in-row
-            :shareholding="shareholding"
-            :figures="sCorpFigures"
-            :owner="isOwnerSignIn()"
-            :first-day="sCorpFirstDay"
-            :first-year="sCorpFirstYear"
-            @saved="load"
+          <SettingsRow
+            v-if="sCorpCard"
+            kind="open"
+            id-base="s-corp"
+            :label="t('sCorp.shareholders.title')"
+            :value="shareholdersLine(shareholding, t, num, tn)"
+            :to="{ name: 'shareholders' }"
+            data-row="s-corp"
+            data-test="s-corp-card"
           />
-        </template>
-      </SettingsRow>
-      <!-- task set5: the partners register on its page; how a year is
+          <SettingsRow
+            v-if="sCorpCard"
+            kind="open"
+            id-base="s-corp-aaa-row"
+            :label="t('sCorp.aaa.title')"
+            :value="aaaRowValue"
+            data-row="s-corp-aaa"
+          >
+            <template #body>
+              <SCorpCard
+                part="aaa"
+                in-row
+                :shareholding="shareholding"
+                :figures="sCorpFigures"
+                :owner="isOwnerSignIn()"
+                :first-day="sCorpFirstDay"
+                :first-year="sCorpFirstYear"
+                @saved="load"
+              />
+            </template>
+          </SettingsRow>
+          <!-- task set5: the partners register on its page; how a year is
            split keeps its row where it can matter (task u126:
            ?focus=partners-allocation&year= opens its form on that year). -->
-      <SettingsRow
-        v-if="partners"
-        kind="open"
-        id-base="partners"
-        :label="t('partners.title')"
-        :value="partnersLine(partners, t, num, tn)"
-        :to="{ name: 'partners' }"
-        data-row="partners"
-        data-test="partners-card"
-      />
-      <SettingsRow
-        v-if="partners && allocationMatters(partners)"
-        kind="open"
-        id-base="partners-alloc-row"
-        :label="t('partners.alloc.title')"
-        :value="allocRowValue"
-        data-row="partners-allocation"
-      >
-        <template #body>
-          <PartnersCard
-            part="alloc"
-            :partners="partners"
-            :owner="isOwnerSignIn()"
-            :open-alloc-year="
-              route?.query.focus === 'partners-allocation'
-                ? String(route.query.year ?? '')
-                : undefined
-            "
-            @saved="load"
+          <SettingsRow
+            v-if="partners"
+            kind="open"
+            id-base="partners"
+            :label="t('partners.title')"
+            :value="partnersLine(partners, t, num, tn)"
+            :to="{ name: 'partners' }"
+            data-row="partners"
+            data-test="partners-card"
           />
-        </template>
-      </SettingsRow>
-      <!-- task k113: a cooperative's charter; its members on their page. -->
-      <SettingsRow
-        v-if="cooperative"
-        kind="open"
-        id-base="coop-charter"
-        :label="t('coop.card.title')"
-        :value="charterLine(cooperative, t, num)"
-        data-row="coop-charter"
-        data-test="coop-charter-card"
-      >
-        <template #body>
-          <Alert tone="warn" data-test="coop-preview">{{
-            t('coop.preview')
-          }}</Alert>
-          <CoopCharterCard
-            :cooperative="cooperative"
-            :owner="isOwnerSignIn()"
-            @saved="load"
-          />
-        </template>
-      </SettingsRow>
-      <SettingsRow
-        v-if="cooperative"
-        kind="open"
-        id-base="coop-members"
-        :label="t('settings.owners.members')"
-        :value="t('settings.owners.membersValue')"
-        :to="{ name: 'coop-members' }"
-        data-row="coop-members"
-      />
-      <!-- task set3 P3 (Product/UX S2-1): an association's kind and its
-           late-fee rule, change rows; units on their page. -->
-      <AssociationRows
-        v-if="association"
-        ref="associationRows"
-        :association="association"
-        :owner="isOwnerSignIn()"
-        :reload="load"
-      />
-      <SettingsRow
-        v-if="association"
-        kind="open"
-        id-base="units"
-        :label="t('settings.owners.units')"
-        :value="t('settings.owners.unitsValue')"
-        :to="{ name: 'units' }"
-        data-row="units"
-      />
-    </SettingsGroup>
-
-    <!-- task set3 (Q3): Approvals. -->
-    <SettingsGroup
-      v-if="current !== null"
-      id-base="set-approvals"
-      :title="t('settings.group.approvals')"
-      data-group="approvals"
-    >
-      <SettingsRow
-        v-if="view"
-        kind="open"
-        id-base="who-approves"
-        :label="t('settings.who.title')"
-        :value="whoApproves"
-        :to="{ name: 'credentials' }"
-        :link-label="t('settings.agentSet.people.signIns')"
-        data-row="who-approves"
-      />
-      <SettingsRow
-        kind="change"
-        id-base="second-approver"
-        focus-checked="second-approver"
-        :label="t('settings.second.title')"
-        :value="t(current ? 'settings.on' : 'settings.off')"
-        :read-only="!isOwnerSignIn()"
-        :dirty="secondNew !== current"
-        :saving="sending && pending.kind === 'second'"
-        :error="rowError('second')"
-        :saved="rowSaved.second"
-        data-row="second-approver"
-        data-test="second-approver"
-        @open="openSecondRow"
-        @save="saveSecondRow"
-      >
-        <template #value
-          ><span data-test="second-state">{{
-            t(current ? 'settings.on' : 'settings.off')
-          }}</span></template
-        >
-        <template #help>{{ t('settings.second.short') }}</template>
-        <HelpText>{{ t('settings.second.what') }}</HelpText>
-        <fieldset class="space-y-2">
-          <legend class="text-sm font-medium mb-1">
-            {{ t('settings.second.switch') }}
-          </legend>
-          <label
-            v-for="o in [true, false]"
-            :key="String(o)"
-            class="radio break-words"
+          <SettingsRow
+            v-if="partners && allocationMatters(partners)"
+            kind="open"
+            id-base="partners-alloc-row"
+            :label="t('partners.alloc.title')"
+            :value="allocRowValue"
+            data-row="partners-allocation"
           >
-            <input
-              type="radio"
-              name="second-approver"
-              :checked="secondNew === o"
-              autocomplete="off"
-              :data-test="o ? 'second-on' : 'second-off'"
-              @change="secondNew = o"
-            />
-            <span class="min-w-0 flex-1" data-test="radio-words">{{
-              t(o ? 'settings.second.onChoice' : 'settings.second.offChoice')
-            }}</span>
-          </label>
-        </fieldset>
-      </SettingsRow>
-      <DraftsForRow
-        v-if="draftsFor !== undefined"
-        ref="draftsRow"
-        :drafts-for="draftsFor"
-        :require-second-approver="!!current"
-        :credentials="credentials"
-        :owner="isOwnerSignIn()"
-        :reload="reloadSettings"
-      />
-      <SettingsRow
-        kind="change"
-        id-base="po-threshold"
-        focus-checked="po-threshold"
-        :label="t('settings.threshold.title')"
-        :read-only="!isOwnerSignIn()"
-        :dirty="thresholdDirty"
-        :saving="sending && pending.kind === 'threshold'"
-        :error="rowError('threshold')"
-        :field-error="!!thIssue"
-        :saved="rowSaved.threshold"
-        data-row="po-threshold"
-        data-test="po-threshold"
-        @open="openThresholdRow"
-        @save="saveThresholdRow"
-      >
-        <template #value
-          ><span data-test="threshold-state">{{
-            thresholdValue(threshold)
-          }}</span></template
+            <template #body>
+              <PartnersCard
+                part="alloc"
+                :partners="partners"
+                :owner="isOwnerSignIn()"
+                :open-alloc-year="
+                  route?.query.focus === 'partners-allocation'
+                    ? String(route.query.year ?? '')
+                    : undefined
+                "
+                @saved="load"
+              />
+            </template>
+          </SettingsRow>
+          <!-- task k113: a cooperative's charter; its members on their page. -->
+          <SettingsRow
+            v-if="cooperative"
+            kind="open"
+            id-base="coop-charter"
+            :label="t('coop.card.title')"
+            :value="charterLine(cooperative, t, num)"
+            data-row="coop-charter"
+            data-test="coop-charter-card"
+          >
+            <template #body>
+              <Alert tone="warn" data-test="coop-preview">{{
+                t('coop.preview')
+              }}</Alert>
+              <CoopCharterCard
+                :cooperative="cooperative"
+                :owner="isOwnerSignIn()"
+                @saved="load"
+              />
+            </template>
+          </SettingsRow>
+          <SettingsRow
+            v-if="cooperative"
+            kind="open"
+            id-base="coop-members"
+            :label="t('settings.owners.members')"
+            :value="t('settings.owners.membersValue')"
+            :to="{ name: 'coop-members' }"
+            data-row="coop-members"
+          />
+          <!-- task set3 P3 (Product/UX S2-1): an association's kind and its
+           late-fee rule, change rows; units on their page. -->
+          <AssociationRows
+            v-if="association"
+            ref="associationRows"
+            :association="association"
+            :owner="isOwnerSignIn()"
+            :reload="load"
+          />
+          <SettingsRow
+            v-if="association"
+            kind="open"
+            id-base="units"
+            :label="t('settings.owners.units')"
+            :value="t('settings.owners.unitsValue')"
+            :to="{ name: 'units' }"
+            data-row="units"
+          />
+        </SettingsGroup>
+
+        <!-- task set3 (Q3): Approvals. -->
+        <SettingsGroup
+          v-if="current !== null"
+          id-base="set-approvals"
+          :title="t('settings.group.approvals')"
+          data-group="approvals"
         >
-        <template #help>{{ t('settings.threshold.short') }}</template>
-        <HelpText>{{ t('settings.threshold.what') }}</HelpText>
-        <fieldset class="space-y-2" data-field="threshold">
-          <legend class="text-sm font-medium mb-1">
-            {{ t('settings.threshold.title') }}
-          </legend>
-          <label class="radio break-words">
-            <input
-              type="radio"
-              name="po-threshold"
-              :checked="thMode === 'none'"
-              autocomplete="off"
-              data-test="threshold-none"
-              @change="(thMode = 'none'), (thIssue = '')"
-            />
-            <span class="min-w-0 flex-1" data-test="radio-words">{{
-              t('settings.threshold.noneChoice')
-            }}</span>
-          </label>
-          <label class="radio break-words">
-            <input
-              type="radio"
-              name="po-threshold"
-              :checked="thMode === 'above'"
-              autocomplete="off"
-              data-test="threshold-above"
-              @change="thMode = 'above'"
-            />
-            <span class="min-w-0 flex-1" data-test="radio-words">{{
-              t('settings.threshold.aboveChoice')
-            }}</span>
-          </label>
-          <div v-if="thMode === 'above'" class="ui-setting-field">
-            <Label for="threshold-amount">{{
-              t('settings.threshold.amount', { currency: companyCurrency })
-            }}</Label>
-            <Input
-              id="threshold-amount"
-              v-model="thAmount"
-              inputmode="decimal"
-              autocomplete="off"
-              class="w-48 tnum"
-              :aria-invalid="!!thIssue || undefined"
-              :aria-describedby="
-                thIssue ? 'threshold-help threshold-issue' : 'threshold-help'
-              "
-              data-test="threshold-amount"
-              @update:model-value="thIssue = ''"
-            />
-            <HelpText id="threshold-help">{{
-              t('settings.threshold.zeroHelpRow')
-            }}</HelpText>
-            <FieldError v-if="thIssue" id="threshold-issue" field="threshold">{{
-              t(thIssue)
-            }}</FieldError>
-          </div>
-        </fieldset>
-      </SettingsRow>
-      <SettingsRow
-        v-if="view"
-        kind="open"
-        id-base="books-closed"
-        :label="t('settings.lock.title')"
-        :value="
-          view.approvals.lockDate
-            ? view.approvals.lockDate
-            : t('settings.lock.none')
-        "
-        :help="t('settings.lock.what')"
-        :to="{ name: 'month-end' }"
-        :link-label="t('settings.lock.open')"
-        data-row="books-closed"
-      />
-    </SettingsGroup>
+          <SettingsRow
+            v-if="view"
+            kind="open"
+            id-base="who-approves"
+            :label="t('settings.who.title')"
+            :value="whoApproves"
+            :to="{ name: 'credentials' }"
+            :link-label="t('settings.agentSet.people.signIns')"
+            data-row="who-approves"
+          />
+          <SettingsRow
+            kind="change"
+            id-base="second-approver"
+            focus-checked="second-approver"
+            :label="t('settings.second.title')"
+            :value="t(current ? 'settings.on' : 'settings.off')"
+            :read-only="!isOwnerSignIn()"
+            :dirty="secondNew !== current"
+            :saving="sending && pending.kind === 'second'"
+            :error="rowError('second')"
+            :saved="rowSaved.second"
+            data-row="second-approver"
+            data-test="second-approver"
+            @open="openSecondRow"
+            @save="saveSecondRow"
+          >
+            <template #value
+              ><span data-test="second-state">{{
+                t(current ? 'settings.on' : 'settings.off')
+              }}</span></template
+            >
+            <template #help>{{ t('settings.second.short') }}</template>
+            <HelpText>{{ t('settings.second.what') }}</HelpText>
+            <fieldset class="space-y-2">
+              <legend class="text-sm font-medium mb-1">
+                {{ t('settings.second.switch') }}
+              </legend>
+              <label
+                v-for="o in [true, false]"
+                :key="String(o)"
+                class="radio break-words"
+              >
+                <input
+                  type="radio"
+                  name="second-approver"
+                  :checked="secondNew === o"
+                  autocomplete="off"
+                  :data-test="o ? 'second-on' : 'second-off'"
+                  @change="secondNew = o"
+                />
+                <span class="min-w-0 flex-1" data-test="radio-words">{{
+                  t(
+                    o ? 'settings.second.onChoice' : 'settings.second.offChoice'
+                  )
+                }}</span>
+              </label>
+            </fieldset>
+          </SettingsRow>
+          <DraftsForRow
+            v-if="draftsFor !== undefined"
+            ref="draftsRow"
+            :drafts-for="draftsFor"
+            :require-second-approver="!!current"
+            :credentials="credentials"
+            :owner="isOwnerSignIn()"
+            :reload="reloadSettings"
+          />
+          <SettingsRow
+            kind="change"
+            id-base="po-threshold"
+            focus-checked="po-threshold"
+            :label="t('settings.threshold.title')"
+            :read-only="!isOwnerSignIn()"
+            :dirty="thresholdDirty"
+            :saving="sending && pending.kind === 'threshold'"
+            :error="rowError('threshold')"
+            :field-error="!!thIssue"
+            :saved="rowSaved.threshold"
+            data-row="po-threshold"
+            data-test="po-threshold"
+            @open="openThresholdRow"
+            @save="saveThresholdRow"
+          >
+            <template #value
+              ><span data-test="threshold-state">{{
+                thresholdValue(threshold)
+              }}</span></template
+            >
+            <template #help>{{ t('settings.threshold.short') }}</template>
+            <HelpText>{{ t('settings.threshold.what') }}</HelpText>
+            <fieldset class="space-y-2" data-field="threshold">
+              <legend class="text-sm font-medium mb-1">
+                {{ t('settings.threshold.title') }}
+              </legend>
+              <label class="radio break-words">
+                <input
+                  type="radio"
+                  name="po-threshold"
+                  :checked="thMode === 'none'"
+                  autocomplete="off"
+                  data-test="threshold-none"
+                  @change="(thMode = 'none'), (thIssue = '')"
+                />
+                <span class="min-w-0 flex-1" data-test="radio-words">{{
+                  t('settings.threshold.noneChoice')
+                }}</span>
+              </label>
+              <label class="radio break-words">
+                <input
+                  type="radio"
+                  name="po-threshold"
+                  :checked="thMode === 'above'"
+                  autocomplete="off"
+                  data-test="threshold-above"
+                  @change="thMode = 'above'"
+                />
+                <span class="min-w-0 flex-1" data-test="radio-words">{{
+                  t('settings.threshold.aboveChoice')
+                }}</span>
+              </label>
+              <div v-if="thMode === 'above'" class="ui-setting-field">
+                <Label for="threshold-amount">{{
+                  t('settings.threshold.amount', { currency: companyCurrency })
+                }}</Label>
+                <Input
+                  id="threshold-amount"
+                  v-model="thAmount"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  class="w-48 tnum"
+                  :aria-invalid="!!thIssue || undefined"
+                  :aria-describedby="
+                    thIssue
+                      ? 'threshold-help threshold-issue'
+                      : 'threshold-help'
+                  "
+                  data-test="threshold-amount"
+                  @update:model-value="thIssue = ''"
+                />
+                <HelpText id="threshold-help">{{
+                  t('settings.threshold.zeroHelpRow')
+                }}</HelpText>
+                <FieldError
+                  v-if="thIssue"
+                  id="threshold-issue"
+                  field="threshold"
+                  >{{ t(thIssue) }}</FieldError
+                >
+              </div>
+            </fieldset>
+          </SettingsRow>
+          <SettingsRow
+            v-if="view"
+            kind="open"
+            id-base="books-closed"
+            :label="t('settings.lock.title')"
+            :value="
+              view.approvals.lockDate
+                ? view.approvals.lockDate
+                : t('settings.lock.none')
+            "
+            :help="t('settings.lock.what')"
+            :to="{ name: 'month-end' }"
+            :link-label="t('settings.lock.open')"
+            data-row="books-closed"
+          />
+        </SettingsGroup>
 
-    <!-- task set3: Selling, Stock, Accounts Pacioli posts to, Your agent
+        <!-- task set3: Selling, Stock, Accounts Pacioli posts to, Your agent
          and people (SettingsAgentGroups, from GET /api/view/settings). -->
-    <SettingsAgentGroups v-if="current !== null" :view="view" selling>
-      <template #selling>
-        <!-- ui r157 (issue 74): card clearing, a change row (task set3 P3). -->
-        <CardClearingRow
-          ref="cardRow"
-          :owner="isOwnerSignIn()"
-          :reload="load"
-        />
-        <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template
+        <SettingsAgentGroups v-if="current !== null" :view="view" selling>
+          <template #selling>
+            <!-- ui r157 (issue 74): card clearing, a change row (task set3 P3). -->
+            <CardClearingRow
+              ref="cardRow"
+              :owner="isOwnerSignIn()"
+              :reload="load"
+            />
+            <!-- ui r158 (issue 114): a Vietnamese company's e-invoice template
              and series, a change row (task set3 P3b). -->
-        <EInvoiceRow
-          v-if="einvoice"
-          ref="einvRow"
-          :settings="einvoice"
-          :owner="isOwnerSignIn()"
-          :reload="load"
-        />
-      </template>
-    </SettingsAgentGroups>
+            <EInvoiceRow
+              v-if="einvoice"
+              ref="einvRow"
+              :settings="einvoice"
+              :owner="isOwnerSignIn()"
+              :reload="load"
+            />
+          </template>
+        </SettingsAgentGroups>
 
-    <SettingsGroup
-      id-base="set-log"
-      :title="t('settings.log.title')"
-      data-group="log"
-      data-test="approver-actions"
-    >
-      <div class="settings-log">
-        <p v-if="!loading && !actions.length" class="text-text-muted">
-          {{ t('settings.log.empty') }}
-        </p>
-        <!-- While the page's content is under 52 rem (a phone, the 560 px
+        <SettingsGroup
+          id-base="set-log"
+          :title="t('settings.log.title')"
+          data-group="log"
+          data-test="approver-actions"
+        >
+          <div class="settings-log">
+            <p v-if="!loading && !actions.length" class="text-text-muted">
+              {{ t('settings.log.empty') }}
+            </p>
+            <!-- While the page's content is under 52 rem (a phone, the 560 px
            panel, 1024 px with the sidebar) each action is a card, every
            fact labelled (task w1215, Product/UX ask 1 S3-1). A second-approver change reads "Off → On";
            #53's threshold names itself ("Purchase order sign-off: …"). -->
-        <table
-          v-else-if="actions.length"
-          class="tbl tbl-cards tbl-cards-content"
-          role="table"
-          data-test="actions-table"
-        >
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader">{{ t('settings.log.id') }}</th>
-              <th role="columnheader">{{ zoned(t('settings.log.at')) }}</th>
-              <th role="columnheader">{{ t('settings.log.who') }}</th>
-              <th role="columnheader">
-                {{ t('settings.log.change') }}
-              </th>
-              <th role="columnheader">{{ t('settings.log.reason') }}</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <tr v-for="a in actions" :key="a.id" role="row" :data-id="a.id">
-              <td class="id whitespace-nowrap" role="cell">{{ a.id }}</td>
-              <td role="cell" :data-label="zoned(t('settings.log.at'))">
-                <span class="whitespace-nowrap">{{ whenBare(a.at) }}</span>
-              </td>
-              <td role="cell" :data-label="t('settings.log.who')">
-                {{
-                  a.approverKind === 'system'
-                    ? t('approverKind.system')
-                    : t('decision.label', {
-                        kind: t(`approverKind.${a.approverKind}`),
-                        id: a.approverId,
-                      })
-                }}
-              </td>
-              <td role="cell" :data-label="t('settings.log.change')">
-                {{
-                  a.action === 'set_require_second_approver'
-                    ? change(a)
-                    : a.action === 'set_purchase_order_approval_above'
-                    ? thresholdChange(a)
-                    : a.action === 'set_company_time_zone'
-                    ? zoneChange(a)
-                    : a.action === 'approver_key_replaced'
-                    ? keyChange(a)
-                    : a.action === 'set_organization_type'
-                    ? typeChange(a)
-                    : a.action === 'set_micro_tax_group'
-                    ? groupChange(a)
-                    : a.action === 'set_sg_identifiers'
-                    ? sgLogWords(a.detail, t)
-                    : a.action === 'set_company_tax_code' ||
-                      a.action === 'set_company_contact'
-                    ? companyLogWords(a.action, a.detail, t)
-                    : actionWords(a)
-                }}
-              </td>
-              <td
-                class="log-reason break-words"
-                role="cell"
-                :data-label="t('settings.log.reason')"
-              >
-                {{
-                  a.action === 'approver_key_replaced'
-                    ? t('settings.log.keyReplacedReason')
-                    : a.reason
-                }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <Button
-          v-if="more"
-          variant="outline"
-          :loading="loadingMore"
-          data-test="actions-more"
-          @click="showOlder"
-        >
-          {{ t('settings.log.more') }}
-        </Button>
+            <table
+              v-else-if="actions.length"
+              class="tbl tbl-cards tbl-cards-content"
+              role="table"
+              data-test="actions-table"
+            >
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('settings.log.id') }}</th>
+                  <th role="columnheader">{{ zoned(t('settings.log.at')) }}</th>
+                  <th role="columnheader">{{ t('settings.log.who') }}</th>
+                  <th role="columnheader">
+                    {{ t('settings.log.change') }}
+                  </th>
+                  <th role="columnheader">{{ t('settings.log.reason') }}</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr v-for="a in actions" :key="a.id" role="row" :data-id="a.id">
+                  <td class="id whitespace-nowrap" role="cell">{{ a.id }}</td>
+                  <td role="cell" :data-label="zoned(t('settings.log.at'))">
+                    <span class="whitespace-nowrap">{{ whenBare(a.at) }}</span>
+                  </td>
+                  <td role="cell" :data-label="t('settings.log.who')">
+                    {{
+                      a.approverKind === 'system'
+                        ? t('approverKind.system')
+                        : t('decision.label', {
+                            kind: t(`approverKind.${a.approverKind}`),
+                            id: a.approverId,
+                          })
+                    }}
+                  </td>
+                  <td role="cell" :data-label="t('settings.log.change')">
+                    {{
+                      a.action === 'set_require_second_approver'
+                        ? change(a)
+                        : a.action === 'set_purchase_order_approval_above'
+                        ? thresholdChange(a)
+                        : a.action === 'set_company_time_zone'
+                        ? zoneChange(a)
+                        : a.action === 'approver_key_replaced'
+                        ? keyChange(a)
+                        : a.action === 'set_organization_type'
+                        ? typeChange(a)
+                        : a.action === 'set_micro_tax_group'
+                        ? groupChange(a)
+                        : a.action === 'set_sg_identifiers'
+                        ? sgLogWords(a.detail, t)
+                        : a.action === 'set_company_tax_code' ||
+                          a.action === 'set_company_contact'
+                        ? companyLogWords(a.action, a.detail, t)
+                        : actionWords(a)
+                    }}
+                  </td>
+                  <td
+                    class="log-reason break-words"
+                    role="cell"
+                    :data-label="t('settings.log.reason')"
+                  >
+                    {{
+                      a.action === 'approver_key_replaced'
+                        ? t('settings.log.keyReplacedReason')
+                        : a.reason
+                    }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <Button
+              v-if="more"
+              variant="outline"
+              :loading="loadingMore"
+              data-test="actions-more"
+              @click="showOlder"
+            >
+              {{ t('settings.log.more') }}
+            </Button>
+          </div>
+        </SettingsGroup>
       </div>
-    </SettingsGroup>
+    </StateBlock>
 
     <Dialog
       id="settings-confirm"

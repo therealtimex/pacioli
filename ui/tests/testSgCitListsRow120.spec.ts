@@ -6,8 +6,8 @@
  * 1. Closed: a line per list, its names and the day saved, "none" for an
  *    empty one; outside Singapore no row (Vietnam's CIT row as before).
  * 2. Open: the chart read once; each list offers only its kinds (no Tax
- *    Expenses, no Direct Income, nor a group above or under them; a
- *    disabled account only when held).
+ *    Expenses, no Direct Income, nor a group above or under them); a
+ *    disabled account too, marked (task a5l, Product/UX a5l Q5).
  * 3. One list only: an account another list holds (it, a group above, one
  *    under) is disabled, "In <list>" inside its label.
  * 4. A ticked group shows its accounts ticked and disabled (S3-1); untick
@@ -285,9 +285,27 @@ test('2: open, the chart read once; each list offers only its kinds', async (t) 
       'Fines and Penalties',
       'Let Property Expenses',
       'Office Rent',
+      'Old Entertainment',
       'S-Plate Car Expenses',
     ],
-    'expenses: no Expenses (it takes in Tax Expenses), no Tax Expenses or under it, no disabled one not held'
+    'expenses: no Expenses (it takes in Tax Expenses), no Tax Expenses or under it; a disabled one too (task a5l)'
+  );
+  // task a5l (cs1 FU 4, Product/UX a5l Q5): offered though no list holds
+  // it, marked, and free to tick; an active one is unmarked.
+  t.equal(
+    label(p, 'nonDeductibleAccounts', 'Old Entertainment'),
+    w('settings.sgCit.disabledMark', { name: 'Old Entertainment' }),
+    'a disabled account says so in its label'
+  );
+  t.deepEqual(
+    state(p, 'nonDeductibleAccounts', 'Old Entertainment'),
+    [false, false],
+    'not held, and it can be ticked'
+  );
+  t.equal(
+    label(p, 'nonDeductibleAccounts', 'Office Rent'),
+    'Office Rent',
+    'an active one: no mark'
   );
   const income = [
     'Indirect Income',
@@ -325,11 +343,18 @@ test('2: open, the chart read once; each list offers only its kinds', async (t) 
   // Closing and opening again doesn't read the chart again.
   p.unmount();
 
-  // A disabled account is offered while the list holds it.
-  const held = pickable(SG_CIT_CHART, 'nonDeductibleAccounts', [
-    'Old Entertainment',
-  ]).map((a) => a.name);
-  t.ok(held.includes('Old Entertainment'), 'a disabled account held: offered');
+  // task a5l: a disabled account is offered whether a list holds it or
+  // not, so an account disabled after the year can be added.
+  const offered = pickable(SG_CIT_CHART, 'nonDeductibleAccounts').map(
+    (a) => a.name
+  );
+  t.ok(offered.includes('Old Entertainment'), 'a disabled account: offered');
+  t.notOk(
+    pickable(SG_CIT_CHART, 'nonTaxableAccounts').some(
+      (a) => a.name === 'Old Entertainment'
+    ),
+    'still only in a list of its own kind'
+  );
   t.end();
 });
 

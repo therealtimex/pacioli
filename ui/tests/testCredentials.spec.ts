@@ -599,12 +599,14 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       t.equal(page.byTest('credentials-read').length, 50, 'the last 50');
       t.equal(page.one('credentials-reads-older')?.props.disabled, true);
 
-      // The owner's name, with a reason.
-      await page.click('credentials-owner-edit');
+      // The owner's name, with a reason (task a5l: a Settings change row,
+      // its reason the row's own).
+      await page.clickWhere('id', 'credentials-owner-change');
+      await settle();
       fire(byId('credentials-owner-name'), 'Sample Owner Two');
       fire(byId('credentials-owner-reason'), 'Name corrected (synthetic)');
       await settle();
-      await submit(page.one('credentials-owner-form'));
+      await submit(byId('credentials-owner-edit'));
       const set = calls.find((c) => c.what === 'setApprovalSettings');
       t.deepEqual(set && [set.args[1].ownerApproverName, set.args[1].reason], [
         'Sample Owner Two',
@@ -613,6 +615,12 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       t.equal(
         page.text('credentials-owner-name'),
         fill(m['credentials.owner.is'], { name: 'Sample Owner Two' })
+      );
+      t.ok(
+        textOf(byId('credentials-owner-saved')).includes(
+          fill(m['credentials.owner.saved'], { name: 'Sample Owner Two' })
+        ),
+        'Saved: the row says so'
       );
     } finally {
       page.unmount();
@@ -1412,9 +1420,14 @@ test('#95 P2 (task set3): Sign-ins says whom the agent drafts for, warns when un
         m['credentials.draftsFor.unset'],
         `${lang}: not said`
       );
-      t.equal(
-        page.one('credentials-drafts-for-settings')?.props.href,
-        '/settings?focus=drafts-for',
+      // task a5l: the row's Open, with today's link words.
+      const open = page
+        .where('data-row', 'drafts-for')
+        .flatMap((r) => allNodes(r))
+        .find((n) => n.props['data-test'] === 'setting-open');
+      t.deepEqual(
+        [open?.props.href, textOf(open!).trim()],
+        ['/settings?focus=drafts-for', m['credentials.draftsFor.movedLink']],
         `${lang}: set in Settings: the link opens its row`
       );
       t.deepEqual(
