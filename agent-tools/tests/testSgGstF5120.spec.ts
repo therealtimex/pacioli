@@ -978,6 +978,9 @@ test('F1 (issue 120, Q4 sweep), 2027-07 and 2027-08: a sale and a purchase draft
   await write('update_accounting_settings', { enableDiscounting: false });
   try {
     for (const doc of drafted) await doc.submit();
+    // F2 reads the July sale and purchase again.
+    names.f1Sale = drafted[0].name!;
+    names.f1Purchase = drafted[1].name!;
     t.deepEqual(
       drafted.map((d) => (d.grandTotal as Any).float),
       [418, 218, 418, 218],
@@ -1004,6 +1007,51 @@ test('F1 (issue 120, Q4 sweep), 2027-07 and 2027-08: a sale and a purchase draft
           }: Boxes 1, 2 and 5 at 200, Box 4 at 400, Boxes 6 and 7 at 18.00; no discount named`
         );
       }
+    }
+  } finally {
+    await write('update_accounting_settings', { enableDiscounting: true });
+  }
+  t.end();
+});
+
+test('F2 (issue 120, Q4 sweep): reading F1’s July 2027 sale and purchase for the F5 leaves the documents the desktop holds as they were: their discounting and tax base unchanged, the setting off or on', async (t) => {
+  // Mutation caught: the reading made on the held document itself, not a
+  // view of it (its discounting set to what it posted, its tax base worked
+  // out again).
+  const held = [
+    (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, names.f1Sale)) as Invoice,
+    (await fyo.doc.getDoc(
+      ModelNameEnum.PurchaseInvoice,
+      names.f1Purchase
+    )) as Invoice,
+  ];
+  const state = (d: Invoice) => [d._postedDiscounting, (d as Any)._taxBase];
+  const before = held.map(state);
+  try {
+    for (const on of [false, true]) {
+      await write('update_accounting_settings', { enableDiscounting: on });
+      t.equal(
+        values(await f5({ period: '2027-07' }))[1],
+        '200',
+        `the F5 read, discounting ${on ? 'switched on' : 'off'}: Box 1 at 200`
+      );
+      const now = [];
+      for (const [i, d] of held.entries())
+        now.push([
+          (await fyo.doc.getDoc(d.schemaName, d.name!)) === d,
+          state(d)[0] === before[i][0],
+          state(d)[1] === before[i][1],
+        ]);
+      t.deepEqual(
+        now,
+        [
+          [true, true, true],
+          [true, true, true],
+        ],
+        `discounting ${
+          on ? 'switched on' : 'off'
+        }: the sale and the purchase still held, their discounting and tax base as before the read`
+      );
     }
   } finally {
     await write('update_accounting_settings', { enableDiscounting: true });

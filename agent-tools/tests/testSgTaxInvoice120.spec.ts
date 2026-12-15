@@ -5271,6 +5271,198 @@ test('T4 (issue 120, Q4 sweep): two rates on a sale drafted with its discounts w
   t.end();
 });
 
+const Q4_CLUB = 'Sample Q4 Club (synthetic)';
+const Q4_MEMBER = 'Sample Q4 Member (synthetic)';
+
+/** The F5's boxes 1, 2, 4 and 6 for `period`, as entered. */
+async function q4Boxes(period: string) {
+  const r = (await invokeAgentTool(fyo, 'get_gst_f5_return', { period }))
+    .result as Any;
+  const box = (n: number) =>
+    (r.boxes as Any[]).find((b) => b.box === n)?.toEnter as string;
+  return [box(1), box(2), box(4), box(6)];
+}
+
+test('T5 (issue 120, Q4 sweep): a sale posted with its 10% line discounts and 100 loyalty points, whose stored totals can’t tell once the program’s point value changes, still reads as it posted, the setting off or on: 180.00 a line, GST 9% on 180.00 = 16.20, and Boxes 1 and 2 at 180', async (t) => {
+  // Mutations caught: where the stored totals can't tell, read with
+  // discounting off, or by today's setting (switched off): 200.00 a line,
+  // GST 9% on 200.00 = 16.20, Boxes 1 and 2 at 200.
+  await write('create_loyalty_program', {
+    name: Q4_CLUB,
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.1,
+    expiryDays: 365,
+    expenseAccount: 'General Expenses',
+  });
+  await write('create_party', { name: Q4_MEMBER, role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: Q4_MEMBER,
+    program: Q4_CLUB,
+  });
+  await discounting(true);
+  await invoice('2026-07-10', [[100, 'SR', 10]], {}, false, Q4_MEMBER);
+  const sale = await invoice(
+    '2026-08-12',
+    [
+      [100, 'SR', 2, { itemDiscountPercent: 10 }],
+      [100, 'ZR', 2, { itemDiscountPercent: 10 }],
+    ],
+    { redeemLoyaltyPoints: true, loyaltyPoints: 100 },
+    false,
+    Q4_MEMBER
+  );
+  t.equal(
+    moneyToString(sale.grandTotal),
+    '366.20',
+    'posted with its discounts: 360.00 + 16.20, less 10.00 of points'
+  );
+  // As the desktop's form allows: the point value changed after posting.
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.LoyaltyProgram, Q4_CLUB)
+  ).setAndSync({ conversionFactor: 0.2 } as DocValueMap);
+  const fresh = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, sale.name!, {
+    skipDocumentCache: true,
+  } as Any)) as Invoice;
+  t.equal(
+    await fresh.postedWithDiscounting(),
+    undefined,
+    'its stored totals can’t tell now: neither reading gives 366.20'
+  );
+  try {
+    for (const on of [false, true]) {
+      await discounting(on);
+      const read = await q4Read(sale.name!);
+      t.deepEqual(
+        [read.lines, read.gst, read.totals, read.paper, read.discounts],
+        [
+          [
+            ['180.00', '20.00'],
+            ['180.00', '20.00'],
+          ],
+          [{ rate: 9, base: '180.00', amount: '16.20' }],
+          ['360.00', '376.20', '366.20'],
+          [['GST 9% on 180.00', '16.20']],
+          ['Discount 20.00', 'Discount 20.00'],
+        ],
+        `read with discounting ${
+          on ? 'switched on' : 'off'
+        }: as it posted, 180.00 a line, 20.00 off each, GST 9% on 180.00 = 16.20, 366.20 payable`
+      );
+      t.deepEqual(
+        await q4Boxes('2026-08'),
+        ['180', '180', '360', '16.20'],
+        `the F5 for August 2026, discounting ${
+          on ? 'switched on' : 'off'
+        }: Boxes 1 and 2 at 180, Box 4 at 360, Box 6 at 16.20`
+      );
+    }
+  } finally {
+    await discounting(true);
+  }
+  t.end();
+});
+
+test('T6 (issue 120, Q4 sweep): a sale saved as a draft under one setting and read under the other reads as it will post: saved on and read off, 200.00 a line with no discount; saved off and read on, 180.00 a line with 20.00 off', async (t) => {
+  // Mutation caught: a draft read by its own stored totals, as a posted
+  // invoice is (saved on and read off, 180.00 a line; saved off and read
+  // on, 200.00). Its GST and totals were worked out when it was saved and
+  // aren't worked out again until it is saved or posted (a models
+  // follow-up of issue 120), so only the lines, their discounts and the
+  // GST row's base are pinned.
+  const lines: Line[] = [
+    [100, 'SR', 2, { itemDiscountPercent: 10 }],
+    [100, 'ZR', 2, { itemDiscountPercent: 10 }],
+  ];
+  try {
+    for (const [savedOn, date] of [
+      [true, '2026-04-20'],
+      [false, '2026-04-21'],
+    ] as [boolean, string][]) {
+      await discounting(savedOn);
+      const draft = await invoice(date, lines, {}, true);
+      await discounting(!savedOn);
+      const read = await q4Read(draft.name!);
+      t.deepEqual(
+        [
+          read.lines,
+          read.discounts,
+          (read.gst as Any[]).map((g) => [g.rate, g.base]),
+        ],
+        savedOn
+          ? [
+              [
+                ['200.00', null],
+                ['200.00', null],
+              ],
+              [],
+              [[9, '200.00']],
+            ]
+          : [
+              [
+                ['180.00', '20.00'],
+                ['180.00', '20.00'],
+              ],
+              ['Discount 20.00', 'Discount 20.00'],
+              [[9, '180.00']],
+            ],
+        savedOn
+          ? 'saved with discounting on, read with it off: 200.00 a line, no discount, GST 9% on 200.00, as it will post'
+          : 'saved with discounting off, read with it switched on: 180.00 a line, 20.00 off each, GST 9% on 180.00, as it will post'
+      );
+    }
+  } finally {
+    await discounting(true);
+  }
+  t.end();
+});
+
+test('T7 (issue 120, Q4 sweep): an SRCA-S sale of 2 × 5,500.00 drafted with 10% off while discounting is on and posted after it is switched off (11,000.00 posted): a credit note of one unit, draft or posted, warns that 5,500.00 is left, the setting off or on; its twin posted with the discount (9,900.00) never warns', async (t) => {
+  // Mutation caught: the customer-accounting value read by today's setting
+  // (read off, the twin's credit note warns; switched on, this one's
+  // doesn't).
+  const lines: Line[] = [[5500, 'SRCA-S', 2, { itemDiscountPercent: 10 }]];
+  try {
+    await discounting(true);
+    const twin = await invoice('2026-11-26', lines, {}, false, CA_CUSTOMER);
+    const sale = await invoice('2026-11-26', lines, {}, true, CA_CUSTOMER);
+    await discounting(false);
+    await submitAsBeforeGstn(sale);
+    t.deepEqual(
+      [twin, sale].map((d) => moneyToString(d.grandTotal)),
+      ['9900.00', '11000.00'],
+      'the twin posted with its discount, 9,900.00; the sale at full price, 11,000.00'
+    );
+    const notes = [
+      await srcaCredit(twin.name!, '2026-11-27', 1, true),
+      await srcaCredit(sale.name!, '2026-11-27', 1, true),
+    ];
+    for (const posted of [false, true]) {
+      if (posted) for (const note of notes) await note.submit();
+      for (const on of [false, true]) {
+        await discounting(on);
+        const warned = [];
+        for (const note of notes)
+          warned.push(warningText((await printed(note.name!)).r, BELOW_CODE));
+        t.deepEqual(
+          warned,
+          [null, BELOW(sale.name!, '5,500.00')],
+          `the credit notes ${
+            posted ? 'posted' : 'as drafts'
+          }, read with discounting ${
+            on ? 'switched on' : 'off'
+          }: this one warns that 5,500.00 is left; the twin’s doesn’t`
+        );
+      }
+      await discounting(false);
+    }
+  } finally {
+    await discounting(true);
+  }
+  t.end();
+});
+
 test('close the Singapore company', async (t) => {
   await fyo.close();
   t.end();
