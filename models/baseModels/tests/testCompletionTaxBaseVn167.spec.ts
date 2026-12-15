@@ -25,6 +25,7 @@
  */
 import type { DocValueMap } from 'fyo/core/types';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { postingOf } from 'agent-tools/postingPreview';
 import { ModelNameEnum } from 'models/types';
 import { getVatInvoiceList } from 'reports/vn/vatInvoiceList';
 import test, { Test } from 'tape';
@@ -234,6 +235,57 @@ test('#167 VN: two lines on two revenue accounts, half then the rest: the rest t
     { '10': 0, '0': 0 },
     'the VAT invoice list: the net at each rate comes to 0'
   );
+  t.end();
+});
+
+test('verifier v1, B: two notes drafted together, the later-named one submitted first: the completing note posts what its approval preview showed (fail-before at 9f75539d: preview 97,369 / 87,631, ledger 97,368 / 87,632)', async (t) => {
+  const name = await sale(
+    [
+      { item: SERVICE, rate: 100000, quantity: 2, tax: 'VAT-10-OUT' },
+      {
+        item: GOOD,
+        rate: 100000,
+        quantity: 2,
+        tax: 'VAT-0-OUT',
+        itemDiscountPercent: 10,
+      },
+    ],
+    10000
+  );
+  const x = await note(name, 1);
+  await x.sync();
+  const y = await note(name, 1);
+  await y.sync();
+  t.ok(x.name! < y.name!, `drafted ${x.name} then ${y.name}`);
+  await y.submit();
+  t.deepEqual(
+    await ledger(y.name!),
+    { '131': -194737, '33311': 9737, '5111': 87632, '5113': 97368 },
+    `${y.name}, submitted first: its own share`
+  );
+
+  const x2 = (await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, x.name!, {
+    skipDocumentCache: true,
+  })) as Invoice;
+  await x2.runFormulas();
+  const preview: Record<string, number> = {};
+  for (const l of await postingOf(x2)) {
+    const key = l.account.split(' - ')[0];
+    preview[key] = (preview[key] ?? 0) + Number(l.debit) - Number(l.credit);
+  }
+  t.deepEqual(
+    preview,
+    { '131': -194737, '33311': 9737, '5111': 87631, '5113': 97369 },
+    `${x.name}, its approval preview: what is left, 97,369 and 87,631`
+  );
+  await x2.sync();
+  await x2.submit();
+  t.deepEqual(
+    await ledger(x.name!),
+    preview,
+    'its ledger is its approval preview'
+  );
+  await netsToZero(t, [name, y.name!, x.name!], 'the sale and its notes');
   t.end();
 });
 

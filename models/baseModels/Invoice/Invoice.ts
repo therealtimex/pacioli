@@ -1209,14 +1209,21 @@ export abstract class Invoice extends Transactional {
     }
   }
 
-  /** #122: each line's reductions, and the tax the after-tax ones carve. */
-  async computeTaxBase(way: TaxBaseState['way']): Promise<TaxBaseState> {
+  /**
+   * #122: each line's reductions, and the tax the after-tax ones carve.
+   * `own`: worked out on this document's own fields, never as what is left
+   * of its invoice (#167; the reading of the notes before a completing one).
+   */
+  async computeTaxBase(
+    way: TaxBaseState['way'],
+    own = false
+  ): Promise<TaxBaseState> {
     const items = this.items ?? [];
     await this.refreshLineTotals();
     if (way === 'old') return this.zeroTaxBase();
     // #167: a return that completes its invoice takes what is left of the
     // invoice's base, as its tax rows take what is left of its tax.
-    if (this.isReturn && this.returnAgainst) {
+    if (!own && this.isReturn && this.returnAgainst) {
       const rest = await this.completionTaxBase();
       if (rest) return rest;
     }
@@ -1349,8 +1356,8 @@ export abstract class Invoice extends Transactional {
     return 'spread';
   }
 
-  async storedTaxBaseWay(): Promise<TaxBaseState['way']> {
-    const spread = await this.computeTaxBase('spread');
+  async storedTaxBaseWay(own = false): Promise<TaxBaseState['way']> {
+    const spread = await this.computeTaxBase('spread', own);
     const nothingOff = spread.lines.every(
       (l) =>
         l.beforeTaxShare.isZero() &&
@@ -1394,7 +1401,7 @@ export abstract class Invoice extends Transactional {
     // #167: a return that completes its invoice took what was left of the
     // invoice's tax (getReturnCompletion), which neither way may round to.
     // It was worked out the way its invoice was (taxBaseWay).
-    if (!spreadMatch && !oldMatch) {
+    if (!own && !spreadMatch && !oldMatch) {
       const completion = await this.completionContext();
       if (completion) {
         return (await completion.original.taxBaseWay()) === 'old'
@@ -1419,9 +1426,8 @@ export abstract class Invoice extends Transactional {
 
   /**
    * #167: this return's invoice and the returns submitted before it, when
-   * this return completes the invoice (getReturnCompletion): a draft after
-   * every submitted return, a stored one after those before it (in name
-   * order, as getReturnTermsDifferences reads them). Null otherwise.
+   * this return completes the invoice (getReturnCompletion), as it did when
+   * it was submitted (returnsBefore). Null otherwise.
    */
   async completionContext(): Promise<{
     original: Invoice;
@@ -1433,15 +1439,48 @@ export abstract class Invoice extends Transactional {
       this.schemaName,
       this.returnAgainst
     )) as Invoice;
-    let earlier = await original.getSubmittedReturns(this.name);
-    if (this.keepsStoredAmounts) {
-      const all = await original.getSubmittedReturns();
-      const mine = all.findIndex((ret) => ret.name === this.name);
-      earlier = mine === -1 ? all : all.slice(0, mine);
-    }
+    const earlier = await this.returnsBefore(original);
     const completion = await this.getReturnCompletion(earlier);
     if (!completion) return null;
     return { original, earlier, completion };
+  }
+
+  /**
+   * #167: the submitted returns of `original` that were submitted before
+   * this one, in the order they were. A draft (or one being submitted) comes
+   * after every submitted return. A stored one comes after those whose
+   * ledger rows were written before its own: submitting writes them
+   * (afterSubmit), and no other stored field follows submission (`created`
+   * is when the draft was made; names follow drafting too, verifier v1: two
+   * drafts submitted in the other order). Being posted now (no rows yet),
+   * it comes after every other, as its draft did, so what it posts is what
+   * its draft and approval showed.
+   */
+  async returnsBefore(original: Invoice): Promise<Invoice[]> {
+    const others = await original.getSubmittedReturns(this.name);
+    if (!this.keepsStoredAmounts || !others.length) return others;
+    const rows = (await this.fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['referenceName', 'created'],
+        filters: {
+          referenceType: this.schemaName,
+          referenceName: ['in', [this.name!, ...others.map((r) => r.name!)]],
+        },
+      }
+    )) as { referenceName: string; created: unknown }[];
+    const first = new Map<string, number>();
+    for (const row of rows) {
+      const at = new Date(row.created as string).getTime();
+      const was = first.get(row.referenceName);
+      if (was === undefined || at < was) first.set(row.referenceName, at);
+    }
+    const mine = first.get(this.name!);
+    if (mine === undefined) return others;
+    return others.filter((ret) => {
+      const theirs = first.get(ret.name!);
+      return theirs !== undefined && theirs < mine;
+    });
   }
 
   /**
@@ -1462,9 +1501,9 @@ export abstract class Invoice extends Transactional {
 
     const zero = this.fyo.pesa(0);
     const basesAsLines = async (doc: Invoice) => {
-      const bases = doc.basesOf(
-        await doc.computeTaxBase(await doc.taxBaseWay())
-      );
+      // Each as it posted: the invoice; the notes before this one, none
+      // of which completed it, on their own fields.
+      const bases = await doc.postedBases(doc !== original);
       return invoiceLinesOf(doc).map((line, i) => ({
         ...line,
         amount: (bases[i] ?? zero).abs(),
@@ -1530,6 +1569,34 @@ export abstract class Invoice extends Transactional {
       lines,
       carve: { discount: carve, loyalty: zero },
     };
+  }
+
+  /**
+   * #167: a submitted document's line bases as it posted them: the way its
+   * stored rows tell, on its own fields when `own` (a note before a
+   * completing one). Kept per company file, document and `modified`: they
+   * don't change while it stays as stored, and a completing note's every
+   * formula pass reads those of each note before it.
+   */
+  async postedBases(own: boolean): Promise<Money[]> {
+    const key = [
+      this.fyo.db.dbPath ?? '',
+      this.schemaName,
+      this.name ?? '',
+      String(this.modified ?? ''),
+      own ? 'own' : '',
+    ].join('|');
+    const hit = postedBasesCache.get(key);
+    if (hit && hit.length === (this.items ?? []).length) return hit;
+    const way = own
+      ? await this.storedTaxBaseWay(true)
+      : await this.taxBaseWay();
+    const bases = this.basesOf(await this.computeTaxBase(way, own));
+    if (this.keepsStoredAmounts && this.modified) {
+      if (postedBasesCache.size >= 5000) postedBasesCache.clear();
+      postedBasesCache.set(key, bases);
+    }
+    return bases;
   }
 
   /** Each line's tax base under `state` (as getTaxItems computes it). */
@@ -4380,6 +4447,9 @@ function postedDiscount(invoice: Invoice): Money {
     .sub(invoice.grandTotal ?? zero)
     .abs();
 }
+
+/** Invoice.postedBases, by company file, document and `modified`. */
+const postedBasesCache = new Map<string, Money[]>();
 
 function invoiceLinesOf(invoice: Invoice): AllocLine[] {
   return (invoice.items ?? []).map((row) => ({

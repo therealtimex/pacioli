@@ -260,6 +260,35 @@ for (const [afterTax, want] of [
   });
 }
 
+test('verifier v1, B: two notes drafted together, the later-named one submitted first: each reads as it was submitted (fail-before at 9f75539d: name order made the partial the remainder, -94.74 / -85.26)', async (t) => {
+  const name = await sale(false);
+  const x = await note(name, true);
+  await x.sync();
+  const y = await note(name, true);
+  await y.sync();
+  t.ok(x.name! < y.name!, `drafted ${x.name} then ${y.name}`);
+  await y.submit();
+  const x2 = await stored(x.name!);
+  await x2.runFormulas();
+  await x2.sync();
+  await x2.submit();
+
+  const ry = await read(await stored(y.name!));
+  t.deepEqual(
+    [ry.way, ry.printed, ry.loaded, ry.gst],
+    ['spread', [-97.37, -87.63], [-97.37, -87.63], [-8.76]],
+    `${y.name}, submitted first, a part: its own base, as it posted`
+  );
+  const rx = await read(await stored(x.name!));
+  t.deepEqual(
+    [rx.way, rx.printed, rx.loaded, rx.gst],
+    ['spread', [-97.37, -87.63], [-97.37, -87.63], [-8.77]],
+    `${x.name}, submitted second, completes the sale: what is left`
+  );
+  await netsToZero(t, [name, y.name!, x.name!], 'the sale and its notes');
+  t.end();
+});
+
 const sum = (rows: { amount?: unknown }[]) =>
   rows.reduce((a, r) => a.add(r.amount as never), fyo.pesa(0));
 
