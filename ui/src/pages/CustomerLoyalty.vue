@@ -9,6 +9,16 @@
  * (a link), date, points earned or redeemed, tier, expiry and whether it is
  * active, expired, redeemed or after the date. Read-only. A date the view
  * refuses is said at the field.
+ *
+ * Task ga6 (G3 area 7, issue 163, Product/UX ga6 Q1): the Document
+ * template's header on a List body. The title is the customer, from the
+ * address, so it shows while loading; the program is its intro (S4-2);
+ * back goes where it was opened from, else to Loyalty programs; "Contact
+ * details" is its one action. As of is a DateField (the session's date
+ * format) in a FilterBar, applied on a whole date; Clear goes back to
+ * today. The two figures in the figure size; "not redeemable" an attention
+ * under them; the entries cards while the content is narrow, 25 a page
+ * with Pager.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -22,19 +32,24 @@ import {
   type EntryState,
   type LoyaltyProgram,
 } from '../lib/lists';
-import { session, t } from '../lib/session';
-import { amt, day, decimalsFor, num } from '../lib/format';
+import { session, t, tn } from '../lib/session';
+import { amt, day, decimalsFor, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/ui/Alert.vue';
+import { useBackLink } from '../lib/backLink';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
+import DateField from '../components/ui/DateField.vue';
 import FieldError from '../components/ui/FieldError.vue';
-import Input from '../components/ui/Input.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
 import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 
 const props = defineProps<{ party: string }>();
 const route = useRoute();
@@ -43,12 +58,16 @@ const router = useRouter();
 const asOf = computed(() =>
   typeof route.query.asOf === 'string' ? route.query.asOf : ''
 );
-const form = ref(asOf.value);
-watch(asOf, (v) => (form.value = v));
-function apply() {
+/** A whole date typed or picked: the points as at it, from page 1. */
+function setAsOf(v: string) {
   void router.replace({
-    query: { ...route.query, asOf: form.value || undefined },
+    query: { ...withoutPage(route.query), asOf: v || undefined },
   });
+}
+/** Clear: today again (the server's default). */
+function clearAsOf() {
+  setAsOf('');
+  focusFirstFilter('loyalty-as-of');
 }
 /**
  * The view's refusal of the date, said at the field in the page's language;
@@ -105,6 +124,32 @@ watch([asOf, () => props.party], () => void view.load());
 const worthDecimals = computed(() =>
   decimalsFor(session.company?.currency ?? null)
 );
+const { back } = useBackLink(() => ({
+  to: { name: 'loyalty' },
+  label: t('loyalty.title'),
+}));
+/** The date shown in the field: the address's, else the view's, else today. */
+const asOfShown = computed(
+  () => asOf.value || view.data.value?.c.asOf || today()
+);
+/** As of is set when it isn't today. */
+const asOfActive = computed(() =>
+  asOf.value && asOf.value !== today() ? 1 : 0
+);
+/**
+ * StateBlock's state: a failure, loading, not enrolled, or the points. A
+ * date the view refused is said at the field, so nothing is shown here.
+ */
+const block = computed(() => {
+  if (view.error.value) return 'error';
+  const d = view.data.value;
+  if (!d) return 'loading';
+  return !d.c.program && !d.c.entries.length ? 'empty' : 'ready';
+});
+const { page, shown, total } = useListPage(
+  () => view.data.value?.c.entries ?? [],
+  '#loyalty-entries'
+);
 </script>
 
 <template>
@@ -112,69 +157,58 @@ const worthDecimals = computed(() =>
     class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
     data-test="customer-loyalty"
   >
-    <div class="space-y-1">
-      <p class="text-sm">
-        <router-link class="link" :to="{ name: 'loyalty' }">{{
-          t('loyalty.title')
-        }}</router-link>
-      </p>
-      <h1 class="text-2xl font-semibold break-words">
-        {{ t('loyalty.customerTitle', { party }) }}
-      </h1>
-      <p class="text-sm">
-        <router-link
-          class="link"
+    <PageHeader :title="t('loyalty.customerTitle', { party })" :back="back">
+      <template v-if="view.data.value && block === 'ready'" #intro
+        ><span data-test="loyalty-program-name"
+          >{{ t('loyalty.program') }}:
+          <span class="font-medium">{{
+            view.data.value.c.program ?? t('loyalty.noProgram')
+          }}</span></span
+        ></template
+      >
+      <template #actions>
+        <Button
+          variant="outline"
           :to="{ name: 'contacts', query: { party } }"
           data-test="loyalty-contact"
-          >{{ t('loyalty.contact') }}</router-link
+          >{{ t('loyalty.contact') }}</Button
         >
-      </p>
-    </div>
-    <form
-      class="flex flex-wrap items-end gap-3"
-      data-test="loyalty-form"
-      novalidate
-      @submit.prevent="apply"
+      </template>
+    </PageHeader>
+    <FilterBar
+      :active="asOfActive"
+      id-base="loyalty-filters"
+      @clear="clearAsOf"
     >
-      <div class="space-y-1" data-field="asOf">
+      <div class="space-y-1" data-field="asOf" data-test="loyalty-form">
         <Label for="loyalty-as-of">{{ t('assets.asOf') }}</Label>
-        <Input
+        <DateField
           id="loyalty-as-of"
-          v-model="form"
-          type="date"
           size="sm"
-          class="tnum"
-          :aria-invalid="!!dateError"
+          :model-value="asOfShown"
+          :aria-invalid="dateError ? 'true' : undefined"
           data-test="loyalty-as-of"
+          @update:model-value="setAsOf"
         />
         <FieldError v-if="dateError" field="asOf" :title="dateError">{{
           t('loyalty.badDate')
         }}</FieldError>
       </div>
-      <Button variant="outline" size="sm" type="submit">{{
-        t('period.apply')
-      }}</Button>
-    </form>
-    <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
-    <Skeleton
-      v-if="view.loading.value && !view.data.value"
-      :label="t('app.loading')"
-      :lines="3"
-    />
-    <template v-if="view.data.value">
-      <EmptyState
-        v-if="!view.data.value.c.program && !view.data.value.c.entries.length"
-        data-test="loyalty-not-enrolled"
+    </FilterBar>
+    <StateBlock
+      v-if="!dateError"
+      :state="block"
+      :rows="3"
+      :error="errorWords(view.error.value)"
+      retry-focus="block"
+      @retry="view.load"
+    >
+      <template #empty
+        ><span data-test="loyalty-not-enrolled">{{
+          t('loyalty.notEnrolled')
+        }}</span></template
       >
-        {{ t('loyalty.notEnrolled') }}
-      </EmptyState>
-      <template v-else>
-        <p class="text-sm" data-test="loyalty-program-name">
-          {{ t('loyalty.program') }}:
-          <span class="font-medium">{{
-            view.data.value.c.program ?? t('loyalty.noProgram')
-          }}</span>
-        </p>
+      <div v-if="view.data.value" class="space-y-4">
         <div class="grid gap-3 sm:grid-cols-2">
           <Card class="p-4 space-y-1" data-test="loyalty-redeemable">
             <p class="text-sm text-text-muted">
@@ -182,7 +216,7 @@ const worthDecimals = computed(() =>
                 t('loyalty.redeemable', { date: day(view.data.value.c.asOf) })
               }}
             </p>
-            <p class="text-2xl font-semibold tnum">
+            <p class="text-figure font-semibold tnum">
               {{ num(view.data.value.c.redeemable) }}
             </p>
             <p v-if="view.data.value.program" class="text-sm text-text-muted">
@@ -205,7 +239,7 @@ const worthDecimals = computed(() =>
                 t('loyalty.recordedAsOf', { date: day(view.data.value.c.asOf) })
               }}
             </p>
-            <p class="text-2xl font-semibold tnum">
+            <p class="text-figure font-semibold tnum">
               {{ num(recordedAsOf(view.data.value.c)) }}
             </p>
             <p class="text-sm text-text-muted">
@@ -226,9 +260,9 @@ const worthDecimals = computed(() =>
             </p>
           </Card>
         </div>
-        <Alert
+        <Notice
           v-if="notRedeemable(view.data.value.c) > 0"
-          tone="warn"
+          level="attention"
           data-test="loyalty-not-redeemable"
         >
           {{
@@ -237,10 +271,17 @@ const worthDecimals = computed(() =>
               date: day(view.data.value.c.asOf),
             })
           }}
-        </Alert>
+        </Notice>
 
         <Card as="div" class="overflow-x-auto">
-          <table class="tbl tbl-cards" role="table" data-test="loyalty-entries">
+          <!-- ga6: cards while the content is under 52 rem (pl at 1024 px
+               with the menu scrolled 104 px). -->
+          <table
+            id="loyalty-entries"
+            class="tbl tbl-cards tbl-cards-content"
+            role="table"
+            data-test="loyalty-entries"
+          >
             <thead role="rowgroup">
               <tr role="row">
                 <th role="columnheader">{{ t('loyalty.invoice') }}</th>
@@ -260,7 +301,7 @@ const worthDecimals = computed(() =>
             </thead>
             <tbody role="rowgroup">
               <tr
-                v-for="(e, i) in view.data.value.c.entries"
+                v-for="(e, i) in shown"
                 :key="i"
                 role="row"
                 :data-state="entryState(e, view.data.value.c.asOf)"
@@ -337,7 +378,10 @@ const worthDecimals = computed(() =>
             </tbody>
           </table>
         </Card>
-      </template>
-    </template>
+        <Pager :total="total" :page="page">
+          <template #count>{{ tn('loyalty.entryCount', total) }}</template>
+        </Pager>
+      </div>
+    </StateBlock>
   </main>
 </template>

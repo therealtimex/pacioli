@@ -9,6 +9,13 @@
  * one read of the P&L by cost centre (the view's own year to date: no
  * dates sent), linking to it. A group takes no lines, so it shows no
  * figures; a centre with nothing booked shows a dash.
+ *
+ * Task ga6 (G3 area 7, issue 163): the List template. PageHeader (title,
+ * intro, Refresh: both reads); the dimensions' read in StateBlock, each
+ * card with its own empty state; "a group or disabled centre takes no
+ * line" a note; the figures failing an attention at the tree, with Try
+ * again (the tree still shows, without figures). No Pager: a tree is read
+ * whole.
  */
 import { computed, onMounted } from 'vue';
 import { readDimensions, treeRows, type Dimensions } from '../lib/dimensions';
@@ -19,11 +26,14 @@ import type { GroupedProfitAndLoss } from '../lib/statements';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import Alert from '../components/ui/Alert.vue';
+import { errorWords } from '../lib/pageState';
 import Badge from '../components/ui/Badge.vue';
+import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 
 usePageTitle(() => t('dims.title'));
 const dims = useLoad<Dimensions>(async () =>
@@ -75,178 +85,210 @@ const unassigned = computed(() => {
   const zero = (v: string) => !v || toUnits(v) === 0n;
   return zero(income) && zero(cost) ? null : { income, cost };
 });
+/** StateBlock's state for the dimensions' read. */
+const block = computed(() => {
+  if (dims.error.value) return 'error';
+  return dims.data.value ? 'ready' : 'loading';
+});
+/** Refresh: the dimensions and their figures again. */
+function refresh() {
+  void dims.load();
+  void byCentre.load();
+}
 const plLink = { name: 'profit-and-loss', query: { groupBy: 'costCenter' } };
 </script>
 
 <template>
   <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="dimensions">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('dims.title') }}</h1>
-      <p class="text-text-muted">{{ t('dims.intro') }}</p>
-    </div>
-    <Alert v-if="dims.error.value" tone="error">{{ dims.error.value }}</Alert>
-    <Skeleton
-      v-if="dims.loading.value && !dims.data.value"
-      :label="t('app.loading')"
-      :lines="4"
-    />
-
-    <template v-if="dims.data.value">
-      <Card class="p-4 sm:p-6 space-y-3" data-test="dims-cost-centers">
-        <h2 class="font-semibold text-lg">{{ t('dims.costCenters') }}</h2>
-        <p class="text-sm text-text-muted">{{ t('dims.leavesOnly') }}</p>
-        <p
-          v-if="byCentre.data.value"
-          class="text-sm flex flex-wrap gap-x-3 gap-y-1"
+    <PageHeader :title="t('dims.title')" :intro="t('dims.intro')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="dims.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
         >
-          <span data-test="dims-cc-range">{{
-            t('dims.ytd', {
-              from: day(byCentre.data.value.fromDate),
-              to: day(byCentre.data.value.toDate),
-            })
-          }}</span>
-          <router-link class="link" :to="plLink" data-test="dims-pl-link">{{
-            t('dims.toPl')
-          }}</router-link>
-        </p>
-        <p
-          v-if="unassigned"
-          class="text-sm tabular-nums"
-          data-test="dims-cc-unassigned"
-        >
-          {{
-            t('dims.unassigned', {
-              income: amt(unassigned.income),
-              cost: amt(unassigned.cost),
-            })
-          }}
-        </p>
-        <Alert v-if="byCentre.error.value" tone="warn">{{
-          byCentre.error.value
-        }}</Alert>
-        <EmptyState v-if="!rows.length" icon="folder-open">{{
-          t('dims.noCostCenters')
-        }}</EmptyState>
-        <ul v-else role="tree" class="space-y-1" data-test="dims-tree">
-          <li
-            v-for="r in rows"
-            :key="r.node.name"
-            role="treeitem"
-            :aria-level="r.depth + 1"
-            :data-name="r.node.name"
-            :data-depth="r.depth"
-            data-test="dims-cost-center"
-            class="flex flex-wrap items-center gap-2"
-            :style="{ paddingLeft: `${r.depth * 1.25}rem` }"
+      </template>
+    </PageHeader>
+    <StateBlock
+      :state="block"
+      :rows="4"
+      :error="errorWords(dims.error.value)"
+      retry-focus="block"
+      @retry="dims.load"
+    >
+      <div v-if="dims.data.value" class="space-y-4">
+        <Card class="p-4 sm:p-6 space-y-3" data-test="dims-cost-centers">
+          <h2 class="font-semibold text-lg">{{ t('dims.costCenters') }}</h2>
+          <Notice level="note">{{ t('dims.leavesOnly') }}</Notice>
+          <p
+            v-if="byCentre.data.value"
+            class="text-sm flex flex-wrap gap-x-3 gap-y-1"
           >
-            <span
-              class="break-words"
-              :class="{
-                'font-semibold': r.node.isGroup,
-                'text-text-muted line-through': r.node.disabled,
-              }"
-              >{{ r.node.name }}</span
-            >
-            <Badge
-              v-if="r.node.isGroup"
-              variant="outline"
-              size="compact"
-              data-test="dims-group"
-              >{{ t('dims.group') }}</Badge
-            >
-            <Badge
-              v-if="r.node.disabled"
-              variant="default"
-              size="compact"
-              data-test="dims-disabled"
-              >{{ t('dims.disabled') }}</Badge
-            >
-            <span
-              v-if="byCentre.data.value && !r.node.isGroup"
-              class="ms-auto flex flex-wrap gap-x-4 text-sm tabular-nums"
+            <span data-test="dims-cc-range">{{
+              t('dims.ytd', {
+                from: day(byCentre.data.value.fromDate),
+                to: day(byCentre.data.value.toDate),
+              })
+            }}</span>
+            <router-link class="link" :to="plLink" data-test="dims-pl-link">{{
+              t('dims.toPl')
+            }}</router-link>
+          </p>
+          <p
+            v-if="unassigned"
+            class="text-sm tabular-nums"
+            data-test="dims-cc-unassigned"
+          >
+            {{
+              t('dims.unassigned', {
+                income: amt(unassigned.income),
+                cost: amt(unassigned.cost),
+              })
+            }}
+          </p>
+          <Notice
+            v-if="byCentre.error.value"
+            level="attention"
+            data-test="dims-cc-error"
+          >
+            {{ errorWords(byCentre.error.value) }}
+            <template #action>
+              <Button
+                variant="outline"
+                size="sm"
+                :loading="byCentre.loading.value"
+                data-test="dims-cc-retry"
+                @click="byCentre.load"
+                >{{ t('app.retry') }}</Button
+              >
+            </template>
+          </Notice>
+          <EmptyState v-if="!rows.length" icon="folder-open">{{
+            t('dims.noCostCenters')
+          }}</EmptyState>
+          <ul v-else role="tree" class="space-y-1" data-test="dims-tree">
+            <li
+              v-for="r in rows"
+              :key="r.node.name"
+              role="treeitem"
+              :aria-level="r.depth + 1"
+              :data-name="r.node.name"
+              :data-depth="r.depth"
+              data-test="dims-cost-center"
+              class="flex flex-wrap items-center gap-2"
+              :style="{ paddingLeft: `${r.depth * 1.25}rem` }"
             >
               <span
-                >{{ t('dims.col.income') }}:
-                <span data-test="dims-cc-income">{{
+                class="break-words"
+                :class="{
+                  'font-semibold': r.node.isGroup,
+                  'text-text-muted line-through': r.node.disabled,
+                }"
+                >{{ r.node.name }}</span
+              >
+              <Badge
+                v-if="r.node.isGroup"
+                variant="outline"
+                size="compact"
+                data-test="dims-group"
+                >{{ t('dims.group') }}</Badge
+              >
+              <Badge
+                v-if="r.node.disabled"
+                variant="default"
+                size="compact"
+                data-test="dims-disabled"
+                >{{ t('dims.disabled') }}</Badge
+              >
+              <span
+                v-if="byCentre.data.value && !r.node.isGroup"
+                class="ms-auto flex flex-wrap gap-x-4 text-sm tabular-nums"
+              >
+                <span
+                  >{{ t('dims.col.income') }}:
+                  <span data-test="dims-cc-income">{{
                   figures.get(r.node.name)
                     ? amt(figures.get(r.node.name)!.income)
                     : '—'
-                }}</span></span
-              >
-              <span
-                >{{ t('dims.col.cost') }}:
-                <span data-test="dims-cc-cost">{{
+                  }}</span></span
+                >
+                <span
+                  >{{ t('dims.col.cost') }}:
+                  <span data-test="dims-cc-cost">{{
                   figures.get(r.node.name)
                     ? amt(figures.get(r.node.name)!.cost)
                     : '—'
-                }}</span></span
-              >
-            </span>
-          </li>
-        </ul>
-      </Card>
+                  }}</span></span
+                >
+              </span>
+            </li>
+          </ul>
+        </Card>
 
-      <Card class="p-4 sm:p-6 space-y-3" data-test="dims-projects">
-        <h2 class="font-semibold text-lg">{{ t('dims.projects') }}</h2>
-        <EmptyState v-if="!projects.length" icon="folder-open">{{
-          t('dims.noProjects')
-        }}</EmptyState>
-        <table
-          v-else
-          class="tbl tbl-cards"
-          role="table"
-          data-test="dims-project-table"
-        >
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader">{{ t('dims.col.project') }}</th>
-              <th role="columnheader">{{ t('dims.col.party') }}</th>
-              <th role="columnheader">{{ t('dims.col.status') }}</th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            <tr
-              v-for="p in projects"
-              :key="p.name"
-              role="row"
-              :data-name="p.name"
-              data-test="dims-project"
-            >
-              <td
-                role="cell"
-                class="break-words"
-                :class="{ 'text-text-muted line-through': p.disabled }"
+        <Card class="p-4 sm:p-6 space-y-3" data-test="dims-projects">
+          <h2 class="font-semibold text-lg">{{ t('dims.projects') }}</h2>
+          <EmptyState v-if="!projects.length" icon="folder-open">{{
+            t('dims.noProjects')
+          }}</EmptyState>
+          <table
+            v-else
+            class="tbl tbl-cards"
+            role="table"
+            data-test="dims-project-table"
+          >
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('dims.col.project') }}</th>
+                <th role="columnheader">{{ t('dims.col.party') }}</th>
+                <th role="columnheader">{{ t('dims.col.status') }}</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="p in projects"
+                :key="p.name"
+                role="row"
+                :data-name="p.name"
+                data-test="dims-project"
               >
-                {{ p.name }}
-              </td>
-              <td
-                role="cell"
-                class="break-words"
-                :class="{ 'cell-none': !p.party }"
-                :data-label="t('dims.col.party')"
-              >
-                <router-link
-                  v-if="p.party"
-                  class="link"
-                  :to="{ name: 'contacts', query: { party: p.party } }"
-                  >{{ p.party }}</router-link
+                <td
+                  role="cell"
+                  class="break-words"
+                  :class="{ 'text-text-muted line-through': p.disabled }"
                 >
-              </td>
-              <td role="cell" :data-label="t('dims.col.status')">
-                <span data-test="dims-project-status">{{
-                  t(p.status === 'closed' ? 'dims.closed' : 'dims.open')
-                }}</span
-                ><template v-if="p.disabled"
-                  >{{ ' '
-                  }}<span data-test="dims-disabled"
-                    >· {{ t('dims.disabled') }}</span
-                  ></template
+                  {{ p.name }}
+                </td>
+                <td
+                  role="cell"
+                  class="break-words"
+                  :class="{ 'cell-none': !p.party }"
+                  :data-label="t('dims.col.party')"
                 >
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </Card>
-    </template>
+                  <router-link
+                    v-if="p.party"
+                    class="link"
+                    :to="{ name: 'contacts', query: { party: p.party } }"
+                    >{{ p.party }}</router-link
+                  >
+                </td>
+                <td role="cell" :data-label="t('dims.col.status')">
+                  <span data-test="dims-project-status">{{
+                    t(p.status === 'closed' ? 'dims.closed' : 'dims.open')
+                  }}</span
+                  ><template v-if="p.disabled"
+                    >{{ ' '
+                    }}<span data-test="dims-disabled"
+                      >· {{ t('dims.disabled') }}</span
+                    ></template
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+      </div>
+    </StateBlock>
   </main>
 </template>

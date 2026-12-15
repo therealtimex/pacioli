@@ -7,6 +7,12 @@
  * dates, and whether it applies today. A coupon: its rule, dates, amounts,
  * use limit, uses so far and remaining. Disabled ones on request.
  * Read-only.
+ *
+ * Task ga6 (G3 area 7, issue 163): the List template. PageHeader (title,
+ * intro, Refresh: the tab shown); Tabs stay the views; "Show disabled" in
+ * a FilterBar (Clear hides them again); each tab in StateBlock, its empty
+ * state today's words, 25 a page with Pager. A new tab or filter starts
+ * at page 1.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -20,15 +26,19 @@ import {
   type PricingRule,
   type Validity,
 } from '../lib/lists';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { amt, dateRange, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/ui/Alert.vue';
+import { focusFirstFilter, useListPage, withoutPage } from '../lib/listPage';
+import { errorWords } from '../lib/pageState';
 import Badge from '../components/ui/Badge.vue';
+import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import FilterBar from '../components/ui/FilterBar.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import Pager from '../components/ui/Pager.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import Tabs from '../components/ui/Tabs.vue';
 
 const route = useRoute();
@@ -37,8 +47,13 @@ const tab = computed<'rules' | 'coupons'>(() =>
   route.query.tab === 'coupons' ? 'coupons' : 'rules'
 );
 const withDisabled = computed(() => route.query.disabled === '1');
+/** A new tab or filter: page 1. */
 function setQuery(q: Record<string, string | undefined>) {
-  void router.replace({ query: { ...route.query, ...q } });
+  void router.replace({ query: { ...withoutPage(route.query), ...q } });
+}
+function clearDisabled() {
+  setQuery({ disabled: undefined });
+  focusFirstFilter('pricing-disabled');
 }
 const includeDisabled = () => (withDisabled.value ? 'true' : undefined);
 
@@ -116,21 +131,44 @@ function limits(r: PricingRule): string[] {
     );
   return out;
 }
-function load() {
-  void (tab.value === 'coupons'
+function load(): Promise<unknown> {
+  return tab.value === 'coupons'
     ? Promise.all([coupons.load(), allRules.load()])
-    : rules.load());
+    : rules.load();
 }
-onMounted(load);
-watch([tab, withDisabled], load);
+onMounted(() => void load());
+watch([tab, withDisabled], () => void load());
+/** The tab shown's read, for Refresh. */
+const shownRead = computed(() => (tab.value === 'coupons' ? coupons : rules));
+type Read = { error: { value: string }; data: { value: unknown[] | null } };
+/** StateBlock's state for a tab's read. */
+const stateOf = (r: Read) => {
+  if (r.error.value) return 'error';
+  if (!r.data.value) return 'loading';
+  return r.data.value.length ? 'ready' : 'empty';
+};
+const rulesState = computed(() => stateOf(rules));
+const couponsState = computed(() => stateOf(coupons));
+const rulesPage = useListPage(() => rules.data.value ?? [], '#rules-table');
+const couponsPage = useListPage(
+  () => coupons.data.value ?? [],
+  '#coupons-table'
+);
 </script>
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="pricing">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('pricing.title') }}</h1>
-      <p class="text-text-muted">{{ t('pricing.intro') }}</p>
-    </div>
+    <PageHeader :title="t('pricing.title')" :intro="t('pricing.intro')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="shownRead.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="load"
+          >{{ t('list.refresh') }}</Button
+        >
+      </template>
+    </PageHeader>
     <Tabs
       :model-value="tab"
       :items="[
@@ -158,37 +196,49 @@ watch([tab, withDisabled], load);
       :aria-labelledby="`pricing-tab-${tab}`"
       class="space-y-4"
     >
-      <label class="flex items-center gap-2 text-sm">
-        <input
-          :checked="withDisabled"
-          type="checkbox"
-          data-test="pricing-disabled"
-          @change="
+      <FilterBar
+        :active="withDisabled ? 1 : 0"
+        id-base="pricing-filters"
+        @clear="clearDisabled"
+      >
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            id="pricing-disabled"
+            :checked="withDisabled"
+            type="checkbox"
+            data-test="pricing-disabled"
+            @change="
             setQuery({
               disabled: ($event.target as HTMLInputElement).checked
                 ? '1'
                 : undefined,
             })
           "
-        />
-        {{ t('lists.showDisabled') }}
-      </label>
+          />
+          {{ t('lists.showDisabled') }}
+        </label>
+      </FilterBar>
 
       <template v-if="tab === 'rules'">
-        <Alert v-if="rules.error.value" tone="error">{{
-          rules.error.value
-        }}</Alert>
-        <Skeleton
-          v-if="rules.loading.value && !rules.data.value"
-          :label="t('app.loading')"
-          :lines="3"
-        />
-        <template v-if="rules.data.value">
-          <EmptyState v-if="!rules.data.value.length" data-test="rules-none">
-            {{ t('pricing.noRules') }}
-          </EmptyState>
-          <Card v-else as="div" class="overflow-x-auto">
-            <table class="tbl tbl-cards" role="table" data-test="rules-table">
+        <StateBlock
+          :state="rulesState"
+          :rows="3"
+          :error="errorWords(rules.error.value)"
+          retry-focus="block"
+          @retry="rules.load"
+        >
+          <template #empty
+            ><span data-test="rules-none">{{
+              t('pricing.noRules')
+            }}</span></template
+          >
+          <Card as="div" class="overflow-x-auto">
+            <table
+              id="rules-table"
+              class="tbl tbl-cards"
+              role="table"
+              data-test="rules-table"
+            >
               <thead role="rowgroup">
                 <tr role="row">
                   <th role="columnheader">{{ t('pricing.rule') }}</th>
@@ -202,7 +252,7 @@ watch([tab, withDisabled], load);
               </thead>
               <tbody role="rowgroup">
                 <tr
-                  v-for="r in rules.data.value"
+                  v-for="r in rulesPage.shown.value"
                   :key="r.name"
                   role="row"
                   :data-rule="r.name"
@@ -275,27 +325,38 @@ watch([tab, withDisabled], load);
               </tbody>
             </table>
           </Card>
-        </template>
+          <Pager
+            :total="rulesPage.total.value"
+            :page="rulesPage.page.value"
+            class="mt-4"
+          >
+            <template #count>{{
+              tn('pricing.ruleCount', rulesPage.total.value)
+            }}</template>
+          </Pager>
+        </StateBlock>
       </template>
 
       <template v-else>
-        <Alert v-if="coupons.error.value" tone="error">{{
-          coupons.error.value
-        }}</Alert>
-        <Skeleton
-          v-if="coupons.loading.value && !coupons.data.value"
-          :label="t('app.loading')"
-          :lines="3"
-        />
-        <template v-if="coupons.data.value">
-          <EmptyState
-            v-if="!coupons.data.value.length"
-            data-test="coupons-none"
+        <StateBlock
+          :state="couponsState"
+          :rows="3"
+          :error="errorWords(coupons.error.value)"
+          retry-focus="block"
+          @retry="load"
+        >
+          <template #empty
+            ><span data-test="coupons-none">{{
+              t('pricing.noCoupons')
+            }}</span></template
           >
-            {{ t('pricing.noCoupons') }}
-          </EmptyState>
-          <Card v-else as="div" class="overflow-x-auto">
-            <table class="tbl tbl-cards" role="table" data-test="coupons-table">
+          <Card as="div" class="overflow-x-auto">
+            <table
+              id="coupons-table"
+              class="tbl tbl-cards"
+              role="table"
+              data-test="coupons-table"
+            >
               <thead role="rowgroup">
                 <tr role="row">
                   <th role="columnheader">{{ t('pricing.coupon') }}</th>
@@ -311,7 +372,7 @@ watch([tab, withDisabled], load);
               </thead>
               <tbody role="rowgroup">
                 <tr
-                  v-for="c in coupons.data.value"
+                  v-for="c in couponsPage.shown.value"
                   :key="c.code"
                   role="row"
                   :data-coupon="c.code"
@@ -397,7 +458,16 @@ watch([tab, withDisabled], load);
               </tbody>
             </table>
           </Card>
-        </template>
+          <Pager
+            :total="couponsPage.total.value"
+            :page="couponsPage.page.value"
+            class="mt-4"
+          >
+            <template #count>{{
+              tn('pricing.couponCount', couponsPage.total.value)
+            }}</template>
+          </Pager>
+        </StateBlock>
       </template>
     </div>
   </main>
