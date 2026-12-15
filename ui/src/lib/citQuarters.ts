@@ -81,6 +81,8 @@ export interface CitQuarters {
     against?: string;
     /** FCT_SAVED_PAYMENT_GONE (issue 128): the saved names gone. */
     payments?: string[];
+    /** FCT_SAVED_PAYMENT_GONE (task w1215b): the CIT account's code. */
+    account?: string;
   }[];
   note?: string;
   /**

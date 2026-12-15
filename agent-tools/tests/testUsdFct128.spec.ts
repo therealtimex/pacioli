@@ -548,4 +548,79 @@ test('task fc1: the owner’s saved contractors give the argument’s VND figure
   );
 });
 
+test('task w1215b (fc1 FU 7): a CIT payment saved by the owner on USD books is read as saved, through the save’s own check', async (t) => {
+  // The contractor's CIT paid to the state: 3334 debited against the bank.
+  const r = await write('create_draft_journal_entry', {
+    date: '2026-12-05',
+    lines: [
+      { account: '3334', debit: '50' },
+      { account: '1121-02', credit: '50' },
+    ],
+  });
+  t.equal((await post([r.name])).posted, 1, 'posted');
+  await write('set_vnd_rates', {
+    rates: [
+      {
+        referenceType: 'JournalEntry',
+        referenceName: r.name,
+        rate: '25000',
+        source: 'Sample bank quote w1215b',
+      },
+    ],
+  });
+  // Saved as the owner's route saves it, its names checked against the
+  // books' candidates (agent-tools/fctChoices.ts).
+  const { setFctChoices } = await import('../fctChoices');
+  const saved = await setFctChoices(fyo, {
+    year: '2026',
+    fctPayments: [r.name],
+    approverId: 'sample-owner',
+    approverKind: 'human',
+    reason: 'Synthetic saved payment',
+  });
+  t.deepEqual(
+    [saved.changed, saved.saved.fctPayments],
+    [true, [r.name]],
+    'the save takes it: it is one of the books’ candidates'
+  );
+  // Earlier tests leave documents of the year without a rate: give each
+  // the CIT read names one (synthetic), so the read answers.
+  try {
+    await read('get_cit_quarters', { year: 2026 });
+  } catch (e) {
+    if (!(e instanceof AgentToolError)) throw e;
+    const missing = [...new Set(String(e.message).match(/JV-\d+/g) ?? [])];
+    t.ok(missing.length, `rates first for ${missing.join(', ')}`);
+    await write('set_vnd_rates', {
+      rates: missing.map((referenceName) => ({
+        referenceType: 'JournalEntry',
+        referenceName,
+        rate: '25000',
+        source: 'Sample bank quote w1215b',
+      })),
+    });
+  }
+  const q = await read('get_cit_quarters', { year: 2026 });
+  t.deepEqual(
+    [q.choices.fctPayments.from, q.choices.fctPayments.value],
+    ['saved', [r.name]],
+    'read as the owner’s saved list'
+  );
+  t.ok(
+    q.ledger.fct.payments.some((p: Any) => p.name === r.name) &&
+      q.ledger.fct.candidates.some(
+        (c: Any) => c.name === r.name && c.named === true
+      ),
+    'a payment of the contractor’s CIT, named, not the company’s own'
+  );
+  t.notOk(
+    q.ledger.payments.some((p: Any) => p.name === r.name),
+    'left out of the company’s own payments'
+  );
+  t.notOk(
+    (q.choices.fctPayments.gone ?? []).length,
+    'nothing gone: the save’s check and the foreign-books read agree'
+  );
+});
+
 closeTestFyo(fyo, __filename);

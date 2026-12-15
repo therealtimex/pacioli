@@ -40,6 +40,14 @@ const COMPANIES = {
     country: 'United States',
     organizationType: 'c-corp',
   },
+  // task w1215b (g3 v8 S4): a US nonprofit, on the nonprofit pack.
+  usNonprofit: {
+    companyName: 'Sample Players (sample)',
+    currency: 'USD',
+    country: 'United States',
+    organizationType: 'nonprofit',
+    reportingPack: 'us-nonprofit',
+  },
 };
 
 async function asOwnerOf(company: keyof typeof COMPANIES) {
@@ -85,7 +93,7 @@ test('G3 S6: every page Reports and Lists list is under a heading on their page,
 
 test('G3 S6: the section pages list what the menu listed, under their headings, for a Vietnamese and a US company', async (t) => {
   const seen: Record<string, unknown> = {};
-  for (const company of ['vn', 'us'] as const) {
+  for (const company of ['vn', 'us', 'usNonprofit'] as const) {
     await asOwnerOf(company);
     for (const [route, section] of [
       ['/reports', 'nav.reports'],
@@ -134,11 +142,18 @@ test('G3 S6: the section pages list what the menu listed, under their headings, 
         ['ledgers', ['/tb', '/gl']],
         ['tax', ['/vat', '/form-1120', '/payroll-taxes']],
         ['planning', ['/budgets', '/budgets/projects']],
-        ['giving', ['/donors']],
       ],
       'us /lists': lists,
+      'usNonprofit /reports': [
+        ['statements', ['/pl', '/bs', '/cf', '/equity']],
+        ['ledgers', ['/tb', '/gl']],
+        ['tax', ['/forms', '/vat', '/payroll-taxes']],
+        ['planning', ['/budgets', '/budgets/projects']],
+        ['giving', ['/donors', '/restrictions']],
+      ],
+      'usNonprofit /lists': lists,
     },
-    'Vietnam: its books and returns; a US C corporation: Form 1120, payroll taxes and donors; a heading with nothing under it is left out'
+    'Vietnam: its books and returns; a US C corporation: Form 1120 and payroll taxes, no donors (task w1215b); a US nonprofit: donors and donor restrictions; a heading with nothing under it is left out'
   );
   // A link reads as its menu name, then its line.
   await asOwnerOf('vn');

@@ -2,6 +2,7 @@ import { h } from 'vue';
 import FctContractorsSection from '../../src/components/FctContractorsSection.vue';
 import VatReturnSheet from '../../src/components/VatReturnSheet.vue';
 import type { VatReturn } from '../../src/lib/vatReturn';
+import type { VatFctPart } from '../../src/lib/fctChoices';
 import { as, SIGNED_IN, steps } from '../as';
 import { answered, refused, WAITING } from '../sampleApi';
 import type { Answers } from '../sampleApi';
@@ -26,6 +27,14 @@ const SAVE = [
   '[data-test=fct-contractors-other] input',
   '[data-test=fct-contractors-save]',
 ];
+/** The candidates without the marked contractor, when asked. */
+const unmarked = <R extends VatFctPart>(r: R, yes: boolean): R =>
+  yes
+    ? {
+        ...r,
+        fctCandidates: (r.fctCandidates ?? []).filter((c) => !c.marked),
+      }
+    : r;
 const section =
   (
     a: Answers,
@@ -35,6 +44,8 @@ const section =
       act?: string[];
       lang?: 'vi';
       many?: boolean;
+      /** Task w1215b: nobody marked (only the other supplier). */
+      noneMarked?: boolean;
     } = {}
   ) =>
   () =>
@@ -42,7 +53,10 @@ const section =
       answered(a, () =>
         steps(o.act ?? [], () =>
           h(FctContractorsSection, {
-            ret: fctVat(o.list === undefined ? null : o.list, o.many),
+            ret: unmarked(
+              fctVat(o.list === undefined ? null : o.list, o.many),
+              !!o.noneMarked
+            ),
             year: '2026',
             owner: (o.who ?? 'vnOwner') === 'vnOwner',
             reload: () => Promise.resolve(),
@@ -145,6 +159,21 @@ export default defineEntry({
       kind: 'other',
       label: 'Saved: the status',
       render: section({ setApprovalSettings: SAVED }, { act: SAVE }),
+    },
+    {
+      id: 'nothing-to-include',
+      kind: 'other',
+      label: 'Ticked on with nobody to include: nothing saved, and why',
+      render: section(
+        { setApprovalSettings: SAVED },
+        {
+          noneMarked: true,
+          act: [
+            '[data-test=fct-contractors-on]',
+            '[data-test=fct-contractors-save]',
+          ],
+        }
+      ),
     },
     {
       id: 'refused',

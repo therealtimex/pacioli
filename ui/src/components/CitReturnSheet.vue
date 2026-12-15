@@ -30,6 +30,7 @@ import {
 import CitExchangeOmission from './CitExchangeOmission.vue';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import { accountCode } from '../lib/vatReturn';
 
 const focusSection = (id: string) => document.getElementById(id)?.focus();
 const props = defineProps<{ ret: CitReturn }>();
@@ -114,6 +115,8 @@ function issueWords(i: CitReturnIssue) {
   if (i.code === 'FCT_SAVED_PAYMENT_GONE')
     return t('fct.issue.paymentGone', {
       names: ((i.payments as string[] | undefined) ?? []).join(', '),
+      // Task w1215b (fc1 FU 8): the CIT account get_cit_quarters names.
+      account: typeof i.account === 'string' ? accountCode(i.account) : '3334',
     });
   if (i.code === 'CIT_EXEMPTION_SOURCE_INCOMPLETE') return t('citVnd.priorIncomplete');
   if (i.code === 'CIT_RATE_CHECK')

@@ -89,7 +89,11 @@ function signedIn(lang: Lang = 'en', who: Who = 'owner') {
     null,
     who === 'owner' ? 'owner' : 'APC-0003'
   );
-  Object.assign(s.session, { lang, company: COMPANY, companyView: COMPANY_VIEW });
+  Object.assign(s.session, {
+    lang,
+    company: COMPANY,
+    companyView: COMPANY_VIEW,
+  });
   return s.session;
 }
 const words = (lang: Lang) =>
@@ -148,7 +152,10 @@ const READS: Record<string, Any> = {
 };
 const NAMES: Record<string, Any> = {
   'VN-S03a-DNN': L('Sổ Nhật ký chung', 'General journal'),
-  'VN-S03b-DNN': L('Sổ Cái (dùng cho hình thức Nhật ký chung)', 'General ledger'),
+  'VN-S03b-DNN': L(
+    'Sổ Cái (dùng cho hình thức Nhật ký chung)',
+    'General ledger'
+  ),
   'VN-S04a-DNN': L('Sổ quỹ tiền mặt', 'Cash book'),
   'VN-S04b-DNN': L(
     'Sổ kế toán chi tiết quỹ tiền mặt',
@@ -165,12 +172,42 @@ const MOVEMENT = L('Số phát sinh', 'Movements');
 const BALANCE = L('Số dư', 'Balance');
 const VOUCHER = L('Chứng từ', 'Voucher');
 const S12_COLUMNS = [
-  { key: 'postingDate', code: 'A', label: L('Ngày, tháng ghi sổ', 'Posting date'), group: null },
-  { key: 'voucherNo', code: 'B', label: L('Số hiệu', 'Number'), group: VOUCHER },
-  { key: 'voucherDate', code: 'C', label: L('Ngày, tháng', 'Date'), group: VOUCHER },
-  { key: 'description', code: 'D', label: L('Diễn giải', 'Description'), group: null },
-  { key: 'contraAccount', code: 'E', label: L('TK đối ứng', 'Contra account'), group: null },
-  { key: 'discountTerm', code: '1', label: L('Thời hạn được chiết khấu', 'Discount term'), group: null },
+  {
+    key: 'postingDate',
+    code: 'A',
+    label: L('Ngày, tháng ghi sổ', 'Posting date'),
+    group: null,
+  },
+  {
+    key: 'voucherNo',
+    code: 'B',
+    label: L('Số hiệu', 'Number'),
+    group: VOUCHER,
+  },
+  {
+    key: 'voucherDate',
+    code: 'C',
+    label: L('Ngày, tháng', 'Date'),
+    group: VOUCHER,
+  },
+  {
+    key: 'description',
+    code: 'D',
+    label: L('Diễn giải', 'Description'),
+    group: null,
+  },
+  {
+    key: 'contraAccount',
+    code: 'E',
+    label: L('TK đối ứng', 'Contra account'),
+    group: null,
+  },
+  {
+    key: 'discountTerm',
+    code: '1',
+    label: L('Thời hạn được chiết khấu', 'Discount term'),
+    group: null,
+  },
   { key: 'debit', code: '2', label: L('Nợ', 'Debit'), group: MOVEMENT },
   { key: 'credit', code: '3', label: L('Có', 'Credit'), group: MOVEMENT },
   { key: 'balanceDebit', code: '4', label: L('Nợ', 'Debit'), group: BALANCE },
@@ -205,22 +242,36 @@ function s12(ties = true): Any {
       basis: 'Thông tư 133/2016/TT-BTC, Phụ lục 4',
       source: SOURCE,
       status: 'preview',
-      statusNote: 'Layout read from a consolidated copy: secondary (synthetic).',
+      statusNote:
+        'Layout read from a consolidated copy: secondary (synthetic).',
     },
     fromDate: '2026-01-01',
     toDate: '2026-12-31',
     currency: 'VND',
-    columns: S12_COLUMNS.map((c) => ({ ...c, amount: AMOUNTS.includes(c.key) })),
+    columns: S12_COLUMNS.map((c) => ({
+      ...c,
+      amount: AMOUNTS.includes(c.key),
+    })),
     filters: { account: null, party: null },
     sections: [
       {
         key: '131 Phải thu của khách hàng\u0000Khách Mẫu A',
         account: { name: 'Phải thu của khách hàng', code: '131' },
         party: 'Khách Mẫu A',
-        heading: 'Tài khoản: 131 Phải thu của khách hàng; Đối tượng: Khách Mẫu A',
+        heading:
+          'Tài khoản: 131 Phải thu của khách hàng; Đối tượng: Khách Mẫu A',
         rows: [
-          { kind: 'opening', cells: cells({ description: '- Số dư đầu kỳ', balanceDebit: '0.00' }) },
-          { kind: 'movements', cells: cells({ description: '- Số phát sinh trong kỳ' }) },
+          {
+            kind: 'opening',
+            cells: cells({
+              description: '- Số dư đầu kỳ',
+              balanceDebit: '0.00',
+            }),
+          },
+          {
+            kind: 'movements',
+            cells: cells({ description: '- Số phát sinh trong kỳ' }),
+          },
           {
             kind: 'entry',
             cells: cells({
@@ -232,7 +283,10 @@ function s12(ties = true): Any {
               debit: '1250000000.00',
               balanceDebit: '1250000000.00',
             }),
-            reference: { referenceType: 'SalesInvoice', referenceName: 'SINV-1001' },
+            reference: {
+              referenceType: 'SalesInvoice',
+              referenceName: 'SINV-1001',
+            },
           },
           {
             kind: 'entry',
@@ -247,8 +301,21 @@ function s12(ties = true): Any {
             }),
             reference: { referenceType: 'Payment', referenceName: 'PAY-1001' },
           },
-          { kind: 'total', cells: cells({ description: '- Cộng số phát sinh', debit: '1250000000.00', credit: '625000000.00' }) },
-          { kind: 'closing', cells: cells({ description: '- Số dư cuối kỳ', balanceDebit: '625000000.00' }) },
+          {
+            kind: 'total',
+            cells: cells({
+              description: '- Cộng số phát sinh',
+              debit: '1250000000.00',
+              credit: '625000000.00',
+            }),
+          },
+          {
+            kind: 'closing',
+            cells: cells({
+              description: '- Số dư cuối kỳ',
+              balanceDebit: '625000000.00',
+            }),
+          },
         ],
         opening: '0.00',
         debit: '1250000000.00',
@@ -281,7 +348,13 @@ function recorder(book = s12()) {
   const pdfs: Any[] = [];
   const api = {
     view: async (_tk: string, name: string, q: Any = {}) => {
-      reads.push([name, q.book ?? '', q.account ?? '', q.party ?? '', q.format ?? '']);
+      reads.push([
+        name,
+        q.book ?? '',
+        q.account ?? '',
+        q.party ?? '',
+        q.format ?? '',
+      ]);
       if (name === 'accounting-books') return LIST;
       if (q.format === 'csv')
         return { accountingBook: { ...book, csv: 'S12\n' } };
@@ -307,7 +380,10 @@ test('task 108b 1: the list: the seven books, each with what it is, in en, vi an
     signedIn(lang);
     const m = words(lang);
     const { api, reads } = recorder();
-    const page = await mountPage(PAGE, { route: '/books', mocks: apiMocks(api) });
+    const page = await mountPage(PAGE, {
+      route: '/books',
+      mocks: apiMocks(api),
+    });
     try {
       await settle(8);
       const items = page.byTest('book-item');
@@ -321,13 +397,26 @@ test('task 108b 1: the list: the seven books, each with what it is, in en, vi an
         t.ok(m[key], `${lang}: a line for ${id}`);
         const item = page.where('data-book', id)[0];
         t.ok(
-          item && textOf(item).replace(/\s+/g, ' ').includes(m[key] ?? '\u0000'),
+          item &&
+            textOf(item)
+              .replace(/\s+/g, ' ')
+              .includes(m[key] ?? '\u0000'),
           `${lang}: ${id} says what it is`
         );
       }
-      t.ok(page.text('book-list').includes('Sổ Nhật ký chung'), `${lang}: the Vietnamese name`);
-      t.ok(page.text('book-list').includes('S03a-DNN'), `${lang}: the form's code`);
-      t.deepEqual(reads, [['accounting-books', '', '', '', '']], `${lang}: one read, the list`);
+      t.ok(
+        page.text('book-list').includes('Sổ Nhật ký chung'),
+        `${lang}: the Vietnamese name`
+      );
+      t.ok(
+        page.text('book-list').includes('S03a-DNN'),
+        `${lang}: the form's code`
+      );
+      t.deepEqual(
+        reads,
+        [['accounting-books', '', '', '', '']],
+        `${lang}: one read, the list`
+      );
       t.notOk(page.one('book-table'), `${lang}: no book until one is chosen`);
     } finally {
       page.unmount();
@@ -342,7 +431,10 @@ for (const how of ['sign-in', 'reload'] as const) {
     s.companyView = null;
     if (how === 'reload') s.company = null;
     const { api, reads } = recorder();
-    const page = await mountPage(PAGE, { route: S12_ROUTE, mocks: apiMocks(api) });
+    const page = await mountPage(PAGE, {
+      route: S12_ROUTE,
+      mocks: apiMocks(api),
+    });
     try {
       await settle(8);
       if (how === 'reload') {
@@ -363,7 +455,11 @@ for (const how of ['sign-in', 'reload'] as const) {
       await settle(6);
       // ui r149 (112b follow-up 8): a new period's end reads the list
       // again (the books by the type in force then), and the book once.
-      t.equal(reads.length, 4, 'a new period: the list and the book, once each');
+      t.equal(
+        reads.length,
+        4,
+        'a new period: the list and the book, once each'
+      );
       t.deepEqual(
         reads
           .slice(2)
@@ -382,7 +478,10 @@ for (const how of ['sign-in', 'reload'] as const) {
 test('task 108b 3: narrowing: account and party where the book has them', async (t) => {
   signedIn('en');
   const { api, reads } = recorder();
-  const page = await mountPage(PAGE, { route: S12_ROUTE, mocks: apiMocks(api) });
+  const page = await mountPage(PAGE, {
+    route: S12_ROUTE,
+    mocks: apiMocks(api),
+  });
   try {
     await settle(8);
     t.ok(page.one('book-account'), 'S12: an account');
@@ -393,7 +492,11 @@ test('task 108b 3: narrowing: account and party where the book has them', async 
     await page.click('book-narrow');
     await settle(6);
     t.equal(page.route().query.account, '131', 'the account in the address');
-    t.equal(page.route().query.party, 'Khách Mẫu A', 'the party in the address');
+    t.equal(
+      page.route().query.party,
+      'Khách Mẫu A',
+      'the party in the address'
+    );
     t.deepEqual(
       reads[reads.length - 1],
       ['accounting-book', 'VN-S12-DNN', '131', 'Khách Mẫu A', ''],
@@ -423,22 +526,46 @@ test('task 108b 4: the book in its own columns and letters, the Vietnamese headi
     signedIn(lang);
     const m = words(lang);
     const { api } = recorder();
-    const page = await mountPage(PAGE, { route: S12_ROUTE, mocks: apiMocks(api) });
+    const page = await mountPage(PAGE, {
+      route: S12_ROUTE,
+      mocks: apiMocks(api),
+    });
     try {
       await settle(8);
       const head = page.text('book-head');
-      for (const vi of ['Ngày, tháng ghi sổ', 'Diễn giải', 'TK đối ứng', 'Số phát sinh', 'Số dư', 'Chứng từ'])
+      for (const vi of [
+        'Ngày, tháng ghi sổ',
+        'Diễn giải',
+        'TK đối ứng',
+        'Số phát sinh',
+        'Số dư',
+        'Chứng từ',
+      ])
         t.ok(head.includes(vi), `${lang}: "${vi}" shown`);
       t.equal(
         page.byTest('book-letter').length,
         S12_COLUMNS.length,
         `${lang}: a letter per column`
       );
-      t.ok(/A B C D E 1 2 3 4 5/.test(page.text('book-letters')), `${lang}: A B C D E 1 2 3 4 5`);
+      t.ok(
+        /A B C D E 1 2 3 4 5/.test(page.text('book-letters')),
+        `${lang}: A B C D E 1 2 3 4 5`
+      );
       if (lang !== 'vi') {
-        for (const k of ['postingDate', 'description', 'contraAccount', 'discountTerm'])
-          t.ok(head.includes(m[`books.col.${k}`] ?? '\u0000'), `${lang}: ${k} in the reader's words`);
-        t.ok(head.includes(m['books.group.movements'] ?? '\u0000'), `${lang}: the group in the reader's words`);
+        for (const k of [
+          'postingDate',
+          'description',
+          'contraAccount',
+          'discountTerm',
+        ])
+          t.ok(
+            head.includes(m[`books.col.${k}`] ?? '\u0000'),
+            `${lang}: ${k} in the reader's words`
+          );
+        t.ok(
+          head.includes(m['books.group.movements'] ?? '\u0000'),
+          `${lang}: the group in the reader's words`
+        );
       }
       t.ok(
         page.text('book-section').includes('Khách Mẫu A'),
@@ -465,8 +592,14 @@ test('task 108b 4: the book in its own columns and letters, the Vietnamese headi
       t.ok(page.one('book-preview'), `${lang}: the preview said`);
       // ui r147 (Product/UX 108b S3-3): the preview in one line; the layout
       // note behind "How this book is read", in the reader's language.
-      t.notOk(page.text('book-preview').includes('secondary'), `${lang}: the preview in one line, without the server's note`);
-      t.ok(page.one('book-layout'), `${lang}: the layout note behind a disclosure`);
+      t.notOk(
+        page.text('book-preview').includes('secondary'),
+        `${lang}: the preview in one line, without the server's note`
+      );
+      t.ok(
+        page.one('book-layout'),
+        `${lang}: the layout note behind a disclosure`
+      );
     } finally {
       page.unmount();
     }
@@ -479,26 +612,46 @@ test('task 108b 5: the self-check: ties, or doesn’t and why', async (t) => {
     signedIn('en');
     const m = words('en');
     const { api } = recorder(s12(ties));
-    const page = await mountPage(PAGE, { route: S12_ROUTE, mocks: apiMocks(api) });
+    const page = await mountPage(PAGE, {
+      route: S12_ROUTE,
+      mocks: apiMocks(api),
+    });
     try {
       await settle(8);
       const checks = page.byTest('book-check');
       t.equal(checks.length, 1, 'one check');
-      t.equal(checks[0].props['data-ties'], ties ? 'yes' : 'no', `data-ties ${ties}`);
+      t.equal(
+        checks[0].props['data-ties'],
+        ties ? 'yes' : 'no',
+        `data-ties ${ties}`
+      );
       const text = page.text('book-checks');
       t.ok(
-        text.includes(m['books.check.sections-equal-trial-balance'] ?? '\u0000'),
+        text.includes(
+          m['books.check.sections-equal-trial-balance'] ?? '\u0000'
+        ),
         'the check in words'
       );
-      t.ok(text.includes(ties ? m['books.check.ties'] : m['books.check.differs']), ties ? 'says it ties' : 'says it does not');
+      t.ok(
+        text.includes(ties ? m['books.check.ties'] : m['books.check.differs']),
+        ties ? 'says it ties' : 'says it does not'
+      );
       if (ties) {
         t.notOk(page.one('book-check-alert'), 'no alert when it ties');
         t.notOk(page.one('book-difference'), 'no differences');
       } else {
         t.ok(page.one('book-check-alert'), 'an alert above the book');
         t.ok(page.before('book-check-alert', 'book-table'), 'before the book');
-        t.ok(page.text('book-difference').includes('trial balance 0.00'), 'why, line by line');
-        t.ok(page.text('book-check-alert').includes(m['books.check.why'] ?? '\u0000'), 'what it means');
+        t.ok(
+          page.text('book-difference').includes('trial balance 0.00'),
+          'why, line by line'
+        );
+        t.ok(
+          page
+            .text('book-check-alert')
+            .includes(m['books.check.why'] ?? '\u0000'),
+          'what it means'
+        );
       }
     } finally {
       page.unmount();
@@ -508,24 +661,43 @@ test('task 108b 5: the self-check: ties, or doesn’t and why', async (t) => {
 });
 
 for (const who of ['owner', 'approver', 'viewer'] as Who[]) {
-  test(`task 108b 6: CSV for all; Save as PDF ${who === 'viewer' ? 'not for a viewer' : `for the ${who}`}`, async (t) => {
+  test(`task 108b 6: CSV for all; Save as PDF ${
+    who === 'viewer' ? 'not for a viewer' : `for the ${who}`
+  }`, async (t) => {
     signedIn('en', who);
     const { api, reads, pdfs } = recorder();
-    const page = await mountPage(PAGE, { route: S12_ROUTE, mocks: apiMocks(api) });
+    const page = await mountPage(PAGE, {
+      route: S12_ROUTE,
+      mocks: apiMocks(api),
+    });
     try {
       await settle(8);
-      t.ok(page.one('book-table'), `${who}: reads the book (a 200: VIEWER_VIEWS, r123)`);
+      t.ok(
+        page.one('book-table'),
+        `${who}: reads the book (a 200: VIEWER_VIEWS, r123)`
+      );
       t.ok(page.one('csv'), `${who}: CSV`);
       await page.click('csv');
       await settle(4);
-      t.deepEqual(reads[reads.length - 1], ['accounting-book', 'VN-S12-DNN', '', '', 'csv'], `${who}: the CSV is the book's own`);
+      t.deepEqual(
+        reads[reads.length - 1],
+        ['accounting-book', 'VN-S12-DNN', '', '', 'csv'],
+        `${who}: the CSV is the book's own`
+      );
       if (who === 'viewer') {
-        t.notOk(page.one('book-pdf'), 'a viewer: no PDF (the server refuses one)');
+        t.notOk(
+          page.one('book-pdf'),
+          'a viewer: no PDF (the server refuses one)'
+        );
       } else {
         t.ok(page.one('book-pdf'), `${who}: Save as PDF`);
         await page.click('book-pdf');
         await settle(4);
-        t.deepEqual(pdfs, [{ book: 'VN-S12-DNN', from: '2026-01-01', to: '2026-12-31' }], `${who}: the book shown, for its period`);
+        t.deepEqual(
+          pdfs,
+          [{ book: 'VN-S12-DNN', from: '2026-01-01', to: '2026-12-31' }],
+          `${who}: the book shown, for its period`
+        );
       }
     } finally {
       page.unmount();
@@ -536,41 +708,76 @@ for (const who of ['owner', 'approver', 'viewer'] as Who[]) {
 
 test('task 108b 7: wiring: the nav, the title, the width, a viewer, the read log, the links, the gallery', async (t) => {
   const nav = fs.readFileSync(path.join(src, 'lib/nav.ts'), 'utf8');
-  t.ok(/to: '\/books',\s+key: 'nav.accountingBooks',\s+vietnam: true/.test(nav), 'Reports → Vietnam');
+  t.ok(
+    /to: '\/books',\s+key: 'nav.accountingBooks',\s+vietnam: true/.test(nav),
+    'Reports → Vietnam'
+  );
   const n = await import('../src/lib/nav');
   t.equal(n.ROUTE_TITLES['accounting-books'], 'books.title', 'title');
   t.equal(n.PAGE_WIDTHS['accounting-books'], 'full', 'full width');
   const c = await import('../src/lib/credentials');
   t.ok(c.VIEWER_PAGES.has('accounting-books'), 'a viewer opens it');
   const router = fs.readFileSync(path.join(src, 'router.ts'), 'utf8');
-  t.ok(/path: '\/books', name: 'accounting-books', component: AccountingBooks/.test(router), 'routed');
+  t.ok(
+    /path: '\/books', name: 'accounting-books', component: AccountingBooks/.test(
+      router
+    ),
+    'routed'
+  );
   for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     const m = words(lang);
     const tr = (k: string, p: Record<string, string | number> = {}) =>
-      (m[k] ?? k).replace(/\{(\w+)\}/g, (x, k2: string) => (k2 in p ? String(p[k2]) : x));
+      (m[k] ?? k).replace(/\{(\w+)\}/g, (x, k2: string) =>
+        k2 in p ? String(p[k2]) : x
+      );
     const read = (route: string, query: Any) =>
       c.readText(tr, { route, path: `/api/view/${route}`, query } as Any);
-    t.equal(read('accounting-books', {}), m['nav.accountingBooks'], `${lang}: the list read`);
+    t.equal(
+      read('accounting-books', {}),
+      m['nav.accountingBooks'],
+      `${lang}: the list read`
+    );
     const q = { book: 'VN-S12-DNN', from: '2026-01-01', to: '2026-12-31' };
     t.equal(
       read('accounting-book', q),
-      `${tr('credentials.read.book', { book: 'S12-DNN' })}, 2026-01-01 – 2026-12-31`,
+      `${tr('credentials.read.book', {
+        book: 'S12-DNN',
+      })}, 2026-01-01 – 2026-12-31`,
       `${lang}: a book read`
     );
     t.equal(
       read('accounting-book.pdf', q),
-      `${tr('credentials.read.bookPdf', { book: 'S12-DNN' })}, 2026-01-01 – 2026-12-31`,
+      `${tr('credentials.read.bookPdf', {
+        book: 'S12-DNN',
+      })}, 2026-01-01 – 2026-12-31`,
       `${lang}: a book's PDF read`
     );
   }
   const forms = fs.readFileSync(path.join(pages, 'StatutoryForms.vue'), 'utf8');
-  t.ok(/data-test="forms-books-link"/.test(forms) && /name: 'accounting-books'/.test(forms), 'Statutory forms links to the books');
+  t.ok(
+    /data-test="forms-books-link"/.test(forms) &&
+      /name: 'accounting-books'/.test(forms),
+    'Statutory forms links to the books'
+  );
   const books = fs.readFileSync(PAGE, 'utf8');
-  t.ok(/data-test="books-forms-link"/.test(books) && /name: 'statutory-forms'/.test(books), 'the books link back');
+  t.ok(
+    /data-test="books-forms-link"/.test(books) &&
+      /name: 'statutory-forms'/.test(books),
+    'the books link back'
+  );
   for (const id of ['AccountingBookList', 'AccountingBookSheet'])
-    t.ok(fs.existsSync(path.resolve(src, `../gallery/entries/${id}.ts`)), `a gallery entry: ${id}`);
-  const routes = fs.readFileSync(path.resolve(src, '../gallery/routes.ts'), 'utf8');
-  t.ok(/\['\/books', 'accounting-books'\]/.test(routes), 'the gallery knows the route');
+    t.ok(
+      fs.existsSync(path.resolve(src, `../gallery/entries/${id}.ts`)),
+      `a gallery entry: ${id}`
+    );
+  const routes = fs.readFileSync(
+    path.resolve(src, '../gallery/routes.ts'),
+    'utf8'
+  );
+  t.ok(
+    /\['\/books', 'accounting-books'\]/.test(routes),
+    'the gallery knows the route'
+  );
   t.end();
 });
 
@@ -586,7 +793,11 @@ test('task 108b 8: Statutory forms shows the books link for a Vietnamese company
     });
     try {
       await settle(8);
-      t.equal(!!page.one('forms-books-link'), country === 'Vietnam', `${country}: link ${country === 'Vietnam'}`);
+      t.equal(
+        !!page.one('forms-books-link'),
+        country === 'Vietnam',
+        `${country}: link ${country === 'Vietnam'}`
+      );
     } finally {
       page.unmount();
     }
@@ -602,7 +813,11 @@ test('task 108b 9: words in en, vi and pl', (t) => {
   t.ok(keys.length >= 40, `the new words (${keys.length})`);
   for (const lang of ['vi', 'pl'] as const) {
     const m = words(lang);
-    t.deepEqual(keys.filter((k) => !m[k]), [], `${lang}: every word`);
+    t.deepEqual(
+      keys.filter((k) => !m[k]),
+      [],
+      `${lang}: every word`
+    );
   }
   for (const k of keys)
     t.notOk(/#[0-9a-f]{3}\b/i.test(en[k]), `${k}: no issue number as a colour`);
@@ -616,21 +831,31 @@ test('task 108b 10: a re-measure never shows a carded book as a table (verdict v
   // frame where the page scrolls sideways (testGallery at 390 and 560).
   const s = signedIn('en');
   const { api } = recorder();
-  const page = await mountPage(PAGE, { route: S12_ROUTE, mocks: apiMocks(api) });
+  const page = await mountPage(PAGE, {
+    route: S12_ROUTE,
+    mocks: apiMocks(api),
+  });
   try {
     await settle(8);
     const el = page.one('book-table') as Any;
     t.ok(el, 'the book is shown');
     let stripped = false;
     const carded = () =>
-      !stripped && String(el.props.class ?? '').split(/\s+/).includes('book-cards');
+      !stripped &&
+      String(el.props.class ?? '')
+        .split(/\s+/)
+        .includes('book-cards');
     el.classList = {
       contains: (c: string) => (c === 'book-cards' ? carded() : false),
       remove: (c: string) => void (c === 'book-cards' && (stripped = true)),
       add: (c: string) => void (c === 'book-cards' && (stripped = false)),
     };
-    Object.defineProperty(el, 'scrollWidth', { get: () => (carded() ? 300 : 1200) });
-    Object.defineProperty(el, 'parentElement', { get: () => ({ clientWidth: 500 }) });
+    Object.defineProperty(el, 'scrollWidth', {
+      get: () => (carded() ? 300 : 1200),
+    });
+    Object.defineProperty(el, 'parentElement', {
+      get: () => ({ clientWidth: 500 }),
+    });
     const seen: string[] = [];
     el.props = new Proxy(el.props, {
       set(o, k, v) {
@@ -647,7 +872,11 @@ test('task 108b 10: a re-measure never shows a carded book as a table (verdict v
       s.lang = lang;
       await settle(8);
     }
-    t.deepEqual(seen, [], 'two more re-measures (pl, en): never un-carded, not for a tick');
+    t.deepEqual(
+      seen,
+      [],
+      'two more re-measures (pl, en): never un-carded, not for a tick'
+    );
     t.equal(el.props['data-cards'], 'yes', 'still cards');
     t.notOk(stripped, 'the class put back after the read');
   } finally {
@@ -657,15 +886,32 @@ test('task 108b 10: a re-measure never shows a carded book as a table (verdict v
 });
 
 test('task 108b 11: a book is a table where one fits: its headings in their own case (Product/UX S3-1)', (t) => {
-  const sheet = fs.readFileSync(path.join(src, 'components', 'AccountingBookSheet.vue'), 'utf8');
-  t.ok(/\.tbl\.book-table th \{\s*text-transform: none;\s*letter-spacing: normal;/.test(sheet), 'no spaced capitals');
-  t.ok(/\.book-table \.book-text \{\s*min-width: 9rem;/.test(sheet), 'the description 9rem, not 12');
+  const sheet = fs.readFileSync(
+    path.join(src, 'components', 'AccountingBookSheet.vue'),
+    'utf8'
+  );
+  t.ok(
+    /\.tbl\.book-table th \{\s*text-transform: none;\s*letter-spacing: normal;/.test(
+      sheet
+    ),
+    'no spaced capitals'
+  );
+  t.ok(
+    /\.book-table \.book-text \{\s*min-width: 9rem;/.test(sheet),
+    'the description 9rem, not 12'
+  );
   t.end();
 });
 
 test('task 108b 12: under 640 px of content a book is cards by CSS, at once on a resize (verdict v1 S2, testGallery 1280 → 560)', (t) => {
-  const sheet = fs.readFileSync(path.join(src, 'components', 'AccountingBookSheet.vue'), 'utf8');
-  t.ok(/class="tbl book-table book-fit"/.test(sheet), 'the table carries book-fit');
+  const sheet = fs.readFileSync(
+    path.join(src, 'components', 'AccountingBookSheet.vue'),
+    'utf8'
+  );
+  t.ok(
+    /class="tbl book-table book-fit"/.test(sheet),
+    'the table carries book-fit'
+  );
   const style = sheet.slice(sheet.indexOf('<style>'));
   const cardsAt = style.indexOf('.book-cards thead {');
   const fitAt = style.indexOf('@container content (max-width: 639px) {');
@@ -685,11 +931,17 @@ test('task 108b 12: under 640 px of content a book is cards by CSS, at once on a
           .trim()
       : '';
   t.ok(cardsRules.length > 200, 'the card rules read');
-  t.equal(fitRules, cardsRules.replace(/\.book-cards/g, '.book-fit'), 'the card rules, word for word');
-  t.ok(/const CARD_CLASSES = \['book-cards', 'book-fit'\]/.test(sheet), 'both come off for the width read');
+  t.equal(
+    fitRules,
+    cardsRules.replace(/\.book-cards/g, '.book-fit'),
+    'the card rules, word for word'
+  );
+  t.ok(
+    /const CARD_CLASSES = \['book-cards', 'book-fit'\]/.test(sheet),
+    'both come off for the width read'
+  );
   t.end();
 });
 
 test('cleanup: signed out; the globals this spec added taken back (ui r151, verifier-2 r108 S4-1)', (t) =>
-  takeBack(t, before, shared)
-);
+  takeBack(t, before, shared));

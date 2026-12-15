@@ -938,6 +938,23 @@ for (const company of COMPANIES) {
       all.some((r) => r.status === 'rejected'),
       'the list has a rejected one to leave out'
     );
+    // Task w1215b (ga7 FU 3): an empty list is none, read without a query.
+    const db = fyo.db as Any;
+    const getAllRaw = db.getAllRaw;
+    let queried = 0;
+    db.getAllRaw = function (...a: unknown[]) {
+      queried++;
+      return getAllRaw.apply(this, a);
+    };
+    try {
+      t.deepEqual(
+        [await listApprovalRecords(fyo, { statuses: [] }), queried],
+        [[], 0],
+        'no statuses: no records, and nothing asked of the database'
+      );
+    } finally {
+      db.getAllRaw = getAllRaw;
+    }
   });
 
   test(`${company.label}: one check reads the exact amounts at most twice (base: once per trial balance), and its snapshot ends with it`, async (t) => {

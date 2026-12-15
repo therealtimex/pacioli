@@ -184,6 +184,7 @@ if (require.main === module && process.argv.includes('warm')) {
   for (const kind of ['ui', 'gallery'] as const) {
     const started = Date.now();
     const dir = cached(kind);
+    // eslint-disable-next-line no-console -- the CLI's own output: CI's warm step prints where each build is and how long it took.
     console.log(`${kind}: ${dir} (${Date.now() - started} ms)`);
   }
 }
