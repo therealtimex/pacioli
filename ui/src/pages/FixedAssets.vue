@@ -9,6 +9,15 @@
  * depreciation the schedule has reached but not yet posted. The totals are
  * of the assets not disposed. Read-only. A table from 640 px; labelled cards
  * below.
+ *
+ * Task ga7 (G3 area 8, issue 164): the List template. PageHeader with
+ * Refresh, the cooperative's book link a line under it; As at in
+ * StatementBar, on change (Product/UX ga7 Q2); StateBlock for loading,
+ * failed and no asset. Ties: an ok Alert. Doesn't tie: an attention right
+ * above the register. The register whole with its totals (no Pager); cards
+ * while the content is under 52 rem (Product/UX ga7 S3-1: it ran off the
+ * side at 480–640). The cooperative's book stays below, with or without an
+ * asset.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -24,14 +33,16 @@ import { t } from '../lib/session';
 import { amt, day, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { errorWords } from '../lib/pageState';
+import { reportState } from '../lib/reportPage';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import EmptyState from '../components/ui/EmptyState.vue';
-import Input from '../components/ui/Input.vue';
-import Label from '../components/ui/Label.vue';
-import Skeleton from '../components/ui/Skeleton.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
+import StatementBar from '../components/StatementBar.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -40,10 +51,10 @@ const asOf = computed(() =>
     ? route.query.asOf
     : today()
 );
-const form = ref(asOf.value);
-watch(asOf, (v) => (form.value = v));
-function apply() {
-  void router.replace({ query: { ...route.query, asOf: form.value } });
+/** #72 R1: the date applies on change, once it is whole. */
+function setBar(key: string, v: string) {
+  if (key === 'date')
+    void router.replace({ query: { ...route.query, asOf: v || undefined } });
 }
 
 /**
@@ -76,59 +87,64 @@ const status = (s: string) => {
   const x = assetStatus(s);
   return { text: x.labelKey ? t(x.label) : x.label, variant: x.variant };
 };
+const block = computed(() =>
+  reportState(
+    { data: reg.data.value, error: reg.error.value },
+    !reg.data.value?.assets.length
+  )
+);
+const refresh = () =>
+  reg.loading.value ? undefined : reg.load({ keep: true });
 onMounted(reg.load);
 watch(asOf, () => void reg.load());
 </script>
 
 <template>
-  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="fixed-assets">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('assets.title') }}</h1>
-      <p class="text-text-muted">{{ t('assets.intro') }}</p>
-      <!-- task k113 (Product/UX Q7): the book is below the register. -->
-      <p v-if="book">
-        <a
-          href="#indivisible-book"
-          class="link"
-          data-test="indivisible-book-jump"
-          @click.prevent="toBook"
-          >{{ t('assets.book.jump') }} <span aria-hidden="true">↓</span></a
+  <main class="p-3 sm:p-6 space-y-4" data-test="fixed-assets">
+    <PageHeader :title="t('assets.title')" :intro="t('assets.intro')">
+      <template #actions>
+        <Button
+          variant="ghost"
+          :aria-busy="reg.loading.value ? 'true' : undefined"
+          data-test="refresh"
+          @click="refresh"
+          >{{ t('list.refresh') }}</Button
         >
-      </p>
-    </div>
-    <form
-      class="flex flex-wrap items-end gap-3"
-      data-test="assets-form"
-      @submit.prevent="apply"
-    >
-      <div class="space-y-1">
-        <Label for="assets-as-of">{{ t('assets.asOf') }}</Label>
-        <Input
-          id="assets-as-of"
-          v-model="form"
-          type="date"
-          size="sm"
-          class="tnum"
-          data-test="assets-as-of"
-        />
-      </div>
-      <Button variant="outline" size="sm" type="submit">{{
-        t('period.apply')
-      }}</Button>
-    </form>
-    <Alert v-if="reg.error.value" tone="error">{{ reg.error.value }}</Alert>
-    <Skeleton
-      v-if="reg.loading.value && !reg.data.value"
-      :label="t('app.loading')"
-      :lines="4"
+      </template>
+    </PageHeader>
+    <!-- task k113 (Product/UX Q7): the book is below the register. -->
+    <p v-if="book">
+      <a
+        href="#indivisible-book"
+        class="link"
+        data-test="indivisible-book-jump"
+        @click.prevent="toBook"
+        >{{ t('assets.book.jump') }} <span aria-hidden="true">↓</span></a
+      >
+    </p>
+    <StatementBar
+      id-base="assets"
+      :date="asOf"
+      compare="none"
+      :compare-options="[]"
+      compare-words="pl.compare"
+      @set="setBar"
     />
-
-    <template v-if="reg.data.value">
-      <EmptyState v-if="!reg.data.value.assets.length" data-test="assets-none">
-        {{ t('assets.none', { date: day(reg.data.value.asOf) }) }}
-      </EmptyState>
-      <template v-else>
-        <!-- The tie first: plain, as an unbalanced batch is. -->
+    <StateBlock
+      :state="block"
+      :rows="4"
+      :error="errorWords(reg.error.value)"
+      retry-focus="block"
+      @retry="reg.load"
+    >
+      <template #empty>
+        <span data-test="assets-none">{{
+          t('assets.none', { date: day(reg.data.value?.asOf ?? asOf) })
+        }}</span>
+      </template>
+      <div v-if="reg.data.value" class="space-y-4">
+        <!-- The tie first: ties, the page's answer; doesn't, an attention
+             right above the register it is about. -->
         <Alert
           v-if="reg.data.value.ledger.ties"
           tone="ok"
@@ -136,16 +152,20 @@ watch(asOf, () => void reg.load());
         >
           {{ t('assets.ties', { date: day(reg.data.value.asOf) }) }}
         </Alert>
-        <Alert v-else tone="error" data-test="assets-no-tie">
-          <strong
-            >⚠
-            {{ t('assets.noTie', { date: day(reg.data.value.asOf) }) }}</strong
-          >
-          {{ t('assets.noTieHelp') }}
-        </Alert>
+        <Notice
+          v-else
+          level="attention"
+          :title="t('assets.noTie', { date: day(reg.data.value.asOf) })"
+          data-test="assets-no-tie"
+          >{{ t('assets.noTieHelp') }}</Notice
+        >
 
         <Card as="div" class="overflow-x-auto">
-          <table class="tbl tbl-cards" role="table" data-test="assets-table">
+          <table
+            class="tbl tbl-cards tbl-cards-content"
+            role="table"
+            data-test="assets-table"
+          >
             <thead role="rowgroup">
               <tr role="row">
                 <th role="columnheader">{{ t('assets.asset') }}</th>
@@ -345,8 +365,9 @@ watch(asOf, () => void reg.load());
             </table>
           </Card>
         </section>
-      </template>
-
+      </div>
+    </StateBlock>
+    <template v-if="reg.data.value">
       <!-- task k113 (issue 113 C7, Product/UX c113 Q1): a cooperative's
            book of indivisible assets and its fund, as a table. -->
       <section

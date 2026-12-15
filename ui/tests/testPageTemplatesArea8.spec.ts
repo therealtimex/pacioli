@@ -16,6 +16,15 @@
  *   first under the header; no tie, an attention above the figures;
  *   receipts 25 a page with their count.
  *
+ * Piece 3, the List template (Month end, Fixed assets, Schedules):
+ * - PageHeader with Refresh; Month end's lock read is the page's
+ *   StateBlock (failed: Try again reads it again); its check a StateBlock
+ *   of its own, not ready an attention, a left-out account an attention;
+ *   the history 25 a page with its count;
+ * - Fixed assets and Schedules: As at on change; doesn't tie, an
+ *   attention right above the register or the schedules; cards while the
+ *   content is under 52 rem.
+ *
  * All names and figures are made up (shared rule 9). No server.
  */
 import path from 'path';
@@ -66,7 +75,7 @@ function stubApi(
   mode:
     | 'hold'
     | 'fail'
-    | ((view: string, q: Record<string, unknown>) => unknown)
+    | ((view: string, q: Record<string, unknown>, method: string) => unknown)
 ) {
   const calls: [string, Record<string, unknown>][] = [];
   const api = new Proxy(
@@ -84,7 +93,7 @@ function stubApi(
               new ApiError(503, 'UNAVAILABLE', 'The server is busy.')
             );
           try {
-            return Promise.resolve(mode(view, q));
+            return Promise.resolve(mode(view, q, String(name)));
           } catch (err) {
             return Promise.reject(err);
           }
@@ -556,6 +565,324 @@ test('task ga7: the stock tie is a statement’s 48 rem; the stock ledger stays 
   );
   t.end();
 });
+
+/* ------------------------------------------------------------ piece 3 */
+
+const LIST: { file: string; route: string; title: string }[] = [
+  {
+    file: 'MonthEnd.vue',
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    title: 'close.title',
+  },
+  { file: 'FixedAssets.vue', route: '/assets', title: 'assets.title' },
+  { file: 'Schedules.vue', route: '/schedules', title: 'schedules.title' },
+];
+
+test('task ga7: Month end, Fixed assets and Schedules: PageHeader’s one h1 with Refresh, no back link, StateBlock loading', async (t) => {
+  signIn();
+  for (const p of LIST) {
+    const { api } = stubApi('hold');
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      mocks: mocks(api),
+    });
+    try {
+      t.deepEqual(
+        [
+          flat(h1s(m.root)[0]),
+          h1s(m.root).length,
+          !!m.one('page-back'),
+          flat(m.one('refresh')),
+          stateOf(m.root).includes('loading'),
+        ],
+        [en(p.title), 1, false, en('list.refresh'), true],
+        `${p.file}: "${en(p.title)}", Refresh, loading`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+});
+
+/** One change to the lock, the i-th (oldest first). */
+const change = (i: number) => ({
+  auditRecord: `AUD-SYN-${String(i + 1).padStart(4, '0')}`,
+  at: `2026-0${1 + (i % 9)}-01T08:00:00Z`,
+  action: i % 2 ? 'reopen' : 'lock',
+  before: null,
+  after: '2026-01-31',
+  approverKind: 'human',
+  approverId: 'owner-synthetic',
+  reason: `synthetic change ${i + 1}`,
+});
+const lockOf = (n: number) => ({
+  periodLock: {
+    lockDate: '2026-10-31',
+    lastChange: null,
+    history: Array.from({ length: n }, (_, i) => change(i)),
+  },
+});
+const notReady = {
+  fromDate: '2026-11-01',
+  toDate: '2026-11-30',
+  currency: 'USD',
+  ready: false,
+  drafts: {
+    count: 1,
+    documents: [
+      {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-SYN-1',
+        date: '2026-11-03',
+        party: 'Synthetic Customer',
+      },
+    ],
+  },
+  openApprovals: { count: 0, approvals: [], batches: [] },
+  unreconciledBankLines: { count: 0, lines: [] },
+  trialBalance: { balanced: true, totals: {} },
+  lock: { lockDate: '2026-10-31', lastChange: null, periodLocked: false },
+  yearEnd: null,
+  statementCompleteness: {
+    forms: [
+      { form: 'VN-B02-DNN', fromDate: '2026-11-01', toDate: '2026-11-30' },
+      { form: 'VN-B01a-DNN', asOf: '2026-11-30' },
+    ],
+    complete: false,
+    warnings: [
+      {
+        form: 'VN-B02-DNN',
+        account: '611',
+        accountNumber: '611',
+        label: '611 - Mua hàng (synthetic)',
+        amount: '500.00',
+        profitEffect: '500.00',
+        words: { local: 'server words', en: 'server words' },
+      },
+    ],
+  },
+};
+
+test('task ga7: Month end: a failed lock read is the page’s StateBlock error, and Try again reads it again', async (t) => {
+  signIn();
+  let fail = true;
+  const s = stubApi((view, _q, method) => {
+    if (method === 'periodLock') {
+      if (fail) throw new ApiError(503, 'UNAVAILABLE', 'The server is busy.');
+      return lockOf(0);
+    }
+    return { periodClose: notReady };
+  });
+  const m = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => stateOf(m.root).includes('error'));
+    t.deepEqual(
+      [flat(m.root).includes('UNAVAILABLE'), !!m.one('lock-state')],
+      [false, false],
+      'the failure in words; no lock card'
+    );
+    fail = false;
+    await click(
+      allNodes(m.root).find((n) => n.props['data-test'] === 'state-retry')
+    );
+    await waitFor(() => !!m.one('lock-state'));
+    t.ok(m.one('lock-state'), 'Try again: the lock card');
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task ga7: Month end: not ready and a left-out account are attentions; the history 25 a page with its count; Refresh reads the lock and the check', async (t) => {
+  signIn();
+  const s = stubApi((view, _q, method) =>
+    method === 'periodLock' ? lockOf(30) : { periodClose: notReady }
+  );
+  const m = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: mocks(s.api),
+  });
+  try {
+    await waitFor(() => !!m.one('check-ready') && !!m.one('lock-history'));
+    const rows = () =>
+      allNodes(m.one('lock-history')!).filter(
+        (n) => n.tag === 'tr' && n.props['data-action']
+      );
+    t.deepEqual(
+      [
+        levelOf(m.one('check-ready')),
+        m.before('check-ready', 'check-decide'),
+        levelOf(m.one('check-left-out')),
+        rows().length,
+        flat(rows()[0]).includes('synthetic change 30'),
+        flat(m.one('pager-count')).includes(
+          en('close.historyCount.other', { count: 30 })
+        ),
+      ],
+      ['attention', true, 'attention', 25, true, true],
+      'not ready and left out: attentions; 25 of 30 changes, newest first; "30 changes"'
+    );
+    await m.push('/month-end?from=2026-11-01&to=2026-11-30&page=2');
+    await waitFor(() => rows().length === 5);
+    t.ok(
+      flat(rows()[4]).includes('synthetic change 1'),
+      'page 2: the oldest last'
+    );
+    const reads = (method: string) =>
+      s.calls.filter((c) =>
+        method === 'view' ? c[0] === 'period-close' : c[0] === ''
+      ).length;
+    const before = [reads(''), reads('view')];
+    await click(m.one('refresh'));
+    await waitFor(() => reads('view') > before[1]);
+    t.deepEqual(
+      [
+        reads('') > before[0],
+        reads('view') > before[1],
+        !!m.one('check-ready'),
+      ],
+      [true, true, true],
+      'Refresh: the lock and the check read again, the check kept on the page'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+const register = (ties: boolean) => ({
+  fixedAssets: {
+    asOf: '2026-06-30',
+    assets: [
+      {
+        asset: 'FA-SYN-1',
+        name: 'Synthetic delivery van',
+        status: 'Active',
+        inServiceDate: '2026-01-01',
+        cost: '1000.00',
+        residualValue: '0.00',
+        usefulLifeMonths: 60,
+        firstMonthRule: 'full',
+        accumulatedDepreciation: '100.00',
+        netBookValue: '900.00',
+        scheduledToDate: '100.00',
+        disposal: null,
+        opening: null,
+        accounts: {
+          asset: '211 Fixed assets (synthetic)',
+          accumulated: '214 Accumulated (synthetic)',
+          expense: '642 Depreciation (synthetic)',
+        },
+      },
+    ],
+    totals: {
+      cost: '1000.00',
+      accumulatedDepreciation: '100.00',
+      netBookValue: '900.00',
+    },
+    ledger: {
+      assetAccounts: [
+        {
+          account: '211 Fixed assets (synthetic)',
+          ledger: ties ? '1000.00' : '990.00',
+          register: '1000.00',
+        },
+      ],
+      accumulatedDepreciationAccounts: [
+        {
+          account: '214 Accumulated (synthetic)',
+          ledger: '-100.00',
+          register: '-100.00',
+        },
+      ],
+      ties,
+    },
+  },
+});
+const allocations = (ties: boolean) => ({
+  allocations: {
+    asOf: '2026-06-30',
+    schedules: [
+      {
+        schedule: 'ALLOC-SYN-1',
+        kind: 'Prepaid Expense',
+        source: null,
+        openingDate: null,
+        total: '1200.00',
+        startMonth: '2026-01',
+        months: 12,
+        monthly: '100.00',
+        balanceAccount: '242 Prepaid (synthetic)',
+        targetAccount: '642 Expenses (synthetic)',
+        monthsEnded: 6,
+        scheduledToDate: '600.00',
+        posted: '600.00',
+        remaining: '600.00',
+      },
+    ],
+    ledger: [
+      {
+        account: '242 Prepaid (synthetic)',
+        ledger: ties ? '600.00' : '650.00',
+        remaining: '600.00',
+      },
+    ],
+    ties,
+  },
+});
+
+for (const p of [
+  {
+    file: 'FixedAssets.vue',
+    route: '/assets',
+    view: 'fixed-assets',
+    answer: register,
+    noTie: 'assets-no-tie',
+    table: 'assets-table',
+  },
+  {
+    file: 'Schedules.vue',
+    route: '/schedules',
+    view: 'allocations',
+    answer: allocations,
+    noTie: 'schedules-no-tie',
+    table: 'schedules-table',
+  },
+])
+  test(`task ga7: ${p.file}: doesn’t tie, an attention right above it; cards while the content is narrow; As at applies on change`, async (t) => {
+    signIn();
+    const s = stubApi((view) => (view === p.view ? p.answer(false) : {}));
+    const m = await mountPage(path.join(pages, p.file), {
+      route: p.route,
+      mocks: mocks(s.api),
+    });
+    try {
+      await waitFor(() => !!m.one(p.noTie));
+      t.deepEqual(
+        [
+          levelOf(m.one(p.noTie)),
+          m.before(p.noTie, p.table),
+          m.where('data-level', 'stop').length,
+          classesOf(m.one(p.table)).includes('tbl-cards-content'),
+        ],
+        ['attention', true, 0, true],
+        `${p.file}: an attention above the table, no stop; tbl-cards-content`
+      );
+      const date = allNodes(m.root).find(
+        (n) => n.props['data-test'] === 'bar-date'
+      );
+      await type(date, '2026-05-31');
+      await waitFor(() => m.route().query.asOf === '2026-05-31');
+      t.equal(
+        s.calls[s.calls.length - 1][1].asOf,
+        '2026-05-31',
+        `${p.file}: a whole date: into the address, read as at it`
+      );
+    } finally {
+      m.unmount();
+    }
+  });
 
 // ------------------------------------------------------------ (new tests above)
 test('teardown: the pages compiled here, bound to the focus stand-in, are forgotten', (t) => {
