@@ -874,6 +874,104 @@ test('a saved account deleted later: the read refuses and names the saved list; 
   t.end();
 });
 
+test('a saved group named, and two saved lists that clash: the words of each refusal', async (t) => {
+  // Issue 120. A save that clashes with a saved group names the group it
+  // keeps. An account deleted and made again under a group another saved
+  // list holds puts two saved lists at odds: the save and the read say so.
+  const group = async (name: string) =>
+    S.doc
+      .getNewDoc(ModelNameEnum.Account, {
+        name,
+        parentAccount: 'Indirect Income',
+        rootType: 'Income',
+        isGroup: true,
+      })
+      .sync();
+  await group('Rent Group');
+  await account(S, 'Rent Leaf', 'Rent Group', 'Income');
+  await account(S, 'Rent Income X', 'Indirect Income', 'Income');
+  const words = (e: Any) => [
+    e?.code,
+    e?.message,
+    e?.details?.field,
+    e?.details?.savedChoice,
+    e?.details?.refusal,
+    e?.details?.account,
+    e?.details?.otherList,
+  ];
+  t.equal(
+    (
+      await save(S, {
+        nonTaxableAccounts: ['Rent Group'],
+        separateSourceAccounts: ['Other Income'],
+      })
+    ).status,
+    200
+  );
+  let before = await counts(S);
+  t.deepEqual(
+    words(errOf(await save(S, { separateSourceAccounts: ['Rent Leaf'] }))),
+    [
+      'VALIDATION_ERROR',
+      'sgCitChoices.separateSourceAccounts[0]: "Rent Leaf" is in the owner\'s saved list of non-taxable accounts (as "Rent Group"), and this save puts it in the separate-source accounts too: an account can be in one list only. Take it out of the separate-source accounts, or give nonTaxableAccounts in the same save without "Rent Group". Nothing was saved.',
+      'sgCitChoices.separateSourceAccounts[0]',
+      'nonTaxableAccounts',
+      'twoLists',
+      'Rent Leaf',
+      'nonTaxableAccounts',
+    ],
+    'a leaf of the saved group: the group is named'
+  );
+  t.deepEqual(await counts(S), before, 'nothing saved');
+  t.equal(
+    (
+      await save(S, {
+        nonTaxableAccounts: ['Rent Group'],
+        separateSourceAccounts: ['Rent Income X'],
+      })
+    ).status,
+    200
+  );
+  await (await S.doc.getDoc(ModelNameEnum.Account, 'Rent Income X')).delete();
+  await account(S, 'Rent Income X', 'Rent Group', 'Income');
+  before = await counts(S);
+  t.deepEqual(
+    words(
+      errOf(await save(S, { nonDeductibleAccounts: ['Fines and Penalties'] }))
+    ),
+    [
+      'VALIDATION_ERROR',
+      'sgCitChoices.separateSourceAccounts[0]: "Rent Income X" is also in the non-taxable accounts (as "Rent Group"): an account can be in one list only. Take it out of one of them. This is the owner\'s saved list of separate-source accounts: give separateSourceAccounts in the same save to replace it. Nothing was saved.',
+      'sgCitChoices.separateSourceAccounts[0]',
+      'separateSourceAccounts',
+      'twoLists',
+      'Rent Income X',
+      'nonTaxableAccounts',
+    ],
+    'two saved lists clash, neither given: the save names one to give'
+  );
+  t.deepEqual(await counts(S), before, 'nothing saved');
+  const read = await adjRefused(S);
+  t.deepEqual(
+    [
+      read?.code,
+      read?.message,
+      read?.details?.field,
+      read?.details?.savedChoice,
+    ],
+    [
+      'VALIDATION_ERROR',
+      'separateSourceAccounts[0]: "Rent Income X" is also in the non-taxable accounts (as "Rent Group"): an account can be in one list only. Take it out of one of them. This is the owner\'s saved list of separate-source accounts: pass separateSourceAccounts to use another list for this answer, or ask the owner to save a new one.',
+      'separateSourceAccounts[0]',
+      'separateSourceAccounts',
+    ],
+    'the read: the same words, with the way out for this answer'
+  );
+  t.equal((await save(S, LISTS)).status, 200, 'the lists put back');
+  t.ok(await adj(S, { stated: STATED }), 'read again');
+  t.end();
+});
+
 test('no internal names in the words returned', async (t) => {
   const texts = [
     (await save(S, { separateSourceAccounts: [] })).payload.sgCitChoicesRequest
