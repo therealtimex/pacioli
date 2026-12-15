@@ -4236,6 +4236,7 @@ export default language({
     'close.done.removed': 'Đã mở lại: hiện không kỳ nào bị khóa.',
     'close.done.unchanged': 'Không có thay đổi: sổ đã khóa như vậy.',
     'close.refused': 'Không thay đổi: {message}',
+    'close.historyCount.other': '{count} lần thay đổi',
     'close.history.title': 'Lịch sử khóa và mở lại sổ',
     'close.history.empty': 'Sổ chưa từng được khóa.',
     'close.history.change': 'Thay đổi',
