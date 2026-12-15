@@ -1,0 +1,3 @@
+### Fixed
+
+- **Setup offers each country's current currency** (Refs #168). New companies in Bulgaria, Croatia, Cyprus, Estonia, Latvia and Malta are set up in the euro, and in Mauritania, São Tomé and Príncipe, Sierra Leone, Turkmenistan, Venezuela and Zimbabwe in MRU, STN, SLE, TMT, VES and ZWG; setup refuses the old codes and names the one that replaced it. The 61 countries and territories that had no currency now offer their own (Ecuador and Puerto Rico USD, Panama PAB with USD still possible, Azerbaijan AZN, Ethiopia ETB, …), and a setup with no currency for a place without one is refused instead of falling back to Indian rupees. Companies already set up keep their currency, and their amounts round as before.
