@@ -75,6 +75,13 @@ import HelpText from '../components/ui/HelpText.vue';
 import Label from '../components/ui/Label.vue';
 import NeedsYou from '../components/ui/NeedsYou.vue';
 import Notice from '../components/ui/Notice.vue';
+import CurrencyWithdrawnAttention from '../components/CurrencyWithdrawnAttention.vue';
+import {
+  currencyWithdrawnOf,
+  storeWithdrawnDismissed,
+  withdrawnDismissed,
+} from '../lib/withdrawnCurrency';
+import type { FromCompany, SeenBy } from '../lib/withdrawnCurrency';
 import PageHeader from '../components/ui/PageHeader.vue';
 import StateBlock from '../components/ui/StateBlock.vue';
 import StatusBand from '../components/ui/StatusBand.vue';
@@ -632,6 +639,44 @@ async function retryFailed() {
   );
 }
 
+/**
+ * Issue 168 (task cur2, Product/UX cur2 ask 2): this company's currency is
+ * no longer in use. Its attention comes from the company read, not Needs
+ * you's, so it shows first in Needs you in every state (loading, the
+ * block's error, ready), until this person dismisses it on this device.
+ */
+const withdrawn = computed(() =>
+  currencyWithdrawnOf(company.data.value?.currencyWithdrawn)
+);
+const withdrawnFrom = computed<FromCompany>(() => ({
+  companyName: company.data.value?.companyName ?? '',
+  country: company.data.value?.country ?? '',
+  fiscalYearStart: company.data.value?.fiscalYearStart,
+  fiscalYearEnd: company.data.value?.fiscalYearEnd,
+  organizationType: company.data.value?.organizationType ?? null,
+}));
+const seenBy = (code: string): SeenBy => ({
+  company: session.company?.id,
+  person: session.credential ?? session.name,
+  code,
+});
+const withdrawnDismissedNow = ref<string | null>(null);
+const showWithdrawn = computed(() => {
+  const w = withdrawn.value;
+  if (!w || withdrawnDismissedNow.value === w.code) return false;
+  return !withdrawnDismissed(seenBy(w.code));
+});
+function dismissWithdrawn() {
+  const w = withdrawn.value;
+  if (!w) return;
+  storeWithdrawnDismissed(seenBy(w.code));
+  withdrawnDismissedNow.value = w.code;
+  // Q3: on to Needs you's heading, the cards next.
+  void focusAfter(
+    needsState.value === 'ready' ? '#needs-you-heading' : '#home-needs-wait'
+  );
+}
+
 /** Needs you's one state: loading until every read it waits on settles. */
 const companySettled = ref(false);
 const accessSettled = ref(false);
@@ -891,10 +936,18 @@ onMounted(() => {
       <h2
         v-if="needsState !== 'ready'"
         id="home-needs-wait"
+        tabindex="-1"
         class="text-lg font-semibold"
       >
         {{ t('needsYou.heading') }}
       </h2>
+      <CurrencyWithdrawnAttention
+        v-if="needsState !== 'ready' && showWithdrawn && withdrawn"
+        :withdrawn="withdrawn"
+        :from="withdrawnFrom"
+        :may-create="isOwnerSignIn()"
+        @dismiss="dismissWithdrawn"
+      />
       <StateBlock
         :state="needsState"
         :rows="2"
@@ -903,6 +956,15 @@ onMounted(() => {
         @retry="loadNeeds()"
       >
         <NeedsYou :items="cards" :incomplete="failed.length > 0">
+          <template #first>
+            <CurrencyWithdrawnAttention
+              v-if="showWithdrawn && withdrawn"
+              :withdrawn="withdrawn"
+              :from="withdrawnFrom"
+              :may-create="isOwnerSignIn()"
+              @dismiss="dismissWithdrawn"
+            />
+          </template>
           <p
             v-if="failed.length"
             class="home-unchecked"

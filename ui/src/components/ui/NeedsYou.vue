@@ -9,8 +9,13 @@
  * and no empty grid; never while a read failed (`incomplete`, task hm6):
  * Pacioli doesn't know then. The default slot goes under the cards: the
  * page's "couldn't check" line, a notice about this section.
+ *
+ * Issue 168 (task cur2, Product/UX cur2 ask 2): the `first` slot goes under
+ * the heading, before the cards: an attention about the whole company. While
+ * it shows something, "Nothing needs you right now." doesn't: it does.
  */
-import { computed } from 'vue';
+import { Comment, computed, useSlots } from 'vue';
+import type { VNode } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 import { t } from '../../lib/session';
 import Icon from './Icon.vue';
@@ -41,6 +46,10 @@ const props = withDefaults(
   { headingId: 'needs-you-heading', incomplete: false }
 );
 const shown = computed(() => props.items.slice(0, 4));
+const slots = useSlots();
+/** The `first` slot renders something (not only a v-if's placeholder). */
+const firstShown = () =>
+  (slots.first?.() ?? []).some((v: VNode) => v.type !== Comment);
 </script>
 
 <template>
@@ -52,6 +61,7 @@ const shown = computed(() => props.items.slice(0, 4));
     <h2 :id="headingId" class="ui-needs-you-heading" tabindex="-1">
       {{ t('needsYou.heading') }}
     </h2>
+    <slot name="first" />
     <ul v-if="shown.length" class="ui-needs-you-grid" role="list">
       <NeedsYouCard
         v-for="n in shown"
@@ -69,7 +79,7 @@ const shown = computed(() => props.items.slice(0, 4));
       />
     </ul>
     <p
-      v-else-if="!incomplete"
+      v-else-if="!incomplete && !firstShown()"
       class="ui-needs-you-none"
       data-test="needs-you-none"
     >

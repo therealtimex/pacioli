@@ -330,6 +330,8 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
         name: VN.companyName,
         country: 'Vietnam',
         currency: 'VND',
+        // Issue 168 (task cur2): a current currency: null.
+        currencyWithdrawn: null,
         fiscalYearStart: '2026-04-01',
         fiscalYearEnd: '2027-03-31',
         dateFormat: 'dd/MM/yyyy',

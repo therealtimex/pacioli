@@ -4738,6 +4738,13 @@ export default language({
     'setup.issue.currency': 'Mã tiền tệ ba chữ cái, ví dụ VND.',
     'setup.issue.currencyWithdrawnEuro':
       '{code} không còn được dùng: {country} dùng đồng euro (EUR) từ ngày 1/1/{year}. Hãy chọn EUR.',
+    // issue 168 (task cur2, piece 2): a company kept in a currency no longer in use.
+    'currencyWithdrawn.title': 'Sổ sách của công ty này dùng một đồng tiền không còn lưu hành',
+    'currencyWithdrawn.euroNow': 'Công ty này ghi sổ bằng {code}. {country} dùng đồng euro từ ngày 1/1/{year}, nên mọi nghiệp vụ từ ngày đó phải ghi bằng euro. Pacioli không đổi được tiền tệ của một công ty: hãy lập một công ty dùng euro, và hỏi kế toán cách chuyển sổ năm {year} sang đó.',
+    'currencyWithdrawn.euro': 'Công ty này ghi sổ bằng {code}, đồng tiền mà {country} đã thay bằng euro từ ngày 1/1/{year}. Pacioli không đổi được tiền tệ của một công ty: hãy hỏi kế toán cách chuyển sổ này sang một công ty dùng euro.',
+    'currencyWithdrawn.replaced': 'Công ty này ghi sổ bằng {code}, đồng tiền đã bị thu hồi từ {since}; {country} hiện dùng {replacement}. Pacioli không đổi được tiền tệ của một công ty: hãy hỏi kế toán cách chuyển sổ này sang một công ty dùng {replacement}.',
+    'currencyWithdrawn.newCompany': 'Lập công ty dùng euro',
+    'currencyWithdrawn.dismiss': 'Bỏ qua',
     'setup.issue.currencyWithdrawn':
       '{code} đã bị thu hồi từ {since}, và {country} hiện dùng {replacement}. Hãy chọn {replacement}.',
     'setup.issue.start': 'Nhập ngày đầu năm tài chính.',

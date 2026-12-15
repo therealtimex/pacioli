@@ -10,6 +10,8 @@
  */
 import { getCountryInfo } from 'utils/misc';
 import withdrawn from '../fixtures/withdrawnCurrencies.json';
+import { withdrawnCurrency } from 'utils/currency';
+import type { WithdrawnCurrency } from 'utils/currency';
 
 interface WithdrawnEntry {
   country: string;
@@ -24,15 +26,7 @@ const WITHDRAWN = withdrawn.withdrawnCurrencies as Record<
   WithdrawnEntry | undefined
 >;
 
-/** For the setup page's own words (ui/src/lib/setup.ts). */
-export interface WithdrawnCurrency {
-  code: string;
-  country: string;
-  replacedBy: string;
-  /** YYYY-MM */
-  since: string;
-  euro: boolean;
-}
+export type { WithdrawnCurrency };
 
 export interface CurrencyRefusal {
   message: string;
@@ -64,19 +58,7 @@ export function knownCurrencies(): Set<string> {
   return out;
 }
 
-/** A code countryInfo gave new companies before it was withdrawn, or null. */
-export function withdrawnCurrency(code: string): WithdrawnCurrency | null {
-  const key = code.trim().toUpperCase();
-  const old = WITHDRAWN[key];
-  if (!old) return null;
-  return {
-    code: key,
-    country: old.country,
-    replacedBy: old.replacedBy,
-    since: old.withdrawn,
-    euro: old.replacedBy === 'EUR',
-  };
-}
+export { withdrawnCurrency };
 
 /**
  * #168: why setup refuses a code countryInfo gave new companies before it

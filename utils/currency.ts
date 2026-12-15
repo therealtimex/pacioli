@@ -125,3 +125,37 @@ export function roundHalfAwayFromZero(amount: Money, decimals: number): Money {
 export function isWholeMinorUnits(amount: Money, decimals: number): boolean {
   return amount.eq(roundHalfAwayFromZero(amount, decimals));
 }
+
+/**
+ * Pacioli #168 (task cur2): a code countryInfo gave new companies before it
+ * was withdrawn (fixtures/withdrawnCurrencies.json), as the setup page's
+ * refusal, Home's and Settings' note and the agent's company read name it.
+ */
+export interface WithdrawnCurrency {
+  code: string;
+  /** The country that used it, as countryInfo names it. */
+  country: string;
+  replacedBy: string;
+  /** YYYY-MM, from ISO 4217 List Three. */
+  since: string;
+  euro: boolean;
+}
+
+/** The withdrawn code `code` is, or null for any other code. */
+export function withdrawnCurrency(code: string): WithdrawnCurrency | null {
+  const key = code.trim().toUpperCase();
+  const old = (
+    withdrawn.withdrawnCurrencies as Record<
+      string,
+      { country: string; replacedBy: string; withdrawn: string } | undefined
+    >
+  )[key];
+  if (!old) return null;
+  return {
+    code: key,
+    country: old.country,
+    replacedBy: old.replacedBy,
+    since: old.withdrawn,
+    euro: old.replacedBy === 'EUR',
+  };
+}
