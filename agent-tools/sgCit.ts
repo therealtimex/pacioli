@@ -211,6 +211,9 @@ export const SG_CIT_QUOTES = {
     'Net Rental Income',
     'Total Income/ Losses (before Donations)',
     'Total Income/ Losses (after Donations)',
+    'Unutilised Capital Allowances carried forward',
+    'Unutilised Losses carried forward',
+    'Unutilised Donations carried forward',
   ],
   /** IRAS FAQs on filing Form C-S, FAQ 18: the fields IRAS pre-fills. */
   prefilledFields:
@@ -492,7 +495,7 @@ export const dueDateOf = (ya: number) => `${ya}-11-30`;
 /**
  * What the revenue alone points to; the owner's answers decide the rest.
  * 'not-sgd': the books aren't in Singapore dollars, so the revenue isn't
- * compared with the limits, which are (issue 120).
+ * compared with the limits, which are in Singapore dollars (issue 120).
  */
 export type SgFormCsSummary =
   | 'lite-or-cs-if'
@@ -650,7 +653,7 @@ export const SG_FORM_CS_NOT_FILLED = [
   {
     items: [21, 22, 23],
     about: 'Items 21 to 23.',
-    why: 'IRAS’s notes for YA 2026 don’t describe them, so Pacioli doesn’t know what they ask; the accountant fills them from the form.',
+    why: 'IRAS’s user guide lists the unutilised capital allowances, losses and donations carried forward among the lines myTax computes; Pacioli doesn’t work them out.',
   },
   {
     items: Array.from({ length: 16 }, (_, i) => i + 33),
@@ -710,7 +713,7 @@ export const SG_FORM_CS_NOT_IN_ADJUSTMENTS = [
   },
   {
     about: 'Items 21 to 23.',
-    why: 'IRAS’s notes for YA 2026 don’t describe them, so Pacioli doesn’t know what they ask; the accountant fills them from the form.',
+    why: 'IRAS’s user guide lists the unutilised capital allowances, losses and donations carried forward among the lines myTax computes; Pacioli doesn’t work them out.',
   },
   {
     about: 'Part C (items 24 to 48).',

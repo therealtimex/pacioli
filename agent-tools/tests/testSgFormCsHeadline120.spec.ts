@@ -481,6 +481,11 @@ test('FY2025 (YA 2026): the items, the accounts read and those left out', async 
     Array.from({ length: 48 }, (_, i) => i + 1),
     'items 1 to 48, each once: in items or not filled (21 to 23 included)'
   );
+  t.equal(
+    r.notFilled.find((n: Any) => n.items.includes(21))?.why,
+    'IRAS’s user guide lists the unutilised capital allowances, losses and donations carried forward among the lines myTax computes; Pacioli doesn’t work them out.',
+    'items 21 to 23: myTax works them out'
+  );
   const dormant = r.ownerQuestions.find((q: Any) => q.id === 'dormant');
   t.deepEqual(
     [dormant.source.quotes, dormant.source.also[0].quotes],
@@ -733,8 +738,34 @@ test("books not in SGD: the revenue isn't compared with the limits, which are in
   ];
   const settings = fyo.singles.SystemSettings!;
   const was = settings.currency;
+  // Direct Income renamed: ACCOUNT_NOT_IN_CHART's words for item 24.
+  const revenueNotInChart = async () => {
+    await fyo.db.rename(
+      ModelNameEnum.Account,
+      'Direct Income',
+      'Direct Income (old)'
+    );
+    try {
+      return (await cs(FY2025, '2025-06-15')).warnings
+        .filter((w: Any) => w.code === 'ACCOUNT_NOT_IN_CHART' && w.item === 24)
+        .map((w: Any) => w.message);
+    } finally {
+      await fyo.db.rename(
+        ModelNameEnum.Account,
+        'Direct Income (old)',
+        'Direct Income'
+      );
+    }
+  };
   try {
     settings.currency = 'JPY';
+    t.deepEqual(
+      await revenueNotInChart(),
+      [
+        'Item 24 reads the account "Direct Income", which isn\'t in the chart (renamed or removed), so it counts 0 for it. Revenue then reads 0. The accountant can say which account holds it now.',
+      ],
+      'in yen, revenue reads 0 and no form is pointed to'
+    );
     const yen = await cs(FY2026, '2026-06-15');
     t.equal(yen.revenue.exact, '10000000.00');
     t.deepEqual(
@@ -792,6 +823,13 @@ test("books not in SGD: the revenue isn't compared with the limits, which are in
     eligibility(sgd),
     [false, false, true, 'form-c-unless-concession'],
     'the same books in SGD: above $5 million'
+  );
+  t.deepEqual(
+    await revenueNotInChart(),
+    [
+      'Item 24 reads the account "Direct Income", which isn\'t in the chart (renamed or removed), so it counts 0 for it. Revenue then reads 0, so the form it points to isn’t reliable. The accountant can say which account holds it now.',
+    ],
+    'in SGD, the form revenue points to isn’t reliable'
   );
   t.end();
 });

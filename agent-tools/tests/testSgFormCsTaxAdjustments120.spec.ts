@@ -537,6 +537,23 @@ test("IRAS's worked example: items 1 to 20 to the dollar, complete", async (t) =
     ],
     'the donations default quotes the annex'
   );
+  // Items 21 to 23 are the carried-forward lines myTax works out (IRAS's
+  // user guide for filing Form C-S, Part B), as item 20's source quotes.
+  t.deepEqual(
+    [
+      r.notInThisAnswer.find((n: Any) => n.about === 'Items 21 to 23.')?.why,
+      row(r, '20').source.also[0].quotes.slice(-3),
+    ],
+    [
+      'IRAS’s user guide lists the unutilised capital allowances, losses and donations carried forward among the lines myTax computes; Pacioli doesn’t work them out.',
+      [
+        'Unutilised Capital Allowances carried forward',
+        'Unutilised Losses carried forward',
+        'Unutilised Donations carried forward',
+      ],
+    ],
+    'items 21 to 23: myTax works them out'
+  );
   t.end();
 });
 
