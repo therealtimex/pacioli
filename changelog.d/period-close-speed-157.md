@@ -1,3 +1,0 @@
-### Fixed
-
-- **Month end's period-close check answers in a fraction of the time** (Refs #157). It read the whole ledger for each of the trial balances behind it (seven for a Vietnamese company, its own and the B02/B01 ones that check the statements), and loaded every approval ever made to find the open ones. It now reads the ledger once per check, sums in exact integers, and looks only at approvals that can still be open. Its answer is the same, byte for byte. On two months of synthetic VN books it takes 0.2–0.3 s instead of 0.5–0.8 s; on eleven months (2,024 ledger lines, 1,067 approvals) about 0.8 s instead of 2.5–4.4 s.

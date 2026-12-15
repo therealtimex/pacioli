@@ -1787,11 +1787,8 @@ test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outsi
  * uses PageHeader, and a page that moves leaves this list in that change.
  */
 const OWN_H1 = [
-  'AgentKey.vue',
   'Assessments.vue',
-  'Companies.vue',
   'CoopMembers.vue',
-  'Credentials.vue',
   'DelinquentUnits.vue',
   'FixedAssets.vue',
   'GstF5Return.vue',
@@ -1800,9 +1797,6 @@ const OWN_H1 = [
   'MemberBusiness.vue',
   'MonthEnd.vue',
   'Schedules.vue',
-  'Settings.vue',
-  'SetupCompany.vue',
-  'SignIn.vue',
   'UnitLedger.vue',
   'Units.vue',
 ];

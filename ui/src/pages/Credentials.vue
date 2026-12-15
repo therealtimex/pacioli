@@ -40,6 +40,8 @@ import {
 } from '../lib/credentials';
 import { documentTypeName } from '../lib/docTypes';
 import { focusAfter } from '../lib/focusHeading';
+import { errorWords } from '../lib/pageState';
+import { provideSettingsRows } from '../lib/settingsRows';
 import { ownerAct } from '../lib/companies';
 import { when, whenBare, zoned } from '../lib/format';
 import { session, t, tn } from '../lib/session';
@@ -49,9 +51,13 @@ import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Button from '../components/ui/Button.vue';
-import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
+import Notice from '../components/ui/Notice.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import SettingsGroup from '../components/ui/SettingsGroup.vue';
+import SettingsRow from '../components/ui/SettingsRow.vue';
+import StateBlock from '../components/ui/StateBlock.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
@@ -60,6 +66,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('credentials.title'));
+provideSettingsRows();
 const list = useLoad(async () => (await api.credentials(token())).credentials);
 onMounted(list.load);
 /** Oldest first, whatever order the server gives. */
@@ -71,6 +78,16 @@ const credentials = computed<Credential[]>(() =>
   )
 );
 const notice = ref('');
+/** Task a5l: the list's StateBlock. */
+const listState = computed(() =>
+  list.error.value && !list.data.value
+    ? 'error'
+    : !list.data.value
+    ? 'loading'
+    : credentials.value.length
+    ? 'ready'
+    : 'empty'
+);
 
 // ------------------------------------------------------- the owner's name
 const settings = useLoad(async () => (await api.approvalSettings(token())).settings);
@@ -78,34 +95,31 @@ onMounted(() => void settings.load());
 /** Null until the owner sets it (and on a server that doesn't say it yet). */
 const ownerName = computed(() => settings.data.value?.ownerApproverName ?? null);
 const nameDraft = ref('');
-const nameReason = ref('');
-const nameEditing = ref(false);
 const nameTried = ref(false);
 const nameSending = ref(false);
 const nameError = ref('');
+/** Task a5l: the row's "Saved" words, after a save. */
+const nameSaved = ref('');
+/** The name's check, at its field; the row checks its own reason. */
 const nameIssues = computed(() => {
   if (!nameTried.value) return {} as Record<string, string>;
-  const out: Record<string, string> = {};
   const n = nameIssue(nameDraft.value);
-  if (n) out.name = n;
-  if (!nameReason.value.trim()) out.reason = 'credentials.reasonRequired';
-  return out;
+  return n ? { name: n } : ({} as Record<string, string>);
 });
+/** Task a5l (Product/UX ask 1, Q2): the row opened (it focuses the name). */
 function editName() {
   nameDraft.value = ownerName.value ?? session.name;
-  nameReason.value = '';
   nameTried.value = false;
   nameError.value = '';
-  nameEditing.value = true;
-  void focusAfter('#credentials-owner-name');
+  nameSaved.value = '';
 }
-async function saveName() {
+async function saveName(reason: string) {
   nameTried.value = true;
   nameError.value = '';
-  if (Object.keys(nameIssues.value).length) {
-    void focusAfter(
-      nameIssues.value.name ? '#credentials-owner-name' : '#credentials-owner-reason'
-    );
+  nameSaved.value = '';
+  if (nameIssues.value.name) {
+    // Said at the field, which takes focus; the row stays open.
+    void focusAfter('#credentials-owner-name');
     return;
   }
   nameSending.value = true;
@@ -113,12 +127,10 @@ async function saveName() {
     const name = nameDraft.value.normalize('NFC').trim();
     await api.setApprovalSettings(token(), {
       ownerApproverName: name,
-      ...ownerAct(session.name, nameReason.value),
+      ...ownerAct(session.name, reason),
     });
-    nameEditing.value = false;
-    notice.value = t('credentials.owner.saved', { name });
+    nameSaved.value = t('credentials.owner.saved', { name });
     await settings.load();
-    void focusAfter('[data-test="credentials-notice"]');
   } catch (err) {
     nameError.value = handleError(err);
   } finally {
@@ -425,12 +437,16 @@ const queryText = (q: Record<string, unknown> | null) =>
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="credentials">
-    <div class="space-y-1">
-      <h1 class="text-2xl font-semibold">{{ t('credentials.title') }}</h1>
-      <p class="text-text-muted">{{ t('credentials.intro') }}</p>
-    </div>
-    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
+  <main class="p-3 sm:p-6 space-y-4" data-test="credentials">
+    <!-- Task a5l (G3 area 5, issue 165): the Settings template. -->
+    <PageHeader
+      :title="t('credentials.title')"
+      :intro="t('credentials.intro')"
+    />
+    <!-- A read again that fails keeps the list (the first: StateBlock). -->
+    <Alert v-if="list.error.value && list.data.value" tone="error">{{
+      list.error.value
+    }}</Alert>
     <Alert
       v-if="notice"
       tone="ok"
@@ -438,15 +454,15 @@ const queryText = (q: Record<string, unknown> | null) =>
       data-test="credentials-notice"
       >{{ notice }}</Alert
     >
-    <Alert
+    <!-- Requests that lapsed with a revoke: their items are on other pages,
+         so the attention stays here, where focus goes after Revoke. -->
+    <Notice
       v-if="lapsed"
-      tone="warn"
+      level="attention"
+      :title="t('credentials.lapsed', { name: lapsed.name })"
       tabindex="-1"
       data-test="credentials-lapsed"
     >
-      <p class="font-semibold">
-        {{ t('credentials.lapsed', { name: lapsed.name }) }}
-      </p>
       <ul class="list-disc pl-5">
         <li
           v-for="r in lapsed.requests"
@@ -460,56 +476,67 @@ const queryText = (q: Record<string, unknown> | null) =>
           }}</router-link>
         </li>
       </ul>
-    </Alert>
-    <Alert v-if="agentStep" tone="warn" data-test="credentials-agent-note">
-      <h2 class="font-semibold">{{ t('cashiers.agent.stepTitle') }}</h2>
+    </Notice>
+    <!-- After the new sign-in's dialog, focus comes here (as Cashiers'). -->
+    <Notice
+      v-if="agentStep"
+      level="attention"
+      :title="t('cashiers.agent.stepTitle')"
+      data-test="credentials-agent-note"
+    >
       <p>{{ t('credentials.agentNow') }}</p>
-      <Button
-        class="mt-2"
-        size="sm"
-        :to="{ name: 'agent-key' }"
-        data-test="credentials-agent-connect"
-        >{{ t('agentAccess.do.connect') }}</Button
-      >
-    </Alert>
+      <template #action>
+        <Button
+          size="sm"
+          :to="{ name: 'agent-key' }"
+          data-test="credentials-agent-connect"
+          >{{ t('agentAccess.do.connect') }}</Button
+        >
+      </template>
+    </Notice>
 
-    <!-- The owner's name: what the owner key decides under as a Human. -->
-    <Card class="p-4 sm:p-6 space-y-3" data-test="credentials-owner">
-      <h2 class="font-semibold text-lg">{{ t('credentials.owner.title') }}</h2>
-      <p class="text-sm text-text-muted">{{ t('credentials.owner.intro') }}</p>
-      <Skeleton
-        v-if="settings.loading.value && !settings.data.value"
-        :label="t('app.loading')"
-        :lines="1"
-      />
-      <template v-else-if="!nameEditing">
-        <p class="break-words" data-test="credentials-owner-name">
-          {{
+    <!-- Task a5l (Product/UX ask 1, Q2): the owner's name and whom the
+         agent drafts for, as Settings rows. The name is a change row: the
+         row's reason is the one the save records; a name it can't take is
+         said at its field. Whom the agent drafts for is set in Settings
+         (task set3): an open row to it. -->
+    <SettingsGroup
+      id-base="credentials-you"
+      :title="t('credentials.group.you')"
+    >
+      <SettingsRow
+        ref="ownerRow"
+        kind="change"
+        id-base="credentials-owner"
+        :label="t('credentials.owner.title')"
+        :read-only="!settings.data.value"
+        :dirty="nameDraft.trim() !== (ownerName ?? '')"
+        :saving="nameSending"
+        :error="nameError"
+        :field-error="!!nameIssues.name"
+        :saved="nameSaved"
+        data-row="owner-name"
+        @open="editName"
+        @save="saveName"
+      >
+        <template #value>
+          <span
+            v-if="settings.loading.value && !settings.data.value"
+            class="text-text-muted"
+            >{{ t('app.loading') }}</span
+          >
+          <span v-else class="break-words" data-test="credentials-owner-name">{{
             ownerName
               ? t('credentials.owner.is', { name: ownerName })
               : t('credentials.owner.unset')
-          }}
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          data-test="credentials-owner-edit"
-          @click="editName"
-          >{{
-            ownerName
-              ? t('credentials.owner.change')
-              : t('credentials.owner.set')
-          }}</Button
+          }}</span>
+        </template>
+        <template #help
+          ><span data-test="credentials-owner">{{
+            t('credentials.owner.intro')
+          }}</span></template
         >
-      </template>
-      <form
-        v-else
-        class="space-y-3"
-        novalidate
-        data-test="credentials-owner-form"
-        @submit.prevent="saveName"
-      >
-        <div class="space-y-1">
+        <div class="space-y-1" data-field="ownerName">
           <Label for="credentials-owner-name">{{
             t('credentials.owner.name')
           }}</Label>
@@ -525,255 +552,225 @@ const queryText = (q: Record<string, unknown> | null) =>
             t(nameIssues.name)
           }}</FieldError>
         </div>
+      </SettingsRow>
+      <!-- #95 P2: whom the agent drafts for (the owner's statement). -->
+      <SettingsRow
+        v-if="draftsFor !== undefined"
+        kind="open"
+        id-base="credentials-drafts-for"
+        :label="t('credentials.draftsFor.title')"
+        :to="{ name: 'settings', query: { focus: 'drafts-for' } }"
+        :link-label="t('credentials.draftsFor.movedLink')"
+        data-row="drafts-for"
+      >
+        <template #value
+          ><span
+            class="break-words"
+            :data-value="draftsFor ?? ''"
+            data-test="credentials-drafts-for-is"
+            >{{ draftsForText }}</span
+          ></template
+        >
+        <template #help
+          ><span class="block" data-test="credentials-drafts-for">{{
+            t('credentials.draftsFor.intro')
+          }}</span
+          ><span class="block" data-test="credentials-drafts-for-moved">{{
+            t('credentials.draftsFor.moved')
+          }}</span></template
+        >
+        <template v-if="draftsForWarn" #body>
+          <Notice level="attention" data-test="credentials-drafts-for-warn">{{
+            t('credentials.draftsFor.warn')
+          }}</Notice>
+        </template>
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup id-base="credentials-who" :title="t('credentials.list')">
+      <div class="p-4 sm:p-6">
+        <StateBlock
+          :state="listState"
+          :error="errorWords(list.error.value ?? '')"
+          retry-focus="block"
+          @retry="list.load"
+        >
+          <template #empty>{{ t('credentials.none') }}</template>
+          <table
+            class="tbl tbl-cards"
+            role="table"
+            data-test="credentials-table"
+          >
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('credentials.col.name') }}</th>
+                <th role="columnheader">{{ t('credentials.col.kind') }}</th>
+                <th role="columnheader">{{ t('credentials.col.made') }}</th>
+                <th role="columnheader">{{ t('credentials.col.state') }}</th>
+                <th role="columnheader">
+                  <span class="sr-only">{{ t('companies.col.actions') }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="c in credentials"
+                :key="c.id"
+                role="row"
+                :data-id="c.id"
+                :data-kind="c.kind"
+                data-test="credentials-row"
+              >
+                <td role="cell" class="break-words">
+                  {{ c.fullName }}
+                  <span class="block text-xs text-text-muted id">{{
+                    c.id
+                  }}</span>
+                </td>
+                <td role="cell" :data-label="t('credentials.col.kind')">
+                  <Badge
+                    :variant="c.kind === 'approver' ? 'info' : 'outline'"
+                    data-test="credentials-kind"
+                    >{{ t(`credentials.kind.${c.kind}`) }}</Badge
+                  >
+                </td>
+                <td role="cell" :data-label="t('credentials.col.made')">
+                  {{
+                    t('credentials.madeBy', {
+                      at: when(c.madeAt),
+                      by: c.madeBy ?? '—',
+                    })
+                  }}
+                </td>
+                <td
+                  role="cell"
+                  class="break-words"
+                  :data-label="t('credentials.col.state')"
+                  data-test="credentials-state"
+                >
+                  <template v-if="c.revokedAt">{{
+                    t('credentials.revokedAt', {
+                      at: when(c.revokedAt),
+                      by: c.revokedBy ?? '—',
+                      reason: c.revokeReason ?? '',
+                    })
+                  }}</template>
+                  <template v-else>{{ t('credentials.active') }}</template>
+                </td>
+                <td role="cell" :data-label="t('companies.col.actions')">
+                  <div class="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-test="credentials-reads"
+                      @click="openReads(c)"
+                      >{{ t('credentials.reads.open') }}</Button
+                    >
+                    <Button
+                      v-if="!c.revokedAt"
+                      variant="outline"
+                      size="sm"
+                      data-test="credentials-revoke"
+                      @click="askRevoke(c)"
+                      >{{ t('credentials.revoke') }}</Button
+                    >
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </StateBlock>
+      </div>
+    </SettingsGroup>
+
+    <SettingsGroup
+      id-base="credentials-make"
+      :title="t('credentials.make.title')"
+    >
+      <form
+        class="p-4 sm:p-6 space-y-3"
+        novalidate
+        data-test="credentials-new"
+        @submit.prevent="create"
+      >
+        <fieldset class="space-y-2" data-test="credentials-new-kind">
+          <legend class="text-sm font-medium mb-1">
+            {{ t('credentials.make.kind') }}
+          </legend>
+          <label class="radio">
+            <input
+              v-model="kind"
+              type="radio"
+              value="approver"
+              autocomplete="off"
+              data-test="credentials-kind-approver"
+            />
+            {{ t('credentials.kind.approver') }}
+          </label>
+          <HelpText class="pl-6">{{
+            t('credentials.kindHelp.approver')
+          }}</HelpText>
+          <label class="radio">
+            <input
+              v-model="kind"
+              type="radio"
+              value="viewer"
+              autocomplete="off"
+              data-test="credentials-kind-viewer"
+            />
+            {{ t('credentials.kind.viewer') }}
+          </label>
+          <HelpText class="pl-6">{{
+            t('credentials.kindHelp.viewer')
+          }}</HelpText>
+        </fieldset>
         <div class="space-y-1">
-          <Label for="credentials-owner-reason">{{
+          <Label for="credentials-name">{{ t('credentials.make.name') }}</Label>
+          <Input
+            id="credentials-name"
+            v-model="fullName"
+            autocomplete="off"
+            :maxlength="NAME_MAX"
+            :aria-invalid="!!issues.fullName"
+            data-test="credentials-new-name"
+          />
+          <HelpText>{{ t('credentials.make.nameHelp') }}</HelpText>
+          <FieldError v-if="issues.fullName" field="fullName">{{
+            t(issues.fullName)
+          }}</FieldError>
+        </div>
+        <div class="space-y-1">
+          <Label for="credentials-reason">{{
             t('companies.act.reason')
           }}</Label>
           <Textarea
-            id="credentials-owner-reason"
-            v-model="nameReason"
+            id="credentials-reason"
+            v-model="reason"
             rows="2"
-            :aria-invalid="!!nameIssues.reason"
-            data-test="credentials-owner-reason"
+            :aria-invalid="!!issues.reason"
+            data-test="credentials-new-reason"
           />
-          <FieldError v-if="nameIssues.reason" field="ownerReason">{{
-            t(nameIssues.reason)
+          <HelpText>{{
+            t('companies.act.reasonHelp', { name: session.name })
+          }}</HelpText>
+          <FieldError v-if="issues.reason" field="reason">{{
+            t(issues.reason)
           }}</FieldError>
         </div>
         <Alert
-          v-if="nameError"
+          v-if="sendError"
           tone="error"
-          data-test="credentials-owner-error"
-          >{{ nameError }}</Alert
+          data-test="credentials-new-error"
+          >{{ sendError }}</Alert
         >
-        <div class="flex flex-wrap gap-2">
-          <Button
-            type="submit"
-            :loading="nameSending"
-            data-test="credentials-owner-save"
-            >{{ t('credentials.owner.save') }}</Button
-          >
-          <Button
-            variant="outline"
-            :disabled="nameSending"
-            data-test="credentials-owner-cancel"
-            @click="nameEditing = false"
-            >{{ t('decide.cancel') }}</Button
-          >
-        </div>
+        <Button
+          type="submit"
+          :loading="sending"
+          data-test="credentials-new-send"
+          >{{ t(`credentials.make.send.${kind}`) }}</Button
+        >
       </form>
-    </Card>
-
-    <Skeleton
-      v-if="list.loading.value && !list.data.value"
-      :label="t('app.loading')"
-      :lines="3"
-    />
-    <Card v-if="list.data.value" class="p-4 sm:p-6 space-y-3">
-      <h2 class="font-semibold text-lg">{{ t('credentials.list') }}</h2>
-      <EmptyState v-if="!credentials.length" icon="folder-open">{{
-        t('credentials.none')
-      }}</EmptyState>
-      <table
-        v-else
-        class="tbl tbl-cards"
-        role="table"
-        data-test="credentials-table"
-      >
-        <thead role="rowgroup">
-          <tr role="row">
-            <th role="columnheader">{{ t('credentials.col.name') }}</th>
-            <th role="columnheader">{{ t('credentials.col.kind') }}</th>
-            <th role="columnheader">{{ t('credentials.col.made') }}</th>
-            <th role="columnheader">{{ t('credentials.col.state') }}</th>
-            <th role="columnheader">
-              <span class="sr-only">{{ t('companies.col.actions') }}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          <tr
-            v-for="c in credentials"
-            :key="c.id"
-            role="row"
-            :data-id="c.id"
-            :data-kind="c.kind"
-            data-test="credentials-row"
-          >
-            <td role="cell" class="break-words">
-              {{ c.fullName }}
-              <span class="block text-xs text-text-muted id">{{ c.id }}</span>
-            </td>
-            <td role="cell" :data-label="t('credentials.col.kind')">
-              <Badge
-                :variant="c.kind === 'approver' ? 'info' : 'outline'"
-                data-test="credentials-kind"
-                >{{ t(`credentials.kind.${c.kind}`) }}</Badge
-              >
-            </td>
-            <td role="cell" :data-label="t('credentials.col.made')">
-              {{
-                t('credentials.madeBy', {
-                  at: when(c.madeAt),
-                  by: c.madeBy ?? '—',
-                })
-              }}
-            </td>
-            <td
-              role="cell"
-              class="break-words"
-              :data-label="t('credentials.col.state')"
-              data-test="credentials-state"
-            >
-              <template v-if="c.revokedAt">{{
-                t('credentials.revokedAt', {
-                  at: when(c.revokedAt),
-                  by: c.revokedBy ?? '—',
-                  reason: c.revokeReason ?? '',
-                })
-              }}</template>
-              <template v-else>{{ t('credentials.active') }}</template>
-            </td>
-            <td role="cell" :data-label="t('companies.col.actions')">
-              <div class="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  data-test="credentials-reads"
-                  @click="openReads(c)"
-                  >{{ t('credentials.reads.open') }}</Button
-                >
-                <Button
-                  v-if="!c.revokedAt"
-                  variant="outline"
-                  size="sm"
-                  data-test="credentials-revoke"
-                  @click="askRevoke(c)"
-                  >{{ t('credentials.revoke') }}</Button
-                >
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </Card>
-
-    <!-- #95 P2: whom the agent drafts for (the owner's statement). -->
-    <Card
-      v-if="draftsFor !== undefined"
-      class="p-4 sm:p-6 space-y-3"
-      data-test="credentials-drafts-for"
-    >
-      <h2 class="font-semibold text-lg">
-        {{ t('credentials.draftsFor.title') }}
-      </h2>
-      <p class="text-sm text-text-muted">
-        {{ t('credentials.draftsFor.intro') }}
-      </p>
-      <Alert
-        v-if="draftsForWarn"
-        tone="warn"
-        data-test="credentials-drafts-for-warn"
-        >{{ t('credentials.draftsFor.warn') }}</Alert
-      >
-      <p
-        class="break-words"
-        :data-value="draftsFor ?? ''"
-        data-test="credentials-drafts-for-is"
-      >
-        {{ draftsForText }}
-      </p>
-      <!-- task set3 (Product/UX Q5): set in Settings' Approvals group; the
-           link opens that row (the owner's, focus on its first choice). -->
-      <p class="text-sm" data-test="credentials-drafts-for-moved">
-        {{ t('credentials.draftsFor.moved') }}
-        <router-link
-          :to="{ name: 'settings', query: { focus: 'drafts-for' } }"
-          class="link"
-          data-test="credentials-drafts-for-settings"
-          >{{ t('credentials.draftsFor.movedLink') }}</router-link
-        >
-      </p>
-    </Card>
-
-    <Card
-      as="form"
-      class="p-4 sm:p-6 space-y-3"
-      novalidate
-      data-test="credentials-new"
-      @submit.prevent="create"
-    >
-      <h2 class="font-semibold text-lg">{{ t('credentials.make.title') }}</h2>
-      <fieldset class="space-y-2" data-test="credentials-new-kind">
-        <legend class="text-sm font-medium mb-1">
-          {{ t('credentials.make.kind') }}
-        </legend>
-        <label class="radio">
-          <input
-            v-model="kind"
-            type="radio"
-            value="approver"
-            autocomplete="off"
-            data-test="credentials-kind-approver"
-          />
-          {{ t('credentials.kind.approver') }}
-        </label>
-        <HelpText class="pl-6">{{
-          t('credentials.kindHelp.approver')
-        }}</HelpText>
-        <label class="radio">
-          <input
-            v-model="kind"
-            type="radio"
-            value="viewer"
-            autocomplete="off"
-            data-test="credentials-kind-viewer"
-          />
-          {{ t('credentials.kind.viewer') }}
-        </label>
-        <HelpText class="pl-6">{{ t('credentials.kindHelp.viewer') }}</HelpText>
-      </fieldset>
-      <div class="space-y-1">
-        <Label for="credentials-name">{{ t('credentials.make.name') }}</Label>
-        <Input
-          id="credentials-name"
-          v-model="fullName"
-          autocomplete="off"
-          :maxlength="NAME_MAX"
-          :aria-invalid="!!issues.fullName"
-          data-test="credentials-new-name"
-        />
-        <HelpText>{{ t('credentials.make.nameHelp') }}</HelpText>
-        <FieldError v-if="issues.fullName" field="fullName">{{
-          t(issues.fullName)
-        }}</FieldError>
-      </div>
-      <div class="space-y-1">
-        <Label for="credentials-reason">{{ t('companies.act.reason') }}</Label>
-        <Textarea
-          id="credentials-reason"
-          v-model="reason"
-          rows="2"
-          :aria-invalid="!!issues.reason"
-          data-test="credentials-new-reason"
-        />
-        <HelpText>{{
-          t('companies.act.reasonHelp', { name: session.name })
-        }}</HelpText>
-        <FieldError v-if="issues.reason" field="reason">{{
-          t(issues.reason)
-        }}</FieldError>
-      </div>
-      <Alert v-if="sendError" tone="error" data-test="credentials-new-error">{{
-        sendError
-      }}</Alert>
-      <Button
-        type="submit"
-        :loading="sending"
-        data-test="credentials-new-send"
-        >{{ t(`credentials.make.send.${kind}`) }}</Button
-      >
-    </Card>
+    </SettingsGroup>
 
     <!-- The new sign-in, once: in this dialog only. -->
     <Dialog
@@ -1008,9 +1005,8 @@ const queryText = (q: Record<string, unknown> | null) =>
                     v-if="times > 1"
                     class="text-text-muted"
                     data-test="credentials-read-times"
-                    >{{ ' ' }}{{
-                      t('credentials.read.times', { count: times })
-                    }}</span
+                    >{{ ' '
+                    }}{{ t('credentials.read.times', { count: times }) }}</span
                   >
                   <span
                     class="block text-xs text-text-muted id"
