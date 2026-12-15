@@ -38,7 +38,9 @@ export const STEP_MS = 50;
 export interface PlaceWindow {
   readonly scrollY: number;
   readonly innerHeight: number;
-  readonly document: { readonly documentElement: { readonly scrollHeight: number } };
+  readonly document: {
+    readonly documentElement: { readonly scrollHeight: number };
+  };
   scrollTo(x: number, y: number): void;
   addEventListener(type: string, fn: () => void, opts?: unknown): void;
   removeEventListener(type: string, fn: () => void, opts?: unknown): void;

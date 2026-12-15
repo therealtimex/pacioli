@@ -35,7 +35,7 @@ Tailwind (`ui/tailwind.config.cjs`) has only these semantic colours, so `bg-surf
 Component CSS also reads `--color-input`, `--color-secondary`, `--color-destructive(-fg)`, `--color-focus`, `--color-overlay`, `--color-skeleton` and `--color-tabs-*`. Every one is in `theme.css` for both modes.
 
 - **Radius:** `sm` 2 px, `md` 6 px (buttons, the textarea), `lg` 8 px (cards, alerts, inputs, the dialog), `xl` 12 px, `full` (badges).
-- **Type:** `1rem` is 16 px, as in RealTimeX, so controls match it in pixels. Running text is 14 px. The scale is:
+- **Type:** `1rem` is 16 px, as in RealTimeX, so controls match it in pixels. The root stays pinned (`html { font-size: 16px }`), so the browser's own font-size setting doesn't change Pacioli: zoom is how an owner gets larger text, and every layout already follows it (task gp3, Product/UX's pick). Don't add px breakpoints or sizes that assume a larger root. Running text is 14 px. The scale is:
   - caption 12 px (`text-xs`);
   - control 14 px (`text-sm`);
   - section 18 px (`text-lg`);

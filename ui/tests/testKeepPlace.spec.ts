@@ -8,12 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
-import {
-  keepPlace,
-  OWN_PLACE,
-  STEP_MS,
-  WAIT_MS,
-} from '../src/lib/keepPlace';
+import { keepPlace, OWN_PLACE, STEP_MS, WAIT_MS } from '../src/lib/keepPlace';
 import type { PlaceWindow } from '../src/lib/keepPlace';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,7 +28,10 @@ function standIn(height = 300) {
     innerHeight: 800,
     document: { documentElement: { scrollHeight: height } },
     scrollTo(_x: number, y: number) {
-      const max = Math.max(0, w.document.documentElement.scrollHeight - w.innerHeight);
+      const max = Math.max(
+        0,
+        w.document.documentElement.scrollHeight - w.innerHeight
+      );
       w.scrollY = Math.min(y, max);
       scrolls.push(y);
     },
@@ -76,8 +74,7 @@ function standIn(height = 300) {
     fire(t: string) {
       for (const fn of [...(listeners.get(t) ?? [])]) fn();
     },
-    listening: () =>
-      [...listeners.values()].reduce((n, s) => n + s.size, 0),
+    listening: () => [...listeners.values()].reduce((n, s) => n + s.size, 0),
     pending: () => timers.length,
   };
 }
@@ -90,8 +87,16 @@ test('task gp3 item 3: Back waits for the page to load, then returns to the plac
   const s = standIn(300);
   s.win.scrollY = 450; // the page left was scrolled
   const behave = keepPlace(() => s.win);
-  t.equal(behave(to('form-1120-s'), from, back(600)), false, 'it scrolls itself: false to the router');
-  t.deepEqual(s.scrolls, [0], 'the top at once, not the place of the page left');
+  t.equal(
+    behave(to('form-1120-s'), from, back(600)),
+    false,
+    'it scrolls itself: false to the router'
+  );
+  t.deepEqual(
+    s.scrolls,
+    [0],
+    'the top at once, not the place of the page left'
+  );
   s.tick(STEP_MS * 4);
   t.deepEqual(s.scrolls, [0], 'still loading (300 px): no jump yet');
   s.grow(2000);
@@ -124,7 +129,11 @@ test('task gp3 item 3: a new visit, a filter or a page in the address: no scroll
   const behave = keepPlace(() => s.win);
   t.equal(behave(to('settings'), from, null), false, 'push or replace: false');
   t.deepEqual(s.scrolls, [], 'the router leaves the place alone');
-  t.equal(keepPlace(() => null)(to('settings'), from, back(10)), false, 'no window (the renderer): false');
+  t.equal(
+    keepPlace(() => null)(to('settings'), from, back(10)),
+    false,
+    'no window (the renderer): false'
+  );
   t.end();
 });
 
@@ -154,7 +163,11 @@ test('task gp3 item 3: the person, the page or another navigation ends the wait 
     behave(to('settings'), from, null); // a new visit before it loaded
     s.grow(3000);
     s.tick(WAIT_MS);
-    t.deepEqual(s.scrolls, [0], 'another navigation: the first wait never scrolls');
+    t.deepEqual(
+      s.scrolls,
+      [0],
+      'another navigation: the first wait never scrolls'
+    );
     t.equal(s.listening() + s.pending(), 0, 'nothing left behind');
   }
   t.end();
@@ -173,30 +186,52 @@ test('task gp3 item 3: time runs out → as far as the page goes', (t) => {
 });
 
 test('task gp3 item 3: pages that keep their own place get only the top at once', (t) => {
-  t.deepEqual([...OWN_PLACE].sort(), ['gst-f5-return', 'list'], 'the approvals list and the GST F5 return');
+  t.deepEqual(
+    [...OWN_PLACE].sort(),
+    ['gst-f5-return', 'list'],
+    'the approvals list and the GST F5 return'
+  );
   for (const name of OWN_PLACE) {
     const s = standIn(300);
     s.win.scrollY = 500;
     keepPlace(() => s.win)(to(name), from, back(800));
     s.grow(5000);
     s.tick(WAIT_MS);
-    t.deepEqual(s.scrolls, [0], `${name}: the top at once, the page does the rest`);
+    t.deepEqual(
+      s.scrolls,
+      [0],
+      `${name}: the top at once, the page does the rest`
+    );
   }
-  t.ok(/kept\.y = window\.scrollY/.test(read('ui/src/pages/ApprovalList.vue')), 'ApprovalList keeps its own place');
-  t.ok(/window\.scrollTo\?\.\(0, y\)/.test(read('ui/src/pages/GstF5Return.vue')), 'GstF5Return keeps its own place');
+  t.ok(
+    /kept\.y = window\.scrollY/.test(read('ui/src/pages/ApprovalList.vue')),
+    'ApprovalList keeps its own place'
+  );
+  t.ok(
+    /window\.scrollTo\?\.\(0, y\)/.test(read('ui/src/pages/GstF5Return.vue')),
+    'GstF5Return keeps its own place'
+  );
   t.end();
 });
 
 test('task gp3 item 3: the router uses it', (t) => {
   const src = read('ui/src/router.ts');
-  t.ok(/scrollBehavior: keepPlace\(\)/.test(src), 'router.ts: scrollBehavior: keepPlace()');
-  t.ok(/history: createWebHashHistory\(\)/.test(src), 'hash history, as before');
+  t.ok(
+    /scrollBehavior: keepPlace\(\)/.test(src),
+    'router.ts: scrollBehavior: keepPlace()'
+  );
+  t.ok(
+    /history: createWebHashHistory\(\)/.test(src),
+    'hash history, as before'
+  );
   t.end();
 });
 
 test('task gp3 item 3: docs/design.md says it', (t) => {
   t.ok(
-    /\*\*Back and Forward return to the place on the page\*\* \(task gp3, `lib\/keepPlace\.ts`/.test(read('docs/design.md')),
+    /\*\*Back and Forward return to the place on the page\*\* \(task gp3, `lib\/keepPlace\.ts`/.test(
+      read('docs/design.md')
+    ),
     'the Page templates rule'
   );
   t.end();

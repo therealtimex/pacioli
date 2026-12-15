@@ -61,7 +61,9 @@ function signIn(lang = 'en') {
 }
 
 /** An API answering a view by its name, recording each read. */
-function stubApi(answer: (view: string, q: Record<string, unknown>) => unknown) {
+function stubApi(
+  answer: (view: string, q: Record<string, unknown>) => unknown
+) {
   const calls: [string, Record<string, unknown>][] = [];
   const api = new Proxy(
     {},
@@ -117,19 +119,54 @@ test('task gp3 item 1: a Button wraps its words only when they are wider than it
   const src = read('ui/src/components/ui/Button.vue');
   const base = /\.ui-btn \{([^}]*)\}/.exec(src)?.[1] ?? '';
   const has = (rule: string) => base.includes(rule);
-  t.ok(has('white-space: normal;') && !/white-space: nowrap/.test(base), 'no longer nowrap: words may wrap');
+  t.ok(
+    has('white-space: normal;') && !/white-space: nowrap/.test(base),
+    'no longer nowrap: words may wrap'
+  );
   t.ok(has('overflow-wrap: normal;'), 'between words only, never mid-word');
   t.ok(has('max-width: 100%;'), 'never wider than its container');
-  t.ok(has('flex-shrink: 0;'), 'never shrunk beside other controls (a tight row keeps it on one line)');
+  t.ok(
+    has('flex-shrink: 0;'),
+    'never shrunk beside other controls (a tight row keeps it on one line)'
+  );
   t.ok(has('text-align: center;'), 'a second line centred, as the first');
-  t.ok(has('min-height: 2.5rem;') && !/\bheight: 2\.5rem/.test(base.replace('min-height', '')), 'default: 40 px at least, taller when two lines');
-  const size = (s: string) => new RegExp(`\\.ui-btn\\[data-size='${s}'\\] \\{([^}]*)\\}`).exec(src)?.[1] ?? '';
-  t.ok(/min-height: 2\.25rem;/.test(size('sm')) && !/(^|[^-])height:/.test(size('sm')), 'sm: 36 px at least');
-  t.ok(/min-height: 2\.75rem;/.test(size('lg')) && !/(^|[^-])height:/.test(size('lg')), 'lg: 44 px at least');
-  t.ok(/width: 2\.5rem;/.test(size('icon')) && /(^|[^-])height: 2\.5rem;/.test(size('icon')), 'icon: 40 × 40, fixed');
+  t.ok(
+    has('min-height: 2.5rem;') &&
+      !/\bheight: 2\.5rem/.test(base.replace('min-height', '')),
+    'default: 40 px at least, taller when two lines'
+  );
+  const size = (s: string) =>
+    new RegExp(`\\.ui-btn\\[data-size='${s}'\\] \\{([^}]*)\\}`).exec(
+      src
+    )?.[1] ?? '';
+  t.ok(
+    /min-height: 2\.25rem;/.test(size('sm')) &&
+      !/(^|[^-])height:/.test(size('sm')),
+    'sm: 36 px at least'
+  );
+  t.ok(
+    /min-height: 2\.75rem;/.test(size('lg')) &&
+      !/(^|[^-])height:/.test(size('lg')),
+    'lg: 44 px at least'
+  );
+  t.ok(
+    /width: 2\.5rem;/.test(size('icon')) &&
+      /(^|[^-])height: 2\.5rem;/.test(size('icon')),
+    'icon: 40 × 40, fixed'
+  );
   // The two Buttons with their own wrapping rules keep them.
-  t.ok(/\.print-papers \.ui-btn \{[^}]*white-space: normal;[^}]*text-wrap: balance;/.test(read('ui/src/components/PrintButton.vue')), 'PrintButton keeps its balanced lines');
-  t.ok(/\.quick-chip\.ui-btn\[data-size='sm'\] \{[^}]*text-align: left;/.test(read('ui/src/components/DecidePanel.vue')), 'DecidePanel’s quick chips keep their left-aligned lines');
+  t.ok(
+    /\.print-papers \.ui-btn \{[^}]*white-space: normal;[^}]*text-wrap: balance;/.test(
+      read('ui/src/components/PrintButton.vue')
+    ),
+    'PrintButton keeps its balanced lines'
+  );
+  t.ok(
+    /\.quick-chip\.ui-btn\[data-size='sm'\] \{[^}]*text-align: left;/.test(
+      read('ui/src/components/DecidePanel.vue')
+    ),
+    'DecidePanel’s quick chips keep their left-aligned lines'
+  );
   t.end();
 });
 
@@ -209,14 +246,24 @@ test('task gp3 item 2: the ledger: a new period is page 1 (PeriodPicker), Back k
     // A filter: page 1, as before.
     await m.router.push({ query: { ...m.route().query, project: 'P-1' } });
     await settle(12);
-    t.deepEqual([m.route().query.project, m.route().query.page], ['P-1', undefined], 'a filter: page 1');
+    t.deepEqual(
+      [m.route().query.project, m.route().query.page],
+      ['P-1', undefined],
+      'a filter: page 1'
+    );
 
     // Another account: page 1, as before.
     await m.router.push({ query: { ...m.route().query, page: '2' } });
     await settle(10);
-    await m.router.push({ query: { ...m.route().query, account: '1121 Bank' } });
+    await m.router.push({
+      query: { ...m.route().query, account: '1121 Bank' },
+    });
     await settle(12);
-    t.deepEqual([m.route().query.account, m.route().query.page], ['1121 Bank', undefined], 'another account: page 1');
+    t.deepEqual(
+      [m.route().query.account, m.route().query.page],
+      ['1121 Bank', undefined],
+      'another account: page 1'
+    );
   } finally {
     stop();
     m.unmount();
@@ -248,7 +295,13 @@ function statementAnswer(party: string, side: string, n: number) {
       closing: '0.00',
       ageing: {
         asOf: '2026-11-30',
-        buckets: { notDue: '0.00', '1-30': '0.00', '31-60': '0.00', '61-90': '0.00', over90: '0.00' },
+        buckets: {
+          notDue: '0.00',
+          '1-30': '0.00',
+          '31-60': '0.00',
+          '61-90': '0.00',
+          over90: '0.00',
+        },
         onAccount: '0.00',
         total: '0.00',
         difference: '0.00',
@@ -268,7 +321,8 @@ test('task gp3 item 2: the party statement: a new period is page 1, Back keeps i
       : {}
   );
   const m = await mountPage(path.join(pages, 'PartyStatement.vue'), {
-    route: '/statement?party=Buyer%20A%20(synthetic)&from=2026-08-01&to=2026-11-30',
+    route:
+      '/statement?party=Buyer%20A%20(synthetic)&from=2026-08-01&to=2026-11-30',
     mocks: mocks(api),
   });
   let navs = 0;
@@ -304,14 +358,24 @@ test('task gp3 item 2: the party statement: a new period is page 1, Back keeps i
     // Another side (the switch): page 1, as before.
     await m.router.push({ query: { ...m.route().query, side: 'payable' } });
     await settle(14);
-    t.deepEqual([m.route().query.side, m.route().query.page], ['payable', undefined], 'another side: page 1');
+    t.deepEqual(
+      [m.route().query.side, m.route().query.page],
+      ['payable', undefined],
+      'another side: page 1'
+    );
 
     // Another party by its address: page 1, as before.
     await m.router.push({ query: { ...m.route().query, page: '2' } });
     await settle(10);
-    await m.router.push({ query: { ...m.route().query, party: 'Buyer B (synthetic)' } });
+    await m.router.push({
+      query: { ...m.route().query, party: 'Buyer B (synthetic)' },
+    });
     await settle(14);
-    t.deepEqual([m.route().query.party, m.route().query.page], ['Buyer B (synthetic)', undefined], 'another party: page 1');
+    t.deepEqual(
+      [m.route().query.party, m.route().query.page],
+      ['Buyer B (synthetic)', undefined],
+      'another party: page 1'
+    );
   } finally {
     stop();
     m.unmount();
@@ -322,28 +386,68 @@ test('task gp3 item 2: the party statement: a new period is page 1, Back keeps i
 test('task gp3 item 5: the sticky column: a tinted Total keeps its tint; a band’s name stays in view; ProjectComparison on the shared rule', (t) => {
   const css = read('ui/src/styles.css');
   t.ok(
-    /@media \(min-width: 640px\) \{[\s\S]*?\.tbl-sticky > tfoot > tr\[class\*='bg-'\] > td:first-child \{\s*background-color: inherit;/.test(css),
+    /@media \(min-width: 640px\) \{[\s\S]*?\.tbl-sticky > tfoot > tr\[class\*='bg-'\] > td:first-child \{\s*background-color: inherit;/.test(
+      css
+    ),
     'from 640: a tinted footer row’s sticky cell takes its row’s tint (the TB’s unbalanced Total)'
   );
   t.ok(
-    /\.tbl-statement\.tbl-sticky:not\(\.tbl-cards\):not\(\.tbl-cards-wide\)\s*> tfoot\s*> tr\[class\*='bg-'\]\s*> td:first-child \{\s*background-color: inherit;/.test(css),
+    /\.tbl-statement\.tbl-sticky:not\(\.tbl-cards\):not\(\.tbl-cards-wide\)\s*> tfoot\s*> tr\[class\*='bg-'\]\s*> td:first-child \{\s*background-color: inherit;/.test(
+      css
+    ),
     'below 640, the statement’s rule too'
   );
-  t.ok(/\.tbl-sticky \.sticky-label \{\s*position: sticky;\s*left: 0\.75rem;/.test(css), 'sticky-label: a band’s name stays in view');
+  t.ok(
+    /\.tbl-sticky \.sticky-label \{\s*position: sticky;\s*left: 0\.75rem;/.test(
+      css
+    ),
+    'sticky-label: a band’s name stays in view'
+  );
   const tb = read('ui/src/pages/TrialBalance.vue');
-  t.ok(/tbl tbl-statement tbl-sticky/.test(tb) && /'font-bold bg-status-danger-surface text-status-danger-fg'/.test(tb), 'the TB: a tbl-sticky statement whose unbalanced Total row is tinted');
+  t.ok(
+    /tbl tbl-statement tbl-sticky/.test(tb) &&
+      /'font-bold bg-status-danger-surface text-status-danger-fg'/.test(tb),
+    'the TB: a tbl-sticky statement whose unbalanced Total row is tinted'
+  );
 
   const budgets = read('ui/src/pages/Budgets.vue');
-  t.ok(/tbl tbl-cards tbl-cards-wide tbl-sticky/.test(budgets), 'Budgets is tbl-sticky');
-  t.ok(/data-test="budget-section"\s*>[\s\S]{0,200}<span class="sticky-label">\{\{\s*t\(`budgets\.root\.\$\{s\.rootType\}`\)/.test(budgets), 'Budgets: the band’s name in a sticky-label span');
+  t.ok(
+    /tbl tbl-cards tbl-cards-wide tbl-sticky/.test(budgets),
+    'Budgets is tbl-sticky'
+  );
+  t.ok(
+    /data-test="budget-section"\s*>[\s\S]{0,200}<span class="sticky-label">\{\{\s*t\(`budgets\.root\.\$\{s\.rootType\}`\)/.test(
+      budgets
+    ),
+    'Budgets: the band’s name in a sticky-label span'
+  );
 
   const pc = read('ui/src/pages/ProjectComparison.vue');
-  t.ok(/class="tbl tbl-sticky pc-table"/.test(pc), 'ProjectComparison: tbl-sticky');
-  t.ok(/<span class="sticky-label">\{\{\s*t\(`projects\.section\.\$\{s\}`\)/.test(pc), 'its section names: sticky-label');
-  t.notOk(/\.pc-table \.pc-stick \{\s*position: sticky/.test(pc), 'its own sticky rule is gone (the shared one, with the 1 px edge)');
+  t.ok(
+    /class="tbl tbl-sticky pc-table"/.test(pc),
+    'ProjectComparison: tbl-sticky'
+  );
+  t.ok(
+    /<span class="sticky-label">\{\{\s*t\(`projects\.section\.\$\{s\}`\)/.test(
+      pc
+    ),
+    'its section names: sticky-label'
+  );
+  t.notOk(
+    /\.pc-table \.pc-stick \{\s*position: sticky/.test(pc),
+    'its own sticky rule is gone (the shared one, with the 1 px edge)'
+  );
   t.notOk(/pc-stick-span/.test(pc), 'and its own span class');
-  t.ok(/\.pc-frame\.pc-scrolled \.pc-table \.pc-stick::after/.test(pc), 'the fade after scrolling stays');
-  t.ok(/@media print \{[\s\S]*\.pc-page \.pc-table :is\(th, td\),\s*\.pc-page \.sticky-label \{\s*position: static !important;\s*box-shadow: none !important;/.test(pc), 'printed: nothing sticks, no edge');
+  t.ok(
+    /\.pc-frame\.pc-scrolled \.pc-table \.pc-stick::after/.test(pc),
+    'the fade after scrolling stays'
+  );
+  t.ok(
+    /@media print \{[\s\S]*\.pc-page \.pc-table :is\(th, td\),\s*\.pc-page \.sticky-label \{\s*position: static !important;\s*box-shadow: none !important;/.test(
+      pc
+    ),
+    'printed: nothing sticks, no edge'
+  );
   t.end();
 });
 
@@ -353,7 +457,10 @@ test('task gp3 item 5: CsvButton says a failure in words, without the code (en, 
     const m = await mountPage(path.join(components, 'CsvButton.vue'), {
       props: {
         fileName: 'synthetic.csv',
-        fetchCsv: () => Promise.reject(new ApiError(500, 'INTERNAL', 'The server could not make the file.')),
+        fetchCsv: () =>
+          Promise.reject(
+            new ApiError(500, 'INTERNAL', 'The server could not make the file.')
+          ),
       },
       mocks: mocks({}),
     });
@@ -361,19 +468,57 @@ test('task gp3 item 5: CsvButton says a failure in words, without the code (en, 
       await m.clickWhere('data-test', 'csv');
       await settle(6);
       const alert = allNodes(m.root).find((n) => n.props.role === 'alert');
-      t.equal(flat(alert), 'The server could not make the file.', `${lang}: the words alone, no "INTERNAL: "`);
+      t.equal(
+        flat(alert),
+        'The server could not make the file.',
+        `${lang}: the words alone, no "INTERNAL: "`
+      );
     } finally {
       m.unmount();
     }
   }
-  t.ok(/error\.value = errorWords\(handleError\(err\)\);/.test(read('ui/src/components/CsvButton.vue')), 'errorWords, as StateBlock');
+  t.ok(
+    /error\.value = errorWords\(handleError\(err\)\);/.test(
+      read('ui/src/components/CsvButton.vue')
+    ),
+    'errorWords, as StateBlock'
+  );
   t.end();
 });
 
 test('task gp3: docs/design.md says each rule', (t) => {
   const doc = read('docs/design.md');
-  t.ok(/Its words stay on one line while they fit its container; wider \(a phone at 200% zoom\), they wrap between words, never mid-word/.test(doc), 'item 1: the Button');
-  t.ok(/The ledger and the party statement too \(task gp3\): their own watchers drop `\?page=` only for another account or filter, party or side\./.test(doc), 'item 2: the ledger and the party statement');
-  t.ok(/A tinted row's sticky cell keeps its row's tint[\s\S]{0,200}`sticky-label` span/.test(doc), 'item 5: the tint and sticky-label');
+  t.ok(
+    /Its words stay on one line while they fit its container; wider \(a phone at 200% zoom\), they wrap between words, never mid-word/.test(
+      doc
+    ),
+    'item 1: the Button'
+  );
+  t.ok(
+    /The ledger and the party statement too \(task gp3\): their own watchers drop `\?page=` only for another account or filter, party or side\./.test(
+      doc
+    ),
+    'item 2: the ledger and the party statement'
+  );
+  t.ok(
+    /A tinted row's sticky cell keeps its row's tint[\s\S]{0,200}`sticky-label` span/.test(
+      doc
+    ),
+    'item 5: the tint and sticky-label'
+  );
+  t.end();
+});
+
+test('task gp3 item 4: the root stays pinned (Product/UX: A), and the doc says zoom is the way', (t) => {
+  t.ok(
+    /html \{\s*font-size: 16px;\s*\}/.test(read('ui/src/styles.css')),
+    'styles.css: html stays 16 px'
+  );
+  t.ok(
+    /The root stays pinned \(`html \{ font-size: 16px \}`\), so the browser's own font-size setting doesn't change Pacioli: zoom is how an owner gets larger text/.test(
+      read('docs/design.md')
+    ),
+    'docs/design.md: zoom is the way'
+  );
   t.end();
 });
