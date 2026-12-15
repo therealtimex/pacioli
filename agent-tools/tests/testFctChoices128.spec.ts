@@ -157,6 +157,7 @@ const quarters = (year: number, extra: Record<string, unknown> = {}) =>
 
 let fctPay = '';
 let ownPay = '';
+let ownSetAside = '';
 const withheld: string[] = [];
 test('setup: a marked contractor and an unmarked supplier, each withheld; CIT paid', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -177,20 +178,12 @@ test('setup: a marked contractor and an unmarked supplier, each withheld; CIT pa
   const b = await withholding('2026-08-15', OTHER);
   const pay = await pair('2026-09-20', '3334', BANK, '50000');
   const own = await pair('2026-07-20', '3334', BANK, '30000000');
+  const setAside = await pair('2026-06-30', '821', '3334', '30000000');
   withheld.push(a.name, b.name);
+  ownSetAside = setAside.name;
   fctPay = pay.name;
   ownPay = own.name;
-  t.equal(
-    await post([
-      a,
-      b,
-      await pair('2026-06-30', '821', '3334', '30000000'),
-      own,
-      pay,
-    ]),
-    5,
-    'posted'
-  );
+  t.equal(await post([a, b, setAside, own, pay]), 5, 'posted');
 });
 
 let vatNone: Any = null;
@@ -495,7 +488,9 @@ test('a saved party or payment since gone: left out and named, not refused', asy
       })
       .sync();
   await ghost('fctContractors', [MARKED, 'Đã xoá (fc1)']);
-  await ghost('fctPayments', [fctPay, 'JV-gone-fc1']);
+  // One deleted, one still there but no longer a payment (the company's
+  // own set-aside, as if edited after the save).
+  await ghost('fctPayments', [fctPay, 'JV-gone-fc1', ownSetAside]);
   const v = await vat('2026-08');
   t.deepEqual(v.choices.fctContractors.gone, ['Đã xoá (fc1)']);
   t.ok(
@@ -507,11 +502,17 @@ test('a saved party or payment since gone: left out and named, not refused', asy
   );
   t.equal(ind(v, '24'), '50000.00', 'the rest still read');
   const q = await quarters(2026);
-  t.deepEqual(q.choices.fctPayments.gone, ['JV-gone-fc1']);
+  t.deepEqual(q.choices.fctPayments.gone, ['JV-gone-fc1', ownSetAside]);
   t.deepEqual(
     q.ledger.fct.payments.map((p: Any) => p.name),
     [fctPay],
-    'the payment still there is used'
+    'the payment still there is used; the set-aside is not taken as one'
+  );
+  t.ok(
+    q.ledger.entries.some(
+      (e: Any) => e.name === ownSetAside && e.kind === 'setAside'
+    ),
+    'the set-aside stays the company’s own'
   );
   const r = await run('get_cit_return', { year: 2026 });
   t.ok(
