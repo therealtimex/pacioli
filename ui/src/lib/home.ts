@@ -21,6 +21,8 @@ import type { BankAccountView } from './views';
 import { pack } from '../locales';
 import type { RouteLocationRaw } from 'vue-router';
 import type { IconName } from '../components/ui/types';
+import type { OverdueView } from './statement';
+import type { ReturnEntry, ReturnsCalendar } from './householdReturns';
 
 /** A Needs you card (NeedsYou's NeedsYouItem, typed here for the page). */
 export interface HomeCard {
@@ -46,8 +48,6 @@ export interface BandItem {
   to?: RouteLocationRaw;
   link?: string;
 }
-import type { OverdueView } from './statement';
-import type { ReturnEntry, ReturnsCalendar } from './householdReturns';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -91,7 +91,6 @@ export function monthWords(m: Month, lang: string): string {
   });
 }
 
-/** The month has ended (today is after its last day). */
 /**
  * The month's words opening a sentence: "wrzesień 2026" and "tháng 9 năm
  * 2026" start in lower case; a sentence doesn't (the language's own rules).
@@ -101,11 +100,15 @@ export function monthLead(m: Month, lang: string): string {
   return w.charAt(0).toLocaleUpperCase(pack(lang).locale) + w.slice(1);
 }
 
+/** The month has ended (today is after its last day). */
 export const monthEnded = (m: Month, today: string): boolean => m.to < today;
 
-/** Behind: the first open month is the month before last, or earlier. */
+/**
+ * Behind: the first open day is before last month, so the month before
+ * last is still open (part of it, after a lock mid-month: verdict v1 S3).
+ */
 export const isBehind = (m: Month, today: string): boolean =>
-  m.from <= monthsBefore(today, 2);
+  m.from < monthsBefore(today, 1);
 
 /** Whole days from `iso` (a moment) to `now` (ms); never below 0. */
 export function daysSince(iso: string, now: number): number {

@@ -49,7 +49,7 @@ const shown = computed(() => props.items.slice(0, 4));
     :aria-labelledby="headingId"
     data-test="needs-you"
   >
-    <h2 :id="headingId" class="ui-needs-you-heading">
+    <h2 :id="headingId" class="ui-needs-you-heading" tabindex="-1">
       {{ t('needsYou.heading') }}
     </h2>
     <ul v-if="shown.length" class="ui-needs-you-grid" role="list">

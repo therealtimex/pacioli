@@ -70,6 +70,18 @@ test('task hm6: behind only from the month before last (§2)', (t) => {
     true,
     '30 Sep: October open, behind'
   );
+  // Verdict v1 S3: a lock may be any day; after one mid-month, the rest of
+  // that month is open.
+  t.equal(
+    isBehind(after('2026-10-15'), today),
+    true,
+    '15 Oct: 16–31 October (the month before last) open, behind'
+  );
+  t.equal(
+    isBehind(after('2026-11-15'), today),
+    false,
+    '15 Nov: 16–30 November (last month) open, not behind'
+  );
   t.equal(
     isBehind(after('2026-11-30'), today),
     false,

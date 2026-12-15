@@ -4092,7 +4092,7 @@ export default language({
     'home.approval.documents.other': 'documents',
     'home.approval.waited.one': '{count} day',
     'home.approval.waited.other': '{count} days',
-    'home.approval.changed.one': '{count} of them changed since the request.',
+    'home.approval.changed.one': 'One of them changed since the request.',
     'home.approval.changed.other': '{count} of them changed since the request.',
     'home.close.title': 'Close {month}',
     'home.close.ready': '{month} is ready to close',

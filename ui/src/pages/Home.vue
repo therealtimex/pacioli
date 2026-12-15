@@ -591,10 +591,17 @@ const cards = computed<HomeCard[]>(() => {
   return orderCards(out);
 });
 
+type NeedRead = 'close' | 'overdue' | 'household';
+/**
+ * The reads Try again is asking again: still named in the line (with the
+ * button loading) until they answer, so Needs you never says "Nothing
+ * needs you" meanwhile (verdict v1, S2).
+ */
+const retryingKeys = ref<NeedRead[]>([]);
 /** The reads that failed, in words, for the one "couldn't check" line. */
 const failed = computed(() =>
   (['close', 'overdue', 'household'] as const).filter(
-    (k) => reads[k].state === 'failed'
+    (k) => reads[k].state === 'failed' || retryingKeys.value.includes(k)
   )
 );
 const failedWords = computed(() =>
@@ -605,10 +612,18 @@ const failedWords = computed(() =>
 );
 const retrying = ref(false);
 async function retryFailed() {
-  retrying.value = true;
+  const keys = [...failed.value];
   const go = { close: readClose, overdue: readOverdue, household: readHousehold };
-  await Promise.all(failed.value.map((k) => go[k]()));
-  retrying.value = false;
+  retryingKeys.value = keys;
+  retrying.value = true;
+  try {
+    await Promise.all(keys.map((k) => go[k]()));
+  } finally {
+    retryingKeys.value = [];
+    retrying.value = false;
+  }
+  // The button goes with the line: on to the section, not the body.
+  if (!failed.value.length) void focusAfter('#needs-you-heading');
 }
 
 /** Needs you's one state: loading until every read it waits on settles. */

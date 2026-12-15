@@ -4002,7 +4002,7 @@ export default language({
     'home.close.open': 'Còn mở: {what}.',
     'home.close.readyDetail':
       'Không còn gì mở: không còn bản nháp, yêu cầu duyệt hay dòng ngân hàng.',
-    'home.close.behind': '{month} đã kết thúc hơn một tháng.',
+    'home.close.behind': '{month} đã kết thúc hơn một tháng trước.',
     'home.close.action': 'Mở khoá sổ cuối kỳ',
     'home.close.item.trialBalance': 'bảng cân đối thử chưa cân',
     'home.close.unit.other': 'việc còn mở',

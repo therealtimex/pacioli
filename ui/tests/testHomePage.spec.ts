@@ -11,6 +11,7 @@ import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
 import { today } from '../src/lib/format';
 import { HOUSEHOLD_CROSSED } from '../gallery/sample/household';
 import { monthsBefore } from '../src/lib/home';
@@ -118,9 +119,14 @@ async function home(o: Setup = {}) {
   });
   const reads: Record<string, number> = {};
   const fail = new Set(o.fail ?? []);
+  /** Routes whose answer never comes (a read in flight). */
+  const hang = new Set<string>();
+  /** What the page asked focusAfter to focus. */
+  const focused: string[] = [];
   const refuse = new Set(o.refuse ?? []);
   const answer = async (route: string, body: () => unknown) => {
     reads[route] = (reads[route] ?? 0) + 1;
+    if (hang.has(route)) return new Promise<never>(() => {});
     if (refuse.has(route))
       throw new ApiError(403, 'FORBIDDEN', `${route} refused (sample)`);
     if (fail.has(route))
@@ -237,6 +243,13 @@ async function home(o: Setup = {}) {
     route: '/',
     mocks: {
       'lib/build': { ...build, checkBuild: async () => false },
+      'lib/focusHeading': {
+        ...focusHeading,
+        focusAfter: async (sel: string) => {
+          focused.push(sel);
+          return true;
+        },
+      },
       'lib/useApi': {
         api,
         token: () => TOKEN,
@@ -283,7 +296,19 @@ async function home(o: Setup = {}) {
     }
     return null;
   };
-  return { page, reads, fail, cards, card, item, linkOf, inside, hrefIn };
+  return {
+    page,
+    reads,
+    fail,
+    hang,
+    focused,
+    cards,
+    card,
+    item,
+    linkOf,
+    inside,
+    hrefIn,
+  };
 }
 
 const EN = (k: string) =>
@@ -412,6 +437,53 @@ test('task hm6: a failed read says so in one line; Try again asks only it again'
     'answered: its card, the line gone'
   );
   h.page.unmount();
+  t.end();
+});
+
+test('task hm6: while Try again runs, the line stays, loading; never "Nothing needs you" (verdict v1 S2)', async (t) => {
+  const lastMonth = dayBefore(monthsBefore(TODAY, 0));
+  const h = await home({ lockDate: lastMonth, fail: ['overdue'] });
+  h.fail.delete('overdue');
+  h.hang.add('overdue');
+  void h.page.click('home-unchecked-retry');
+  for (let i = 0; i < 5; i++) await settle(2);
+  const button = h.page.one('home-unchecked-retry');
+  t.deepEqual(
+    [
+      !!h.page.one('needs-you-none'),
+      h.page.text('home-unchecked').includes(EN('home.unchecked.overdue')),
+      !!button,
+      button?.props['aria-busy'],
+      button?.props.disabled,
+    ],
+    [false, true, true, true, true],
+    'in flight: the line names it, its button loading (busy, disabled), no "Nothing needs you"'
+  );
+  t.deepEqual(h.focused, [], 'focus not moved while it runs');
+  h.page.unmount();
+
+  // Answered: the line goes, and focus goes on to Needs you's heading.
+  const ok = await home({ lockDate: lastMonth, fail: ['overdue'] });
+  ok.fail.delete('overdue');
+  await ok.page.click('home-unchecked-retry');
+  for (let i = 0; i < 5; i++) await settle(2);
+  t.deepEqual(
+    [!!ok.page.one('home-unchecked'), ok.focused],
+    [false, ['#needs-you-heading']],
+    'answered: the line gone, focus on the section’s heading'
+  );
+  ok.page.unmount();
+
+  // Failed again: the line stays and focus stays on the button.
+  const again = await home({ lockDate: lastMonth, fail: ['overdue'] });
+  await again.page.click('home-unchecked-retry');
+  for (let i = 0; i < 5; i++) await settle(2);
+  t.deepEqual(
+    [!!again.page.one('home-unchecked-retry'), again.focused],
+    [true, []],
+    'failed again: the line and its button stay, focus untouched'
+  );
+  again.page.unmount();
   t.end();
 });
 
