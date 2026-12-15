@@ -55,6 +55,7 @@ import {
   getSgFormCsTaxAdjustmentsTool,
   sgFormCsTaxAdjustmentsOf,
 } from '../tools/sgFormCsTaxAdjustments';
+import { setSgCitChoices } from '../sgCitChoices';
 import { GST_F5_PREVIEW_NOTE } from '../tools/sgGstF5';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -518,8 +519,10 @@ test("IRAS's worked example: items 1 to 20 to the dollar, complete", async (t) =
     ['argument', 'argument']
   );
   t.ok(
-    /never saves|saves none/.test(r.choices.note),
-    'the note says none is saved'
+    // Slice 2b (task c2b): the owner saves the lists now; the agent can't.
+    /owner’s saved one/.test(r.choices.note) &&
+      /Only the owner saves the lists; the agent can’t/.test(r.choices.note),
+    'the note says a list not passed is the owner’s saved one, and only the owner saves'
   );
   t.deepEqual(
     row(r, '20').label,
@@ -532,6 +535,65 @@ test("IRAS's worked example: items 1 to 20 to the dollar, complete", async (t) =
       'Donations made to both approved Institutions of Public Characters (IPCs) and non-IPCs are not tax deductible expenses and must be added back.',
     ],
     'the donations default quotes the annex'
+  );
+  t.end();
+});
+
+test("IRAS's worked example from the owner's saved lists: the same answer as by argument", async (t) => {
+  const byArgument = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE });
+  const who = {
+    approverId: 'owner',
+    approverKind: 'human' as const,
+    reason: 'The accountant’s lists for Form C-S',
+  };
+  const save = await setSgCitChoices(A, { ...EXAMPLE_LISTS, ...who });
+  t.ok(
+    save.changed && /^APA-\d+$/.test(save.actionId ?? ''),
+    'saved, one action'
+  );
+  try {
+    const bySaved = await adj(A, {
+      fiscalYearEnd: FY2025,
+      stated: EXAMPLE_STATED,
+    });
+    t.deepEqual(
+      bySaved.items,
+      byArgument.items,
+      'items 1 to 20, their accounts and words, as by argument'
+    );
+    t.deepEqual(
+      [bySaved.complete, bySaved.warnings, bySaved.defaults],
+      [byArgument.complete, byArgument.warnings, byArgument.defaults]
+    );
+    for (const l of Object.keys(
+      EXAMPLE_LISTS
+    ) as (keyof typeof EXAMPLE_LISTS)[])
+      t.deepEqual(
+        [
+          bySaved.choices[l].value,
+          bySaved.choices[l].from,
+          bySaved.choices[l].actionId,
+        ],
+        [EXAMPLE_LISTS[l], 'saved', save.actionId],
+        `${l}: the saved list, with its action`
+      );
+    t.ok(
+      /^\d{4}-\d{2}-\d{2}$/.test(bySaved.choices.nonTaxableAccounts.savedOn),
+      'savedOn is a day'
+    );
+  } finally {
+    await setSgCitChoices(A, {
+      nonDeductibleAccounts: null,
+      nonTaxableAccounts: [],
+      separateSourceAccounts: null,
+      ...who,
+    });
+  }
+  const after = await adj(A, { fiscalYearEnd: FY2025, ...EXAMPLE });
+  t.equal(
+    after.choices.separateSourceAccounts.from,
+    'argument',
+    'cleared again'
   );
   t.end();
 });

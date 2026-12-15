@@ -685,7 +685,7 @@ export const SG_FORM_CS_WHERE: Record<SgFormCsStatedItem | '15', string> = {
 
 /** The note on the owner's account lists in each answer. */
 export const SG_CIT_CHOICES_NOTE =
-  'Account lists passed in the call apply to this answer only; Pacioli saves none of them. A list not passed is none: items 2 to 4 then use the defaults only.';
+  'A list passed in the call is used for this answer; a list not passed is the owner’s saved one; a list neither passed nor saved is none, and items 2 to 4 then use the defaults only. Only the owner saves the lists; the agent can’t.';
 
 /** What the tax adjustments leave out, and why. */
 export const SG_FORM_CS_NOT_IN_ADJUSTMENTS = [
