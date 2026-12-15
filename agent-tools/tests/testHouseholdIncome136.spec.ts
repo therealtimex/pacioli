@@ -702,6 +702,50 @@ test('Decree 398’s 10 bn: the crossing quarter pays the reductions back once (
 });
 
 /* ------------------------------------------------------------------ */
+/* Hộ Về Dưới 136: back under 1 billion                                */
+/* ------------------------------------------------------------------ */
+
+test('back under 1 bn: the provisional PIT given back from 1 January, net of the 30 % taken', async (t) => {
+  // Goods 1,100 m on 10/05 (over in Q2: 0.5 % × 1.1 bn = 5.5 m, 30 % off
+  // 1.65 m); a 200 m return of revenue on 01/08 takes the year to 900 m:
+  // Q3 gives back 5.5 m and the 1.65 m off it (−3.85 m), from 1 January.
+  const V = await company('Hộ Về Dưới 136');
+  t.equal((await status(V, 'taxableIncome', '2026-01-01')).status, 200);
+  await item(V, 'Hàng Về 136', 'Bán hàng', '5111');
+  t.equal((await groups(V, [['Bán hàng', 'goods']])).status, 200);
+  await sale(V, '2026-05-10', 'Hàng Về 136', 1100);
+  await journal(V, '2026-08-01', 'Giảm doanh thu', [
+    ['5111', 200],
+    ['131', -200],
+  ]);
+  const q3 = await householdTax(V, '2026-07-01', '2026-09-30');
+  t.deepEqual(
+    [
+      q3.flags.backUnder,
+      q3.totals.pit,
+      q3.reduction?.amount,
+      q3.reduction?.net,
+      q3.pitSpan,
+    ],
+    [
+      true,
+      M(-5.5),
+      M(-1.65),
+      M(-3.85),
+      { from: '2026-01-01', to: '2026-09-30' },
+    ],
+    'Q3: −5.5 m, the 1.65 m off it given back too, from 1 January'
+  );
+  const r = (await householdReturn(V, { quarter: '2026-Q3' }, TODAY)) as Any;
+  t.deepEqual(
+    [r.form, r.totals.due.pit, r.reduction?.amount, r.reduction?.net],
+    ['01/CNKD', M(-5.5), M(-1.65), M(-3.85)],
+    '01/CNKD gives it back the same way'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
 /* Hộ Đổi 136: the status rules                                        */
 /* ------------------------------------------------------------------ */
 
