@@ -1316,5 +1316,197 @@ test('gstn 5: the words: what is sent, each variant, in en, vi and pl', (t) => {
   t.end();
 });
 
+const classes = (n: TestNode | null | undefined) =>
+  String(n?.props.class ?? '').split(/\s+/);
+/**
+ * An element's inline style declarations whose property matches `key`, as
+ * "style <property>: <value>" (as in testInvoiceNowReadinessUi120): a
+ * static style="…" or a bound :style string, or a bound :style object
+ * (kebab or camel keys); an empty value sets nothing.
+ */
+const styleOf = (x: TestNode, key: RegExp): string[] => {
+  const s = x.props.style;
+  const pairs: [string, string][] =
+    typeof s === 'string'
+      ? s
+          .split(';')
+          .map((d) => d.trim())
+          .filter((d) => d)
+          .map((d) => {
+            const at = d.indexOf(':');
+            return at < 0
+              ? [d, '']
+              : [d.slice(0, at).trim(), d.slice(at + 1).trim()];
+          })
+      : s && typeof s === 'object'
+      ? Object.entries(s as Record<string, unknown>)
+          .filter(([, v]) => v != null && v !== '')
+          .map(([k, v]) => [k, String(v)])
+      : [];
+  return pairs.filter(([k]) => key.test(k)).map(([k, v]) => `style ${k}: ${v}`);
+};
+/**
+ * Issue 120 (as in testInvoiceNowReadinessUi120): what would keep an
+ * element from wrapping: a nowrap class (whitespace- or text-), truncate
+ * (nowrap too), a whitespace-pre* class, or an inline white-space,
+ * text-wrap or text-wrap-mode style.
+ */
+const wrapStops = (x: TestNode): string[] => [
+  ...classes(x).filter((c) =>
+    /nowrap|(^|[:!])(truncate$|whitespace-pre)/.test(c)
+  ),
+  ...styleOf(x, /^(white-?space|text-?wrap(-?mode)?)$/i),
+];
+
+test('lic 14 (issue 120 L42): a credit note’s mark is an inline-block no wider than the line, after a plain space outside it, last in its line, still labelling its tick: it moves whole under its number when it fits a line and wraps among its own words only when wider; nothing from the row down to it keeps it from wrapping; en, vi and pl', async (t) => {
+  const fake = (props: Record<string, unknown>): TestNode => ({
+    kind: 'element',
+    tag: 'span',
+    text: '',
+    props,
+    children: [],
+    parent: null,
+  });
+  t.deepEqual(
+    [
+      { class: 'link whitespace-nowrap' },
+      { class: 'text-nowrap sm:truncate' },
+      { class: 'md:whitespace-pre-line' },
+      { style: 'color: red; white-space: nowrap' },
+      { style: 'text-wrap-mode:nowrap' },
+      { style: { whiteSpace: 'nowrap' } },
+      { style: { textWrap: 'nowrap' } },
+      { style: { 'text-wrap-mode': 'nowrap' } },
+      { style: { textWrap: '', whiteSpace: null } },
+      { class: 'inline-block max-w-full' },
+    ].map((props) => wrapStops(fake(props))),
+    [
+      ['whitespace-nowrap'],
+      ['text-nowrap', 'sm:truncate'],
+      ['md:whitespace-pre-line'],
+      ['style white-space: nowrap'],
+      ['style text-wrap-mode: nowrap'],
+      ['style whiteSpace: nowrap'],
+      ['style textWrap: nowrap'],
+      ['style text-wrap-mode: nowrap'],
+      [],
+      [],
+    ],
+    'the check refuses nowrap, truncate and whitespace-pre* classes and inline white-space, text-wrap and text-wrap-mode styles (string, camel or kebab); the mark’s own classes pass'
+  );
+  const label = (x: TestNode) =>
+    String(x.props['data-test'] ?? (classes(x)[0] || x.tag));
+  const hex = (s: string) =>
+    s
+      ? `U+${s
+          .codePointAt(s.length - 1)!
+          .toString(16)
+          .toUpperCase()
+          .padStart(4, '0')}`
+      : '';
+  const row = (r: TestNode) => {
+    const under = (n: TestNode, test: string) =>
+      allNodes(n).filter((x) => x.props['data-test'] === test);
+    const marks = under(r, 'inc-doc-mark');
+    const m = marks[0];
+    const line = allNodes(r).find((x) => x.tag === 'p')!;
+    // The <p>'s nodes in order: those before the mark and those after it
+    // (the mark's own nodes left out).
+    const inMark = new Set(allNodes(m));
+    const list = allNodes(line);
+    const at = list.indexOf(m);
+    const before = list
+      .slice(0, Math.max(at, 0))
+      .filter((x) => x.kind === 'text')
+      .map((x) => x.text)
+      .join('');
+    const after = list
+      .slice(at < 0 ? list.length : at)
+      .filter((x) => !inMark.has(x))
+      .filter((x) => x.kind !== 'text' || x.text !== '')
+      .map((x) => (x.kind === 'text' ? JSON.stringify(x.text) : label(x)));
+    // From the row down to the mark, and inside it: white-space and
+    // text-wrap are inherited.
+    const up: TestNode[] = [];
+    for (let x = m.parent; x; x = x.parent) {
+      up.unshift(x);
+      if (x === r) break;
+    }
+    const path = [...up, ...allNodes(m)].filter((x) => x.kind === 'element');
+    return [
+      flat(under(r, 'inc-doc-link')[0] ?? null),
+      marks.length,
+      path.map(label),
+      path.flatMap((x) => wrapStops(x).map((s) => `${label(x)}: ${s}`)),
+      ['inline-block', 'max-w-full'].filter((c) => classes(m).includes(c)),
+      textOf(m),
+      before,
+      hex(before),
+      textOf(line).includes('\u00a0'),
+      after,
+      m.tag,
+      m.props.for,
+      m.props.for === under(r, 'inc-doc-tick')[0]?.props.id,
+    ];
+  };
+  const seen: Any[] = [];
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    asOwner(lang);
+    // A credit note on a sale (OI_BOTH) and on a purchase (OI_SUPPLIER).
+    for (const view of [OI_BOTH, OI_SUPPLIER]) {
+      const p = await open([view], undefined, view.party.name);
+      try {
+        seen.push(
+          p
+            .byTest('inc-doc')
+            .filter((r) =>
+              allNodes(r).some((x) => x.props['data-test'] === 'inc-doc-mark')
+            )
+            .map(row)
+        );
+      } finally {
+        p.unmount();
+      }
+    }
+  }
+  asOwner();
+  const PATH = ['inc-doc', 'inc-doc-cols', 'p', 'inc-doc-mark'];
+  const marked = (name: string, w: string, id: string) => [
+    name,
+    1,
+    PATH,
+    [],
+    ['inline-block', 'max-w-full'],
+    w,
+    `${name} `,
+    'U+0020',
+    false,
+    [],
+    'label',
+    id,
+    true,
+  ];
+  t.deepEqual(
+    seen,
+    (['en', 'vi', 'pl'] as Lang[]).flatMap((lang) => [
+      [
+        marked(
+          'SRET-1001',
+          words(lang)['docType.SalesInvoice.return'],
+          'inc-doc-4'
+        ),
+      ],
+      [
+        marked(
+          'PRET-2001',
+          words(lang)['docType.PurchaseInvoice.return'],
+          'inc-doc-1'
+        ),
+      ],
+    ]),
+    'each note’s mark, and only a note’s: one per row, a label right in the row’s <p>; nothing from the row down to it or inside it nowrap, truncate, whitespace-pre* or an inline white-space or text-wrap style; the mark inline-block and max-w-full, its words with no space inside; right before it, after the number, a plain space (U+0020, not U+00A0); nothing after it in the <p>; its for the row’s tick’s id'
+  );
+});
+
 test('cleanup: signed out; the globals this spec added taken back', (t) =>
   takeBack(t, before, shared));
