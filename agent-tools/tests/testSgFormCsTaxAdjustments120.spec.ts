@@ -1955,6 +1955,54 @@ test('the docs section, the tool list row and the changelog entry name no intern
     [described, 16],
     'the README row lists the warnings as the description does'
   );
+  // Issue 120: item 4 and the Direct Income warning each have an entry
+  // under Fixed, read as the entry above is: from changelog.d/ or, once a
+  // release gathers it, from CHANGELOG.md by its title.
+  const fixed = (file: string, title: string) => {
+    if (existsSync(path.join(__dirname, '..', '..', 'changelog.d', file))) {
+      const lines = read(`changelog.d/${file}`).split('\n');
+      return {
+        kind: lines[0],
+        bullet: lines.filter((l) => l.startsWith(title)).join('\n'),
+      };
+    }
+    const lines = read('CHANGELOG.md').split('\n');
+    const at = lines.findIndex((l) => l.startsWith(title));
+    return {
+      kind:
+        at < 0
+          ? ''
+          : lines
+              .slice(0, at)
+              .reverse()
+              .find((l) => l.startsWith('### ')) ?? '',
+      bullet: at < 0 ? '' : lines[at],
+    };
+  };
+  const round4 = [
+    fixed(
+      'sg-cit-form-cs-item4-tax-expenses.md',
+      '- **Singapore: Form C-S item 4 no longer counts an account under Tax Expenses twice**'
+    ),
+    fixed(
+      'sg-cit-form-cs-direct-income-missing.md',
+      "- **Singapore: the Form C-S tax adjustments say when Direct Income isn't in the chart**"
+    ),
+  ];
+  t.deepEqual(
+    round4.map((e) => [e.kind, e.bullet.length > 0]),
+    [
+      ['### Fixed', true],
+      ['### Fixed', true],
+    ],
+    'item 4 and the Direct Income warning each have an entry under Fixed'
+  );
+  texts.push(
+    ...round4.map((e, i): [string, string] => [
+      `changelog fix ${i + 1}`,
+      e.bullet,
+    ])
+  );
   t.deepEqual(
     texts
       .filter(([, x]) =>
