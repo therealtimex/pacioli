@@ -1480,6 +1480,25 @@ test('company B: an account under Tax Expenses counts in item 1 only, never agai
     [],
     'neither is in item 4'
   );
+  // The words say so: CIT-3 as the answer gives it, and the docs.
+  const docs = readFileSync(
+    path.join(__dirname, '..', '..', 'docs', 'statutory-forms.md'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      r.defaults
+        .find((d: Any) => d.question === 'CIT-3')
+        ?.assumed.includes(
+          'An account under Tax Expenses is added back in item 1 only, even when it is of the Depreciation type or a fixed asset’s depreciation expense account.'
+        ),
+      docs.includes(
+        "each fixed asset's depreciation expense account, none under Tax Expenses, which item 1 adds back)"
+      ),
+    ],
+    [true, true],
+    'CIT-3 and the docs say item 1 adds such an account back, not item 4'
+  );
   await je.cancel();
   await (await B.doc.getDoc(ModelNameEnum.FixedAsset, 'FA-009')).delete();
   t.end();
