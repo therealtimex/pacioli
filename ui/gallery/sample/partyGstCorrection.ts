@@ -56,7 +56,7 @@ export const PG_QUIET: PartyGstCorrectionView = {
     name: 'Orchard Lane Florist (sample)',
     gstRegistrationNumber: 'M91234567X',
   },
-  postedInvoices: { sales: 0, purchase: 3, count: 3 },
+  postedInvoices: { sales: 0, purchase: 0, count: 0 },
   issuedWithNumber: [],
   issuedWithNumberCount: 0,
   approvedDrafts: 0,

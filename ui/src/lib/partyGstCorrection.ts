@@ -93,6 +93,15 @@ export function changeLines(
         count: v.reprintFromParty,
       })
     );
+  if (v.postedInvoices.purchase)
+    out.push(
+      t(
+        remove
+          ? 'partyGst.change.purchasesRemove'
+          : 'partyGst.change.purchases',
+        { count: v.postedInvoices.purchase }
+      )
+    );
   return out;
 }
 

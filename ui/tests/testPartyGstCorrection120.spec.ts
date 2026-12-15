@@ -209,6 +209,7 @@ test('gn1 2: Correct: what this does, the kept sales (ten, then Show all), the l
         en()['partyGst.change.new'],
         fill(en()['partyGst.change.drafts'], { count: 2 }),
         fill(en()['partyGst.change.reprint'], { count: 1 }),
+        fill(en()['partyGst.change.purchases'], { count: 2 }),
       ],
       'the lines that change'
     );
@@ -266,6 +267,7 @@ test('gn1 3: Remove: its own lines; the F5’s flag with its count; Confirm says
       en()['partyGst.change.newRemove'],
       fill(en()['partyGst.change.drafts'], { count: 2 }),
       fill(en()['partyGst.change.reprintRemove'], { count: 1 }),
+      fill(en()['partyGst.change.purchasesRemove'], { count: 2 }),
     ]);
     const f5 = p.one('pgc-f5');
     t.ok(f5, 'the F5’s flag');
@@ -533,7 +535,7 @@ test('gn1 11: the owner’s only; the route maps ?party=; the words in en, vi an
   t.deepEqual(gstRouteProps({ query: {} }), { party: '' });
   t.deepEqual(gstRouteProps({ query: { party: ['a', 'b'] } }), { party: '' });
   const keys = Object.keys(en()).filter((k) => k.startsWith('partyGst.'));
-  t.equal(keys.length, 42, `${keys.length} keys`);
+  t.equal(keys.length, 44, `${keys.length} keys`);
   for (const lang of ['vi', 'pl'] as const) {
     const w = words(lang);
     t.deepEqual(

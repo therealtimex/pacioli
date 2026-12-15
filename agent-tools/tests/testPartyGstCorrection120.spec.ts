@@ -120,13 +120,13 @@ const creditNote = async (invoice: string, date: string) =>
     })
   ).name as string;
 
-const correct = (body: Row, token = TOKEN) =>
+const correct = (body: Row, token = TOKEN, extra: Row = {}) =>
   handleApprovalsRequest(
     {
       method: 'POST',
       action: 'settings',
       headers: { authorization: `Bearer ${token}` },
-      body: { partyGstRegistrationCorrection: body, ...owner },
+      body: { partyGstRegistrationCorrection: body, ...owner, ...extra },
     },
     { getFyo: () => fyo }
   ).then(
@@ -364,6 +364,16 @@ test('4. the owner only: a named approver, a viewer and the agent key are refuse
     got.push(errOf(r)?.code ?? r.status);
   }
   t.deepEqual(got, ['OWNER_ONLY', 'VIEWER_NOT_ALLOWED', 'FORBIDDEN']);
+  const blank = errOf(
+    await correct({ party: PARTY, from: WRONG, to: RIGHT }, TOKEN, {
+      reason: '  ',
+    })
+  );
+  t.deepEqual(
+    [blank?.code, String(blank?.field)],
+    ['VALIDATION_ERROR', 'reason'],
+    'the owner too: a reason is required'
+  );
   t.equal(await taxIdOf(PARTY), WRONG, 'unchanged');
   t.equal((await actions()).length, 0, 'no owner action');
   t.end();
@@ -488,6 +498,11 @@ test('6. removed by the owner (L-gn1-2): the F5 flags the SRCA-S sales; a credit
   );
   t.equal(await signedOf(note), null, 'and signs no number');
   t.equal((await actions()).length, 2, 'a second owner action');
+  t.equal(
+    (await view(PARTY)).customerAccountingSales,
+    2,
+    'the page counts the SRCA-S invoices the F5 flags, not the two credit notes against them'
+  );
   t.end();
 });
 
