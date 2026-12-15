@@ -302,32 +302,54 @@ test('settleLines: [17]–[20] by the form; [18] at 50,000 or less', async (t) =
 test('vn8 overpaidOffset: 50,000 offset, 50,001 not; the 30 % block decides when it shows one (L-2)', (t) => {
   const fyo = getTestFyo();
   const P = (n: number) => fyo.pesa(n);
-  const at = (l20: number, after: number | null) => {
-    const x = overpaidOffset(P(l20), after === null ? null : P(after), 50_000);
+  /** `left` [13]−[14]−[15]−[16]; `cut` the 30 % (amount, applies). */
+  const at = (left: number, cut: number | null, applies = true) => {
+    const x = overpaidOffset(
+      P(left),
+      cut === null ? null : { applies, amount: P(cut) },
+      50_000
+    );
     return x && [x.amount.float, x.on];
   };
-  t.deepEqual(at(50_000, null), [50_000, '20'], '[20] 50,000: offset');
-  t.equal(at(50_001, null), null, '[20] 50,001: refunded');
+  t.deepEqual(at(-50_000, null), [50_000, '20'], '[20] 50,000: offset');
+  t.equal(at(-50_001, null), null, '[20] 50,001: refunded');
   t.equal(at(0, null), null, 'nothing overpaid');
+  t.equal(at(30_000, null), null, 'still due: nothing overpaid');
   t.deepEqual(
-    at(0, -50_000),
+    at(200_000, 250_000),
     [50_000, 'reduction'],
-    'overpaid 50,000 only after the 30 %: offset, in the block'
+    '[20] 0, overpaid 50,000 after the 30 %: offset, in the block'
   );
+  t.equal(at(200_000, 250_001), null, '50,001 after the 30 %: refunded');
   t.equal(
-    at(20_000, -50_001),
+    at(-20_000, 30_001),
     null,
     '[20] 20,000 but 50,001 after the 30 %: the year’s figure is refunded'
   );
   t.deepEqual(
-    at(10_000, -40_000),
+    at(-10_000, 30_000),
     [40_000, 'reduction'],
-    'both: the block’s figure'
+    'both overpaid: the block’s figure'
+  );
+  t.equal(
+    at(100_000, 60_000),
+    null,
+    'the block shows still due: nothing overpaid'
   );
   t.deepEqual(
-    at(30_000, 5),
+    at(-30_000, 0, false),
     [30_000, '20'],
-    'the block shows still due: [20] decides'
+    'over 10 bn, no 30 %: [20] decides'
+  );
+  t.deepEqual(
+    at(-35_000, 0),
+    [35_000, '20'],
+    'a 30 % of 0 (no block): [20] decides'
+  );
+  t.deepEqual(
+    at(-35_000, 20_000, false),
+    [35_000, '20'],
+    'a cut that doesn’t apply shows no block'
   );
   t.end();
 });

@@ -126,18 +126,21 @@ export function settleLines(
 /**
  * Task vn8 (Decree 252/2026 Art. 29(4)(b)): the year's overpayment when it
  * is more than 0 and `upTo` or less, so offset against the next period's
- * tax, not refunded; else null. The year's overpayment is the one after
- * Decree 398's 30 % when the 30 % block shows one (`afterReduction`:
- * [13] − [14] − [15] − [16] − the reduction, when it applies and isn't 0),
- * else [20] (the lead's L-2). `on` says which.
+ * tax, not refunded; else null. `left` is [13] − [14] − [15] − [16]; `cut`
+ * Decree 398's 30 % (pitReduction). The year's overpayment is the one
+ * after the 30 % when the 30 % block shows one (it applies, isn't 0, and
+ * leaves an overpayment), else [20] (the lead's L-2). `on` says which.
  */
 export function overpaidOffset(
-  l20: Money,
-  afterReduction: Money | null,
+  left: Money,
+  cut: { applies: boolean; amount: Money } | null,
   upTo: number
 ) {
-  const fromBlock = afterReduction !== null && afterReduction.isNegative();
-  const amount = fromBlock ? afterReduction.neg() : l20;
+  const shown = !!cut && cut.applies && !cut.amount.isZero();
+  const after = shown ? left.sub(cut.amount) : null;
+  const fromBlock = !!after && after.isNegative();
+  const l20 = left.isNegative() ? left.neg() : left.mul(0);
+  const amount = after && fromBlock ? after.neg() : l20;
   if (!amount.isPositive() || amount.gt(upTo)) return null;
   const on: '20' | 'reduction' = fromBlock ? 'reduction' : '20';
   return { amount, on };
@@ -361,7 +364,6 @@ export async function householdIncomeSettlement(
 
   // Decree 398/2026 at the year: 30 % off [13]; still due or overpaid.
   const cut = pitReduction(line13, revenue, year, decimals);
-  let afterShown: Money | null = null;
   let reduction = null as null | {
     percent: string;
     basis: string;
@@ -388,7 +390,6 @@ export async function householdIncomeSettlement(
         date: ddmmyyyy(yearTax.reduction?.lostOn ?? asOf),
       });
     } else if (!cut.amount.isZero()) {
-      afterShown = after;
       note('reduction398', HOUSEHOLD_INCOME_WORDS.reduction398);
       if (after.isNegative())
         note(
@@ -403,7 +404,7 @@ export async function householdIncomeSettlement(
     }
   }
   // Task vn8: 50,000 or less overpaid is offset, not the owner's choice.
-  const small = overpaidOffset(line20, afterShown, F.offsetUpTo);
+  const small = overpaidOffset(left, cut, F.offsetUpTo);
   const offset = small && {
     amount: money(small.amount),
     on: small.on,
